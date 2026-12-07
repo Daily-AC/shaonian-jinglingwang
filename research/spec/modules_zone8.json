@@ -1,0 +1,5186 @@
+[
+  {
+    "id": "XW_ZHUACHONG",
+    "name": "小屋抓宠（精灵捕捉途径大全）",
+    "zone": "8/xiaowu",
+    "category": "directory",
+    "entryPath": [
+      "小屋",
+      "顶部偏右「抓宠」按钮",
+      "选择主打宠物或分类"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "weekly",
+    "limits": "不限次数查阅；上排主打按版本/周更新",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "稀有/传说/超进化宠物获取途径引导（非直接刷宠）"
+    ],
+    "coreRules": [
+      "实为《精灵捕捉途径大全》引导面板，并非直接刷新免费宠物",
+      "面板分两排：第一排「本周主打」，第二排为全服宠物获取途径分类",
+      "点入分类后，右下角展示该类宠物获取途径，左下博士气泡说明设定"
+    ],
+    "numericParams": {
+      "rows": 2,
+      "featuredSlotsVisible": 3,
+      "badgeDateExample": "12月12日"
+    },
+    "npcs": [],
+    "relatedPets": [
+      "菲菲(ID:212)",
+      "吉利尼(ID:226)",
+      "毒千足(ID:228)",
+      "橡皮海豚(ID:219)",
+      "火羽鸦(ID:205)"
+    ],
+    "subScreens": [
+      "本周主打",
+      "道馆精灵",
+      "传说精灵",
+      "精灵超进化"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/01_xiaowu_zhuachong_btn.jpg",
+      "zone8_imgs/02_xiaowu_zhuachong_rows.jpg",
+      "zone8_imgs/03_xiaowu_zhuachong_detail.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131201-624853.html",
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131201-625994.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_CLOTHES",
+    "name": "小屋拿服装（拿衣服）",
+    "zone": "8/xiaowu",
+    "category": "directory",
+    "entryPath": [
+      "小屋",
+      "顶部偏右「拿服装/拿衣服」按钮",
+      "选择服装分类"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "weekly",
+    "limits": "不限次数查阅；上排主打按版本/周更新",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "稀有套装获取途径引导"
+    ],
+    "coreRules": [
+      "双排结构与「抓宠」对称：第一排本周主打服装，第二排各类服装获取途径",
+      "点击喜欢的类型后，右下角显示对应套装获取方式"
+    ],
+    "numericParams": {
+      "rows": 2
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "本周主打服装",
+      "服装途径分类"
+    ],
+    "screenshotFiles": [
+      "ui_panels/xiaowu_小屋拿服装攻略_1_f3f3aa.jpg",
+      "ui_panels/xiaowu_小屋拿服装攻略_2_9f90e5.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131218-624859.html",
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131201-625994.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_GOALS",
+    "name": "小屋目标",
+    "zone": "8/xiaowu",
+    "category": "progression",
+    "entryPath": [
+      "小屋",
+      "顶部偏右「目标」按钮",
+      "逐项点击「领取奖励」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "阶段制递进；领完全部5个子目标后刷新至下一阶段",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "甜甜圈",
+      "阶段单项奖励"
+    ],
+    "coreRules": [
+      "每阶段称号页包含5个成长小目标",
+      "实拍「梦想追逐者」阶段：首只75级精灵、百科发现10只精灵、参加5次运动会、庄园巡山5次、庄园出海5次",
+      "全部完成领取后自动刷新为下一阶（如「超新星」）"
+    ],
+    "numericParams": {
+      "goalsPerTier": 5,
+      "sampleTier": "梦想追逐者",
+      "nextTier": "超新星",
+      "samplePetLvTarget": 75,
+      "sampleDexTarget": 10
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "梦想追逐者",
+      "超新星"
+    ],
+    "screenshotFiles": [
+      "ui_panels/xiaowu_小屋目标攻略_1_b12eb2.jpg",
+      "ui_panels/xiaowu_小屋目标攻略_2_2bf4f9.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131218-624861.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131224-626143.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_DEX",
+    "name": "小屋图鉴（极品收集奖励）",
+    "zone": "8/xiaowu",
+    "category": "collection",
+    "entryPath": [
+      "小屋",
+      "顶部偏右「图鉴」按钮",
+      "浏览精灵 / 打开「极品收集奖励」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "一次性收集里程碑",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "珍珠（单只5品5,000 + 整页全收额外5,000）",
+      "里程碑宠物"
+    ],
+    "coreRules": [
+      "查看全服精灵信息与强弱分布",
+      "极品收集奖励1：收集对应的5品精灵后可领取5,000珍珠",
+      "极品收集奖励2：收集本页所有5品精灵后额外获得5,000珍珠",
+      "小屋奖励大全另标注图鉴主要奖励含宠物"
+    ],
+    "numericParams": {
+      "rewardPer5StarPetPearl": 5000,
+      "rewardFullPageBonusPearl": 5000
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "宠物图鉴列表",
+      "极品收集奖励"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/21_xiaowu_dex_reward.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131218-624865.html",
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131201-625994.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_BLESS",
+    "name": "小屋祝福",
+    "zone": "8/xiaowu",
+    "category": "social",
+    "entryPath": [
+      "小屋",
+      "右侧栏「祝福」按钮",
+      "点击「送出祝福」"
+    ],
+    "unlockCondition": "需拥有好友",
+    "cadence": "daily",
+    "limits": "截图实拍「剩余次数：4 次」（每日初始上限约4~5次，精确值存疑）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "邮票 ×1 / 次"
+    ],
+    "coreRules": [
+      "每次展示4名好友并送出祝福",
+      "界面明文：每次祝福可以获得一张邮票"
+    ],
+    "numericParams": {
+      "stampsPerBless": 1,
+      "observedRemainingCount": 4,
+      "friendsPerBatch": 4
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/xiaowu_小屋祝福攻略_1_583cd6.jpg",
+      "ui_panels/xiaowu_小屋祝福攻略_2_9a7142.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131201-624873.html",
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131201-625994.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_ZODIAC",
+    "name": "小屋星座（星座祝福）",
+    "zone": "8/xiaowu",
+    "category": "growth_buff",
+    "entryPath": [
+      "小屋",
+      "右侧栏「星座」按钮",
+      "点击星图节点激活星星"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日可激活 3 颗星星（免费）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "降低低品精灵出现概率（间接提高极品捕捉率）"
+    ],
+    "coreRules": [
+      "每天可免费激活3颗星星",
+      "白羊座祝福：降低一品精灵出现概率（实拍降低5%）",
+      "新手秘诀(588901)：星座升到1/512时升级，降低品质星数+1"
+    ],
+    "numericParams": {
+      "dailyFreeStars": 3,
+      "ariesReduce1StarPct": 5,
+      "upgradeThresholdRatio": "1/512"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "白羊座星图"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/20_xiaowu_zodiac.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131218-624887.html",
+      "https://news.7k7k.com/snjlw/20130625-588901.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_LETTER_CARD",
+    "name": "小屋字母卡收藏家（连连看）",
+    "zone": "8/xiaowu",
+    "category": "minigame",
+    "entryPath": [
+      "小屋",
+      "点击室内左下NPC「字母卡收藏家」",
+      "点击「开始游戏」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 1 次（预计耗时 1 分钟）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "随机字母卡 ×6"
+    ],
+    "coreRules": [
+      "游玩宠物头像连连看（≤2拐角折线消除）",
+      "完成后固定奖励6个随机字母卡，可用于活动中心兑换甜甜圈或VIP乐园拼单词换套装"
+    ],
+    "numericParams": {
+      "dailyLimit": 1,
+      "estMinutes": 1,
+      "randomLetterCardsReward": 6
+    },
+    "npcs": [
+      "字母卡收藏家"
+    ],
+    "relatedPets": [],
+    "subScreens": [
+      "小游戏连连看"
+    ],
+    "screenshotFiles": [
+      "ui_panels/xiaowu_小屋字母卡收藏家攻略_2_555a1e.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131201-624850.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_DECORATE",
+    "name": "小屋装修（百变小屋 DIY）",
+    "zone": "8/xiaowu",
+    "category": "housing",
+    "entryPath": [
+      "小屋",
+      "左侧「装修」按钮",
+      "选择分类与家具摆放"
+    ],
+    "unlockCondition": "默认开放（另有「别墅」需声望1,320解锁）",
+    "cadence": "always",
+    "limits": "每日无限次装扮（预计3分钟）",
+    "currenciesIn": [
+      "家具",
+      "摆设",
+      "墙饰",
+      "房屋"
+    ],
+    "rewardsOut": [
+      "无直接数值奖励（自动保存，提升华丽度/展示）"
+    ],
+    "coreRules": [
+      "底部4大分类：家具、摆设、墙饰、房屋",
+      "墙饰含各系小屋挂件（草/地/钢/电/毒系，源自训练师之战）",
+      "装扮自动保存，无需手动点保存"
+    ],
+    "numericParams": {
+      "villaReputationUnlock": 1320,
+      "tabCount": 4
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "家具",
+      "摆设",
+      "墙饰",
+      "房屋"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/11_xiaowu_deco_shop.jpg",
+      "zone8_imgs/12_xiaowu_deco_room.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131218-624866.html",
+      "https://news.7k7k.com/snjlw/20131010-610600.html",
+      "https://news.7k7k.com/snjlw/20131011-610950.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_CRAFT",
+    "name": "小屋打造（家具合成）",
+    "zone": "8/xiaowu",
+    "category": "crafting",
+    "entryPath": [
+      "小屋",
+      "左侧「打造」按钮",
+      "选木材/石材共3份合成"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 3 次；非VIP冷却 5 分钟（预计1分钟）",
+    "currenciesIn": [
+      "木材",
+      "石材"
+    ],
+    "rewardsOut": [
+      "家具",
+      "摆设",
+      "墙饰"
+    ],
+    "coreRules": [
+      "工作台切换木材/石材页签，右侧共3个材料槽位",
+      "任意放入3种材料即可打造家具/摆设/墙饰（完整配方表存疑）"
+    ],
+    "numericParams": {
+      "dailyLimit": 3,
+      "nonVipCooldownMinutes": 5,
+      "materialsPerCraft": 3
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/xiaowu_小屋打造攻略大全_1_ac2f31.jpg",
+      "ui_panels/xiaowu_小屋打造攻略大全_2_b4468f.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131218-624874.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_WOOD",
+    "name": "小屋收集木材（乐乐水果机）",
+    "zone": "8/xiaowu",
+    "category": "minigame",
+    "entryPath": [
+      "小屋底部「木材」按钮（或大地图野外「木材」）",
+      "押注并点「开始」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 2 次；非VIP间隔 10 分钟（预计1分钟）",
+    "currenciesIn": [
+      "局内点数(5点) / 木材"
+    ],
+    "rewardsOut": [
+      "木材",
+      "家具"
+    ],
+    "coreRules": [
+      "跨栏同时收录于 8/yewai",
+      "12格外圈水果机转盘，4颗押注红键，初始剩余点数5，由「乐乐 Lv.1」主持",
+      "有几率获得木材与家具礼盒"
+    ],
+    "numericParams": {
+      "dailyLimit": 2,
+      "nonVipCooldownMinutes": 10,
+      "boardTiles": 12,
+      "betButtons": 4,
+      "startingPoints": 5
+    },
+    "npcs": [
+      "乐乐"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/xiaowu_小屋收集木材攻略大全_1_2df03e.jpg",
+      "ui_panels/xiaowu_小屋收集木材攻略大全_2_9578d1.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131218-624877.html",
+      "https://news.7k7k.com/snjlw/8/yewai/20131201-626007.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_STONE",
+    "name": "小屋收集石材（打宝石龙）",
+    "zone": "8/xiaowu",
+    "category": "minigame",
+    "entryPath": [
+      "小屋底部「石材」按钮（或大地图野外「石材」）",
+      "敲击宝石龙"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "预计耗时 2 分钟（精确每日次数存疑）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "石材",
+      "家具"
+    ],
+    "coreRules": [
+      "跨栏同时收录于 8/yewai",
+      "3×3共9洞打地鼠小游戏（打宝石龙），倒计时约60秒（实拍52）",
+      "积分越高获得的石材与家具奖励越多"
+    ],
+    "numericParams": {
+      "holes": 9,
+      "timerSecondsApprox": 60,
+      "estMinutes": 2
+    },
+    "npcs": [],
+    "relatedPets": [
+      "宝石龙"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/xiaowu_小屋收集石材攻略_1_3ab668.jpg",
+      "ui_panels/xiaowu_小屋收集石材攻略_2_45ef50.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131218-624879.html",
+      "https://news.7k7k.com/snjlw/8/yewai/20131201-626007.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "XW_NATURE",
+    "name": "小屋性格培养（原右京洗性格）",
+    "zone": "8/xiaowu",
+    "category": "pet_growth",
+    "entryPath": [
+      "2013-04: 精灵中心→右京",
+      "2013-11: 小屋右侧栏「性格」",
+      "2014-01: 小屋左上角「日常→委托」第2页"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "早期每日3次；后期递增花费（大虾建议≤3次）；VIP6每日免费",
+    "currenciesIn": [
+      "珍珠（首次300起递增）",
+      "性格培育剂"
+    ],
+    "rewardsOut": [
+      "重置精灵性格"
+    ],
+    "coreRules": [
+      "第一次消耗300珍珠，之后每次依次递增",
+      "左右箭头可切换不同精灵",
+      "VIP6享受每天免费培养性格特权"
+    ],
+    "numericParams": {
+      "firstCostPearl": 300,
+      "earlyDailyLimit": 3,
+      "recommendedMaxTries": 3
+    },
+    "npcs": [
+      "右京"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131101-624872.html",
+      "https://news.7k7k.com/snjlw/8/xiaowu/20140107-628900.html",
+      "https://news.7k7k.com/snjlw/20130415-574258.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_IV_ENHANCE",
+    "name": "小屋个体强化（原左助洗天赋）",
+    "zone": "8/xiaowu",
+    "category": "pet_growth",
+    "entryPath": [
+      "2013-04: 精灵中心→左助",
+      "2013-11: 小屋右侧栏「个体」",
+      "2014-01: 小屋左上角「日常→委托」第2页"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "早期每日3次（可能失败）；VIP6前2次必成功",
+    "currenciesIn": [
+      "珍珠（首次300起递增）",
+      "个体强化剂",
+      "品质胶囊（升5星）"
+    ],
+    "rewardsOut": [
+      "提升精灵个体值（IV）"
+    ],
+    "coreRules": [
+      "第一次消耗300珍珠，之后依次递增",
+      "个体分段：0~5(1星)、6~10(2星)、11~19(3星)、20~25(4星，普通洗上限)、26~31(5星稀有)",
+      "VIP6前两次个体强化必成功；满个体(31)精灵跟随脚下带光圈"
+    ],
+    "numericParams": {
+      "firstCostPearl": 300,
+      "earlyDailyLimit": 3,
+      "normalIvCap": 25,
+      "maxIv": 31,
+      "vip6GuaranteedSuccessCount": 2
+    },
+    "npcs": [
+      "左助"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/xiaowu_小屋个体强化攻略_1_bd4ef4.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131105-624867.html",
+      "https://news.7k7k.com/snjlw/8/xiaowu/20140107-628892.html",
+      "https://news.7k7k.com/snjlw/20130415-574258.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_AMULET",
+    "name": "小屋护符",
+    "zone": "8/xiaowu",
+    "category": "equipment",
+    "entryPath": [
+      "小屋",
+      "点击「护符」",
+      "探险获得护符",
+      "装备至精灵 / 吞噬升级"
+    ],
+    "unlockCondition": "必须先完成主线剧情任务才能看到护符任务",
+    "cadence": "always",
+    "limits": "常驻（探险每日次数存疑）",
+    "currenciesIn": [
+      "趣丸币（卸下已装备护符时消耗）"
+    ],
+    "rewardsOut": [
+      "普通/良好/优秀护符（另含蓝色护符）",
+      "精灵战斗力加成"
+    ],
+    "coreRules": [
+      "护符分普通、良好、优秀三档",
+      "背包为6×4=24格（支持翻页），单只精灵可装备3枚护符",
+      "可一键吃掉背包内所有护符提供升级经验",
+      "一旦装备，卸下必须花费趣丸币"
+    ],
+    "numericParams": {
+      "bagSlotsPerPage": 24,
+      "slotsPerPet": 3,
+      "qualityTiers": [
+        "普通",
+        "良好",
+        "优秀"
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "护符探险",
+      "护符装备与升级"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/18_xiaowu_amulet.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20140107-628934.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_EV_WHEEL",
+    "name": "小屋努力转（大家努力转）",
+    "zone": "8/xiaowu",
+    "category": "pet_growth",
+    "entryPath": [
+      "小屋",
+      "左上角「努力转」",
+      "点击转盘「开始」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "按珍珠余额转动",
+    "currenciesIn": [
+      "珍珠（6,000 / 次）"
+    ],
+    "rewardsOut": [
+      "努力值 +3 / +6 / +9"
+    ],
+    "coreRules": [
+      "大转盘3档奖励：3、6、9点努力值",
+      "单次消耗6,000珍珠（截图实拍）",
+      "努力值优先分配给主宠精灵；1点努力值=1点战斗力；上限510"
+    ],
+    "numericParams": {
+      "costPearl": 6000,
+      "evTiers": [
+        3,
+        6,
+        9
+      ],
+      "evToCpRatio": 1,
+      "maxTotalEv": 510
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/14_xiaowu_ev_wheel.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20140113-630029.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20140114-630226.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_FEAST",
+    "name": "小屋大餐",
+    "zone": "8/xiaowu",
+    "category": "pet_growth",
+    "entryPath": [
+      "小屋",
+      "点击「大餐」",
+      "点击「享受大餐」",
+      "点击「一键拾取」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "按轮次消耗（每日上限存疑）",
+    "currenciesIn": [
+      "珍珠（第1轮1,000珍珠）",
+      "趣丸币"
+    ],
+    "rewardsOut": [
+      "经验（如5,000）",
+      "小型/中型甜甜圈"
+    ],
+    "coreRules": [
+      "跨栏收录于 8/xiaowu（Wayback抢救）",
+      "阶梯式多国宴席抽盘（8×2=16格拾取栏）：土耳其大餐（5,000经验+小甜甜圈）、法国大餐（必得中甜甜圈）、中国大餐",
+      "支持「一键拾取」"
+    ],
+    "numericParams": {
+      "round1CostPearl": 1000,
+      "turkeyExp": 5000,
+      "lootGridSlots": 16
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "土耳其大餐",
+      "法国大餐",
+      "中国大餐"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/19_xiaowu_feast.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20140208-633500.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_HARVEST",
+    "name": "小屋采摘",
+    "zone": "8/xiaowu",
+    "category": "pet_growth",
+    "entryPath": [
+      "小屋",
+      "点击「采摘」",
+      "消耗珍珠采摘果实"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "按珍珠余额采摘（精确次数上限存疑）",
+    "currenciesIn": [
+      "珍珠（各档位树不同）"
+    ],
+    "rewardsOut": [
+      "粉色/白色/黄色/绿色/蓝色个体果实"
+    ],
+    "coreRules": [
+      "阶梯式神树抽盘（16格拾取栏）：上古之树（产粉/蓝/白基础果实）、幸运之树（必遇绿色果实，稀有果实概率提升3倍）",
+      "5色个体果实分别对应不同品相强化"
+    ],
+    "numericParams": {
+      "fruitColors": 5,
+      "rareBoostMultiplier": 3,
+      "lootGridSlots": 16
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "上古之树",
+      "幸运之树"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/16_xiaowu_caizhai.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20140208-633533.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_XIULIAN",
+    "name": "小屋修炼",
+    "zone": "8/xiaowu",
+    "category": "pet_growth",
+    "entryPath": [
+      "小屋",
+      "点击「修炼」",
+      "消耗珍珠抽取努力值",
+      "点击「一键拾取」分配"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "按珍珠余额抽取（精确次数上限存疑）",
+    "currenciesIn": [
+      "珍珠"
+    ],
+    "rewardsOut": [
+      "攻击/特攻/防御/特防 努力值（+1/+2/+3）"
+    ],
+    "coreRules": [
+      "16格阶梯抽盘（示例场景「华山之巅」），触发祝福后多点努力值概率提升3倍",
+      "可抽到攻击、特攻、防御、特防4项努力值，最高单格+3",
+      "1点努力值=1点战斗力"
+    ],
+    "numericParams": {
+      "evStats": [
+        "攻击",
+        "特攻",
+        "防御",
+        "特防"
+      ],
+      "evRollValues": [
+        1,
+        2,
+        3
+      ],
+      "boostMultiplier": 3
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/15_xiaowu_xiulian.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20140208-633538.html",
+      "https://news.7k7k.com/snjlw/xiaobian/daxia/20140217-626073.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_PLANT",
+    "name": "小屋种植（果园）",
+    "zone": "8/xiaowu",
+    "category": "farming",
+    "entryPath": [
+      "小屋",
+      "点击「种植」",
+      "选种子播种",
+      "浇灌等待收获开宝箱",
+      "公告牌「春季果园大兑换」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "成熟周期约24小时（实拍22:58:2x）；最多浇灌6次（实拍1/6）",
+    "currenciesIn": [
+      "种子"
+    ],
+    "rewardsOut": [
+      "收获宝箱",
+      "黄宝石（公告牌兑换奖品）",
+      "果园积分"
+    ],
+    "coreRules": [
+      "3×3共9块斜角农田地块",
+      "土地品质分星级（实拍「黄土地」2/5星，果园积分104/200）",
+      "收获宝箱开出黄宝石，于公告牌春季果园大兑换换奖"
+    ],
+    "numericParams": {
+      "plots": 9,
+      "growthHoursApprox": 24,
+      "maxWaterings": 6,
+      "sampleSoil": "黄土地",
+      "sampleOrchardScoreCap": 200
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "果园地块",
+      "春季果园大兑换"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/13_xiaowu_plant_plot.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20140208-633547.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_BREED",
+    "name": "小屋繁殖",
+    "zone": "8/xiaowu",
+    "category": "pet_growth",
+    "entryPath": [
+      "小屋",
+      "点击「繁殖」",
+      "放入同种100级雄雌精灵",
+      "点击「开始繁殖」"
+    ],
+    "unlockCondition": "两只同种、不同性别（♂+♀）且均达到 Lv.100 的精灵",
+    "cadence": "always",
+    "limits": "需符合本期繁殖公式（冷却/费用存疑）",
+    "currenciesIn": [
+      "同种Lv.100雄雌精灵（是否消耗亲代存疑）"
+    ],
+    "rewardsOut": [
+      "二代精灵",
+      "三代精灵"
+    ],
+    "coreRules": [
+      "顶部展示「本期繁殖公式」（一代精灵→二代精灵→三代精灵）",
+      "左右双祭坛分别放入雄性与雌性（实拍示例：电斑马）"
+    ],
+    "numericParams": {
+      "requiredLevel": 100,
+      "generations": 3
+    },
+    "npcs": [],
+    "relatedPets": [
+      "电斑马"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/17_xiaowu_breed.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20140208-633561.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "XW_CHARM",
+    "name": "小屋魅力",
+    "zone": "8/xiaowu",
+    "category": "social",
+    "entryPath": [
+      "小屋",
+      "点击「魅力」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "常驻（计算公式存疑）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "魅力值（联动竞技中心魅力排行榜领奖）"
+    ],
+    "coreRules": [
+      "提升与展示个人魅力值，对应竞技中心魅力排行榜"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20140208-633563.html",
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625583.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "XW_MENTOR_THERMO_MED",
+    "name": "小屋附加三项：收徒 / 温度计 / 药箱炼药",
+    "zone": "8/xiaowu",
+    "category": "misc",
+    "entryPath": [
+      "小屋左上角「收徒」",
+      "小屋左上角「温度计(0/10)」",
+      "小屋室内「药箱」"
+    ],
+    "unlockCondition": "药箱需击败神兽山黑衣人；炼药需声望≈1,040",
+    "cadence": "daily",
+    "limits": "温度计进度条 0/10（详情原文已301丢失）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "收徒：绝版装扮",
+      "温度计：1,500 珍珠",
+      "药箱：PvP专用血药"
+    ],
+    "coreRules": [
+      "小屋奖励大全(625994)：收徒奖绝版装扮，温度计奖1,500珍珠",
+      "新手秘诀(588901)：打完神兽山黑衣人小屋出现药箱（血药仅PvP可用）；声望≈1,040开炼药"
+    ],
+    "numericParams": {
+      "thermometerRewardPearl": 1500,
+      "thermometerGaugeMax": 10,
+      "alchemyReputationUnlock": 1040
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/01_xiaowu_zhuachong_btn.jpg",
+      "zone8_imgs/12_xiaowu_deco_room.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131201-625994.html",
+      "https://news.7k7k.com/snjlw/20130625-588901.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "ZY_SUMMON",
+    "name": "庄园召唤阵（每日免费刷新宠物）",
+    "zone": "8/zhuangyuan",
+    "category": "pet_acquisition",
+    "entryPath": [
+      "小屋",
+      "左下出口进入「庄园」",
+      "点击左侧符文石碑 或 右下角「召唤」按钮",
+      "选择「契约」领取 或 「放弃」转经验 / 点「扩建」升级"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 1 次（预计1分钟）；扩建疑似每日1次（截图见「已扩建」）",
+    "currenciesIn": [
+      "领取宠物免费（0消耗）",
+      "扩建：200 珍珠 / 次"
+    ],
+    "rewardsOut": [
+      "每日1只免费精灵（高等级可出稀有精灵）",
+      "放弃转 +15 召唤阵经验"
+    ],
+    "coreRules": [
+      "验证玩家记忆「小屋每天刷新免费宠物」的真实载体！",
+      "每天自动召唤1只宠物，无需战斗与精灵球，点「契约」直接获得",
+      "点「放弃」给召唤阵增加15点经验",
+      "点「扩建」消耗200珍珠获得15点经验（实拍Lv.1槽30/90，Lv.3槽150/180）"
+    ],
+    "numericParams": {
+      "dailyLimit": 1,
+      "estMinutes": 1,
+      "abandonExp": 15,
+      "expandCostPearl": 200,
+      "expandExp": 15,
+      "lv1ExpMax": 90,
+      "lv3ExpMax": 180
+    },
+    "npcs": [],
+    "relatedPets": [
+      "浣熊宝宝(ID:038)"
+    ],
+    "subScreens": [
+      "召唤阵升级面板",
+      "宠物契约/放弃弹窗"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/04_zy_summon_scene.jpg",
+      "zone8_imgs/05_zy_summon_upgrade.jpg",
+      "zone8_imgs/06_zy_summon_contract.jpg",
+      "zone8_imgs/07_zy_summon_early.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131218-624715.html",
+      "https://news.7k7k.com/snjlw/20130819-600409.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131224-626167.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_TRAVEL",
+    "name": "庄园旅游",
+    "zone": "8/zhuangyuan",
+    "category": "daily_exp",
+    "entryPath": [
+      "庄园",
+      "左上角「旅游」",
+      "依次点击「蹭车」「学徒」「坐直升机」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 1 轮（预计1分钟）；坐直升机每2天可坐1次",
+    "currenciesIn": [
+      "坐直升机：100 小钱钱（其余免费）"
+    ],
+    "rewardsOut": [
+      "蹭车：5,000经验+1水果",
+      "学徒：5,000经验+随机闪光美食配方+50小钱钱",
+      "坐直升机：12,500经验+1水果"
+    ],
+    "coreRules": [
+      "三项全做合计 22,500 经验",
+      "学徒每日产50小钱钱，攒2天=100小钱钱可坐1次直升机",
+      "弹出「进击」小游戏时开始后直接点右上叉关闭即可"
+    ],
+    "numericParams": {
+      "dailyLimit": 1,
+      "hitchhikeExp": 5000,
+      "apprenticeExp": 5000,
+      "apprenticeCoins": 50,
+      "helicopterCostCoins": 100,
+      "helicopterExp": 12500,
+      "maxTotalExp": 22500
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "蹭车",
+      "坐直升机",
+      "学徒"
+    ],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_庄园旅游攻略_2_1e7250.png"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131217-624416.html",
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131203-625979.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_DETECTIVE",
+    "name": "庄园破案（侦探事务所·全民来破案）",
+    "zone": "8/zhuangyuan",
+    "category": "daily_exp",
+    "entryPath": [
+      "庄园",
+      "左上角「破案」",
+      "点击中央「GO」掷骰子前进"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日1轮（普通3次掷骰、VIP 4次掷骰，预计2分钟）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "每步格子奖品",
+      "完工约 15,000 可分配宠物经验"
+    ],
+    "coreRules": [
+      "18格环形大富翁棋盘，每走一步获格内奖品",
+      "当日次数用完后发放约15,000可分配宠物经验",
+      "左下角「侦探笔记」可回顾动画剧情"
+    ],
+    "numericParams": {
+      "dailyRollsNormal": 3,
+      "dailyRollsVip": 4,
+      "boardTiles": 18,
+      "estCompletionExp": 15000,
+      "estMinutes": 2
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "大富翁棋盘",
+      "侦探笔记"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/23_zy_detective.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131201-624459.html",
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131203-625979.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_SAIL",
+    "name": "庄园出海（海洋探险队）",
+    "zone": "8/zhuangyuan",
+    "category": "gathering",
+    "entryPath": [
+      "庄园",
+      "点击岸边「贝壳」或右下「出海」",
+      "二选一「出海」或「奇遇」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日二选一不可更改：出海3次（非VIP冷却5~10分，VIP无冷却）或奇遇15次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "大量海鲜",
+      "宠物经验"
+    ],
+    "coreRules": [
+      "含独立「航海」生活等级（实拍Lv.3）",
+      "出海模式每次约1分钟不可跳过动画剧情；奇遇模式快速连点「进击」+随机选项",
+      "VIP玩家出海无冷却时间"
+    ],
+    "numericParams": {
+      "sailDailyLimit": 3,
+      "adventureDailyLimit": 15,
+      "nonVipCooldownMinutes": [
+        5,
+        10
+      ],
+      "vipCooldownMinutes": 0
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "出海（航海）",
+      "奇遇"
+    ],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_庄园出海攻略_2_5f3bf4.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131217-624558.html",
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131203-625979.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_PATROL",
+    "name": "庄园巡山",
+    "zone": "8/zhuangyuan",
+    "category": "gathering",
+    "entryPath": [
+      "庄园",
+      "点击「路标」或下方「巡山」",
+      "二选一「巡逻」或「奇遇」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日二选一不可更改：巡逻3次（非VIP冷却5~10分，VIP无冷却）或奇遇15次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "大量水果",
+      "宠物经验"
+    ],
+    "coreRules": [
+      "巡逻模式每次约1分钟不可跳过剧情；奇遇模式连点「进击」+选项速刷",
+      "VIP玩家巡山无冷却时间"
+    ],
+    "numericParams": {
+      "patrolDailyLimit": 3,
+      "adventureDailyLimit": 15,
+      "nonVipCooldownMinutes": [
+        5,
+        10
+      ],
+      "vipCooldownMinutes": 0
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "巡逻",
+      "奇遇"
+    ],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_庄园巡山攻略_1_b09706.jpg",
+      "ui_panels/zhuangyuan_庄园巡山攻略_2_539167.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131217-624586.html",
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131203-625979.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_COOK",
+    "name": "庄园烹饪",
+    "zone": "8/zhuangyuan",
+    "category": "crafting",
+    "entryPath": [
+      "庄园",
+      "点击中央「篝火」或右下「烹饪」",
+      "二选一「烹饪」或「帮厨」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日二选一不可更改：烹饪3次（VIP无冷却）或帮厨15次",
+    "currenciesIn": [
+      "水果",
+      "海鲜（帮厨无消耗）"
+    ],
+    "rewardsOut": [
+      "各类菜系料理 / 闪光料理（喂宠物直接升1级！）",
+      "宠物经验",
+      "食材"
+    ],
+    "coreRules": [
+      "含独立「厨艺」等级（实拍Lv.3）",
+      "放入任意食材制作料理；xiaobian/daxia(626057)证实菜肴可让宠物直接提升1级（90级后极值）",
+      "VIP玩家烹饪无冷却"
+    ],
+    "numericParams": {
+      "cookDailyLimit": 3,
+      "helperDailyLimit": 15,
+      "dishLevelUpAmount": 1
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "烹饪",
+      "帮厨"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/24_zy_cooking.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131217-624615.html",
+      "https://news.7k7k.com/snjlw/xiaobian/daxia/20131223-626057.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_COLLECT",
+    "name": "庄园收集（庄园收集计划）",
+    "zone": "8/zhuangyuan",
+    "category": "collection",
+    "entryPath": [
+      "庄园",
+      "左上角「收集」",
+      "切换料理/水果/海鲜页签领取奖励"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "常驻图鉴收集",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "2,000 珍珠"
+    ],
+    "coreRules": [
+      "3大主页签：料理、水果、海鲜",
+      "料理下分中国菜系：鲁菜、川菜、粤菜、闽菜、湘菜等（含「闪光料理」切换）"
+    ],
+    "numericParams": {
+      "rewardPearl": 2000,
+      "mainTabs": [
+        "料理",
+        "水果",
+        "海鲜"
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "鲁菜",
+      "川菜",
+      "粤菜",
+      "闽菜",
+      "湘菜",
+      "闪光料理",
+      "水果",
+      "海鲜"
+    ],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_少年精灵王收集攻略_2_4691e7.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131201-624798.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_CARD",
+    "name": "庄园卡牌（卡牌大闯关）",
+    "zone": "8/zhuangyuan",
+    "category": "minigame",
+    "entryPath": [
+      "庄园",
+      "左上角「卡牌」",
+      "开始对战",
+      "分配经验 / 右上「卡牌兑换」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 3 次（预计2分钟）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "5,000 经验 / 次（共15,000/天）",
+      "精灵卡牌（可兑换奖励）"
+    ],
+    "coreRules": [
+      "拥有独立「卡牌战力」（实拍1900）",
+      "每次挑战获得5,000经验，胜出获得卡牌用于右上角兑换"
+    ],
+    "numericParams": {
+      "dailyLimit": 3,
+      "expPerMatch": 5000,
+      "dailyTotalExp": 15000,
+      "estMinutes": 2
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "卡牌闯关",
+      "卡牌兑换"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/22_zy_card_ui.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131218-624751.html",
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131203-625979.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_SPORTS",
+    "name": "庄园运动会",
+    "zone": "8/zhuangyuan",
+    "category": "idle_event",
+    "entryPath": [
+      "庄园",
+      "右上角「运动会」",
+      "选项目与对应系别宠物",
+      "挂机观赛领运动值"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "每日无限次（约3分钟/次）；奖励按月重置（实拍2014.1.1换期）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "运动值 → 月度4档：100(梳妆台家具)/300(壁纸)/600(卡片)/1000(服装)"
+    ],
+    "coreRules": [
+      "基本无需手动操作，挂机等待剧情播放完结算运动值",
+      "不同系别宠物擅长不同项目，选对应系提高高分概率"
+    ],
+    "numericParams": {
+      "estMinutesPerRun": 3,
+      "monthlyRewardTiers": [
+        100,
+        300,
+        600,
+        1000
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "项目选择",
+      "本月运动值奖励"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/25_zy_sports.jpg",
+      "ui_panels/zhuangyuan_庄园运动会攻略_1_41a18b.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131218-624746.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131224-626138.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_DIVINE",
+    "name": "庄园占卜（独一无二的我·个性测试）",
+    "zone": "8/zhuangyuan",
+    "category": "daily_social",
+    "entryPath": [
+      "庄园",
+      "右下角「占卜」",
+      "完成4道A/B测试题",
+      "领经验 / 点「找一找」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 1 次占卜 + 5 次找一找（预计2分钟）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "5,000 经验",
+      "有缘人社交匹配"
+    ],
+    "coreRules": [
+      "每期推出主题心理测试（共4道A/B二选题，按节日/季节更新专题）",
+      "答完获得5,000经验并可匹配测试结果相近的玩家"
+    ],
+    "numericParams": {
+      "dailyDivineLimit": 1,
+      "dailyMatchLimit": 5,
+      "questionsCount": 4,
+      "expReward": 5000
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_庄园占卜攻略大全_2_f52f94.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131202-624854.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_MOVIE",
+    "name": "庄园微电影（影院）",
+    "zone": "8/zhuangyuan",
+    "category": "entertainment",
+    "entryPath": [
+      "庄园",
+      "左上角「电影」",
+      "选剧集",
+      "点「马上观影」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "每日不限次数（约2分钟/次）",
+    "currenciesIn": [
+      "1,000 珍珠 / 次"
+    ],
+    "rewardsOut": [
+      "5,000 经验 / 次"
+    ],
+    "coreRules": [
+      "趣丸影业出品，实拍首映大片《金刚铁甲龙》(KING KONG)，主演莫老师/希莉娅，导演吉拉斯、编剧莫老师、监制艾伦",
+      "票价1,000珍珠，观影奖励5,000经验"
+    ],
+    "numericParams": {
+      "ticketCostPearl": 1000,
+      "expReward": 5000,
+      "estMinutes": 2
+    },
+    "npcs": [
+      "莫老师",
+      "希莉娅",
+      "吉拉斯",
+      "艾伦"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_少年精灵王微电影攻略_2_e568ed.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131218-624762.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_SEAFOOD_SET",
+    "name": "庄园海鲜商人（粉红泡泡套装）",
+    "zone": "8/zhuangyuan",
+    "category": "exchange",
+    "entryPath": [
+      "庄园",
+      "与NPC「海鲜商人」对话",
+      "提交18个任意海鲜"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "服装穿戴期限 14 天",
+    "currenciesIn": [
+      "任意海鲜 ×18"
+    ],
+    "rewardsOut": [
+      "粉红泡泡套装（14天期限）"
+    ],
+    "coreRules": [
+      "跨栏收录于 8/zhuangyuan（Wayback抢救），提交任意18个海鲜兑换14天期限套装"
+    ],
+    "numericParams": {
+      "seafoodRequired": 18,
+      "outfitDurationDays": 14
+    },
+    "npcs": [
+      "海鲜商人"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20140103-628392.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_FASHION_HEART",
+    "name": "庄园时尚（免费爱心时装）",
+    "zone": "8/zhuangyuan",
+    "category": "exchange",
+    "entryPath": [
+      "庄园",
+      "上方「时尚」（后期同步见于VIP乐园）",
+      "每日献爱心攒爱心券兑换"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日献爱心",
+    "currenciesIn": [
+      "爱心券 ×10 / 套"
+    ],
+    "rewardsOut": [
+      "免费时装"
+    ],
+    "coreRules": [
+      "2013-10-12 Wayback实证：每套时装需消耗10张爱心券兑换"
+    ],
+    "numericParams": {
+      "heartCouponsPerOutfit": 10
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20131012-611137.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_MG_EAT",
+    "name": "庄园小游戏 · 吃吃看",
+    "zone": "8/zhuangyuan",
+    "category": "minigame",
+    "entryPath": [
+      "庄园",
+      "右上角「小游戏」",
+      "选择「吃吃看」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "每日无限次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "游戏值",
+      "食材"
+    ],
+    "coreRules": [
+      "类似大鱼吃小鱼：控制小鲸鱼按左上提示吃掉更小的鱼长大，3星评价"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_庄园小游戏吃吃看攻略_1_ac9a8d.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131201-624775.html",
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131218-624842.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_MG_BOUNCE",
+    "name": "庄园小游戏 · 顶顶看",
+    "zone": "8/zhuangyuan",
+    "category": "minigame",
+    "entryPath": [
+      "庄园",
+      "右上角「小游戏」",
+      "选择「顶顶看」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "每日无限次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "游戏值",
+      "食材"
+    ],
+    "coreRules": [
+      "鼠标左右移动控制宠物顶起食材运送到对岸；点击鼠标左键可用力顶起"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_庄园小游戏顶顶看攻略_1_41c9ad.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131201-624805.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_MG_DRAW",
+    "name": "庄园小游戏 · 画画看",
+    "zone": "8/zhuangyuan",
+    "category": "minigame",
+    "entryPath": [
+      "庄园",
+      "右上角「小游戏」",
+      "选择「画画看」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "每日无限次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "游戏值",
+      "食材"
+    ],
+    "coreRules": [
+      "鼠标连线将相同宠物配对连接完成关卡"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_庄园小游戏画画看攻略_1_42f6d1.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131201-624806.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_MG_MATCH3",
+    "name": "庄园小游戏 · 排排看",
+    "zone": "8/zhuangyuan",
+    "category": "minigame",
+    "entryPath": [
+      "庄园",
+      "右上角「小游戏」",
+      "选择「排排看」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "每日无限次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "游戏值",
+      "食材"
+    ],
+    "coreRules": [
+      "六边形蜂巢棋盘三消：点击移动宠物头像，3个及以上相连消除获积分，支持道具"
+    ],
+    "numericParams": {
+      "gridGeometry": "hexagonal",
+      "matchMin": 3
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/26_zy_match3.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131201-624813.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_MG_RUSH",
+    "name": "庄园小游戏 · 冲冲看",
+    "zone": "8/zhuangyuan",
+    "category": "minigame",
+    "entryPath": [
+      "庄园",
+      "右上角「小游戏」",
+      "选择「冲冲看」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "每日无限次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "游戏值",
+      "食材"
+    ],
+    "coreRules": [
+      "鼠标控制宠物移动并消灭沿途敌人，合理使用道具通关（624842汇总表误作「虫虫看」）"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/zhuangyuan_庄园小游戏冲冲看攻略_1_62230d.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131201-624821.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZY_MG_CATALOG_EXTRA",
+    "name": "庄园目录证实的其余5款小游戏（填填看/冲浪赛/丢丢看/守守看/飞飞看）",
+    "zone": "8/zhuangyuan",
+    "category": "minigame",
+    "entryPath": [
+      "庄园",
+      "右上角「小游戏」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "原文已301无快照，细节存疑",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "游戏值",
+      "食材（推测）"
+    ],
+    "coreRules": [
+      "7k7k全站目录证实存在：填填看(612786)、精灵冲浪赛(613991)、精灵丢丢看(615282)、守守看(618333)、飞飞看(624580)",
+      "具体操作规则因平级页301跳转无快照标注[UNVERIFIED]"
+    ],
+    "numericParams": {
+      "catalogExtraCount": 5
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "填填看",
+      "精灵冲浪赛",
+      "精灵丢丢看",
+      "守守看",
+      "飞飞看"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/zhuangyuan/20131218-624842.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "CZ_SHANBEI",
+    "name": "扇贝镇 · 胜利道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图",
+      "扇贝镇"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "胜利道馆徽章",
+      "考古挖掘物",
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "普系胜利道馆；训练师协会发源地、首座对战中心、王者之战首场资格赛；全城仅有1辆交通工具",
+      "含幻梦空间随机精灵与考古发掘"
+    ],
+    "numericParams": {
+      "gymType": "普",
+      "vehiclesInTown": 1
+    },
+    "npcs": [
+      "莫老师"
+    ],
+    "relatedPets": [
+      "绵绵球",
+      "暖鹦鹉"
+    ],
+    "subScreens": [
+      "胜利道馆",
+      "幻梦空间",
+      "对战中心"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624903.html",
+      "https://news.7k7k.com/snjlw/20130415-574239.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_LANXING",
+    "name": "蓝星镇 · 烈焰道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图",
+      "蓝星镇"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "烈焰道馆徽章",
+      "考古挖掘物",
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "火系烈焰道馆；内设闯关中心、幻梦空间、考古发掘"
+    ],
+    "numericParams": {
+      "gymType": "火"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "烈焰道馆",
+      "幻梦空间",
+      "闯关中心"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624907.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_XIYING",
+    "name": "西映市 · 天雷道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图",
+      "西映市"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "天雷道馆徽章",
+      "考古挖掘物",
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "电系天雷道馆；内设幻梦空间、考古挖掘物"
+    ],
+    "numericParams": {
+      "gymType": "电"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "天雷道馆",
+      "幻梦空间"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624908.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_QIJIE",
+    "name": "七节镇 · 大地道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图",
+      "七节镇"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "大地道馆徽章",
+      "考古挖掘物",
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "地系大地道馆；内设闯关中心、幻梦空间、考古发掘"
+    ],
+    "numericParams": {
+      "gymType": "地"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "大地道馆",
+      "幻梦空间",
+      "闯关中心"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624910.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_BAIJIN",
+    "name": "白金港 · 海浪道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图",
+      "白金港"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "海浪道馆徽章",
+      "考古挖掘物",
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "水系海浪道馆（馆主珊瑚，阿伦之师）；海滨港口城市；含幻梦空间与考古挖掘物"
+    ],
+    "numericParams": {
+      "gymType": "水"
+    },
+    "npcs": [
+      "珊瑚"
+    ],
+    "relatedPets": [],
+    "subScreens": [
+      "海浪道馆",
+      "幻梦空间"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624911.html",
+      "https://news.7k7k.com/snjlw/20130415-574263.html",
+      "https://news.7k7k.com/snjlw/xiaobian/xiaoshuai/20131223-626084.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_KONGZHI",
+    "name": "空志镇 · 飓风道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图（左上角）",
+      "空志镇"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "飓风道馆徽章",
+      "考古挖掘物",
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "飞系飓风道馆；位于世界地图左上方；含幻梦空间与考古挖掘物"
+    ],
+    "numericParams": {
+      "gymType": "飞",
+      "mapRegion": "左上方"
+    },
+    "npcs": [
+      "橙子"
+    ],
+    "relatedPets": [],
+    "subScreens": [
+      "飓风道馆",
+      "幻梦空间"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/08_r15_hotspring_map.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624913.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_CHUNLEI",
+    "name": "春雷市 · 森林道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图",
+      "春雷市"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "森林道馆徽章",
+      "考古挖掘物",
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "草系森林道馆；内设闯关中心、幻梦空间、考古发掘"
+    ],
+    "numericParams": {
+      "gymType": "草"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "森林道馆",
+      "幻梦空间",
+      "闯关中心"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131201-624914.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_SHENYANG",
+    "name": "沉阳市 · 虫群道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图（右上方）",
+      "沉阳市"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "虫群道馆徽章",
+      "考古挖掘物"
+    ],
+    "coreRules": [
+      "虫系虫群道馆（推荐飞行系克制）；连接21号公路；内设闯关中心"
+    ],
+    "numericParams": {
+      "gymType": "虫",
+      "mapRegion": "右上方",
+      "counterTypes": [
+        "飞"
+      ],
+      "connectedRoutes": [
+        "21号公路"
+      ]
+    },
+    "npcs": [
+      "阿彻"
+    ],
+    "relatedPets": [],
+    "subScreens": [
+      "虫群道馆",
+      "闯关中心"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624916.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_FEIXUE",
+    "name": "飞雪市 · 冰雪道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图（右上方）",
+      "飞雪市"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "冰雪道馆徽章",
+      "考古挖掘物"
+    ],
+    "coreRules": [
+      "冰系冰雪道馆（推荐火系克制）；通往飞雪市近郊；内设闯关中心"
+    ],
+    "numericParams": {
+      "gymType": "冰",
+      "mapRegion": "右上方",
+      "counterTypes": [
+        "火"
+      ],
+      "connectedRoutes": [
+        "飞雪市近郊"
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "冰雪道馆",
+      "闯关中心"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131201-624917.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_LONGDONG",
+    "name": "龙东市 · 毒雾道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图（右边）",
+      "龙东市"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "毒雾道馆徽章",
+      "考古挖掘物"
+    ],
+    "coreRules": [
+      "毒系毒雾道馆（推荐地面/超能系克制）；通往22号公路；内设闯关中心"
+    ],
+    "numericParams": {
+      "gymType": "毒",
+      "mapRegion": "右边",
+      "counterTypes": [
+        "地",
+        "超"
+      ],
+      "connectedRoutes": [
+        "22号公路"
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "毒雾道馆",
+      "闯关中心"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131201-624918.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_SAIFAN",
+    "name": "赛番市 · 钢烈道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图",
+      "赛番市"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "钢烈道馆徽章",
+      "考古挖掘物",
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "钢系钢烈道馆；机械化风格城镇；含幻梦空间与考古挖掘物"
+    ],
+    "numericParams": {
+      "gymType": "钢"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "钢烈道馆",
+      "幻梦空间"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624901.html",
+      "https://news.7k7k.com/snjlw/xiaobian/daxia/20131223-626074.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_YUANDU",
+    "name": "圆度市 · 斗士道馆",
+    "zone": "8/chengzhen",
+    "category": "town",
+    "entryPath": [
+      "大地图（上方）",
+      "圆度市"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "斗士道馆徽章",
+      "考古挖掘物",
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "斗系斗士道馆；连接12号公路与圆度市近郊；内设闯关中心"
+    ],
+    "numericParams": {
+      "gymType": "斗",
+      "mapRegion": "上方",
+      "connectedRoutes": [
+        "12号公路",
+        "圆度市近郊"
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "斗士道馆",
+      "闯关中心"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624899.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131108-626002.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CZ_DREAM_SPACE",
+    "name": "城镇通用 · 幻梦空间",
+    "zone": "8/chengzhen",
+    "category": "wild_encounter",
+    "entryPath": [
+      "任意城镇地图",
+      "点击随机刷新的游荡精灵"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "无限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "随机野生精灵"
+    ],
+    "coreRules": [
+      "点击城镇内随机精灵传送进「幻梦空间」捕捉随机精灵（见春雷/扇贝/蓝星/七节/赛番/西映/白金/空志攻略）"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131201-624914.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131218-624901.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "YW_R14_MONEYTREE",
+    "name": "14号公路 · 摇钱树",
+    "zone": "8/yewai",
+    "category": "wild_gimmick",
+    "entryPath": [
+      "大地图（中间偏右）",
+      "14号公路「摇钱树」",
+      "对话NPC「植物学者」",
+      "浇灌幼苗"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "按月重置通关次数（实拍2013-12-19剩余9次，1月2日刷新）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "邮票",
+      "珍珠",
+      "随机惊喜奖励"
+    ],
+    "coreRules": [
+      "第一关共9棵摇钱树幼苗（3×3菱形排布）",
+      "每过一关减少若干棵，直到最后一关剩1棵浇灌通关"
+    ],
+    "numericParams": {
+      "stage1Seedlings": 9,
+      "observedRemainingClears": 9,
+      "observedResetDate": "1月2日"
+    },
+    "npcs": [
+      "植物学者"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/40_r14_moneytree.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/yewai/20131219-625089.html",
+      "https://news.7k7k.com/snjlw/8/yewai/20131201-626007.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "YW_R15_HOTSPRING",
+    "name": "15号公路 · 温泉（百万经验泡出来）",
+    "zone": "8/yewai",
+    "category": "idle_exp",
+    "entryPath": [
+      "大地图（正中央）",
+      "15号公路「温泉」",
+      "点击温泉水池",
+      "弹窗点击「进入温泉」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日限入1次（提前退出当日无法再次进入）；月度配额（实拍2013-12-19「本月剩余 08」）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "60,000 EXP / 10分钟（VIP 200% = 120,000 EXP）",
+      "额外随机水果奖励",
+      "温泉蛋礼包(目录622291证实存在，机制存疑)"
+    ],
+    "coreRules": [
+      "挂机泡满10分钟获60,000经验，VIP享受200% EXP（120,000经验）",
+      "中途离开无法获得全额经验，且「提前退出则当日无法再次进入」",
+      "原版实机截图像素证实：泡汤角色头顶戴黄色小黄鸭，气泡台词「爽死了，我想整天待这里！」",
+      "弹窗证实有机会获得额外水果奖励；温泉蛋礼包(622291)与猴子丢东西(B站玩家评论)具体掉落率存疑"
+    ],
+    "numericParams": {
+      "durationMinutes": 10,
+      "baseExp": 60000,
+      "vipMultiplier": 2.0,
+      "vipExp": 120000,
+      "dailyEntryLimit": 1,
+      "observedMonthlyRemaining": 8,
+      "observedDate": "2013-12-19"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "百万经验泡出来弹窗",
+      "15号公路露天汤池"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/08_r15_hotspring_map.jpg",
+      "zone8_imgs/09_r15_hotspring_pool.jpg",
+      "zone8_imgs/10_r15_hotspring_soak.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/yewai/20131219-625128.html",
+      "https://news.7k7k.com/snjlw/xiaobian/daxia/20131223-626075.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "YW_R16_ZODIAC_TREASURE",
+    "name": "16号公路 · 星座宝藏",
+    "zone": "8/yewai",
+    "category": "wild_gimmick",
+    "entryPath": [
+      "大地图（中间偏左）",
+      "16号公路「星座宝藏」",
+      "对话「魔蝎座使者」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "预计耗时 5 分钟（精确每日次数存疑）",
+    "currenciesIn": [
+      "星座钥匙（迷宫内拾取兑换）"
+    ],
+    "rewardsOut": [
+      "稀有套装（如潮流魔角装）",
+      "料理",
+      "珍珠"
+    ],
+    "coreRules": [
+      "每张星座宝藏地图含多条分支路线，每条藏有宝藏，选路走完收集星座钥匙兑换奖励"
+    ],
+    "numericParams": {
+      "estMinutes": 5
+    },
+    "npcs": [
+      "魔蝎座使者"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/yewai/20131201-625163.html",
+      "https://news.7k7k.com/snjlw/8/yewai/20131201-626007.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "YW_R17_GOLD_ISLAND",
+    "name": "17号公路 · 黄金岛",
+    "zone": "8/yewai",
+    "category": "wild_gimmick",
+    "entryPath": [
+      "大地图",
+      "17号公路「黄金岛」",
+      "点击地图右侧NPC「前会长」听故事"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日听故事次数存疑",
+    "currenciesIn": [
+      "感动值"
+    ],
+    "rewardsOut": [
+      "感动值",
+      "矿石礼包",
+      "野生精灵"
+    ],
+    "coreRules": [
+      "听前会长老爷爷讲故事获得感动值，兑换矿石礼包等奖品；同图可抓野怪"
+    ],
+    "numericParams": {},
+    "npcs": [
+      "前会长"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/yewai/20131219-625087.html",
+      "https://news.7k7k.com/snjlw/8/yewai/20131201-626007.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "YW_R18_RARE_PET",
+    "name": "18号公路 · 稀有精灵",
+    "zone": "8/yewai",
+    "category": "wild_encounter",
+    "entryPath": [
+      "大地图",
+      "18号公路「稀有精灵」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "weekly",
+    "limits": "按周轮换于「周二/四/六」或「周一/三/五」出没",
+    "currenciesIn": [
+      "精灵球"
+    ],
+    "rewardsOut": [
+      "每周轮换稀有精灵",
+      "随机野怪"
+    ],
+    "coreRules": [
+      "每周不同稀有精灵按一三五或二四六排期出没；平时也可捕捉随机野怪"
+    ],
+    "numericParams": {
+      "scheduleA": [
+        "Mon",
+        "Wed",
+        "Fri"
+      ],
+      "scheduleB": [
+        "Tue",
+        "Thu",
+        "Sat"
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/yewai/20131219-625116.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131224-626149.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "YW_R19_MEGA_EVO",
+    "name": "19号公路 · 超进化故事",
+    "zone": "8/yewai",
+    "category": "wild_gimmick",
+    "entryPath": [
+      "大地图",
+      "19号公路「超进化」",
+      "对话NPC「张博士」听故事"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日只能听故事 1 次",
+    "currenciesIn": [
+      "感动值"
+    ],
+    "rewardsOut": [
+      "感动值",
+      "超进化礼品/进化宠物"
+    ],
+    "coreRules": [
+      "每日找张博士听1次超进化故事获感动值兑换礼品；同图可抓随机野怪"
+    ],
+    "numericParams": {
+      "dailyLimit": 1
+    },
+    "npcs": [
+      "张博士"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/yewai/20131219-625123.html",
+      "https://news.7k7k.com/snjlw/8/yewai/20131201-626007.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "YW_R20_ROGUE",
+    "name": "20号公路 · 流氓出没",
+    "zone": "8/yewai",
+    "category": "wild_gimmick",
+    "entryPath": [
+      "大地图",
+      "20号公路「流氓」",
+      "点击「流氓出没」告示牌"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "次数存疑",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "稀有宠物",
+      "随机野怪"
+    ],
+    "coreRules": [
+      "点击告示牌遭遇「流流」和「茫茫」；同图可抓随机野怪"
+    ],
+    "numericParams": {},
+    "npcs": [
+      "流流",
+      "茫茫"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/yewai/20131219-625151.html",
+      "https://news.7k7k.com/snjlw/8/yewai/20131201-626007.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "YW_R21_ARCHAEOLOGY",
+    "name": "21号公路 · 考古",
+    "zone": "8/yewai",
+    "category": "wild_gimmick",
+    "entryPath": [
+      "大地图（或沉阳市出口）",
+      "21号公路「考古」",
+      "对话「历史学家杰西卡」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "次数存疑",
+    "currenciesIn": [
+      "考古挖掘物（推测）"
+    ],
+    "rewardsOut": [
+      "珍珠",
+      "甜甜圈",
+      "邮票"
+    ],
+    "coreRules": [
+      "与历史学家杰西卡开启考古之旅；同图可抓野怪，也适合被22区草/水克制的新宠练级"
+    ],
+    "numericParams": {},
+    "npcs": [
+      "历史学家杰西卡"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/yewai/20131219-625159.html",
+      "https://news.7k7k.com/snjlw/8/yewai/20131201-626007.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "YW_R22_AFK",
+    "name": "22号公路 · 挂机练级",
+    "zone": "8/yewai",
+    "category": "idle_exp",
+    "entryPath": [
+      "大地图右侧「挂机」（或龙东市出口）",
+      "22号公路"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "受行动力限制",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "挂机经验"
+    ],
+    "coreRules": [
+      "野生多为草系/水系；主线后(Lv.70)或新宠喂至Lv.61后推荐挂机；VIP3挂机经验+100%"
+    ],
+    "numericParams": {
+      "recommendedNewPetLv": 61,
+      "vip3ExpBonusPct": 100
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/08_r15_hotspring_map.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130415-574256.html",
+      "https://news.7k7k.com/snjlw/8/chengzhen/20131201-624918.html",
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625787.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "YW_ECO_ZONES",
+    "name": "神奇的生态区（竹林 / 冰洞）",
+    "zone": "8/yewai",
+    "category": "wild_encounter",
+    "entryPath": [
+      "大地图",
+      "生态区一（竹林）/ 生态区二（冰洞）"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "仅周六、周日及节假日开放",
+    "currenciesIn": [
+      "精灵球"
+    ],
+    "rewardsOut": [
+      "蛮斗熊猫（含5皇冠变色）",
+      "可乐冰（含5皇冠变色）"
+    ],
+    "coreRules": [
+      "生态区一绿竹树林栖息蛮斗熊猫；生态区二冰雪洞穴栖息可乐冰",
+      "有几率抓到五皇冠品质异色极品宠，跟随时显变色外观"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [
+      "蛮斗熊猫",
+      "可乐冰"
+    ],
+    "subScreens": [
+      "生态区一·绿竹树林",
+      "生态区二·冰雪洞穴"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130415-574222.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_KING_WAR",
+    "name": "王者之战",
+    "zone": "8/jingji",
+    "category": "pvp_tournament",
+    "entryPath": [
+      "竞技中心",
+      "王者之战"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "赛季/定时全服锦标赛（首场资格赛在扇贝镇）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "冠军 300,000 珍珠（30万珍珠）"
+    ],
+    "coreRules": [
+      "全服最高荣誉PvP赛事，xiaobian/daxia(626078)确认冠军奖30万珍珠"
+    ],
+    "numericParams": {
+      "championRewardPearl": 300000
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131201-625421.html",
+      "https://news.7k7k.com/snjlw/xiaobian/daxia/20131223-626078.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_HONOR_SHOP",
+    "name": "荣誉商店",
+    "zone": "8/jingji",
+    "category": "shop",
+    "entryPath": [
+      "竞技中心",
+      "荣誉商店"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "单品库存限购（刷新周期存疑）",
+    "currenciesIn": [
+      "荣誉值"
+    ],
+    "rewardsOut": [
+      "初级体力回复药(50)",
+      "珍珠(199)",
+      "精灵改名卡(399)",
+      "技能石-颤栗(399)"
+    ],
+    "coreRules": [
+      "分「普通商店」与「高级商店」2个页签",
+      "实拍普通商店：初级体力回复药50荣誉(余60)、珍珠199(余10)、精灵改名卡399(余1)、技能石-颤栗399(余1)"
+    ],
+    "numericParams": {
+      "items": {
+        "初级体力回复药": {
+          "cost": 50,
+          "stock": 60
+        },
+        "珍珠": {
+          "cost": 199,
+          "stock": 10
+        },
+        "精灵改名卡": {
+          "cost": 399,
+          "stock": 1
+        },
+        "技能石-颤栗": {
+          "cost": 399,
+          "stock": 1
+        }
+      }
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "普通商店",
+      "高级商店"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/27_jj_honor_shop.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625395.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_SKILL_WAKE",
+    "name": "技能唤醒仪（技能召唤仪）",
+    "zone": "8/jingji",
+    "category": "pet_growth",
+    "entryPath": [
+      "竞技中心",
+      "技能唤醒仪",
+      "选精灵",
+      "选技能点「替换」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "常驻不限次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "自由替换精灵4个出战技能"
+    ],
+    "coreRules": [
+      "左侧显示4个已有技能槽（含属性/分类/威力/PP），右侧滚动列表为可替换已学技能"
+    ],
+    "numericParams": {
+      "equippedMoveSlots": 4
+    },
+    "npcs": [],
+    "relatedPets": [
+      "火羽鸦(ID:205)"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/28_jj_skill_wake.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625412.html",
+      "https://news.7k7k.com/snjlw/xiaobian/xiaoshuai/20131223-626076.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_BATTLEFIELD",
+    "name": "竞技中心战场",
+    "zone": "8/jingji",
+    "category": "pvp_timed",
+    "entryPath": [
+      "竞技中心",
+      "战场"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "仅周五、周六、周日 13:00~14:00 与 19:00~20:00 开放",
+    "currenciesIn": [],
+    "rewardsOut": [],
+    "coreRules": [
+      "严格周末限时开放的PvP战场（战内细则存疑）"
+    ],
+    "numericParams": {
+      "days": [
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "windows": [
+        "13:00-14:00",
+        "19:00-20:00"
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625451.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_TREASURE_HUNT",
+    "name": "寻宝大冒险",
+    "zone": "8/jingji",
+    "category": "pvp_raid",
+    "entryPath": [
+      "竞技中心",
+      "寻宝大冒险"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日可寻宝 2 次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "宝物（具体掉落存疑）"
+    ],
+    "coreRules": [
+      "每日寻宝2次，并可抢夺其他玩家宝物；抢夺战采用3v3（3只对抗3只）"
+    ],
+    "numericParams": {
+      "dailyLimit": 2,
+      "battleFormat": "3v3"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/jingji_寻宝大冒险_1_5c5293.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625541.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131224-626156.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_WEEKLY_MOOD",
+    "name": "精灵周心情（精灵心情周）",
+    "zone": "8/jingji",
+    "category": "meta_modifier",
+    "entryPath": [
+      "竞技中心",
+      "精灵周心情"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "weekly",
+    "limits": "每周轮换（实拍12月19日-12月25日）",
+    "currenciesIn": [],
+    "rewardsOut": [],
+    "coreRules": [
+      "每周指定「系别+品质」精灵进入「兴奋心情」或「低落心情」（低落无法发挥100%实力）",
+      "实拍兴奋：普/地/恶系白银；低落：超/冰/钢系白银；附6只推荐使用精灵"
+    ],
+    "numericParams": {
+      "sampleExcited": [
+        "普系白银",
+        "地系白银",
+        "恶系白银"
+      ],
+      "sampleDepressed": [
+        "超系白银",
+        "冰系白银",
+        "钢系白银"
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [
+      "沸沸王",
+      "顺毛大帝",
+      "硬甲龙",
+      "库巴娃",
+      "戈戈麦",
+      "梦小小"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/31_jj_mood.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625546.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_TEAM_EXAM",
+    "name": "战队考核",
+    "zone": "8/jingji",
+    "category": "pve_challenge",
+    "entryPath": [
+      "竞技中心",
+      "战队考核"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "常驻（奖励细节存疑）",
+    "currenciesIn": [],
+    "rewardsOut": [],
+    "coreRules": [
+      "集中挑战各大道馆馆长检验战队整体实力"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625553.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "JJ_HONOR_WAR",
+    "name": "荣誉之战",
+    "zone": "8/jingji",
+    "category": "pvp_timed",
+    "entryPath": [
+      "竞技中心",
+      "荣誉之战"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "周五 17:00~19:00；周六、周日 11:00~13:00",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "荣誉值"
+    ],
+    "coreRules": [
+      "严格周末限时开放，产出荣誉值供荣誉商店兑换"
+    ],
+    "numericParams": {
+      "fridayWindow": "17:00-19:00",
+      "weekendWindow": "11:00-13:00"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625557.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_KING_ROAD",
+    "name": "精灵王之路",
+    "zone": "8/jingji",
+    "category": "progression",
+    "entryPath": [
+      "竞技中心",
+      "精灵王之路"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "按总战斗力里程碑领取",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "战力档位成长奖励"
+    ],
+    "coreRules": [
+      "总战斗力越高，可领取的阶段奖励越丰厚"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625572.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "JJ_LEADERBOARD",
+    "name": "竞技中心排行榜",
+    "zone": "8/jingji",
+    "category": "ranking",
+    "entryPath": [
+      "竞技中心",
+      "排行榜"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "weekly",
+    "limits": "达标/周期领取",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "邮票",
+      "字母卡"
+    ],
+    "coreRules": [
+      "包含「魅力排行榜」与「声望排行榜」，达到指定水平可领奖励"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "魅力排行榜",
+      "声望排行榜"
+    ],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625583.html",
+      "https://news.7k7k.com/snjlw/8/jingji/20131201-626018.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_SPAR",
+    "name": "竞技中心切磋",
+    "zone": "8/jingji",
+    "category": "pvp",
+    "entryPath": [
+      "竞技中心",
+      "切磋"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "支持更换对战对象（每日次数存疑）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "荣誉值"
+    ],
+    "coreRules": [
+      "与游戏内角色切磋对战，可手动更换挑战目标"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20131220-625588.html",
+      "https://news.7k7k.com/snjlw/8/jingji/20131201-626018.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "JJ_ARENA",
+    "name": "勇士竞技场 / 竞技场",
+    "zone": "8/jingji",
+    "category": "pvp_ladder",
+    "entryPath": [
+      "竞技中心",
+      "勇士竞技场 / 竞技场",
+      "选守擂者或点「随缘挑战」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 5 次挑战；每月前 3,000 名领奖",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "月度/赛季排名丰厚奖励（前3,000名）"
+    ],
+    "coreRules": [
+      "合并覆盖628484(勇士竞技场)与633764(竞技场)",
+      "分世界区服（实拍第三世界），按战斗力匹配3名守擂者",
+      "挑战成功即可与守擂者互换擂台名次"
+    ],
+    "numericParams": {
+      "dailyChallenges": 5,
+      "monthlyRewardTopRank": 3000,
+      "matchedOpponents": 3,
+      "sampleSeason": "2014-01-29~2014-02-13"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/29_jj_arena.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20140103-628484.html",
+      "https://news.7k7k.com/snjlw/8/jingji/20140210-633764.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "JJ_STAR_CLASH",
+    "name": "星星碰",
+    "zone": "8/jingji",
+    "category": "pvp",
+    "entryPath": [
+      "竞技中心",
+      "星星碰",
+      "拖动下方宠物上阵"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "2014-02新增（每日次数存疑）",
+    "currenciesIn": [],
+    "rewardsOut": [],
+    "coreRules": [
+      "根据玩家拥有宠物的「星级」匹配战斗力接近的对手，拖拽宠物布阵对战"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20140210-633702.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "JJ_MINE_WAR",
+    "name": "争夺战（矿山占领）",
+    "zone": "8/jingji",
+    "category": "pvp_territory",
+    "entryPath": [
+      "竞技中心",
+      "争夺战",
+      "点击矿山挑战 或 点「随缘占领」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日按时结算占领矿山珍珠奖励",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "珍珠"
+    ],
+    "coreRules": [
+      "实拍「第三世界·珍珠山区域1」，矿山展示守护玩家、所属家族及防守战力(10,000~18,000)"
+    ],
+    "numericParams": {
+      "sampleMineCp": [
+        10000,
+        15000,
+        18000
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/30_jj_mine_war.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/jingji/20140210-633766.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_KALEIDOSCOPE",
+    "name": "万花筒（万花筒迷阵）",
+    "zone": "8/chuangguan",
+    "category": "pve_challenge",
+    "entryPath": [
+      "闯关中心",
+      "万花筒",
+      "选状态模式",
+      "调阵容",
+      "马上挑战"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每种模式 12 关",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "每场 5,000 经验（12关合计60,000）"
+    ],
+    "coreRules": [
+      "开局对双方宠物同时施加全局异常状态；战前可预览敌方阵容",
+      "已核实5种模式：神情恍惚(麻痹)、三味真火(灼烧)、万念俱灰、弱不禁风(降防)、玄冰三结"
+    ],
+    "numericParams": {
+      "stagesPerMode": 12,
+      "expPerStage": 5000,
+      "modesVerified": [
+        "神情恍惚",
+        "三味真火",
+        "万念俱灰",
+        "弱不禁风",
+        "玄冰三结"
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [
+      "蛮斗熊猫"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/34_cg_kaleidoscope.jpg",
+      "zone8_imgs/35_cg_battle_ui.jpg",
+      "zone8_imgs/36_cg_kaleido_win.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131219-625179.html",
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131201-626011.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_TRAINER_WAR",
+    "name": "训练师之战",
+    "zone": "8/chuangguan",
+    "category": "pve_challenge",
+    "entryPath": [
+      "闯关中心",
+      "训练师之战",
+      "选单属性系别"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "按属性分类挑战",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "海量经验",
+      "甜甜圈",
+      "珍珠",
+      "各系小屋挂件（草/地/钢/电/毒等）"
+    ],
+    "coreRules": [
+      "每种模式敌方训练师仅使用单一属性宠物（如选水则全水系）"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131219-625187.html",
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131201-626011.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_PARTNER",
+    "name": "精灵搭档战（克制）",
+    "zone": "8/chuangguan",
+    "category": "pve_challenge",
+    "entryPath": [
+      "闯关中心",
+      "点击「克制」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "常驻（次数存疑）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "经验",
+      "甜甜圈"
+    ],
+    "coreRules": [
+      "只能使用系统提供的租借宠物进行对战，考验克制关系理解"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131219-625188.html",
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131201-626011.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_SIXTH_GEN",
+    "name": "六代弟子招募（闯关）",
+    "zone": "8/chuangguan",
+    "category": "pve_challenge",
+    "entryPath": [
+      "闯关中心",
+      "点击「闯关」"
+    ],
+    "unlockCondition": "需依次通关前一种难度解锁下一种（高难建议Lv.100）",
+    "cadence": "always",
+    "limits": "4位教官 × 3种难度 = 12档",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "经验",
+      "稀有宠物"
+    ],
+    "coreRules": [
+      "4位教官各有3种难度，逐级递进解锁；后期需100级宠物"
+    ],
+    "numericParams": {
+      "instructors": 4,
+      "difficultiesPerInstructor": 3,
+      "recommendedLevel": 100
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131219-625192.html",
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131201-626011.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_ILLUMINATI",
+    "name": "光照会（勇闯光照会）",
+    "zone": "8/chuangguan",
+    "category": "pve_challenge",
+    "entryPath": [
+      "闯关中心",
+      "顶部「光照会」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "3大阵营 × 4人 = 12名训练师",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "服装",
+      "宠物",
+      "四星徽章",
+      "经验"
+    ],
+    "coreRules": [
+      "3个阵营共12名高难训练师，每击败1名均可获服装、宠物与四星徽章"
+    ],
+    "numericParams": {
+      "factions": 3,
+      "trainersTotal": 12
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/chuangguan_光照会攻略_1_f0d4e4.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131219-625196.html",
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131201-626011.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_ELITE_SQUAD",
+    "name": "极英团",
+    "zone": "8/chuangguan",
+    "category": "pve_challenge",
+    "entryPath": [
+      "闯关中心",
+      "顶部「极英团」",
+      "选馆主",
+      "「现在就去」先打9场资格赛"
+    ],
+    "unlockCondition": "挑战馆主前须先完成 9 场对应同系训练师资格赛",
+    "cadence": "always",
+    "limits": "9个系别 × 3种难度（简单/普通/困难）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "经验",
+      "各难度奖品"
+    ],
+    "coreRules": [
+      "9个系别强化版会馆馆主；每系分简单/普通/困难3模式；前置9场资格赛"
+    ],
+    "numericParams": {
+      "typesCount": 9,
+      "difficulties": [
+        "简单",
+        "普通",
+        "困难"
+      ],
+      "qualifierMatchesRequired": 9
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/chuangguan_极英团攻略_1_838cf4.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131219-625202.html",
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131201-626011.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_LEGENDARY",
+    "name": "传说精灵大挑战",
+    "zone": "8/chuangguan",
+    "category": "boss",
+    "entryPath": [
+      "闯关中心",
+      "右侧「传说」",
+      "选传说Boss",
+      "点击「挑战」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "2013-12共6只同台",
+    "currenciesIn": [
+      "可选：商城祝福道具"
+    ],
+    "rewardsOut": [
+      "对应传说精灵"
+    ],
+    "coreRules": [
+      "6只传说精灵供挑战（展台预留「?」位）",
+      "传说精灵存在动态状态波动，状态不好时更易击败",
+      "支持商城购买祝福道具降低难度，击败即可获得"
+    ],
+    "numericParams": {
+      "bossCountDec2013": 6
+    },
+    "npcs": [],
+    "relatedPets": [
+      "吉利尼",
+      "库巴娃",
+      "梦小小"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/33_cg_legend.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131219-625208.html",
+      "https://news.7k7k.com/snjlw/xiaobian/daxia/20131223-626077.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_WEATHER_HALL",
+    "name": "绝版精灵气象馆（绝版）",
+    "zone": "8/chuangguan",
+    "category": "pve_event",
+    "entryPath": [
+      "闯关中心",
+      "右侧「绝版」",
+      "点击「进入挑战」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "定期轮换1只绝版宠；活动结束清空进度",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "一期9胜：绝版精灵 + 甜甜圈×15（每3胜×5）",
+      "二期：该宠稀有形态"
+    ],
+    "coreRules": [
+      "每次对战天气随机（花环形天气转盘）",
+      "分两期：第一期胜9次(3×3格)领宠物+甜甜圈(每行3胜给×5)；第二期胜场增加并奖稀有形态",
+      "2013-12-30实录当期宠为「花粉鼠」（100级宠轻松通关）"
+    ],
+    "numericParams": {
+      "phase1WinsRequired": 9,
+      "donutsPer3Wins": 5,
+      "phase1TotalDonuts": 15,
+      "phases": 2
+    },
+    "npcs": [],
+    "relatedPets": [
+      "花粉鼠"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/32_cg_weather.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20131219-625216.html",
+      "https://news.7k7k.com/snjlw/xiaobian/xiaoshuai/20131230-627479.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_CP_TRIAL",
+    "name": "战斗力试炼场",
+    "zone": "8/chuangguan",
+    "category": "idle_challenge",
+    "entryPath": [
+      "闯关中心",
+      "点击「试炼」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "挂机自动试炼（跨栏Wayback抢救）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "每轮不同宠物"
+    ],
+    "coreRules": [
+      "挂机完成试炼，战斗力越高可通过回合数越多，每一轮可获得不同宠物"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20140103-628405.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "CG_DEFENSE_BARRIER",
+    "name": "防守结界（防御结界）",
+    "zone": "8/chuangguan",
+    "category": "pve_challenge",
+    "entryPath": [
+      "闯关中心 / 屏幕右上方防守图标"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "2014-02新增（波次/次数存疑）",
+    "currenciesIn": [],
+    "rewardsOut": [],
+    "coreRules": [
+      "派出最强精灵阵容防御来袭敌人，防守成功即过关"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20140210-633674.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "CG_PET_COMBO",
+    "name": "精灵组合（羁绊战力）",
+    "zone": "8/chuangguan",
+    "category": "collection",
+    "entryPath": [
+      "闯关中心",
+      "精灵组合"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "常驻收集激活",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "永久总战斗力加成（如四小强 +800+ 战力）"
+    ],
+    "coreRules": [
+      "收集指定白银/黄金精灵组合永久增加战斗力；部分组合宠可免费获取"
+    ],
+    "numericParams": {
+      "fourHeroesBonusCpMin": 800
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20140210-633680.html",
+      "https://news.7k7k.com/snjlw/8/vip/20140306-638207.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "CG_CP_RUSH",
+    "name": "战斗力冲冲冲（原站空壳稿）",
+    "zone": "8/chuangguan",
+    "category": "unknown",
+    "entryPath": [
+      "闯关中心",
+      "战斗力冲冲冲"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "[UNVERIFIED] 原站仅有标题无正文与配图",
+    "currenciesIn": [],
+    "rewardsOut": [],
+    "coreRules": [
+      "7k7k 633695(2014-02-10) 仅有两行标题，具体玩法存疑"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/chuangguan/20140210-633695.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "CG_GOD_REALM",
+    "name": "神兽领域 / 神兽山",
+    "zone": "8/chuangguan",
+    "category": "boss",
+    "entryPath": [
+      "闯关/大地图",
+      "神兽领域 / 神兽山"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "常驻（详见xiaobian/daxia 629158 & zn/588901）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "5品精灵（如夏怒怒）",
+      "击败夏努努主宠 +15 努力值"
+    ],
+    "coreRules": [
+      "挑战成功神兽领域获5品精灵夏怒怒；神兽山击败黑衣人解锁小屋药箱，击败夏努努主宠+15努力值"
+    ],
+    "numericParams": {
+      "xianunuEvReward": 15,
+      "rewardQualityStar": 5
+    },
+    "npcs": [],
+    "relatedPets": [
+      "夏怒怒(夏努努)"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/xiaobian/daxia/20140108-629158.html",
+      "https://news.7k7k.com/snjlw/20130625-588901.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_PEARL_DROP",
+    "name": "珍珠派送（珍珠总动员）",
+    "zone": "8/huodong",
+    "category": "daily_event",
+    "entryPath": [
+      "活动中心",
+      "点击「珍珠」",
+      "玩「拾拾看」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 1 次（实拍圣诞版截止12月25日）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "每日珍珠（实拍第4天750、第5天375、当日375）"
+    ],
+    "coreRules": [
+      "通关内嵌小游戏「拾拾看」：按住头像移动鼠标躲避炸弹与墙壁拾取珍珠",
+      "每日发放珍珠数量不同"
+    ],
+    "numericParams": {
+      "sampleDailyPearls": [
+        750,
+        375,
+        375
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "小游戏拾拾看"
+    ],
+    "screenshotFiles": [
+      "zone8_imgs/38_hd_pearl_drop.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20131220-625605.html",
+      "https://news.7k7k.com/snjlw/xiaobian/daxia/20131223-626079.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_STAMP_RALLY",
+    "name": "邮票总动员",
+    "zone": "8/huodong",
+    "category": "daily_event",
+    "entryPath": [
+      "活动中心",
+      "点击「邮票」",
+      "玩「拾拾看」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 1 次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "每日邮票（数量逐日不同）"
+    ],
+    "coreRules": [
+      "每日通关小游戏「拾拾看」（躲避炸弹）领取当日邮票"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [
+      "小游戏拾拾看"
+    ],
+    "screenshotFiles": [
+      "ui_panels/huodong_邮票总动员_1_57a444.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20131220-625610.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_LETTER_GAME",
+    "name": "字母闯出来",
+    "zone": "8/huodong",
+    "category": "daily_event",
+    "entryPath": [
+      "活动中心",
+      "点击「字母卡」",
+      "玩双线交叉碎卡"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 1 次",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "每日字母卡（数量逐日不同）"
+    ],
+    "coreRules": [
+      "内嵌小游戏规则：两条线交叉即可击碎游戏中的卡牌"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20131220-625614.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131224-626159.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_PAIPAI",
+    "name": "派派归来",
+    "zone": "8/huodong",
+    "category": "timed_event",
+    "entryPath": [
+      "活动中心",
+      "点击「绝版」",
+      "每日喂养"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日喂养累计（所需天数存疑）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "绝版精灵「派派」"
+    ],
+    "coreRules": [
+      "每天坚持喂养派派，满进度即可领回"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [
+      "派派"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20131220-625622.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "HD_NINJA_DREAM",
+    "name": "英姿飒爽忍者梦",
+    "zone": "8/huodong",
+    "category": "timed_event",
+    "entryPath": [
+      "活动中心",
+      "点击「升级」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "阶段目标领奖",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "邮票",
+      "阶段奖品"
+    ],
+    "coreRules": [
+      "提升毒系精灵「剧毒蜈蚣」的等级与亲密度，分阶段领取奖励（原文误作「忍着梦」）"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [
+      "剧毒蜈蚣"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20131220-625648.html",
+      "https://news.7k7k.com/snjlw/8/huodong/20131201-626022.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_LEADER_SECRET",
+    "name": "馆主大揭秘",
+    "zone": "8/huodong",
+    "category": "story_event",
+    "entryPath": [
+      "活动中心",
+      "点击「揭秘」",
+      "再点「揭秘」观看剧情"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "观看完整段剧情",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "小甲龙"
+    ],
+    "coreRules": [
+      "耐心看完较长馆主背景剧情动画，结束即直接送小甲龙"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [
+      "小甲龙"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20131223-626062.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_GIFTBOX",
+    "name": "活动中心开礼盒",
+    "zone": "8/huodong",
+    "category": "daily_event",
+    "entryPath": [
+      "活动中心",
+      "点击「大礼盒」",
+      "赴11号公路打怪拿钥匙"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 1 个礼盒",
+    "currenciesIn": [
+      "钥匙（11号公路战斗掉落）"
+    ],
+    "rewardsOut": [
+      "当日礼盒奖励（内容存疑）"
+    ],
+    "coreRules": [
+      "与11号公路的野生宠物战斗获得钥匙，返回活动中心打开当天礼盒"
+    ],
+    "numericParams": {
+      "keyFarmRoute": "11号公路"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/huodong_活动中心礼盒攻略_1_6dc888.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20131223-626063.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_EXCHANGER",
+    "name": "兑换师（菜菜）",
+    "zone": "8/huodong",
+    "category": "exchange",
+    "entryPath": [
+      "活动中心",
+      "对话NPC「菜菜 <兑换师>」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "常驻不限次",
+    "currenciesIn": [
+      "相同字母卡 ×7"
+    ],
+    "rewardsOut": [
+      "甜甜圈"
+    ],
+    "coreRules": [
+      "提交7个相同的字母卡即可兑换甜甜圈"
+    ],
+    "numericParams": {
+      "identicalLetterCardsRequired": 7
+    },
+    "npcs": [
+      "菜菜",
+      "莫老师"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/huodong_活动中心兑换师攻略_1_3db455.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20131223-626065.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_WEEKEND_CLAIM",
+    "name": "周末限时领取",
+    "zone": "8/huodong",
+    "category": "timed_event",
+    "entryPath": [
+      "活动中心",
+      "点击场景「电视机」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "周末指定时间上线 + 战斗力达标（跨栏Wayback抢救）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "蛮斗熊猫",
+      "可乐冰",
+      "五毒蝎",
+      "发条魔灵"
+    ],
+    "coreRules": [
+      "战斗力达到指定数值并在指定时间上线即可免费领取四大神宠"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [
+      "蛮斗熊猫",
+      "可乐冰",
+      "五毒蝎",
+      "发条魔灵"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20140103-628439.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_IV_TRAIN",
+    "name": "个体修炼（最炫个体风）",
+    "zone": "8/huodong",
+    "category": "pet_growth",
+    "entryPath": [
+      "活动中心",
+      "右侧「个体修炼」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "珍珠每日1次；趣丸币不限（活动期2014-03-06~03-19）",
+    "currenciesIn": [
+      "珍珠（每日1次）",
+      "趣丸币（1趣丸币/次，或一键满个体）"
+    ],
+    "rewardsOut": [
+      "6项个体值提升（攻/防/特攻/特防/体力/速度，上限31）"
+    ],
+    "coreRules": [
+      "支持珍珠修炼(1次/天)、趣丸币单次修炼(1趣丸币)、终极修炼(一键满个体)"
+    ],
+    "numericParams": {
+      "pearlDailyLimit": 1,
+      "singleCostQuwanbi": 1,
+      "ivMax": 31,
+      "ivCount": 6,
+      "eventWindow": "2014-03-06~2014-03-19"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/37_hd_iv_train.jpg"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20140306-638248.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_NATURE_COLLECT",
+    "name": "性格收集狂",
+    "zone": "8/huodong",
+    "category": "timed_event",
+    "entryPath": [
+      "活动中心",
+      "正中/右侧「性格收集狂」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "限时收集活动（2014-03）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "机巧战熊"
+    ],
+    "coreRules": [
+      "收集「固执」性格的白银及以上品质精灵达标即可领取机巧战熊"
+    ],
+    "numericParams": {
+      "targetNature": "固执",
+      "minTier": "白银"
+    },
+    "npcs": [],
+    "relatedPets": [
+      "机巧战熊"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20140306-638287.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20140306-638296.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "HD_FURNITURE_COLLECT",
+    "name": "活动中心 · 收家具",
+    "zone": "8/huodong",
+    "category": "exchange",
+    "entryPath": [
+      "活动中心",
+      "收家具"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "仅见于奖励大全626022，细节存疑",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "家具"
+    ],
+    "coreRules": [
+      "626022明文：收家具 主要奖励：家具（无独立单篇）"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/huodong/20131201-626022.html"
+    ],
+    "confidence": "partial"
+  },
+  {
+    "id": "VIP_PRIVILEGE",
+    "name": "VIP1~VIP6 特权体系",
+    "zone": "8/vip",
+    "category": "vip_core",
+    "entryPath": [
+      "VIP乐园",
+      "特权面板"
+    ],
+    "unlockCondition": "充值开通 VIP1~VIP6",
+    "cadence": "always",
+    "limits": "6个VIP等级",
+    "currenciesIn": [
+      "充值 / 趣丸币"
+    ],
+    "rewardsOut": [
+      "VIP1免冷却+双倍温泉+祝福+2",
+      "VIP2必中5次/周+祝福+3",
+      "VIP3挂机+100%+神兽",
+      "VIP4送2神宠+继承努力值",
+      "VIP6每日免费洗性格+前2次个体必成+赠40万珍珠与2神宠"
+    ],
+    "coreRules": [
+      "VIP1最划算（庄园免冷却、破案4次、温泉200%）；VIP2每周必中5次；VIP3挂机经验+100%",
+      "VIP4解锁「继承努力值」+2神宠；VIP6每日免费性格培养+前2次个体强化必成功+开通赠488趣丸币礼包(2神宠+40万珍珠)",
+      "每月VIP赠送1颗品质胶囊(zn/574258)"
+    ],
+    "numericParams": {
+      "maxVipLevel": 6,
+      "vip2WeeklyGuaranteedCatch": 5,
+      "vip3AfkExpBonusPct": 100,
+      "vip6GiftPearl": 400000,
+      "vip6GiftPackValueQuwanbi": 488,
+      "vip6Pearl": 25000,
+      "vip6Stamps": 350
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/vip_VIP特权_1_057eeb.png"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625787.html",
+      "https://news.7k7k.com/snjlw/20130415-574258.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_WEEKLY_TASK",
+    "name": "VIP 周任务",
+    "zone": "8/vip",
+    "category": "vip_task",
+    "entryPath": [
+      "VIP乐园",
+      "VIP周任务"
+    ],
+    "unlockCondition": "VIP1+",
+    "cadence": "weekly",
+    "limits": "每周 1 次（预计5分钟）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "每周轮换奖励与宠物"
+    ],
+    "coreRules": [
+      "VIP专属周常任务，奖励每周不同，轻松赢宠物"
+    ],
+    "numericParams": {
+      "estMinutes": 5
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131201-625792.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_BLESS",
+    "name": "领取精灵能力祝福（比尔）",
+    "zone": "8/vip",
+    "category": "vip_buff",
+    "entryPath": [
+      "VIP乐园",
+      "NPC「比尔 <收集协会会长>」",
+      "领取祝福"
+    ],
+    "unlockCondition": "VIP1+",
+    "cadence": "daily",
+    "limits": "每日领取",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "VIP1：攻+2, 特攻+2",
+      "VIP2~6：攻+3, 特攻+3"
+    ],
+    "coreRules": [
+      "找收集协会会长比尔领取战斗能力临时/每日祝福"
+    ],
+    "numericParams": {
+      "vip1AtkSpAtk": 2,
+      "vip2To6AtkSpAtk": 3
+    },
+    "npcs": [
+      "比尔"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "ui_panels/vip_邮票抢购道具_1_eccdc3.png"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625789.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20140318-639901.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_STAMP_SNAP",
+    "name": "邮票抢购道具",
+    "zone": "8/vip",
+    "category": "shop",
+    "entryPath": [
+      "VIP乐园",
+      "NPC「比尔」",
+      "邮票抢购"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "指定时段限量抢购",
+    "currenciesIn": [
+      "邮票"
+    ],
+    "rewardsOut": [
+      "体力强化道具",
+      "精灵约战卡"
+    ],
+    "coreRules": [
+      "在指定时间消耗邮票向比尔抢购珍贵道具"
+    ],
+    "numericParams": {},
+    "npcs": [
+      "比尔"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625790.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_STAMP_EXCH",
+    "name": "邮票兑换道具 / 20邮票抽奖",
+    "zone": "8/vip",
+    "category": "shop",
+    "entryPath": [
+      "VIP乐园",
+      "NPC「比尔」",
+      "兑换/抽奖"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "weekly",
+    "limits": "每隔一段时间兑换 / 每周20邮票抽品质胶囊",
+    "currenciesIn": [
+      "邮票（抽奖20张/次）"
+    ],
+    "rewardsOut": [
+      "体力强化药剂",
+      "品质胶囊（小几率，升1星）"
+    ],
+    "coreRules": [
+      "常态兑换体力强化药剂；消耗20张邮票抽奖有机会得品质胶囊(xb/639901 & zn/574258双重印证)"
+    ],
+    "numericParams": {
+      "capsuleLotteryCostStamps": 20
+    },
+    "npcs": [
+      "比尔"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625791.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20140318-639901.html",
+      "https://news.7k7k.com/snjlw/20130415-574258.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_LETTER_EXCH",
+    "name": "VIP 字母卡兑换",
+    "zone": "8/vip",
+    "category": "exchange",
+    "entryPath": [
+      "VIP乐园",
+      "点击「字母卡」"
+    ],
+    "unlockCondition": "VIP",
+    "cadence": "always",
+    "limits": "3个单词全兑完领神秘大奖",
+    "currenciesIn": [
+      "字母卡"
+    ],
+    "rewardsOut": [
+      "套装",
+      "神秘大奖"
+    ],
+    "coreRules": [
+      "每个英文单词对应1项奖励，黑色表示未收集；3个单词全兑换完额外领神秘大奖"
+    ],
+    "numericParams": {
+      "wordsCount": 3
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625795.html",
+      "https://news.7k7k.com/snjlw/8/vip/20131201-626025.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_LUCK_GUESS",
+    "name": "VIP 好运（爱猜才会赢）",
+    "zone": "8/vip",
+    "category": "minigame",
+    "entryPath": [
+      "VIP乐园",
+      "点击「祝你好运」"
+    ],
+    "unlockCondition": "VIP",
+    "cadence": "weekly",
+    "limits": "每周 1 次（耗时1分钟）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "一等奖：品质胶囊×1",
+      "二等奖：个体强化剂×1",
+      "三等奖：性格培育剂×1",
+      "鼓励奖保底：100,000 EXP"
+    ],
+    "coreRules": [
+      "每周猜组合(Mastermind)：完全相同=品质胶囊×1；种类同序不同=个体强化剂×1；3个种类同=性格培育剂×1；保底十万经验"
+    ],
+    "numericParams": {
+      "weeklyLimit": 1,
+      "minGuaranteedExp": 100000,
+      "tier3MatchCount": 3
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [
+      "zone8_imgs/39_vip_luck_reward.png"
+    ],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625796.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_FASHION",
+    "name": "VIP 时尚（穿出新时尚）",
+    "zone": "8/vip",
+    "category": "exchange",
+    "entryPath": [
+      "VIP乐园",
+      "点击「时尚」"
+    ],
+    "unlockCondition": "VIP",
+    "cadence": "daily",
+    "limits": "每日献爱心（约1分钟）",
+    "currenciesIn": [
+      "爱心值 / 爱心券"
+    ],
+    "rewardsOut": [
+      "各种限定套装"
+    ],
+    "coreRules": [
+      "每日献爱心攒够爱心值兑换套装"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625797.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131224-626162.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_EV_WHEEL",
+    "name": "VIP 努力转",
+    "zone": "8/vip",
+    "category": "pet_growth",
+    "entryPath": [
+      "VIP乐园",
+      "点击「努力转」"
+    ],
+    "unlockCondition": "VIP",
+    "cadence": "always",
+    "limits": "约1分钟/次",
+    "currenciesIn": [
+      "珍珠"
+    ],
+    "rewardsOut": [
+      "努力值 3~9"
+    ],
+    "coreRules": [
+      "消耗珍珠转动转盘换取3~9点努力值（与2014-01小屋版同款）"
+    ],
+    "numericParams": {
+      "evRange": [
+        3,
+        9
+      ]
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625798.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_FOOD_SWAP",
+    "name": "VIP 水果海鲜兑换",
+    "zone": "8/vip",
+    "category": "exchange",
+    "entryPath": [
+      "VIP乐园",
+      "水果海鲜"
+    ],
+    "unlockCondition": "VIP",
+    "cadence": "always",
+    "limits": "常驻",
+    "currenciesIn": [
+      "任意现有水果/海鲜 ×9"
+    ],
+    "rewardsOut": [
+      "指定水果/海鲜 ×1"
+    ],
+    "coreRules": [
+      "9比1兑换指定水果或海鲜（大虾评极不划算）"
+    ],
+    "numericParams": {
+      "exchangeRatio": "9:1"
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20131221-625802.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_DONUT_SHOP",
+    "name": "VIP 珍珠购买甜甜圈",
+    "zone": "8/vip",
+    "category": "shop",
+    "entryPath": [
+      "VIP乐园",
+      "右上角"
+    ],
+    "unlockCondition": "任意等级 VIP（VIP1+）",
+    "cadence": "always",
+    "limits": "不限VIP等级",
+    "currenciesIn": [
+      "20,000 珍珠"
+    ],
+    "rewardsOut": [
+      "中型甜甜圈 ×40"
+    ],
+    "coreRules": [
+      "20,000珍珠购40个中型甜甜圈（单价500珍珠/个）"
+    ],
+    "numericParams": {
+      "bundleCostPearl": 20000,
+      "mediumDonutsCount": 40,
+      "unitCostPearl": 500
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131230-627528.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_LUCKY_WHEEL",
+    "name": "VIP 幸运转盘（内外环）",
+    "zone": "8/vip",
+    "category": "gacha",
+    "entryPath": [
+      "VIP乐园",
+      "幸运转盘"
+    ],
+    "unlockCondition": "VIP",
+    "cadence": "daily",
+    "limits": "每日首次外环耗珍珠，之后进内环耗趣丸币",
+    "currenciesIn": [
+      "珍珠（每日首次外环）",
+      "趣丸币（第2次起内环）"
+    ],
+    "rewardsOut": [
+      "转盘奖励"
+    ],
+    "coreRules": [
+      "双环结构：每天第一次转外环仅消耗珍珠，后续转盘切入内环需消耗趣丸币"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140210-633768.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_FLYER_SHOW",
+    "name": "VIP 飞行展",
+    "zone": "8/vip",
+    "category": "shop",
+    "entryPath": [
+      "VIP乐园",
+      "飞行展"
+    ],
+    "unlockCondition": "VIP",
+    "cadence": "timed",
+    "limits": "2014-02上线",
+    "currenciesIn": [
+      "趣丸币"
+    ],
+    "rewardsOut": [
+      "飞行器（坐骑）"
+    ],
+    "coreRules": [
+      "花费少量趣丸币购买飞行器"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140210-633769.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_HELLFIRE",
+    "name": "VIP 冥火妖兽（杰拉）",
+    "zone": "8/vip",
+    "category": "timed_event",
+    "entryPath": [
+      "VIP乐园",
+      "明火妖兽"
+    ],
+    "unlockCondition": "VIP",
+    "cadence": "timed",
+    "limits": "2014-02上线",
+    "currenciesIn": [
+      "珍珠（首次领杰拉）",
+      "趣丸币（点亮冥火进化）"
+    ],
+    "rewardsOut": [
+      "杰拉 → 冥火妖兽"
+    ],
+    "coreRules": [
+      "首次耗珍珠领杰拉，后续耗趣丸币点亮冥火进化"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [
+      "杰拉",
+      "冥火妖兽"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140210-633783.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_HAPPY_WHEEL",
+    "name": "快乐大转盘（亚当斯）",
+    "zone": "8/vip",
+    "category": "gacha",
+    "entryPath": [
+      "VIP乐园",
+      "快乐大转盘"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日转动攒积分",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "积分兑换奖品",
+      "亚当斯（亚古斯）"
+    ],
+    "coreRules": [
+      "转动获得积分兑换奖品，大奖为强宠亚当斯"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [
+      "亚当斯"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140227-637240.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20140318-639893.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_DRAGON_PRINCE",
+    "name": "龙族太子（伊特诺斯）",
+    "zone": "8/vip",
+    "category": "gacha",
+    "entryPath": [
+      "VIP乐园",
+      "龙族太子"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "2014-03上线",
+    "currenciesIn": [
+      "抽奖 / 趣丸币直购"
+    ],
+    "rewardsOut": [
+      "伊特诺斯（直购满努力+满个体）"
+    ],
+    "coreRules": [
+      "龙系之王，技能专克仙女龙；支持抽奖或趣丸币直购满努力满个体"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [
+      "伊特诺斯",
+      "仙女龙"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140306-638194.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_FOUR_HEROES",
+    "name": "四小强",
+    "zone": "8/vip",
+    "category": "timed_event",
+    "entryPath": [
+      "VIP乐园",
+      "四小强"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "2014-03上线",
+    "currenciesIn": [
+      "80×2,000=160,000珍珠/只（4只64万）",
+      "或趣丸币直购"
+    ],
+    "rewardsOut": [
+      "四小强皮肤版精灵",
+      "精灵组合额外 +800+ 战斗力"
+    ],
+    "coreRules": [
+      "能力同普通版但外观更帅；集齐激活精灵组合+800以上战力"
+    ],
+    "numericParams": {
+      "piecesPerPet": 80,
+      "pearlPerPiece": 2000,
+      "pearlPerPet": 160000,
+      "pearlAll4": 640000,
+      "comboBonusCpMin": 800
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140306-638207.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_FREE_GOLD",
+    "name": "全民领金币（金币商城）",
+    "zone": "8/vip",
+    "category": "daily_event",
+    "entryPath": [
+      "VIP乐园",
+      "领金币",
+      "精灵→精灵道具→点「金币包」开启"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "VIP6 每日最多领 7 金币",
+    "currenciesIn": [
+      "金币（商城消费）"
+    ],
+    "rewardsOut": [
+      "个体强化礼包(强化剂×2)",
+      "黄金蛋(黄金1普通宠)",
+      "努力值(69金币=60点)",
+      "珍珠"
+    ],
+    "coreRules": [
+      "领取后须在「精灵-精灵道具」中手动点开「金币包」才入账",
+      "69金币换60点努力值（明文公式：1点努力值=1点战斗力）",
+      "黄金蛋仅开黄金1普通宠，不含黄金2"
+    ],
+    "numericParams": {
+      "vip6DailyMaxGold": 7,
+      "evPackGoldCost": 69,
+      "evPackAmount": 60,
+      "evToCpRatio": 1
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140306-638221.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_SCRATCH",
+    "name": "刮刮乐",
+    "zone": "8/vip",
+    "category": "gacha",
+    "entryPath": [
+      "VIP乐园",
+      "右下角「刮刮乐」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "2014-03上线",
+    "currenciesIn": [
+      "珍珠（珍珠刮刮卡）",
+      "趣丸币（趣丸币刮刮卡）"
+    ],
+    "rewardsOut": [
+      "精灵"
+    ],
+    "coreRules": [
+      "珍珠刮刮卡需攒齐指定张数兑换精灵；趣丸币刮刮卡可直接刮出精灵"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140306-638243.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_RECHARGE_CARD",
+    "name": "欢乐兑换牌",
+    "zone": "8/vip",
+    "category": "topup_event",
+    "entryPath": [
+      "VIP乐园",
+      "上方「欢乐兑换牌」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "timed",
+    "limits": "2014-03累充活动",
+    "currenciesIn": [
+      "充值趣丸币（40→2张, 80→3张）"
+    ],
+    "rewardsOut": [
+      "蓝色护符",
+      "大型努力值果实",
+      "全能品质胶囊"
+    ],
+    "coreRules": [
+      "每充值40趣丸币得2张兑换牌，每充值80趣丸币得3张兑换牌"
+    ],
+    "numericParams": {
+      "tier40QuwanbiCards": 2,
+      "tier80QuwanbiCards": 3
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140306-638256.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "VIP_ANNIV_GIFT",
+    "name": "至尊大回馈（一周年）",
+    "zone": "8/vip",
+    "category": "vip_event",
+    "entryPath": [
+      "VIP乐园",
+      "上方「至尊大回馈」"
+    ],
+    "unlockCondition": "VIP1+",
+    "cadence": "timed",
+    "limits": "2014-03 一周年庆回馈",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "VIP1：专属精灵「玲玲」",
+      "VIP2：随机品质胶囊",
+      "高阶VIP药品与精灵"
+    ],
+    "coreRules": [
+      "庆祝《少年精灵王》满一岁（确认游戏约2013年3月上线）"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [
+      "玲玲"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/8/vip/20140306-638273.html",
+      "https://news.7k7k.com/snjlw/xiaobian/shenyou/20140306-638292.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZN_DREAM_TOWER",
+    "name": "梦幻之塔（闯塔）",
+    "zone": "zn",
+    "category": "daily_pve",
+    "entryPath": [
+      "对战中心 / 闯关中心",
+      "NPC「阿伦 <闯塔教官>」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "零行动力推荐；登录即打",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "大量经验（幸运可抽 100,000 EXP 十万经验！）"
+    ],
+    "coreRules": [
+      "阿伦是水系馆主珊瑚的徒弟、玩家首次遇到的龙系精灵使用者",
+      "适合单升主力精灵；2013秘诀：快死时F5刷新可重进1次（已死过1次则不可）"
+    ],
+    "numericParams": {
+      "jackpotExp": 100000
+    },
+    "npcs": [
+      "阿伦"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130415-574263.html",
+      "https://news.7k7k.com/snjlw/20130415-574256.html",
+      "https://news.7k7k.com/snjlw/20130625-588901.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZN_MIRAGE",
+    "name": "幻象大作战（幻象挑战 / 镜像挑战）",
+    "zone": "zn",
+    "category": "daily_pve",
+    "entryPath": [
+      "对战中心 / 闯关中心",
+      "NPC「珍妮 <幻象教官>」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "每日 3 次（零行动力推荐）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "大量经验（最适合代练新精灵）"
+    ],
+    "coreRules": [
+      "珍妮为普系馆主莫老师的高徒",
+      "镜像挑战自我阵容，每日3次"
+    ],
+    "numericParams": {
+      "dailyLimit": 3
+    },
+    "npcs": [
+      "珍妮"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130415-574265.html",
+      "https://news.7k7k.com/snjlw/20130415-574256.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZN_TIANJI",
+    "name": "田忌赛马",
+    "zone": "zn",
+    "category": "daily_pve",
+    "entryPath": [
+      "对战中心",
+      "NPC「马克 <赛马教官>」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "零行动力推荐（行动力用完后去）",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "经验（平均分配给所有出战精灵）",
+      "击败最后1名：4张邮票 + 中甜甜圈 + 小甜甜圈"
+    ],
+    "coreRules": [
+      "孙膑田忌赛马策略：用最弱宠输给敌最强宠，主力扫荡对方候补",
+      "结束后经验均分全队出战宠"
+    ],
+    "numericParams": {
+      "finalBossStamps": 4
+    },
+    "npcs": [
+      "马克"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130415-574211.html",
+      "https://news.7k7k.com/snjlw/20130415-574256.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZN_BRAWL",
+    "name": "精灵大乱斗",
+    "zone": "zn",
+    "category": "daily_pve",
+    "entryPath": [
+      "对战中心",
+      "NPC「西恩 <大乱斗教官>」"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "零行动力推荐",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "+9 点努力值",
+      "少量经验"
+    ],
+    "coreRules": [
+      "随机交换双方精灵对战（三分实力七分运气）；打完奖励9点努力值"
+    ],
+    "numericParams": {
+      "evReward": 9
+    },
+    "npcs": [
+      "西恩"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130415-574266.html",
+      "https://news.7k7k.com/snjlw/20130625-588901.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZN_MENTOR",
+    "name": "拜师系统",
+    "zone": "zn",
+    "category": "social",
+    "entryPath": [
+      "点击角色头像左「友」",
+      "亲密好友栏",
+      "选符合条件好友拜师"
+    ],
+    "unlockCondition": "必须先成为「亲密好友」",
+    "cadence": "always",
+    "limits": "常驻社交系统",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "师父侧小屋收徒奖绝版装扮"
+    ],
+    "coreRules": [
+      "仅亲密好友栏目中的小伙伴可发起拜师"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130916-605495.html",
+      "https://news.7k7k.com/snjlw/8/xiaowu/20131201-625994.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZN_CHAT",
+    "name": "在线好友聊天",
+    "zone": "zn",
+    "category": "social",
+    "entryPath": [
+      "点击角色头像左「友」",
+      "点击在线好友旁文字气泡"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "仅支持在线私聊（2013-09不支持离线留言）",
+    "currenciesIn": [],
+    "rewardsOut": [],
+    "coreRules": [
+      "在线好友旁显示文字泡图标，点击打开聊天窗口"
+    ],
+    "numericParams": {},
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130916-605493.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZN_STARTER_SELECT",
+    "name": "主宠三选一与副宠赠送规则",
+    "zone": "zn",
+    "category": "onboarding",
+    "entryPath": [
+      "创角/开局剧情（邻居小武引导）",
+      "新手任务送第2只克制主宠"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "最多拥有2只主宠；不可放回仓库",
+    "currenciesIn": [],
+    "rewardsOut": [
+      "火芯兔(火爆兔) / 波波熊(烈波王) / 幼芽鹿(花冠鹿)",
+      "克制属性第2主宠（默认3星）"
+    ],
+    "coreRules": [
+      "火送水、水送草、草送火",
+      "选择主宠后永远不能放回仓库；默认三星（个体11~19）",
+      "波波熊「复仇意志」返还2倍伤害（对变化技仅打1）；草系被火/草/毒/飞/虫/龙6系削弱"
+    ],
+    "numericParams": {
+      "maxStarters": 2,
+      "defaultStars": 3,
+      "revengeMultiplier": 2,
+      "protagonistAge": 10,
+      "pokeballInventedYearsAgo": 50
+    },
+    "npcs": [
+      "小武"
+    ],
+    "relatedPets": [
+      "火芯兔",
+      "火爆兔",
+      "波波熊",
+      "烈波王",
+      "幼芽鹿",
+      "花冠鹿"
+    ],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130415-574254.html",
+      "https://news.7k7k.com/snjlw/20130415-574206.html",
+      "https://news.7k7k.com/snjlw/20130415-574195.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZN_IV_STAR_SYSTEM",
+    "name": "精灵天赋（个体值 0~31 五星分级）",
+    "zone": "zn",
+    "category": "core_mechanic",
+    "entryPath": [
+      "精灵中心→左助/右京（后迁小屋）"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "always",
+    "limits": "6项独立个体 0~31",
+    "currenciesIn": [],
+    "rewardsOut": [],
+    "coreRules": [
+      "0~5=1星、6~10=2星、11~19=3星、20~25=4星、26~31=5星(稀有变色)",
+      "普通强化上限25，升5星需「品质胶囊」（每周20邮票抽 或 VIP月赠1颗）",
+      "满个体精灵跟随脚下带发光光圈"
+    ],
+    "numericParams": {
+      "starBands": {
+        "1": [
+          0,
+          5
+        ],
+        "2": [
+          6,
+          10
+        ],
+        "3": [
+          11,
+          19
+        ],
+        "4": [
+          20,
+          25
+        ],
+        "5": [
+          26,
+          31
+        ]
+      },
+      "normalEnhanceCap": 25,
+      "maxIv": 31
+    },
+    "npcs": [
+      "左助",
+      "右京",
+      "比尔"
+    ],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130415-574258.html",
+      "https://news.7k7k.com/snjlw/20130625-588901.html"
+    ],
+    "confidence": "confirmed"
+  },
+  {
+    "id": "ZN_CORE_RULES",
+    "name": "底层数值与战斗铁律（行动力/性别/同速/上限）",
+    "zone": "zn",
+    "category": "core_mechanic",
+    "entryPath": [
+      "全局底层规则"
+    ],
+    "unlockCondition": "默认开放",
+    "cadence": "daily",
+    "limits": "行动力每日恢复上限50（节假日+50=100）",
+    "currenciesIn": [],
+    "rewardsOut": [],
+    "coreRules": [
+      "行动力每日恢复上限50，节假日+50；可通过小游戏恢复",
+      "同种同个体同性格：雄性(♂)除速度外其余各项属性均比雌性(♀)+1",
+      "同速度同种族对战，出手顺序每回合左右交替",
+      "努力值总上限510，1点努力值=1点战斗力；2013早期刷满510主宠自动回仓库",
+      "中型甜甜圈背包上限200",
+      "声望解锁：炼药≈1,040、别墅=1,320"
+    ],
+    "numericParams": {
+      "dailyStaminaCap": 50,
+      "holidayStaminaBonus": 50,
+      "maleNonSpeedStatBonus": 1,
+      "maxTotalEv": 510,
+      "evToCpRatio": 1,
+      "mediumDonutCap": 200,
+      "alchemyRep": 1040,
+      "villaRep": 1320,
+      "mainStoryTargetLv": 70
+    },
+    "npcs": [],
+    "relatedPets": [],
+    "subScreens": [],
+    "screenshotFiles": [],
+    "sources": [
+      "https://news.7k7k.com/snjlw/20130625-588901.html",
+      "https://news.7k7k.com/snjlw/20130415-574256.html",
+      "https://news.7k7k.com/snjlw/8/vip/20140306-638221.html"
+    ],
+    "confidence": "confirmed"
+  }
+]

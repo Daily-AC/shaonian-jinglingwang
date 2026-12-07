@@ -1,0 +1,50 @@
+name: Bug 报告
+description: 反馈游戏内的卡死、报错、显示异常、按钮重叠或数据错误
+title: "[Bug] "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先看一眼最新 [更新公告](https://snjlw.z10.dev/updates) 或搜索已有 Issue，确认不是刚修复的问题（旧页面刷新后生效）。
+  - type: textarea
+    id: summary
+    attributes:
+      label: 遇到了什么问题？
+      description: 用一两句话说明现象，以及你原本以为会发生什么。
+      placeholder: 例如：在图鉴里切换异色精灵后，再点另一只精灵出现了颜色叠加。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 进入「源深镇 · 精灵庄园」
+        2. 打开「精灵图鉴」
+        3. 点击……
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: 所在地图 / 大致进度（可选）
+      placeholder: 例如：11 号公路 / 新手引导第 2 步 / 刚打完胜利道馆
+  - type: dropdown
+    id: env
+    attributes:
+      label: 运行环境
+      options:
+        - 电脑 Chrome / Edge
+        - 电脑 Safari / Firefox
+        - 手机 QQ / 微信内置浏览器
+        - 手机 Safari / Chrome
+        - 本地源码 / Docker 自托管
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图 / 录屏 / 报错信息（强烈建议）
+      description: 可直接粘贴或拖拽截图到下方输入框。
+      placeholder: 贴上截图或控制台报错文字……

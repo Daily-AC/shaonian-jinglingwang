@@ -1,0 +1,3680 @@
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { RemotePlayerState } from '../../shared/protocol.ts';
+import type {
+  AmbienceType,
+  MapDef,
+  MapDisplaySprite,
+  MapEasterEggDef,
+  NpcDef,
+  PortalDef,
+  QuestStepDef,
+  SaveSlot,
+  WalkBounds,
+} from '../data/types.ts';
+import {
+  getSpecies,
+  getSpriteAssetPath,
+  getSpriteShinyFilter,
+} from '../data/sprites.ts';
+import { ALL_GYMS } from '../data/world.ts';
+import { audio } from '../engine/audio.ts';
+import { getDisplaySpeciesId, isMaxIvs } from '../engine/core.ts';
+import {
+  UI_ICONS,
+  resolveHeroCostumeSprite,
+  resolveHeroWalkFrame,
+} from './FlashChrome.tsx';
+import { assetUrl, toLocalAssetFallback } from '../utils/assetUrl.ts';
+
+export const STAGE_WIDTH = 960;
+export const STAGE_HEIGHT = 560;
+
+export type HomeShortcutKind =
+  | 'thermo'
+  | 'wheel'
+  | 'iv'
+  | 'nature'
+  | 'breed'
+  | 'badges'
+  | 'costume';
+
+export type HomeFeatureId = 'wheel' | 'hatch' | 'breed' | 'costume' | 'iv' | 'feast';
+
+export type ManorHotspotId = 'summon_altar' | 'manor_cook' | 'manor_games' | 'manor_farm';
+
+export interface HotSpringSoakState {
+  active: boolean;
+  elapsedSec: number;
+  totalSec: number;
+  canSoakToday: boolean;
+  monthlyRemaining: number;
+}
+
+export interface WorldWalkState {
+  moving: boolean;
+  dirY: 'f' | 'b';
+  facing: 'left' | 'right';
+  frame: 'idle' | 'step1' | 'step2';
+  costume: string;
+}
+
+export interface WildEncounterPayload {
+  speciesId: string;
+  level: number;
+  isShiny: boolean;
+  isDreamCatch?: boolean;
+}
+
+export interface WorldStageHandle {
+  getPlayerPos: () => { x: number; y: number };
+  getFollowerPos: () => { x: number; y: number };
+  getFps: () => number;
+  getWildCount: () => number;
+  getWalkState: () => WorldWalkState;
+  moveTo: (x: number, y: number) => void;
+  walkTo: (x: number, y: number) => void;
+  interactNearest: () => boolean;
+  triggerFirstWild: () => boolean;
+  enterHotSpring: () => boolean;
+}
+
+export interface WorldStageProps {
+  map: MapDef;
+  save: SaveSlot;
+  activeQuest: QuestStepDef | null;
+  hideMode: 0 | 1 | 2;
+  onPortal: (portal: PortalDef) => void;
+  onTalkNpc: (npc: NpcDef) => void;
+  onEngageWild: (wild: WildEncounterPayload) => void;
+  onEasterEgg: (egg: MapEasterEggDef) => void;
+  onHotSpringTick: () => void;
+  onClickDisplaySprite?: (ds: MapDisplaySprite) => void;
+  onPetFollower?: (speciesName: string) => void;
+  tutorialStep?: number;
+  onHomeShortcut?: (kind: HomeShortcutKind) => void;
+  onOpenHomeFeature?: (feature: HomeFeatureId) => void;
+  hotSpringSoak?: HotSpringSoakState;
+  onOpenHotSpringModal?: () => void;
+  onCancelHotSpringSoak?: () => void;
+  onCatchMonkeyGift?: () => void;
+  hasDailySummonReady?: boolean;
+  onTriggerManorHotspot?: (hotspotId: ManorHotspotId) => void;
+  onWalkFrameChange?: (info: WorldWalkState) => void;
+  onToast?: (msg: string) => void;
+  onPositionChange?: (pos: { x: number; y: number }) => void;
+  onMotionChange?: (motion: {
+    x: number;
+    y: number;
+    facing: 'left' | 'right';
+    dirY: 'f' | 'b';
+    moving: boolean;
+  }) => void;
+  /** 远端玩家位置源：直接写进画布插值缓冲，不经过 React 渲染 */
+  remoteFeed?: { subscribe(listener: (snap: { remotePlayers: RemotePlayerState[] }) => void): () => void };
+  selfPlayerId?: string | null;
+  disabled?: boolean;
+  handleRef?: React.Ref<WorldStageHandle>;
+}
+
+// ==================== 常量 ====================
+
+const WALK_SPEED = 205;
+const WALK_FRAME_SEC = 0.145;
+const WALK_SEQUENCE: readonly ('idle' | 'step1' | 'idle' | 'step2')[] = [
+  'idle',
+  'step1',
+  'idle',
+  'step2',
+];
+const MAX_PARTICLES = 100;
+const INTERACT_RANGE = 96;
+const WALK_TRIGGER_RANGE = 66;
+const HOT_SPRING_TICK_SEC = 3.5;
+const HOT_SPRING_SOAK_POS = { x: 612, y: 366 } as const;
+const HOT_SPRING_FOLLOWER_DECK_POS = { x: 486, y: 268 } as const;
+const HOT_SPRING_MONKEY_POS = { x: 686, y: 222 } as const;
+const MONKEY_GIFT_INTERVAL_MS = 8000;
+const MONKEY_GIFT_LIFETIME_MS = 6400;
+const MONKEY_GIFT_SPOTS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 726, y: 318 },
+  { x: 766, y: 344 },
+  { x: 684, y: 302 },
+  { x: 522, y: 356 },
+];
+const YELLOW_DUCK_SRC = './assets/npcs/yellow_duck.png';
+const SPRING_MONKEY_SRC = './assets/npcs/spring_monkey.png';
+const ONSEN_EGG_RED_SRC = './assets/items/hotspring_egg_red.png';
+const ONSEN_EGG_WHITE_SRC = './assets/items/hotspring_egg_white.png';
+
+type MonkeyGiftKind = 'peach' | 'pearl' | 'egg_red' | 'egg_white';
+
+interface ActiveMonkeyGift {
+  id: number;
+  kind: MonkeyGiftKind;
+  x: number;
+  y: number;
+}
+
+interface GiftBurst {
+  id: number;
+  x: number;
+  y: number;
+  label: string;
+}
+
+interface RemoteInterpState {
+  renderX: number;
+  renderY: number;
+  targetX: number;
+  targetY: number;
+  facing: 'left' | 'right';
+  dirY: 'f' | 'b';
+  moving: boolean;
+  walkPhase: number;
+  walkSeqIdx: number;
+  walkTimer: number;
+  player: RemotePlayerState;
+}
+
+const MANOR_ALTAR_DISC = { x: 206, y: 290, rx: 74, ry: 31 } as const;
+const MANOR_FREE_BADGE_POS = { x: 202, y: 228 } as const;
+const MANOR_GATE_PLAQUE_POS = { x: 146, y: 444 } as const;
+const MANOR_STOVE_STEAM_POS = { x: 874, y: 210 } as const;
+
+const MANOR_HOTSPOTS: ReadonlyArray<{
+  id: ManorHotspotId;
+  label: string;
+  subLabel?: string;
+  plaqueX: number;
+  plaqueY: number;
+  hit: { x: number; y: number; w: number; h: number };
+  icon: string;
+  accent: string;
+}> = [
+  {
+    id: 'summon_altar',
+    label: '精灵召唤阵',
+    plaqueX: 206,
+    plaqueY: 338,
+    hit: { x: 112, y: 118, w: 174, h: 230 },
+    icon: UI_ICONS.summon,
+    accent: '#38E8FF',
+  },
+  {
+    id: 'manor_games',
+    label: '庄园小游戏',
+    subLabel: '排排看',
+    plaqueX: 784,
+    plaqueY: 204,
+    hit: { x: 696, y: 98, w: 176, h: 120 },
+    icon: UI_ICONS.manor,
+    accent: '#F472B6',
+  },
+  {
+    id: 'manor_cook',
+    label: '庄园烹饪 (+1级)',
+    plaqueX: 862,
+    plaqueY: 298,
+    hit: { x: 806, y: 196, w: 142, h: 138 },
+    icon: UI_ICONS.feast,
+    accent: '#FB923C',
+  },
+  {
+    id: 'manor_farm',
+    label: '3×3 菜地种植',
+    plaqueX: 794,
+    plaqueY: 410,
+    hit: { x: 682, y: 314, w: 224, h: 114 },
+    icon: UI_ICONS.wheel,
+    accent: '#4ADE80',
+  },
+];
+
+// 与 map_home.jpg 真实手绘家具像素对齐（绝不遮挡 678..804 的微笑兔子沙发！）
+const HOME_SHORTCUTS: ReadonlyArray<{
+  id: HomeFeatureId;
+  kind: HomeShortcutKind;
+  label: string;
+  x: number;
+  y: number;
+  icon: string;
+}> = [
+  { id: 'wheel', kind: 'wheel', label: '努力转', x: 100, y: 326, icon: UI_ICONS.wheel },
+  { id: 'feast', kind: 'thermo', label: '小屋大餐', x: 198, y: 282, icon: UI_ICONS.feast },
+  { id: 'costume', kind: 'costume', label: '换装镜', x: 332, y: 252, icon: UI_ICONS.costume },
+  { id: 'iv', kind: 'iv', label: '个体修炼', x: 484, y: 212, icon: UI_ICONS.thermo },
+  { id: 'breed', kind: 'breed', label: '繁殖', x: 628, y: 216, icon: UI_ICONS.goal },
+  { id: 'hatch', kind: 'breed', label: '孵蛋室', x: 824, y: 302, icon: UI_ICONS.egg },
+];
+
+function formatCountdownMmSs(totalSec: number): string {
+  const safe = Math.max(0, Math.ceil(totalSec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+const MonkeyGiftIcon: React.FC<{ kind: MonkeyGiftKind; size?: number }> = ({
+  kind,
+  size = 30,
+}) => {
+  if (kind === 'egg_red' || kind === 'egg_white') {
+    return (
+      <img
+        src={assetUrl(kind === 'egg_red' ? ONSEN_EGG_RED_SRC : ONSEN_EGG_WHITE_SRC)}
+        alt="温泉蛋"
+        width={size}
+        height={size}
+        draggable={false}
+        style={{ width: size, height: size, objectFit: 'contain', display: 'block' }}
+      />
+    );
+  }
+  if (kind === 'pearl') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden="true">
+        <defs>
+          <radialGradient id="snMonkeyPearl" cx="34%" cy="30%" r="65%">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="45%" stopColor="#A5F3FC" />
+            <stop offset="100%" stopColor="#0EA5E9" />
+          </radialGradient>
+        </defs>
+        <circle cx="18" cy="18" r="13" fill="url(#snMonkeyPearl)" stroke="#1B0904" strokeWidth="2.6" />
+        <ellipse cx="13.5" cy="12.5" rx="3.4" ry="2.2" transform="rotate(-26 13.5 12.5)" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden="true">
+      <path d="M18 9C21 4 27 3.5 30 6.5C27 10.5 22.5 11 18 9Z" fill="#52D62E" stroke="#1B0904" strokeWidth="2.2" />
+      <path
+        d="M18 8.5C26.5 8.5 31 15 30 22C29 28.2 22.5 31.8 18 32.5C13.5 31.8 7 28.2 6 22C5 15 9.5 8.5 18 8.5Z"
+        fill="#FF6B7A"
+        stroke="#1B0904"
+        strokeWidth="2.6"
+      />
+      <path
+        d="M18 10C12 10 8.5 15.5 9.5 21.8C10.4 26.5 14 29 18 30C15 26 15.2 15.5 18 10Z"
+        fill="#FFB794"
+        opacity="0.72"
+      />
+      <ellipse cx="13" cy="16" rx="2.3" ry="3.8" transform="rotate(14 13 16)" fill="#FFF8F0" opacity="0.88" />
+    </svg>
+  );
+};
+
+const FELLOW_TRAINERS: Partial<
+  Record<
+    MapDef['id'],
+    { name: string; gender: 'boy' | 'girl'; x: number; y: number; facing: 'left' | 'right' }
+  >
+> = {
+  shanbei: { name: '小小米', gender: 'girl', x: 642, y: 422, facing: 'left' },
+  route11: { name: '阿哲', gender: 'boy', x: 528, y: 312, facing: 'left' },
+  lanxing: { name: '小小米', gender: 'girl', x: 305, y: 424, facing: 'right' },
+  chunlei: { name: '阿哲', gender: 'boy', x: 690, y: 392, facing: 'left' },
+};
+
+// ==================== 图片缓存器 ====================
+
+interface CachedImg {
+  img: HTMLImageElement;
+  status: 'loading' | 'loaded' | 'error';
+}
+
+const IMAGE_CACHE = new Map<string, CachedImg>();
+
+function getCachedImage(src: string): CachedImg {
+  const existing = IMAGE_CACHE.get(src);
+  if (existing) return existing;
+  const img = new Image();
+  const entry: CachedImg = { img, status: 'loading' };
+  const resolved = assetUrl(src);
+  img.decoding = 'async';
+  img.onload = () => {
+    entry.status = 'loaded';
+  };
+  img.onerror = () => {
+    const localFb = toLocalAssetFallback(img.src);
+    if (localFb && img.getAttribute('src') !== localFb) {
+      img.src = localFb;
+      return;
+    }
+    entry.status = 'error';
+  };
+  img.src = resolved;
+  IMAGE_CACHE.set(src, entry);
+  return entry;
+}
+
+function preloadAllWalkFrames(): void {
+  const genders: Array<'boy' | 'girl'> = ['boy', 'girl'];
+  const dirs: Array<'f' | 'b'> = ['f', 'b'];
+  const frames: Array<'idle' | 'step1' | 'step2'> = ['idle', 'step1', 'step2'];
+  for (const g of genders) {
+    for (const d of dirs) {
+      for (const f of frames) {
+        getCachedImage(resolveHeroWalkFrame(g, d, f));
+      }
+    }
+  }
+}
+
+function resolveSpriteImage(
+  speciesId: string,
+  isShiny: boolean,
+): { img: HTMLImageElement | null; filter?: string } {
+  const primary = getCachedImage(getSpriteAssetPath(speciesId, isShiny));
+  if (primary.status === 'loaded') {
+    return { img: primary.img, filter: getSpriteShinyFilter(speciesId, isShiny, false) };
+  }
+  if (isShiny && primary.status === 'error') {
+    const fb = getCachedImage(getSpriteAssetPath(speciesId, false));
+    if (fb.status === 'loaded') {
+      return { img: fb.img, filter: getSpriteShinyFilter(speciesId, true, true) };
+    }
+  }
+  return { img: null };
+}
+
+// ==================== 几何与可行走区域约束 ====================
+
+function pointInPolygon(x: number, y: number, poly: Array<{ x: number; y: number }>): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function closestPointOnPolygon(
+  x: number,
+  y: number,
+  poly: Array<{ x: number; y: number }>,
+): { x: number; y: number } {
+  let bestX = x;
+  let bestY = y;
+  let bestDistSq = Infinity;
+  for (let i = 0; i < poly.length; i += 1) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lenSq));
+    const px = a.x + dx * t;
+    const py = a.y + dy * t;
+    const dSq = (x - px) * (x - px) + (y - py) * (y - py);
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestX = px;
+      bestY = py;
+    }
+  }
+  return { x: bestX, y: bestY };
+}
+
+function inRect(
+  x: number,
+  y: number,
+  r: { x: number; y: number; w: number; h: number },
+  pad = 0,
+): boolean {
+  return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+}
+
+function clampToWalkBounds(
+  rawX: number,
+  rawY: number,
+  bounds: WalkBounds,
+  avoidRect?: { x: number; y: number; w: number; h: number },
+  avoidPad = 0,
+): { x: number; y: number } {
+  let x = Math.max(bounds.minX, Math.min(bounds.maxX, rawX));
+  let y = Math.max(bounds.minY, Math.min(bounds.maxY, rawY));
+
+  if (bounds.polygon && bounds.polygon.length >= 3 && !pointInPolygon(x, y, bounds.polygon)) {
+    const clamped = closestPointOnPolygon(x, y, bounds.polygon);
+    x = Math.max(bounds.minX, Math.min(bounds.maxX, clamped.x));
+    y = Math.max(bounds.minY, Math.min(bounds.maxY, clamped.y));
+  }
+
+  const pushOut = (r: { x: number; y: number; w: number; h: number }, pad = 0) => {
+    const rx0 = r.x - pad;
+    const ry0 = r.y - pad;
+    const rx1 = r.x + r.w + pad;
+    const ry1 = r.y + r.h + pad;
+    if (x > rx0 && x < rx1 && y > ry0 && y < ry1) {
+      const dl = x - rx0;
+      const dr = rx1 - x;
+      const dt = y - ry0;
+      const db = ry1 - y;
+      const m = Math.min(dl, dr, dt, db);
+      if (m === dl) x = rx0;
+      else if (m === dr) x = rx1;
+      else if (m === dt) y = ry0;
+      else y = ry1;
+    }
+  };
+
+  if (bounds.blocked) {
+    for (const r of bounds.blocked) pushOut(r, 2);
+  }
+  if (avoidRect) pushOut(avoidRect, avoidPad);
+
+  return {
+    x: Math.max(bounds.minX, Math.min(bounds.maxX, x)),
+    y: Math.max(bounds.minY, Math.min(bounds.maxY, y)),
+  };
+}
+
+// ==================== 内部实体与固定粒子池 ====================
+
+interface WildEntity {
+  id: string;
+  speciesId: string;
+  level: number;
+  isShiny: boolean;
+  anchorX: number;
+  anchorY: number;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  facing: 'left' | 'right';
+  waitTimer: number;
+  phase: number;
+}
+
+type ParticleKind = 'dust' | 'leaf' | 'snow' | 'ripple' | 'steam' | 'heart' | 'ambient';
+
+interface Particle {
+  active: boolean;
+  kind: ParticleKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+  rot: number;
+}
+
+interface ClickRipple {
+  x: number;
+  y: number;
+  age: number;
+  duration: number;
+}
+
+type PendingAction =
+  | { kind: 'portal'; portal: PortalDef }
+  | { kind: 'npc'; npc: NpcDef }
+  | { kind: 'wild'; wildId: string }
+  | { kind: 'egg'; egg: MapEasterEggDef }
+  | null;
+
+type HoverTarget =
+  | { kind: 'display'; id: string }
+  | { kind: 'npc'; id: string }
+  | { kind: 'wild'; id: string }
+  | { kind: 'portal'; id: string }
+  | { kind: 'egg'; id: string }
+  | { kind: 'shortcut'; id: HomeFeatureId }
+  | { kind: 'manor'; id: ManorHotspotId }
+  | { kind: 'hotspring' }
+  | { kind: 'monkey' }
+  | { kind: 'follower' }
+  | null;
+
+function createWildEntities(map: MapDef): WildEntity[] {
+  if (!map.wildSpawns.length || map.maxVisibleWild <= 0) return [];
+  const count = Math.min(map.maxVisibleWild, map.wildSpawns.length);
+  const pool = [...map.wildSpawns];
+
+  // 确保 11 号公路绵绵球一定在首屏刷新（便于新手捕捉教学！）
+  if (map.id === 'route11') {
+    pool.sort((a, b) => (a.speciesId === 'mianmianqiu' ? -1 : b.speciesId === 'mianmianqiu' ? 1 : 0));
+  }
+
+  const list: WildEntity[] = [];
+  const day = new Date().getDay();
+  const isWeekend = day === 0 || day === 6;
+
+  for (let i = 0; i < count; i += 1) {
+    const def = pool[i % pool.length];
+    const lvSpan = Math.max(0, def.maxLevel - def.minLevel);
+    const level = def.minLevel + Math.floor(Math.random() * (lvSpan + 1));
+    const baseShiny = def.shinyChance ?? 0.04;
+    const shinyRate = map.worldMapCategory === 'eco' && isWeekend ? Math.min(0.45, baseShiny * 3) : baseShiny;
+    const isShiny = Math.random() < shinyRate;
+
+    const rawX =
+      def.anchor?.x ??
+      map.walkBounds.minX + ((i + 0.5) / count) * (map.walkBounds.maxX - map.walkBounds.minX);
+    const rawY =
+      def.anchor?.y ?? (map.walkBounds.minY + map.walkBounds.maxY) * 0.5;
+    const safe = clampToWalkBounds(rawX, rawY, map.walkBounds, map.hotSpringRect, 16);
+
+    list.push({
+      id: `${map.id}_w_${i}_${def.speciesId}`,
+      speciesId: def.speciesId,
+      level,
+      isShiny,
+      anchorX: safe.x,
+      anchorY: safe.y,
+      x: safe.x,
+      y: safe.y,
+      targetX: safe.x,
+      targetY: safe.y,
+      facing: i % 2 === 0 ? 'left' : 'right',
+      waitTimer: 1.2 + Math.random() * 2.2,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+  return list;
+}
+
+// ==================== Canvas 绘图辅助 ====================
+
+function drawOutlinedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  fill: string,
+  font = '900 12.5px "PingFang SC","Microsoft YaHei",sans-serif',
+  strokeWidth = 3.6,
+): void {
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = strokeWidth;
+  ctx.strokeStyle = '#1B0904';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+}
+
+function drawContactShadow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  alpha = 0.34,
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(24, 10, 4, ${alpha})`;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRainbowRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  t: number,
+): void {
+  const colors = ['#FF5EC4', '#FFE14D', '#62F24A', '#3EE4FF', '#9E7BFF', '#FF6E4A'];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, ry / rx);
+  ctx.lineWidth = 3.8;
+  const seg = (Math.PI * 2) / colors.length;
+  for (let i = 0; i < colors.length; i += 1) {
+    const a0 = t * 2.2 + i * seg;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, a0, a0 + seg + 0.06);
+    ctx.strokeStyle = colors[i];
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawRubberDuck(ctx: CanvasRenderingContext2D, x: number, y: number, bob: number): void {
+  ctx.save();
+  ctx.translate(x, y + bob);
+  // 身体
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 13, 8.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFE135';
+  ctx.strokeStyle = '#1B0904';
+  ctx.lineWidth = 2.2;
+  ctx.fill();
+  ctx.stroke();
+  // 小尾羽
+  ctx.beginPath();
+  ctx.moveTo(-11, 2);
+  ctx.lineTo(-16, -3);
+  ctx.lineTo(-8, -1);
+  ctx.closePath();
+  ctx.fillStyle = '#FFD41A';
+  ctx.fill();
+  ctx.stroke();
+  // 头部
+  ctx.beginPath();
+  ctx.arc(6.5, -5, 7.2, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFE84D';
+  ctx.fill();
+  ctx.stroke();
+  // 橙色扁嘴
+  ctx.beginPath();
+  ctx.ellipse(14, -4, 4.2, 2.3, 0.1, 0, Math.PI * 2);
+  ctx.fillStyle = '#FF7A1A';
+  ctx.fill();
+  ctx.stroke();
+  // 眼睛与高光
+  ctx.beginPath();
+  ctx.arc(8.8, -6.4, 1.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#1B0904';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(3.8, -8, 2, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRoyalRainbowHalo(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  t: number,
+): void {
+  const pulse = 1 + 0.06 * Math.sin(t * 3.8);
+  const prx = rx * pulse;
+  const pry = ry * pulse;
+  ctx.save();
+  // 柔和金虹地光盘
+  const grad = ctx.createRadialGradient(x, y, 2, x, y, prx * 1.45);
+  grad.addColorStop(0, 'rgba(255, 245, 160, 0.52)');
+  grad.addColorStop(0.58, 'rgba(255, 210, 72, 0.24)');
+  grad.addColorStop(1, 'transparent');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(x, y, prx * 1.45, pry * 1.45, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 外圈旋转六色彩虹环
+  drawRainbowRing(ctx, x, y, prx, pry, t);
+
+  // 内圈逆向旋转流金冠环
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, pry / prx);
+  ctx.rotate(-t * 1.6);
+  ctx.setLineDash([7, 5]);
+  ctx.beginPath();
+  ctx.arc(0, 0, prx * 0.74, 0, Math.PI * 2);
+  ctx.strokeStyle = '#FFF394';
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+  ctx.restore();
+
+  // 4 颗环绕旋转的闪耀金星
+  for (let i = 0; i < 4; i += 1) {
+    const ang = t * 2.4 + (i * Math.PI) / 2;
+    const sx = x + Math.cos(ang) * (prx + 3);
+    const sy = y + Math.sin(ang) * (pry + 2);
+    drawStarSparkle(ctx, sx, sy, 4.2 + Math.sin(t * 6 + i) * 1.1, i % 2 === 0 ? '#FFF9BF' : '#7CEEFF');
+  }
+}
+
+function drawManorSummonCircle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  t: number,
+  isHover: boolean,
+  hasReady: boolean,
+): void {
+  const pulse = 0.78 + 0.22 * Math.sin(t * 3.1);
+  const boost = isHover ? 1.25 : hasReady ? 1.08 : 0.92;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, ry / rx);
+
+  // 柔和金青法阵地光
+  const aura = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx * 1.18);
+  aura.addColorStop(0, `rgba(255, 240, 140, ${0.42 * pulse * boost})`);
+  aura.addColorStop(0.55, `rgba(56, 232, 255, ${0.28 * pulse * boost})`);
+  aura.addColorStop(1, 'transparent');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, rx * 1.18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 外圈青金符文圆环
+  ctx.rotate(t * 0.48);
+  ctx.beginPath();
+  ctx.arc(0, 0, rx * 0.94, 0, Math.PI * 2);
+  ctx.strokeStyle = isHover ? '#FFF8B0' : `rgba(82, 240, 255, ${0.84 * pulse})`;
+  ctx.lineWidth = isHover ? 4.2 : 3.2;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.setLineDash([12, 8]);
+  ctx.beginPath();
+  ctx.arc(0, 0, rx * 0.82, 0, Math.PI * 2);
+  ctx.strokeStyle = `rgba(255, 224, 92, ${0.9 * pulse})`;
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+  ctx.restore();
+
+  // 旋转八芒星（两个互转 45° 的嵌套正方形）
+  const sq = rx * 0.64;
+  for (let k = 0; k < 2; k += 1) {
+    ctx.save();
+    ctx.rotate((k * Math.PI) / 4);
+    ctx.beginPath();
+    ctx.rect(-sq, -sq, sq * 2, sq * 2);
+    ctx.strokeStyle = k === 0 ? '#FFE45E' : '#58F0FF';
+    ctx.lineWidth = isHover ? 3.4 : 2.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 中心逆向光核菱形
+  ctx.rotate(-t * 1.15);
+  ctx.beginPath();
+  const cRad = rx * 0.28 * (0.94 + 0.1 * Math.sin(t * 5));
+  ctx.moveTo(0, -cRad);
+  ctx.lineTo(cRad, 0);
+  ctx.lineTo(0, cRad);
+  ctx.lineTo(-cRad, 0);
+  ctx.closePath();
+  ctx.fillStyle = `rgba(255, 250, 190, ${0.66 * pulse})`;
+  ctx.strokeStyle = '#FFFDF0';
+  ctx.lineWidth = 2.4;
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+
+  // 环绕上升的金青光尘星点
+  const moteCount = hasReady ? 6 : 4;
+  for (let i = 0; i < moteCount; i += 1) {
+    const phase = (t * 0.45 + i / moteCount) % 1;
+    const ang = t * 1.1 + i * ((Math.PI * 2) / moteCount);
+    const mx = x + Math.cos(ang) * (rx * 0.62);
+    const my = y + Math.sin(ang) * (ry * 0.62) - phase * 68;
+    ctx.save();
+    ctx.globalAlpha = Math.sin(phase * Math.PI) * (isHover ? 1 : 0.85);
+    drawStarSparkle(ctx, mx, my, 4.4, i % 2 === 0 ? '#FFE866' : '#67F2FF');
+    ctx.restore();
+  }
+}
+
+function drawSpeechBubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string): void {
+  ctx.save();
+  ctx.font = '900 13px "PingFang SC","Microsoft YaHei",sans-serif';
+  const tw = ctx.measureText(text).width;
+  const bw = tw + 20;
+  const bh = 29;
+  const bx = Math.max(12, Math.min(STAGE_WIDTH - 12 - bw, x - bw / 2));
+  const by = Math.max(12, y - bh);
+
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, 10);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#1B0904';
+  ctx.lineWidth = 2.4;
+  ctx.fill();
+  ctx.stroke();
+
+  const tailX = Math.max(bx + 12, Math.min(bx + bw - 12, x));
+  ctx.beginPath();
+  ctx.moveTo(tailX - 6, by + bh - 1);
+  ctx.lineTo(tailX, by + bh + 7);
+  ctx.lineTo(tailX + 6, by + bh - 1);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillRect(tailX - 5, by + bh - 3, 10, 3);
+
+  ctx.fillStyle = '#2B1203';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);
+  ctx.restore();
+}
+
+function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, alpha: number): void {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.translate(x, y);
+  const s = size / 16;
+  ctx.scale(s, s);
+  ctx.beginPath();
+  ctx.moveTo(0, 6);
+  ctx.bezierCurveTo(-10, -1, -10, -9, -4.5, -9);
+  ctx.bezierCurveTo(-1.5, -9, 0, -6.5, 0, -5);
+  ctx.bezierCurveTo(0, -6.5, 1.5, -9, 4.5, -9);
+  ctx.bezierCurveTo(10, -9, 10, -1, 0, 6);
+  ctx.closePath();
+  ctx.fillStyle = '#FF5588';
+  ctx.strokeStyle = '#1B0904';
+  ctx.lineWidth = 2;
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(-4.2, -5.2, 1.8, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFD4E2';
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawStarSparkle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const ang = (i * Math.PI) / 4;
+    const rad = i % 2 === 0 ? r : r * 0.34;
+    const px = Math.cos(ang) * rad;
+    const py = Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#1B0904';
+  ctx.lineWidth = 1.4;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function seedAmbientParticle(p: Particle, ambience: AmbienceType, randomY: boolean): void {
+  p.active = ambience !== 'none';
+  p.kind = 'ambient';
+  p.x = Math.random() * STAGE_WIDTH;
+  p.y = randomY ? Math.random() * STAGE_HEIGHT : ambience === 'steam' ? STAGE_HEIGHT - 80 : -10;
+  p.maxLife = 4 + Math.random() * 5;
+  p.life = randomY ? Math.random() * p.maxLife : p.maxLife;
+  p.rot = Math.random() * Math.PI * 2;
+  switch (ambience) {
+    case 'snow':
+      p.vx = -12 + Math.random() * 24;
+      p.vy = 22 + Math.random() * 24;
+      p.size = 2.5 + Math.random() * 2.5;
+      p.color = '#F0FAFF';
+      break;
+    case 'petals':
+      p.vx = 14 + Math.random() * 18;
+      p.vy = 18 + Math.random() * 18;
+      p.size = 3.5 + Math.random() * 2.5;
+      p.color = '#FFB7D5';
+      break;
+    case 'bamboo':
+      p.vx = 18 + Math.random() * 16;
+      p.vy = 16 + Math.random() * 18;
+      p.size = 4.5 + Math.random() * 2.5;
+      p.color = '#6CD955';
+      break;
+    case 'steam':
+      p.x = 220 + Math.random() * 610;
+      p.y = randomY ? 250 + Math.random() * 190 : 420;
+      p.vx = -6 + Math.random() * 12;
+      p.vy = -18 - Math.random() * 14;
+      p.size = 8 + Math.random() * 10;
+      p.color = 'rgba(255, 255, 255, 0.34)';
+      break;
+    case 'sparks':
+      p.vx = -10 + Math.random() * 20;
+      p.vy = -26 - Math.random() * 20;
+      p.size = 2.6 + Math.random() * 2;
+      p.color = '#FFE066';
+      break;
+    case 'confetti':
+      p.vx = -14 + Math.random() * 28;
+      p.vy = 20 + Math.random() * 24;
+      p.size = 3.5 + Math.random() * 2;
+      p.color = ['#FFE14D', '#FF5EC4', '#4CE8FF', '#7CF250'][Math.floor(Math.random() * 4)];
+      break;
+    default:
+      p.vx = -6 + Math.random() * 12;
+      p.vy = -7 + Math.random() * 14;
+      p.size = 2.2 + Math.random() * 2.4;
+      p.color = '#FFF5B8';
+      break;
+  }
+}
+
+// ==================== 主组件 ====================
+
+export const WorldStage: React.FC<WorldStageProps> = (props) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  const [monkeyGift, setMonkeyGift] = useState<ActiveMonkeyGift | null>(null);
+  const [giftBurst, setGiftBurst] = useState<GiftBurst | null>(null);
+  const [confirmLeaveSoak, setConfirmLeaveSoak] = useState(false);
+  const giftSeqRef = useRef(0);
+  const prevSoakActiveRef = useRef(Boolean(props.hotSpringSoak?.active));
+  const remoteInterpRef = useRef<Map<string, RemoteInterpState>>(new Map());
+
+  const stateRef = useRef({
+    mapId: props.map.id,
+    px: props.save.pos?.x ?? props.map.spawnPoint.x,
+    py: props.save.pos?.y ?? props.map.spawnPoint.y,
+    targetX: null as number | null,
+    targetY: null as number | null,
+    facing: 'right' as 'left' | 'right',
+    dirY: 'f' as 'f' | 'b',
+    moving: false,
+    walkSeqIdx: 0,
+    walkTimer: 0,
+    walkPhase: 0,
+    lastStepSfxAt: 0,
+    fx: (props.save.pos?.x ?? props.map.spawnPoint.x) - 44,
+    fy: props.save.pos?.y ?? props.map.spawnPoint.y,
+    followerFacing: 'right' as 'left' | 'right',
+    petAnimTimer: 0,
+    monkeyTossTimer: 0,
+    soakFxAcc: 0,
+    stoveSteamAcc: 0,
+    wilds: createWildEntities(props.map),
+    pending: null as PendingAction,
+    hover: null as HoverTarget,
+    ripple: null as ClickRipple | null,
+    inHotSpring: false,
+    hotSpringAcc: 0,
+    keys: new Set<string>(),
+    particles: Array.from({ length: MAX_PARTICLES }, (): Particle => ({
+      active: false,
+      kind: 'dust',
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      life: 0,
+      maxLife: 1,
+      size: 4,
+      color: '#FFF',
+      rot: 0,
+    })),
+    nextParticleIdx: 22,
+    fps: 60,
+    fpsFrames: 0,
+    fpsAcc: 0,
+    lastReportedWalk: '',
+    lastReportedPos: '',
+    lastReportedMotion: '',
+    lastPosSyncAt: 0,
+    wasDisabled: Boolean(props.disabled),
+    time: 0,
+  });
+
+  // 同步同图远端在线训练师平滑插值缓冲并预加载其服装帧（每条移动消息都走这里，不触发 React 渲染）
+  useEffect(() => {
+    const map = remoteInterpRef.current;
+    const apply = (incoming: RemotePlayerState[]) => {
+      const activeIds = new Set<string>();
+      for (const rp of incoming) {
+        if (rp.playerId === propsRef.current.selfPlayerId || rp.mapId !== propsRef.current.map.id) continue;
+        activeIds.add(rp.playerId);
+        const genderKey: 'boy' | 'girl' = rp.avatar.gender === 'F' ? 'girl' : 'boy';
+        const costumeId = rp.avatar.costumeId || 'starter_cap';
+        if (costumeId === 'starter_cap') {
+          getCachedImage(resolveHeroWalkFrame(genderKey, rp.dirY, 'idle'));
+        } else {
+          getCachedImage(resolveHeroCostumeSprite(genderKey, costumeId));
+        }
+        const existing = map.get(rp.playerId);
+        if (existing) {
+          existing.targetX = rp.x;
+          existing.targetY = rp.y;
+          existing.facing = rp.facing;
+          existing.dirY = rp.dirY;
+          existing.moving = rp.moving;
+          existing.player = rp;
+        } else {
+          map.set(rp.playerId, {
+            renderX: rp.x,
+            renderY: rp.y,
+            targetX: rp.x,
+            targetY: rp.y,
+            facing: rp.facing,
+            dirY: rp.dirY,
+            moving: rp.moving,
+            walkPhase: 0,
+            walkSeqIdx: 0,
+            walkTimer: 0,
+            player: rp,
+          });
+        }
+      }
+      for (const key of Array.from(map.keys())) {
+        if (!activeIds.has(key)) {
+          map.delete(key);
+        }
+      }
+    };
+    if (!props.remoteFeed || props.map.id === 'home') {
+      apply([]);
+      return undefined;
+    }
+    return props.remoteFeed.subscribe((snap) => apply(snap.remotePlayers));
+  }, [props.remoteFeed, props.selfPlayerId, props.map.id]);
+
+  // 地图或服装变更时预加载资源 & 初始化位置/明雷/氛围粒子
+  useEffect(() => {
+    const { map, save } = props;
+    getCachedImage(map.bgImage);
+    const genderKey = save.gender === 'F' ? 'girl' : 'boy';
+    getCachedImage(resolveHeroCostumeSprite(genderKey, save.equippedCostumeId));
+    for (const npc of map.npcs) getCachedImage(`./assets/npcs/${npc.npcKey}.png`);
+    const lead = save.party.find((s) => s.uid === save.followUid) ?? save.party[0];
+    if (lead) {
+      getCachedImage(getSpriteAssetPath(getDisplaySpeciesId(lead), lead.isShiny));
+    }
+    const timer = window.setTimeout(() => {
+      preloadAllWalkFrames();
+      for (const ws of map.wildSpawns) {
+        getCachedImage(getSpriteAssetPath(ws.speciesId, false));
+        getCachedImage(getSpriteAssetPath(ws.speciesId, true));
+      }
+      for (const ds of map.displaySprites ?? []) {
+        getCachedImage(getSpriteAssetPath(ds.speciesId, Boolean(ds.isShiny)));
+      }
+      if (map.id === 'home') {
+        for (const sc of HOME_SHORTCUTS) getCachedImage(sc.icon);
+      }
+      if (map.id === 'manor') {
+        for (const hs of MANOR_HOTSPOTS) getCachedImage(hs.icon);
+      }
+      if (map.id === 'route15') {
+        getCachedImage(YELLOW_DUCK_SRC);
+        getCachedImage(SPRING_MONKEY_SRC);
+        getCachedImage(ONSEN_EGG_RED_SRC);
+        getCachedImage(ONSEN_EGG_WHITE_SRC);
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [props.map, props.save.gender, props.save.equippedCostumeId, props.save.followUid, props.save.party]);
+
+  // 15 号公路池畔小猴定时抛投闪烁礼物球（每 ~8s 一次，或刚开始泡汤时立即抛投！）
+  useEffect(() => {
+    if (props.map.id !== 'route15') {
+      setMonkeyGift(null);
+      setGiftBurst(null);
+      setConfirmLeaveSoak(false);
+      return;
+    }
+
+    let expireTimer = 0;
+    const kinds: readonly MonkeyGiftKind[] = ['peach', 'pearl', 'egg_red', 'egg_white'];
+
+    const tossGift = () => {
+      if (propsRef.current.disabled) return;
+      giftSeqRef.current += 1;
+      const seq = giftSeqRef.current;
+      const spot = MONKEY_GIFT_SPOTS[(seq - 1) % MONKEY_GIFT_SPOTS.length];
+      const kind = kinds[(seq - 1) % kinds.length];
+      stateRef.current.monkeyTossTimer = 0.6;
+      setMonkeyGift({ id: seq, kind, x: spot.x, y: spot.y });
+      window.clearTimeout(expireTimer);
+      expireTimer = window.setTimeout(() => {
+        setMonkeyGift((cur) => (cur && cur.id === seq ? null : cur));
+      }, MONKEY_GIFT_LIFETIME_MS);
+    };
+
+    const initialTimer = window.setTimeout(
+      tossGift,
+      props.hotSpringSoak?.active ? 550 : 2800,
+    );
+    const interval = window.setInterval(tossGift, MONKEY_GIFT_INTERVAL_MS);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearTimeout(expireTimer);
+      window.clearInterval(interval);
+    };
+  }, [props.map.id]);
+
+  // 刚刚开始泡温泉时，小猴立刻欢快丢出第一颗礼物球！
+  useEffect(() => {
+    const isSoaking = Boolean(props.hotSpringSoak?.active);
+    const wasSoaking = prevSoakActiveRef.current;
+    prevSoakActiveRef.current = isSoaking;
+    if (!isSoaking) {
+      setConfirmLeaveSoak(false);
+      return;
+    }
+    if (props.map.id === 'route15' && !wasSoaking) {
+      audio.playSfx('splashDuck');
+      const t = window.setTimeout(() => {
+        giftSeqRef.current += 1;
+        const seq = giftSeqRef.current;
+        const kinds: readonly MonkeyGiftKind[] = ['peach', 'pearl', 'egg_red', 'egg_white'];
+        const spot = MONKEY_GIFT_SPOTS[(seq - 1) % MONKEY_GIFT_SPOTS.length];
+        stateRef.current.monkeyTossTimer = 0.65;
+        setMonkeyGift({
+          id: seq,
+          kind: kinds[(seq - 1) % kinds.length],
+          x: spot.x,
+          y: spot.y,
+        });
+      }, 450);
+      return () => window.clearTimeout(t);
+    }
+  }, [props.hotSpringSoak?.active, props.map.id]);
+
+  useEffect(() => {
+    const st = stateRef.current;
+    const { map, save } = props;
+    const useSaved = save.mapId === map.id && save.pos;
+    const safe = clampToWalkBounds(
+      useSaved ? save.pos.x : map.spawnPoint.x,
+      useSaved ? save.pos.y : map.spawnPoint.y,
+      map.walkBounds,
+    );
+    st.mapId = map.id;
+    st.px = safe.x;
+    st.py = safe.y;
+    st.fx = safe.x - 44;
+    st.fy = safe.y;
+    st.targetX = null;
+    st.targetY = null;
+    st.pending = null;
+    st.moving = false;
+    st.walkSeqIdx = 0;
+    st.walkTimer = 0;
+    st.inHotSpring = Boolean(map.hotSpringRect && inRect(safe.x, safe.y, map.hotSpringRect));
+    st.hotSpringAcc = 0;
+    st.wilds = createWildEntities(map);
+    st.ripple = null;
+    st.keys.clear();
+    remoteInterpRef.current.clear();
+
+    const ambientCount = map.ambience === 'none' ? 0 : 18;
+    for (let i = 0; i < MAX_PARTICLES; i += 1) {
+      if (i < ambientCount) seedAmbientParticle(st.particles[i], map.ambience, true);
+      else st.particles[i].active = false;
+    }
+  }, [props.map.id]);
+
+  // 触发最近可交互对象（供 Space/E 键与外部句柄调用）
+  const interactNearest = (): boolean => {
+    const st = stateRef.current;
+    const p = propsRef.current;
+    if (p.disabled) return false;
+
+    let bestDist = INTERACT_RANGE;
+    let winner: (() => void) | null = null;
+    const consider = (dist: number, fn: () => void) => {
+      if (dist <= bestDist) {
+        bestDist = dist;
+        winner = fn;
+      }
+    };
+
+    for (const ds of p.map.displaySprites ?? []) {
+      const d = Math.hypot(ds.x - st.px, ds.y - st.py);
+      consider(d, () => {
+        audio.playSfx('click');
+        if (p.onClickDisplaySprite) p.onClickDisplaySprite(ds);
+        else p.onEngageWild({ speciesId: ds.speciesId, level: ds.level, isShiny: Boolean(ds.isShiny) });
+      });
+    }
+    for (const npc of p.map.npcs) {
+      const d = Math.hypot(npc.x - st.px, npc.y - st.py);
+      consider(d, () => {
+        audio.playSfx('click');
+        p.onTalkNpc(npc);
+      });
+    }
+    for (const egg of p.map.easterEggs ?? []) {
+      const collected = p.save.foundEasterEggs.includes(egg.id);
+      if (collected && egg.id !== 'egg_sb_heal_machine') continue;
+      const cx = egg.x + egg.w / 2;
+      const cy = egg.y + egg.h / 2;
+      const d = Math.hypot(cx - st.px, cy - st.py);
+      consider(d, () => {
+        audio.playSfx(egg.id === 'egg_sb_heal_machine' ? 'healMachine' : 'coin');
+        p.onEasterEgg(egg);
+      });
+    }
+    for (const w of st.wilds) {
+      const d = Math.hypot(w.x - st.px, w.y - st.py);
+      consider(d, () => {
+        audio.playSfx('click');
+        p.onEngageWild({
+          speciesId: w.speciesId,
+          level: w.level,
+          isShiny: w.isShiny,
+          isDreamCatch: p.map.isTownDreamCatch,
+        });
+      });
+    }
+    const isFtueInteract = (p.tutorialStep ?? 6) < 6;
+    for (const portal of p.map.portals) {
+      if (
+        p.map.id === 'home' &&
+        isFtueInteract &&
+        (portal.id === 'p_home_to_manor' || portal.id === 'p_home_to_bc')
+      ) {
+        continue;
+      }
+      const d = Math.hypot(portal.x - st.px, portal.y - st.py);
+      consider(d, () => {
+        audio.playSfx('warp');
+        p.onPortal(portal);
+      });
+    }
+
+    if (winner) {
+      st.targetX = null;
+      st.targetY = null;
+      st.pending = null;
+      (winner as () => void)();
+      return true;
+    }
+    return false;
+  };
+
+  const spawnParticle = (partial: Omit<Particle, 'active'>) => {
+    const st = stateRef.current;
+    const poolStart = 20;
+    const slot = st.particles[st.nextParticleIdx];
+    slot.active = true;
+    slot.kind = partial.kind;
+    slot.x = partial.x;
+    slot.y = partial.y;
+    slot.vx = partial.vx;
+    slot.vy = partial.vy;
+    slot.life = partial.life;
+    slot.maxLife = partial.maxLife;
+    slot.size = partial.size;
+    slot.color = partial.color;
+    slot.rot = partial.rot;
+    st.nextParticleIdx = poolStart + ((st.nextParticleIdx - poolStart + 1) % (MAX_PARTICLES - poolStart));
+  };
+
+  const spawnFootstepFx = (x: number, y: number, map: MapDef, inSpring: boolean) => {
+    if (map.id === 'route15' && inSpring) {
+      spawnParticle({
+        kind: 'ripple',
+        x,
+        y: y - 2,
+        vx: 0,
+        vy: 0,
+        life: 0.65,
+        maxLife: 0.65,
+        size: 10,
+        color: '#67E8F9',
+        rot: 0,
+      });
+      spawnParticle({
+        kind: 'steam',
+        x: x + (Math.random() - 0.5) * 16,
+        y: y - 14,
+        vx: (Math.random() - 0.5) * 10,
+        vy: -22 - Math.random() * 14,
+        life: 0.9,
+        maxLife: 0.9,
+        size: 8,
+        color: 'rgba(255,255,255,0.55)',
+        rot: 0,
+      });
+      return;
+    }
+
+    if (map.id === 'eco_ice' || map.terrain === 'ice') {
+      for (let i = 0; i < 3; i += 1) {
+        spawnParticle({
+          kind: 'snow',
+          x: x + (Math.random() - 0.5) * 14,
+          y: y - 2,
+          vx: (Math.random() - 0.5) * 32,
+          vy: -14 - Math.random() * 18,
+          life: 0.48,
+          maxLife: 0.48,
+          size: 3 + Math.random() * 2,
+          color: '#E0F7FF',
+          rot: 0,
+        });
+      }
+      return;
+    }
+
+    if (
+      map.id === 'eco_bamboo' ||
+      map.id === 'chunlei' ||
+      map.id === 'gym_forest' ||
+      map.terrain === 'grass'
+    ) {
+      for (let i = 0; i < 3; i += 1) {
+        spawnParticle({
+          kind: 'leaf',
+          x: x + (Math.random() - 0.5) * 14,
+          y: y - 2,
+          vx: (Math.random() - 0.5) * 36,
+          vy: -18 - Math.random() * 18,
+          life: 0.46,
+          maxLife: 0.46,
+          size: 4 + Math.random() * 2,
+          color: i === 0 ? '#8CE848' : '#4BB828',
+          rot: Math.random() * Math.PI,
+        });
+      }
+      return;
+    }
+
+    // route11 / qijie / shanbei / 其余暖沙土尘烟
+    for (let i = 0; i < 2; i += 1) {
+      spawnParticle({
+        kind: 'dust',
+        x: x + (Math.random() - 0.5) * 12,
+        y: y - 1,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -10 - Math.random() * 14,
+        life: 0.42,
+        maxLife: 0.42,
+        size: 5 + Math.random() * 3,
+        color: '#EAD2A2',
+        rot: 0,
+      });
+    }
+  };
+
+  const commandMoveTo = (rawX: number, rawY: number, showRipple = true) => {
+    const st = stateRef.current;
+    const p = propsRef.current;
+    const clamped = clampToWalkBounds(rawX, rawY, p.map.walkBounds);
+    st.targetX = clamped.x;
+    st.targetY = clamped.y;
+    st.pending = null;
+    if (showRipple) {
+      st.ripple = { x: clamped.x, y: clamped.y, age: 0, duration: 0.52 };
+    }
+  };
+
+  useImperativeHandle(props.handleRef, () => ({
+    getPlayerPos: () => ({ x: Math.round(stateRef.current.px), y: Math.round(stateRef.current.py) }),
+    getFollowerPos: () => ({ x: Math.round(stateRef.current.fx), y: Math.round(stateRef.current.fy) }),
+    getFps: () => Math.round(stateRef.current.fps),
+    getWildCount: () => stateRef.current.wilds.length,
+    getWalkState: () => {
+      const st = stateRef.current;
+      return {
+        moving: st.moving,
+        dirY: st.dirY,
+        facing: st.facing,
+        frame: WALK_SEQUENCE[st.walkSeqIdx],
+        costume: propsRef.current.save.equippedCostumeId || 'starter_cap',
+      };
+    },
+    moveTo: (x: number, y: number) => commandMoveTo(x, y, true),
+    walkTo: (x: number, y: number) => commandMoveTo(x, y, true),
+    interactNearest,
+    triggerFirstWild: () => {
+      const st = stateRef.current;
+      const p = propsRef.current;
+      const target =
+        p.tutorialStep === 2 && p.map.id === 'route11'
+          ? st.wilds.find((w) => w.speciesId === 'mianmianqiu') ?? st.wilds[0]
+          : st.wilds[0];
+      if (!target) return false;
+      p.onEngageWild({
+        speciesId: target.speciesId,
+        level: target.level,
+        isShiny: target.isShiny,
+        isDreamCatch: p.map.isTownDreamCatch,
+      });
+      return true;
+    },
+    enterHotSpring: () => {
+      const hs = propsRef.current.map.hotSpringRect;
+      if (!hs) return false;
+      commandMoveTo(hs.x + hs.w * 0.5, hs.y + hs.h * 0.52, true);
+      return true;
+    },
+  }));
+
+  // 键盘控制：WASD / 方向键 + Space / E 互动
+  useEffect(() => {
+    const isTypingTarget = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (propsRef.current.disabled || isTypingTarget(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        e.preventDefault();
+        stateRef.current.keys.add(k);
+        stateRef.current.targetX = null;
+        stateRef.current.targetY = null;
+        stateRef.current.pending = null;
+      } else if (k === ' ' || k === 'e') {
+        e.preventDefault();
+        interactNearest();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      stateRef.current.keys.delete(e.key.toLowerCase());
+    };
+
+    const onBlur = () => {
+      stateRef.current.keys.clear();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  // 主 60fps 渲染与物理循环
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      const st = stateRef.current;
+      const p = propsRef.current;
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        rafId = window.requestAnimationFrame(loop);
+        return;
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        rafId = window.requestAnimationFrame(loop);
+        return;
+      }
+
+      st.time += dt;
+      st.fpsFrames += 1;
+      st.fpsAcc += dt;
+      if (st.fpsAcc >= 0.5) {
+        st.fps = st.fpsFrames / st.fpsAcc;
+        st.fpsFrames = 0;
+        st.fpsAcc = 0;
+      }
+
+      if (p.disabled) {
+        st.keys.clear();
+        if (!st.wasDisabled) {
+          st.wasDisabled = true;
+          st.targetX = null;
+          st.targetY = null;
+          if (st.moving) {
+            st.moving = false;
+            st.walkSeqIdx = 0;
+            st.walkTimer = 0;
+            const stopSig = `${Math.round(st.px)},${Math.round(st.py)},${st.facing},${st.dirY},0`;
+            st.lastReportedMotion = stopSig;
+            p.onMotionChange?.({
+              x: Math.round(st.px),
+              y: Math.round(st.py),
+              facing: st.facing,
+              dirY: st.dirY,
+              moving: false,
+            });
+          }
+        }
+      } else {
+        st.wasDisabled = false;
+      }
+
+      // 1. 玩家移动更新（温泉正式泡汤中时定位于碧水中央享受！）
+      const isSoakingActive = p.map.id === 'route15' && Boolean(p.hotSpringSoak?.active);
+      let vx = 0;
+      let vy = 0;
+      if (!p.disabled && !isSoakingActive) {
+        if (st.keys.has('a') || st.keys.has('arrowleft')) vx -= 1;
+        if (st.keys.has('d') || st.keys.has('arrowright')) vx += 1;
+        if (st.keys.has('w') || st.keys.has('arrowup')) vy -= 1;
+        if (st.keys.has('s') || st.keys.has('arrowdown')) vy += 1;
+      }
+
+      const costume = p.save.equippedCostumeId || 'starter_cap';
+      let isMoving = false;
+
+      if (isSoakingActive) {
+        st.px = HOT_SPRING_SOAK_POS.x;
+        st.py = HOT_SPRING_SOAK_POS.y;
+        st.targetX = null;
+        st.targetY = null;
+        st.pending = null;
+        st.facing = 'right';
+        st.dirY = 'f';
+        st.soakFxAcc += dt;
+        if (st.soakFxAcc >= 0.62) {
+          st.soakFxAcc -= 0.62;
+          spawnParticle({
+            kind: 'ripple',
+            x: HOT_SPRING_SOAK_POS.x,
+            y: HOT_SPRING_SOAK_POS.y - 6,
+            vx: 0,
+            vy: 0,
+            life: 1.15,
+            maxLife: 1.15,
+            size: 16,
+            color: '#D6FCF5',
+            rot: 0,
+          });
+          spawnParticle({
+            kind: 'steam',
+            x: HOT_SPRING_SOAK_POS.x + (Math.random() - 0.5) * 44,
+            y: HOT_SPRING_SOAK_POS.y - 24,
+            vx: (Math.random() - 0.5) * 10,
+            vy: -22 - Math.random() * 14,
+            life: 1.15,
+            maxLife: 1.15,
+            size: 7 + Math.random() * 5,
+            color: 'rgba(255,255,255,0.58)',
+            rot: 0,
+          });
+        }
+      } else if (vx !== 0 || vy !== 0) {
+        const len = Math.hypot(vx, vy);
+        vx /= len;
+        vy /= len;
+        const next = clampToWalkBounds(
+          st.px + vx * WALK_SPEED * dt,
+          st.py + vy * WALK_SPEED * dt,
+          p.map.walkBounds,
+        );
+        isMoving = Math.hypot(next.x - st.px, next.y - st.py) > 0.08;
+        st.px = next.x;
+        st.py = next.y;
+      } else if (st.targetX !== null && st.targetY !== null && !p.disabled) {
+        const dx = st.targetX - st.px;
+        const dy = st.targetY - st.py;
+        const dist = Math.hypot(dx, dy);
+        const step = WALK_SPEED * dt;
+        if (dist <= Math.max(3, step)) {
+          st.px = st.targetX;
+          st.py = st.targetY;
+          st.targetX = null;
+          st.targetY = null;
+        } else {
+          vx = dx / dist;
+          vy = dy / dist;
+          const next = clampToWalkBounds(st.px + vx * step, st.py + vy * step, p.map.walkBounds);
+          isMoving = Math.hypot(next.x - st.px, next.y - st.py) > 0.08;
+          if (!isMoving) {
+            st.targetX = null;
+            st.targetY = null;
+          } else {
+            st.px = next.x;
+            st.py = next.y;
+          }
+        }
+      }
+
+      if (isMoving) {
+        if (Math.abs(vx) > 0.08) st.facing = vx < 0 ? 'left' : 'right';
+        if (vy < -0.15) st.dirY = 'b';
+        else if (vy > 0.08 || Math.abs(vx) > 0.08) st.dirY = 'f';
+
+        st.walkTimer += dt;
+        st.walkPhase += dt / (WALK_FRAME_SEC * 4);
+        if (st.walkTimer >= WALK_FRAME_SEC) {
+          st.walkTimer -= WALK_FRAME_SEC;
+          st.walkSeqIdx = (st.walkSeqIdx + 1) % WALK_SEQUENCE.length;
+          const frameNow = WALK_SEQUENCE[st.walkSeqIdx];
+          if (frameNow === 'step1' || frameNow === 'step2') {
+            spawnFootstepFx(st.px, st.py, p.map, st.inHotSpring);
+            if (now - st.lastStepSfxAt > 260) {
+              st.lastStepSfxAt = now;
+              audio.playSfx('step');
+            }
+          }
+        }
+      } else {
+        st.walkSeqIdx = 0;
+        st.walkTimer = 0;
+      }
+      st.moving = isMoving;
+
+      const curFrame = WALK_SEQUENCE[st.walkSeqIdx];
+      const walkTag = `${st.dirY}_${curFrame}_${st.moving ? 1 : 0}_${costume}`;
+      if (walkTag !== st.lastReportedWalk) {
+        st.lastReportedWalk = walkTag;
+        canvas.dataset.walkFrame = walkTag;
+        p.onWalkFrameChange?.({
+          moving: st.moving,
+          dirY: st.dirY,
+          facing: st.facing,
+          frame: curFrame,
+          costume,
+        });
+      }
+      const posTag = `${Math.round(st.px)},${Math.round(st.py)}`;
+      if (posTag !== st.lastReportedPos) {
+        st.lastReportedPos = posTag;
+        canvas.dataset.playerPos = posTag;
+        if (now - st.lastPosSyncAt > 180) {
+          st.lastPosSyncAt = now;
+          p.onPositionChange?.({ x: Math.round(st.px), y: Math.round(st.py) });
+        }
+      }
+
+      const motionSig = `${Math.round(st.px)},${Math.round(st.py)},${st.facing},${st.dirY},${st.moving ? 1 : 0}`;
+      if (!p.disabled && motionSig !== st.lastReportedMotion) {
+        st.lastReportedMotion = motionSig;
+        p.onMotionChange?.({
+          x: Math.round(st.px),
+          y: Math.round(st.py),
+          facing: st.facing,
+          dirY: st.dirY,
+          moving: st.moving,
+        });
+      }
+
+      // 1B. 同图远端在线玩家 60fps 平滑插值推进
+      const remoteLerp = 1 - Math.exp(-14 * dt);
+      for (const interp of remoteInterpRef.current.values()) {
+        const dx = interp.targetX - interp.renderX;
+        const dy = interp.targetY - interp.renderY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.4) {
+          interp.renderX = interp.targetX;
+          interp.renderY = interp.targetY;
+        } else {
+          interp.renderX += dx * remoteLerp;
+          interp.renderY += dy * remoteLerp;
+        }
+        const visualMoving = interp.moving || dist > 1.8;
+        if (visualMoving) {
+          interp.walkTimer += dt;
+          interp.walkPhase += dt / (WALK_FRAME_SEC * 4);
+          if (interp.walkTimer >= WALK_FRAME_SEC) {
+            interp.walkTimer -= WALK_FRAME_SEC;
+            interp.walkSeqIdx = (interp.walkSeqIdx + 1) % WALK_SEQUENCE.length;
+          }
+        } else {
+          interp.walkSeqIdx = 0;
+          interp.walkTimer = 0;
+        }
+      }
+
+      // 2. 自动走近后触发待办互动
+      if (st.pending && !p.disabled) {
+        const act = st.pending;
+        if (act.kind === 'portal') {
+          if (Math.hypot(act.portal.x - st.px, act.portal.y - st.py) <= Math.max(46, act.portal.radius + 14)) {
+            st.pending = null;
+            st.targetX = null;
+            st.targetY = null;
+            audio.playSfx('warp');
+            p.onPortal(act.portal);
+          }
+        } else if (act.kind === 'npc') {
+          if (Math.hypot(act.npc.x - st.px, act.npc.y - st.py) <= WALK_TRIGGER_RANGE) {
+            st.pending = null;
+            st.targetX = null;
+            st.targetY = null;
+            audio.playSfx('click');
+            p.onTalkNpc(act.npc);
+          }
+        } else if (act.kind === 'wild') {
+          const w = st.wilds.find((item) => item.id === act.wildId);
+          if (!w) {
+            st.pending = null;
+          } else if (Math.hypot(w.x - st.px, w.y - st.py) <= WALK_TRIGGER_RANGE) {
+            st.pending = null;
+            st.targetX = null;
+            st.targetY = null;
+            audio.playSfx('click');
+            p.onEngageWild({
+              speciesId: w.speciesId,
+              level: w.level,
+              isShiny: w.isShiny,
+              isDreamCatch: p.map.isTownDreamCatch,
+            });
+          } else if (st.targetX === null) {
+            st.targetX = w.x;
+            st.targetY = w.y;
+          }
+        } else if (act.kind === 'egg') {
+          const cx = act.egg.x + act.egg.w / 2;
+          const cy = act.egg.y + act.egg.h / 2;
+          if (Math.hypot(cx - st.px, cy - st.py) <= 120 || st.targetX === null) {
+            st.pending = null;
+            st.targetX = null;
+            st.targetY = null;
+            audio.playSfx(act.egg.id === 'egg_sb_heal_machine' ? 'healMachine' : 'coin');
+            p.onEasterEgg(act.egg);
+          }
+        }
+      }
+
+      // 3. 15 号公路温泉检测 & 庄园铜锅蒸汽
+      const nowInSpring =
+        isSoakingActive ||
+        Boolean(p.map.hotSpringRect && inRect(st.px, st.py, p.map.hotSpringRect));
+      if (nowInSpring && !st.inHotSpring) {
+        audio.playSfx('splashDuck');
+        spawnFootstepFx(st.px, st.py, p.map, true);
+        st.hotSpringAcc = 0;
+      }
+      st.inHotSpring = nowInSpring;
+      if (nowInSpring && !p.disabled && !isSoakingActive) {
+        st.hotSpringAcc += dt;
+        if (st.hotSpringAcc >= HOT_SPRING_TICK_SEC) {
+          st.hotSpringAcc -= HOT_SPRING_TICK_SEC;
+          p.onHotSpringTick();
+        }
+      }
+      if (st.monkeyTossTimer > 0) st.monkeyTossTimer = Math.max(0, st.monkeyTossTimer - dt);
+
+      if (p.map.id === 'manor') {
+        st.stoveSteamAcc += dt;
+        if (st.stoveSteamAcc >= 0.48) {
+          st.stoveSteamAcc -= 0.48;
+          spawnParticle({
+            kind: 'steam',
+            x: MANOR_STOVE_STEAM_POS.x + (Math.random() - 0.5) * 18,
+            y: MANOR_STOVE_STEAM_POS.y,
+            vx: (Math.random() - 0.5) * 10,
+            vy: -20 - Math.random() * 14,
+            life: 1.05,
+            maxLife: 1.05,
+            size: 6 + Math.random() * 4.5,
+            color: 'rgba(255, 250, 232, 0.58)',
+            rot: 0,
+          });
+        }
+      }
+
+      // 4. 跟随精灵弹性阻尼追踪（泡汤时乖乖在木梯平台边守护！）
+      const desiredFx = isSoakingActive
+        ? HOT_SPRING_FOLLOWER_DECK_POS.x
+        : st.px + (st.facing === 'right' ? -44 : 44);
+      const desiredFy = isSoakingActive
+        ? HOT_SPRING_FOLLOWER_DECK_POS.y
+        : st.py + (st.dirY === 'b' ? 12 : -4);
+      const fLerp = 1 - Math.exp(-5.4 * dt);
+      const prevFx = st.fx;
+      const prevFy = st.fy;
+      st.fx += (desiredFx - st.fx) * fLerp;
+      st.fy += (desiredFy - st.fy) * fLerp;
+      const followerSpeed = Math.hypot(st.fx - prevFx, st.fy - prevFy) / dt;
+      if (Math.abs(st.px - st.fx) > 4) {
+        st.followerFacing = st.px >= st.fx ? 'right' : 'left';
+      }
+      if (st.petAnimTimer > 0) st.petAnimTimer = Math.max(0, st.petAnimTimer - dt);
+
+      // 5. 野外明雷轻柔巡逻（严守 anchor，绝不踏入温泉池或障碍）
+      for (const w of st.wilds) {
+        const dx = w.targetX - w.x;
+        const dy = w.targetY - w.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 2) {
+          w.waitTimer -= dt;
+          if (w.waitTimer <= 0) {
+            w.waitTimer = 1.8 + Math.random() * 2.6;
+            const ang = Math.random() * Math.PI * 2;
+            const rad = Math.random() * 22;
+            const next = clampToWalkBounds(
+              w.anchorX + Math.cos(ang) * rad,
+              w.anchorY + Math.sin(ang) * rad,
+              p.map.walkBounds,
+              p.map.hotSpringRect,
+              16,
+            );
+            w.targetX = next.x;
+            w.targetY = next.y;
+          }
+        } else {
+          const spd = 28 * dt;
+          w.x += (dx / d) * Math.min(spd, d);
+          w.y += (dy / d) * Math.min(spd, d);
+          if (Math.abs(dx) > 1) w.facing = dx < 0 ? 'left' : 'right';
+        }
+      }
+
+      // 6. 粒子与点击涟漪更新
+      if (st.ripple) {
+        st.ripple.age += dt;
+        if (st.ripple.age >= st.ripple.duration) st.ripple = null;
+      }
+      for (let i = 0; i < MAX_PARTICLES; i += 1) {
+        const pt = st.particles[i];
+        if (!pt.active) continue;
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          if (pt.kind === 'ambient' && p.map.ambience !== 'none') {
+            seedAmbientParticle(pt, p.map.ambience, false);
+          } else {
+            pt.active = false;
+          }
+          continue;
+        }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        if (pt.kind === 'ripple') pt.size += 36 * dt;
+        if (pt.kind === 'leaf') pt.rot += 3.8 * dt;
+        if (pt.kind === 'heart') pt.vx *= 0.96;
+      }
+
+      // ==================== 绘制阶段 ====================
+      ctx.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+
+      // 背景图
+      const bg = getCachedImage(p.map.bgImage);
+      if (bg.status === 'loaded') {
+        ctx.drawImage(bg.img, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, STAGE_HEIGHT);
+        grad.addColorStop(0, '#6BC0F2');
+        grad.addColorStop(1, '#79C455');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+      }
+
+      // 精灵庄园：左侧发光石台八芒星魔法阵（与 map_manor.jpg 像素对齐！）
+      if (p.map.id === 'manor') {
+        const altarHover = st.hover?.kind === 'manor' && st.hover.id === 'summon_altar';
+        drawManorSummonCircle(
+          ctx,
+          MANOR_ALTAR_DISC.x,
+          MANOR_ALTAR_DISC.y,
+          MANOR_ALTAR_DISC.rx,
+          MANOR_ALTAR_DISC.ry,
+          st.time,
+          altarHover,
+          Boolean(p.hasDailySummonReady),
+        );
+        // 宝石游艺木牌星光点缀
+        const gPulse = 0.55 + 0.45 * Math.sin(st.time * 4.2);
+        ctx.save();
+        ctx.globalAlpha = gPulse;
+        drawStarSparkle(ctx, 748, 152, 5.2, '#7CEEFF');
+        drawStarSparkle(ctx, 814, 160, 5.2, '#FF9CE0');
+        ctx.restore();
+      }
+
+      // 15 号公路温泉池：悬停微光提示与柔和池面波纹
+      if (p.map.id === 'route15' && p.map.hotSpringRect && !isSoakingActive) {
+        const isPoolHover = st.hover?.kind === 'hotspring';
+        if (isPoolHover && p.onOpenHotSpringModal) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(HOT_SPRING_SOAK_POS.x, HOT_SPRING_SOAK_POS.y, 130, 48, 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(130, 250, 240, 0.16)';
+          ctx.strokeStyle = '#E0FFFF';
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([10, 7]);
+          ctx.stroke();
+          ctx.fill();
+          ctx.restore();
+          drawOutlinedText(
+            ctx,
+            '点击进入露天温泉',
+            HOT_SPRING_SOAK_POS.x,
+            HOT_SPRING_SOAK_POS.y - 6,
+            '#FFF9C2',
+            '900 13.5px "PingFang SC","Microsoft YaHei",sans-serif',
+          );
+        }
+      }
+
+      // 传送阵光环（底层地面）
+      const isFtueWorld = (p.tutorialStep ?? 6) < 6;
+      for (const portal of p.map.portals) {
+        // 小屋：庄园采用 1:1 复古左下角篝火「庄园」浮动图标；新手期隐藏庄园与对战中心分心传送阵
+        if (p.map.id === 'home') {
+          if (portal.id === 'p_home_to_manor') continue;
+          if (isFtueWorld && portal.id === 'p_home_to_bc') continue;
+        }
+        const isHover = st.hover?.kind === 'portal' && st.hover.id === portal.id;
+        const isQuestBlue =
+          portal.id === 'p_home_to_r11' ||
+          Boolean(p.activeQuest?.targetMap && portal.targetMap === p.activeQuest.targetMap);
+        const fillHex = isQuestBlue ? '#38BDF8' : portal.color;
+        const rimHex = isQuestBlue ? '#0EA5E9' : portal.color;
+        const pulse = 1 + (isQuestBlue ? 0.1 : 0.08) * Math.sin(st.time * (isQuestBlue ? 3.8 : 3.4));
+        const rx = portal.radius * (isHover ? 1.12 : 1) * pulse;
+        const ry = rx * 0.44;
+
+        ctx.save();
+        // 任务/11号公路蓝色传送阵额外外层青蓝光晕，确保与「蓝色传送阵」指引 100% 一致
+        if (isQuestBlue) {
+          const halo = ctx.createRadialGradient(
+            portal.x,
+            portal.y,
+            rx * 0.25,
+            portal.x,
+            portal.y,
+            rx * 1.38,
+          );
+          halo.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
+          halo.addColorStop(0.55, 'rgba(14, 165, 233, 0.30)');
+          halo.addColorStop(1, 'transparent');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.ellipse(portal.x, portal.y, rx * 1.38, ry * 1.38, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.beginPath();
+        ctx.ellipse(portal.x, portal.y, rx, ry, 0, 0, Math.PI * 2);
+        const pGrad = ctx.createRadialGradient(
+          portal.x,
+          portal.y,
+          2,
+          portal.x,
+          portal.y,
+          rx,
+        );
+        pGrad.addColorStop(0, isQuestBlue ? '#E0F2FEEE' : `${fillHex}CC`);
+        pGrad.addColorStop(0.48, `${fillHex}${isQuestBlue ? 'CC' : '66'}`);
+        pGrad.addColorStop(0.78, `${rimHex}${isQuestBlue ? '77' : '33'}`);
+        pGrad.addColorStop(1, 'transparent');
+        ctx.fillStyle = pGrad;
+        ctx.fill();
+        ctx.lineWidth = isHover ? 3.4 : isQuestBlue ? 3.0 : 2.2;
+        ctx.strokeStyle = isHover ? '#FFE85E' : isQuestBlue ? '#38BDF8' : rimHex;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(portal.x, portal.y, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = isQuestBlue ? '#E0F2FE' : '#FFFDE0';
+        ctx.lineWidth = isQuestBlue ? 2.0 : 1.5;
+        ctx.stroke();
+        ctx.restore();
+
+        if (isQuestBlue && isFtueWorld) {
+          for (let i = 0; i < 3; i += 1) {
+            const ang = st.time * 1.9 + (i * Math.PI * 2) / 3;
+            const sx = portal.x + Math.cos(ang) * (rx * 0.96);
+            const sy = portal.y + Math.sin(ang) * (ry * 0.96);
+            drawStarSparkle(
+              ctx,
+              sx,
+              sy,
+              3.4 + Math.sin(st.time * 5 + i) * 0.9,
+              i % 2 === 0 ? '#E0F2FE' : '#38BDF8',
+            );
+          }
+        }
+
+        // 庄园回小屋采用精致 DOM 铭牌按钮，避免文字双重叠加
+        if (portal.id === 'p_manor_to_home') {
+          continue;
+        }
+        const tagPrefix =
+          portal.kind === 'gym' ? '道馆 · ' : portal.kind === 'vs' ? 'VS · ' : '';
+        drawOutlinedText(
+          ctx,
+          `${tagPrefix}${portal.label}`,
+          portal.x,
+          portal.y + ry + 11,
+          isHover ? '#FFE85E' : isQuestBlue ? '#E0F2FE' : '#FFFDF5',
+          '900 13px "PingFang SC","Microsoft YaHei",sans-serif',
+        );
+      }
+
+      // 地面绿色星点点击涟漪
+      if (st.ripple) {
+        const k = st.ripple.age / st.ripple.duration;
+        const alpha = 1 - k;
+        const rx = 8 + k * 28;
+        const ry = rx * 0.46;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.ellipse(st.ripple.x, st.ripple.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = '#62F24A';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        for (let i = 0; i < 4; i += 1) {
+          const ang = k * 2.4 + (i * Math.PI) / 2;
+          const sx = st.ripple.x + Math.cos(ang) * rx;
+          const sy = st.ripple.y + Math.sin(ang) * ry;
+          drawStarSparkle(ctx, sx, sy, 4.8 * (1 - k * 0.5), '#D4FF8A');
+        }
+        ctx.restore();
+      }
+
+      // 地面涟漪粒子（温泉水波）
+      for (let i = 0; i < MAX_PARTICLES; i += 1) {
+        const pt = st.particles[i];
+        if (!pt.active || pt.kind !== 'ripple') continue;
+        const a = pt.life / pt.maxLife;
+        ctx.save();
+        ctx.globalAlpha = a * 0.72;
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y, pt.size, pt.size * 0.4, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 彩蛋闪烁星与「精灵治疗仪」翠绿十字徽章
+      for (const egg of p.map.easterEggs ?? []) {
+        const collected = p.save.foundEasterEggs.includes(egg.id);
+        const isHealMachine = egg.id === 'egg_sb_heal_machine';
+        if (collected && !isHealMachine) continue;
+        const cx = egg.x + egg.w / 2;
+        const cy = egg.y + egg.h / 2;
+        const isHover = st.hover?.kind === 'egg' && st.hover.id === egg.id;
+        const bob = Math.sin(st.time * 3.1 + cx) * 3;
+
+        if (isHealMachine) {
+          ctx.save();
+          ctx.translate(cx, cy - 12 + bob);
+          ctx.beginPath();
+          ctx.arc(0, 0, isHover ? 16 : 14, 0, Math.PI * 2);
+          ctx.fillStyle = '#22C55E';
+          ctx.strokeStyle = '#1B0904';
+          ctx.lineWidth = 2.4;
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(-3, -8, 6, 16);
+          ctx.fillRect(-8, -3, 16, 6);
+          ctx.restore();
+          drawOutlinedText(
+            ctx,
+            '精灵治疗仪',
+            cx,
+            cy + 14,
+            isHover ? '#FFE85E' : '#DCFCE7',
+            '900 12px "PingFang SC","Microsoft YaHei",sans-serif',
+          );
+        } else {
+          const sr = (isHover ? 11 : 8) + Math.sin(st.time * 5 + cy) * 2;
+          drawStarSparkle(ctx, cx, cy + bob, sr, '#FFE85E');
+          if (isHover) {
+            drawOutlinedText(
+              ctx,
+              egg.label,
+              cx,
+              cy + 20,
+              '#FFE85E',
+              '900 12px "PingFang SC","Microsoft YaHei",sans-serif',
+            );
+          }
+        }
+      }
+
+      // 小屋家具快捷标签由高清 DOM 胶囊层渲染（精准对齐真实手绘家具、绝不遮挡兔子沙发）
+
+      // 构建 Y 轴深度排序渲染队列
+      const drawables: Array<{ y: number; draw: () => void }> = [];
+
+      // 15 号公路池畔温泉小猴（稳坐竹泉旁干燥青苔岩石 686, 222！）
+      if (p.map.id === 'route15') {
+        drawables.push({
+          y: HOT_SPRING_MONKEY_POS.y,
+          draw: () => {
+            const mx = HOT_SPRING_MONKEY_POS.x;
+            const my = HOT_SPRING_MONKEY_POS.y;
+            const isHover = st.hover?.kind === 'monkey';
+            const tossK = st.monkeyTossTimer > 0 ? 1 - st.monkeyTossTimer / 0.6 : 0;
+            const hop = st.monkeyTossTimer > 0 ? Math.sin(tossK * Math.PI) * 14 : 0;
+            const breathe = 1 + 0.025 * Math.sin(st.time * 3.2);
+            const sz = 66;
+            drawContactShadow(ctx, mx, my, 20, 7, 0.36);
+            const mImg = getCachedImage(SPRING_MONKEY_SRC);
+            if (mImg.status === 'loaded') {
+              ctx.save();
+              ctx.translate(mx, my - hop);
+              ctx.scale(1, breathe);
+              if (isHover) ctx.filter = 'drop-shadow(0 0 8px #FFE85E)';
+              ctx.drawImage(mImg.img, -sz / 2, -sz * 0.9, sz, sz);
+              ctx.restore();
+            }
+            drawOutlinedText(
+              ctx,
+              '温泉小猴',
+              mx,
+              my + 11,
+              isHover ? '#FFE85E' : '#FFF4C8',
+              '900 13px "PingFang SC","Microsoft YaHei",sans-serif',
+            );
+          },
+        });
+      }
+
+      // 神兽山等定点悬浮展示精灵 (map.displaySprites)
+      (p.map.displaySprites ?? []).forEach((ds, idx) => {
+        drawables.push({
+          y: ds.y,
+          draw: () => {
+            const sc = ds.scale ?? 1;
+            const isHover = st.hover?.kind === 'display' && st.hover.id === ds.id;
+            const hoverY = Math.sin(st.time * 2.1 + idx * 1.1) * 6;
+            const shadowRx = 32 * sc;
+            const shadowRy = 11 * sc;
+
+            // 金色祭坛光环
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(ds.x, ds.y, shadowRx * 1.38, shadowRy * 1.38, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = isHover ? '#FFF8B0' : '#FFD24C';
+            ctx.lineWidth = isHover ? 3.5 : 2.4;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.ellipse(ds.x, ds.y, shadowRx * 1.1, shadowRy * 1.1, 0, 0, Math.PI * 2);
+            ctx.fillStyle = isHover
+              ? 'rgba(255, 232, 94, 0.36)'
+              : 'rgba(255, 200, 60, 0.18)';
+            ctx.fill();
+            ctx.restore();
+
+            drawContactShadow(ctx, ds.x, ds.y, shadowRx, shadowRy, 0.34);
+
+            const drawSize = 105 * sc;
+            const { img, filter } = resolveSpriteImage(ds.speciesId, Boolean(ds.isShiny));
+            if (img) {
+              ctx.save();
+              ctx.translate(ds.x, ds.y - 10 + hoverY);
+              if (isHover) {
+                ctx.filter = `${filter ?? ''} drop-shadow(0 0 12px #FFE85E)`.trim();
+              } else if (filter) {
+                ctx.filter = filter;
+              }
+              ctx.drawImage(img, -drawSize / 2, -drawSize * 0.9, drawSize, drawSize);
+              ctx.restore();
+            }
+
+            if (ds.isBoss) {
+              const tagY = ds.y - drawSize * 0.92 + hoverY - 10;
+              ctx.save();
+              ctx.beginPath();
+              ctx.roundRect(ds.x - 28, tagY - 10, 56, 20, 6);
+              ctx.fillStyle = '#FFE14D';
+              ctx.strokeStyle = '#1B0904';
+              ctx.lineWidth = 2;
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#3B1002';
+              ctx.font = '900 12px "PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('BOSS', ds.x, tagY + 0.5);
+              ctx.restore();
+            }
+
+            drawOutlinedText(
+              ctx,
+              `${ds.label} Lv.${ds.level}`,
+              ds.x,
+              ds.y + shadowRy + 12,
+              isHover ? '#FFE85E' : '#FFF7D0',
+              '900 13px "PingFang SC","Microsoft YaHei",sans-serif',
+            );
+          },
+        });
+      });
+
+      // 友好路人训练师（仅 hideMode === 0 且指定 4 张地图，最多 1 位）
+      const fellow = p.hideMode === 0 ? FELLOW_TRAINERS[p.map.id] : undefined;
+      if (fellow) {
+        drawables.push({
+          y: fellow.y,
+          draw: () => {
+            drawContactShadow(ctx, fellow.x, fellow.y, 20, 7.5, 0.32);
+            const fImg = getCachedImage(resolveHeroWalkFrame(fellow.gender, 'f', 'idle'));
+            if (fImg.status === 'loaded') {
+              const breathe = 1 + 0.016 * Math.sin(st.time * 2.3 + 1.5);
+              const h = 88;
+              ctx.save();
+              ctx.translate(fellow.x, fellow.y);
+              ctx.scale(fellow.facing === 'left' ? -1 : 1, breathe);
+              ctx.drawImage(fImg.img, -h / 2, -h * (264 / 280), h, h);
+              ctx.restore();
+            }
+            drawOutlinedText(
+              ctx,
+              fellow.name,
+              fellow.x,
+              fellow.y + 13,
+              '#E8F7FF',
+              '800 12px "PingFang SC","Microsoft YaHei",sans-serif',
+            );
+          },
+        });
+      }
+
+      // 同图联机在线训练师（仅 hideMode === 0 时可见，排除自己）
+      if (p.hideMode === 0) {
+        for (const interp of remoteInterpRef.current.values()) {
+          const rp = interp.player;
+          if (rp.playerId === p.selfPlayerId || rp.mapId !== p.map.id) continue;
+          drawables.push({
+            y: interp.renderY,
+            draw: () => {
+              const rx = interp.renderX;
+              const ry = interp.renderY;
+              const rGenderKey: 'boy' | 'girl' = rp.avatar.gender === 'F' ? 'girl' : 'boy';
+              const rCostume = rp.avatar.costumeId || 'starter_cap';
+              const isDefault = !rCostume || rCostume === 'starter_cap';
+              const distLeft = Math.hypot(interp.targetX - rx, interp.targetY - ry);
+              const isRemoteMoving = interp.moving || distLeft > 1.8;
+
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(rx, ry, 24, 9, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(72, 198, 255, 0.55)';
+              ctx.lineWidth = 2.2;
+              ctx.stroke();
+              ctx.restore();
+              drawContactShadow(ctx, rx, ry, 21, 7.8, 0.34);
+
+              if (isDefault) {
+                const frameKey = isRemoteMoving ? WALK_SEQUENCE[interp.walkSeqIdx] : 'idle';
+                const src = resolveHeroWalkFrame(rGenderKey, interp.dirY, frameKey);
+                let hImg = getCachedImage(src);
+                if (hImg.status !== 'loaded') {
+                  const fb = getCachedImage(resolveHeroWalkFrame(rGenderKey, 'f', 'idle'));
+                  if (fb.status === 'loaded') hImg = fb;
+                }
+                const drawH = 98;
+                const bob = frameKey === 'step1' || frameKey === 'step2' ? -2 : 0;
+                const breatheY = isRemoteMoving ? 1 : 1 + 0.018 * Math.sin(st.time * 2.8);
+                const breatheX = isRemoteMoving ? 1 : 1 - 0.009 * Math.sin(st.time * 2.8);
+                const flipX = interp.facing === 'left' ? -1 : 1;
+                if (hImg.status === 'loaded') {
+                  ctx.save();
+                  ctx.translate(rx, ry + bob);
+                  ctx.scale(flipX * breatheX, breatheY);
+                  ctx.drawImage(hImg.img, -drawH / 2, -drawH * (264 / 280), drawH, drawH);
+                  ctx.restore();
+                }
+              } else {
+                const src = resolveHeroCostumeSprite(rGenderKey, rCostume);
+                const cImg = getCachedImage(src);
+                const drawH = 104;
+                const flipX =
+                  rGenderKey === 'boy'
+                    ? interp.facing === 'right'
+                      ? -1
+                      : 1
+                    : interp.facing === 'left'
+                      ? -1
+                      : 1;
+                const phase = interp.walkPhase * Math.PI * 2;
+                const rot = isRemoteMoving ? Math.sin(phase) * 0.085 : 0;
+                const hop = isRemoteMoving ? Math.abs(Math.sin(phase)) * 4.5 : 0;
+                const sy = isRemoteMoving
+                  ? 1 + Math.abs(Math.sin(phase)) * 0.036
+                  : 1 + 0.018 * Math.sin(st.time * 2.8);
+                const sx = isRemoteMoving
+                  ? 1 - Math.abs(Math.sin(phase)) * 0.026
+                  : 1 - 0.009 * Math.sin(st.time * 2.8);
+                if (cImg.status === 'loaded') {
+                  ctx.save();
+                  ctx.translate(rx, ry - hop);
+                  ctx.rotate(rot);
+                  ctx.scale(flipX * sx, sy);
+                  ctx.drawImage(cImg.img, -drawH / 2, -drawH * (305 / 320), drawH, drawH);
+                  ctx.restore();
+                }
+              }
+
+              drawOutlinedText(
+                ctx,
+                rp.nickname,
+                rx,
+                ry + 14,
+                '#B8F2FF',
+                '900 12.5px "PingFang SC","Microsoft YaHei",sans-serif',
+              );
+            },
+          });
+        }
+      }
+
+      // NPC
+      p.map.npcs.forEach((npc, idx) => {
+        drawables.push({
+          y: npc.y,
+          draw: () => {
+            const isHover = st.hover?.kind === 'npc' && st.hover.id === npc.id;
+            const distToHero = Math.hypot(st.px - npc.x, st.py - npc.y);
+            const faceDir: 'left' | 'right' =
+              distToHero <= 110
+                ? st.px < npc.x
+                  ? 'left'
+                  : 'right'
+                : npc.facing ?? 'left';
+
+            if (isHover || distToHero <= INTERACT_RANGE) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(npc.x, npc.y, 26, 10, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = isHover ? '#FFE85E' : 'rgba(59, 167, 240, 0.72)';
+              ctx.lineWidth = isHover ? 2.8 : 2;
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            drawContactShadow(ctx, npc.x, npc.y, 23, 8.5, 0.34);
+
+            const nImg = getCachedImage(`./assets/npcs/${npc.npcKey}.png`);
+            const h = 96;
+            const breathe = 1 + 0.018 * Math.sin(st.time * 2.5 + idx * 1.9);
+            if (nImg.status === 'loaded') {
+              ctx.save();
+              ctx.translate(npc.x, npc.y);
+              ctx.scale(faceDir === 'right' ? -1 : 1, breathe);
+              if (isHover) ctx.filter = 'drop-shadow(0 0 8px #FFE85E)';
+              ctx.drawImage(nImg.img, -h / 2, -h * 0.94, h, h);
+              ctx.restore();
+            }
+
+            // 主线目标金色「!」或道馆徽章标记
+            const isQuestTarget = p.activeQuest?.targetNpcId === npc.id;
+            const gymDef = npc.gymId ? ALL_GYMS.find((g) => g.id === npc.gymId) : undefined;
+            const badgeEarned = gymDef ? p.save.badges.includes(gymDef.badgeId) : false;
+
+            if (isQuestTarget || (npc.action === 'gym' && !badgeEarned)) {
+              const qBob = Math.sin(st.time * 4.2) * 4;
+              const qy = npc.y - h - 8 + qBob;
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(npc.x, qy, 12, 0, Math.PI * 2);
+              ctx.fillStyle = '#FFE14D';
+              ctx.strokeStyle = '#1B0904';
+              ctx.lineWidth = 2.4;
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#B91C1C';
+              ctx.font = '900 16px "PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('!', npc.x, qy + 0.5);
+              ctx.restore();
+            } else if (npc.action === 'gym' && badgeEarned) {
+              const qy = npc.y - h - 6;
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(npc.x, qy, 11, 0, Math.PI * 2);
+              ctx.fillStyle = '#3CC418';
+              ctx.strokeStyle = '#1B0904';
+              ctx.lineWidth = 2;
+              ctx.fill();
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(npc.x - 5, qy);
+              ctx.lineTo(npc.x - 1, qy + 4);
+              ctx.lineTo(npc.x + 5, qy - 4);
+              ctx.strokeStyle = '#FFFFFF';
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            drawOutlinedText(
+              ctx,
+              npc.name,
+              npc.x,
+              npc.y + 13,
+              isHover ? '#FFE85E' : '#FFFDF5',
+              '900 12.5px "PingFang SC","Microsoft YaHei",sans-serif',
+            );
+            if (npc.title && p.hideMode < 2) {
+              drawOutlinedText(
+                ctx,
+                npc.title,
+                npc.x,
+                npc.y + 27,
+                '#FFE066',
+                '800 12px "PingFang SC","Microsoft YaHei",sans-serif',
+              );
+            }
+          },
+        });
+      });
+
+      // 野外明雷精灵
+      for (const w of st.wilds) {
+        drawables.push({
+          y: w.y,
+          draw: () => {
+            const isHover = st.hover?.kind === 'wild' && st.hover.id === w.id;
+            const spec = getSpecies(w.speciesId);
+
+            if (w.isShiny) {
+              drawRainbowRing(ctx, w.x, w.y, 26, 10, st.time);
+              const sx = w.x + Math.cos(st.time * 2.8 + w.phase) * 26;
+              const sy = w.y - 34 + Math.sin(st.time * 3.4 + w.phase) * 8;
+              drawStarSparkle(ctx, sx, sy, 6, '#FFF59D');
+            } else {
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(w.x, w.y, isHover ? 26 : 22, isHover ? 10 : 8.5, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = isHover ? '#FFE85E' : '#F03E3E';
+              ctx.lineWidth = isHover ? 3 : 2.2;
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            drawContactShadow(ctx, w.x, w.y, 20, 7.5, 0.34);
+
+            const { img, filter } = resolveSpriteImage(w.speciesId, w.isShiny);
+            const size = 68;
+            const hop = Math.abs(Math.sin(st.time * 3.2 + w.phase)) * 3;
+            if (img) {
+              ctx.save();
+              ctx.translate(w.x, w.y - hop);
+              ctx.scale(w.facing === 'right' ? -1 : 1, 1 + 0.02 * Math.sin(st.time * 3.2 + w.phase));
+              if (filter || isHover) {
+                ctx.filter = `${filter ?? ''} ${isHover ? 'drop-shadow(0 0 8px #FFE85E)' : ''}`.trim();
+              }
+              ctx.drawImage(img, -size / 2, -size * 0.92, size, size);
+              ctx.restore();
+            }
+
+            // 新手教学第 2 步：在 11 号公路绵绵球头顶绘制紫金「教学」标牌！
+            if (p.tutorialStep === 2 && p.map.id === 'route11' && w.speciesId === 'mianmianqiu') {
+              const by = w.y - size - 10 + Math.sin(st.time * 4.6) * 4;
+              ctx.save();
+              ctx.beginPath();
+              ctx.roundRect(w.x - 24, by - 11, 48, 22, 7);
+              const g = ctx.createLinearGradient(0, by - 11, 0, by + 11);
+              g.addColorStop(0, '#9333EA');
+              g.addColorStop(1, '#581C87');
+              ctx.fillStyle = g;
+              ctx.strokeStyle = '#FFE14D';
+              ctx.lineWidth = 2.4;
+              ctx.fill();
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(w.x - 5, by + 11);
+              ctx.lineTo(w.x, by + 17);
+              ctx.lineTo(w.x + 5, by + 11);
+              ctx.fillStyle = '#FFE14D';
+              ctx.fill();
+              ctx.fillStyle = '#FFF9D6';
+              ctx.font = '900 12px "PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('教学', w.x, by + 0.5);
+              ctx.restore();
+            }
+
+            drawOutlinedText(
+              ctx,
+              `${w.isShiny ? '异色 ' : ''}${spec.name} Lv.${w.level}`,
+              w.x,
+              w.y + 13,
+              w.isShiny ? '#FFE85E' : '#FFE4DC',
+              '900 12px "PingFang SC","Microsoft YaHei",sans-serif',
+            );
+          },
+        });
+      }
+
+      // 跟随首宠
+      const lead = p.save.party.find((s) => s.uid === p.save.followUid) ?? p.save.party[0];
+      if (lead) {
+        drawables.push({
+          y: st.fy,
+          draw: () => {
+            const dispId = getDisplaySpeciesId(lead);
+            const isHover = st.hover?.kind === 'follower';
+            const hasRainbow =
+              lead.crownGrade === 5 || isMaxIvs(lead.ivs) || lead.isShiny;
+            if (hasRainbow) {
+              drawRoyalRainbowHalo(ctx, st.fx, st.fy, 26, 10, st.time);
+            }
+            drawContactShadow(ctx, st.fx, st.fy, 19, 7, 0.34);
+
+            const { img, filter } = resolveSpriteImage(dispId, lead.isShiny);
+            const sz = 62;
+            const runHop = followerSpeed > 22 ? Math.abs(Math.sin(st.time * 12)) * 7 : 0;
+            const petK = st.petAnimTimer > 0 ? 1 - st.petAnimTimer / 0.65 : 0;
+            const petHop = st.petAnimTimer > 0 ? Math.sin(petK * Math.PI) * 16 : 0;
+            const petSpinX = st.petAnimTimer > 0 ? Math.cos(petK * Math.PI * 2) : 1;
+            const baseFlip = st.followerFacing === 'right' ? -1 : 1;
+            const breathe =
+              followerSpeed <= 22 ? 1 + 0.022 * Math.sin(st.time * 3.1) : 1;
+
+            if (img) {
+              ctx.save();
+              ctx.translate(st.fx, st.fy - runHop - petHop);
+              ctx.scale(baseFlip * petSpinX, breathe);
+              if (filter || isHover) {
+                ctx.filter = `${filter ?? ''} ${isHover ? 'drop-shadow(0 0 8px #FF85B3)' : ''}`.trim();
+              }
+              ctx.drawImage(img, -sz / 2, -sz * 0.92, sz, sz);
+              ctx.restore();
+            }
+          },
+        });
+      }
+
+      // 主角（真实 4 向斜走多帧 + 10 套真实全身换装；正式泡汤时由 .sn-hotspring-waterline DOM 层呈现浸水半身！）
+      if (!isSoakingActive) {
+        drawables.push({
+          y: st.py,
+          draw: () => {
+            const genderKey: 'boy' | 'girl' = p.save.gender === 'F' ? 'girl' : 'boy';
+            const isDefaultCostume = !costume || costume === 'starter_cap';
+            const wadeClip = p.map.id === 'route15' && st.inHotSpring;
+            const wadeDropY = wadeClip ? 18 : 0;
+
+            if (!wadeClip) {
+              // 脚底淡绿玩家光环
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(st.px, st.py, 24, 9, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(72, 223, 58, 0.72)';
+              ctx.lineWidth = 2.2;
+              ctx.stroke();
+              ctx.restore();
+              drawContactShadow(ctx, st.px, st.py, 22, 8.2, 0.36);
+            } else {
+              // 水下同心青白扩散涟漪
+              for (let rIdx = 0; rIdx < 2; rIdx += 1) {
+                const ph = (st.time * 0.55 + rIdx * 0.5) % 1;
+                const rrx = 24 + ph * 26;
+                const rry = 8 + ph * 8;
+                ctx.save();
+                ctx.globalAlpha = (1 - ph) * 0.85;
+                ctx.beginPath();
+                ctx.ellipse(st.px, st.py - 12, rrx, rry, 0, 0, Math.PI * 2);
+                ctx.strokeStyle = '#E0FFFF';
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
+
+            ctx.save();
+            if (wadeClip) {
+              // 腰部水位裁剪，让下半身真正浸入碧绿温泉中！
+              ctx.beginPath();
+              ctx.rect(st.px - 72, st.py - 160, 144, 146);
+              ctx.clip();
+            }
+
+            if (isDefaultCostume) {
+              const frameKey = st.moving ? WALK_SEQUENCE[st.walkSeqIdx] : 'idle';
+              const src = resolveHeroWalkFrame(genderKey, st.dirY, frameKey);
+              let hImg = getCachedImage(src);
+              if (hImg.status !== 'loaded') {
+                const fb = getCachedImage(resolveHeroWalkFrame(genderKey, 'f', 'idle'));
+                if (fb.status === 'loaded') hImg = fb;
+              }
+              const drawH = 98;
+              const bob = frameKey === 'step1' || frameKey === 'step2' ? -2 : 0;
+              const breatheY = st.moving ? 1 : 1 + 0.018 * Math.sin(st.time * 2.8);
+              const breatheX = st.moving ? 1 : 1 - 0.009 * Math.sin(st.time * 2.8);
+              const flipX = st.facing === 'left' ? -1 : 1;
+
+              if (hImg.status === 'loaded') {
+                ctx.save();
+                ctx.translate(st.px, st.py + bob + wadeDropY);
+                ctx.scale(flipX * breatheX, breatheY);
+                ctx.drawImage(hImg.img, -drawH / 2, -drawH * (264 / 280), drawH, drawH);
+                ctx.restore();
+              }
+            } else {
+              const src = resolveHeroCostumeSprite(genderKey, costume);
+              const cImg = getCachedImage(src);
+              const drawH = 104;
+              // boy_*.png 原图朝左，朝右时镜像；girl_*.png 原图朝右，朝左时镜像
+              const flipX =
+                genderKey === 'boy'
+                  ? st.facing === 'right'
+                    ? -1
+                    : 1
+                  : st.facing === 'left'
+                    ? -1
+                    : 1;
+              const phase = st.walkPhase * Math.PI * 2;
+              const rot = st.moving ? Math.sin(phase) * 0.085 : 0;
+              const hop = st.moving ? Math.abs(Math.sin(phase)) * 4.5 : 0;
+              const sy = st.moving
+                ? 1 + Math.abs(Math.sin(phase)) * 0.036
+                : 1 + 0.018 * Math.sin(st.time * 2.8);
+              const sx = st.moving
+                ? 1 - Math.abs(Math.sin(phase)) * 0.026
+                : 1 - 0.009 * Math.sin(st.time * 2.8);
+
+              if (cImg.status === 'loaded') {
+                ctx.save();
+                ctx.translate(st.px, st.py - hop + wadeDropY);
+                ctx.rotate(rot);
+                ctx.scale(flipX * sx, sy);
+                ctx.drawImage(cImg.img, -drawH / 2, -drawH * (305 / 320), drawH, drawH);
+                ctx.restore();
+              }
+            }
+            ctx.restore();
+
+            // 15 号公路温泉：碧水腰际波纹 + 真透明小黄鸭 PNG + 经典白色气泡台词！
+            if (wadeClip) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(st.px, st.py - 12, 30, 9.5, 0, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(46, 218, 224, 0.34)';
+              ctx.strokeStyle = '#E6FFFF';
+              ctx.lineWidth = 2.4;
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+
+              const duckBob = Math.sin(st.time * 3.8) * 2.6;
+              const duckImg = getCachedImage(YELLOW_DUCK_SRC);
+              if (duckImg.status === 'loaded') {
+                ctx.drawImage(duckImg.img, st.px - 18, st.py - 102 + wadeDropY + duckBob, 36, 36);
+              } else {
+                drawRubberDuck(ctx, st.px - 2, st.py - 84 + wadeDropY, duckBob);
+              }
+              drawSpeechBubble(ctx, st.px, st.py - 108 + wadeDropY, '「爽死了，我想整天待这里！」');
+            }
+
+            drawOutlinedText(
+              ctx,
+              p.save.playerName,
+              st.px,
+              st.py + (wadeClip ? 6 : 14),
+              '#FFF9C2',
+              '900 13px "PingFang SC","Microsoft YaHei",sans-serif',
+            );
+          },
+        });
+      }
+
+      drawables.sort((a, b) => a.y - b.y);
+      for (const item of drawables) item.draw();
+
+      // 前景粒子（脚步尘土/草叶/雪花/蒸汽/摸头粉红爱心/氛围微粒）
+      for (let i = 0; i < MAX_PARTICLES; i += 1) {
+        const pt = st.particles[i];
+        if (!pt.active || pt.kind === 'ripple') continue;
+        const a = Math.min(1, pt.life / pt.maxLife);
+        if (pt.kind === 'heart') {
+          drawHeart(ctx, pt.x, pt.y, pt.size, a);
+        } else if (pt.kind === 'leaf') {
+          ctx.save();
+          ctx.globalAlpha = a;
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(pt.rot);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, pt.size, pt.size * 0.48, 0, 0, Math.PI * 2);
+          ctx.fillStyle = pt.color;
+          ctx.fill();
+          ctx.restore();
+        } else if (pt.kind === 'steam') {
+          ctx.save();
+          ctx.globalAlpha = a * 0.45;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size * (1.2 - a * 0.3), 0, Math.PI * 2);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.restore();
+        } else if (pt.kind === 'dust') {
+          ctx.save();
+          ctx.globalAlpha = a * 0.72;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size * (1.25 - a * 0.4), 0, Math.PI * 2);
+          ctx.fillStyle = pt.color;
+          ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.globalAlpha = pt.kind === 'ambient' ? 0.52 * Math.sin(a * Math.PI) : a;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fillStyle = pt.color;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    rafId = window.requestAnimationFrame(loop);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  // 坐标换算（兼容任意缩放比例的 stage-scaler）
+  const toStageCoords = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / (rect.width || STAGE_WIDTH)) * STAGE_WIDTH;
+    const y = ((e.clientY - rect.top) / (rect.height || STAGE_HEIGHT)) * STAGE_HEIGHT;
+    return { x, y };
+  };
+
+  const hitTest = (x: number, y: number): HoverTarget => {
+    const st = stateRef.current;
+    const p = propsRef.current;
+
+    // 1. 神兽山等定点展示精灵
+    for (const ds of p.map.displaySprites ?? []) {
+      const r = 48 * (ds.scale ?? 1);
+      if (Math.hypot(x - ds.x, y - (ds.y - r * 0.8)) <= r) {
+        return { kind: 'display', id: ds.id };
+      }
+    }
+    // 2. NPC
+    for (const npc of p.map.npcs) {
+      if (Math.abs(x - npc.x) <= 30 && y >= npc.y - 92 && y <= npc.y + 18) {
+        return { kind: 'npc', id: npc.id };
+      }
+    }
+    // 3. 野外明雷
+    for (const w of st.wilds) {
+      if (Math.hypot(x - w.x, y - (w.y - 28)) <= 34) {
+        return { kind: 'wild', id: w.id };
+      }
+    }
+    // 4. 跟随首宠（点击摸头冒爱心！）
+    const lead = p.save.party.find((s) => s.uid === p.save.followUid) ?? p.save.party[0];
+    if (lead && Math.hypot(x - st.fx, y - (st.fy - 26)) <= 30) {
+      return { kind: 'follower' };
+    }
+    const isFtueHit = (p.tutorialStep ?? 6) < 6;
+    // 5. 小屋家具快捷点（新手期隐藏，避免干扰主线；解锁后保持原像素热区一触即开）
+    if (p.map.id === 'home' && !isFtueHit && (p.onHomeShortcut || p.onOpenHomeFeature)) {
+      for (const sc of HOME_SHORTCUTS) {
+        if (Math.abs(x - sc.x) <= 44 && Math.abs(y - sc.y) <= 18) {
+          return { kind: 'shortcut', id: sc.id };
+        }
+      }
+    }
+    // 6. 彩蛋与治疗仪
+    for (const egg of p.map.easterEggs ?? []) {
+      const collected = p.save.foundEasterEggs.includes(egg.id);
+      if (collected && egg.id !== 'egg_sb_heal_machine') continue;
+      if (inRect(x, y, egg, 6)) {
+        return { kind: 'egg', id: egg.id };
+      }
+    }
+    // 7. 精灵庄园四大手绘场景热点（精准匹配 map_manor.jpg）
+    if (p.map.id === 'manor' && p.onTriggerManorHotspot) {
+      for (const hs of MANOR_HOTSPOTS) {
+        if (inRect(x, y, hs.hit, 4)) {
+          return { kind: 'manor', id: hs.id };
+        }
+      }
+    }
+    // 8. 15 号公路池畔温泉小猴
+    if (p.map.id === 'route15') {
+      if (
+        Math.abs(x - HOT_SPRING_MONKEY_POS.x) <= 28 &&
+        y >= HOT_SPRING_MONKEY_POS.y - 60 &&
+        y <= HOT_SPRING_MONKEY_POS.y + 12
+      ) {
+        return { kind: 'monkey' };
+      }
+    }
+    // 9. 传送阵
+    for (const portal of p.map.portals) {
+      if (
+        p.map.id === 'home' &&
+        isFtueHit &&
+        (portal.id === 'p_home_to_manor' || portal.id === 'p_home_to_bc')
+      ) {
+        continue;
+      }
+      if (Math.hypot(x - portal.x, (y - portal.y) * 1.45) <= portal.radius + 10) {
+        return { kind: 'portal', id: portal.id };
+      }
+    }
+    // 10. 15 号公路温泉水池（传入 onOpenHotSpringModal 时弹出温泉面板）
+    if (
+      p.map.id === 'route15' &&
+      p.map.hotSpringRect &&
+      p.onOpenHotSpringModal &&
+      inRect(x, y, p.map.hotSpringRect)
+    ) {
+      return { kind: 'hotspring' };
+    }
+    return null;
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (propsRef.current.disabled) {
+      stateRef.current.hover = null;
+      e.currentTarget.style.cursor = 'default';
+      return;
+    }
+    const { x, y } = toStageCoords(e);
+    const hit = hitTest(x, y);
+    stateRef.current.hover = hit;
+    e.currentTarget.style.cursor = hit ? 'pointer' : 'default';
+  };
+
+  const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const p = propsRef.current;
+    if (p.disabled) return;
+    const st = stateRef.current;
+    const { x, y } = toStageCoords(e);
+    const hit = hitTest(x, y);
+
+    if (!hit) {
+      commandMoveTo(x, y, true);
+      return;
+    }
+
+    if (hit.kind === 'follower') {
+      const lead = p.save.party.find((s) => s.uid === p.save.followUid) ?? p.save.party[0];
+      if (!lead) return;
+      st.petAnimTimer = 0.65;
+      audio.playSfx('heartPop');
+      const heartCount = 4 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < heartCount; i += 1) {
+        spawnParticle({
+          kind: 'heart',
+          x: st.fx + (i - (heartCount - 1) / 2) * 12 + (Math.random() - 0.5) * 6,
+          y: st.fy - 54 - Math.random() * 10,
+          vx: (Math.random() - 0.5) * 34,
+          vy: -42 - Math.random() * 24,
+          life: 0.95 + Math.random() * 0.25,
+          maxLife: 1.2,
+          size: 13 + Math.random() * 5,
+          color: '#FF5588',
+          rot: 0,
+        });
+      }
+      const speciesName = lead.nickname || getSpecies(lead.speciesId).name;
+      p.onPetFollower?.(speciesName);
+      return;
+    }
+
+    if (hit.kind === 'display') {
+      const ds = (p.map.displaySprites ?? []).find((d) => d.id === hit.id);
+      if (!ds) return;
+      audio.playSfx('click');
+      if (p.onClickDisplaySprite) p.onClickDisplaySprite(ds);
+      else p.onEngageWild({ speciesId: ds.speciesId, level: ds.level, isShiny: Boolean(ds.isShiny) });
+      return;
+    }
+
+    if (hit.kind === 'shortcut') {
+      const sc = HOME_SHORTCUTS.find((item) => item.id === hit.id);
+      if (!sc) return;
+      audio.playSfx('click');
+      if (p.onOpenHomeFeature) p.onOpenHomeFeature(sc.id);
+      else p.onHomeShortcut?.(sc.kind);
+      return;
+    }
+
+    if (hit.kind === 'manor') {
+      audio.playSfx('click');
+      p.onTriggerManorHotspot?.(hit.id);
+      return;
+    }
+
+    if (hit.kind === 'hotspring') {
+      audio.playSfx('splashDuck');
+      p.onOpenHotSpringModal?.();
+      return;
+    }
+
+    if (hit.kind === 'monkey') {
+      audio.playSfx('heartPop');
+      st.monkeyTossTimer = 0.55;
+      p.onToast?.('温泉小猴吱吱笑啦！留意它丢到池边的小礼物哦～');
+      return;
+    }
+
+    if (hit.kind === 'egg') {
+      const egg = (p.map.easterEggs ?? []).find((eg) => eg.id === hit.id);
+      if (!egg) return;
+      audio.playSfx(egg.id === 'egg_sb_heal_machine' ? 'healMachine' : 'coin');
+      p.onEasterEgg(egg);
+      return;
+    }
+
+    if (hit.kind === 'npc') {
+      const npc = p.map.npcs.find((n) => n.id === hit.id);
+      if (!npc) return;
+      if (Math.hypot(npc.x - st.px, npc.y - st.py) <= WALK_TRIGGER_RANGE) {
+        audio.playSfx('click');
+        p.onTalkNpc(npc);
+      } else {
+        const dst = clampToWalkBounds(npc.x, npc.y + 34, p.map.walkBounds);
+        st.targetX = dst.x;
+        st.targetY = dst.y;
+        st.pending = { kind: 'npc', npc };
+        st.ripple = { x: dst.x, y: dst.y, age: 0, duration: 0.45 };
+      }
+      return;
+    }
+
+    if (hit.kind === 'wild') {
+      const w = st.wilds.find((item) => item.id === hit.id);
+      if (!w) return;
+      if (Math.hypot(w.x - st.px, w.y - st.py) <= WALK_TRIGGER_RANGE) {
+        audio.playSfx('click');
+        p.onEngageWild({
+          speciesId: w.speciesId,
+          level: w.level,
+          isShiny: w.isShiny,
+          isDreamCatch: p.map.isTownDreamCatch,
+        });
+      } else {
+        st.targetX = w.x;
+        st.targetY = w.y;
+        st.pending = { kind: 'wild', wildId: w.id };
+        st.ripple = { x: w.x, y: w.y, age: 0, duration: 0.45 };
+      }
+      return;
+    }
+
+    if (hit.kind === 'portal') {
+      const portal = p.map.portals.find((pt) => pt.id === hit.id);
+      if (!portal) return;
+      if (Math.hypot(portal.x - st.px, portal.y - st.py) <= Math.max(48, portal.radius + 14)) {
+        audio.playSfx('warp');
+        p.onPortal(portal);
+      } else {
+        const dst = clampToWalkBounds(portal.x, portal.y, p.map.walkBounds);
+        st.targetX = dst.x;
+        st.targetY = dst.y;
+        st.pending = { kind: 'portal', portal };
+        st.ripple = { x: dst.x, y: dst.y, age: 0, duration: 0.45 };
+      }
+    }
+  };
+
+  const handleCatchGift = (gift: ActiveMonkeyGift) => {
+    if (props.disabled) return;
+    audio.playSfx('coin');
+    setMonkeyGift(null);
+    const labelMap: Record<MonkeyGiftKind, string> = {
+      peach: '水蜜桃 +1!',
+      pearl: '珍珠礼物!',
+      egg_red: '温泉红蛋!',
+      egg_white: '温泉白蛋!',
+    };
+    const burstId = gift.id;
+    setGiftBurst({ id: burstId, x: gift.x, y: gift.y, label: labelMap[gift.kind] });
+    for (let i = 0; i < 8; i += 1) {
+      const ang = (i * Math.PI * 2) / 8;
+      spawnParticle({
+        kind: i % 2 === 0 ? 'heart' : 'ambient',
+        x: gift.x,
+        y: gift.y,
+        vx: Math.cos(ang) * (42 + Math.random() * 26),
+        vy: Math.sin(ang) * (32 + Math.random() * 22) - 24,
+        life: 0.72,
+        maxLife: 0.72,
+        size: i % 2 === 0 ? 11 : 5,
+        color: i % 3 === 0 ? '#FFE85E' : '#67F2FF',
+        rot: 0,
+      });
+    }
+    window.setTimeout(() => {
+      setGiftBurst((cur) => (cur && cur.id === burstId ? null : cur));
+    }, 850);
+    if (props.onCatchMonkeyGift) {
+      props.onCatchMonkeyGift();
+    } else {
+      props.onToast?.(`接住了温泉小猴丢来的「${labelMap[gift.kind]}」！`);
+    }
+  };
+
+  const triggerPortalDirect = (portalId: string) => {
+    if (props.disabled) return;
+    const portal = props.map.portals.find((pt) => pt.id === portalId);
+    if (!portal) return;
+    audio.playSfx('warp');
+    props.onPortal(portal);
+  };
+
+  const genderKey: 'boy' | 'girl' = props.save.gender === 'F' ? 'girl' : 'boy';
+  const equippedCostume = props.save.equippedCostumeId || 'starter_cap';
+  const soakHeroSrc = assetUrl(
+    !equippedCostume || equippedCostume === 'starter_cap'
+      ? resolveHeroWalkFrame(genderKey, 'f', 'idle')
+      : resolveHeroCostumeSprite(genderKey, equippedCostume),
+  );
+  const soakInfo = props.hotSpringSoak;
+  const showSoakOverlay = props.map.id === 'route15' && Boolean(soakInfo?.active);
+  const soakTotal = Math.max(1, soakInfo?.totalSec ?? 600);
+  const soakElapsed = Math.max(0, Math.min(soakTotal, soakInfo?.elapsedSec ?? 0));
+  const soakRemaining = Math.max(0, soakTotal - soakElapsed);
+  const soakRatio = soakElapsed / soakTotal;
+  const ringR = 16;
+  const ringCirc = 2 * Math.PI * ringR;
+  const ringDashOffset = ringCirc * (1 - soakRatio);
+
+  const overlayPointer: React.CSSProperties['pointerEvents'] = props.disabled ? 'none' : 'auto';
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: STAGE_WIDTH,
+        height: STAGE_HEIGHT,
+        zIndex: 'var(--z-stage, 1)',
+        overflow: 'hidden',
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        width={STAGE_WIDTH}
+        height={STAGE_HEIGHT}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={() => {
+          stateRef.current.hover = null;
+        }}
+        onClick={handleClick}
+        aria-label={`${props.map.name} 探索场景`}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: STAGE_WIDTH,
+          height: STAGE_HEIGHT,
+          display: 'block',
+        }}
+      />
+
+      {/* 场景交互 DOM 叠层（无毛玻璃滤镜、精准属性过渡、>= 13px 清晰字体） */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+        }}
+      >
+        {/* 1. 15 号公路：正式泡温泉半身浸水（.sn-hotspring-waterline）+ 小黄鸭 + 气泡 + 进度环 */}
+        {showSoakOverlay && (
+          <>
+            <div
+              style={{
+                position: 'absolute',
+                left: HOT_SPRING_SOAK_POS.x,
+                top: HOT_SPRING_SOAK_POS.y,
+                transform: 'translate(-50%, -86%)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                pointerEvents: 'none',
+              }}
+            >
+              {/* 经典白色卡通台词气泡 */}
+              <div
+                style={{
+                  position: 'relative',
+                  marginBottom: 8,
+                  padding: '5px 13px',
+                  borderRadius: 12,
+                  background: '#FFFFFF',
+                  border: '2.5px solid #1B0904',
+                  boxShadow: '0 3px 0 rgba(27, 9, 4, 0.45)',
+                  fontSize: 13,
+                  fontWeight: 900,
+                  color: '#2B1203',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                「爽死了，我想整天待这里！」
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    left: '50%',
+                    bottom: -8,
+                    width: 12,
+                    height: 12,
+                    background: '#FFFFFF',
+                    borderRight: '2.5px solid #1B0904',
+                    borderBottom: '2.5px solid #1B0904',
+                    transform: 'translateX(-50%) rotate(45deg)',
+                  }}
+                />
+              </div>
+
+              {/* 头顶轻轻晃动的真透明小黄鸭 */}
+              <img
+                src={assetUrl(YELLOW_DUCK_SRC)}
+                alt="温泉小黄鸭"
+                width={38}
+                height={38}
+                draggable={false}
+                style={{
+                  width: 38,
+                  height: 38,
+                  objectFit: 'contain',
+                  marginBottom: -44,
+                  zIndex: 3,
+                  animation: 'gentleFloat 1.75s ease-in-out infinite',
+                  filter: 'drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35))',
+                }}
+              />
+
+              {/* .sn-hotspring-waterline 腰部裁剪遮罩 + 同心青白涟漪环 */}
+              <div
+                className="sn-hotspring-waterline"
+                style={{
+                  width: 108,
+                  height: 98,
+                }}
+              >
+                <img
+                  src={soakHeroSrc}
+                  alt={props.save.playerName}
+                  width={98}
+                  height={98}
+                  draggable={false}
+                  style={{
+                    width: 98,
+                    height: 98,
+                    objectFit: 'contain',
+                    display: 'block',
+                  }}
+                />
+                {/* 腰际碧水泡沫光弧 */}
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    left: '50%',
+                    bottom: '13%',
+                    width: 72,
+                    height: 16,
+                    transform: 'translateX(-50%)',
+                    borderRadius: '50%',
+                    background:
+                      'radial-gradient(ellipse at center, rgba(56, 224, 224, 0.45) 0%, rgba(224, 255, 255, 0.62) 66%, transparent 100%)',
+                    borderBottom: '2.5px solid #ECFEFF',
+                    pointerEvents: 'none',
+                  }}
+                />
+              </div>
+
+              <span
+                className="stroke-text"
+                style={{
+                  marginTop: -6,
+                  fontSize: 13,
+                  fontWeight: 900,
+                  color: '#FFF9C2',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {props.save.playerName}
+              </span>
+            </div>
+
+            {/* 泡汤 SVG 圆形进度环 + MM:SS 倒计时胶囊 + 提前离开 */}
+            <div
+              style={{
+                position: 'absolute',
+                left: HOT_SPRING_SOAK_POS.x,
+                top: HOT_SPRING_SOAK_POS.y + 22,
+                transform: 'translateX(-50%)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 9,
+                padding: '5px 12px 5px 8px',
+                borderRadius: 999,
+                background: 'linear-gradient(180deg, #124852 0%, #09272E 100%)',
+                border: '2.5px solid #1B0904',
+                boxShadow: 'inset 0 1.5px 0 #7CF7EB, 0 0 0 1.5px #38BDF8, 0 3px 0 #1B0904',
+                pointerEvents: overlayPointer,
+              }}
+            >
+              <svg width={38} height={38} viewBox="0 0 40 40" aria-hidden="true" style={{ flexShrink: 0 }}>
+                <circle cx="20" cy="20" r={ringR} fill="#061D22" stroke="#1E5D68" strokeWidth="4" />
+                <circle
+                  cx="20"
+                  cy="20"
+                  r={ringR}
+                  fill="none"
+                  stroke="#5CE89A"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCirc}
+                  strokeDashoffset={ringDashOffset}
+                  transform="rotate(-90 20 20)"
+                />
+                <text
+                  x="20"
+                  y="23"
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fontWeight="900"
+                  fill="#FFF9CC"
+                >
+                  {Math.round(soakRatio * 100)}%
+                </text>
+              </svg>
+              <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
+                <span style={{ fontSize: 13, fontWeight: 900, color: '#99F6E4', whiteSpace: 'nowrap' }}>
+                  泡汤中
+                </span>
+                <span
+                  className="tabular"
+                  style={{ fontSize: 15, fontWeight: 900, color: '#FFFDE0', whiteSpace: 'nowrap' }}
+                >
+                  {formatCountdownMmSs(soakRemaining)}
+                </span>
+              </div>
+              {props.onCancelHotSpringSoak && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setConfirmLeaveSoak(true);
+                  }}
+                  style={{
+                    marginLeft: 4,
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    background: 'linear-gradient(180deg, #562818 0%, #311209 100%)',
+                    border: '2px solid #1B0904',
+                    boxShadow: 'inset 0 1px 0 rgba(255, 224, 178, 0.35)',
+                    fontSize: 13,
+                    fontWeight: 900,
+                    color: '#FFE0B8',
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                  }}
+                >
+                  提前离开
+                </button>
+              )}
+            </div>
+
+            {/* 内联二次确认气泡（绝不使用原生 confirm） */}
+            {confirmLeaveSoak && props.onCancelHotSpringSoak && (
+              <div
+                className="parchment-box"
+                role="alertdialog"
+                aria-label="确认提前离开温泉"
+                style={{
+                  position: 'absolute',
+                  left: HOT_SPRING_SOAK_POS.x,
+                  top: HOT_SPRING_SOAK_POS.y - 46,
+                  transform: 'translate(-50%, -50%)',
+                  width: 300,
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  zIndex: 6,
+                  textAlign: 'center',
+                  pointerEvents: overlayPointer,
+                  animation: 'modalPop 140ms ease-out',
+                }}
+              >
+                <div style={{ fontSize: 13.5, fontWeight: 900, color: '#3B1404', lineHeight: 1.45 }}>
+                  提前退出今日将无法再次泡温泉，确定吗？
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 10 }}>
+                  <button
+                    type="button"
+                    className="flash-btn-green"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setConfirmLeaveSoak(false);
+                    }}
+                    style={{ padding: '5px 14px', fontSize: 13 }}
+                  >
+                    继续泡汤
+                  </button>
+                  <button
+                    type="button"
+                    className="flash-btn-secondary"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setConfirmLeaveSoak(false);
+                      props.onCancelHotSpringSoak?.();
+                    }}
+                    style={{
+                      padding: '5px 14px',
+                      fontSize: 13,
+                      background: 'linear-gradient(180deg, #E8593A 0%, #A61E14 100%)',
+                      color: '#FFFDF5',
+                    }}
+                  >
+                    确定离开
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* 2. 15 号公路：池畔小猴抛出的闪烁可点击礼物球 */}
+        {props.map.id === 'route15' && monkeyGift && (
+          <button
+            key={monkeyGift.id}
+            type="button"
+            title="小猴丢东西啦！点我接住"
+            aria-label="小猴丢东西啦！点我接住"
+            onClick={() => handleCatchGift(monkeyGift)}
+            style={{
+              position: 'absolute',
+              left: monkeyGift.x,
+              top: monkeyGift.y,
+              transform: 'translate(-50%, -50%)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 3,
+              background: 'transparent',
+              border: 'none',
+              padding: 0,
+              cursor: 'pointer',
+              pointerEvents: overlayPointer,
+              zIndex: 4,
+            }}
+          >
+            <span
+              style={{
+                padding: '2px 9px',
+                borderRadius: 999,
+                background: 'linear-gradient(180deg, #FFF59E 0%, #F59E0B 100%)',
+                border: '2px solid #1B0904',
+                boxShadow: '0 2px 0 #1B0904',
+                fontSize: 13,
+                fontWeight: 900,
+                color: '#2B1002',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              小猴丢东西啦！点我接住
+            </span>
+            <span
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background:
+                  'radial-gradient(circle at 32% 28%, #FFFFFF 0%, rgba(255, 242, 148, 0.9) 46%, rgba(56, 224, 255, 0.72) 100%)',
+                border: '2.6px solid #1B0904',
+                boxShadow: '0 0 16px rgba(255, 232, 94, 0.95), 0 3px 0 #1B0904',
+                animation: 'gentleFloat 0.95s ease-in-out infinite',
+              }}
+            >
+              <MonkeyGiftIcon kind={monkeyGift.kind} size={30} />
+            </span>
+          </button>
+        )}
+
+        {/* 礼物接住庆祝飘字 */}
+        {props.map.id === 'route15' && giftBurst && (
+          <div
+            key={giftBurst.id}
+            style={{
+              position: 'absolute',
+              left: giftBurst.x,
+              top: giftBurst.y - 16,
+              transform: 'translate(-50%, -50%)',
+              fontSize: 17,
+              fontWeight: 900,
+              color: '#FFE85E',
+              WebkitTextStroke: '3.2px #1B0904',
+              paintOrder: 'stroke fill',
+              whiteSpace: 'nowrap',
+              animation: 'statDeltaPop 650ms ease-out forwards',
+              pointerEvents: 'none',
+              zIndex: 5,
+            }}
+          >
+            {giftBurst.label}
+          </div>
+        )}
+
+        {/* 3. 精灵庄园（map_manor.jpg）四大像素对齐交互铭牌 + 今日免费宠徽章 + 回小屋门牌 */}
+        {props.map.id === 'manor' && (
+          <>
+            {props.hasDailySummonReady && (
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playSfx('click');
+                  props.onTriggerManorHotspot?.('summon_altar');
+                }}
+                style={{
+                  position: 'absolute',
+                  left: MANOR_FREE_BADGE_POS.x,
+                  top: MANOR_FREE_BADGE_POS.y,
+                  transform: 'translate(-50%, -50%)',
+                  padding: '4px 12px',
+                  borderRadius: 999,
+                  background: 'linear-gradient(180deg, #FFF799 0%, #FFB524 56%, #E26206 100%)',
+                  border: '2.5px solid #1B0904',
+                  boxShadow: '0 0 14px rgba(255, 224, 90, 0.92), 0 3px 0 #1B0904',
+                  fontSize: 13.5,
+                  fontWeight: 900,
+                  color: '#2B0D02',
+                  whiteSpace: 'nowrap',
+                  animation: 'gentleFloat 1.2s ease-in-out infinite',
+                  cursor: 'pointer',
+                  pointerEvents: overlayPointer,
+                }}
+              >
+                今日免费宠!
+              </button>
+            )}
+
+            {MANOR_HOTSPOTS.map((hs) => (
+              <button
+                key={hs.id}
+                type="button"
+                onClick={() => {
+                  audio.playSfx('click');
+                  if (props.onTriggerManorHotspot) {
+                    props.onTriggerManorHotspot(hs.id);
+                  } else {
+                    props.onToast?.(`前往【${hs.label}】！`);
+                  }
+                }}
+                style={{
+                  position: 'absolute',
+                  left: hs.plaqueX,
+                  top: hs.plaqueY,
+                  transform: 'translate(-50%, -50%)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '4px 11px 4px 7px',
+                  borderRadius: 999,
+                  background: 'linear-gradient(180deg, #4B2210 0%, #261006 100%)',
+                  border: '2.4px solid #1B0904',
+                  boxShadow: `inset 0 0 0 1.5px ${hs.accent}, 0 3px 0 #1B0904`,
+                  fontSize: 13,
+                  fontWeight: 900,
+                  color: '#FFF9DF',
+                  textShadow: '0 1.5px 0 #1B0904',
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                  pointerEvents: overlayPointer,
+                  transition: 'transform 100ms ease, filter 100ms ease',
+                }}
+              >
+                <img
+                  src={assetUrl(hs.icon)}
+                  alt=""
+                  width={22}
+                  height={22}
+                  draggable={false}
+                  style={{ width: 22, height: 22, objectFit: 'contain', flexShrink: 0 }}
+                />
+                <span>{hs.label}</span>
+                {hs.subLabel && (
+                  <span
+                    style={{
+                      padding: '0 6px',
+                      borderRadius: 999,
+                      background: '#F472B6',
+                      border: '1.5px solid #1B0904',
+                      fontSize: 13,
+                      fontWeight: 900,
+                      color: '#2B0818',
+                      textShadow: 'none',
+                    }}
+                  >
+                    {hs.subLabel}
+                  </span>
+                )}
+              </button>
+            ))}
+
+            {/* 左下角木门返回传送牌 */}
+            <button
+              type="button"
+              onClick={() => triggerPortalDirect('p_manor_to_home')}
+              style={{
+                position: 'absolute',
+                left: MANOR_GATE_PLAQUE_POS.x,
+                top: MANOR_GATE_PLAQUE_POS.y,
+                transform: 'translate(-50%, -50%)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '5px 13px',
+                borderRadius: 999,
+                background: 'linear-gradient(180deg, #3B82F6 0%, #1D4ED8 100%)',
+                border: '2.5px solid #1B0904',
+                boxShadow: 'inset 0 1.5px 0 #BFDBFE, 0 3px 0 #1B0904',
+                fontSize: 13,
+                fontWeight: 900,
+                color: '#FFFFFF',
+                textShadow: '0 1.5px 0 #1B0904',
+                whiteSpace: 'nowrap',
+                cursor: 'pointer',
+                pointerEvents: overlayPointer,
+              }}
+            >
+              <img
+                src={assetUrl(UI_ICONS.home)}
+                alt=""
+                width={20}
+                height={20}
+                draggable={false}
+                style={{ width: 20, height: 20, objectFit: 'contain', flexShrink: 0 }}
+              />
+              <span>← 回我的小屋</span>
+            </button>
+          </>
+        )}
+
+        {/* 4. 我的小屋（map_home.jpg）1:1 复古清爽卧室：新手期全隐藏；解锁后 6 枚微光金星（悬停显名）+ 左下角篝火「庄园」 */}
+        {props.map.id === 'home' && (props.tutorialStep ?? 6) >= 6 && (
+          <>
+            {(props.onHomeShortcut || props.onOpenHomeFeature) &&
+              HOME_SHORTCUTS.map((sc, idx) => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  className="home-furniture-hotspot"
+                  aria-label={sc.label}
+                  title={sc.label}
+                  onClick={() => {
+                    audio.playSfx('click');
+                    if (props.onOpenHomeFeature) props.onOpenHomeFeature(sc.id);
+                    else props.onHomeShortcut?.(sc.kind);
+                  }}
+                  style={{
+                    left: sc.x,
+                    top: sc.y,
+                    pointerEvents: overlayPointer,
+                  }}
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    width={12}
+                    height={12}
+                    aria-hidden="true"
+                    className="home-furniture-star"
+                    style={{ animationDelay: `${idx * 0.28}s` }}
+                  >
+                    <path
+                      d="M8 1 L9.8 6.2 L15 8 L9.8 9.8 L8 15 L6.2 9.8 L1 8 L6.2 6.2 Z"
+                      fill="#FFE85E"
+                      stroke="#1B0904"
+                      strokeWidth="1.6"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="8" cy="8" r="1.8" fill="#FFFDF5" />
+                  </svg>
+                  <span className="home-furniture-tooltip">
+                    <img
+                      src={assetUrl(sc.icon)}
+                      alt=""
+                      width={16}
+                      height={16}
+                      draggable={false}
+                      style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }}
+                    />
+                    <span>{sc.label}</span>
+                  </span>
+                </button>
+              ))}
+
+            {/* 1:1 原版 2013 左下角浮动篝火卡通图标：庄园 */}
+            <button
+              type="button"
+              className="hud-float-icon-btn"
+              onClick={() => triggerPortalDirect('p_home_to_manor')}
+              aria-label="前往精灵庄园（每日召唤）"
+              title="前往精灵庄园（每日召唤）"
+              style={{
+                position: 'absolute',
+                left: 14,
+                bottom: 72,
+                background: 'transparent',
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                pointerEvents: overlayPointer,
+              }}
+            >
+              {props.hasDailySummonReady && (
+                <span className="flash-new-sticker" style={{ top: -4, right: -4 }}>
+                  NEW
+                </span>
+              )}
+              <img
+                src={assetUrl(UI_ICONS.manor)}
+                alt="庄园"
+                width={46}
+                height={46}
+                draggable={false}
+                style={{ width: 46, height: 46, objectFit: 'contain' }}
+              />
+              <span className="flash-icon-label">庄园</span>
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

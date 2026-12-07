@@ -1,0 +1,281 @@
+/* 《少年精灵王》 V3 Design Tokens — 2013–2014 原版四大材质家族 Flash 视觉系统 */
+
+:root {
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-display: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+
+  /* Outer Morning Sky Backdrop */
+  --sky-top: #5FB0E5;
+  --sky-mid: #BEE7FA;
+  --sky-warm: #FFF5D6;
+  --sky-ink: #1C384E;
+
+  /* Dark Theater Backdrop Option */
+  --theater-bg: #120806;
+  --theater-edge: #2E1207;
+  --theater-ink: #F5E6CC;
+
+  /* ============================================================================
+     AUTHENTIC 2013–2014 4-MATERIAL PALETTE FAMILIES
+     ============================================================================ */
+
+  /* Family ① Crimson-Mahogany Chamfer (核心 RPG 系统壳 · 暖焰红木 + 银白锐边) */
+  --mat-crimson-top: #310D03;
+  --mat-crimson-mid: #511800;
+  --mat-crimson-bot: #743100;
+  --mat-crimson-well: #240902;
+  --mat-crimson-sheen: rgba(210, 198, 190, 0.12);
+  --mat-crimson-stroke: #E2E2E2;
+  --mat-crimson-inner: #C46C22;
+  --mat-crimson-grad: linear-gradient(155deg, #310D03 0%, #511800 55%, #743100 100%);
+
+  /* Family ② Warm Parchment & Bright Cream Item Slots (高频阅读与 3×4 / 4×3 奶油方格) */
+  --mat-parchment: #E6B654;
+  --mat-parchment-ink: #2A1205;
+  --mat-parchment-grad: linear-gradient(180deg, #F5D98E 0%, #E6B654 100%);
+  --mat-cream-top: #FCE3A6;
+  --mat-cream-mid: #F6D484;
+  --mat-cream-bot: #E8B85B;
+  --mat-cream-rim: #8A4B14;
+  --mat-cream-grad: linear-gradient(180deg, #FCE3A6 0%, #F6D484 65%, #E8B85B 100%);
+
+  /* Parchment Inline Keyword Highlights */
+  --kw-skill: #E018A0;
+  --kw-pet: #1E90FF;
+  --kw-item: #A85200;
+
+  /* Family ③ Electric Blue-Steel Hex (传说精灵大挑战 / 小游戏大厅 / 电光展台) */
+  --mat-steel-top: #0C4F84;
+  --mat-steel-bot: #006AB7;
+  --mat-steel-well: #06294A;
+  --mat-steel-glow: #45C2FF;
+  --mat-steel-wood: #B76B1E;
+  --mat-steel-grad: linear-gradient(180deg, #0C4F84 0%, #006AB7 100%);
+
+  /* Family ④ Themed Illustrated Frames (温泉原木苔绿 / 玩家名片巧克力菱格) */
+  --mat-wood-bark: #8C511F;
+  --mat-wood-light: #C6833A;
+  --mat-moss-bg: #2D5E2E;
+  --mat-plaid-a: #AE845C;
+  --mat-plaid-b: #8F6843;
+  --mat-plaid-card: #E5AD6A;
+  --mat-plaid-strip: #F1E194;
+
+  /* Shop Dot-Grid Card & Authentic Disabled Silver */
+  --shop-dot-a: #70310E;
+  --shop-dot-b: #522204;
+  --btn-disabled-silver: #C4BCB6;
+  --btn-disabled-ink: #524B46;
+
+  /* Slanted Stat Row & EXP Readout */
+  --stat-lv-cyan: #46B4FF;
+  --stat-val-cream: #F8E8D0;
+  --stat-nature-blue: #2B9BE8;
+  --stat-delta-green: #5BF24A;
+
+  /* Slanted Primary / Bronze Buttons & Close X */
+  --btn-slant-top: #FFD34F;
+  --btn-slant-mid: #F9B212;
+  --btn-slant-bot: #D87218;
+  --btn-bronze-top: #9A5220;
+  --btn-bronze-bot: #6E300B;
+  --close-x-bg: #F2C92E;
+
+  /* ============================================================================
+     LEGACY COMPATIBILITY TOKENS (Warmed from muddy #260C07 to fiery crimson-mahogany!)
+     ============================================================================ */
+  --ink-dark: #1B0904;
+  --ink-brown: #3B1204;
+  --chrome-deep: #1E0702;
+  --chrome-bg: #411303;
+  --chrome-bg-warm: #511800;
+  --chrome-surface: #5E2105;
+  --chrome-surface-hover: #743100;
+  --chrome-inset: #240902;
+  --chrome-charcoal-top: #463F37;
+  --chrome-charcoal-mid: #27221E;
+  --chrome-charcoal-bot: #151210;
+  --chrome-border: #C46C22;
+
+  /* Glossy Bronze / Orange-Gold Metallic Trim */
+  --gold-deep: #6E300B;
+  --gold-bronze: #B76B1E;
+  --gold-trim: #E6931B;
+  --gold-bright: #FFD34F;
+  --gold-yellow: #FFE85E;
+  --gold-pale: #FFF6C8;
+
+  /* Warm Honey Parchment (Dialogue, Cards, Battle Narration) */
+  --parchment-top: #FCE8AE;
+  --parchment-bg: #F5D98E;
+  --parchment-bottom: #E6B654;
+  --parchment-border: #4D2407;
+  --parchment-ink: #2A1205;
+  --parchment-sub: #633410;
+
+  /* Text on Dark Chrome (kid-friendly high contrast) */
+  --text-light: #FFF9EE;
+  --text-warm: #FFE6A8;
+  --text-muted: #E3C7A1;
+  --text-dim: #BC9E78;
+
+  /* Semantic Glossy Candy Actions */
+  --action-primary-top: #FFD34F;
+  --action-primary-mid: #F9B212;
+  --action-primary-bot: #D87218;
+  --action-green-top: #8EEB34;
+  --action-green-mid: #4DB80E;
+  --action-green-bot: #2D7A05;
+  --action-blue-top: #66DCFF;
+  --action-blue-mid: #1E9BE8;
+  --action-blue-bot: #0E5FA3;
+  --action-red-top: #FF6B5E;
+  --action-red-mid: #DB2E26;
+  --action-red-bot: #941410;
+  --action-secondary-bg: #5B2309;
+  --action-secondary-hover: #743100;
+
+  /* Battle Bars & Effectiveness */
+  --hp-track: #171513;
+  --hp-trail: #FFF7D6;
+  --hp-green-top: #93F238;
+  --hp-green-bot: #3FA108;
+  --hp-orange-top: #FFB838;
+  --hp-orange-bot: #C85E08;
+  --hp-red-top: #FF4D4D;
+  --hp-red-bot: #A81010;
+  --exp-track: #060A24;
+  --exp-top: #38B2FF;
+  --exp-bot: #0058F0;
+  --skill-hover: #FFE856;
+  --skill-strong: #EE4812;
+  --skill-weak: #33B85A;
+  --skill-immune: #6E5894;
+  --vs-cyan: #11DDEF;
+  --vs-orange: #E84109;
+
+  /* Signature Sprite Ball Motif (Red/White + Golden Triangle Clasp) */
+  --ball-red: #E52521;
+  --ball-red-dark: #A51412;
+  --ball-white: #FAF8F5;
+  --ball-band: #1E110B;
+  --ball-tri: #FFD34F;
+
+  /* Ranks & Rings */
+  --ring-player: #48DF3A;
+  --ring-wild: #F03E3E;
+  --ring-npc: #3BA7F0;
+  --ring-shiny: #FFD633;
+  --rank-bronze: #D48546;
+  --rank-silver: #D5E0EC;
+  --rank-gold: #FFD34F;
+
+  /* Radii (crisp comic cuts rather than soft SaaS pills) */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-pill: 999px;
+
+  /* Hard-edged comic shadows (razor crisp, zero blurry soup) */
+  --shadow-stage: 0 18px 48px rgba(15, 38, 62, 0.32), 0 4px 0 #1B0904;
+  --shadow-modal: 0 12px 26px rgba(10, 3, 1, 0.68), 0 3px 0 #1B0904;
+  --shadow-toast: 0 6px 14px rgba(10, 3, 1, 0.56), 0 2px 0 #1B0904;
+
+  /* Semantic Z-Index Scale */
+  --z-stage: 1;
+  --z-hud: 12;
+  --z-float: 20;
+  --z-battle: 30;
+  --z-dialogue: 42;
+  --z-backdrop: 52;
+  --z-modal: 62;
+  --z-spotlight: 70;
+  --z-cinema: 78;
+  --z-loading: 86;
+  --z-toast: 95;
+  --z-tooltip: 100;
+
+  /* Motion (fast, crisp 2013 Flash feel) */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 100ms;
+  --dur-base: 190ms;
+  --dur-slow: 320ms;
+
+  /* Exact 2013 Flash Native Stage Dimensions */
+  --stage-w: 960px;
+  --stage-h: 560px;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--text-light);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+::selection {
+  background: var(--gold-bright);
+  color: var(--ink-dark);
+}
+
+input, textarea, select {
+  user-select: text;
+  caret-color: var(--gold-bright);
+  font-family: inherit;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2.5px solid var(--gold-yellow);
+  outline-offset: 2px;
+}
+
+/* Warm-gold chunky scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--mat-crimson-well);
+  border-left: 1px solid #5B2408;
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--gold-trim), var(--mat-crimson-inner));
+  border: 1px solid var(--ink-dark);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, var(--gold-yellow), var(--gold-trim));
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

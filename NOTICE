@@ -1,0 +1,25 @@
+# 许可分层与版权声明（NOTICE）
+
+本项目为**非商业、无盈利、无付费入口**的粉丝怀旧学习与游戏历史档案保存项目，不同类别的文件适用不同的许可协议与版权边界：
+
+## 1. 原创源代码（MIT License）
+- 适用范围：`src/`、`server/`、`shared/`、`scripts/`、`tests/`、`.github/`、`Dockerfile`、`vite.config.ts` 等原创程序代码与配置。
+- 许可协议：见根目录 [LICENSE](LICENSE)（MIT License）。
+
+## 2. 原创考古文档与结构化规格（CC BY-NC-SA 4.0）
+- 适用范围：`research/bible/`、`research/spec/`、`research/*.md`、`docs/`、`agents/` 等由社区整理的原创考据文本与结构化 JSON/TS 规格。
+- 许可协议：[Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/)。
+- 说明：允许署名、非商业目的复用与二次整理，衍生作品须以相同协议共享。
+
+## 3. 原版 IP 与历史参考素材归属声明
+- 《少年精灵王》（Sinomon Master / 原运营方 `92jlw.com` 及相关联运平台）的原始商标、游戏名称、世界观、剧情设定、精灵角色形象及历史归档参考资料（包括但不限于 `public/assets/` 中部分衍生/参考美术资源，以及 GitHub Release 中托管的历史视频、网页快照、截图、音频参考文件）的知识产权均归**原著作权方**（上海西山居趣丸网络科技有限公司 / 金山软件及相关合法权利人）所有。
+- 本项目与原著作权方及任何商业发行商**无任何官方隶属、授权或商业合作关系**。
+- **严禁**将本项目中的任何原版参考素材、衍生美术或历史归档文件用于商业盈利、付费私服、广告变现或冒充官方运营。
+
+## 4. 权利人联系与撤下通道（Takedown / Copyright Contact）
+我们充分尊重原著作权人及第三方素材作者的合法权益。如您是相关内容的合法权利人，认为本仓库或 Release 归档包中的任何文件、图片、音频、视频或文本侵犯了您的合法权益，请通过以下方式联系我们并附上权属证明与具体文件路径：
+
+- 提交 GitHub Issue：[https://github.com/Daily-AC/shaonian-jinglingwang/issues](https://github.com/Daily-AC/shaonian-jinglingwang/issues)（标题请注明 `[Copyright / Takedown]`）
+- 联系维护者账号：[https://github.com/Daily-AC](https://github.com/Daily-AC)
+
+我们在收到有效通知并核实后，将在第一时间移除或替换相关内容。

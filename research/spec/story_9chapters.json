@@ -1,0 +1,3607 @@
+{
+  "$schemaVersion": "1.0.0",
+  "game": "少年精灵王 (Sinomon Master / 92jlw.com)",
+  "developer": "上海西山居趣丸网络有限公司",
+  "generatedAt": "2026-12-07",
+  "canonicalNote": "百度百科与快懂百科主线目录共 90 行：引子(1) + 序章(1) + 第1~5章各10节(50) + 第6章11条(含两个『第5节』重号) + 第7~8章各10节(20) + 第9章7条(含三个『第5节』重号) = 90 条。原版客户端 Flash SWF 逐句过场对白未留存，凡缺原文之处均如实标注。",
+  "summary": {
+    "totalEntries": 90,
+    "chaptersBreakdown": {
+      "0": 2,
+      "1": 10,
+      "2": 10,
+      "3": 10,
+      "4": 10,
+      "5": 10,
+      "6": 11,
+      "7": 10,
+      "8": 10,
+      "9": 7
+    },
+    "byArc": {
+      "光照会": 44,
+      "极英团": 37,
+      "传说": 9
+    },
+    "byV2Status": {
+      "implemented": 9,
+      "partial": 8,
+      "missing": 73
+    },
+    "byConfidence": {
+      "confirmed": 26,
+      "partial": 31,
+      "title_only": 33
+    },
+    "badgesInMainline": 24
+  },
+  "prologueBackgroundVerbatim": {
+    "source": "7k7k 20130415-574206.html《新手指南基础篇——游戏背景》 + baike_full.txt#L111-114",
+    "paragraphs": [
+      "精灵从远古时代就已经存在了，甚至有一些科学家认为人类就是从精灵进化来的，但是这些理论并没有办法证实，最早的人类诞生于数百万年前的石器时代。",
+      "从有历史记载以来就有人类和精灵一起生活的迹象了，但是在古代人类通常只会和一只精灵结成伙伴，并且因为自身的行动力有限，人类只涉足了整个世界的一小部分地方。",
+      "随着人类科技的不断进步，更多的地区被探索，更多的精灵也被发现，但是这仍然不是世界的全貌。50年前人类通过一种特殊的果子为原型发明了精灵球，被后世称为精灵的时代也正式拉开了帷幕。有了精灵的帮助，无数年轻人投入了探索未知世界的道路，并以能够成为伟大的精灵训练师为最高荣耀。",
+      "每年10岁的少年都会独自踏上成为精灵训练师的旅程，而我们的主角也就是玩家今年也正好10岁了。这天，邻居小武来到了他家里……游戏的故事也正式拉开序幕。"
+    ],
+    "openingCutsceneSubtitle": "人们和精灵相亲相爱，共同生活在这个世界。",
+    "openingCutsceneRef": "research/refs/maps/08_game_bg_2013_04.jpg"
+  },
+  "specialCallouts": {
+    "ch1ToCh3OnboardingScript": {
+      "source": "research/archive/story_ch1_ch3.md",
+      "acts": [
+        {
+          "act": 0,
+          "title": "登录封面与选服",
+          "details": "960×560 画布；早年 8 位趣丸号 + 3 角色存档槽，2014-01-01 起 7k7k 联运接入 KK 号；服务器按城镇/主宠顺序编号（0001 源深镇 / 0002 扇贝镇）。"
+        },
+        {
+          "act": 1,
+          "title": "和小武一起出发（创角）",
+          "details": "源深镇家中；选男/女训练师造型与昵称；完成后获得初始称号「初来乍到」。开局逐句对话气泡文本未留存 [UNVERIFIED / 存疑]。"
+        },
+        {
+          "act": 2,
+          "title": "选择初始主宠",
+          "details": "火芯兔（火·高血高攻龟速）/ 波波熊（水·均衡+复仇意志2倍反击）/ 幼芽鹿（草·高速高特攻吸血）。铁律：选定后主宠不可放回仓库（注：2013-06 秘诀记载努力值刷满 510 时系统曾自动回库）。"
+        },
+        {
+          "act": 3,
+          "title": "11号公路 → 扇贝镇 · 莫老师登场",
+          "details": "北上 11 号公路完成捕捉教学，抵达训练师协会发源地扇贝镇（全镇只有一辆粉红小轿车），在胜利道馆击败莫老师（原版台词「很好!让我看看你的实力如何吧!」）赢得胜利勋章 #1 与称号「超新星」。"
+        }
+      ]
+    },
+    "ch2Ep7SecondStarterGift": {
+      "canonicalEpisode": "2-7 (seq #19)",
+      "canonicalTitle": "第二只主宠",
+      "rule": "系统赠送 1 只属性克制玩家初始主宠的黄金 1 星主宠，同样锁定不可入库。",
+      "mapping": {
+        "火芯兔 (火)": "波波熊 (水)",
+        "波波熊 (水)": "幼芽鹿 (草)",
+        "幼芽鹿 (草)": "火芯兔 (火)"
+      },
+      "communityMeta": "2013 官方与老攻略最推荐「开局选火芯兔 → 第2章第7节白拿波波熊（靠复仇意志双倍反伤）」。",
+      "v2Difference": "V2 (src/data/world.ts q4_second_starter) 为优化前期节奏，将该奖励提前至击败第 2 馆蓝星镇艾米丽后领取，且品质提升为 Lv.12 四品（原版新手赠宠默认 3 品）。",
+      "source": "20130415-574254.html & baike_full.txt#L136"
+    },
+    "ch8NikolaChoice": {
+      "canonicalEpisodes": [
+        "8-7 尼古拉一斗艾米丽",
+        "8-8 尼古拉巧夺道馆（地怪勋章 #23）",
+        "8-9 尼古拉的破绽",
+        "8-10 莫老师会见尼古拉"
+      ],
+      "characterRole": "极英团军师，2014-03-27 登场，王牌精灵为地系「铠岩龟 (#311)」。",
+      "primaryEvidence": "7k7k 2014-04-23《尼古拉究竟是善是恶》(645881.html) 原文：「虽然表面上尼古拉和艾米丽相处的很好，但是极英团真的会放任自己的军师和敌人走的这么近吗？尼古拉有没有假戏真做呢？」；B站高赞玩家回忆提及剧情存在「继续使用精灵球 vs 与精灵缔结契约」的抉择桥段，但原版精确分支台词与奖励未留存 [UNVERIFIED / 存疑]。",
+      "v2Implementation": {
+        "questId": "q7_elite_philosophy",
+        "v2ChapterLabel": "第5章（注：压缩了原版第3~8章顺序）",
+        "location": "蓝星镇",
+        "options": [
+          {
+            "value": "pokeball",
+            "label": "守护精灵球：它是保护与携手冒险的港湾",
+            "faction": "光照会",
+            "titleReward": "光球守护者",
+            "rewardItems": "超级精灵球×6"
+          },
+          {
+            "value": "contract",
+            "label": "认同契约：平等自由的陪伴胜过一切工具",
+            "faction": "极英团",
+            "titleReward": "契约同行者",
+            "rewardItems": "品质胶囊×1"
+          }
+        ]
+      }
+    },
+    "officialSideStories3": [
+      {
+        "title": "那些年我们一起打过的海战",
+        "characters": [
+          "珊瑚",
+          "骇克"
+        ],
+        "date": "2013-08-14",
+        "chars": 1164,
+        "source": "4399:290088.html / 7k7k:599365.html",
+        "archiveKey": "extra_leader_lore.json -> 4399_海战外传",
+        "quote": "骇克：「打扰一下，请问海浪道馆怎么走？我要去挑战珊瑚老爷子。哦对了，我叫骇克。」"
+      },
+      {
+        "title": "那些年我们一起唱过的歌曲",
+        "characters": [
+          "希莉娅",
+          "艾米丽"
+        ],
+        "date": "2013-08-21",
+        "chars": 953,
+        "source": "4399:292294.html",
+        "archiveKey": "extra_leader_lore.json -> 4399_希莉娅艾米丽故事",
+        "summary": "希莉娅深夜偷录首张唱片，艾米丽喂光一周零食训练爆爆并指挥几只波波唱出未完成旋律，两人成为挚友。"
+      },
+      {
+        "title": "那些年我们一起捣过的蛋",
+        "characters": [
+          "莫老师（阿莫）",
+          "詹姆斯"
+        ],
+        "date": "2013-08-28",
+        "chars": 992,
+        "source": "4399:294417.html",
+        "archiveKey": "extra_leader_lore.json -> 4399_捣蛋外传",
+        "quote": "詹姆斯：「嗨！你好！我叫詹姆斯！以后咱俩就是同位啦！过会去干点什么刺激的事吧！去珊瑚老爷子的船上涂鸦怎么样？我要写‘詹姆斯到此一游’！」"
+      }
+    ],
+    "postCh9AndLateArcs": {
+      "unfinishedAugust2014Crisis": {
+        "dates": [
+          "2014-08-07",
+          "2014-08-13"
+        ],
+        "titles": [
+          "神秘少年现身 趣丸岛大危机",
+          "雪卫士霸气超进化 上古炎魔即将苏醒"
+        ],
+        "antagonists": [
+          "神秘蒙面少年",
+          "鬼面人",
+          "上古炎魔（即将苏醒）"
+        ],
+        "legendaries": [
+          "不死鸟"
+        ],
+        "status": "因 2014 年 9 月上旬停更，未见公开结局档案 [UNVERIFIED / 存疑]。",
+        "sources": [
+          "7k7k:20140807-662395.html",
+          "7k7k:20140813-663473.html"
+        ]
+      },
+      "lateFactions": [
+        {
+          "name": "神尊六将",
+          "plannedCount": 6,
+          "confirmedCount": 6,
+          "status": "完整实装 (6/6)",
+          "source": "baike_full.txt#L3187-3224",
+          "members": [
+            {
+              "order": 1,
+              "name": "爱洛斯",
+              "dexNo": 302,
+              "types": [
+                "电"
+              ],
+              "star": "黄金2星",
+              "title": "闪光狮鹫"
+            },
+            {
+              "order": 2,
+              "name": "恰克斯",
+              "dexNo": 331,
+              "types": [
+                "飞"
+              ],
+              "star": "黄金2星",
+              "title": "神翼飞鹏"
+            },
+            {
+              "order": 3,
+              "name": "提斯坦",
+              "dexNo": 333,
+              "types": [
+                "地"
+              ],
+              "star": "黄金2星",
+              "title": "熔岩巨兽"
+            },
+            {
+              "order": 4,
+              "name": "卓玛",
+              "dexNo": 384,
+              "types": [
+                "钢"
+              ],
+              "star": "黄金2星",
+              "title": "钢铁妖狐"
+            },
+            {
+              "order": 5,
+              "name": "撒兹勒",
+              "dexNo": 409,
+              "types": [
+                "毒"
+              ],
+              "star": "黄金2星",
+              "title": "毒沼魔蜥"
+            },
+            {
+              "order": 6,
+              "name": "圣奇奥",
+              "dexNo": 438,
+              "types": [
+                "圣"
+              ],
+              "star": "黄金2星",
+              "title": "圣灵独角兽"
+            }
+          ]
+        },
+        {
+          "name": "天龙八将",
+          "plannedCount": 8,
+          "confirmedCount": 1,
+          "status": "未完结 (百科仅录 1/8，2~8 位为 '-')",
+          "source": "baike_full.txt#L3225-3272",
+          "members": [
+            {
+              "order": 1,
+              "name": "克布拉",
+              "dexNo": 452,
+              "types": [
+                "毒",
+                "龙"
+              ],
+              "star": "黄金2星",
+              "title": "绿甲毒龙"
+            }
+          ]
+        },
+        {
+          "name": "天界十二将",
+          "plannedCount": 12,
+          "confirmedCount": 1,
+          "status": "未完结 (百科仅录 1/12，2~12 位为 '-')",
+          "source": "baike_full.txt#L3273-3340",
+          "members": [
+            {
+              "order": 1,
+              "name": "阿波罗",
+              "dexNo": 456,
+              "types": [
+                "火"
+              ],
+              "star": "黄金2星",
+              "title": "太阳神"
+            }
+          ]
+        },
+        {
+          "name": "三国群英传",
+          "plannedCount": null,
+          "confirmedCount": 6,
+          "status": "百科仅录 2 位，跨源补证 4 位（共 6 位实证）",
+          "source": "baike_full.txt#L3341-3358 + 4399 dex_pages_index + wb_zhouyu.html + tieba_p_3273132253.json",
+          "members": [
+            {
+              "order": 1,
+              "name": "吕布",
+              "dexNo": 459,
+              "types": [
+                "电",
+                "钢"
+              ],
+              "star": "黄金2星",
+              "title": "飞将军",
+              "source": "baike"
+            },
+            {
+              "order": 2,
+              "name": "赵子龙",
+              "dexNo": 488,
+              "types": [
+                "冰",
+                "斗"
+              ],
+              "star": "黄金2星",
+              "title": "常胜将军",
+              "source": "baike"
+            },
+            {
+              "order": 3,
+              "name": "关羽",
+              "dexNo": null,
+              "types": [],
+              "star": "黄金2星(待核)",
+              "title": "三国武将",
+              "source": "4399:411317.html (live 200)"
+            },
+            {
+              "order": 4,
+              "name": "周瑜",
+              "dexNo": 521,
+              "types": [
+                "飞",
+                "超"
+              ],
+              "star": "黄金2星",
+              "title": "东吴都督(2014-08两周年周瑜VS诸葛亮)",
+              "source": "wb_zhouyu.html & 4399:416577.html"
+            },
+            {
+              "order": 5,
+              "name": "诸葛亮",
+              "dexNo": null,
+              "types": [
+                "火"
+              ],
+              "star": "黄金2星/六星神将",
+              "title": "2014-08/09 宿敌之战",
+              "source": "4399:huo/416576.html & tb_3273132253_2.jpg"
+            },
+            {
+              "order": 6,
+              "name": "司马懿",
+              "dexNo": null,
+              "types": [],
+              "star": "黄金2星/六星神将",
+              "title": "2014-09-06 13:00-14:00 诸葛亮VS司马懿",
+              "source": "tieba_p_3273132253.json & tb_3273132253_2.jpg"
+            }
+          ]
+        },
+        {
+          "name": "超级英雄",
+          "plannedCount": null,
+          "confirmedCount": 1,
+          "status": "百科录 1 位（另同批图鉴有 #417 洛基 [冰、飞]）",
+          "source": "baike_full.txt#L3359-3371",
+          "members": [
+            {
+              "order": 1,
+              "name": "斯塔克",
+              "dexNo": 477,
+              "types": [
+                "钢",
+                "超"
+              ],
+              "star": "黄金2星",
+              "title": "钢铁侠"
+            }
+          ]
+        },
+        {
+          "name": "上古神兽军团（四圣兽 · 2014-08 神宠仙境）",
+          "plannedCount": 4,
+          "confirmedCount": 2,
+          "status": "2014-08-08 上线 VIP9/神宠仙境，实证青龙莫桑克与白虎之子邦加拉帝",
+          "source": "4399:414219.html & 7k7k:667372.html",
+          "members": [
+            {
+              "order": 1,
+              "name": "莫桑克",
+              "dexNo": null,
+              "types": [
+                "龙"
+              ],
+              "star": "黄金3星",
+              "title": "青龙"
+            },
+            {
+              "order": 2,
+              "name": "邦加拉帝",
+              "dexNo": null,
+              "types": [],
+              "star": "待考",
+              "title": "白虎之子（另公告提及白虎/玄武/朱雀）"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "v2MainQuestsComparison": [
+    {
+      "act": 1,
+      "id": "q1_depart",
+      "v2Code": "序章",
+      "title": "和小武一起出发",
+      "canonicalCodes": [
+        "intro"
+      ],
+      "targetMap": "route11"
+    },
+    {
+      "act": 2,
+      "id": "q2_victory_gym",
+      "v2Code": "第1章",
+      "title": "莫老师登场！胜利勋章",
+      "canonicalCodes": [
+        "prologue"
+      ],
+      "targetMap": "gym_victory"
+    },
+    {
+      "act": 3,
+      "id": "q3_flame_earth",
+      "v2Code": "第2章",
+      "title": "烈焰马戏团 · 艾米丽",
+      "canonicalCodes": [
+        "1-1"
+      ],
+      "targetMap": "lanxing"
+    },
+    {
+      "act": 4,
+      "id": "q4_second_starter",
+      "v2Code": "第2章第7节",
+      "title": "第二只主宠！克制羁绊",
+      "canonicalCodes": [
+        "2-7"
+      ],
+      "targetMap": "lanxing",
+      "note": "V2 提前至第2馆后发放"
+    },
+    {
+      "act": 5,
+      "id": "q5_forest_gym",
+      "v2Code": "第3章",
+      "title": "大地与云端 · 希莉娅",
+      "canonicalCodes": [
+        "1-2",
+        "1-4"
+      ],
+      "targetMap": "gym_forest"
+    },
+    {
+      "act": 6,
+      "id": "q6_mega_steel",
+      "v2Code": "第4章",
+      "title": "超进化之谜 · 钢烈试炼",
+      "canonicalCodes": [
+        "1-6",
+        "5-2"
+      ],
+      "targetMap": "gym_steel",
+      "note": "合并第1章钢烈道馆与第5章超进化讨论"
+    },
+    {
+      "act": 7,
+      "id": "q7_elite_philosophy",
+      "v2Code": "第5章",
+      "title": "精灵球与契约 · 尼古拉",
+      "canonicalCodes": [
+        "8-7",
+        "8-8"
+      ],
+      "targetMap": "lanxing",
+      "note": "V2 将第8章尼古拉提前至第7幕"
+    },
+    {
+      "act": 8,
+      "id": "q8_xialulu_finale",
+      "v2Code": "终章",
+      "title": "天空霸主 · 夏鲁鲁",
+      "canonicalCodes": [
+        "2-9"
+      ],
+      "targetMap": "shenshou",
+      "note": "V2 将第2章第9节夏鲁鲁升格为终章 Boss"
+    }
+  ],
+  "episodes": [
+    {
+      "seq": 1,
+      "chapter": 0,
+      "chapterTitle": "引子与序章：出发与胜利道馆",
+      "episode": 1,
+      "code": "intro",
+      "originalBaikeLabel": "引子",
+      "originalBaikeNumberDuplicate": false,
+      "title": "和小武一起出发",
+      "rawBaikeText": "和小武一起出发",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "源深镇",
+        "我的小屋",
+        "11号公路"
+      ],
+      "keyNpcs": [
+        "小武"
+      ],
+      "bosses": [],
+      "choices": [
+        "选择训练师性别（男/女）与昵称",
+        "初始三主宠三选一：火芯兔（火）/ 波波熊（水）/ 幼芽鹿（草）（选定后不可放回仓库）"
+      ],
+      "rewards": [
+        "初始主宠×1（默认3品/3星，黄金1星）",
+        "称号「初来乍到」（完成新手导航）"
+      ],
+      "unlocks": [
+        "初始主宠",
+        "11号公路野外捕捉教学"
+      ],
+      "summary": "主角年满10岁，邻居兼挚友小武上门邀请共同踏上精灵训练师之旅；完成创角与选主宠后，从源深镇出发北上11号公路。逐句气泡对白未留存 [UNVERIFIED / 存疑]。",
+      "verifiedQuotes": [],
+      "v2Status": "implemented",
+      "v2Mapping": "q1_depart (序章·和小武一起出发)",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L118",
+        "20130415-574206.html",
+        "20130415-574254.html",
+        "20140915-670834.html"
+      ]
+    },
+    {
+      "seq": 2,
+      "chapter": 0,
+      "chapterTitle": "引子与序章：出发与胜利道馆",
+      "episode": 2,
+      "code": "prologue",
+      "originalBaikeLabel": "序章",
+      "originalBaikeNumberDuplicate": false,
+      "title": "莫老师登场",
+      "rawBaikeText": "序章——莫老师登场（胜利勋章）",
+      "badgeAwarded": "胜利勋章",
+      "arc": "光照会",
+      "locations": [
+        "扇贝镇",
+        "胜利道馆"
+      ],
+      "keyNpcs": [
+        "莫老师",
+        "小武"
+      ],
+      "bosses": [
+        "莫老师（普·卷眉猴/狒狒头领）"
+      ],
+      "choices": [],
+      "rewards": [
+        "胜利勋章 (#1)",
+        "称号「超新星」（随主线推进晋升）"
+      ],
+      "unlocks": [
+        "道馆挑战系统",
+        "扇贝镇"
+      ],
+      "summary": "抵达精灵训练师协会发源地扇贝镇，挑战首位道馆馆主莫老师（对战宗师）。原版台词：「很好!让我看看你的实力如何吧!」。",
+      "verifiedQuotes": [
+        "莫老师：「很好!让我看看你的实力如何吧!」"
+      ],
+      "v2Status": "implemented",
+      "v2Mapping": "q2_victory_gym (第1章·莫老师登场！胜利勋章)",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L119",
+        "20130415-574200.html",
+        "20130415-574189.html"
+      ]
+    },
+    {
+      "seq": 3,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 1,
+      "code": "1-1",
+      "originalBaikeLabel": "第1章第1节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "马戏团团长",
+      "rawBaikeText": "第1章第1节——马戏团团长（烈焰勋章）",
+      "badgeAwarded": "烈焰勋章",
+      "arc": "光照会",
+      "locations": [
+        "蓝星镇",
+        "烈焰道馆"
+      ],
+      "keyNpcs": [
+        "艾米丽"
+      ],
+      "bosses": [
+        "艾米丽（火·卷卷猫）"
+      ],
+      "choices": [],
+      "rewards": [
+        "烈焰勋章 (#2)"
+      ],
+      "unlocks": [
+        "蓝星镇·烈焰道馆"
+      ],
+      "summary": "前往嘉年华马戏团风格的蓝星镇，挑战杂技馆主艾米丽（蓝星镇吃拉面大赛冠军，希莉娅密友）。原版台词：「好麻烦哦，你到底行不行啊!」。",
+      "verifiedQuotes": [
+        "艾米丽：「好麻烦哦，你到底行不行啊!」"
+      ],
+      "v2Status": "implemented",
+      "v2Mapping": "q3_flame_earth (第2章·烈焰马戏团·艾米丽)",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L120",
+        "4399:249673.html",
+        "4399:292294.html"
+      ]
+    },
+    {
+      "seq": 4,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 2,
+      "code": "1-2",
+      "originalBaikeLabel": "第1章第2节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神秘的吉格斯",
+      "rawBaikeText": "第1章第2节——神秘的吉格斯（大地勋章）",
+      "badgeAwarded": "大地勋章",
+      "arc": "光照会",
+      "locations": [
+        "七节镇",
+        "大地道馆"
+      ],
+      "keyNpcs": [
+        "吉格斯"
+      ],
+      "bosses": [
+        "吉格斯（地·坚甲兽）"
+      ],
+      "choices": [],
+      "rewards": [
+        "大地勋章 (#3)"
+      ],
+      "unlocks": [
+        "七节镇·大地道馆"
+      ],
+      "summary": "前往群山环抱的七节镇，挑战三届摄影冠军吉格斯（爱喝茶嫌弃咖啡，阿彻父失踪后照顾阿彻）。原版台词与莫老师同句。",
+      "verifiedQuotes": [
+        "吉格斯：「很好!让我看看你的实力如何吧!」"
+      ],
+      "v2Status": "implemented",
+      "v2Mapping": "q5_forest_gym 途经可选/七节镇 gym_earth",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L121",
+        "4399:249680.html"
+      ]
+    },
+    {
+      "seq": 5,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 3,
+      "code": "1-3",
+      "originalBaikeLabel": "第1章第3节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "热心的妮欧娜",
+      "rawBaikeText": "第1章第3节——热心的妮欧娜",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [],
+      "keyNpcs": [
+        "妮欧娜"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "剧情 NPC 妮欧娜出场引导过渡回。角色立绘与逐句对白未在公开档案留存 [UNVERIFIED / 存疑]。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L122"
+      ]
+    },
+    {
+      "seq": 6,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 4,
+      "code": "1-4",
+      "originalBaikeLabel": "第1章第4节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "小天后希莉娅",
+      "rawBaikeText": "第1章第4节——小天后希莉娅（森林勋章）",
+      "badgeAwarded": "森林勋章",
+      "arc": "光照会",
+      "locations": [
+        "春雷市",
+        "森林道馆"
+      ],
+      "keyNpcs": [
+        "希莉娅"
+      ],
+      "bosses": [
+        "希莉娅（草·奈奈花）"
+      ],
+      "choices": [],
+      "rewards": [
+        "森林勋章 (#4)"
+      ],
+      "unlocks": [
+        "春雷市·森林道馆"
+      ],
+      "summary": "登上春雷市云海悬浮石莲花舞台，挑战百变歌坛小天后希莉娅。原版台词：「无论是唱歌还是精灵对战，我都会全力以赴!」。",
+      "verifiedQuotes": [
+        "希莉娅：「无论是唱歌还是精灵对战，我都会全力以赴!」"
+      ],
+      "v2Status": "implemented",
+      "v2Mapping": "q5_forest_gym (第3章·大地与云端·希莉娅)",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L123",
+        "story_ch1_ch3.md"
+      ]
+    },
+    {
+      "seq": 7,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 5,
+      "code": "1-5",
+      "originalBaikeLabel": "第1章第5节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "精灵大乱斗",
+      "rawBaikeText": "第1章第5节——精灵大乱斗",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "对战中心",
+        "竞技中心"
+      ],
+      "keyNpcs": [
+        "西恩"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [
+        "9点努力值 + 声望 + 少量经验（常规局）"
+      ],
+      "unlocks": [
+        "精灵大乱斗（3v3随机交换精灵）"
+      ],
+      "summary": "由大乱斗教官西恩引导体验 3v3 随机打乱/交换精灵的「精灵大乱斗」（不消耗行动力）。",
+      "verifiedQuotes": [],
+      "v2Status": "partial",
+      "v2Mapping": "对战中心西恩大乱斗玩法已实装，独立剧情节未拆出",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L124",
+        "20130415-574266.html"
+      ]
+    },
+    {
+      "seq": 8,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 6,
+      "code": "1-6",
+      "originalBaikeLabel": "第1章第6节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "正义化身J博士",
+      "rawBaikeText": "第1章第6节——正义化身J博士（钢烈勋章）",
+      "badgeAwarded": "钢烈勋章",
+      "arc": "光照会",
+      "locations": [
+        "赛番市",
+        "钢烈道馆"
+      ],
+      "keyNpcs": [
+        "J博士"
+      ],
+      "bosses": [
+        "J博士（钢·磁力巨蟹）"
+      ],
+      "choices": [],
+      "rewards": [
+        "钢烈勋章 (#5)"
+      ],
+      "unlocks": [
+        "赛番市·钢烈道馆"
+      ],
+      "summary": "前往赛番市挑战科学狂人 J 博士（曾把手表当鸡蛋煮，与橙子忘年交）。原版台词：「和平需要我来支持，正义的使者就是我!」。",
+      "verifiedQuotes": [
+        "J博士：「和平需要我来支持，正义的使者就是我!」",
+        "J博士口头禅：「这是为什么呢?」"
+      ],
+      "v2Status": "implemented",
+      "v2Mapping": "q6_mega_steel (第4章·超进化之谜·钢烈试炼，合并了超进化剧情)",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L125",
+        "4399:249681.html"
+      ]
+    },
+    {
+      "seq": 9,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 7,
+      "code": "1-7",
+      "originalBaikeLabel": "第1章第7节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "幻像大作战",
+      "rawBaikeText": "第1章第7节——幻像大作战",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "对战中心"
+      ],
+      "keyNpcs": [
+        "珍妮"
+      ],
+      "bosses": [
+        "自身3v3全息镜像幻象"
+      ],
+      "choices": [],
+      "rewards": [
+        "大量经验（每日3次）"
+      ],
+      "unlocks": [
+        "幻象大作战（3v3自身镜像）"
+      ],
+      "summary": "莫老师高徒珍妮施法克隆玩家 3 只精灵为青蓝色全息幻象，引导体验核心代练日常「幻象大作战」。",
+      "verifiedQuotes": [],
+      "v2Status": "partial",
+      "v2Mapping": "对战中心珍妮幻象玩法已实装，独立剧情节未拆出",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L126",
+        "20130415-574265.html"
+      ]
+    },
+    {
+      "seq": 10,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 8,
+      "code": "1-8",
+      "originalBaikeLabel": "第1章第8节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "摇滚狂人翎",
+      "rawBaikeText": "第1章第8节——摇滚狂人翎（天雷勋章）",
+      "badgeAwarded": "天雷勋章",
+      "arc": "光照会",
+      "locations": [
+        "西映市",
+        "天雷道馆"
+      ],
+      "keyNpcs": [
+        "翎"
+      ],
+      "bosses": [
+        "翎（电·闪电猎犬）"
+      ],
+      "choices": [],
+      "rewards": [
+        "天雷勋章 (#6)"
+      ],
+      "unlocks": [
+        "西映市·天雷道馆"
+      ],
+      "summary": "前往摇滚都市西映市，挑战雷兽乐队主唱翎。原版台词：「完全没必要」；名言：「我是将会成为摇滚之王的男人」。",
+      "verifiedQuotes": [
+        "翎：「完全没必要」",
+        "翎：「我是将会成为摇滚之王的男人」"
+      ],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L127",
+        "lore-world-maps.md"
+      ]
+    },
+    {
+      "seq": 11,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 9,
+      "code": "1-9",
+      "originalBaikeLabel": "第1章第9节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神奇的田忌赛马",
+      "rawBaikeText": "第1章第9节——神奇的田忌赛马",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "对战中心",
+        "闯关中心"
+      ],
+      "keyNpcs": [
+        "马克"
+      ],
+      "bosses": [
+        "6名学员 + 赛马教官马克"
+      ],
+      "choices": [],
+      "rewards": [
+        "4张邮票 + 中甜甜圈 + 小甜甜圈（终关马克）"
+      ],
+      "unlocks": [
+        "田忌赛马（3v3策略排阵）"
+      ],
+      "summary": "由赛马教官马克引导体验环形 6 学员 + 教官的策略排阵对战「田忌赛马」（经验均分、不耗行动力）。",
+      "verifiedQuotes": [],
+      "v2Status": "partial",
+      "v2Mapping": "对战中心马克田忌赛马玩法已实装，独立剧情节未拆出",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L128",
+        "20130415-574211.html",
+        "20130415-574264.html"
+      ]
+    },
+    {
+      "seq": 12,
+      "chapter": 1,
+      "chapterTitle": "第1章：南/中/西域道馆巡礼与对战中心启蒙",
+      "episode": 10,
+      "code": "1-10",
+      "originalBaikeLabel": "第1章第10节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "热血船长珊瑚",
+      "rawBaikeText": "第1章第10节——热血船长珊瑚（海浪勋章）",
+      "badgeAwarded": "海浪勋章",
+      "arc": "光照会",
+      "locations": [
+        "白金港",
+        "海浪道馆"
+      ],
+      "keyNpcs": [
+        "珊瑚"
+      ],
+      "bosses": [
+        "珊瑚（水·炮弹鱼）"
+      ],
+      "choices": [],
+      "rewards": [
+        "海浪勋章 (#7)"
+      ],
+      "unlocks": [
+        "白金港·海浪道馆"
+      ],
+      "summary": "抵达最西端海岸白金港，挑战光照会四强之一的铁血船长珊瑚。原版台词：「你有本事就打赢我试试啊!」。4399 留存高清实录 video_234780。",
+      "verifiedQuotes": [
+        "珊瑚：「你有本事就打赢我试试啊!」"
+      ],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L129",
+        "4399:253385.html",
+        "v.4399pk.com:video_234780"
+      ]
+    },
+    {
+      "seq": 13,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 1,
+      "code": "2-1",
+      "originalBaikeLabel": "第2章第1节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神奇的梦幻之塔",
+      "rawBaikeText": "第2章第1节——神奇的梦幻之塔",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "对战中心"
+      ],
+      "keyNpcs": [
+        "阿伦"
+      ],
+      "bosses": [
+        "梦幻之塔守关精灵（含龙系）"
+      ],
+      "choices": [],
+      "rewards": [
+        "累计经验（轮盘含2×EXP十万大奖）"
+      ],
+      "unlocks": [
+        "梦幻之塔（7层×8格轮盘）"
+      ],
+      "summary": "珊瑚之徒、龙系教官阿伦引导体验 7 层 8 格红色拉杆轮盘爬塔「梦幻之塔」。",
+      "verifiedQuotes": [],
+      "v2Status": "partial",
+      "v2Mapping": "对战中心阿伦梦幻之塔玩法已实装，独立剧情节未拆出",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L130",
+        "20130415-574263.html"
+      ]
+    },
+    {
+      "seq": 14,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 2,
+      "code": "2-2",
+      "originalBaikeLabel": "第2章第2节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "天才少女橙子",
+      "rawBaikeText": "第2章第2节——天才少女橙子（飓风勋章）",
+      "badgeAwarded": "飓风勋章",
+      "arc": "光照会",
+      "locations": [
+        "空志镇",
+        "飓风道馆"
+      ],
+      "keyNpcs": [
+        "橙子"
+      ],
+      "bosses": [
+        "橙子（飞·侠客燕）"
+      ],
+      "choices": [],
+      "rewards": [
+        "飓风勋章 (#8)"
+      ],
+      "unlocks": [
+        "空志镇·飓风道馆"
+      ],
+      "summary": "前往航空城镇空志镇，挑战 15 岁双料博士业余飞行员橙子（讨厌圆形的东西）。原版台词：「橙子、橙子、橙子、橙子，开飞机的橙子!」。",
+      "verifiedQuotes": [
+        "橙子：「橙子、橙子、橙子、橙子，开飞机的橙子!」"
+      ],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L131",
+        "4399:249675.html"
+      ]
+    },
+    {
+      "seq": 15,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 3,
+      "code": "2-3",
+      "originalBaikeLabel": "第2章第3节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "初识罗克",
+      "rawBaikeText": "第2章第3节——初识罗克",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "对战中心"
+      ],
+      "keyNpcs": [
+        "罗克"
+      ],
+      "bosses": [
+        "罗克（切磋）"
+      ],
+      "choices": [],
+      "rewards": [
+        "荣誉值（常规切磋）"
+      ],
+      "unlocks": [
+        "切磋对战"
+      ],
+      "summary": "在对战中心中央擂台结识戴红拳击手套的切磋教官罗克。",
+      "verifiedQuotes": [],
+      "v2Status": "partial",
+      "v2Mapping": "对战中心罗克 NPC 与王者之战/切磋已实装",
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L132",
+        "10_battle_center_2013_09.jpg"
+      ]
+    },
+    {
+      "seq": 16,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 4,
+      "code": "2-4",
+      "originalBaikeLabel": "第2章第4节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "圆度市的格斗王",
+      "rawBaikeText": "第2章第4节——圆度市的格斗王（斗士勋章）",
+      "badgeAwarded": "斗士勋章",
+      "arc": "光照会",
+      "locations": [
+        "圆度市",
+        "斗士道馆"
+      ],
+      "keyNpcs": [
+        "小震"
+      ],
+      "bosses": [
+        "小震（斗·连踢袋鼠）"
+      ],
+      "choices": [],
+      "rewards": [
+        "斗士勋章 (#9)"
+      ],
+      "unlocks": [
+        "圆度市·斗士道馆"
+      ],
+      "summary": "前往雪域工业港圆度市，挑战严重洁癖且怕辣的神拳小子小震。原版台词：「作为一个学武之人，我必须时刻监督自己!」。",
+      "verifiedQuotes": [
+        "小震：「作为一个学武之人，我必须时刻监督自己!」"
+      ],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L133",
+        "4399:249679.html"
+      ]
+    },
+    {
+      "seq": 17,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 5,
+      "code": "2-5",
+      "originalBaikeLabel": "第2章第5节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "平民神宠可乐",
+      "rawBaikeText": "第2章第5节——平民神宠可乐",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "生态区二（冰雪洞穴）"
+      ],
+      "keyNpcs": [],
+      "bosses": [
+        "可乐 / 可乐冰"
+      ],
+      "choices": [],
+      "rewards": [
+        "引导获取可乐（冰系平民神宠）"
+      ],
+      "unlocks": [
+        "生态区二 / 可乐冰引导"
+      ],
+      "summary": "引导玩家认识并获取冰系速度代表、平民神宠「可乐（→可乐冰）」。",
+      "verifiedQuotes": [],
+      "v2Status": "partial",
+      "v2Mapping": "生态区二可捕获可乐/可乐冰，独立剧情节未拆出",
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L134",
+        "20130415-574195.html",
+        "20130415-574222.html"
+      ]
+    },
+    {
+      "seq": 18,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 6,
+      "code": "2-6",
+      "originalBaikeLabel": "第2章第6节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "暴走的武士螳螂",
+      "rawBaikeText": "第2章第6节——暴走的武士螳螂（虫群勋章）",
+      "badgeAwarded": "虫群勋章",
+      "arc": "光照会",
+      "locations": [
+        "沉阳市",
+        "虫群道馆"
+      ],
+      "keyNpcs": [
+        "阿彻"
+      ],
+      "bosses": [
+        "阿彻（虫·武士螳螂）"
+      ],
+      "choices": [],
+      "rewards": [
+        "虫群勋章 (#10)"
+      ],
+      "unlocks": [
+        "沉阳市·虫群道馆"
+      ],
+      "summary": "前往古图腾风格沉阳市，挑战昆虫爱好者阿彻（4399 249674 抢救实证：小时候误把杀虫剂当啫喱水差点害死武士螳螂）。原版台词：「我和螳螂的亲密度是长期积累起来的!」。",
+      "verifiedQuotes": [
+        "阿彻：「我和螳螂的亲密度是长期积累起来的!」"
+      ],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L135",
+        "4399:249674.html"
+      ]
+    },
+    {
+      "seq": 19,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 7,
+      "code": "2-7",
+      "originalBaikeLabel": "第2章第7节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "第二只主宠",
+      "rawBaikeText": "第2章第7节——第二只主宠",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [],
+      "keyNpcs": [],
+      "bosses": [],
+      "choices": [],
+      "rewards": [
+        "第二只主宠×1（必克制初始主宠：选火送水波波熊、选水送草幼芽鹿、选草送火火芯兔；原版默认3品，V2赠Lv.12四品）"
+      ],
+      "unlocks": [
+        "双主宠阵容"
+      ],
+      "summary": "【核心里程碑】系统免费赠送一只属性克制初始主宠的第二只主宠（不可放回仓库）。注：V2 将该福利大幅提前至击败第2馆艾米丽之后触发。",
+      "verifiedQuotes": [],
+      "v2Status": "implemented",
+      "v2Mapping": "q4_second_starter (第2章第7节·提前至蓝星镇艾米丽战后发放)",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L136",
+        "20130415-574254.html"
+      ]
+    },
+    {
+      "seq": 20,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 8,
+      "code": "2-8",
+      "originalBaikeLabel": "第2章第8节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "雪卫士的主人",
+      "rawBaikeText": "第2章第8节——雪卫士的主人（冰雪勋章）",
+      "badgeAwarded": "冰雪勋章",
+      "arc": "光照会",
+      "locations": [
+        "飞雪市",
+        "冰雪道馆"
+      ],
+      "keyNpcs": [
+        "麦克"
+      ],
+      "bosses": [
+        "麦克（冰·雪卫士）"
+      ],
+      "choices": [],
+      "rewards": [
+        "冰雪勋章 (#11)"
+      ],
+      "unlocks": [
+        "飞雪市·冰雪道馆"
+      ],
+      "summary": "前往东北部冰原飞雪市，挑战初代冰系馆主麦克与雪卫士（单人档案立绘与台词缺失；2013-04-18 后道馆由牛仔詹姆斯接管）。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L137",
+        "news.7k7k.com/webgame/zx/574660.html"
+      ]
+    },
+    {
+      "seq": 21,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 9,
+      "code": "2-9",
+      "originalBaikeLabel": "第2章第9节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神兽夏鲁鲁",
+      "rawBaikeText": "第2章第9节——神兽夏鲁鲁",
+      "badgeAwarded": null,
+      "arc": "传说",
+      "locations": [
+        "飞雪市近郊",
+        "神兽领域 / 神兽山"
+      ],
+      "keyNpcs": [],
+      "bosses": [
+        "夏鲁鲁（飞·黄金3星神兽1）"
+      ],
+      "choices": [],
+      "rewards": [
+        "神兽剧情首遇"
+      ],
+      "unlocks": [
+        "神兽山挑战"
+      ],
+      "summary": "标志性经典神兽夏鲁鲁首次于主线登场（4399 留存 video_249036 等 4 部夏鲁鲁实战高清 MP4）。",
+      "verifiedQuotes": [],
+      "v2Status": "implemented",
+      "v2Mapping": "q8_xialulu_finale (V2 将夏鲁鲁改作第8幕终章Boss)",
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L138",
+        "v.4399pk.com:video_249036"
+      ]
+    },
+    {
+      "seq": 22,
+      "chapter": 2,
+      "chapterTitle": "第2章：北/东域道馆完结与极英团初现",
+      "episode": 10,
+      "code": "2-10",
+      "originalBaikeLabel": "第2章第10节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神秘的极英团",
+      "rawBaikeText": "第2章第10节——神秘的极英团（毒雾勋章）",
+      "badgeAwarded": "毒雾勋章",
+      "arc": "光照会",
+      "locations": [
+        "龙东市",
+        "毒雾道馆"
+      ],
+      "keyNpcs": [
+        "木目子"
+      ],
+      "bosses": [
+        "木目子（毒·剧毒蜈蚣）"
+      ],
+      "choices": [],
+      "rewards": [
+        "毒雾勋章 (#12)"
+      ],
+      "unlocks": [
+        "龙东市·毒雾道馆",
+        "极英团反攻主线"
+      ],
+      "summary": "抵达最东端紫雾双塔城龙东市，挑战飓风一刀斩流女忍者木目子（7岁下忍/11岁中忍/14岁S级任务，埋下青梅竹马忍者伏笔），同时揭开极英团序幕。",
+      "verifiedQuotes": [
+        "木目子：「我其实没有表面看上去那么恶毒，其实我很善良!」"
+      ],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L139",
+        "4399:249677.html"
+      ]
+    },
+    {
+      "seq": 23,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 1,
+      "code": "3-1",
+      "originalBaikeLabel": "第3章第1节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "极英团凯大人",
+      "rawBaikeText": "第3章第1节——极英团凯大人",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "龙东市"
+      ],
+      "keyNpcs": [
+        "凯（阿凯）"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "极英团骨干、天生金银“妖瞳”的超能系训练师阿凯（詹姆斯亲弟）登场，打响反对精灵球、自东向西夺馆的第一枪。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L140",
+        "4399:273330.html"
+      ]
+    },
+    {
+      "seq": 24,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 2,
+      "code": "3-2",
+      "originalBaikeLabel": "第3章第2节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "木目子VS凯",
+      "rawBaikeText": "第3章第2节——木目子VS凯（异能勋章）",
+      "badgeAwarded": "异能勋章",
+      "arc": "极英团",
+      "locations": [
+        "龙东市",
+        "毒雾道馆"
+      ],
+      "keyNpcs": [
+        "木目子",
+        "凯（阿凯）"
+      ],
+      "bosses": [
+        "凯（超·加林查）"
+      ],
+      "choices": [],
+      "rewards": [
+        "异能勋章 (#13)"
+      ],
+      "unlocks": [
+        "二代道馆 #13（龙东市易主）"
+      ],
+      "summary": "阿凯攻下龙东市毒雾道馆，成为首位击败初代馆主并接管道馆的极英团成员。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L141",
+        "4399:273330.html"
+      ]
+    },
+    {
+      "seq": 25,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 3,
+      "code": "3-3",
+      "originalBaikeLabel": "第3章第3节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "小巨人提利昂",
+      "rawBaikeText": "第3章第3节——小巨人提利昂",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [],
+      "keyNpcs": [
+        "提利昂"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "极英团龙骑士“小巨人”提利昂登场，入门时曾一指震碎总部门口巨碑展现真龙之力。",
+      "verifiedQuotes": [
+        "提利昂：「有一天我骑龙高飞，我的身影将比山还大!」"
+      ],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L142",
+        "4399:283954.html"
+      ]
+    },
+    {
+      "seq": 26,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 4,
+      "code": "3-4",
+      "originalBaikeLabel": "第3章第4节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "光照会集结",
+      "rawBaikeText": "第3章第4节——光照会集结",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "扇贝镇"
+      ],
+      "keyNpcs": [
+        "莫老师",
+        "光照会初代馆主"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "应对极英团夺馆危机，光照会初代馆主紧急集结。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L143"
+      ]
+    },
+    {
+      "seq": 27,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 5,
+      "code": "3-5",
+      "originalBaikeLabel": "第3章第5节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神秘蒙面人",
+      "rawBaikeText": "第3章第5节——神秘蒙面人",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [],
+      "keyNpcs": [
+        "神秘蒙面人"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "早期剧情悬念人物神秘蒙面人现身。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L144"
+      ]
+    },
+    {
+      "seq": 28,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 6,
+      "code": "3-6",
+      "originalBaikeLabel": "第3章第6节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "进击的牛仔",
+      "rawBaikeText": "第3章第6节——进击的牛仔（怒炎勋章）",
+      "badgeAwarded": "怒炎勋章",
+      "arc": "极英团",
+      "locations": [
+        "飞雪市",
+        "冰雪道馆"
+      ],
+      "keyNpcs": [
+        "詹姆斯",
+        "麦克"
+      ],
+      "bosses": [
+        "詹姆斯（火·热炎猪）"
+      ],
+      "choices": [],
+      "rewards": [
+        "怒炎勋章 (#14)"
+      ],
+      "unlocks": [
+        "二代道馆 #14（飞雪市易主）"
+      ],
+      "summary": "2013-04-18 更新上线：极英团“牛仔”詹姆斯（莫老师学生时代同桌挚友、阿凯亲哥，极度怕冷）接替麦克接管飞雪市冰雪道馆，使用来自热炎谷的契约精灵热炎猪。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L145",
+        "news.7k7k.com/webgame/zx/574660.html",
+        "4399:279456.html",
+        "4399:294417.html"
+      ]
+    },
+    {
+      "seq": 29,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 7,
+      "code": "3-7",
+      "originalBaikeLabel": "第3章第7节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "希莉娅的生日",
+      "rawBaikeText": "第3章第7节——希莉娅的生日",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "春雷市"
+      ],
+      "keyNpcs": [
+        "希莉娅",
+        "艾米丽"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "轻松日常过渡回，呼应希莉娅与艾米丽的挚友羁绊。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L146"
+      ]
+    },
+    {
+      "seq": 30,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 8,
+      "code": "3-8",
+      "originalBaikeLabel": "第3章第8节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "珊瑚VS阿凯兄弟",
+      "rawBaikeText": "第3章第8节——珊瑚VS阿凯兄弟",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "白金港"
+      ],
+      "keyNpcs": [
+        "珊瑚",
+        "詹姆斯",
+        "凯（阿凯）"
+      ],
+      "bosses": [
+        "詹姆斯 & 阿凯"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "光照会四强珊瑚独战极英团阿凯兄弟。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L147"
+      ]
+    },
+    {
+      "seq": 31,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 9,
+      "code": "3-9",
+      "originalBaikeLabel": "第3章第9节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "阿彻的密训",
+      "rawBaikeText": "第3章第9节——阿彻的密训",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "沉阳市"
+      ],
+      "keyNpcs": [
+        "阿彻",
+        "吉格斯"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "面对极英团莫里克的挑战，阿彻展开战前密训。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L148"
+      ]
+    },
+    {
+      "seq": 32,
+      "chapter": 3,
+      "chapterTitle": "第3章：极英团反攻序幕（龙东/飞雪/沈阳夺馆战）",
+      "episode": 10,
+      "code": "3-10",
+      "originalBaikeLabel": "第3章第10节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "阿彻VS莫里克",
+      "rawBaikeText": "第3章第10节——阿彻VS莫里克（飞鹰勋章）",
+      "badgeAwarded": "飞鹰勋章",
+      "arc": "极英团",
+      "locations": [
+        "沉阳市",
+        "虫群道馆"
+      ],
+      "keyNpcs": [
+        "阿彻",
+        "莫里克"
+      ],
+      "bosses": [
+        "莫里克（飞·酋长鹰）"
+      ],
+      "choices": [],
+      "rewards": [
+        "飞鹰勋章 (#15)"
+      ],
+      "unlocks": [
+        "二代道馆 #15（沉阳市易主）"
+      ],
+      "summary": "“狂人”莫里克（外号“莫三吃”，口头禅「莫里克说到做到」）实为阿彻失踪父亲（前任虫系馆主）的莫逆之交，却因“解放精灵”理念与故人之子在虫群道馆正面交锋夺馆。",
+      "verifiedQuotes": [
+        "莫里克口头禅：「莫里克说到做到」"
+      ],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L149",
+        "7k7k:593400.html",
+        "4399:281563.html"
+      ]
+    },
+    {
+      "seq": 33,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 1,
+      "code": "4-1",
+      "originalBaikeLabel": "第4章第1节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "提利昂的眼泪",
+      "rawBaikeText": "第4章第1节——提利昂的眼泪",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "圆度市"
+      ],
+      "keyNpcs": [
+        "提利昂"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "揭示小巨人提利昂的内心往事。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L150"
+      ]
+    },
+    {
+      "seq": 34,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 2,
+      "code": "4-2",
+      "originalBaikeLabel": "第4章第2节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "小震VS提利昂",
+      "rawBaikeText": "第4章第2节——小震VS提利昂（丛林勋章）",
+      "badgeAwarded": "丛林勋章",
+      "arc": "极英团",
+      "locations": [
+        "圆度市",
+        "斗士道馆"
+      ],
+      "keyNpcs": [
+        "小震",
+        "提利昂"
+      ],
+      "bosses": [
+        "提利昂（草·绿鳄龙）"
+      ],
+      "choices": [],
+      "rewards": [
+        "丛林勋章 (#16)"
+      ],
+      "unlocks": [
+        "二代道馆 #16（圆度市易主，小震改站门外）"
+      ],
+      "summary": "提利昂击败小震接管圆度市斗士道馆；实机截图 11_yuandu_city_2013_09.png 证实易主后原馆主小震站在道馆门外。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L151",
+        "11_yuandu_city_2013_09.png"
+      ]
+    },
+    {
+      "seq": 35,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 3,
+      "code": "4-3",
+      "originalBaikeLabel": "第4章第3节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "橙子的死对头",
+      "rawBaikeText": "第4章第3节——橙子的死对头",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "空志镇"
+      ],
+      "keyNpcs": [
+        "橙子",
+        "小乔"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "活泼调皮的小乔登场，与橙子是多年死对头。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L152",
+        "chbl99:71.html"
+      ]
+    },
+    {
+      "seq": 36,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 4,
+      "code": "4-4",
+      "originalBaikeLabel": "第4章第4节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "小乔的难题",
+      "rawBaikeText": "第4章第4节——小乔的难题",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "空志镇"
+      ],
+      "keyNpcs": [
+        "小乔",
+        "橙子"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "围绕小乔面临的难题与橙子心结展开。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L153"
+      ]
+    },
+    {
+      "seq": 37,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 5,
+      "code": "4-5",
+      "originalBaikeLabel": "第4章第5节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "橙子大战小乔",
+      "rawBaikeText": "第4章第5节——橙子大战小乔（冰霜勋章）",
+      "badgeAwarded": "冰霜勋章",
+      "arc": "极英团",
+      "locations": [
+        "空志镇",
+        "飓风道馆"
+      ],
+      "keyNpcs": [
+        "橙子",
+        "小乔"
+      ],
+      "bosses": [
+        "小乔（冰·冰原狼）"
+      ],
+      "choices": [],
+      "rewards": [
+        "冰霜勋章 (#17)"
+      ],
+      "unlocks": [
+        "二代道馆 #17（空志镇易主）"
+      ],
+      "summary": "小乔与橙子在飓风道馆正面交锋并接管道馆。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L154",
+        "chbl99:71.html"
+      ]
+    },
+    {
+      "seq": 38,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 6,
+      "code": "4-6",
+      "originalBaikeLabel": "第4章第6节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "白金港来客",
+      "rawBaikeText": "第4章第6节——白金港来客",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "白金港"
+      ],
+      "keyNpcs": [
+        "珊瑚",
+        "骇克"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "珊瑚的亲传弟子骇克重返白金港。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L155",
+        "4399:287923.html"
+      ]
+    },
+    {
+      "seq": 39,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 7,
+      "code": "4-7",
+      "originalBaikeLabel": "第4章第7节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "小杰被绑架了",
+      "rawBaikeText": "第4章第7节——小杰被绑架了",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "白金港"
+      ],
+      "keyNpcs": [
+        "珊瑚",
+        "小杰"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "珊瑚最疼爱的孙子小杰遭到绑架。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L156"
+      ]
+    },
+    {
+      "seq": 40,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 8,
+      "code": "4-8",
+      "originalBaikeLabel": "第4章第8节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "暴走的珊瑚",
+      "rawBaikeText": "第4章第8节——暴走的珊瑚",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "白金港"
+      ],
+      "keyNpcs": [
+        "珊瑚"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "珊瑚因小杰被绑架情绪暴走。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L157"
+      ]
+    },
+    {
+      "seq": 41,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 9,
+      "code": "4-9",
+      "originalBaikeLabel": "第4章第9节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "光照会密会",
+      "rawBaikeText": "第4章第9节——光照会密会",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [],
+      "keyNpcs": [
+        "光照会馆主"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "光照会高层召开秘密会议商讨对策。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L158"
+      ]
+    },
+    {
+      "seq": 42,
+      "chapter": 4,
+      "chapterTitle": "第4章：圆度/空志/白金港攻防战",
+      "episode": 10,
+      "code": "4-10",
+      "originalBaikeLabel": "第4章第10节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "狒狒王出击",
+      "rawBaikeText": "第4章第10节——狒狒王出击",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [],
+      "keyNpcs": [
+        "莫老师"
+      ],
+      "bosses": [
+        "狒狒王（普·超进化#1）"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "初代12馆首位超进化精灵「狒狒王」（莫老师王牌）出击。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L159"
+      ]
+    },
+    {
+      "seq": 43,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 1,
+      "code": "5-1",
+      "originalBaikeLabel": "第5章第1节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "暴走的流氓",
+      "rawBaikeText": "第5章第1节——暴走的流氓",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "20号公路"
+      ],
+      "keyNpcs": [
+        "流流",
+        "茫茫"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "暴走的流氓事件（呼应20号公路「流氓出没」）。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L160"
+      ]
+    },
+    {
+      "seq": 44,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 2,
+      "code": "5-2",
+      "originalBaikeLabel": "第5章第2节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "超进化大讨论",
+      "rawBaikeText": "第5章第2节——超进化大讨论",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "19号公路",
+        "赛番市"
+      ],
+      "keyNpcs": [
+        "J博士",
+        "张博士",
+        "莫老师"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "围绕「超进化对精灵是否是双刃剑」展开大讨论（呼应老玩家高赞回忆）。",
+      "verifiedQuotes": [],
+      "v2Status": "partial",
+      "v2Mapping": "q6_mega_steel 融入张博士/J博士关于超进化双刃剑的对白",
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L161",
+        "lore-world-maps.md"
+      ]
+    },
+    {
+      "seq": 45,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 3,
+      "code": "5-3",
+      "originalBaikeLabel": "第5章第3节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "暴走的狒狒王",
+      "rawBaikeText": "第5章第3节——暴走的狒狒王",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "扇贝镇"
+      ],
+      "keyNpcs": [
+        "莫老师"
+      ],
+      "bosses": [
+        "狒狒王（暴走）"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "莫老师的超进化王牌狒狒王一度暴走，印证超进化双刃剑主题。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L162"
+      ]
+    },
+    {
+      "seq": 46,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 4,
+      "code": "5-4",
+      "originalBaikeLabel": "第5章第4节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "离家出走",
+      "rawBaikeText": "第5章第4节——离家出走",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [],
+      "keyNpcs": [],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "过渡回《离家出走》。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L163"
+      ]
+    },
+    {
+      "seq": 47,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 5,
+      "code": "5-5",
+      "originalBaikeLabel": "第5章第5节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "水系巅峰之战",
+      "rawBaikeText": "第5章第5节——水系巅峰之战（波浪勋章）",
+      "badgeAwarded": "波浪勋章",
+      "arc": "极英团",
+      "locations": [
+        "白金港",
+        "海浪道馆"
+      ],
+      "keyNpcs": [
+        "珊瑚",
+        "骇克"
+      ],
+      "bosses": [
+        "骇克（水·河马老大）"
+      ],
+      "choices": [],
+      "rewards": [
+        "波浪勋章 (#18)"
+      ],
+      "unlocks": [
+        "二代道馆 #18（白金港易主）"
+      ],
+      "summary": "水系师徒对决：珊瑚 vs 亲传弟子“快嘴”骇克，骇克胜出接管海浪道馆。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L164",
+        "4399:287923.html",
+        "4399:290088.html"
+      ]
+    },
+    {
+      "seq": 48,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 6,
+      "code": "5-6",
+      "originalBaikeLabel": "第5章第6节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "光照会的反击",
+      "rawBaikeText": "第5章第6节——光照会的反击",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [],
+      "keyNpcs": [
+        "光照会馆主"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "光照会组织反击。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L165"
+      ]
+    },
+    {
+      "seq": 49,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 7,
+      "code": "5-7",
+      "originalBaikeLabel": "第5章第7节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "梦魇现身",
+      "rawBaikeText": "第5章第7节——梦魇现身",
+      "badgeAwarded": null,
+      "arc": "传说",
+      "locations": [],
+      "keyNpcs": [],
+      "bosses": [
+        "梦魇（恶·传说精灵1）"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "首只传说精灵「梦魇」现身主线。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L166"
+      ]
+    },
+    {
+      "seq": 50,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 8,
+      "code": "5-8",
+      "originalBaikeLabel": "第5章第8节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "阿凯兄弟VS梦魇",
+      "rawBaikeText": "第5章第8节——阿凯兄弟VS梦魇",
+      "badgeAwarded": null,
+      "arc": "传说",
+      "locations": [],
+      "keyNpcs": [
+        "凯（阿凯）",
+        "詹姆斯"
+      ],
+      "bosses": [
+        "梦魇"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "极英团阿凯兄弟联手迎战传说精灵梦魇。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L167"
+      ]
+    },
+    {
+      "seq": 51,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 9,
+      "code": "5-9",
+      "originalBaikeLabel": "第5章第9节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "翎的宿敌",
+      "rawBaikeText": "第5章第9节——翎的宿敌（怒雷勋章）",
+      "badgeAwarded": "怒雷勋章",
+      "arc": "极英团",
+      "locations": [
+        "西映市",
+        "天雷道馆"
+      ],
+      "keyNpcs": [
+        "翎",
+        "古斯特"
+      ],
+      "bosses": [
+        "古斯特（电·电荷兽）"
+      ],
+      "choices": [],
+      "rewards": [
+        "怒雷勋章 (#19)"
+      ],
+      "unlocks": [
+        "二代道馆 #19（西映市易主）"
+      ],
+      "summary": "电系馆主翎迎战宿敌古斯特，天雷道馆易主。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L168"
+      ]
+    },
+    {
+      "seq": 52,
+      "chapter": 5,
+      "chapterTitle": "第5章：超进化风暴与白金港/西映易主",
+      "episode": 10,
+      "code": "5-10",
+      "originalBaikeLabel": "第5章第10节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "雷霆战犬降临",
+      "rawBaikeText": "第5章第10节——雷霆战犬降临",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "西映市"
+      ],
+      "keyNpcs": [
+        "翎"
+      ],
+      "bosses": [
+        "雷霆战犬（电·超进化#3）"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "翎的闪电猎犬觉醒超进化为「雷霆战犬」。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L169"
+      ]
+    },
+    {
+      "seq": 53,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 1,
+      "code": "6-1",
+      "originalBaikeLabel": "第6章第1节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "忍者阿痕参上",
+      "rawBaikeText": "第6章第1节——忍者阿痕参上",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "赛番市"
+      ],
+      "keyNpcs": [
+        "痕（阿痕）"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "极英团忍者阿痕登场（呼应木目子档案中“青梅竹马也是忍者”伏笔）。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L170",
+        "4399:249677.html"
+      ]
+    },
+    {
+      "seq": 54,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 2,
+      "code": "6-2",
+      "originalBaikeLabel": "第6章第2节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "大战拉提修",
+      "rawBaikeText": "第6章第2节——大战拉提修",
+      "badgeAwarded": null,
+      "arc": "传说",
+      "locations": [],
+      "keyNpcs": [],
+      "bosses": [
+        "拉提修（斗·传说精灵2）"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "主线迎战传说精灵2「拉提修」。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L171"
+      ]
+    },
+    {
+      "seq": 55,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 3,
+      "code": "6-3",
+      "originalBaikeLabel": "第6章第3节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "钢角龙发威",
+      "rawBaikeText": "第6章第3节——钢角龙发威（金钢勋章）",
+      "badgeAwarded": "金钢勋章",
+      "arc": "极英团",
+      "locations": [
+        "赛番市",
+        "钢烈道馆"
+      ],
+      "keyNpcs": [
+        "J博士",
+        "痕（阿痕）"
+      ],
+      "bosses": [
+        "痕（钢·钢角龙）"
+      ],
+      "choices": [],
+      "rewards": [
+        "金钢勋章 (#20)"
+      ],
+      "unlocks": [
+        "二代道馆 #20（赛番市易主）"
+      ],
+      "summary": "阿痕携钢角龙与 J 博士争夺钢系最强，接管赛番市钢烈道馆。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L172"
+      ]
+    },
+    {
+      "seq": 56,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 4,
+      "code": "6-4",
+      "originalBaikeLabel": "第6章第4节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神秘的老人",
+      "rawBaikeText": "第6章第4节——神秘的老人",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [],
+      "keyNpcs": [
+        "神秘的老人"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "神秘老人出场伏笔（疑似前会长或六代目，原文未明 [UNVERIFIED / 存疑]）。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L173"
+      ]
+    },
+    {
+      "seq": 57,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 5,
+      "code": "6-5",
+      "originalBaikeLabel": "第6章第5节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "狡猾的阿南",
+      "rawBaikeText": "第6章第5节——狡猾的阿南",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "春雷市"
+      ],
+      "keyNpcs": [
+        "阿南"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "极英团狡猾骨干阿南登场。（注：百科原文第6章此处与下一节均标为「第5节」重号）",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L174"
+      ]
+    },
+    {
+      "seq": 58,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 6,
+      "code": "6-6",
+      "originalBaikeLabel": "第6章第5节",
+      "originalBaikeNumberDuplicate": true,
+      "title": "翎的计策",
+      "rawBaikeText": "第6章第5节——翎的计策",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "春雷市"
+      ],
+      "keyNpcs": [
+        "翎"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "翎设下计策应对极英团。（注：百科原文重号「第5节」，实为第6章第6条）",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L175"
+      ]
+    },
+    {
+      "seq": 59,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 7,
+      "code": "6-7",
+      "originalBaikeLabel": "第6章第6节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "青羽大鹏发威",
+      "rawBaikeText": "第6章第6节——青羽大鹏发威",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "空志镇"
+      ],
+      "keyNpcs": [
+        "橙子"
+      ],
+      "bosses": [
+        "青羽大鹏（飞·超进化#5）"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "橙子的侠客燕超进化形态「青羽大鹏」发威。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L176"
+      ]
+    },
+    {
+      "seq": 60,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 8,
+      "code": "6-8",
+      "originalBaikeLabel": "第6章第7节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "希莉娅VS阿南",
+      "rawBaikeText": "第6章第7节——希莉娅VS阿南（邪恶勋章）",
+      "badgeAwarded": "邪恶勋章",
+      "arc": "极英团",
+      "locations": [
+        "春雷市",
+        "森林道馆"
+      ],
+      "keyNpcs": [
+        "希莉娅",
+        "阿南"
+      ],
+      "bosses": [
+        "阿南（恶·地府犬）"
+      ],
+      "choices": [],
+      "rewards": [
+        "邪恶勋章 (#21)"
+      ],
+      "unlocks": [
+        "二代道馆 #21（春雷市易主）"
+      ],
+      "summary": "阿南击败希莉娅接管春雷市森林道馆。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L177"
+      ]
+    },
+    {
+      "seq": 61,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 9,
+      "code": "6-9",
+      "originalBaikeLabel": "第6章第8节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "超进化吧！奈奈花！",
+      "rawBaikeText": "第6章第8节——超进化吧！奈奈花！",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "春雷市"
+      ],
+      "keyNpcs": [
+        "希莉娅"
+      ],
+      "bosses": [
+        "露露蔷薇（草·超进化#6）"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "希莉娅的奈奈花超进化为「露露蔷薇」。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L178"
+      ]
+    },
+    {
+      "seq": 62,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 10,
+      "code": "6-10",
+      "originalBaikeLabel": "第6章第9节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "极英团的计划",
+      "rawBaikeText": "第6章第9节——极英团的计划",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [],
+      "keyNpcs": [
+        "极英团"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "揭示极英团下一阶段计划。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L179"
+      ]
+    },
+    {
+      "seq": 63,
+      "chapter": 6,
+      "chapterTitle": "第6章：赛番/春雷沦陷与欧若拉登场",
+      "episode": 11,
+      "code": "6-11",
+      "originalBaikeLabel": "第6章第10节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神秘的欧若拉",
+      "rawBaikeText": "第6章第10节——神秘的欧若拉",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "七节镇"
+      ],
+      "keyNpcs": [
+        "欧若拉"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "极英团鬼系骨干欧若拉神秘登场。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L180"
+      ]
+    },
+    {
+      "seq": 64,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 1,
+      "code": "7-1",
+      "originalBaikeLabel": "第7章第1节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神秘凶手现身",
+      "rawBaikeText": "第7章第1节——神秘凶手现身（鬼怪勋章）",
+      "badgeAwarded": "鬼怪勋章",
+      "arc": "极英团",
+      "locations": [
+        "七节镇",
+        "大地道馆"
+      ],
+      "keyNpcs": [
+        "吉格斯",
+        "欧若拉"
+      ],
+      "bosses": [
+        "欧若拉（鬼·鬼统领）"
+      ],
+      "choices": [],
+      "rewards": [
+        "鬼怪勋章 (#22)"
+      ],
+      "unlocks": [
+        "二代道馆 #22（七节镇易主）"
+      ],
+      "summary": "欧若拉现身并夺取七节镇大地道馆。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L181"
+      ]
+    },
+    {
+      "seq": 65,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 2,
+      "code": "7-2",
+      "originalBaikeLabel": "第7章第2节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "大地之王！",
+      "rawBaikeText": "第7章第2节——大地之王！",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "七节镇"
+      ],
+      "keyNpcs": [
+        "吉格斯"
+      ],
+      "bosses": [
+        "硬甲龙（地·超进化#4）"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "大地之王登场（对应 2013-10-11 7k7k 剧情预告《超进化之星硬甲龙》）。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L182",
+        "7k7k:610837.html"
+      ]
+    },
+    {
+      "seq": 66,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 3,
+      "code": "7-3",
+      "originalBaikeLabel": "第7章第3节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神兽争夺战！",
+      "rawBaikeText": "第7章第3节——神兽争夺战！",
+      "badgeAwarded": null,
+      "arc": "传说",
+      "locations": [
+        "神兽领域 / 神兽山"
+      ],
+      "keyNpcs": [
+        "光照会",
+        "极英团"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "光照会与极英团爆发神兽争夺战。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L183"
+      ]
+    },
+    {
+      "seq": 67,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 4,
+      "code": "7-4",
+      "originalBaikeLabel": "第7章第4节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "极英团密会！",
+      "rawBaikeText": "第7章第4节——极英团密会！",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [],
+      "keyNpcs": [
+        "极英团"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "极英团内部召开密会。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L184"
+      ]
+    },
+    {
+      "seq": 68,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 5,
+      "code": "7-5",
+      "originalBaikeLabel": "第7章第5节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "吉格斯的过去！",
+      "rawBaikeText": "第7章第5节——吉格斯的过去！",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "七节镇"
+      ],
+      "keyNpcs": [
+        "吉格斯"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "揭晓摄影大师吉格斯的过去。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L185"
+      ]
+    },
+    {
+      "seq": 69,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 6,
+      "code": "7-6",
+      "originalBaikeLabel": "第7章第6节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "J博士的伟大发现！",
+      "rawBaikeText": "第7章第6节——J博士的伟大发现！",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "赛番市"
+      ],
+      "keyNpcs": [
+        "J博士"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "J博士在超进化/精灵研究中取得重大发现。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L186"
+      ]
+    },
+    {
+      "seq": 70,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 7,
+      "code": "7-7",
+      "originalBaikeLabel": "第7章第7节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "阿南的心路历程！",
+      "rawBaikeText": "第7章第7节——阿南的心路历程！",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "春雷市"
+      ],
+      "keyNpcs": [
+        "阿南"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "深入刻画阿南加入极英团的心路历程。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L187"
+      ]
+    },
+    {
+      "seq": 71,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 8,
+      "code": "7-8",
+      "originalBaikeLabel": "第7章第8节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "超进化狂潮",
+      "rawBaikeText": "第7章第8节——超进化狂潮",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [],
+      "keyNpcs": [
+        "J博士"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "超进化狂潮席卷趣丸岛。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L188"
+      ]
+    },
+    {
+      "seq": 72,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 9,
+      "code": "7-9",
+      "originalBaikeLabel": "第7章第9节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "夏库库的回忆",
+      "rawBaikeText": "第7章第9节——夏库库的回忆",
+      "badgeAwarded": null,
+      "arc": "传说",
+      "locations": [
+        "神兽领域 / 神兽山"
+      ],
+      "keyNpcs": [],
+      "bosses": [
+        "夏库库（飞·夏努努超进化）"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "神兽夏鲁鲁一族「夏库库」的往事回忆。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L189"
+      ]
+    },
+    {
+      "seq": 73,
+      "chapter": 7,
+      "chapterTitle": "第7章：七节镇变故与神兽争夺战",
+      "episode": 10,
+      "code": "7-10",
+      "originalBaikeLabel": "第7章第10节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "J博士将计就计",
+      "rawBaikeText": "第7章第10节——J博士将计就计",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "赛番市"
+      ],
+      "keyNpcs": [
+        "J博士"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "J博士识破对手行动并将计就计。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L190"
+      ]
+    },
+    {
+      "seq": 74,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 1,
+      "code": "8-1",
+      "originalBaikeLabel": "第8章第1节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "极英团的新阴谋",
+      "rawBaikeText": "第8章第1节——极英团的新阴谋",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [],
+      "keyNpcs": [
+        "极英团"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "极英团策划新阴谋。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L191"
+      ]
+    },
+    {
+      "seq": 75,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 2,
+      "code": "8-2",
+      "originalBaikeLabel": "第8章第2节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "阿凯游说夏库库",
+      "rawBaikeText": "第8章第2节——阿凯游说夏库库",
+      "badgeAwarded": null,
+      "arc": "传说",
+      "locations": [
+        "神兽领域 / 神兽山"
+      ],
+      "keyNpcs": [
+        "凯（阿凯）"
+      ],
+      "bosses": [
+        "夏库库"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "阿凯尝试游说神兽夏库库。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L192"
+      ]
+    },
+    {
+      "seq": 76,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 3,
+      "code": "8-3",
+      "originalBaikeLabel": "第8章第3节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "毒素海豹围捕计划",
+      "rawBaikeText": "第8章第3节——毒素海豹围捕计划",
+      "badgeAwarded": null,
+      "arc": "传说",
+      "locations": [],
+      "keyNpcs": [],
+      "bosses": [
+        "毒素海豹"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "围绕毒素海豹展开的围捕计划（7k7k 留存视频索引 v/9/92552，乐视云 Flash 已失效）。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L193",
+        "7k7k:v/9/92552.html"
+      ]
+    },
+    {
+      "seq": 77,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 4,
+      "code": "8-4",
+      "originalBaikeLabel": "第8章第4节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神秘的周年庆典",
+      "rawBaikeText": "第8章第4节——神秘的周年庆典",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [],
+      "keyNpcs": [],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "神秘的周年庆典剧情（7k7k 留存视频索引 v/9/92577，乐视云 Flash 已失效；同期 2014-03 为趣丸周年庆）。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L194",
+        "7k7k:v/9/92577.html"
+      ]
+    },
+    {
+      "seq": 78,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 5,
+      "code": "8-5",
+      "originalBaikeLabel": "第8章第5节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "夏库库战败",
+      "rawBaikeText": "第8章第5节——夏库库战败",
+      "badgeAwarded": null,
+      "arc": "传说",
+      "locations": [
+        "神兽领域 / 神兽山"
+      ],
+      "keyNpcs": [],
+      "bosses": [
+        "夏库库"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "夏库库在冲突中战败。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L195"
+      ]
+    },
+    {
+      "seq": 79,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 6,
+      "code": "8-6",
+      "originalBaikeLabel": "第8章第6节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "神秘老人六代目",
+      "rawBaikeText": "第8章第6节——神秘老人六代目",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "闯关中心"
+      ],
+      "keyNpcs": [
+        "六代目"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "神秘老人「六代目」正式现身主线（关联闯关中心「六代弟子招募」玩法）。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L196",
+        "7k7k:625192.html"
+      ]
+    },
+    {
+      "seq": 80,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 7,
+      "code": "8-7",
+      "originalBaikeLabel": "第8章第7节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "尼古拉一斗艾米丽",
+      "rawBaikeText": "第8章第7节——尼古拉一斗艾米丽",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "蓝星镇",
+        "烈焰道馆"
+      ],
+      "keyNpcs": [
+        "尼古拉",
+        "艾米丽"
+      ],
+      "bosses": [
+        "尼古拉"
+      ],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "2014-03-27 极英团军师尼古拉登场，初次与蓝星镇馆主艾米丽交锋；2014-04-23 官方讨论贴《尼古拉究竟是善是恶》指出两人表面相处融洽。",
+      "verifiedQuotes": [],
+      "v2Status": "partial",
+      "v2Mapping": "q7_elite_philosophy 在蓝星镇与尼古拉对话抉择",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L197",
+        "7k7k:641213.html",
+        "7k7k:645881.html"
+      ]
+    },
+    {
+      "seq": 81,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 8,
+      "code": "8-8",
+      "originalBaikeLabel": "第8章第8节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "尼古拉巧夺道馆",
+      "rawBaikeText": "第8章第8节——尼古拉巧夺道馆（地怪勋章）",
+      "badgeAwarded": "地怪勋章",
+      "arc": "极英团",
+      "locations": [
+        "蓝星镇",
+        "烈焰道馆"
+      ],
+      "keyNpcs": [
+        "尼古拉",
+        "艾米丽"
+      ],
+      "bosses": [
+        "尼古拉（地·铠岩龟）"
+      ],
+      "choices": [
+        "原版社区回忆含「精灵球 vs 契约」信念抉择（具体触发节号待考 [UNVERIFIED / 存疑]）；V2 设于蓝星镇尼古拉对话 q7_elite_philosophy"
+      ],
+      "rewards": [
+        "地怪勋章 (#23)"
+      ],
+      "unlocks": [
+        "二代道馆 #23（蓝星镇易主）"
+      ],
+      "summary": "极英团军师尼古拉以智谋巧夺蓝星镇烈焰道馆，王牌精灵为地系「铠岩龟 (#311)」。",
+      "verifiedQuotes": [],
+      "v2Status": "implemented",
+      "v2Mapping": "gym_elite_nicola (蓝星镇·地怪勋章，王牌铠岩龟) + q7_elite_philosophy",
+      "confidence": "confirmed",
+      "sources": [
+        "baike_full.txt#L198",
+        "7k7k:645881.html"
+      ]
+    },
+    {
+      "seq": 82,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 9,
+      "code": "8-9",
+      "originalBaikeLabel": "第8章第9节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "尼古拉的破绽",
+      "rawBaikeText": "第8章第9节——尼古拉的破绽",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "蓝星镇"
+      ],
+      "keyNpcs": [
+        "尼古拉"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "主角一行察觉尼古拉布局中的破绽。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L199"
+      ]
+    },
+    {
+      "seq": 83,
+      "chapter": 8,
+      "chapterTitle": "第8章：六代目现身与军师尼古拉巧夺烈焰道馆",
+      "episode": 10,
+      "code": "8-10",
+      "originalBaikeLabel": "第8章第10节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "莫老师会见尼古拉",
+      "rawBaikeText": "第8章第10节——莫老师会见尼古拉",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "扇贝镇",
+        "蓝星镇"
+      ],
+      "keyNpcs": [
+        "莫老师",
+        "尼古拉"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "光照会初代核心莫老师与极英团军师尼古拉正面会面交谈。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L200"
+      ]
+    },
+    {
+      "seq": 84,
+      "chapter": 9,
+      "chapterTitle": "第9章：扇贝镇终战与极英团崛起",
+      "episode": 1,
+      "code": "9-1",
+      "originalBaikeLabel": "第9章第1节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "假病人与真兽医",
+      "rawBaikeText": "第9章第1节——假病人与真兽医",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [],
+      "keyNpcs": [],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "第9章开篇《假病人与真兽医》。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L201"
+      ]
+    },
+    {
+      "seq": 85,
+      "chapter": 9,
+      "chapterTitle": "第9章：扇贝镇终战与极英团崛起",
+      "episode": 2,
+      "code": "9-2",
+      "originalBaikeLabel": "第9章第2节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "希莉娅出击",
+      "rawBaikeText": "第9章第2节——希莉娅出击",
+      "badgeAwarded": null,
+      "arc": "光照会",
+      "locations": [
+        "春雷市"
+      ],
+      "keyNpcs": [
+        "希莉娅"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "希莉娅主动出击支援。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L202"
+      ]
+    },
+    {
+      "seq": 86,
+      "chapter": 9,
+      "chapterTitle": "第9章：扇贝镇终战与极英团崛起",
+      "episode": 3,
+      "code": "9-3",
+      "originalBaikeLabel": "第9章第3节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "好友间的争吵",
+      "rawBaikeText": "第9章第3节——好友间的争吵",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [],
+      "keyNpcs": [],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "好友阵营分歧引发争吵。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L203"
+      ]
+    },
+    {
+      "seq": 87,
+      "chapter": 9,
+      "chapterTitle": "第9章：扇贝镇终战与极英团崛起",
+      "episode": 4,
+      "code": "9-4",
+      "originalBaikeLabel": "第9章第4节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "尼古拉的烦恼",
+      "rawBaikeText": "第9章第4节——尼古拉的烦恼",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "蓝星镇"
+      ],
+      "keyNpcs": [
+        "尼古拉"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "刻画极英团军师尼古拉的内心烦恼与立场挣扎。",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L204"
+      ]
+    },
+    {
+      "seq": 88,
+      "chapter": 9,
+      "chapterTitle": "第9章：扇贝镇终战与极英团崛起",
+      "episode": 5,
+      "code": "9-5",
+      "originalBaikeLabel": "第9章第5节",
+      "originalBaikeNumberDuplicate": false,
+      "title": "师徒与朋友",
+      "rawBaikeText": "第9章第5节——师徒与朋友",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "扇贝镇"
+      ],
+      "keyNpcs": [
+        "莫老师",
+        "詹姆斯",
+        "珊瑚",
+        "骇克"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "围绕师徒与挚友的羁绊展开。（注：百科原文第9章此处起连现三个「第5节」重号）",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L205"
+      ]
+    },
+    {
+      "seq": 89,
+      "chapter": 9,
+      "chapterTitle": "第9章：扇贝镇终战与极英团崛起",
+      "episode": 6,
+      "code": "9-6",
+      "originalBaikeLabel": "第9章第5节",
+      "originalBaikeNumberDuplicate": true,
+      "title": "大战在即",
+      "rawBaikeText": "第9章第5节——大战在即",
+      "badgeAwarded": null,
+      "arc": "极英团",
+      "locations": [
+        "扇贝镇"
+      ],
+      "keyNpcs": [
+        "莫老师",
+        "诺亚"
+      ],
+      "bosses": [],
+      "choices": [],
+      "rewards": [],
+      "unlocks": [],
+      "summary": "扇贝镇最终决战一触即发。（注：百科原文重号「第5节」，实为第9章第6条）",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "title_only",
+      "sources": [
+        "baike_full.txt#L206"
+      ]
+    },
+    {
+      "seq": 90,
+      "chapter": 9,
+      "chapterTitle": "第9章：扇贝镇终战与极英团崛起",
+      "episode": 7,
+      "code": "9-7",
+      "originalBaikeLabel": "第9章第5节",
+      "originalBaikeNumberDuplicate": true,
+      "title": "极英团崛起",
+      "rawBaikeText": "第9章第5节——极英团崛起（龙怪勋章）",
+      "badgeAwarded": "龙怪勋章",
+      "arc": "极英团",
+      "locations": [
+        "扇贝镇",
+        "胜利道馆"
+      ],
+      "keyNpcs": [
+        "莫老师",
+        "诺亚"
+      ],
+      "bosses": [
+        "诺亚（龙·冥界亚龙）"
+      ],
+      "choices": [],
+      "rewards": [
+        "龙怪勋章 (#24)"
+      ],
+      "unlocks": [
+        "二代道馆 #24（扇贝镇易主，极英团完成12馆全夺）"
+      ],
+      "summary": "诺亚携龙系冥界亚龙攻下最后一座道馆——扇贝镇胜利道馆，极英团崛起。（注：百科原文重号「第5节」，实为第9章第7条；停服前第9章未录8–10节 [UNVERIFIED / 存疑]）",
+      "verifiedQuotes": [],
+      "v2Status": "missing",
+      "v2Mapping": null,
+      "confidence": "partial",
+      "sources": [
+        "baike_full.txt#L207"
+      ]
+    }
+  ]
+}

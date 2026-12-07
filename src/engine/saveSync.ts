@@ -1,0 +1,694 @@
+import type { SaveSlotsTuple } from '../../shared/protocol.ts';
+import type { SaveSlot } from '../data/types.ts';
+import {
+  deleteSaveSlot,
+  isApiError,
+  putSaveSlot,
+} from './api.ts';
+import { ensureV3State } from './save.ts';
+import type { PendingSyncStore } from './pendingSync.ts';
+
+export type SyncStatus = 'idle' | 'synced' | 'syncing' | 'offline' | 'conflict';
+
+export interface SaveConflictInfo {
+  slotIndex: 0 | 1 | 2;
+  serverVersion: number;
+  updatedAt: string;
+  serverSave: SaveSlot;
+  localSave: SaveSlot;
+}
+
+export interface SaveSyncSnapshot {
+  status: SyncStatus;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  conflict: SaveConflictInfo | null;
+  versions: Partial<Record<0 | 1 | 2, number>>;
+}
+
+export const SAVE_SYNC_DEBOUNCE_MS = 1200;
+/** 玩得很快（每一两秒一个进度）时，两次自动上传之间至少隔这么久，每次带最新一份；关页面、关弹窗的补发不受限 */
+export const SAVE_SYNC_MIN_INTERVAL_MS = 5000;
+/** 上传失败（断网、服务器重启）后的重试间隔：从这里起翻倍，最长 SAVE_SYNC_RETRY_MAX_MS */
+export const SAVE_SYNC_RETRY_BASE_MS = 2000;
+export const SAVE_SYNC_RETRY_MAX_MS = 30_000;
+/** 只有走路位置、游玩时长这类变化的存档最多攒这么久再上传；关页面、关弹窗时会立即补发 */
+export const SAVE_SYNC_LAZY_MS = 60_000;
+
+export class SaveSyncManager {
+  private status: SyncStatus = 'idle';
+  private lastSyncedAt: string | null = null;
+  private lastError: string | null = null;
+  private conflict: SaveConflictInfo | null = null;
+  private readonly versions = new Map<0 | 1 | 2, number>();
+  private debounceTimer: number | null = null;
+  private dirtySlot: SaveSlot | null = null;
+  private queuedSlot: SaveSlot | null = null;
+  private inFlight: Promise<boolean> | null = null;
+  /** 每个槽位服务器最后确认收下的那份存档；判断「还有没有没上传的进度」以它为准，不只看脏标记 */
+  private readonly lastAckedBySlot = new Map<0 | 1 | 2, SaveSlot>();
+  /** 快照产生时所在的槽位载入代次和云端版本：槽位重新载入后，旧快照仍按它原来的版本上传（冲突交给玩家） */
+  private readonly snapshotBase = new WeakMap<SaveSlot, { gen: number; version: number | undefined }>();
+  /** 槽位每次从服务器重新载入就加一；载入之前发出的请求回来时不再改这个槽的版本号 */
+  private readonly slotGen = new Map<0 | 1 | 2, number>();
+  /** 每份存档快照第一次交给管理器时编号；编号大的包含编号小的全部进度（都是整份存档） */
+  private readonly snapshotSeq = new WeakMap<SaveSlot, number>();
+  private snapshotCounter = 0;
+  private retryAttempt = 0;
+  private timerDueAt = 0;
+  private lastPutStartedAt = Number.NEGATIVE_INFINITY;
+  private readonly recentSentUpdatedAts: string[] = [];
+  private enabled = false;
+  private readonly listeners = new Set<(snap: SaveSyncSnapshot) => void>();
+  private onUnauthorized?: () => void;
+  private pendingStore: PendingSyncStore | null = null;
+
+  setUnauthorizedHandler(handler?: () => void): void {
+    this.onUnauthorized = handler;
+  }
+
+  /** 按账号持久化「哪个槽位有没传上去的进度、基于哪个云版本」，刷新后选角时对账用 */
+  setPendingStore(store: PendingSyncStore | null): void {
+    this.pendingStore = store;
+    if (this.dirtySlot) this.syncPendingStore(this.dirtySlot.slotIndex);
+  }
+
+  private syncPendingStore(slotIndex: 0 | 1 | 2): void {
+    if (!this.pendingStore) return;
+    const pending = this.dirtySlot;
+    if (pending && pending.slotIndex === slotIndex && !this.isAcked(pending)) {
+      this.pendingStore.mark(slotIndex, this.expectedVersionFor(pending) ?? null);
+    } else {
+      this.pendingStore.clear(slotIndex);
+    }
+  }
+
+  /** 选角时发现本地有没传上去的进度、云端也在别处变过：进入冲突，等玩家选 */
+  raiseConflict(info: SaveConflictInfo): void {
+    this.clearTimers();
+    this.conflict = info;
+    this.dirtySlot = info.localSave;
+    this.seqOf(info.localSave);
+    this.status = 'conflict';
+    this.lastError = null;
+    this.emit();
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.clearTimers();
+    }
+  }
+
+  subscribe(listener: (snap: SaveSyncSnapshot) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.getSnapshot());
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  getSnapshot(): SaveSyncSnapshot {
+    const versions: Partial<Record<0 | 1 | 2, number>> = {};
+    for (const [k, v] of this.versions) {
+      versions[k] = v;
+    }
+    return {
+      status: this.status,
+      lastSyncedAt: this.lastSyncedAt,
+      lastError: this.lastError,
+      conflict: this.conflict,
+      versions,
+    };
+  }
+
+  private emit(): void {
+    const snap = this.getSnapshot();
+    for (const listener of this.listeners) {
+      listener(snap);
+    }
+  }
+
+  private clearTimers(): void {
+    if (this.debounceTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+  }
+
+  private seqOf(slot: SaveSlot): number {
+    let seq = this.snapshotSeq.get(slot);
+    if (seq === undefined) {
+      seq = ++this.snapshotCounter;
+      this.snapshotSeq.set(slot, seq);
+      this.snapshotBase.set(slot, {
+        gen: this.slotGen.get(slot.slotIndex) ?? 0,
+        version: this.versions.get(slot.slotIndex),
+      });
+    }
+    return seq;
+  }
+
+  /** 上传时带的版本：快照产生后槽位没被重新载入，就用最新确认的版本；被重新载入过，就用它当初基于的版本 */
+  private expectedVersionFor(slot: SaveSlot): number | undefined {
+    this.seqOf(slot);
+    const base = this.snapshotBase.get(slot);
+    const gen = this.slotGen.get(slot.slotIndex) ?? 0;
+    if (base && base.gen !== gen) return base.version;
+    return this.versions.get(slot.slotIndex);
+  }
+
+  private markAcked(slot: SaveSlot): void {
+    this.lastAckedBySlot.set(slot.slotIndex, slot);
+  }
+
+  /** 这份（或同槽位里比它新的一份）已经被服务器确认 */
+  private isAcked(slot: SaveSlot): boolean {
+    const acked = this.lastAckedBySlot.get(slot.slotIndex);
+    return acked !== undefined && this.seqOf(acked) >= this.seqOf(slot);
+  }
+
+  private newest(a: SaveSlot | null, b: SaveSlot | null): SaveSlot | null {
+    if (!a) return b;
+    if (!b) return a;
+    if (a.slotIndex !== b.slotIndex) return a;
+    return this.seqOf(a) >= this.seqOf(b) ? a : b;
+  }
+
+  /** 一次上传结束后，还有更新的进度没传上去又没有计时，就接着安排 */
+  private scheduleFollowUp(): void {
+    const pending = this.dirtySlot;
+    if (!pending || this.debounceTimer !== null || this.conflict || !this.enabled) return;
+    if (this.isAcked(pending)) {
+      this.dirtySlot = null;
+      return;
+    }
+    this.scheduleSave(pending);
+  }
+
+  /** 会话过期：停掉自动上传，等重新登录再开；否则别的标签页换了账号登录后，会用新账号的 Cookie 把这份传上去 */
+  private handleUnauthorized(message: string): void {
+    this.enabled = false;
+    this.clearTimers();
+    this.lastError = message;
+    this.status = 'offline';
+    this.emit();
+    this.onUnauthorized?.();
+  }
+
+  /** 断网、服务器重启这类暂时的失败才自动重试；服务器明确拒收（4xx）不重试 */
+  private static isTransient(err: unknown): boolean {
+    if (!isApiError(err)) return true;
+    return err.status === 0 || err.status >= 500 || err.status === 408 || err.status === 429;
+  }
+
+  /** 上传失败后退避重试，直到传上去；真冲突、未登录、已退出时不重试 */
+  private scheduleRetry(): void {
+    if (!this.enabled || this.conflict || this.dirtySlot === null || this.debounceTimer !== null) return;
+    if (typeof window === 'undefined') return;
+    const base = Math.min(SAVE_SYNC_RETRY_MAX_MS, SAVE_SYNC_RETRY_BASE_MS * 2 ** this.retryAttempt);
+    this.retryAttempt += 1;
+    const delay = base * (1 + Math.random() * 0.2);
+    this.timerDueAt = Date.now() + delay;
+    this.debounceTimer = window.setTimeout(() => {
+      this.debounceTimer = null;
+      void this.flushSave();
+    }, delay);
+  }
+
+  /** 网络恢复、回到前台、联机重连时调用：有没传上去的进度就立刻补传 */
+  retryNow(): void {
+    if (!this.enabled || this.conflict) return;
+    if (this.dirtySlot === null && this.debounceTimer === null) return;
+    this.clearTimers();
+    this.retryAttempt = 0;
+    void this.flushSave();
+  }
+
+  private recordSentUpdatedAt(updatedAt: string | undefined): void {
+    if (!updatedAt || typeof updatedAt !== 'string') return;
+    const idx = this.recentSentUpdatedAts.indexOf(updatedAt);
+    if (idx >= 0) this.recentSentUpdatedAts.splice(idx, 1);
+    this.recentSentUpdatedAts.push(updatedAt);
+    if (this.recentSentUpdatedAts.length > 24) {
+      this.recentSentUpdatedAts.shift();
+    }
+  }
+
+  private wasWrittenByThisTab(updatedAt: string | undefined): boolean {
+    return Boolean(updatedAt && this.recentSentUpdatedAts.includes(updatedAt));
+  }
+
+  reset(): void {
+    this.clearTimers();
+    this.versions.clear();
+    this.lastAckedBySlot.clear();
+    this.recentSentUpdatedAts.length = 0;
+    this.dirtySlot = null;
+    this.queuedSlot = null;
+    this.inFlight = null;
+    this.conflict = null;
+    this.lastSyncedAt = null;
+    this.lastError = null;
+    this.status = 'idle';
+    this.enabled = false;
+    this.emit();
+  }
+
+  private bumpSlotGen(slotIndex: 0 | 1 | 2): void {
+    this.slotGen.set(slotIndex, (this.slotGen.get(slotIndex) ?? 0) + 1);
+  }
+
+  seedSlotVersions(slots: SaveSlotsTuple): void {
+    ([0, 1, 2] as const).forEach((idx) => {
+      this.bumpSlotGen(idx);
+      const summary = slots[idx];
+      if (summary) {
+        this.versions.set(idx, summary.version);
+      } else {
+        this.versions.delete(idx);
+      }
+    });
+    this.emit();
+  }
+
+  setSlotVersion(slotIndex: 0 | 1 | 2, version: number): void {
+    this.bumpSlotGen(slotIndex);
+    this.versions.set(slotIndex, version);
+    if (this.status === 'idle') {
+      this.status = 'synced';
+    }
+    this.emit();
+  }
+
+  /**
+   * 普通改动按 SAVE_SYNC_DEBOUNCE_MS 防抖上传。
+   * lazy（只改了走路位置）不另起短计时：已有计时就搭它的车，否则最多等 SAVE_SYNC_LAZY_MS。
+   */
+  scheduleSave(slot: SaveSlot, opts?: { lazy?: boolean }): void {
+    if (!this.enabled) return;
+    this.seqOf(slot);
+    this.dirtySlot = slot;
+    this.syncPendingStore(slot.slotIndex);
+    if (this.conflict) {
+      // Pause auto-sync until conflict is explicitly resolved
+      this.clearTimers();
+      return;
+    }
+    const lazy = Boolean(opts?.lazy);
+    if (lazy && this.debounceTimer !== null) return;
+    const now = Date.now();
+    // 普通改动：至少等防抖，且离上一次上传不少于最小间隔；已经有更早到点的计时就搭它的车（到点时传最新一份）
+    const dueAt = lazy
+      ? now + SAVE_SYNC_LAZY_MS
+      : Math.max(now + SAVE_SYNC_DEBOUNCE_MS, this.lastPutStartedAt + SAVE_SYNC_MIN_INTERVAL_MS);
+    if (!lazy && this.debounceTimer !== null && this.timerDueAt <= dueAt) return;
+    this.clearTimers();
+    if (typeof window !== 'undefined') {
+      this.timerDueAt = dueAt;
+      this.debounceTimer = window.setTimeout(() => {
+        this.debounceTimer = null;
+        void this.flushSave();
+      }, dueAt - now);
+    }
+  }
+
+  async flushSave(
+    explicitSlot?: SaveSlot | null,
+    opts?: { keepalive?: boolean },
+  ): Promise<boolean> {
+    if (!this.enabled) return false;
+
+    // 都是整份存档：传编号最大（最新）的那份就包含了更早的所有进度。先给已在排队的编号，再给新来的
+    if (this.dirtySlot) this.seqOf(this.dirtySlot);
+    if (explicitSlot) this.seqOf(explicitSlot);
+    const target = this.newest(explicitSlot ?? null, this.dirtySlot);
+    if (!target) return true;
+    if (!this.dirtySlot || this.dirtySlot.slotIndex === target.slotIndex) this.dirtySlot = target;
+
+    if (this.conflict) {
+      return false;
+    }
+    if (this.isAcked(target)) {
+      if (this.dirtySlot === target) this.dirtySlot = null;
+      return true;
+    }
+
+    if (opts?.keepalive) {
+      // Avoid racing an already in-flight save with the exact same expectedVersion
+      if (this.inFlight) {
+        // 不动计时：在途请求回来后由计时或续传带上这份
+        return false;
+      }
+      this.clearTimers();
+      const expectedVersion = this.expectedVersionFor(target);
+      const sentGen = this.slotGen.get(target.slotIndex) ?? 0;
+      this.recordSentUpdatedAt(target.updatedAt);
+      const keepaliveRun = async (): Promise<boolean> => {
+        try {
+          const res = await putSaveSlot(
+            target.slotIndex,
+            { save: target, expectedVersion },
+            { keepalive: true },
+          );
+          if ((this.slotGen.get(target.slotIndex) ?? 0) === sentGen) {
+            this.versions.set(target.slotIndex, res.version);
+            this.markAcked(target);
+          }
+          if (this.dirtySlot && this.isAcked(this.dirtySlot)) {
+            this.dirtySlot = null;
+          }
+          this.syncPendingStore(target.slotIndex);
+          this.retryAttempt = 0;
+          this.lastSyncedAt = res.updatedAt;
+          this.lastError = null;
+          this.status = 'synced';
+          this.emit();
+          return true;
+        } catch (err) {
+          this.inFlight = null;
+          if (isApiError(err) && err.status === 401) {
+            this.handleUnauthorized(err.message);
+            return false;
+          }
+          if (SaveSyncManager.isTransient(err)) this.scheduleRetry();
+          return false;
+        } finally {
+          this.inFlight = null;
+        }
+      };
+      const kp = keepaliveRun();
+      this.inFlight = kp;
+      const ok = await kp;
+      this.scheduleFollowUp();
+      return ok;
+    }
+
+    if (this.inFlight) {
+      // 等在途的请求结束，再看自己这份有没有被（更新的一份）带上去；没有就把最新的一份传上去
+      while (this.inFlight) {
+        await this.inFlight.catch(() => false);
+      }
+      if (!this.enabled || this.conflict) return false;
+      if (this.isAcked(target)) return true;
+      return await this.flushSave(this.newest(target, this.dirtySlot));
+    }
+    this.clearTimers();
+
+    const run = async (allowSelfConflictRetry: boolean): Promise<boolean> => {
+      // 断线后的重试期间保持「离线」，直到真的传上去，界面不在离线和同步之间来回跳
+      if (this.status !== 'offline') {
+        this.status = 'syncing';
+        this.lastError = null;
+        this.emit();
+      }
+
+      const expectedVersion = this.expectedVersionFor(target);
+      const sentGen = this.slotGen.get(target.slotIndex) ?? 0;
+      this.recordSentUpdatedAt(target.updatedAt);
+      this.lastPutStartedAt = Date.now();
+      try {
+        const res = await putSaveSlot(target.slotIndex, {
+          save: target,
+          expectedVersion,
+        });
+        if ((this.slotGen.get(target.slotIndex) ?? 0) === sentGen) {
+          this.versions.set(target.slotIndex, res.version);
+          this.markAcked(target);
+        }
+        if (this.dirtySlot === target) {
+          this.dirtySlot = null;
+        }
+        this.syncPendingStore(target.slotIndex);
+        this.retryAttempt = 0;
+        this.lastSyncedAt = res.updatedAt;
+        this.lastError = null;
+        this.status = 'synced';
+        this.emit();
+        return true;
+      } catch (err) {
+        if (isApiError(err)) {
+          if (err.status === 409 && err.conflict) {
+            const serverSave = ensureV3State(err.conflict.save);
+            // If this exact tab authored the server version (e.g. background keepalive or dropped response),
+            // silently adopt serverVersion and retry once without interrupting the player.
+            // 建角（expectedVersion 0）撞上已有角色：不认领，交给玩家选，免得把别的角色当成自己写过的覆盖掉
+            if (allowSelfConflictRetry && expectedVersion !== 0 && this.wasWrittenByThisTab(serverSave.updatedAt)) {
+              this.versions.set(target.slotIndex, err.conflict.serverVersion);
+              this.snapshotBase.set(target, {
+                gen: this.slotGen.get(target.slotIndex) ?? 0,
+                version: err.conflict.serverVersion,
+              });
+              return await run(false);
+            }
+            this.conflict = {
+              slotIndex: target.slotIndex,
+              serverVersion: err.conflict.serverVersion,
+              updatedAt: err.conflict.updatedAt,
+              serverSave,
+              localSave: target,
+            };
+            this.lastError = err.message;
+            this.status = 'conflict';
+            this.emit();
+            return false;
+          }
+          if (err.status === 401) {
+            this.handleUnauthorized(err.message);
+            return false;
+          }
+          this.lastError = err.message;
+        } else {
+          this.lastError = '网络有点慢，进度已暂时留在这台电脑上啦';
+        }
+        this.status = 'offline';
+        this.emit();
+        if (SaveSyncManager.isTransient(err)) this.scheduleRetry();
+        return false;
+      } finally {
+        this.inFlight = null;
+      }
+    };
+
+    const promise = run(true);
+    this.inFlight = promise;
+    const ok = await promise;
+    if (ok) this.scheduleFollowUp();
+    return ok;
+  }
+
+  async syncCreateSlot(
+    slotIndex: 0 | 1 | 2,
+    save: SaveSlot,
+  ): Promise<
+    | { ok: true; version: number; updatedAt: string }
+    | { ok: false; error: string; conflict?: SaveConflictInfo }
+  > {
+    this.clearTimers();
+    this.dirtySlot = null;
+    this.queuedSlot = null;
+    this.conflict = null;
+    this.status = 'syncing';
+    this.lastError = null;
+    this.emit();
+
+    try {
+      this.recordSentUpdatedAt(save.updatedAt);
+      const res = await putSaveSlot(slotIndex, {
+        save,
+        expectedVersion: 0,
+      });
+      this.versions.set(slotIndex, res.version);
+      this.lastSyncedAt = res.updatedAt;
+      this.status = 'synced';
+      this.emit();
+      return { ok: true, version: res.version, updatedAt: res.updatedAt };
+    } catch (err) {
+      if (isApiError(err)) {
+        if (err.status === 409 && err.conflict) {
+          const conflictInfo: SaveConflictInfo = {
+            slotIndex,
+            serverVersion: err.conflict.serverVersion,
+            updatedAt: err.conflict.updatedAt,
+            serverSave: ensureV3State(err.conflict.save),
+            localSave: save,
+          };
+          this.conflict = conflictInfo;
+          this.status = 'conflict';
+          this.lastError = err.message;
+          this.emit();
+          return { ok: false, error: err.message, conflict: conflictInfo };
+        }
+        if (err.status === 401) {
+          this.onUnauthorized?.();
+        }
+        this.status = 'offline';
+        this.lastError = err.message;
+        this.emit();
+        if (err.status !== 401) this.keepCreatePending(slotIndex, save);
+        return { ok: false, error: err.message };
+      }
+      this.status = 'offline';
+      this.lastError = '创建角色失败，请检查网络后再试';
+      this.emit();
+      this.keepCreatePending(slotIndex, save);
+      return { ok: false, error: this.lastError };
+    }
+  }
+
+  /** 建角那一下没传上去：留作待传，之后补传仍要求这个槽是空的（expectedVersion 0），不会盖掉别处建的角色 */
+  private keepCreatePending(slotIndex: 0 | 1 | 2, save: SaveSlot): void {
+    if (!this.enabled) return;
+    this.versions.set(slotIndex, 0);
+    this.seqOf(save);
+    this.dirtySlot = this.newest(save, this.dirtySlot);
+    this.syncPendingStore(slotIndex);
+    this.scheduleRetry();
+  }
+
+  async syncDeleteSlot(slotIndex: 0 | 1 | 2): Promise<void> {
+    if (this.dirtySlot?.slotIndex === slotIndex) {
+      this.clearTimers();
+      this.dirtySlot = null;
+    }
+    if (this.queuedSlot?.slotIndex === slotIndex) {
+      this.queuedSlot = null;
+    }
+    if (this.conflict?.slotIndex === slotIndex) {
+      this.conflict = null;
+    }
+    this.versions.delete(slotIndex);
+    await deleteSaveSlot(slotIndex);
+    if (this.status === 'conflict') {
+      this.status = 'synced';
+    }
+    this.emit();
+  }
+
+  resolveConflictUseServer(): SaveSlot | null {
+    const active = this.conflict;
+    if (!active) return null;
+    this.versions.set(active.slotIndex, active.serverVersion);
+    this.conflict = null;
+    this.dirtySlot = null;
+    this.queuedSlot = null;
+    this.syncPendingStore(active.slotIndex);
+    this.lastSyncedAt = active.updatedAt;
+    this.lastError = null;
+    this.status = 'synced';
+    this.emit();
+    return active.serverSave;
+  }
+
+  async resolveConflictOverwriteServer(latestSave?: SaveSlot | null): Promise<SaveSlot | null> {
+    const active = this.conflict;
+    if (!active) return null;
+    const candidate =
+      latestSave && latestSave.slotIndex === active.slotIndex
+        ? latestSave
+        : this.dirtySlot && this.dirtySlot.slotIndex === active.slotIndex
+          ? this.dirtySlot
+          : active.localSave;
+    this.status = 'syncing';
+    this.lastError = null;
+    this.emit();
+    this.seqOf(candidate);
+
+    try {
+      this.recordSentUpdatedAt(candidate.updatedAt);
+      const res = await putSaveSlot(active.slotIndex, {
+        save: candidate,
+        expectedVersion: active.serverVersion,
+      });
+      this.versions.set(active.slotIndex, res.version);
+      this.markAcked(candidate);
+      this.conflict = null;
+      // 等回包期间又有新进度：留着接着传，不当成已保存
+      if (this.dirtySlot && this.isAcked(this.dirtySlot)) this.dirtySlot = null;
+      this.syncPendingStore(active.slotIndex);
+      this.queuedSlot = null;
+      this.lastSyncedAt = res.updatedAt;
+      this.lastError = null;
+      this.status = 'synced';
+      this.emit();
+      this.scheduleFollowUp();
+      return candidate;
+    } catch (err) {
+      if (isApiError(err) && err.status === 409 && err.conflict) {
+        this.conflict = {
+          slotIndex: active.slotIndex,
+          serverVersion: err.conflict.serverVersion,
+          updatedAt: err.conflict.updatedAt,
+          serverSave: ensureV3State(err.conflict.save),
+          localSave: candidate,
+        };
+        this.status = 'conflict';
+        this.lastError = err.message;
+        this.emit();
+        return null;
+      }
+      this.status = 'offline';
+      this.lastError = isApiError(err) ? err.message : '保存进度失败，请稍后重试';
+      this.emit();
+      return null;
+    }
+  }
+
+  async flushSaveNow(explicitSlot?: SaveSlot | null): Promise<boolean> {
+    return this.flushSave(explicitSlot);
+  }
+
+  private hasUnackedChanges(latestSave?: SaveSlot | null): boolean {
+    if (this.dirtySlot !== null || this.debounceTimer !== null) return true;
+    return Boolean(latestSave && latestSave !== this.lastAckedBySlot.get(latestSave.slotIndex));
+  }
+
+  /** 最新一份还没被服务器确认才立即上传；已经确认过就什么都不发 */
+  async flushIfDirty(latestSave?: SaveSlot | null): Promise<boolean> {
+    if (!this.hasUnackedChanges(latestSave)) return true;
+    return this.flushSave(latestSave ?? this.dirtySlot);
+  }
+
+  flushOnUnload(latestSave?: SaveSlot | null): boolean {
+    if (!this.enabled || this.conflict) return false;
+    if (!this.hasUnackedChanges(latestSave)) return false;
+    const latest = latestSave ?? this.dirtySlot;
+    if (!latest) return false;
+    void this.flushSave(latest, { keepalive: true });
+    return true;
+  }
+
+  attachLifecycleFlush(
+    getLatestSave: () => SaveSlot | null,
+    canFlush: () => boolean,
+  ): () => void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return () => {};
+    }
+
+    const flushNow = () => {
+      if (!canFlush()) return;
+      this.flushOnUnload(getLatestSave());
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushNow();
+      }
+    };
+    const onUnload = () => {
+      flushNow();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', onUnload);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', onUnload);
+    };
+  }
+}

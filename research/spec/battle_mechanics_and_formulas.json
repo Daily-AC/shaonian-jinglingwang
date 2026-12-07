@@ -1,0 +1,1204 @@
+{
+  "$schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-07",
+  "evidenceLegend": {
+    "confirmed_original": "2013–2014 官方网页/原版UI截图/实机视频直接证实",
+    "confirmed_community": "2013–2014 贴吧/7k7k/4399 玩家一手实测解析证实",
+    "v2_custom_approximation": "原版 SWF 未公开精确常数，V2 src/engine/core.ts 采用的标准/自定近似",
+    "unverified": "无一手数字证据，显式标注 [UNVERIFIED / 存疑]"
+  },
+  "attributeTypeSystem": {
+    "evidenceStatus": "confirmed_original",
+    "core16Types": [
+      "普",
+      "斗",
+      "飞",
+      "毒",
+      "地",
+      "虫",
+      "鬼",
+      "钢",
+      "火",
+      "水",
+      "草",
+      "电",
+      "超",
+      "冰",
+      "龙",
+      "恶"
+    ],
+    "late17thType": {
+      "name": "圣",
+      "introduced": "2014 暑期（随神尊六将第6将 #438 圣奇奥实装）",
+      "chartEvidenceStatus": "unverified",
+      "note": "7k7k 2014-08-30 更新版克制表 (667591.html) 未入 Wayback，故「圣」系原版精确克制倍率缺失！V2 温和扩展为：圣→恶 2×、圣→钢/圣 0.5×、恶/鬼→圣 0.5×（v2_custom_approximation）。"
+    },
+    "extraLateTypesCheck": "经全库核验（#1~#488 百科 + 4399 28活页 + 贴吧），停服前**不存在**第 18 个基础属性（无岩石/妖精/光/机械/暗影独立系；岩石归地系，机械名钢系）。",
+    "dualTypesInDex1To488": [
+      "冰、斗",
+      "冰、飞",
+      "圣、龙",
+      "恶、钢",
+      "恶、飞",
+      "恶、鬼",
+      "恶、龙",
+      "毒、飞",
+      "毒、龙",
+      "水、冰",
+      "水、斗",
+      "水、钢",
+      "火、斗",
+      "电、钢",
+      "草、超",
+      "草、飞",
+      "虫、水",
+      "超、冰",
+      "超、飞",
+      "钢、超",
+      "飞、普",
+      "飞、龙",
+      "鬼、火"
+    ],
+    "dualTypesCountIn488": 23,
+    "post488AdditionalDualTypes": [
+      "飞、超（#521 周瑜，wb_zhouyu.html 实证；若计入#488内『超、飞』#449罗杰/#450泽罗，则属同对词序反转）"
+    ],
+    "erratum2014Infographic": "7k7k 2014修订彩图(type_chart_2014.png)漏印 草→虫=0.5×；经 2013 原矩阵(type_chart_2013.jpg) 与 2013-04-15 主宠攻略核实为 0.5×。",
+    "multipliers": {
+      "superEffective": 2.0,
+      "dualSuperEffective": 4.0,
+      "neutral": 1.0,
+      "notVeryEffective": 0.5,
+      "dualNotVeryEffective": 0.25,
+      "immuneMatrixValue": 0,
+      "immuneActualDamage": "FIXED_1_DAMAGE（攻击无效固定造成 1 点伤害，非 0 伤害！）"
+    },
+    "immunePairs7": [
+      [
+        "普",
+        "鬼"
+      ],
+      [
+        "斗",
+        "鬼"
+      ],
+      [
+        "毒",
+        "钢"
+      ],
+      [
+        "地",
+        "飞"
+      ],
+      [
+        "鬼",
+        "普"
+      ],
+      [
+        "电",
+        "地"
+      ],
+      [
+        "超",
+        "恶"
+      ]
+    ],
+    "matrix16x16": {
+      "普": {
+        "普": 1,
+        "斗": 1,
+        "飞": 1,
+        "毒": 1,
+        "地": 1,
+        "虫": 1,
+        "鬼": 0,
+        "钢": 0.5,
+        "火": 1,
+        "水": 1,
+        "草": 1,
+        "电": 1,
+        "超": 1,
+        "冰": 1,
+        "龙": 1,
+        "恶": 1
+      },
+      "斗": {
+        "普": 2,
+        "斗": 1,
+        "飞": 0.5,
+        "毒": 0.5,
+        "地": 1,
+        "虫": 0.5,
+        "鬼": 0,
+        "钢": 2,
+        "火": 1,
+        "水": 1,
+        "草": 1,
+        "电": 1,
+        "超": 0.5,
+        "冰": 2,
+        "龙": 1,
+        "恶": 2
+      },
+      "飞": {
+        "普": 1,
+        "斗": 2,
+        "飞": 1,
+        "毒": 1,
+        "地": 1,
+        "虫": 2,
+        "鬼": 1,
+        "钢": 0.5,
+        "火": 1,
+        "水": 1,
+        "草": 2,
+        "电": 0.5,
+        "超": 1,
+        "冰": 1,
+        "龙": 1,
+        "恶": 1
+      },
+      "毒": {
+        "普": 1,
+        "斗": 1,
+        "飞": 1,
+        "毒": 0.5,
+        "地": 0.5,
+        "虫": 1,
+        "鬼": 0.5,
+        "钢": 0,
+        "火": 1,
+        "水": 1,
+        "草": 2,
+        "电": 1,
+        "超": 1,
+        "冰": 1,
+        "龙": 1,
+        "恶": 1
+      },
+      "地": {
+        "普": 1,
+        "斗": 1,
+        "飞": 0,
+        "毒": 2,
+        "地": 1,
+        "虫": 0.5,
+        "鬼": 1,
+        "钢": 2,
+        "火": 2,
+        "水": 1,
+        "草": 0.5,
+        "电": 2,
+        "超": 1,
+        "冰": 1,
+        "龙": 1,
+        "恶": 1
+      },
+      "虫": {
+        "普": 1,
+        "斗": 0.5,
+        "飞": 0.5,
+        "毒": 0.5,
+        "地": 1,
+        "虫": 1,
+        "鬼": 0.5,
+        "钢": 0.5,
+        "火": 0.5,
+        "水": 1,
+        "草": 2,
+        "电": 1,
+        "超": 2,
+        "冰": 1,
+        "龙": 1,
+        "恶": 2
+      },
+      "鬼": {
+        "普": 0,
+        "斗": 1,
+        "飞": 1,
+        "毒": 1,
+        "地": 1,
+        "虫": 1,
+        "鬼": 2,
+        "钢": 0.5,
+        "火": 1,
+        "水": 1,
+        "草": 1,
+        "电": 1,
+        "超": 2,
+        "冰": 1,
+        "龙": 1,
+        "恶": 0.5
+      },
+      "钢": {
+        "普": 1,
+        "斗": 1,
+        "飞": 1,
+        "毒": 1,
+        "地": 1,
+        "虫": 1,
+        "鬼": 1,
+        "钢": 0.5,
+        "火": 0.5,
+        "水": 0.5,
+        "草": 1,
+        "电": 0.5,
+        "超": 1,
+        "冰": 2,
+        "龙": 1,
+        "恶": 1
+      },
+      "火": {
+        "普": 1,
+        "斗": 1,
+        "飞": 1,
+        "毒": 1,
+        "地": 1,
+        "虫": 2,
+        "鬼": 1,
+        "钢": 2,
+        "火": 0.5,
+        "水": 0.5,
+        "草": 2,
+        "电": 1,
+        "超": 1,
+        "冰": 2,
+        "龙": 0.5,
+        "恶": 1
+      },
+      "水": {
+        "普": 1,
+        "斗": 1,
+        "飞": 1,
+        "毒": 1,
+        "地": 2,
+        "虫": 1,
+        "鬼": 1,
+        "钢": 1,
+        "火": 2,
+        "水": 0.5,
+        "草": 0.5,
+        "电": 1,
+        "超": 1,
+        "冰": 1,
+        "龙": 0.5,
+        "恶": 1
+      },
+      "草": {
+        "普": 1,
+        "斗": 1,
+        "飞": 0.5,
+        "毒": 0.5,
+        "地": 2,
+        "虫": 0.5,
+        "鬼": 1,
+        "钢": 0.5,
+        "火": 0.5,
+        "水": 2,
+        "草": 0.5,
+        "电": 1,
+        "超": 1,
+        "冰": 1,
+        "龙": 0.5,
+        "恶": 1
+      },
+      "电": {
+        "普": 1,
+        "斗": 1,
+        "飞": 2,
+        "毒": 1,
+        "地": 0,
+        "虫": 1,
+        "鬼": 1,
+        "钢": 1,
+        "火": 1,
+        "水": 2,
+        "草": 0.5,
+        "电": 0.5,
+        "超": 1,
+        "冰": 1,
+        "龙": 0.5,
+        "恶": 1
+      },
+      "超": {
+        "普": 1,
+        "斗": 2,
+        "飞": 1,
+        "毒": 2,
+        "地": 1,
+        "虫": 1,
+        "鬼": 1,
+        "钢": 0.5,
+        "火": 1,
+        "水": 1,
+        "草": 1,
+        "电": 1,
+        "超": 0.5,
+        "冰": 1,
+        "龙": 1,
+        "恶": 0
+      },
+      "冰": {
+        "普": 1,
+        "斗": 1,
+        "飞": 2,
+        "毒": 1,
+        "地": 2,
+        "虫": 1,
+        "鬼": 1,
+        "钢": 0.5,
+        "火": 0.5,
+        "水": 0.5,
+        "草": 2,
+        "电": 1,
+        "超": 1,
+        "冰": 0.5,
+        "龙": 2,
+        "恶": 1
+      },
+      "龙": {
+        "普": 1,
+        "斗": 1,
+        "飞": 1,
+        "毒": 1,
+        "地": 1,
+        "虫": 1,
+        "鬼": 1,
+        "钢": 0.5,
+        "火": 1,
+        "水": 1,
+        "草": 1,
+        "电": 1,
+        "超": 1,
+        "冰": 1,
+        "龙": 2,
+        "恶": 1
+      },
+      "恶": {
+        "普": 1,
+        "斗": 0.5,
+        "飞": 1,
+        "毒": 1,
+        "地": 1,
+        "虫": 1,
+        "鬼": 2,
+        "钢": 0.5,
+        "火": 1,
+        "水": 1,
+        "草": 1,
+        "电": 1,
+        "超": 2,
+        "冰": 1,
+        "龙": 1,
+        "恶": 0.5
+      }
+    },
+    "intrinsicStatusImmunities": {
+      "evidenceStatus": "confirmed_original",
+      "火": [
+        "烧伤"
+      ],
+      "草": [
+        "寄生"
+      ],
+      "毒": [
+        "中毒"
+      ],
+      "钢": [
+        "中毒"
+      ],
+      "冰": [
+        "冰冻"
+      ],
+      "鬼·火": [
+        "烧伤",
+        "入魔"
+      ]
+    }
+  },
+  "battleRules": {
+    "format": {
+      "evidenceStatus": "confirmed_original",
+      "standard": "1v1 单体回合制（随身最多6只，部分模式3v3）",
+      "special2v2": "2014-08 两周年新增限时 2v2 双打大作战（8组随机配对）",
+      "skillSlots": 4,
+      "resource": "纯 PP 制（常见 1/3/5/10/15/20/25），无怒气槽"
+    },
+    "turnTimer": {
+      "evidenceStatus": "confirmed_original",
+      "pveSeconds": 20,
+      "pvpSeconds": 10,
+      "sources": [
+        "xialulu_04_t039s.jpg",
+        "BV1Hs411T7H4_p1_pk.mp4",
+        "video-deep-archive.md#L149"
+      ],
+      "v2Note": "核查 V2 是否区分 PvP 10s vs PvE 20s"
+    },
+    "gymBattleRestrictions": {
+      "evidenceStatus": "confirmed_original",
+      "forbidItems": true,
+      "forbidRun": true,
+      "dailyLimitPerGym": 3,
+      "source": "7k7k_p1_06_t085s.jpg & 20140915-670834.html"
+    },
+    "damageFormula": {
+      "evidenceStatus": "v2_custom_approximation",
+      "originalKnownFacts": [
+        "存在随机伤害波动（tieba:3139548129『由于伤害有波动』）",
+        "攻击无效固定造成 1 点伤害（type_chart_2014.png）",
+        "支持固定伤害技（如夏努努固伤300+固伤200、圣·伊特诺斯灵魂干涉）",
+        "支持双倍反击技（复仇意志：变化技时打1点；汉莫拉比：仅物理伤害×2）",
+        "支持无视防御（千军破、生命转化）"
+      ],
+      "v2Formula": "max(1, floor((((2*Lv/5 + 2) * Power * (A/D)) / 50 + 2) * STAB * TypeEff * Weather * Crit * rand(0.88, 1.00))) * hits",
+      "v2FileRef": "src/engine/core.ts#L906-L916",
+      "discrepancyNote": "V2 波动为 0.88~1.00（常见 Gen3+ 为 0.85~1.00），STAB/Crit 原版 SWF 精确系数未公开。"
+    },
+    "stab": {
+      "evidenceStatus": "unverified",
+      "v2Value": 1.5,
+      "note": "原版 SWF 未公开 STAB 精确倍率，V2 近似 1.5× [UNVERIFIED / 存疑]"
+    },
+    "immunityFixedOne": {
+      "evidenceStatus": "confirmed_original",
+      "rule": "7 对无效属性命中攻击技时固定造成 1 点伤害（非 0）；变化技不造成伤害。",
+      "v2Status": "exact_match",
+      "v2FileRef": "src/engine/core.ts#L807-L822"
+    },
+    "crit": {
+      "evidenceStatus": "v2_custom_approximation",
+      "originalFact": "存在会心一击/暴击（日志『暴击』），蓄气状态与暴击护符（如6级）可提升暴击率",
+      "v2BaseChance": 0.0625,
+      "v2Stage1Chance": 0.25,
+      "v2Stage2Chance": 1.0,
+      "v2Multiplier": 1.5,
+      "v2IgnoresUnfavorableStages": true,
+      "v2FileRef": "src/engine/core.ts#L864-L874,L909"
+    },
+    "weather": {
+      "evidenceStatus": "v2_custom_approximation",
+      "originalWeatherHallWheel6": [
+        "晴",
+        "多云",
+        "月夜",
+        "雨",
+        "雷雨",
+        "龙卷风"
+      ],
+      "originalSource": "44_weather_hall_ui.jpg（绝版精灵气象馆） & BV1f54y1D78v（弯月寒夜）",
+      "v2Weather6": {
+        "sunny": "火×1.3, 水×0.8",
+        "clear": "1.0",
+        "rain": "水×1.3, 火×0.8",
+        "snow": "冰×1.25",
+        "moon": "鬼/恶×1.25",
+        "sand": "地/钢×1.2"
+      },
+      "discrepancyNote": "原版气象馆含『多云/雷雨/龙卷风』，V2 替换为『clear/snow/sand』；原版精确天气倍率未见文档 [UNVERIFIED]。"
+    },
+    "accuracy": {
+      "evidenceStatus": "unverified",
+      "v2Rule": "1~100 命中率，0 或 999 表示必中；未见原版精确命中/闪避阶数表。"
+    },
+    "turnOrderAndTieBreak": {
+      "evidenceStatus": "confirmed_original",
+      "rules": [
+        "1. 先手技能优先出招（如疾速射线、上古血脉、斗气护盾、眩晕之光）",
+        "2. 比较有效速度（高者先出）",
+        "3. 【原版独特规则】同速度同种族精灵对战，出招顺序交替反复（第1回合左先、第2回合右先），非纯 50/50 随机！[7k7k:20130625-588901.html]"
+      ],
+      "v2Status": "exact_match",
+      "v2FileRef": "src/engine/core.ts#L975-L993"
+    },
+    "selfDestructSpeedEdgeCase": {
+      "evidenceStatus": "confirmed_community",
+      "rule": "贴吧 3139548129（超系3A攻略）：若敌方第2只先手自杀（钢系免疫刚烈伤害），我方当回合尚未打出的攻击会**直接顺延命中刚替换上场的第3只精灵**，省下1回合！",
+      "v2Status": "missing"
+    }
+  },
+  "statusConditionsAndStatStages": {
+    "statStages": {
+      "evidenceStatus": "v2_custom_approximation",
+      "originalFacts": [
+        "实证单次升降可达 ±1、±2、±3（如扎克+2特攻技与『+3特攻减3特防』技；比尔祝福攻/特攻+2或+3；日志『特攻等级减少1点』）",
+        "支持反转弱化（上古血脉）"
+      ],
+      "v2Range": [
+        -6,
+        6
+      ],
+      "v2Formula": "s >= 0 ? (2 + s) / 2 : 2 / (2 - s)",
+      "v2FileRef": "src/engine/core.ts#L60-L63"
+    },
+    "debuffStatuses": [
+      {
+        "id": "burn",
+        "name": "烧伤 / 灼烧（另见重度烧伤）",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "火系、鬼·火系",
+        "v2Effect": "物攻×0.5，回合末扣 1/12 maxHP（原版精确比例 UNVERIFIED）",
+        "inV2": true
+      },
+      {
+        "id": "poison",
+        "name": "中毒",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "毒系、钢系",
+        "originalFrameCheck": "BV1Hs411T7H4?p=2 实测回合末扣 -42 HP",
+        "v2Effect": "回合末扣 1/8 maxHP",
+        "inV2": true
+      },
+      {
+        "id": "freeze",
+        "name": "冰冻",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "冰系、水·冰系",
+        "v2Effect": "无法行动，每回合28%解冻",
+        "inV2": true
+      },
+      {
+        "id": "paralyze",
+        "name": "麻痹",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "无明文",
+        "v2Effect": "速度×0.5，25%无法行动",
+        "inV2": true
+      },
+      {
+        "id": "leech",
+        "name": "寄生",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "草系、草·飞系",
+        "v2Effect": "回合末吸取 1/8 maxHP 给对手",
+        "inV2": true
+      },
+      {
+        "id": "confuse",
+        "name": "混乱",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "无明文",
+        "v2Effect": "25%解除，33%自伤 12% maxHP",
+        "inV2": true
+      },
+      {
+        "id": "mad",
+        "name": "入魔（原版特色）",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "鬼·火系",
+        "synergy": "受「灵魂召唤」2×伤害",
+        "v2Effect": "回合末扣 1/12 maxHP + 连携2×",
+        "inV2": true
+      },
+      {
+        "id": "bruise",
+        "name": "瘀伤（原版特色）",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "无明文",
+        "synergy": "削弱回血；受「斗魂切割/腥红报复」2×伤害",
+        "v2Effect": "回复减半 + 连携2×",
+        "inV2": true
+      },
+      {
+        "id": "bind",
+        "name": "束缚（原版特色）",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "无明文",
+        "synergy": "如「吓到了」束缚6回合；受「走你/复仇之翼」2×伤害",
+        "v2Effect": "回合末扣 1/10 maxHP + 连携2×",
+        "inV2": true
+      },
+      {
+        "id": "delay",
+        "name": "拖延（原版特色）",
+        "evidenceStatus": "confirmed_original",
+        "immunity": "无明文",
+        "v2Effect": "速度×0.65，30%延误行动",
+        "inV2": true
+      },
+      {
+        "id": "sleep",
+        "name": "睡眠 / 休眠",
+        "evidenceStatus": "confirmed_original",
+        "source": "wb_zhouyu.html（天妒英才几率睡眠）",
+        "inV2": false,
+        "discrepancy": "V2 StatusEffect 枚举缺失 sleep！"
+      },
+      {
+        "id": "stun",
+        "name": "眩晕（1~3回合无法行动）",
+        "evidenceStatus": "confirmed_original",
+        "source": "wb_sitake.html（断罪之刃/眩晕之光/流星射线，异次元斩2×）",
+        "inV2": false,
+        "discrepancy": "V2 StatusEffect 枚举缺失 stun！"
+      },
+      {
+        "id": "coagulate",
+        "name": "凝固（无法吸血/回血）",
+        "evidenceStatus": "confirmed_original",
+        "source": "爱洛斯「厄灾」技能表",
+        "inV2": false,
+        "discrepancy": "V2 缺失"
+      },
+      {
+        "id": "illusion_status",
+        "name": "幻想（紫蓝胶囊）",
+        "evidenceStatus": "confirmed_original",
+        "source": "BV1Hs411T7H4?p=2 t=111s 实机录屏",
+        "inV2": false,
+        "discrepancy": "V2 缺失"
+      }
+    ],
+    "selfBuffStatuses": [
+      "护盾/圣盾",
+      "速度愤怒",
+      "凝神",
+      "蓄气(高会心)",
+      "忍耐(如灭魂曲濒死代价)",
+      "怨恨/仇恨(濒死降敌全属性)",
+      "愤怒(爱洛斯)"
+    ]
+  },
+  "captureSystem": {
+    "evidenceStatus": "v2_custom_approximation",
+    "originalConfirmed": [
+      "全明雷遇敌 + 12城镇随机明雷进幻梦空间",
+      "VIP2 起每周捕捉必中机会增加到 5 次 [7k7k:625787]",
+      "存在每日/总量捕捉次数限制 [B站 BV1eR4y127zD 评论]",
+      "小屋星座祝福（每日免费点3星，升至1/512档提升）可降低野外遇到1品低品质精灵概率"
+    ],
+    "v2Formula": "chance = clamp((catchRate/255) * ((3*maxHp - 2*hp)/(3*maxHp)) * ballBonus * statusBonus * 1.15, 0.06, 0.96); statusBonus = 1.75 (freeze/bind/mad) or 1.4 (other)",
+    "v2BallMultipliers": {
+      "ball_normal": 1.0,
+      "ball_great": 1.6,
+      "ball_ultra": 2.4,
+      "ball_master": 999
+    },
+    "v2FileRef": "src/engine/core.ts#L1068-L1105",
+    "unverifiedNote": "原版各档精灵球精确倍率与压血捕捉公式未公开 [UNVERIFIED / 存疑]。"
+  },
+  "growthFormulas": {
+    "levelAndExpCurve": {
+      "levelRange": [
+        1,
+        100
+      ],
+      "evidenceStatus": "v2_custom_approximation",
+      "originalExpAnchors": [
+        {
+          "source": "15号公路温泉",
+          "value": "10分钟 = 60,000 EXP（VIP 200% = 120,000）"
+        },
+        {
+          "source": "梦幻之塔大奖格",
+          "value": "100,000 EXP（8格占2格）"
+        },
+        {
+          "source": "VIP好运（每周1次）",
+          "value": "≥ 100,000 EXP"
+        },
+        {
+          "source": "庄园旅游",
+          "value": "蹭车 5,000 / 学徒 5,000 / 直升机 12,500 EXP"
+        },
+        {
+          "source": "庄园破案 / 卡牌",
+          "value": "约 15,000 EXP/日（卡牌 3×5,000）"
+        },
+        {
+          "source": "万花筒",
+          "value": "5,000 EXP/场"
+        },
+        {
+          "source": "BV1JV411T7o6 P1 实机",
+          "value": "单场升级结算 EXP+20,577"
+        }
+      ],
+      "v2ExpForLevel": "floor(20 + 12*lv + 3*lv^2 + (lv>60 ? 5*(lv-60)^2.2 : 0))",
+      "v2TotalExpLv1To100": 1247251,
+      "discrepancyNote": "V2 Lv.1→100 累计仅约 165 万 EXP（快速单机曲线），原版单次温泉即 60,000 EXP 说明原版总经验量级显著更高或高段更陡 [精确表 UNVERIFIED]。"
+    },
+    "sixStatsFormula": {
+      "evidenceStatus": "v2_custom_approximation",
+      "fieldNames": [
+        "HP（体力）",
+        "攻击（物/普攻）",
+        "防御（物/普防）",
+        "特攻",
+        "特防",
+        "速度"
+      ],
+      "originalMaleBonus": {
+        "evidenceStatus": "confirmed_original",
+        "rule": "同种、同个体、同性格下，雄性(♂)除速度外的 5 项能力比雌性(♀)高 1 点！[7k7k:20130625-588901.html]",
+        "v2Match": true
+      },
+      "v2HpFormula": "floor(((2*base + iv + floor(ev/4)) * lv)/100) + lv + 10 + (male ? 1 : 0)",
+      "v2OtherStatFormula": "floor((floor(((2*base + iv + floor(ev/4)) * lv)/100) + 5) * natureMult) + (male && stat!='spd' ? 1 : 0)",
+      "verifiedLv100Anchors": [
+        {
+          "name": "5品火爆兔",
+          "hp": 367,
+          "atk": 292,
+          "def": 248,
+          "spatk": 183,
+          "spdef": 184,
+          "spd": 172,
+          "note": "61_talent_guide_201304.jpg"
+        },
+        {
+          "name": "扎克 (#354)",
+          "hp": 351,
+          "atk": 204,
+          "def": 192,
+          "spatk": 332,
+          "spdef": 296,
+          "spd": 234,
+          "note": "wb_zhake.html: 满个体 + 255特攻/255特防努力 + 温顺2性格"
+        },
+        {
+          "name": "周瑜 (#521)",
+          "hp": 349,
+          "atk": 328,
+          "def": 272,
+          "spatk": 222,
+          "spdef": 216,
+          "spd": 252,
+          "note": "wb_zhouyu.html: 六星全满"
+        },
+        {
+          "name": "花冠鹿 (#3)",
+          "hp": 296,
+          "note": "27_charm_hufu_ui.jpg"
+        },
+        {
+          "name": "蛮斗熊猫 (#46)",
+          "hp": 310,
+          "note": "burst_lowhp_panda_check.jpg"
+        },
+        {
+          "name": "可乐冰 (#55)",
+          "hp": 314,
+          "note": "xialulu_04_t039s.jpg"
+        },
+        {
+          "name": "梦魇",
+          "hp": 324,
+          "note": "27_charm_hufu_ui.jpg"
+        },
+        {
+          "name": "发条魔灵 (#57)",
+          "hp": 326,
+          "note": "mechanics-and-ui.md (Lv.96=303)"
+        },
+        {
+          "name": "波波熊 (#7)",
+          "hp": 341,
+          "note": "mechanics-and-ui.md"
+        },
+        {
+          "name": "赫晶龙",
+          "hp": 353,
+          "note": "mechanics-and-ui.md"
+        },
+        {
+          "name": "圣·伊特诺斯",
+          "hp": 364,
+          "note": "mechanics-and-ui.md"
+        },
+        {
+          "name": "火主(满攻固执3)",
+          "atk": "≈380+（含后期星座加攻）",
+          "note": "tieba:3115232757 玩家实测回复"
+        }
+      ],
+      "baseStatsCaveat": "原版图鉴 UI 仅显示六边形雷达图而不打印整数种族值。"
+    },
+    "qualityCrownsAndShiny": {
+      "evidenceStatus": "confirmed_original",
+      "tiers": [
+        {
+          "grade": 1,
+          "ivRange": "0~5",
+          "visual": "1金冠/1星"
+        },
+        {
+          "grade": 2,
+          "ivRange": "6~10",
+          "visual": "2金冠/2星"
+        },
+        {
+          "grade": 3,
+          "ivRange": "11~19",
+          "visual": "3金冠/3星（新手赠宠默认）"
+        },
+        {
+          "grade": 4,
+          "ivRange": "20~25",
+          "visual": "4金冠/4星（左助常规强化上限）"
+        },
+        {
+          "grade": 5,
+          "ivRange": "26~31",
+          "visual": "4金冠 + 1彩冠 = 异色稀有形态！"
+        }
+      ],
+      "late2014SixStar": "2014中后期实装『六星全满』（如斯塔克/周瑜/六星神将诸葛亮&司马懿），战斗血条上方亦可见6颗星标。",
+      "maxIvFollowAura": "全满个体(6×31)跟随时脚底亮起彩虹光圈！[7k7k:588901]"
+    },
+    "ivTalentSystem": {
+      "evidenceStatus": "confirmed_original",
+      "rangePerStat": [
+        0,
+        31
+      ],
+      "dailyLimitEvolution": "2013-04 左助 3次/日 → 读条提示 4次/日 → 2014-01 小屋委托 UI 实拍 5次/日 [xiaowu_小屋个体强化攻略_1_bd4ef4.jpg]",
+      "cost": "首次 300 珍珠递增；VIP6 每日前 2 次必成",
+      "starColorsNote": "关于个体星色（白/蓝/金/紫?）：原版实证为 1~4 金冠 + 第5彩冠（无白/紫星冠截图证据 [UNVERIFIED]），但小屋采摘产出 **5色个体果实：粉色 / 白色 / 黄色 / 绿色 / 蓝色**（对应不同品相）[7k7k:633533]！"
+    },
+    "evEffortSystem": {
+      "evidenceStatus": "confirmed_original",
+      "originalSingleStatCap": 255,
+      "originalTotalCap": 510,
+      "proofOf255": "wb_zhake.html 明文『255特攻(努力值) 255特防(努力值)』",
+      "v2SingleStatCap": 252,
+      "discrepancy": "V2 MAX_EV_SINGLE=252（宝可梦Gen6习惯），原版实测为 **255**！",
+      "wheelRule": "大家努力转：6,000 珍珠/次，3等分转盘得 3 / 6 / 9 点努力值，优先分配给主宠 [xiaowu_小屋努力转攻略_2_69765f.jpg]",
+      "otherSources": [
+        "小屋修炼(抽攻/特攻/防/特防 ×1/×2/×3球)",
+        "打夏努努 +15",
+        "精灵大乱斗 +9",
+        "光照会试炼",
+        "努力值果实"
+      ],
+      "autoStorageQuirk": "2013-06 秘诀：努力值刷满 510 时主宠曾自动回仓库。",
+      "vip4Inheritance": "VIP4 原设「努力值传承」特权，2014-06-19 贴吧 3115232757 证实被官方关闭下线。"
+    },
+    "natures": {
+      "evidenceStatus": "confirmed_original",
+      "defaultOnAcquire": "平常（无修正）",
+      "basic12NoSpeedMod": true,
+      "basic12List": [
+        {
+          "name": "平常",
+          "plus": null,
+          "minus": null,
+          "note": "新入手精灵默认性格，对能力无影响"
+        },
+        {
+          "name": "固执",
+          "plus": "攻击",
+          "minus": "特攻",
+          "note": "新手/物攻宠推荐"
+        },
+        {
+          "name": "寂寞",
+          "plus": "攻击",
+          "minus": "防御"
+        },
+        {
+          "name": "顽皮",
+          "plus": "攻击",
+          "minus": "特防"
+        },
+        {
+          "name": "谨慎",
+          "plus": "特攻",
+          "minus": "攻击",
+          "note": "新手/特攻宠推荐"
+        },
+        {
+          "name": "温和",
+          "plus": "特攻",
+          "minus": "防御"
+        },
+        {
+          "name": "马虎",
+          "plus": "特攻",
+          "minus": "特防"
+        },
+        {
+          "name": "大胆",
+          "plus": "防御",
+          "minus": "攻击"
+        },
+        {
+          "name": "淘气",
+          "plus": "防御",
+          "minus": "特攻"
+        },
+        {
+          "name": "无虑",
+          "plus": "防御",
+          "minus": "特防"
+        },
+        {
+          "name": "安静",
+          "plus": "特防",
+          "minus": "攻击"
+        },
+        {
+          "name": "慎重",
+          "plus": "特防",
+          "minus": "特攻"
+        }
+      ],
+      "tiersConfirmed": [
+        "Ⅰ阶（初级12种）",
+        "Ⅱ阶（如固执Ⅱ、谨慎Ⅱ、温顺2）",
+        "Ⅲ阶（如固执Ⅲ、谨慎Ⅲ、寂寞[III]）"
+      ],
+      "tierMultipliersStatus": "v2_custom_approximation",
+      "v2Multipliers": {
+        "tier1": "+10% / -10%",
+        "tier2": "+14% / -8%",
+        "tier3": "V2 未实装 Ⅲ 阶！"
+      },
+      "costEvolution": "2013-11 截图 100 珍珠 → 2013-12 小屋攻略首次 300 珍珠递增",
+      "anomalyNote": "wb_zhake.html 出现『温顺2』（降防御），对照12初级表应为『温和Ⅱ』的口语/版本异写 [UNVERIFIED]。"
+    },
+    "traits": {
+      "evidenceStatus": "confirmed_original",
+      "detailStatus": "unverified",
+      "known": "2014-08/09 两周年与中秋公告证实「满特性」为独立养成轴（与满级/五品满个体/满努力/满护符并列），但具体特性词条表与触发数值未留存 [UNVERIFIED / 存疑]。",
+      "v2Status": "missing"
+    },
+    "intimacy": {
+      "evidenceStatus": "confirmed_original",
+      "maxHearts": 5,
+      "maxLabel": "同心（5颗红/粉心）[BV1124y1T78S 背包实拍]",
+      "exactCombatBonus": "[UNVERIFIED / 存疑]（关联活动如英姿飒爽忍者梦与亲密度礼包）",
+      "v2Status": "partial",
+      "v2Note": "V2 存有 friendship 0~5 字段，但无实战加成与同心标签完整机制"
+    },
+    "megaEvolution": {
+      "evidenceStatus": "confirmed_original",
+      "totalCatalogedInBaike": 36,
+      "triggers": [
+        "道馆精灵拜访（初代12馆）",
+        "绝版精灵气象馆（天气轮盘）",
+        "主宠超进化（J博士活动）",
+        "龙族太子活动（赫晶龙→伊特诺斯）"
+      ],
+      "rarityUpgradeExample": "主宠 黄金1星→黄金2星；道馆宠 青铜3星→白银3星；绝版宠 青铜1星→白银2星；四小强 白银3星→黄金2星",
+      "first12GymsOrder": [
+        "1 狒狒王",
+        "2 龙牙刀螂",
+        "3 雷霆战犬",
+        "4 硬甲龙",
+        "5 青羽大鹏",
+        "6 露露蔷薇",
+        "7 毒千足",
+        "8 磁力钢颚",
+        "9 链炮鱼",
+        "10 焰猞猁",
+        "11 武士袋鼠（百科道馆表空但超进化表#29录名）",
+        "12 雪卫士超进化（2014-08-13公告提及，形态名未录）"
+      ],
+      "note": "为永久形态升级（非宝可梦局内单场变身），且支持幼体/最高形态外观切换或精灵还原卡！"
+    },
+    "gym4StarTurnRating": {
+      "evidenceStatus": "confirmed_community",
+      "source": "tieba_p_3139548129.json (2014-07-01)",
+      "tiers": [
+        "3A",
+        "2A",
+        "A"
+      ],
+      "enemyTeamSize": 6,
+      "verified3ATurnLogs": {
+        "飞系": 9,
+        "鬼系": 12,
+        "电系": 12,
+        "超系": 12,
+        "地系": 13,
+        "钢系": 13,
+        "冰系": 13,
+        "恶系": 13,
+        "火系": 13,
+        "水系": "14→需暴击1次压至13回合（不暴击刷新）",
+        "草系": "16→需赌搏命/暴击压3回合至≤13回合"
+      },
+      "inferred3AThreshold": "≤ 13 回合（由11馆全部实录交叉推断，水系14差1暴击、草系16差3次；2A/A精确阈值 UNVERIFIED）",
+      "requiredPrep": [
+        "对应属性增伤徽章",
+        "大善人祝福",
+        "满个体满努力 Lv.100 队"
+      ],
+      "v2Status": "missing"
+    },
+    "philanthropistBlessing": {
+      "name": "大善人祝福（精灵能力祝福）",
+      "evidenceStatus": "confirmed_original",
+      "npc": "比尔（11号公路<大善人> / VIP乐园<收集协会会长>）",
+      "source": "7k7k:20131221-625789.html",
+      "effects": {
+        "VIP1": "攻击等级 +2、特攻等级 +2",
+        "VIP2_to_6": "攻击等级 +3、特攻等级 +3"
+      },
+      "duration": "限时 Buff（2014曾发『大善人祝福时间加长预告』，精确分钟数 UNVERIFIED）",
+      "v2Status": "missing"
+    },
+    "weeklySpriteMood": {
+      "name": "精灵周心情（精灵心情周）",
+      "evidenceStatus": "confirmed_original",
+      "source": "20_weekly_mood_ui.jpg & 7k7k:20131220-625546.html",
+      "rule": "每周四/周期轮换（例：12月19日-12月25日）：3个系别的白银(1~3星)为「亢奋心情」(橙笑脸)，3个系别的白银(1~3星)为「低落心情」(蓝哭脸，无法发挥100%实力)。",
+      "exactMultiplier": "[UNVERIFIED / 存疑]",
+      "v2Status": "missing"
+    },
+    "combatPowerFormula": {
+      "name": "战斗力 (CP) 体系",
+      "evidenceStatus": "confirmed_original",
+      "exactFormulaStatus": "unverified",
+      "confirmedComponents": [
+        {
+          "component": "精灵基础六维/努力值",
+          "verifiedFact": "1点努力值 = 1点战斗力！（7k7k:20140306-638221.html『69金币换60点战斗力，1点努力值=1点战斗力』）"
+        },
+        {
+          "component": "装扮战斗力（服装/神装）",
+          "verifiedFact": "2014-04-09 实装『装扮战斗力诞生』(7k7k:643579)"
+        },
+        {
+          "component": "星座加成",
+          "verifiedFact": "后期星座可加攻击等属性（tieba:3115232757）"
+        },
+        {
+          "component": "战斗力组合（图鉴羁绊）",
+          "verifiedFact": "四小强（可乐冰+蛮斗熊猫+五毒蝎+发条魔灵）额外 +300 战力[40_pet_combo_ui.jpg]；特别版/超进化四小强额外 +800+ 战力[7k7k:638207]；另有天翼、青铜战斗力组合"
+        },
+        {
+          "component": "家族职位 & 家族科技",
+          "verifiedFact": "2014-04-16 实装『家族职位得战力』(7k7k:644701)；家族科技提升战力(baike)"
+        },
+        {
+          "component": "护符 & 精灵装备",
+          "verifiedFact": "6槽护符直接计入当前战力(27_charm_hufu_ui.jpg: 7819)；2014-08 精灵装备提升战力"
+        }
+      ],
+      "observedTotals": [
+        "前期主线 1,753 (BV1JV411T7o6 P2)",
+        "中期小屋护符页 7,819",
+        "庄园卡牌满战力 8,700",
+        "2014中期沈阳市玩家 23,391 (BV1124y1T78S)"
+      ],
+      "v2Formula": "round(hp*1.15 + atk*1.2 + def*1.05 + spatk*1.2 + spdef*1.05 + spd*1.15 + crownGrade*28 + (isShiny ? 65 : 0))",
+      "v2FileRef": "src/engine/core.ts#L192-L200"
+    }
+  },
+  "v2VsOriginalDiscrepancies": [
+    {
+      "topic": "单项努力值上限",
+      "original": "255（扎克 255/255 实测）",
+      "v2": "252 (core.ts#L36)",
+      "severity": "medium",
+      "action": "V3 可改为 255（注：252 与 255 在 floor(ev/4) 下差 0，但原版总和 255+255=510 恰好满额）"
+    },
+    {
+      "topic": "性格 Ⅲ 阶",
+      "original": "实证 Ⅰ / Ⅱ / Ⅲ 三阶（固执Ⅲ、谨慎Ⅲ、寂寞[III]）",
+      "v2": "仅实现 Ⅰ 阶与 Ⅱ 阶 (world.ts#L42-L67)",
+      "severity": "medium",
+      "action": "补齐 Ⅲ 阶性格"
+    },
+    {
+      "topic": "异常状态缺漏",
+      "original": "含 睡眠、眩晕(1~3回合)、凝固、幻想",
+      "v2": "StatusEffect 仅 10 种，缺 sleep/stun/coagulate/illusion",
+      "severity": "high",
+      "action": "补全 sleep 与 stun（周瑜/斯塔克核心机制）"
+    },
+    {
+      "topic": "四小强组合名单",
+      "original": "可乐冰 + 蛮斗熊猫 + 五毒蝎 + 发条魔灵 (+300战力)",
+      "v2": "kelebing + mandouxiongmao + jiqiaomoling + pengkesanbao (world.ts#L548)",
+      "severity": "high",
+      "action": "修正为五毒蝎 + 发条魔灵（rgba_sprites 已存档机械五毒蝎等！）"
+    },
+    {
+      "topic": "繁殖配方与等级门槛",
+      "original": "14 条 Lv.100 异性同种→Ⅱ代(白银2)→Ⅲ代(黄金1)",
+      "v2": "8 条简化 Lv.20~35 配方（含跨种）(world.ts#L436)",
+      "severity": "medium",
+      "action": "保留便捷模式或提供原版14条经典谱系"
+    },
+    {
+      "topic": "道馆 4星 3A 回合评级",
+      "original": "6宠道馆按回合评 3A(≤13回合)/2A/A",
+      "v2": "未实装",
+      "severity": "medium",
+      "action": "道馆结算新增 3A/2A/A 评级"
+    },
+    {
+      "topic": "大善人祝福 & 属性增伤徽章",
+      "original": "比尔给攻/特攻 +2/+3 限时祝福；徽章增伤",
+      "v2": "未实装",
+      "severity": "medium",
+      "action": "11号公路比尔新增祝福按钮"
+    },
+    {
+      "topic": "精灵周心情",
+      "original": "每周3系白银亢奋 / 3系白银低落",
+      "v2": "未实装",
+      "severity": "low",
+      "action": "可作为周常/可切换彩蛋"
+    },
+    {
+      "topic": "PvP 回合倒计时",
+      "original": "PvE 20秒 / PvP 10秒",
+      "v2": "统一按 20 秒",
+      "severity": "low",
+      "action": "竞技场/王者之战切 10s"
+    },
+    {
+      "topic": "伤害随机波动范围",
+      "original": "存在波动（精确下限未公开）",
+      "v2": "0.88 ~ 1.00 (core.ts#L910)",
+      "severity": "low",
+      "action": "可记录为近似值"
+    },
+    {
+      "topic": "天气类型集合",
+      "original": "气象馆6天气：晴/多云/月夜/雨/雷雨/龙卷风",
+      "v2": "sunny/clear/rain/snow/moon/sand",
+      "severity": "low",
+      "action": "气象馆回归时补齐雷雨/龙卷风/多云"
+    },
+    {
+      "topic": "特性 / 精灵装备 / 努力值重置传承",
+      "original": "2014 后期独立养成轴",
+      "v2": "未实装",
+      "severity": "medium",
+      "action": "V3 新增努力值重置/传承（圆2014贴吧心愿）"
+    },
+    {
+      "topic": "自杀技先手顺延命中下只",
+      "original": "敌方先手自杀时我方攻击顺延命中第3只",
+      "v2": "未实装",
+      "severity": "low",
+      "action": "记录为原版冷知识/可选"
+    },
+    {
+      "topic": "战力 CP 公式",
+      "original": "1努力值=1战力 + 装扮 + 星座 + 组合 + 家族职位 + 护符 + 装备",
+      "v2": "纯六维加权 + crownGrade*28 + shiny*65 (core.ts#L192)",
+      "severity": "medium",
+      "action": "纳入组合/护符/装扮/家族战力拆分展示"
+    },
+    {
+      "topic": "第二只主宠触发时机",
+      "original": "第2章第7节（第10馆阿彻之后），默认3品",
+      "v2": "第2馆艾米丽后即赠，Lv.12 四品 (world.ts#L2493)",
+      "severity": "low",
+      "action": "文档明示为现代节奏优化"
+    },
+    {
+      "topic": "服务器 0007/0008 命名",
+      "original": "0007 嫩叶鹿 / 0008 花冠鹿",
+      "v2": "0007 火芯兔 / 0008 波波熊 (world.ts#L37-38)",
+      "severity": "low",
+      "action": "对齐原版选服画面"
+    }
+  ]
+}

@@ -1,0 +1,2519 @@
+{
+  "$schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-07",
+  "summary": {
+    "totalCurrencies": 25,
+    "totalCategories": 19,
+    "totalCatalogedItems": 100,
+    "byV2Status": {
+      "implemented": 26,
+      "missing": 74
+    },
+    "byConfidence": {
+      "confirmed": 80,
+      "partial": 7,
+      "v2_custom": 12,
+      "unverified": 1
+    },
+    "v2ActualShopItemCount": 17,
+    "v2ActualCostumeCount": 6,
+    "v2ActualCharmCount": 10
+  },
+  "shopsAndExchanges": [
+    {
+      "name": "主商城（底栏）",
+      "currencies": [
+        "珍珠",
+        "趣丸币",
+        "金币",
+        "贝壳",
+        "商城积分"
+      ],
+      "notes": "常规道具、时装、聊天框、礼包、2000积分换机械五毒蝎"
+    },
+    {
+      "name": "荣誉商店（竞技中心）",
+      "currencies": [
+        "荣誉值"
+      ],
+      "tabs": [
+        "普通商店",
+        "高级商店"
+      ],
+      "verifiedStock": [
+        "初级体力回复药(50荣誉,限20)",
+        "珍珠(199荣誉,限10)",
+        "精灵改名卡(399荣誉,限1)",
+        "技能石--颤栗(399荣誉,限1)"
+      ]
+    },
+    {
+      "name": "声望商店（2014-03开张）",
+      "currencies": [
+        "声望"
+      ],
+      "notes": "出售品质胶囊等"
+    },
+    {
+      "name": "乐乐商铺（2013-10）",
+      "currencies": [
+        "乐乐卡/点券/待考"
+      ],
+      "notes": "7k7k目录提及"
+    },
+    {
+      "name": "比尔邮票兑换 / 抢购（11号公路 & VIP乐园）",
+      "currencies": [
+        "邮票"
+      ],
+      "notes": "20邮票小几率换品质胶囊；体力强化药剂；精灵约战卡"
+    },
+    {
+      "name": "黄金岛交易行（2014-04-23）",
+      "currencies": [
+        "待考"
+      ],
+      "notes": "玩家间可交易物品交易行"
+    },
+    {
+      "name": "字母卡兑换（菜菜/莱莱/VIP乐园）",
+      "currencies": [
+        "字母卡"
+      ],
+      "notes": "7张相同换1甜甜圈；VIP拼3单词换套装"
+    }
+  ],
+  "vipTiers": {
+    "evolution": "2013-12 为 VIP1–VIP6；2014-07 扩展至 VIP1–VIP9（VIP9 关联神宠仙境青龙莫桑克）",
+    "verifiedPerks": {
+      "VIP1": "省时便利；比尔能力祝福 攻+2/特攻+2；至尊大回馈送专属精灵玲玲；经验+10%等基础VIP特权",
+      "VIP2": "每周捕捉必中机会增加到 5 次；比尔祝福 攻+3/特攻+3；免费补签在线礼(VIP2-9)；随机品质胶囊",
+      "VIP3": "挂机/温泉经验 +100%（200% EXP）；送神兽",
+      "VIP4": "送两只神宠；努力值传承（注意：2014-06-19 贴吧 3115232757 证实该功能曾被关闭引发玩家抗议！）",
+      "VIP5": "赠送宠物",
+      "VIP6": "每日免费培育性格 + 每日前2次个体强化必成功 + 每周25,000珍珠 + 每月350邮票 + 额外送价值488趣丸币神宠与40万珍珠 + 全民领金币每日最多7个"
+    }
+  },
+  "currencies": [
+    {
+      "id": "pearl",
+      "name": "珍珠",
+      "tier": "core_soft",
+      "earnSources": [
+        "战斗掉落/主线奖励",
+        "小屋温度计(1500/次)",
+        "庄园美食收集展示(2000)",
+        "活动中心珍珠派送(拾拾看)",
+        "14号公路摇钱树",
+        "21号公路考古",
+        "16号公路星座钥匙兑换",
+        "竞技中心争夺战占矿每日结算",
+        "寻宝大冒险(按声望)",
+        "荣誉商店(199荣誉,限10)",
+        "VIP6每周福利(25,000珍珠)/开通送40万",
+        "王者之战世界总冠军(300,000珍珠)",
+        "训练师之战第6关(5,000珍珠)"
+      ],
+      "sinks": [
+        "小屋洗个体/洗性格(首次300递增;早期性格100)",
+        "大家努力转(6,000/次)",
+        "小屋修炼/小屋采摘",
+        "扩建召唤阵",
+        "庄园微电影(1,000/次)",
+        "商城普通道具/服装",
+        "VIP买40中甜甜圈(20,000)",
+        "珍珠刮刮卡",
+        "VIP幸运转盘每日首转(外环)",
+        "四小强收集(80×2,000=16万/只)"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "quwan_coin",
+      "name": "趣丸币",
+      "aliases": [
+        "乐乐卡/KK卡点卡充值"
+      ],
+      "tier": "core_premium",
+      "earnSources": [
+        "人民币充值(乐乐卡/7k7k KK卡等)"
+      ],
+      "sinks": [
+        "一键满个体/最炫个体风(1趣丸币)",
+        "卸下护符",
+        "VIP开通",
+        "累充神装(如100趣丸币得异界迷幻/玫瑰贵妇)",
+        "趣丸币刮刮卡",
+        "VIP幸运转盘内环",
+        "飞行展买飞行器",
+        "直购神宠(如伊特诺斯/四小强)",
+        "冥火妖兽点亮冥火",
+        "欢乐兑换牌(充40得2张/充80得3张)"
+      ],
+      "v2Status": "missing",
+      "v2Note": "单机重逢版去除氪金货币，改由珍珠/邮票获取",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "gold_coin",
+      "name": "金币",
+      "tier": "event_shop",
+      "earnSources": [
+        "全民领金币活动(VIP6每日最多7个；需在精灵→精灵道具点击「金币包」领取)[7k7k:638221]"
+      ],
+      "sinks": [
+        "商城金币兑换：个体强化礼包(个体强化剂×2)、黄金蛋(黄金1星宠)、努力值(69金币=60点=60战力)、珍珠"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "dianquan",
+      "name": "点券（庆典点券）",
+      "tier": "event_token",
+      "earnSources": [
+        "野外公路拾取庆典点券",
+        "实体10元点券卡(tb_3273132253_1.jpg印有三主宠)"
+      ],
+      "sinks": [
+        "点券换贝壳(如2014-09-06换300贝壳)",
+        "点券换胶囊/暑假大狂欢抽奖(性格药剂/精灵球/蓝碎片/冰系精灵/装扮)"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "shell",
+      "name": "贝壳",
+      "tier": "late_premium_alt",
+      "earnSources": [
+        "点券换贝壳(300贝壳)",
+        "水果收藏家提交水果",
+        "开通VIP赠送",
+        "战力提升回馈",
+        "充值"
+      ],
+      "sinks": [
+        "后期商城/贝壳商店购物与道具兑换"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "honor",
+      "name": "荣誉值",
+      "tier": "pvp_token",
+      "earnSources": [
+        "荣誉之战(周五17:00-19:00,周六日11:00-13:00)",
+        "竞技中心切磋(罗克)"
+      ],
+      "sinks": [
+        "荣誉商店(普通/高级)：初级体力回复药(50,限20)、珍珠(199,限10)、精灵改名卡(399,限1)、技能石--颤栗(399,限1)"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "stamp",
+      "name": "邮票",
+      "tier": "special_token",
+      "visualNote": "红边邮票印『80分』+红白黄三角精灵球(31_vip_privileges.png)",
+      "earnSources": [
+        "田忌赛马终关马克(4张)",
+        "14号公路摇钱树",
+        "21号公路考古",
+        "小屋好友祝福",
+        "活动中心邮票总动员(拾拾看)",
+        "排行榜奖励",
+        "VIP6每月350张",
+        "英姿飒爽忍者梦活动"
+      ],
+      "sinks": [
+        "11号公路/VIP乐园找比尔兑换(20邮票小几率换品质胶囊；体力强化药剂；精灵约战卡)",
+        "2014-04-02曾下调比尔兑换消耗"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "reputation",
+      "name": "声望",
+      "tier": "progression_metric",
+      "earnSources": [
+        "精灵大乱斗",
+        "声望卡礼包",
+        "日常竞技/任务"
+      ],
+      "sinks": [
+        "解锁炼药(≈1040声望)、别墅(1320声望)",
+        "举办派对门槛",
+        "声望商店购胶囊(2014-03)",
+        "福利中心全民声望领尾巴/主手属性装备",
+        "声望排行榜"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "charm_value",
+      "name": "魅力值",
+      "tier": "progression_metric",
+      "earnSources": [
+        "收集/制作服装套装(单套如390/600/800)",
+        "小屋魅力/装扮"
+      ],
+      "sinks": [
+        "魅力排行榜",
+        "全民魅力值回馈(领波波/南瓜娃娃/炊火鼠/库巴娃/毒素海豹)",
+        "魅力值额外经验加成(2014-04)"
+      ],
+      "v2Status": "implemented",
+      "v2Note": "V2 制衣间展示单套魅力值(120~990)，无魅力榜/回馈",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "luck_value",
+      "name": "幸运值",
+      "tier": "event_token",
+      "earnSources": [
+        "暑期大抽奖/幸运大抽奖(领完10轮在线礼后开启)"
+      ],
+      "sinks": [
+        "兑换冰卡、小糙兽等活动精灵"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "letter_card",
+      "name": "字母卡",
+      "tier": "collectible_token",
+      "earnSources": [
+        "击败道馆馆主后「幸运翻翻翻」",
+        "小屋字母卡收藏家连连看(1次/日,得6张随机)",
+        "活动中心「字母闯出来」",
+        "竞技中心排行榜"
+      ],
+      "sinks": [
+        "7张相同字母卡找精灵中心菜菜/活动中心莱莱兑换1个甜甜圈",
+        "VIP乐园字母卡拼3个单词兑换限定套装+神秘大奖"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "family_contribution",
+      "name": "家族贡献",
+      "tier": "guild_token",
+      "earnSources": [
+        "家族活动/种树/共退敌 [具体数值与精确命名 UNVERIFIED / 存疑]"
+      ],
+      "sinks": [
+        "家族科技升级/家族职位晋升(加战力) [UNVERIFIED / 存疑]"
+      ],
+      "v2Status": "missing",
+      "confidence": "unverified"
+    },
+    {
+      "id": "family_gear",
+      "name": "齿轮",
+      "tier": "event_token",
+      "earnSources": [
+        "家族共退敌(2014-07/08, 4399:410793)"
+      ],
+      "sinks": [
+        "兑换黄金1星「熊猫大侠」"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "small_money",
+      "name": "小钱钱",
+      "tier": "minigame_token",
+      "earnSources": [
+        "庄园旅游学徒模式(50小钱钱/次)"
+      ],
+      "sinks": [
+        "庄园旅游升级/相关兑换"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "yellow_gem",
+      "name": "黄宝石",
+      "tier": "farm_token",
+      "earnSources": [
+        "小屋果园种植收获宝箱(7k7k:633547)"
+      ],
+      "sinks": [
+        "春季果园大兑换"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "planting_points",
+      "name": "种植积分",
+      "tier": "farm_metric",
+      "earnSources": [
+        "小屋果园浇灌/收获(49_home_farm_ui.jpg显示 104/200)"
+      ],
+      "sinks": [
+        "升级土地品质(如黄土地★★☆☆☆)"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "touch_value",
+      "name": "感动值",
+      "tier": "npc_token",
+      "earnSources": [
+        "17号公路听前会长讲黄金岛故事",
+        "19号公路听张博士讲超进化故事(1次/日)"
+      ],
+      "sinks": [
+        "兑换礼品"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "zodiac_key",
+      "name": "星座钥匙",
+      "tier": "route_token",
+      "earnSources": [
+        "16号公路星座宝藏选路寻宝(5分钟)",
+        "星座钥匙礼包"
+      ],
+      "sinks": [
+        "兑换潮流魔角装等套装、料理、珍珠"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "game_value",
+      "name": "游戏值",
+      "tier": "minigame_token",
+      "earnSources": [
+        "庄园12款小游戏(无限次)"
+      ],
+      "sinks": [
+        "小游戏兑换/成就"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "sport_value",
+      "name": "运动值",
+      "tier": "minigame_token",
+      "earnSources": [
+        "庄园运动会(跳伞/投射/攀越/格斗，3分钟挂机)"
+      ],
+      "sinks": [
+        "月度兑换奖品"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "mall_points",
+      "name": "商城积分",
+      "tier": "loyalty_token",
+      "earnSources": [
+        "商城消费(7k7k:627845)"
+      ],
+      "sinks": [
+        "2,000积分兑换纪念版/机械五毒蝎(#251)"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "ice_crystal",
+      "name": "冰晶石",
+      "tier": "event_token",
+      "earnSources": [
+        "寻宝大冒险每次+1颗及冒险小游戏(4399:410793)"
+      ],
+      "sinks": [
+        "累积领取寻宝礼包"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "exchange_card",
+      "name": "欢乐兑换牌",
+      "tier": "recharge_token",
+      "earnSources": [
+        "充值40趣丸币得2张 / 80趣丸币得3张(7k7k:638256)"
+      ],
+      "sinks": [
+        "兑换蓝色护符、大型努力值果实、全能品质胶囊"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "fragments",
+      "name": "蓝碎片 / 黄碎片",
+      "tier": "material_token",
+      "earnSources": [
+        "庆典点券抽奖(tieba:3273132253) / 7k7k问答索引"
+      ],
+      "sinks": [
+        "合成/兑换道具或精灵 [精确配方 UNVERIFIED]"
+      ],
+      "v2Status": "missing",
+      "confidence": "partial"
+    },
+    {
+      "id": "stamina_action",
+      "name": "行动力（体力）",
+      "tier": "energy",
+      "cap": 100,
+      "earnSources": [
+        "每日恢复50点，节假日额外+50点",
+        "玩庄园小游戏可恢复",
+        "VIP额外恢复"
+      ],
+      "sinks": [
+        "常规地图/任务行动（注意：田忌赛马、精灵大乱斗不消耗行动力）"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    }
+  ],
+  "itemCategories": [
+    {
+      "id": "heal_hp",
+      "name": "恢复药（体力药）",
+      "count": 4
+    },
+    {
+      "id": "heal_pp",
+      "name": "PP 药",
+      "count": 1
+    },
+    {
+      "id": "heal_status",
+      "name": "异常解除剂",
+      "count": 1
+    },
+    {
+      "id": "pokeball",
+      "name": "精灵球全系列",
+      "count": 6
+    },
+    {
+      "id": "exp_food",
+      "name": "甜甜圈 / 经验果",
+      "count": 4
+    },
+    {
+      "id": "ev_item",
+      "name": "努力值果实与药剂",
+      "count": 5
+    },
+    {
+      "id": "iv_quality",
+      "name": "个体果实 / 药剂 / 品质胶囊",
+      "count": 10
+    },
+    {
+      "id": "nature_item",
+      "name": "性格培育药剂",
+      "count": 2
+    },
+    {
+      "id": "charm",
+      "name": "护符（六芒星6槽）",
+      "count": 5
+    },
+    {
+      "id": "mega_item",
+      "name": "超进化道具",
+      "count": 2
+    },
+    {
+      "id": "sprite_egg",
+      "name": "精灵蛋",
+      "count": 6
+    },
+    {
+      "id": "farm_seed_crop",
+      "name": "种植种子与作物",
+      "count": 3
+    },
+    {
+      "id": "building_mat",
+      "name": "木材 / 石材建材",
+      "count": 2
+    },
+    {
+      "id": "cooking_food",
+      "name": "烹饪食材与大餐",
+      "count": 6
+    },
+    {
+      "id": "costume_set",
+      "name": "服装套装（时装）",
+      "count": 9
+    },
+    {
+      "id": "god_gear_equip",
+      "name": "神装 / 精灵装备与强化石",
+      "count": 8
+    },
+    {
+      "id": "furniture_decor",
+      "name": "家具 / 墙饰 / 地板",
+      "count": 7
+    },
+    {
+      "id": "chat_frame_title",
+      "name": "聊天框 / 称号",
+      "count": 6
+    },
+    {
+      "id": "pack_voucher",
+      "name": "礼包 / 兑换券 / 功能卡 / 技能石",
+      "count": 13
+    }
+  ],
+  "items": [
+    {
+      "id": "potion_basic_orig",
+      "name": "初级体力回复药（原版）",
+      "category": "heal_hp",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "回复单只精灵体力（早期小屋药箱血药标注仅限PvP使用；V2回复45HP）",
+      "price": {
+        "honor": 50,
+        "v2Pearls": 150
+      },
+      "stackCap": 20,
+      "sources": [
+        "荣誉商店普通店(50荣誉,限20)[41_honor_shop_ui.jpg]",
+        "打完神兽山黑衣人后小屋药箱"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed",
+      "note": "V2 命名为「初级恢复药」"
+    },
+    {
+      "id": "potion_mid",
+      "name": "中级恢复药",
+      "category": "heal_hp",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "回复单只精灵 120 HP（V2数值；原版中/高血药精确回复量待考）",
+      "price": {
+        "v2Pearls": 450
+      },
+      "stackCap": 200,
+      "sources": [
+        "V2商城"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "potion_high",
+      "name": "高级恢复药",
+      "category": "heal_hp",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "回满单只精灵 100% HP（V2数值）",
+      "price": {
+        "v2Pearls": 1200
+      },
+      "stackCap": 200,
+      "sources": [
+        "V2商城"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "hp_enhance_tonic",
+      "name": "体力强化药剂",
+      "category": "heal_hp",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "强化/提升精灵体力相关属性（精确点数待考 [UNVERIFIED]）",
+      "price": {
+        "stamp": "邮票兑换/抢购(数量待考)"
+      },
+      "stackCap": null,
+      "sources": [
+        "比尔邮票兑换/邮票抢购[7k7k:625790/625791]"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "pp_elixir",
+      "name": "PP 活力剂",
+      "category": "heal_pp",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "恢复单只精灵全部技能 10 点 PP（V2设定；原版精确PP药名未在存档中检出 [UNVERIFIED]）",
+      "price": {
+        "v2Pearls": 650
+      },
+      "stackCap": 200,
+      "sources": [
+        "V2商城"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "status_cure",
+      "name": "异常解除剂",
+      "category": "heal_status",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": false,
+        "target": "single_pet"
+      },
+      "effect": "解除烧伤/中毒/冰冻/寄生/麻痹/混乱/入魔/瘀伤/束缚/拖延（V2设定；原版精确名待考 [UNVERIFIED]）",
+      "price": {
+        "v2Pearls": 300
+      },
+      "stackCap": 200,
+      "sources": [
+        "V2商城"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "ball_normal",
+      "name": "精灵球（普通精灵球）",
+      "category": "pokeball",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": false,
+        "target": "enemy_wild"
+      },
+      "effect": "红上白下+中央黄色正三角形扣徽，捕捉野生精灵（V2倍率 1.0×）",
+      "price": {
+        "v2Pearls": 200,
+        "original": "商城/点券抽奖[原价UNVERIFIED]"
+      },
+      "stackCap": 999,
+      "sources": [
+        "商城购买[7k7k:666329]",
+        "庆典点券抽奖[tieba:3273132253]",
+        "任务赠送"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "ball_mid",
+      "name": "中级精灵球",
+      "category": "pokeball",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": false,
+        "target": "enemy_wild"
+      },
+      "effect": "中阶捕捉球 [原版是否存在独立中级球名及倍率 UNVERIFIED / 存疑]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "待考"
+      ],
+      "v2Status": "missing",
+      "confidence": "unverified"
+    },
+    {
+      "id": "ball_great",
+      "name": "高级精灵球",
+      "category": "pokeball",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": false,
+        "target": "enemy_wild"
+      },
+      "effect": "高阶捕捉球（V2倍率 1.6×；原版精确命名与倍率 UNVERIFIED）",
+      "price": {
+        "v2Pearls": 600
+      },
+      "stackCap": 999,
+      "sources": [
+        "V2商城"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "ball_ultra",
+      "name": "超级精灵球",
+      "category": "pokeball",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": false,
+        "target": "enemy_wild"
+      },
+      "effect": "超阶捕捉球（V2倍率 2.4×；原版精确命名与倍率 UNVERIFIED）",
+      "price": {
+        "v2Pearls": 1500
+      },
+      "stackCap": 999,
+      "sources": [
+        "V2商城"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "ball_master",
+      "name": "大师精灵球",
+      "category": "pokeball",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": false,
+        "target": "enemy_wild"
+      },
+      "effect": "100% 必中捕捉（原版另由 VIP2+ 提供『每周捕捉必中机会5次』内置特权！）",
+      "price": {
+        "v2Pearls": 28000,
+        "v2Stamps": 15
+      },
+      "stackCap": 99,
+      "sources": [
+        "V2商城/邮票"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "ball_limited",
+      "name": "活动限定精灵球 / 精灵胶囊(抽奖)",
+      "category": "pokeball",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": false,
+        "target": "enemy_wild"
+      },
+      "effect": "部分活动产出可开出/捕捉精灵的限定胶囊/球 [原版具体名称 UNVERIFIED]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "小武特训/暑假点券抽奖[4399:410793]"
+      ],
+      "v2Status": "missing",
+      "confidence": "partial"
+    },
+    {
+      "id": "donut_small",
+      "name": "小甜甜圈",
+      "category": "exp_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "喂食精灵增加经验值（V2 +400 EXP；原版精确值待考）",
+      "price": {
+        "v2Pearls": 350
+      },
+      "stackCap": 200,
+      "sources": [
+        "田忌赛马终关马克",
+        "小屋目标",
+        "字母卡兑换"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "donut_mid",
+      "name": "中甜甜圈（中型甜甜圈）",
+      "category": "exp_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "喂食精灵增加经验值（原版实证背包上限严格为 200 个，超出不累加！VIP 20,000珍珠买40个=500珍珠/个；V2 +2,200 EXP）",
+      "price": {
+        "originalVipPearls": 500,
+        "originalBundle": "20,000珍珠/40个",
+        "v2Pearls": 1200
+      },
+      "stackCap": 200,
+      "sources": [
+        "田忌赛马马克",
+        "训练师之战第3关(×5)",
+        "气象馆每完成1行(×5)",
+        "21号公路考古",
+        "VIP珍珠购"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "donut_large",
+      "name": "大甜甜圈",
+      "category": "exp_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "喂食精灵大幅增加经验值（V2 +10,000 EXP；原版精确值待考）",
+      "price": {
+        "v2Pearls": 4200
+      },
+      "stackCap": 200,
+      "sources": [
+        "V2商城/活动"
+      ],
+      "v2Status": "implemented",
+      "confidence": "partial"
+    },
+    {
+      "id": "exp_fruit_bag",
+      "name": "经验果（背包3×3直喂）",
+      "category": "exp_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "在精灵背包→精灵道具 3×3 网格直接喂食并触发原地升级面板[YT AHh_c--RIpU]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "任务/活动/庄园"
+      ],
+      "v2Status": "missing",
+      "confidence": "partial"
+    },
+    {
+      "id": "ev_fruit_generic",
+      "name": "努力值果实（+1/+15等）",
+      "category": "ev_item",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "增加精灵努力值（贴吧 3115232757 提及『努力+1果实』；V2 单颗+15）",
+      "price": {
+        "v2Pearls": 1800
+      },
+      "stackCap": 200,
+      "sources": [
+        "我为家具狂(格吉斯)",
+        "战力回馈[4399:410793]",
+        "V2商城"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "ev_fruit_mid",
+      "name": "中型努力果实",
+      "category": "ev_item",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "增加中量努力值 [精确点数 UNVERIFIED]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "7k7k问答索引"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "ev_fruit_large",
+      "name": "大型努力值果实",
+      "category": "ev_item",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "增加大量努力值 [精确点数 UNVERIFIED]",
+      "price": {
+        "exchangeCard": "欢乐兑换牌"
+      },
+      "stackCap": null,
+      "sources": [
+        "VIP乐园欢乐兑换牌[7k7k:638256]"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "ev_tonic_stat",
+      "name": "系别/单项努力药剂",
+      "category": "ev_item",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "为精灵增加对应努力值",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "幸运大转盘10连抽[tieba:3115232757]"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "ev_reset_pack",
+      "name": "防御/特防努力值重置礼包",
+      "category": "ev_item",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "按项清空指定属性的努力值以便重新分配（总上限510，单项255）",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "商城/活动[7k7k:627363]"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "quality_capsule",
+      "name": "品质胶囊 / 全能品质胶囊",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "直接提升精灵品质 +1 颗星（1品），4品→5品（4金1彩冠）解锁异色稀有形态！",
+      "price": {
+        "stamp": 20,
+        "v2Pearls": 18000,
+        "v2Stamps": 20
+      },
+      "stackCap": 99,
+      "sources": [
+        "11号公路比尔20邮票小几率兑换",
+        "VIP2回馈/月领",
+        "欢乐兑换牌",
+        "声望商店(2014-03)",
+        "趣丸周年登录送"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "capsule_electric",
+      "name": "电系胶囊",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "电系专属品质/升星胶囊",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "电系胶囊礼包"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "capsule_ground",
+      "name": "地系胶囊",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "地系专属品质/升星胶囊",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "地系胶囊礼包"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "iv_tonic",
+      "name": "个体药剂 / 个体强化剂",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "提升精灵个体值(0~31)",
+      "price": {
+        "goldCoin": "个体强化礼包(×2)"
+      },
+      "stackCap": null,
+      "sources": [
+        "全民领金币商城[7k7k:638221]",
+        "我为家具狂",
+        "两周年登录送[4399:410793]"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "iv_stone_v2",
+      "name": "个体修炼石（V2）",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "六项个体值各 +2（最高31，全满触发彩虹脚环）",
+      "price": {
+        "v2Pearls": 2500
+      },
+      "stackCap": 99,
+      "sources": [
+        "V2商城"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "iv_fruit_pink",
+      "name": "粉色个体果实",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "对应品相的个体强化果实[7k7k:633533]",
+      "price": {
+        "pearls": "小屋采摘耗珍珠"
+      },
+      "stackCap": null,
+      "sources": [
+        "小屋采摘"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "iv_fruit_white",
+      "name": "白色个体果实",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "对应品相的个体强化果实[7k7k:633533]",
+      "price": {
+        "pearls": "小屋采摘耗珍珠"
+      },
+      "stackCap": null,
+      "sources": [
+        "小屋采摘"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "iv_fruit_yellow",
+      "name": "黄色个体果实",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "对应品相的个体强化果实[7k7k:633533]",
+      "price": {
+        "pearls": "小屋采摘耗珍珠"
+      },
+      "stackCap": null,
+      "sources": [
+        "小屋采摘"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "iv_fruit_green",
+      "name": "绿色个体果实",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "对应品相的个体强化果实[7k7k:633533]",
+      "price": {
+        "pearls": "小屋采摘耗珍珠"
+      },
+      "stackCap": null,
+      "sources": [
+        "小屋采摘"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "iv_fruit_blue",
+      "name": "蓝色个体果实",
+      "category": "iv_quality",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "对应品相的个体强化果实[7k7k:633533]",
+      "price": {
+        "pearls": "小屋采摘耗珍珠"
+      },
+      "stackCap": null,
+      "sources": [
+        "小屋采摘"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "nature_tonic",
+      "name": "性格培育药剂（性格药剂）",
+      "category": "nature_item",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "培育或升级精灵至高级 Ⅱ/Ⅲ 阶性格（如固执Ⅱ/固执Ⅲ、谨慎Ⅱ/谨慎Ⅲ）",
+      "price": {
+        "v2Pearls": 4500,
+        "v2Stamps": 5
+      },
+      "stackCap": 99,
+      "sources": [
+        "点券抽奖",
+        "我为家具狂(格吉斯)",
+        "性格培育剂礼包",
+        "V2商城"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "crit_energy_tonic",
+      "name": "会心能量剂",
+      "category": "nature_item",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "会心/暴击相关强化药剂 [精确效果 UNVERIFIED]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "会心能量剂礼包(7k7k目录)"
+      ],
+      "v2Status": "missing",
+      "confidence": "partial"
+    },
+    {
+      "id": "charm_common",
+      "name": "普通护符（绿色）",
+      "category": "charm",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "嵌于六芒星6槽；Lv.1 经验 0/48，可吞噬背包护符升级；原版卸下需花趣丸币[27_charm_hufu_ui.jpg]",
+      "price": {
+        "v2Pearls": 1200
+      },
+      "stackCap": 30,
+      "sources": [
+        "小屋护符探险",
+        "克制之战/每日福利"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "charm_good",
+      "name": "良好护符（蓝色护符）",
+      "category": "charm",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "嵌于六芒星6槽；Lv.2 经验 24/192[27_charm_hufu_ui.jpg]",
+      "price": {
+        "exchangeCard": "欢乐兑换牌",
+        "v2Pearls": 3600
+      },
+      "stackCap": 30,
+      "sources": [
+        "小屋护符探险",
+        "VIP欢乐兑换牌"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "charm_excellent",
+      "name": "优秀护符",
+      "category": "charm",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "高阶护符，最高品质档[7k7k:628934]",
+      "price": {
+        "v2Pearls": 9000
+      },
+      "stackCap": 30,
+      "sources": [
+        "小屋护符探险"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "charm_hp_orig",
+      "name": "生命护符",
+      "category": "charm",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "提升精灵生命上限（贴吧 3139548129 电系3A攻略实证）",
+      "price": null,
+      "stackCap": 30,
+      "sources": [
+        "护符探险"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed",
+      "note": "V2对应生机护符/生命圣印"
+    },
+    {
+      "id": "charm_crit_orig",
+      "name": "暴击护符（最高实证≥6级）",
+      "category": "charm",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "提升暴击率/暴击伤害（贴吧 3139548129 实证『暴击护符六级』）",
+      "price": null,
+      "stackCap": 30,
+      "sources": [
+        "护符探险"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "mega_item_orig",
+      "name": "超进化宠物道具",
+      "category": "mega_item",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "原版用于道馆精灵拜访/气象馆/主宠超进化活动[7k7k:626036，具体单品名待考]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "道馆拜访/绝版精灵气象馆/J博士主宠超进化"
+      ],
+      "v2Status": "missing",
+      "confidence": "partial"
+    },
+    {
+      "id": "mega_core_v2",
+      "name": "超进化晶核（V2）",
+      "category": "mega_item",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "令花冠鹿/火爆兔/烈波王/狒狒头领/亚古斯觉醒超进化",
+      "price": {
+        "v2Pearls": 22000,
+        "v2Stamps": 12
+      },
+      "stackCap": 20,
+      "sources": [
+        "V2主线q6奖励/商城/邮票"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "egg_breed_g2",
+      "name": "二代繁殖精灵蛋（7系）",
+      "category": "sprite_egg",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "在孵蛋室（早期小屋→2014-09 VIP体验大厅）孵化出白银2星Ⅱ代精灵（钻地鼠Ⅱ/电普尼Ⅱ/小岩蛛Ⅱ/浣熊宝宝Ⅱ/毒蛞蝓Ⅱ/蛮火牛Ⅱ/棉棉球Ⅱ）",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "两只Lv.100异性同种精灵繁殖"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed",
+      "note": "V2改用8条简化Lv.20~35配方"
+    },
+    {
+      "id": "egg_breed_g3",
+      "name": "三代繁殖黄金精灵蛋（7系）",
+      "category": "sprite_egg",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "孵化出黄金1星精灵（哈鲁库/电马驹/小怪虫/浣熊小子/毒小玉/小风火/彩丘）",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "两只Lv.100异性Ⅱ代精灵繁殖"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "egg_silver",
+      "name": "白银精灵蛋",
+      "category": "sprite_egg",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "孵出白银级精灵",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "白银精灵蛋礼包/勇争精灵蛋"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "egg_gold",
+      "name": "黄金蛋（黄金精灵蛋）",
+      "category": "sprite_egg",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "仅开出黄金1星普通宠物，不开黄金2星[7k7k:638221]",
+      "price": {
+        "goldCoin": "金币商城兑换"
+      },
+      "stackCap": null,
+      "sources": [
+        "全民领金币商城",
+        "勇夺黄金蛋",
+        "黄金精灵蛋礼包"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "egg_species_example",
+      "name": "指定物种精灵蛋（17+种）",
+      "category": "sprite_egg",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "7k7k目录实证：乐乐/剧毒蝎/可乐/吉普利/哈特/夏努努/好斗熊/宝石龙/小发条/巴拉/库巴娃/拉杜卡/梦小小/橡皮海豚/火羽鸭/莫奈/阿蛟/顺毛大帝精灵蛋",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "活动/礼包"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "egg_hotspring",
+      "name": "温泉蛋",
+      "category": "sprite_egg",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "温泉主题消耗/礼包道具 [精确效果 UNVERIFIED]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "温泉蛋礼包(7k7k目录)"
+      ],
+      "v2Status": "missing",
+      "confidence": "partial"
+    },
+    {
+      "id": "farm_seed_generic",
+      "name": "果园种子",
+      "category": "farm_seed_crop",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "播入小屋3×3=9格果园，约24h成熟(需浇灌6次)，收获开启宝箱[7k7k:633547, 49_home_farm_ui.jpg]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "小屋种植界面"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "farm_chest",
+      "name": "果园收获宝箱",
+      "category": "farm_seed_crop",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "auto"
+      },
+      "effect": "开出黄宝石等奖励，用于春季果园大兑换",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "小屋果园成熟收获"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "farm_crop_lantern",
+      "name": "灯笼果",
+      "category": "farm_seed_crop",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "2014-09-04 新增水果食材，可烹饪拔丝灯笼果[tieba:3273132253]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "庄园巡山"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "mat_wood",
+      "name": "木材",
+      "category": "building_mat",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "小屋打造家具基础材料（任选3料打造，每日3次，非VIP间隔5min）",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "12号公路/小屋收集木材(每日2次,非VIP间隔10min)"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "mat_stone",
+      "name": "石材",
+      "category": "building_mat",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "小屋打造家具基础材料",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "13号公路/小屋收集石材(打宝石龙小游戏)"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "ing_seafood",
+      "name": "海鲜食材（含水晶凤凰螺）",
+      "category": "cooking_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "庄园烹饪材料，亦可提交活动中心海鲜商人换套装或VIP9:1兑换；2014-09-04新增水晶凤凰螺",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "庄园出海",
+        "12款小游戏"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "ing_fruit",
+      "name": "水果食材",
+      "category": "cooking_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "庄园烹饪材料，亦可提交水果发烧友/水果收藏家换海量贝壳",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "庄园巡山",
+        "12款小游戏"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "dish_basi_lantern",
+      "name": "拔丝灯笼果",
+      "category": "cooking_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "2014-09-04 新增烹饪菜肴[tieba:3273132253]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "庄园篝火烹饪(3次/日,帮厨15次/日)"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "recipe_shiny_dish",
+      "name": "闪光料理食谱",
+      "category": "cooking_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "解锁高阶闪光料理[7k7k目录]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "庄园旅游学徒模式/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "home_feast",
+      "name": "小屋大餐",
+      "category": "cooking_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "auto"
+      },
+      "effect": "小屋社交/加成大餐玩法道具[7k7k:633500]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "小屋大餐活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "partial"
+    },
+    {
+      "id": "dish_generic",
+      "name": "宠物升级料理（美食展示）",
+      "category": "cooking_food",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "喂食精灵得经验；展示于庄园『收集』奖2,000珍珠",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "庄园烹饪",
+        "16号公路星座钥匙兑换"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "set_chengzi",
+      "name": "橙子套装",
+      "category": "costume_set",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "馆主主题时装，增魅力值与装扮战力[gym08_橙子套装_1.jpg]",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "馆主活动[7k7k:597612]"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "set_demon_horn",
+      "name": "潮流魔角装",
+      "category": "costume_set",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "星座宝藏兑换套装[7k7k:625163]",
+      "price": {
+        "zodiacKey": "星座钥匙兑换"
+      },
+      "stackCap": 1,
+      "sources": [
+        "16号公路星座宝藏"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "set_kele",
+      "name": "可乐套装",
+      "category": "costume_set",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "人气宠可乐主题套装（7k7k目录）",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "活动/商城"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed",
+      "note": "V2近似：冰雪企鹅披风"
+    },
+    {
+      "id": "set_detective",
+      "name": "名侦探套装",
+      "category": "costume_set",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "破案主题套装（7k7k目录）",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "庄园/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "set_swan_wing",
+      "name": "天鹅幻想翅膀 / 天鹅幻想船",
+      "category": "costume_set",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "2014-09 中秋免费背饰与坐骑/飞行器[tieba:3273132253]",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "2014中秋庆典免费"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "set_other_catalog",
+      "name": "其他实证普通/节日套装（60+套）",
+      "category": "costume_set",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "含侠盗/冰雪女王/厨师/圣诞老人/小恶魔/小狐仙/狼族少年/极光仙女/格斗家/独眼贵族/电磁合金/真·罗煞天尊/紫色青春等套装，提供魅力值(如390/600/800)与装扮战斗力",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "剧情/庄园/制衣间/商城/VIP时尚"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "set_v2_duck",
+      "name": "超萌鸭鸭装（V2）",
+      "category": "costume_set",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "魅力390；全体 HP+6%、DEF+4%",
+      "price": {
+        "v2Pearls": 4800
+      },
+      "stackCap": 1,
+      "sources": [
+        "V2制衣间"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "set_v2_knight",
+      "name": "精灵骑士装（V2）",
+      "category": "costume_set",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "魅力680；ATK+6%、DEF+6%、SPA+4%",
+      "price": {
+        "v2Pearls": 16000,
+        "v2Stamps": 8
+      },
+      "stackCap": 1,
+      "sources": [
+        "V2制衣间"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "set_v2_king",
+      "name": "王者金冠披风（V2）",
+      "category": "costume_set",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "魅力990；HP/ATK/SPA/SPD+8%、DEF/SPD防+6%",
+      "price": {
+        "v2Pearls": 36000,
+        "v2Stamps": 18
+      },
+      "stackCap": 1,
+      "sources": [
+        "V2制衣间"
+      ],
+      "v2Status": "implemented",
+      "confidence": "v2_custom"
+    },
+    {
+      "id": "god_rose_lady",
+      "name": "玫瑰贵妇神装（全属性装扮）",
+      "category": "god_gear_equip",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "全站最后一篇攻略(2014-09-28 674370)主角，全属性加成神装",
+      "price": {
+        "quwanCoin": "累充活动"
+      },
+      "stackCap": 1,
+      "sources": [
+        "2014-09-04~09-18 充值送神装"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "god_illusion_realm",
+      "name": "异界迷幻套装",
+      "category": "god_gear_equip",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "限时累充神装，为出战精灵加属性",
+      "price": {
+        "quwanCoin": 100
+      },
+      "stackCap": 1,
+      "sources": [
+        "累充100趣丸币"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "equip_rep_tail_hand",
+      "name": "声望装扮（尾巴 / 主手装备）",
+      "category": "god_gear_equip",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "直接为上场战斗的精灵增加属性[4399:410793]",
+      "price": {
+        "reputation": "声望达标领取"
+      },
+      "stackCap": 1,
+      "sources": [
+        "福利中心全民声望值"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "equip_costume_plus6",
+      "name": "强化衣服（如 +6 衣服）",
+      "category": "god_gear_equip",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "贴吧 3139548129 实证『+6衣服』提升精灵攻击",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "装扮强化"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "pet_gear_green",
+      "name": "精灵装备（2014-08新增，含绿装）",
+      "category": "god_gear_equip",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "2014-08 两周年新增精灵独立装备系统，提升精灵战斗能力[7k7k:667888]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "两周年免费抽取/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "gear_enhance_stone",
+      "name": "强化石",
+      "category": "god_gear_equip",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "强化精灵装备[wb_all_dump.txt]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "活动抽取/VIP赠送(2014-08-15~28)"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "gear_synth_stone",
+      "name": "合成石",
+      "category": "god_gear_equip",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "合成精灵装备[wb_all_dump.txt]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "活动抽取"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "gear_luck_star",
+      "name": "强化幸运星 / 幸运石",
+      "category": "god_gear_equip",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "提高精灵装备强化成功率[7k7k:667801]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "VIP/活动赠送"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "furn_bobo_bed",
+      "name": "波波熊木床（蓝/棕）",
+      "category": "furniture_decor",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "小屋等距卧室家具[37_home_cabin_xiaowu_2013_12.jpg]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "小屋打造/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "furn_rabbit_sofa",
+      "name": "火芯兔沙发",
+      "category": "furniture_decor",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "小屋等距卧室家具[7k7k目录]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "小屋打造/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "furn_heart_sofa",
+      "name": "爱心沙发",
+      "category": "furniture_decor",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "小屋家具[7k7k目录]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "小屋打造/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "furn_red_nightstand",
+      "name": "红色床头柜",
+      "category": "furniture_decor",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "小屋家具[7k7k目录]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "小屋打造/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "furn_wall_banner",
+      "name": "各系训练馆墙挂件（勋带）",
+      "category": "furniture_decor",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "小屋墙饰，展示单属性10关通关荣誉[7k7k:625187]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "闯关中心训练师之战第10关"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "furn_wallpaper_floor",
+      "name": "主题墙纸与地板（圣诞/恋爱心情等）",
+      "category": "furniture_decor",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "更改小屋墙面与地面风格[7k7k目录]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "节日/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "furn_series",
+      "name": "主题家具系列（万圣/圣诞/感恩/元旦/中世纪/科技时尚）",
+      "category": "furniture_decor",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "workshop"
+      },
+      "effect": "可装修小屋，亦可送给格吉斯（我为家具狂，低级家具同回报）换珍珠/药剂/努力果",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "小屋打造/专场活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "chat_ball",
+      "name": "精灵球聊天框",
+      "category": "chat_frame_title",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "自定义社区聊天聊天气泡框[7k7k目录]",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "商城/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "chat_starters",
+      "name": "主宠聊天框（幼芽鹿 / 火芯兔 / 波波熊）",
+      "category": "chat_frame_title",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "三主宠主题聊天框[7k7k目录]",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "商城/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "chat_elements",
+      "name": "特效聊天框（七彩 / 火之焰 / 冰之焰 / 红心 / 稻草人）",
+      "category": "chat_frame_title",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "主题装饰聊天框[7k7k目录]",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "商城/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "title_ladder_1_5",
+      "name": "成长称号（1~5阶：初来乍到→超新星→梦想追逐者→独当一面→重量级冠军）",
+      "category": "chat_frame_title",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "auto"
+      },
+      "effect": "初来乍到(导航)→超新星(主线)→梦想追逐者(性格+满级)→独当一面(庄园关注度)→重量级冠军(≥5只满级宠+道馆)[7k7k:670834]",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "自动晋升"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "title_ladder_6_9",
+      "name": "进阶称号（6~9阶：小有名气→超级大腕→风云人物→大明星）",
+      "category": "chat_frame_title",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "auto"
+      },
+      "effect": "需参加每晚7点后密友派对、荣誉之战、星座祝福；大明星需举办派对(声望门槛)+5只满个体精灵[7k7k:670834]",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "自动晋升"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "title_king",
+      "name": "最高称号「精灵王」",
+      "category": "chat_frame_title",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "auto"
+      },
+      "effect": "游戏最高头衔，需在王者之战取得指定排位[7k7k:670834]",
+      "price": null,
+      "stackCap": 1,
+      "sources": [
+        "王者之战排位"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "card_restore",
+      "name": "精灵还原卡",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "在精灵背包→道具使用，将满级精灵外观还原至初始第一形态且等级不受影响！[7k7k:670592]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "商城/精灵还原卡礼包"
+      ],
+      "v2Status": "implemented",
+      "confidence": "confirmed",
+      "note": "V2实现为背包免费『幼体/最高形态』切换钮"
+    },
+    {
+      "id": "card_rename",
+      "name": "精灵改名卡",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "修改指定精灵昵称[41_honor_shop_ui.jpg]",
+      "price": {
+        "honor": 399
+      },
+      "stackCap": 1,
+      "sources": [
+        "荣誉商店(399荣誉,限1)",
+        "改名卡礼包"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "card_duel",
+      "name": "精灵约战卡",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "发起指定约战/挑战[7k7k:625790]",
+      "price": {
+        "stamp": "邮票抢购"
+      },
+      "stackCap": null,
+      "sources": [
+        "比尔邮票抢购"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "tonic_gender",
+      "name": "性别转化剂",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "后期修改训练师男/女性别[7k7k问答]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "商城/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "stone_tremble",
+      "name": "技能石--颤栗",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "教授精灵专属技能「颤栗」[41_honor_shop_ui.jpg]",
+      "price": {
+        "honor": 399
+      },
+      "stackCap": 1,
+      "sources": [
+        "荣誉商店(399荣誉,限1)"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "stone_panda",
+      "name": "蛮斗熊猫技能石",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "蛮斗熊猫专属技能石[7k7k目录]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "活动/转盘10连抽"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "stone_kele",
+      "name": "可乐冰技能石",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "可乐冰专属技能石[7k7k目录]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "活动/转盘10连抽"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "scratch_card_pearl",
+      "name": "珍珠刮刮卡",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "auto"
+      },
+      "effect": "攒齐指定数量在VIP乐园兑换精灵[7k7k:638243]",
+      "price": {
+        "pearls": "珍珠购买"
+      },
+      "stackCap": null,
+      "sources": [
+        "VIP乐园刮刮乐"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "scratch_card_coin",
+      "name": "趣丸币刮刮卡",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "auto"
+      },
+      "effect": "直接刮出精灵[7k7k:638243]",
+      "price": {
+        "quwanCoin": "趣丸币购买"
+      },
+      "stackCap": null,
+      "sources": [
+        "VIP乐园刮刮乐"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "coin_bag",
+      "name": "金币包",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "auto"
+      },
+      "effect": "在『精灵→精灵道具』点击开启获得金币[7k7k:638221]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "全民领金币活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "pack_intimacy",
+      "name": "亲密度礼包",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "single_pet"
+      },
+      "effect": "提升精灵亲密度（最高5红心·同心）[7k7k目录]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "商城/活动"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "pack_misc_bundles",
+      "name": "各类成长/限购礼包",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": false,
+        "outOfBattle": true,
+        "target": "auto"
+      },
+      "effect": "7k7k目录实证：终极礼包、超级强化礼包、超级组合礼包、庄园大礼包、金秋个体礼包、声望卡礼包、努力值礼包、星座钥匙礼包、鲜花限购礼包、矿石礼包",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "商城/活动/黄金岛"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    },
+    {
+      "id": "boss_blessing_item",
+      "name": "传说挑战祝福道具",
+      "category": "pack_voucher",
+      "usability": {
+        "inBattle": true,
+        "outOfBattle": true,
+        "target": "self_trainer"
+      },
+      "effect": "辅助击败闯关中心传说精灵大挑战BOSS的商城祝福道具[7k7k:625208]",
+      "price": null,
+      "stackCap": null,
+      "sources": [
+        "商城"
+      ],
+      "v2Status": "missing",
+      "confidence": "confirmed"
+    }
+  ]
+}

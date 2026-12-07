@@ -1,0 +1,864 @@
+#!/usr/bin/env node
+/**
+ * Real Fresh-Account FTUE (step 0~6) HUD Bounding-Box Zero-Overlap +
+ * Telemetry & Feedback Box E2E Gate — 《少年精灵王》
+ *
+ * Uses an isolated temporary SQLite database on 127.0.0.1:4182, walks a brand-new
+ * registered trainer through splash -> register -> server -> starter -> step 0..6,
+ * verifies pairwise bounding-box intersections (0 overlap) across all visible HUD
+ * clusters, checks stamina text non-clipping, portal ring color, dev-copy purge,
+ * submits a real postcard via 「意见信箱」, and verifies SQLite rows for both
+ * `feedback_items` and `telemetry_events` plus fail-closed `403` admin endpoints.
+ *
+ * Zero external dependencies (Node 22 built-in node:sqlite + WebSocket).
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const DIST = path.join(ROOT, 'dist');
+const OUT = path.join(ROOT, '.shots', 'ftue_hotfix');
+const PORT = Number(process.env.FTUE_PORT || 4182);
+const HOST = '127.0.0.1';
+const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.mkdirSync(OUT, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const FORBIDDEN_HUD_COPY_RE =
+  /已云端同步|同步中\.\.\.|离线缓存|新教学-|新功能-|新手指引\s*\d\/\d|单机速泡|原版挂机|单机日常刷新|零真实充值|零氪|当前步进|未挂载|本机浏览器|重逢版|回忆直通车|时光博物馆|开发档案室|关于\s*·\s*档案室|童年建议|童年玩法|🌅|滝下冥想|西莉亚|家族热度/;
+
+let activeApp = null;
+let activeDbDir = null;
+let activeDbPath = null;
+let activeProc = null;
+let activeWs = null;
+let activeUserDir = null;
+let cleanedUp = false;
+
+async function cleanup() {
+  if (cleanedUp) return;
+  cleanedUp = true;
+  try { activeWs?.close(); } catch {}
+  activeWs = null;
+  if (activeProc && !activeProc.killed) {
+    try { activeProc.kill('SIGTERM'); } catch {}
+    await sleep(450);
+    if (activeProc && activeProc.exitCode === null) {
+      try { activeProc.kill('SIGKILL'); } catch {}
+    }
+  }
+  activeProc = null;
+  if (activeApp) {
+    try { await activeApp.close(); } catch {}
+  }
+  activeApp = null;
+  if (activeDbDir) {
+    try {
+      fs.rmSync(activeDbDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 });
+    } catch {}
+  }
+  activeDbDir = null;
+  if (activeUserDir) {
+    try {
+      fs.rmSync(activeUserDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 });
+    } catch {}
+  }
+  activeUserDir = null;
+}
+
+process.on('SIGINT', async () => { await cleanup(); process.exit(130); });
+process.on('SIGTERM', async () => { await cleanup(); process.exit(143); });
+
+async function startTempServer() {
+  const appEntry = path.join(ROOT, 'dist-server', 'server', 'app.js');
+  if (!fs.existsSync(appEntry)) {
+    throw new Error(`Missing ${appEntry}; run npm run build first.`);
+  }
+  const mod = await import(pathToFileURL(appEntry).href);
+  const dbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-ftue-db-'));
+  activeDbDir = dbDir;
+  activeDbPath = path.join(dbDir, 'ftue.sqlite');
+  const prevAdminToken = process.env.SNJLW_ADMIN_TOKEN;
+  delete process.env.SNJLW_ADMIN_TOKEN;
+  const app = mod.createAppServer({
+    dbPath: activeDbPath,
+    distDir: DIST,
+    port: PORT,
+    host: HOST,
+    rateLimitMax: 500,
+  });
+  activeApp = app;
+  await app.listen(PORT, HOST);
+  if (prevAdminToken !== undefined) process.env.SNJLW_ADMIN_TOKEN = prevAdminToken;
+  return { baseUrl: `http://${HOST}:${PORT}`, dbPath: activeDbPath };
+}
+
+async function launchChrome(url) {
+  const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-ftue-cdp-'));
+  activeUserDir = userDir;
+  const proc = spawn(
+    CHROME_BIN,
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${userDir}`,
+      '--window-size=1280,720',
+      '--disable-gpu-sandbox',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--autoplay-policy=no-user-gesture-required',
+      '--mute-audio',
+      url,
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  activeProc = proc;
+
+  let debugPort = null;
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Chrome debug port timeout')), 15000);
+    proc.stderr.on('data', (buf) => {
+      const m = buf.toString().match(/ws:\/\/127\.0\.0\.1:(\d+)\//);
+      if (m && !debugPort) {
+        debugPort = Number(m[1]);
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    proc.on('exit', (code) => {
+      if (!debugPort) {
+        clearTimeout(timer);
+        reject(new Error(`Chrome exited early with code ${code}`));
+      }
+    });
+  });
+
+  let wsUrl = null;
+  for (let i = 0; i < 40; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${debugPort}/json`);
+      const list = await res.json();
+      const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+      if (page) { wsUrl = page.webSocketDebuggerUrl; break; }
+    } catch {}
+    await sleep(150);
+  }
+  if (!wsUrl) throw new Error('No Chrome page target found');
+
+  const ws = new WebSocket(wsUrl);
+  activeWs = ws;
+  await new Promise((res, rej) => {
+    ws.addEventListener('open', res, { once: true });
+    ws.addEventListener('error', rej, { once: true });
+  });
+
+  let seq = 1;
+  const pending = new Map();
+  const listeners = new Map();
+  ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(ev.data.toString());
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(msg.error.message));
+      else resolve(msg.result);
+    } else if (msg.method && listeners.has(msg.method)) {
+      for (const fn of listeners.get(msg.method)) fn(msg.params);
+    }
+  });
+
+  const cdp = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = seq++;
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  const on = (method, fn) => {
+    if (!listeners.has(method)) listeners.set(method, []);
+    listeners.get(method).push(fn);
+  };
+  const evalJs = async (expression) => {
+    const res = await cdp('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (res.exceptionDetails) {
+      throw new Error(`JS error: ${res.exceptionDetails.exception?.description || res.exceptionDetails.text}`);
+    }
+    return res.result?.value;
+  };
+  const snapStage = async (filename) => {
+    const rect = await evalJs(`(() => {
+      const el = document.querySelector('.game-stage');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: Math.max(0, r.left), y: Math.max(0, r.top), width: r.width, height: r.height };
+    })()`);
+    const shotParams = rect && rect.width > 100
+      ? { format: 'png', clip: { ...rect, scale: 1 } }
+      : { format: 'png' };
+    const { data } = await cdp('Page.captureScreenshot', shotParams);
+    const outPath = path.join(OUT, filename);
+    fs.writeFileSync(outPath, Buffer.from(data, 'base64'));
+    return outPath;
+  };
+
+  await cdp('Page.enable');
+  await cdp('Runtime.enable');
+  await cdp('Log.enable');
+  await cdp('Emulation.setDeviceMetricsOverride', {
+    width: 1280,
+    height: 720,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+
+  return { cdp, on, evalJs, snapStage };
+}
+
+async function waitFor(evalJs, predicateExpr, timeoutMs = 15000, intervalMs = 150) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const val = await evalJs(`Boolean(${predicateExpr})`);
+    if (val) return true;
+    await sleep(intervalMs);
+  }
+  return false;
+}
+
+async function clickByText(evalJs, regexSource, selector = 'button') {
+  return await evalJs(`(() => {
+    const re = new RegExp(${JSON.stringify(regexSource)});
+    const els = [...document.querySelectorAll(${JSON.stringify(selector)})];
+    const target = els.find((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) return false;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || cs.pointerEvents === 'none') return false;
+      const txt = (el.innerText || el.getAttribute('aria-label') || '').trim();
+      return re.test(txt);
+    });
+    if (!target) return null;
+    target.click();
+    return (target.innerText || target.getAttribute('aria-label') || '').trim();
+  })()`);
+}
+
+async function setInputValue(evalJs, selector, value) {
+  return await evalJs(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) return false;
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    setter.call(el, ${JSON.stringify(value)});
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+}
+
+async function dismissAllDialogues(evalJs, maxClicks = 18) {
+  for (let i = 0; i < maxClicks; i++) {
+    const clicked = await evalJs(`(() => {
+      // Prefer non-battle stay choice when closing bedroom welcome dialogue
+      const stayBtn = [...document.querySelectorAll('.game-stage button')].find((b) => {
+        const r = b.getBoundingClientRect();
+        if (r.width < 20 || r.height < 16) return false;
+        return /先在小屋转转|先逛逛|稍后再说/.test(b.innerText || '');
+      });
+      if (stayBtn) { stayBtn.click(); return 'stay'; }
+      // Skip cutscene/dialogue button or click overlay text box
+      const skipBtn = [...document.querySelectorAll('button')].find((b) => {
+        const r = b.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) return false;
+        const t = (b.innerText || '').trim();
+        return /跳过剧情|跳过开场|继续|确定/.test(t) && !/跳过指引/.test(t);
+      });
+      if (skipBtn) { skipBtn.click(); return 'btn:' + skipBtn.innerText.trim(); }
+      const dlg = document.querySelector('[role="dialog"][aria-label*="对话"], .dialogue-box, .vn-dialogue-box');
+      if (dlg) {
+        const r = dlg.getBoundingClientRect();
+        if (r.width > 40 && r.height > 20) { dlg.click(); return 'dlg'; }
+      }
+      // Generic bottom VN dialogue indicator ("点击继续" or triangle)
+      const cont = [...document.querySelectorAll('.game-stage div, .game-stage button')].find((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 120 || r.height < 30) return false;
+        const t = (el.innerText || '').trim();
+        return t.includes('点击继续') || t.includes('按空格继续');
+      });
+      if (cont) { cont.click(); return 'cont'; }
+      // Bottom VN dialogue box (.parchment-box situated in lower half of stage)
+      const stage = document.querySelector('.game-stage');
+      if (stage) {
+        const sr = stage.getBoundingClientRect();
+        const botDlg = [...stage.querySelectorAll('.parchment-box')].find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 300 && (r.top - sr.top) > sr.height * 0.48;
+        });
+        if (botDlg) {
+          const innerBtn = botDlg.querySelector('button');
+          (innerBtn || botDlg).click();
+          return 'botDlg';
+        }
+      }
+      return null;
+    })()`);
+    if (!clicked) break;
+    await sleep(220);
+  }
+}
+
+async function auditHudBbox(evalJs, stepLabel, opts = {}) {
+  const { expectFtue = false, expectHomeBluePortal = false, expectPostFtueManor = false } = opts;
+  const data = await evalJs(`(() => {
+    const stage = document.querySelector('.game-stage');
+    if (!stage) return { error: 'no .game-stage' };
+    const sr = stage.getBoundingClientRect();
+    const rel = (r) => ({
+      x1: Math.round((r.left - sr.left) * 10) / 10,
+      y1: Math.round((r.top - sr.top) * 10) / 10,
+      x2: Math.round((r.right - sr.left) * 10) / 10,
+      y2: Math.round((r.bottom - sr.top) * 10) / 10,
+      w: Math.round(r.width * 10) / 10,
+      h: Math.round(r.height * 10) / 10,
+    });
+    const isVisible = (el) => {
+      if (!el) return false;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.05) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 2 && r.height > 2;
+    };
+
+    const items = [];
+    const addOne = (id, el, group = id) => {
+      if (!isVisible(el)) return;
+      const r = rel(el.getBoundingClientRect());
+      items.push({ id, group, ...r, text: (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 36) });
+    };
+
+    // 1. Top-left HUD
+    addOne('top_left_avatar_block', document.querySelector('.hud-avatar-wrap'), 'top_left');
+    addOne('top_left_upcoming', document.querySelector('.hud-upcoming-box'), 'upcoming');
+    addOne('top_left_daily_links', document.querySelector('.hud-daily-links'), 'daily_links');
+
+    // 2. Top-center map pill + ticker
+    addOne('top_center_map_pill', document.querySelector('.hud-map-pill'), 'map_pill');
+    addOne('top_center_ticker', document.querySelector('.hud-event-ticker'), 'ticker');
+
+    // 3. Top-right icons + skip guide button
+    document.querySelectorAll('.hud-top-right-icons > button').forEach((b, i) => {
+      addOne('top_right_icon_' + i, b, 'top_right_icons');
+    });
+    const skipGuideBtn = [...document.querySelectorAll('.game-stage button')].find((b) =>
+      isVisible(b) && (b.innerText || '').trim() === '跳过指引'
+    );
+    addOne('skip_guide_btn', skipGuideBtn, 'skip_guide');
+
+    // 4. Right-edge home dock buttons (outside top-right icons & not manor exit)
+    document.querySelectorAll('.game-stage button.hud-float-icon-btn').forEach((b, i) => {
+      if (b.closest('.hud-top-right-icons')) return;
+      const lbl = (b.getAttribute('aria-label') || b.innerText || '').replace(/\\s+/g, ' ').trim();
+      if (lbl.includes('庄园')) {
+        addOne('manor_campfire_btn', b, 'manor_exit');
+      } else {
+        addOne('right_dock_btn_' + i, b, 'right_dock');
+      }
+    });
+
+    // 5. Tutorial spotlight / Xiaowu hint banner
+    document.querySelectorAll('.game-stage .parchment-box').forEach((el, i) => {
+      addOne('spotlight_banner_' + i, el, 'spotlight');
+    });
+
+    // 6. Bottom-right GO cluster (arrow + optional bubble)
+    addOne('go_cluster', document.querySelector('.hud-go-cluster'), 'go_cluster');
+    const xiaowuBubble = document.querySelector('.hud-xiaowu-bubble');
+    const xiaowuBubbleVisible = isVisible(xiaowuBubble);
+
+    // 7. Bottom dock left & right buttons + NEW stickers + center compass
+    document.querySelectorAll('.hud-dock-left-content button, .hud-dock-right-content button').forEach((b, i) => {
+      addOne('dock_btn_' + i, b, 'dock_btn_' + i);
+    });
+    document.querySelectorAll('.hud-dock-left-content .flash-new-sticker, .hud-dock-right-content .flash-new-sticker').forEach((s, i) => {
+      addOne('dock_new_' + i, s, 'dock_new_' + i);
+    });
+    const compassBtn = [...document.querySelectorAll('.game-stage button')].find((b) =>
+      isVisible(b) &&
+      !b.classList.contains('hud-upcoming-box') &&
+      !b.closest('.hud-upcoming-box') &&
+      /世界地图/.test(b.getAttribute('aria-label') || b.title || b.innerText || '')
+    );
+    addOne('world_compass', compassBtn, 'compass');
+
+    // 8. Visible world portals (label plaques / buttons inside world)
+    const portalButtons = [...document.querySelectorAll('.game-stage button')].filter((b) => {
+      if (!isVisible(b)) return false;
+      const aria = b.getAttribute('aria-label') || '';
+      const txt = (b.innerText || '').trim();
+      return /前往/.test(aria) && !/庄园/.test(aria) && !/对战中心/.test(b.title || '') && txt.length > 0 && !b.closest('.hud-top-right-icons');
+    });
+    portalButtons.forEach((b, i) => addOne('portal_' + i, b, 'portal_' + i));
+
+    // Pairwise intersection check (skip same group or parent-child dock button + its own NEW sticker)
+    const overlaps = [];
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i];
+        const b = items[j];
+        if (a.group === b.group) continue;
+        // Skip dock_btn overlapping its own child dock_new sticker
+        if ((a.id.startsWith('dock_btn_') && b.id.startsWith('dock_new_')) ||
+            (b.id.startsWith('dock_btn_') && a.id.startsWith('dock_new_'))) {
+          continue;
+        }
+        // Check actual intersection (allow 1px border touch tolerance)
+        const ix1 = Math.max(a.x1, b.x1);
+        const iy1 = Math.max(a.y1, b.y1);
+        const ix2 = Math.min(a.x2, b.x2);
+        const iy2 = Math.min(a.y2, b.y2);
+        const iw = Math.round((ix2 - ix1) * 10) / 10;
+        const ih = Math.round((iy2 - iy1) * 10) / 10;
+        if (iw > 1.5 && ih > 1.5) {
+          overlaps.push({
+            a: a.id,
+            aText: a.text,
+            aRect: [a.x1, a.y1, a.x2, a.y2],
+            b: b.id,
+            bText: b.text,
+            bRect: [b.x1, b.y1, b.x2, b.y2],
+            iw,
+            ih,
+            area: Math.round(iw * ih),
+          });
+        }
+      }
+    }
+
+    // Stamina strip right-edge clipping check (diagonal clip-path takes ~12px on bottom-right)
+    const strip = document.querySelector('.hud-stamina-strip');
+    let staminaCheck = { present: false };
+    if (strip && isVisible(strip)) {
+      const stripR = strip.getBoundingClientRect();
+      const numEl = [...strip.querySelectorAll('span')].find((s) => /\\d+\\/\\d+/.test(s.innerText || ''));
+      if (numEl) {
+        const numR = numEl.getBoundingClientRect();
+        const rightMargin = Math.round((stripR.right - numR.right) * 10) / 10;
+        staminaCheck = {
+          present: true,
+          text: numEl.innerText.trim(),
+          stripWidth: Math.round(stripR.width),
+          rightMargin,
+          ok: rightMargin >= 14,
+        };
+      }
+    }
+
+    // Check visible black bedroom furniture labels
+    const furnitureLabels = ['努力转', '小屋大餐', '换装镜', '个体修炼', '繁殖', '孵蛋室'];
+    const visibleFurnitureText = [...document.querySelectorAll('.game-stage button, .game-stage span')].filter((el) => {
+      if (!isVisible(el)) return false;
+      if (el.closest('.hud-float-icon-btn') || el.closest('.hud-dock-left-content') || el.closest('.hud-dock-right-content')) return false;
+      const t = (el.innerText || '').trim();
+      return furnitureLabels.includes(t);
+    }).map((el) => el.innerText.trim());
+
+    // Check broken images
+    const brokenImgs = [...document.querySelectorAll('.game-stage img')].filter((im) => {
+      if (!isVisible(im)) return false;
+      return !im.complete || im.naturalWidth === 0;
+    }).map((im) => im.getAttribute('src'));
+
+    // Check backdrop-filter
+    const backdropHits = [...document.querySelectorAll('.game-stage *')].filter((el) => {
+      const cs = getComputedStyle(el);
+      const bf = cs.backdropFilter || cs.webkitBackdropFilter || 'none';
+      return bf !== 'none' && bf !== '';
+    }).length;
+
+    // Check p_home_to_r11 blue ring via actual rendered <canvas> pixels around the 11号公路 portal + DOM check
+    let homePortalBlueOk = false;
+    const worldCanvas = [...document.querySelectorAll('.game-stage canvas')].find((c) => {
+      const r = c.getBoundingClientRect();
+      return r.width >= 600 && r.height >= 350;
+    });
+    if (worldCanvas) {
+      try {
+        const ctx = worldCanvas.getContext('2d');
+        if (ctx) {
+          const cw = worldCanvas.width;
+          const ch = worldCanvas.height;
+          const rx = Math.floor(cw * 0.70);
+          const ry = Math.floor(ch * 0.66);
+          const rw = Math.floor(cw * 0.14);
+          const rh = Math.floor(ch * 0.14);
+          const img = ctx.getImageData(rx, ry, rw, rh).data;
+          let bluePx = 0;
+          for (let k = 0; k < img.length; k += 4) {
+            if (img[k + 3] > 120 && img[k + 2] > img[k] + 55 && img[k + 2] >= 170) bluePx++;
+          }
+          homePortalBlueOk = bluePx >= 80;
+        }
+      } catch {}
+    }
+    if (!homePortalBlueOk) {
+      const r11Btn = [...document.querySelectorAll('.game-stage button, .game-stage span, .game-stage div')].find((el) =>
+        isVisible(el) && ((el.getAttribute('aria-label') || '').includes('11号公路') || (el.innerText || '').trim() === '11号公路')
+      );
+      if (r11Btn) {
+        let cur = r11Btn;
+        for (let d = 0; d < 5 && cur; d++) {
+          const h = cur.outerHTML || '';
+          if (/38bdf8|60a5fa|56,\s*189,\s*248|96,\s*165,\s*250/i.test(h)) {
+            homePortalBlueOk = true;
+            break;
+          }
+          cur = cur.parentElement;
+        }
+      }
+    }
+
+    const stageText = (stage.innerText || '').replace(/\\s+/g, ' ').trim();
+    const manorBtn = document.querySelector('[aria-label*="精灵庄园"]');
+    const tickerEl = document.querySelector('.hud-event-ticker');
+
+    return {
+      stageSize: { w: Math.round(sr.width), h: Math.round(sr.height) },
+      itemCount: items.length,
+      overlaps,
+      staminaCheck,
+      visibleFurnitureText,
+      xiaowuBubbleVisible,
+      spotlightVisible: items.some((x) => x.group === 'spotlight'),
+      tickerVisible: isVisible(tickerEl),
+      manorBtnVisible: isVisible(manorBtn),
+      manorBtnRect: manorBtn && isVisible(manorBtn) ? rel(manorBtn.getBoundingClientRect()) : null,
+      brokenImgs,
+      backdropHits,
+      hasHomeBluePortalHtml: Boolean(homePortalBlueOk),
+      stageTextSample: stageText.slice(0, 400),
+      fullStageText: stageText,
+    };
+  })()`);
+
+  const metaMatch = data.fullStageText ? data.fullStageText.match(FORBIDDEN_HUD_COPY_RE) : null;
+  const checks = {
+    zeroOverlaps: Array.isArray(data.overlaps) && data.overlaps.length === 0,
+    staminaNotClipped: !data.staminaCheck?.present || Boolean(data.staminaCheck.ok),
+    zeroBrokenImgs: (data.brokenImgs?.length ?? 0) === 0,
+    zeroBackdropFilter: data.backdropHits === 0,
+    zeroForbiddenCopy: !metaMatch,
+    noDuplicateXiaowuBubble: !(data.spotlightVisible && data.xiaowuBubbleVisible),
+    noFurnitureCapsulesDuringFtue: !expectFtue || (data.visibleFurnitureText?.length ?? 0) === 0,
+    noTickerDuringFtue: !expectFtue || !data.tickerVisible,
+    noGiantManorDuringFtue: !expectFtue || !data.manorBtnVisible,
+    homePortalIsBlue: !expectHomeBluePortal || Boolean(data.hasHomeBluePortalHtml),
+    postFtueCompactManor: !expectPostFtueManor || (Boolean(data.manorBtnVisible) && (data.manorBtnRect?.w ?? 999) <= 72),
+  };
+
+  const pass = Object.values(checks).every(Boolean);
+  return {
+    stepLabel,
+    pass,
+    checks,
+    metaViolation: metaMatch ? metaMatch[0] : null,
+    overlaps: data.overlaps,
+    staminaCheck: data.staminaCheck,
+    visibleFurnitureText: data.visibleFurnitureText,
+    manorBtnRect: data.manorBtnRect,
+    brokenImgs: data.brokenImgs,
+    itemCount: data.itemCount,
+    spotlightVisible: data.spotlightVisible,
+    xiaowuBubbleVisible: data.xiaowuBubbleVisible,
+  };
+}
+
+async function main() {
+  const report = {
+    startedAt: new Date().toISOString(),
+    steps: [],
+    assertions: {},
+    consoleErrors: [],
+    pageErrors: [],
+    failedRequests: [],
+  };
+  const assertCheck = (name, ok, detail = {}) => {
+    report.assertions[name] = { ok: Boolean(ok), detail };
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : ' :: ' + JSON.stringify(detail)}`);
+  };
+
+  const { baseUrl, dbPath } = await startTempServer();
+  console.log(`Temp isolated server ready at ${baseUrl} (db: ${dbPath})`);
+
+  // Verify fail-closed admin endpoints return 403 when SNJLW_ADMIN_TOKEN is unset
+  const adminFbRes = await fetch(`${baseUrl}/api/admin/feedback`);
+  const adminTelRes = await fetch(`${baseUrl}/api/admin/telemetry/summary`);
+  assertCheck('admin_endpoints_fail_closed_403', adminFbRes.status === 403 && adminTelRes.status === 403, {
+    feedbackStatus: adminFbRes.status,
+    telemetryStatus: adminTelRes.status,
+  });
+
+  const { on, evalJs, snapStage } = await launchChrome(baseUrl);
+  on('Runtime.exceptionThrown', (p) => {
+    report.pageErrors.push(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || 'exception');
+  });
+  on('Runtime.consoleAPICalled', (p) => {
+    if (p.type === 'error') {
+      const txt = (p.args || []).map((a) => a.value ?? a.description ?? '').join(' ');
+      if (txt) report.consoleErrors.push(txt);
+    }
+  });
+
+  // Wait for splash screen
+  const splashReady = await waitFor(evalJs, `document.querySelector('button[aria-label="注册账号"]')`, 15000);
+  assertCheck('splash_loaded', splashReady);
+  await sleep(600);
+  await snapStage('00_splash.png');
+
+  // 1. Register brand-new account
+  await evalJs(`document.querySelector('button[aria-label="注册账号"]').click()`);
+  const regReady = await waitFor(evalJs, `Boolean(document.querySelector('input[name="confirmPassword"]'))`, 8000);
+  assertCheck('register_form_opened', regReady);
+  const uname = `ftue_${Date.now().toString(36).slice(-6)}`;
+  await setInputValue(evalJs, 'input[name="username"]', uname);
+  await setInputValue(evalJs, 'input[name="password"]', 'TestPass123!');
+  await setInputValue(evalJs, 'input[name="confirmPassword"]', 'TestPass123!');
+  await sleep(150);
+  await evalJs(`document.querySelector('button[aria-label="确认注册"]')?.click()`);
+  const slotsReady = await waitFor(
+    evalJs,
+    `Boolean(window.__SNJLW__?.stats?.()?.authUser) && [...document.querySelectorAll('button')].some((b) => /创建新角色|新建角色/.test(b.innerText || ''))`,
+    12000,
+  );
+  assertCheck('register_succeeded_slots_visible', slotsReady, { uname });
+  await sleep(300);
+
+  // 2. Click empty slot -> Server Select -> 快速进入
+  await clickByText(evalJs, '创建新角色|新建角色');
+  const srvReady = await waitFor(
+    evalJs,
+    `[...document.querySelectorAll('button')].some((b) => /快速进入/.test(b.innerText || ''))`,
+    8000,
+  );
+  assertCheck('server_select_visible', srvReady);
+  await clickByText(evalJs, '快速进入');
+
+  // Skip prologue if shown and wait for starter screen
+  const starterReady = await (async () => {
+    const start = Date.now();
+    while (Date.now() - start < 18000) {
+      const hasInput = await evalJs(`Boolean(document.querySelector('input[type="text"], input[placeholder*="昵称"], input[placeholder*="名字"]'))`);
+      if (hasInput) return true;
+      await clickByText(evalJs, '跳过|开始冒险|直接进入');
+      await sleep(250);
+    }
+    return false;
+  })();
+  assertCheck('starter_register_visible', starterReady);
+
+  await setInputValue(evalJs, 'input[type="text"]', '小趣');
+  await sleep(150);
+  await clickByText(evalJs, '签字出发|下一步|挑选.*伙伴|选择.*精灵|确认登记|前往选宠');
+  await waitFor(
+    evalJs,
+    `[...document.querySelectorAll('button')].some((b) => /火芯兔/.test(b.innerText || ''))`,
+    8000,
+  );
+  await clickByText(evalJs, '火芯兔');
+  await sleep(200);
+  await clickByText(evalJs, '就决定是你了|就决定是你|确认选择|开始冒险|带.*出发|确定');
+
+  // Wait for world home to load
+  const worldReady = await waitFor(evalJs, `Boolean(document.querySelector('.hud-map-pill'))`, 16000);
+  assertCheck('entered_world_home', worldReady);
+  await sleep(900);
+  await dismissAllDialogues(evalJs);
+  await sleep(450);
+
+  // STEP 0: My Home (before Xiaowu warmup)
+  await snapStage('step0_home_welcome.png');
+  const s0 = await auditHudBbox(evalJs, 'step0_home_welcome', { expectFtue: true, expectHomeBluePortal: true });
+  report.steps.push(s0);
+  assertCheck('bbox_step0_home_welcome', s0.pass, s0);
+
+  // Fight real Xiaowu warmup battle so battle_start + battle_win fire organically and tutorialStep -> 1!
+  await evalJs(`window.__SNJLW__.startSampleBattle('youyalu', 5, false, 'xiaowu')`);
+  const inBattle = await waitFor(
+    evalJs,
+    `[...document.querySelectorAll('button')].some((b) => /火花|撞击|抓|出招|战斗|威力/.test(b.innerText || ''))`,
+    10000,
+  );
+  assertCheck('xiaowu_warmup_battle_started', inBattle);
+  for (let turn = 0; turn < 18; turn++) {
+    const backInWorld = await evalJs(`Boolean(document.querySelector('.hud-map-pill'))`);
+    if (backInWorld) break;
+    await evalJs(`(() => {
+      const btns = [...document.querySelectorAll('.game-stage button')].filter((b) => {
+        const r = b.getBoundingClientRect();
+        return r.width > 12 && r.height > 12 && !b.disabled && getComputedStyle(b).pointerEvents !== 'none';
+      });
+      const finish = btns.find((b) => /确定|继续冒险|返回|收下|离开|下一步|继续/.test((b.innerText || '').trim()));
+      if (finish) { finish.click(); return 'finish'; }
+      const skill = btns.find((b) => /火花|火苗|撞击|抓|电光|叫声|威力/.test((b.innerText || '').trim()));
+      if (skill) { skill.click(); return 'skill'; }
+      return null;
+    })()`);
+    await sleep(650);
+  }
+  await waitFor(evalJs, `Boolean(document.querySelector('.hud-map-pill'))`, 10000);
+  await sleep(600);
+  await dismissAllDialogues(evalJs);
+  await sleep(500);
+
+  // STEP 1: My Home (AFTER Xiaowu warmup — EXACT match of user's annotated screenshot!)
+  const curStep1 = await evalJs(`(() => {
+    const st = window.__SNJLW__?.stats?.();
+    return st ? { mapId: st.mapId, tutorialStep: st.tutorialStep, warmup: st.xiaowuWarmupDone } : null;
+  })()`);
+  await snapStage('step1_home_go_r11.png');
+  const s1 = await auditHudBbox(evalJs, 'step1_home_go_r11', { expectFtue: true, expectHomeBluePortal: true });
+  report.steps.push(s1);
+  assertCheck('bbox_step1_home_go_r11', s1.pass, { curStep1, ...s1 });
+
+  // STEP 2 (tutorialStep=1 on Route 11 capture tutorial)
+  await evalJs(`window.__SNJLW__.gotoMap('route11')`);
+  await sleep(600);
+  await dismissAllDialogues(evalJs);
+  await sleep(350);
+  await snapStage('step2_route11_capture.png');
+  const s2 = await auditHudBbox(evalJs, 'step2_route11_capture', { expectFtue: true });
+  report.steps.push(s2);
+  assertCheck('bbox_step2_route11_capture', s2.pass, s2);
+
+  // STEP 3 (tutorialStep=2 on Shanbei Town heal + gym guide)
+  await evalJs(`window.__SNJLW__.gotoMap('shanbei')`);
+  await sleep(650);
+  await dismissAllDialogues(evalJs);
+  await sleep(350);
+  await snapStage('step3_shanbei_heal.png');
+  const s3 = await auditHudBbox(evalJs, 'step3_shanbei_heal', { expectFtue: true });
+  report.steps.push(s3);
+  assertCheck('bbox_step3_shanbei_heal', s3.pass, s3);
+
+  // Test real in-game 「意见信箱」 modal from fresh player's .hud-map-pill!
+  const clickedFb = await evalJs(`(() => {
+    const btn = document.querySelector('button[aria-label="意见信箱"]');
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+  assertCheck('feedback_btn_in_map_pill', clickedFb);
+  await sleep(350);
+  await snapStage('feedback_modal.png');
+
+  await setInputValue(evalJs, 'textarea[aria-label="信件内容"]', '小屋界面现在非常清爽，传送阵也是蓝色的啦！希望后面补齐更多道馆！');
+  await sleep(150);
+  await clickByText(evalJs, '投递信件');
+  const fbSent = await waitFor(
+    evalJs,
+    `(document.querySelector('.game-stage')?.innerText || '').includes('收到啦！谢谢你帮趣丸岛变得更好！')`,
+    8000,
+  );
+  assertCheck('feedback_submitted_ok', fbSent);
+  await sleep(250);
+  await snapStage('feedback_sent.png');
+  await clickByText(evalJs, '继续冒险');
+  await sleep(250);
+
+  // Open Settings modal briefly to verify 「关于 · 档案室」 is gone and 「意见信箱」 + clean copy are shown
+  await evalJs(`document.querySelector('button[aria-label="游戏设置"]').click()`);
+  await sleep(350);
+  const settingsCheck = await evalJs(`(() => {
+    const t = document.querySelector('.game-stage')?.innerText || '';
+    return {
+      hasFeedbackLink: t.includes('意见信箱'),
+      noMuseumLink: !t.includes('档案室'),
+      noDanji: !t.includes('单机速泡') && !t.includes('原版挂机') && !t.includes('单机日常刷新'),
+      noLocalBrowser: !t.includes('本机浏览器'),
+      hasQuickSoak: t.includes('快速泡汤') && t.includes('悠闲泡汤'),
+    };
+  })()`);
+  await snapStage('settings_clean.png');
+  assertCheck('settings_copy_clean', Object.values(settingsCheck).every(Boolean), settingsCheck);
+  await evalJs(`window.__SNJLW__.closeModal()`);
+  await sleep(250);
+
+  // Check intermediate FTUE step 4/5 & STEP 6 (post-FTUE My Home with sparkle dots + compact campfire 庄园 icon)
+  await evalJs(`window.__SNJLW__.loadDemoNow()`);
+  await sleep(750);
+  await evalJs(`window.__SNJLW__.gotoMap('home')`);
+  await sleep(600);
+  await dismissAllDialogues(evalJs);
+  await sleep(450);
+  await snapStage('step6_home_post_ftue.png');
+  const s6 = await auditHudBbox(evalJs, 'step6_home_post_ftue', {
+    expectFtue: false,
+    expectHomeBluePortal: true,
+    expectPostFtueManor: true,
+  });
+  report.steps.push(s6);
+  assertCheck('bbox_step6_home_post_ftue', s6.pass, s6);
+
+  // Also check outdoor town ticker + zero overlap post-FTUE (shanbei)
+  await evalJs(`window.__SNJLW__.gotoMap('shanbei')`);
+  await sleep(550);
+  await dismissAllDialogues(evalJs);
+  await sleep(300);
+  await snapStage('step6_shanbei_post_ftue.png');
+  const s6Town = await auditHudBbox(evalJs, 'step6_shanbei_post_ftue', { expectFtue: false });
+  report.steps.push(s6Town);
+  assertCheck('bbox_step6_shanbei_post_ftue', s6Town.pass, s6Town);
+
+  // Trigger pagehide telemetry flush and wait briefly for SQLite write
+  await evalJs(`window.dispatchEvent(new Event('pagehide'))`);
+  await sleep(4600);
+
+  // Inspect SQLite directly (read-only query)
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const fbRows = db.prepare('SELECT id, category, nickname, map_id, tutorial_step, viewport, message FROM feedback_items').all();
+  const telRows = db.prepare('SELECT event_name, COUNT(*) as cnt FROM telemetry_events GROUP BY event_name ORDER BY event_name').all();
+  db.close();
+
+  const telMap = Object.fromEntries(telRows.map((r) => [r.event_name, Number(r.cnt)]));
+  assertCheck(
+    'sqlite_feedback_persisted',
+    fbRows.length === 1 && fbRows[0].category === 'suggestion' && fbRows[0].nickname === '小趣' && fbRows[0].map_id === 'shanbei',
+    { fbRows },
+  );
+
+  const requiredEvents = ['splash_view', 'register_ok', 'starter_pick', 'ftue_step', 'map_enter', 'battle_start', 'feedback_open'];
+  const missingEvents = requiredEvents.filter((e) => !telMap[e]);
+  assertCheck('sqlite_telemetry_funnel_persisted', missingEvents.length === 0, { telMap, missingEvents });
+
+  assertCheck('zero_console_errors', report.consoleErrors.length === 0, { errors: report.consoleErrors });
+  assertCheck('zero_page_errors', report.pageErrors.length === 0, { errors: report.pageErrors });
+
+  const total = Object.keys(report.assertions).length;
+  const passed = Object.values(report.assertions).filter((a) => a.ok).length;
+  report.summary = { total, passed, failed: total - passed };
+  report.finishedAt = new Date().toISOString();
+  fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
+  console.log(`\nFTUE BBOX GATE SUMMARY: ${passed}/${total} PASSED (${OUT})`);
+  if (passed !== total) {
+    process.exitCode = 1;
+  }
+}
+
+main()
+  .catch((err) => {
+    console.error('FATAL:', err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await cleanup();
+  });

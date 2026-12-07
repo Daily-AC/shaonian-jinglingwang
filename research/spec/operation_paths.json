@@ -1,0 +1,261 @@
+{
+  "$schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-07",
+  "description": "Exhaustive player operation paths, click-depth benchmarks (V2 vs V3 target), screen transition graph, and the 5 nested retention loops that kept a <10-year-old playing joyfully in 2013–2014.",
+  "retentionLoops": [
+    {
+      "id": "loop_micro",
+      "name": "微循环 · 单场战斗与捉宠（30秒–2分钟）",
+      "timescale": "30s – 2min",
+      "playerEmotion": "爽快打击、属性克制小聪明、捕捉心跳、跳级惊喜",
+      "kidFriendlyHook": "技能卡角标直接告诉你『强』(橙红)还是『弱』(绿)，不用背 16×16 表；紫火异色/5P 彩虹皇冠一眼发光。",
+      "trigger": "野外遇敌 / 幻梦空间红圈 / 道馆 / 传说 BOSS",
+      "actions": ["漫画分格拉幕入场", "看强/弱角标出招", "看暴击电光/暗角微倾/残血独立立绘", "残血切精灵球 55° 开盖捕捉"],
+      "rewards": ["电光蓝 EXP 进度条增长", "绿色 ▲ 升级增量 + 火焰金战斗力飙升", "珍珠 / 字母卡 / 副本 EV 池"],
+      "sinkAndUpgrade": "学会新技能 4 槽替换 / 达到进化等级金色网格进化 / 恢复药与精灵球消耗",
+      "nextLoopBridge": "带满伤痕回城镇 6 球治疗仪「叮叮叮」恢复，或去买更高级的球挑战下一张地图。",
+      "v2CoveragePct": 55
+    },
+    {
+      "id": "loop_session",
+      "name": "单次游玩循环 · 10–15 分钟探索与推进",
+      "timescale": "10 – 15min",
+      "playerEmotion": "「再推一节剧情 / 再升一级 / 再看一只新精灵」",
+      "kidFriendlyHook": "永远只有一个清晰的大按钮（GO 剧情 / 即将开启小直升机），打输了不扣钱反而弹出『战术分析』教你怎么克制。",
+      "trigger": "打开游戏或完成上一阶段目标",
+      "actions": ["推进 1–2 节主线对话", "沿 11~21 号公路解锁新城镇与公路彩蛋", "用甜甜圈/大餐快速补级", "挑战当前城镇道馆争取 4 星 3A 评级"],
+      "rewards": ["道馆徽章（含 +12% 经验加成！）", "声望（1040 炼药 / 1200 六宠 / 1320 别墅）", "副主宠 / 新地图传送点"],
+      "sinkAndUpgrade": "商城补给 / 技能唤醒仪换招 / 精灵仓库调整克制队 / 换上新时装加魅力与战力",
+      "nextLoopBridge": "遇到卡关 → 自然引导去小屋/庄园/温泉免费变强，或去对战中心刷经验。",
+      "v2CoveragePct": 35
+    },
+    {
+      "id": "loop_daily",
+      "name": "日循环 · 放学/周末上午的「收菜惊喜串」（15–25分钟）",
+      "timescale": "每日重置（含单机模拟「推进到明天」可选或按日历）",
+      "playerEmotion": "「今天召唤阵会刷出 5P 彩虹皇冠吗？」「泡温泉又涨了 6 万经验还捡到红蛋！」",
+      "kidFriendlyHook": "几乎全免费、每项 1 分钟出大奖励、左侧『每日活跃度』进度条把所有快乐点串成一串糖葫芦。",
+      "trigger": "每日首次登录 / 领取在线礼包 & 签到",
+      "actions": [
+        "① 庄园召唤阵：免费刷 1 只宠（抓前看是否 5P → 契约 或 放弃+15经验 / 200珍珠扩建）",
+        "② 15 号公路温泉：戴小黄鸭泡 10 分钟（支持单机 30s 速泡）→ 60,000 EXP + 水果篮 + 温泉红白蛋 + 小猴丢物",
+        "③ 小屋 5 合 1 猎命日常：大餐(R1=100珍珠) / 采摘个体果 / 修炼努力值 / 护符探险 / 满级特性偶遇",
+        "④ 小屋种植 3×3 菜地收菜 + 小屋星座免费点 3 颗星 + 个体强化 5 次 + 性格培养 + 努力转",
+        "⑤ 14 号公路摇钱树 + 16 号星座宝藏 + 21 号考古 + 庄园烹饪(+1级菜肴!) + 破案骰子棋 + 六边蜂巢排排看",
+        "⑥ 对战中心日常：梦幻之塔转盘 / 田忌赛马 / 幻象大作战 / 勇士竞技场 5 次 / 邮票总动员"
+      ],
+      "rewards": ["免费稀有/5P 宠", "60k–120k EXP", "数万珍珠", "邮票 / 字母卡(7同换甜甜圈)", "个体果/护符/特性/菜肴", "每日活跃度宝箱(珍珠+邮票+声望+战力)"],
+      "sinkAndUpgrade": "召唤阵扩建升级 / 20 邮票比尔抽奖 / 100 邮票削弱传说 BOSS / 20,000 珍珠换 40 中甜甜圈 / 努力值分配仪",
+      "nextLoopBridge": "攒够战力与邮票，周末冲刺传说精灵（如美草鹿 S 级/20 次保底）与王者之战。",
+      "v2CoveragePct": 15
+    },
+    {
+      "id": "loop_weekly",
+      "name": "周循环 · 星期五到星期日的狂欢期待",
+      "timescale": "每周轮换",
+      "playerEmotion": "「翻开趣丸时报抓本周小明星！」「这周气象馆复刻哪只绝版？」",
+      "kidFriendlyHook": "周五放学像过节：新报纸、新精灵心情、周末生态区开异色、荣誉之战 & 王者之战 30 万珍珠。",
+      "trigger": "每周五更新轮换（单机版支持自动按真实星期 + 活动档案自由切换！）",
+      "actions": [
+        "翻开《趣丸时报》第1页逗宠→第2页免费抓「本周小明星」",
+        "查看「精灵周心情」（3系亢奋/3系低落）调整队伍",
+        "周末生态区（竹林/冰原）捕捉异色稀有宠",
+        "绝版精灵气象馆 9 瓣花盘（9 胜领 15 甜甜圈 + 绝版复刻）",
+        "荣誉之战(单挑3阵营+天气) / 精灵王战场 / 王者之战(30万珍珠) / 家族BOSS与周薪"
+      ],
+      "rewards": ["免费周报宠", "30 万珍珠", "荣誉币(换技能石/改名卡)", "齿轮/限定套装", "绝版超进化精灵"],
+      "sinkAndUpgrade": "荣誉商店兑换 / 家族 4 项科技研发(+4000战力) / 精灵装备 3 合 1 合成",
+      "nextLoopBridge": "收集限定与绝版精灵，点亮图鉴与 4 宠战力组合。",
+      "v2CoveragePct": 12
+    },
+    {
+      "id": "loop_master",
+      "name": "终局大师循环 · 从『初来乍到』到『精灵王』",
+      "timescale": "数周 – 长期收藏",
+      "playerEmotion": "全图鉴收集癖、5P 彩虹皇冠强迫症、三代繁殖传承、满配神兽秒杀快感",
+      "kidFriendlyHook": "10 阶称号清晰挂在头顶，每放生一只多余野怪都 +1 战力，每收一只 5 星宠都发 5,000 珍珠。",
+      "trigger": "通关光照会 12 馆 → 逆向挑战极英团 12 馆",
+      "actions": [
+        "通关 9 章 90 节主线 + 24 道馆 4 星 3A 全满",
+        "觉醒三主宠超进化 + 初代 12 馆全套 12/12 超进化（含武士袋鼠、雪神卫）",
+        "征服传说精灵（美草鹿/夏鲁鲁/戈戈隆/火瀑兽/裂魂兽/伊特诺斯/库多多）进入第六周目刻印",
+        "凑齐 484 全图鉴（优先 160+ 真透明原版立绘 + 5P 异色）与 4 宠/同性格战力组合",
+        "Lv.100 ♂+♀ 三代繁殖（毒蜗牛→毒蜗牛2→毒玉儿 / 火爆牛→火头牛）",
+        "冲刺 6 槽护符 + 6 槽装备 + 满级特性 + 10 维战力榜 + 10 阶『精灵王』称号"
+      ],
+      "rewards": ["『精灵王』终极称号", "5P 跟随脚底光环", "满星 6 星实力认证", "四格漫画全解锁"],
+      "sinkAndUpgrade": "小屋装修 DIY 别墅(声望1320) + 精灵还原卡收藏 + 爱心放生转化闲置宠",
+      "nextLoopBridge": "自由轮换三国/神尊/天龙/天界/周年庆 103 个历史活动，重温完整 2013–2014 趣丸岛。",
+      "v2CoveragePct": 14
+    }
+  ],
+  "operationPaths": [
+    {
+      "id": "PATH-01",
+      "name": "冷启动注册 → 获得主宠 → 完成首战",
+      "category": "entry",
+      "frequency": "milestone",
+      "v2ClickCount": 14,
+      "v3TargetClickCount": 11,
+      "v2PainSummary": "封面缺肥皂泡4钮与画质绿勾；选服0007/0008名有偏差；首战胜利页7行空「—」且无EXP条。",
+      "steps": [
+        { "step": 1, "screen": "SPLASH", "action": "点击居中发光金齿轮「开始 START」", "targetControl": "btn_start_gear", "outcome": "进入登录选槽页", "feedback": "齿轮微转+开场音效" },
+        { "step": 2, "screen": "LOGIN", "action": "选空存档槽或已有 8 位趣丸号", "targetControl": "save_slot_card", "outcome": "进入选服页", "feedback": "槽位高亮" },
+        { "step": 3, "screen": "SERVER", "action": "选择 0001~0008 服务器", "targetControl": "server_btn", "outcome": "9 球平滑遮罩加载", "feedback": "9 球依次点亮 0→100%" },
+        { "step": 4, "screen": "PROLOGUE", "action": "观看星空地球开场动画（可跳过）", "targetControl": "prologue_video", "outcome": "进入创角盖章页", "feedback": "H3 原声" },
+        { "step": 5, "screen": "REGISTER", "action": "选男女形象 + 输入昵称 → 盖章领趣丸号", "targetControl": "btn_stamp", "outcome": "进入三选一主宠", "feedback": "盖章动效" },
+        { "step": 6, "screen": "STARTER", "action": "点选 幼芽鹿 / 火芯兔 / 波波熊（预览进化表）→ 确认", "targetControl": "starter_card", "outcome": "进入源深镇·我的小屋", "feedback": "欢呼立绘" },
+        { "step": 7, "screen": "WORLD_HOME", "action": "与小武对话 → 触发教学热身战（仅亮「战斗」六边形）", "targetControl": "npc_xiaowu", "outcome": "漫画拉幕进入首战", "feedback": "聚光灯高亮" },
+        { "step": 8, "screen": "BATTLE", "action": "点击带橙红「强」角标的技能击败小武", "targetControl": "skill_card_1", "outcome": "弹出紧凑 EXP 胜利窗（蓝经验条+升级绿▲+火焰战力）", "feedback": "胜利音乐+升级爆发" }
+      ],
+      "relatedModuleIds": ["CORE_ENTRY_SPLASH", "CORE_FTUE_GUIDE", "CORE_TURN_BATTLE", "CORE_BATTLE_VICTORY"],
+      "sources": ["onboarding_ui/", "tieba:3273132253", "05_original_ui_visual_spec.md"]
+    },
+    {
+      "id": "PATH-02",
+      "name": "局外背包给受伤精灵回血",
+      "category": "items",
+      "frequency": "always",
+      "v2ClickCount": 3,
+      "v3TargetClickCount": 3,
+      "v2PainSummary": "V2 17/17 道具说明被截断看不到回多少血，点「使用」按钮变宽再挤掉 39px，6 宠目标卡无数字 HP，toast 压住页签，普通药还能复活 0HP。",
+      "steps": [
+        { "step": 1, "screen": "WORLD_HUD", "action": "点击底栏「背包」手绘图标", "targetControl": "dock_bag", "outcome": "打开背包（默认 4×3 亮奶油金方格）", "feedback": "爽快弹开" },
+        { "step": 2, "screen": "BAG", "action": "点选「中级恢复药」独特药瓶 PNG 格", "targetControl": "slot_potion_mid", "outcome": "右侧详情完整显示『体力 +120』与 6 宠实时血条/数字", "feedback": "奶油格金光选中；满血/0HP宠自动灰显原因" },
+        { "step": 3, "screen": "BAG", "action": "点击右侧受伤精灵卡片（或点「补满」）", "targetControl": "target_pet_2", "guard": "hp > 0 && hp < maxHp", "outcome": "扣除 1 瓶，血条平滑涨 +120", "feedback": "卡片原位飘绿字『+120 HP』，不遮挡标题栏" }
+      ],
+      "relatedModuleIds": ["CORE_BAG_ITEMS"],
+      "sources": ["08_v2_ui_ux_gap_audit.md", "05_original_ui_visual_spec.md"]
+    },
+    {
+      "id": "PATH-03",
+      "name": "批量喂 5 个中甜甜圈并触发升级",
+      "category": "items",
+      "frequency": "daily",
+      "v2ClickCount": 7,
+      "v3TargetClickCount": 3,
+      "v2PainSummary": "V2 无批量按钮必须连点 5 次；喂食页 7/10 名称截断成「小甜...」；升级不弹成长窗只闪遮挡标题的 toast。",
+      "steps": [
+        { "step": 1, "screen": "PARTY_MODAL", "action": "打开「精灵」→ 点底部第 4 斜切页签「精灵道具」", "targetControl": "tab_pet_items", "outcome": "显示原版 3×4 奶油金方格（含独特甜甜圈 PNG）", "feedback": "从精灵球缩放展开" },
+        { "step": 2, "screen": "PARTY_ITEMS", "action": "点选「中甜甜圈」方格 → 切换数量为「×5」", "targetControl": "qty_x5", "guard": "pet.lv < 61 || pet.isStarter", "outcome": "预览经验条预期涨幅与即将升到的等级", "feedback": "高亮预期等级预览" },
+        { "step": 3, "screen": "PARTY_ITEMS", "action": "点击「喂食」", "targetControl": "btn_feed_apply", "outcome": "扣除 5 个，若升级直接原地弹出原版 EXP 升级成长窗 + 绿色▲", "feedback": "宠物 ^_^ 欢呼 + 升级音效" }
+      ],
+      "relatedModuleIds": ["CORE_BAG_ITEMS", "CORE_PET_BAG_WAREHOUSE"],
+      "sources": ["detail_yt2013_ui.jpg", "7k7k:617889"]
+    },
+    {
+      "id": "PATH-04",
+      "name": "战斗内给「后备残血宠」回血 / 补 PP",
+      "category": "battle",
+      "frequency": "always",
+      "v2ClickCount": "impossible",
+      "v3TargetClickCount": 4,
+      "v2PainSummary": "V2 写死只能给当前出战宠用（click=∞）；4/9 道具隐藏在 382px 横滚外；满血静默假死；满 PP 吃药直接烧道具并白挨一回合打！",
+      "steps": [
+        { "step": 1, "screen": "BATTLE_WAIT", "action": "点击右下蜂窝「道具」（发光绿药瓶图标）", "targetControl": "hex_item", "guard": "hexConfig === '4_hex_wild_pvp'", "outcome": "底栏平滑切换为分类道具抽屉（零横向溢出）", "feedback": "点击音效" },
+        { "step": 2, "screen": "BATTLE_ITEMS", "action": "点左侧垂直页签「药水」或「状态/PP」", "targetControl": "item_tab_heal", "outcome": "6 张亮奶油金卡片完整呈现", "feedback": "页签高亮" },
+        { "step": 3, "screen": "BATTLE_ITEMS", "action": "点选「高级恢复药」或「PP 活力剂」", "targetControl": "card_item", "outcome": "展开 6 宠目标条（出战 + 5 后备），显示精确 HP/PP/状态", "feedback": "满血/满PP/0HP槽灰显并标原因" },
+        { "step": 4, "screen": "BATTLE_ITEM_TARGET", "action": "点击任意受伤/缺PP的后备宠", "targetControl": "ally_slot_3", "guard": "isEffectiveOnTarget(item, pet)", "outcome": "消耗 1 个道具并恢复该后备宠，随即进入敌方回合", "feedback": "绿字飘字+药水特效" }
+      ],
+      "relatedModuleIds": ["CORE_TURN_BATTLE", "CORE_BAG_ITEMS"],
+      "sources": ["08_v2_ui_ux_gap_audit.md", "05_original_ui_visual_spec.md"]
+    },
+    {
+      "id": "PATH-05",
+      "name": "战斗内捕捉野生精灵（含大师球防误触）",
+      "category": "battle",
+      "frequency": "always",
+      "v2ClickCount": 2,
+      "v3TargetClickCount": 3,
+      "v2PainSummary": "V2 点大师球零确认直接扔出；收服成功窗把紫色大师球硬编码画成红球；新宠被挤在 48px 窄条里，70% 版面是主宠 7 行空「—」；loot toast 压住珍珠数。",
+      "steps": [
+        { "step": 1, "screen": "BATTLE_WAIT", "action": "点击「道具」→ 默认落在「精灵球」页签", "targetControl": "hex_item", "guard": "battle.kind === 'wild'", "outcome": "显示全部精灵球及捕获倍率", "feedback": "残血时高亮推荐" },
+        { "step": 2, "screen": "BATTLE_ITEMS", "action": "点击精灵球（若为大师球弹 1 键确认气泡）", "targetControl": "ball_master", "outcome": "抛球→55°开盖→金三角光束吸入→3次摇晃→锁星", "feedback": "摇球音效+星光" },
+        { "step": 3, "screen": "CAPTURE_SUCCESS", "action": "查看专属「收服成功」庆贺页（真球色+大立绘+性格/性别/皇冠+NEW标）→ 点击继续", "targetControl": "btn_continue", "outcome": "入队或入随身仓库，顺畅展示后续 EXP 与入包提示", "feedback": "5P 异色彩虹皇冠闪光" }
+      ],
+      "relatedModuleIds": ["CORE_TURN_BATTLE", "CORE_BATTLE_VICTORY"],
+      "sources": ["08_v2_ui_ux_gap_audit.md", "19_2538510885_summon_5p.jpg"]
+    },
+    {
+      "id": "PATH-06",
+      "name": "每日免费领宠 · 庄园召唤阵（用户核心记忆）",
+      "category": "home_manor",
+      "frequency": "daily",
+      "v2ClickCount": "missing",
+      "v3TargetClickCount": 3,
+      "v2PainSummary": "V2 完全未实装庄园场景与召唤阵。",
+      "steps": [
+        { "step": 1, "screen": "WORLD_HOME", "action": "在我的小屋点左下出门（或快捷牌）进入「庄园」", "targetControl": "portal_manor", "outcome": "加载庄园场景（篝火+左石碑+木篱笆）", "feedback": "9 球快切" },
+        { "step": 2, "screen": "WORLD_MANOR", "action": "点击左侧发光符文石碑（或底栏「召唤」）", "targetControl": "obj_summon_altar", "outcome": "打开召唤阵，展示今日免费刷新的随机精灵（抓前可见是否 5P 彩虹皇冠！）", "feedback": "八芒星金光" },
+        { "step": 3, "screen": "SUMMON_MODAL", "action": "选「契约」免费直接获得（免战免球！）或选「放弃」得 +15 阵经验；可选「扩建」200 珍珠 = +15 经验", "targetControl": "btn_contract_or_abandon", "guard": "dailySummonRemaining > 0", "outcome": "宠物入队/仓库，或召唤阵经验条推进（Lv.1=90, Lv.3=180）", "feedback": "入包提示 + 升级闪光" }
+      ],
+      "relatedModuleIds": ["ZY_SUMMON"],
+      "sources": ["7k7k:624715", "7k7k:600409", "19_2538510885_summon_5p.jpg"]
+    },
+    {
+      "id": "PATH-07",
+      "name": "15 号公路泡温泉（用户核心记忆）",
+      "category": "daily_loop",
+      "frequency": "daily",
+      "v2ClickCount": 2,
+      "v3TargetClickCount": 3,
+      "v2PainSummary": "V2 人物完整站在水面上漂浮、无小黄鸭气泡、无木牌弹窗、无红白蛋与小猴丢物，且春雷市传送门被 GO 剧情卡压住。",
+      "steps": [
+        { "step": 1, "screen": "WORLD_MAP", "action": "打开大罗盘 → 点击正中央「15 号公路 · 温泉」", "targetControl": "map_route15", "outcome": "进入 15 号公路", "feedback": "水汽音效" },
+        { "step": 2, "screen": "WORLD_ROUTE15", "action": "点击地图正中温泉池水", "targetControl": "obj_hotspring_pool", "outcome": "弹出原木苔绿《百万经验泡出来》招牌窗（显示本月剩余次数/VIP 200%）", "feedback": "木牌弹出" },
+        { "step": 3, "screen": "HOTSPRING_SOAK", "action": "点「进入温泉」（可选原版 10 分钟或单机 30 秒速泡）", "targetControl": "btn_enter_spring", "guard": "dailySoakRemaining > 0", "outcome": "角色腰部入水、头顶亮黄小鸭、气泡「爽死了，我想整天待这里！」，池畔小猴定时丢果子/珍珠/温泉红白蛋", "feedback": "满时结算 60,000 EXP（VIP 120,000）+ 水果篮 + 红白蛋" }
+      ],
+      "relatedModuleIds": ["YW_R15_HOTSPRING"],
+      "sources": ["7k7k:625128", "7k7k:626075", "4399:326954", "7k7k:630326", "bili:BV1oo4y1D7Mc"]
+    },
+    {
+      "id": "PATH-08",
+      "name": "美草鹿传说挑战（「仙女鹿」用户核心记忆）",
+      "category": "world_hub",
+      "frequency": "daily",
+      "v2ClickCount": "missing",
+      "v3TargetClickCount": 4,
+      "v2PainSummary": "V2 尚未导入 #338 小小芽 / #339 美草鹿（尽管双透明原版 RGBA 已在 archive 目录就绪！）也无传说 S 级/20 次保底机制。",
+      "steps": [
+        { "step": 1, "screen": "WORLD_MAP", "action": "点击「闯关中心」→ 进入「传说精灵大挑战」", "targetControl": "hub_challenge_legend", "outcome": "打开亮蓝钢六角网格面板", "feedback": "科技音效" },
+        { "step": 2, "screen": "LEGEND_HUB", "action": "选择「#339 美草鹿」（查看当前天气、6槽推荐克制队、0/20 保底条）", "targetControl": "boss_meicaolu", "outcome": "展示规则：S 级(死亡≤4 且 回合≤12)直得，或累计 20 次非 S 必得", "feedback": "可选 100 邮票点「能力削弱」" },
+        { "step": 3, "screen": "BATTLE_LEGEND", "action": "以 3 键六边形（无道具）击败美草鹿", "targetControl": "btn_challenge", "outcome": "返回大厅弹出「新消息」掉落窗", "feedback": "左下角入包轻提示" },
+        { "step": 4, "screen": "REWARD_CLAIM", "action": "达成 S 级或 20/20 直接领取 #338 小小芽 / #339 美草鹿", "targetControl": "btn_confirm", "outcome": "解锁原版真透明立绘及招牌技「以直报怨」", "feedback": "庆贺闪光" }
+      ],
+      "relatedModuleIds": ["ACT_MEICAOLU_DEER"],
+      "sources": ["7k7k:641363", "4399:369476", "4399_vid:235055"]
+    },
+    {
+      "id": "PATH-09",
+      "name": "小屋五大「猎命式」统一养成（大餐/护符/采摘/修炼/特性）",
+      "category": "home_manor",
+      "frequency": "daily",
+      "v2ClickCount": "missing",
+      "v3TargetClickCount": 3,
+      "v2PainSummary": "V2 仅做简化护符面板，缺大餐/采摘/修炼/特性及统一 2×8=16 格三阶猎命框架。",
+      "steps": [
+        { "step": 1, "screen": "WORLD_HOME", "action": "点小屋专属浮标（大餐/护符/采摘/修炼/特性）", "targetControl": "home_hunt_icon", "outcome": "打开统一 2×8=16 格暂存箱 + 3 阶递进彩/灰卡片窗", "feedback": "快速弹开" },
+        { "step": 2, "screen": "HUNT_MODAL", "action": "点击底部中央大金钮（如「享受大餐」第1轮 100 珍珠）", "targetControl": "btn_hunt_roll", "outcome": "产出落入 16 格暂存箱，并概率点亮下一阶卡片（如 土耳其→法国→中国大餐）", "feedback": "箭头点亮火花" },
+        { "step": 3, "screen": "HUNT_MODAL", "action": "点击「一键拾取」（或单机荣誉「一键速成」）", "targetControl": "btn_pickup_all", "outcome": "全部甜甜圈/个体果/EV/护符/特性批量入包", "feedback": "清脆收菜音效" }
+      ],
+      "relatedModuleIds": ["XW_FEAST", "XW_CHARM", "XW_PICK", "XW_TRAIN", "LATE_TRAIT_SYSTEM"],
+      "sources": ["04_late_systems_and_economy.md", "19_xiaowu_feast.jpg"]
+    },
+    {
+      "id": "PATH-10",
+      "name": "每周翻《趣丸时报》抓免费小明星",
+      "category": "daily_loop",
+      "frequency": "weekly",
+      "v2ClickCount": "missing",
+      "v3TargetClickCount": 3,
+      "v2PainSummary": "V2 完全缺失。",
+      "steps": [
+        { "step": 1, "screen": "WORLD_HUD", "action": "点击左上/右上《趣丸时报》图标", "targetControl": "btn_times", "outcome": "展开报纸第 1 页（本周头条与新活动）", "feedback": "翻纸音效" },
+        { "step": 2, "screen": "QUWAN_TIMES_P1", "action": "点击第 1 页活泼跳动的小明星精灵逗它跑到第 2 页", "targetControl": "times_star_p1", "outcome": "小精灵溜走并提示翻页", "feedback": "可爱叫声" },
+        { "step": 3, "screen": "QUWAN_TIMES_P2", "action": "翻至第 2 页「本周关注」点左上角扑抓", "targetControl": "times_star_p2", "guard": "weeklyStarNotClaimed", "outcome": "免费收入随身仓库！", "feedback": "收服成功弹窗" }
+      ],
+      "relatedModuleIds": ["ACT_QUWAN_TIMES"],
+      "sources": ["4399:369501"]
+    }
+  ]
+}

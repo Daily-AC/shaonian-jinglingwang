@@ -1,0 +1,2537 @@
+{
+  "$schemaVersion": "1.0.0",
+  "worldName": "趣丸岛",
+  "worldNameEvidence": "7k7k 一手公告（2013-11-04 趣丸岛七日游、2014-08-07 趣丸岛大危机、2014-08-13 不死鸟惊现趣丸岛）",
+  "nativeCanvasPx": {
+    "width": 960,
+    "height": 560,
+    "aspectRatio": "12:7"
+  },
+  "inGameCalendar": "趣丸历（2013年12月实机截图曾因漏渲染0显示为「213年12月19日」）",
+  "generatedAt": "2026-12-07",
+  "summary": {
+    "totalNodes": 51,
+    "startingTownAndHome": 3,
+    "gymTowns": 12,
+    "wildRoutes": 12,
+    "ecoZones": 2,
+    "hubsAndIslands": 13,
+    "suburbsAndFacilities": 9,
+    "totalEdges": 62,
+    "totalGyms": 24,
+    "illuminatiGyms": 12,
+    "eliteGroupGyms": 12,
+    "gymsWithOriginalPortrait": 17,
+    "gymsMissingOriginalPortrait": [
+      "#11 麦克",
+      "#17 小乔",
+      "#19 古斯特",
+      "#20 痕",
+      "#21 阿南",
+      "#22 欧若拉",
+      "#24 诺亚"
+    ],
+    "gymsPlayableInV2": 6,
+    "nodesImplementedInV2": 12,
+    "v2ActualMapCount": 14,
+    "v2MapIds": [
+      "home",
+      "route11",
+      "shanbei",
+      "gym_victory",
+      "lanxing",
+      "qijie",
+      "chunlei",
+      "gym_forest",
+      "route15",
+      "eco_bamboo",
+      "eco_ice",
+      "battle_center",
+      "gym_steel",
+      "shenshou"
+    ]
+  },
+  "megaEvoOrderFirst12Gyms": [
+    {
+      "megaOrder": 1,
+      "gymOrder": 1,
+      "leader": "莫老师",
+      "ace": "狒狒头领",
+      "mega": "狒狒王"
+    },
+    {
+      "megaOrder": 2,
+      "gymOrder": 10,
+      "leader": "阿彻",
+      "ace": "武士螳螂",
+      "mega": "龙牙刀螂"
+    },
+    {
+      "megaOrder": 3,
+      "gymOrder": 6,
+      "leader": "翎",
+      "ace": "闪电猎犬",
+      "mega": "雷霆战犬"
+    },
+    {
+      "megaOrder": 4,
+      "gymOrder": 3,
+      "leader": "吉格斯",
+      "ace": "坚甲兽",
+      "mega": "硬甲龙"
+    },
+    {
+      "megaOrder": 5,
+      "gymOrder": 8,
+      "leader": "橙子",
+      "ace": "侠客燕",
+      "mega": "青羽大鹏"
+    },
+    {
+      "megaOrder": 6,
+      "gymOrder": 4,
+      "leader": "希莉娅",
+      "ace": "奈奈花",
+      "mega": "露露蔷薇"
+    },
+    {
+      "megaOrder": 7,
+      "gymOrder": 12,
+      "leader": "木目子",
+      "ace": "剧毒蜈蚣",
+      "mega": "毒千足"
+    },
+    {
+      "megaOrder": 8,
+      "gymOrder": 5,
+      "leader": "J博士",
+      "ace": "磁力巨蟹",
+      "mega": "磁力钢颚"
+    },
+    {
+      "megaOrder": 9,
+      "gymOrder": 7,
+      "leader": "珊瑚",
+      "ace": "炮弹鱼",
+      "mega": "链炮鱼"
+    },
+    {
+      "megaOrder": 10,
+      "gymOrder": 2,
+      "leader": "艾米丽",
+      "ace": "卷卷猫",
+      "mega": "焰猞猁"
+    },
+    {
+      "megaOrder": 11,
+      "gymOrder": 9,
+      "leader": "小震",
+      "ace": "连踢袋鼠",
+      "mega": "武士袋鼠"
+    },
+    {
+      "megaOrder": 12,
+      "gymOrder": 11,
+      "leader": "麦克",
+      "ace": "雪卫士",
+      "mega": "[未录名/2014-08公告提及超进化]"
+    }
+  ],
+  "serversObserved": {
+    "originalFrameEvidence": [
+      {
+        "code": "0001",
+        "name": "源深镇"
+      },
+      {
+        "code": "0002",
+        "name": "扇贝镇"
+      },
+      {
+        "code": "0003",
+        "name": "蓝星镇"
+      },
+      {
+        "code": "0004",
+        "name": "赛番市"
+      },
+      {
+        "code": "0005",
+        "name": "春雷市"
+      },
+      {
+        "code": "0006",
+        "name": "幼芽鹿"
+      },
+      {
+        "code": "0007",
+        "name": "嫩叶鹿"
+      },
+      {
+        "code": "0008",
+        "name": "花冠鹿"
+      }
+    ],
+    "source": "frames/7k7k_v1/7k7k_v1_01b_t010s_server_select.jpg",
+    "v2Difference": "V2 SERVERS 将 0007/0008 改为「火芯兔 / 波波熊」（原版实机录屏为「嫩叶鹿 / 花冠鹿」）。"
+  },
+  "debunkedFakeLocations": {
+    "source": "内容农场 cncrk.com (mip.cncrk.com/a/940175)，在7k7k/4399/百科零命中，切勿采用！",
+    "names": [
+      "青木镇",
+      "蒲公英原野",
+      "星辉峡谷",
+      "深海古遗地",
+      "熔岩圣殿",
+      "风暴顶峰"
+    ]
+  },
+  "gyms24": [
+    {
+      "order": 1,
+      "gymName": "胜利道馆",
+      "city": "扇贝镇",
+      "cityNodeId": "town_shanbei",
+      "faction": "光照会",
+      "leaderName": "莫老师",
+      "leaderAliases": [
+        "阿莫"
+      ],
+      "leaderTitle": "对战宗师",
+      "type": "普",
+      "badgeName": "胜利勋章",
+      "acePet": "狒狒头领",
+      "acePetBaikeSpelling": "狒狒首领",
+      "aceDexNo": 12,
+      "megaForm": "狒狒王",
+      "megaDexNo": 142,
+      "megaEvoOrder": 1,
+      "originalLevelRange": "[UNVERIFIED / 存疑]（原版新手首馆；每馆每日可挑战3次）",
+      "v2RecommendedLevel": 9,
+      "v2PlayableGymId": "gym_victory",
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym01_莫老师.jpg"
+      ],
+      "hasV2PortraitAsset": true,
+      "v2NpcKey": "mo",
+      "quote": "很好!让我看看你的实力如何吧!",
+      "lore": "本名阿莫，学生时代与詹姆斯是同桌恶作剧搭档；动不动用中指扶黑框方眼镜；减肥总失败；徒弟为珍妮。",
+      "v2Status": "implemented"
+    },
+    {
+      "order": 2,
+      "gymName": "烈焰道馆",
+      "city": "蓝星镇",
+      "cityNodeId": "town_lanxing",
+      "faction": "光照会",
+      "leaderName": "艾米丽",
+      "leaderAliases": [],
+      "leaderTitle": "杂技馆主",
+      "type": "火",
+      "badgeName": "烈焰勋章",
+      "acePet": "卷卷猫",
+      "acePetBaikeSpelling": "卷卷猫",
+      "aceDexNo": 22,
+      "megaForm": "焰猞猁",
+      "megaDexNo": 382,
+      "megaEvoOrder": 10,
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": 15,
+      "v2PlayableGymId": "gym_flame",
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym02_艾米丽.jpg"
+      ],
+      "hasV2PortraitAsset": true,
+      "v2NpcKey": "emily",
+      "quote": "好麻烦哦，你到底行不行啊!",
+      "lore": "蓝星镇吃拉面大赛冠军；希莉娅密友；童年文静靠一人马戏团惊动全镇。",
+      "v2Status": "implemented"
+    },
+    {
+      "order": 3,
+      "gymName": "大地道馆",
+      "city": "七节镇",
+      "cityNodeId": "town_qijie",
+      "faction": "光照会",
+      "leaderName": "吉格斯",
+      "leaderAliases": [],
+      "leaderTitle": "摄影大师",
+      "type": "地",
+      "badgeName": "大地勋章",
+      "acePet": "坚甲兽",
+      "acePetBaikeSpelling": "坚甲兽",
+      "aceDexNo": 41,
+      "megaForm": "硬甲龙",
+      "megaDexNo": 184,
+      "megaEvoOrder": 4,
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": 22,
+      "v2PlayableGymId": "gym_earth",
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym03_吉格斯.jpg",
+        "research/archive/npcs/gym03_吉格斯揭秘_1.jpg"
+      ],
+      "hasV2PortraitAsset": true,
+      "v2NpcKey": "jiggs",
+      "quote": "很好!让我看看你的实力如何吧!",
+      "lore": "三届七节镇摄影大赛冠军，爱喝茶最嫌弃咖啡；阿彻父亲失踪后像大哥般照顾阿彻。",
+      "v2Status": "implemented"
+    },
+    {
+      "order": 4,
+      "gymName": "森林道馆",
+      "city": "春雷市",
+      "cityNodeId": "town_chunlei",
+      "faction": "光照会",
+      "leaderName": "希莉娅",
+      "leaderAliases": [
+        "希莉亚"
+      ],
+      "leaderTitle": "百变天后",
+      "type": "草",
+      "badgeName": "森林勋章",
+      "acePet": "奈奈花",
+      "acePetBaikeSpelling": "奈奈花",
+      "aceDexNo": 53,
+      "megaForm": "露露蔷薇",
+      "megaDexNo": 204,
+      "megaEvoOrder": 6,
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": 29,
+      "v2PlayableGymId": "gym_forest",
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym04_希莉娅.jpg"
+      ],
+      "hasV2PortraitAsset": true,
+      "v2NpcKey": "celia",
+      "quote": "无论是唱歌还是精灵对战，我都会全力以赴!",
+      "lore": "歌坛小天后，莫老师与J博士皆是粉丝；极怕黑眼圈每天照几十次镜子；艾米丽密友。",
+      "v2Status": "implemented"
+    },
+    {
+      "order": 5,
+      "gymName": "钢烈道馆",
+      "gymAliases": [
+        "钢炼道馆"
+      ],
+      "city": "赛番市",
+      "cityNodeId": "town_saifan",
+      "faction": "光照会",
+      "leaderName": "J博士",
+      "leaderAliases": [],
+      "leaderTitle": "科学狂人",
+      "type": "钢",
+      "badgeName": "钢烈勋章",
+      "acePet": "磁力巨蟹",
+      "acePetBaikeSpelling": "磁力巨蟹",
+      "aceDexNo": 32,
+      "megaForm": "磁力钢颚",
+      "megaDexNo": 261,
+      "megaEvoOrder": 8,
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": 38,
+      "v2PlayableGymId": "gym_steel",
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym05_J博士.jpg"
+      ],
+      "hasV2PortraitAsset": true,
+      "v2NpcKey": "drj",
+      "quote": "和平需要我来支持，正义的使者就是我!",
+      "lore": "每天工作20小时曾把手表当鸡蛋煮；口头禅「这是为什么呢?」；与橙子忘年交。",
+      "v2Status": "implemented"
+    },
+    {
+      "order": 6,
+      "gymName": "天雷道馆",
+      "city": "西映市",
+      "cityNodeId": "town_xiying",
+      "faction": "光照会",
+      "leaderName": "翎",
+      "leaderAliases": [],
+      "leaderTitle": "摇滚狂人",
+      "type": "电",
+      "badgeName": "天雷勋章",
+      "acePet": "闪电猎犬",
+      "acePetBaikeSpelling": "闪电猎犬",
+      "aceDexNo": 30,
+      "megaForm": "雷霆战犬",
+      "megaDexNo": 167,
+      "megaEvoOrder": 3,
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym06_翎.jpg"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": "完全没必要",
+      "lore": "雷兽乐队主唱；曾获王者之战冠军并对大长老宣称「我是将会成为摇滚之王的男人」。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 7,
+      "gymName": "海浪道馆",
+      "city": "白金港",
+      "cityNodeId": "town_baijin",
+      "faction": "光照会",
+      "leaderName": "珊瑚",
+      "leaderAliases": [],
+      "leaderTitle": "铁血船长",
+      "type": "水",
+      "badgeName": "海浪勋章",
+      "acePet": "炮弹鱼",
+      "acePetBaikeSpelling": "炮弹鱼",
+      "aceDexNo": 59,
+      "megaForm": "链炮鱼",
+      "megaDexNo": 285,
+      "megaEvoOrder": 9,
+      "originalLevelRange": "[UNVERIFIED / 存疑]（4399 留存高清实战 video_234780）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym07_珊瑚.jpg",
+        "research/archive/npcs/gym07_18_珊瑚骇克_1.gif"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": "你有本事就打赢我试试啊!",
+      "lore": "光照会四强之一；疼爱孙子小杰；骇克与阿伦的恩师；曾把炮弹鱼当炮弹打出击沉骇克主舰。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 8,
+      "gymName": "飓风道馆",
+      "city": "空志镇",
+      "cityNodeId": "town_kongzhi",
+      "faction": "光照会",
+      "leaderName": "橙子",
+      "leaderAliases": [],
+      "leaderTitle": "业余飞行员",
+      "type": "飞",
+      "badgeName": "飓风勋章",
+      "acePet": "侠客燕",
+      "acePetBaikeSpelling": "侠客燕",
+      "aceDexNo": 61,
+      "megaForm": "青羽大鹏",
+      "megaDexNo": 192,
+      "megaEvoOrder": 5,
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym08_橙子.jpg",
+        "research/archive/npcs/gym08_橙子套装_1.jpg"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": "橙子、橙子、橙子、橙子，开飞机的橙子!",
+      "lore": "15岁空气动力学与航天机械双料博士；特别讨厌圆形的东西；与小乔为死对头。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 9,
+      "gymName": "斗士道馆",
+      "city": "圆度市",
+      "cityNodeId": "town_yuandu",
+      "faction": "光照会",
+      "leaderName": "小震",
+      "leaderAliases": [],
+      "leaderTitle": "神拳小子",
+      "type": "斗",
+      "badgeName": "斗士勋章",
+      "acePet": "连踢袋鼠",
+      "acePetBaikeSpelling": "连踢袋鼠",
+      "aceDexNo": 76,
+      "megaForm": "武士袋鼠",
+      "megaDexNo": 434,
+      "megaEvoOrder": 11,
+      "megaNote": "百度百科道馆表该格为 '-'（超进化顺序标11），但同词条超进化总表 #29 与图鉴 #434 明确收录「武士袋鼠（连踢袋鼠超进化）」！",
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym09_小震.jpg"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": "作为一个学武之人，我必须时刻监督自己!",
+      "lore": "14岁起打遍圆度市无敌手；严重洁癖每天洗手洗澡各10次；极度怕辣；被提利昂夺馆后站在门外。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 10,
+      "gymName": "虫群道馆",
+      "city": "沉阳市",
+      "cityNodeId": "town_shenyang",
+      "faction": "光照会",
+      "leaderName": "阿彻",
+      "leaderAliases": [],
+      "leaderTitle": "昆虫爱好者",
+      "type": "虫",
+      "badgeName": "虫群勋章",
+      "acePet": "武士螳螂",
+      "acePetBaikeSpelling": "武士螳螂",
+      "aceDexNo": 77,
+      "megaForm": "龙牙刀螂",
+      "megaDexNo": 147,
+      "megaEvoOrder": 2,
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym10_阿彻_1.jpg"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": "我和螳螂的亲密度是长期积累起来的!",
+      "lore": "父亲（前虫系馆主）失踪后受吉格斯照顾；尊称莫里克为叔叔；曾把杀虫剂和啫喱水搞混。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 11,
+      "gymName": "冰雪道馆",
+      "city": "飞雪市",
+      "cityNodeId": "town_feixue",
+      "faction": "光照会",
+      "leaderName": "麦克",
+      "leaderAliases": [],
+      "leaderTitle": "[UNVERIFIED / 存疑]",
+      "type": "冰",
+      "badgeName": "冰雪勋章",
+      "acePet": "雪卫士",
+      "acePetBaikeSpelling": "雪卫士",
+      "aceDexNo": 79,
+      "megaForm": null,
+      "megaDexNo": null,
+      "megaEvoOrder": 12,
+      "megaNote": "百科道馆表与36超进化表未录名（顺序标12），但2014-08-13两周年公告标题提及「雪卫士霸气超进化」，具体超进化形态名待考 [UNVERIFIED / 存疑]。",
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": false,
+      "portraitFiles": [],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "2013-04-18 更新后由牛仔詹姆斯接管冰雪道馆；单人立绘与台词未留存。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 12,
+      "gymName": "毒雾道馆",
+      "city": "龙东市",
+      "cityNodeId": "town_longdong",
+      "faction": "光照会",
+      "leaderName": "木目子",
+      "leaderAliases": [],
+      "leaderTitle": "女忍者",
+      "type": "毒",
+      "badgeName": "毒雾勋章",
+      "acePet": "剧毒蜈蚣",
+      "acePetBaikeSpelling": "剧毒蜈蚣",
+      "aceDexNo": 81,
+      "megaForm": "毒千足",
+      "megaDexNo": 228,
+      "megaEvoOrder": 7,
+      "originalLevelRange": "[UNVERIFIED / 存疑]",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym12_木目子_1.jpg"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": "我其实没有表面看上去那么恶毒，其实我很善良!",
+      "lore": "飓风一刀斩流忍者世家（7岁下忍/11岁中忍/14岁S级任务）；厨艺高超却因剧毒蜈蚣无人敢吃；首位遭极英团夺馆。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 13,
+      "gymName": "毒雾道馆",
+      "city": "龙东市",
+      "cityNodeId": "town_longdong",
+      "faction": "极英团",
+      "leaderName": "凯",
+      "leaderAliases": [
+        "阿凯"
+      ],
+      "leaderTitle": "妖瞳 / 妖眼",
+      "type": "超",
+      "badgeName": "异能勋章",
+      "acePet": "加林查",
+      "aceDexNo": 104,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）[tieba:3139548129]",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym13_阿凯_1.jpg"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "詹姆斯亲弟，天生金银妖瞳，3岁起下棋从未输给哥哥；首位攻下初代道馆的极英团骨干。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 14,
+      "gymName": "冰雪道馆",
+      "city": "飞雪市",
+      "cityNodeId": "town_feixue",
+      "faction": "极英团",
+      "leaderName": "詹姆斯",
+      "leaderAliases": [],
+      "leaderTitle": "牛仔",
+      "type": "火",
+      "badgeName": "怒炎勋章",
+      "acePet": "热炎猪",
+      "aceDexNo": 106,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym14_詹姆斯.png"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "2013-04-18 接替麦克；莫老师旧友、阿凯亲哥，极度怕冷；为阿凯捅马蜂窝善后跌崖偶遇热炎猪。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 15,
+      "gymName": "虫群道馆",
+      "city": "沉阳市",
+      "cityNodeId": "town_shenyang",
+      "faction": "极英团",
+      "leaderName": "莫里克",
+      "leaderAliases": [
+        "莫三吃"
+      ],
+      "leaderTitle": "狂人",
+      "type": "飞",
+      "badgeName": "飞鹰勋章",
+      "acePet": "酋长鹰",
+      "aceDexNo": 121,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym15_莫里克_1.jpg",
+        "research/archive/npcs/gym15_莫里克_4399_1.jpg"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": "莫里克说到做到",
+      "lore": "阿彻失踪父亲的莫逆之交，外号“莫三吃”（吃不饱吃不胖吃不够），因“解放精灵”理念加入极英团。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 16,
+      "gymName": "斗士道馆",
+      "city": "圆度市",
+      "cityNodeId": "town_yuandu",
+      "faction": "极英团",
+      "leaderName": "提利昂",
+      "leaderAliases": [],
+      "leaderTitle": "巨人 / 龙骑士",
+      "type": "草",
+      "badgeName": "丛林勋章",
+      "acePet": "绿鳄龙",
+      "aceDexNo": 116,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym16_提利昂.png"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": "有一天我骑龙高飞，我的身影将比山还大!",
+      "lore": "身材矮小却一指震碎总部门口巨碑，展现传说「真龙之力」。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 17,
+      "gymName": "飓风道馆",
+      "city": "空志镇",
+      "cityNodeId": "town_kongzhi",
+      "faction": "极英团",
+      "leaderName": "小乔",
+      "leaderAliases": [],
+      "leaderTitle": "[UNVERIFIED / 存疑]",
+      "type": "冰",
+      "badgeName": "冰霜勋章",
+      "acePet": "冰原狼",
+      "aceDexNo": 123,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": false,
+      "portraitFiles": [],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "活泼调皮，橙子的死对头；单人立绘未留存。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 18,
+      "gymName": "海浪道馆",
+      "city": "白金港",
+      "cityNodeId": "town_baijin",
+      "faction": "极英团",
+      "leaderName": "骇克",
+      "leaderAliases": [],
+      "leaderTitle": "快嘴",
+      "type": "水",
+      "badgeName": "波浪勋章",
+      "acePet": "河马老大",
+      "aceDexNo": 26,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym18_骇克.jpg",
+        "research/archive/npcs/gym07_18_珊瑚骇克_1.gif"
+      ],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "珊瑚的亲传弟子，口直心快喋喋不休，本质尊师重道。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 19,
+      "gymName": "天雷道馆",
+      "city": "西映市",
+      "cityNodeId": "town_xiying",
+      "faction": "极英团",
+      "leaderName": "古斯特",
+      "leaderAliases": [],
+      "leaderTitle": "[UNVERIFIED / 存疑]",
+      "type": "电",
+      "badgeName": "怒雷勋章",
+      "acePet": "电荷兽",
+      "aceDexNo": 160,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": false,
+      "portraitFiles": [],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "翎的宿敌（主线 5-9）；单人立绘未留存。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 20,
+      "gymName": "钢烈道馆",
+      "city": "赛番市",
+      "cityNodeId": "town_saifan",
+      "faction": "极英团",
+      "leaderName": "痕",
+      "leaderAliases": [
+        "阿痕"
+      ],
+      "leaderTitle": "忍者",
+      "type": "钢",
+      "badgeName": "金钢勋章",
+      "acePet": "钢角龙",
+      "aceDexNo": 109,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": false,
+      "portraitFiles": [],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "忍者身份（主线 6-1），呼应木目子青梅竹马伏笔；单人立绘未留存。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 21,
+      "gymName": "森林道馆",
+      "city": "春雷市",
+      "cityNodeId": "town_chunlei",
+      "faction": "极英团",
+      "leaderName": "阿南",
+      "leaderAliases": [],
+      "leaderTitle": "[UNVERIFIED / 存疑]",
+      "type": "恶",
+      "badgeName": "邪恶勋章",
+      "acePet": "地府犬",
+      "aceDexNo": 113,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": false,
+      "portraitFiles": [],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "性格狡猾（主线 6-5），第7章刻画心路历程；单人立绘未留存。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 22,
+      "gymName": "大地道馆",
+      "city": "七节镇",
+      "cityNodeId": "town_qijie",
+      "faction": "极英团",
+      "leaderName": "欧若拉",
+      "leaderAliases": [],
+      "leaderTitle": "[UNVERIFIED / 存疑]",
+      "type": "鬼",
+      "badgeName": "鬼怪勋章",
+      "acePet": "鬼统领",
+      "aceDexNo": 125,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": false,
+      "portraitFiles": [],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "主线 6-10 登场、7-1 夺馆；单人立绘未留存。",
+      "v2Status": "missing"
+    },
+    {
+      "order": 23,
+      "gymName": "烈焰道馆",
+      "city": "蓝星镇",
+      "cityNodeId": "town_lanxing",
+      "faction": "极英团",
+      "leaderName": "尼古拉",
+      "leaderAliases": [],
+      "leaderTitle": "极英团军师",
+      "type": "地",
+      "badgeName": "地怪勋章",
+      "acePet": "铠岩龟",
+      "aceDexNo": 311,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关需 Lv.100 满努力满个体（6只出赛）",
+      "v2RecommendedLevel": 45,
+      "v2PlayableGymId": "gym_elite_nicola",
+      "hasPortraitAsset": true,
+      "portraitFiles": [
+        "research/archive/npcs/gym23_尼古拉.png",
+        "research/archive/npcs/gym23_尼古拉_善恶_1.png"
+      ],
+      "hasV2PortraitAsset": true,
+      "v2NpcKey": "nicola",
+      "quote": null,
+      "lore": "2014-03-27 登场，极英团军师，主线 8-8 巧夺蓝星镇烈焰道馆。",
+      "v2Status": "implemented"
+    },
+    {
+      "order": 24,
+      "gymName": "胜利道馆",
+      "city": "扇贝镇",
+      "cityNodeId": "town_shanbei",
+      "faction": "极英团",
+      "leaderName": "诺亚",
+      "leaderAliases": [],
+      "leaderTitle": "[UNVERIFIED / 存疑]",
+      "type": "龙",
+      "badgeName": "龙怪勋章",
+      "acePet": "冥界亚龙",
+      "aceDexNo": 406,
+      "megaForm": null,
+      "megaEvoOrder": null,
+      "originalLevelRange": "极英团4星困难关最高难度（贴吧 3139548129 楼主称尚未打到困难关）",
+      "v2RecommendedLevel": null,
+      "v2PlayableGymId": null,
+      "hasPortraitAsset": false,
+      "portraitFiles": [],
+      "hasV2PortraitAsset": false,
+      "v2NpcKey": null,
+      "quote": null,
+      "lore": "最终接管扇贝镇胜利道馆（主线 9-5 极英团崛起）；单人立绘未留存。",
+      "v2Status": "missing"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "town_yuanshen",
+      "name": "源深镇（室外）",
+      "category": "starting_town",
+      "order": 0,
+      "region": "最西南独立小岛",
+      "routeGimmick": "新手起始小岛、1号服务器名，粉顶小屋+黄/蓝小房地标",
+      "facilities": [
+        "我的小屋入口",
+        "庄园入口",
+        "11号公路出口"
+      ],
+      "npcs": [
+        "小武"
+      ],
+      "wildEncounters": [],
+      "refImages": [
+        "01_world_map_2013_04.jpg"
+      ],
+      "v2Status": "missing",
+      "v2Note": "V2 直接合并为室内 map 'home'（源深镇·我的小屋），尚无独立室外街道场景"
+    },
+    {
+      "id": "home_cabin",
+      "name": "我的小屋（百变小屋）",
+      "category": "home",
+      "parentNodeId": "town_yuanshen",
+      "region": "源深镇",
+      "routeGimmick": "2.5D 等距视角 DIY 卧室；装修自动保存；声望 1040 炼药 / 1320 别墅",
+      "facilities": [
+        "装修/打造家具(3次/日,非VIP间隔5min)",
+        "个体强化(日常→委托)",
+        "性格培养(日常→委托)",
+        "大家努力转(6000珍珠)",
+        "小屋修炼(努力球)",
+        "护符6槽盘",
+        "星座祝福(3星/日)",
+        "温度计(1500珍珠)",
+        "好友祝福(邮票)",
+        "目标(甜甜圈)",
+        "图鉴",
+        "抓宠/拿服装指南",
+        "药箱(打完神兽山黑衣人后解锁,PvP血药)",
+        "收徒",
+        "早期孵蛋室(2014-09迁VIP体验大厅)",
+        "早期制衣间(2014-09迁VIP体验中心)",
+        "小屋大餐"
+      ],
+      "npcs": [
+        "小武",
+        "字母卡收藏家"
+      ],
+      "wildEncounters": [],
+      "refImages": [
+        "37_home_cabin_xiaowu_2013_12.jpg",
+        "30_home_room_ui.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "home"
+    },
+    {
+      "id": "home_orchard",
+      "name": "小屋果园（种植与采摘）",
+      "category": "home_sub",
+      "parentNodeId": "home_cabin",
+      "region": "源深镇",
+      "routeGimmick": "3×3=9格等距农田；土地品质5星(如黄土地2★)；约24h成熟(浇灌6次)；收获宝箱得黄宝石；采摘耗珍珠得5色个体果实",
+      "facilities": [
+        "种植(9格果园)",
+        "采摘(粉/白/黄/绿/蓝个体果实)",
+        "春季果园大兑换(黄宝石)"
+      ],
+      "npcs": [],
+      "wildEncounters": [],
+      "refImages": [
+        "49_home_farm_ui.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "manor_zhuangyuan",
+      "name": "庄园",
+      "category": "hub",
+      "parentNodeId": "town_yuanshen",
+      "region": "阳光海滨山坡营地（后期登录默认落地）",
+      "routeGimmick": "11项日常活动 + 12款无限次小游戏（奖游戏值与食材）+ 早期精灵仓库入口",
+      "facilities": [
+        "召唤阵(1次/日契约或+15经验)",
+        "篝火烹饪(3次/帮厨15次)",
+        "出海(海鲜)",
+        "巡山(水果)",
+        "旅游(蹭车/学徒/直升机)",
+        "侦探事务所破案(普通3次/VIP4次)",
+        "占卜(1次+5次找一找)",
+        "卡牌对战(3次×5000EXP)",
+        "微电影(1000珍珠→5000EXP)",
+        "运动会(3min挂机)",
+        "美食收集展示(2000珍珠)",
+        "12款小游戏(吃吃看/顶顶看/画画看/排排看/冲冲看/飞飞看/精灵战/消方块/拍拍看/守守看/跳跳看/打打看)"
+      ],
+      "npcs": [
+        "水果发烧友"
+      ],
+      "wildEncounters": [],
+      "refImages": [
+        "36_manor_zhuangyuan_2013_12.jpg"
+      ],
+      "v2Status": "missing",
+      "v2Note": "V2 仅有部分弹窗式小游戏/工坊，无独立庄园可走大场景"
+    },
+    {
+      "id": "town_shanbei",
+      "name": "扇贝镇",
+      "category": "town",
+      "order": 1,
+      "region": "西南部",
+      "landmark": "黄色潜艇式圆窗建筑、全镇唯一一辆粉红色复古小轿车",
+      "gyms": [
+        1,
+        24
+      ],
+      "routeGimmick": "精灵训练师协会发源地、第一座对战中心与王者之战首场资格赛场；点击随机明雷进幻梦空间；考古挖掘物",
+      "facilities": [
+        "胜利道馆",
+        "幻梦空间明雷",
+        "考古挖掘",
+        "对战中心VS传送阵",
+        "冠军雕像"
+      ],
+      "npcs": [
+        "莫老师（初代）",
+        "诺亚（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：绵绵球、暖鹦鹉、卷眉猴/狒狒头领"
+      ],
+      "refImages": [
+        "02_shanbei_town_2013_04.jpg",
+        "03_victory_gym_2013_04.jpg",
+        "04_main_scene_2013_04.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "shanbei",
+      "v2GymMapId": "gym_victory"
+    },
+    {
+      "id": "town_lanxing",
+      "name": "蓝星镇",
+      "category": "town",
+      "order": 2,
+      "region": "中南部",
+      "landmark": "蓝黄红条纹 CIRCUS 马戏团帐篷、candy SWEET SHOP 糖果屋、WIN GAME 游乐厅、粉色六边形蜂巢窗建筑",
+      "gyms": [
+        2,
+        23
+      ],
+      "routeGimmick": "嘉年华马戏团风城镇；随机明雷→幻梦空间；考古挖掘物；闯关中心入口",
+      "facilities": [
+        "烈焰道馆",
+        "幻梦空间明雷",
+        "考古挖掘",
+        "闯关中心传送阵"
+      ],
+      "npcs": [
+        "艾米丽（初代）",
+        "尼古拉（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：爆爆、多动猫、卷卷猫"
+      ],
+      "refImages": [
+        "18_lanxing_town_2013_12.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "lanxing"
+    },
+    {
+      "id": "town_qijie",
+      "name": "七节镇",
+      "category": "town",
+      "order": 3,
+      "region": "东南部（群山环抱）",
+      "landmark": "复古木屋群、砂岩古拱廊与钟楼、六芒星井盖、金色花冠鹿冠军雕像",
+      "gyms": [
+        3,
+        22
+      ],
+      "routeGimmick": "复古欧风石板小镇；随机明雷→幻梦空间；考古挖掘物；闯关中心入口",
+      "facilities": [
+        "大地道馆",
+        "幻梦空间明雷",
+        "考古挖掘",
+        "闯关中心传送阵"
+      ],
+      "npcs": [
+        "吉格斯（初代）",
+        "欧若拉（二代）",
+        "俊彦"
+      ],
+      "wildEncounters": [
+        "原版代表：坚甲兽、鬼统领"
+      ],
+      "refImages": [
+        "16_qijie_town_2013_10.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "qijie"
+    },
+    {
+      "id": "town_chunlei",
+      "name": "春雷市",
+      "category": "town",
+      "order": 4,
+      "region": "中部偏东（森林）",
+      "landmark": "绿瓦红柱楼阁舞台、GET WIN 霓虹灯牌与爱心招牌；道馆为云海悬浮石莲花舞台",
+      "gyms": [
+        4,
+        21
+      ],
+      "routeGimmick": "东方古风×偶像霓虹混搭；随机明雷→幻梦空间；考古挖掘物",
+      "facilities": [
+        "森林道馆（悬浮石莲花台）",
+        "幻梦空间明雷",
+        "考古挖掘",
+        "闯关中心传送阵"
+      ],
+      "npcs": [
+        "希莉娅（初代）",
+        "阿南（二代）",
+        "张博士（2013-09驻留）",
+        "伍德<游戏大师>",
+        "莎拉<运动会大使>"
+      ],
+      "wildEncounters": [
+        "原版代表：奈奈花、地府犬"
+      ],
+      "refImages": [
+        "12_chunlei_city_2013_09.png",
+        "13_forest_gym_2013_09.png"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "chunlei",
+      "v2GymMapId": "gym_forest"
+    },
+    {
+      "id": "town_saifan",
+      "name": "赛番市",
+      "aliases": [
+        "塞番市（偶见笔误）"
+      ],
+      "category": "town",
+      "order": 5,
+      "region": "中西部",
+      "landmark": "红银科幻钳形/胶囊建筑",
+      "gyms": [
+        5,
+        20
+      ],
+      "routeGimmick": "科幻/工业风；大地图悬停字作「钢炼道馆」；随机明雷→幻梦空间；考古挖掘物",
+      "facilities": [
+        "钢烈道馆（亦作钢炼道馆）",
+        "幻梦空间明雷",
+        "考古挖掘"
+      ],
+      "npcs": [
+        "J博士（初代）",
+        "痕/阿痕（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：磁力巨蟹、钢角龙"
+      ],
+      "refImages": [
+        "22_shenyang_city_2013_12.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "gym_steel",
+      "v2Note": "V2 仅实装了钢烈道馆室内场景 (gym_steel)，无赛番市室外街景"
+    },
+    {
+      "id": "town_xiying",
+      "name": "西映市",
+      "category": "town",
+      "order": 6,
+      "region": "赛番市北",
+      "landmark": "黑白棋盘格地板+紫色鼓形屋顶俱乐部、红梁牌楼、主角与小武广告牌",
+      "gyms": [
+        6,
+        19
+      ],
+      "routeGimmick": "摇滚潮流都市风；随机明雷→幻梦空间；考古挖掘物",
+      "facilities": [
+        "天雷道馆",
+        "幻梦空间明雷",
+        "考古挖掘"
+      ],
+      "npcs": [
+        "翎（初代）",
+        "古斯特（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：闪电猎犬、电荷兽"
+      ],
+      "refImages": [
+        "09_xiying_city_2013_09.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "town_baijin",
+      "name": "白金港",
+      "category": "town",
+      "order": 7,
+      "region": "最西端海岸",
+      "landmark": "黑色巨轮 + 白色码头甲板 + 弯道海滨公路 + 集装箱",
+      "gyms": [
+        7,
+        18
+      ],
+      "routeGimmick": "滨海大港与海战剧情枢纽；随机明雷→幻梦空间；考古挖掘物",
+      "facilities": [
+        "海浪道馆",
+        "码头/游轮甲板",
+        "幻梦空间明雷",
+        "考古挖掘"
+      ],
+      "npcs": [
+        "珊瑚（初代）",
+        "骇克（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：炮弹鱼、河马老大"
+      ],
+      "refImages": [
+        "01_world_map_2013_04.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "town_kongzhi",
+      "name": "空志镇",
+      "category": "town",
+      "order": 8,
+      "region": "最西北端",
+      "landmark": "银灰环形跑道 + 飞机库",
+      "gyms": [
+        8,
+        17
+      ],
+      "routeGimmick": "航空/高空主题城镇；随机明雷→幻梦空间；考古挖掘物",
+      "facilities": [
+        "飓风道馆",
+        "幻梦空间明雷",
+        "考古挖掘"
+      ],
+      "npcs": [
+        "橙子（初代）",
+        "小乔（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：侠客燕、冰原狼"
+      ],
+      "refImages": [
+        "01_world_map_2013_04.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "town_yuandu",
+      "name": "圆度市",
+      "category": "town",
+      "order": 9,
+      "region": "最北端中部",
+      "landmark": "雪山脚下蓝玻璃穹顶道馆、铁皮厂房、雪人、红色卡车、合影立牌",
+      "gyms": [
+        9,
+        16
+      ],
+      "routeGimmick": "雪域工业港口风；易主后小震站在门外；连接圆度市近郊；曾办2013圣诞树活动",
+      "facilities": [
+        "斗士道馆",
+        "闯关中心传送阵",
+        "圆度市近郊入口",
+        "随机野生宠/幻梦空间",
+        "考古挖掘"
+      ],
+      "npcs": [
+        "小震（初代）",
+        "提利昂（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：连踢袋鼠、绿鳄龙"
+      ],
+      "refImages": [
+        "11_yuandu_city_2013_09.png"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "town_shenyang",
+      "name": "沉阳市",
+      "aliases": [
+        "夕阳市（社区/记忆别称；2013-2014全部一手实机、7k7k/4399及百科均作『沉阳市』，『夕阳市』零命中）"
+      ],
+      "category": "town",
+      "order": 10,
+      "region": "圆度市东（北岸）",
+      "landmark": "棕石古图腾人脸神殿建筑",
+      "gyms": [
+        10,
+        15
+      ],
+      "routeGimmick": "古遗址/图腾风；连接21号公路与闯关中心；考古挖掘物",
+      "facilities": [
+        "虫群道馆",
+        "闯关中心传送阵",
+        "21号公路入口",
+        "考古挖掘"
+      ],
+      "npcs": [
+        "阿彻（初代）",
+        "莫里克（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：武士螳螂、酋长鹰"
+      ],
+      "refImages": [
+        "22_shenyang_city_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "town_feixue",
+      "name": "飞雪市",
+      "category": "town",
+      "order": 11,
+      "region": "东北部冰原",
+      "landmark": "厚雪覆盖的石拱冰城",
+      "gyms": [
+        11,
+        14
+      ],
+      "routeGimmick": "冰雪大城；经飞雪市近郊通往神兽山；考古挖掘物",
+      "facilities": [
+        "冰雪道馆",
+        "闯关中心传送阵",
+        "飞雪市近郊入口",
+        "考古挖掘"
+      ],
+      "npcs": [
+        "麦克（初代）",
+        "詹姆斯（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：雪卫士、热炎猪"
+      ],
+      "refImages": [
+        "23_feixue_city_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "town_longdong",
+      "name": "龙东市",
+      "category": "town",
+      "order": 12,
+      "region": "最东端",
+      "landmark": "紫雾缭绕的暗青双塔城堡",
+      "gyms": [
+        12,
+        13
+      ],
+      "routeGimmick": "哥特暗紫毒雾城堡；脚下踩着22号公路入口；极英团反攻首战地；考古挖掘物",
+      "facilities": [
+        "毒雾道馆",
+        "闯关中心传送阵",
+        "22号公路入口（脚下）",
+        "考古挖掘"
+      ],
+      "npcs": [
+        "木目子（初代）",
+        "凯/阿凯（二代）"
+      ],
+      "wildEncounters": [
+        "原版代表：剧毒蜈蚣、加林查"
+      ],
+      "refImages": [
+        "24_longdong_city_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_11",
+      "name": "11号公路",
+      "category": "route",
+      "order": 11,
+      "region": "源深镇 ↔ 扇贝镇",
+      "routeGimmick": "新手抓宠路；「即将绝版」木牌；大善人比尔邮票/福利兑换；活动礼盒打野掉钥匙；远景恶搞麦当劳M拱门+MILK霓虹牌",
+      "facilities": [
+        "即将绝版精灵木牌",
+        "大善人比尔兑换/祝福",
+        "40限速牌彩蛋"
+      ],
+      "npcs": [
+        "比尔<大善人>"
+      ],
+      "wildEncounters": [
+        "原版：早期新手野怪（小顺/棉棉球/钻地鼠/波波/暖鹦鹉等）"
+      ],
+      "refImages": [
+        "05_wild_scene_2013_04.jpg",
+        "15_route_11_2013_10.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "route11"
+    },
+    {
+      "id": "route_12",
+      "name": "12号公路",
+      "category": "route",
+      "order": 12,
+      "numberingConfidence": "topology_inferred",
+      "region": "扇贝镇 ↔ 蓝星镇",
+      "routeGimmick": "木材采集节点（每日2次，非VIP间隔10分钟，得木材/家具）",
+      "facilities": [
+        "木材采集点"
+      ],
+      "npcs": [],
+      "wildEncounters": [
+        "[UNVERIFIED / 存疑]"
+      ],
+      "refImages": [
+        "23_feixue_city_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_13",
+      "name": "13号公路",
+      "category": "route",
+      "order": 13,
+      "numberingConfidence": "topology_inferred",
+      "region": "蓝星镇 ↔ 七节镇",
+      "routeGimmick": "石材采集节点（打宝石龙小游戏得石材与家具）",
+      "facilities": [
+        "石材采集点（打宝石龙）"
+      ],
+      "npcs": [],
+      "wildEncounters": [
+        "宝石龙（小游戏）"
+      ],
+      "refImages": [
+        "23_feixue_city_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_14",
+      "name": "14号公路",
+      "category": "route",
+      "order": 14,
+      "region": "七节镇 ↔ 春雷市",
+      "routeGimmick": "摇钱树（逐关缩减幼苗浇灌抽邮票/珍珠；家族种树排行）",
+      "facilities": [
+        "摇钱树"
+      ],
+      "npcs": [
+        "久木博士<植物学者>"
+      ],
+      "wildEncounters": [
+        "[UNVERIFIED / 存疑]"
+      ],
+      "refImages": [
+        "31_route_14_moneytree_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_15",
+      "name": "15号公路",
+      "category": "route",
+      "order": 15,
+      "region": "春雷市 ↔ 赛番市",
+      "routeGimmick": "日式露天温泉挂机：入水挂机10分钟 = 60,000 EXP（VIP 200% EXP），中途离开扣减；头顶小黄鸭冒泡「爽死了，我想整天待这里！」；B站评论回忆有猴子丢东西",
+      "facilities": [
+        "露天温泉池",
+        "温泉须知木牌"
+      ],
+      "npcs": [],
+      "wildEncounters": [],
+      "refImages": [
+        "25_route_15_hotspring_2013_12.jpg",
+        "32_route15_hotspring.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "route15"
+    },
+    {
+      "id": "route_16",
+      "name": "16号公路",
+      "category": "route",
+      "order": 16,
+      "region": "赛番市 ↔ 西映市",
+      "routeGimmick": "星座宝藏（5分钟选路寻宝，集星座钥匙换潮流魔角装等套装/料理/珍珠）",
+      "facilities": [
+        "十二星座黄金轮盘",
+        "星座宝藏入口"
+      ],
+      "npcs": [
+        "摩羯座使者"
+      ],
+      "wildEncounters": [
+        "钻地鼠",
+        "碎岩鼠"
+      ],
+      "refImages": [
+        "32_route_16_zodiac_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_17",
+      "name": "17号公路",
+      "category": "route",
+      "order": 17,
+      "region": "西映市 ↔ 白金港",
+      "routeGimmick": "黄金岛入口与故事（听前会长讲故事得感动值换奖品；矿石礼包）",
+      "facilities": [
+        "黄金岛入口",
+        "前会长听故事"
+      ],
+      "npcs": [
+        "扫地老爷爷<前会长>"
+      ],
+      "wildEncounters": [
+        "随机野怪"
+      ],
+      "refImages": [
+        "26_route_17_gold_island_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_18",
+      "name": "18号公路",
+      "category": "route",
+      "order": 18,
+      "region": "白金港 ↔ 空志镇",
+      "routeGimmick": "稀有精灵按周轮换（一三五 / 二四六）出没",
+      "facilities": [
+        "稀有精灵告示牌"
+      ],
+      "npcs": [],
+      "wildEncounters": [
+        "蛮火牛",
+        "小火狐",
+        "每周轮换稀有精灵"
+      ],
+      "refImages": [
+        "33_route_18_rare_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_19",
+      "name": "19号公路",
+      "category": "route",
+      "order": 19,
+      "region": "空志镇 ↔ 圆度市",
+      "routeGimmick": "超进化故事（每日1次听张博士讲故事得感动值换礼）",
+      "facilities": [
+        "张博士超进化故事"
+      ],
+      "npcs": [
+        "张博士<精灵学者>"
+      ],
+      "wildEncounters": [
+        "随机野怪"
+      ],
+      "refImages": [
+        "27_route_19_dr_zhang_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_20",
+      "name": "20号公路",
+      "category": "route",
+      "order": 20,
+      "region": "圆度市 ↔ 沉阳市",
+      "routeGimmick": "「流氓出没」木牌挑战“流流”和“茫茫”得稀有宠物",
+      "facilities": [
+        "流氓出没木牌"
+      ],
+      "npcs": [
+        "流流",
+        "茫茫"
+      ],
+      "wildEncounters": [
+        "随机野怪",
+        "流氓活动稀有宠"
+      ],
+      "refImages": [
+        "34_route_20_thugs_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_21",
+      "name": "21号公路",
+      "category": "route",
+      "order": 21,
+      "region": "沉阳市 ↔ 飞雪市",
+      "routeGimmick": "考古发掘（得珍珠/甜甜圈/邮票）",
+      "facilities": [
+        "考古发掘点"
+      ],
+      "npcs": [
+        "杰西卡<历史学家>"
+      ],
+      "wildEncounters": [
+        "随机野怪"
+      ],
+      "refImages": [
+        "35_route_21_archaeo_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "route_22",
+      "name": "22号公路",
+      "category": "route",
+      "order": 22,
+      "region": "飞雪市 ↔ 龙东市（入口在龙东市脚下）",
+      "routeGimmick": "高级挂机刷怪练级点（4399 2013-04-24 实证野怪 Lv.58–60）",
+      "facilities": [
+        "挂机练级点"
+      ],
+      "npcs": [],
+      "wildEncounters": [
+        "Lv.58–60 高级野怪"
+      ],
+      "refImages": [
+        "23_feixue_city_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "sub_yuandu",
+      "name": "圆度市近郊",
+      "category": "suburb",
+      "region": "圆度市连接",
+      "routeGimmick": "野外捕捉/过渡场景",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [
+        "[UNVERIFIED / 存疑]"
+      ],
+      "refImages": [],
+      "v2Status": "missing"
+    },
+    {
+      "id": "sub_feixue",
+      "name": "飞雪市近郊",
+      "category": "suburb",
+      "region": "飞雪市 → 神兽山",
+      "routeGimmick": "双彩虹水洼青苔古遗迹；通往神兽山的青灰石阶",
+      "facilities": [
+        "神兽山登山石阶"
+      ],
+      "npcs": [
+        "小雪"
+      ],
+      "wildEncounters": [
+        "[UNVERIFIED / 存疑]"
+      ],
+      "refImages": [
+        "14_feixue_suburb_2013_10.jpg",
+        "29_shenshou_mountain_2014_09.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "dream_space",
+      "name": "幻梦空间",
+      "category": "instance",
+      "region": "各城镇随机明雷触发",
+      "routeGimmick": "点击12城镇地图随机刷新精灵进入捕捉的副本空间",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [
+        "各城镇随机野生精灵"
+      ],
+      "refImages": [],
+      "v2Status": "missing",
+      "v2Note": "V2 城镇明雷直接原地压暗进战（isTownDreamCatch）"
+    },
+    {
+      "id": "eco_bamboo",
+      "name": "生态区一 · 绿竹树林",
+      "category": "eco_zone",
+      "region": "蓝星镇北 / 春雷市南（早期大地图）",
+      "routeGimmick": "原版仅周六、周日及节假日开放！高概率直接刷出 5 皇冠异色蛮斗熊猫",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [
+        "原版：好斗熊 / 蛮斗熊猫（含5品异色）"
+      ],
+      "refImages": [
+        "01_world_map_2013_04.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "eco_bamboo"
+    },
+    {
+      "id": "eco_ice",
+      "name": "生态区二 · 冰雪洞穴",
+      "category": "eco_zone",
+      "region": "空志镇东 / 圆度市西（早期大地图）",
+      "routeGimmick": "原版仅周六、周日及节假日开放！满洞蓝色可乐企鹅，有机会直出 5 皇冠异色可乐/可乐冰",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [
+        "原版：可乐 / 可乐冰（含5品异色）"
+      ],
+      "refImages": [
+        "01_world_map_2013_04.jpg",
+        "07_eco_zone_2013_04.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "eco_ice"
+    },
+    {
+      "id": "hub_battle_center",
+      "name": "对战中心（早期综合大厅）",
+      "category": "hub",
+      "region": "各城镇粉色VS门（2013-12 拆分为闯关中心+竞技中心）",
+      "routeGimmick": "双层圆形科技大厅，聚合五大经典日常教官；早期右上角亦设有左助(洗个体)/右京(改性格)",
+      "facilities": [
+        "田忌赛马(马克)",
+        "精灵大乱斗(西恩)",
+        "切磋擂台(罗克)",
+        "梦幻之塔(阿伦)",
+        "幻象大作战(珍妮)"
+      ],
+      "npcs": [
+        "马克<赛马教官>",
+        "西恩<大乱斗教官>",
+        "罗克<切磋教官>",
+        "阿伦<闯塔教官>",
+        "珍妮<幻象教官>"
+      ],
+      "wildEncounters": [],
+      "refImages": [
+        "10_battle_center_2013_09.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "battle_center"
+    },
+    {
+      "id": "hub_arena_center",
+      "name": "竞技中心（蓝 VS 浮空岛）",
+      "category": "hub",
+      "region": "大地图东南海面（2013-12 拆分）",
+      "routeGimmick": "PvP 竞技与荣誉兑换总枢纽",
+      "facilities": [
+        "王者之战(4阶段赛制,冠军30万珍珠)",
+        "精灵王战场(周五六日13-14/19-20或13-16)",
+        "荣誉之战(周五17-19,周六日11-13)",
+        "荣誉商店(普通/高级)",
+        "勇士竞技场(换位天梯,5次/日)",
+        "竞技场(月前3000领奖)",
+        "争夺战(占矿产珍珠)",
+        "寻宝大冒险(2次/日,3v3抢夺,冰晶石)",
+        "技能唤醒仪(4槽换技)",
+        "战队考核",
+        "精灵王之路",
+        "精灵周心情",
+        "排行榜(魅力/声望)",
+        "星星碰",
+        "切磋"
+      ],
+      "npcs": [
+        "甘道夫<战场教官>",
+        "奇犽<寻宝冒险家>",
+        "孟吉<荣誉之战教官>",
+        "西恩<大乱斗教官>",
+        "王者之战教官",
+        "精灵竞技教官"
+      ],
+      "wildEncounters": [],
+      "refImages": [
+        "38_arena_center_2013_12.jpg"
+      ],
+      "v2Status": "missing",
+      "v2Note": "V2 仅在 battle_center 中整合了王者之战/切磋/大乱斗与技能唤醒仪"
+    },
+    {
+      "id": "hub_challenge_center",
+      "name": "闯关中心（橙红 VS 浮空岛）",
+      "category": "hub",
+      "region": "大地图东南海面（2013-12 拆分，沿用原对战中心内饰）",
+      "routeGimmick": "高难 PvE 闯关总枢纽",
+      "facilities": [
+        "万花筒(12关/模式,5000EXP/场)",
+        "训练师之战(单属性10关)",
+        "精灵搭档战/克制(系统配宠)",
+        "六代弟子招募(4教官×3难度)",
+        "光照会(3阵营12训练师)",
+        "极英团(9系×3难度,先9场资格赛)",
+        "传说精灵大挑战(6只BOSS)",
+        "绝版精灵气象馆",
+        "防守结界",
+        "战斗力组合/试炼场"
+      ],
+      "npcs": [
+        "马克<赛马教官>"
+      ],
+      "wildEncounters": [],
+      "refImages": [
+        "40_challenge_center_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "facility_weather_hall",
+      "name": "绝版精灵气象馆",
+      "category": "facility",
+      "parentNodeId": "hub_challenge_center",
+      "region": "闯关中心内",
+      "routeGimmick": "6种天气轮盘（晴/多云/月夜/雨/雷雨/龙卷风）轮换回归绝版超进化精灵：一期3天气×3次=9战得普通形态，二期加场次得异色稀有形态",
+      "facilities": [
+        "天气轮盘挑战"
+      ],
+      "npcs": [],
+      "wildEncounters": [
+        "顺毛大帝/火羽鸦/橡皮海豚/草雉鼠/艇舰鲸/淅淅/蘑菇大师/霍夫熊/绿岩巨蜥/朋克三逗包/梦魔/毒羽蟒/利瓦兽"
+      ],
+      "refImages": [
+        "44_weather_hall_ui.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "hub_event_center",
+      "name": "活动中心",
+      "category": "hub",
+      "region": "大地图最东南地球仪浮空岛",
+      "routeGimmick": "节日与周期福利主会场",
+      "facilities": [
+        "珍珠派送(拾拾看)",
+        "邮票总动员(拾拾看)",
+        "字母闯出来",
+        "馆主大揭秘",
+        "礼盒(打11号公路掉钥匙)",
+        "兑换师(7相同字母卡换甜甜圈)",
+        "性格收集狂",
+        "最炫个体风/个体修炼",
+        "收家具(格吉斯)/海鲜/水果换贝壳"
+      ],
+      "npcs": [
+        "莱莱<兑换师>",
+        "格吉斯"
+      ],
+      "wildEncounters": [],
+      "refImages": [
+        "41_event_center_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "hub_vip_park",
+      "name": "VIP 乐园（含 VIP 体验大厅/中心）",
+      "category": "hub",
+      "region": "大地图最东巨型橙钻水晶浮空岛（2013-12-05 开放）",
+      "routeGimmick": "VIP1–VIP9 专属福利与抽奖岛；2014-09 孵蛋室与制衣间迁入 VIP 体验大厅/中心",
+      "facilities": [
+        "VIP特权领取(VIP1-9)",
+        "能力祝福(VIP1攻/特攻+2,VIP2-6+3)",
+        "邮票抢购/兑换",
+        "VIP字母卡兑换(3单词套装)",
+        "VIP好运(每周1次≥10万EXP)",
+        "VIP时尚",
+        "VIP努力转",
+        "VIP水果海鲜(9:1)",
+        "幸运转盘(外环珍珠/内环趣丸币)",
+        "飞行展",
+        "刮刮乐",
+        "欢乐兑换牌",
+        "至尊大回馈",
+        "孵蛋室(2014-09迁入体验大厅)",
+        "制衣间(2014-09迁入体验中心)",
+        "扭蛋机/砸蛋机",
+        "训练室"
+      ],
+      "npcs": [
+        "比尔<收集协会会长>"
+      ],
+      "wildEncounters": [],
+      "refImages": [
+        "39_vip_park_2013_12.png",
+        "42_fudanshi_vip_hall_2014_09.jpg",
+        "43_zhiyijian_vip_2014_09.png"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "island_shenshou",
+      "name": "神兽领域 / 神兽山",
+      "category": "legendary_island",
+      "region": "大地图最东北独立岩岛",
+      "routeGimmick": "挑战四大常驻神兽；早期打完神兽山黑衣人后小屋解锁药箱；刷夏努努每次+15努力值",
+      "facilities": [
+        "四大神兽挑战台"
+      ],
+      "npcs": [],
+      "wildEncounters": [
+        "夏鲁鲁(夏努努/夏库库)",
+        "戈戈隆(戈戈麦/戈戈萨)",
+        "卡卡诺(卡卡洛)",
+        "库多多"
+      ],
+      "refImages": [
+        "01_world_map_2013_04.jpg",
+        "28_world_map_2014_09.jpg",
+        "29_shenshou_mountain_2014_09.jpg"
+      ],
+      "v2Status": "implemented",
+      "v2MapId": "shenshou"
+    },
+    {
+      "id": "island_gold",
+      "name": "黄金岛（含黄金岛交易行）",
+      "category": "special_island",
+      "parentNodeId": "route_17",
+      "region": "17号公路外海",
+      "routeGimmick": "产出矿石礼包；2014-04-23 推出可交易物品与「黄金岛交易行」玩家交易系统",
+      "facilities": [
+        "矿石/黄金岛探险",
+        "黄金岛交易行(2014-04)"
+      ],
+      "npcs": [
+        "扫地老爷爷<前会长>"
+      ],
+      "wildEncounters": [],
+      "refImages": [
+        "26_route_17_gold_island_2013_12.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "family_territory",
+      "name": "家族领地（含家族牧场）",
+      "category": "social_hub",
+      "region": "小屋底右/家族入口（2013-11 起扩展）",
+      "routeGimmick": "社交公会系统：家族牧场(2013-11-27)、家族争霸(2013-11-21)、家族科技(升级/战力加成)、家族职位得战力(2014-04-16)、家族共退敌(集齿轮换熊猫大侠)、家族种树排行",
+      "facilities": [
+        "家族牧场",
+        "家族科技",
+        "家族共退敌",
+        "家族排行榜",
+        "家族职位"
+      ],
+      "npcs": [],
+      "wildEncounters": [],
+      "refImages": [
+        "ego/images/tb_11002135215_1.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "island_shenchong_mijing",
+      "name": "神宠秘境",
+      "category": "special_island",
+      "region": "飞雪市北 / 沉阳市东（2014新增）",
+      "routeGimmick": "冰蓝岩窟+黄叶树小岛，特殊神宠挑战",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [
+        "[UNVERIFIED / 存疑]"
+      ],
+      "refImages": [
+        "28_world_map_2014_09.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "island_baishou",
+      "name": "百兽山 (VIP)",
+      "category": "special_island",
+      "region": "神兽领域南 / 飞雪市东（2014新增）",
+      "routeGimmick": "VIP 专属岛屿",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [
+        "[UNVERIFIED / 存疑]"
+      ],
+      "refImages": [
+        "28_world_map_2014_09.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "island_shenchong_xianjing",
+      "name": "神宠仙境",
+      "category": "special_island",
+      "region": "VIP 乐园下方（2014-08-08 新增）",
+      "routeGimmick": "上古神兽军团（青龙莫桑克、白虎、玄武、朱雀，黄金三星，VIP9等领取）",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [
+        "莫桑克（青龙）"
+      ],
+      "refImages": [],
+      "v2Status": "missing"
+    },
+    {
+      "id": "node_zhengxie",
+      "name": "正邪精灵",
+      "category": "special_island",
+      "region": "沉阳市 ↔ 飞雪市之间（2014新增）",
+      "routeGimmick": "暗紫色龙形图标活动节点",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [
+        "[UNVERIFIED / 存疑]"
+      ],
+      "refImages": [
+        "28_world_map_2014_09.jpg"
+      ],
+      "v2Status": "missing"
+    },
+    {
+      "id": "facility_sprite_center",
+      "name": "精灵中心（早期建筑）",
+      "category": "facility",
+      "region": "早期城镇功能建筑（2013-04）",
+      "routeGimmick": "照顾/恢复精灵；早期左助(洗个体3次/日,上限25)、右京(改性格3次/日)、菜菜(7相同字母卡换1甜甜圈)驻留",
+      "facilities": [
+        "精灵恢复",
+        "洗天赋(左助)",
+        "改性格(右京)",
+        "字母卡兑换(菜菜)"
+      ],
+      "npcs": [
+        "左助",
+        "右京",
+        "菜菜"
+      ],
+      "wildEncounters": [],
+      "refImages": [],
+      "v2Status": "missing"
+    },
+    {
+      "id": "facility_welfare_center",
+      "name": "福利中心（原社区中心）",
+      "category": "facility",
+      "region": "HUD快捷入口（2014-07升级更名）",
+      "routeGimmick": "全民声望值福利领取（表情、尾巴、主手属性装备）",
+      "facilities": [
+        "声望奖励",
+        "日常签到"
+      ],
+      "npcs": [],
+      "wildEncounters": [],
+      "refImages": [],
+      "v2Status": "missing"
+    },
+    {
+      "id": "facility_eternal_tower",
+      "name": "永恒经验塔",
+      "category": "facility",
+      "region": "2013-11 新增",
+      "routeGimmick": "刷经验爬塔设施 [细节待考 UNVERIFIED]",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [],
+      "refImages": [],
+      "v2Status": "missing"
+    },
+    {
+      "id": "facility_adoption",
+      "name": "领养中心",
+      "category": "facility",
+      "region": "2014-08 新增",
+      "routeGimmick": "精灵领养入口 [细节待考 UNVERIFIED]",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [],
+      "refImages": [],
+      "v2Status": "missing"
+    },
+    {
+      "id": "lore_reyangu",
+      "name": "热炎谷（仅设定提及）",
+      "category": "lore_only",
+      "region": "未实装设定地名",
+      "routeGimmick": "2013-04-17 官方公告称「热炎猪天生就在火焰丛生的热炎谷长大」",
+      "facilities": [],
+      "npcs": [],
+      "wildEncounters": [
+        "热炎猪（设定）"
+      ],
+      "refImages": [],
+      "v2Status": "missing"
+    }
+  ],
+  "edges": [
+    {
+      "from": "town_yuanshen",
+      "to": "route_11",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": "完成创角与选主宠"
+    },
+    {
+      "from": "route_11",
+      "to": "town_shanbei",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_shanbei",
+      "to": "route_12",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": "击败胜利道馆(推荐)"
+    },
+    {
+      "from": "route_12",
+      "to": "town_lanxing",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_lanxing",
+      "to": "route_13",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "route_13",
+      "to": "town_qijie",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_qijie",
+      "to": "route_14",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "route_14",
+      "to": "town_chunlei",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_chunlei",
+      "to": "route_15",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "route_15",
+      "to": "town_saifan",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_saifan",
+      "to": "route_16",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "route_16",
+      "to": "town_xiying",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_xiying",
+      "to": "route_17",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "route_17",
+      "to": "town_baijin",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_baijin",
+      "to": "route_18",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "route_18",
+      "to": "town_kongzhi",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_kongzhi",
+      "to": "route_19",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "route_19",
+      "to": "town_yuandu",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_yuandu",
+      "to": "route_20",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": "注：7k7k圆度市文笔误作『12号公路』"
+    },
+    {
+      "from": "route_20",
+      "to": "town_shenyang",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_shenyang",
+      "to": "route_21",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "route_21",
+      "to": "town_feixue",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_feixue",
+      "to": "route_22",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "route_22",
+      "to": "town_longdong",
+      "kind": "overworld_road",
+      "bidirectional": true,
+      "unlockPrerequisite": "龙东市脚下直接踩22号公路入口"
+    },
+    {
+      "from": "town_yuanshen",
+      "to": "home_cabin",
+      "kind": "interior",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "home_cabin",
+      "to": "home_orchard",
+      "kind": "sub_area",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "home_cabin",
+      "to": "manor_zhuangyuan",
+      "kind": "shortcut",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "home_cabin",
+      "to": "family_territory",
+      "kind": "shortcut",
+      "bidirectional": true,
+      "unlockPrerequisite": "加入或创建家族"
+    },
+    {
+      "from": "town_yuanshen",
+      "to": "manor_zhuangyuan",
+      "kind": "shortcut",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_chunlei",
+      "to": "eco_bamboo",
+      "kind": "eco_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": "原版仅周六、周日及节假日开放"
+    },
+    {
+      "from": "town_kongzhi",
+      "to": "eco_ice",
+      "kind": "eco_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": "原版仅周六、周日及节假日开放"
+    },
+    {
+      "from": "route_17",
+      "to": "island_gold",
+      "kind": "sea_route",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_yuandu",
+      "to": "sub_yuandu",
+      "kind": "suburb",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_feixue",
+      "to": "sub_feixue",
+      "kind": "suburb",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "sub_feixue",
+      "to": "island_shenshou",
+      "kind": "mountain_stairs",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "hub_challenge_center",
+      "to": "facility_weather_hall",
+      "kind": "sub_facility",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_shanbei",
+      "to": "hub_battle_center",
+      "kind": "vs_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": "2013-12后大地图直传闯关/竞技中心"
+    },
+    {
+      "from": "hub_battle_center",
+      "to": "hub_challenge_center",
+      "kind": "era_split_201312",
+      "bidirectional": false,
+      "unlockPrerequisite": "2013-12 改版拆分"
+    },
+    {
+      "from": "hub_battle_center",
+      "to": "hub_arena_center",
+      "kind": "era_split_201312",
+      "bidirectional": false,
+      "unlockPrerequisite": "2013-12 改版拆分"
+    },
+    {
+      "from": "town_feixue",
+      "to": "island_shenchong_mijing",
+      "kind": "world_map_warp",
+      "bidirectional": true,
+      "unlockPrerequisite": "2014新增"
+    },
+    {
+      "from": "town_feixue",
+      "to": "island_baishou",
+      "kind": "world_map_warp",
+      "bidirectional": true,
+      "unlockPrerequisite": "VIP专属(2014新增)"
+    },
+    {
+      "from": "hub_vip_park",
+      "to": "island_shenchong_xianjing",
+      "kind": "world_map_warp",
+      "bidirectional": true,
+      "unlockPrerequisite": "2014-08-08新增"
+    },
+    {
+      "from": "town_shenyang",
+      "to": "node_zhengxie",
+      "kind": "world_map_warp",
+      "bidirectional": true,
+      "unlockPrerequisite": "2014新增"
+    },
+    {
+      "from": "town_shanbei",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_lanxing",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_lanxing",
+      "to": "hub_challenge_center",
+      "kind": "vs_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_qijie",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_qijie",
+      "to": "hub_challenge_center",
+      "kind": "vs_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_chunlei",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_chunlei",
+      "to": "hub_challenge_center",
+      "kind": "vs_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_saifan",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_xiying",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_baijin",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_kongzhi",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_yuandu",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_yuandu",
+      "to": "hub_challenge_center",
+      "kind": "vs_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_shenyang",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_shenyang",
+      "to": "hub_challenge_center",
+      "kind": "vs_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_feixue",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_feixue",
+      "to": "hub_challenge_center",
+      "kind": "vs_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    },
+    {
+      "from": "town_longdong",
+      "to": "dream_space",
+      "kind": "wild_click_instance",
+      "bidirectional": true,
+      "unlockPrerequisite": "点击城镇随机明雷精灵"
+    },
+    {
+      "from": "town_longdong",
+      "to": "hub_challenge_center",
+      "kind": "vs_portal",
+      "bidirectional": true,
+      "unlockPrerequisite": null
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "L0": [
+    { "name": "typecheck", "cmd": "npm run typecheck" },
+    { "name": "lint", "cmd": "npm run lint" }
+  ],
+  "L1": {
+    "cmd": "npm run test:unit",
+    "count": "node-test"
+  },
+  "L2": {
+    "cmd": "npm run test:contract",
+    "count": "node-test"
+  },
+  "L3": {
+    "golden": {
+      "cmd": "npm run test:golden",
+      "count": "node-test"
+    }
+  },
+  "L4": {
+    "pbt": {
+      "cmd": "npm run test:pbt",
+      "count": "node-test"
+    },
+    "dst": {
+      "cmd": "npm run test:dst",
+      "count": "node-test"
+    }
+  },
+  "protect": [
+    "package.json",
+    "tsconfig.json",
+    "tsconfig.server.json",
+    "eslint.config.*",
+    "tests/**",
+    ".acceptance/ends.json",
+    ".acceptance/login/**"
+  ]
+}

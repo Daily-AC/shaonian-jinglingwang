@@ -1,0 +1,1480 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import type { RawData } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
+import {
+  FEEDBACK_MAX_IMAGES,
+  FEEDBACK_MAX_IMAGE_BYTES,
+  isFeedbackCategory,
+  isTelemetryEventName,
+  parseSlotIndex,
+  validateSaveSlotPayload,
+  type FeedbackAttachmentMeta,
+} from '../shared/protocol.ts';
+import { AppDatabase, type TelemetryBatchItem } from './db.ts';
+import { loadChangelog, renderUpdatesHtml } from './changelog.ts';
+import { WorldPresenceHub, type WsTransport } from './wsHub.ts';
+
+const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
+const SAVE_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
+const FEEDBACK_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
+const SAFE_ATTACHMENT_FILENAME_RE = /^[0-9]{13}_[a-f0-9]{16}\.(jpg|png|webp)$/;
+const DATA_URL_IMAGE_RE = /^data:image\/(?:png|jpe?g|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
+const TELEMETRY_BODY_LIMIT_BYTES = 64 * 1024;
+// 经家里到香港的隧道很窄：大于这个体积的 JSON 响应和静态文本资源压缩后再发
+const JSON_GZIP_MIN_BYTES = 1024;
+const STATIC_COMPRESS_MIN_BYTES = 1024;
+const STATIC_COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.txt', '.webmanifest']);
+const TELEMETRY_MAX_EVENTS_PER_BATCH = 25;
+const TELEMETRY_META_MAX_CHARS = 512;
+const FEEDBACK_MAX_RECENT_ERRORS = 5;
+const FEEDBACK_ERROR_MAX_CHARS = 300;
+const SAFE_SESSION_ID_RE = /^[a-zA-Z0-9_.:-]{1,64}$/;
+const SESSION_COOKIE_NAME = 'snjlw_sid';
+const SESSION_MAX_AGE_SEC = 30 * 24 * 60 * 60;
+
+export interface AppServerOptions {
+  dbPath?: string;
+  distDir?: string;
+  /** 历代前端 JS/CSS 的归档目录：换版本后还开着旧页面的玩家仍能拿到旧分包 */
+  assetArchiveDir?: string | null;
+  rateLimitMax?: number;
+  rateLimitWindowMs?: number;
+  feedbackRateLimitMax?: number;
+  feedbackRateLimitWindowMs?: number;
+  telemetryRateLimitMax?: number;
+  telemetryRateLimitWindowMs?: number;
+  heartbeatIntervalMs?: number;
+  heartbeatTimeoutMs?: number;
+  now?: () => number;
+  port?: number;
+  host?: string;
+}
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super('PAYLOAD_TOO_LARGE');
+  }
+}
+
+class InvalidJsonError extends Error {
+  constructor() {
+    super('INVALID_JSON');
+  }
+}
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.mp4': 'video/mp4',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!cookieHeader) return result;
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const key = part.slice(0, eq).trim();
+    const val = part.slice(eq + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(val);
+    } catch {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+function extractAuthToken(req: http.IncomingMessage): string | null {
+  const auth = req.headers.authorization;
+  if (typeof auth === 'string') {
+    const match = /^Bearer\s+(.+)$/i.exec(auth.trim());
+    if (match?.[1]) {
+      return match[1].trim();
+    }
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  return cookies[SESSION_COOKIE_NAME] ?? null;
+}
+
+function isHttpsRequest(req: http.IncomingMessage): boolean {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
+    .split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto === 'https') return true;
+  return 'encrypted' in req.socket && Boolean((req.socket as { encrypted?: boolean }).encrypted);
+}
+
+function formatSessionCookie(token: string, maxAgeSec: number, secure: boolean): string {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/',
+    `Max-Age=${maxAgeSec}`,
+  ];
+  if (secure) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+function getClientIp(req: http.IncomingMessage): string {
+  const realIp = req.headers['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim();
+  }
+  return req.socket.remoteAddress ?? 'unknown';
+}
+
+function isAuthorizedAdmin(req: http.IncomingMessage): boolean {
+  const expected = process.env.SNJLW_ADMIN_TOKEN;
+  if (typeof expected !== 'string' || expected.trim().length === 0) {
+    return false;
+  }
+
+  let candidate: string | null = null;
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string') {
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (match?.[1]) {
+      candidate = match[1].trim();
+    }
+  }
+  if (!candidate) {
+    const tokenHeader = req.headers['x-admin-token'];
+    if (typeof tokenHeader === 'string' && tokenHeader.trim().length > 0) {
+      candidate = tokenHeader.trim();
+    }
+  }
+  if (!candidate) {
+    return false;
+  }
+
+  const expectedDigest = crypto.createHash('sha256').update(expected, 'utf8').digest();
+  const candidateDigest = crypto.createHash('sha256').update(candidate, 'utf8').digest();
+  return crypto.timingSafeEqual(expectedDigest, candidateDigest);
+}
+
+function sanitizeSingleLine(raw: unknown, maxLen: number): string | null {
+  if (typeof raw !== 'string') return null;
+  let cleaned = '';
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      cleaned += ' ';
+    } else if (code >= 0x20 && code !== 0x7f) {
+      cleaned += ch;
+    }
+  }
+  const normalized = cleaned.replace(/\s+/g, ' ').trim();
+  if (!normalized) return null;
+  return normalized.slice(0, maxLen);
+}
+
+function sanitizeFeedbackMessage(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const unified = raw.replace(/\r\n?/g, '\n');
+  let cleaned = '';
+  for (const ch of unified) {
+    const code = ch.charCodeAt(0);
+    if (code === 0x0a || code === 0x09 || (code >= 0x20 && code !== 0x7f)) {
+      cleaned += ch;
+    }
+  }
+  const trimmed = cleaned.trim();
+  if (trimmed.length < 2 || trimmed.length > 1000) {
+    return null;
+  }
+  return trimmed;
+}
+
+function sanitizeTutorialStep(raw: unknown): number | null {
+  if (typeof raw !== 'number' || !Number.isInteger(raw)) return null;
+  if (raw < -1 || raw > 999) return null;
+  return raw;
+}
+
+function sanitizeRecentErrors(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (out.length >= FEEDBACK_MAX_RECENT_ERRORS) break;
+    const text = sanitizeSingleLine(item, FEEDBACK_ERROR_MAX_CHARS);
+    if (text) {
+      out.push(text);
+    }
+  }
+  return out;
+}
+
+function serializeCappedMetaJson(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  let serialized: string | undefined;
+  try {
+    serialized = JSON.stringify(raw);
+  } catch {
+    return null;
+  }
+  if (typeof serialized !== 'string' || serialized.length === 0) return null;
+  if (serialized.length <= TELEMETRY_META_MAX_CHARS) {
+    return serialized;
+  }
+  let take = Math.min(serialized.length, TELEMETRY_META_MAX_CHARS - 20);
+  while (take > 0) {
+    const wrapped = JSON.stringify({ _truncated: serialized.slice(0, take) });
+    if (wrapped.length <= TELEMETRY_META_MAX_CHARS) {
+      return wrapped;
+    }
+    take -= Math.max(16, wrapped.length - TELEMETRY_META_MAX_CHARS);
+  }
+  return '{"_truncated":true}';
+}
+
+function parsePositiveIntQuery(
+  rawUrl: string | undefined,
+  key: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (!rawUrl) return fallback;
+  const qIdx = rawUrl.indexOf('?');
+  if (qIdx < 0) return fallback;
+  const params = new URLSearchParams(rawUrl.slice(qIdx + 1));
+  const raw = params.get(key);
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(parsed)));
+}
+
+async function readJsonBody(
+  req: http.IncomingMessage,
+  maxBytes: number,
+): Promise<Record<string, unknown>> {
+  const contentLengthHeader = req.headers['content-length'];
+  if (typeof contentLengthHeader === 'string') {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      req.resume();
+      throw new PayloadTooLargeError();
+    }
+  }
+
+  const contentEncoding = String(req.headers['content-encoding'] ?? 'identity').trim().toLowerCase();
+  if (contentEncoding !== 'identity' && contentEncoding !== 'gzip') {
+    req.resume();
+    throw new InvalidJsonError();
+  }
+
+  return await new Promise<Record<string, unknown>>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      req.removeListener('data', onData);
+      req.removeListener('end', onEnd);
+      req.removeListener('error', onError);
+      reject(err);
+    };
+
+    const onData = (chunk: Buffer | string) => {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+      total += buf.byteLength;
+      if (total > maxBytes) {
+        req.pause();
+        fail(new PayloadTooLargeError());
+        return;
+      }
+      chunks.push(buf);
+    };
+
+    const onEnd = () => {
+      if (settled) return;
+      settled = true;
+      let raw = Buffer.concat(chunks);
+      if (contentEncoding === 'gzip') {
+        try {
+          raw = zlib.gunzipSync(raw, { maxOutputLength: maxBytes });
+        } catch (err) {
+          reject(
+            err instanceof RangeError || (err as NodeJS.ErrnoException)?.code === 'ERR_BUFFER_TOO_LARGE'
+              ? new PayloadTooLargeError()
+              : new InvalidJsonError(),
+          );
+          return;
+        }
+      }
+      const text = raw.toString('utf8').trim();
+      if (!text) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(text) as unknown;
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          reject(new InvalidJsonError());
+          return;
+        }
+        resolve(parsed as Record<string, unknown>);
+      } catch {
+        reject(new InvalidJsonError());
+      }
+    };
+
+    const onError = (err: Error) => {
+      fail(err);
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+  });
+}
+
+interface DecodedFeedbackImage {
+  buffer: Buffer;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  ext: 'jpg' | 'png' | 'webp';
+  originalName: string | null;
+}
+
+function detectImageMagic(
+  buf: Buffer,
+): { mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; ext: 'jpg' | 'png' | 'webp' } | null {
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return { mimeType: 'image/png', ext: 'png' };
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { mimeType: 'image/jpeg', ext: 'jpg' };
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { mimeType: 'image/webp', ext: 'webp' };
+  }
+  return null;
+}
+
+function parseFeedbackImages(
+  raw: unknown,
+): { ok: true; images: DecodedFeedbackImage[] } | { ok: false; message: string } {
+  if (raw === undefined || raw === null) {
+    return { ok: true, images: [] };
+  }
+  if (!Array.isArray(raw)) {
+    return { ok: false, message: '截图格式不正确，请重新添加。' };
+  }
+  if (raw.length > FEEDBACK_MAX_IMAGES) {
+    return { ok: false, message: `最多只能附带 ${FEEDBACK_MAX_IMAGES} 张截图哦。` };
+  }
+  const out: DecodedFeedbackImage[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      return { ok: false, message: '截图格式不正确，请重新添加。' };
+    }
+    const obj = item as Record<string, unknown>;
+    if (typeof obj.dataUrl !== 'string') {
+      return { ok: false, message: '截图数据缺失，请重新添加。' };
+    }
+    const match = DATA_URL_IMAGE_RE.exec(obj.dataUrl.trim());
+    if (!match?.[1]) {
+      return { ok: false, message: '仅支持 PNG、JPG、WebP 格式的截图哦。' };
+    }
+    const b64 = match[1].replace(/\s+/g, '');
+    if (b64.length > Math.ceil((FEEDBACK_MAX_IMAGE_BYTES * 4) / 3) + 8) {
+      return { ok: false, message: '单张截图不能超过 800KB 哦。' };
+    }
+    const buf = Buffer.from(b64, 'base64');
+    if (buf.length === 0 || buf.length > FEEDBACK_MAX_IMAGE_BYTES) {
+      return { ok: false, message: '单张截图不能超过 800KB 哦。' };
+    }
+    const detected = detectImageMagic(buf);
+    if (!detected) {
+      return { ok: false, message: '截图内容无法识别，请确认是 PNG / JPG / WebP 图片。' };
+    }
+    const rawName = typeof obj.name === 'string' ? obj.name.replace(/[\r\n/\\]/g, '').trim().slice(0, 64) : '';
+    out.push({
+      buffer: buf,
+      mimeType: detected.mimeType,
+      ext: detected.ext,
+      originalName: rawName || null,
+    });
+  }
+  return { ok: true, images: out };
+}
+
+function acceptsEncoding(acceptEncoding: string, name: 'br' | 'gzip'): boolean {
+  for (const part of acceptEncoding.toLowerCase().split(',')) {
+    const [token, ...params] = part.trim().split(';');
+    if (token?.trim() !== name) continue;
+    const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='));
+    return q ? Number(q.slice(2)) > 0 : true;
+  }
+  return false;
+}
+
+/** 前端版本号取入口脚本的文件名（带内容哈希），换了构建就会变 */
+function readBuildId(distDir: string): string | null {
+  try {
+    const html = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+    return /assets\/(index-[A-Za-z0-9_-]+\.js)/.exec(html)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const ARCHIVE_KEEP_MS = 30 * 24 * 3600 * 1000;
+
+/** 启动时把当前版本的 JS/CSS 存进归档，并清掉 30 天前的；归档出错不影响启动 */
+function archiveCurrentAssets(distDir: string, archiveDir: string | null): void {
+  if (!archiveDir) return;
+  try {
+    fs.mkdirSync(archiveDir, { recursive: true });
+    const assetsDir = path.join(distDir, 'assets');
+    for (const name of fs.readdirSync(assetsDir)) {
+      if (!/\.(js|css)$/.test(name)) continue;
+      const dst = path.join(archiveDir, name);
+      if (!fs.existsSync(dst)) fs.copyFileSync(path.join(assetsDir, name), dst);
+    }
+    const cutoff = Date.now() - ARCHIVE_KEEP_MS;
+    for (const name of fs.readdirSync(archiveDir)) {
+      const p = path.join(archiveDir, name);
+      const st = fs.statSync(p);
+      if (st.isFile() && st.mtimeMs < cutoff && !fs.existsSync(path.join(assetsDir, name))) fs.rmSync(p);
+    }
+  } catch {
+    // 归档只是锦上添花
+  }
+}
+
+function pickStaticEncoding(acceptEncoding: string): 'br' | 'gzip' | null {
+  if (acceptsEncoding(acceptEncoding, 'br')) return 'br';
+  if (acceptsEncoding(acceptEncoding, 'gzip')) return 'gzip';
+  return null;
+}
+
+/** 文件读到一半出错时只断开这一个响应，不能让未处理的流错误把进程带走 */
+function pipeFile(res: http.ServerResponse, filePath: string, range?: { start: number; end: number }): void {
+  const stream = range ? fs.createReadStream(filePath, range) : fs.createReadStream(filePath);
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+}
+
+function sendJson(
+  res: http.ServerResponse,
+  status: number,
+  payload: unknown,
+  extraHeaders?: Record<string, string | string[]>,
+): void {
+  const body = JSON.stringify(payload);
+  const headers: Record<string, string | number | string[]> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(body, 'utf8'),
+    ...(extraHeaders ?? {}),
+  };
+  const acceptEncoding = String(res.req?.headers['accept-encoding'] ?? '');
+  if (body.length >= JSON_GZIP_MIN_BYTES && acceptsEncoding(acceptEncoding, 'gzip')) {
+    const gz = zlib.gzipSync(Buffer.from(body, 'utf8'));
+    headers['Content-Encoding'] = 'gzip';
+    headers['Content-Length'] = gz.byteLength;
+    headers.Vary = 'Accept-Encoding';
+    res.writeHead(status, headers);
+    res.end(gz);
+    return;
+  }
+  res.writeHead(status, headers);
+  res.end(body);
+}
+
+function rawDataToBufferOrString(data: RawData): string | Uint8Array {
+  if (typeof data === 'string') return data;
+  if (Buffer.isBuffer(data)) return data;
+  if (Array.isArray(data)) return Buffer.concat(data);
+  return new Uint8Array(data);
+}
+
+class SlidingWindowRateLimiter {
+  private readonly max: number;
+  private readonly windowMs: number;
+  private readonly now: () => number;
+  private readonly hits = new Map<string, number[]>();
+
+  constructor(max: number, windowMs: number, now: () => number) {
+    this.max = max;
+    this.windowMs = windowMs;
+    this.now = now;
+  }
+
+  consume(key: string): { allowed: true } | { allowed: false; retryAfterSec: number } {
+    if (this.max <= 0) {
+      return { allowed: false, retryAfterSec: Math.max(1, Math.ceil(this.windowMs / 1000)) };
+    }
+    const nowMs = this.now();
+    const cutoff = nowMs - this.windowMs;
+
+    // Periodic bound check to prevent unbounded map growth
+    if (this.hits.size > 2000) {
+      for (const [k, list] of this.hits) {
+        const fresh = list.filter((ts) => ts > cutoff);
+        if (fresh.length === 0) {
+          this.hits.delete(k);
+        } else {
+          this.hits.set(k, fresh);
+        }
+      }
+    }
+
+    const existing = this.hits.get(key) ?? [];
+    const active = existing.filter((ts) => ts > cutoff);
+    if (active.length >= this.max) {
+      this.hits.set(key, active);
+      const oldest = active[0] ?? nowMs;
+      const retryAfterSec = Math.max(1, Math.ceil((oldest + this.windowMs - nowMs) / 1000));
+      return { allowed: false, retryAfterSec };
+    }
+
+    active.push(nowMs);
+    this.hits.set(key, active);
+    return { allowed: true };
+  }
+}
+
+export interface AppServerInstance {
+  server: http.Server;
+  db: AppDatabase;
+  hub: WorldPresenceHub;
+  listen: (port?: number, host?: string) => Promise<{ port: number; host: string; url: string }>;
+  close: () => Promise<void>;
+}
+
+export function createAppServer(options: AppServerOptions = {}): AppServerInstance {
+  const now = options.now ?? Date.now;
+  const dbPath = options.dbPath ?? path.resolve('data/snjlw.sqlite');
+  const distDir = path.resolve(options.distDir ?? 'dist');
+  const rateLimitMax = options.rateLimitMax ?? 20;
+  const rateLimitWindowMs = options.rateLimitWindowMs ?? 60_000;
+  const feedbackRateLimitMax = options.feedbackRateLimitMax ?? 10;
+  const feedbackRateLimitWindowMs = options.feedbackRateLimitWindowMs ?? 10 * 60_000;
+  const telemetryRateLimitMax = options.telemetryRateLimitMax ?? 60;
+  const telemetryRateLimitWindowMs = options.telemetryRateLimitWindowMs ?? 60_000;
+  const heartbeatIntervalMs = options.heartbeatIntervalMs ?? 20_000;
+  const heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? 45_000;
+  const defaultPort = options.port ?? 8795;
+  const defaultHost = options.host ?? '127.0.0.1';
+
+  const db = new AppDatabase(dbPath, now);
+  const feedbackUploadsDir =
+    dbPath === ':memory:' ? null : path.resolve(path.dirname(dbPath), 'feedback_uploads');
+  const assetArchiveDir =
+    options.assetArchiveDir !== undefined
+      ? options.assetArchiveDir
+      : dbPath === ':memory:'
+        ? null
+        : path.resolve(path.dirname(dbPath), 'asset-archive');
+  archiveCurrentAssets(distDir, assetArchiveDir);
+  const buildId = readBuildId(distDir);
+  const hub = new WorldPresenceHub({ now, buildId });
+  const rateLimiter = new SlidingWindowRateLimiter(rateLimitMax, rateLimitWindowMs, now);
+  const feedbackRateLimiter = new SlidingWindowRateLimiter(
+    feedbackRateLimitMax,
+    feedbackRateLimitWindowMs,
+    now,
+  );
+  const telemetryRateLimiter = new SlidingWindowRateLimiter(
+    telemetryRateLimitMax,
+    telemetryRateLimitWindowMs,
+    now,
+  );
+  const startedAtMs = now();
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 });
+  const activeSockets = new Map<string, WebSocket>();
+  let closed = false;
+
+  const heartbeatTimer =
+    heartbeatIntervalMs > 0
+      ? setInterval(() => {
+          if (closed) return;
+          hub.evictTimedOut(heartbeatTimeoutMs);
+          for (const [connId, ws] of activeSockets) {
+            if (ws.readyState === WebSocket.OPEN) {
+              try {
+                ws.ping();
+              } catch {
+                activeSockets.delete(connId);
+                hub.removeClient(connId);
+              }
+            }
+          }
+        }, heartbeatIntervalMs)
+      : null;
+  heartbeatTimer?.unref();
+
+  // dist 在容器生命周期内不变：每个文本资源按编码只压一次，异步压缩不阻塞事件循环
+  const compressedStatic = new Map<string, Promise<Buffer>>();
+  const getCompressedStatic = (filePath: string, stat: fs.Stats, encoding: 'br' | 'gzip'): Promise<Buffer> => {
+    const key = `${encoding}:${filePath}:${stat.size}:${stat.mtimeMs}`;
+    const cached = compressedStatic.get(key);
+    if (cached) return cached;
+    const job = fs.promises.readFile(filePath).then(
+      (raw) =>
+        new Promise<Buffer>((resolve, reject) => {
+          const done = (err: Error | null, out: Buffer) => (err ? reject(err) : resolve(out));
+          if (encoding === 'br') {
+            zlib.brotliCompress(
+              raw,
+              {
+                params: {
+                  [zlib.constants.BROTLI_PARAM_QUALITY]: 9,
+                  [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.byteLength,
+                },
+              },
+              done,
+            );
+          } else {
+            zlib.gzip(raw, { level: 9 }, done);
+          }
+        }),
+    );
+    job.catch(() => compressedStatic.delete(key));
+    compressedStatic.set(key, job);
+    return job;
+  };
+
+  const serveStatic = (req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' });
+      return;
+    }
+
+    let decodedPath: string;
+    try {
+      decodedPath = decodeURIComponent(pathname);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Bad Request');
+      return;
+    }
+
+    const relPath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+    const resolved = path.resolve(distDir, relPath);
+    if (resolved !== distDir && !resolved.startsWith(distDir + path.sep)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Forbidden');
+      return;
+    }
+
+    let filePath = resolved;
+    let stat: fs.Stats | null;
+    try {
+      stat = fs.statSync(filePath);
+      if (stat.isDirectory()) {
+        filePath = path.join(filePath, 'index.html');
+        stat = fs.statSync(filePath);
+      }
+    } catch {
+      stat = null;
+    }
+
+    if ((!stat || !stat.isFile()) && assetArchiveDir && /^assets\/[A-Za-z0-9._-]+$/.test(relPath)) {
+      const archived = path.join(assetArchiveDir, path.basename(relPath));
+      try {
+        const archivedStat = fs.statSync(archived);
+        if (archivedStat.isFile()) {
+          filePath = archived;
+          stat = archivedStat;
+        }
+      } catch {
+        // 归档里也没有
+      }
+    }
+
+    if (!stat || !stat.isFile()) {
+      const hasExt = path.extname(relPath).length > 0;
+      if (hasExt) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
+        return;
+      }
+      // SPA fallback for non-API routes without file extension
+      const fallbackIndex = path.join(distDir, 'index.html');
+      try {
+        const indexStat = fs.statSync(fallbackIndex);
+        if (indexStat.isFile()) {
+          filePath = fallbackIndex;
+          stat = indexStat;
+        }
+      } catch {
+        stat = null;
+      }
+    }
+
+    if (!stat || !stat.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not Found');
+      return;
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
+    const isHtml = ext === '.html';
+    const isHashedAsset =
+      decodedPath.startsWith('/assets/') ||
+      path.relative(distDir, filePath).startsWith(`assets${path.sep}`);
+    const cacheControl = isHtml
+      ? 'no-cache'
+      : isHashedAsset
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=3600';
+
+    const rangeHeader = req.headers.range;
+    const compressible = STATIC_COMPRESSIBLE_EXTS.has(ext) && stat.size >= STATIC_COMPRESS_MIN_BYTES;
+    const encoding =
+      compressible && typeof rangeHeader !== 'string'
+        ? pickStaticEncoding(String(req.headers['accept-encoding'] ?? ''))
+        : null;
+    if (encoding) {
+      const fileStat = stat;
+      getCompressedStatic(filePath, fileStat, encoding).then(
+        (buf) => {
+          res.writeHead(200, {
+            'Content-Type': contentType,
+            'Content-Encoding': encoding,
+            'Content-Length': buf.byteLength,
+            'Cache-Control': cacheControl,
+            Vary: 'Accept-Encoding',
+          });
+          res.end(req.method === 'HEAD' ? undefined : buf);
+        },
+        () => {
+          res.writeHead(200, {
+            'Content-Type': contentType,
+            'Content-Length': fileStat.size,
+            'Cache-Control': cacheControl,
+            Vary: 'Accept-Encoding',
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          pipeFile(res, filePath);
+        },
+      );
+      return;
+    }
+
+    if (typeof rangeHeader === 'string' && stat.size > 0) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+      if (match) {
+        const start = match[1] ? Number(match[1]) : 0;
+        const end = match[2] ? Math.min(stat.size - 1, Number(match[2])) : stat.size - 1;
+        if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && end < stat.size) {
+          res.writeHead(206, {
+            'Content-Type': contentType,
+            'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': end - start + 1,
+            'Cache-Control': cacheControl,
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          pipeFile(res, filePath, { start, end });
+          return;
+        }
+      }
+    }
+
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': stat.size,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': cacheControl,
+      ...(compressible ? { Vary: 'Accept-Encoding' } : {}),
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    pipeFile(res, filePath);
+  };
+
+  const handleApi = async (
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    pathname: string,
+  ): Promise<void> => {
+    const method = (req.method ?? 'GET').toUpperCase();
+
+    if (method === 'GET' && pathname === '/api/health') {
+      sendJson(res, 200, {
+        ok: true,
+        uptimeSec: Math.max(0, Math.floor((now() - startedAtMs) / 1000)),
+        wsOnlineCount: hub.getOnlineCount(),
+      });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/changelog') {
+      sendJson(res, 200, { ok: true, ...loadChangelog() }, { 'Cache-Control': 'public, max-age=60' });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/register') {
+      const ipLimit = rateLimiter.consume(`auth:ip:${getClientIp(req)}`);
+      if (!ipLimit.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: 'RATE_LIMITED', message: '操作过于频繁，请稍后再试' },
+          { 'Retry-After': String(ipLimit.retryAfterSec) },
+        );
+        return;
+      }
+
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      if (typeof body.username === 'string' && body.username.trim()) {
+        const acctLimit = rateLimiter.consume(`auth:reg:${body.username.trim().toLowerCase()}`);
+        if (!acctLimit.allowed) {
+          sendJson(
+            res,
+            429,
+            { error: 'RATE_LIMITED', message: '该账号注册请求过于频繁，请稍后再试' },
+            { 'Retry-After': String(acctLimit.retryAfterSec) },
+          );
+          return;
+        }
+      }
+
+      const created = db.createUser({
+        username: body.username,
+        password: body.password,
+        preferredQuwanId: body.preferredQuwanId,
+      });
+
+      if (!created.ok) {
+        sendJson(res, created.status, { error: created.error, message: created.message });
+        return;
+      }
+
+      const session = db.createSession(created.user.id);
+      const cookie = formatSessionCookie(session.token, SESSION_MAX_AGE_SEC, isHttpsRequest(req));
+      sendJson(
+        res,
+        201,
+        {
+          user: created.user,
+          slots: [null, null, null],
+          token: session.token,
+        },
+        { 'Set-Cookie': cookie },
+      );
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/login') {
+      const ipLimit = rateLimiter.consume(`auth:ip:${getClientIp(req)}`);
+      if (!ipLimit.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: 'RATE_LIMITED', message: '登录尝试过于频繁，请稍后再试' },
+          { 'Retry-After': String(ipLimit.retryAfterSec) },
+        );
+        return;
+      }
+
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      if (typeof body.identifier === 'string' && body.identifier.trim()) {
+        const acctLimit = rateLimiter.consume(`auth:acct:${body.identifier.trim().toLowerCase()}`);
+        if (!acctLimit.allowed) {
+          sendJson(
+            res,
+            429,
+            { error: 'RATE_LIMITED', message: '该账号登录尝试过于频繁，请稍后再试' },
+            { 'Retry-After': String(acctLimit.retryAfterSec) },
+          );
+          return;
+        }
+      }
+
+      const user = db.verifyLogin(body.identifier, body.password);
+      if (!user) {
+        sendJson(res, 401, {
+          error: 'INVALID_CREDENTIALS',
+          message: '账号或密码错误',
+        });
+        return;
+      }
+
+      const session = db.createSession(user.id);
+      const slots = db.listSaveSlots(user.id);
+      const cookie = formatSessionCookie(session.token, SESSION_MAX_AGE_SEC, isHttpsRequest(req));
+      sendJson(
+        res,
+        200,
+        {
+          user,
+          slots,
+          token: session.token,
+        },
+        { 'Set-Cookie': cookie },
+      );
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/logout') {
+      const token = extractAuthToken(req);
+      db.deleteSession(token);
+      const clearCookie = formatSessionCookie('', 0, isHttpsRequest(req));
+      sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/auth/me') {
+      const token = extractAuthToken(req);
+      const user = db.getSessionUser(token);
+      if (!user) {
+        sendJson(res, 200, { authenticated: false, user: null, slots: [] });
+        return;
+      }
+      sendJson(res, 200, {
+        authenticated: true,
+        user,
+        slots: db.listSaveSlots(user.id),
+      });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/saves') {
+      const user = db.getSessionUser(extractAuthToken(req));
+      if (!user) {
+        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+        return;
+      }
+      sendJson(res, 200, { slots: db.listSaveSlots(user.id) });
+      return;
+    }
+
+    const saveMatch = /^\/api\/save\/([^/]+)$/.exec(pathname);
+    if (saveMatch?.[1] !== undefined) {
+      const user = db.getSessionUser(extractAuthToken(req));
+      if (!user) {
+        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+        return;
+      }
+
+      const slotIndex = parseSlotIndex(saveMatch[1]);
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+        return;
+      }
+
+      if (method === 'GET') {
+        const record = db.getSaveSlot(user.id, slotIndex);
+        if (!record) {
+          sendJson(res, 404, { error: 'SLOT_EMPTY', message: '该存档槽位为空' });
+          return;
+        }
+        sendJson(res, 200, record);
+        return;
+      }
+
+      if (method === 'PUT') {
+        const body = await readJsonBody(req, SAVE_BODY_LIMIT_BYTES);
+        const validated = validateSaveSlotPayload(body.save, slotIndex);
+        if (!validated.ok) {
+          sendJson(res, 400, { error: 'INVALID_SAVE', message: validated.error });
+          return;
+        }
+
+        let expectedVersion: number | undefined;
+        if (body.expectedVersion !== undefined) {
+          if (
+            typeof body.expectedVersion !== 'number' ||
+            !Number.isInteger(body.expectedVersion) ||
+            body.expectedVersion < 0
+          ) {
+            sendJson(res, 400, { error: 'INVALID_EXPECTED_VERSION', message: '版本号格式无效' });
+            return;
+          }
+          expectedVersion = body.expectedVersion;
+        }
+
+        const result = db.upsertSaveSlot(user.id, slotIndex, validated.save, expectedVersion);
+        if (!result.ok) {
+          sendJson(res, 409, result.conflict);
+          return;
+        }
+
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'DELETE') {
+        db.deleteSaveSlot(user.id, slotIndex);
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+    }
+
+    if (method === 'POST' && pathname === '/api/feedback') {
+      const ipLimit = feedbackRateLimiter.consume(`feedback:ip:${getClientIp(req)}`);
+      if (!ipLimit.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: 'RATE_LIMITED', message: '投递太快啦，请稍等一会儿再试哦' },
+          { 'Retry-After': String(ipLimit.retryAfterSec) },
+        );
+        return;
+      }
+
+      const body = await readJsonBody(req, FEEDBACK_BODY_LIMIT_BYTES);
+      if (!isFeedbackCategory(body.category)) {
+        sendJson(res, 400, { error: 'INVALID_CATEGORY', message: '请选择有效的反馈分类' });
+        return;
+      }
+
+      const parsedImages = parseFeedbackImages(body.images);
+      if (!parsedImages.ok) {
+        sendJson(res, 400, { error: 'INVALID_IMAGE', message: parsedImages.message });
+        return;
+      }
+
+      const rawText = typeof body.message === 'string' ? body.message.trim() : '';
+      let message = sanitizeFeedbackMessage(body.message);
+      if (!message) {
+        if (parsedImages.images.length > 0 && rawText.length <= 1000) {
+          message = rawText || '（附图反馈）';
+        } else {
+          sendJson(res, 400, { error: 'INVALID_MESSAGE', message: '内容长度需为 2~1000 个字' });
+          return;
+        }
+      }
+
+      const writtenPaths: string[] = [];
+      const attachments: FeedbackAttachmentMeta[] = [];
+      try {
+        if (parsedImages.images.length > 0) {
+          const ts = String(now()).padStart(13, '0').slice(-13);
+          if (feedbackUploadsDir) {
+            fs.mkdirSync(feedbackUploadsDir, { recursive: true });
+          }
+          for (const img of parsedImages.images) {
+            const filename = `${ts}_${crypto.randomBytes(8).toString('hex')}.${img.ext}`;
+            if (feedbackUploadsDir) {
+              const targetPath = path.join(feedbackUploadsDir, filename);
+              fs.writeFileSync(targetPath, img.buffer, { mode: 0o640 });
+              writtenPaths.push(targetPath);
+            }
+            attachments.push({
+              filename,
+              mimeType: img.mimeType,
+              sizeBytes: img.buffer.length,
+              originalName: img.originalName,
+            });
+          }
+        }
+
+        const sessionUser = db.getSessionUser(extractAuthToken(req));
+        const nickname =
+          sanitizeSingleLine(body.nickname, 24) ?? sessionUser?.displayName ?? null;
+        const mapId = sanitizeSingleLine(body.mapId, 40);
+        const tutorialStep = sanitizeTutorialStep(body.tutorialStep);
+        const viewport = sanitizeSingleLine(body.viewport, 32);
+        const userAgent = sanitizeSingleLine(req.headers['user-agent'], 256);
+        const recentErrors = sanitizeRecentErrors(body.recentErrors);
+
+        const inserted = db.insertFeedback({
+          userId: sessionUser?.id ?? null,
+          quwanId: sessionUser?.quwanId ?? null,
+          nickname,
+          category: body.category,
+          message,
+          mapId,
+          tutorialStep,
+          viewport,
+          userAgent,
+          recentErrors,
+          attachments,
+        });
+
+        sendJson(res, 201, { ok: true, id: inserted.id, attachmentCount: attachments.length });
+      } catch (err) {
+        for (const p of writtenPaths) {
+          try {
+            fs.unlinkSync(p);
+          } catch {
+            // ignore cleanup failure
+          }
+        }
+        throw err;
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/telemetry') {
+      const ipLimit = telemetryRateLimiter.consume(`telemetry:ip:${getClientIp(req)}`);
+      if (!ipLimit.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: 'RATE_LIMITED', message: '请求过于频繁，请稍后再试' },
+          { 'Retry-After': String(ipLimit.retryAfterSec) },
+        );
+        return;
+      }
+
+      // Accepts both application/json and text/plain (navigator.sendBeacon)
+      const body = await readJsonBody(req, TELEMETRY_BODY_LIMIT_BYTES);
+      const rawSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+      if (!SAFE_SESSION_ID_RE.test(rawSessionId)) {
+        sendJson(res, 400, { error: 'INVALID_SESSION_ID', message: '会话标识无效' });
+        return;
+      }
+
+      if (!Array.isArray(body.events)) {
+        sendJson(res, 400, { error: 'INVALID_EVENTS', message: '事件列表格式无效' });
+        return;
+      }
+
+      if (body.events.length > TELEMETRY_MAX_EVENTS_PER_BATCH) {
+        sendJson(res, 400, {
+          error: 'TOO_MANY_EVENTS',
+          message: `单次最多提交 ${TELEMETRY_MAX_EVENTS_PER_BATCH} 条事件`,
+        });
+        return;
+      }
+
+      const validEvents: TelemetryBatchItem[] = [];
+      for (const rawItem of body.events) {
+        if (typeof rawItem !== 'object' || rawItem === null || Array.isArray(rawItem)) {
+          continue;
+        }
+        const item = rawItem as Record<string, unknown>;
+        const rawName = item.eventName ?? item.event_name;
+        if (!isTelemetryEventName(rawName)) {
+          continue;
+        }
+        validEvents.push({
+          eventName: rawName,
+          mapId: sanitizeSingleLine(item.mapId ?? item.map_id, 40),
+          tutorialStep: sanitizeTutorialStep(item.tutorialStep ?? item.tutorial_step),
+          metaJson: serializeCappedMetaJson(item.meta),
+        });
+      }
+
+      const sessionUser = db.getSessionUser(extractAuthToken(req));
+      const accepted =
+        validEvents.length > 0
+          ? db.insertTelemetryBatch({
+              sessionId: rawSessionId,
+              userId: sessionUser?.id ?? null,
+              quwanId: sessionUser?.quwanId ?? null,
+              events: validEvents,
+            })
+          : 0;
+
+      sendJson(res, 202, { ok: true, accepted });
+      return;
+    }
+
+    if (method === 'GET' && pathname.startsWith('/api/admin/feedback/attachments/')) {
+      if (!isAuthorizedAdmin(req)) {
+        sendJson(res, 403, { error: 'forbidden' });
+        return;
+      }
+      if (!feedbackUploadsDir) {
+        sendJson(res, 404, { error: 'NOT_FOUND' });
+        return;
+      }
+      const filename = pathname.slice('/api/admin/feedback/attachments/'.length);
+      if (!SAFE_ATTACHMENT_FILENAME_RE.test(filename)) {
+        sendJson(res, 400, { error: 'INVALID_FILENAME' });
+        return;
+      }
+      const fullPath = path.resolve(feedbackUploadsDir, filename);
+      if (!fullPath.startsWith(feedbackUploadsDir + path.sep) || !fs.existsSync(fullPath)) {
+        sendJson(res, 404, { error: 'NOT_FOUND' });
+        return;
+      }
+      const ext = path.extname(filename).toLowerCase();
+      const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+      const data = fs.readFileSync(fullPath);
+      res.writeHead(200, {
+        'Content-Type': mime,
+        'Content-Length': data.length,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, max-age=3600',
+      });
+      res.end(data);
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/feedback') {
+      if (!isAuthorizedAdmin(req)) {
+        sendJson(res, 403, { error: 'forbidden' });
+        return;
+      }
+      const limit = parsePositiveIntQuery(req.url, 'limit', 50, 1, 200);
+      sendJson(res, 200, { ok: true, items: db.listFeedback(limit) });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/telemetry/summary') {
+      if (!isAuthorizedAdmin(req)) {
+        sendJson(res, 403, { error: 'forbidden' });
+        return;
+      }
+      const days = parsePositiveIntQuery(req.url, 'days', 7, 1, 90);
+      sendJson(res, 200, { ok: true, ...db.getTelemetrySummary(days) });
+      return;
+    }
+
+    sendJson(res, 404, { error: 'NOT_FOUND', message: '接口不存在' });
+  };
+
+  const server = http.createServer((req, res) => {
+    const rawUrl = req.url ?? '/';
+    const qIdx = rawUrl.indexOf('?');
+    const pathname = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl;
+
+    if (pathname.startsWith('/api/')) {
+      // 每个接口响应都带当前前端版本号：没连联机的玩家也能从存档、遥测请求里知道换了新版本
+      if (buildId) res.setHeader('X-Build-Id', buildId);
+      void handleApi(req, res, pathname).catch((err: unknown) => {
+        if (err instanceof PayloadTooLargeError) {
+          if (!res.headersSent) {
+            sendJson(res, 413, { error: 'PAYLOAD_TOO_LARGE', message: '请求体大小超出限制' });
+          }
+          return;
+        }
+        if (err instanceof InvalidJsonError) {
+          if (!res.headersSent) {
+            sendJson(res, 400, { error: 'INVALID_JSON', message: '请求体 JSON 格式无效' });
+          }
+          return;
+        }
+        if (!res.headersSent) {
+          sendJson(res, 500, { error: 'INTERNAL_ERROR', message: '服务器内部错误' });
+        }
+      });
+      return;
+    }
+
+    if (
+      (pathname === '/updates' || pathname === '/updates/') &&
+      (req.method === 'GET' || req.method === 'HEAD')
+    ) {
+      const htmlBuf = Buffer.from(renderUpdatesHtml(), 'utf8');
+      const encoding =
+        htmlBuf.byteLength >= STATIC_COMPRESS_MIN_BYTES
+          ? pickStaticEncoding(String(req.headers['accept-encoding'] ?? ''))
+          : null;
+      const body =
+        encoding === 'br'
+          ? zlib.brotliCompressSync(htmlBuf, {
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 },
+            })
+          : encoding === 'gzip'
+            ? zlib.gzipSync(htmlBuf)
+            : htmlBuf;
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Length': body.byteLength,
+        Vary: 'Accept-Encoding',
+        ...(encoding ? { 'Content-Encoding': encoding } : {}),
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+      return;
+    }
+
+    serveStatic(req, res, pathname);
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    const rawUrl = req.url ?? '/';
+    const qIdx = rawUrl.indexOf('?');
+    const pathname = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl;
+
+    if (pathname !== '/ws') {
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    const token = extractAuthToken(req);
+    const user = db.getSessionUser(token);
+    if (!user) {
+      socket.write(
+        'HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"error":"UNAUTHORIZED"}',
+      );
+      socket.destroy();
+      return;
+    }
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const connId = crypto.randomUUID();
+      activeSockets.set(connId, ws);
+
+      const transport: WsTransport = {
+        send: (msg) => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(msg));
+          }
+        },
+        close: (code, reason) => {
+          try {
+            ws.close(code, reason);
+          } catch {
+            ws.terminate();
+          }
+        },
+      };
+
+      hub.registerClient(
+        connId,
+        {
+          userId: user.id,
+          quwanId: user.quwanId,
+          displayName: user.displayName,
+        },
+        transport,
+      );
+
+      ws.on('message', (data) => {
+        hub.handleMessage(connId, rawDataToBufferOrString(data));
+      });
+
+      ws.on('pong', () => {
+        hub.touchActivity(connId);
+      });
+
+      ws.on('close', () => {
+        activeSockets.delete(connId);
+        hub.removeClient(connId);
+      });
+
+      ws.on('error', () => {
+        activeSockets.delete(connId);
+        hub.removeClient(connId);
+        try {
+          ws.terminate();
+        } catch {
+          // ignore
+        }
+      });
+    });
+  });
+
+  const listen = async (
+    port: number = defaultPort,
+    host: string = defaultHost,
+  ): Promise<{ port: number; host: string; url: string }> => {
+    await new Promise<void>((resolve, reject) => {
+      const onError = (err: Error) => {
+        server.removeListener('listening', onListening);
+        reject(err);
+      };
+      const onListening = () => {
+        server.removeListener('error', onError);
+        resolve();
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+      server.listen(port, host);
+    });
+    const addr = server.address() as AddressInfo | null;
+    const boundPort = addr?.port ?? port;
+    const boundHost = addr?.address ?? host;
+    const displayHost = boundHost === '0.0.0.0' ? '127.0.0.1' : boundHost;
+    return {
+      port: boundPort,
+      host: boundHost,
+      url: `http://${displayHost}:${boundPort}`,
+    };
+  };
+
+  const close = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+    }
+    hub.announceShutdown();
+    for (const [connId, ws] of activeSockets) {
+      activeSockets.delete(connId);
+      hub.removeClient(connId);
+      try {
+        ws.close(1001, 'SERVER_SHUTDOWN');
+      } catch {
+        try {
+          ws.terminate();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    await new Promise<void>((resolve) => {
+      wss.close(() => resolve());
+    });
+    if (server.listening) {
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections?.();
+      });
+    }
+    db.close();
+  };
+
+  return {
+    server,
+    db,
+    hub,
+    listen,
+    close,
+  };
+}

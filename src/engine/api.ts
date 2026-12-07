@@ -1,0 +1,309 @@
+import type {
+  ApiErrorResponse,
+  AuthMeResponse,
+  AuthResponse,
+  FeedbackSubmitRequest,
+  FeedbackSubmitResponse,
+  GetSaveResponse,
+  GetSavesResponse,
+  LoginRequest,
+  PutSaveRequest,
+  PutSaveResponse,
+  RegisterRequest,
+  SaveConflictResponse,
+  TelemetryBatchRequest,
+  TelemetryBatchResponse,
+} from '../../shared/protocol.ts';
+import { readClientBuildId } from '../utils/buildId.ts';
+
+export type ApiErrorCode =
+  | 'UNAUTHORIZED'
+  | 'INVALID_CREDENTIALS'
+  | 'USERNAME_TAKEN'
+  | 'QUWAN_ID_TAKEN'
+  | 'ACCOUNT_EXISTS'
+  | 'VERSION_CONFLICT'
+  | 'PAYLOAD_TOO_LARGE'
+  | 'RATE_LIMITED'
+  | 'SLOT_EMPTY'
+  | 'NETWORK_ERROR'
+  | string;
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: ApiErrorCode;
+  readonly retryAfterSec?: number;
+  readonly conflict?: SaveConflictResponse;
+
+  constructor(options: {
+    status: number;
+    code: ApiErrorCode;
+    message: string;
+    retryAfterSec?: number;
+    conflict?: SaveConflictResponse;
+  }) {
+    super(options.message);
+    this.name = 'ApiError';
+    this.status = options.status;
+    this.code = options.code;
+    this.retryAfterSec = options.retryAfterSec;
+    this.conflict = options.conflict;
+  }
+}
+
+export function isApiError(err: unknown): err is ApiError {
+  return err instanceof ApiError;
+}
+
+function defaultCodeForStatus(status: number): ApiErrorCode {
+  switch (status) {
+    case 401:
+      return 'UNAUTHORIZED';
+    case 404:
+      return 'NOT_FOUND';
+    case 409:
+      return 'VERSION_CONFLICT';
+    case 413:
+      return 'PAYLOAD_TOO_LARGE';
+    case 429:
+      return 'RATE_LIMITED';
+    default:
+      return 'HTTP_ERROR';
+  }
+}
+
+function defaultMessageForStatus(status: number, retryAfterSec?: number): string {
+  switch (status) {
+    case 401:
+      return '请先登录账号，或检查账号密码是否正确';
+    case 404:
+      return '没找到这个角色哦';
+    case 409:
+      return '你在别处更新了进度，选一个继续吧';
+    case 413:
+      return '进度保存遇到一点问题，请稍后再试';
+    case 429:
+      return retryAfterSec
+        ? `操作太快啦，请 ${retryAfterSec} 秒后再试`
+        : '操作太快啦，请稍后再试';
+    default:
+      return '网络开小差啦，请稍后再试';
+  }
+}
+
+let clientBuildId: string | null | undefined;
+let buildChangeNotified = false;
+const buildListeners = new Set<() => void>();
+
+/** 服务器换了前端版本（响应头 X-Build-Id 和本页不同）时通知一次 */
+export function onServerBuildChanged(listener: () => void): () => void {
+  buildListeners.add(listener);
+  return () => {
+    buildListeners.delete(listener);
+  };
+}
+
+export function setClientBuildIdForTest(id: string | null): void {
+  clientBuildId = id;
+  buildChangeNotified = false;
+}
+
+function checkServerBuild(res: Response): void {
+  const serverBuild = res.headers.get('x-build-id');
+  if (clientBuildId === undefined) clientBuildId = readClientBuildId();
+  if (!serverBuild || !clientBuildId || serverBuild === clientBuildId || buildChangeNotified) return;
+  buildChangeNotified = true;
+  for (const listener of buildListeners) listener();
+}
+
+async function requestJson<T>(
+  url: string,
+  init: RequestInit = {},
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      credentials: 'same-origin',
+      ...init,
+      headers: {
+        ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(init.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new ApiError({
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: '网络开小差啦，请检查网络后再试！',
+    });
+  }
+
+  checkServerBuild(res);
+
+  let parsed: unknown = null;
+  const contentType = res.headers.get('content-type') ?? '';
+  if (contentType.includes('application/json')) {
+    try {
+      parsed = await res.json();
+    } catch {
+      parsed = null;
+    }
+  } else {
+    try {
+      const text = await res.text();
+      if (text.trim().startsWith('{')) {
+        parsed = JSON.parse(text);
+      }
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!res.ok) {
+    const retryAfterHeader = res.headers.get('retry-after');
+    const parsedRetry = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+    const retryAfterSec =
+      Number.isFinite(parsedRetry) && parsedRetry > 0 ? Math.ceil(parsedRetry) : undefined;
+
+    const obj =
+      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+
+    if (res.status === 409 && obj && obj.error === 'VERSION_CONFLICT') {
+      const conflict = obj as unknown as SaveConflictResponse;
+      throw new ApiError({
+        status: 409,
+        code: 'VERSION_CONFLICT',
+        message: '你在别的地方玩过这个角色啦，选一个继续吧',
+        conflict,
+      });
+    }
+
+    const errBody = obj as Partial<ApiErrorResponse> | null;
+    const code =
+      typeof errBody?.error === 'string' && errBody.error
+        ? errBody.error
+        : defaultCodeForStatus(res.status);
+    const message =
+      typeof errBody?.message === 'string' && errBody.message
+        ? errBody.message
+        : defaultMessageForStatus(res.status, retryAfterSec);
+
+    throw new ApiError({
+      status: res.status,
+      code,
+      message,
+      retryAfterSec,
+    });
+  }
+
+  return parsed as T;
+}
+
+export function fetchMe(): Promise<AuthMeResponse> {
+  return requestJson<AuthMeResponse>('/api/auth/me', {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export function registerAccount(req: RegisterRequest): Promise<AuthResponse> {
+  return requestJson<AuthResponse>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+}
+
+export function loginAccount(req: LoginRequest): Promise<AuthResponse> {
+  return requestJson<AuthResponse>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+}
+
+export async function logoutAccount(): Promise<void> {
+  await requestJson<{ ok: true }>('/api/auth/logout', {
+    method: 'POST',
+  });
+}
+
+export function fetchSaves(): Promise<GetSavesResponse> {
+  return requestJson<GetSavesResponse>('/api/saves', {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export function fetchSaveSlot(slotIndex: 0 | 1 | 2): Promise<GetSaveResponse> {
+  return requestJson<GetSaveResponse>(`/api/save/${slotIndex}`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+/** 大于这个体积的存档压缩后上传（存档 JSON 压缩比约 4~10 倍） */
+const SAVE_GZIP_MIN_BYTES = 8 * 1024;
+
+async function gzipText(text: string): Promise<ArrayBuffer | null> {
+  if (typeof CompressionStream === 'undefined') return null;
+  try {
+    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+    return await new Response(stream).arrayBuffer();
+  } catch {
+    return null;
+  }
+}
+
+export async function putSaveSlot(
+  slotIndex: 0 | 1 | 2,
+  req: PutSaveRequest,
+  opts?: { keepalive?: boolean },
+): Promise<PutSaveResponse> {
+  const json = JSON.stringify(req);
+  // keepalive 请求在关页面时发出，等不了异步压缩，保持原文
+  const gz = !opts?.keepalive && json.length >= SAVE_GZIP_MIN_BYTES ? await gzipText(json) : null;
+  if (gz) {
+    try {
+      return await requestJson<PutSaveResponse>(`/api/save/${slotIndex}`, {
+        method: 'PUT',
+        body: gz,
+        headers: { 'Content-Encoding': 'gzip' },
+      });
+    } catch (err) {
+      // 服务器不认压缩请求体（例如回滚到了旧后端）：改发原文
+      if (!(isApiError(err) && err.status === 400 && String(err.code) === 'INVALID_JSON')) throw err;
+    }
+  }
+  return requestJson<PutSaveResponse>(`/api/save/${slotIndex}`, {
+    method: 'PUT',
+    body: json,
+    keepalive: Boolean(opts?.keepalive),
+  });
+}
+
+export async function deleteSaveSlot(slotIndex: 0 | 1 | 2): Promise<void> {
+  await requestJson<{ ok: true }>(`/api/save/${slotIndex}`, {
+    method: 'DELETE',
+  });
+}
+
+export function submitFeedbackApi(
+  payload: FeedbackSubmitRequest,
+): Promise<FeedbackSubmitResponse> {
+  return requestJson<FeedbackSubmitResponse>('/api/feedback', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function sendTelemetryBatchApi(
+  payload: TelemetryBatchRequest,
+  opts?: { keepalive?: boolean },
+): Promise<TelemetryBatchResponse> {
+  return requestJson<TelemetryBatchResponse>('/api/telemetry', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    keepalive: Boolean(opts?.keepalive),
+  });
+}

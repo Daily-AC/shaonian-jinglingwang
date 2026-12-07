@@ -1,0 +1,37 @@
+name: 功能还原 / 体验建议
+description: 提议优先还原的原版玩法，或提出克制的体验优化建议
+title: "[建议] "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        我们遵循 **「先 1:1 还原原版，再渐进优化」** 的原则。维护者会对照 `research/spec/` 与现有系统做批判性评估，并非所有建议都会照单全收，感谢理解！
+  - type: dropdown
+    id: origin
+    attributes:
+      label: 这项需求属于哪一类？
+      options:
+        - 原版就有的玩法 / 精灵 / 地图 / 细节（希望优先还原）
+        - 不改变原版设定的易用性 / UI / 性能小优化
+        - 新增大型系统（如实时 1v1 PVP、家族战等）
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题 / 想还原什么体验？
+      placeholder: 说明你在游玩时遇到的不便，或原版是怎么运作的。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 原版依据 / 参考资料（如有）
+      placeholder: 可附上 research/ 文档章节、截图、视频链接或老攻略说明。
+  - type: checkboxes
+    id: willing
+    attributes:
+      label: 参与意愿（可选）
+      options:
+        - label: 如果方案确认，我愿意自己提交 PR 来实现它

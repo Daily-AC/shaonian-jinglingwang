@@ -1,0 +1,984 @@
+{
+  "schema_version": "2.0",
+  "generated_at": "2026-12-07",
+  "game": "少年精灵王 (Sinomon Master, 2013-2015, 92jlw.com)",
+  "audit_summary": {
+    "4399_hd_mp4_total": 47,
+    "4399_hd_mp4_audited": 47,
+    "4399_with_original_game_audio": 0,
+    "4399_audit_breakdown": {
+      "direct_listen_20261207": 19,
+      "v2_direct_listen": 10,
+      "editor_credit_card": 18
+    },
+    "bilibili_videos_total_audited": 15,
+    "youtube_videos_total_audited": 1,
+    "7k7k_videos_dead_letv_flash": 27,
+    "verified_original_bgm_tracks": 2,
+    "verified_original_sfx_clips": 0,
+    "note": "All 47/47 live 4399 HD MP4s (869.9 MB total) were audited; 100% were muted screen captures dubbed with licensed anime OPs / pop songs by 4399 editors (4399飞飞 / 4399咖喱 / 4399佐伊 / 4399FX-晨). Zero clean voice-free victory fanfares, boss BGMs, hot-spring BGMs, or original Flash SFX survive in public recordings."
+  },
+  "verified_original_bgm": [
+    {
+      "track_id": "bgm_overworld_original",
+      "name_zh": "原版大世界/城镇双乐段 BGM",
+      "confidence": "VERIFIED_DUAL_SOURCE",
+      "cross_validation": {
+        "source_a": "Bilibili BV1VL411H7Qy (超威の葛叔, 2021-07-15, t=827.5-909.5s)",
+        "source_b": "Bilibili BV1eR4y127zD (棉兔回忆录, 2023-01-12, t=13.5-118.0s, starts entering 11号公路)",
+        "log_mel_cosine_similarity": {
+          "section_a": 0.945,
+          "section_b": 0.947,
+          "negative_control": 0.61
+        },
+        "energy_above_11_5khz_ratio": 0.0,
+        "flash_encoding_signature": "22kHz MP3 low-pass cutoff (~11kHz) consistent with 2013 Flash SWF asset"
+      },
+      "local_master": {
+        "path": "research/audio/v2/ORIG_BGM_overworld_BV1VL411H7Qy_82s.mp3",
+        "duration_sec": 82.0,
+        "size_bytes": 1970039,
+        "bitrate_kbps": 192.2,
+        "codec": "mp3",
+        "sample_rate_hz": 44100,
+        "channels": 2
+      },
+      "sections": [
+        {
+          "section": "A",
+          "source_timestamp_sec": [
+            828.0,
+            860.0
+          ],
+          "master_timestamp_sec": [
+            0.5,
+            32.5
+          ],
+          "duration_sec": 32.0,
+          "mood": "playful upbeat adventure (route / 11号公路)",
+          "instrumentation": "marimba/xylophone lead, plucked bass, shaker, oboe/muted woodwind",
+          "recommended_use": [
+            "routes",
+            "wild_maps",
+            "overworld_exploration"
+          ]
+        },
+        {
+          "section": "B",
+          "source_timestamp_sec": [
+            864.0,
+            907.0
+          ],
+          "master_timestamp_sec": [
+            36.5,
+            79.5
+          ],
+          "duration_sec": 43.0,
+          "mood": "warm European town waltz / carnival (七节镇 / 青木镇)",
+          "instrumentation": "accordion, violin, glockenspiel/xylophone",
+          "recommended_use": [
+            "towns",
+            "qijie_town",
+            "qingmu_town",
+            "plaza"
+          ]
+        }
+      ],
+      "voiceover_or_noise": "none (clean mono/stereo music rip, RMS -18.9 dBFS)"
+    },
+    {
+      "track_id": "bgm_battle_original",
+      "name_zh": "原版战斗摇滚 BGM",
+      "confidence": "VERIFIED_DUAL_SOURCE",
+      "cross_validation": {
+        "source_a": "Bilibili BV1qs4y1M7iy (龙御曦, 2023-05-20, t=57.0-93.5s, on-screen caption \"BGM：少年精灵王战斗音乐\")",
+        "source_b": "Bilibili BV1KSa46iE73 (我的歌单很少, 2026-09-27, t=0.0-27.2s, netdisk rip)",
+        "log_mel_cosine_similarity": 0.986,
+        "energy_above_11_5khz_ratio": 0.0001,
+        "flash_encoding_signature": "22kHz MP3 low-pass cutoff (~11kHz)"
+      },
+      "local_master": {
+        "path": "research/audio/v2/ORIG_BGM_battle_BV1qs4y1M7iy_36s.mp3",
+        "duration_sec": 36.5,
+        "size_bytes": 877912,
+        "bitrate_kbps": 192.4,
+        "codec": "mp3",
+        "sample_rate_hz": 44100,
+        "channels": 2
+      },
+      "secondary_source_file": {
+        "path": "research/audio/BV1KSa46iE73_bgm_netdisk.mp3",
+        "duration_sec": 27.24,
+        "size_bytes": 327778,
+        "bitrate_kbps": 96.3,
+        "codec": "mp3",
+        "sample_rate_hz": 44100,
+        "channels": 2
+      },
+      "musical_profile": {
+        "key": "A minor",
+        "tempo_bpm": 144,
+        "mood": "high-energy shonen rock battle",
+        "instrumentation": "distorted electric guitar shred/riff, bright synth lead, tight rock drums, fill sweep",
+        "recommended_use": [
+          "wild_battle",
+          "trainer_battle",
+          "pvp_battle",
+          "boss_battle"
+        ]
+      },
+      "voiceover_or_noise": "none (clean music rip, RMS -19.0 dBFS)"
+    }
+  ],
+  "non_original_reference_inspiration": [
+    {
+      "track_id": "ref_piano_memory_bv1qc4y1q7rd",
+      "name_zh": "玩家记忆钢琴扒带（非原轨，仅灵感参考）",
+      "source": "Bilibili BV1QC4y1Q7Rd (乌龟小地蛋, 2023-12-17)",
+      "confidence": "PLAYER_MEMORY_COVER_NOT_ORIGINAL",
+      "local_file": {
+        "path": "research/audio/BV1QC4y1Q7Rd_bgm_piano_memory.m4a",
+        "duration_sec": 63.11,
+        "size_bytes": 797857,
+        "bitrate_kbps": 101.1,
+        "codec": "aac",
+        "sample_rate_hz": 44100,
+        "channels": 2
+      },
+      "musical_profile": "upright piano solo, ~80.7 BPM, G/C major I-vi-IV-V nostalgic progression",
+      "recommended_use": [
+        "reference_for_original_synth_compose: splash/home/hotspring"
+      ]
+    }
+  ],
+  "missing_bgm_slots_requiring_faithful_synthesis": [
+    {
+      "slot": "bgm_title_splash",
+      "status": "UNVERIFIED_NOT_ARCHIVED",
+      "style_target": "bright nostalgic G-major orchestral/piano + chimes, ~90 BPM"
+    },
+    {
+      "slot": "bgm_boss_legendary",
+      "status": "UNVERIFIED_NOT_ARCHIVED",
+      "style_target": "faster 156 BPM D-minor/E-minor Flash rock guitar + brass hits matching bgm_battle_original timbre"
+    },
+    {
+      "slot": "bgm_pvp_arena",
+      "status": "UNVERIFIED_NOT_ARCHIVED",
+      "style_target": "upbeat electronic rock / synth lead, 140 BPM"
+    },
+    {
+      "slot": "bgm_home_and_manor",
+      "status": "UNVERIFIED_NOT_ARCHIVED",
+      "style_target": "cozy acoustic guitar + music box + pizzicato strings, 100 BPM"
+    },
+    {
+      "slot": "bgm_hotspring_route15",
+      "status": "UNVERIFIED_NOT_ARCHIVED",
+      "style_target": "soothing healing flute + soft electric piano + gentle bubbling water ambience (player comment recall: 温馨治愈)"
+    },
+    {
+      "slot": "bgm_victory_fanfare",
+      "status": "UNVERIFIED_NOT_ARCHIVED",
+      "style_target": "short 2.8s crisp bright brass/synth arpeggio fanfare (no mic/dub recordings found in 47/47 4399 MP4s)"
+    },
+    {
+      "slot": "bgm_defeat_stinger",
+      "status": "UNVERIFIED_NOT_ARCHIVED",
+      "style_target": "short 1.8s gentle descending minor chime stinger"
+    },
+    {
+      "slot": "bgm_evolution_cutscene",
+      "status": "UNVERIFIED_NOT_ARCHIVED",
+      "style_target": "12-17s rising harp/synth build + bright major climax chime"
+    }
+  ],
+  "sfx_inventory_requiring_faithful_synthesis": [
+    {
+      "sfx_id": "ui_click",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "crisp metallic Flash click (~60ms, bright 2-4kHz transient)"
+    },
+    {
+      "sfx_id": "ui_hover",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "soft subtle wood/glass tick (~30ms)"
+    },
+    {
+      "sfx_id": "ui_modal_open_zoom",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "quick airy upward swoosh (~140ms) matching Pet Bag zoom-from-ball"
+    },
+    {
+      "sfx_id": "map_step_click",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "light water-drop/chime ding when green ground ripple appears (~90ms)"
+    },
+    {
+      "sfx_id": "battle_comic_wipe",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "dramatic anime shutter slash + low boom (~450ms)"
+    },
+    {
+      "sfx_id": "battle_turn_banner",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "fast bright swoosh for 轮到你啦! slide-in (~300ms)"
+    },
+    {
+      "sfx_id": "ball_throw",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "rising parabolic whistle/whoosh (~350ms)"
+    },
+    {
+      "sfx_id": "ball_burst_spawn",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "sparkling white-gold pop + chime burst (~400ms)"
+    },
+    {
+      "sfx_id": "hit_normal",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "punchy comic thud/slap (~180ms)"
+    },
+    {
+      "sfx_id": "hit_effective",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "layered heavy crunch + bright burst (~260ms)"
+    },
+    {
+      "sfx_id": "hit_crit",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "sharp lightning crack + heavy impact slam + ring (~360ms)"
+    },
+    {
+      "sfx_id": "hit_weak",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "dull muffled low thump (~140ms)"
+    },
+    {
+      "sfx_id": "stat_up",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "ascending sparkling 3-note chime matching 3 green arrows (~350ms)"
+    },
+    {
+      "sfx_id": "stat_down",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "descending muted 3-note tone matching 3 red arrows (~350ms)"
+    },
+    {
+      "sfx_id": "heal_potion",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "warm refreshing rising bell shimmer + bubble (~450ms)"
+    },
+    {
+      "sfx_id": "capture_wobble",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "bouncy mechanical ball shake click (~220ms per wobble)"
+    },
+    {
+      "sfx_id": "capture_success",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "bright 4-note celebratory major chime (~900ms)"
+    },
+    {
+      "sfx_id": "exp_bar_tick",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "rapid rising electronic tick-tick during electric-blue EXP fill"
+    },
+    {
+      "sfx_id": "level_up",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "bright ascending major arpeggio + sparkle (~700ms)"
+    },
+    {
+      "sfx_id": "new_skill_banner",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "electric neon chime chord for 精灵学会新技能 (~650ms)"
+    },
+    {
+      "sfx_id": "reward_toast",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "coin/item pop ding for [icon >> red bag] toast (~250ms)"
+    },
+    {
+      "sfx_id": "faint_ko",
+      "status": "NOT_ARCHIVED_SYNTHESIZE",
+      "style": "descending slide + soft thud (~400ms)"
+    }
+  ],
+  "all_47_4399_hd_videos_audit": [
+    {
+      "id": "249597",
+      "title": "玩家PK系列4",
+      "upload_date_cst": "2014-09-12",
+      "duration_sec": 165.4,
+      "size_mb": 16.12,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/40521cb10eb871f080025017f1f80402/86c70acf6a05439aac6c85ab726c0b6f-cd16df2d791d9e94a78d15a5f8692196-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《安徒生剧本》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "249596",
+      "title": "大战云腾狐",
+      "upload_date_cst": "2014-09-12",
+      "duration_sec": 183.5,
+      "size_mb": 20.83,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/a06a3fb10eb871f0bbb14531958d0402/c8456242cc64400f9c0e837462022145-4a5ff02efee9074a27cbad930532b167-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《Sunshine》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "249036",
+      "title": "史上最贫民过夏鲁鲁",
+      "upload_date_cst": "2014-09-03",
+      "duration_sec": 102.0,
+      "size_mb": 11.04,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/503efa160eba71f0acc26723b78e0402/935e94a72b624962860fd50c5cfa501d-3a9ade0644bb8bb265f442afe3b74958-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《Brand New World》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "249035",
+      "title": "速决浮空翼",
+      "upload_date_cst": "2014-09-03",
+      "duration_sec": 87.8,
+      "size_mb": 7.96,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/10411e170eba71f0803f4531859c0402/f89567e0c64748e9bd9b4fcbb3a0f43c-189c9a0cf90685a7ab52bf5042f67f92-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《飞马座的幻想》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "249033",
+      "title": "玩家PK系列3",
+      "upload_date_cst": "2014-09-03",
+      "duration_sec": 125.4,
+      "size_mb": 11.14,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/60a343170eba71f0acc26723b78e0402/c20d85b788c94a4cbedbb5345aeba757-0da601c84ae0542afebd7e84d7375fe7-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《异议あり!2004》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "248600",
+      "title": "雅典娜华丽丽的实战",
+      "upload_date_cst": "2014-08-26",
+      "duration_sec": 287.7,
+      "size_mb": 23.22,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/004a66570ebb71f0bbb14531958d0402/da1fb88665044d0aa738f77ad7e27b1c-c8349a001f37fc4a41c18c72cd0e81db-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_listen+editor_credit",
+      "detected_audio": "插曲：《真凶告发 2011》合成器铜管配乐 (后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "248599",
+      "title": "玩家PK系列2",
+      "upload_date_cst": "2014-08-26",
+      "duration_sec": 226.1,
+      "size_mb": 18.55,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/a068a2570ebb71f08d9b4531959d0402/0e0c742eace04cda9a5e7d47edc229c1-9588b0f15ebfa7ad5c90df4883445c6b-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《Shake It Off》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "248598",
+      "title": "玩家PK系列1",
+      "upload_date_cst": "2014-08-26",
+      "duration_sec": 299.4,
+      "size_mb": 24.0,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/c05cb1570ebb71f0800b4531959c0402/4f3e7223f0e04ba0bd275e5440cbfd8d-33bf40b6a2d1d92b34b1f9bcd4240bad-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《平凡之路》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "248212",
+      "title": "如何打败浮空翼",
+      "upload_date_cst": "2014-08-20",
+      "duration_sec": 137.8,
+      "size_mb": 12.71,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/a0bed5540ebc71f080125017f1e90402/714ca6c02a0748368a4b026fa52d4187-4855e5fe0b382817570df8026469f662-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《Different》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "248211",
+      "title": "教你打裂魂兽",
+      "upload_date_cst": "2014-08-20",
+      "duration_sec": 218.3,
+      "size_mb": 14.79,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/403eed540ebc71f0b3aa4531949c0402/04b2001009f44e56927b4f868b943d9b-8d4d0fd19d4e9cae5de1a3734de8a64a-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《隐形的翅膀》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "248210",
+      "title": "狂虐神兽夏鲁鲁",
+      "upload_date_cst": "2014-08-20",
+      "duration_sec": 261.4,
+      "size_mb": 27.82,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/b04804550ebc71f0bfd66723a78f0402/903adc31724d4731ac90f97379290218-87e103402868f85647f5c26d6bf04455-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《All About That Bass》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "247946",
+      "title": "大战钢齿龙鱼",
+      "upload_date_cst": "2014-08-14",
+      "duration_sec": 114.6,
+      "size_mb": 12.24,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/a0f77d270ebd71f09bdf6633b79f0402/c5ae1f72551543c79f29551a16e90eae-2cbfbee0466d8ff9f079f72c0f23fa04-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《Unravel》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "247945",
+      "title": "平民攻打裂魂兽",
+      "upload_date_cst": "2014-08-14",
+      "duration_sec": 130.9,
+      "size_mb": 11.94,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/704687270ebd71f0b1c15017f0f90402/0952365e3849412f8023afc90a524121-74d694124a556b9eca86ffeaa7ac9853-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《成步堂龙一—异议》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "247944",
+      "title": "教你打拉提修",
+      "upload_date_cst": "2014-08-14",
+      "duration_sec": 190.2,
+      "size_mb": 18.08,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/00f2a5270ebd71f08d9b4531959d0402/eef1517a984d4f359eb760a929dfd93f-cd2bcf2fe25759c05b1447063ab64950-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《我相信》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "247675",
+      "title": "卡卡诺，和你拼了！",
+      "upload_date_cst": "2014-08-11",
+      "duration_sec": 271.2,
+      "size_mb": 36.24,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/605188da0ebd71f09bdf6633b79f0402/d9c8c25ab194439da275d4cdc937c348-7243b56dfcbe27527630ee1f83ebdd88-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《IOU》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "247217",
+      "title": "土豪狂扁夏鲁鲁",
+      "upload_date_cst": "2014-08-05",
+      "duration_sec": 99.5,
+      "size_mb": 13.51,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/2053ff1d0ebf71f0a7a36732b68e0402/81c41996c7284874abaf4a0de015caac-1970fc8be8d1241b142e69def2ab88aa-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《Up all night》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "247216",
+      "title": "险过卡卡诺",
+      "upload_date_cst": "2014-08-05",
+      "duration_sec": 257.2,
+      "size_mb": 37.55,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/405e1f1e0ebf71f080025017f1e80402/e296511682c54471b952a7dafe5401d5-23e2ae273261a410f40263df97dda347-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：《Love someone》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "246587",
+      "title": "精灵武斗大会攻略",
+      "upload_date_cst": "2014-07-24",
+      "duration_sec": 112.6,
+      "size_mb": 4.76,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/305970cc0ec071f080115017f0e90402/7d4cf1146305470e935e1bbcde9002c0-cb3feeb67353705fc0b56f0ebc2a3d90-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_direct_listen",
+      "detected_audio": "独奏钢琴轻音乐 (V2实听, RMS -26.6dB)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "246549",
+      "title": "秒杀蓝霸鳄",
+      "upload_date_cst": "2014-07-24",
+      "duration_sec": 144.6,
+      "size_mb": 16.97,
+      "resolution": "1920x1536",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/903034ef0ec071f0b6ae4531858c0402/df1d5439f18143b8ada3c86aee16cba1-c6246f06d31210b24be921e095b40841-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "英文流行摇滚人声 (\"I don't know if she is my soulmate\")",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "246518",
+      "title": "超进化四小强的华丽实战",
+      "upload_date_cst": "2014-07-23",
+      "duration_sec": 250.0,
+      "size_mb": 26.0,
+      "resolution": "1920x1536",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/00cf0d110ec171f08f886733a68f0402/273172e99e8243d6b2722ac8907be667-fd2f6d0f8b19625ddbb6cd44564d1d8e-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_direct_listen",
+      "detected_audio": "《Let It Go》(冰雪奇缘, V2实听)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "246517",
+      "title": "暴力轰炸蓝霸鳄",
+      "upload_date_cst": "2014-07-23",
+      "duration_sec": 176.9,
+      "size_mb": 16.21,
+      "resolution": "1920x1536",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/e0cc2a110ec171f0aeb05017e1f90402/d80e7c03b7ee45098dbd865c01b7c717-3b1b46dae371f66899aa249313deacb3-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_endcard",
+      "detected_audio": "插曲：田村直美《Ready Go》(后期:4399飞飞)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "245903",
+      "title": "暴击过茂木兽",
+      "upload_date_cst": "2014-07-15",
+      "duration_sec": 77.6,
+      "size_mb": 8.94,
+      "resolution": "1920x1536",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/10e8e9be0ec271f0bbb24531958d0402/521329509494405bb42b0f1daa68349d-4cd9e6cc31b3f1ba32249f9ae4276167-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "木吉他/轻爵士抒情纯音乐 (后期配乐)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "245902",
+      "title": "击败茂木兽",
+      "upload_date_cst": "2014-07-15",
+      "duration_sec": 134.6,
+      "size_mb": 12.97,
+      "resolution": "1920x1536",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/e0d517bf0ec271f080025017f1f80402/1c3a00f44c0645d6b8c3d0d4e6825791-e8f80a9de101c457659445d46b28cb02-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "Funk 放克铜管贝斯纯音乐 (蛋糕视频创作组后期配乐)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "245248",
+      "title": "挑战斯巴斗熊",
+      "upload_date_cst": "2014-07-04",
+      "duration_sec": 204.4,
+      "size_mb": 20.04,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/d074246d0ec471f08d9b4531959d0402/17689e5daced494292ab06ff4ab658a7-3de6a35ca47392fd643c568d367a7e9c-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "史诗管弦摇滚纯音乐 (后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "245247",
+      "title": "击败骨甲犀牛",
+      "upload_date_cst": "2014-07-04",
+      "duration_sec": 184.1,
+      "size_mb": 17.4,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/a09e486d0ec471f098864531958c0402/72581fa1ab254f9393e54084575a4777-343af5003f18f3f00bfc8556ed3be115-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "海贼王 OP《We Go!》日语男声摇滚 (后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "245245",
+      "title": "击败斯巴斗熊",
+      "upload_date_cst": "2014-07-04",
+      "duration_sec": 235.7,
+      "size_mb": 14.04,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/2015936d0ec471f0b1c15017f0f90402/c1a69f34deb14da8b75893ad3030dd69-a416f3fc16a51b3dc0941cb0aa51aac4-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "editor_credit_introcard",
+      "detected_audio": "音乐：《传世乐章》(制作:4399FX-晨)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "243603",
+      "title": "挑战爆炎猴",
+      "upload_date_cst": "2014-06-06",
+      "duration_sec": 162.1,
+      "size_mb": 16.35,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/10155fe40ec871f09be06633b79f0402/f3873451792d4cc48ccece7a97f00220-19f45fa614937a4fbb4ee6940088c7bf-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "日语男声抒情摇滚 (后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "243021",
+      "title": "六一大聚会",
+      "upload_date_cst": "2014-05-29",
+      "duration_sec": 401.4,
+      "size_mb": 37.04,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/e0b710910eca71f080035017f1e80402/95ef02fdc6594b40a3efd136fb8c447f-cfc0305895c7cbf4208f2f6570d234ae-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_direct_listen",
+      "detected_audio": "Daft Punk《Technologic》(V2实听, 后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "242445",
+      "title": "轻松调戏美草鹿",
+      "upload_date_cst": "2014-05-22",
+      "duration_sec": 108.6,
+      "size_mb": 11.02,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/e0a2d41c0ecc71f0bfd35107e0c90402/3b2eeb0bff904819bc1afeb193dfa83c-983f98570f29f240b8e58dad8c69ad6b-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "现代电吉他合成器摇滚前奏 (后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "242444",
+      "title": "攻打钢普拉",
+      "upload_date_cst": "2014-05-22",
+      "duration_sec": 144.0,
+      "size_mb": 13.69,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/900df61c0ecc71f080216732b78e0402/1d95426cc33c410489b6bf23df65105b-9d0ee064ab730948492d67497a7c56a4-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "中文女声流行曲 (后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "241129",
+      "title": "挑战糙龙兽",
+      "upload_date_cst": "2014-05-06",
+      "duration_sec": 172.2,
+      "size_mb": 15.34,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/609a04bd0ecf71f0b3ac4531949c0402/bec08bfb6b1f4c9cbc262367ab6a4107-772b5537273084d13eca4d402f7107ab-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "日语男声动漫摇滚 OP (后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "240989",
+      "title": "咖喱血泪历程",
+      "upload_date_cst": "2014-05-04",
+      "duration_sec": 516.1,
+      "size_mb": 36.34,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/205ba5270ed071f087255017f0e80402/06bdd58f1a844ecea3ebc9374e34243d-4d2ebf836ade2af51e60e25098f7dc79-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "Funk 放克电贝斯鼓点纯音乐 (后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "240410",
+      "title": "换个姿势打克瑞卡",
+      "upload_date_cst": "2014-04-25",
+      "duration_sec": 174.2,
+      "size_mb": 17.22,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/a074cbb10ed171f0bfe14531948c0402/54cd5db1baf04d4f92f980f0fb0e93a4-43bcac4e304d9b4e8bcc9148c6bcfc25-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "日语男声热血摇滚 (后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "240025",
+      "title": "拳打脚踢揍冰卡",
+      "upload_date_cst": "2014-04-21",
+      "duration_sec": 156.0,
+      "size_mb": 15.07,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/a0c08dcf0ed271f08f896733a68f0402/7dfd2f0ed9584dfc8b69978b19ae651a-3ace6b4a183af84c167e53b752b1bdcb-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "日语女声流行摇滚 (\"Spread your wings\", 后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "239809",
+      "title": "五一活动教程",
+      "upload_date_cst": "2014-04-25",
+      "duration_sec": 152.0,
+      "size_mb": 10.57,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/607ae35e0ed371f0bfec5017e1e90402/8fe1ac32bae84ce2b930be2df1eb5633-92dc710978f597e6784970b57c5d0d4b-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_direct_listen",
+      "detected_audio": "日语女声电子流行曲 (V2实听)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "239477",
+      "title": "教你如何获得蛮斗熊猫",
+      "upload_date_cst": "2014-04-15",
+      "duration_sec": 202.2,
+      "size_mb": 16.74,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/905da8580ed471f0bfd05017f0f90402/14adb08e00a742aeb49946d332f0b483-79a01326d5a63e4b57e4d1fc2e33bf16-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_direct_listen",
+      "detected_audio": "日语女声动漫抒情流行曲 (V2实听, 后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "239210",
+      "title": "土豪狂揍夏鲁鲁",
+      "upload_date_cst": "2014-04-11",
+      "duration_sec": 244.9,
+      "size_mb": 22.58,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/7010430c0ed571f0bfcf5017f1e80402/a99feb2f9fb942eea311e2308ce15338-85b1dde6b2f5346cc2565ef23918090c-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "日语女声动漫摇滚 (后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "238787",
+      "title": "挑战戈戈隆",
+      "upload_date_cst": "2014-04-08",
+      "duration_sec": 302.7,
+      "size_mb": 31.67,
+      "resolution": "1920x1080",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/60b53d2b0ed671f0bfd25017e1f90402/bd6763dc28b7424d98cccb0c94c01788-6a663136a2165ddb935e528235e6ed33-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "中文童声/流行歌 (\"他很聪明有时他也犯傻\", 后期:4399咖喱)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "235055",
+      "title": "战钢齿龙鱼",
+      "upload_date_cst": "2014-02-12",
+      "duration_sec": 267.1,
+      "size_mb": 20.96,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/c0104c7f0ee071f0bf844531948c0402/c94231e6d1d74bb4966a46b700ab4e56-aa059aef8b32053e883318eb325fe669-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "英文流行摇滚人声 (后期:4399佐伊)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "234909",
+      "title": "挑战独角甲兽",
+      "upload_date_cst": "2014-02-10",
+      "duration_sec": 216.1,
+      "size_mb": 17.15,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/905c4fc90ee071f0bfd05017f0f90402/54f4dc4fb4f14de39acb62e5bce63abe-562b9075f91ef3f5be66dacc60bb9543-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "日语男声热血动漫摇滚 (后期:4399佐伊)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "234908",
+      "title": "挑战浮空翼",
+      "upload_date_cst": "2014-02-10",
+      "duration_sec": 117.4,
+      "size_mb": 11.26,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/202669c90ee071f0bfd05017f0f90402/9018334f35fe4159b51d122d94b19b57-d5555aa76b55f2b3504426825537ef2c-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "日语女声动漫摇滚 (后期:4399佐伊)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "234906",
+      "title": "挑战雷云獒",
+      "upload_date_cst": "2014-02-10",
+      "duration_sec": 262.8,
+      "size_mb": 23.22,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/30e5a3c90ee071f0a0794531958d0402/0dadf3b4b2bf4ebfb1a74cbdb8cddf35-3806af4d8940c35e05d27ff42c27ce6f-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "日语女声流行摇滚 (后期:4399佐伊)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "234801",
+      "title": "打打看1-30关",
+      "upload_date_cst": "2014-02-08",
+      "duration_sec": 355.2,
+      "size_mb": 17.16,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/10ebd9110ee171f0bf895017f1e90402/88626a5b39b642e9a07b923f1aa1f01e-6643106dd4cd16bb384791989dc175ec-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_direct_listen",
+      "detected_audio": "日语男声热血摇滚 OP (V2实听)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "234780",
+      "title": "挑战珊瑚",
+      "upload_date_cst": "2014-02-08",
+      "duration_sec": 113.5,
+      "size_mb": 8.87,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/40848b320ee171f0bfd05017f1e80402/e891ec8bf43842d1b8d157d11d0ce9cb-5d463cc4cf46326d8a1f48057ac79338-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "direct_listen_20261207",
+      "detected_audio": "日语女声动漫摇滚 (\"Yume no High Tension\", 后期:4399佐伊)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "234774",
+      "title": "大电影之熊猫大侠",
+      "upload_date_cst": "2014-02-08",
+      "duration_sec": 785.4,
+      "size_mb": 38.15,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/a0baa9320ee171f0bfd86723a78f0402/5cd478660f7d424b95fae702bbbbad31-f213518bb48cd2ab33640f24a3ed8fc3-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_direct_listen",
+      "detected_audio": "玩家/小编微电影后期剪辑配乐 (V2实听)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "233204",
+      "title": "水月狐pk火爆兔",
+      "upload_date_cst": "2014-01-20",
+      "duration_sec": 41.4,
+      "size_mb": 3.78,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/50ae07640ee571f0bfad5107e0c90402/4a5fdd56ed3447c6b76b41d787b5774b-2da50bf311fe7e8b32670ed09315d29d-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_listen+editor_credit",
+      "detected_audio": "杨培安《我相信》(V2实听+片尾标注《我相信明天》)",
+      "contains_original_game_audio": false
+    },
+    {
+      "id": "233152",
+      "title": "玩家pk火爆兔对战火爆兔",
+      "upload_date_cst": "2014-01-20",
+      "duration_sec": 447.8,
+      "size_mb": 30.69,
+      "resolution": "1920x1120",
+      "audio_stream": "aac/44100Hz/2ch",
+      "mp4_url": "https://video2.yxhhdl.com/vod-57f5a7/b02f80870ee571f0bf895017f1e90402/9ecc4cfde9c843ca83e05b8a868867de-8e37608932745b4965279c91f914f3c8-hd.mp4",
+      "referer_required": "https://v.4399pk.com/",
+      "audit_method": "v2_direct_listen",
+      "detected_audio": "日语男声摇滚 (V2实听)",
+      "contains_original_game_audio": false
+    }
+  ],
+  "other_platform_videos_summary": {
+    "bilibili_non_original_audio": [
+      "BV1JV411T7o6 (P1/P2/P3): melancholic accordion/piano waltz added by uploader",
+      "BV1Hs411T7H4 (P1/P2): pure digital silence (max_amp=6e-5)",
+      "BV1f54y1D78v: K-pop track added by uploader",
+      "BV1Jy4y1y7R5: music-box piano cover",
+      "BV1124y1T78S: Mandopop track",
+      "BV1oo4y1D7Mc: post-production BGM (phone recording of Sogou Baike)",
+      "BV1kgouYjEQc: post-production BGM (7k7k splash clip)",
+      "BV1LN4y1C7r5: post-production BGM (map collection)",
+      "BV1qt4y1C7ya: post-production BGM (Xialulu battle)",
+      "BV12XWp6BEMc: non-original 2026 fan AI demo (TTS narration + BGM)"
+    ],
+    "youtube_2013_cam": "AHh_c--RIpU (2013-06-23, 823.5s): external camera mic with room/TV voices (RMS -40 to -45 dBFS); no extractable clean game audio",
+    "7k7k_videos": "27 HTML pages alive (v/9/91424-92709) but embedded LeTV Cloud Flash SWF (yuntv.letv.com/bcloud.swf?uu=59851e8e05) returns HTTP 409 / permanently dead"
+  }
+}

@@ -1,0 +1,325 @@
+{
+  "$schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-07",
+  "nativeCanvas": { "width": 960, "height": 560, "aspectRatio": "12:7 (1.7143)" },
+  "designMandate": "Eliminate V2's 29/29 monotonous dark-brown flat SaaS boxes, 0 real item PNGs, 17/17 truncated bag descriptions, and dead '—' victory cards. Restore authentic 2013–2014 4-family Flash visual hierarchy with zero backdrop-filter blur.",
+  "materialFamilies": {
+    "crimson_mahogany_chamfer": {
+      "usage": "Core RPG system modals (EXP victory card, Pet Bag, Skill Replace, Pokedex, Shops, Mail, Tactics Analysis, EV Allocation, Goal Titles, Hunt Engine)",
+      "bgGradient": "linear-gradient(155deg, #310D03 0%, #511800 55%, #743100 100%)",
+      "recessedWell": "#240902",
+      "topGlassSheen": { "heightPct": 18, "fill": "rgba(180, 170, 165, 0.12)", "noTitleBarTextWhenCompact": true },
+      "chamferCorners": "Top-Left ~28px & Bottom-Right ~22px diagonal ~30°-45° clip-path; Top-Right & Bottom-Left SHARP 90°",
+      "outerBorder": "1.5px–2px crisp razor-sharp silver-white #E2E2E2 (NO soft blurry drop shadow soup!)",
+      "innerBorder": "1px amber-copper #C46C22",
+      "statRowStyle": "Left right-slanted amber-gold pill (#FFD34F→#C66A08; '性格' uniquely sky-blue #2B9BE8) + 2px tapering gold fade-out underline; '等级' value in cyan #46B4FF, others in warm white #F8E8D0",
+      "shopCardMicroTexture": "4px warm-brown dot/grid texture (#70310E / #522204) + subtle diagonal top-left gloss triangle"
+    },
+    "parchment_cream_slot": {
+      "usage": "Battle log bar, NPC dialogue box, tutorial tips, Pet Bag '精灵道具' 3×4 item slots, Out-of-battle Bag 4×4 item slots",
+      "parchmentBg": "#E6B654",
+      "parchmentBorder": "2px solid #3A1F0D with 1px inner #F8DF9C highlight",
+      "itemSlotBg": "linear-gradient(180deg, #FCE3A6 0%, #F6D484 65%, #E8B85B 100%)",
+      "itemSlotBorder": "2px solid #8A4B14, selected glow #FFF3B0 + #FF9D00",
+      "textHighlighting": { "skillName": "#E018A0", "petName": "#1E90FF", "itemName": "#A85200", "body": "#2A1205" }
+    },
+    "blue_steel_hex": {
+      "usage": "传说精灵大挑战, 庄园小游戏大厅, 时装商城电光展台, VS 左侧速度线",
+      "bgGradient": "linear-gradient(180deg, #0C4F84 0%, #006AB7 100%) with subtle hexagonal honeycomb overlay",
+      "infoWell": "#06294A bordered by 1.5px #45C2FF",
+      "outerWoodRim": "2px #B76B1E amber frame"
+    },
+    "themed_illustrated_frame": {
+      "usage": "15号公路温泉 (wood + moss pool), 小屋繁殖 (sunny green meadow + red barn), 大家努力转 (forest bokeh), 小屋星座 (indigo starfield), 庄园烹饪 (warm parchment stove), 幻梦空间 (wood + purple galaxy), 玩家名片 (chocolate-cream plaid #AE845C/#E5AD6A/#F1E194)",
+      "headerRule": "Oversized double-stroked cartoon display title intentionally breaking OUT above the top frame edge"
+    }
+  },
+  "globalToastRule": {
+    "v2Bug": "DEF-P0: .sn-toast at top:72px slams straight across every modal's crown title and tab strip.",
+    "v3Spec": "Two distinct non-blocking channels: (1) Item acquisition → authentic bottom-left pill '[Item PNG] >> [Red-Black Ball Bag] · xxx 已放入背包！' (from 245247/240989); (2) System action confirmation → floating pill anchored bottom-center above dock (or inline next to triggered control), NEVER top:72px."
+  },
+  "buttonTokens": {
+    "primarySlant": "linear-gradient(180deg, #FFD34F 0%, #F9B212 45%, #D87218 100%), single-side '/' ~30° slant or symmetric hex, 1px top white gloss, bold white text w/ 2px #2A0E04 stroke",
+    "secondaryBronze": "linear-gradient(180deg, #9A5220 0%, #6E300B 100%)",
+    "disabledSilver": "#C4BCB6 with #6E655F text (strictly authentic per 41_honor_shop_ui.jpg)",
+    "closeX": "28×28px rounded square breaking 4–6px outside top-right corner, #F2C92E fill, thick #2A0E04 X"
+  },
+  "screens": [
+    {
+      "screenId": "SCREEN_BAG_OUT_OF_BATTLE",
+      "name": "局外「我的背包」道具使用页",
+      "materialFamily": "crimson_mahogany_chamfer",
+      "originalRefFiles": ["detail_yt2013_ui.jpg", "41_honor_shop_ui.jpg", "victory_17_honor_shop.png"],
+      "v2DefectIds": ["V2-001", "V2-002", "V2-009", "V2-012", "V2-013"],
+      "layoutZones": [
+        {
+          "zone": "top_tabs",
+          "geometry": "5 compact rounded-top tabs",
+          "contents": ["全部", "恢复药水", "经验与培养", "精灵球", "材料与礼盒"],
+          "rules": ["Show item count badge per tab", "Battle-only balls/cures clearly tagged with small '战' corner badge"]
+        },
+        {
+          "zone": "left_cream_grid",
+          "geometry": "52% width · 4 cols × 3 rows = 12 bright cream #F6D484 square slots (72×72px) + page arrows",
+          "contents": ["Unique hand-drawn 64×64 RGBA item PNG per item (ZERO lucide wireframes!)", "Crisp bottom-right '×N' count badge", "Top-left quick badge (e.g. '+45HP', '+400', '100%')"],
+          "rules": ["No text inside grid cells except count & micro stat badge — zero truncation possible!"]
+        },
+        {
+          "zone": "right_inspector_and_target",
+          "geometry": "48% width · Split top inspector (45%) + bottom interactive 6-pet roster (55%)",
+          "contents": [
+            "Top: Large 80×80 item PNG, full untruncated name, crisp effect badge FIRST ('体力 +120' / '经验 +2,200' / '61级以上仅主宠可用'), short flavor text (2 full wrapped lines, NO ellipsis!), quantity stepper [×1 | ×5 | 补满]",
+            "Bottom: 6-pet live target strip showing mini sprite, level, crown count, exact HP bar + '143/232' (or EXP progress bar for donuts, or current EV/510 for fruits), 1-click direct apply button OR click pet card directly"
+          ],
+          "rules": [
+            "Clicking a pet while item selected applies immediately with live floating '+120 HP' / '+2,200 EXP' pop right on that card",
+            "If EXP item triggers level-up, pop the authentic compact EXP Level-Up Card in place (matching YT2013 t=318s!)",
+            "Normal potions GRAY OUT 0-HP fainted pets ('已倒下，请去治疗仪') and full-HP pets ('已满血')",
+            "超进化晶核 opens direct button '前往超进化 →' instead of dead-end pet picker"
+          ]
+        }
+      ],
+      "mandatoryGuards": [
+        "0 truncated item names or descriptions (scrollWidth <= clientWidth verified in CDP)",
+        "0 duplicate lucide-react wireframe icons — every item uses a unique RGBA sprite",
+        "Donut Lv.61 cap enforced cleanly with clear tooltip (starter exempt, matching 7k7k 617889) or clearly flagged toggle"
+      ],
+      "animationsAndSfx": ["Cream slot tactile bounce on click", "Green sparkle + HP tween on pet card", "Original level-up growth card trigger on donut level-up"]
+    },
+    {
+      "screenId": "SCREEN_BATTLE_ITEM_DOCK",
+      "name": "战斗内「道具」展开面板",
+      "materialFamily": "parchment_cream_slot",
+      "originalRefFiles": ["sheet_ref_victory_and_items.jpg#13-16", "sheet_ref_battle_hud.jpg#09"],
+      "v2DefectIds": ["V2-004", "V2-005", "V2-006", "V2-007"],
+      "layoutZones": [
+        {
+          "zone": "hex_trigger",
+          "geometry": "Bottom-right 4-hex honeycomb cluster",
+          "contents": ["Authentic glowing GREEN POTION icon (NOT red-brown backpack!) for wild/PvP; hidden on 3-hex Legend Boss / 2-hex Gym & Event Duel"],
+          "rules": ["Respect authentic BattleHexConfig"]
+        },
+        {
+          "zone": "tabbed_item_drawer",
+          "geometry": "Replaces bottom-left 720×118px skill strip — ZERO horizontal overflow!",
+          "contents": [
+            "Compact left vertical pill tabs: [精灵球] [药水] [状态/PP]",
+            "Up to 6 bright cream #F6D484 cards visible simultaneously with explicit left/right paging arrows if >6",
+            "Each card shows: unique 44×44 item PNG, full name (no cutoff), bold effect pill ('+120 HP' / '1.6× 捕获'), '×N' badge"
+          ],
+          "rules": [
+            "Zero hidden off-screen scrollbars (scrollWidth === clientWidth)",
+            "Hover shows crisp floating parchment tooltip above card"
+          ]
+        },
+        {
+          "zone": "inline_ally_target_overlay",
+          "geometry": "Compact 6-slot ally bar (same geometry as switch-pet dock) when clicking ANY potion / PP drink / status cure",
+          "contents": ["Active pet (marked '出战') + all 5 bench pets with exact HP/maxHP, status icons, PP summary"],
+          "rules": [
+            "Players CAN heal/cure/restore PP on damaged BENCH pets without wasting a switch turn!",
+            "Full-HP / full-PP / healthy / fainted (for normal potion) slots are visibly disabled with clear 1-line reason pill ('满血' / 'PP已满' / '无异常' / '需治疗仪') — IMPOSSIBLE to waste a turn or item!",
+            "Throwing 大师精灵球 requires a 1-tap inline confirm bubble ('确认使用大师球 100% 捕捉？[确认][取消]')"
+          ]
+        }
+      ],
+      "mandatoryGuards": [
+        "Inline floating toast appears inside dock whenever an unusable item is clicked (never writes to unmounted parchment log!)",
+        "PP 活力剂 disabled when ALL 4 skills of target pet are at full PP"
+      ],
+      "animationsAndSfx": ["Bottle pour sparkle on target", "Error buzz SFX on disabled tap", "55° ball lid open + golden triangle beam"]
+    },
+    {
+      "screenId": "SCREEN_PARTY_FEED_TAB",
+      "name": "精灵背包 · 「精灵道具」页签 (3×4 奶油方格)",
+      "materialFamily": "parchment_cream_slot",
+      "originalRefFiles": ["sheet_ref_victory_and_items.jpg#13-15", "sheet_ref_pet_and_shops.jpg#01-06"],
+      "v2DefectIds": ["V2-003", "V2-015"],
+      "layoutZones": [
+        {
+          "zone": "right_panel_grid",
+          "geometry": "3 cols × 4 rows = 12 bright cream #F6D484 square slots (authentic YT2013 geometry!)",
+          "contents": ["Top filter strip + pagination '1/2'", "12 square slots with unique item PNG + '×N'", "Bottom pinned inspector bar: full name + exact stat delta + [×1][×5] buttons + current pet HP/EXP bar"],
+          "rules": [
+            "EV stat selector (体力/攻击/防御/特攻/特防/速度) appears ONLY when clicking an EV fruit — never hogs 2 top rows!",
+            "Includes 个体修炼石 & 性格培育药剂; hides battle-only 异常解除剂",
+            "Reuses the EXACT SAME shared <ItemSlotIcon> & <ItemUseService> as BagModal & BattleStage"
+          ]
+        }
+      ],
+      "mandatoryGuards": ["Zero truncated names (no '小甜...')", "Pet Bag also restores bottom 4 slanted tabs (资料/能力/技能/道具) & 6-axis glowing blue StatRadarChart in 能力 tab!"],
+      "animationsAndSfx": ["Zoom-open/close transition originating from bottom 精灵 pokeball icon (matching 245247 t=12s)"]
+    },
+    {
+      "screenId": "SCREEN_BATTLE_VICTORY",
+      "name": "战斗胜利结算页（EXP / 升级 / 掉落 / EV 分层序列）",
+      "materialFamily": "crimson_mahogany_chamfer",
+      "nativeBbox960x560": { "x": 244, "y": 97, "w": 476, "h": 344 },
+      "originalRefFiles": ["victory_02_shanhu_lvlup_panel_234780.png", "victory_09_xialulu_lvlup_panel_239210.png", "victory_13_early_lvlup_green_arrows_p1.png", "victory_12_new_skill_banner_p3.png"],
+      "v2DefectIds": ["V2-010", "V2-011", "V2-014", "V2-016", "V2-017"],
+      "layoutZones": [
+        {
+          "zone": "backdrop_layer",
+          "geometry": "rgba(0,0,0,0.56) overlay keeping top HP bars & bottom warm-parchment '战斗胜利！' bar visible + 2 full-width 1px gold rules at y=98 & y=456",
+          "contents": ["Top bar stays legible", "Bottom bar displays '战斗胜利！' + centered fiery gold '战斗力: XXXX' ribbon on level-up/win"],
+          "rules": ["NO overlapping .sn-loot-toast anywhere near the modal!"]
+        },
+        {
+          "zone": "left_pet_showcase",
+          "geometry": "51% of 476×344 chamfered card",
+          "contents": [
+            "Animated pet sprite (cheer pose on level-up; neon-blue '精灵学会新技能' ribbon across chest when triggered)",
+            "EXP bonus badges row: 4-star gym badge '+12%' + VIP gold crown '+10%' (when applicable)",
+            "Electric-blue bouncing 'EXP +1215' numeral",
+            "Glowing electric-blue '升级所需经验' progress bar (smoothly fills & wraps on level-up!)"
+          ],
+          "rules": ["Click anywhere or tap sleek slanted '继续' button to step to next pet or exit; compact single-row 6-mini-avatar strip ONLY if >1 pet gained EXP (no 5+1 orphan wrap!)"]
+        },
+        {
+          "zone": "right_7_stat_rows",
+          "geometry": "45% of 476×344 chamfered card",
+          "contents": ["7 equal rows: 等级 (cyan #46B4FF), 体力/攻击/防御/特攻/特防/速度 (warm white #F8E8D0)"],
+          "rules": [
+            "Slanted amber-gold left tag + 2px tapering gold fade-out underline",
+            "ABSOLUTELY ZERO dead gray '—' dashes when not leveling up!",
+            "Green upward triangle ▲ + '+N' delta appears ONLY on stats that actually increased on level-up!"
+          ]
+        },
+        {
+          "zone": "loot_and_post_hooks",
+          "geometry": "Inline gold pearl/stamp pill in bottom bar + post-exit bottom-left '[icon] >> [红黑背包]' toast",
+          "contents": ["Pearls earned", "Item/letter drops", "Full-Lv.100 boss skips EXP card → '新消息' drop dialog", "Dungeon boss pops '努力值分配 (单项255/总值510)' modal", "Gym victory shows 4-star '3A / 2A / A' turn-count rank badge"],
+          "rules": ["Play levelUp SFX ONLY when level actually increased (fix App.tsx:999 unconditional SFX bug!)", "NO setState side effects inside setSave(prev => ...)"]
+        }
+      ],
+      "mandatoryGuards": ["hasExpProgressBar === true", "deadDashCount === 0", "0 toast/modal bbox overlaps"],
+      "animationsAndSfx": ["Victory fanfare chime", "Smooth blue EXP bar fill tween + tick SFX", "Level-up burst + green ▲ pop + fiery 战斗力 stamp"]
+    },
+    {
+      "screenId": "SCREEN_BATTLE_CAPTURE_SUCCESS",
+      "name": "收服成功专属庆贺页",
+      "materialFamily": "crimson_mahogany_chamfer",
+      "originalRefFiles": ["19_2538510885_summon_5p.jpg", "sheet_ref_victory_and_items.jpg#02"],
+      "v2DefectIds": ["V2-011", "V2-014"],
+      "layoutZones": [
+        {
+          "zone": "hero_captured_pet",
+          "geometry": "Center-top spotlight (70% visual weight!)",
+          "contents": [
+            "Actual thrown ball sprite (purple Master / gold Ultra / blue Great / red-white Normal — NEVER hardcoded red!)",
+            "Large breaking-out sprite of the NEWLY CAPTURED pet + 'NEW!' dex badge if first time",
+            "Quality crowns (1–4 gold + 5th RAINBOW glowing crown if 5P shiny!)",
+            "Type pill, gender ♂/♀, Lv.X, Nature (sky-blue tag), destination badge ('已加入出战队伍' or '已送入随身仓库')"
+          ],
+          "rules": ["Follow-up optional step shows EXP gained cleanly instead of crushing the captured pet into a 48px bar!"]
+        }
+      ],
+      "mandatoryGuards": ["Ball icon strictly matches lastThrownBallId", "No overlapping loot toast"],
+      "animationsAndSfx": ["Sparkle burst + capture jingle + 5P rainbow shimmer when shiny"]
+    },
+    {
+      "screenId": "SCREEN_BATTLE_DEFEAT_TACTICS",
+      "name": "战败「战术分析」引导窗",
+      "materialFamily": "crimson_mahogany_chamfer",
+      "originalRefFiles": ["sheet_ref_victory_and_items.jpg#10"],
+      "v2DefectIds": ["V2-025"],
+      "layoutZones": [
+        {
+          "zone": "counter_equation_stage",
+          "geometry": "476×330 chamfered crimson modal, flame-gold breaking-out title '战术分析'",
+          "contents": [
+            "Type counter formula pill: '[水] (克)→ [火]'",
+            "Left: recommended counter pet from player's roster/warehouse (or where to catch one nearby — NO real-money paywall!)",
+            "Center: glowing '>> 克 >>' emblem",
+            "Right: enemy ace that defeated the player",
+            "Bottom CTA: '[前往治疗仪恢复]' + '[调整出战队伍]'"
+          ],
+          "rules": ["Zero pearl loss penalty; genuinely teaches 10-year-olds type matchups"]
+        }
+      ],
+      "mandatoryGuards": ["Shows actual 2× counter type computed from typeChart.ts"],
+      "animationsAndSfx": ["Gentle sympathetic chord"]
+    },
+    {
+      "screenId": "SCREEN_LEARN_NEW_SKILL",
+      "name": "学会新技能 4 槽替换窗",
+      "materialFamily": "crimson_mahogany_chamfer",
+      "originalRefFiles": ["sheet_ref_pet_and_shops.jpg#07", "sheet_ref_victory_and_items.jpg#05"],
+      "v2DefectIds": ["V2-008"],
+      "layoutZones": [
+        {
+          "zone": "new_skill_highlight",
+          "geometry": "Full-width top slanted type-colored card with 'NEW' badge",
+          "contents": ["Type icon, skill name, category (物理/特殊/变化), power, accuracy, PP, full wrapped effect description"],
+          "rules": ["Zero truncation"]
+        },
+        {
+          "zone": "existing_4_slots_grid",
+          "geometry": "CSS grid-template-columns: repeat(2, minmax(0, 1fr)) — strictly prevents column 1 blowout!",
+          "contents": ["4 current slanted skill cards with clear side-by-side '替换' button fully inside viewport bounds"],
+          "rules": ["Bottom button '暂不替换（记入技能池，可随时在技能唤醒仪替换）'"]
+        }
+      ],
+      "mandatoryGuards": ["Every card's getBoundingClientRect().right <= modalRect.right - 8 verified in CDP!"],
+      "animationsAndSfx": ["Neon-blue banner flash"]
+    },
+    {
+      "screenId": "SCREEN_MANOR_SUMMON_CIRCLE",
+      "name": "庄园「精灵召唤阵」每日免费宠",
+      "materialFamily": "crimson_mahogany_chamfer",
+      "originalRefFiles": ["19_2538510885_summon_5p.jpg", "sheet_zone8_ui.jpg#04-07"],
+      "v2DefectIds": ["LOOP-MISSING-SUMMON"],
+      "layoutZones": [
+        {
+          "zone": "manor_altar_card",
+          "geometry": "Exact faithful tribute to 19_2538510885_summon_5p.jpg",
+          "contents": [
+            "Left: slanted gold tags (百科ID / 名字 / 属性 / 体重身高 / 性别 / 性格) + warm parchment bio box",
+            "Right: HUGE pet sprite breaking ABOVE the top border + 5 crowns (5th glowing rainbow if 5P shiny!) + big slanted '契约' (free claim, no battle/ball!) & '放弃 (+15 经验)' buttons",
+            "Bottom upgrade mode: glowing golden 8-pointed star rune circle, Lv.X badge, EXP bar (Lv.1=90, Lv.3=180), '扩建 (200珍珠 = +15经验)' button"
+          ],
+          "rules": ["1 free summon per day; visible shiny/5P status BEFORE choosing 契约 vs 放弃"]
+        }
+      ],
+      "mandatoryGuards": ["Accessible both from 庄园左侧石碑 AND a clear shortcut sign inside 我的小屋"],
+      "animationsAndSfx": ["Glowing magic circle pulse + sparkle chime on 5P summon"]
+    },
+    {
+      "screenId": "SCREEN_ROUTE15_HOTSPRING",
+      "name": "15 号公路温泉《百万经验泡出来》",
+      "materialFamily": "themed_illustrated_frame",
+      "originalRefFiles": ["sheet_zone8_ui.jpg#08-10", "sheet_ref_pet_and_shops.jpg#10"],
+      "v2DefectIds": ["V2-028", "V2-029"],
+      "layoutZones": [
+        {
+          "zone": "entry_wood_signboard",
+          "geometry": "Moss-green & natural-wood signboard frame with breaking-out cyan-white '百万经验泡出来' title + top-left '本月剩余 XX' wooden barrel badge",
+          "contents": ["Rule strip: '泡满10分钟获 60,000 经验（VIP 200% = 120,000）· 额外掉落水果篮 & 温泉红/白蛋 & 珍珠'", "Illustrated preview of hero soaking with yellow rubber duck", "Big '进入温泉' button + optional quick-soak single-player toggle (30s compressed mode vs authentic 10min idle)"],
+          "rules": ["Warn clearly before leaving early ('提前退出无法拿满今日奖励')"]
+        },
+        {
+          "zone": "active_soak_overworld",
+          "geometry": "Overworld Route 15 center steaming pool",
+          "contents": ["Waterline waist-clip mask + ripple rings + floating steam particles", "Bright yellow rubber duck perched on player's head", "Comic speech bubble '爽死了，我想整天待这里！'", "Circular soak progress ring around timer", "Charming poolside monkey NPC periodically tossing fruit / pearl / 温泉红白蛋 (tagged community easter egg!)"],
+          "rules": ["Move 春雷市 portal clear of bottom-right GO 剧情 card!"]
+        }
+      ],
+      "mandatoryGuards": ["Player never walks full-height on top of water surface"],
+      "animationsAndSfx": ["Gentle bubbling water loop + splash on enter + pop when catching monkey toss"]
+    },
+    {
+      "screenId": "SCREEN_HUNT_3TIER_UNIFIED",
+      "name": "小屋五大「猎命式」三阶统一框架（护符/采摘/修炼/大餐/特性）",
+      "materialFamily": "crimson_mahogany_chamfer",
+      "originalRefFiles": ["19_xiaowu_feast.jpg", "sheet_zone8_ui.jpg#15-19"],
+      "v2DefectIds": ["LOOP-MISSING-HUNT"],
+      "layoutZones": [
+        { "zone": "top_ticker_and_16box", "geometry": "Top reward ticker + 累积数值 odometer + 8 cols × 2 rows = 16 glowing square temp slots", "contents": ["Temporary uncollected loot icons with rarity borders"], "rules": ["Hover slot for tooltip"] },
+        { "zone": "mid_3tier_cards", "geometry": "3 horizontal illustrated cards connected by glowing amber '>' arrows", "contents": ["Active tier in vivid full color + avatar badge; locked tiers in crisp grayscale (e.g. 土耳其→法国→中国大餐, 森林→矿洞→五毒窟, 马克→青年训练师→扫地老爷爷)"], "rules": ["Chance to advance tier on each click; round-3 bonus/pity banner"] },
+        { "zone": "bottom_action_bar", "geometry": "Left current-tier output note · Center oversized gold action button ('享受大餐'/'探险'/'采摘'/'修炼'/'偶遇') · Right round + pearl cost ('第1轮 · 100珍珠') + '一键拾取' button", "contents": ["Direct pearl/coin counter"], "rules": ["VIP/quick toggle for 一键速成"] }
+      ],
+      "mandatoryGuards": ["One single React component powers all 5 home systems via Hunt3TierEngineConfig"],
+      "animationsAndSfx": ["Arrow advance flare + slot drop bounce + sweep SFX on 一键拾取"]
+    }
+  ]
+}

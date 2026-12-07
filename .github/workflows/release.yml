@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  github-release:
+    name: Publish GitHub Release from changelog.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate changelog
+        run: node scripts/loop/validate-changelog.mjs
+
+      - name: Render release notes from releases/changelog.json
+        id: notes
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const tag = process.env.TAG_NAME;
+          const doc = JSON.parse(fs.readFileSync('releases/changelog.json', 'utf8'));
+          const rel = doc.releases.find((r) => r.version === tag);
+          const outFile = '/tmp/release-notes.md';
+          if (!rel) {
+            fs.writeFileSync(outFile, '', 'utf8');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `title=${tag}\nfound=false\n`);
+            process.exit(0);
+          }
+          const base = String(doc.baseUrl || '').replace(/\/+$/, '');
+          const lines = [];
+          if (rel.intro) lines.push(rel.intro, '');
+          if (Array.isArray(rel.summary) && rel.summary.length > 0) {
+            lines.push('## 本版速览', '');
+            for (const s of rel.summary) lines.push(`- ${s}`);
+            lines.push('');
+          }
+          for (const sec of rel.sections || []) {
+            lines.push(`### ${sec.label}`, '');
+            for (const item of sec.items || []) lines.push(`- ${item}`);
+            lines.push('');
+          }
+          if (base) {
+            lines.push('---', `在线公告页：${base}/updates#${rel.version}`);
+          }
+          fs.writeFileSync(outFile, lines.join('\n') + '\n', 'utf8');
+          const safeTitle = `${rel.version} — ${rel.title}`.replace(/[\r\n]/g, ' ');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `title=${safeTitle}\nfound=true\n`);
+          EOF
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+          REL_TITLE: ${{ steps.notes.outputs.title }}
+          REL_FOUND: ${{ steps.notes.outputs.found }}
+        run: |
+          if [ "$REL_FOUND" = "true" ]; then
+            gh release create "$TAG_NAME" --title "$REL_TITLE" --notes-file /tmp/release-notes.md
+          else
+            gh release create "$TAG_NAME" --title "$TAG_NAME" --generate-notes
+          fi

@@ -1,0 +1,7441 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Crown,
+  Flame,
+  Gift,
+  Heart,
+  Lock,
+  Mail,
+  MailOpen,
+  Moon,
+  RotateCw,
+  Shield,
+  Sparkles,
+  Sprout,
+  Star,
+  Sun,
+  Utensils,
+  Zap,
+} from 'lucide-react';
+import {
+  ALL_SPECIES,
+  getSpecies,
+  getSpriteAssetPath,
+  getSpriteShinyFilter,
+  SPECIES,
+} from '../data/sprites.ts';
+import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import { trackEvent } from '../engine/telemetry.ts';
+import { V3_ROUTE_ENCOUNTER_POOLS } from '../data/spritesV3Imported.ts';
+import { TYPE_META } from '../data/typeChart.ts';
+import type {
+  ElementType,
+  FarmPlotState,
+  HuntKind,
+  HuntTempLoot,
+  MailMessage,
+  SaveSlot,
+  SpriteInstance,
+  StatKey,
+  WeatherType,
+} from '../data/types.ts';
+import {
+  CHARMS_BY_ID,
+  COSTUMES_BY_ID,
+  DAILY_ACTIVITY_CHESTS,
+  DAILY_ACTIVITY_TASKS,
+  HONOR_VIP_TIERS,
+  ITEMS,
+  QUWAN_TIMES_ISSUES,
+  ZODIAC_SIGNS,
+} from '../data/world.ts';
+import { audio } from '../engine/audio.ts';
+import {
+  addExp,
+  addSummonCircleExp,
+  applyEv,
+  calcPetCp,
+  calcStats,
+  calcTrainerCpBreakdown,
+  createSpriteInstance,
+  EV_STAT_DIVISOR,
+  getDisplaySpeciesId,
+  getHuntCostPearls,
+  getTotalEvs,
+  HUNT_TEMP_BOX_CAP,
+  HUNT_TIERS,
+  MAX_EV_SINGLE,
+  MAX_EV_TOTAL,
+  MAX_PARTY_SIZE,
+  resetEvsToPool,
+  rollDailySummonOffer,
+  rollHunt3Tier,
+  SUMMON_ABANDON_EXP_GAIN,
+  SUMMON_EXPAND_COST_PEARLS,
+  SUMMON_EXPAND_EXP_GAIN,
+  summonCircleExpCap,
+} from '../engine/core.ts';
+import {
+  advanceVirtualDay,
+  ensureV3State,
+  getVirtualDayKey,
+  grantHonorPoints,
+  recordDailyTask,
+} from '../engine/save.ts';
+import {
+  CrownStrip,
+  FlashModal,
+  GoldStatRow,
+  ItemSpriteIcon,
+  PearlDot,
+  resolveHeroCostumeSprite,
+  StampBadge,
+} from './FlashChrome.tsx';
+
+// ==================== Shared Types & Helpers ====================
+
+export interface V3PickupToastPayload {
+  itemId?: string;
+  itemName: string;
+  count?: number;
+  destination?: 'bag' | 'warehouse';
+  iconSrc?: string;
+  message?: string;
+}
+
+export type V3PickupToastFn = (payload: V3PickupToastPayload) => void;
+
+export interface V3ModalBaseProps {
+  save: SaveSlot;
+  onUpdateSave: (updater: (prev: SaveSlot) => SaveSlot) => void;
+  onToast: (msg: string) => void;
+  onClose: () => void;
+}
+
+const STAT_LIST: ReadonlyArray<{
+  key: StatKey;
+  label: string;
+  color: string;
+  dark: string;
+}> = [
+  { key: 'hp', label: '体力', color: '#4ADE80', dark: '#15803D' },
+  { key: 'atk', label: '攻击', color: '#FB923C', dark: '#C2410C' },
+  { key: 'def', label: '防御', color: '#FACC15', dark: '#A16207' },
+  { key: 'spatk', label: '特攻', color: '#C084FC', dark: '#7E22CE' },
+  { key: 'spdef', label: '特防', color: '#38BDF8', dark: '#0369A1' },
+  { key: 'spd', label: '速度', color: '#FB7185', dark: '#BE123C' },
+];
+
+const WEATHER_LABELS: Record<WeatherType, { name: string; color: string; tip: string }> = {
+  sunny: { name: '晴朗', color: '#F59E0B', tip: '火/草技能能量活跃' },
+  clear: { name: '清风', color: '#38BDF8', tip: '清爽平稳，全系发挥稳定' },
+  rain: { name: '雨天', color: '#2563EB', tip: '水/虫/钢系防御强化' },
+  snow: { name: '飘雪', color: '#67E8F9', tip: '冰系防御与气势提升' },
+  moon: { name: '月夜', color: '#A855F7', tip: '鬼/恶/超系灵力共鸣' },
+  sand: { name: '沙暴', color: '#D97706', tip: '地/钢系稳如磐石' },
+};
+
+const WEATHER_ROTATION: readonly WeatherType[] = [
+  'sunny',
+  'rain',
+  'snow',
+  'moon',
+  'sand',
+  'clear',
+];
+
+function cloneSprite(s: SpriteInstance): SpriteInstance {
+  return {
+    ...s,
+    ivs: { ...s.ivs },
+    evs: { ...s.evs },
+    skillIds: [...s.skillIds],
+    learnedSkillIds: [...s.learnedSkillIds],
+    skillPps: { ...s.skillPps },
+    charms: [...s.charms],
+  };
+}
+
+function addSpriteToSave(
+  prev: SaveSlot,
+  inst: SpriteInstance,
+): { next: SaveSlot; destination: 'party' | 'storage' } {
+  const seen = prev.seenSpecies.includes(inst.speciesId)
+    ? prev.seenSpecies
+    : [...prev.seenSpecies, inst.speciesId];
+  const caught = prev.caughtSpecies.includes(inst.speciesId)
+    ? prev.caughtSpecies
+    : [...prev.caughtSpecies, inst.speciesId];
+  const destination: 'party' | 'storage' =
+    prev.party.length < MAX_PARTY_SIZE ? 'party' : 'storage';
+  return {
+    destination,
+    next: {
+      ...prev,
+      party: destination === 'party' ? [...prev.party, inst] : prev.party,
+      storage: destination === 'storage' ? [...prev.storage, inst] : prev.storage,
+      seenSpecies: seen,
+      caughtSpecies: caught,
+      stats: {
+        ...prev.stats,
+        wildCaught: prev.stats.wildCaught + 1,
+      },
+    },
+  };
+}
+
+function buildSummonPoolForLevel(level: number): string[] {
+  const lv1 = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_lv1 ?? [];
+  const lv2 = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_lv2 ?? [];
+  const lv3 = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_lv3 ?? [];
+  const legend = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_legend ?? [];
+  const raw =
+    level >= 4
+      ? [...lv2, ...lv3, ...legend]
+      : level >= 3
+        ? [...lv1, ...lv2, ...lv3, ...legend.slice(0, 4)]
+        : level >= 2
+          ? [...lv1, ...lv2]
+          : [...lv1, ...lv2.slice(0, 6)];
+  const unique = Array.from(new Set(raw)).filter((id) => Boolean(SPECIES[id]));
+  return unique.length > 0 ? unique : ['xiaoxiaoya', 'dukuoyu', 'akuyao', 'dianmiemie'];
+}
+
+function triggerRestToTomorrow(
+  onUpdateSave: (updater: (prev: SaveSlot) => SaveSlot) => void,
+  onToast: (msg: string) => void,
+  custom?: () => void,
+) {
+  if (custom) {
+    custom();
+    return;
+  }
+  audio.playSfx('heal');
+  onUpdateSave((prev) => advanceVirtualDay(prev));
+  onToast('美美地睡了一觉！新的一天到来，今日次数与果园作物已全部刷新！');
+}
+
+const ShellDot: React.FC<{ size?: number }> = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <path
+      d="M10 3C14.8 3 18 7 18 11.4C18 14.4 15.2 16.2 12.6 16.5L10 17.6L7.4 16.5C4.8 16.2 2 14.4 2 11.4C2 7 5.2 3 10 3Z"
+      fill="#7CE8FF"
+      stroke="#1B0904"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    />
+    <path d="M10 4.5V15.6M6.5 6.2L8.4 15.2M13.5 6.2L11.6 15.2" stroke="#0E5A7A" strokeWidth="1.4" />
+  </svg>
+);
+
+const TypePill: React.FC<{ type: ElementType }> = ({ type }) => {
+  const meta = TYPE_META[type];
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '1px 8px',
+        borderRadius: 5,
+        background: `linear-gradient(180deg, ${meta.highlight} 0%, ${meta.bg} 55%, ${meta.border} 100%)`,
+        border: '1.5px solid #1B0904',
+        fontSize: 12,
+        fontWeight: 900,
+        color: meta.text,
+        textShadow: '0 1px 0 #1B0904',
+        lineHeight: 1.25,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {meta.short}
+    </span>
+  );
+};
+
+const SpriteArt: React.FC<{
+  speciesId: string;
+  isShiny?: boolean;
+  size: number;
+  className?: string;
+  style?: React.CSSProperties;
+}> = ({ speciesId, isShiny = false, size, className, style }) => {
+  const activeKey = `${speciesId}:${isShiny ? 's' : 'n'}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const fallback = failedKey === activeKey;
+  const src = assetUrl(
+    fallback
+      ? getSpriteAssetPath(speciesId, false)
+      : getSpriteAssetPath(speciesId, isShiny),
+  );
+  const filter = getSpriteShinyFilter(speciesId, isShiny, fallback);
+  return (
+    <img
+      key={`${activeKey}:${fallback ? 'fb' : 'raw'}`}
+      src={src}
+      alt={getSpecies(speciesId).name}
+      draggable={false}
+      className={className}
+      onError={(e) => {
+        if (applyLocalAssetFallback(e.currentTarget)) return;
+        if (isShiny && !fallback) setFailedKey(activeKey);
+      }}
+      style={{
+        width: size,
+        height: size,
+        objectFit: 'contain',
+        filter: [filter, 'drop-shadow(0 5px 6px rgba(18, 6, 2, 0.56))']
+          .filter(Boolean)
+          .join(' '),
+        flexShrink: 0,
+        ...style,
+      }}
+    />
+  );
+};
+
+const CharmGemIcon: React.FC<{ color: string; size?: number }> = ({ color, size = 34 }) => (
+  <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <polygon
+      points="20,4 34,14 29,34 11,34 6,14"
+      fill={color}
+      stroke="#1B0904"
+      strokeWidth="3"
+      strokeLinejoin="round"
+    />
+    <polygon points="20,9 28,16 24,29 16,29 12,16" fill="#FFFFFF" opacity="0.34" />
+    <circle cx="15" cy="14" r="2.6" fill="#FFFFFF" opacity="0.85" />
+  </svg>
+);
+
+// ==================== 1. SummonCircleModal（庄园 · 精灵召唤阵） ====================
+
+export interface SummonCircleModalProps extends V3ModalBaseProps {
+  onRestToTomorrow?: () => void;
+  onPickupToast?: V3PickupToastFn;
+}
+
+export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  onRestToTomorrow,
+  onPickupToast,
+}) => {
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const day = getVirtualDayKey(hydrated);
+  const circle = hydrated.v3.summonCircle;
+  const offer = circle.lastSummonDay === day ? circle.todayOffer : null;
+
+  useEffect(() => {
+    if (circle.lastSummonDay !== day || !circle.todayOffer) {
+      const pool = buildSummonPoolForLevel(circle.level);
+      const rolled = rollDailySummonOffer(circle.level, pool);
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        const curDay = getVirtualDayKey(h);
+        if (h.v3.summonCircle.lastSummonDay === curDay && h.v3.summonCircle.todayOffer) {
+          return prev;
+        }
+        const seen = h.seenSpecies.includes(rolled.speciesId)
+          ? h.seenSpecies
+          : [...h.seenSpecies, rolled.speciesId];
+        return {
+          ...h,
+          seenSpecies: seen,
+          v3: {
+            ...h.v3,
+            summonCircle: {
+              ...h.v3.summonCircle,
+              lastSummonDay: curDay,
+              todayOffer: rolled,
+            },
+          },
+        };
+      });
+    }
+  }, [circle.lastSummonDay, circle.todayOffer, circle.level, day, onUpdateSave]);
+
+  const sp = offer ? getSpecies(offer.speciesId) : null;
+  const expCap = summonCircleExpCap(circle.level);
+  const expPct = Math.min(100, Math.round((circle.exp / Math.max(1, expCap)) * 100));
+  const shinyRatePct = Math.round(Math.min(28, 4 + (circle.level - 1) * 3));
+  const q4RatePct = Math.round(Math.min(42, 16 + (circle.level - 1) * 4));
+  const isMaxLevel = circle.level >= 12;
+  const isDoneToday = Boolean(offer && (offer.claimed || offer.abandoned));
+
+  const handleContract = () => {
+    if (!offer || offer.claimed || offer.abandoned || !sp) return;
+    const newbie = createSpriteInstance(offer.speciesId, 10 + Math.min(15, (circle.level - 1) * 2), {
+      crownTarget: offer.quality,
+      isShiny: offer.isShiny,
+      gender: offer.gender === 'male' ? 'M' : 'F',
+      nature: offer.natureId,
+      caughtMap: '精灵庄园 · 召唤阵',
+      caughtDate: day,
+    });
+    const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const curOffer = h.v3.summonCircle.todayOffer;
+      if (!curOffer || curOffer.claimed || curOffer.abandoned) return prev;
+      const added = addSpriteToSave(h, newbie);
+      const withCircle: SaveSlot = {
+        ...added.next,
+        v3: {
+          ...h.v3,
+          summonCircle: {
+            ...h.v3.summonCircle,
+            todayOffer: { ...curOffer, claimed: true },
+            totalContracted: h.v3.summonCircle.totalContracted + 1,
+          },
+        },
+      };
+      return recordDailyTask(withCircle, 'act_summon').save;
+    });
+    audio.playSfx('catchSuccess');
+    trackEvent('summon_use', {
+      mapId: 'manor',
+      meta: { action: 'contract', speciesId: offer.speciesId, isShiny: offer.isShiny },
+    });
+    onPickupToast?.({
+      itemName: `${offer.isShiny ? '异色五品 ' : ''}${sp.name}`,
+      destination: destIsParty ? 'bag' : 'warehouse',
+      iconSrc: getSpriteAssetPath(sp.id, offer.isShiny),
+      message: `${offer.isShiny ? '五品异色 ' : ''}${sp.name} 已契约加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
+    });
+    onToast(
+      `契约成功！${offer.isShiny ? '【五品异色】' : ''}${sp.name} 已免费加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
+    );
+  };
+
+  const handleAbandon = () => {
+    if (!offer || offer.claimed || offer.abandoned || !sp) return;
+    const preview = addSummonCircleExp(circle, SUMMON_ABANDON_EXP_GAIN);
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const curOffer = h.v3.summonCircle.todayOffer;
+      if (!curOffer || curOffer.claimed || curOffer.abandoned) return prev;
+      const res = addSummonCircleExp(
+        { ...h.v3.summonCircle, todayOffer: { ...curOffer, abandoned: true } },
+        SUMMON_ABANDON_EXP_GAIN,
+      );
+      return recordDailyTask(
+        {
+          ...h,
+          v3: { ...h.v3, summonCircle: res.state },
+        },
+        'act_summon',
+      ).save;
+    });
+    trackEvent('summon_use', {
+      mapId: 'manor',
+      meta: { action: 'abandon', speciesId: offer.speciesId },
+    });
+    audio.playSfx(preview.leveledUp ? 'levelUp' : 'buff');
+    onToast(
+      preview.leveledUp
+        ? `挥别 ${sp.name}，召唤阵经验 +${SUMMON_ABANDON_EXP_GAIN}，成功升至 Lv.${preview.state.level}！`
+        : `挥别 ${sp.name}，召唤阵获得 +${SUMMON_ABANDON_EXP_GAIN} 经验！`,
+    );
+  };
+
+  const handleExpand = () => {
+    if (isMaxLevel) {
+      onToast('召唤阵已达满级 Lv.12！');
+      return;
+    }
+    if (hydrated.pearls < SUMMON_EXPAND_COST_PEARLS) {
+      onToast(`珍珠不足！扩建需要 ${SUMMON_EXPAND_COST_PEARLS} 珍珠。`);
+      return;
+    }
+    const preview = addSummonCircleExp(circle, SUMMON_EXPAND_EXP_GAIN);
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      if (h.pearls < SUMMON_EXPAND_COST_PEARLS || h.v3.summonCircle.level >= 12) return prev;
+      const res = addSummonCircleExp(h.v3.summonCircle, SUMMON_EXPAND_EXP_GAIN);
+      return {
+        ...h,
+        pearls: h.pearls - SUMMON_EXPAND_COST_PEARLS,
+        v3: { ...h.v3, summonCircle: res.state },
+      };
+    });
+    audio.playSfx(preview.leveledUp ? 'levelUp' : 'coin');
+    onToast(
+      preview.leveledUp
+        ? `扩建成功！召唤阵升至 Lv.${preview.state.level}，高品异色与稀有精灵概率提升！`
+        : `扩建成功！召唤阵经验 +${SUMMON_EXPAND_EXP_GAIN}（${preview.state.exp}/${preview.cap}）`,
+    );
+  };
+
+  return (
+    <FlashModal
+      variant="crimson"
+      width={740}
+      height={492}
+      title="精灵召唤阵"
+      icon="summon"
+      onClose={onClose}
+      headerLeft={
+        <span
+          style={{
+            padding: '3px 10px',
+            borderRadius: 999,
+            background: '#220903',
+            border: '1.5px solid #D98A1C',
+            fontSize: 13,
+            fontWeight: 900,
+            color: '#FFE88A',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          已契约 {circle.totalContracted} 只
+        </span>
+      }
+      headerRight={
+        <div className="flash-currency-pill">
+          <PearlDot size={16} />
+          <span>{hydrated.pearls.toLocaleString()}</span>
+        </div>
+      }
+      bodyStyle={{
+        padding: '12px 14px 8px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+        overflow: 'visible',
+      }}
+      footer={
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            width: '100%',
+            padding: '2px 4px',
+          }}
+          title={`当前 Lv.${circle.level}：4品几率 ${q4RatePct}% · 5品异色几率 ${shinyRatePct}%。升级越高，白银/黄金稀有精灵权重与异色率越高！`}
+        >
+          <span
+            style={{
+              padding: '4px 12px',
+              borderRadius: 999,
+              background: 'linear-gradient(180deg, #FFE47A 0%, #D97A0C 100%)',
+              border: '2px solid #1B0904',
+              color: '#2A0E04',
+              fontSize: 13,
+              fontWeight: 900,
+              whiteSpace: 'nowrap',
+              boxShadow: 'inset 0 1.5px 0 #FFFCE0, 0 2px 0 #1B0904',
+            }}
+            className="tabular"
+          >
+            召唤阵 Lv.{circle.level}
+          </span>
+
+          <div style={{ flex: 1, minWidth: 120, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <div
+              style={{
+                height: 18,
+                borderRadius: 999,
+                background: '#1C0903',
+                border: '2px solid #1B0904',
+                boxShadow: 'inset 0 2px 5px rgba(0,0,0,0.65), 0 0 0 1px #B86E1B',
+                overflow: 'hidden',
+                position: 'relative',
+              }}
+            >
+              <div
+                style={{
+                  width: `${expPct}%`,
+                  height: '100%',
+                  background: 'linear-gradient(90deg, #FF7A14 0%, #FFB82E 60%, #FFE86E 100%)',
+                  boxShadow: '0 0 10px rgba(255, 184, 46, 0.7)',
+                  transition: 'width 260ms ease',
+                }}
+              />
+              <span
+                className="tabular"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 12,
+                  fontWeight: 900,
+                  color: '#FFFDF5',
+                  textShadow: '0 1px 2px #1B0904',
+                }}
+              >
+                {isMaxLevel ? 'MAX 满级' : `${circle.exp} / ${expCap}`}
+              </span>
+            </div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#F5D8A3' }}>
+              等级越高异色与稀有率越高（当前{' '}
+              <span style={{ whiteSpace: 'nowrap' }}>4P {q4RatePct}%</span> ·{' '}
+              <span style={{ whiteSpace: 'nowrap' }}>5P 异色 {shinyRatePct}%</span>）
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="sn-btn-slant"
+            disabled={isMaxLevel || hydrated.pearls < SUMMON_EXPAND_COST_PEARLS}
+            onClick={handleExpand}
+            title="花费 200 珍珠扩建召唤阵，增加 15 点经验；升级提高 4品/5品异色与稀有精灵出现率！"
+            style={
+              isMaxLevel || hydrated.pearls < SUMMON_EXPAND_COST_PEARLS
+                ? { padding: '6px 18px', minHeight: 34, fontSize: 13 }
+                : {
+                    padding: '6px 18px',
+                    minHeight: 34,
+                    fontSize: 13,
+                    background: 'linear-gradient(180deg, #FFE169 0%, #F29512 50%, #D96B06 100%)',
+                    color: '#2B0F02',
+                    WebkitTextStroke: '0px',
+                    textShadow: '0 1px 0 rgba(255, 249, 214, 0.72)',
+                  }
+            }
+          >
+            <Sparkles size={15} />
+            <span>
+              {isMaxLevel
+                ? '已满级'
+                : `扩建（${SUMMON_EXPAND_COST_PEARLS} 珍珠 = +${SUMMON_EXPAND_EXP_GAIN} 经验）`}
+            </span>
+          </button>
+        </div>
+      }
+    >
+      <div style={{ flex: 1, display: 'flex', gap: 14, minHeight: 0, overflow: 'visible' }}>
+        {/* Left Column: 6 Slanted GoldStatRow Bars + Warm Honey Parchment #E6B654 Bio Box */}
+        <div
+          style={{
+            width: 312,
+            flexShrink: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+          }}
+        >
+          {offer && sp ? (
+            <>
+              <GoldStatRow
+                label="百科ID"
+                value={`No.${String(sp.dexId).padStart(3, '0')}`}
+              />
+              <GoldStatRow
+                label="名字"
+                value={
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <span>{sp.name}</span>
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        padding: '0 5px',
+                        borderRadius: 4,
+                        background:
+                          sp.starTier.metal === 'gold'
+                            ? '#FFE46B'
+                            : sp.starTier.metal === 'silver'
+                              ? '#DCE9F7'
+                              : '#E6B27C',
+                        color: '#2A0E04',
+                        border: '1px solid #1B0904',
+                        fontWeight: 900,
+                      }}
+                    >
+                      {sp.starTier.label}
+                    </span>
+                  </span>
+                }
+              />
+              <GoldStatRow
+                label="属性"
+                value={
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    {sp.types.map((t) => (
+                      <TypePill key={t} type={t} />
+                    ))}
+                  </span>
+                }
+              />
+              <GoldStatRow
+                label="体重身高"
+                value={`${sp.weightKg}kg / ${sp.heightM}m`}
+              />
+              <GoldStatRow
+                label="性别"
+                value={
+                  <span
+                    style={{
+                      color: offer.gender === 'male' ? '#66D0FF' : '#FF91C9',
+                      fontWeight: 900,
+                    }}
+                  >
+                    {offer.gender === 'male' ? '♂ 雄性（5项+1）' : '♀ 雌性'}
+                  </span>
+                }
+              />
+              <GoldStatRow
+                label="性格"
+                isNature
+                value={offer.natureId}
+              />
+
+              <div
+                className="parchment-box"
+                style={{
+                  flex: 1,
+                  marginTop: 4,
+                  padding: '9px 12px',
+                  background: 'linear-gradient(180deg, #F0C76A 0%, #E6B654 58%, #D6A13E 100%)',
+                  color: '#2B1203',
+                  fontSize: 13,
+                  fontWeight: 800,
+                  lineHeight: 1.5,
+                  overflowY: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 900, color: '#612604', marginBottom: 2 }}>
+                    精灵小档案
+                  </div>
+                  <div>{sp.bio}</div>
+                </div>
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    color: '#4E2005',
+                    borderTop: '1.5px dashed rgba(97,38,4,0.35)',
+                    paddingTop: 4,
+                  }}
+                >
+                  推荐性格：{sp.recommendedNature} · 每日免费召唤 1 次
+                </div>
+              </div>
+            </>
+          ) : (
+            <div
+              className="flash-subcard"
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 14,
+                fontWeight: 900,
+                color: '#FFE8A3',
+              }}
+            >
+              正在唤醒今日召唤法阵…
+            </div>
+          )}
+        </div>
+
+        {/* Right Column: Glowing 8-Pointed Star Rune Circle + Break-Out Huge Sprite + CrownStrip */}
+        <div
+          className="flash-subcard"
+          style={{
+            flex: 1,
+            position: 'relative',
+            overflow: 'visible',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '10px 14px 14px',
+            background:
+              offer?.isShiny
+                ? 'radial-gradient(circle at 50% 42%, rgba(255, 118, 212, 0.36) 0%, rgba(76, 232, 255, 0.24) 36%, #2B0D06 78%)'
+                : 'radial-gradient(circle at 50% 44%, rgba(255, 206, 76, 0.28) 0%, #2C0E05 74%)',
+          }}
+        >
+          {/* Floating Golden/Rainbow Status Pill */}
+          <div style={{ zIndex: 3, display: 'flex', alignItems: 'center', gap: 6 }}>
+            {offer?.isShiny ? (
+              <span
+                style={{
+                  padding: '3px 12px',
+                  borderRadius: 999,
+                  background: 'linear-gradient(90deg, #FF6EC7, #FFE85E, #58E8FF)',
+                  border: '2px solid #1B0904',
+                  color: '#2A081E',
+                  fontSize: 13,
+                  fontWeight: 900,
+                  boxShadow: '0 0 12px rgba(255, 210, 96, 0.75)',
+                }}
+              >
+                ✦ 五品异色稀有降临！✦
+              </span>
+            ) : (
+              <span
+                style={{
+                  padding: '2px 12px',
+                  borderRadius: 999,
+                  background: '#1E0903',
+                  border: '1.5px solid #D99226',
+                  color: '#FFE699',
+                  fontSize: 13,
+                  fontWeight: 900,
+                }}
+              >
+                今日免费邂逅 · 契约前可见皇冠品阶
+              </span>
+            )}
+          </div>
+
+          {/* 8-Pointed Star Rune Circle + Intentionally Upward-Breaking Huge Sprite */}
+          <div
+            style={{
+              position: 'relative',
+              width: 244,
+              height: 210,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'visible',
+            }}
+          >
+            <svg
+              width="238"
+              height="238"
+              viewBox="0 0 240 240"
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                top: -12,
+                left: 3,
+                pointerEvents: 'none',
+                filter: offer?.isShiny
+                  ? 'drop-shadow(0 0 14px rgba(102, 232, 255, 0.72))'
+                  : 'drop-shadow(0 0 12px rgba(255, 200, 56, 0.65))',
+              }}
+            >
+              <circle
+                cx="120"
+                cy="120"
+                r="104"
+                fill="rgba(255, 208, 72, 0.08)"
+                stroke="#FFD34F"
+                strokeWidth="3"
+              />
+              <circle
+                cx="120"
+                cy="120"
+                r="92"
+                fill="none"
+                stroke="#FFE89C"
+                strokeWidth="1.8"
+                strokeDasharray="7 5"
+              />
+              {/* 8-pointed golden star (two overlapping squares rotated 45°) */}
+              <rect
+                x="54"
+                y="54"
+                width="132"
+                height="132"
+                fill="rgba(255, 211, 79, 0.1)"
+                stroke="#FFD34F"
+                strokeWidth="3.2"
+              />
+              <rect
+                x="54"
+                y="54"
+                width="132"
+                height="132"
+                transform="rotate(45 120 120)"
+                fill="rgba(255, 232, 132, 0.08)"
+                stroke={offer?.isShiny ? '#7CE8FF' : '#FFB82E'}
+                strokeWidth="3.2"
+              />
+              <circle
+                cx="120"
+                cy="120"
+                r="56"
+                fill="rgba(255, 240, 178, 0.14)"
+                stroke="#FFF3B0"
+                strokeWidth="2"
+              />
+              {Array.from({ length: 8 }).map((_, i) => {
+                const rad = (i * 45 * Math.PI) / 180;
+                const x = 120 + Math.cos(rad) * 98;
+                const y = 120 + Math.sin(rad) * 98;
+                return (
+                  <circle
+                    key={i}
+                    cx={x}
+                    cy={y}
+                    r="4.2"
+                    fill={offer?.isShiny && i % 2 === 0 ? '#FF8DE0' : '#FFF7BD'}
+                    stroke="#1B0904"
+                    strokeWidth="1.5"
+                  />
+                );
+              })}
+            </svg>
+
+            {offer && sp && (
+              <SpriteArt
+                speciesId={offer.speciesId}
+                isShiny={offer.isShiny}
+                size={212}
+                className={isDoneToday ? undefined : 'sprite-idle'}
+                style={{
+                  position: 'relative',
+                  zIndex: 2,
+                  marginTop: -24,
+                  opacity: isDoneToday ? 0.55 : 1,
+                }}
+              />
+            )}
+          </div>
+
+          {/* 5-Crown Strip Visible BEFORE Choosing! */}
+          {offer && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 4,
+                padding: '6px 18px',
+                borderRadius: 999,
+                background: 'rgba(26, 9, 3, 0.9)',
+                border: offer.isShiny ? '2px solid #7CE8FF' : '2px solid #C87B18',
+                zIndex: 3,
+              }}
+            >
+              <CrownStrip quality={offer.quality} isShiny={offer.isShiny} size={24} />
+              <span
+                style={{
+                  fontSize: 13,
+                  fontWeight: 900,
+                  color: offer.isShiny ? '#9AF2FF' : '#FFE88A',
+                }}
+              >
+                {offer.quality} 品皇冠{offer.isShiny ? ' · 第 5 冠彩虹异色！' : ''}
+              </span>
+            </div>
+          )}
+
+          {/* Action Buttons or Completed Banner */}
+          {isDoneToday ? (
+            <div
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: 8,
+                background: 'rgba(255, 232, 160, 0.16)',
+                border: '2px solid #FFD34F',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 7,
+                zIndex: 3,
+              }}
+            >
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: '#FFF4C2', textAlign: 'center' }}>
+                今日召唤已完成！（{offer?.claimed ? `已契约 ${sp?.name}` : `已放弃并获得 +${SUMMON_ABANDON_EXP_GAIN} 经验`}）明天再来邂逅新伙伴吧
+              </div>
+              <button
+                type="button"
+                className="sn-btn-slant"
+                onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
+              >
+                <Moon size={15} />
+                <span>休息到明天（刷新今日）</span>
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', gap: 10, width: '100%', justifyContent: 'center', zIndex: 3 }}>
+              <button
+                type="button"
+                className="sn-btn-slant"
+                disabled={!offer}
+                onClick={handleContract}
+                style={{ padding: '9px 22px', fontSize: 15, minHeight: 40 }}
+              >
+                <Heart size={16} fill="#FFFFFF" />
+                <span>契约（免费带走）</span>
+              </button>
+              <button
+                type="button"
+                className="sn-btn-slant sn-btn-slant--bronze"
+                disabled={!offer}
+                onClick={handleAbandon}
+                style={{ padding: '9px 18px', fontSize: 14, minHeight: 40 }}
+              >
+                <span>放弃（+{SUMMON_ABANDON_EXP_GAIN} 经验）</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </FlashModal>
+  );
+};
+
+// ==================== 2. HotSpringSignModal（15 号公路 · 百万经验泡出来） ====================
+
+export interface HotSpringSignModalProps extends V3ModalBaseProps {
+  onEnterHotSpring: (speedMode: 'fast30s' | 'classic10m') => void;
+  onRestToTomorrow?: () => void;
+}
+
+export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  onEnterHotSpring,
+  onRestToTomorrow,
+}) => {
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const day = getVirtualDayKey(hydrated);
+  const hs = hydrated.v3.hotSpring;
+  const vipLv = hydrated.v3.honorVip.level;
+  const vipTier = HONOR_VIP_TIERS.find((t) => t.level === vipLv);
+  const expMult = vipTier ? vipTier.hotSpringExpMult : 1.0;
+  const expectedExp = Math.round(60000 * expMult);
+  const alreadySoaked = hs.lastSoakDay === day;
+  const noMonthlyLeft = hs.monthlyRemaining <= 0;
+  const redEggCount = hydrated.items.hotspring_egg_red ?? 0;
+  const whiteEggCount = hydrated.items.hotspring_egg_white ?? 0;
+  const heroSprite = resolveHeroCostumeSprite(
+    hydrated.gender === 'F' ? 'girl' : 'boy',
+    hydrated.equippedCostumeId,
+  );
+
+  const setSpeedMode = (mode: 'fast30s' | 'classic10m') => {
+    audio.playSfx('click');
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      return {
+        ...h,
+        v3: {
+          ...h.v3,
+          hotSpring: { ...h.v3.hotSpring, speedMode: mode },
+        },
+      };
+    });
+  };
+
+  const handleExchangeEgg = (eggId: 'hotspring_egg_red' | 'hotspring_egg_white', all = false) => {
+    const unit = eggId === 'hotspring_egg_red' ? 2500 : 1200;
+    const label = eggId === 'hotspring_egg_red' ? '温泉红蛋' : '温泉白蛋';
+    const owned = hydrated.items[eggId] ?? 0;
+    if (owned <= 0) {
+      onToast(`背包里还没有${label}哦！泡温泉或点池畔小猴即可获得！`);
+      return;
+    }
+    const qty = all ? owned : 1;
+    const totalPearls = qty * unit;
+    onUpdateSave((prev) => {
+      const cur = prev.items[eggId] ?? 0;
+      const take = Math.min(cur, qty);
+      if (take <= 0) return prev;
+      return {
+        ...prev,
+        pearls: prev.pearls + take * unit,
+        items: { ...prev.items, [eggId]: cur - take },
+      };
+    });
+    audio.playSfx('coin');
+    onToast(`兑换成功！${label} ×${qty} → 获得 ${totalPearls.toLocaleString()} 珍珠！`);
+  };
+
+  return (
+    <FlashModal
+      variant="wood_spring"
+      backdropImage="./assets/maps/bg_hotspring_wood.jpg"
+      backdropScrim="rgba(16, 44, 24, 0.42)"
+      breakingTitle
+      title="百万经验泡出来"
+      width={780}
+      height={488}
+      onClose={onClose}
+      headerLeft={
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 12px',
+            borderRadius: 10,
+            background: 'linear-gradient(180deg, #9C5A25 0%, #6A3711 100%)',
+            border: '2.5px solid #1B0904',
+            boxShadow: 'inset 0 2px 0 #E6A960, 0 2px 0 #1B0904',
+            color: '#FFF9DE',
+            fontSize: 13.5,
+            fontWeight: 900,
+            whiteSpace: 'nowrap',
+          }}
+          className="tabular"
+        >
+          <Sun size={15} color="#FFE866" />
+          <span>本月剩余 {hs.monthlyRemaining}</span>
+        </div>
+      }
+      headerRight={
+        <div className="flash-currency-pill">
+          <PearlDot size={16} />
+          <span>{hydrated.pearls.toLocaleString()}</span>
+        </div>
+      }
+      bodyStyle={{
+        padding: '10px 16px 12px',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        gap: 10,
+      }}
+    >
+      {/* Cute Preview Row: Hero + Yellow Duck + Poolside Monkey */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1.15fr',
+          gap: 12,
+          alignItems: 'center',
+          padding: '10px 16px',
+          borderRadius: 12,
+          background: 'rgba(18, 48, 36, 0.72)',
+          border: '2.5px solid #2A1608',
+          boxShadow: 'inset 0 0 0 1.5px rgba(255, 224, 150, 0.35)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            gap: 14,
+            height: 142,
+            position: 'relative',
+          }}
+        >
+          <div style={{ position: 'relative', display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
+            <img
+              src={assetUrl('./assets/npcs/yellow_duck.png')}
+              alt="温泉小黄鸭"
+              draggable={false}
+              style={{
+                width: 46,
+                height: 46,
+                objectFit: 'contain',
+                marginBottom: -44,
+                zIndex: 3,
+                filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.45))',
+                animation: 'gentleFloat 2.2s ease-in-out infinite',
+              }}
+            />
+            <div className="sn-hotspring-waterline">
+              <img
+                src={assetUrl(heroSprite)}
+                alt={hydrated.playerName}
+                draggable={false}
+                style={{
+                  width: 96,
+                  height: 112,
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 4px 5px rgba(0,0,0,0.5))',
+                }}
+              />
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 2,
+              paddingBottom: 8,
+            }}
+          >
+            <img
+              src={assetUrl('./assets/npcs/yellow_duck.png')}
+              alt="漂浮小黄鸭"
+              draggable={false}
+              style={{
+                width: 44,
+                height: 44,
+                objectFit: 'contain',
+                filter: 'drop-shadow(0 3px 3px rgba(0,0,0,0.45))',
+              }}
+            />
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 900,
+                color: '#FFE878',
+                textShadow: '0 1px 0 #1B0904',
+              }}
+            >
+              头顶鸭鸭泡汤
+            </span>
+          </div>
+        </div>
+
+        {/* Poolside Monkey Easter Egg Card */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            padding: '10px 14px',
+            borderRadius: 10,
+            background: 'rgba(255, 244, 212, 0.94)',
+            border: '2.5px solid #1B0904',
+            color: '#2B1406',
+          }}
+        >
+          <img
+            src={assetUrl('./assets/npcs/spring_monkey.png')}
+            alt="池畔小猴"
+            draggable={false}
+            style={{
+              width: 92,
+              height: 92,
+              objectFit: 'contain',
+              flexShrink: 0,
+              filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.35))',
+            }}
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span
+              style={{
+                alignSelf: 'flex-start',
+                padding: '1px 8px',
+                borderRadius: 999,
+                background: '#FF8A2B',
+                border: '1.5px solid #1B0904',
+                color: '#FFFFFF',
+                fontSize: 12,
+                fontWeight: 900,
+              }}
+            >
+              15 号公路限定彩蛋
+            </span>
+            <div style={{ fontSize: 13.5, fontWeight: 900, lineHeight: 1.45 }}>
+              池畔小猴彩蛋：偶尔会丢出水果、珍珠或温泉红白蛋！
+            </div>
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#6E370E', lineHeight: 1.4 }}>
+              累计泡汤 {hs.totalSoaks} 次 · 预计可得{' '}
+              <span style={{ whiteSpace: 'nowrap' }}>
+                <strong style={{ color: '#B83A06' }}>{expectedExp.toLocaleString()}</strong> 经验
+              </span>
+              {vipLv > 0 ? `（VIP ${vipLv} · ${Math.round(expMult * 100)}%）` : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Clear Large-Font Rule Strip */}
+      <div
+        className="parchment-box"
+        style={{
+          padding: '8px 10px',
+          fontSize: 13,
+          fontWeight: 900,
+          lineHeight: 1.45,
+          textAlign: 'center',
+          color: '#2B1203',
+        }}
+      >
+        泡满可得 <strong style={{ whiteSpace: 'nowrap' }}>60,000 经验</strong>（VIP3+ 双倍{' '}
+        <strong style={{ whiteSpace: 'nowrap' }}>120,000</strong>）· 额外掉水果篮/温泉红白蛋/珍珠 ·{' '}
+        <span style={{ whiteSpace: 'nowrap' }}>提前退出当日不可再入</span>
+      </div>
+
+      {/* Speed Mode Toggle + Primary Enter Button */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          padding: '10px 14px',
+          borderRadius: 10,
+          background: 'rgba(42, 22, 8, 0.86)',
+          border: '2px solid #D99B4E',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFE8A3', whiteSpace: 'nowrap' }}>
+            泡汤节奏：
+          </span>
+          <button
+            type="button"
+            className={hs.speedMode === 'fast30s' ? 'flash-btn-green' : 'flash-btn-secondary'}
+            onClick={() => setSpeedMode('fast30s')}
+            style={{ padding: '7px 14px', fontSize: 13.5 }}
+          >
+            快速泡汤 · 30 秒
+          </button>
+          <button
+            type="button"
+            className={hs.speedMode === 'classic10m' ? 'flash-btn-blue' : 'flash-btn-secondary'}
+            onClick={() => setSpeedMode('classic10m')}
+            style={{ padding: '7px 14px', fontSize: 13.5 }}
+          >
+            悠闲泡汤 · 10 分钟
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {alreadySoaked && (
+            <button
+              type="button"
+              className="flash-btn-secondary"
+              onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
+              style={{ padding: '8px 13px', fontSize: 13.5 }}
+            >
+              <Moon size={15} />
+              <span>休息到明天</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="sn-btn-slant"
+            disabled={alreadySoaked || noMonthlyLeft}
+            onClick={() => {
+              audio.playSfx('splashDuck');
+              onEnterHotSpring(hs.speedMode);
+            }}
+            style={{ padding: '10px 28px', fontSize: 16, minHeight: 42 }}
+          >
+            <Sparkles size={17} />
+            <span>
+              {noMonthlyLeft ? '本月次数已用完' : alreadySoaked ? '今日已泡过温泉' : '进入温泉'}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Compact Bottom Direct 1-Click Egg Exchange Bar */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: 10,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '7px 11px',
+            borderRadius: 9,
+            background: 'rgba(38, 18, 8, 0.9)',
+            border: '2px solid #C96A2C',
+          }}
+        >
+          <ItemSpriteIcon itemId="hotspring_egg_red" size={34} alt="温泉红蛋" glow />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 900, color: '#FFF4D8' }} className="tabular">
+              温泉红蛋 ×{redEggCount}
+            </div>
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#FFD36B' }}>
+              换 2,500 珍珠 / 个
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sn-btn-slant"
+            disabled={redEggCount <= 0}
+            onClick={() => handleExchangeEgg('hotspring_egg_red', false)}
+            style={{ padding: '5px 12px', fontSize: 13 }}
+          >
+            兑换
+          </button>
+          {redEggCount > 1 && (
+            <button
+              type="button"
+              className="flash-btn-secondary"
+              onClick={() => handleExchangeEgg('hotspring_egg_red', true)}
+              style={{ padding: '5px 9px', fontSize: 12.5 }}
+            >
+              全换
+            </button>
+          )}
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '7px 11px',
+            borderRadius: 9,
+            background: 'rgba(38, 18, 8, 0.9)',
+            border: '2px solid #D9B066',
+          }}
+        >
+          <ItemSpriteIcon itemId="hotspring_egg_white" size={34} alt="温泉白蛋" glow />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 900, color: '#FFF4D8' }} className="tabular">
+              温泉白蛋 ×{whiteEggCount}
+            </div>
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#FFD36B' }}>
+              换 1,200 珍珠 / 个
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sn-btn-slant"
+            disabled={whiteEggCount <= 0}
+            onClick={() => handleExchangeEgg('hotspring_egg_white', false)}
+            style={{ padding: '5px 12px', fontSize: 13 }}
+          >
+            兑换
+          </button>
+          {whiteEggCount > 1 && (
+            <button
+              type="button"
+              className="flash-btn-secondary"
+              onClick={() => handleExchangeEgg('hotspring_egg_white', true)}
+              style={{ padding: '5px 9px', fontSize: 12.5 }}
+            >
+              全换
+            </button>
+          )}
+        </div>
+      </div>
+    </FlashModal>
+  );
+};
+
+// ==================== 3. Hunt3TierModal（小屋统一三阶猎命养成引擎） ====================
+
+export interface Hunt3TierModalProps extends V3ModalBaseProps {
+  initialKind?: HuntKind;
+  kind?: HuntKind;
+  onKindChange?: (kind: HuntKind) => void;
+  onOpenEvAllocator?: () => void;
+  onPickupToast?: V3PickupToastFn;
+}
+
+const HUNT_NAV: ReadonlyArray<{
+  kind: HuntKind;
+  label: string;
+  defaultTicker: string;
+  tierCards: readonly [
+    { name: string; sub: string; icon: string; accent: string },
+    { name: string; sub: string; icon: string; accent: string },
+    { name: string; sub: string; icon: string; accent: string },
+  ];
+}> = [
+  {
+    kind: 'feast',
+    label: '享受大餐',
+    defaultTicker: '第 3 轮触发大厨馈赠，必得中甜甜圈！拾取时经验直接发给首宠！',
+    tierCards: [
+      { name: '土耳其大餐', sub: '5,000 EXP + 小甜甜圈', icon: 'donut_small', accent: '#F59E0B' },
+      { name: '法国大餐', sub: '12,000 EXP + 中甜甜圈', icon: 'donut_mid', accent: '#F472B6' },
+      { name: '中国大餐', sub: '25,000 EXP + 大甜甜圈/升级菜', icon: 'dish_levelup', accent: '#EF4444' },
+    ],
+  },
+  {
+    kind: 'charm',
+    label: '护符探险',
+    defaultTicker: '递进闯入五毒窟，稀有优秀护符概率提升 3 倍！',
+    tierCards: [
+      { name: '森林', sub: '产出普通 / 良好护符', icon: 'ev_fruit', accent: '#22C55E' },
+      { name: '矿洞', sub: '良好护符概率显著提升', icon: 'iv_stone', accent: '#38BDF8' },
+      { name: '五毒窟', sub: '稀有护符概率 ×3！', icon: 'mega_core', accent: '#A855F7' },
+    ],
+  },
+  {
+    kind: 'pick',
+    label: '上古采摘',
+    defaultTicker: '采摘五色个体果（白/粉/黄/绿/蓝），拾取化为个体修炼石！',
+    tierCards: [
+      { name: '低枝嫩果', sub: '白 / 粉色个体果', icon: 'iv_stone', accent: '#84CC16' },
+      { name: '树冠彩果', sub: '黄 / 绿色高品果', icon: 'iv_stone', accent: '#FACC15' },
+      { name: '上古圣果', sub: '蓝色极品个体果 ×2！', icon: 'quality_capsule', accent: '#38BDF8' },
+    ],
+  },
+  {
+    kind: 'train',
+    label: '精灵修炼',
+    defaultTicker: '修炼产出努力值球，一键拾取存入「努力值分配仪」自由分配！',
+    tierCards: [
+      { name: '晨跑热身', sub: '产出 +3~6 努力值入池', icon: 'ev_fruit', accent: '#4ADE80' },
+      { name: '瀑下冥想', sub: '产出 +6~12 努力值入池', icon: 'ev_fruit', accent: '#38BDF8' },
+      { name: '大师特训', sub: '产出 +14~24 努力值入池！', icon: 'ev_reset_tonic', accent: '#F97316' },
+    ],
+  },
+];
+
+export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  initialKind = 'feast',
+  kind: propKind,
+  onKindChange,
+  onOpenEvAllocator,
+  onPickupToast,
+}) => {
+  const [activeKind, setActiveKind] = useState<HuntKind>(propKind ?? initialKind);
+  const [ticker, setTicker] = useState<string>('');
+  const [hoveredLoot, setHoveredLoot] = useState<HuntTempLoot | null>(null);
+
+  useEffect(() => {
+    if (propKind) setActiveKind(propKind);
+  }, [propKind]);
+
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const mod = hydrated.v3.hunts[activeKind];
+  const cfg = HUNT_TIERS[activeKind];
+  const navMeta = HUNT_NAV.find((n) => n.kind === activeKind) ?? HUNT_NAV[0];
+  const cost = getHuntCostPearls(activeKind, mod);
+  const vipLv = hydrated.v3.honorVip.level;
+  const canQuickBurst = vipLv >= 2;
+  const leadPet = hydrated.party[0];
+  const leadName = leadPet ? leadPet.nickname || getSpecies(leadPet.speciesId).name : '首宠';
+
+  const switchKind = (next: HuntKind) => {
+    audio.playSfx('click');
+    setActiveKind(next);
+    setTicker('');
+    setHoveredLoot(null);
+    onKindChange?.(next);
+  };
+
+  const handleRoll = (count = 1) => {
+    if (mod.tempBox.length >= HUNT_TEMP_BOX_CAP) {
+      audio.playSfx('errorBuzz');
+      onToast('暂存箱已满（16/16），请先点击「一键拾取」！');
+      return;
+    }
+    if (hydrated.pearls < cost) {
+      audio.playSfx('errorBuzz');
+      onToast(`珍珠不足！本轮需要 ${cost.toLocaleString()} 珍珠。`);
+      return;
+    }
+
+    let curState = mod;
+    let curPearls = hydrated.pearls;
+    let rolledCount = 0;
+    let promotedAny = false;
+    let pityAny = false;
+    let lastLootLabel = '';
+
+    for (let i = 0; i < count; i++) {
+      const stepCost = getHuntCostPearls(activeKind, curState);
+      if (curPearls < stepCost || curState.tempBox.length >= HUNT_TEMP_BOX_CAP) break;
+      const res = rollHunt3Tier(activeKind, curState);
+      if (!res.ok) break;
+      curPearls -= res.costPearls;
+      curState = res.nextState;
+      rolledCount += 1;
+      if (res.promoted) promotedAny = true;
+      if (res.triggeredPity) pityAny = true;
+      if (res.loot) lastLootLabel = res.loot.label;
+    }
+
+    if (rolledCount === 0) return;
+
+    const finalState = curState;
+    const spent = hydrated.pearls - curPearls;
+    const capturedKind = activeKind;
+    trackEvent('hunt_roll', {
+      mapId: 'home',
+      meta: { kind: capturedKind, count: rolledCount },
+    });
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const nextSave: SaveSlot = {
+        ...h,
+        pearls: Math.max(0, h.pearls - spent),
+        v3: {
+          ...h.v3,
+          hunts: {
+            ...h.v3.hunts,
+            [capturedKind]: finalState,
+          },
+        },
+      };
+      return recordDailyTask(nextSave, 'act_hunt').save;
+    });
+
+    if (promotedAny) {
+      audio.playSfx('rouletteWin');
+      const promotedName = navMeta.tierCards[finalState.tier - 1]?.name ?? `第 ${finalState.tier} 阶`;
+      setTicker(
+        rolledCount > 1
+          ? `一键速成 ×${rolledCount} 完成！当前跃升至【${promotedName}】！`
+          : `收获「${lastLootLabel}」！好运爆棚，晋升至【${promotedName}】！`,
+      );
+    } else if (pityAny) {
+      audio.playSfx('levelUp');
+      setTicker(`大厨馈赠触发！保底获得「${lastLootLabel}」！`);
+    } else {
+      audio.playSfx('coin');
+      setTicker(
+        rolledCount > 1
+          ? `一键速成 ×${rolledCount} 完成，消耗 ${spent.toLocaleString()} 珍珠！`
+          : `获得「${lastLootLabel}」，已放入上方暂存箱（${finalState.tempBox.length}/16）！`,
+      );
+    }
+  };
+
+  const handlePickupAll = () => {
+    if (mod.tempBox.length === 0) {
+      onToast('暂存箱还是空的，快先来一轮吧！');
+      return;
+    }
+    const itemsToCollect = [...mod.tempBox];
+    const capturedKind = activeKind;
+    let sumExp = 0;
+    let sumEv = 0;
+    let sumCharms = 0;
+    let sumItemUnits = 0;
+    let firstIcon = 'donut_mid';
+
+    for (const entry of itemsToCollect) {
+      const p = entry.payload;
+      if (typeof p.exp === 'number') sumExp += p.exp;
+      if (typeof p.evPool === 'number') sumEv += p.evPool;
+      if (typeof p.charmId === 'string') sumCharms += 1;
+      if (typeof p.itemId === 'string') {
+        firstIcon = p.itemId;
+        sumItemUnits += typeof p.count === 'number' ? p.count : 1;
+      }
+    }
+
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const box = h.v3.hunts[capturedKind].tempBox;
+      if (box.length === 0) return prev;
+      const nextItems = { ...h.items };
+      const nextCharms = [...h.charmInventory];
+      let evGain = 0;
+      let expGain = 0;
+
+      for (const entry of box) {
+        const p = entry.payload;
+        if (typeof p.itemId === 'string') {
+          const addCount = typeof p.count === 'number' ? p.count : 1;
+          nextItems[p.itemId] = (nextItems[p.itemId] ?? 0) + addCount;
+        }
+        if (typeof p.charmId === 'string') {
+          nextCharms.push(p.charmId);
+        }
+        if (typeof p.evPool === 'number') {
+          evGain += p.evPool;
+        }
+        if (typeof p.exp === 'number') {
+          expGain += p.exp;
+        }
+      }
+
+      const costumeBonus = COSTUMES_BY_ID[h.equippedCostumeId]?.bonus;
+      const nextParty =
+        expGain > 0 && h.party.length > 0
+          ? h.party.map((sp, idx) => {
+              if (idx !== 0) return sp;
+              const copy = cloneSprite(sp);
+              addExp(copy, expGain, costumeBonus);
+              return copy;
+            })
+          : h.party;
+
+      return {
+        ...h,
+        items: nextItems,
+        charmInventory: nextCharms,
+        party: nextParty,
+        v3: {
+          ...h.v3,
+          evPool: h.v3.evPool + evGain,
+          hunts: {
+            ...h.v3.hunts,
+            [capturedKind]: { ...h.v3.hunts[capturedKind], tempBox: [] },
+          },
+        },
+      };
+    });
+
+    setHoveredLoot(null);
+    audio.playSfx('pickupSweep');
+    const summaryParts: string[] = [];
+    if (sumItemUnits > 0) summaryParts.push(`道具 ×${sumItemUnits}`);
+    if (sumExp > 0) summaryParts.push(`${leadName} 经验 +${sumExp.toLocaleString()}`);
+    if (sumCharms > 0) summaryParts.push(`护符 ×${sumCharms}`);
+    if (sumEv > 0) summaryParts.push(`努力值池 +${sumEv}`);
+    const summary = summaryParts.join(' · ') || `战利品 ×${itemsToCollect.length}`;
+    setTicker(`一键拾取成功：${summary}！`);
+    onPickupToast?.({
+      itemId: sumEv > 0 ? 'ev_fruit' : firstIcon,
+      itemName: `${cfg.title}战利品`,
+      count: itemsToCollect.length,
+      message: `一键拾取：${summary}！`,
+    });
+    onToast(`一键拾取完成！${summary}`);
+  };
+
+  return (
+    <FlashModal
+      variant="crimson"
+      width={840}
+      height={514}
+      title={cfg.title}
+      icon="feast"
+      onClose={onClose}
+      headerLeft={
+        <div
+          style={{
+            padding: '3px 10px',
+            borderRadius: 6,
+            background: '#1E0803',
+            border: '1.5px solid #E59822',
+            color: '#FFE577',
+            fontSize: 13,
+            fontWeight: 900,
+            letterSpacing: '0.05em',
+            whiteSpace: 'nowrap',
+          }}
+          className="tabular"
+        >
+          {activeKind === 'feast'
+            ? `累积经验: ${String(mod.totalExp).padStart(7, '0')}`
+            : activeKind === 'train'
+              ? `努力池: ${hydrated.v3.evPool} · 今日 ${mod.todayTries} 次`
+              : `今日次数: ${String(mod.todayTries).padStart(3, '0')}`}
+        </div>
+      }
+      headerRight={
+        <div className="flash-currency-pill">
+          <PearlDot size={16} />
+          <span>{hydrated.pearls.toLocaleString()}</span>
+        </div>
+      }
+      bodyStyle={{
+        padding: '8px 14px 10px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        overflow: 'hidden',
+      }}
+    >
+      {/* 4-Module Switcher Pills */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+        {HUNT_NAV.map((tab) => {
+          const active = tab.kind === activeKind;
+          const cnt = hydrated.v3.hunts[tab.kind].tempBox.length;
+          return (
+            <button
+              key={tab.kind}
+              type="button"
+              className={`sn-tab ${active ? 'active' : ''}`}
+              onClick={() => switchKind(tab.kind)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '5px 13px',
+                fontSize: 13.5,
+              }}
+            >
+              <span>{tab.label}</span>
+              {cnt > 0 && (
+                <span
+                  className="tabular"
+                  style={{
+                    padding: '0 6px',
+                    borderRadius: 999,
+                    background: active ? '#2A0E04' : '#FF7A14',
+                    color: active ? '#FFE878' : '#FFFFFF',
+                    fontSize: 12,
+                    fontWeight: 900,
+                  }}
+                >
+                  {cnt}
+                </span>
+              )}
+            </button>
+          );
+        })}
+
+        {activeKind === 'train' && onOpenEvAllocator && (
+          <button
+            type="button"
+            className="flash-btn-blue"
+            onClick={() => {
+              audio.playSfx('click');
+              onOpenEvAllocator();
+            }}
+            style={{ marginLeft: 'auto', padding: '5px 12px', fontSize: 13 }}
+          >
+            打开努力值分配仪 →
+          </button>
+        )}
+      </div>
+
+      {/* Flavor Ticker */}
+      <div
+        style={{
+          padding: '4px 12px',
+          borderRadius: 6,
+          background: 'linear-gradient(90deg, rgba(28,8,3,0.92), rgba(74,24,6,0.92), rgba(28,8,3,0.92))',
+          border: '1.5px solid #D98A1C',
+          color: '#FFEFA8',
+          fontSize: 13,
+          fontWeight: 800,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Sparkles size={15} color="#FFD34F" />
+          <span>{ticker || navMeta.defaultTicker}</span>
+        </span>
+        {activeKind === 'feast' && (
+          <span
+            className="tabular"
+            style={{
+              fontSize: 12.5,
+              fontWeight: 900,
+              color: mod.round % 3 === 0 ? '#7CFF7A' : '#FFD36B',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {mod.round % 3 === 0 ? '★ 本轮大厨馈赠！' : `距大厨馈赠：${3 - (mod.round % 3)} 轮`}
+          </span>
+        )}
+      </div>
+
+      {/* 8 x 2 = 16-Slot Temporary Loot Box */}
+      <div
+        className="flash-inset"
+        style={{
+          padding: '6px 10px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 4,
+          flexShrink: 0,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: 13,
+            fontWeight: 900,
+            color: '#FFE499',
+          }}
+        >
+          <span className="tabular">
+            暂存箱（{mod.tempBox.length} / {HUNT_TEMP_BOX_CAP}）
+          </span>
+          <span style={{ color: hoveredLoot ? '#8EFFA8' : '#E5C694', fontWeight: 800 }}>
+            {hoveredLoot
+              ? `${hoveredLoot.label} — ${hoveredLoot.subLabel}`
+              : '悬停格子查看战利品详情，满 16 格前记得一键拾取！'}
+          </span>
+        </div>
+
+        <div className="sn-hunt-grid-16" style={{ gap: 5, maxHeight: 102 }}>
+          {Array.from({ length: HUNT_TEMP_BOX_CAP }).map((_, idx) => {
+            const loot = mod.tempBox[idx];
+            if (!loot) {
+              return <div key={idx} className="sn-hunt-slot" style={{ height: 46, aspectRatio: 'auto' }} aria-hidden="true" />;
+            }
+            const charmDef = loot.kind === 'charm' ? CHARMS_BY_ID[loot.iconId] : undefined;
+            return (
+              <div
+                key={loot.id}
+                className={`sn-hunt-slot is-filled rarity-${loot.rarity}`}
+                style={{ height: 46, aspectRatio: 'auto', cursor: 'pointer' }}
+                title={`${loot.label} · ${loot.subLabel}`}
+                onMouseEnter={() => setHoveredLoot(loot)}
+                onMouseLeave={() => setHoveredLoot((cur) => (cur?.id === loot.id ? null : cur))}
+              >
+                {charmDef ? (
+                  <CharmGemIcon color={charmDef.color} size={30} />
+                ) : (
+                  <ItemSpriteIcon itemId={loot.iconId} size={32} alt={loot.label} />
+                )}
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: 2,
+                    right: 3,
+                    padding: '0 4px',
+                    borderRadius: 3,
+                    background: 'rgba(27, 9, 4, 0.84)',
+                    color:
+                      loot.rarity === 'rare'
+                        ? '#F0ABFC'
+                        : loot.rarity === 'good'
+                          ? '#7DD3FC'
+                          : '#FEF08A',
+                    fontSize: 10.5,
+                    fontWeight: 900,
+                    lineHeight: 1.25,
+                  }}
+                >
+                  {loot.rarity === 'rare' ? '稀' : loot.rarity === 'good' ? '良' : '普'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Middle 3-Tier Progression Cards + Bold Glowing Amber ▶ Arrows */}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          alignItems: 'stretch',
+          justifyContent: 'center',
+          gap: 10,
+          padding: '6px 2px 4px',
+        }}
+      >
+        {cfg.tiers.map((tierCfg, idx) => {
+          const card = navMeta.tierCards[idx];
+          const isCurrent = mod.tier === tierCfg.level;
+          return (
+            <React.Fragment key={tierCfg.level}>
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  position: 'relative',
+                  borderRadius: 10,
+                  padding: '8px 10px 9px',
+                  boxSizing: 'border-box',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 3,
+                  background: isCurrent
+                    ? 'linear-gradient(180deg, #6E2B0D 0%, #3F1404 100%)'
+                    : 'linear-gradient(180deg, #34211A 0%, #1F120E 100%)',
+                  border: isCurrent ? '3px solid #FFD34F' : '2px solid #6B4A3A',
+                  boxShadow: isCurrent
+                    ? '0 0 14px rgba(255, 200, 56, 0.42), inset 0 2px 0 rgba(255, 248, 198, 0.35), 0 3px 0 #1B0904'
+                    : 'inset 0 2px 6px rgba(0,0,0,0.55)',
+                  filter: isCurrent ? 'none' : 'grayscale(0.9) brightness(0.75)',
+                  transition: 'transform 120ms ease, filter 120ms ease, border-color 120ms ease',
+                  transform: isCurrent ? 'scale(1.01)' : 'scale(0.99)',
+                }}
+              >
+                {isCurrent && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: -10,
+                      right: 10,
+                      padding: '1px 8px',
+                      borderRadius: 5,
+                      background: 'linear-gradient(180deg, #FFE866 0%, #F59E0B 100%)',
+                      border: '2px solid #1B0904',
+                      color: '#2B0F02',
+                      fontSize: 12,
+                      fontWeight: 900,
+                      transform: 'rotate(5deg)',
+                      boxShadow: '0 2px 0 #1B0904',
+                    }}
+                  >
+                    当前
+                  </span>
+                )}
+
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 900,
+                    lineHeight: 1.2,
+                    color: isCurrent ? '#FFD86E' : '#C9B8AE',
+                  }}
+                >
+                  第 {tierCfg.level} 阶
+                </div>
+
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    flexShrink: 0,
+                    borderRadius: '50%',
+                    background: `radial-gradient(circle, ${card.accent}55 0%, rgba(20,7,3,0.9) 74%)`,
+                    border: `2px solid ${isCurrent ? '#FFD34F' : '#6A564A'}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <ItemSpriteIcon itemId={card.icon} size={34} alt={card.name} glow={isCurrent} />
+                </div>
+
+                <div style={{ textAlign: 'center', paddingBottom: 2 }}>
+                  <div style={{ fontSize: 14.5, fontWeight: 900, lineHeight: 1.2, color: '#FFFDF2' }}>{card.name}</div>
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 800,
+                      lineHeight: 1.25,
+                      color: isCurrent ? '#FFE6A8' : '#C4B3A8',
+                      marginTop: 2,
+                    }}
+                  >
+                    {card.sub}
+                  </div>
+                </div>
+
+                <div
+                  className="tabular"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    background: '#1C0802',
+                    border: '1.5px solid #B86E1B',
+                    fontSize: 12.5,
+                    fontWeight: 900,
+                    lineHeight: 1.25,
+                    color: '#FFE478',
+                    flexShrink: 0,
+                  }}
+                >
+                  <PearlDot size={12} />
+                  <span>{tierCfg.cost} 珍珠</span>
+                </div>
+              </div>
+
+              {idx < 2 && (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 24,
+                    fontWeight: 900,
+                    color: mod.tier > tierCfg.level ? '#FFE866' : '#E59822',
+                    textShadow: '0 0 8px rgba(255, 198, 48, 0.8), 0 2px 0 #1B0904',
+                    flexShrink: 0,
+                  }}
+                >
+                  ▶
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </div>
+
+      {/* Bottom Action Bar */}
+      <div
+        className="flash-subcard"
+        style={{
+          padding: '7px 12px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexShrink: 0,
+        }}
+      >
+        <div style={{ flex: 1, minWidth: 160 }}>
+          <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE89C' }}>
+            当前：{navMeta.tierCards[mod.tier - 1]?.name}
+          </div>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#E8CCA0' }}>
+            {cfg.tiers[mod.tier - 1]?.hint}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="sn-btn-slant"
+          disabled={hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
+          onClick={() => handleRoll(1)}
+          style={{ padding: '8px 24px', fontSize: 15.5, minHeight: 40 }}
+        >
+          <Flame size={18} />
+          <span>{cfg.buttonLabel}</span>
+        </button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
+          <div
+            className="tabular"
+            style={{
+              textAlign: 'right',
+              fontSize: 12.5,
+              fontWeight: 900,
+              color: '#FFE4A3',
+              lineHeight: 1.3,
+              marginRight: 2,
+            }}
+          >
+            <div>第 {mod.round} 轮</div>
+            <div style={{ color: '#FFD34F' }}>消耗 {cost} 珍珠</div>
+          </div>
+
+          <button
+            type="button"
+            className="flash-btn-green"
+            disabled={mod.tempBox.length === 0}
+            onClick={handlePickupAll}
+            style={{ padding: '8px 13px', fontSize: 13.5 }}
+          >
+            一键拾取 ({mod.tempBox.length})
+          </button>
+
+          <button
+            type="button"
+            className="flash-btn-blue"
+            disabled={!canQuickBurst || hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
+            onClick={() => handleRoll(5)}
+            title={canQuickBurst ? '连续进行最多 5 轮！' : '荣誉 VIP 2 免费解锁一键速成！'}
+            style={{ padding: '8px 11px', fontSize: 13 }}
+          >
+            {!canQuickBurst && <Lock size={14} />}
+            <span>一键速成</span>
+          </button>
+        </div>
+      </div>
+    </FlashModal>
+  );
+};
+
+// ==================== 4. EvAllocatorModal（小屋 · 努力值分配仪） ====================
+
+export interface EvAllocatorModalProps extends V3ModalBaseProps {
+  initialSpriteUid?: string;
+  onOpenTrainHunt?: () => void;
+}
+
+export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  initialSpriteUid,
+  onOpenTrainHunt,
+}) => {
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const [selectedUid, setSelectedUid] = useState<string>(
+    () => initialSpriteUid ?? hydrated.party[0]?.uid ?? '',
+  );
+
+  useEffect(() => {
+    if (initialSpriteUid && hydrated.party.some((p) => p.uid === initialSpriteUid)) {
+      setSelectedUid(initialSpriteUid);
+    }
+  }, [initialSpriteUid, hydrated.party]);
+
+  const sprite = hydrated.party.find((p) => p.uid === selectedUid) ?? hydrated.party[0];
+  if (!sprite) return null;
+
+  const evPool = hydrated.v3.evPool;
+  const tonicCount = hydrated.items.ev_reset_tonic ?? 0;
+  const costumeBonus = COSTUMES_BY_ID[hydrated.equippedCostumeId]?.bonus;
+  const stats = calcStats(sprite, costumeBonus);
+  const cp = calcPetCp(sprite, costumeBonus);
+  const totalEv = getTotalEvs(sprite.evs);
+  const spName = sprite.nickname || getSpecies(sprite.speciesId).name;
+
+  const handleAllocate = (stat: StatKey, amount: number) => {
+    if (evPool <= 0) {
+      audio.playSfx('errorBuzz');
+      onToast('努力值池已空！前往「精灵修炼」即可轻松攒满努力值！');
+      return;
+    }
+    const roomStat = Math.max(0, MAX_EV_SINGLE - sprite.evs[stat]);
+    const roomTotal = Math.max(0, MAX_EV_TOTAL - totalEv);
+    const want = Math.min(amount, evPool, roomStat, roomTotal);
+    if (want <= 0) {
+      onToast(
+        roomTotal <= 0
+          ? `${spName} 总努力值已满 ${MAX_EV_TOTAL}！`
+          : `${STAT_LIST.find((s) => s.key === stat)?.label} 努力值已达 ${MAX_EV_SINGLE} 上限！`,
+      );
+      return;
+    }
+    const targetUid = sprite.uid;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      let used = 0;
+      const nextParty = h.party.map((m) => {
+        if (m.uid !== targetUid) return m;
+        const copy = cloneSprite(m);
+        used = applyEv(copy, stat, Math.min(want, h.v3.evPool), costumeBonus);
+        return copy;
+      });
+      if (used <= 0) return prev;
+      return {
+        ...h,
+        party: nextParty,
+        v3: { ...h.v3, evPool: Math.max(0, h.v3.evPool - used) },
+      };
+    });
+    audio.playSfx('buff');
+  };
+
+  const handleResetEv = () => {
+    if (totalEv <= 0) {
+      onToast(`${spName} 目前还没有可回收的努力值！`);
+      return;
+    }
+    if (tonicCount <= 0) {
+      onToast('背包里还没有「努力值重置药剂」，可在右侧直接 3,000 珍珠购入！');
+      return;
+    }
+    const targetUid = sprite.uid;
+    const expected = totalEv;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      if ((h.items.ev_reset_tonic ?? 0) <= 0) return prev;
+      let refunded = 0;
+      const nextParty = h.party.map((m) => {
+        if (m.uid !== targetUid) return m;
+        const copy = cloneSprite(m);
+        refunded = resetEvsToPool(copy, costumeBonus).refunded;
+        return copy;
+      });
+      if (refunded <= 0) return prev;
+      return {
+        ...h,
+        items: { ...h.items, ev_reset_tonic: (h.items.ev_reset_tonic ?? 1) - 1 },
+        party: nextParty,
+        v3: { ...h.v3, evPool: h.v3.evPool + refunded },
+      };
+    });
+    audio.playSfx('heal');
+    onToast(`零浪费回收成功！${spName} 的 ${expected} 点努力值已全额存入分配池！`);
+  };
+
+  const handleBuyTonic = () => {
+    const price = ITEMS.ev_reset_tonic?.pricePearls ?? 3000;
+    if (hydrated.pearls < price) {
+      onToast(`珍珠不足！需要 ${price.toLocaleString()} 珍珠。`);
+      return;
+    }
+    onUpdateSave((prev) => ({
+      ...prev,
+      pearls: prev.pearls - price,
+      items: { ...prev.items, ev_reset_tonic: (prev.items.ev_reset_tonic ?? 0) + 1 },
+    }));
+    audio.playSfx('coin');
+    onToast('购入「努力值重置药剂 ×1」！');
+  };
+
+  return (
+    <FlashModal
+      variant="crimson"
+      width={840}
+      height={498}
+      title="努力值分配仪"
+      icon="wheel"
+      onClose={onClose}
+      headerRight={
+        <div className="flash-currency-pill">
+          <PearlDot size={16} />
+          <span>{hydrated.pearls.toLocaleString()}</span>
+        </div>
+      }
+      bodyStyle={{
+        padding: '10px 14px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+        overflow: 'hidden',
+      }}
+    >
+      {/* Top Big Glowing EV Pool Banner */}
+      <div
+        style={{
+          padding: '8px 14px',
+          borderRadius: 9,
+          background: 'linear-gradient(90deg, #3A1205 0%, #6A280A 50%, #3A1205 100%)',
+          border: '2.5px solid #FFD34F',
+          boxShadow: '0 0 14px rgba(255, 200, 56, 0.35), inset 0 1.5px 0 rgba(255,248,196,0.4)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <ItemSpriteIcon itemId="ev_fruit" size={34} alt="努力值池" glow />
+          <span
+            className="tabular stroke-text"
+            style={{ fontSize: 19, fontWeight: 900, color: '#FFE866' }}
+          >
+            可分配努力值池: {evPool.toLocaleString()}
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span
+            style={{
+              padding: '3px 10px',
+              borderRadius: 999,
+              background: '#1E0803',
+              border: '1.5px solid #D98A1C',
+              color: '#FFECC2',
+              fontSize: 13,
+              fontWeight: 900,
+            }}
+          >
+            {EV_STAT_DIVISOR} 努力 = 1 能力 · 1 努力 = 1 战力
+          </span>
+          {onOpenTrainHunt && (
+            <button
+              type="button"
+              className="flash-btn-green"
+              onClick={() => {
+                audio.playSfx('click');
+                onOpenTrainHunt();
+              }}
+              style={{ padding: '4px 10px', fontSize: 12.5 }}
+            >
+              去修炼攒池 →
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Split: 6-Pet Selector Left + 6 EV Bars Right */}
+      <div style={{ flex: 1, display: 'flex', gap: 12, minHeight: 0 }}>
+        {/* Left: 6-Pet Selector */}
+        <div
+          className="flash-inset"
+          style={{
+            width: 204,
+            flexShrink: 0,
+            padding: 8,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            overflowY: 'auto',
+          }}
+        >
+          {hydrated.party.map((sp) => {
+            const active = sp.uid === sprite.uid;
+            const sum = getTotalEvs(sp.evs);
+            return (
+              <button
+                key={sp.uid}
+                type="button"
+                onClick={() => {
+                  audio.playSfx('click');
+                  setSelectedUid(sp.uid);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '6px 8px',
+                  borderRadius: 7,
+                  textAlign: 'left',
+                  background: active
+                    ? 'linear-gradient(180deg, #FFE48A 0%, #E79B22 100%)'
+                    : 'linear-gradient(180deg, #431B10 0%, #2D1008 100%)',
+                  border: active ? '2.5px solid #1B0904' : '2px solid #754018',
+                  color: active ? '#2B1002' : '#FFF6E4',
+                  transition: 'transform 70ms ease, border-color 70ms ease',
+                }}
+              >
+                <SpriteArt speciesId={getDisplaySpeciesId(sp)} isShiny={sp.isShiny} size={40} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 900 }}>
+                    {sp.nickname || getSpecies(sp.speciesId).name}
+                  </div>
+                  <div
+                    className="tabular"
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 800,
+                      color: active ? '#5A2604' : '#E8CCA0',
+                    }}
+                  >
+                    总 EV {sum} / {MAX_EV_TOTAL}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Right: 6 Stat Allocator Rows */}
+        <div
+          className="flash-subcard"
+          style={{
+            flex: 1,
+            padding: '10px 14px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: 7,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingBottom: 4,
+              borderBottom: '1.5px solid rgba(255, 210, 110, 0.28)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 16, fontWeight: 900, color: '#FFFDF0' }}>
+                {spName}（Lv.{sprite.level}）
+              </span>
+              <span
+                className="tabular"
+                style={{
+                  fontSize: 13,
+                  fontWeight: 900,
+                  color: totalEv >= MAX_EV_TOTAL ? '#86EFAC' : '#FFE88A',
+                }}
+              >
+                总努力 {totalEv} / {MAX_EV_TOTAL}
+              </span>
+            </div>
+            <span
+              className="tabular"
+              style={{
+                padding: '2px 10px',
+                borderRadius: 999,
+                background: '#220903',
+                border: '1.5px solid #FF9E1B',
+                color: '#FFE866',
+                fontSize: 13.5,
+                fontWeight: 900,
+              }}
+            >
+              战力 {cp.toLocaleString()}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: 1, justifyContent: 'center' }}>
+            {STAT_LIST.map((st) => {
+              const val = sprite.evs[st.key];
+              const pct = Math.min(100, (val / MAX_EV_SINGLE) * 100);
+              const bonusStat = Math.floor(val / EV_STAT_DIVISOR);
+              const canAdd = evPool > 0 && val < MAX_EV_SINGLE && totalEv < MAX_EV_TOTAL;
+              return (
+                <div
+                  key={st.key}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '4px 8px',
+                    borderRadius: 7,
+                    background: 'rgba(20, 7, 3, 0.56)',
+                    border: val >= MAX_EV_SINGLE ? '1.5px solid #FFD34F' : '1.5px solid #633114',
+                  }}
+                >
+                  <span style={{ width: 42, fontSize: 13.5, fontWeight: 900, color: st.color }}>
+                    {st.label}
+                  </span>
+
+                  <div
+                    style={{
+                      flex: 1,
+                      height: 18,
+                      borderRadius: 999,
+                      background: '#160703',
+                      border: '2px solid #1B0904',
+                      overflow: 'hidden',
+                      position: 'relative',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${pct}%`,
+                        height: '100%',
+                        background: `linear-gradient(180deg, ${st.color} 0%, ${st.dark} 100%)`,
+                        transition: 'width 180ms ease',
+                      }}
+                    />
+                    <span
+                      className="tabular"
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 12,
+                        fontWeight: 900,
+                        color: '#FFFDF5',
+                        textShadow: '0 1px 2px #1B0904',
+                      }}
+                    >
+                      {val} / {MAX_EV_SINGLE}
+                    </span>
+                  </div>
+
+                  <div
+                    className="tabular"
+                    style={{
+                      width: 96,
+                      textAlign: 'right',
+                      fontSize: 13,
+                      fontWeight: 900,
+                      color: '#FFF5DB',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {stats[st.key]}{' '}
+                    <span style={{ color: '#86EFAC', fontSize: 12 }}>(+{bonusStat})</span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className="flash-btn-secondary"
+                      disabled={!canAdd}
+                      onClick={() => handleAllocate(st.key, 5)}
+                      style={{ padding: '4px 8px', fontSize: 12.5, minWidth: 42 }}
+                    >
+                      +5
+                    </button>
+                    <button
+                      type="button"
+                      className="flash-btn-blue"
+                      disabled={!canAdd}
+                      onClick={() => handleAllocate(st.key, 15)}
+                      style={{ padding: '4px 8px', fontSize: 12.5, minWidth: 46 }}
+                    >
+                      +15
+                    </button>
+                    <button
+                      type="button"
+                      className="flash-btn-primary"
+                      disabled={!canAdd}
+                      onClick={() => handleAllocate(st.key, MAX_EV_SINGLE)}
+                      style={{ padding: '4px 9px', fontSize: 12.5 }}
+                    >
+                      灌满
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Reset Button */}
+      <div
+        className="flash-subcard"
+        style={{
+          padding: '7px 12px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <ItemSpriteIcon itemId="ev_reset_tonic" size={32} alt="努力值重置药剂" />
+          <span style={{ fontSize: 13, fontWeight: 900, color: '#FFE8A3' }} className="tabular">
+            持有重置药剂 ×{tonicCount}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="flash-btn-secondary"
+            disabled={hydrated.pearls < (ITEMS.ev_reset_tonic?.pricePearls ?? 3000)}
+            onClick={handleBuyTonic}
+            style={{ padding: '6px 12px', fontSize: 13 }}
+          >
+            <PearlDot size={13} />
+            <span>购 1 瓶（{(ITEMS.ev_reset_tonic?.pricePearls ?? 3000).toLocaleString()}）</span>
+          </button>
+          <button
+            type="button"
+            className="sn-btn-slant"
+            disabled={totalEv <= 0 || tonicCount <= 0}
+            onClick={handleResetEv}
+            style={{ padding: '7px 16px', fontSize: 13.5 }}
+          >
+            <RotateCw size={15} />
+            <span>使用「努力值重置药剂」回收全部 EV 至池中（零浪费！）</span>
+          </button>
+        </div>
+      </div>
+    </FlashModal>
+  );
+};
+
+// ==================== 5. ManorFarmAndCookModal（小屋 3×3 菜地 & 庄园烹饪） ====================
+
+export interface ManorFarmAndCookModalProps extends V3ModalBaseProps {
+  initialTab?: 'farm' | 'cook';
+  onRestToTomorrow?: () => void;
+  onPickupToast?: V3PickupToastFn;
+}
+
+type CropId = NonNullable<FarmPlotState['cropId']>;
+
+const CROP_DEFS: ReadonlyArray<{
+  id: CropId;
+  name: string;
+  seconds: number;
+  seedCost: number;
+  pearlYield: number;
+  expYield: number;
+  color: string;
+  tip: string;
+}> = [
+  {
+    id: 'berry_exp',
+    name: '经验浆果',
+    seconds: 15,
+    seedCost: 120,
+    pearlYield: 180,
+    expYield: 1200,
+    color: '#FB7185',
+    tip: '+1 作物 · 首宠 +1,200 EXP',
+  },
+  {
+    id: 'pearl_melon',
+    name: '珍珠甜瓜',
+    seconds: 20,
+    seedCost: 150,
+    pearlYield: 550,
+    expYield: 0,
+    color: '#FACC15',
+    tip: '+1 作物 · 550 珍珠',
+  },
+  {
+    id: 'iv_peach',
+    name: '个体蜜桃',
+    seconds: 30,
+    seedCost: 260,
+    pearlYield: 420,
+    expYield: 0,
+    color: '#F472B6',
+    tip: '+1 作物 · 35% 得个体修炼石',
+  },
+  {
+    id: 'shiny_herb',
+    name: '闪光仙草',
+    seconds: 40,
+    seedCost: 360,
+    pearlYield: 600,
+    expYield: 0,
+    color: '#38BDF8',
+    tip: '+1 作物 · 30% 得中甜甜圈',
+  },
+];
+
+const CROP_MAP: Record<CropId, (typeof CROP_DEFS)[number]> = Object.fromEntries(
+  CROP_DEFS.map((c) => [c.id, c]),
+) as Record<CropId, (typeof CROP_DEFS)[number]>;
+
+function padFarmPlots9(plots: readonly FarmPlotState[]): FarmPlotState[] {
+  const out: FarmPlotState[] = [];
+  for (let i = 0; i < 9; i++) {
+    out.push(
+      plots[i] ?? {
+        plotId: i,
+        cropId: null,
+        plantedAt: 0,
+        readyAt: 0,
+      },
+    );
+  }
+  return out;
+}
+
+const CropSvg: React.FC<{ cropId: CropId; mature: boolean; size?: number }> = ({
+  cropId,
+  mature,
+  size = 42,
+}) => {
+  const def = CROP_MAP[cropId];
+  if (!mature) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M20 34V18" stroke="#15803D" strokeWidth="4" strokeLinecap="round" />
+        <path
+          d="M20 22C12 20 9 14 11 10C16 10 20 14 20 22Z"
+          fill="#4ADE80"
+          stroke="#1B0904"
+          strokeWidth="2.2"
+        />
+        <path
+          d="M20 20C28 18 31 12 29 8C24 8 20 12 20 20Z"
+          fill="#86EFAC"
+          stroke="#1B0904"
+          strokeWidth="2.2"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+      <path d="M20 12C24 6 30 6 32 9C28 13 24 14 20 12Z" fill="#22C55E" stroke="#1B0904" strokeWidth="2" />
+      <circle cx="20" cy="24" r="12" fill={def.color} stroke="#1B0904" strokeWidth="2.8" />
+      <circle cx="15.5" cy="19.5" r="3" fill="#FFFFFF" opacity="0.78" />
+      {cropId === 'shiny_herb' && (
+        <polygon points="20,16 22,22 28,24 22,26 20,32 18,26 12,24 18,22" fill="#FFFDE0" />
+      )}
+    </svg>
+  );
+};
+
+export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  initialTab = 'farm',
+  onRestToTomorrow,
+  onPickupToast,
+}) => {
+  const [tab, setTab] = useState<'farm' | 'cook'>(initialTab);
+  const [selectedSeed, setSelectedSeed] = useState<CropId>('berry_exp');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [simmering, setSimmering] = useState(false);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const plots = useMemo(() => padFarmPlots9(hydrated.v3.farmPlots), [hydrated.v3.farmPlots]);
+  const cropsCount = Number(hydrated.flags.manorCrops ?? 0);
+  const vipLv = hydrated.v3.honorVip.level;
+  const pearlMult = vipLv >= 4 ? 1.25 : 1.0;
+
+  const readyCount = plots.filter((p) => p.cropId && nowMs >= p.readyAt).length;
+  const emptyCount = plots.filter((p) => !p.cropId).length;
+  const seedDef = CROP_MAP[selectedSeed];
+
+  const handlePlantOne = (plotIdx: number) => {
+    const target = plots[plotIdx];
+    if (target.cropId) return;
+    if (hydrated.pearls < seedDef.seedCost) {
+      onToast(`珍珠不足！种植【${seedDef.name}】需要 ${seedDef.seedCost} 珍珠。`);
+      return;
+    }
+    const ts = Date.now();
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const nextPlots = padFarmPlots9(h.v3.farmPlots);
+      if (nextPlots[plotIdx].cropId || h.pearls < seedDef.seedCost) return prev;
+      nextPlots[plotIdx] = {
+        plotId: plotIdx,
+        cropId: selectedSeed,
+        plantedAt: ts,
+        readyAt: ts + seedDef.seconds * 1000,
+      };
+      return recordDailyTask(
+        {
+          ...h,
+          pearls: h.pearls - seedDef.seedCost,
+          v3: { ...h.v3, farmPlots: nextPlots },
+        },
+        'act_farm',
+      ).save;
+    });
+    audio.playSfx('click');
+  };
+
+  const handlePlantAllEmpty = () => {
+    if (emptyCount === 0) {
+      onToast('9 块菜地都种满啦！');
+      return;
+    }
+    const affordable = Math.min(emptyCount, Math.floor(hydrated.pearls / seedDef.seedCost));
+    if (affordable <= 0) {
+      onToast(`珍珠不足！每颗【${seedDef.name}】需要 ${seedDef.seedCost} 珍珠。`);
+      return;
+    }
+    const ts = Date.now();
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const nextPlots = padFarmPlots9(h.v3.farmPlots);
+      let planted = 0;
+      for (let i = 0; i < 9 && planted < affordable; i++) {
+        if (!nextPlots[i].cropId) {
+          nextPlots[i] = {
+            plotId: i,
+            cropId: selectedSeed,
+            plantedAt: ts,
+            readyAt: ts + seedDef.seconds * 1000,
+          };
+          planted += 1;
+        }
+      }
+      if (planted === 0) return prev;
+      return recordDailyTask(
+        {
+          ...h,
+          pearls: Math.max(0, h.pearls - planted * seedDef.seedCost),
+          v3: { ...h.v3, farmPlots: nextPlots },
+        },
+        'act_farm',
+      ).save;
+    });
+    audio.playSfx('buff');
+    onToast(`一键播种 ${affordable} 块【${seedDef.name}】！`);
+  };
+
+  const handleHarvest = (onlyIdx?: number) => {
+    const ts = Date.now();
+    const indices =
+      onlyIdx !== undefined
+        ? plots[onlyIdx]?.cropId && ts >= plots[onlyIdx].readyAt
+          ? [onlyIdx]
+          : []
+        : plots
+            .map((p, idx) => (p.cropId && ts >= p.readyAt ? idx : -1))
+            .filter((idx) => idx >= 0);
+    if (indices.length === 0) {
+      onToast('还没有成熟的作物哦，稍等几秒或点「休息到明天」一键催熟！');
+      return;
+    }
+
+    let gainedPearls = 0;
+    let gainedExp = 0;
+    let gainedIvStone = 0;
+    let gainedMidDonut = 0;
+    for (const idx of indices) {
+      const cid = plots[idx].cropId!;
+      const def = CROP_MAP[cid];
+      gainedPearls += Math.round(def.pearlYield * pearlMult);
+      gainedExp += def.expYield;
+      if (cid === 'iv_peach' && Math.random() < 0.35) gainedIvStone += 1;
+      if (cid === 'shiny_herb' && Math.random() < 0.3) gainedMidDonut += 1;
+    }
+
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const nextPlots = padFarmPlots9(h.v3.farmPlots);
+      let taken = 0;
+      for (const idx of indices) {
+        if (nextPlots[idx].cropId) {
+          nextPlots[idx] = { plotId: idx, cropId: null, plantedAt: 0, readyAt: 0 };
+          taken += 1;
+        }
+      }
+      if (taken === 0) return prev;
+      const costumeBonus = COSTUMES_BY_ID[h.equippedCostumeId]?.bonus;
+      const nextParty =
+        gainedExp > 0 && h.party.length > 0
+          ? h.party.map((sp, i) => {
+              if (i !== 0) return sp;
+              const copy = cloneSprite(sp);
+              addExp(copy, gainedExp, costumeBonus);
+              return copy;
+            })
+          : h.party;
+      return recordDailyTask(
+        {
+          ...h,
+          pearls: h.pearls + gainedPearls,
+          party: nextParty,
+          items: {
+            ...h.items,
+            iv_stone: (h.items.iv_stone ?? 0) + gainedIvStone,
+            donut_mid: (h.items.donut_mid ?? 0) + gainedMidDonut,
+          },
+          flags: {
+            ...h.flags,
+            manorCrops: Number(h.flags.manorCrops ?? 0) + taken,
+          },
+          v3: { ...h.v3, farmPlots: nextPlots },
+        },
+        'act_farm',
+      ).save;
+    });
+
+    audio.playSfx('pickupSweep');
+    const extras: string[] = [`作物 +${indices.length}`, `珍珠 +${gainedPearls.toLocaleString()}`];
+    if (gainedExp > 0) extras.push(`首宠经验 +${gainedExp.toLocaleString()}`);
+    if (gainedIvStone > 0) extras.push(`个体修炼石 ×${gainedIvStone}`);
+    if (gainedMidDonut > 0) extras.push(`中甜甜圈 ×${gainedMidDonut}`);
+    onToast(`丰收啦！${extras.join(' · ')}`);
+  };
+
+  const handleCook = (recipe: 'dish_levelup' | 'donut_large') => {
+    if (simmering) return;
+    const needCrops = recipe === 'dish_levelup' ? 3 : 2;
+    const needPearls = recipe === 'dish_levelup' ? 800 : 300;
+    const itemName = recipe === 'dish_levelup' ? '秘制升级大餐' : '大甜甜圈';
+    if (cropsCount < needCrops) {
+      onToast(`作物不足！烹制【${itemName}】需要 ${needCrops} 份作物（当前 ${cropsCount} 份）。`);
+      return;
+    }
+    if (hydrated.pearls < needPearls) {
+      onToast(`珍珠不足！需要 ${needPearls} 珍珠调味料费。`);
+      return;
+    }
+    setSimmering(true);
+    audio.playSfx('buff');
+    window.setTimeout(() => {
+      onUpdateSave((prev) => {
+        const curCrops = Number(prev.flags.manorCrops ?? 0);
+        if (curCrops < needCrops || prev.pearls < needPearls) return prev;
+        return {
+          ...prev,
+          pearls: prev.pearls - needPearls,
+          items: { ...prev.items, [recipe]: (prev.items[recipe] ?? 0) + 1 },
+          flags: { ...prev.flags, manorCrops: curCrops - needCrops },
+        };
+      });
+      setSimmering(false);
+      audio.playSfx('levelUp');
+      onPickupToast?.({
+        itemId: recipe,
+        itemName,
+        count: 1,
+      });
+      onToast(`香喷喷出锅！【${itemName} ×1】已放入背包！`);
+    }, 450);
+  };
+
+  return (
+    <FlashModal
+      variant="wood_spring"
+      width={820}
+      height={498}
+      title="庄园菜地与烹饪"
+      icon="manor"
+      onClose={onClose}
+      headerLeft={
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 11px',
+            borderRadius: 999,
+            background: '#2B1506',
+            border: '2px solid #E5A94C',
+            color: '#FFF4C8',
+            fontSize: 13,
+            fontWeight: 900,
+          }}
+          className="tabular"
+        >
+          <Sprout size={15} color="#86EFAC" />
+          <span>作物篮：{cropsCount} 份</span>
+        </div>
+      }
+      headerRight={
+        <div className="flash-currency-pill">
+          <PearlDot size={16} />
+          <span>{hydrated.pearls.toLocaleString()}</span>
+        </div>
+      }
+      bodyStyle={{
+        padding: '10px 14px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+        overflow: 'hidden',
+      }}
+    >
+      {/* Top 2 Tabs */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <button
+          type="button"
+          className={`sn-tab ${tab === 'farm' ? 'active' : ''}`}
+          onClick={() => {
+            audio.playSfx('click');
+            setTab('farm');
+          }}
+          style={{ fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+        >
+          <Sprout size={15} />
+          <span>3×3 菜地种植</span>
+        </button>
+        <button
+          type="button"
+          className={`sn-tab ${tab === 'cook' ? 'active' : ''}`}
+          onClick={() => {
+            audio.playSfx('click');
+            setTab('cook');
+          }}
+          style={{ fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+        >
+          <Utensils size={15} />
+          <span>庄园烹饪 (+1 级菜肴!)</span>
+        </button>
+        {tab === 'farm' && (
+          <button
+            type="button"
+            className="flash-btn-secondary"
+            onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
+            style={{ marginLeft: 'auto', padding: '5px 11px', fontSize: 13 }}
+          >
+            <Moon size={14} />
+            <span>休息到明天（一键催熟）</span>
+          </button>
+        )}
+      </div>
+
+      {tab === 'farm' ? (
+        <div style={{ flex: 1, display: 'flex', gap: 14, minHeight: 0 }}>
+          {/* 3x3 Sunny Green Isometric-Feel Soil Grid */}
+          <div
+            style={{
+              flex: 1,
+              borderRadius: 12,
+              padding: 14,
+              background: 'linear-gradient(180deg, #56B83C 0%, #3E9628 55%, #2D751B 100%)',
+              border: '3px solid #1B0904',
+              boxShadow: 'inset 0 0 0 2px #9BE564, 0 4px 0 #1B0904',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, 1fr)',
+              gap: 10,
+            }}
+          >
+            {plots.map((plot, idx) => {
+              const hasCrop = Boolean(plot.cropId);
+              const def = plot.cropId ? CROP_MAP[plot.cropId] : null;
+              const mature = hasCrop && nowMs >= plot.readyAt;
+              const remainSec = hasCrop ? Math.max(0, Math.ceil((plot.readyAt - nowMs) / 1000)) : 0;
+              const totalMs = hasCrop && def ? Math.max(1000, def.seconds * 1000) : 1000;
+              const pct = mature
+                ? 100
+                : hasCrop
+                  ? Math.min(99, Math.max(4, Math.round(((nowMs - plot.plantedAt) / totalMs) * 100)))
+                  : 0;
+              return (
+                <button
+                  key={plot.plotId}
+                  type="button"
+                  onClick={() => (mature ? handleHarvest(idx) : !hasCrop ? handlePlantOne(idx) : undefined)}
+                  style={{
+                    borderRadius: 10,
+                    padding: '6px 8px',
+                    background: mature
+                      ? 'linear-gradient(180deg, #A3682B 0%, #6D3F14 100%)'
+                      : 'linear-gradient(180deg, #8B572A 0%, #5C3616 100%)',
+                    border: mature ? '2.5px solid #FFE85E' : '2.5px solid #3B1F0A',
+                    boxShadow: mature
+                      ? '0 0 12px rgba(255, 232, 94, 0.7), inset 0 2px 0 #DFB26E'
+                      : 'inset 0 3px 6px rgba(0,0,0,0.42), 0 3px 0 #264F14',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    transform: 'perspective(260px) rotateX(6deg)',
+                    transition: 'transform 80ms ease, filter 80ms ease',
+                  }}
+                >
+                  {hasCrop && def ? (
+                    <>
+                      <CropSvg cropId={def.id} mature={mature} size={44} />
+                      <div style={{ fontSize: 12.5, fontWeight: 900, color: '#FFF9DF' }}>
+                        {def.name}
+                      </div>
+                      <div
+                        style={{
+                          width: '100%',
+                          height: 12,
+                          borderRadius: 999,
+                          background: '#1E0E04',
+                          border: '1.5px solid #1B0904',
+                          overflow: 'hidden',
+                          position: 'relative',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${pct}%`,
+                            height: '100%',
+                            background: mature ? '#FFE85E' : '#4ADE80',
+                            transition: 'width 300ms linear',
+                          }}
+                        />
+                        <span
+                          className="tabular"
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 10.5,
+                            fontWeight: 900,
+                            color: mature ? '#2B1002' : '#FFFFFF',
+                          }}
+                        >
+                          {mature ? '可收获!' : `${remainSec}s`}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <div
+                      style={{
+                        flex: 1,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 3,
+                        color: '#EBD3AA',
+                      }}
+                    >
+                      <Sprout size={24} opacity={0.75} />
+                      <span style={{ fontSize: 13, fontWeight: 900 }}>点击播种</span>
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right: Seed Picker & Batch Controls */}
+          <div
+            style={{
+              width: 274,
+              flexShrink: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 7,
+            }}
+          >
+            <div style={{ fontSize: 13.5, fontWeight: 900, color: '#FFF6D8' }}>
+              选择种子（点击左侧空地播种）
+            </div>
+            {CROP_DEFS.map((c) => {
+              const active = c.id === selectedSeed;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setSelectedSeed(c.id);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                    textAlign: 'left',
+                    background: active
+                      ? 'linear-gradient(180deg, #FFF2B2 0%, #EFA728 100%)'
+                      : 'rgba(42, 22, 8, 0.88)',
+                    border: active ? '2.5px solid #1B0904' : '2px solid #9E6A34',
+                    color: active ? '#2A1002' : '#FFF6E2',
+                  }}
+                >
+                  <CropSvg cropId={c.id} mature size={34} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, fontWeight: 900 }}>
+                      <span>{c.name}</span>
+                      <span className="tabular">{c.seconds}s</span>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 800,
+                        color: active ? '#5A2A06' : '#E3CAA0',
+                      }}
+                    >
+                      {c.tip}
+                    </div>
+                  </div>
+                  <span
+                    className="tabular"
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 900,
+                      color: active ? '#4A1F02' : '#FFE478',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {c.seedCost}珠
+                  </span>
+                </button>
+              );
+            })}
+
+            <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <button
+                type="button"
+                className="flash-btn-blue"
+                disabled={emptyCount === 0}
+                onClick={handlePlantAllEmpty}
+                style={{ width: '100%', padding: '8px 12px', fontSize: 13.5 }}
+              >
+                一键播种空地（{emptyCount} 块）
+              </button>
+              <button
+                type="button"
+                className="sn-btn-slant"
+                disabled={readyCount === 0}
+                onClick={() => handleHarvest()}
+                style={{ width: '100%', padding: '9px 14px', fontSize: 15, minHeight: 40 }}
+              >
+                <Sparkles size={16} />
+                <span>一键收获（{readyCount}）</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* Cooking Tab */
+        <div style={{ flex: 1, display: 'flex', gap: 16, alignItems: 'stretch', minHeight: 0 }}>
+          {/* Rustic Simmering Pot Visual */}
+          <div
+            className="flash-subcard"
+            style={{
+              width: 280,
+              flexShrink: 0,
+              background: 'radial-gradient(circle at 50% 62%, rgba(255, 160, 48, 0.35), #2E1608 74%)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 12,
+              padding: 16,
+            }}
+          >
+            <svg
+              width="176"
+              height="156"
+              viewBox="0 0 180 160"
+              aria-hidden="true"
+              style={{
+                animation: simmering ? 'shakeLight 220ms linear infinite' : undefined,
+              }}
+            >
+              {/* Steam wisps */}
+              <path d="M62 42C56 28 68 20 62 10" stroke="#FFF9E6" strokeWidth="4.5" strokeLinecap="round" fill="none" opacity="0.78" />
+              <path d="M90 36C84 20 96 14 90 4" stroke="#FFF9E6" strokeWidth="5" strokeLinecap="round" fill="none" opacity="0.88" />
+              <path d="M118 42C112 28 124 20 118 10" stroke="#FFF9E6" strokeWidth="4.5" strokeLinecap="round" fill="none" opacity="0.78" />
+              {/* Simmering soup */}
+              <ellipse cx="90" cy="64" rx="56" ry="15" fill="#FF9E2C" stroke="#1B0904" strokeWidth="3.5" />
+              <circle cx="72" cy="62" r="6" fill="#FFE680" opacity="0.85" />
+              <circle cx="104" cy="66" r="4.5" fill="#FFE680" opacity="0.85" />
+              {/* Pot body */}
+              <path
+                d="M34 64C32 108 54 128 90 128C126 128 148 108 146 64Z"
+                fill="#44332C"
+                stroke="#1B0904"
+                strokeWidth="4"
+              />
+              <ellipse cx="90" cy="64" rx="58" ry="11" fill="none" stroke="#6E574E" strokeWidth="4" />
+              <path d="M26 76C18 76 18 92 32 92M154 76C162 76 162 92 148 92" fill="none" stroke="#1B0904" strokeWidth="6" strokeLinecap="round" />
+              {/* Cozy flame */}
+              <path d="M64 148C64 134 78 128 84 140C88 124 102 126 102 140C110 132 118 138 116 148Z" fill="#FF6B1A" stroke="#1B0904" strokeWidth="2.5" />
+              <path d="M76 148C76 139 86 136 90 144C94 136 104 139 104 148Z" fill="#FFE85E" />
+            </svg>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: 16, fontWeight: 900, color: '#FFE88A' }}>
+                {simmering ? '大火慢炖中…' : '庄园暖心小厨房'}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#F0D5A8', marginTop: 4 }}>
+                把菜地收获的新鲜作物炖成神奇料理，Lv.90+ 也能直接升 1 级！
+              </div>
+            </div>
+          </div>
+
+          {/* 2 Recipes */}
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, justifyContent: 'center' }}>
+            {[
+              {
+                id: 'dish_levelup' as const,
+                name: '秘制升级大餐',
+                badge: '直接 +1 级！',
+                crops: 3,
+                pearls: 800,
+                owned: hydrated.items.dish_levelup ?? 0,
+                desc: '无视 61 级甜甜圈限制！Lv.1~99 全宠通用，直接提升 1 级！',
+              },
+              {
+                id: 'donut_large' as const,
+                name: '大甜甜圈',
+                badge: '经验 +10,000',
+                crops: 2,
+                pearls: 300,
+                owned: hydrated.items.donut_large ?? 0,
+                desc: '香甜松软的大号甜甜圈，为成长中的伙伴快速补充海量经验！',
+              },
+            ].map((rec) => {
+              const ready = cropsCount >= rec.crops && hydrated.pearls >= rec.pearls && !simmering;
+              return (
+                <div
+                  key={rec.id}
+                  className="parchment-box"
+                  style={{
+                    padding: '14px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 72,
+                      height: 72,
+                      borderRadius: 12,
+                      background: '#3B1C08',
+                      border: '2.5px solid #1B0904',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ItemSpriteIcon itemId={rec.id} size={54} alt={rec.name} glow />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 17, fontWeight: 900, color: '#2B1203' }}>{rec.name}</span>
+                      <span
+                        style={{
+                          padding: '1px 8px',
+                          borderRadius: 999,
+                          background: '#D9480F',
+                          color: '#FFFFFF',
+                          fontSize: 12,
+                          fontWeight: 900,
+                        }}
+                      >
+                        {rec.badge}
+                      </span>
+                      <span style={{ fontSize: 12.5, fontWeight: 800, color: '#6E370E' }} className="tabular">
+                        背包持有 ×{rec.owned}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#4A2208', marginTop: 4 }}>
+                      {rec.desc}
+                    </div>
+                    <div style={{ fontSize: 13, fontWeight: 900, color: '#7C2D12', marginTop: 6 }} className="tabular">
+                      配方：{rec.crops} 份作物（有 {cropsCount}） + {rec.pearls} 珍珠
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="sn-btn-slant"
+                    disabled={!ready}
+                    onClick={() => handleCook(rec.id)}
+                    style={{ padding: '10px 18px', fontSize: 14.5, flexShrink: 0 }}
+                  >
+                    <Utensils size={16} />
+                    <span>立即烹饪</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </FlashModal>
+  );
+};
+
+// ==================== 6. ConstellationModal（小屋 · 十二星座） ====================
+
+export interface ConstellationModalProps extends V3ModalBaseProps {
+  onRestToTomorrow?: () => void;
+}
+
+const EXTRA_STAR_COST_PEARLS = 400;
+
+export const ConstellationModal: React.FC<ConstellationModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  onRestToTomorrow,
+}) => {
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const cons = hydrated.v3.constellation;
+  const [viewIndex, setViewIndex] = useState<number>(() =>
+    Math.min(ZODIAC_SIGNS.length - 1, Math.max(0, cons.signIndex)),
+  );
+
+  useEffect(() => {
+    setViewIndex(Math.min(ZODIAC_SIGNS.length - 1, Math.max(0, cons.signIndex)));
+  }, [cons.signIndex]);
+
+  const sign = ZODIAC_SIGNS[viewIndex] ?? ZODIAC_SIGNS[0];
+  const isCompletedPast = viewIndex < cons.signIndex;
+  const isLockedFuture = viewIndex > cons.signIndex;
+  const isCurrentSign = viewIndex === cons.signIndex;
+  const litSet = useMemo(
+    () =>
+      isCompletedPast
+        ? new Set(sign.stars.map((s) => s.index))
+        : isCurrentSign
+          ? new Set(cons.litStars)
+          : new Set<number>(),
+    [isCompletedPast, isCurrentSign, cons.litStars, sign.stars],
+  );
+  const nextStar = isCurrentSign ? sign.stars.find((s) => !litSet.has(s.index)) ?? null : null;
+  const allCurLit = isCurrentSign && litSet.size >= sign.stars.length;
+  const hasNextZodiac = cons.signIndex < ZODIAC_SIGNS.length - 1;
+
+  const vipLv = hydrated.v3.honorVip.level;
+  const maxFree = 3 + (vipLv >= 5 ? 1 : 0);
+  const cpBreakdown = useMemo(() => calcTrainerCpBreakdown(hydrated), [hydrated]);
+
+  const totalReducePct = useMemo(() => {
+    let pct = 0;
+    for (let i = 0; i < cons.signIndex && i < ZODIAC_SIGNS.length; i++) {
+      pct += ZODIAC_SIGNS[i].stars.length * ZODIAC_SIGNS[i].lowGradeReducePerStar;
+    }
+    const cur = ZODIAC_SIGNS[cons.signIndex];
+    if (cur) pct += cons.litStars.length * cur.lowGradeReducePerStar;
+    return Number(pct.toFixed(1));
+  }, [cons.signIndex, cons.litStars]);
+
+  const handleLightStar = (starIdx?: number) => {
+    if (!isCurrentSign || !nextStar) return;
+    if (starIdx !== undefined && starIdx !== nextStar.index) {
+      onToast(`请按星脉顺序点亮下一颗星：【${nextStar.label}】！`);
+      return;
+    }
+    const useFree = cons.todayFreeLeft > 0;
+    if (!useFree && hydrated.pearls < EXTRA_STAR_COST_PEARLS) {
+      onToast(`今日免费星光已用完，加点需要 ${EXTRA_STAR_COST_PEARLS} 珍珠（或休息到明天）！`);
+      return;
+    }
+    const targetIdx = nextStar.index;
+    const targetLabel = nextStar.label;
+    const targetCp = nextStar.bonusCp;
+    const willComplete = litSet.size + 1 >= sign.stars.length;
+
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const cur = h.v3.constellation;
+      if (cur.litStars.includes(targetIdx)) return prev;
+      const free = cur.todayFreeLeft > 0;
+      if (!free && h.pearls < EXTRA_STAR_COST_PEARLS) return prev;
+      const nextLit = [...cur.litStars, targetIdx];
+      return recordDailyTask(
+        {
+          ...h,
+          pearls: free ? h.pearls : h.pearls - EXTRA_STAR_COST_PEARLS,
+          daily: {
+            ...h.daily,
+            constellationStars: h.daily.constellationStars + 1,
+          },
+          v3: {
+            ...h.v3,
+            constellation: {
+              ...cur,
+              litStars: nextLit,
+              todayFreeLeft: free ? cur.todayFreeLeft - 1 : 0,
+            },
+          },
+        },
+        'act_constellation',
+      ).save;
+    });
+    audio.playSfx(willComplete ? 'evolve' : 'buff');
+    onToast(
+      willComplete
+        ? `星宫圆满！【${sign.name}】全部点亮，全队额外获得 +${sign.bonusCpComplete} 战力！`
+        : `点亮【${targetLabel}】！全队战力 +${targetCp}！`,
+    );
+  };
+
+  const handleAdvanceSign = () => {
+    if (!allCurLit || !hasNextZodiac) return;
+    const nextDef = ZODIAC_SIGNS[cons.signIndex + 1];
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      return {
+        ...h,
+        v3: {
+          ...h.v3,
+          constellation: {
+            ...h.v3.constellation,
+            signIndex: Math.min(ZODIAC_SIGNS.length - 1, h.v3.constellation.signIndex + 1),
+            litStars: [],
+          },
+        },
+      };
+    });
+    audio.playSfx('badge');
+    onToast(`踏入新星宫：【${nextDef.name}】已开启！`);
+  };
+
+  return (
+    <FlashModal
+      variant="crimson"
+      backdropImage="./assets/maps/bg_constellation_sky.jpg"
+      backdropScrim="rgba(10, 14, 42, 0.42)"
+      width={828}
+      height={494}
+      title="小屋 · 十二星座"
+      icon="goal"
+      onClose={onClose}
+      headerLeft={
+        <span
+          className="tabular"
+          style={{
+            padding: '3px 10px',
+            borderRadius: 999,
+            background: '#161B44',
+            border: '1.5px solid #7CE8FF',
+            color: '#C2F6FF',
+            fontSize: 13,
+            fontWeight: 900,
+          }}
+        >
+          全队战力 +{cpBreakdown.constellationCp}
+        </span>
+      }
+      headerRight={
+        <div className="flash-currency-pill">
+          <PearlDot size={16} />
+          <span>{hydrated.pearls.toLocaleString()}</span>
+        </div>
+      }
+      bodyStyle={{
+        padding: '10px 14px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+        overflow: 'hidden',
+      }}
+    >
+      {/* Zodiac Switcher Pills */}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {ZODIAC_SIGNS.map((z, idx) => {
+          const active = idx === viewIndex;
+          const done = idx < cons.signIndex || (idx === cons.signIndex && cons.litStars.length >= z.stars.length);
+          const locked = idx > cons.signIndex;
+          return (
+            <button
+              key={z.id}
+              type="button"
+              className={`sn-tab ${active ? 'active' : ''}`}
+              onClick={() => {
+                audio.playSfx('click');
+                setViewIndex(idx);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 13.5,
+                padding: '5px 13px',
+              }}
+            >
+              <span>{z.symbol}</span>
+              <span>{z.name}</span>
+              {done && <Check size={14} color={active ? '#14532D' : '#86EFAC'} strokeWidth={3} />}
+              {locked && <Lock size={13} opacity={0.7} />}
+            </button>
+          );
+        })}
+        <span
+          className="tabular"
+          style={{
+            marginLeft: 'auto',
+            padding: '4px 10px',
+            borderRadius: 999,
+            background: 'rgba(14, 22, 56, 0.85)',
+            border: '1.5px solid #FFD34F',
+            color: '#FFE88A',
+            fontSize: 13,
+            fontWeight: 900,
+          }}
+        >
+          今日免费激活剩余: {cons.todayFreeLeft} / {maxFree}
+        </span>
+      </div>
+
+      {/* Main Split: Interactive SVG Star Map + Info Panel */}
+      <div style={{ flex: 1, display: 'flex', gap: 12, minHeight: 0 }}>
+        {/* SVG Connected Constellation Map */}
+        <div
+          style={{
+            flex: 1,
+            position: 'relative',
+            borderRadius: 12,
+            background: 'radial-gradient(ellipse at 50% 45%, rgba(44, 62, 138, 0.56) 0%, rgba(10, 14, 38, 0.82) 85%)',
+            border: `2.5px solid ${sign.accentColor}`,
+            boxShadow: `inset 0 0 28px rgba(124, 232, 255, 0.16), 0 4px 0 #1B0904`,
+            overflow: 'hidden',
+          }}
+        >
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="xMidYMid meet"
+            style={{ width: '100%', height: '100%', display: 'block' }}
+            role="img"
+            aria-label={`${sign.name}星图`}
+          >
+            {/* Subtle decorative sky dots */}
+            {[
+              [8, 14], [19, 82], [31, 12], [45, 88], [58, 14],
+              [72, 18], [86, 78], [92, 52], [11, 44], [66, 86],
+            ].map(([bx, by], i) => (
+              <circle key={i} cx={bx} cy={by} r={i % 2 === 0 ? 0.55 : 0.4} fill="#E0F2FE" opacity="0.55" />
+            ))}
+
+            {/* Connected edges */}
+            {sign.edges.map(([a, b], i) => {
+              const sa = sign.stars[a];
+              const sb = sign.stars[b];
+              if (!sa || !sb) return null;
+              const bothLit = litSet.has(a) && litSet.has(b);
+              return (
+                <line
+                  key={i}
+                  x1={sa.x}
+                  y1={sa.y}
+                  x2={sb.x}
+                  y2={sb.y}
+                  stroke={bothLit ? '#FFE866' : 'rgba(148, 197, 255, 0.42)'}
+                  strokeWidth={bothLit ? 1.15 : 0.65}
+                  strokeDasharray={bothLit ? undefined : '1.8 1.5'}
+                  strokeLinecap="round"
+                />
+              );
+            })}
+
+            {/* Interactive star nodes */}
+            {sign.stars.map((node) => {
+              const lit = litSet.has(node.index);
+              const isNext = nextStar?.index === node.index;
+              return (
+                <g
+                  key={node.index}
+                  onClick={() => handleLightStar(node.index)}
+                  style={{ cursor: isNext ? 'pointer' : 'default' }}
+                >
+                  {isNext && (
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r="5.6"
+                      fill="rgba(76, 232, 255, 0.24)"
+                      stroke="#58F0FF"
+                      strokeWidth="0.9"
+                    />
+                  )}
+                  {lit && (
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r="4.6"
+                      fill="rgba(255, 224, 90, 0.28)"
+                    />
+                  )}
+                  <circle
+                    cx={node.x}
+                    cy={node.y}
+                    r={lit ? 2.8 : isNext ? 2.9 : 2.1}
+                    fill={lit ? '#FFE866' : isNext ? '#66F0FF' : '#4A5B82'}
+                    stroke="#0B1026"
+                    strokeWidth="0.7"
+                  />
+                  {lit && (
+                    <circle cx={node.x - 0.6} cy={node.y - 0.6} r="0.8" fill="#FFFFFF" />
+                  )}
+                  <text
+                    x={node.x}
+                    y={node.y + (node.y > 72 ? -4.8 : 6.4)}
+                    textAnchor="middle"
+                    fontSize="3.3"
+                    fontWeight="900"
+                    fill={lit ? '#FFF7B8' : isNext ? '#8FF6FF' : '#A6BCE0'}
+                    stroke="#0A0E24"
+                    strokeWidth="0.9"
+                    style={{ paintOrder: 'stroke fill', pointerEvents: 'none' }}
+                  >
+                    {node.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+
+          <div
+            style={{
+              position: 'absolute',
+              top: 10,
+              left: 12,
+              padding: '3px 10px',
+              borderRadius: 999,
+              background: 'rgba(10, 14, 38, 0.85)',
+              border: `1.5px solid ${sign.accentColor}`,
+              color: '#FFFFFF',
+              fontSize: 13,
+              fontWeight: 900,
+            }}
+          >
+            {sign.symbol} {sign.name} · {sign.elementTag}（{litSet.size}/{sign.stars.length}）
+          </div>
+        </div>
+
+        {/* Right Control & Bonus Column */}
+        <div
+          className="flash-subcard"
+          style={{
+            width: 266,
+            flexShrink: 0,
+            padding: 13,
+            background: 'rgba(18, 22, 54, 0.92)',
+            borderColor: '#7C9CE6',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ fontSize: 16, fontWeight: 900, color: '#FFE88A' }}>
+              {sign.symbol} {sign.name}祝福
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#DCE8FF', lineHeight: 1.5 }}>
+              {sign.description}
+            </div>
+
+            <div
+              style={{
+                padding: '9px 11px',
+                borderRadius: 8,
+                background: 'rgba(8, 12, 32, 0.82)',
+                border: '1.5px solid #4A66B0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 5,
+                fontSize: 13.5,
+                fontWeight: 900,
+              }}
+              className="tabular"
+            >
+              <div style={{ color: '#7CE8FF' }}>
+                一品出现率 -{totalReducePct}%
+              </div>
+              <div style={{ color: '#FFE866' }}>
+                全队战力 +{cpBreakdown.constellationCp}
+              </div>
+              <div style={{ fontSize: 12.5, color: '#BBD0F5', fontWeight: 800 }}>
+                本宫圆满奖励：额外 +{sign.bonusCpComplete} 战力
+              </div>
+            </div>
+
+            {nextStar && (
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(76, 232, 255, 0.14)',
+                  border: '1.5px solid #58F0FF',
+                  fontSize: 13,
+                  fontWeight: 900,
+                  color: '#E0FCFF',
+                }}
+              >
+                下一颗星：{nextStar.label}（战力 +{nextStar.bonusCp}）
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            {isLockedFuture ? (
+              <div
+                style={{
+                  padding: '10px',
+                  borderRadius: 8,
+                  background: 'rgba(255,255,255,0.08)',
+                  color: '#CBD5E1',
+                  fontSize: 13,
+                  fontWeight: 900,
+                  textAlign: 'center',
+                }}
+              >
+                点亮上一座星宫后解锁
+              </div>
+            ) : isCompletedPast ? (
+              <div
+                style={{
+                  padding: '10px',
+                  borderRadius: 8,
+                  background: 'rgba(74, 222, 128, 0.18)',
+                  border: '1.5px solid #4ADE80',
+                  color: '#BBF7D0',
+                  fontSize: 13.5,
+                  fontWeight: 900,
+                  textAlign: 'center',
+                }}
+              >
+                ✦ 本星宫已永久圆满！
+              </div>
+            ) : allCurLit ? (
+              hasNextZodiac ? (
+                <button
+                  type="button"
+                  className="sn-btn-slant"
+                  onClick={handleAdvanceSign}
+                  style={{ width: '100%', padding: '10px 14px', fontSize: 15 }}
+                >
+                  <Star size={16} fill="#FFFFFF" />
+                  <span>开启下一星宫 →</span>
+                </button>
+              ) : (
+                <div
+                  style={{
+                    padding: '10px',
+                    borderRadius: 8,
+                    background: 'rgba(255, 224, 90, 0.2)',
+                    border: '1.5px solid #FFE85E',
+                    color: '#FFF9C4',
+                    fontSize: 13.5,
+                    fontWeight: 900,
+                    textAlign: 'center',
+                  }}
+                >
+                  ✦ 全部星宫均已点亮！
+                </div>
+              )
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="sn-btn-slant"
+                  disabled={cons.todayFreeLeft <= 0 && hydrated.pearls < EXTRA_STAR_COST_PEARLS}
+                  onClick={() => handleLightStar()}
+                  style={{ width: '100%', padding: '10px 14px', fontSize: 15, minHeight: 42 }}
+                >
+                  <Sparkles size={16} />
+                  <span>
+                    {cons.todayFreeLeft > 0
+                      ? '激活星辰（免费）'
+                      : `激活星辰（${EXTRA_STAR_COST_PEARLS} 珍珠）`}
+                  </span>
+                </button>
+                {cons.todayFreeLeft <= 0 && (
+                  <button
+                    type="button"
+                    className="flash-btn-secondary"
+                    onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
+                    style={{ width: '100%', padding: '6px 10px', fontSize: 13 }}
+                  >
+                    <Moon size={14} />
+                    <span>休息到明天（领免费星光）</span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </FlashModal>
+  );
+};
+
+// ==================== 7. QuwanTimesModal（《趣丸时报》每周小明星） ====================
+
+export interface QuwanTimesModalProps extends V3ModalBaseProps {
+  onPickupToast?: V3PickupToastFn;
+}
+
+export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  onPickupToast,
+}) => {
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const qt = hydrated.v3.quwanTimes;
+  const [page, setPage] = useState<1 | 2>(1);
+  const [viewingIssueNo, setViewingIssueNo] = useState<number>(qt.issueNo);
+  const [heartBurst, setHeartBurst] = useState(false);
+
+  const issue =
+    QUWAN_TIMES_ISSUES.find((i) => i.issueNo === viewingIssueNo) ?? QUWAN_TIMES_ISSUES[0];
+  const isCurrentIssue = issue.issueNo === qt.issueNo;
+  const starSpecies = getSpecies(issue.featuredSpeciesId);
+
+  const handleFlip = (nextPage: 1 | 2) => {
+    if (nextPage === page) return;
+    audio.playSfx('pageFlip');
+    setPage(nextPage);
+  };
+
+  const handleTeaseP1 = () => {
+    audio.playSfx('heartPop');
+    setHeartBurst(true);
+    window.setTimeout(() => setHeartBurst(false), 680);
+    if (!isCurrentIssue) {
+      onToast(`这是往期第 ${issue.issueNo} 期档案，切回本期第 ${qt.issueNo} 期就能免费扑抓小明星哦！`);
+      return;
+    }
+    if (qt.claimedP2) {
+      onToast(`你已经把本期的 ${issue.starName} 抱回家啦！`);
+      return;
+    }
+    if (!qt.teasedP1) {
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        return {
+          ...h,
+          v3: {
+            ...h.v3,
+            quwanTimes: { ...h.v3.quwanTimes, teasedP1: true },
+          },
+        };
+      });
+    }
+    onToast(`${issue.starName} 溜到第 2 页「本周关注」啦，快翻页扑抓！`);
+  };
+
+  const handleCatchP2 = () => {
+    if (!isCurrentIssue || qt.claimedP2 || !qt.teasedP1) return;
+    const isShiny = Math.random() < 0.08;
+    const crown: 1 | 2 | 3 | 4 | 5 = isShiny ? 5 : Math.random() < 0.35 ? 4 : 3;
+    const newbie = createSpriteInstance(starSpecies.id, 12, {
+      crownTarget: crown,
+      isShiny,
+      caughtMap: `趣丸时报 · 第 ${issue.issueNo} 期`,
+      caughtDate: getVirtualDayKey(hydrated),
+    });
+    const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      if (h.v3.quwanTimes.claimedP2) return prev;
+      const added = addSpriteToSave(h, newbie);
+      return recordDailyTask(
+        {
+          ...added.next,
+          v3: {
+            ...h.v3,
+            quwanTimes: { ...h.v3.quwanTimes, claimedP2: true },
+          },
+        },
+        'act_catch',
+      ).save;
+    });
+    audio.playSfx('catchSuccess');
+    onPickupToast?.({
+      itemName: `${isShiny ? '五品异色 ' : ''}${starSpecies.name}`,
+      destination: destIsParty ? 'bag' : 'warehouse',
+      iconSrc: getSpriteAssetPath(starSpecies.id, isShiny),
+      message: `扑抓成功！${starSpecies.name} 已加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
+    });
+    onToast(
+      `扑抓成功！本周小明星【${starSpecies.name}】（${crown}品${isShiny ? '异色！' : ''}）已免费带走！`,
+    );
+  };
+
+  return (
+    <FlashModal
+      variant="parchment"
+      width={822}
+      height={504}
+      title="趣丸时报"
+      icon="times"
+      onClose={onClose}
+      headerLeft={
+        <span
+          style={{
+            padding: '2px 10px',
+            borderRadius: 5,
+            background: '#6B2C0A',
+            color: '#FFF6D8',
+            fontSize: 13,
+            fontWeight: 900,
+          }}
+        >
+          第 {issue.issueNo} 期 {isCurrentIssue ? '· 本周' : '· 往期'}
+        </span>
+      }
+      headerRight={
+        <span
+          style={{
+            padding: '2px 10px',
+            borderRadius: 5,
+            background: '#4E2208',
+            color: '#FFE8A3',
+            fontSize: 13,
+            fontWeight: 900,
+          }}
+          className="tabular"
+        >
+          第 {page} 页 / 共 2 页
+        </span>
+      }
+      bodyStyle={{
+        padding: '10px 16px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 9,
+        color: '#2B1406',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Classic Comic Newspaper Masthead */}
+      <div
+        style={{
+          borderTop: '3px solid #3B1A08',
+          borderBottom: '3px double #3B1A08',
+          padding: '5px 8px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          background: 'rgba(138, 72, 18, 0.1)',
+        }}
+      >
+        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#6E320C' }}>
+          趣丸岛官方精灵周刊
+        </span>
+        <span
+          style={{
+            fontSize: 22,
+            fontWeight: 900,
+            letterSpacing: '0.12em',
+            color: '#3B1404',
+          }}
+        >
+          趣丸时报 · 第 {issue.issueNo} 期
+        </span>
+        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#6E320C' }}>
+          {page === 1 ? '头版头条' : '本周关注'}
+        </span>
+      </div>
+
+      {/* Main Newspaper Spread */}
+      {page === 1 ? (
+        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1.25fr 0.95fr', gap: 14, minHeight: 0 }}>
+          {/* Headlines Column */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto' }}>
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: '#FFF7DF',
+                border: '2px solid #5A2C0E',
+                boxShadow: '2px 2px 0 rgba(59, 26, 8, 0.28)',
+              }}
+            >
+              <div style={{ fontSize: 18, fontWeight: 900, color: '#8F1D0A', lineHeight: 1.25 }}>
+                {issue.headline}
+              </div>
+              <div style={{ fontSize: 13.5, fontWeight: 800, color: '#4E2208', marginTop: 4 }}>
+                {issue.subHeadline}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {[
+                '美草鹿降临闯关中心！达到 S 级评价（倒下 ≤ 4 只且回合 ≤ 12）即可直接抱回家！',
+                '15 号公路温泉产出红白蛋！红蛋换 2,500 珍珠、白蛋换 1,200 珍珠，小猴还会抛礼！',
+                '166 只精灵全员集结！探索公路、生态区与庄园召唤阵点亮完整图鉴！',
+                ...issue.newsItems,
+              ]
+                .slice(0, 4)
+                .map((line, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: 6,
+                      background: 'rgba(255, 250, 232, 0.78)',
+                      borderLeft: '4px solid #C94A14',
+                      fontSize: 13,
+                      fontWeight: 800,
+                      lineHeight: 1.4,
+                      color: '#2B1406',
+                    }}
+                  >
+                    ● {line}
+                  </div>
+                ))}
+            </div>
+          </div>
+
+          {/* Interactive Star of the Week Tease Box */}
+          <div
+            style={{
+              borderRadius: 10,
+              padding: 12,
+              background: 'linear-gradient(180deg, #FFF5D2 0%, #F4D28A 100%)',
+              border: '2.5px dashed #8F380C',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              position: 'relative',
+            }}
+          >
+            <span
+              style={{
+                padding: '2px 12px',
+                borderRadius: 999,
+                background: '#D93B16',
+                border: '2px solid #1B0904',
+                color: '#FFFFFF',
+                fontSize: 13,
+                fontWeight: 900,
+              }}
+            >
+              ★ 本周小明星 · {issue.starName}
+            </span>
+
+            {/* Speech Bubble */}
+            <div
+              style={{
+                padding: '6px 12px',
+                borderRadius: 12,
+                background: '#FFFFFF',
+                border: '2px solid #1B0904',
+                fontSize: 13,
+                fontWeight: 900,
+                color: '#2B1203',
+                textAlign: 'center',
+                boxShadow: '0 2px 0 rgba(27,9,4,0.25)',
+              }}
+            >
+              {isCurrentIssue && qt.claimedP2
+                ? '我已经加入你的队伍啦，一起去冒险吧！'
+                : isCurrentIssue && qt.teasedP1
+                  ? '它溜到第 2 页啦，快翻页扑抓！'
+                  : '点我逗逗它！'}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleTeaseP1}
+              style={{
+                position: 'relative',
+                padding: 8,
+                borderRadius: '50%',
+                background: 'radial-gradient(circle, rgba(255,255,255,0.75) 0%, transparent 72%)',
+                cursor: 'pointer',
+              }}
+              aria-label={`逗一逗 ${issue.starName}`}
+            >
+              {heartBurst && (
+                <Heart
+                  size={34}
+                  color="#E11D48"
+                  fill="#FF4769"
+                  style={{
+                    position: 'absolute',
+                    top: -6,
+                    right: 6,
+                    animation: 'dmgFloat 700ms ease-out forwards',
+                    zIndex: 4,
+                  }}
+                />
+              )}
+              <SpriteArt
+                speciesId={starSpecies.id}
+                size={148}
+                className="sprite-idle"
+                style={{
+                  opacity: isCurrentIssue && qt.teasedP1 && !qt.claimedP2 ? 0.35 : 1,
+                  transition: 'opacity 200ms ease, transform 120ms ease',
+                }}
+              />
+            </button>
+
+            {isCurrentIssue && qt.teasedP1 && !qt.claimedP2 ? (
+              <button
+                type="button"
+                className="sn-btn-slant"
+                onClick={() => handleFlip(2)}
+                style={{ padding: '7px 18px', fontSize: 14 }}
+              >
+                <span>翻到第 2 页扑抓它！ ▶</span>
+              </button>
+            ) : (
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#6E320C' }}>
+                第 {String(issue.archiveDexId).padStart(3, '0')} 期 · 点击精灵互动
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* Page 2: 本周关注 Spotlight Box + Trivia */
+        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 14, minHeight: 0 }}>
+          {/* Top-Left Spotlight Peeking Box */}
+          <div
+            style={{
+              borderRadius: 10,
+              padding: 14,
+              background: 'linear-gradient(180deg, #FFF8E1 0%, #F1CA78 100%)',
+              border: '3px solid #6E2D0A',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span
+                style={{
+                  padding: '2px 10px',
+                  borderRadius: 4,
+                  background: '#2B5EA8',
+                  border: '1.5px solid #1B0904',
+                  color: '#FFFFFF',
+                  fontSize: 13,
+                  fontWeight: 900,
+                }}
+              >
+                本周关注 · 角落特写
+              </span>
+              <span style={{ fontSize: 12.5, fontWeight: 900, color: '#6E320C' }}>
+                {starSpecies.name}
+              </span>
+            </div>
+
+            {isCurrentIssue && qt.claimedP2 ? (
+              <>
+                <SpriteArt speciesId={starSpecies.id} size={136} />
+                <div
+                  style={{
+                    padding: '6px 16px',
+                    borderRadius: 8,
+                    background: '#DCFCE7',
+                    border: '2px solid #15803D',
+                    color: '#14532D',
+                    fontSize: 14,
+                    fontWeight: 900,
+                  }}
+                >
+                  ✓ 本周小明星已免费收服！
+                </div>
+              </>
+            ) : isCurrentIssue && qt.teasedP1 ? (
+              <>
+                <div style={{ fontSize: 13, fontWeight: 900, color: '#9A2B0A', textAlign: 'center' }}>
+                  {issue.catchHint}
+                </div>
+                <SpriteArt speciesId={starSpecies.id} size={146} className="sprite-idle" />
+                <button
+                  type="button"
+                  className="sn-btn-slant"
+                  onClick={handleCatchP2}
+                  style={{ padding: '10px 24px', fontSize: 15.5, minHeight: 42 }}
+                >
+                  <Sparkles size={17} />
+                  <span>扑抓！免费带走</span>
+                </button>
+              </>
+            ) : isCurrentIssue ? (
+              <>
+                <div
+                  style={{
+                    width: 140,
+                    height: 140,
+                    borderRadius: '50%',
+                    background: 'rgba(92, 46, 12, 0.14)',
+                    border: '2px dashed #8F5220',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#7C431C',
+                    fontSize: 13.5,
+                    fontWeight: 900,
+                    textAlign: 'center',
+                    padding: 12,
+                  }}
+                >
+                  纸页沙沙作响…
+                  <br />
+                  好像还没溜过来！
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#5A2C0E', textAlign: 'center' }}>
+                  先回第 1 页点一点小明星，它就会溜到第 2 页等你扑抓哦！
+                </div>
+                <button
+                  type="button"
+                  className="flash-btn-primary"
+                  onClick={() => handleFlip(1)}
+                  style={{ padding: '7px 16px', fontSize: 13.5 }}
+                >
+                  ← 回第 1 页逗它
+                </button>
+              </>
+            ) : (
+              <>
+                <SpriteArt speciesId={starSpecies.id} size={136} />
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#5A2C0E', textAlign: 'center' }}>
+                  往期典藏特刊（{issue.starName}）
+                </div>
+                <button
+                  type="button"
+                  className="flash-btn-blue"
+                  onClick={() => {
+                    setViewingIssueNo(qt.issueNo);
+                    handleFlip(1);
+                  }}
+                  style={{ padding: '7px 14px', fontSize: 13 }}
+                >
+                  切换回本期（第 {qt.issueNo} 期）
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Right: Star Species File */}
+          <div
+            style={{
+              borderRadius: 10,
+              padding: 14,
+              background: '#FFF9E8',
+              border: '2px solid #6E3A14',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 17, fontWeight: 900, color: '#3B1404' }}>
+                  小明星档案 · {starSpecies.name}
+                </span>
+                {starSpecies.types.map((t) => (
+                  <TypePill key={t} type={t} />
+                ))}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#6E320C', marginTop: 4 }}>
+                “{issue.teaseQuote}”
+              </div>
+            </div>
+
+            <div style={{ fontSize: 13.5, fontWeight: 800, lineHeight: 1.55, color: '#2B1406' }}>
+              {starSpecies.bio}
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: 6,
+                padding: '8px 10px',
+                borderRadius: 8,
+                background: 'rgba(138, 72, 18, 0.12)',
+                fontSize: 13,
+                fontWeight: 900,
+              }}
+              className="tabular"
+            >
+              <div>体力 {starSpecies.baseStats.hp}</div>
+              <div>攻击 {starSpecies.baseStats.atk}</div>
+              <div>防御 {starSpecies.baseStats.def}</div>
+              <div>特攻 {starSpecies.baseStats.spatk}</div>
+              <div>特防 {starSpecies.baseStats.spdef}</div>
+              <div>速度 {starSpecies.baseStats.spd}</div>
+            </div>
+
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#5A2C0E' }}>
+              推荐性格：{starSpecies.recommendedNature} · 稀有度：{starSpecies.starTier.label}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Archive Pills + Page Flip Controls */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          borderTop: '2px solid rgba(92, 46, 12, 0.35)',
+          paddingTop: 7,
+        }}
+      >
+        <button
+          type="button"
+          className="flash-btn-secondary"
+          disabled={page === 1}
+          onClick={() => handleFlip(1)}
+          style={{ padding: '5px 12px', fontSize: 13 }}
+        >
+          <ChevronLeft size={15} />
+          <span>上一页</span>
+        </button>
+
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center', overflowX: 'auto', padding: '0 4px' }}>
+          {QUWAN_TIMES_ISSUES.map((it) => {
+            const active = it.issueNo === viewingIssueNo;
+            const isCur = it.issueNo === qt.issueNo;
+            return (
+              <button
+                key={it.issueNo}
+                type="button"
+                onClick={() => {
+                  audio.playSfx('pageFlip');
+                  setViewingIssueNo(it.issueNo);
+                  setPage(1);
+                }}
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: 5,
+                  fontSize: 12,
+                  fontWeight: 900,
+                  background: active ? '#8F2D0A' : isCur ? '#FFE47A' : 'rgba(92,46,12,0.14)',
+                  color: active ? '#FFFDF5' : '#2B1203',
+                  border: active ? '1.5px solid #1B0904' : '1px solid #8F5220',
+                  whiteSpace: 'nowrap',
+                }}
+                className="tabular"
+              >
+                {it.issueNo}期{isCur ? '★' : ''}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          className="flash-btn-primary"
+          disabled={page === 2}
+          onClick={() => handleFlip(2)}
+          style={{ padding: '5px 12px', fontSize: 13 }}
+        >
+          <span>下一页</span>
+          <ChevronRight size={15} />
+        </button>
+      </div>
+    </FlashModal>
+  );
+};
+
+// ==================== 8. ActivitiesHubModal（活动与传说挑战大厅） ====================
+
+export type ActivityHubTab = 'meicaolu' | 'dragon' | 'weather' | 'flip' | 'dream';
+
+export interface ActivitiesHubModalProps extends V3ModalBaseProps {
+  initialTab?: ActivityHubTab;
+  onStartLegendBattle?: (opts: {
+    speciesId: string;
+    level: number;
+    weakened: boolean;
+    weather: WeatherType;
+  }) => void;
+  onStartWeatherBattle?: (opts: {
+    speciesId: string;
+    level: number;
+    weather: WeatherType;
+  }) => void;
+  onStartDreamBattle?: (opts: {
+    speciesId: string;
+    level: number;
+    weakenRatio: number;
+  }) => void;
+  onRestToTomorrow?: () => void;
+  onPickupToast?: V3PickupToastFn;
+}
+
+const MEICAOLU_COUNTERS = [
+  'yanjingtu',
+  'huobaotu',
+  'kelebing',
+  'feiyibao',
+  'duwoniu',
+  'huotouniu',
+] as const;
+
+const WEATHER_HALL_SPECIES = [
+  'mogudashi',
+  'fukongyi',
+  'jiaojiaobai',
+  'moyanlong',
+  'xiongmaodaxia',
+  'zhugeliang',
+  'simayi',
+  'lvyanjuxi',
+  'caolongshou',
+] as const;
+
+const DREAM_SPACE_POOL = [
+  'shuiyuehu',
+  'xiaoxiaoya',
+  'mianmianqiu',
+  'linglingyang',
+  'bingka',
+  'xiaocaoshou',
+  'tianer',
+  'luni',
+] as const;
+
+const FLIP_ORB_REWARDS = [1500, 2000, 2500, 3000, 3500, 4200, 5000, 6000, 8000] as const;
+const DRAGON_ORB_COST = 1500;
+const MEICAOLU_WEAKEN_STAMPS = 100;
+
+export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  initialTab = 'meicaolu',
+  onStartLegendBattle,
+  onStartWeatherBattle,
+  onStartDreamBattle,
+  onRestToTomorrow,
+  onPickupToast,
+}) => {
+  const [tab, setTab] = useState<ActivityHubTab>(initialTab);
+  const [weakenBoss, setWeakenBoss] = useState(false);
+
+  // Dream space timing-needle state
+  const [needlePos, setNeedlePos] = useState(12);
+  const [dreamRunning, setDreamRunning] = useState(false);
+  const [dreamResult, setDreamResult] = useState<'none' | 'bullseye' | 'weakened' | 'miss'>('none');
+  const needleRef = useRef(12);
+  const dirRef = useRef(1);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (!dreamRunning || tab !== 'dream') {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      return;
+    }
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      let next = needleRef.current + dirRef.current * dt * 112;
+      if (next >= 96) {
+        next = 96;
+        dirRef.current = -1;
+      } else if (next <= 4) {
+        next = 4;
+        dirRef.current = 1;
+      }
+      needleRef.current = next;
+      setNeedlePos(next);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, [dreamRunning, tab]);
+
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const vipLv = hydrated.v3.honorVip.level;
+  const pity = hydrated.v3.legendPity.meicaolu ?? { attempts: 0, clearedS: false, claimed: false };
+  const dragonOrbs = hydrated.items.dragon_orb ?? 0;
+  const wh = hydrated.v3.weatherHall;
+  const flip = hydrated.v3.flipCard;
+  const dream = hydrated.v3.dreamSpace;
+  const dreamSpecies = getSpecies(SPECIES[dream.featuredSpeciesId] ? dream.featuredSpeciesId : 'shuiyuehu');
+
+  const activeWeatherSpeciesId =
+    WEATHER_HALL_SPECIES[wh.featuredIndex % WEATHER_HALL_SPECIES.length];
+  const activeWeatherSpecies = getSpecies(activeWeatherSpeciesId);
+  const weatherMeta = WEATHER_LABELS[wh.currentWeather] ?? WEATHER_LABELS.sunny;
+
+  const flipDailyCap = Math.max(flip.todayLeft + flip.flipped.length, 3 + (vipLv >= 7 ? 1 : 0));
+
+  // ---- Meicaolu Handlers ----
+  const handleChallengeMeicaolu = () => {
+    if (weakenBoss && hydrated.stamps < MEICAOLU_WEAKEN_STAMPS) {
+      onToast(`邮票不足！能力削弱需要 ${MEICAOLU_WEAKEN_STAMPS} 张邮票。`);
+      return;
+    }
+    if (weakenBoss) {
+      onUpdateSave((prev) => ({
+        ...prev,
+        stamps: Math.max(0, prev.stamps - MEICAOLU_WEAKEN_STAMPS),
+      }));
+    }
+    audio.playSfx('shutterWipe');
+    if (onStartLegendBattle) {
+      onStartLegendBattle({
+        speciesId: 'meicaolu',
+        level: weakenBoss ? 48 : 60,
+        weakened: weakenBoss,
+        weather: 'sunny',
+      });
+    } else {
+      onToast('美草鹿传说挑战入口就绪！前往对战中心即可迎战！');
+    }
+  };
+
+  const handleClaimMeicaoluPity = () => {
+    if (pity.attempts < 20 || pity.claimed) return;
+    const isShiny = Math.random() < 0.2;
+    const pet = createSpriteInstance('meicaolu', 36, {
+      crownTarget: isShiny ? 5 : 4,
+      isShiny,
+      caughtMap: '传说试炼 · 保底领取',
+      caughtDate: getVirtualDayKey(hydrated),
+    });
+    const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const added = addSpriteToSave(h, pet);
+      return recordDailyTask(
+        {
+          ...added.next,
+          v3: {
+            ...h.v3,
+            legendPity: {
+              ...h.v3.legendPity,
+              meicaolu: { ...(h.v3.legendPity.meicaolu ?? { attempts: 20, clearedS: false }), claimed: true },
+            },
+          },
+        },
+        'act_catch',
+      ).save;
+    });
+    audio.playSfx('victoryFanfare');
+    onPickupToast?.({
+      itemName: `${isShiny ? '异色五品 ' : ''}美草鹿`,
+      destination: destIsParty ? 'bag' : 'warehouse',
+      iconSrc: getSpriteAssetPath('meicaolu', isShiny),
+    });
+    onToast(`保底达成！传说精灵【美草鹿】已加入${destIsParty ? '随身队伍' : '精灵仓库'}！`);
+  };
+
+  // ---- Dragon Orb Handlers ----
+  const handleRollDragonOrb = () => {
+    if (hydrated.pearls < DRAGON_ORB_COST) {
+      onToast(`珍珠不足！寻珠一次需要 ${DRAGON_ORB_COST.toLocaleString()} 珍珠。`);
+      return;
+    }
+    const misses = Number(hydrated.flags.dragonOrbMiss ?? 0);
+    const guaranteed = misses >= 2;
+    const hit = guaranteed || Math.random() < 0.64;
+    onUpdateSave((prev) => {
+      if (prev.pearls < DRAGON_ORB_COST) return prev;
+      if (hit) {
+        return {
+          ...prev,
+          pearls: prev.pearls - DRAGON_ORB_COST,
+          items: { ...prev.items, dragon_orb: (prev.items.dragon_orb ?? 0) + 1 },
+          flags: { ...prev.flags, dragonOrbMiss: 0 },
+        };
+      }
+      return {
+        ...prev,
+        pearls: prev.pearls - DRAGON_ORB_COST + 500,
+        items: { ...prev.items, donut_small: (prev.items.donut_small ?? 0) + 2 },
+        flags: { ...prev.flags, dragonOrbMiss: misses + 1 },
+      };
+    });
+    if (hit) {
+      audio.playSfx('rouletteWin');
+      onPickupToast?.({
+        itemId: 'dragon_orb',
+        itemName: '七星龙珠',
+        count: 1,
+      });
+      onToast(
+        guaranteed
+          ? `保底光芒闪耀！寻得【七星龙珠 ×1】（当前 ${dragonOrbs + 1}/7）！`
+          : `好运降临！寻得【七星龙珠 ×1】（当前 ${dragonOrbs + 1}/7）！`,
+      );
+    } else {
+      audio.playSfx('coin');
+      onToast(`差一点摸到龙珠！获得安抚礼：500 珍珠 + 小甜甜圈 ×2（再寻 ${2 - misses} 次必得龙珠！）`);
+    }
+  };
+
+  const handleSummonFairyDragon = () => {
+    if (dragonOrbs < 7) return;
+    const isShiny = Math.random() < 0.16;
+    const pet = createSpriteInstance('xiannvlong', 40, {
+      crownTarget: isShiny ? 5 : 4,
+      isShiny,
+      caughtMap: '七星神龙许愿坛',
+      caughtDate: getVirtualDayKey(hydrated),
+    });
+    const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      if ((h.items.dragon_orb ?? 0) < 7) return prev;
+      const added = addSpriteToSave(h, pet);
+      return recordDailyTask(
+        {
+          ...added.next,
+          items: { ...h.items, dragon_orb: (h.items.dragon_orb ?? 0) - 7 },
+          v3: {
+            ...h.v3,
+            dragonOrbClaimedCount: (h.v3.dragonOrbClaimedCount ?? 0) + 1,
+          },
+        },
+        'act_catch',
+      ).save;
+    });
+    audio.playSfx('victoryFanfare');
+    onPickupToast?.({
+      itemName: '仙女龙',
+      destination: destIsParty ? 'bag' : 'warehouse',
+      iconSrc: getSpriteAssetPath('xiannvlong', isShiny),
+    });
+    onToast(`七星连珠！黄金 2 星【仙女龙】降临并加入${destIsParty ? '随身队伍' : '精灵仓库'}！`);
+  };
+
+  // ---- Weather Hall Handlers ----
+  const handleClaimWeatherMilestone = (m: 3 | 6 | 9) => {
+    if (wh.wins < m || wh.claimedMilestones.includes(m)) return;
+    if (m === 3 || m === 6) {
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        if (h.v3.weatherHall.claimedMilestones.includes(m)) return prev;
+        return {
+          ...h,
+          items: { ...h.items, donut_mid: (h.items.donut_mid ?? 0) + 5 },
+          v3: {
+            ...h.v3,
+            weatherHall: {
+              ...h.v3.weatherHall,
+              claimedMilestones: [...h.v3.weatherHall.claimedMilestones, m],
+            },
+          },
+        };
+      });
+      audio.playSfx('pickupSweep');
+      onPickupToast?.({ itemId: 'donut_mid', itemName: '中甜甜圈', count: 5 });
+      onToast(`领取 ${m} 胜里程碑奖励：中甜甜圈 ×5！`);
+      return;
+    }
+    // 9 wins -> claim featured classic species and rotate to next!
+    const isShiny = Math.random() < 0.14;
+    const pet = createSpriteInstance(activeWeatherSpeciesId, 30, {
+      crownTarget: isShiny ? 5 : 4,
+      isShiny,
+      caughtMap: '绝版精灵气象馆',
+      caughtDate: getVirtualDayKey(hydrated),
+    });
+    const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const added = addSpriteToSave(h, pet);
+      const nextIdx = (h.v3.weatherHall.featuredIndex + 1) % WEATHER_HALL_SPECIES.length;
+      const nextWeather = WEATHER_ROTATION[nextIdx % WEATHER_ROTATION.length];
+      return recordDailyTask(
+        {
+          ...added.next,
+          v3: {
+            ...h.v3,
+            weatherHall: {
+              wins: 0,
+              claimedMilestones: [],
+              featuredIndex: nextIdx,
+              currentWeather: nextWeather,
+            },
+          },
+        },
+        'act_catch',
+      ).save;
+    });
+    audio.playSfx('victoryFanfare');
+    onPickupToast?.({
+      itemName: activeWeatherSpecies.name,
+      destination: destIsParty ? 'bag' : 'warehouse',
+      iconSrc: getSpriteAssetPath(activeWeatherSpeciesId, isShiny),
+    });
+    onToast(`9 胜达成！绝版精灵【${activeWeatherSpecies.name}】已免费领走，下一期已轮换！`);
+  };
+
+  // ---- Flip Card Handlers ----
+  const handleFlipOrb = (idx: number) => {
+    if (flip.flipped.includes(idx)) return;
+    if (flip.todayLeft <= 0) {
+      onToast('今日翻牌次数已用完，点「休息到明天」即可刷新！');
+      return;
+    }
+    const reward = FLIP_ORB_REWARDS[Math.floor(Math.random() * FLIP_ORB_REWARDS.length)];
+    const nextFlippedCount = flip.flipped.length + 1;
+    const bonusMid = nextFlippedCount === 3 ? 1 : 0;
+    const bonusLarge = nextFlippedCount === 6 ? 1 : 0;
+
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const f = h.v3.flipCard;
+      if (f.todayLeft <= 0 || f.flipped.includes(idx)) return prev;
+      const nextRev = Array.from({ length: 12 }, (_, i) => f.revealedValues[i] ?? 0);
+      nextRev[idx] = reward;
+      const costumeBonus = COSTUMES_BY_ID[h.equippedCostumeId]?.bonus;
+      const nextParty =
+        h.party.length > 0
+          ? h.party.map((sp, pi) => {
+              if (pi !== 0) return sp;
+              const copy = cloneSprite(sp);
+              addExp(copy, reward, costumeBonus);
+              return copy;
+            })
+          : h.party;
+      return recordDailyTask(
+        {
+          ...h,
+          party: nextParty,
+          items: {
+            ...h.items,
+            donut_mid: (h.items.donut_mid ?? 0) + bonusMid,
+            donut_large: (h.items.donut_large ?? 0) + bonusLarge,
+          },
+          v3: {
+            ...h.v3,
+            flipCard: {
+              ...f,
+              todayLeft: f.todayLeft - 1,
+              totalLeft: Math.max(0, f.totalLeft - 1),
+              flipped: [...f.flipped, idx],
+              revealedValues: nextRev,
+              earnedExp: f.earnedExp + reward,
+            },
+          },
+        },
+        'act_flipcard',
+      ).save;
+    });
+    audio.playSfx(reward >= 5000 ? 'rouletteWin' : 'coin');
+    onToast(
+      `翻开星光球！首宠获得 +${reward.toLocaleString()} 经验${bonusMid ? ' · 额外赠中甜甜圈 ×1！' : bonusLarge ? ' · 额外赠大甜甜圈 ×1！' : '！'}`,
+    );
+  };
+
+  // ---- Dream Space Handlers ----
+  const handleStartDreamNeedle = () => {
+    if (dream.triesLeft <= 0) {
+      onToast('今日幻梦空间次数已用完，休息到明天再来吧！');
+      return;
+    }
+    setDreamResult('none');
+    needleRef.current = 8;
+    dirRef.current = 1;
+    setNeedlePos(8);
+    setDreamRunning(true);
+    audio.playSfx('click');
+  };
+
+  const handleStopDreamNeedle = useCallback(() => {
+    if (!dreamRunning) return;
+    setDreamRunning(false);
+    const pos = needleRef.current;
+    const isBullseye = pos >= 46 && pos <= 54;
+    const isGreen = pos >= 38 && pos <= 62;
+
+    if (isBullseye) {
+      setDreamResult('bullseye');
+      const isShiny = Math.random() < 0.16;
+      const pet = createSpriteInstance(dreamSpecies.id, 18, {
+        crownTarget: isShiny ? 5 : 4,
+        isShiny,
+        caughtMap: '幻梦空间 · 完美共鸣',
+        caughtDate: getVirtualDayKey(hydrated),
+      });
+      const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        const added = addSpriteToSave(h, pet);
+        const nextPick =
+          DREAM_SPACE_POOL[Math.floor(Math.random() * DREAM_SPACE_POOL.length)];
+        return recordDailyTask(
+          {
+            ...added.next,
+            v3: {
+              ...h.v3,
+              dreamSpace: {
+                ...h.v3.dreamSpace,
+                triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+                featuredSpeciesId: nextPick,
+              },
+            },
+          },
+          'act_catch',
+        ).save;
+      });
+      audio.playSfx('catchSuccess');
+      onPickupToast?.({
+        itemName: dreamSpecies.name,
+        destination: destIsParty ? 'bag' : 'warehouse',
+        iconSrc: getSpriteAssetPath(dreamSpecies.id, isShiny),
+      });
+      onToast(`完美金心共鸣！免费收服【${dreamSpecies.name}】！`);
+    } else if (isGreen) {
+      setDreamResult('weakened');
+      audio.playSfx('rouletteWin');
+      onToast(`命中绿区！【${dreamSpecies.name}】已大幅虚弱，可直接尝试免费捕捉或进入对战！`);
+    } else {
+      setDreamResult('miss');
+      const bonusDonut = vipLv >= 2 ? 'donut_mid' : 'donut_small';
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        return {
+          ...h,
+          pearls: h.pearls + 300,
+          items: { ...h.items, [bonusDonut]: (h.items[bonusDonut] ?? 0) + 1 },
+          v3: {
+            ...h.v3,
+            dreamSpace: {
+              ...h.v3.dreamSpace,
+              triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+            },
+          },
+        };
+      });
+      audio.playSfx('buff');
+      onToast(
+        `差一点点！获得幻梦安抚礼：300 珍珠 + ${vipLv >= 2 ? '中甜甜圈' : '小甜甜圈'} ×1！`,
+      );
+    }
+  }, [dreamRunning, dreamSpecies, hydrated, onPickupToast, onToast, onUpdateSave, vipLv]);
+
+  useEffect(() => {
+    if (!dreamRunning || tab !== 'dream') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handleStopDreamNeedle();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [dreamRunning, tab, handleStopDreamNeedle]);
+
+  const handleDreamQuickCatch = () => {
+    if (dreamResult !== 'weakened') return;
+    const ok = Math.random() < 0.78;
+    const nextPick = DREAM_SPACE_POOL[Math.floor(Math.random() * DREAM_SPACE_POOL.length)];
+    if (ok) {
+      const pet = createSpriteInstance(dreamSpecies.id, 18, {
+        crownTarget: Math.random() < 0.35 ? 4 : 3,
+        caughtMap: '幻梦空间',
+        caughtDate: getVirtualDayKey(hydrated),
+      });
+      const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        const added = addSpriteToSave(h, pet);
+        return recordDailyTask(
+          {
+            ...added.next,
+            v3: {
+              ...h.v3,
+              dreamSpace: {
+                ...h.v3.dreamSpace,
+                triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+                featuredSpeciesId: nextPick,
+              },
+            },
+          },
+          'act_catch',
+        ).save;
+      });
+      audio.playSfx('catchSuccess');
+      onPickupToast?.({
+        itemName: dreamSpecies.name,
+        destination: destIsParty ? 'bag' : 'warehouse',
+        iconSrc: getSpriteAssetPath(dreamSpecies.id),
+      });
+      onToast(`捕捉成功！【${dreamSpecies.name}】加入${destIsParty ? '随身队伍' : '精灵仓库'}！`);
+    } else {
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        return {
+          ...h,
+          pearls: h.pearls + 450,
+          items: { ...h.items, donut_mid: (h.items.donut_mid ?? 0) + 1 },
+          v3: {
+            ...h.v3,
+            dreamSpace: {
+              ...h.v3.dreamSpace,
+              triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+            },
+          },
+        };
+      });
+      audio.playSfx('ballShake');
+      onToast(`${dreamSpecies.name} 害羞地溜回梦境，留下 450 珍珠与中甜甜圈 ×1！`);
+    }
+    setDreamResult('none');
+  };
+
+  const NAV_CARDS: ReadonlyArray<{ id: ActivityHubTab; title: string; sub: string; badge?: string }> = [
+    { id: 'meicaolu', title: '美草鹿传说', sub: '#339 仙女鹿', badge: `${pity.attempts}/20` },
+    { id: 'dragon', title: '七星神龙', sub: '#255 仙女龙', badge: `${Math.min(7, dragonOrbs)}/7` },
+    { id: 'weather', title: '绝版气象馆', sub: '9 宠轮盘', badge: `${wh.wins}/9胜` },
+    { id: 'flip', title: '经验翻翻乐', sub: '4×3 星光球', badge: `余${flip.todayLeft}` },
+    { id: 'dream', title: '幻梦空间', sub: '时机捉宠', badge: `余${dream.triesLeft}` },
+  ];
+
+  return (
+    <FlashModal
+      variant="blue_steel"
+      width={880}
+      height={514}
+      title="活动与传说挑战大厅"
+      icon="challenge"
+      onClose={onClose}
+      headerRight={
+        <>
+          <div className="flash-currency-pill">
+            <PearlDot size={15} />
+            <span>{hydrated.pearls.toLocaleString()}</span>
+          </div>
+          <div className="flash-currency-pill">
+            <StampBadge size={15} />
+            <span>{hydrated.stamps}</span>
+          </div>
+        </>
+      }
+      bodyStyle={{
+        padding: '9px 13px 11px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 9,
+        overflow: 'hidden',
+      }}
+    >
+      {/* 5-Card Top Nav */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 7 }}>
+        {NAV_CARDS.map((card) => {
+          const active = card.id === tab;
+          return (
+            <button
+              key={card.id}
+              type="button"
+              onClick={() => {
+                audio.playSfx('click');
+                setDreamRunning(false);
+                setTab(card.id);
+              }}
+              style={{
+                padding: '6px 9px',
+                borderRadius: 8,
+                textAlign: 'left',
+                background: active
+                  ? 'linear-gradient(180deg, #FFE878 0%, #F59E0B 100%)'
+                  : 'linear-gradient(180deg, #1E3A68 0%, #102344 100%)',
+                border: active ? '2.5px solid #1B0904' : '2px solid #4A78B8',
+                boxShadow: active
+                  ? 'inset 0 1.5px 0 #FFFCE0, 0 2px 0 #1B0904'
+                  : '0 2px 0 #09152B',
+                color: active ? '#2A0E04' : '#EAF4FF',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+                transition: 'transform 70ms ease, filter 70ms ease',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 900, whiteSpace: 'nowrap' }}>
+                  {card.title}
+                </span>
+                {card.badge && (
+                  <span
+                    className="tabular"
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 900,
+                      padding: '0 5px',
+                      borderRadius: 999,
+                      background: active ? '#2A0E04' : '#0B1A34',
+                      color: '#FFE866',
+                    }}
+                  >
+                    {card.badge}
+                  </span>
+                )}
+              </div>
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 800,
+                  color: active ? '#5C2804' : '#A9C8F0',
+                }}
+              >
+                {card.sub}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Focused Single-Theme Stage */}
+      {tab === 'meicaolu' && (
+        <div
+          style={{
+            flex: 1,
+            display: 'grid',
+            gridTemplateColumns: '1.08fr 1fr',
+            gap: 12,
+            minHeight: 0,
+          }}
+        >
+          {/* Left: Huge Normal + Shiny Preview */}
+          <div
+            style={{
+              borderRadius: 11,
+              padding: '12px 14px',
+              background:
+                'radial-gradient(circle at 50% 42%, rgba(74, 222, 128, 0.34) 0%, rgba(16, 56, 36, 0.92) 72%)',
+              border: '2.5px solid #4ADE80',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span
+                style={{
+                  padding: '2px 10px',
+                  borderRadius: 999,
+                  background: '#143B24',
+                  border: '1.5px solid #86EFAC',
+                  color: '#DCFCE7',
+                  fontSize: 13,
+                  fontWeight: 900,
+                }}
+              >
+                No.339 美草鹿 · 传说试炼
+              </span>
+              <span
+                style={{
+                  padding: '2px 10px',
+                  borderRadius: 999,
+                  background: '#7C4A03',
+                  border: '1.5px solid #FFE866',
+                  color: '#FFF9C4',
+                  fontSize: 12.5,
+                  fontWeight: 900,
+                }}
+              >
+                ☀ 晴朗天气
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <img
+                  src={assetUrl('./assets/sprites/meicaolu.png')}
+                  alt="美草鹿"
+                  draggable={false}
+                  className="sprite-idle"
+                  style={{
+                    width: 190,
+                    height: 190,
+                    objectFit: 'contain',
+                    filter: 'drop-shadow(0 6px 8px rgba(0,0,0,0.5))',
+                  }}
+                />
+                <span style={{ fontSize: 13, fontWeight: 900, color: '#DCFCE7' }}>普通形态</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <img
+                  src={assetUrl('./assets/sprites/meicaolu_shiny.png')}
+                  alt="异色美草鹿"
+                  draggable={false}
+                  style={{
+                    width: 162,
+                    height: 162,
+                    objectFit: 'contain',
+                    filter: 'drop-shadow(0 0 12px rgba(255, 224, 96, 0.7))',
+                  }}
+                />
+                <span style={{ fontSize: 13, fontWeight: 900, color: '#FFE878' }}>五品异色形态</span>
+              </div>
+            </div>
+
+            <div style={{ width: '100%' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 900, color: '#BBF7D0', marginBottom: 4 }}>
+                推荐克制精灵（火 / 冰 / 飞 / 毒）
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 5 }}>
+                {MEICAOLU_COUNTERS.map((cid) => {
+                  const cs = getSpecies(cid);
+                  return (
+                    <div
+                      key={cid}
+                      title={`${cs.name}（${cs.types.join('/')}）`}
+                      style={{
+                        padding: '3px 2px',
+                        borderRadius: 6,
+                        background: 'rgba(10, 32, 20, 0.82)',
+                        border: '1.5px solid #4ADE80',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 1,
+                      }}
+                    >
+                      <SpriteArt speciesId={cid} size={36} />
+                      <span
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 900,
+                          color: '#ECFDF5',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {cs.name}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Rules + 0/20 Pity + Weaken Toggle + Challenge CTA */}
+          <div
+            style={{
+              borderRadius: 11,
+              padding: 14,
+              background: 'rgba(12, 28, 56, 0.9)',
+              border: '2px solid #5D92D8',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 20, fontWeight: 900, color: '#FFFDF0' }} className="stroke-text">
+                  美草鹿传说挑战
+                </span>
+                <TypePill type="草" />
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#CFE3FF', marginTop: 6, lineHeight: 1.5 }}>
+                守护翡翠森林的传说草系精灵，招牌先手秘技「以直报怨」与「制裁」！
+              </div>
+            </div>
+
+            <div
+              className="parchment-box"
+              style={{
+                padding: '9px 12px',
+                fontSize: 13.5,
+                fontWeight: 900,
+                lineHeight: 1.5,
+              }}
+            >
+              <div>★ S 级评价直得规则：</div>
+              <div style={{ color: '#9A2406' }}>倒下 ≤ 4 只且 12 回合内获胜即可获得！</div>
+              <div style={{ fontSize: 12.5, color: '#5A2C0E', marginTop: 2 }}>
+                每次挑战不论胜负均累计 1 次保底进度，满 20 次必领美草鹿！
+              </div>
+            </div>
+
+            {/* 0 / 20 Pity Bar */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 13.5,
+                  fontWeight: 900,
+                  color: '#FFE88A',
+                }}
+                className="tabular"
+              >
+                <span>传说保底进度</span>
+                <span>{Math.min(20, pity.attempts)} / 20</span>
+              </div>
+              <div
+                style={{
+                  height: 20,
+                  borderRadius: 999,
+                  background: '#09152B',
+                  border: '2px solid #1B0904',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${Math.min(100, (pity.attempts / 20) * 100)}%`,
+                    height: '100%',
+                    background: 'linear-gradient(90deg, #34D399 0%, #FFE85E 100%)',
+                    transition: 'width 240ms ease',
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* 100 Stamp Weaken Toggle */}
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 9,
+                padding: '8px 11px',
+                borderRadius: 8,
+                background: weakenBoss ? 'rgba(255, 211, 79, 0.2)' : 'rgba(9, 21, 43, 0.72)',
+                border: weakenBoss ? '2px solid #FFD34F' : '1.5px solid #4A78B8',
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: 900,
+                color: '#FFF6D8',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={weakenBoss}
+                onChange={(e) => {
+                  audio.playSfx('click');
+                  setWeakenBoss(e.target.checked);
+                }}
+                style={{ width: 17, height: 17, accentColor: '#F59E0B' }}
+              />
+              <StampBadge size={16} />
+              <span style={{ flex: 1 }}>
+                100 邮票能力削弱（降至 Lv.48 · 持有 {hydrated.stamps} 张）
+              </span>
+            </label>
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              {pity.attempts >= 20 && !pity.claimed && (
+                <button
+                  type="button"
+                  className="flash-btn-green"
+                  onClick={handleClaimMeicaoluPity}
+                  style={{ flex: 1, padding: '11px 12px', fontSize: 14.5 }}
+                >
+                  <Gift size={17} />
+                  <span>保底领取美草鹿</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="sn-btn-slant"
+                onClick={handleChallengeMeicaolu}
+                style={{ flex: 1.3, padding: '12px 18px', fontSize: 16.5, minHeight: 46 }}
+              >
+                <Zap size={18} />
+                <span>挑战美草鹿</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'dragon' && (
+        <div
+          style={{
+            flex: 1,
+            display: 'grid',
+            gridTemplateColumns: '0.92fr 1.2fr',
+            gap: 14,
+            minHeight: 0,
+          }}
+        >
+          <div
+            style={{
+              borderRadius: 11,
+              padding: 14,
+              background:
+                'radial-gradient(circle at 50% 42%, rgba(255, 162, 224, 0.34) 0%, rgba(44, 18, 66, 0.94) 76%)',
+              border: '2.5px solid #F472B6',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 17, fontWeight: 900, color: '#FFE8F8' }}>No.255 仙女龙</span>
+              <TypePill type="龙" />
+            </div>
+            <img
+              src={assetUrl('./assets/sprites/xiannvlong.png')}
+              alt="仙女龙"
+              draggable={false}
+              className="sprite-idle"
+              style={{
+                width: 218,
+                height: 218,
+                objectFit: 'contain',
+                filter: 'drop-shadow(0 0 18px rgba(255, 186, 92, 0.65))',
+              }}
+            />
+            <div style={{ fontSize: 13, fontWeight: 900, color: '#FFD88A', textAlign: 'center' }}>
+              黄金 2 星传说神龙 · 已召唤 {hydrated.v3.dragonOrbClaimedCount ?? 0} 次
+            </div>
+          </div>
+
+          <div
+            style={{
+              borderRadius: 11,
+              padding: 16,
+              background: 'rgba(12, 26, 54, 0.9)',
+              border: '2px solid #F59E0B',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 900, color: '#FFE878' }}>
+                七星神龙许愿坛（已集齐 {Math.min(7, dragonOrbs)} / 7 颗）
+              </div>
+              <div style={{ fontSize: 13.5, fontWeight: 800, color: '#D4E6FF', marginTop: 4 }}>
+                当前共持有七星龙珠 <strong style={{ color: '#FFE866' }}>{dragonOrbs}</strong> 颗 ·
+                每连续 2 次未中，第 3 次寻珠 <strong>100% 必得缺失龙珠！</strong>
+              </div>
+            </div>
+
+            {/* 7 Glowing Dragon Ball Slots */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 8 }}>
+              {Array.from({ length: 7 }).map((_, i) => {
+                const lit = i < dragonOrbs;
+                return (
+                  <div
+                    key={i}
+                    style={{
+                      padding: '10px 4px',
+                      borderRadius: 10,
+                      background: lit
+                        ? 'radial-gradient(circle, rgba(255, 188, 48, 0.45) 0%, #3E1A04 82%)'
+                        : '#0C1730',
+                      border: lit ? '2.5px solid #FFE85E' : '2px dashed #4A6A9B',
+                      boxShadow: lit ? '0 0 14px rgba(255, 178, 36, 0.65)' : undefined,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 5,
+                    }}
+                  >
+                    <img
+                      src={assetUrl('./assets/items/dragon_orb.png')}
+                      alt={`${i + 1}星龙珠`}
+                      draggable={false}
+                      style={{
+                        width: 44,
+                        height: 44,
+                        objectFit: 'contain',
+                        filter: lit
+                          ? 'drop-shadow(0 0 6px #FFE866)'
+                          : 'grayscale(1) brightness(0.35)',
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 900,
+                        color: lit ? '#FFE878' : '#7E98BF',
+                      }}
+                    >
+                      {i + 1}星
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: 12 }}>
+              <button
+                type="button"
+                className="flash-btn-blue"
+                disabled={hydrated.pearls < DRAGON_ORB_COST}
+                onClick={handleRollDragonOrb}
+                style={{ padding: '12px 14px', fontSize: 15 }}
+              >
+                <PearlDot size={16} />
+                <span>珍珠寻珠 ({DRAGON_ORB_COST.toLocaleString()} 珍珠)</span>
+              </button>
+              <button
+                type="button"
+                className="sn-btn-slant"
+                disabled={dragonOrbs < 7}
+                onClick={handleSummonFairyDragon}
+                style={{ padding: '12px 16px', fontSize: 15.5, minHeight: 46 }}
+              >
+                <Sparkles size={18} />
+                <span>集齐 7 龙珠 · 召唤仙女龙</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'weather' && (
+        <div
+          style={{
+            flex: 1,
+            display: 'grid',
+            gridTemplateColumns: '1.05fr 1fr',
+            gap: 12,
+            minHeight: 0,
+          }}
+        >
+          {/* Left: 9-Petal Circular Wheel Layout */}
+          <div
+            style={{
+              borderRadius: 11,
+              position: 'relative',
+              background:
+                'radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.25) 0%, #0C1C3A 76%)',
+              border: '2.5px solid #38BDF8',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+            }}
+          >
+            {/* Outer ring */}
+            <div
+              style={{
+                position: 'relative',
+                width: 318,
+                height: 318,
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 28,
+                  borderRadius: '50%',
+                  border: '2.5px dashed rgba(255, 224, 112, 0.5)',
+                }}
+              />
+              {WEATHER_HALL_SPECIES.map((sid, idx) => {
+                const angleRad = ((idx * 40 - 90) * Math.PI) / 180;
+                const cx = 159 + Math.cos(angleRad) * 124;
+                const cy = 159 + Math.sin(angleRad) * 124;
+                const isCur = idx === wh.featuredIndex % WEATHER_HALL_SPECIES.length;
+                const sp = getSpecies(sid);
+                return (
+                  <button
+                    key={sid}
+                    type="button"
+                    title={`点击切换查看：${sp.name}`}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      onUpdateSave((prev) => {
+                        const h = ensureV3State(prev);
+                        return {
+                          ...h,
+                          v3: {
+                            ...h.v3,
+                            weatherHall: {
+                              ...h.v3.weatherHall,
+                              featuredIndex: idx,
+                              currentWeather: WEATHER_ROTATION[idx % WEATHER_ROTATION.length],
+                            },
+                          },
+                        };
+                      });
+                    }}
+                    style={{
+                      position: 'absolute',
+                      left: cx - 31,
+                      top: cy - 31,
+                      width: 62,
+                      height: 62,
+                      borderRadius: '50%',
+                      background: isCur
+                        ? 'radial-gradient(circle, #FFF3B0 0%, #F59E0B 100%)'
+                        : 'rgba(18, 40, 78, 0.92)',
+                      border: isCur ? '3px solid #1B0904' : '2px solid #5D92D8',
+                      boxShadow: isCur ? '0 0 14px rgba(255, 224, 90, 0.85)' : undefined,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      zIndex: isCur ? 4 : 2,
+                      transition: 'transform 90ms ease',
+                      transform: isCur ? 'scale(1.1)' : 'scale(1)',
+                    }}
+                  >
+                    <SpriteArt speciesId={sid} size={46} />
+                  </button>
+                );
+              })}
+
+              {/* Center Active Featured Sprite */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  width: 126,
+                  height: 126,
+                  borderRadius: '50%',
+                  background: 'radial-gradient(circle, rgba(255,232,120,0.32), #0D2042 75%)',
+                  border: '3px solid #FFD34F',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <SpriteArt speciesId={activeWeatherSpeciesId} size={86} className="sprite-idle" />
+                <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE878', marginTop: -4 }}>
+                  {activeWeatherSpecies.name}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: 9-Win Progress Bar & Milestones */}
+          <div
+            style={{
+              borderRadius: 11,
+              padding: 14,
+              background: 'rgba(12, 28, 56, 0.9)',
+              border: '2px solid #5D92D8',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 19, fontWeight: 900, color: '#FFFDF0' }}>
+                  当期：{activeWeatherSpecies.name}
+                </span>
+                {activeWeatherSpecies.types.map((t) => (
+                  <TypePill key={t} type={t} />
+                ))}
+                <span
+                  style={{
+                    marginLeft: 'auto',
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    background: weatherMeta.color,
+                    border: '1.5px solid #1B0904',
+                    color: '#FFFFFF',
+                    fontSize: 12.5,
+                    fontWeight: 900,
+                  }}
+                >
+                  {weatherMeta.name}
+                </span>
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#CBE1FF', marginTop: 5 }}>
+                天气效果：{weatherMeta.tip} · 点击左侧任意花瓣可自由选择目标绝版精灵！
+              </div>
+            </div>
+
+            {/* 9-Win Track */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div
+                className="tabular"
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 14,
+                  fontWeight: 900,
+                  color: '#FFE878',
+                }}
+              >
+                <span>绝版气象馆胜场进度</span>
+                <span>{Math.min(9, wh.wins)} / 9 胜</span>
+              </div>
+              <div
+                style={{
+                  height: 20,
+                  borderRadius: 999,
+                  background: '#09152B',
+                  border: '2px solid #1B0904',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${Math.min(100, (wh.wins / 9) * 100)}%`,
+                    height: '100%',
+                    background: 'linear-gradient(90deg, #38BDF8 0%, #FFE85E 100%)',
+                    transition: 'width 240ms ease',
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* 3 / 6 / 9 Milestone Cards */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              {([3, 6, 9] as const).map((m) => {
+                const claimed = wh.claimedMilestones.includes(m);
+                const ready = wh.wins >= m && !claimed;
+                return (
+                  <div
+                    key={m}
+                    style={{
+                      padding: '9px 8px',
+                      borderRadius: 9,
+                      background: ready
+                        ? 'rgba(255, 224, 90, 0.2)'
+                        : claimed
+                          ? 'rgba(74, 222, 128, 0.14)'
+                          : '#0B1A34',
+                      border: ready
+                        ? '2px solid #FFE85E'
+                        : claimed
+                          ? '1.5px solid #4ADE80'
+                          : '1.5px solid #4A78B8',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 5,
+                      textAlign: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 900, color: '#FFE88A' }}>{m} 胜</span>
+                    {m === 9 ? (
+                      <SpriteArt speciesId={activeWeatherSpeciesId} size={42} />
+                    ) : (
+                      <ItemSpriteIcon itemId="donut_mid" size={38} alt="中甜甜圈" />
+                    )}
+                    <span style={{ fontSize: 12, fontWeight: 800, color: '#EAF4FF' }}>
+                      {m === 9 ? activeWeatherSpecies.name : '中甜甜圈 ×5'}
+                    </span>
+                    <button
+                      type="button"
+                      className={ready ? 'flash-btn-green' : 'flash-btn-secondary'}
+                      disabled={!ready}
+                      onClick={() => handleClaimWeatherMilestone(m)}
+                      style={{ padding: '3px 10px', fontSize: 12, width: '100%' }}
+                    >
+                      {claimed ? '已领' : ready ? '领取' : '未达'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className="sn-btn-slant"
+              onClick={() => {
+                audio.playSfx('shutterWipe');
+                if (onStartWeatherBattle) {
+                  onStartWeatherBattle({
+                    speciesId: activeWeatherSpeciesId,
+                    level: Math.max(20, (hydrated.party[0]?.level ?? 25) - 2),
+                    weather: wh.currentWeather,
+                  });
+                } else {
+                  onToast(`已锁定气象馆目标：${activeWeatherSpecies.name}！`);
+                }
+              }}
+              style={{ width: '100%', padding: '12px 18px', fontSize: 16, minHeight: 46 }}
+            >
+              <Zap size={18} />
+              <span>挑战 {activeWeatherSpecies.name}（赢取胜场！）</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'flip' && (
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '10px 14px',
+            borderRadius: 11,
+            background: 'radial-gradient(circle at 50% 25%, #24457E 0%, #0D1E3D 82%)',
+            border: '2px solid #5D92D8',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ fontSize: 17, fontWeight: 900, color: '#FFE878' }}>
+                经验翻翻乐（4×3 星光琥珀球）
+              </span>
+              <span
+                className="tabular"
+                style={{
+                  padding: '2px 10px',
+                  borderRadius: 999,
+                  background: '#09152B',
+                  border: '1.5px solid #FFD34F',
+                  color: '#FFE878',
+                  fontSize: 13,
+                  fontWeight: 900,
+                }}
+              >
+                今日剩余 {flip.todayLeft} / {flipDailyCap}
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span className="tabular" style={{ fontSize: 13.5, fontWeight: 900, color: '#86EFAC' }}>
+                累计获得经验：{flip.earnedExp.toLocaleString()}
+              </span>
+              {flip.todayLeft <= 0 && (
+                <button
+                  type="button"
+                  className="flash-btn-secondary"
+                  onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
+                  style={{ padding: '4px 10px', fontSize: 12.5 }}
+                >
+                  <Moon size={14} />
+                  <span>休息到明天</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 4x3 Grid of 12 Glowing Amber Orbs */}
+          <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+            {Array.from({ length: 12 }).map((_, idx) => {
+              const isOpen = flip.flipped.includes(idx);
+              const val = flip.revealedValues[idx] ?? 0;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={isOpen || flip.todayLeft <= 0}
+                  onClick={() => handleFlipOrb(idx)}
+                  style={{
+                    borderRadius: 12,
+                    background: isOpen
+                      ? 'linear-gradient(180deg, #FFF7CC 0%, #F5B82E 100%)'
+                      : 'radial-gradient(circle at 38% 30%, #FFE88A 0%, #F59E0B 48%, #9A3F06 100%)',
+                    border: isOpen ? '2.5px solid #1B0904' : '2.5px solid #FFE878',
+                    boxShadow: isOpen
+                      ? 'inset 0 2px 0 #FFFFFF, 0 2px 0 #1B0904'
+                      : '0 0 14px rgba(255, 194, 48, 0.45), inset 0 4px 8px rgba(255,255,255,0.45), 0 3px 0 #1B0904',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
+                    color: '#2B0F02',
+                    transition: 'transform 90ms ease, filter 90ms ease',
+                  }}
+                >
+                  {isOpen ? (
+                    <>
+                      <span style={{ fontSize: 12.5, fontWeight: 900, color: '#7C2D12' }}>经验爆发</span>
+                      <span className="tabular" style={{ fontSize: 19, fontWeight: 900, color: '#B82E06' }}>
+                        +{val.toLocaleString()}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={26} color="#FFFDF5" />
+                      <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFFDF5' }} className="stroke-text">
+                        点我翻开
+                      </span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: 13,
+              fontWeight: 900,
+              color: '#D8EAFF',
+            }}
+          >
+            <span>单球奖励：+1,500 ~ +8,000 经验（直发首宠）</span>
+            <span style={{ color: '#FFE878' }}>
+              本板里程碑：翻 3 球赠「中甜甜圈 ×1」· 翻 6 球赠「大甜甜圈 ×1」
+            </span>
+          </div>
+        </div>
+      )}
+
+      {tab === 'dream' && (
+        <div
+          style={{
+            flex: 1,
+            borderRadius: 11,
+            padding: '14px 20px',
+            background:
+              'radial-gradient(circle at 50% 35%, #4C1D95 0%, #24104A 56%, #120826 100%)',
+            border: '2.5px solid #C084FC',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 17, fontWeight: 900, color: '#F5D0FE' }}>
+              ✦ 幻梦空间 · 神秘精灵邂逅
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span
+                className="tabular"
+                style={{
+                  padding: '2px 11px',
+                  borderRadius: 999,
+                  background: '#1C0938',
+                  border: '1.5px solid #E879F9',
+                  color: '#FAE8FF',
+                  fontSize: 13,
+                  fontWeight: 900,
+                }}
+              >
+                今日剩余 {dream.triesLeft} / 3 次
+              </span>
+              <button
+                type="button"
+                className="flash-btn-secondary"
+                disabled={dreamRunning}
+                onClick={() => {
+                  const next =
+                    DREAM_SPACE_POOL[
+                      (DREAM_SPACE_POOL.indexOf(dreamSpecies.id as (typeof DREAM_SPACE_POOL)[number]) + 1) %
+                        DREAM_SPACE_POOL.length
+                    ];
+                  onUpdateSave((prev) => {
+                    const h = ensureV3State(prev);
+                    return {
+                      ...h,
+                      v3: { ...h.v3, dreamSpace: { ...h.v3.dreamSpace, featuredSpeciesId: next } },
+                    };
+                  });
+                  setDreamResult('none');
+                  audio.playSfx('click');
+                }}
+                style={{ padding: '4px 10px', fontSize: 12.5 }}
+              >
+                换一只精灵
+              </button>
+            </div>
+          </div>
+
+          {/* Floating Mystery Pet in Nebula Ring */}
+          <div
+            style={{
+              position: 'relative',
+              width: 196,
+              height: 168,
+              borderRadius: '50%',
+              background: 'radial-gradient(circle, rgba(232,121,249,0.34), transparent 72%)',
+              border: '2.5px dashed rgba(245, 208, 254, 0.65)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <SpriteArt speciesId={dreamSpecies.id} size={136} className="sprite-idle" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: -8 }}>
+              <span style={{ fontSize: 14, fontWeight: 900, color: '#FFFFFF' }} className="stroke-text">
+                {dreamSpecies.name}
+              </span>
+              {dreamSpecies.types.map((t) => (
+                <TypePill key={t} type={t} />
+              ))}
+            </div>
+          </div>
+
+          {/* Interactive Oscillating Timing-Needle Bar */}
+          <div style={{ width: '100%', maxWidth: 580, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div
+              style={{
+                position: 'relative',
+                height: 30,
+                borderRadius: 999,
+                background: '#16082E',
+                border: '3px solid #1B0904',
+                boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.7), 0 0 12px rgba(192,132,252,0.45)',
+                overflow: 'hidden',
+              }}
+            >
+              {/* Green sweet-spot zone (38% ~ 62%) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '38%',
+                  width: '24%',
+                  top: 0,
+                  bottom: 0,
+                  background: 'linear-gradient(180deg, #86EFAC 0%, #22C55E 100%)',
+                }}
+              />
+              {/* Gold bullseye zone (46% ~ 54%) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '46%',
+                  width: '8%',
+                  top: 0,
+                  bottom: 0,
+                  background: 'linear-gradient(180deg, #FFF7AE 0%, #F59E0B 100%)',
+                }}
+              />
+              {/* Moving Needle */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `calc(${needlePos.toFixed(1)}% - 5px)`,
+                  top: -2,
+                  bottom: -2,
+                  width: 10,
+                  borderRadius: 4,
+                  background: '#FFFFFF',
+                  border: '2px solid #1B0904',
+                  boxShadow: '0 0 10px #FFFFFF',
+                }}
+              />
+            </div>
+            <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 900, color: '#E9D5FF' }}>
+              指针停在 <span style={{ color: '#86EFAC' }}>绿色区</span> 削弱精灵 · 命中正中{' '}
+              <span style={{ color: '#FFE866' }}>金色心区</span> 直接 100% 免费收服！
+            </div>
+          </div>
+
+          {/* Dream Action Buttons */}
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            {dreamResult === 'weakened' ? (
+              <>
+                <button
+                  type="button"
+                  className="sn-btn-slant"
+                  onClick={handleDreamQuickCatch}
+                  style={{ padding: '10px 22px', fontSize: 15 }}
+                >
+                  <Sparkles size={16} />
+                  <span>直接免费捕捉（高成功率！）</span>
+                </button>
+                {onStartDreamBattle && (
+                  <button
+                    type="button"
+                    className="flash-btn-blue"
+                    onClick={() => {
+                      setDreamResult('none');
+                      onUpdateSave((prev) => {
+                        const h = ensureV3State(prev);
+                        return {
+                          ...h,
+                          v3: {
+                            ...h.v3,
+                            dreamSpace: {
+                              ...h.v3.dreamSpace,
+                              triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+                            },
+                          },
+                        };
+                      });
+                      onStartDreamBattle({
+                        speciesId: dreamSpecies.id,
+                        level: 18,
+                        weakenRatio: 0.35,
+                      });
+                    }}
+                    style={{ padding: '10px 18px', fontSize: 14.5 }}
+                  >
+                    进入虚弱对战（剩 35% 血）
+                  </button>
+                )}
+              </>
+            ) : dreamRunning ? (
+              <button
+                type="button"
+                className="sn-btn-slant"
+                onClick={handleStopDreamNeedle}
+                style={{ padding: '11px 32px', fontSize: 16.5, minHeight: 44 }}
+              >
+                <Zap size={18} />
+                <span>锁定星光！</span>
+              </button>
+            ) : dream.triesLeft <= 0 ? (
+              <button
+                type="button"
+                className="sn-btn-slant"
+                onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
+                style={{ padding: '10px 22px', fontSize: 14.5 }}
+              >
+                <Moon size={16} />
+                <span>休息到明天（刷新次数）</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="sn-btn-slant"
+                onClick={handleStartDreamNeedle}
+                style={{ padding: '11px 30px', fontSize: 16, minHeight: 44 }}
+              >
+                <Sparkles size={17} />
+                <span>开始星光共鸣</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </FlashModal>
+  );
+};
+
+// ==================== 9. DailyActivityAndVipModal（每日活跃度 & 零氪荣誉 VIP1–9） ====================
+
+export interface DailyActivityAndVipModalProps extends V3ModalBaseProps {
+  initialTab?: 'activity' | 'vip';
+  onNavigateTask?: (taskId: string) => void;
+  onRestToTomorrow?: () => void;
+  onPickupToast?: V3PickupToastFn;
+}
+
+const CHEST_BONUS_META: Record<number, { shells: number; honor: number }> = {
+  25: { shells: 10, honor: 15 },
+  50: { shells: 20, honor: 25 },
+  75: { shells: 35, honor: 40 },
+  100: { shells: 60, honor: 60 },
+};
+
+export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  initialTab = 'activity',
+  onNavigateTask,
+  onRestToTomorrow,
+  onPickupToast,
+}) => {
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const day = getVirtualDayKey(hydrated);
+  const act = hydrated.v3.dailyActivity;
+  const hv = hydrated.v3.honorVip;
+  const [tab, setTab] = useState<'activity' | 'vip'>(initialTab);
+  const [selectedVipLv, setSelectedVipLv] = useState<number>(() =>
+    Math.min(9, Math.max(1, hv.level || 1)),
+  );
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  const signedHonorToday = hv.lastSignDay === day;
+  const nextTier = HONOR_VIP_TIERS.find((t) => t.level === hv.level + 1);
+  const viewTier = HONOR_VIP_TIERS.find((t) => t.level === selectedVipLv) ?? HONOR_VIP_TIERS[0];
+  const progressPct = Math.min(100, act.score);
+
+  const handleDailyHonorSign = () => {
+    if (signedHonorToday) {
+      onToast('今天已经完成荣誉签到啦，明天再来吧！');
+      return;
+    }
+    const extraStamp = hv.level >= 3 ? 1 : 0;
+    const shellBag = 15 + hv.level * 5;
+    let promotedTo = 0;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const curDay = getVirtualDayKey(h);
+      if (h.v3.honorVip.lastSignDay === curDay) return prev;
+      const g = grantHonorPoints(
+        {
+          ...h,
+          pearls: h.pearls + 1500,
+          stamps: h.stamps + extraStamp,
+          daily: { ...h.daily, signedIn: true },
+          v3: {
+            ...h.v3,
+            shells: h.v3.shells + shellBag,
+            honorVip: {
+              ...h.v3.honorVip,
+              lastSignDay: curDay,
+              totalSignDays: h.v3.honorVip.totalSignDays + 1,
+            },
+          },
+        },
+        30,
+      );
+      if (g.leveledUp) promotedTo = g.newLevel;
+      return recordDailyTask(g.save, 'act_signin').save;
+    });
+    audio.playSfx(promotedTo > 0 ? 'victoryFanfare' : 'badge');
+    onToast(
+      `荣誉签到成功！+30 荣誉积分 · +${shellBag} 贝壳 · +1,500 珍珠${extraStamp ? ' · VIP 赠邮票 ×1' : ''}！`,
+    );
+  };
+
+  const handleClaimChest = (threshold: number) => {
+    const chest = DAILY_ACTIVITY_CHESTS.find((c) => c.threshold === threshold);
+    if (!chest) return;
+    if (act.score < threshold || act.claimedChests.includes(threshold)) return;
+    const extra = CHEST_BONUS_META[threshold] ?? { shells: 10, honor: 15 };
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      if (h.v3.dailyActivity.claimedChests.includes(threshold)) return prev;
+      const nextItems = { ...h.items };
+      for (const it of chest.items ?? []) {
+        nextItems[it.itemId] = (nextItems[it.itemId] ?? 0) + it.count;
+      }
+      const updated: SaveSlot = {
+        ...h,
+        pearls: h.pearls + chest.pearls,
+        stamps: h.stamps + chest.stamps,
+        reputation: h.reputation + chest.reputation,
+        items: nextItems,
+        v3: {
+          ...h.v3,
+          shells: h.v3.shells + extra.shells,
+          dailyActivity: {
+            ...h.v3.dailyActivity,
+            claimedChests: [...h.v3.dailyActivity.claimedChests, threshold],
+          },
+        },
+      };
+      return grantHonorPoints(updated, extra.honor).save;
+    });
+    audio.playSfx('pickupSweep');
+    onPickupToast?.({
+      itemId: chest.items?.[0]?.itemId ?? 'donut_mid',
+      itemName: chest.label,
+      message: `开启【${chest.label}】：+${chest.pearls} 珍珠 · +${extra.shells} 贝壳 · +${extra.honor} 荣誉！`,
+    });
+    onToast(
+      `开启【${chest.label}】！获得 ${chest.pearls.toLocaleString()} 珍珠、${chest.stamps} 邮票、${extra.shells} 贝壳、${extra.honor} 荣誉积分！`,
+    );
+  };
+
+  return (
+    <FlashModal
+      variant="crimson"
+      width={858}
+      height={506}
+      title="每日活跃度 & 荣誉 VIP"
+      icon="signin"
+      onClose={onClose}
+      headerLeft={
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            padding: '3px 10px',
+            borderRadius: 999,
+            background: '#220903',
+            border: '1.5px solid #FFE85E',
+            color: '#FFE878',
+            fontSize: 13,
+            fontWeight: 900,
+          }}
+        >
+          <Crown size={14} color="#FFE85E" />
+          <span>{hv.level > 0 ? `荣誉 VIP ${hv.level}` : '见习训练师'}</span>
+        </div>
+      }
+      headerRight={
+        <>
+          <div className="flash-currency-pill">
+            <ShellDot size={15} />
+            <span>{hydrated.v3.shells.toLocaleString()}</span>
+          </div>
+          <div className="flash-currency-pill">
+            <PearlDot size={15} />
+            <span>{hydrated.pearls.toLocaleString()}</span>
+          </div>
+        </>
+      }
+      bodyStyle={{
+        padding: '10px 14px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 9,
+        overflow: 'hidden',
+      }}
+    >
+      {/* 2 Clean Tabs */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <button
+          type="button"
+          className={`sn-tab ${tab === 'activity' ? 'active' : ''}`}
+          onClick={() => {
+            audio.playSfx('click');
+            setTab('activity');
+          }}
+          style={{ fontSize: 13.5 }}
+        >
+          每日活跃度（{act.score}/100）
+        </button>
+        <button
+          type="button"
+          className={`sn-tab ${tab === 'vip' ? 'active' : ''}`}
+          onClick={() => {
+            audio.playSfx('click');
+            setTab('vip');
+          }}
+          style={{ fontSize: 13.5 }}
+        >
+          荣誉 VIP
+        </button>
+        <button
+          type="button"
+          className="flash-btn-secondary"
+          onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
+          style={{ marginLeft: 'auto', padding: '5px 12px', fontSize: 13 }}
+        >
+          <Moon size={14} />
+          <span>休息到明天</span>
+        </button>
+      </div>
+
+      {tab === 'activity' ? (
+        <>
+          {/* Horizontal Progress Track 0 -> 100 + 4 Clickable Treasure Chests */}
+          <div
+            className="flash-subcard"
+            style={{
+              padding: '10px 14px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 9,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 14.5, fontWeight: 900, color: '#FFE878' }} className="tabular">
+                今日活跃度：{act.score} / 100
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 800, color: '#F3D6A4' }}>
+                点击达标宝箱领取珍珠、邮票、贝壳、甜甜圈与荣誉 VIP 积分！
+              </span>
+            </div>
+
+            <div
+              style={{
+                height: 16,
+                borderRadius: 999,
+                background: '#1C0803',
+                border: '2px solid #1B0904',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  width: `${progressPct}%`,
+                  height: '100%',
+                  background: 'linear-gradient(90deg, #FF7A14 0%, #FACC15 55%, #4ADE80 100%)',
+                  transition: 'width 260ms ease',
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+              {DAILY_ACTIVITY_CHESTS.map((chest) => {
+                const claimed = act.claimedChests.includes(chest.threshold);
+                const ready = act.score >= chest.threshold && !claimed;
+                const extra = CHEST_BONUS_META[chest.threshold] ?? { shells: 10, honor: 15 };
+                return (
+                  <button
+                    key={chest.threshold}
+                    type="button"
+                    disabled={!ready}
+                    onClick={() => handleClaimChest(chest.threshold)}
+                    style={{
+                      padding: '6px 9px',
+                      borderRadius: 8,
+                      background: ready
+                        ? 'linear-gradient(180deg, #FFE878 0%, #E89314 100%)'
+                        : claimed
+                          ? 'rgba(74, 222, 128, 0.16)'
+                          : 'rgba(26, 9, 4, 0.8)',
+                      border: ready
+                        ? '2.5px solid #1B0904'
+                        : claimed
+                          ? '1.5px solid #4ADE80'
+                          : '1.5px solid #754018',
+                      color: ready ? '#2A0E04' : '#FFF4D8',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      textAlign: 'left',
+                    }}
+                  >
+                    <Gift size={22} color={ready ? '#8F1D0A' : claimed ? '#86EFAC' : '#F5B82E'} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 900 }} className="tabular">
+                        {chest.threshold} 分 · {claimed ? '已领' : ready ? '点我领!' : '未达'}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          color: ready ? '#5A2404' : '#DFC394',
+                        }}
+                      >
+                        {chest.pearls.toLocaleString()}珠 · {extra.shells}贝 · +{extra.honor}荣誉
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Checklist of All Daily Activity Tasks */}
+          <div
+            className="flash-inset"
+            style={{
+              flex: 1,
+              padding: 9,
+              overflowY: 'auto',
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 7,
+              alignContent: 'start',
+            }}
+          >
+            {DAILY_ACTIVITY_TASKS.map((task) => {
+              const done = act.completedIds.includes(task.id);
+              return (
+                <div
+                  key={task.id}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: done ? 'rgba(34, 197, 94, 0.14)' : '#2F1208',
+                    border: done ? '1.5px solid #4ADE80' : '1.5px solid #7A4218',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 900,
+                          padding: '0 6px',
+                          borderRadius: 4,
+                          background: '#1C0802',
+                          border: '1px solid #B86E1B',
+                          color: '#FFE499',
+                        }}
+                      >
+                        {task.category}
+                      </span>
+                      <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFF8E4' }}>
+                        {task.title}
+                      </span>
+                    </div>
+                    <div
+                      className="tabular"
+                      style={{ fontSize: 12.5, fontWeight: 800, color: '#E8CCA0', marginTop: 2 }}
+                    >
+                      +{task.points} 活跃 · +{task.honorPoints} 荣誉积分
+                    </div>
+                  </div>
+
+                  {done ? (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        background: '#15803D',
+                        border: '1.5px solid #1B0904',
+                        color: '#FFFFFF',
+                        fontSize: 12.5,
+                        fontWeight: 900,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <Check size={14} strokeWidth={3} />
+                      已完成
+                    </span>
+                  ) : task.id === 'act_signin' ? (
+                    <button
+                      type="button"
+                      className="flash-btn-primary"
+                      onClick={handleDailyHonorSign}
+                      style={{ padding: '5px 11px', fontSize: 12.5, whiteSpace: 'nowrap' }}
+                    >
+                      立即签到
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="flash-btn-blue"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        if (onNavigateTask) onNavigateTask(task.id);
+                        else onToast(`前往提示：${task.description}`);
+                      }}
+                      style={{ padding: '5px 11px', fontSize: 12.5, whiteSpace: 'nowrap' }}
+                    >
+                      前往 →
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        /* Free Honor VIP 1-9 Tab */
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
+          {/* Prominent Zero-Pay Banner + Progress */}
+          <div
+            className="flash-subcard"
+            style={{
+              padding: '11px 14px',
+              background:
+                'linear-gradient(90deg, rgba(96, 28, 12, 0.96) 0%, rgba(132, 48, 12, 0.96) 50%, rgba(96, 28, 12, 0.96) 100%)',
+              borderColor: '#FFD34F',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 14,
+            }}
+          >
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    background: '#16A34A',
+                    border: '1.5px solid #1B0904',
+                    color: '#FFFFFF',
+                    fontSize: 12.5,
+                    fontWeight: 900,
+                  }}
+                >
+                  完成日常任务与声望积累即可免费升级
+                </span>
+                <span style={{ fontSize: 15, fontWeight: 900, color: '#FFE878' }} className="tabular">
+                  当前：{hv.level > 0 ? `荣誉 VIP ${hv.level}` : '见习训练师'} · 积分 {hv.points}
+                  {nextTier ? ` / ${nextTier.requiredPoints}` : '（已满级！）'}
+                </span>
+              </div>
+              <div
+                style={{
+                  height: 16,
+                  borderRadius: 999,
+                  background: '#1C0803',
+                  border: '2px solid #1B0904',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${
+                      nextTier
+                        ? Math.min(100, Math.round((hv.points / nextTier.requiredPoints) * 100))
+                        : 100
+                    }%`,
+                    height: '100%',
+                    background: 'linear-gradient(90deg, #F59E0B 0%, #FFE85E 100%)',
+                    transition: 'width 240ms ease',
+                  }}
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="sn-btn-slant"
+              disabled={signedHonorToday}
+              onClick={handleDailyHonorSign}
+              style={{ padding: '10px 18px', fontSize: 14, flexShrink: 0 }}
+            >
+              <Crown size={16} />
+              <span>{signedHonorToday ? '今日已签到' : '每日签到 (+30积分+贝壳包)'}</span>
+            </button>
+          </div>
+
+          {/* Horizontal VIP 1-9 Selector */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, 1fr)', gap: 6 }}>
+            {HONOR_VIP_TIERS.map((tier) => {
+              const unlocked = hv.level >= tier.level;
+              const selected = selectedVipLv === tier.level;
+              return (
+                <button
+                  key={tier.level}
+                  type="button"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setSelectedVipLv(tier.level);
+                  }}
+                  style={{
+                    padding: '7px 4px',
+                    borderRadius: 8,
+                    background: selected
+                      ? 'linear-gradient(180deg, #FFE878 0%, #E59010 100%)'
+                      : unlocked
+                        ? 'linear-gradient(180deg, #4B2A14 0%, #2E1508 100%)'
+                        : '#210C05',
+                    border: selected
+                      ? '2.5px solid #1B0904'
+                      : unlocked
+                        ? `2px solid ${tier.accentColor}`
+                        : '1.5px solid #5E3418',
+                    color: selected ? '#2A0E04' : unlocked ? '#FFF8DF' : '#BCA48C',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 2,
+                  }}
+                >
+                  <span style={{ fontSize: 13.5, fontWeight: 900 }}>VIP {tier.level}</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 800 }}>
+                    {unlocked ? '已解锁' : `${tier.requiredPoints}分`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Selected Tier Perks Detail Card */}
+          <div
+            className="parchment-box"
+            style={{
+              flex: 1,
+              padding: '14px 18px',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span
+                  style={{
+                    padding: '3px 12px',
+                    borderRadius: 999,
+                    background: viewTier.accentColor,
+                    border: '2px solid #1B0904',
+                    color: '#1B0904',
+                    fontSize: 15,
+                    fontWeight: 900,
+                  }}
+                >
+                  {viewTier.title}
+                </span>
+                <span style={{ fontSize: 13.5, fontWeight: 900, color: '#5A2C0E' }} className="tabular">
+                  所需荣誉积分：{viewTier.requiredPoints}
+                </span>
+              </div>
+              <span
+                style={{
+                  padding: '3px 12px',
+                  borderRadius: 999,
+                  background: hv.level >= viewTier.level ? '#15803D' : '#7C2D12',
+                  color: '#FFFFFF',
+                  fontSize: 13,
+                  fontWeight: 900,
+                }}
+              >
+                {hv.level >= viewTier.level
+                  ? '✓ 已永久解锁'
+                  : `还差 ${Math.max(0, viewTier.requiredPoints - hv.points)} 积分`}
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+              {[
+                { label: '温泉经验倍率', value: `${Math.round(viewTier.hotSpringExpMult * 100)}%` },
+                { label: '每周必中捕捉', value: `${viewTier.weeklyGuaranteedCatches} 次` },
+                { label: '每日贝壳礼包', value: `${15 + viewTier.level * 5} 贝壳` },
+                { label: '猎命每日加次', value: `+${viewTier.extraHuntTries} 次` },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: 'rgba(255, 252, 238, 0.85)',
+                    border: '2px solid #9E631B',
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: '#6E370E' }}>{stat.label}</div>
+                  <div className="tabular" style={{ fontSize: 18, fontWeight: 900, color: '#9A2406', marginTop: 2 }}>
+                    {stat.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 900, color: '#4E2005' }}>
+                本阶专属永久特权：
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {viewTier.perks.map((perk) => (
+                  <span
+                    key={perk}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '4px 11px',
+                      borderRadius: 999,
+                      background: '#FFF7D6',
+                      border: '1.5px solid #8F5216',
+                      fontSize: 13,
+                      fontWeight: 900,
+                      color: '#2B1203',
+                    }}
+                  >
+                    <Shield size={14} color="#B45309" />
+                    {perk}
+                  </span>
+                ))}
+                {viewTier.level >= 2 && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '4px 11px',
+                      borderRadius: 999,
+                      background: '#DBEAFE',
+                      border: '1.5px solid #1D4ED8',
+                      fontSize: 13,
+                      fontWeight: 900,
+                      color: '#1E3A8A',
+                    }}
+                  >
+                    <Zap size={14} />
+                    猎命一键速成已解锁
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </FlashModal>
+  );
+};
+
+// ==================== 10. EggHatcheryModal（孵蛋室） ====================
+
+export interface EggHatcheryModalProps extends V3ModalBaseProps {
+  onPickupToast?: V3PickupToastFn;
+}
+
+const EGG_SILVER_PRICE = 12000;
+const EGG_GOLD_PRICE = 28000;
+
+export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  onPickupToast,
+}) => {
+  const [selectedTier, setSelectedTier] = useState<'silver' | 'gold'>('silver');
+  const [shaking, setShaking] = useState(false);
+  const [hatched, setHatched] = useState<{
+    sprite: SpriteInstance;
+    destination: 'party' | 'storage';
+  } | null>(null);
+
+  const silverCount = save.items.egg_silver ?? 0;
+  const goldCount = save.items.egg_gold ?? 0;
+
+  const silverPool = useMemo(() => {
+    const list = ALL_SPECIES.filter(
+      (s) => s.starTier.metal === 'silver' && !s.isMega && !s.isLegendary,
+    );
+    return list.length > 0 ? list : ALL_SPECIES.slice(0, 20);
+  }, []);
+
+  const goldPool = useMemo(() => {
+    const list = ALL_SPECIES.filter((s) => s.starTier.metal === 'gold' && !s.isMega);
+    return list.length > 0 ? list : ALL_SPECIES.slice(0, 20);
+  }, []);
+
+  const handleBuyEgg = (tier: 'silver' | 'gold') => {
+    const price = tier === 'silver' ? EGG_SILVER_PRICE : EGG_GOLD_PRICE;
+    const key = tier === 'silver' ? 'egg_silver' : 'egg_gold';
+    const label = tier === 'silver' ? '白银精灵蛋' : '黄金精灵蛋';
+    if (save.pearls < price) {
+      onToast(`珍珠不足！购买【${label}】需要 ${price.toLocaleString()} 珍珠。`);
+      return;
+    }
+    onUpdateSave((prev) => ({
+      ...prev,
+      pearls: prev.pearls - price,
+      items: { ...prev.items, [key]: (prev.items[key] ?? 0) + 1 },
+    }));
+    setSelectedTier(tier);
+    audio.playSfx('coin');
+    onPickupToast?.({ itemId: key, itemName: label, count: 1 });
+    onToast(`购入【${label} ×1】！点击「立即孵化」揭晓新伙伴！`);
+  };
+
+  const handleHatch = (tier: 'silver' | 'gold') => {
+    if (shaking) return;
+    const key = tier === 'silver' ? 'egg_silver' : 'egg_gold';
+    const owned = save.items[key] ?? 0;
+    if (owned <= 0) {
+      onToast(`背包里还没有${tier === 'silver' ? '白银' : '黄金'}精灵蛋，请先购买！`);
+      return;
+    }
+    setSelectedTier(tier);
+    setHatched(null);
+    setShaking(true);
+    audio.playSfx('ballShake');
+
+    window.setTimeout(() => {
+      const pool = tier === 'silver' ? silverPool : goldPool;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      const shinyChance = tier === 'gold' ? 0.18 : 0.08;
+      const isShiny = Math.random() < shinyChance;
+      const crown: 1 | 2 | 3 | 4 | 5 = isShiny
+        ? 5
+        : tier === 'gold'
+          ? Math.random() < 0.6
+            ? 4
+            : 3
+          : Math.random() < 0.4
+            ? 4
+            : Math.random() < 0.75
+              ? 3
+              : 2;
+      const newborn = createSpriteInstance(picked.id, tier === 'gold' ? 15 : 10, {
+        crownTarget: crown,
+        isShiny,
+        caughtMap: '孵蛋室',
+        caughtDate: getVirtualDayKey(save),
+      });
+      const dest: 'party' | 'storage' =
+        save.party.length < MAX_PARTY_SIZE ? 'party' : 'storage';
+
+      onUpdateSave((prev) => {
+        if ((prev.items[key] ?? 0) <= 0) return prev;
+        const added = addSpriteToSave(prev, newborn);
+        return recordDailyTask(
+          {
+            ...added.next,
+            items: { ...prev.items, [key]: Math.max(0, (prev.items[key] ?? 1) - 1) },
+          },
+          'act_catch',
+        ).save;
+      });
+      setShaking(false);
+      setHatched({ sprite: newborn, destination: dest });
+      audio.playSfx(isShiny ? 'victoryFanfare' : 'catchSuccess');
+      onPickupToast?.({
+        itemName: `${isShiny ? '五品异色 ' : ''}${picked.name}`,
+        destination: dest === 'party' ? 'bag' : 'warehouse',
+        iconSrc: getSpriteAssetPath(picked.id, isShiny),
+      });
+      onToast(
+        `咔嚓破壳！${isShiny ? '【五品异色】' : ''}${picked.name}（${crown}品）已加入${dest === 'party' ? '随身队伍' : '精灵仓库'}！`,
+      );
+    }, 760);
+  };
+
+  const hatchedSpecies = hatched ? getSpecies(hatched.sprite.speciesId) : null;
+
+  return (
+    <FlashModal
+      variant="wood_spring"
+      width={770}
+      height={488}
+      title="精灵孵蛋室"
+      icon="egg"
+      onClose={onClose}
+      headerRight={
+        <div className="flash-currency-pill">
+          <PearlDot size={16} />
+          <span>{save.pearls.toLocaleString()}</span>
+        </div>
+      }
+      bodyStyle={{
+        padding: '12px 16px',
+        display: 'grid',
+        gridTemplateColumns: '1fr 1.2fr 1fr',
+        gap: 12,
+        alignItems: 'stretch',
+      }}
+    >
+      {/* Left: Silver Egg Card */}
+      <div
+        className="flash-subcard"
+        style={{
+          padding: 12,
+          borderColor: selectedTier === 'silver' ? '#93C5FD' : '#7A4E24',
+          background: 'linear-gradient(180deg, rgba(40,56,78,0.92), rgba(22,30,44,0.96))',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 16, fontWeight: 900, color: '#E2E8F0' }}>白银精灵蛋</div>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#BAE6FD', marginTop: 2 }}>
+            孵化随机白银稀有宠（8% 异色）
+          </div>
+        </div>
+        <ItemSpriteIcon itemId="egg_silver" size={88} alt="白银精灵蛋" glow />
+        <div className="tabular" style={{ fontSize: 14, fontWeight: 900, color: '#FFE88A' }}>
+          持有 ×{silverCount}
+        </div>
+        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <button
+            type="button"
+            className="flash-btn-blue"
+            disabled={save.pearls < EGG_SILVER_PRICE || shaking}
+            onClick={() => handleBuyEgg('silver')}
+            style={{ width: '100%', padding: '7px 8px', fontSize: 13 }}
+          >
+            <PearlDot size={13} />
+            <span>购买 ({EGG_SILVER_PRICE.toLocaleString()})</span>
+          </button>
+          <button
+            type="button"
+            className="sn-btn-slant"
+            disabled={silverCount <= 0 || shaking}
+            onClick={() => handleHatch('silver')}
+            style={{ width: '100%', padding: '8px 10px', fontSize: 14 }}
+          >
+            立即孵化
+          </button>
+        </div>
+      </div>
+
+      {/* Center: Shaking Animated Pedestal / Burst Reveal Card */}
+      <div
+        className="flash-subcard"
+        style={{
+          padding: 14,
+          background: hatched?.sprite.isShiny
+            ? 'radial-gradient(circle at 50% 42%, rgba(255,118,212,0.4), rgba(76,232,255,0.24) 44%, #2B1306 82%)'
+            : 'radial-gradient(circle at 50% 45%, rgba(255,224,102,0.34) 0%, #2C1507 78%)',
+          borderColor: '#FFD34F',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          textAlign: 'center',
+        }}
+      >
+        <span
+          style={{
+            padding: '2px 12px',
+            borderRadius: 999,
+            background: '#220B03',
+            border: '1.5px solid #FFD34F',
+            color: '#FFE878',
+            fontSize: 13,
+            fontWeight: 900,
+          }}
+        >
+          {shaking ? '蛋壳剧烈晃动中…' : hatched ? '✦ 破壳惊喜揭晓！✦' : '暖灯孵化台'}
+        </span>
+
+        {hatched && hatchedSpecies ? (
+          <>
+            <SpriteArt
+              speciesId={hatchedSpecies.id}
+              isShiny={hatched.sprite.isShiny}
+              size={172}
+              className="sprite-idle"
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 18, fontWeight: 900, color: '#FFFDF0' }} className="stroke-text">
+                  {hatchedSpecies.name}
+                </span>
+                {hatchedSpecies.types.map((t) => (
+                  <TypePill key={t} type={t} />
+                ))}
+              </div>
+              <CrownStrip
+                quality={hatched.sprite.crownGrade}
+                isShiny={hatched.sprite.isShiny}
+                size={21}
+              />
+              <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE8A3' }}>
+                <span style={{ color: hatched.sprite.gender === 'M' ? '#66D0FF' : '#FF91C9' }}>
+                  {hatched.sprite.gender === 'M' ? '♂ 雄性' : '♀ 雌性'}
+                </span>{' '}
+                · 性格：{hatched.sprite.nature} · Lv.{hatched.sprite.level}
+              </div>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#86EFAC' }}>
+                已放入{hatched.destination === 'party' ? '随身队伍' : '精灵仓库'}！
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <ItemSpriteIcon
+                itemId={selectedTier === 'gold' ? 'egg_gold' : 'egg_silver'}
+                size={136}
+                alt="孵化中的精灵蛋"
+                glow
+                style={{
+                  animation: shaking
+                    ? 'shakeHeavy 160ms linear infinite'
+                    : 'gentleFloat 2.4s ease-in-out infinite',
+                }}
+              />
+              <div
+                style={{
+                  width: 150,
+                  height: 30,
+                  marginTop: -12,
+                  borderRadius: '50%',
+                  background: 'radial-gradient(ellipse, #E5A94C 0%, #7C431C 68%, #1B0904 100%)',
+                  border: '2.5px solid #1B0904',
+                }}
+              />
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#F3D6A4', lineHeight: 1.45 }}>
+              从左右挑选白银或黄金精灵蛋，立即敲开蛋壳迎接新伙伴！
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Right: Gold Egg Card */}
+      <div
+        className="flash-subcard"
+        style={{
+          padding: 12,
+          borderColor: selectedTier === 'gold' ? '#FFE85E' : '#7A4E24',
+          background: 'linear-gradient(180deg, rgba(96,58,12,0.92), rgba(46,24,6,0.96))',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 16, fontWeight: 900, color: '#FFE878' }}>黄金精灵蛋</div>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#FDE68A', marginTop: 2 }}>
+            孵化随机黄金强者（18% 异色！）
+          </div>
+        </div>
+        <ItemSpriteIcon itemId="egg_gold" size={88} alt="黄金精灵蛋" glow />
+        <div className="tabular" style={{ fontSize: 14, fontWeight: 900, color: '#FFE88A' }}>
+          持有 ×{goldCount}
+        </div>
+        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <button
+            type="button"
+            className="flash-btn-primary"
+            disabled={save.pearls < EGG_GOLD_PRICE || shaking}
+            onClick={() => handleBuyEgg('gold')}
+            style={{ width: '100%', padding: '7px 8px', fontSize: 13 }}
+          >
+            <PearlDot size={13} />
+            <span>购买 ({EGG_GOLD_PRICE.toLocaleString()})</span>
+          </button>
+          <button
+            type="button"
+            className="sn-btn-slant"
+            disabled={goldCount <= 0 || shaking}
+            onClick={() => handleHatch('gold')}
+            style={{ width: '100%', padding: '8px 10px', fontSize: 14 }}
+          >
+            立即孵化
+          </button>
+        </div>
+      </div>
+    </FlashModal>
+  );
+};
+
+// ==================== 11. MailBoxModal（新消息 · 精灵邮箱） ====================
+
+export interface MailBoxModalProps extends V3ModalBaseProps {
+  onPickupToast?: V3PickupToastFn;
+}
+
+export const MailBoxModal: React.FC<MailBoxModalProps> = ({
+  save,
+  onUpdateSave,
+  onToast,
+  onClose,
+  onPickupToast,
+}) => {
+  const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const mails = hydrated.v3.mailbox;
+  const [selectedId, setSelectedId] = useState<string>(() => mails[0]?.id ?? '');
+
+  const current: MailMessage | null =
+    mails.find((m) => m.id === selectedId) ?? mails[0] ?? null;
+
+  const unreadCount = mails.filter((m) => !m.read).length;
+  const unclaimedCount = mails.filter(
+    (m) => !m.rewardClaimed && ((m.rewardPearls ?? 0) > 0 || Boolean(m.itemIcon)),
+  ).length;
+
+  const markRead = (id: string) => {
+    const target = mails.find((m) => m.id === id);
+    if (!target || target.read) return;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      return {
+        ...h,
+        v3: {
+          ...h.v3,
+          mailbox: h.v3.mailbox.map((m) => (m.id === id ? { ...m, read: true } : m)),
+        },
+      };
+    });
+  };
+
+  const handleClaimMail = (mail: MailMessage) => {
+    if (mail.rewardClaimed) return;
+    const pearls = mail.rewardPearls ?? 0;
+    const itemId = mail.itemIcon && ITEMS[mail.itemIcon] ? mail.itemIcon : undefined;
+    if (pearls <= 0 && !itemId) return;
+
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const found = h.v3.mailbox.find((m) => m.id === mail.id);
+      if (!found || found.rewardClaimed) return prev;
+      return {
+        ...h,
+        pearls: h.pearls + pearls,
+        items: itemId ? { ...h.items, [itemId]: (h.items[itemId] ?? 0) + 1 } : h.items,
+        v3: {
+          ...h.v3,
+          mailbox: h.v3.mailbox.map((m) =>
+            m.id === mail.id ? { ...m, read: true, rewardClaimed: true } : m,
+          ),
+        },
+      };
+    });
+    audio.playSfx('pickupSweep');
+    const parts: string[] = [];
+    if (pearls > 0) parts.push(`${pearls.toLocaleString()} 珍珠`);
+    if (itemId) parts.push(`${ITEMS[itemId].name} ×1`);
+    onPickupToast?.({
+      itemId,
+      itemName: itemId ? ITEMS[itemId].name : '邮件珍珠',
+      message: `已领取邮件附件：${parts.join(' + ')}！`,
+    });
+    onToast(`领取附件成功！获得 ${parts.join(' + ')}！`);
+  };
+
+  const handleClaimAll = () => {
+    if (unclaimedCount === 0) return;
+    let totalPearls = 0;
+    let totalItems = 0;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const nextItems = { ...h.items };
+      let p = 0;
+      const nextMails = h.v3.mailbox.map((m) => {
+        if (m.rewardClaimed) return { ...m, read: true };
+        const mp = m.rewardPearls ?? 0;
+        const mi = m.itemIcon && ITEMS[m.itemIcon] ? m.itemIcon : undefined;
+        if (mp > 0) p += mp;
+        if (mi) {
+          nextItems[mi] = (nextItems[mi] ?? 0) + 1;
+          totalItems += 1;
+        }
+        return { ...m, read: true, rewardClaimed: true };
+      });
+      totalPearls = p;
+      return {
+        ...h,
+        pearls: h.pearls + p,
+        items: nextItems,
+        v3: { ...h.v3, mailbox: nextMails },
+      };
+    });
+    audio.playSfx('pickupSweep');
+    onToast(
+      `一键领取完成！${totalPearls > 0 ? `+${totalPearls.toLocaleString()} 珍珠` : ''}${totalItems > 0 ? ` · 道具 ×${totalItems}` : ''}`,
+    );
+  };
+
+  return (
+    <FlashModal
+      variant="parchment"
+      width={784}
+      height={480}
+      title="新消息 · 精灵邮箱"
+      icon="times"
+      onClose={onClose}
+      headerLeft={
+        <span
+          className="tabular"
+          style={{
+            padding: '2px 10px',
+            borderRadius: 999,
+            background: '#6B2C0A',
+            color: '#FFF6D8',
+            fontSize: 13,
+            fontWeight: 900,
+          }}
+        >
+          未读 {unreadCount} / 共 {mails.length} 封
+        </span>
+      }
+      headerRight={
+        unclaimedCount > 0 ? (
+          <button
+            type="button"
+            className="flash-btn-green"
+            onClick={handleClaimAll}
+            style={{ padding: '4px 12px', fontSize: 12.5 }}
+          >
+            一键领附件 ({unclaimedCount})
+          </button>
+        ) : undefined
+      }
+      bodyStyle={{
+        padding: '12px 14px',
+        display: 'grid',
+        gridTemplateColumns: '286px 1fr',
+        gap: 12,
+        color: '#2B1406',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Left: Letter List */}
+      <div
+        style={{
+          borderRadius: 10,
+          padding: 8,
+          background: 'rgba(120, 62, 16, 0.14)',
+          border: '2px solid #8F5216',
+          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+        }}
+      >
+        {mails.length === 0 ? (
+          <div style={{ padding: 20, textAlign: 'center', fontSize: 13.5, fontWeight: 800, color: '#6E370E' }}>
+            邮箱空空如也，去挑战道馆或传说精灵吧！
+          </div>
+        ) : (
+          mails.map((mail) => {
+            const active = current?.id === mail.id;
+            const hasGift =
+              !mail.rewardClaimed && ((mail.rewardPearls ?? 0) > 0 || Boolean(mail.itemIcon));
+            return (
+              <button
+                key={mail.id}
+                type="button"
+                onClick={() => {
+                  audio.playSfx('click');
+                  setSelectedId(mail.id);
+                  markRead(mail.id);
+                }}
+                style={{
+                  padding: '9px 10px',
+                  borderRadius: 8,
+                  textAlign: 'left',
+                  background: active ? '#FFF9E2' : 'rgba(255, 248, 224, 0.62)',
+                  border: active ? '2.5px solid #8F2D0A' : '1.5px solid #B67B38',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  position: 'relative',
+                }}
+              >
+                {mail.read ? (
+                  <MailOpen size={18} color="#8F5216" style={{ marginTop: 2, flexShrink: 0 }} />
+                ) : (
+                  <Mail size={18} color="#C93B16" style={{ marginTop: 2, flexShrink: 0 }} />
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 900, color: '#2B1203', lineHeight: 1.3 }}>
+                    {mail.title}
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      color: '#6E370E',
+                      marginTop: 3,
+                    }}
+                  >
+                    <span>{mail.date}</span>
+                    {hasGift && (
+                      <span style={{ color: '#B82E06', fontWeight: 900 }}>含附件!</span>
+                    )}
+                  </div>
+                </div>
+                {!mail.read && (
+                  <span
+                    style={{
+                      width: 9,
+                      height: 9,
+                      borderRadius: '50%',
+                      background: '#EF4444',
+                      border: '1.5px solid #1B0904',
+                      position: 'absolute',
+                      top: 6,
+                      right: 6,
+                    }}
+                  />
+                )}
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      {/* Right: Reading Pane */}
+      <div
+        style={{
+          borderRadius: 10,
+          padding: '16px 18px',
+          background: '#FFFBF0',
+          border: '2.5px solid #7C431C',
+          boxShadow: 'inset 0 2px 6px rgba(124, 67, 28, 0.14)',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        {current ? (
+          <>
+            <div>
+              <div
+                style={{
+                  borderBottom: '2px dashed #C89652',
+                  paddingBottom: 9,
+                  marginBottom: 12,
+                }}
+              >
+                <div style={{ fontSize: 19, fontWeight: 900, color: '#3B1404' }}>
+                  {current.title}
+                </div>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#7C431C', marginTop: 3 }}>
+                  发件时间：{current.date} · 趣丸岛精灵协会信箱
+                </div>
+              </div>
+              <div
+                style={{
+                  fontSize: 14.5,
+                  fontWeight: 800,
+                  lineHeight: 1.75,
+                  color: '#2B1406',
+                  whiteSpace: 'pre-wrap',
+                }}
+              >
+                {current.body}
+              </div>
+            </div>
+
+            {((current.rewardPearls ?? 0) > 0 || (current.itemIcon && ITEMS[current.itemIcon])) && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 9,
+                  background: '#F9E8BE',
+                  border: '2px solid #B67B38',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {(current.rewardPearls ?? 0) > 0 && (
+                    <span
+                      className="tabular"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        fontSize: 14,
+                        fontWeight: 900,
+                        color: '#7C2D12',
+                      }}
+                    >
+                      <PearlDot size={18} />
+                      <span>+{current.rewardPearls!.toLocaleString()} 珍珠</span>
+                    </span>
+                  )}
+                  {current.itemIcon && ITEMS[current.itemIcon] && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        fontSize: 14,
+                        fontWeight: 900,
+                        color: '#7C2D12',
+                      }}
+                    >
+                      <ItemSpriteIcon
+                        itemId={current.itemIcon}
+                        size={30}
+                        alt={ITEMS[current.itemIcon].name}
+                      />
+                      <span>{ITEMS[current.itemIcon].name} ×1</span>
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className={current.rewardClaimed ? 'flash-btn-secondary' : 'sn-btn-slant'}
+                  disabled={Boolean(current.rewardClaimed)}
+                  onClick={() => handleClaimMail(current)}
+                  style={{ padding: '8px 18px', fontSize: 14 }}
+                >
+                  {current.rewardClaimed ? '✓ 已领取附件' : '领取附件'}
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <div style={{ margin: 'auto', fontSize: 14, fontWeight: 800, color: '#7C431C' }}>
+            选择左侧信件查看内容
+          </div>
+        )}
+      </div>
+    </FlashModal>
+  );
+};

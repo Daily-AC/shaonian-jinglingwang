@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>少年精灵王</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <style>
+      /* 游戏脚本下载完之前就能看到的加载画面；React 首次渲染时整块被替换掉 */
+      html, body { margin: 0; height: 100%; background: #1E0702; }
+      .boot {
+        position: fixed; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 18px;
+        color: #FFF6C8; font: 600 15px/1.4 "PingFang SC", "Microsoft YaHei", sans-serif;
+        letter-spacing: 0.08em;
+      }
+      .boot-bar {
+        width: 220px; height: 10px; border-radius: 6px; overflow: hidden;
+        background: #3B1204; box-shadow: inset 0 0 0 2px #6E300B;
+      }
+      .boot-bar i {
+        display: block; width: 40%; height: 100%; border-radius: 6px;
+        background: linear-gradient(90deg, #E6931B, #FFD34F);
+        animation: boot-slide 1.1s ease-in-out infinite;
+      }
+      @keyframes boot-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+      .boot-retry {
+        display: none; padding: 8px 22px; border: 2px solid #E6931B; border-radius: 18px;
+        background: #511800; color: #FFE85E; font: inherit; cursor: pointer;
+      }
+      .boot.is-failed .boot-bar { display: none; }
+      .boot.is-failed .boot-retry { display: block; }
+      @media (prefers-reduced-motion: reduce) { .boot-bar i { animation-duration: 3s; } }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="boot" id="boot" role="status" aria-live="polite">
+        <div class="boot-bar"><i></i></div>
+        <div id="boot-text">正在加载…</div>
+        <button class="boot-retry" type="button" onclick="location.reload()">再试一次</button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var text = document.getElementById('boot-text');
+        var slow = setTimeout(function () {
+          if (text && document.getElementById('boot')) text.textContent = '网络有点慢，马上就好…';
+        }, 8000);
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
+          var boot = document.getElementById('boot');
+          if (!boot) return;
+          clearTimeout(slow);
+          boot.className = 'boot is-failed';
+          if (text) text.textContent = '没加载成功，检查一下网络';
+        }, true);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

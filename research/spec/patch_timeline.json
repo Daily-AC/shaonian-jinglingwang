@@ -1,0 +1,1420 @@
+[
+  {
+    "date": "2012-08-18",
+    "title": "趣丸网络成立 / 两周年庆典基准日",
+    "type": "milestone",
+    "systemsAdded": [],
+    "petsAdded": [],
+    "eventsAdded": [
+      "趣丸网络周年庆基准日（2014-07-17称相伴700天、2014-08-18办二周年庆）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140807-662395.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2013-02-05",
+    "title": "百度贴吧「少年精灵王吧」建吧",
+    "type": "milestone",
+    "systemsAdded": [],
+    "petsAdded": [],
+    "eventsAdded": [],
+    "sourceUrl": "https://tieba.baidu.com/f?kw=少年精灵王",
+    "evidenceStatus": "verified_ego_tieba"
+  },
+  {
+    "date": "2013-02-21",
+    "title": "游戏开服基准日（推算：2013-06-01六一开服百日庆）",
+    "type": "milestone",
+    "systemsAdded": [
+      "基础城镇与12道馆框架",
+      "三主宠（幼芽鹿/火芯兔/波波熊）",
+      "精灵捕捉与生态区"
+    ],
+    "petsAdded": [
+      "幼芽鹿",
+      "火芯兔",
+      "波波熊"
+    ],
+    "eventsAdded": [
+      "开服百日基准（2013-05-29公告称六一迎来开服一百天；2014-03-06办游戏一周年；2014-07-15办500天大狂欢）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/webgame/zx/583269.html",
+    "evidenceStatus": "verified_live_7k7k_webgame"
+  },
+  {
+    "date": "2013-04-11",
+    "title": "少年精灵王4月11日更新公告 / 热血公测",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "7k7k专区上线（2013-04-15首批收录）"
+    ],
+    "petsAdded": [],
+    "eventsAdded": [
+      "少年精灵王热血公测"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130415-574232.html",
+    "evidenceStatus": "catalog_title_only_301"
+  },
+  {
+    "date": "2013-04-18",
+    "title": "少年精灵王4月18日更新公告（牛仔詹姆斯接管冰雪道馆）",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "怒炎勋章资格赛（继异能勋章后第二枚极英团勋章）"
+    ],
+    "petsAdded": [
+      "热炎猪（詹姆斯契约精灵）"
+    ],
+    "eventsAdded": [
+      "极英团主线剧情更新（詹姆斯代替麦克任冰雪道馆馆主）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/webgame/zx/574660.html",
+    "evidenceStatus": "verified_live_7k7k_webgame"
+  },
+  {
+    "date": "2013-05-16",
+    "title": "少年精灵王5月16日更新公告 热血长空莫里克大展神威",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "飞鹰勋章资格赛"
+    ],
+    "petsAdded": [
+      "酋长鹰（莫里克）",
+      "钢戟鲨（野外传说稀有）"
+    ],
+    "eventsAdded": [
+      "莫里克VS阿彻主线（极英团幕后首领首次出手）",
+      "全服三倍经验"
+    ],
+    "sourceUrl": "https://news.7k7k.com/webgame/zx/580831.html",
+    "evidenceStatus": "verified_live_7k7k_webgame"
+  },
+  {
+    "date": "2013-05-30",
+    "title": "《少年精灵王》六一盛宴 狂欢庆典（开服百日庆）",
+    "type": "holiday_update",
+    "systemsAdded": [],
+    "petsAdded": [
+      "神秘六一新精灵"
+    ],
+    "eventsAdded": [
+      "VIP大回馈第二期（送14天VIP体验，5/30-6/5）",
+      "六一登陆送精灵（5/31-6/2）",
+      "全天四倍经验（5/31-6/2）",
+      "野怪字母卡大掉落（比尔兑换）",
+      "在线答题二选一得珍珠"
+    ],
+    "sourceUrl": "https://news.7k7k.com/webgame/zx/583269.html",
+    "evidenceStatus": "verified_live_7k7k_webgame"
+  },
+  {
+    "date": "2013-06-06",
+    "title": "《少年精灵王》欢乐端午 好礼送不停（七重献礼）",
+    "type": "holiday_update",
+    "systemsAdded": [],
+    "petsAdded": [
+      "五毒蝎",
+      "蛮斗熊猫",
+      "小鲸鱼"
+    ],
+    "eventsAdded": [
+      "VIP大回馈第三期（送28天VIP体验，6/6-7/3）",
+      "端午登陆送五毒蝎/熊猫/小鲸鱼（6/9-6/12）",
+      "全天四倍经验（6/9-6/12）",
+      "野怪字母卡兑换（比尔）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/webgame/zx/584828.html",
+    "evidenceStatus": "verified_live_7k7k_webgame"
+  },
+  {
+    "date": "2013-06-13",
+    "title": "《少年精灵王》冰狼发威 势若流星",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "冰霜道馆资格赛",
+      "幻梦空间新精灵"
+    ],
+    "petsAdded": [
+      "冰狼仔",
+      "冰原狼（小乔）"
+    ],
+    "eventsAdded": [
+      "小乔VS橙子主线剧情",
+      "派对系统爆料"
+    ],
+    "sourceUrl": "https://news.7k7k.com/webgame/zx/586445.html",
+    "evidenceStatus": "verified_live_7k7k_webgame"
+  },
+  {
+    "date": "2013-07-04",
+    "title": "7.4暑假狂欢 / 7.8假期修炼 / 7.11惊喜满七天 / 7.15暑期公测大庆典",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "邮票兑换（20张邮票周末找大善人换强化剂/二级性格药）",
+      "狒狒头领超进化（初代馆主超进化#1）"
+    ],
+    "petsAdded": [
+      "狒狒王（超进化）"
+    ],
+    "eventsAdded": [
+      "暑期公测大庆典",
+      "假期修炼模式"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130715-592884.html",
+    "evidenceStatus": "catalog_title_only_301"
+  },
+  {
+    "date": "2013-07-22",
+    "title": "7.22更新公告 盛夏变奏曲",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "万花筒迷阵（NPC俊彦主持，多规则条件闯关）"
+    ],
+    "petsAdded": [],
+    "eventsAdded": [
+      "全天300%经验（7/22-7/24）",
+      "野怪字母卡换暑假装扮（比尔）",
+      "暑假答题得珍珠",
+      "极英团与光照会首次联手调查暴走剧情"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130719-594158.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2013-07-25",
+    "title": "7.25更新 运动会探险队齐出击",
+    "type": "major_system",
+    "systemsAdded": [
+      "庄园系统开放",
+      "庄园探险队",
+      "精灵运动会（无差别全民竞技）"
+    ],
+    "petsAdded": [],
+    "eventsAdded": [
+      "光照会与极英团双人搭档剧情"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130725-595197.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2013-08-01",
+    "title": "08.01小伙伴海底称王 / 08.08师徒之战点燃盛夏",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "庄园出海",
+      "拜师/师徒系统"
+    ],
+    "petsAdded": [],
+    "eventsAdded": [
+      "师徒之战"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130731-596414.html",
+    "evidenceStatus": "catalog_title_only_301"
+  },
+  {
+    "date": "2013-08-15",
+    "title": "8.15更新 龙牙刀螂进化",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "庄园烹饪梦幻料理",
+      "馆主超进化#2（武士螳螂→龙牙刀螂，张博士协助）"
+    ],
+    "petsAdded": [
+      "龙牙刀螂（超进化）"
+    ],
+    "eventsAdded": [
+      "海浪道馆陷落后阿凯与詹姆斯争吵剧情"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130814-599297.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2013-08-22",
+    "title": "8.22更新 浪漫中欧传说（传说精灵登场）",
+    "type": "major_system",
+    "systemsAdded": [
+      "传说精灵挑战系统（生态区深处皇家探险队发现）",
+      "环游世界中欧篇"
+    ],
+    "petsAdded": [
+      "早期传说精灵（老1-老3系列）"
+    ],
+    "eventsAdded": [
+      "传说精灵挑战狂潮"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130821-600774.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2013-08-29",
+    "title": "8.29无敌幸运星 / 9.5翎VS古斯特 / 9.12出击雷霆战犬",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "卡牌大闯关（无敌幸运星）",
+      "馆主超进化#3（闪电猎犬→雷霆战犬）"
+    ],
+    "petsAdded": [
+      "雷霆战犬（超进化）"
+    ],
+    "eventsAdded": [
+      "翎VS古斯特主线"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130911-604647.html",
+    "evidenceStatus": "catalog_title_only_301"
+  },
+  {
+    "date": "2013-09-18",
+    "title": "商城聊天框上线 & 中秋一周福利",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "商城聊天框（火芯兔/波波熊/幼芽鹿等）",
+      "战斗力数值体系",
+      "星座祝福"
+    ],
+    "petsAdded": [],
+    "eventsAdded": [
+      "欢乐中秋一周福利不间断"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130918-605998.html",
+    "evidenceStatus": "catalog_title_only_301"
+  },
+  {
+    "date": "2013-09-30",
+    "title": "国庆特别版（馆主大揭秘 & 六代目弟子招募）",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "馆主大揭秘系列（首期：莫老师&狒狒头领超进化）",
+      "六代目弟子招募"
+    ],
+    "petsAdded": [],
+    "eventsAdded": [
+      "国庆登陆大礼（9/30-10/7）",
+      "精灵奥林匹克",
+      "7k7k神兽夏鲁鲁VS传说梦魇投票",
+      "绝版倒计时"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130926-607104.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2013-10-10",
+    "title": "10.10更新（小屋DIY、训练师之战、乐乐商铺、硬甲龙超进化）",
+    "type": "major_system",
+    "systemsAdded": [
+      "我的小屋我做主（家具自由DIY摆放）",
+      "乐乐的商铺（家具打造材料）",
+      "大闯关·训练师之战（首批水/火/草三系）",
+      "草船借箭（系统租借精灵克制教学）",
+      "小游戏·精灵顶顶看",
+      "馆主超进化#4（硬甲龙）"
+    ],
+    "petsAdded": [
+      "硬甲龙（超进化）"
+    ],
+    "eventsAdded": [
+      "第二批绝版精灵倒计时",
+      "大电影抢先看"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131010-610599.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2013-10-17",
+    "title": "10.17更新（绝版精灵气象馆预告 & 邮票总动员）",
+    "type": "major_system",
+    "systemsAdded": [
+      "绝版精灵气象馆（首次预告）",
+      "邮票总动员"
+    ],
+    "petsAdded": [],
+    "eventsAdded": [
+      "新版时装上线",
+      "10.17周福利"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131016-611609.html",
+    "evidenceStatus": "catalog_title_only_301"
+  },
+  {
+    "date": "2013-10-24",
+    "title": "10.24公测正式版震撼登场（第一波）",
+    "type": "major_system",
+    "systemsAdded": [
+      "公测正式版大改版",
+      "大电影观影开放（吉格斯导演、小武&小雪主演）",
+      "馆主超进化#5（侠客燕→青羽大鹏）"
+    ],
+    "petsAdded": [
+      "青羽大鹏（超进化）",
+      "五品钢戟鲨（回归喂养）"
+    ],
+    "eventsAdded": [
+      "馆主大揭秘·阿彻（10/24-10/30）",
+      "小武特训·努力值（10/26 13:00-14:00）",
+      "钢戟鲨归来（喂养6天提前领100级5品，10/24-11/6）",
+      "11号公路绝版：皮筋鱼/花粉鼠/蘑菇娃/热宝宝"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/311337.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2013-10-31",
+    "title": "10.31公测正式版第二波 万圣节狂欢",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "精灵王之路（1000-6000战力里程碑领奖）",
+      "小游戏·精灵冲浪赛",
+      "训练师之战·钢系",
+      "万花筒·皮糙肉厚"
+    ],
+    "petsAdded": [
+      "火瀑兽（传说老4，引入削弱机制）",
+      "莫奈（万圣节明星）",
+      "辣肉球（稀有）",
+      "乐芙熊（声望精灵）"
+    ],
+    "eventsAdded": [
+      "万圣节南瓜灯",
+      "水果发烧友/木材收藏家",
+      "道具翻出来",
+      "全民VIP免费试用",
+      "六代目进阶考验第一弹",
+      "升级吧奈奈花"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/313905.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2013-11-07",
+    "title": "11.7公测正式版第三波 品质大升级（15号公路温泉开放）",
+    "type": "major_system",
+    "systemsAdded": [
+      "15号公路·快乐温泉乡（挂机10分钟得6万经验，VIP双倍）",
+      "闯关中心·经验幸运场",
+      "首届战队大赛",
+      "小游戏·精灵丢丢看",
+      "训练师之战·电系",
+      "万花筒·走火入魔",
+      "传说精灵削弱系统实装（火瀑兽）"
+    ],
+    "petsAdded": [
+      "地府犬（阿南恶系道馆）",
+      "毒唇蝌蚪（稀有）"
+    ],
+    "eventsAdded": [
+      "明星精灵梦·熊猫特训",
+      "秋季特卖会/限卖会",
+      "11号公路绝版：钻头蛹/三黄包/小鲸鱼/蜇尾蟒",
+      "六代目进阶考验第二弹"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/316491.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2013-11-14",
+    "title": "11.14公测正式版第四波 家族总动员（家族系统诞生）",
+    "type": "major_system",
+    "systemsAdded": [
+      "家族系统正式上线（家族派对+家族果园浇水除虫）",
+      "永恒经验塔（最高10倍经验）",
+      "寻宝大冒险（每日2次，3v3抢夺）",
+      "历史学家鲁邦三世（文物收集）",
+      "魅力值排行榜",
+      "运动会·精灵格斗赛",
+      "训练师之战·飞系",
+      "万花筒·玄冰三结",
+      "馆主超进化#6（奈奈花→露露蔷薇）"
+    ],
+    "petsAdded": [
+      "露露蔷薇（超进化）",
+      "迷彩蛹（稀有）",
+      "火羽鸦/火鹦鹉（气象馆11/14-12/4）"
+    ],
+    "eventsAdded": [
+      "明星精灵梦·可乐冰特训",
+      "通关梦幻之塔拿字母",
+      "奇异摇滚装字母卡兑换",
+      "珍珠大派送 & 邮票总动员"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/318970.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2013-11-21",
+    "title": "11.21公测第五波 家族争霸",
+    "type": "major_system",
+    "systemsAdded": [
+      "家族排行榜（+家族答题/家族签到）",
+      "精灵心情周（每周系别+品质亢奋/低落波动）",
+      "14号公路·谜之摇钱树",
+      "16号公路·星座宝藏",
+      "19号公路·扫地老爷爷（超进化之谜送技能石）",
+      "闯关大排行（前1000名奖珍珠，前10名20万珍珠）",
+      "小游戏·守守看",
+      "寻宝NPC馆主大乱入",
+      "训练师之战·斗系",
+      "万花筒·无坚不摧"
+    ],
+    "petsAdded": [
+      "恶蛟兽（传说老5，11/21-12/11）",
+      "霜珠儿/霜浮萍（战胜流氓概率得）"
+    ],
+    "eventsAdded": [
+      "馆主大揭秘·翎（11/21-11/27，雷霆战犬超进化）",
+      "明星精灵梦·五毒蝎特训",
+      "幻像大作战周末5倍经验（14:00-15:00）",
+      "小雪的感恩宴会准备",
+      "11号公路绝版：毒斑虫/辣球"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618325.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2013-11-28",
+    "title": "11.28公测第六波 感恩节盛典（繁殖 & 家族牧场上线）",
+    "type": "major_system",
+    "systemsAdded": [
+      "精灵繁殖系统上线（同种雌雄满级繁殖二代，小概率出黄金）",
+      "家族牧场（全族共养精灵）",
+      "家族胶囊交换（初版限VIP3）",
+      "家族升级（扩充人数上限）",
+      "庄园收集（水果/贝壳/菜肴分类集齐领奖）",
+      "20号公路·六代目会长（黄金岛的传说）",
+      "运动会·攀越赛",
+      "训练师之战·虫系",
+      "万花筒·虚张声势"
+    ],
+    "petsAdded": [
+      "库巴蜥（传说）",
+      "雨蛙力士（游戏小丑任务）",
+      "炊火鼠（感恩节40感恩值/登录送）",
+      "莫奈（12月声望精灵）"
+    ],
+    "eventsAdded": [
+      "第三届王者之战海选赛",
+      "极英团特训·莫里克（得飞系徽章）",
+      "12月累充送5品梦妖/宝石龙（11/28-12/25）",
+      "抢金牌（11/28-12/12）",
+      "田忌赛马周末14:00-15:00大量邮票",
+      "神秘来客欧若拉剧情"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131126-619982.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2013-12-05",
+    "title": "12.5更新 VIP乐园开放",
+    "type": "major_system",
+    "systemsAdded": [
+      "VIP乐园正式开放（大善人比尔/邮票兑换抢购/绝版捕捉/专属服装）",
+      "一键穿衣 & 魅力值对比",
+      "小游戏·吃吃看",
+      "训练师之战·冰系",
+      "万花筒·动弹不得"
+    ],
+    "petsAdded": [
+      "鬼统领（欧若拉道馆精灵）",
+      "竹小宝（稀有）",
+      "皮筋鱼→橡皮海豚（气象馆）"
+    ],
+    "eventsAdded": [
+      "全新家族排行榜（15号公路泡温泉集温泉蛋加积分并换珍珠）",
+      "王者之战晋级赛",
+      "首次充值送大礼",
+      "11号公路绝版：小冰豹/润润苗"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/326954.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2013-12-12",
+    "title": "12.12更新 精灵王战场开启 & 好友系统升级",
+    "type": "major_system",
+    "systemsAdded": [
+      "精灵王战场（巅峰之战）开启",
+      "好友系统全面升级",
+      "运动会系统大升级（新增投射赛）",
+      "幻梦空间大变身",
+      "声望排行榜",
+      "环游世界·亚洲之旅",
+      "训练师之战·毒系",
+      "万花筒·三味真火",
+      "馆主超进化#7（剧毒蜈蚣→毒千足）"
+    ],
+    "petsAdded": [
+      "吉利尼（超系黄金传说）",
+      "毒千足（超进化）",
+      "菲菲（稀有）"
+    ],
+    "eventsAdded": [
+      "热血阵营战（光照会VS极英团，前100名大量邮票）",
+      "圆度市大型圣诞树（放糖果/铃铛/彩灯/袜子）",
+      "神奇的圣诞袜",
+      "六代目终极考验第一期"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/329596.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2013-12-19",
+    "title": "12.19更新 欢乐圣诞（神兽戈戈隆苏醒 & 家族BOSS战）",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "家族BOSS战（周五18:00-18:20全族共退敌）",
+      "庄园关注度排行榜",
+      "大乱斗产出声望",
+      "小游戏·飞飞看",
+      "训练师之战·超系",
+      "万花筒·万念俱灰"
+    ],
+    "petsAdded": [
+      "戈戈隆（第二只神兽）",
+      "独角甲士（传说）",
+      "冲角蛛（稀有）",
+      "澎澎（圣诞绝版回归）"
+    ],
+    "eventsAdded": [
+      "王者之战冠军赛（冠军30万珍珠）",
+      "双生果树摇树摘果",
+      "馆主大揭秘·吉格斯",
+      "极英团特训·提利昂",
+      "爱斯基摩熊熊装字母卡兑换",
+      "11号公路绝版：迷彩蛹/小杜拉"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/332146.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2013-12-26",
+    "title": "12.26更新 年终公测特别版 元旦大狂欢",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "家族仓库请求分配功能（族员申请、大队长审批）",
+      "闯关中心·会谈大乐透",
+      "电斑马繁殖配方"
+    ],
+    "petsAdded": [
+      "云图利（元旦明星）",
+      "彩蝶宝宝（VIP专属养成，12/26-1/22）",
+      "花粉鼠（气象馆）"
+    ],
+    "eventsAdded": [
+      "勇争精灵蛋（12/26-1/15，竞技中心，仅大队长/中队长可参赛争黄金精灵蛋）",
+      "元旦大献礼（12/31-1/5连续领礼包）",
+      "7k7k双旦专题冲刺（12/20-1/5，孵蛋箱双倍热量）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131224-626361.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-01-01",
+    "title": "7k7k少年精灵王2014版KK号不删档公测开启",
+    "type": "milestone",
+    "systemsAdded": [
+      "7k7k联运新服（KK号账号登录体系，全员0级起步）"
+    ],
+    "petsAdded": [],
+    "eventsAdded": [
+      "7k7k新年大派送（5000份礼包/1000份300趣丸币/200份永久VIP1/50只熊猫玩偶）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131212-623561.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-01-03",
+    "title": "小屋护符系统实装 & 战斗力试炼场",
+    "type": "major_system",
+    "systemsAdded": [
+      "小屋护符系统（16格stash+森林/矿洞/五毒窟3阶探险，普通/良好/优秀，6槽吞噬升级，卸下需趣丸币）",
+      "闯关中心·战斗力试炼场"
+    ],
+    "petsAdded": [
+      "电咩咩"
+    ],
+    "eventsAdded": [
+      "新年特卖会",
+      "经验翻翻乐（1/3-1/15）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140103-628405.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-01-09",
+    "title": "1.9新春公测特别版第二弹（七星神龙·仙女龙 & 磁力巨蟹超进化）",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "家族等级为大队长提供战力加成",
+      "战斗力辅导",
+      "小游戏·斗斗看",
+      "双系训练师之战（水/火）",
+      "万花筒·混乱",
+      "馆主超进化#8（磁力巨蟹→磁力钢颚）"
+    ],
+    "petsAdded": [
+      "崔斯特/仙女龙（七星神龙，黄金2星，1/9-2/7）",
+      "浮空翼（传说）",
+      "阿库鹞（稀有）",
+      "磁力钢颚（超进化）"
+    ],
+    "eventsAdded": [
+      "七星神龙迎寒假（集齐7种龙珠免费兑黄金2星仙女龙与极光仙女套装）",
+      "大电影《熊猫大侠》上映",
+      "经验大撞击（1/9-1/22）",
+      "极英团特训·小乔",
+      "猜图达人"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/340074.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-01-16",
+    "title": "1.16寒假公测第一弹（果园偷菜 & 个体果实 & KK卡全国网点）",
+    "type": "major_system",
+    "systemsAdded": [
+      "小屋全民种植果园（种果树/开宝箱/去好友果园偷采）",
+      "家族果园积分为大队长提供战力加成",
+      "上古之树采摘·个体果实",
+      "珍珠山·山珍争夺战",
+      "战斗力试炼场解锁馆主超进化",
+      "运动会·精灵水球赛",
+      "KK卡实体充值卡全国20省零售网点",
+      "万花筒·雪中送炭"
+    ],
+    "petsAdded": [
+      "暗黑宝石龙（龙族法球→暗黑晶体）",
+      "刺海胆（稀有）",
+      "艇舰鲸（气象馆）"
+    ],
+    "eventsAdded": [
+      "家族排行榜·温泉红蛋/温泉白蛋（15号公路）",
+      "捕捉人人乐（免费赢5品黄金精灵）",
+      "熊猫大侠拼装秀（至2/12）",
+      "寒假大冲关送正式VIP",
+      "北斗七星阵（同家族成员加送甜甜圈）",
+      "馆主大揭秘·橙子"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140114-630326.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-01-23",
+    "title": "1.23寒假公测第二弹（三大主宠超进化 & 小屋精灵修炼）",
+    "type": "major_system",
+    "systemsAdded": [
+      "三大主宠超进化（草晶兽/炎晶兔/水晶熊，演武场特训至2/9）",
+      "小屋精灵修炼（每日积累可储存努力值池，手动分配）"
+    ],
+    "petsAdded": [
+      "草晶兽",
+      "炎晶兔",
+      "水晶熊",
+      "钢齿龙鱼/狂咬鱼（水系传说）"
+    ],
+    "eventsAdded": [
+      "主宠超进化演武场（1/23-2/9）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140121-631633.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-02-08",
+    "title": "2.8新春公测第一弹（战队竞技 & 小屋大餐 & 极光天马）",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "战队竞技火爆开启",
+      "小屋大餐（土耳其→法国→中国3阶，首轮100珍珠得5000经验+甜甜圈）",
+      "VIP幸运转盘（外环珍珠/内环趣丸币）",
+      "精灵组合战力活动",
+      "万花筒·深仇大恨"
+    ],
+    "petsAdded": [
+      "角角白（2014年度VIP4神宠，含60万珍珠+7宠大礼包）",
+      "怒目蟹（幻梦空间）",
+      "黑子虫（VIP养成）",
+      "淅淅（气象馆）",
+      "柒角虫（VIP周任务）"
+    ],
+    "eventsAdded": [
+      "寒假400%经验（2/8-2/12）",
+      "疯狂收集秀免费得宝石龙",
+      "元宵节花灯好运转"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140208-633516.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-02-13",
+    "title": "2.13更新（七星白虎贺开学）",
+    "type": "weekly_update",
+    "systemsAdded": [],
+    "petsAdded": [
+      "七星白虎（2/13-3/12，抽奖/7白虎珠/50趣丸币）",
+      "瓦斯球"
+    ],
+    "eventsAdded": [
+      "七星白虎贺开学（龙虎组合预告）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140213-634337.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-02-20",
+    "title": "2.20开学特别版第一弹（趣丸时报 & 中国好家族 & 神尊六将序幕）",
+    "type": "major_system",
+    "systemsAdded": [
+      "趣丸时报（每周打开时报互动抓免费小明星精灵）",
+      "中国好家族（导师选秀招募，13:00-14:00 & 21:00-22:00）",
+      "代金券回馈",
+      "商城积分兑换"
+    ],
+    "petsAdded": [
+      "爱洛斯（神尊六将#1 闪光狮鹫）",
+      "冥火妖兽"
+    ],
+    "eventsAdded": [
+      "迎开学绝版小小蝠回归"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/355434.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-02-27",
+    "title": "2.27开学特别版第二弹（金币包诞生 & 快乐大转盘）",
+    "type": "major_system",
+    "systemsAdded": [
+      "全民领金币 / 金币包 & 金币商城（VIP6每日最高7金币；69金币换60努力值；7月改名贝壳）",
+      "VIP一键制作菜肴",
+      "快乐大转盘（积分换王者12强宠物）",
+      "狸浣熊二代繁殖配方"
+    ],
+    "petsAdded": [
+      "亚古斯/亚当斯（灭世恶龙，2/27-3/26）",
+      "真·亚古斯（王者4强专属）",
+      "翠伊达（七道轮回）",
+      "蘑菇大师（气象馆）",
+      "杰杰塔（幻梦空间）"
+    ],
+    "eventsAdded": [
+      "第四届王者之战海选赛",
+      "七道轮回·翠伊达的考验"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/358172.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-03-06",
+    "title": "3.6开学特别版第三弹（游戏一周年庆典）",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "VIP乐园刮刮乐（珍珠刮刮卡/趣丸币刮刮卡）",
+      "小游戏·躲躲看",
+      "馆主超进化#9（炮弹鱼→链炮鱼）",
+      "万花筒·变化莫测"
+    ],
+    "petsAdded": [
+      "链炮鱼（超进化）",
+      "伊特诺斯（龙族太子，赫晶龙超进化，3/6-3/19）",
+      "纪念版四小强（机巧魔灵等，集齐+800战力）",
+      "玲玲（VIP1周年回馈）",
+      "机巧战熊（周年7天登录）",
+      "南瓜娃娃（时报）"
+    ],
+    "eventsAdded": [
+      "趣丸岛一周年庆典（3/6-3/12）",
+      "VIP至尊大回馈",
+      "大电影《神偷老爸》上映",
+      "战斗力试炼场改版（3/6-4/2）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140304-637907.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-03-13",
+    "title": "3.13开学特别版第四弹（随身仓库 & 野外便捷栏 & 服装组合）",
+    "type": "major_system",
+    "systemsAdded": [
+      "精灵仓库随身带（庄园/竞技中心固定仓库移入随身精灵界面）",
+      "野外便捷栏（领金币包/寻宝/强个体/烹饪）",
+      "服装组合 & 小屋华丽度加魅力值",
+      "签到系统升级（小武每日问候）",
+      "家族果园幸运珍珠包（3000分7包/5000分50包，最高100万珍珠）",
+      "传说精灵削弱降价至1000珍珠"
+    ],
+    "petsAdded": [
+      "岩甲龟/多诺（地系黄金传说，3/13-4/9）",
+      "七星焰虎/烟霄虎（3/13-4/9，龙虎组合齐员）",
+      "海泽尔/舔尔（野外流氓）"
+    ],
+    "eventsAdded": [
+      "第四届王者之战淘汰赛（192强争12强）",
+      "夺宝奇兵·焰宵虎的宝藏（3/13-3/26）",
+      "家族排行榜·星座钥匙"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140311-638765.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-03-20",
+    "title": "3.20更新（星座战斗力 & 家族商店 & 胶囊交换降至VIP1）",
+    "type": "major_system",
+    "systemsAdded": [
+      "星座战斗力（星座祝福提升战力）",
+      "小屋个体修炼变更",
+      "家族商店 & 队长商店（1级家族可用贡献值抢购）",
+      "家族胶囊交换门槛从VIP3降至VIP1",
+      "家族签到送大量邮票",
+      "温泉/摇钱树/星星宝藏/黄金岛追加珍珠奖励",
+      "固定精灵组合闯关大挑战"
+    ],
+    "petsAdded": [
+      "恰克斯/如比（神尊六将#2 神翼飞鹏，3/20-4/16）",
+      "霍夫熊（气象馆）",
+      "铃铃羊（时报）"
+    ],
+    "eventsAdded": [
+      "第四届王者之战冠军赛",
+      "全民魅力值大反馈"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/366880.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-03-27",
+    "title": "3.27愚人节特别版（特性系统诞生 & 美草鹿 & 声望商店）",
+    "type": "major_system",
+    "systemsAdded": [
+      "特性系统诞生（满级装备，释放技能概率触发；小屋偶遇3阶首轮100珍珠，蓝色特性+92战力）",
+      "闯关中心·精灵星级战（预设精灵以弱克强闯关得特性，每10关特殊奖励）",
+      "竞技中心·声望商店开张",
+      "活动中心·Dr.张服装合成机（制衣间，旧衣合新衣加魅力）",
+      "果园积分新增特性兑换",
+      "扭蛋机奖励更新",
+      "毒玉儿三代繁殖配方"
+    ],
+    "petsAdded": [
+      "美草鹿/小小芽（草系白银3星传说，S级≤4死≤12回合或20次保底）",
+      "钢弹露露（愚人节转盘+愚人币，3/27-4/2）",
+      "毒玉儿（5品毒蜗牛2×2繁殖）",
+      "哈欠草/溜溜花（流氓）",
+      "竹小宝（时报）"
+    ],
+    "eventsAdded": [
+      "极英团军师尼古拉登场主线",
+      "魅力新试炼（万人迷称号）",
+      "家族排行榜·14号公路摇钱树（3/27-4/9）",
+      "愚人币地图拾取"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/369455.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-04-03",
+    "title": "4.3更新（尼古拉任地系馆主 & 钢铁加鲁鲁）",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "大善人比尔邮票兑换门槛调整"
+    ],
+    "petsAdded": [
+      "铠岩龟/砾岩龟（尼古拉地系道馆）",
+      "钢铁加鲁鲁/鲁鲁（七道轮回4/3-4/16）",
+      "历马（VIP2）",
+      "吊灯鬼（踏青）",
+      "提莫",
+      "小冰象（时报）"
+    ],
+    "eventsAdded": [
+      "极英团尼古拉复仇剧情",
+      "全民魅力值毒素海豹"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140401-642211.html",
+    "evidenceStatus": "verified_live_dex_and_catalog"
+  },
+  {
+    "date": "2014-04-11",
+    "title": "4.11更新（装扮战斗力诞生 & 气象馆搬家 & 七星扎克）",
+    "type": "major_system",
+    "systemsAdded": [
+      "装扮战斗力诞生（人物时装直接为出战精灵加成战斗属性）",
+      "极英团馆主精灵战斗力组合",
+      "绝版精灵气象馆搬家"
+    ],
+    "petsAdded": [
+      "扎克/灵克（七星拳尊，4/11-5/7，收集七星魂珠）",
+      "冰卡/克瑞卡（传说）",
+      "巨岩蜥/绿岩巨蜥（气象馆）",
+      "幼水蜥（稀有）",
+      "巴尔萨"
+    ],
+    "eventsAdded": [
+      "七星扎克唤醒（VIP乐园）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140409-643579.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-04-17",
+    "title": "4.17春之生第三弹（家族职位得战力/周薪 & 青铜王者之战）",
+    "type": "major_system",
+    "systemsAdded": [
+      "家族4级官职体系（大队长/中队长/小队长/骨干+少先队员/后备族员；官职+等级+果园加成战力上千，每周领数万至数十万珍珠工资）",
+      "青铜王者之战（教官金蝉子，4/21开赛）",
+      "竞技中心·卡牌大作战PVP排名"
+    ],
+    "petsAdded": [
+      "提斯坦（神尊六将#3 熔岩巨兽，4/17-5/15）"
+    ],
+    "eventsAdded": [
+      "夺宝奇兵·扎克的宝藏（4/17-4/29，金币可直通，有扎克双倍）",
+      "传说精灵2组合（火瀑兽/恶蛟兽/吉利尼/卡瓦迪）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140416-644701.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-04-24",
+    "title": "4.24更新（小屋训练室 & 黄金岛交易行 & 战术大师赛）",
+    "type": "major_system",
+    "systemsAdded": [
+      "小屋训练室（魅力值扩充训练位，出租赚邮票/租好友位寄养挂经验）",
+      "黄金岛可交易物品 & 金币交易行（首期购买返还≥30%金币）",
+      "战术大师赛（公平池自选3宠PVP）",
+      "白银王者之战（4/28开赛）",
+      "每日活跃度领奖（城镇左侧快捷栏）",
+      "声望上限3600→5000（500解锁6V6，取消衰减与败场扣分）",
+      "VIP0可找比尔邮票抽奖",
+      "神兽领域取消2000珍珠入场费",
+      "传说精灵削弱改为100邮票",
+      "聊天频道分世界/家族",
+      "性格培育可出II级性格"
+    ],
+    "petsAdded": [
+      "糙龙兽（普系传说）",
+      "国王版乔巴（冰·超，战术大师赛）",
+      "飞翼奴（幻梦空间）",
+      "魔焰龙（世界BOSS）"
+    ],
+    "eventsAdded": [
+      "绝版超进化2组合（艇舰鲸/淅淅/蘑菇大师/霍夫熊）",
+      "出师追加大量邮票",
+      "最低10元永久VIP宣传"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140422-645802.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-04-30",
+    "title": "4.30五一劳动节特别版（乐乐卡上线 & 有缘精灵邂逅 & 黄金王者）",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "实体充值卡「乐乐卡」在线充值（首充送乔巴）",
+      "有缘精灵来邂逅（水果提升好感→养成仓库培育永久获得）",
+      "黄金王者之战（5/4开赛）",
+      "火系三代繁殖（蛮火牛II→小风火→火头牛）",
+      "欢乐充值券（累充兑换黄金2星精灵）",
+      "环游世界第八站·南美洲之旅",
+      "万花筒·神圣守护"
+    ],
+    "petsAdded": [
+      "皮皮诺（电系，4/30登录送）",
+      "毒马特（VIP3）",
+      "伊芙琳（七道轮回4/30-5/14）",
+      "小风火/火头牛（三代繁殖）",
+      "朋克三逗包（气象馆）",
+      "乔巴卡（充能计划）"
+    ],
+    "eventsAdded": [
+      "五一五重大礼（登录送宠/幸运大抽奖/60级以上1宠直升100级/拾扳手/小武特训送翠达达）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140429-646954.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-05-08",
+    "title": "5.8更新公告（社交中心开放 & 七星魔狼）",
+    "type": "major_system",
+    "systemsAdded": [
+      "第四大中心·社交中心正式开放",
+      "闯关中心·齐心大闯关（可借好友高战力精灵助战）",
+      "少先队员自主申请家族职位",
+      "主界面点击自身角色打开人物面板"
+    ],
+    "petsAdded": [
+      "灵能狼（七星魔狼，5/8-6/4，收集七星魔狼珠）",
+      "钢普拉（钢系传说）",
+      "巴尔萨（世界BOSS）"
+    ],
+    "eventsAdded": [
+      "家族共退敌（5/8-6/4，奖纪念版可乐冰）",
+      "大电影《驯龙小勇士》公映",
+      "毒舌蜥绝版回归"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/383514.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-05-15",
+    "title": "5.15更新公告（爱心大放生 & 卓玛 & 卷卷猫超进化；7k7k联运服预告关服）",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "小屋·爱心大放生（每放生1只精灵+1战力）",
+      "黄金岛·白银宝藏区（产胶囊/超进化道具）",
+      "商城每日邮票兑换珍珠",
+      "10趣丸币月卡式金币包（立得300+30天×10=600金币，1:60）",
+      "馆主超进化#10（卷卷猫→焰猞猁，满亲密4品直变5品）"
+    ],
+    "petsAdded": [
+      "卓玛（神尊六将#4 钢铁妖狐）",
+      "焰猞猁（超进化）",
+      "酷酷熊（时报）"
+    ],
+    "eventsAdded": [
+      "7k7k联运版本发布关服公告（5.15更新后仅VIP6可登，5.21晚关服；官方主服/4399正常运营）"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/385755.html",
+    "evidenceStatus": "verified_wayback_4399_and_7k7k"
+  },
+  {
+    "date": "2014-05-21",
+    "title": "7k7k联运版《少年精灵王》关服（主服正常）",
+    "type": "milestone",
+    "systemsAdded": [],
+    "petsAdded": [],
+    "eventsAdded": [
+      "7k7k KK号联运服于2014-05-21晚关闭（解释7k7k专区5月底至7月下旬停更；7月24日起恢复同步官方/主服资讯）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140521-650677.html",
+    "evidenceStatus": "verified_wayback_7k7k_unlisted"
+  },
+  {
+    "date": "2014-05-22",
+    "title": "5.22更新公告（家族科技 & 灵石转化 & 精灵星级体系 & 性格组合）",
+    "type": "major_system",
+    "systemsAdded": [
+      "家族4项科技（格斗/铁骨/冥想/瑜伽，每级全正式成员+10战力，单项上限+1000，合计+4000）",
+      "精灵星级测量仪（背包显示实力星级）",
+      "精灵性格组合大收集（4只指定同性格精灵+战力）",
+      "黄金岛灵石转化（普通物品转可交易物品卖金币）",
+      "竞技中心·金币声望商店",
+      "游戏画面品质全面提升",
+      "活跃度额外加声望"
+    ],
+    "petsAdded": [
+      "爆炎猴（传说）",
+      "梦妖（气象馆）"
+    ],
+    "eventsAdded": [
+      "黄金二星III组合（伊芙琳/提莫/提斯坦/卓玛）"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/387890.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-05-29",
+    "title": "5.29六一特别版（荣誉会员系统 & 夏令营开放 & 婕拉）",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "荣誉会员系统（累计充值记录，增加大餐/采摘/修炼/护符/特性额外每日次数+赠5品繁殖组合）",
+      "趣丸岛夏令营（观影领套装+绝版道具）",
+      "精灵实力星级增加战力",
+      "活跃度额外增加战力",
+      "VIP乐园大厅绝版精灵气象馆回归"
+    ],
+    "petsAdded": [
+      "婕拉（黑翼虫皇，黄金2星）",
+      "雷蛇（七道轮回）",
+      "草雉鼠（气象馆回归）"
+    ],
+    "eventsAdded": [
+      "暑假大冲关免费VIP1",
+      "六一运动会得机巧魔灵",
+      "敢来就满级回归"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/389886.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-06-12",
+    "title": "6.12更新公告（精灵装备系统推出 & 派对大亨 & 百兽山）",
+    "type": "major_system",
+    "systemsAdded": [
+      "精灵装备系统（武器/头饰/披风/衣服/饰品/护身符6槽位，加属性与战力）",
+      "社交中心·派对大亨（每日18:00/18:30/19:00/19:30四场各20分钟，得鲜花/上万珍珠）",
+      "家族王中王争霸战（6/13 18:00首届）",
+      "百兽山捉虫大赛",
+      "精灵王四格漫画（图鉴精灵名右侧「故事」按钮）",
+      "商城精品专区"
+    ],
+    "petsAdded": [
+      "撒兹勒（神尊六将#5 毒沼魔蜥）",
+      "毒羽蟒（蜇尾蟒超进化，气象馆）",
+      "斯巴斗熊（传说）",
+      "蒙面丸（时报）"
+    ],
+    "eventsAdded": [
+      "莫老师与诺亚往事主线"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/393747.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-06-19",
+    "title": "6.19更新预告（精灵装备强化+合成 & 小游戏跑跑看）",
+    "type": "major_system",
+    "systemsAdded": [
+      "精灵装备强化（珍珠+强化石）",
+      "精灵装备合成（3件同品质低级装备+合成石+珍珠→1件高一级品质装备）",
+      "小游戏·跑跑看"
+    ],
+    "petsAdded": [
+      "骨甲犀牛（传说）"
+    ],
+    "eventsAdded": [
+      "夏令营·百日精灵大咖秀（过关送幼魔龙/婕拉/巴尔萨/亚古斯）",
+      "绝版超进化3组合（绿岩巨蜥/朋克三逗包/梦魔/毒羽蟒）",
+      "疯狂收集秀·稀有小毒蝎"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/395647.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-06-26",
+    "title": "6.26更新预告（小屋锻造系统 & 海神兽卡卡诺）",
+    "type": "major_system",
+    "systemsAdded": [
+      "小屋锻造系统（采矿锻造精灵装备，最高可出绿色品质）",
+      "环游世界第九站·中东之旅"
+    ],
+    "petsAdded": [
+      "海神兽卡卡诺（第三只神兽）",
+      "洛基（冰霜舞者，6/26-7/23冰晶降温）"
+    ],
+    "eventsAdded": [
+      "七道轮回·熊猫大侠的考验",
+      "六星杰迪乌斯的复仇"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/397813.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-07-03",
+    "title": "7.3更新公告（金币改名贝壳 & 圣系诞生 & 连踢袋鼠超进化）",
+    "type": "major_system",
+    "systemsAdded": [
+      "货币更名：金币正式改名/换形象为「贝壳」",
+      "全新属性「圣系」诞生（神尊六将#6圣奇奥）",
+      "馆主超进化#11（连踢袋鼠→武士袋鼠，修正百度百科误记）",
+      "小游戏·精灵大作战",
+      "新称号体系"
+    ],
+    "petsAdded": [
+      "圣奇奥/奇历（神尊六将#6 圣系独角兽）",
+      "武士袋鼠（超进化）",
+      "利瓦兽（黑瓦超进化，气象馆7/3-7/23，需VIP1）",
+      "铁螯龙鱼（七星转盘）"
+    ],
+    "eventsAdded": [
+      "贝壳大放送（6大途径）",
+      "大电影《疯狂小野人》",
+      "神宠谁进化平民投票（7/3-7/9）"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/399900.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-07-10",
+    "title": "7.10更新公告（500天大狂欢 & 趣丸城 & 天龙八将 & 个体果批量用）",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "三大超进化主宠专属个性装备（炎晶兔/草晶兽/水晶熊，首席设计师乐乐）",
+      "世界BOSS新玩法（真实伤害积分兑换）",
+      "趣丸城活动中心分区",
+      "小屋个体值果实批量使用",
+      "神兽山捕鱼大赛"
+    ],
+    "petsAdded": [
+      "克布拉（天龙八将#1 绿甲毒龙，毒·龙，7/10-8/6）",
+      "泽罗（紫翼飞将）",
+      "戈戈麦超进化（消费回馈）"
+    ],
+    "eventsAdded": [
+      "7月15日500天大狂欢（10:00-11:00 10点券+10邮票=100贝壳，限300贝壳；11:00-12:00每5分钟必中大转盘；六星大闯关；野外6倍经验）",
+      "全民超进化2元抽奖（7/10-8/6）",
+      "世界杯专区"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/402377.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-07-17",
+    "title": "7.17更新公告（三国群英传 & 天界十二将 & VIP一键速成 & 成就系统）",
+    "type": "major_system",
+    "systemsAdded": [
+      "VIP一键速成（VIP0巡山/出海；VIP1+烹饪/摇钱树/温泉/黄金岛/超进化；VIP2+大餐/采集/修炼/护符/特性）",
+      "小屋成就系统",
+      "幻梦空间VIP2+胜败任意领精灵"
+    ],
+    "petsAdded": [
+      "飞将军吕布（三国群英传#1）",
+      "阿波罗（天界十二将#1 火系）",
+      "圣魔龙尊迪拉/迪拉诺/奥诺亚克斯（圣·龙，700天全民免费送）",
+      "水灵仙子伊伦娜（社交中心七色光芒宝珠）",
+      "拇指鼠超进化（六星）"
+    ],
+    "eventsAdded": [
+      "限量属性装无双天启套（19趣丸币，限量1000套）",
+      "水果收藏家换海量贝壳（7/17-8/28，最高670贝壳）",
+      "耗行动力得精灵（7/17-7/23）",
+      "馆主大揭秘·J博士（磁力巨蟹免费超进化）"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/405107.html",
+    "evidenceStatus": "verified_wayback_4399"
+  },
+  {
+    "date": "2014-07-24",
+    "title": "7.24 7k7k专区恢复更新（700天回馈 & 疯狂大转盘）",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "VIP签到（VIP每日多1次签到机会，8/1实装）"
+    ],
+    "petsAdded": [
+      "蓝波（8/1-8/28首充乐乐卡赠）"
+    ],
+    "eventsAdded": [
+      "700天超值回馈点券换贝壳",
+      "战力领贝壳",
+      "开通VIP送贝壳",
+      "暑期大抽奖幸运值兑换（冰卡/小糙兽）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140801-661280.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-08-08",
+    "title": "8.8两周年庆典倒计时（2V2双打大作战）",
+    "type": "major_system",
+    "systemsAdded": [
+      "双打大作战（2V2全新组队赛制，8组随机分组）",
+      "收徒条件简化（仅需25,000战斗力）",
+      "日常任务产出蓝色精灵装备",
+      "百兽山气球大赛（操控阿波罗）"
+    ],
+    "petsAdded": [
+      "夜之魇（12号公路世界BOSS）",
+      "提布（绝世海鲜控）",
+      "伊泽尔（极限防守翡翠叶）"
+    ],
+    "eventsAdded": [
+      "神秘少年现身·趣丸岛大危机主线",
+      "暑假大献礼（8/8-8/14每日领极品，8/11送满级满配翠伊达；VIP2-9免费补签）",
+      "光与暗组合",
+      "18/20号公路稀有精灵走马灯"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140807-662395.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-08-15",
+    "title": "8.15趣丸网络两周年庆（雪卫士超进化 & 努力值分配仪 & 8.18八大活动）",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "小屋·努力值分配仪（重置药剂清空的努力值存入分配仪自由再分配）",
+      "服装收集加魅力值（每件+1，此途径上限2000）",
+      "黄金岛黄金宝箱产出人物属性装备",
+      "战队赛事正式开启",
+      "馆主超进化#12（雪卫士→雪神卫，初代12馆全部完成超进化！）"
+    ],
+    "petsAdded": [
+      "雪神卫（超进化）",
+      "周瑜（#521 飞·超）",
+      "诸葛亮",
+      "魔焰龙（8/11满级送）",
+      "橡皮海豚（气象馆8/15-9/4）",
+      "蓝宝（神奇连连看蓝水晶）"
+    ],
+    "eventsAdded": [
+      "8月18日趣丸二周年8大活动（10:00点券换300贝壳/11:00每5分必中转盘/12:00绝版传说试练/12:30六星大闯关送满特性满护符黄金2/13:00周瑜VS诸葛亮/8倍经验）",
+      "疯狂收集秀（8/15-9/11点亮21星免费得机巧魔灵）",
+      "三国群英传组合"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140813-663473.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-08-22",
+    "title": "8.22夏末庆典（第六周目 & 第四神兽库多多 & 精灵刻印 & 伽玛）",
+    "type": "major_system",
+    "systemsAdded": [
+      "第六周目开启（击败上古炎魔库多多）",
+      "精灵刻印系统 & 神兽技解封",
+      "极英团馆主超进化（加林查→伽玛）",
+      "骏网卡首充通道"
+    ],
+    "petsAdded": [
+      "上古炎魔库多多（第四神兽）",
+      "伽玛（加林查超进化）",
+      "宙斯（天界十二将）",
+      "曹操武器/时装"
+    ],
+    "eventsAdded": [
+      "暑假大献礼（8/22-8/28：五毒蝎/黄金2提莫/机巧魔灵/梦魇/火瀑兽/拉提修/裂魂兽）",
+      "天界十二将组合"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140821-665173.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-08-29",
+    "title": "8.29换季庆典（趣丸岛慈善榜 & 慈善券）",
+    "type": "weekly_update",
+    "systemsAdded": [
+      "趣丸岛慈善榜 & 慈善券（每充10趣丸币得1券，赠未充值好友赴毒雾道馆找阿宝换趣丸币）"
+    ],
+    "petsAdded": [
+      "云腾狐（飞系黄金传说，8/29-9/25）",
+      "魔·爱洛斯",
+      "貂蝉（三国）",
+      "彩丘（精灵王战场繁殖神宠）"
+    ],
+    "eventsAdded": [
+      "金秋大献礼（8/29-9/4：哈鲁王/婕拉/闪电战马/库巴蜥/恶蛟兽/独角甲士/糙龙兽）",
+      "巅峰之战（8/29-9/25，积分解锁蓝色护符/蓝色特性/彩丘）",
+      "战神之路"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140827-666621.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  },
+  {
+    "date": "2014-09-04",
+    "title": "9.4中秋庆典福利大放送（最终周更版本）",
+    "type": "holiday_update",
+    "systemsAdded": [
+      "（此后游戏停止周更；7k7k 9/22文章672745证实「虽然最近少年精灵王没有更新」）"
+    ],
+    "petsAdded": [
+      "司马懿",
+      "圣·伊特诺斯（圣·龙）",
+      "斯塔克（钢·超，超级英雄）"
+    ],
+    "eventsAdded": [
+      "9月6日中秋庆典（10:00点券换300贝壳/11:00疯狂牌运来/12:00绝版传说每5分挑战/12:30六星大闯关送满配黄金2/13:00诸葛亮VS司马懿）",
+      "金秋大献礼（9/4-9/11每日满级送：糙龙兽/怪狼蛛/灵能狼/毒玉儿/雷云獒/岩甲龟/美草鹿[9.10]/爆炎猴）",
+      "充值送神装·玫瑰贵妇套装（9/4-9/18）",
+      "我为家具狂（格吉斯收家具，9/4-9/18）",
+      "性格收集狂（谨慎I/II/III换小岩蛛，9/4-9/18）",
+      "敢玩就能拿（9/4-9/18）"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140903-668530.html",
+    "evidenceStatus": "verified_wayback_7k7k_and_4399_and_tieba"
+  },
+  {
+    "date": "2014-09-28",
+    "title": "7k7k专区最后一篇收录文章（玫瑰贵妇神装在哪?）",
+    "type": "milestone",
+    "systemsAdded": [],
+    "petsAdded": [],
+    "eventsAdded": [
+      "确认玫瑰贵妇神装活动已于9/18结束；111个7k7k列表页全扫核验0篇晚于2014-09-28"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140928-674370.html",
+    "evidenceStatus": "verified_wayback_7k7k"
+  }
+]

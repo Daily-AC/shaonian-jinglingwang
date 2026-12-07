@@ -1,0 +1,227 @@
+{
+  "$schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-07",
+  "description": "All 18 cross-source discrepancies, community myths, Baike errors, V2 code bugs, and user-memory fusions reconciled against first-hand 2013–2014 evidence.",
+  "reconciliations": [
+    {
+      "id": "REC-01",
+      "topic": "停服日期与「2014-05-21 关服」流行谣言",
+      "conflictSummary": "百度知道与部分自媒体称《少年精灵王》于 2014-05-21 关服，但贴吧/4399 存在 2014-07~09 的大量更新公告。",
+      "sourcesCompared": [
+        { "source": "百度知道 (2023-09-17)", "claim": "2014-05-21 停服" },
+        { "source": "Wayback 7k7k 未列目文章 20140515-649684 & 20140521-650677", "claim": "7k7k KK号独立联运服（2014-01-01 开服）于 2014-05-21 晚关服；7/24 专区恢复转播官方主服" },
+        { "source": "4399 Wayback 2016 快照 & 贴吧 p/3273132253", "claim": "官方主服 (92jlw.com / 4399) 持续周更至 2014-09-04《中秋庆典》，4399 栏目止于 09-10~14，7k7k 止于 09-28" },
+        { "source": "贴吧 p/3453099792 (2014-12-07)", "claim": "实证 2014-12-07 主服已无法登录游玩" }
+      ],
+      "canonicalResolution": "两者均非空穴来风：2014-05-21 关停的是「7k7k KK 号独立联运服」；官方主服（92jlw.com / 4399）最后一次版本更新为 2014-09-04《中秋庆典》，停服窗口锁定在 2014-09-28 ～ 2014-12-07。",
+      "evidenceStatus": "confirmed_primary",
+      "impactOnV3": "档案室与版本编年史以 2014-09-04 为最终版本基线，准确区分联运服与主服。"
+    },
+    {
+      "id": "REC-02",
+      "topic": "用户记忆「仙女鹿」活动",
+      "conflictSummary": "用户记忆中有「仙女鹿」相关活动，但全站 1,920 篇目录、百科 462+ 图鉴、贴吧与 4399 中均无字面名为「仙女鹿」的官方精灵。",
+      "sourcesCompared": [
+        { "source": "7k7k 641179 / 641363 & 4399 369476 & 4399 HD 视频 245247", "claim": "#338 小小芽 → #339 美草鹿（2014-03-27 传说白银3星，白流云星光鬃毛+翠绿叶冠+胸嵌紫宝石+荧光雾尾，童话仙鹿外形；S级≤4死≤12回合直得或20次保底；2014-09-10 中秋登录白送满级）" },
+        { "source": "7k7k 629199 / 629412 & 4399 340074", "claim": "#254 崔斯特 → #255 仙女龙（2014-01-09 寒假七星神龙黄金2星，全图鉴唯一含「仙女」二字；同期上线「极光仙女套装」）" },
+        { "source": "7k7k 618187 / 631633", "claim": "#001-003 幼芽鹿 → 花冠鹿 → #271 草晶兽（初始草主）" },
+        { "source": "4399 405107 (2014-07-17)", "claim": "水灵仙子 · 伊伦娜（集七色光芒宝珠召唤）" }
+      ],
+      "canonicalResolution": "核心对应为 #339 美草鹿（视觉最吻合童话仙鹿，且已有原色+异色真透明原版 RGBA！）与 #255 仙女龙 / 极光仙女套装（命名叠加），辅以草主花冠鹿与水灵仙子。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "V3 第一批直接把「美草鹿传说挑战（S级≤4死≤12回合直得 + 0/20保底 + 打Boss神技以直报怨）」与「七星神龙·仙女龙（集7龙珠）」完整做成可玩旗舰活动！"
+    },
+    {
+      "id": "REC-03",
+      "topic": "「草美鹿」与「美草鹿」名称差异",
+      "conflictSummary": "7k7k 预告 20140325-641003 标题写「草美鹿」，正式图鉴与游戏内写「美草鹿」。",
+      "sourcesCompared": [
+        { "source": "7k7k 641003 (2014-03-25 预告)", "claim": "《少年精灵王草美鹿出现预告》" },
+        { "source": "7k7k 641179 / 641363 / 4399 视频 245247 实机背包", "claim": "百科 ID 339 正式名称为「美草鹿」" }
+      ],
+      "canonicalResolution": "「草美鹿」是小编预告笔误，唯一正式名为「#339 美草鹿」。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "统一使用「美草鹿」。"
+    },
+    {
+      "id": "REC-04",
+      "topic": "用户记忆「小屋每天刷新一个宠物可以免费获得」",
+      "conflictSummary": "「小屋」内有「抓宠」按钮，但实为捕捉途径大全目录；真正每日免费刷 1 只宠的机制在紧邻小屋门的庄园内。",
+      "sourcesCompared": [
+        { "source": "7k7k 624853 (小屋抓宠攻略)", "claim": "打开两排《精灵捕捉途径大全》索引，本身不刷宠" },
+        { "source": "7k7k 624715 / 600409 & 贴吧实机图 19_2538510885_summon_5p.jpg", "claim": "「庄园召唤阵」每天免费刷新 1 只随机精灵（抓前即可见是否 5P 彩虹皇冠），免战免球二选一：「契约」直得 / 「放弃」+15 经验；「扩建」200 珍珠 = +15 经验（Lv.1=90, Lv.3=180）" },
+        { "source": "7k7k 633500 (小屋大餐攻略)", "claim": "明确排除：大餐产 5,000 经验 + 小/中甜甜圈，不产宠物" },
+        { "source": "4399 369501 (趣丸时报)", "claim": "补充途径：每周打开报纸第1→2页扑抓免费「本周小明星」" }
+      ],
+      "canonicalResolution": "精确对应「庄园召唤阵」（小屋左下出门即达，玩家习惯统称小屋/家园），并辅以趣丸时报小明星、有缘精灵来邂逅、幻梦空间。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "在庄园实装完整「精灵召唤阵」石碑与八芒星魔法阵，且在小屋内设醒目快捷导引门直达召唤阵，完整还原 5P 彩虹皇冠破框立绘与「契约 / 放弃 / 扩建」交互。"
+    },
+    {
+      "id": "REC-05",
+      "topic": "15 号公路泡温泉与「猴子丢东西」彩蛋",
+      "conflictSummary": "官方攻略详述了 10 分钟 6 万经验、小黄鸭与温泉红白蛋，但未提猴子丢东西；B 站老玩家评论提及猴子丢东西。",
+      "sourcesCompared": [
+        { "source": "7k7k 625128 / 626075 & 4399 316491 / 326954 / 366880", "claim": "10分钟 = 60,000 EXP（VIP 120,000），每日 1 次提前退出当日锁死，头顶小黄鸭气泡「爽死了，我想整天待这里！」，产额外水果篮 + 温泉红蛋/白蛋 + 珍珠" },
+        { "source": "B站 BV1oo4y1D7Mc 评论区", "claim": "玩家回忆「泡温泉还有猴子给你丢东西」" }
+      ],
+      "canonicalResolution": "核心规则与红白蛋 100% 实证；「池畔小猴丢物」诚实标为单源玩家回忆（single_source_memory），可在 V3 作为不破坏规则的可爱池畔氛围彩蛋实装（丢出水果/珍珠/温泉蛋）。",
+      "evidenceStatus": "single_source_memory",
+      "impactOnV3": "V3 重做温泉为真实入水裁剪 + 头顶小黄鸭 + 气泡台词 + 进度环 + 温泉红白蛋兑换，并保留池畔丢果子小猴彩蛋。"
+    },
+    {
+      "id": "REC-06",
+      "topic": "初代 12 馆主超进化是否全部实装（修正百度百科！）",
+      "conflictSummary": "百度百科称初代 12 馆超进化仅出到第 10 只焰猞猁，连踢袋鼠与雪卫士未实装。",
+      "sourcesCompared": [
+        { "source": "百度百科 baike_full.txt", "claim": "仅列 1~10（狒狒王→焰猞猁），称 11/12 停服前未实装" },
+        { "source": "4399 399900 (2014-07-03)", "claim": "实装 #11 连踢袋鼠 → 武士袋鼠 (#434)" },
+        { "source": "7k7k 663473 (2014-08-15)", "claim": "实装 #12 雪卫士 → 雪神卫（另 2014-08-22 实装极英团加林查 → 伽玛）" }
+      ],
+      "canonicalResolution": "百度百科滞后未更新！初代 12 馆超进化 12/12 全部实装完毕。",
+      "evidenceStatus": "confirmed_primary",
+      "impactOnV3": "完整补齐 12/12 馆主超进化链（含武士袋鼠、雪神卫）。"
+    },
+    {
+      "id": "REC-07",
+      "topic": "「金币」与「贝壳」是否为两种货币",
+      "conflictSummary": "早期攻略写「金币/金币包」，2014 年 7 月后公告写「贝壳/贝壳包」。",
+      "sourcesCompared": [
+        { "source": "7k7k 638221 (2014-02~03)", "claim": "金币商城：69 金币 = 60 努力值，VIP6 每日 7 包" },
+        { "source": "4399 399900 (2014-07-03)", "claim": "官方正式将「金币 / 金币包」更名换图标为「贝壳 / 贝壳包」" }
+      ],
+      "canonicalResolution": "「金币」与「贝壳」是同一半硬通货的前后名称。",
+      "evidenceStatus": "confirmed_primary",
+      "impactOnV3": "经济系统合并为单一货币「贝壳」（标注原称金币），不重复造币。"
+    },
+    {
+      "id": "REC-08",
+      "topic": "「小屋大餐」第 1 轮消耗珍珠数（100 vs 1,000）",
+      "conflictSummary": "两份子报告摘要分别写 1,000 珍珠与 100 珍珠。",
+      "sourcesCompared": [
+        { "source": "zone8_imgs/19_xiaowu_feast.jpg (7k7k 633500 原版截图目视核验)", "claim": "右下角红框清晰写明：「第1轮 本次消耗：100珍珠」" }
+      ],
+      "canonicalResolution": "以像素实拍为准：小屋大餐第 1 轮消耗 **100 珍珠**（土耳其大餐 = 5,000 EXP + 小型甜甜圈）。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "猎命引擎大餐 R1 价格设为 100 珍珠。"
+    },
+    {
+      "id": "REC-09",
+      "topic": "努力值换算率与单项上限（纠正宝可梦模板！）",
+      "conflictSummary": "V2 沿用宝可梦模板（4 EV = 1 能力，单项上限 252），与原版不符。",
+      "sourcesCompared": [
+        { "source": "V2 src/engine/core.ts#L36", "claim": "MAX_EV_SINGLE = 252, divisor = 4" },
+        { "source": "贴吧 p/2924593338", "claim": "实证 5 点努力值 = 1 点能力值，总上限 510" },
+        { "source": "4399 HD 视频 239210 努力值分配窗 & wb_zhake.html", "claim": "屏幕明文：「努力值单项最高：255 · 努力值总值最高：510」；扎克 255 特攻 / 255 特防" },
+        { "source": "7k7k 638221 / 626073", "claim": "战力换算：1 点努力值 = 1 点战斗力" }
+      ],
+      "canonicalResolution": "单项上限 **255**、总上限 **510**、**5 努力 = 1 能力值**、**1 努力 = 1 战斗力**。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "修正 core.ts EV 常量与公式，并新增「战后努力值分配窗」与小屋「努力值分配仪」。"
+    },
+    {
+      "id": "REC-10",
+      "topic": "「精灵道具」方格维度（3×4 vs 3×3）",
+      "conflictSummary": "早期 video-deep-archive.md 与 08 报告引用旧摘记写作 3×3，放大 YT2013 原帧后发现行数更多。",
+      "sourcesCompared": [
+        { "source": "detail_yt2013_ui.jpg 放大核验 (05_original_ui_visual_spec.md)", "claim": "实测为 3 列 × 4 行 = 12 个亮奶油金 #F6D484 圆角方格 + 顶部 [✓] 勾选 + 1/1 分页" }
+      ],
+      "canonicalResolution": "「精灵道具」网格精确为 **3 列 × 4 行 = 12 格**亮奶油金方格。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "V3 精灵背包「精灵道具」页签与大世界背包均采用亮奶油金立体方格（3×4 / 4×4）+ 真实手绘 PNG 图标。"
+    },
+    {
+      "id": "REC-11",
+      "topic": "花冠鹿超进化正式名（草晶兽 vs 草晶鹿）",
+      "conflictSummary": "部分口头总结写作「草晶鹿」，图鉴与原版 RGBA 写作「草晶兽」。",
+      "sourcesCompared": [
+        { "source": "pokedex_462_status.json & 7k_631957_p2_草晶兽_0ffcf4.png", "claim": "#271 草晶兽（对应 #272 炎晶兔、#273 水晶熊）" }
+      ],
+      "canonicalResolution": "三主宠超进化唯一正式名为：**#271 草晶兽 / #272 炎晶兔 / #273 水晶熊**。",
+      "evidenceStatus": "confirmed_primary",
+      "impactOnV3": "统一命名并核对 V2 sprites.ts。"
+    },
+    {
+      "id": "REC-12",
+      "topic": "「沉阳市」vs「夕阳市」城镇名",
+      "conflictSummary": "早期推测可能为「夕阳市」笔误。",
+      "sourcesCompared": [
+        { "source": "7k7k 8/chengzhen & 4399 & 百度百科", "claim": "全网所有 2013–2014 一手来源均写作「沉阳市」，「夕阳市」0 命中" }
+      ],
+      "canonicalResolution": "官方正式城镇名确为「沉阳市」。",
+      "evidenceStatus": "confirmed_primary",
+      "impactOnV3": "12 城镇使用原版名「沉阳市」。"
+    },
+    {
+      "id": "REC-13",
+      "topic": "「特性系统」机制误解（非宝可梦先天被动）",
+      "conflictSummary": "容易按宝可梦直觉做成不可更换的先天特性。",
+      "sourcesCompared": [
+        { "source": "4399 369455 / 369468 (2014-03-27 首发原文 + 实机图)", "claim": "精灵满级后可自由装备的槽位物品，释放技能时概率触发；分白/绿/蓝(+92战力)/粉紫品质；产自星级战与小屋3阶偶遇" }
+      ],
+      "canonicalResolution": "特性 = **满级后可装卸的技能触发型装备槽位**，接入小屋 5 合 1 猎命引擎。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "Phase 4 直接复用统一猎命引擎实现特性偶遇与装备。"
+    },
+    {
+      "id": "REC-14",
+      "topic": "4 个周年纪念基准混淆",
+      "conflictSummary": "700天/两周年与百日/一周年/500天日期推算起点不同。",
+      "sourcesCompared": [
+        { "source": "4399 405107 & 7k7k 两周年公告", "claim": "2012-08-18 趣丸网络成立（→ 2014-07-17 700天 / 2014-08-18 两周年）" },
+        { "source": "7k7k wg_583269 / 637907 / 4399 402377", "claim": "2013-02-21 游戏开服基准（→ 2013-06-01 百日 / 2014-03-06 一周年 / 2014-07-15 500天）" }
+      ],
+      "canonicalResolution": "区分「公司成立基准（2012-08-18）」与「游戏开服基准（~2013-02-21）」。",
+      "evidenceStatus": "confirmed_primary",
+      "impactOnV3": "档案室时间轴双基准标注清晰。"
+    },
+    {
+      "id": "REC-15",
+      "topic": "每日个体强化次数演进（3 → 4 → 5）",
+      "conflictSummary": "不同日期截图显示每日免费/常规个体强化次数不同。",
+      "sourcesCompared": [
+        { "source": "贴吧 2013-04-24 截图 #13", "claim": "剩余次数：3 次（300 珍珠/次）" },
+        { "source": "游戏内加载提示", "claim": "每日 4 次" },
+        { "source": "7k7k 2014-01 截图 xiaowu_小屋个体强化攻略_1", "claim": "每日剩余次数：5 次" }
+      ],
+      "canonicalResolution": "随版本迭代从 3 次 → 4 次 → 5 次逐步放宽。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "V3 采用 2014 终版 **每日 5 次**，单机体验更爽快。"
+    },
+    {
+      "id": "REC-16",
+      "topic": "「四小强」精灵组合配表错误",
+      "conflictSummary": "V2 world.ts#L548 使用了错误精灵组合。",
+      "sourcesCompared": [
+        { "source": "V2 src/data/world.ts#L548", "claim": "使用 jiqiaomoling + pengkesanbao" },
+        { "source": "原版截图 40_pet_combo_ui.jpg", "claim": "纪念版四小强实为：可乐冰 / 蛮斗熊猫 / 五毒蝎 / 发条魔灵（+800+战力）" }
+      ],
+      "canonicalResolution": "更正为原版四小强阵容（含五毒蝎 + 发条魔灵）。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "修正战力组合表。"
+    },
+    {
+      "id": "REC-17",
+      "topic": "服务器列表 0007 / 0008 与 V2 差异",
+      "conflictSummary": "V2 选服页 0007/0008 命名为火芯兔/波波熊。",
+      "sourcesCompared": [
+        { "source": "world_topology.json (原版实拍)", "claim": "0007 嫩叶鹿 / 0008 花冠鹿" }
+      ],
+      "canonicalResolution": "以原版实拍为准修正选服名称。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "微调 EntryScreens.tsx 选服列表。"
+    },
+    {
+      "id": "REC-18",
+      "topic": "2014-09-03 公告图文偏差（灵能狼 vs 水月狐）& 左上角「214年」日历",
+      "conflictSummary": "① 贴吧 p/3273132253 文字写灵能狼(#377)，配图 tb_3273132253_3.jpg 画的是水月狐(#218)；② 左上角「214年」被部分玩家误以为缺 0 笔误。",
+      "sourcesCompared": [
+        { "source": "tb_3273132253_3.jpg", "claim": "实际绘制的是 #218 水月狐" },
+        { "source": "4399 视频 234780 活动窗", "claim": "明确印刷「趣丸历214年2月8日-2月19日」，左上角「214年2月10日」为世界观纪年" }
+      ],
+      "canonicalResolution": "① 抠图归类按实际形象归为 #218 水月狐；② 左上角补全「趣丸历 214年」前缀（并在设置中支持切换现实公历），避免新玩家误认成少打 0 的 Bug。",
+      "evidenceStatus": "confirmed_pixel",
+      "impactOnV3": "补齐「趣丸历」三字前缀，既有情怀又不显 Bug。"
+    }
+  ]
+}

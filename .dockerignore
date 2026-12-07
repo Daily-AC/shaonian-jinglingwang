@@ -1,0 +1,12 @@
+/node_modules/
+/dist/
+/dist-server/
+/.git/
+/.shots/
+/.acceptance/
+/research/
+/data/
+*.sqlite*
+.env
+tsconfig.tsbuildinfo
+*.DS_Store

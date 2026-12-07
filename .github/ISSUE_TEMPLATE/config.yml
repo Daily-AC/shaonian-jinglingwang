@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 查看最新更新公告
+    url: https://snjlw.z10.dev/updates
+    about: 看看你遇到的问题是不是已经在最新版本修复
+  - name: 查阅考古资料总导航（research/README.md）
+    url: https://github.com/Daily-AC/shaonian-jinglingwang/blob/main/research/README.md
+    about: 浏览 10 卷研究圣经、14 份 JSON 规格书与 519 MB 原始资料包
+  - name: 阅读贡献指南与开发范式（CONTRIBUTING.md）
+    url: https://github.com/Daily-AC/shaonian-jinglingwang/blob/main/CONTRIBUTING.md
+    about: 了解 5 条铁律、分支/worktree 规范、CI 门禁与 AI Coding 协作流程

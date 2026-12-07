@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safety-net:
+    name: 5-Layer Safety Net & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: L0 — Typecheck
+        run: npm run typecheck
+
+      - name: L0 — Lint
+        run: npm run lint
+
+      - name: L1 — Unit tests
+        run: npm run test:unit
+
+      - name: L2 — Contract tests
+        run: npm run test:contract
+
+      - name: L3 — Golden tests
+        run: npm run test:golden
+
+      - name: L4 — Property-based tests (PBT)
+        run: npm run test:pbt
+
+      - name: L4 — Deterministic simulation tests (DST)
+        run: npm run test:dst
+
+      - name: Validate changelog single source of truth
+        run: node scripts/loop/validate-changelog.mjs
+
+      - name: Syntax check loop scripts
+        run: |
+          bash -n scripts/loop/wt.sh
+          bash -n scripts/loop/preflight-deploy.sh
+          bash -n scripts/loop/announce-release.sh
+          bash -n scripts/pull-qq-group.sh
+          bash -n scripts/check-feedback.sh
+          node --check scripts/loop/collect-inbox.mjs
+          node --check scripts/loop/validate-changelog.mjs
+
+      - name: Build frontend & server
+        run: npm run build
+
+      - name: Smoke test server /api/health, /api/changelog, /updates & fail-closed admin
+        run: |
+          set -euo pipefail
+          TMP_DB="$(mktemp -d)/ci.sqlite"
+          PORT=18795 BIND=127.0.0.1 SNJLW_DB_PATH="$TMP_DB" node dist-server/server/index.js &
+          SRV_PID=$!
+          trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 30); do
+            curl -fsS http://127.0.0.1:18795/api/health >/dev/null 2>&1 && break
+            sleep 0.2
+          done
+          curl -fsS http://127.0.0.1:18795/api/health | grep -q '"ok":true'
+          curl -fsS http://127.0.0.1:18795/api/changelog | grep -q '"ok":true'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18795/updates)" = "200"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18795/api/admin/feedback)" = "403"
+
+  docker-check:
+    name: Docker Build Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: safety-net
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker image (local assets mode)
+        run: |
+          docker build \
+            --build-arg NPM_CONFIG_REGISTRY=https://registry.npmjs.org \
+            --build-arg VITE_CDN_BASE= \
+            -t shaonian-jinglingwang:ci .

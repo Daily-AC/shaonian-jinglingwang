@@ -1,0 +1,5439 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CloudOff,
+  Crown,
+  Eye,
+  EyeOff,
+  Flame,
+  Mail,
+  Maximize2,
+  Megaphone,
+  MessageSquare,
+  Minimize2,
+  Settings,
+  Sparkles,
+  Users,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type { AuthUser, RemoteAvatar, SaveSlotsTuple } from '../shared/protocol.ts';
+import type {
+  BgmSource,
+  DialogueChoice,
+  DialogueLine,
+  FeatureGateKey,
+  GymDef,
+  GymRank,
+  HuntKind,
+  MailMessage,
+  MapDisplaySprite,
+  MapEasterEggDef,
+  MapId,
+  NpcDef,
+  QuestStepDef,
+  SaveSlot,
+  SpriteInstance,
+  StatKey,
+  Stats,
+  WeatherType,
+} from './data/types.ts';
+import { assetUrl } from './utils/assetUrl.ts';
+import { getSpecies, getSpriteAssetPath, type StarterId } from './data/sprites.ts';
+import {
+  COSTUMES_BY_ID,
+  DAILY_ACTIVITY_CHESTS,
+  FEATURE_UNLOCK_META,
+  GYMS,
+  ITEMS,
+  MAIN_QUESTS,
+  MAPS,
+  PLAYER_GOALS,
+  TUTORIAL_STEPS,
+} from './data/world.ts';
+import {
+  addExp,
+  applyEv,
+  calcStats,
+  calcTrainerCp,
+  createSpriteInstance,
+  evaluateGymRank,
+  evaluateLegendRank,
+  evolveSprite,
+  getDisplaySpeciesId,
+  getStarterCounter,
+  healParty,
+  MAX_PARTY_SIZE,
+} from './engine/core.ts';
+import {
+  advanceVirtualDay,
+  clearUserLocalCache,
+  createDemoMemorySave,
+  createFreshSave,
+  deleteSlot,
+  ensureV3State,
+  exportSaveJson,
+  getVirtualDayKey,
+  grantHonorPoints,
+  importSaveJson,
+  inspectLegacyLocalSaves,
+  loadSaveStore,
+  recordDailyTask,
+  refreshDailyIfNeeded,
+  SAVE_VERSION,
+  saveSlot,
+  type LegacySaveCandidate,
+  type SaveStore,
+} from './engine/save.ts';
+import {
+  fetchMe,
+  fetchSaveSlot,
+  fetchSaves,
+  isApiError,
+  logoutAccount,
+} from './engine/api.ts';
+import { onServerBuildChanged } from './engine/api.ts';
+import { createPendingSyncStore, decideSlotLoad, readPendingSync } from './engine/pendingSync.ts';
+import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
+import { WorldMultiplayerClient, type MultiplayerSnapshot } from './engine/multiplayer.ts';
+import { initTelemetryErrorCapture, trackEvent } from './engine/telemetry.ts';
+import { audio } from './engine/audio.ts';
+import {
+  BagPickupToast,
+  PearlDot,
+  resolveHeroCostumeSprite,
+  StampBadge,
+  UI_ICONS,
+  UiIcon,
+  type UiIconKey,
+} from './components/FlashChrome.tsx';
+import {
+  LoadingBarOverlay,
+  LoginScreen,
+  MegaEvoCinema,
+  PrologueCinema,
+  ServerSelectScreen,
+  SplashScreen,
+  StarterSelectScreen,
+} from './components/EntryScreens.tsx';
+import {
+  STAGE_HEIGHT,
+  STAGE_WIDTH,
+  WorldStage,
+  type HomeFeatureId,
+  type HomeShortcutKind,
+  type ManorHotspotId,
+  type WildEncounterPayload,
+  type WorldStageHandle,
+} from './components/WorldStage.tsx';
+import { DialogueOverlay } from './components/DialogueOverlay.tsx';
+import { TutorialSpotlight, type SpotlightTarget } from './components/TutorialSpotlight.tsx';
+import type { BattleConfig, BattleDebugHandle, BattleResult } from './components/BattleStage.tsx';
+import type { PokedexMilestone } from './components/PokedexModal.tsx';
+import type { HomeWorkshopTab } from './components/HomeWorkshopModal.tsx';
+import type { ShopAndCostumeTab } from './components/ShopAndCostumeModal.tsx';
+import type {
+  BattleCenterLaunchPayload,
+  BattleCenterMode,
+  TianjiMatchState,
+} from './components/BattleCenterModal.tsx';
+import type { AudioSettingsPatch } from './components/QuizAndMuseumModals.tsx';
+import type { ActivityHubTab, V3PickupToastPayload } from './components/V3DailyModals.tsx';
+import { lazyComponent, prefetchLazyComponents } from './utils/lazyComponent.tsx';
+
+// 首屏（启动页、登录、选服、选宠、大地图）之外的界面按需加载，首屏画出来后空闲时预取
+const loadBattleStage = () => import('./components/BattleStage.tsx');
+const loadWorldMapModal = () => import('./components/WorldMapModal.tsx');
+const loadPartyModal = () => import('./components/PartyModal.tsx');
+const loadPokedexModal = () => import('./components/PokedexModal.tsx');
+const loadHomeWorkshop = () => import('./components/HomeWorkshopModal.tsx');
+const loadShopAndCostume = () => import('./components/ShopAndCostumeModal.tsx');
+const loadBattleCenter = () => import('./components/BattleCenterModal.tsx');
+const loadQuizAndMuseum = () => import('./components/QuizAndMuseumModals.tsx');
+const loadJoyful = () => import('./components/JoyfulModals.tsx');
+const loadV3Daily = () => import('./components/V3DailyModals.tsx');
+const loadFeedback = () => import('./components/FeedbackModal.tsx');
+const loadUpdates = () => import('./components/UpdatesModal.tsx');
+
+const BattleStage = lazyComponent(() => loadBattleStage().then((m) => m.BattleStage));
+const WorldMapModal = lazyComponent(() => loadWorldMapModal().then((m) => m.WorldMapModal));
+const PartyModal = lazyComponent(() => loadPartyModal().then((m) => m.PartyModal));
+const PokedexModal = lazyComponent(() => loadPokedexModal().then((m) => m.PokedexModal));
+const BadgesWallModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.BadgesWallModal));
+const BreedingModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.BreedingModal));
+const CharmBoardModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.CharmBoardModal));
+const DailyRewardModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.DailyRewardModal));
+const EvWheelModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.EvWheelModal));
+const IvUpgradeModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.IvUpgradeModal));
+const NatureModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.NatureModal));
+const BagModal = lazyComponent(() => loadShopAndCostume().then((m) => m.BagModal));
+const BillStampShopModal = lazyComponent(() => loadShopAndCostume().then((m) => m.BillStampShopModal));
+const CostumeRoomModal = lazyComponent(() => loadShopAndCostume().then((m) => m.CostumeRoomModal));
+const ItemShopModal = lazyComponent(() => loadShopAndCostume().then((m) => m.ItemShopModal));
+const BattleCenterModal = lazyComponent(() => loadBattleCenter().then((m) => m.BattleCenterModal));
+const MuseumModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.MuseumModal));
+const QuizModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.QuizModal));
+const SettingsModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.SettingsModal));
+const GoalsModal = lazyComponent(() => loadJoyful().then((m) => m.GoalsModal));
+const GuideScrollModal = lazyComponent(() => loadJoyful().then((m) => m.GuideScrollModal));
+const HealMachineModal = lazyComponent(() => loadJoyful().then((m) => m.HealMachineModal));
+const ManorMiniGameModal = lazyComponent(() => loadJoyful().then((m) => m.ManorMiniGameModal));
+const ActivitiesHubModal = lazyComponent(() => loadV3Daily().then((m) => m.ActivitiesHubModal));
+const ConstellationModal = lazyComponent(() => loadV3Daily().then((m) => m.ConstellationModal));
+const DailyActivityAndVipModal = lazyComponent(() => loadV3Daily().then((m) => m.DailyActivityAndVipModal));
+const EggHatcheryModal = lazyComponent(() => loadV3Daily().then((m) => m.EggHatcheryModal));
+const EvAllocatorModal = lazyComponent(() => loadV3Daily().then((m) => m.EvAllocatorModal));
+const HotSpringSignModal = lazyComponent(() => loadV3Daily().then((m) => m.HotSpringSignModal));
+const Hunt3TierModal = lazyComponent(() => loadV3Daily().then((m) => m.Hunt3TierModal));
+const MailBoxModal = lazyComponent(() => loadV3Daily().then((m) => m.MailBoxModal));
+const ManorFarmAndCookModal = lazyComponent(() => loadV3Daily().then((m) => m.ManorFarmAndCookModal));
+const QuwanTimesModal = lazyComponent(() => loadV3Daily().then((m) => m.QuwanTimesModal));
+const SummonCircleModal = lazyComponent(() => loadV3Daily().then((m) => m.SummonCircleModal));
+const FeedbackModal = lazyComponent(() => loadFeedback().then((m) => m.FeedbackModal));
+const UpdatesModal = lazyComponent(() => loadUpdates().then((m) => m.UpdatesModal));
+
+type ScreenMode = 'splash' | 'prologue' | 'login' | 'server' | 'starter' | 'world';
+
+type ActiveModal =
+  | null
+  | { kind: 'world_map' }
+  | { kind: 'party'; initialSelectedUid?: string }
+  | { kind: 'pokedex'; tab?: 'wiki' | 'archive' | 'helper' }
+  | { kind: 'home'; tab: HomeWorkshopTab }
+  | { kind: 'shop'; tab: ShopAndCostumeTab }
+  | { kind: 'battle_center'; mode: BattleCenterMode }
+  | { kind: 'quiz' }
+  | { kind: 'heal_machine' }
+  | { kind: 'goals' }
+  | { kind: 'guide' }
+  | { kind: 'manor' }
+  | { kind: 'settings' }
+  | { kind: 'museum' }
+  | { kind: 'summon_circle' }
+  | { kind: 'hotspring_sign' }
+  | { kind: 'hunt_3tier'; initialKind: HuntKind }
+  | { kind: 'ev_allocator'; initialSpriteUid?: string }
+  | { kind: 'manor_farm_cook'; initialTab: 'farm' | 'cook' }
+  | { kind: 'constellation' }
+  | { kind: 'quwan_times' }
+  | { kind: 'activities_hub'; initialTab: ActivityHubTab }
+  | { kind: 'daily_activity'; initialTab: 'activity' | 'vip' }
+  | { kind: 'egg_hatchery' }
+  | { kind: 'mailbox' }
+  | { kind: 'feedback' }
+  | { kind: 'updates' };
+
+interface PendingDialogue {
+  lines: DialogueLine[];
+  onDone?: () => void;
+  onChoice?: (choice: DialogueChoice, index: number) => void;
+}
+
+interface PendingMegaCinema {
+  uid: string;
+  fromSpeciesId: string;
+  toSpeciesId: string;
+  spriteName: string;
+  isShiny: boolean;
+  statDelta: Stats;
+}
+
+interface ActiveBattleWrap {
+  config: BattleConfig;
+  gym?: GymDef;
+  bossSpeciesId?: string;
+  tutorialMode?: 'xiaowu' | 'capture';
+  centerMeta?: Record<string, unknown>;
+  v3Activity?:
+    | { kind: 'legend'; speciesId: string; weakened: boolean }
+    | { kind: 'weather'; speciesId: string; weather: WeatherType }
+    | { kind: 'dream'; speciesId: string };
+}
+
+interface PickupToastState extends V3PickupToastPayload {
+  id: number;
+}
+
+interface HotSpringTimerState {
+  active: boolean;
+  elapsedSec: number;
+  totalSec: number;
+}
+
+const GYM_RANK_ORDER: Record<GymRank, number> = { A: 1, '2A': 2, '3A': 3 };
+const MONKEY_DAILY_CAP = 10;
+
+interface LootToastState {
+  id: number;
+  icon: UiIconKey;
+  text: string;
+}
+
+const PREF_STORAGE_KEY = 'snjlw_ui_prefs_v2';
+
+function loadUiPrefs(): {
+  theaterMode: boolean;
+  timerEnabled: boolean;
+  shakeEnabled: boolean;
+  retroDateEgg: boolean;
+} {
+  try {
+    const raw = localStorage.getItem(PREF_STORAGE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<{
+        theaterMode: boolean;
+        timerEnabled: boolean;
+        shakeEnabled: boolean;
+        retroDateEgg: boolean;
+      }>;
+      return {
+        theaterMode: Boolean(p.theaterMode),
+        timerEnabled: p.timerEnabled !== false,
+        shakeEnabled: p.shakeEnabled !== false,
+        retroDateEgg: Boolean(p.retroDateEgg),
+      };
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return { theaterMode: false, timerEnabled: true, shakeEnabled: true, retroDateEgg: false };
+}
+
+function addUnique(list: string[], id: string): string[] {
+  return list.includes(id) ? list : [...list, id];
+}
+
+function buildGymTeam(gym: GymDef): SpriteInstance[] {
+  return gym.team.map((t) =>
+    createSpriteInstance(t.speciesId, t.level, {
+      crownTarget: t.isShiny ? 5 : 4,
+      isShiny: Boolean(t.isShiny),
+      nature: getSpecies(t.speciesId).recommendedNature ?? '平常',
+    }),
+  );
+}
+
+function addItemsToInventory(
+  inv: Record<string, number>,
+  items?: Array<{ itemId: string; count: number }>,
+): Record<string, number> {
+  if (!items || items.length === 0) return inv;
+  const next = { ...inv };
+  for (const it of items) {
+    next[it.itemId] = (next[it.itemId] ?? 0) + it.count;
+  }
+  return next;
+}
+
+function formatClaimedMilestones(flags: SaveSlot['flags']): number[] {
+  const raw = flags.pokedexMilestones;
+  if (typeof raw !== 'string' || !raw) return [];
+  return raw
+    .split(',')
+    .map((n) => Number(n))
+    .filter((n) => Number.isFinite(n) && n > 0);
+}
+
+/** 反向克制映射：返回被玩家主宠克制的主宠，用于小武教学战爽快体验 2x 「强」标 */
+function getStarterWeakTarget(starterId: StarterId): StarterId {
+  if (starterId === 'huoxintu') return 'youyalu';
+  if (starterId === 'youyalu') return 'boboxiong';
+  return 'huoxintu';
+}
+
+/** 根据存档真实进度推导当前最低渐进解锁阶梯 (0..6) */
+function computeTutorialStep(save: SaveSlot | null): number {
+  if (!save) return 0;
+  const raw = typeof save.flags.tutorialStep === 'number' ? save.flags.tutorialStep : 0;
+  let derived = raw;
+  if (save.flags.xiaowuWarmupDone || save.stats.battlesWon >= 1) derived = Math.max(derived, 1);
+  if (save.stats.wildCaught >= 1 || save.caughtSpecies.length >= 2 || save.mapId === 'shanbei') {
+    derived = Math.max(derived, 2);
+  }
+  if (save.badges.includes('badge_victory') || save.badges.length >= 1) derived = Math.max(derived, 3);
+  if (save.badges.includes('badge_flame') || save.badges.length >= 2) derived = Math.max(derived, 4);
+  if (save.badges.includes('badge_forest') || save.badges.length >= 4) derived = Math.max(derived, 5);
+  if (save.badges.includes('badge_steel') || save.badges.length >= 5) derived = Math.max(derived, 6);
+  return Math.max(0, Math.min(6, derived));
+}
+
+function getUnlockedFeatures(step: number): Set<FeatureGateKey> {
+  const def = TUTORIAL_STEPS[Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, step))];
+  return new Set(def.unlocks);
+}
+
+function readSeenBadges(flags: SaveSlot['flags']): Set<string> {
+  const raw = flags.seenFeatureBadges;
+  if (typeof raw !== 'string' || !raw) return new Set();
+  return new Set(raw.split(',').filter(Boolean));
+}
+
+/** 计算当前可领取的训练师目标数量（用于顶栏「目标」小红点/NEW） */
+function countClaimableGoals(save: SaveSlot | null): number {
+  if (!save) return 0;
+  let count = 0;
+  for (const g of PLAYER_GOALS) {
+    if (save.flags[`goal_claimed_${g.id}`]) continue;
+    let cur = 0;
+    switch (g.metric) {
+      case 'battlesWon':
+        cur = save.stats.battlesWon;
+        break;
+      case 'wildCaught':
+        cur = save.stats.wildCaught;
+        break;
+      case 'caughtSpecies':
+        cur = save.caughtSpecies.length;
+        break;
+      case 'badges':
+        cur = save.badges.length;
+        break;
+      case 'shinyOwned':
+        cur = [...save.party, ...save.storage].filter((p) => p.isShiny || p.crownGrade === 5).length;
+        break;
+      case 'towerBestFloor':
+        cur = save.stats.towerBestFloor;
+        break;
+      case 'tianjiCleared':
+        cur = save.stats.tianjiCleared;
+        break;
+      case 'kingWarTitles':
+        cur = save.stats.kingWarTitles;
+        break;
+      case 'hotSpringTicks':
+        cur = save.stats.hotSpringTicks;
+        break;
+      case 'evWheelSpins':
+        cur = save.stats.evWheelSpins;
+        break;
+      case 'megaEvolutions':
+        cur = save.stats.megaEvolutions;
+        break;
+    }
+    if (cur >= g.target) count += 1;
+  }
+  return count;
+}
+
+/** 统一格式化顶部历法日期（默认「趣丸历 214年X月X日」，支持切换现实公历与虚拟天数偏移） */
+function formatQuwanDate(
+  retro213: boolean,
+  calendarMode: 'quwan' | 'gregorian' = 'quwan',
+  simDayOffset = 0,
+): string {
+  const d = new Date();
+  if (simDayOffset !== 0) {
+    d.setDate(d.getDate() + simDayOffset);
+  }
+  if (calendarMode === 'gregorian') {
+    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  }
+  const year = retro213 ? 213 : 214;
+  return `趣丸历 ${year}年${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+/** 本周生态区/趣味答题轻快播报 */
+function getTodayEventText(): string {
+  const day = new Date().getDay();
+  if (day === 0 || day === 6) return '周末生态区开放 · 异色概率 3 倍';
+  return '趣味答题开放中';
+}
+
+const PRIVATE_SOLO_MAPS: ReadonlySet<MapId> = new Set<MapId>(['home']);
+
+const HOME_RIGHT_DOCK_BUTTONS: ReadonlyArray<{
+  id: string;
+  label: string;
+  icon: UiIconKey;
+  modal: NonNullable<ActiveModal>;
+  gate?: FeatureGateKey;
+  title: string;
+}> = [
+  {
+    id: 'feast',
+    label: '猎命',
+    icon: 'feast',
+    modal: { kind: 'hunt_3tier', initialKind: 'feast' },
+    title: '小屋三阶猎命（享受大餐 / 修炼 / 采摘 / 护符探险）',
+  },
+  {
+    id: 'constellation',
+    label: '星座',
+    icon: 'summon',
+    modal: { kind: 'constellation' },
+    title: '十二星座祝福星图',
+  },
+  {
+    id: 'wheel',
+    label: '努力转',
+    icon: 'wheel',
+    modal: { kind: 'home', tab: 'wheel' },
+    title: '努力值幸运大转盘',
+  },
+  {
+    id: 'allocator',
+    label: '分配仪',
+    icon: 'thermo',
+    modal: { kind: 'ev_allocator' },
+    title: '努力值分配仪',
+  },
+  {
+    id: 'hatch',
+    label: '孵蛋室',
+    icon: 'egg',
+    modal: { kind: 'egg_hatchery' },
+    gate: 'breeding',
+    title: '精灵孵蛋室',
+  },
+];
+
+const WALK_LOCAL_WRITE_MS = 5000;
+
+/** App 只关心联机状态和同图有哪些人；别人走路的位置变化不重渲染整棵树 */
+function isSameMultiplayerShape(a: MultiplayerSnapshot, b: MultiplayerSnapshot): boolean {
+  if (a.status !== b.status || a.selfPlayerId !== b.selfPlayerId || a.evictionMessage !== b.evictionMessage) {
+    return false;
+  }
+  if (a.serverUpdating !== b.serverUpdating || a.newVersionReady !== b.newVersionReady) return false;
+  if (a.remotePlayers.length !== b.remotePlayers.length) return false;
+  for (let i = 0; i < a.remotePlayers.length; i++) {
+    const pa = a.remotePlayers[i];
+    const pb = b.remotePlayers[i];
+    if (!pa || !pb || pa.playerId !== pb.playerId || pa.mapId !== pb.mapId) return false;
+  }
+  return true;
+}
+
+function buildRemoteAvatar(save: SaveSlot): RemoteAvatar {
+  const lead = save.party.find((p) => p.uid === save.followUid) ?? save.party[0];
+  return {
+    gender: save.gender === 'F' ? 'F' : 'M',
+    costumeId: save.equippedCostumeId || 'starter_cap',
+    followerSpeciesId: lead ? getDisplaySpeciesId(lead) : null,
+    followerShiny: Boolean(lead?.isShiny),
+  };
+}
+
+export default function App() {
+  const initialPrefs = useMemo(() => loadUiPrefs(), []);
+
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const authUserRef = useRef<AuthUser | null>(null);
+  authUserRef.current = authUser;
+  // 本地存档写进哪个账号的缓存：会话过期（401）后账号被清空，仍写回最后登录的那个账号，不碰无账号的旧缓存
+  const lastAuthUserIdRef = useRef<number | null>(null);
+  if (authUser) lastAuthUserIdRef.current = authUser.id;
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [serverSlots, setServerSlots] = useState<SaveSlotsTuple>([null, null, null]);
+  const [loginInitialMode, setLoginInitialMode] = useState<'login' | 'register'>('login');
+  const [legacySaves, setLegacySaves] = useState<LegacySaveCandidate[]>(() => inspectLegacyLocalSaves());
+
+  const [store, setStore] = useState<SaveStore>({
+    version: SAVE_VERSION,
+    lastSlotIndex: null,
+    slots: [null, null, null],
+  });
+  const [screen, setScreen] = useState<ScreenMode>('splash');
+  const screenRef = useRef<ScreenMode>('splash');
+  screenRef.current = screen;
+  const [pendingSlotIdx, setPendingSlotIdx] = useState<0 | 1 | 2>(0);
+  const [pendingQuwanId, setPendingQuwanId] = useState<string>('10082014');
+  const [pendingServer, setPendingServer] = useState<string>('0001 源深镇');
+  const [pendingIsNew, setPendingIsNew] = useState<boolean>(false);
+  const pendingLoadedSaveRef = useRef<SaveSlot | null>(null);
+  const [starterSubmitting, setStarterSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (screen !== 'starter') {
+      setStarterSubmitting(false);
+    }
+  }, [screen]);
+
+  const [activeSlotIdx, setActiveSlotIdx] = useState<0 | 1 | 2>(0);
+  const [save, setSave] = useState<SaveSlot | null>(null);
+  const saveRef = useRef<SaveSlot | null>(null);
+  saveRef.current = save;
+  const localOwnerId = (): number | undefined => authUserRef.current?.id ?? lastAuthUserIdRef.current ?? undefined;
+
+  const saveSyncRef = useRef<SaveSyncManager | null>(null);
+  if (!saveSyncRef.current) {
+    saveSyncRef.current = new SaveSyncManager();
+  }
+  const saveSync = saveSyncRef.current;
+
+  const mpClientRef = useRef<WorldMultiplayerClient | null>(null);
+  if (!mpClientRef.current) {
+    mpClientRef.current = new WorldMultiplayerClient();
+  }
+  const mpClient = mpClientRef.current;
+
+  const [syncSnap, setSyncSnap] = useState<SaveSyncSnapshot>(() => saveSync.getSnapshot());
+  const [mpSnap, setMpSnap] = useState<MultiplayerSnapshot>(() => mpClient.getSnapshot());
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [serverNewBuild, setServerNewBuild] = useState(false);
+  useEffect(() => onServerBuildChanged(() => setServerNewBuild(true)), []);
+  const [connectionLost, setConnectionLost] = useState(false);
+  // 按账号记录没传上去的进度，刷新后选角时对账
+  useEffect(() => {
+    saveSync.setPendingStore(authUser ? createPendingSyncStore(authUser.id) : null);
+  }, [authUser?.id, saveSync]);
+  // 存档传不上去，或在公共地图上联机断开超过 6 秒，告诉玩家在重连（短暂抖动不打扰）
+  const linkDown =
+    screen === 'world' &&
+    Boolean(authUser) &&
+    (syncSnap.status === 'offline' ||
+      (mpSnap.status !== 'connected' &&
+        mpSnap.status !== 'evicted' &&
+        save !== null &&
+        !PRIVATE_SOLO_MAPS.has(save.mapId)));
+  useEffect(() => {
+    if (!linkDown) return undefined;
+    const timer = window.setTimeout(() => setConnectionLost(true), 6000);
+    return () => {
+      window.clearTimeout(timer);
+      setConnectionLost(false);
+    };
+  }, [linkDown]);
+  const [evictionDismissed, setEvictionDismissed] = useState<boolean>(false);
+  const motionRef = useRef<{ facing: 'left' | 'right'; dirY: 'f' | 'b'; moving: boolean }>({
+    facing: 'right',
+    dirY: 'f',
+    moving: false,
+  });
+
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [dialogue, setDialogue] = useState<PendingDialogue | null>(null);
+  const [battle, setBattle] = useState<ActiveBattleWrap | null>(null);
+  const [megaCinema, setMegaCinema] = useState<PendingMegaCinema | null>(null);
+  const [loadingState, setLoadingState] = useState<{ progress?: number; message: string } | null>(null);
+  const [unlockBanner, setUnlockBanner] = useState<string | null>(null);
+
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [lootToast, setLootToast] = useState<LootToastState | null>(null);
+  const [pickupToast, setPickupToast] = useState<PickupToastState | null>(null);
+  const [hotSpringSoak, setHotSpringSoak] = useState<HotSpringTimerState>({
+    active: false,
+    elapsedSec: 0,
+    totalSec: 30,
+  });
+  const soakStateRef = useRef<HotSpringTimerState>(hotSpringSoak);
+  soakStateRef.current = hotSpringSoak;
+  const [hideMode, setHideMode] = useState<0 | 1 | 2>(0);
+  const [tianjiMatch, setTianjiMatch] = useState<TianjiMatchState | null>(null);
+  const [evolvePromptUid, setEvolvePromptUid] = useState<string | null>(null);
+  const [isReplayPrologue, setIsReplayPrologue] = useState<boolean>(false);
+
+  // Persistent visual & UX preferences
+  const [theaterMode, setTheaterMode] = useState<boolean>(initialPrefs.theaterMode);
+  const [timerEnabled, setTimerEnabled] = useState<boolean>(initialPrefs.timerEnabled);
+  const [shakeEnabled, setShakeEnabled] = useState<boolean>(initialPrefs.shakeEnabled);
+  const [retroDateEgg, setRetroDateEgg] = useState<boolean>(initialPrefs.retroDateEgg);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [stageScale, setStageScale] = useState<number>(1);
+  const [hasOuterRightMargin, setHasOuterRightMargin] = useState<boolean>(false);
+
+  // Audio state mirrors singleton AudioEngine
+  const initAudio = useMemo(() => audio.getState(), []);
+  const [muted, setMuted] = useState<boolean>(initAudio.muted);
+  const [bgmVol, setBgmVol] = useState<number>(initAudio.bgmVolume);
+  const [sfxVol, setSfxVol] = useState<number>(initAudio.sfxVolume);
+  const [bgmSource, setBgmSource] = useState<BgmSource>(initAudio.bgmSource);
+
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
+  const worldRef = useRef<WorldStageHandle | null>(null);
+  const battleDebugRef = useRef<BattleDebugHandle | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const lootTimerRef = useRef<number | null>(null);
+  const pickupTimerRef = useRef<number | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
+  const loadingTimerRef = useRef<number | null>(null);
+  const lootSeqRef = useRef<number>(1);
+  const pickupSeqRef = useRef<number>(1);
+
+  // Save UI prefs silently
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PREF_STORAGE_KEY,
+        JSON.stringify({ theaterMode, timerEnabled, shakeEnabled, retroDateEgg }),
+      );
+    } catch {
+      // ignore
+    }
+  }, [theaterMode, timerEnabled, shakeEnabled, retroDateEgg]);
+
+  // Responsive full-bleed scaling (NO outer header/footer padding waste!)
+  useEffect(() => {
+    const compute = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const fs = Boolean(document.fullscreenElement);
+      const pad = fs ? 0 : 16;
+      const s = Math.min((vw - pad) / STAGE_WIDTH, (vh - pad) / STAGE_HEIGHT);
+      const clamped = Math.max(0.32, Number(s.toFixed(4)));
+      setStageScale(clamped);
+      setHasOuterRightMargin(!fs && (vw - STAGE_WIDTH * clamped) / 2 >= 84);
+    };
+    compute();
+    window.addEventListener('resize', compute);
+    const onFs = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+      compute();
+    };
+    document.addEventListener('fullscreenchange', onFs);
+    return () => {
+      window.removeEventListener('resize', compute);
+      document.removeEventListener('fullscreenchange', onFs);
+    };
+  }, []);
+
+  // Unlock browser Web Audio / HTMLAudio on first user gesture
+  useEffect(() => {
+    const unlock = () => {
+      audio.unlock();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  // Sync authentic BGM tracks with screen / map / battle
+  useEffect(() => {
+    if (screen === 'prologue' || megaCinema) {
+      audio.setBgmVolume(0.06);
+      return;
+    }
+    audio.setBgmVolume(bgmVol);
+    if (battle) {
+      const track =
+        battle.config.mode === 'boss' ||
+        battle.config.mode === 'king' ||
+        battle.config.mode === 'legend'
+          ? 'boss'
+          : 'battle';
+      audio.playBgm(track);
+      return;
+    }
+    if (screen === 'splash' || screen === 'login' || screen === 'server' || screen === 'starter') {
+      audio.playBgm('splash');
+      return;
+    }
+    if (screen === 'world' && save) {
+      const m = MAPS[save.mapId];
+      audio.playBgm(m?.musicTrack ?? 'town');
+    }
+  }, [screen, save?.mapId, battle, megaCinema, bgmVol]);
+
+  const prevBattleOpenRef = useRef<boolean>(false);
+  const lastTrackedMapRef = useRef<string | null>(null);
+  const lastTrackedStepRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    initTelemetryErrorCapture();
+    trackEvent('splash_view');
+    // 启动页画出来后，趁玩家看启动页、登录的工夫把弹窗和战斗界面的代码拉下来
+    // 老版 Safari 没有 requestIdleCallback
+    if (typeof window.requestIdleCallback === 'function') {
+      const handle = window.requestIdleCallback(() => prefetchLazyComponents(), { timeout: 3000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(prefetchLazyComponents, 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Subscribe to SaveSyncManager & WorldMultiplayerClient and bootstrap session via GET /api/auth/me
+  useEffect(() => {
+    const unsubSync = saveSync.subscribe(setSyncSnap);
+    let prevMpStatus = mpClient.getSnapshot().status;
+    const unsubMp = mpClient.subscribe((nextMp) => {
+      // 联机重连上了，说明网络和服务器都回来了：没传上去的进度马上补传
+      if (nextMp.status === 'connected' && prevMpStatus !== 'connected') saveSync.retryNow();
+      prevMpStatus = nextMp.status;
+      // 远端玩家每走一步都会推一次快照；位置由 WorldStage 直接订阅，这里只在人数、状态变化时才重渲染
+      setMpSnap((prevMp) => (isSameMultiplayerShape(prevMp, nextMp) ? prevMp : nextMp));
+      if (nextMp.status === 'evicted') {
+        setEvictionDismissed(false);
+      }
+    });
+
+    saveSync.setUnauthorizedHandler(() => {
+      mpClient.disconnect(1000, 'SESSION_EXPIRED');
+      setAuthUser(null);
+      setServerSlots([null, null, null]);
+      setToastMsg('离开太久啦，请重新登录继续冒险哦！');
+    });
+
+    let cancelled = false;
+    void fetchMe()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.authenticated && res.user) {
+          setAuthUser(res.user);
+          setServerSlots(res.slots as SaveSlotsTuple);
+          saveSync.setEnabled(true);
+          saveSync.seedSlotVersions(res.slots as SaveSlotsTuple);
+          setStore(loadSaveStore(res.user.id));
+        } else {
+          setAuthUser(null);
+          setServerSlots([null, null, null]);
+          saveSync.reset();
+          setStore({ version: SAVE_VERSION, lastSlotIndex: null, slots: [null, null, null] });
+        }
+        setLegacySaves(inspectLegacyLocalSaves());
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAuthUser(null);
+        setServerSlots([null, null, null]);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthLoading(false);
+      });
+
+    const detachLifecycle = saveSync.attachLifecycleFlush(
+      () => saveRef.current,
+      () => Boolean(authUserRef.current && screenRef.current === 'world' && saveRef.current),
+    );
+
+    // 走路途中本地存档是限频写的：离开页面、切到后台时补写最新一份。
+    // 只写进当前账号自己的缓存；会话过期后账号已清空，不能写进无账号的旧缓存键把离线存档盖掉
+    const persistLocalNow = () => {
+      const uid = localOwnerId();
+      if (saveRef.current && screenRef.current === 'world' && uid) {
+        saveSlot(saveRef.current, uid);
+      }
+    };
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') persistLocalNow();
+      else saveSync.retryNow();
+    };
+    const onOnline = () => saveSync.retryNow();
+    const onUnload = () => {
+      persistLocalNow();
+      mpClient.disconnect(1000, 'PAGE_UNLOAD');
+    };
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', persistLocalNow);
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onHidden);
+
+    return () => {
+      cancelled = true;
+      unsubSync();
+      unsubMp();
+      detachLifecycle();
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', persistLocalNow);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onHidden);
+      mpClient.disconnect(1000, 'APP_UNMOUNT');
+    };
+  }, [saveSync, mpClient]);
+
+  // Multiplayer Phase 1 lifecycle: connect / switch room when in public world map with authenticated user
+  // Personal home ('home') is private: disconnect presence so strangers never appear in your bedroom.
+  useEffect(() => {
+    const curSave = saveRef.current;
+    if (screen === 'world' && curSave && authUser && !PRIVATE_SOLO_MAPS.has(curSave.mapId)) {
+      mpClient.connect({
+        mapId: curSave.mapId,
+        x: curSave.pos?.x ?? MAPS[curSave.mapId].spawnPoint.x,
+        y: curSave.pos?.y ?? MAPS[curSave.mapId].spawnPoint.y,
+        facing: motionRef.current.facing,
+        dirY: motionRef.current.dirY,
+        moving: false,
+        nickname: curSave.playerName,
+        avatar: buildRemoteAvatar(curSave),
+      });
+    } else {
+      mpClient.disconnect(
+        1000,
+        curSave && PRIVATE_SOLO_MAPS.has(curSave.mapId) ? 'PRIVATE_MAP' : 'EXIT_WORLD',
+      );
+    }
+  }, [screen, authUser?.id, save?.mapId, mpClient]);
+
+  // Sync avatar/costume/follower/name updates to same-map peers (skip private solo maps)
+  useEffect(() => {
+    const curSave = saveRef.current;
+    if (screen === 'world' && curSave && authUser && !PRIVATE_SOLO_MAPS.has(curSave.mapId)) {
+      mpClient.updateAvatar(curSave.playerName, buildRemoteAvatar(curSave));
+    }
+  }, [
+    screen,
+    authUser?.id,
+    save?.mapId,
+    save?.playerName,
+    save?.gender,
+    save?.equippedCostumeId,
+    save?.followUid,
+    mpClient,
+  ]);
+
+  // Silent 10s playtime persistence (side-effect free outside setSave updater!)
+  useEffect(() => {
+    if (screen !== 'world' || !saveRef.current) return;
+    const id = window.setInterval(() => {
+      const prev = saveRef.current;
+      if (!prev) return;
+      const next: SaveSlot = {
+        ...prev,
+        playSeconds: prev.playSeconds + 10,
+        updatedAt: new Date().toISOString(),
+      };
+      saveRef.current = next;
+      setSave(next);
+      setStore(saveSlot(next, localOwnerId()));
+      if (authUserRef.current) {
+        // 游玩时长不急着上云：搭下一次真正的进度存档，或最多攒一分钟
+        saveSync.scheduleSave(next, { lazy: true });
+      }
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, [screen, activeSlotIdx, saveSync]);
+
+  const showToast = useCallback((msg: string, ms = 2800) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), ms);
+  }, []);
+
+  const showLootToast = useCallback((text: string, icon: UiIconKey = 'bag', ms = 3200) => {
+    const id = lootSeqRef.current++;
+    setLootToast({ id, icon, text });
+    if (lootTimerRef.current) window.clearTimeout(lootTimerRef.current);
+    lootTimerRef.current = window.setTimeout(() => setLootToast(null), ms);
+  }, []);
+
+  const showPickupToast = useCallback((payload: V3PickupToastPayload, ms = 2600) => {
+    const id = pickupSeqRef.current++;
+    setPickupToast({ ...payload, id });
+    audio.playSfx('pickupSweep');
+    if (pickupTimerRef.current) window.clearTimeout(pickupTimerRef.current);
+    pickupTimerRef.current = window.setTimeout(() => setPickupToast(null), ms);
+  }, []);
+
+  const showUnlockBanner = useCallback((text: string, ms = 2600) => {
+    setUnlockBanner(text);
+    audio.playSfx('questUnlock');
+    if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+    bannerTimerRef.current = window.setTimeout(() => setUnlockBanner(null), ms);
+  }, []);
+
+  const flushSaveNow = useCallback(
+    async (explicit?: SaveSlot | null): Promise<boolean> => {
+      if (!authUserRef.current) return false;
+      if (explicit) return await saveSync.flushSave(explicit);
+      // 只是打开看看再关上的弹窗不重传整份存档
+      return await saveSync.flushIfDirty(saveRef.current);
+    },
+    [saveSync],
+  );
+
+  // Flush dirty save immediately whenever a modal closes (shop/gacha/egg/costume/EV/etc.)
+  const prevModalRef = useRef<ActiveModal>(null);
+  useEffect(() => {
+    if (prevModalRef.current !== null && activeModal === null) {
+      flushSaveNow();
+    }
+    prevModalRef.current = activeModal;
+  }, [activeModal, flushSaveNow]);
+
+  const updateSave = useCallback(
+    (updater: (prev: SaveSlot) => SaveSlot, opts?: { lazy?: boolean }) => {
+      const prev = saveRef.current;
+      if (!prev) return;
+      const updated = updater(prev);
+      if (updated === prev) return;
+      const next: SaveSlot = { ...updated, updatedAt: new Date().toISOString() };
+      saveRef.current = next;
+      setSave(next);
+      setStore(saveSlot(next, localOwnerId()));
+      if (authUserRef.current) {
+        saveSync.scheduleSave(next, opts);
+      }
+    },
+    [saveSync],
+  );
+
+  const lastWalkLocalWriteRef = useRef(0);
+  const persistPlayerPosition = useCallback(
+    (pos: { x: number; y: number }, syncReactState: boolean) => {
+      const prev = saveRef.current;
+      if (!prev) return;
+      const samePos = prev.pos?.x === pos.x && prev.pos?.y === pos.y;
+      if (samePos && !syncReactState) return;
+      const next: SaveSlot = samePos
+        ? prev
+        : { ...prev, pos, updatedAt: new Date().toISOString() };
+      if (!samePos) {
+        saveRef.current = next;
+        if (authUserRef.current) {
+          saveSync.scheduleSave(next, { lazy: true });
+        }
+      }
+      // 整份存档序列化很重（大存档几百 KB）：走路途中最多 5 秒写一次本地，停步时一定写
+      const nowMs = Date.now();
+      if (!syncReactState && !samePos && nowMs - lastWalkLocalWriteRef.current >= WALK_LOCAL_WRITE_MS) {
+        lastWalkLocalWriteRef.current = nowMs;
+        saveSlot(next, localOwnerId());
+      }
+      if (syncReactState) {
+        lastWalkLocalWriteRef.current = nowMs;
+        saveSlot(next, localOwnerId());
+        setSave(next);
+        setStore(loadSaveStore(authUserRef.current?.id));
+      }
+    },
+    [saveSync],
+  );
+
+  // Smooth 9-ball continuous clip-mask loading transition
+  const runLoadingTransition = useCallback(
+    (message: string, onReady: () => void, durationMs = 760) => {
+      if (loadingTimerRef.current) window.clearInterval(loadingTimerRef.current);
+      const start = performance.now();
+      setLoadingState({ progress: 4, message });
+      loadingTimerRef.current = window.setInterval(() => {
+        const elapsed = performance.now() - start;
+        const pct = Math.min(100, Math.round(4 + (elapsed / durationMs) * 96));
+        setLoadingState({ progress: pct, message });
+        if (elapsed >= durationMs) {
+          if (loadingTimerRef.current) window.clearInterval(loadingTimerRef.current);
+          loadingTimerRef.current = null;
+          onReady();
+          window.setTimeout(() => setLoadingState(null), 90);
+        }
+      }, 32);
+    },
+    [],
+  );
+
+  const hydratedSave = useMemo(() => (save ? ensureV3State(save) : null), [save]);
+  const v3 = hydratedSave?.v3 ?? null;
+  const virtualDay = useMemo(
+    () => (hydratedSave ? getVirtualDayKey(hydratedSave) : getVirtualDayKey()),
+    [hydratedSave],
+  );
+  const trainerCp = useMemo(() => (hydratedSave ? calcTrainerCp(hydratedSave) : 0), [hydratedSave]);
+  const calendarMode: 'quwan' | 'gregorian' = v3?.calendarMode ?? 'quwan';
+  const simDayOffset = v3?.simDayOffset ?? 0;
+
+  const activityScore = useMemo(() => {
+    if (!v3) return 0;
+    return v3.dailyActivity.day === virtualDay ? v3.dailyActivity.score : 0;
+  }, [v3, virtualDay]);
+
+  const hasClaimableActivityChest = useMemo(() => {
+    if (!v3) return false;
+    const act =
+      v3.dailyActivity.day === virtualDay
+        ? v3.dailyActivity
+        : { day: virtualDay, score: 0, completedIds: [], claimedChests: [] };
+    return DAILY_ACTIVITY_CHESTS.some(
+      (c) => act.score >= c.threshold && !act.claimedChests.includes(c.threshold),
+    );
+  }, [v3, virtualDay]);
+
+  const unreadMailCount = useMemo(
+    () => (v3 ? v3.mailbox.filter((m) => !m.read).length : 0),
+    [v3],
+  );
+
+  const hasDailySummonReady = useMemo(() => {
+    if (!v3) return false;
+    const sc = v3.summonCircle;
+    if (sc.lastSummonDay !== virtualDay || !sc.todayOffer) return true;
+    return !sc.todayOffer.claimed && !sc.todayOffer.abandoned;
+  }, [v3, virtualDay]);
+
+  const canSoakHotSpringToday = useMemo(() => {
+    if (!v3) return false;
+    return v3.hotSpring.lastSoakDay !== virtualDay && v3.hotSpring.monthlyRemaining > 0;
+  }, [v3, virtualDay]);
+
+  const ownedShinySpeciesIds = useMemo(() => {
+    if (!save) return [];
+    const set = new Set<string>();
+    for (const p of [...save.party, ...save.storage]) {
+      if (p.isShiny || p.crownGrade === 5) set.add(p.speciesId);
+    }
+    return Array.from(set);
+  }, [save]);
+
+  const claimedShinyCount = Number(save?.flags.claimedShinyBonusCount ?? 0);
+
+  const currentMap = save ? MAPS[save.mapId] : MAPS.home;
+
+  const tutorialStep = useMemo(() => computeTutorialStep(save), [save]);
+  const unlockedSet = useMemo(() => getUnlockedFeatures(tutorialStep), [tutorialStep]);
+  const seenBadges = useMemo(() => (save ? readSeenBadges(save.flags) : new Set<string>()), [save]);
+  const guidesSkipped = Boolean(save?.flags.skipGuides);
+  const claimableGoals = useMemo(() => countClaimableGoals(save), [save]);
+
+  const activeQuest: QuestStepDef | null = useMemo(() => {
+    if (!save || save.questIndex >= MAIN_QUESTS.length) return null;
+    return MAIN_QUESTS[save.questIndex] ?? null;
+  }, [save]);
+
+  const activeCostumeBonus = useMemo(() => {
+    if (!save) return undefined;
+    return COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
+  }, [save]);
+
+  const markFeatureSeen = useCallback(
+    (key: FeatureGateKey) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      const seen = readSeenBadges(cur.flags);
+      if (seen.has(key)) return;
+      seen.add(key);
+      updateSave((prev) => ({
+        ...prev,
+        flags: { ...prev.flags, seenFeatureBadges: Array.from(seen).join(',') },
+      }));
+    },
+    [updateSave],
+  );
+
+  const isFreshBadge = useCallback(
+    (key: FeatureGateKey): boolean => {
+      if (!unlockedSet.has(key)) return false;
+      if (tutorialStep >= 6 && key !== 'mega_evo') return false;
+      const meta = FEATURE_UNLOCK_META[key];
+      if (!meta || meta.requiredStep === 0) return false;
+      return !seenBadges.has(key);
+    },
+    [unlockedSet, seenBadges, tutorialStep],
+  );
+
+  const handleSkipGuides = useCallback(() => {
+    updateSave((prev) => ({
+      ...prev,
+      flags: { ...prev.flags, skipGuides: true },
+    }));
+    audio.playSfx('click');
+    showToast('已收起小武提示，随时可点底栏「新手指引」重新打开。', 2600);
+  }, [updateSave, showToast]);
+
+  const handleRestartGuides = useCallback(() => {
+    updateSave((prev) => ({
+      ...prev,
+      flags: { ...prev.flags, skipGuides: false },
+    }));
+    audio.playSfx('click');
+    showToast('已重新开启教学指引！', 2000);
+  }, [updateSave, showToast]);
+
+  // Complete a main quest step & grant authentic rewards (incl. Ch.2-7 counter starter!)
+  const completeQuestStep = useCallback(
+    (quest: QuestStepDef, showLines = true) => {
+      const applyRewards = () => {
+        let giftedName: string | null = null;
+        updateSave((prev) => {
+          if (prev.completedQuests.includes(quest.id)) return prev;
+          let nextParty = prev.party.map((p) => ({ ...p }));
+          const nextStorage = prev.storage.map((p) => ({ ...p }));
+          let nextSeen = [...prev.seenSpecies];
+          let nextCaught = [...prev.caughtSpecies];
+
+          if (quest.rewards.expAll && quest.rewards.expAll > 0) {
+            nextParty = nextParty.map((p) => {
+              const copy = { ...p };
+              addExp(copy, quest.rewards.expAll!);
+              return copy;
+            });
+          }
+
+          if (quest.rewards.grantCounterStarter && !prev.flags.counterStarterGranted) {
+            const counterId = getStarterCounter(prev.starterId);
+            const counterDef = getSpecies(counterId);
+            giftedName = counterDef.name;
+            const secondStarter = createSpriteInstance(counterId, 12, {
+              crownTarget: 4,
+              nature: '平常',
+              isStarter: true,
+              caughtMap: '蓝星镇·协会嘉奖',
+              caughtDate: formatQuwanDate(false),
+            });
+            if (nextParty.length < MAX_PARTY_SIZE) {
+              nextParty.push(secondStarter);
+            } else {
+              nextStorage.push(secondStarter);
+            }
+            nextSeen = addUnique(nextSeen, counterId);
+            nextCaught = addUnique(nextCaught, counterId);
+          }
+
+          const nextFlags: SaveSlot['flags'] = {
+            ...prev.flags,
+            ...(quest.rewards.grantCounterStarter ? { counterStarterGranted: true } : {}),
+          };
+
+          return {
+            ...prev,
+            pearls: prev.pearls + quest.rewards.pearls,
+            stamps: prev.stamps + (quest.rewards.stamps ?? 0),
+            items: addItemsToInventory(prev.items, quest.rewards.items),
+            party: nextParty,
+            storage: nextStorage,
+            seenSpecies: nextSeen,
+            caughtSpecies: nextCaught,
+            completedQuests: [...prev.completedQuests, quest.id],
+            questIndex: Math.min(MAIN_QUESTS.length, prev.questIndex + 1),
+            flags: nextFlags,
+          };
+        });
+        audio.playSfx('badge');
+        const bonusTxt = giftedName ? ` · 获赠克制副主宠【${giftedName}】Lv.12！` : '';
+        showToast(`主线完成「${quest.title}」${bonusTxt}`, 4000);
+        showLootToast(
+          `+${quest.rewards.pearls.toLocaleString()} 珍珠${quest.rewards.stamps ? ` · +${quest.rewards.stamps} 邮票` : ''} 已放入背包！`,
+          'bag',
+          3600,
+        );
+      };
+
+      if (showLines && quest.completeDialogue.length > 0) {
+        setDialogue({
+          lines: quest.completeDialogue,
+          onDone: applyRewards,
+        });
+      } else {
+        applyRewards();
+      }
+    },
+    [updateSave, showToast, showLootToast],
+  );
+
+  const checkAutoQuest = useCallback(
+    (cur: SaveSlot) => {
+      const q = MAIN_QUESTS[cur.questIndex];
+      if (!q || cur.completedQuests.includes(q.id)) return;
+      const cond = q.condition;
+      let ok = false;
+      if (cond.type === 'visit' && cur.mapId === cond.mapId) ok = true;
+      if (cond.type === 'catch_count' && cur.caughtSpecies.length >= cond.count) ok = true;
+      if (cond.type === 'badge' && cur.badges.includes(cond.badgeId)) ok = true;
+      if (cond.type === 'mega_evolve' && cur.stats.megaEvolutions > 0) ok = true;
+      if (cond.type === 'defeat_boss' && cur.stats.bossesDefeated.includes(cond.speciesId)) ok = true;
+      if (cond.type === 'choice' && Boolean(cur.flags[cond.flag])) ok = true;
+      if (ok) completeQuestStep(q, true);
+    },
+    [completeQuestStep],
+  );
+
+  // Map travel with smooth 9-ball continuous clip-mask loading overlay
+  const travelToMap = useCallback(
+    (targetMap: MapId, targetX?: number, targetY?: number, fast = false) => {
+      const dest = MAPS[targetMap];
+      if (!dest) return;
+      const prevStep = computeTutorialStep(saveRef.current);
+      const applyMove = () => {
+        setActiveModal(null);
+        setDialogue(null);
+        const prev = saveRef.current;
+        if (!prev) return;
+        const nextFlags = { ...prev.flags };
+        let announced = '';
+        if (targetMap === 'shanbei' && prevStep < 2) {
+          nextFlags.tutorialStep = 2;
+          announced = '抵达扇贝镇！解锁【道具商城】【趣味答题】！';
+        }
+        const updated: SaveSlot = {
+          ...prev,
+          mapId: targetMap,
+          pos: { x: targetX ?? dest.spawnPoint.x, y: targetY ?? dest.spawnPoint.y },
+          flags: nextFlags,
+          updatedAt: new Date().toISOString(),
+        };
+        saveRef.current = updated;
+        setSave(updated);
+        setStore(saveSlot(updated, localOwnerId()));
+        flushSaveNow(updated);
+        window.setTimeout(() => {
+          if (announced) showUnlockBanner(announced);
+          checkAutoQuest(updated);
+        }, 120);
+      };
+
+      if (fast) {
+        applyMove();
+      } else {
+        audio.playSfx('warp');
+        runLoadingTransition(`正在前往 ${dest.name}...`, applyMove, 620);
+      }
+    },
+    [runLoadingTransition, checkAutoQuest, showUnlockBanner, flushSaveNow],
+  );
+
+  // Launch Xiaowu's friendly 1v1 FTUE warm-up battle (Step 0)
+  const launchXiaowuWarmupBattle = useCallback(() => {
+    const cur = saveRef.current;
+    if (!cur) return;
+    const weakId = getStarterWeakTarget(cur.starterId);
+    const enemy = createSpriteInstance(weakId, 4, {
+      crownTarget: 2,
+      nature: '平常',
+    });
+    // Keep only gentle basic moves so a 9-year-old always enjoys a confident first win
+    enemy.skillIds = enemy.skillIds.slice(0, 1);
+    const config: BattleConfig = {
+      mode: 'trainer',
+      title: '新人热身切磋 · 小武',
+      enemyTrainerName: '小武',
+      enemyNpcKey: 'xiaowu',
+      enemyTeam: [enemy],
+      terrain: MAPS.home.terrain,
+      weather: 'clear',
+      bgImage: MAPS.home.bgImage,
+      canCatch: false,
+      canEscape: false,
+      forbidItemsAndRun: true,
+      rewardPearls: 300,
+      introLine: '天才是不会输的！先点右下角【战斗】，选带「强」字的技能试试吧！',
+      winLine: '哇，居然真的输给你了！你超有训练师天赋！',
+    };
+    setDialogue(null);
+    setBattle({ config, tutorialMode: 'xiaowu' });
+  }, []);
+
+  // Prompt Step 0 welcome cutscene right after creating a brand-new trainer!
+  const triggerBedroomWelcome = useCallback(
+    (playerName: string, starterName: string) => {
+      setDialogue({
+        lines: [
+          {
+            speaker: '小武',
+            speakerTitle: '邻居好友',
+            npcKey: 'xiaowu',
+            text: `太帅了，${playerName}！你和【${starterName}】站在一起真有精灵大师的架势！`,
+            mood: 'happy',
+          },
+          {
+            speaker: '小武',
+            speakerTitle: '邻居好友',
+            npcKey: 'xiaowu',
+            text: '光看着怎么行！先来和我切磋一场热热身吧，我会顺便教你认识属性「强」标哦！',
+            choices: [
+              { label: '立刻切磋热身！', sublabel: '小武 Lv.4 · 教学对战', value: 'warmup_fight' },
+              { label: '先在小屋转转', sublabel: '随时找小武开启切磋', value: 'later' },
+            ],
+          },
+        ],
+        onChoice: (ch) => {
+          if (ch.value === 'warmup_fight') {
+            launchXiaowuWarmupBattle();
+          } else {
+            setDialogue(null);
+            showToast('提示：点击小武即可热身切磋，或走右下角前往 11 号公路！', 3200);
+          }
+        },
+      });
+    },
+    [launchXiaowuWarmupBattle, showToast],
+  );
+
+  // Wild encounter handler (auto-enables safe 1-HP capture tutorial on first wild encounter!)
+  const handleEngageWild = useCallback(
+    (payload: WildEncounterPayload) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      const alive = cur.party.some((p) => p.hp > 0);
+      if (!alive) {
+        showToast('队伍体力耗尽啦，先打开治疗仪休息一下吧！');
+        setActiveModal({ kind: 'heal_machine' });
+        return;
+      }
+      const isCaptureTutorial = cur.stats.wildCaught === 0 && cur.mapId === 'route11';
+      if (!isCaptureTutorial && cur.stamina < 4) {
+        showToast('行动力不足啦！去「庄园」玩一局排排看或去对战中心吧！', 3200);
+        return;
+      }
+      if (!isCaptureTutorial) {
+        updateSave((prev) => ({ ...prev, stamina: Math.max(0, prev.stamina - 4) }));
+      }
+      const m = MAPS[cur.mapId];
+      const sp = getSpecies(payload.speciesId);
+      const enemy = createSpriteInstance(payload.speciesId, payload.level, {
+        crownTarget: payload.isShiny ? 5 : undefined,
+        isShiny: Boolean(payload.isShiny),
+      });
+      const config: BattleConfig = {
+        mode: 'wild',
+        title: isCaptureTutorial ? `捕捉教学 · ${sp.name}` : `野生遭遇 · ${payload.isShiny ? `闪光·${sp.name}` : sp.name}`,
+        enemyTeam: [enemy],
+        terrain: m.terrain,
+        weather: m.weather,
+        bgImage: m.bgImage,
+        canCatch: true,
+        canEscape: !isCaptureTutorial,
+      };
+      setActiveModal(null);
+      setDialogue(null);
+      setBattle({ config, tutorialMode: isCaptureTutorial ? 'capture' : undefined });
+    },
+    [showToast, updateSave],
+  );
+
+  const launchGymBattle = useCallback((gym: GymDef) => {
+    const cur = saveRef.current;
+    if (!cur) return;
+    if (!cur.party.some((p) => p.hp > 0)) {
+      showToast('先用精灵治疗仪把伙伴治好再来挑战道馆吧！');
+      setActiveModal({ kind: 'heal_machine' });
+      return;
+    }
+    const m = MAPS[cur.mapId];
+    const config: BattleConfig = {
+      mode: 'gym',
+      gymId: gym.id,
+      title: `${gym.name} · ${gym.leaderName}`,
+      enemyTrainerName: gym.leaderName,
+      enemyNpcKey: gym.npcKey,
+      enemyTeam: buildGymTeam(gym),
+      terrain: m.terrain,
+      weather: m.weather,
+      bgImage: m.bgImage,
+      canCatch: false,
+      canEscape: false,
+      forbidItemsAndRun: gym.forbidItemsAndRun !== false,
+      rewardPearls: gym.rewardPearls,
+      rewardStamps: gym.rewardStamps,
+      rewardItems: gym.rewardItems,
+      introLine: gym.quote,
+    };
+    setActiveModal(null);
+    setDialogue(null);
+    setBattle({ config, gym });
+  }, [showToast]);
+
+  const launchBossBattle = useCallback(
+    (speciesId: string, level: number, label?: string, isShiny = false) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      if (!cur.party.some((p) => p.hp > 0)) {
+        showToast('先恢复全队体力再挑战传说精灵吧！');
+        setActiveModal({ kind: 'heal_machine' });
+        return;
+      }
+      const m = MAPS[cur.mapId];
+      const sp = getSpecies(speciesId);
+      const boss = createSpriteInstance(speciesId, level, {
+        crownTarget: isShiny ? 5 : 4,
+        isShiny,
+        nature: sp.recommendedNature ?? '谨慎',
+      });
+      const config: BattleConfig = {
+        mode: 'boss',
+        title: `传说决战 · ${label ?? sp.name}`,
+        enemyTrainerName: label ?? sp.name,
+        enemyTeam: [boss],
+        terrain: m.terrain,
+        weather: m.weather,
+        bgImage: m.bgImage,
+        canCatch: true,
+        canEscape: true,
+        rewardPearls: 6000,
+        rewardStamps: 3,
+        rewardItems: [{ itemId: 'quality_capsule', count: 1 }],
+      };
+      setActiveModal(null);
+      setDialogue(null);
+      setBattle({ config, bossSpeciesId: speciesId });
+    },
+    [showToast],
+  );
+
+  // Direct click on hovering legendary displaySprites on Shenshou altar!
+  const handleClickDisplaySprite = useCallback(
+    (ds: MapDisplaySprite) => {
+      const sp = getSpecies(ds.speciesId);
+      audio.playSfx('dialogue');
+      setDialogue({
+        lines: [
+          {
+            speaker: ds.label,
+            speakerTitle: `${sp.starTier.label} · 传说精灵`,
+            npcKey: 'narrator',
+            text: `【${sp.name}】（Lv.${ds.level}）静静悬浮在神兽祭坛上空，向你投来威严而澄澈的目光！`,
+            choices: [
+              {
+                label: `发起挑战（Lv.${ds.level}）`,
+                sublabel: '可压血收服 · 胜出赠品质胶囊',
+                value: 'fight_boss',
+              },
+              { label: '暂不挑战', value: 'cancel' },
+            ],
+          },
+        ],
+        onChoice: (ch) => {
+          setDialogue(null);
+          if (ch.value === 'fight_boss') {
+            launchBossBattle(ds.speciesId, ds.level, ds.label, Boolean(ds.isShiny));
+          }
+        },
+      });
+    },
+    [launchBossBattle],
+  );
+
+  // Battle Center coach launch handler
+  const handleLaunchCenterMatch = useCallback((payload: BattleCenterLaunchPayload) => {
+    setActiveModal(null);
+    setDialogue(null);
+    const m = MAPS.battle_center;
+    const config: BattleConfig = {
+      mode: payload.mode,
+      title: payload.title,
+      bgImage: m.bgImage,
+      terrain: m.terrain,
+      weather: m.weather,
+      enemyTeam: payload.enemyTeam,
+      playerOverrideTeam: payload.playerOverrideTeam,
+      enemyTrainerName: payload.enemyTrainerName,
+      enemyNpcKey: payload.enemyNpcKey,
+      canCatch: false,
+      canEscape: false,
+      forbidItemsAndRun: true,
+      rewardPearls: payload.rewardPearls,
+      rewardStamps: payload.rewardStamps,
+      rewardExpMult: payload.rewardExpMult,
+      rewardItems: payload.rewardItems,
+      hologramEnemy: payload.hologramEnemy,
+    };
+    setBattle({
+      config,
+      centerMeta: payload.meta,
+    });
+  }, []);
+
+  // V3 Activities Hub battle launchers (#339 美草鹿传说 / 绝版精灵气象馆 / 幻梦空间)
+  const handleStartLegendBattle = useCallback(
+    (opts: { speciesId: string; level: number; weakened: boolean; weather: WeatherType }) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      if (!cur.party.some((p) => p.hp > 0)) {
+        showToast('队伍体力耗尽啦，先打开治疗仪休息一下再来挑战传说精灵！');
+        setActiveModal({ kind: 'heal_machine' });
+        return;
+      }
+      const sp = getSpecies(opts.speciesId);
+      const boss = createSpriteInstance(opts.speciesId, opts.level, {
+        crownTarget: opts.weakened ? 3 : 5,
+        nature: sp.recommendedNature ?? '温和',
+      });
+      if (opts.weakened) {
+        const fullHp = calcStats(boss).hp;
+        boss.hp = Math.max(1, Math.round(fullHp * 0.72));
+      }
+      const config: BattleConfig = {
+        mode: 'legend',
+        title: opts.weakened
+          ? `传说挑战 · ${sp.name}（已削弱）`
+          : `传说挑战 · ${sp.name}`,
+        enemyTrainerName: sp.name,
+        enemyTeam: [boss],
+        terrain: MAPS.shenshou.terrain,
+        weather: opts.weather,
+        bgImage: MAPS.shenshou.bgImage,
+        canCatch: false,
+        canEscape: true,
+        forbidItemsAndRun: false,
+        hideItems: true,
+        isLegendChallenge: true,
+        rewardPearls: 5000,
+        rewardStamps: 2,
+        introLine: opts.weakened
+          ? `【${sp.name}】的力量已被邮票祝福削弱！12 回合内且阵亡 ≤ 4 只即可斩获 S 级评价！`
+          : `【${sp.name}】散发着耀眼的传说光辉！禁用道具，冲击 S 级评价迎回伙伴！`,
+      };
+      setActiveModal(null);
+      setDialogue(null);
+      setBattle({
+        config,
+        bossSpeciesId: opts.speciesId,
+        v3Activity: { kind: 'legend', speciesId: opts.speciesId, weakened: opts.weakened },
+      });
+    },
+    [showToast],
+  );
+
+  const handleStartWeatherBattle = useCallback(
+    (opts: { speciesId: string; level: number; weather: WeatherType }) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      if (!cur.party.some((p) => p.hp > 0)) {
+        showToast('先恢复全队体力再来气象馆试炼吧！');
+        setActiveModal({ kind: 'heal_machine' });
+        return;
+      }
+      const sp = getSpecies(opts.speciesId);
+      const enemy = createSpriteInstance(opts.speciesId, opts.level, {
+        crownTarget: 4,
+        nature: sp.recommendedNature ?? '平常',
+      });
+      const config: BattleConfig = {
+        mode: 'boss',
+        title: `气象馆试炼 · ${sp.name}`,
+        enemyTrainerName: sp.name,
+        enemyTeam: [enemy],
+        terrain: MAPS.route15.terrain,
+        weather: opts.weather,
+        bgImage: MAPS.route15.bgImage,
+        canCatch: false,
+        canEscape: true,
+        rewardPearls: 2600,
+        rewardStamps: 1,
+        introLine: `气象馆天气切换完毕！击败【${sp.name}】累积 3 / 6 / 9 胜即可迎回绝版精灵！`,
+      };
+      setActiveModal(null);
+      setDialogue(null);
+      setBattle({
+        config,
+        v3Activity: { kind: 'weather', speciesId: opts.speciesId, weather: opts.weather },
+      });
+    },
+    [showToast],
+  );
+
+  const handleStartDreamBattle = useCallback(
+    (opts: { speciesId: string; level: number; weakenRatio: number }) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      if (!cur.party.some((p) => p.hp > 0)) {
+        showToast('先用治疗仪恢复伙伴体力再进入幻梦空间吧！');
+        setActiveModal({ kind: 'heal_machine' });
+        return;
+      }
+      const sp = getSpecies(opts.speciesId);
+      const isShiny = Math.random() < 0.08;
+      const enemy = createSpriteInstance(opts.speciesId, opts.level, {
+        crownTarget: isShiny ? 5 : Math.random() < 0.3 ? 4 : undefined,
+        isShiny,
+      });
+      const maxHp = calcStats(enemy).hp;
+      enemy.hp = Math.max(1, Math.round(maxHp * Math.max(0.05, Math.min(1, opts.weakenRatio))));
+      const config: BattleConfig = {
+        mode: 'wild',
+        title: `幻梦空间 · ${isShiny ? `闪光·${sp.name}` : sp.name}`,
+        enemyTeam: [enemy],
+        terrain: MAPS.manor.terrain,
+        weather: 'moon',
+        bgImage: MAPS.manor.bgImage,
+        canCatch: true,
+        canEscape: true,
+        rewardPearls: 1500,
+        introLine: `幻梦空间里的【${sp.name}】已经处于虚弱状态，直接投掷精灵球试试吧！`,
+      };
+      setActiveModal(null);
+      setDialogue(null);
+      setBattle({
+        config,
+        v3Activity: { kind: 'dream', speciesId: opts.speciesId },
+      });
+    },
+    [showToast],
+  );
+
+  // Battle finish handler — pure state computation, ALL side effects outside setSave!
+  // Also fixes V2 bug: never unconditionally blasts levelUp SFX on battle exit.
+  const handleBattleFinish = useCallback(
+    (result: BattleResult) => {
+      const wrap = battle;
+      setBattle(null);
+      if (!wrap) return;
+
+      const prev = saveRef.current;
+      if (!prev) return;
+      const hydratedPrev = ensureV3State(prev);
+
+      const won = result.outcome === 'win' || result.outcome === 'caught';
+      const usedOverride = Boolean(wrap.config.playerOverrideTeam);
+      const prevStep = computeTutorialStep(hydratedPrev);
+      if (result.outcome === 'caught') {
+        trackEvent('battle_catch', {
+          mapId: hydratedPrev.mapId,
+          tutorialStep: prevStep,
+          meta: { mode: wrap.config.mode },
+        });
+      } else if (result.outcome === 'win') {
+        trackEvent('battle_win', {
+          mapId: hydratedPrev.mapId,
+          tutorialStep: prevStep,
+          meta: { mode: wrap.config.mode },
+        });
+      } else if (result.outcome === 'lose') {
+        trackEvent('battle_defeat', {
+          mapId: hydratedPrev.mapId,
+          tutorialStep: prevStep,
+          meta: { mode: wrap.config.mode },
+        });
+      }
+      const todayDateLabel = formatQuwanDate(
+        retroDateEgg,
+        hydratedPrev.v3.calendarMode ?? 'quwan',
+        hydratedPrev.v3.simDayOffset,
+      );
+
+      let newBadgeEarned: GymDef | null = null;
+      let extraToast = '';
+      let unlockMsg = '';
+      let completedWarmup = false;
+      let nextTianjiMatch: TianjiMatchState | null | undefined;
+      let pendingPickup: V3PickupToastPayload | null = null;
+      let playBadgeSfx = false;
+      let overrideLeveledUp = false;
+
+      const nextItems = { ...hydratedPrev.items };
+      for (const [k, used] of Object.entries(result.consumedItems)) {
+        nextItems[k] = Math.max(0, (nextItems[k] ?? 0) - used);
+      }
+      const withRewards = addItemsToInventory(nextItems, result.earnedItems);
+
+      const nextParty = usedOverride
+        ? hydratedPrev.party.map((p) => ({ ...p }))
+        : result.updatedParty.map((p) => ({ ...p }));
+      const nextStorage = hydratedPrev.storage.map((p) => ({ ...p }));
+
+      if (usedOverride && won && result.earnedExp > 0) {
+        const share = Math.max(10, Math.round(result.earnedExp / Math.max(1, Math.min(3, nextParty.length))));
+        for (let i = 0; i < Math.min(3, nextParty.length); i++) {
+          const lvBefore = nextParty[i].level;
+          addExp(nextParty[i], share);
+          if (nextParty[i].level > lvBefore) overrideLeveledUp = true;
+        }
+      }
+
+      // Warm kid-friendly recovery on defeat OR right after Xiaowu warmup!
+      if (result.outcome === 'lose' || wrap.tutorialMode === 'xiaowu') {
+        healParty(nextParty, COSTUMES_BY_ID[hydratedPrev.equippedCostumeId]?.bonus);
+      }
+
+      let nextSeen = [...hydratedPrev.seenSpecies];
+      let nextCaught = [...hydratedPrev.caughtSpecies];
+      for (const e of wrap.config.enemyTeam) {
+        nextSeen = addUnique(nextSeen, e.speciesId);
+      }
+      for (const p of nextParty) {
+        nextSeen = addUnique(nextSeen, p.speciesId);
+        nextCaught = addUnique(nextCaught, p.speciesId);
+      }
+
+      if (result.caughtSprite) {
+        const mapLabel =
+          wrap.v3Activity?.kind === 'dream' ? '幻梦空间' : MAPS[hydratedPrev.mapId].name;
+        const caught: SpriteInstance = {
+          ...result.caughtSprite,
+          caughtMap: mapLabel,
+          caughtDate: todayDateLabel,
+        };
+        const spName = getSpecies(caught.speciesId).name;
+        const displayName = caught.isShiny ? `闪光·${spName}` : spName;
+        const dest: 'bag' | 'warehouse' = nextParty.length < MAX_PARTY_SIZE ? 'bag' : 'warehouse';
+        if (dest === 'bag') {
+          nextParty.push(caught);
+          extraToast = `收服成功！【${displayName}】已加入随身队伍！`;
+        } else {
+          nextStorage.push(caught);
+          extraToast = `队伍已满 6 只，【${displayName}】已安全送入精灵仓库！`;
+        }
+        nextSeen = addUnique(nextSeen, caught.speciesId);
+        nextCaught = addUnique(nextCaught, caught.speciesId);
+        pendingPickup = {
+          itemName: displayName,
+          destination: dest,
+          iconSrc: getSpriteAssetPath(caught.speciesId, Boolean(caught.isShiny)),
+          message:
+            dest === 'warehouse'
+              ? `收服成功！已送入精灵仓库`
+              : `收服成功！已加入随身队伍`,
+        };
+      }
+
+      const nextBadges = [...hydratedPrev.badges];
+      if (won && wrap.gym && !nextBadges.includes(wrap.gym.badgeId)) {
+        nextBadges.push(wrap.gym.badgeId);
+        newBadgeEarned = wrap.gym;
+      }
+
+      const nextStats = {
+        ...hydratedPrev.stats,
+        battlesWon: hydratedPrev.stats.battlesWon + (won ? 1 : 0),
+        wildCaught: hydratedPrev.stats.wildCaught + (result.caughtSprite ? 1 : 0),
+        bossesDefeated:
+          won && wrap.bossSpeciesId && !hydratedPrev.stats.bossesDefeated.includes(wrap.bossSpeciesId)
+            ? [...hydratedPrev.stats.bossesDefeated, wrap.bossSpeciesId]
+            : hydratedPrev.stats.bossesDefeated,
+      };
+
+      const nextFlags: SaveSlot['flags'] = { ...hydratedPrev.flags };
+
+      // FTUE Step Milestones
+      if (wrap.tutorialMode === 'xiaowu' && won && !nextFlags.xiaowuWarmupDone) {
+        nextFlags.xiaowuWarmupDone = true;
+        nextFlags.tutorialStep = Math.max(Number(nextFlags.tutorialStep ?? 0), 1);
+        completedWarmup = true;
+        unlockMsg = '热身大胜！即将前往 11 号公路体验【精灵捕捉】！';
+      }
+      if (result.caughtSprite && prevStep < 2) {
+        nextFlags.tutorialStep = Math.max(Number(nextFlags.tutorialStep ?? 0), 1);
+        if (hydratedPrev.stats.wildCaught === 0) {
+          unlockMsg = '首次收服成功！解锁【精灵背包】与【精灵图鉴】！';
+        }
+      }
+      if (newBadgeEarned) {
+        if (newBadgeEarned.badgeId === 'badge_victory') {
+          nextFlags.tutorialStep = Math.max(Number(nextFlags.tutorialStep ?? 0), 3);
+          unlockMsg = '解锁【世界地图罗盘】【我的小屋】【时尚制衣间】！';
+        } else if (newBadgeEarned.badgeId === 'badge_flame') {
+          nextFlags.tutorialStep = Math.max(Number(nextFlags.tutorialStep ?? 0), 4);
+          unlockMsg = '解锁【对战中心】【精灵庄园】【天赋与性格】！';
+        } else if (newBadgeEarned.badgeId === 'badge_forest') {
+          nextFlags.tutorialStep = Math.max(Number(nextFlags.tutorialStep ?? 0), 5);
+          unlockMsg = '解锁【六芒星护符盘】【精灵孵蛋室】！';
+        } else if (newBadgeEarned.badgeId === 'badge_steel') {
+          nextFlags.tutorialStep = Math.max(Number(nextFlags.tutorialStep ?? 0), 6);
+          unlockMsg = '全功能开启！解锁【主宠超进化晶核觉醒】！';
+        }
+      }
+
+      // Battle Center multi-round state updates (pure computation!)
+      const meta = wrap.centerMeta;
+      if (meta && typeof meta.subMode === 'string') {
+        if (meta.subMode === 'brawl' && won && nextParty[0]) {
+          const evStat = (meta.evStat as StatKey) || 'atk';
+          const evAmt = Number(meta.evReward ?? 9);
+          applyEv(nextParty[0], evStat, evAmt);
+          extraToast = `精灵大乱斗胜利！${getSpecies(nextParty[0].speciesId).name} 努力值 +${evAmt}！`;
+        } else if (meta.subMode === 'tower' && won) {
+          const nextFloor = Number(meta.nextFloor ?? 1);
+          const curFloor = Number(meta.towerFloor ?? 1);
+          nextFlags.towerFloor = nextFloor;
+          nextStats.towerBestFloor = Math.max(nextStats.towerBestFloor, curFloor);
+          extraToast = meta.clearsTower
+            ? '恭喜登顶梦幻之塔第 7 层！丰厚奖励已放入背包！'
+            : `突破梦幻之塔第 ${curFloor} 层，晋级第 ${nextFloor} 层！`;
+        } else if (meta.subMode === 'king' && won) {
+          const nextRound = Number(meta.nextKingRound ?? 0);
+          nextFlags.kingRound = nextRound;
+          if (meta.isKingFinal) {
+            nextStats.kingWarTitles += 1;
+            nextFlags.kingCrownHonor = true;
+            extraToast = '加冕「王者之战」总冠军！300,000 珍珠已入账！';
+          } else {
+            extraToast = '王者之战晋级成功！下一轮挑战已开启！';
+          }
+        } else if (meta.subMode === 'tianji') {
+          const tm = meta.tianjiMatch as TianjiMatchState | undefined;
+          const rIdx = Number(meta.roundIndex ?? 0);
+          if (tm) {
+            const results = [...tm.results];
+            results[rIdx] = won ? 'win' : 'lose';
+            const playerWins = results.filter((r) => r === 'win').length;
+            const enemyWins = results.filter((r) => r === 'lose').length;
+            nextTianjiMatch = { ...tm, results, round: rIdx + 1, playerWins, enemyWins };
+            if (playerWins >= 2 && rIdx >= 1) {
+              nextStats.tianjiCleared += 1;
+              extraToast = `田忌赛马 ${playerWins}:${enemyWins} 胜出！马克赠予邮票与甜甜圈！`;
+            }
+          }
+        }
+      }
+
+      // V3 extensions: Gym rank (3A > 2A > A), Legend pity & S-rank #339 美草鹿, Weather Hall milestones
+      let nextV3 = { ...hydratedPrev.v3 };
+      let honorDelta = 0;
+      let grantedLegendPet = false;
+      const newMails: MailMessage[] = [];
+
+      if (won && wrap.gym) {
+        const turns = result.turns ?? result.turnsPlayed;
+        const deaths = result.playerDeaths ?? 0;
+        const rank: GymRank = result.gymRank ?? evaluateGymRank(turns, deaths);
+        const oldRank = nextV3.gymRanks[wrap.gym.id];
+        if (!oldRank || GYM_RANK_ORDER[rank] > GYM_RANK_ORDER[oldRank]) {
+          nextV3 = {
+            ...nextV3,
+            gymRanks: { ...nextV3.gymRanks, [wrap.gym.id]: rank },
+          };
+        }
+        honorDelta += 40;
+        if (!newBadgeEarned && !extraToast) {
+          extraToast = `道馆切磋胜利！评级【${rank}】· 荣誉 VIP 积分 +40！`;
+        }
+      }
+
+      if (won && wrap.v3Activity?.kind === 'legend') {
+        const spId = wrap.v3Activity.speciesId;
+        const spDef = getSpecies(spId);
+        const turns = result.turns ?? result.turnsPlayed;
+        const deaths = result.playerDeaths ?? 0;
+        const lRank = result.legendRank ?? evaluateLegendRank(turns, deaths);
+        const prevPity = nextV3.legendPity[spId] ?? { attempts: 0, clearedS: false, claimed: false };
+
+        if (lRank === 'S') {
+          const isShiny = Math.random() < 0.05;
+          const displayName = isShiny ? `闪光·${spDef.name}` : spDef.name;
+          const rewardPet = createSpriteInstance(spId, 36, {
+            crownTarget: isShiny ? 5 : 4,
+            isShiny,
+            nature: spDef.recommendedNature ?? '温和',
+            caughtMap: '传说挑战 · S 级首胜',
+            caughtDate: todayDateLabel,
+          });
+          const dest: 'bag' | 'warehouse' = nextParty.length < MAX_PARTY_SIZE ? 'bag' : 'warehouse';
+          if (dest === 'bag') nextParty.push(rewardPet);
+          else nextStorage.push(rewardPet);
+          nextSeen = addUnique(nextSeen, spId);
+          nextCaught = addUnique(nextCaught, spId);
+          grantedLegendPet = true;
+          playBadgeSfx = true;
+          honorDelta += 60;
+
+          nextV3 = {
+            ...nextV3,
+            legendPity: {
+              ...nextV3.legendPity,
+              [spId]: {
+                attempts: Math.min(20, prevPity.attempts + 1),
+                clearedS: true,
+                claimed: true,
+              },
+            },
+          };
+
+          newMails.push({
+            id: `mail_legend_${spId}_${Date.now()}`,
+            title: isShiny
+              ? `新消息：五品异色【${spDef.name}】降临！`
+              : `新消息：S 级评价迎回【${spDef.name}】！`,
+            date: todayDateLabel,
+            body: `恭喜你在传说挑战中斩获 S 级评价（${turns} 回合 / 阵亡 ${deaths} 只）！#339【${displayName}】已被你的实力打动，送入${dest === 'warehouse' ? '精灵仓库' : '随身队伍'}。附赠 3,000 珍珠贺礼！`,
+            read: false,
+            itemIcon: getSpriteAssetPath(spId, isShiny),
+            rewardPearls: 3000,
+            rewardClaimed: false,
+          });
+
+          pendingPickup = {
+            itemName: displayName,
+            destination: dest,
+            iconSrc: getSpriteAssetPath(spId, isShiny),
+            message: `S 级传说首胜！已送入${dest === 'warehouse' ? '精灵仓库' : '随身队伍'}`,
+          };
+          unlockMsg = `S 级传说通关！获得 #339【${displayName}】！`;
+          extraToast = `传说挑战 S 级评价！【${displayName}】已加入并发送新消息到邮箱！`;
+        } else {
+          const nextAttempts = Math.min(20, prevPity.attempts + 1);
+          honorDelta += 20;
+          nextV3 = {
+            ...nextV3,
+            legendPity: {
+              ...nextV3.legendPity,
+              [spId]: {
+                ...prevPity,
+                attempts: nextAttempts,
+              },
+            },
+          };
+          extraToast = `传说挑战获评【${lRank}】级！保底进度 ${nextAttempts}/20（S 级或满 20 次必得${spDef.name}）`;
+        }
+      }
+
+      if (won && wrap.v3Activity?.kind === 'weather') {
+        const nextWins = nextV3.weatherHall.wins + 1;
+        honorDelta += 25;
+        nextV3 = {
+          ...nextV3,
+          weatherHall: {
+            ...nextV3.weatherHall,
+            wins: nextWins,
+          },
+        };
+        if (nextWins === 3 || nextWins === 6 || nextWins === 9) {
+          playBadgeSfx = true;
+          const bonusPearls = nextWins * 1000;
+          newMails.push({
+            id: `mail_weather_${nextWins}_${Date.now()}`,
+            title: `新消息：气象馆达成 ${nextWins} 胜里程碑！`,
+            date: todayDateLabel,
+            body: `太厉害啦！你在绝版精灵气象馆已累计获胜 ${nextWins} 场！快前往「活动大厅 → 气象馆」领取阶段好礼，这里先送上 ${bonusPearls.toLocaleString()} 珍珠贺礼！`,
+            read: false,
+            rewardPearls: bonusPearls,
+            rewardClaimed: false,
+          });
+          pendingPickup = {
+            itemId: 'donut_mid',
+            itemName: `气象馆 ${nextWins} 胜里程碑`,
+            destination: 'bag',
+            message: `新消息已送达邮箱 · 可领气象馆好礼！`,
+          };
+          extraToast = `气象馆达成 ${nextWins} 胜里程碑！贺礼邮件已寄往邮箱！`;
+        } else {
+          extraToast = `气象馆试炼胜利！累计胜场 ${nextWins} / 9！`;
+        }
+      }
+
+      if (won && wrap.v3Activity?.kind === 'dream') {
+        honorDelta += 15;
+        if (!result.caughtSprite && !extraToast) {
+          extraToast = '幻梦空间对战胜利！下次记得趁虚弱直接投掷精灵球哦！';
+        }
+      }
+
+      if (newMails.length > 0) {
+        nextV3 = {
+          ...nextV3,
+          mailbox: [...newMails, ...nextV3.mailbox].slice(0, 40),
+        };
+      }
+
+      let updated: SaveSlot = {
+        ...hydratedPrev,
+        pearls: hydratedPrev.pearls + result.earnedPearls,
+        stamps: hydratedPrev.stamps + result.earnedStamps,
+        reputation: hydratedPrev.reputation + (won ? 15 : 0),
+        party: nextParty,
+        storage: nextStorage,
+        items: withRewards,
+        seenSpecies: nextSeen,
+        caughtSpecies: nextCaught,
+        badges: nextBadges,
+        stats: nextStats,
+        flags: nextFlags,
+        v3: nextV3,
+        updatedAt: new Date().toISOString(),
+      };
+
+      let vipLeveledTo: number | null = null;
+      if (won) {
+        const resBattle = recordDailyTask(updated, 'act_battle');
+        updated = resBattle.save;
+        if (resBattle.honorLeveledUp) vipLeveledTo = resBattle.save.v3.honorVip.level;
+      }
+      if (result.caughtSprite || grantedLegendPet) {
+        const resCatch = recordDailyTask(updated, 'act_catch');
+        updated = resCatch.save;
+        if (resCatch.honorLeveledUp) vipLeveledTo = resCatch.save.v3.honorVip.level;
+      }
+      if (honorDelta > 0) {
+        const resHonor = grantHonorPoints(updated, honorDelta);
+        updated = resHonor.save;
+        if (resHonor.leveledUp) vipLeveledTo = resHonor.newLevel;
+      }
+
+      // Single pure write + immediate server sync (strict-mode safe!)
+      saveRef.current = updated;
+      setSave(updated);
+      setStore(saveSlot(updated, localOwnerId()));
+      flushSaveNow(updated);
+
+      if (nextTianjiMatch !== undefined) {
+        setTianjiMatch(nextTianjiMatch);
+      }
+
+      // Play levelUp ONLY for override battles where BattleStage didn't level the real party
+      // (fixes V2 bug where levelUp always blasted unconditionally on battle exit!).
+      if (won && usedOverride && overrideLeveledUp) {
+        audio.playSfx('levelUp');
+      }
+      if (playBadgeSfx) {
+        audio.playSfx('badge');
+      }
+
+      if (!pendingPickup && won && result.earnedItems.length > 0) {
+        const firstDrop = result.earnedItems[0];
+        pendingPickup = {
+          itemId: firstDrop.itemId,
+          itemName: ITEMS[firstDrop.itemId]?.name ?? firstDrop.itemId,
+          count: firstDrop.count,
+          destination: 'bag',
+        };
+      }
+
+      if (pendingPickup) {
+        showPickupToast(pendingPickup, 2600);
+      } else if (result.earnedPearls > 0 || result.earnedStamps > 0) {
+        showLootToast(
+          `${result.earnedPearls > 0 ? `+${result.earnedPearls.toLocaleString()} 珍珠` : ''}${result.earnedStamps > 0 ? ` · +${result.earnedStamps} 邮票` : ''} 已放入背包！`,
+          'bag',
+          3200,
+        );
+      }
+
+      if (unlockMsg) {
+        showUnlockBanner(unlockMsg, 3200);
+      } else if (vipLeveledTo !== null) {
+        showUnlockBanner(`荣誉特权晋升至 VIP ${vipLeveledTo}！`, 3000);
+      }
+
+      if (extraToast) {
+        showToast(extraToast, 3600);
+      } else if (result.outcome === 'lose') {
+        showToast('伙伴们已经免费休整完毕，整装再战吧！', 3000);
+      } else if (result.outcome === 'escape') {
+        showToast('顺利撤离战斗。', 1700);
+      }
+
+      window.setTimeout(() => {
+        if (completedWarmup) {
+          setDialogue({
+            lines: [
+              {
+                speaker: '小武',
+                speakerTitle: '邻居好友',
+                npcKey: 'xiaowu',
+                text: '哇，居然真的输给你了！我已经帮你的伙伴回满体力啦！',
+                mood: 'happy',
+              },
+              {
+                speaker: '小武',
+                speakerTitle: '邻居好友',
+                npcKey: 'xiaowu',
+                text: '快踩右下角的传送阵走出小屋，去 11 号公路收服你的第一只野生精灵吧！',
+              },
+            ],
+            onDone: () => checkAutoQuest(updated),
+          });
+        } else if (newBadgeEarned) {
+          const g = newBadgeEarned;
+          audio.playSfx('badge');
+          setDialogue({
+            lines: g.victoryLines,
+            onDone: () => {
+              showToast(`获得【${g.badgeName}】！已挂上小屋勋章墙！`, 3800);
+              checkAutoQuest(updated);
+            },
+          });
+        } else {
+          checkAutoQuest(updated);
+        }
+
+        if (result.pendingEvolveUids.length > 0 && !usedOverride) {
+          setEvolvePromptUid(result.pendingEvolveUids[0]);
+        }
+      }, 120);
+
+      if (wrap.centerMeta && typeof wrap.centerMeta.subMode === 'string') {
+        const sub = wrap.centerMeta.subMode as BattleCenterMode;
+        if (sub === 'tianji' || sub === 'tower' || sub === 'king') {
+          window.setTimeout(() => setActiveModal({ kind: 'battle_center', mode: sub }), 240);
+        }
+      }
+    },
+    [
+      battle,
+      retroDateEgg,
+      showToast,
+      showLootToast,
+      showPickupToast,
+      showUnlockBanner,
+      checkAutoQuest,
+    ],
+  );
+
+  // Trigger Mega Evolution Cinema with TRUE signed stat deltas (zero fake Math.max(1)!)
+  const handleRequestMegaEvo = useCallback(
+    (inst: SpriteInstance) => {
+      const sp = getSpecies(inst.speciesId);
+      if (!sp.megaTo) return;
+      const toDef = getSpecies(sp.megaTo);
+      const before = calcStats(inst, activeCostumeBonus);
+      const preview = { ...inst };
+      evolveSprite(preview, sp.megaTo);
+      const after = calcStats(preview, activeCostumeBonus);
+      const delta: Stats = {
+        hp: after.hp - before.hp,
+        atk: after.atk - before.atk,
+        def: after.def - before.def,
+        spatk: after.spatk - before.spatk,
+        spdef: after.spdef - before.spdef,
+        spd: after.spd - before.spd,
+      };
+
+      updateSave((prev) => {
+        const party = prev.party.map((p) => {
+          if (p.uid !== inst.uid) return p;
+          const copy = { ...p };
+          evolveSprite(copy, sp.megaTo!);
+          copy.hp = calcStats(copy, COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus).hp;
+          return copy;
+        });
+        return {
+          ...prev,
+          party,
+          seenSpecies: addUnique(prev.seenSpecies, sp.megaTo!),
+          caughtSpecies: addUnique(prev.caughtSpecies, sp.megaTo!),
+          stats: { ...prev.stats, megaEvolutions: prev.stats.megaEvolutions + 1 },
+        };
+      });
+
+      setActiveModal(null);
+      audio.playSfx('evolve');
+      setMegaCinema({
+        uid: inst.uid,
+        fromSpeciesId: inst.speciesId,
+        toSpeciesId: toDef.id,
+        spriteName: inst.nickname || toDef.name,
+        isShiny: inst.isShiny,
+        statDelta: delta,
+      });
+    },
+    [activeCostumeBonus, updateSave],
+  );
+
+  // NPC Interaction dispatcher (with deduplicated Shenshou bosses + cancel button + Nicola Ch.8 choice!)
+  const handleTalkNpc = useCallback(
+    (npc: NpcDef) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      audio.playSfx('dialogue');
+
+      // Step 0 FTUE: Xiaowu inside home invites first warm-up battle!
+      if (cur.mapId === 'home' && npc.npcKey === 'xiaowu' && !cur.flags.xiaowuWarmupDone) {
+        triggerBedroomWelcome(cur.playerName, getSpecies(cur.party[0]?.speciesId ?? cur.starterId).name);
+        return;
+      }
+
+      // 1. Check active main quest on this NPC
+      const q = MAIN_QUESTS[cur.questIndex];
+      if (q && q.targetNpcId === npc.id) {
+        if (q.condition.type === 'talk' && q.condition.npcId === npc.id) {
+          setDialogue({
+            lines: q.introDialogue,
+            onDone: () => completeQuestStep(q, true),
+          });
+          return;
+        }
+        if (q.condition.type === 'choice') {
+          const flagName = q.condition.flag;
+          setDialogue({
+            lines: q.introDialogue,
+            onChoice: (ch) => {
+              const targetFlag = ch.flag ?? flagName;
+              updateSave((prev) => ({
+                ...prev,
+                items: addItemsToInventory(prev.items, ch.rewardItems),
+                flags: {
+                  ...prev.flags,
+                  [targetFlag]: ch.value,
+                  ...(ch.titleReward ? { philosophyTitle: ch.titleReward } : {}),
+                },
+              }));
+              if (ch.titleReward) {
+                showToast(`获得专属称号【${ch.titleReward}】！`, 3400);
+              }
+              if (ch.replyLines && ch.replyLines.length > 0) {
+                setDialogue({
+                  lines: ch.replyLines,
+                  onDone: () => completeQuestStep(q, true),
+                });
+              } else {
+                setDialogue(null);
+                completeQuestStep(q, true);
+              }
+            },
+          });
+          return;
+        }
+      }
+
+      // 2. Standard NPC actions (each Battle Center coach opens ONLY their single-purpose modal!)
+      switch (npc.action) {
+        case 'gym': {
+          const gym = npc.gymId ? GYMS[npc.gymId] : undefined;
+          if (!gym) {
+            setDialogue({ lines: npc.lines });
+            return;
+          }
+          const already = cur.badges.includes(gym.badgeId);
+          const lastIntro = gym.introLines[gym.introLines.length - 1] ?? {
+            speaker: gym.leaderName,
+            speakerTitle: gym.leaderTitle,
+            npcKey: gym.npcKey,
+            text: gym.quote,
+          };
+          const lines: DialogueLine[] = [
+            ...gym.introLines.slice(0, Math.max(0, gym.introLines.length - 1)),
+            {
+              ...lastIntro,
+              choices: [
+                {
+                  label: already
+                    ? `再次切磋（推荐 Lv.${gym.recommendedLevel}）`
+                    : `发起道馆挑战（推荐 Lv.${gym.recommendedLevel}）`,
+                  sublabel: already ? '已获勋章 · 赢取经验与珍珠' : `胜出获得【${gym.badgeName}】`,
+                  value: 'fight_gym',
+                },
+                { label: '先整备队伍', value: 'cancel' },
+              ],
+            },
+          ];
+          setDialogue({
+            lines,
+            onChoice: (ch) => {
+              setDialogue(null);
+              if (ch.value === 'fight_gym') launchGymBattle(gym);
+            },
+          });
+          return;
+        }
+        case 'boss_challenge': {
+          // Deduplicate bosses AND ALWAYS include a '暂不挑战' exit choice (fixes V1 P0 soft-lock!)
+          const catalog: Array<{ id: string; lv: number; sub: string }> = [
+            { id: 'xialulu', lv: 50, sub: '天空霸主 · 可压血收服' },
+            { id: 'liehunshou', lv: 48, sub: '暗影传说 · 可压血收服' },
+            { id: 'huopushou', lv: 48, sub: '烈焰传说 · 可压血收服' },
+            { id: 'yitenuosi', lv: 52, sub: '圣光龙兽 · 可压血收服' },
+          ];
+          const primaryId = npc.bossSpeciesId || 'xialulu';
+          const primaryLv = npc.bossLevel || 50;
+          const ordered = [
+            { id: primaryId, lv: primaryLv, sub: '守护传说 · 胜出赠品质胶囊' },
+            ...catalog.filter((c) => c.id !== primaryId),
+          ];
+          setDialogue({
+            lines: [
+              {
+                speaker: npc.name,
+                speakerTitle: npc.title,
+                npcKey: npc.npcKey,
+                text:
+                  npc.lines[0]?.text ??
+                  '祭坛上悬浮着四位传说精灵，你可以直接点击它们，或在这里挑选想要挑战的对手。',
+                choices: [
+                  ...ordered.slice(0, 3).map((b) => ({
+                    label: `挑战【${getSpecies(b.id).name}】Lv.${b.lv}`,
+                    sublabel: b.sub,
+                    value: `boss:${b.id}:${b.lv}`,
+                  })),
+                  { label: '暂不挑战', sublabel: '稍后再来', value: 'cancel' },
+                ],
+              },
+            ],
+            onChoice: (ch) => {
+              setDialogue(null);
+              const val = ch.value ?? '';
+              if (val.startsWith('boss:')) {
+                const [, spId, lvStr] = val.split(':');
+                launchBossBattle(spId, Number(lvStr) || 48);
+              }
+            },
+          });
+          return;
+        }
+        case 'tianji':
+          setActiveModal({ kind: 'battle_center', mode: 'tianji' });
+          return;
+        case 'brawl':
+          setActiveModal({ kind: 'battle_center', mode: 'brawl' });
+          return;
+        case 'illusion':
+          setActiveModal({ kind: 'battle_center', mode: 'illusion' });
+          return;
+        case 'tower':
+          setActiveModal({ kind: 'battle_center', mode: 'tower' });
+          return;
+        case 'king_war':
+          setActiveModal({ kind: 'battle_center', mode: 'king' });
+          return;
+        case 'quiz':
+          setActiveModal({ kind: 'quiz' });
+          return;
+        case 'shop':
+          setActiveModal({ kind: 'shop', tab: 'shop' });
+          return;
+        case 'stamp_exchange': {
+          const firstGift = !cur.flags.billFirstStamp;
+          if (firstGift) {
+            updateSave((prev) => ({
+              ...prev,
+              stamps: prev.stamps + 1,
+              flags: { ...prev.flags, billFirstStamp: true },
+            }));
+            showLootToast('比尔赠予 +1 枚欢迎邮票！', 'goal', 3200);
+          }
+          setDialogue({
+            lines: [
+              {
+                speaker: npc.name,
+                speakerTitle: npc.title,
+                npcKey: npc.npcKey,
+                text: firstGift
+                  ? '初次见面！这枚邮票送给你作见面礼，攒够 20 张就能在我这里换神奇的「品质胶囊」哦！'
+                  : (npc.lines[0]?.text ?? npc.quote),
+                choices: [
+                  { label: '打开比尔邮票屋', sublabel: '兑换品质胶囊 / 晶核 / 大师球', value: 'open_stamp' },
+                  { label: '下次再来', value: 'close' },
+                ],
+              },
+            ],
+            onChoice: (ch) => {
+              setDialogue(null);
+              if (ch.value === 'open_stamp') setActiveModal({ kind: 'shop', tab: 'stamp' });
+            },
+          });
+          return;
+        }
+        case 'home_workshop':
+          setActiveModal({ kind: 'home', tab: 'wheel' });
+          return;
+        case 'heal':
+          setActiveModal({ kind: 'heal_machine' });
+          return;
+        case 'museum':
+          setActiveModal({ kind: 'museum' });
+          return;
+        case 'mega_lab': {
+          const giftClaimed = Boolean(cur.flags.drzhangMegaGift);
+          setDialogue({
+            lines: [
+              ...npc.lines,
+              {
+                speaker: npc.name,
+                speakerTitle: npc.title,
+                npcKey: npc.npcKey,
+                text: giftClaimed
+                  ? '三阶主宠（花冠鹿 / 火爆兔 / 烈波王）或狒狒头领达到要求后，打开「精灵」即可使用超进化晶核觉醒！'
+                  : '看你和伙伴的羁绊这么深，这颗「超进化晶核」送给你！打开「精灵」面板就能见证奇迹！',
+                choices: [
+                  {
+                    label: giftClaimed ? '打开精灵背包' : '收下超进化晶核并打开精灵',
+                    value: 'go_mega',
+                  },
+                  { label: '谢谢博士', value: 'ok' },
+                ],
+              },
+            ],
+            onChoice: (ch) => {
+              if (!giftClaimed) {
+                updateSave((prev) => ({
+                  ...prev,
+                  items: addItemsToInventory(prev.items, [{ itemId: 'mega_core', count: 1 }]),
+                  flags: { ...prev.flags, drzhangMegaGift: true },
+                }));
+                showLootToast('获得【超进化晶核 ×1】！', 'bag', 3200);
+              }
+              setDialogue(null);
+              if (ch.value === 'go_mega') setActiveModal({ kind: 'party' });
+            },
+          });
+          return;
+        }
+        default:
+          setDialogue({
+            lines:
+              npc.lines.length > 0
+                ? npc.lines
+                : [{ speaker: npc.name, speakerTitle: npc.title, npcKey: npc.npcKey, text: npc.quote }],
+          });
+      }
+    },
+    [
+      triggerBedroomWelcome,
+      completeQuestStep,
+      launchGymBattle,
+      launchBossBattle,
+      updateSave,
+      showToast,
+      showLootToast,
+    ],
+  );
+
+  // Floating bottom-right GO 剧情 golden arrow
+  const handleGoQuest = useCallback(() => {
+    const cur = saveRef.current;
+    if (!cur) return;
+    audio.playSfx('click');
+
+    if (cur.mapId === 'home' && !cur.flags.xiaowuWarmupDone) {
+      triggerBedroomWelcome(cur.playerName, getSpecies(cur.party[0]?.speciesId ?? cur.starterId).name);
+      return;
+    }
+
+    const q = MAIN_QUESTS[cur.questIndex];
+    if (!q) {
+      showToast('全部主线已通关！去收集全图鉴、冲击王者之战与神兽山吧！', 3200);
+      setActiveModal({ kind: 'world_map' });
+      return;
+    }
+    if (cur.mapId !== q.targetMap) {
+      travelToMap(q.targetMap);
+      return;
+    }
+    const m = MAPS[cur.mapId];
+    if (q.targetNpcId) {
+      const target = m.npcs.find((n) => n.id === q.targetNpcId);
+      if (target) {
+        worldRef.current?.moveTo(target.x, Math.min(m.walkBounds.maxY, target.y + 42));
+        handleTalkNpc(target);
+        return;
+      }
+    }
+    if (q.condition.type === 'catch_count') {
+      const ok = worldRef.current?.triggerFirstWild();
+      if (!ok) showToast(`目标：${q.objective}`);
+      return;
+    }
+    if (q.condition.type === 'mega_evolve') {
+      setActiveModal({ kind: 'party' });
+      showToast('选中三阶主宠或狒狒头领点击「超进化」吧！', 3000);
+      return;
+    }
+    if (q.introDialogue.length > 0) {
+      setDialogue({ lines: q.introDialogue });
+    } else {
+      showToast(`当前目标：${q.objective}`);
+    }
+  }, [triggerBedroomWelcome, travelToMap, handleTalkNpc, showToast]);
+
+  // Map Easter eggs & Shanbei Healing Machine!
+  const handleEasterEgg = useCallback(
+    (egg: MapEasterEggDef) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      if (egg.id === 'egg_sb_heal_machine') {
+        setActiveModal({ kind: 'heal_machine' });
+        return;
+      }
+      const already = cur.foundEasterEggs.includes(egg.id);
+      audio.playSfx('coin');
+      setDialogue({
+        lines: [
+          {
+            speaker: egg.title,
+            npcKey: 'narrator',
+            text:
+              egg.text +
+              (already
+                ? '（这里已经仔细搜查过啦，没有遗落的宝贝了。）'
+                : egg.rewardPearls || egg.rewardStamps
+                  ? `（发现奖励：${egg.rewardPearls ? `+${egg.rewardPearls.toLocaleString()} 珍珠` : ''}${egg.rewardStamps ? ` +${egg.rewardStamps} 邮票` : ''}！）`
+                  : ''),
+          },
+        ],
+        onDone: () => {
+          if (already) return;
+          updateSave((prev) => ({
+            ...prev,
+            pearls: prev.pearls + (egg.rewardPearls ?? 0),
+            stamps: prev.stamps + (egg.rewardStamps ?? 0),
+            foundEasterEggs: addUnique(prev.foundEasterEggs, egg.id),
+          }));
+          if (egg.rewardPearls || egg.rewardStamps) {
+            showLootToast(
+              `${egg.rewardPearls ? `+${egg.rewardPearls.toLocaleString()} 珍珠` : ''}${egg.rewardStamps ? ` · +${egg.rewardStamps} 邮票` : ''} 已放入背包！`,
+              'bag',
+            );
+          }
+        },
+      });
+    },
+    [updateSave, showLootToast],
+  );
+
+  // Home furniture direct hotspot routing
+  const handleHomeShortcut = useCallback(
+    (kind: HomeShortcutKind) => {
+      audio.playSfx('click');
+      if (kind === 'costume') {
+        setActiveModal({ kind: 'shop', tab: 'costume' });
+      } else if (kind === 'thermo') {
+        setActiveModal({ kind: 'home', tab: 'daily' });
+      } else {
+        setActiveModal({ kind: 'home', tab: kind });
+      }
+    },
+    [],
+  );
+
+  // V3 Home furniture feature hotspot routing
+  const handleOpenHomeFeature = useCallback((feature: HomeFeatureId) => {
+    audio.playSfx('click');
+    switch (feature) {
+      case 'wheel':
+        setActiveModal({ kind: 'home', tab: 'wheel' });
+        break;
+      case 'hatch':
+        setActiveModal({ kind: 'egg_hatchery' });
+        break;
+      case 'breed':
+        setActiveModal({ kind: 'home', tab: 'breed' });
+        break;
+      case 'costume':
+        setActiveModal({ kind: 'shop', tab: 'costume' });
+        break;
+      case 'iv':
+        setActiveModal({ kind: 'home', tab: 'iv' });
+        break;
+      case 'feast':
+        setActiveModal({ kind: 'hunt_3tier', initialKind: 'feast' });
+        break;
+    }
+  }, []);
+
+  // V3 Manor 4 painted hotspots routing
+  const handleTriggerManorHotspot = useCallback((hotspotId: ManorHotspotId) => {
+    audio.playSfx('click');
+    switch (hotspotId) {
+      case 'summon_altar':
+        setActiveModal({ kind: 'summon_circle' });
+        break;
+      case 'manor_cook':
+        setActiveModal({ kind: 'manor_farm_cook', initialTab: 'cook' });
+        break;
+      case 'manor_farm':
+        setActiveModal({ kind: 'manor_farm_cook', initialTab: 'farm' });
+        break;
+      case 'manor_games':
+        setActiveModal({ kind: 'manor' });
+        break;
+    }
+  }, []);
+
+  // V3 Single-player "休息到明天": advances virtual day, heals party & refreshes all dailies
+  const handleRestToTomorrow = useCallback(() => {
+    const cur = saveRef.current;
+    if (!cur) return;
+    if (soakStateRef.current.active) {
+      const stopped = { active: false, elapsedSec: 0, totalSec: soakStateRef.current.totalSec };
+      soakStateRef.current = stopped;
+      setHotSpringSoak(stopped);
+    }
+    const next = advanceVirtualDay(cur);
+    const healedParty = next.party.map((p) => ({ ...p }));
+    healParty(healedParty, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus);
+    const finalSave: SaveSlot = {
+      ...next,
+      party: healedParty,
+      updatedAt: new Date().toISOString(),
+    };
+    saveRef.current = finalSave;
+    setSave(finalSave);
+    setStore(saveSlot(finalSave, localOwnerId()));
+    flushSaveNow(finalSave);
+    audio.playSfx('heal');
+    showToast('睡了个好觉！新的一天开始啦！', 3200);
+  }, [showToast, flushSaveNow]);
+
+  // V3 Route 15 Hot Spring full soak completion reward (60,000 EXP or 120,000 EXP for VIP3+!)
+  const completeHotSpringSoak = useCallback(() => {
+    const cur = saveRef.current;
+    if (!cur) return;
+    const h = ensureV3State(cur);
+    const day = getVirtualDayKey(h);
+    const totalExp = h.v3.honorVip.level >= 3 ? 120000 : 60000;
+    const eggId = Math.random() < 0.5 ? 'hotspring_egg_red' : 'hotspring_egg_white';
+    const eggCount = Math.random() < 0.45 ? 2 : 1;
+    const fruitId = Math.random() < 0.5 ? 'ev_fruit' : 'donut_mid';
+
+    const nextParty = h.party.map((p) => ({ ...p }));
+    if (nextParty.length === 1) {
+      addExp(nextParty[0], totalExp);
+    } else if (nextParty.length > 1) {
+      const leadShare = Math.round(totalExp * 0.5);
+      const otherShare = Math.max(100, Math.round((totalExp - leadShare) / (nextParty.length - 1)));
+      addExp(nextParty[0], leadShare);
+      for (let i = 1; i < nextParty.length; i++) {
+        addExp(nextParty[i], otherShare);
+      }
+    }
+
+    const withDrops = addItemsToInventory(h.items, [
+      { itemId: eggId, count: eggCount },
+      { itemId: fruitId, count: 1 },
+    ]);
+
+    const baseNext: SaveSlot = {
+      ...h,
+      pearls: h.pearls + 1800,
+      stamina: h.maxStamina,
+      party: nextParty,
+      items: withDrops,
+      stats: { ...h.stats, hotSpringTicks: h.stats.hotSpringTicks + 1 },
+      v3: {
+        ...h.v3,
+        hotSpring: {
+          ...h.v3.hotSpring,
+          lastSoakDay: day,
+          monthlyRemaining: Math.max(0, h.v3.hotSpring.monthlyRemaining - 1),
+          totalSoaks: h.v3.hotSpring.totalSoaks + 1,
+        },
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    const taskRes = recordDailyTask(baseNext, 'act_hotspring');
+    saveRef.current = taskRes.save;
+    setSave(taskRes.save);
+    setStore(saveSlot(taskRes.save, localOwnerId()));
+    flushSaveNow(taskRes.save);
+
+    const eggName = ITEMS[eggId]?.name ?? '温泉蛋';
+    const fruitName = ITEMS[fruitId]?.name ?? '努力果实';
+    audio.playSfx('victoryFanfare');
+    showPickupToast(
+      {
+        itemId: eggId,
+        itemName: eggName,
+        count: eggCount,
+        destination: 'bag',
+        message: `泡汤丰收！另得 ${fruitName}×1 与 1,800 珍珠`,
+      },
+      4600,
+    );
+    showToast(
+      `泡汤圆满完成！全队共获 ${totalExp.toLocaleString()} EXP${h.v3.honorVip.level >= 3 ? '（VIP 双倍！）' : ''} · +1,800 珍珠 · ${eggName}×${eggCount}！`,
+      4800,
+    );
+    trackEvent('hotspring_done', {
+      mapId: 'route15',
+      tutorialStep: computeTutorialStep(h),
+      meta: { totalExp },
+    });
+  }, [showPickupToast, showToast]);
+
+  const startHotSpringSoak = useCallback(
+    (speedMode: 'fast30s' | 'classic10m') => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      const h = ensureV3State(cur);
+      const day = getVirtualDayKey(h);
+      if (h.v3.hotSpring.lastSoakDay === day) {
+        showToast('今天已经泡过温泉啦！可在设置或温泉牌点击「休息到明天」刷新。', 3000);
+        return;
+      }
+      if (h.v3.hotSpring.monthlyRemaining <= 0) {
+        showToast('本月 30 次温泉泡汤额度已全部泡完啦！', 2800);
+        return;
+      }
+      updateSave((prev) => {
+        const ph = ensureV3State(prev);
+        return {
+          ...ph,
+          v3: {
+            ...ph.v3,
+            hotSpring: { ...ph.v3.hotSpring, speedMode },
+          },
+        };
+      });
+      setActiveModal(null);
+      const totalSec = speedMode === 'fast30s' ? 30 : 600;
+      const started: HotSpringTimerState = { active: true, elapsedSec: 0, totalSec };
+      soakStateRef.current = started;
+      setHotSpringSoak(started);
+      worldRef.current?.enterHotSpring?.();
+      audio.playSfx('splashDuck');
+      trackEvent('hotspring_start', {
+        mapId: 'route15',
+        tutorialStep: computeTutorialStep(h),
+        meta: { speedMode },
+      });
+      showToast(
+        `戴上小黄鸭开始泡温泉！（${speedMode === 'fast30s' ? '快速泡汤 30 秒' : '悠闲泡汤 10 分钟'}，记得接住小猴礼物哦！）`,
+        3200,
+      );
+    },
+    [updateSave, showToast],
+  );
+
+  const cancelHotSpringSoak = useCallback(() => {
+    const stopped: HotSpringTimerState = {
+      active: false,
+      elapsedSec: 0,
+      totalSec: soakStateRef.current.totalSec,
+    };
+    soakStateRef.current = stopped;
+    setHotSpringSoak(stopped);
+    updateSave((prev) => {
+      const ph = ensureV3State(prev);
+      return {
+        ...ph,
+        v3: {
+          ...ph.v3,
+          hotSpring: {
+            ...ph.v3.hotSpring,
+            lastSoakDay: getVirtualDayKey(ph),
+          },
+        },
+      };
+    });
+    showToast('已提前离开温泉，今日泡汤资格已结算。', 2800);
+  }, [updateSave, showToast]);
+
+  // 1s Hot Spring countdown timer (pure — calls completeHotSpringSoak outside setState!)
+  useEffect(() => {
+    if (!hotSpringSoak.active) return;
+    const id = window.setInterval(() => {
+      const cur = soakStateRef.current;
+      if (!cur.active) return;
+      const nextElapsed = cur.elapsedSec + 1;
+      if (nextElapsed >= cur.totalSec) {
+        const done: HotSpringTimerState = { active: false, elapsedSec: 0, totalSec: cur.totalSec };
+        soakStateRef.current = done;
+        setHotSpringSoak(done);
+        completeHotSpringSoak();
+      } else {
+        const ticked: HotSpringTimerState = { ...cur, elapsedSec: nextElapsed };
+        soakStateRef.current = ticked;
+        setHotSpringSoak(ticked);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [hotSpringSoak.active, completeHotSpringSoak]);
+
+  // Auto-stop soak timer cleanly if player warps away from route15 or leaves world screen
+  useEffect(() => {
+    if (hotSpringSoak.active && (screen !== 'world' || save?.mapId !== 'route15')) {
+      const stopped: HotSpringTimerState = {
+        active: false,
+        elapsedSec: 0,
+        totalSec: hotSpringSoak.totalSec,
+      };
+      soakStateRef.current = stopped;
+      setHotSpringSoak(stopped);
+    }
+  }, [hotSpringSoak.active, hotSpringSoak.totalSec, screen, save?.mapId]);
+
+  // Poolside monkey thrown gift catcher (capped at 10/day!)
+  const handleCatchMonkeyGift = useCallback(() => {
+    const cur = saveRef.current;
+    if (!cur) return;
+    const h = ensureV3State(cur);
+    if (h.v3.hotSpring.monkeyCaughtToday >= MONKEY_DAILY_CAP) {
+      showToast(`温泉小猴今天已经扔完 ${MONKEY_DAILY_CAP} 份礼物啦，明天再来找它玩吧！`, 2600);
+      return;
+    }
+    const roll = Math.random();
+    let pearlBonus = 0;
+    let itemId: string | null = null;
+    if (roll < 0.24) itemId = 'hotspring_egg_red';
+    else if (roll < 0.48) itemId = 'hotspring_egg_white';
+    else if (roll < 0.66) itemId = 'donut_small';
+    else if (roll < 0.80) itemId = 'ev_fruit';
+    else pearlBonus = 500 + Math.floor(Math.random() * 8) * 100;
+
+    updateSave((prev) => {
+      const ph = ensureV3State(prev);
+      return {
+        ...ph,
+        pearls: ph.pearls + pearlBonus,
+        items: itemId ? addItemsToInventory(ph.items, [{ itemId, count: 1 }]) : ph.items,
+        v3: {
+          ...ph.v3,
+          hotSpring: {
+            ...ph.v3.hotSpring,
+            monkeyCaughtToday: ph.v3.hotSpring.monkeyCaughtToday + 1,
+          },
+        },
+      };
+    });
+
+    const caughtNo = h.v3.hotSpring.monkeyCaughtToday + 1;
+    audio.playSfx('coin');
+    if (itemId) {
+      const nm = ITEMS[itemId]?.name ?? itemId;
+      showPickupToast(
+        {
+          itemId,
+          itemName: nm,
+          count: 1,
+          destination: 'bag',
+          message: `接住小猴礼物！（今日 ${caughtNo}/${MONKEY_DAILY_CAP}）`,
+        },
+        3000,
+      );
+    } else {
+      showPickupToast(
+        {
+          itemName: `${pearlBonus.toLocaleString()} 珍珠`,
+          destination: 'bag',
+          iconSrc: UI_ICONS.signin,
+          message: `接住小猴抛出的珍珠！（今日 ${caughtNo}/${MONKEY_DAILY_CAP}）`,
+        },
+        3000,
+      );
+    }
+  }, [updateSave, showPickupToast, showToast]);
+
+  // Daily activity task smart navigation
+  const handleNavigateDailyTask = useCallback(
+    (taskId: string) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      switch (taskId) {
+        case 'act_signin':
+          setActiveModal({ kind: 'home', tab: 'daily' });
+          break;
+        case 'act_summon':
+          setActiveModal({ kind: 'summon_circle' });
+          break;
+        case 'act_hotspring':
+          if (cur.mapId === 'route15') {
+            setActiveModal({ kind: 'hotspring_sign' });
+          } else {
+            travelToMap('route15');
+            window.setTimeout(() => setActiveModal({ kind: 'hotspring_sign' }), 700);
+          }
+          break;
+        case 'act_constellation':
+          setActiveModal({ kind: 'constellation' });
+          break;
+        case 'act_hunt':
+          setActiveModal({ kind: 'hunt_3tier', initialKind: 'feast' });
+          break;
+        case 'act_battle':
+          travelToMap(unlockedSet.has('battle_center') ? 'battle_center' : 'route11');
+          break;
+        case 'act_catch':
+          setActiveModal({ kind: 'activities_hub', initialTab: 'dream' });
+          break;
+        case 'act_farm':
+          setActiveModal({ kind: 'manor_farm_cook', initialTab: 'farm' });
+          break;
+        case 'act_flipcard':
+          setActiveModal({ kind: 'activities_hub', initialTab: 'flip' });
+          break;
+        case 'act_quiz':
+          setActiveModal({ kind: 'quiz' });
+          break;
+        default:
+          setActiveModal({ kind: 'home', tab: 'wheel' });
+      }
+    },
+    [travelToMap, unlockedSet],
+  );
+
+  // Route 15 Hot-Spring soak EXP tick (passive trickle when standing near water outside full timer)
+  const handleHotSpringTick = useCallback(() => {
+    const cur = saveRef.current;
+    if (!cur || cur.party.length === 0 || soakStateRef.current.active) return;
+    const gain = 60 + cur.party[0].level * 8;
+    updateSave((prev) => {
+      const nextParty = prev.party.map((p, idx) => {
+        if (idx > 2) return p;
+        const copy = { ...p };
+        addExp(copy, idx === 0 ? gain : Math.round(gain * 0.5));
+        return copy;
+      });
+      return {
+        ...prev,
+        party: nextParty,
+        stamina: Math.min(prev.maxStamina, prev.stamina + 3),
+        stats: { ...prev.stats, hotSpringTicks: prev.stats.hotSpringTicks + 1 },
+      };
+    }, { lazy: true }); // 站在温泉边每 3.5 秒涨一次，挂机时不必每次都上云
+    showToast(`温泉暖气滋养：出战伙伴经验 +${gain} · 行动力 +3`, 2000);
+  }, [updateSave, showToast]);
+
+  const handleToggleMute = useCallback(() => {
+    const next = !muted;
+    setMuted(next);
+    audio.setMuted(next);
+  }, [muted]);
+
+  const handleUpdateAudio = useCallback((patch: Partial<AudioSettingsPatch>) => {
+    if (typeof patch.muted === 'boolean') {
+      setMuted(patch.muted);
+      audio.setMuted(patch.muted);
+    }
+    if (typeof patch.bgmVol === 'number') {
+      setBgmVol(patch.bgmVol);
+      audio.setBgmVolume(patch.bgmVol);
+    }
+    if (typeof patch.sfxVol === 'number') {
+      setSfxVol(patch.sfxVol);
+      audio.setSfxVolume(patch.sfxVol);
+    }
+    if (patch.bgmSource) {
+      setBgmSource(patch.bgmSource);
+      audio.setBgmSource(patch.bgmSource);
+    }
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    const el = stageWrapRef.current ?? document.documentElement;
+    try {
+      const p = !document.fullscreenElement
+        ? el.requestFullscreen?.()
+        : document.exitFullscreen?.();
+      if (p && typeof p.catch === 'function') {
+        void p.catch(() => {});
+      }
+    } catch {
+      // 忽略旧版浏览器/内置 WebView 全屏限制
+    }
+  }, []);
+
+  const handleClaimMilestone = useCallback(
+    (m: PokedexMilestone) => {
+      updateSave((prev) => {
+        const claimed = formatClaimedMilestones(prev.flags);
+        if (claimed.includes(m.count)) return prev;
+        return {
+          ...prev,
+          pearls: prev.pearls + m.pearls,
+          items: addItemsToInventory(prev.items, m.items),
+          flags: { ...prev.flags, pokedexMilestones: [...claimed, m.count].join(',') },
+        };
+      });
+      audio.playSfx('badge');
+      showLootToast(`图鉴里程碑（${m.count} 只）：+${m.pearls.toLocaleString()} 珍珠！`, 'goal', 3400);
+    },
+    [updateSave, showLootToast],
+  );
+
+  const handleClaimShinyBonus = useCallback(() => {
+    const cur = saveRef.current;
+    if (!cur) return;
+    const uniqueShiny = new Set<string>();
+    for (const p of [...cur.party, ...cur.storage]) {
+      if (p.isShiny || p.crownGrade === 5) uniqueShiny.add(p.speciesId);
+    }
+    const already = Number(cur.flags.claimedShinyBonusCount ?? 0);
+    const delta = uniqueShiny.size - already;
+    if (delta <= 0) return;
+    const pearlsGain = delta * 5000;
+    updateSave((prev) => ({
+      ...prev,
+      pearls: prev.pearls + pearlsGain,
+      flags: { ...prev.flags, claimedShinyBonusCount: uniqueShiny.size },
+    }));
+    showPickupToast({
+      itemName: `${pearlsGain.toLocaleString()} 珍珠`,
+      destination: 'bag',
+      iconSrc: UI_ICONS.pokedex,
+      message: `五品异色图鉴奖励（×${delta}）！`,
+    });
+    showToast(`领取五品异色收集奖励：+${pearlsGain.toLocaleString()} 珍珠！`, 3400);
+  }, [updateSave, showPickupToast, showToast]);
+
+  const handleExportSave = useCallback(() => {
+    const cur = saveRef.current;
+    if (!cur) return;
+    const raw = exportSaveJson(cur);
+    const blob = new Blob([raw], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sinomon_${cur.quwanId}_${cur.playerName}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('存档已导出到本地！');
+  }, [showToast]);
+
+  const handleImportSave = useCallback(
+    (jsonText: string) => {
+      const res = importSaveJson(jsonText, activeSlotIdx, authUserRef.current?.id);
+      if (!res.ok) {
+        showToast(res.error || '存档文件格式不正确，请检查后再试。');
+        return;
+      }
+      const refreshed = refreshDailyIfNeeded(res.slot);
+      setStore(saveSlot(refreshed, localOwnerId()));
+      setSave(refreshed);
+      flushSaveNow(refreshed);
+      setActiveModal(null);
+      showToast(`已成功导入角色「${refreshed.playerName}」！`);
+    },
+    [activeSlotIdx, showToast, flushSaveNow],
+  );
+
+  // Global keyboard shortcuts inside world view
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape') {
+        if (activeModal) {
+          setActiveModal(null);
+          audio.playSfx('click');
+        }
+        return;
+      }
+      if (screen !== 'world' || battle || dialogue || megaCinema || loadingState) return;
+      const k = e.key.toLowerCase();
+      if (k === 'm') setActiveModal((cur) => (cur?.kind === 'world_map' ? null : { kind: 'world_map' }));
+      else if (k === 'p') setActiveModal((cur) => (cur?.kind === 'party' ? null : { kind: 'party' }));
+      else if (k === 'b')
+        setActiveModal((cur) => (cur?.kind === 'shop' && cur.tab === 'bag' ? null : { kind: 'shop', tab: 'bag' }));
+      else if (k === 'k') setActiveModal((cur) => (cur?.kind === 'pokedex' ? null : { kind: 'pokedex' }));
+      else if (k === 'h') travelToMap('home');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [screen, activeModal, battle, dialogue, megaCinema, loadingState, travelToMap]);
+
+  // Invisible deterministic instrumentation handle for automated CDP QA (ZERO visible UI!)
+  useEffect(() => {
+    const api = {
+      stats: () => {
+        const imgs = Array.from(document.querySelectorAll('img'));
+        const broken = imgs
+          .filter((im) => im.complete && im.naturalWidth === 0)
+          .map((im) => im.getAttribute('src'));
+        const canvas = document.querySelector('canvas');
+        return {
+          screen,
+          mapId: saveRef.current?.mapId ?? null,
+          playerName: saveRef.current?.playerName ?? null,
+          costumeId: saveRef.current?.equippedCostumeId ?? null,
+          tutorialStep: computeTutorialStep(saveRef.current),
+          pearls: saveRef.current?.pearls ?? 0,
+          stamps: saveRef.current?.stamps ?? 0,
+          badges: saveRef.current?.badges ?? [],
+          partyCount: saveRef.current?.party.length ?? 0,
+          questIndex: saveRef.current?.questIndex ?? 0,
+          trainerCp: saveRef.current ? calcTrainerCp(saveRef.current) : 0,
+          honorVipLevel: saveRef.current ? ensureV3State(saveRef.current).v3.honorVip.level : 0,
+          activityScore: saveRef.current
+            ? ensureV3State(saveRef.current).v3.dailyActivity.score
+            : 0,
+          unreadMail: saveRef.current
+            ? ensureV3State(saveRef.current).v3.mailbox.filter((m) => !m.read).length
+            : 0,
+          calendarMode: saveRef.current
+            ? ensureV3State(saveRef.current).v3.calendarMode ?? 'quwan'
+            : 'quwan',
+          hotSpringSoak: soakStateRef.current,
+          activeModal,
+          inBattle: Boolean(battle),
+          inDialogue: Boolean(dialogue),
+          inMegaCinema: Boolean(megaCinema),
+          playerPos: worldRef.current?.getPlayerPos() ?? null,
+          followerPos: worldRef.current?.getFollowerPos() ?? null,
+          walkState: worldRef.current?.getWalkState?.() ?? null,
+          canvasWalkFrame: canvas?.dataset.walkFrame ?? null,
+          fps: worldRef.current?.getFps() ?? 0,
+          wildCount: worldRef.current?.getWildCount() ?? 0,
+          audio: audio.getState(),
+          totalImgs: imgs.length,
+          brokenImages: broken,
+          domNodes: document.querySelectorAll('*').length,
+          battleSnapshot: battleDebugRef.current?.getSnapshot() ?? null,
+          authUser: authUserRef.current
+            ? { id: authUserRef.current.id, quwanId: authUserRef.current.quwanId, username: authUserRef.current.username }
+            : null,
+          sync: saveSync.getSnapshot(),
+          multiplayer: mpClient.getSnapshot(),
+        };
+      },
+      goScreen: (s: ScreenMode) => {
+        setActiveModal(null);
+        setDialogue(null);
+        setBattle(null);
+        setMegaCinema(null);
+        setScreen(s);
+      },
+      loadDemoNow: () => {
+        const demo = createDemoMemorySave(1);
+        demo.flags.tutorialStep = 6;
+        demo.flags.xiaowuWarmupDone = true;
+        demo.flags.skipGuides = true;
+        setStore(saveSlot(demo, localOwnerId()));
+        setActiveSlotIdx(1);
+        setSave(demo);
+        setActiveModal(null);
+        setDialogue(null);
+        setBattle(null);
+        setMegaCinema(null);
+        setScreen('world');
+        return true;
+      },
+      equipCostume: (costumeId: string) => {
+        updateSave((prev) => ({
+          ...prev,
+          ownedCostumes: addUnique(prev.ownedCostumes, costumeId),
+          equippedCostumeId: costumeId,
+        }));
+      },
+      clearAllSaves: () => {
+        const uid = authUserRef.current?.id;
+        deleteSlot(0, uid);
+        deleteSlot(1, uid);
+        deleteSlot(2, uid);
+        setStore(loadSaveStore(uid));
+        setSave(null);
+        setActiveModal(null);
+        setDialogue(null);
+        setBattle(null);
+        setScreen('login');
+      },
+      gotoMap: (mapId: MapId) => travelToMap(mapId, undefined, undefined, true),
+      moveTo: (x: number, y: number) => worldRef.current?.moveTo(x, y),
+      walkTo: (x: number, y: number) => worldRef.current?.walkTo?.(x, y),
+      interactNearest: () => worldRef.current?.interactNearest?.() ?? false,
+      enterHotSpring: () => worldRef.current?.enterHotSpring() ?? false,
+      openModal: (kind: NonNullable<ActiveModal>['kind'] | 'manor_game', sub?: string) => {
+        setDialogue(null);
+        if (kind === 'home') setActiveModal({ kind: 'home', tab: (sub as HomeWorkshopTab) || 'wheel' });
+        else if (kind === 'shop') setActiveModal({ kind: 'shop', tab: (sub as ShopAndCostumeTab) || 'costume' });
+        else if (kind === 'battle_center')
+          setActiveModal({ kind: 'battle_center', mode: (sub as BattleCenterMode) || 'tianji' });
+        else if (kind === 'pokedex')
+          setActiveModal({ kind: 'pokedex', tab: (sub as 'wiki' | 'archive' | 'helper') || 'wiki' });
+        else if (kind === 'hunt_3tier')
+          setActiveModal({ kind: 'hunt_3tier', initialKind: (sub as HuntKind) || 'feast' });
+        else if (kind === 'manor_farm_cook')
+          setActiveModal({ kind: 'manor_farm_cook', initialTab: sub === 'cook' ? 'cook' : 'farm' });
+        else if (kind === 'activities_hub')
+          setActiveModal({ kind: 'activities_hub', initialTab: (sub as ActivityHubTab) || 'meicaolu' });
+        else if (kind === 'daily_activity')
+          setActiveModal({ kind: 'daily_activity', initialTab: sub === 'vip' ? 'vip' : 'activity' });
+        else if (kind === 'manor_game') setActiveModal({ kind: 'manor' });
+        else setActiveModal({ kind } as ActiveModal);
+      },
+      startHotSpringSoak: (speedMode: 'fast30s' | 'classic10m' = 'fast30s') =>
+        startHotSpringSoak(speedMode),
+      cancelHotSpringSoak: () => cancelHotSpringSoak(),
+      catchMonkeyGift: () => handleCatchMonkeyGift(),
+      restToTomorrow: () => handleRestToTomorrow(),
+      startLegendBattle: (weakened = false) =>
+        handleStartLegendBattle({
+          speciesId: 'meicaolu',
+          level: weakened ? 48 : 60,
+          weakened,
+          weather: 'sunny',
+        }),
+      startWeatherBattle: () =>
+        handleStartWeatherBattle({ speciesId: 'mogudashi', level: 25, weather: 'rain' }),
+      startDreamBattle: () =>
+        handleStartDreamBattle({ speciesId: 'shuiyuehu', level: 18, weakenRatio: 0.35 }),
+      triggerPickupToast: (itemId = 'hotspring_egg_red', itemName = '红心温泉蛋') =>
+        showPickupToast({ itemId, itemName, count: 1, destination: 'bag' }),
+      closeModal: () => setActiveModal(null),
+      startSampleBattle: (speciesId = 'xialulu', level = 45, isShiny = false, mode?: 'xiaowu' | 'capture') => {
+        setActiveModal(null);
+        setDialogue(null);
+        if (mode === 'xiaowu') {
+          launchXiaowuWarmupBattle();
+          return;
+        }
+        const cur = saveRef.current;
+        if (!cur) return;
+        const m = MAPS[cur.mapId];
+        const enemy = createSpriteInstance(speciesId, level, {
+          crownTarget: isShiny ? 5 : undefined,
+          isShiny,
+        });
+        setBattle({
+          config: {
+            mode: 'wild',
+            title: `野生遭遇 · ${getSpecies(speciesId).name}`,
+            enemyTeam: [enemy],
+            terrain: m.terrain,
+            weather: m.weather,
+            bgImage: m.bgImage,
+            canCatch: true,
+            canEscape: mode !== 'capture',
+          },
+          tutorialMode: mode,
+        });
+      },
+      startGymBattle: (gymId: string) => {
+        const g = GYMS[gymId];
+        if (g) launchGymBattle(g);
+      },
+      skipBattleIntro: () => battleDebugRef.current?.skipIntro?.(),
+      forceBattleLowHp: () => battleDebugRef.current?.forcePlayerLowHp(),
+      forceEnemyLowHp: () => battleDebugRef.current?.forceEnemyLowHp?.(),
+      triggerDefeat: () => battleDebugRef.current?.triggerDefeat?.(),
+      endBattle: () => setBattle(null),
+      showLoadingPreview: (pct = 62) => {
+        setLoadingState(pct >= 0 ? { progress: pct, message: '正在连接 0001 源深镇...' } : null);
+      },
+      triggerSampleDialogue: () => {
+        setActiveModal(null);
+        setDialogue({ lines: MAIN_QUESTS[0].introDialogue });
+      },
+      triggerSampleMega: () => {
+        const cur = saveRef.current;
+        if (!cur) return;
+        const target = cur.party.find((p) => Boolean(getSpecies(p.speciesId).megaTo));
+        if (target) handleRequestMegaEvo(target);
+      },
+    };
+    const win = window as unknown as {
+      __SNJLW__?: typeof api;
+      __snjlwDebug?: typeof api;
+    };
+    win.__SNJLW__ = api;
+    win.__snjlwDebug = api;
+    return () => {
+      delete win.__SNJLW__;
+      delete win.__snjlwDebug;
+    };
+  }, [
+    screen,
+    activeModal,
+    battle,
+    dialogue,
+    megaCinema,
+    travelToMap,
+    updateSave,
+    launchXiaowuWarmupBattle,
+    launchGymBattle,
+    handleRequestMegaEvo,
+    startHotSpringSoak,
+    cancelHotSpringSoak,
+    handleCatchMonkeyGift,
+    handleRestToTomorrow,
+    handleStartLegendBattle,
+    handleStartWeatherBattle,
+    handleStartDreamBattle,
+    showPickupToast,
+  ]);
+
+  // Lightweight funnel telemetry (deduped by ref)
+  useEffect(() => {
+    if (screen !== 'world' || !save) {
+      lastTrackedMapRef.current = null;
+      lastTrackedStepRef.current = null;
+      return;
+    }
+    if (lastTrackedMapRef.current !== save.mapId) {
+      lastTrackedMapRef.current = save.mapId;
+      trackEvent('map_enter', { mapId: save.mapId, tutorialStep });
+    }
+    if (lastTrackedStepRef.current !== tutorialStep) {
+      lastTrackedStepRef.current = tutorialStep;
+      trackEvent('ftue_step', { mapId: save.mapId, tutorialStep });
+    }
+  }, [screen, save?.mapId, tutorialStep]);
+
+  useEffect(() => {
+    const isOpen = battle !== null;
+    if (isOpen && !prevBattleOpenRef.current && battle) {
+      trackEvent('battle_start', {
+        mapId: saveRef.current?.mapId ?? null,
+        tutorialStep: computeTutorialStep(saveRef.current),
+        meta: { mode: battle.config.mode, tutorialMode: battle.tutorialMode ?? null },
+      });
+    }
+    prevBattleOpenRef.current = isOpen;
+  }, [battle]);
+
+  // Context-aware non-blocking FTUE guide strip in world view (top-center, concise 1-line, zero dev stepper clutter)
+  const worldSpotlight = useMemo<{
+    target: SpotlightTarget | null;
+    message: string;
+  } | null>(() => {
+    if (screen !== 'world' || !save || guidesSkipped || activeModal || dialogue || battle || megaCinema || loadingState) {
+      return null;
+    }
+    if (tutorialStep === 0 && save.mapId === 'home' && !save.flags.xiaowuWarmupDone) {
+      return {
+        target: null,
+        message: '点击屋里的小武，来一场热身对战吧！',
+      };
+    }
+    if (tutorialStep === 1 && save.mapId === 'home') {
+      return {
+        target: null,
+        message: '真棒！走到右下角蓝色传送阵，前往「11号公路」吧！',
+      };
+    }
+    if (tutorialStep === 1 && save.mapId === 'route11' && save.stats.wildCaught === 0) {
+      return {
+        target: null,
+        message: '点击头顶「教学」的棉棉球，打到半血以下扔球收服！',
+      };
+    }
+    if (tutorialStep === 2 && save.mapId === 'shanbei' && !save.badges.includes('badge_victory')) {
+      return {
+        target: null,
+        message: '先点「精灵治疗仪」回血，再去挑战胜利道馆莫老师！',
+      };
+    }
+    return null;
+  }, [screen, save, guidesSkipped, activeModal, dialogue, battle, megaCinema, loadingState, tutorialStep]);
+
+  const currentTutDef = TUTORIAL_STEPS[Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, tutorialStep))];
+
+  const openLockedOrModal = useCallback(
+    (gate: FeatureGateKey | null, action: () => void) => {
+      audio.playSfx('click');
+      if (gate && !unlockedSet.has(gate)) {
+        const meta = FEATURE_UNLOCK_META[gate];
+        showToast(`【${meta.name}】将在「${meta.unlockCondition}」后开启！`, 2600);
+        return;
+      }
+      if (gate) markFeatureSeen(gate);
+      action();
+    },
+    [unlockedSet, markFeatureSeen, showToast],
+  );
+
+  // Short friendly Xiaowu hint bubble beside GO 剧情 arrow
+  const goBubbleText = useMemo(() => {
+    if (!save) return '出发冒险吧！';
+    if (!save.flags.xiaowuWarmupDone) return '天才是不会输的！';
+    if (save.stats.wildCaught === 0) return '去 11 号公路抓精灵！';
+    if (!activeQuest) return '冲刺王者之战冠军！';
+    return activeQuest.title.length <= 12 ? activeQuest.title : activeQuest.title.slice(0, 12);
+  }, [save, activeQuest]);
+
+  const heroGender: 'boy' | 'girl' = save?.gender === 'F' ? 'girl' : 'boy';
+  const heroAvatarSrc = resolveHeroCostumeSprite(heroGender, save?.equippedCostumeId);
+
+  const evolveTarget = useMemo(() => {
+    if (!evolvePromptUid || !save) return null;
+    return save.party.find((p) => p.uid === evolvePromptUid) ?? null;
+  }, [evolvePromptUid, save]);
+
+  const confirmPendingEvolution = useCallback(() => {
+    if (!evolveTarget) return;
+    const fromDef = getSpecies(evolveTarget.speciesId);
+    if (!fromDef.evolvesTo) {
+      setEvolvePromptUid(null);
+      return;
+    }
+    const toDef = getSpecies(fromDef.evolvesTo);
+    updateSave((prev) => ({
+      ...prev,
+      party: prev.party.map((p) => {
+        if (p.uid !== evolveTarget.uid) return p;
+        const copy = { ...p };
+        evolveSprite(copy, toDef.id);
+        copy.hp = calcStats(copy, COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus).hp;
+        return copy;
+      }),
+      seenSpecies: addUnique(prev.seenSpecies, toDef.id),
+      caughtSpecies: addUnique(prev.caughtSpecies, toDef.id),
+    }));
+    audio.playSfx('evolve');
+    setEvolvePromptUid(null);
+    showUnlockBanner(`恭喜！【${fromDef.name}】成功进化为【${toDef.name}】！`, 3400);
+  }, [evolveTarget, updateSave, showUnlockBanner]);
+
+  const staminaPct = save ? Math.max(0, Math.min(100, Math.round((save.stamina / save.maxStamina) * 100))) : 100;
+  const onlineHereCount = save
+    ? 1 + mpSnap.remotePlayers.filter((rp) => rp.playerId !== mpSnap.selfPlayerId && rp.mapId === save.mapId).length
+    : 1;
+
+  return (
+    <main
+      ref={stageWrapRef}
+      className={`viewport-shell${theaterMode ? ' is-theater' : ''}`}
+    >
+      {/* Only show 2 tiny outer corner buttons when genuine empty sky margin exists (zero stage overlap!) */}
+      {!isFullscreen && hasOuterRightMargin && !battle && (
+        <div className="viewport-corner-tools" aria-label="画面与声音按钮">
+          <button
+            type="button"
+            className="viewport-tiny-btn"
+            onClick={handleToggleMute}
+            aria-label={muted ? '开启声音' : '静音'}
+            title={muted ? '开启声音' : '静音'}
+          >
+            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          </button>
+          <button
+            type="button"
+            className="viewport-tiny-btn"
+            onClick={handleToggleFullscreen}
+            aria-label="全屏"
+            title="全屏游玩"
+          >
+            <Maximize2 size={14} />
+          </button>
+        </div>
+      )}
+
+      <div
+        className="stage-scaler"
+        style={{ width: STAGE_WIDTH * stageScale, height: STAGE_HEIGHT * stageScale }}
+      >
+        <div
+          className={`game-stage${isFullscreen ? ' is-fullscreen' : ''}`}
+          style={{ transform: `scale(${stageScale})` }}
+        >
+          {/* 1. SPLASH SCREEN */}
+          {screen === 'splash' && (
+            <SplashScreen
+              onStart={() => {
+                audio.playSfx('click');
+                setActiveModal(null);
+                setLoginInitialMode('login');
+                setScreen('login');
+              }}
+              onRegister={() => {
+                audio.playSfx('click');
+                setActiveModal(null);
+                setLoginInitialMode('register');
+                setScreen('login');
+              }}
+              onReplayPrologue={() => {
+                audio.playSfx('click');
+                setActiveModal(null);
+                setIsReplayPrologue(true);
+                setScreen('prologue');
+              }}
+              onOpenUpdates={() => {
+                audio.playSfx('click');
+                setActiveModal({ kind: 'updates' });
+              }}
+              muted={muted}
+              onToggleMute={handleToggleMute}
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={handleToggleFullscreen}
+            />
+          )}
+
+          {screen === 'splash' && activeModal?.kind === 'updates' && (
+            <UpdatesModal onClose={() => setActiveModal(null)} />
+          )}
+
+          {/* 2. PROLOGUE CINEMA */}
+          {screen === 'prologue' && (
+            <PrologueCinema
+              muted={muted}
+              onFinish={() => {
+                if (isReplayPrologue) {
+                  setIsReplayPrologue(false);
+                  setScreen('splash');
+                } else {
+                  setScreen('starter');
+                }
+              }}
+            />
+          )}
+
+          {/* 3. LOGIN SCREEN (Server-backed auth + 3 cloud slots) */}
+          {screen === 'login' && (
+            <LoginScreen
+              authUser={authUser}
+              authLoading={authLoading}
+              initialMode={loginInitialMode}
+              serverSlots={serverSlots}
+              cachedStore={store}
+              legacySaves={legacySaves}
+              onAuthSuccess={(user, slots) => {
+                setAuthUser(user);
+                setServerSlots(slots);
+                saveSync.setEnabled(true);
+                saveSync.seedSlotVersions(slots);
+                setStore(loadSaveStore(user.id));
+                setLegacySaves(inspectLegacyLocalSaves());
+              }}
+              onLogout={async () => {
+                const uid = authUserRef.current?.id;
+                if (!(await flushSaveNow())) {
+                  showToast('网络有点慢，进度还没存好，等一会儿再退出吧', 3200);
+                  return;
+                }
+                mpClient.disconnect(1000, 'USER_LOGOUT');
+                try {
+                  await logoutAccount();
+                } catch {
+                  // ignore network error on logout
+                }
+                clearUserLocalCache(uid);
+                lastAuthUserIdRef.current = null;
+                saveSync.reset();
+                setAuthUser(null);
+                setServerSlots([null, null, null]);
+                setStore({ version: SAVE_VERSION, lastSlotIndex: null, slots: [null, null, null] });
+                setSave(null);
+                pendingLoadedSaveRef.current = null;
+                setLoginInitialMode('login');
+                setLegacySaves(inspectLegacyLocalSaves());
+                showToast('已退出登录。', 1800);
+              }}
+              onSelectSlot={async (idx) => {
+                audio.playSfx('click');
+                // 先把还在路上、还没传上去的进度传完再读云端，免得读到旧档又被旧档借到新版本号
+                await saveSync.flushIfDirty();
+                const res = await fetchSaveSlot(idx);
+                const uid = authUserRef.current?.id;
+                // 上次断网时玩到的进度只在这台电脑上：云端没变过就用本地这份并补传，云端在别处变过就让玩家选
+                const localSlot = uid ? loadSaveStore(uid).slots[idx] : null;
+                const decision = decideSlotLoad({
+                  cloudVersion: res.version,
+                  pending: uid ? readPendingSync(uid)[String(idx) as '0' | '1' | '2'] : undefined,
+                  hasLocal: Boolean(localSlot),
+                });
+                const cloudSave = ensureV3State(res.save);
+                const hydrated = refreshDailyIfNeeded(
+                  decision !== 'cloud' && localSlot ? ensureV3State(localSlot) : cloudSave,
+                );
+                saveSync.setSlotVersion(idx, res.version);
+                if (decision === 'local') {
+                  saveSync.scheduleSave(hydrated);
+                } else if (decision === 'conflict') {
+                  saveSync.raiseConflict({
+                    slotIndex: idx,
+                    serverVersion: res.version,
+                    updatedAt: res.updatedAt,
+                    serverSave: cloudSave,
+                    localSave: hydrated,
+                  });
+                } else if (uid) {
+                  createPendingSyncStore(uid).clear(idx);
+                }
+                setStore(saveSlot(hydrated, uid));
+                pendingLoadedSaveRef.current = hydrated;
+                setPendingSlotIdx(idx);
+                setPendingServer(hydrated.serverName || '0001 源深镇');
+                setPendingIsNew(false);
+                setScreen('server');
+              }}
+              onCreateNew={(idx, quwanId) => {
+                audio.playSfx('click');
+                pendingLoadedSaveRef.current = null;
+                setPendingSlotIdx(idx);
+                setPendingQuwanId(authUserRef.current?.quwanId ?? quwanId);
+                setPendingServer('0001 源深镇');
+                setPendingIsNew(true);
+                setScreen('server');
+              }}
+              onDeleteSlot={async (idx) => {
+                await saveSync.syncDeleteSlot(idx);
+                const uid = authUserRef.current?.id;
+                setStore(deleteSlot(idx, uid));
+                setServerSlots((prev) => {
+                  const next: SaveSlotsTuple = [...prev] as SaveSlotsTuple;
+                  next[idx] = null;
+                  return next;
+                });
+                audio.playSfx('click');
+                showToast('角色已删除。', 1800);
+              }}
+              onImportLegacySlot={async (targetSlotIdx, legacySave) => {
+                const uid = authUserRef.current?.id;
+                const qid = authUserRef.current?.quwanId ?? legacySave.quwanId;
+                const prepared: SaveSlot = ensureV3State({
+                  ...legacySave,
+                  slotIndex: targetSlotIdx,
+                  quwanId: qid,
+                  updatedAt: new Date().toISOString(),
+                });
+                const res = await saveSync.syncCreateSlot(targetSlotIdx, prepared);
+                if (!res.ok) {
+                  return { ok: false, message: res.error };
+                }
+                setStore(saveSlot(prepared, uid));
+                try {
+                  const listRes = await fetchSaves();
+                  setServerSlots(listRes.slots);
+                } catch {
+                  // keep optimistic state
+                }
+                return {
+                  ok: true,
+                  message: `欢迎回来，「${prepared.playerName}」！`,
+                };
+              }}
+              onBack={() => setScreen('splash')}
+            />
+          )}
+
+          {/* 4. SERVER SELECT */}
+          {screen === 'server' && (
+            <ServerSelectScreen
+              selectedServer={pendingServer}
+              onBack={() => setScreen('login')}
+              onConfirm={(serverName) => {
+                audio.playSfx('click');
+                setPendingServer(serverName);
+                if (pendingIsNew) {
+                  runLoadingTransition(`正在连接 ${serverName}...`, () => {
+                    setIsReplayPrologue(false);
+                    setScreen('prologue');
+                  }, 780);
+                } else {
+                  const chosen = pendingLoadedSaveRef.current ?? store.slots[pendingSlotIdx];
+                  if (!chosen) {
+                    setScreen('login');
+                    return;
+                  }
+                  const updated = refreshDailyIfNeeded({ ...chosen, serverName });
+                  const uid = authUserRef.current?.id;
+                  setStore(saveSlot(updated, uid));
+                  if (chosen.serverName !== serverName || updated.daily.dateKey !== chosen.daily.dateKey) {
+                    flushSaveNow(updated);
+                  }
+                  runLoadingTransition(`正在进入 ${serverName}...`, () => {
+                    setActiveSlotIdx(pendingSlotIdx);
+                    setSave(updated);
+                    setActiveModal(null);
+                    setDialogue(null);
+                    setBattle(null);
+                    setScreen('world');
+                  }, 780);
+                }
+              }}
+            />
+          )}
+
+          {/* 5. CHARACTER REGISTER & STARTER 3-CHOICE */}
+          {screen === 'starter' && (
+            <StarterSelectScreen
+              serverName={pendingServer}
+              quwanId={authUserRef.current?.quwanId ?? pendingQuwanId}
+              initialStep="register"
+              submitting={starterSubmitting}
+              onBack={() => {
+                if (!starterSubmitting) setScreen('server');
+              }}
+              onConfirm={({ name, gender, starterId }) => {
+                if (starterSubmitting) return;
+                setStarterSubmitting(true);
+                const uid = authUserRef.current?.id;
+                const qid = authUserRef.current?.quwanId ?? pendingQuwanId;
+                const fresh = createFreshSave(
+                  pendingSlotIdx,
+                  name,
+                  gender,
+                  pendingServer,
+                  starterId,
+                  qid,
+                );
+                fresh.flags.tutorialStep = 0;
+                fresh.flags.xiaowuWarmupDone = false;
+                fresh.items = {
+                  ...fresh.items,
+                  ball_normal: Math.max(10, fresh.items.ball_normal ?? 0),
+                  potion_small: Math.max(5, fresh.items.potion_small ?? 0),
+                  donut_small: Math.max(2, fresh.items.donut_small ?? 0),
+                  status_cure: Math.max(2, fresh.items.status_cure ?? 0),
+                };
+                setStore(saveSlot(fresh, uid));
+                setActiveSlotIdx(pendingSlotIdx);
+                const starterName = getSpecies(starterId).name;
+                trackEvent('starter_pick', {
+                  mapId: 'home',
+                  tutorialStep: 0,
+                  meta: { starterId, gender },
+                });
+
+                void (async () => {
+                  try {
+                    if (authUserRef.current) {
+                      const syncRes = await saveSync.syncCreateSlot(pendingSlotIdx, fresh);
+                      if (!syncRes.ok) {
+                        showToast(syncRes.error || '网络有点慢，先帮你记好角色信息啦，稍后再试。', 3200);
+                      } else {
+                        try {
+                          const listRes = await fetchSaves();
+                          setServerSlots(listRes.slots);
+                        } catch {
+                          // ignore summary refresh failure
+                        }
+                      }
+                    }
+                    runLoadingTransition(`欢迎来到源深镇，${fresh.playerName}！`, () => {
+                      setStarterSubmitting(false);
+                      setSave(fresh);
+                      setActiveModal(null);
+                      setBattle(null);
+                      setScreen('world');
+                      showUnlockBanner(`获得初始伙伴【${starterName}】Lv.5！`, 2800);
+                      showLootToast('新手补给：精灵球×10 · 恢复药×5 · 2,000 珍珠！', 'bag', 3800);
+                      window.setTimeout(() => triggerBedroomWelcome(fresh.playerName, starterName), 420);
+                    }, 860);
+                  } catch {
+                    setStarterSubmitting(false);
+                  }
+                })();
+              }}
+            />
+          )}
+
+          {/* 6. MAIN PLAYABLE WORLD + AUTHENTIC 2013 HUD */}
+          {screen === 'world' && save && (
+            <>
+              <WorldStage
+                map={currentMap}
+                save={save}
+                activeQuest={activeQuest}
+                hideMode={hideMode}
+                tutorialStep={tutorialStep === 1 && save.stats.wildCaught === 0 ? 2 : tutorialStep}
+                remoteFeed={PRIVATE_SOLO_MAPS.has(save.mapId) ? undefined : mpClient}
+                selfPlayerId={mpSnap.selfPlayerId}
+                onPortal={(p) => travelToMap(p.targetMap, p.targetX, p.targetY)}
+                onTalkNpc={handleTalkNpc}
+                onEngageWild={handleEngageWild}
+                onEasterEgg={handleEasterEgg}
+                onHotSpringTick={handleHotSpringTick}
+                hotSpringSoak={{
+                  active: hotSpringSoak.active,
+                  elapsedSec: hotSpringSoak.elapsedSec,
+                  totalSec: hotSpringSoak.totalSec,
+                  canSoakToday: canSoakHotSpringToday,
+                  monthlyRemaining: v3?.hotSpring.monthlyRemaining ?? 30,
+                }}
+                onOpenHotSpringModal={() => {
+                  audio.playSfx('click');
+                  setActiveModal({ kind: 'hotspring_sign' });
+                }}
+                onCancelHotSpringSoak={cancelHotSpringSoak}
+                onCatchMonkeyGift={handleCatchMonkeyGift}
+                hasDailySummonReady={hasDailySummonReady}
+                onTriggerManorHotspot={handleTriggerManorHotspot}
+                onClickDisplaySprite={handleClickDisplaySprite}
+                onPetFollower={(spName) => showToast(`【${spName}】开心地转了个圈，亲密度满满！`, 1900)}
+                onHomeShortcut={handleHomeShortcut}
+                onOpenHomeFeature={handleOpenHomeFeature}
+                onToast={showToast}
+                onPositionChange={(pos) => {
+                  persistPlayerPosition(pos, false);
+                }}
+                onMotionChange={(motion) => {
+                  motionRef.current = {
+                    facing: motion.facing,
+                    dirY: motion.dirY,
+                    moving: motion.moving,
+                  };
+                  if (!motion.moving) {
+                    persistPlayerPosition({ x: motion.x, y: motion.y }, true);
+                  }
+                  if (authUserRef.current && saveRef.current && !PRIVATE_SOLO_MAPS.has(saveRef.current.mapId)) {
+                    mpClient.sendMove({
+                      mapId: saveRef.current.mapId,
+                      x: motion.x,
+                      y: motion.y,
+                      facing: motion.facing,
+                      dirY: motion.dirY,
+                      moving: motion.moving,
+                    });
+                  }
+                }}
+                disabled={Boolean(activeModal || dialogue || battle || megaCinema || loadingState)}
+                handleRef={worldRef}
+              />
+
+              {/* Hide overworld chrome cleanly during battle or mega cinema */}
+              {!battle && !megaCinema && (
+                <>
+                  {/* TOP-LEFT: Avatar Ring + Slanted Stamina Strip + Date */}
+                  <div className="hud-avatar-wrap">
+                    <button
+                      type="button"
+                      className="hud-avatar-ring"
+                      onClick={() => openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))}
+                      title={`${save.playerName} · 点击换装`}
+                      aria-label="训练师头像"
+                    >
+                      <img
+                        src={assetUrl(heroAvatarSrc)}
+                        alt={save.playerName}
+                        draggable={false}
+                        style={{
+                          width: '122%',
+                          height: '122%',
+                          objectFit: 'cover',
+                          objectPosition: '50% 10%',
+                          marginLeft: '-11%',
+                          marginTop: '2px',
+                        }}
+                      />
+                    </button>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 2 }}>
+                      <div
+                        style={{
+                          paddingLeft: 10,
+                          fontSize: 12,
+                          fontWeight: 900,
+                          color: '#FFE866',
+                          lineHeight: 1.15,
+                          whiteSpace: 'nowrap',
+                        }}
+                        className="stroke-text tabular"
+                      >
+                        {formatQuwanDate(retroDateEgg, calendarMode, simDayOffset)}
+                      </div>
+                      <div className="hud-stamina-strip">
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
+                          <span
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 900,
+                              color: '#FFF6D6',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              minWidth: 0,
+                            }}
+                          >
+                            {save.playerName}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 800,
+                              color: '#7CE8FF',
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0,
+                            }}
+                            className="tabular"
+                          >
+                            {save.stamina}/{save.maxStamina}
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            height: 6,
+                            background: '#120804',
+                            border: '1.5px solid #1B0904',
+                            borderRadius: 4,
+                            overflow: 'hidden',
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: `${staminaPct}%`,
+                              height: '100%',
+                              background: 'linear-gradient(90deg, #4FD8FF 0%, #6CFF72 100%)',
+                            }}
+                          />
+                        </div>
+                      </div>
+                      {/* Compact Trainer CP + Free Honor VIP badge (clicks to VIP tab!) */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          marginLeft: -2,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setActiveModal({ kind: 'daily_activity', initialTab: 'vip' });
+                          }}
+                          title="查看战斗力与荣誉 VIP"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: '1px 8px',
+                            borderRadius: 999,
+                            background: 'linear-gradient(180deg, #3C1E0F 0%, #1F0E07 100%)',
+                            border: '2px solid #1B0904',
+                            boxShadow: 'inset 0 0 0 1px #D99232, 0 2px 4px rgba(0,0,0,0.45)',
+                            color: '#FFE875',
+                            fontSize: 12,
+                            fontWeight: 900,
+                            lineHeight: 1.25,
+                            whiteSpace: 'nowrap',
+                            cursor: 'pointer',
+                          }}
+                          className="tabular"
+                        >
+                          <span>战力 {trainerCp.toLocaleString()}</span>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 2,
+                              padding: '0 5px',
+                              borderRadius: 4,
+                              background:
+                                (v3?.honorVip.level ?? 0) >= 3
+                                  ? 'linear-gradient(180deg, #FDE047 0%, #D97706 100%)'
+                                  : 'linear-gradient(180deg, #60A5FA 0%, #1D4ED8 100%)',
+                              border: '1px solid #1B0904',
+                              color: (v3?.honorVip.level ?? 0) >= 3 ? '#2B1002' : '#FFFDF5',
+                              fontSize: 11,
+                              fontWeight: 900,
+                            }}
+                          >
+                            <Crown size={10} />
+                            VIP{v3?.honorVip.level ?? 0}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* TOP-LEFT BELOW AVATAR: Stage A "即将开启" OR Stage B Compact V3 Daily Shortcut Strip */}
+                  {!dialogue && (
+                    tutorialStep < 6 ? (
+                      <button
+                        type="button"
+                        className="hud-upcoming-box"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          showToast(currentTutDef.hint, 3600);
+                        }}
+                        title={currentTutDef.hint}
+                      >
+                        <div
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 800,
+                            color: '#F2D28B',
+                            lineHeight: 1.2,
+                            letterSpacing: '0.06em',
+                          }}
+                        >
+                          即将开启
+                        </div>
+                        <div className="hud-upcoming-divider" aria-hidden="true" />
+                        <div
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 900,
+                            color: '#38BDF8',
+                            lineHeight: 1.25,
+                            textShadow: '0 0 8px rgba(56, 189, 248, 0.55), 0 1px 0 rgba(0, 0, 0, 0.85)',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {currentTutDef.upcomingLabel}
+                        </div>
+                        <img
+                          src={assetUrl(UI_ICONS.heli)}
+                          alt=""
+                          width={26}
+                          height={26}
+                          draggable={false}
+                          className="hud-upcoming-heli"
+                        />
+                      </button>
+                    ) : (
+                      <div
+                        className="hud-daily-links"
+                        style={{ top: 92, width: 172, gap: 4, padding: '6px 8px' }}
+                        aria-label="每日快捷入口"
+                      >
+                        <button
+                          type="button"
+                          className="hud-daily-link-btn"
+                          style={{
+                            fontSize: 13,
+                            textDecoration: 'none',
+                            justifyContent: 'space-between',
+                            color: '#E9FFEA',
+                          }}
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setActiveModal({ kind: 'daily_activity', initialTab: 'activity' });
+                          }}
+                          title="每日活跃度宝箱与荣誉 VIP"
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <Flame size={15} color="#4ADE80" />
+                            <span className="tabular">活跃 {activityScore}/100</span>
+                          </span>
+                          {hasClaimableActivityChest && (
+                            <span
+                              aria-label="有可领取活跃宝箱"
+                              style={{
+                                width: 9,
+                                height: 9,
+                                borderRadius: '50%',
+                                background: '#4ADE80',
+                                border: '1.5px solid #1B0904',
+                                boxShadow: '0 0 6px #4ADE80',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="hud-daily-link-btn"
+                          style={{
+                            fontSize: 13,
+                            textDecoration: 'none',
+                            justifyContent: 'space-between',
+                            color: '#FFF4C8',
+                          }}
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setActiveModal({ kind: 'quwan_times' });
+                          }}
+                          title="《趣丸时报》每周小明星"
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <img
+                              src={assetUrl(UI_ICONS.times)}
+                              alt=""
+                              draggable={false}
+                              style={{ width: 17, height: 17, objectFit: 'contain' }}
+                            />
+                            <span>趣丸时报</span>
+                          </span>
+                          {v3 && !v3.quwanTimes.claimedP2 && (
+                            <span
+                              style={{
+                                padding: '0 4px',
+                                borderRadius: 4,
+                                background: '#FACC15',
+                                border: '1px solid #1B0904',
+                                color: '#2B1002',
+                                fontSize: 10,
+                                fontWeight: 900,
+                                lineHeight: 1.3,
+                              }}
+                            >
+                              NEW
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="hud-daily-link-btn"
+                          style={{
+                            fontSize: 13,
+                            textDecoration: 'none',
+                            justifyContent: 'space-between',
+                            color: '#FFE875',
+                          }}
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setActiveModal({ kind: 'activities_hub', initialTab: 'meicaolu' });
+                          }}
+                          title="美草鹿传说 · 仙女龙 · 气象馆 · 翻翻乐 · 幻梦空间"
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <Sparkles size={15} color="#FDE047" />
+                            <span>活动大厅</span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="hud-daily-link-btn"
+                          style={{
+                            fontSize: 13,
+                            textDecoration: 'none',
+                            justifyContent: 'space-between',
+                            color: '#CFEFFF',
+                          }}
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setActiveModal({ kind: 'mailbox' });
+                          }}
+                          title="新消息 · 精灵邮箱"
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <Mail size={15} color="#7CE8FF" />
+                            <span>邮箱</span>
+                          </span>
+                          {unreadMailCount > 0 && (
+                            <span
+                              className="tabular"
+                              style={{
+                                padding: '0 5px',
+                                minWidth: 18,
+                                textAlign: 'center',
+                                borderRadius: 999,
+                                background: '#DC2626',
+                                border: '1px solid #1B0904',
+                                color: '#FFFDF5',
+                                fontSize: 10.5,
+                                fontWeight: 900,
+                                lineHeight: 1.35,
+                              }}
+                            >
+                              {unreadMailCount}
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    )
+                  )}
+
+                  {/* TOP-CENTER: Single Slim Beveled Map Capsule (1:1 original 01_xiaowu_zhuachong_btn.jpg!) */}
+                  <div className="hud-map-center">
+                    <div className="hud-map-pill">
+                      <button
+                        type="button"
+                        className={
+                          authUser && mpSnap.status === 'connected' && !PRIVATE_SOLO_MAPS.has(save.mapId)
+                            ? 'hud-people-pill tabular'
+                            : 'hud-circle-btn'
+                        }
+                        onClick={() => {
+                          const next = ((hideMode + 1) % 3) as 0 | 1 | 2;
+                          setHideMode(next);
+                          audio.playSfx('click');
+                          showToast(
+                            next === 0 ? '显示全部训练师' : next === 1 ? '仅显示自己与伙伴' : '隐藏其他训练师',
+                            1500,
+                          );
+                        }}
+                        aria-label="切换显示模式"
+                        title={
+                          PRIVATE_SOLO_MAPS.has(save.mapId)
+                            ? '我的专属小屋（私密空间）'
+                            : authUser && mpSnap.status === 'connected'
+                              ? `同图在线 ${onlineHereCount} 位训练师 · 点击切换视野显示`
+                              : '切换视野显示'
+                        }
+                      >
+                        {hideMode === 0 ? <Users size={13} /> : hideMode === 1 ? <Eye size={13} /> : <EyeOff size={13} />}
+                        {authUser && mpSnap.status === 'connected' && !PRIVATE_SOLO_MAPS.has(save.mapId) && (
+                          <span>{onlineHereCount}</span>
+                        )}
+                      </button>
+                      <span
+                        style={{
+                          fontSize: 15,
+                          fontWeight: 900,
+                          color: '#FFFDF5',
+                          padding: '0 6px',
+                          minWidth: 88,
+                          textAlign: 'center',
+                          letterSpacing: '0.03em',
+                          whiteSpace: 'nowrap',
+                        }}
+                        className="stroke-text"
+                      >
+                        {currentMap.name}
+                      </span>
+                      {authUser && (syncSnap.status === 'offline' || syncSnap.status === 'conflict') && (
+                        <button
+                          type="button"
+                          className="hud-sync-warn-btn"
+                          onClick={() => {
+                            audio.playSfx('click');
+                            void saveSync.flushSave(saveRef.current).then((ok) => {
+                              if (ok) showToast('进度已恢复保存！', 1800);
+                            });
+                          }}
+                          aria-label={syncSnap.status === 'conflict' ? '存档同步异常' : '当前离线暂存'}
+                          title={
+                            syncSnap.status === 'conflict'
+                              ? '存档在另一窗口有更新，点击重试同步'
+                              : '网络波动暂存本地，点击重试同步'
+                          }
+                        >
+                          <CloudOff size={13} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="hud-circle-btn"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setActiveModal({ kind: 'updates' });
+                        }}
+                        aria-label="更新公告"
+                        title="更新公告 · 查看最新改动"
+                      >
+                        <Megaphone size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="hud-circle-btn"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
+                          setActiveModal({ kind: 'feedback' });
+                        }}
+                        aria-label="意见信箱"
+                        title="意见信箱 · 写建议/报问题"
+                      >
+                        <MessageSquare size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="hud-circle-btn"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setActiveModal({ kind: 'settings' });
+                        }}
+                        aria-label="游戏设置"
+                        title="游戏设置"
+                      >
+                        <Settings size={14} />
+                      </button>
+                      {isFullscreen && (
+                        <button
+                          type="button"
+                          className="hud-circle-btn"
+                          onClick={handleToggleFullscreen}
+                          aria-label="退出全屏"
+                          title="退出全屏"
+                        >
+                          <Minimize2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                    {tutorialStep >= 6 && save.mapId !== 'home' && save.mapId !== 'manor' && (
+                      <div className="hud-event-ticker">{getTodayEventText()}</div>
+                    )}
+                  </div>
+
+                  {/* TOP-RIGHT: Frameless Floating Glossy Cartoon Icons (Progressive Unlock!) */}
+                  <div className="hud-top-right-icons">
+                    {unlockedSet.has('battle_center') && (
+                      <button
+                        type="button"
+                        className="hud-float-icon-btn"
+                        onClick={() => openLockedOrModal('battle_center', () => travelToMap('battle_center'))}
+                        title="前往对战中心"
+                      >
+                        {isFreshBadge('battle_center') && <span className="flash-new-sticker">NEW</span>}
+                        <img src={assetUrl('./assets/ui/icon_challenge.png')} alt="挑战" draggable={false} />
+                        <span className="flash-icon-label">挑战</span>
+                      </button>
+                    )}
+
+                    {unlockedSet.has('quiz') && (
+                      <button
+                        type="button"
+                        className="hud-float-icon-btn"
+                        onClick={() => openLockedOrModal('quiz', () => setActiveModal({ kind: 'quiz' }))}
+                        title="趣味答题"
+                      >
+                        {isFreshBadge('quiz') && <span className="flash-new-sticker">NEW</span>}
+                        <img src={assetUrl('./assets/ui/icon_quiz.png')} alt="答题" draggable={false} />
+                        <span className="flash-icon-label">答题</span>
+                      </button>
+                    )}
+
+                    {tutorialStep >= 1 && (
+                      <button
+                        type="button"
+                        className="hud-float-icon-btn"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setActiveModal({ kind: 'goals' });
+                        }}
+                        title="训练师目标"
+                      >
+                        {claimableGoals > 0 && (
+                          <span className="flash-new-sticker tabular">{claimableGoals}</span>
+                        )}
+                        <img src={assetUrl('./assets/ui/icon_goal.png')} alt="目标" draggable={false} />
+                        <span className="flash-icon-label">目标</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="hud-float-icon-btn"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setActiveModal({ kind: 'home', tab: 'daily' });
+                      }}
+                      title="每日签到与温度计福利"
+                    >
+                      <img src={assetUrl('./assets/ui/icon_signin.png')} alt="福利" draggable={false} />
+                      <span className="flash-icon-label">福利</span>
+                    </button>
+                  </div>
+
+                  {/* HOME EXCLUSIVE RIGHT-EDGE FLOATING WORKSHOP SHORTCUTS (hidden during FTUE; 100% distinct icons!) */}
+                  {save.mapId === 'home' && !dialogue && tutorialStep >= 6 && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        right: 12,
+                        top: 84,
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 6,
+                        zIndex: 14,
+                      }}
+                      aria-label="小屋进阶培养入口"
+                    >
+                      {HOME_RIGHT_DOCK_BUTTONS.filter((b) => !b.gate || unlockedSet.has(b.gate)).map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          className="hud-float-icon-btn"
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setActiveModal(b.modal);
+                          }}
+                          title={b.title}
+                        >
+                          <img
+                            src={assetUrl(UI_ICONS[b.icon])}
+                            alt={b.label}
+                            draggable={false}
+                            style={{ width: 36, height: 36 }}
+                          />
+                          <span className="flash-icon-label-white" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                            {b.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* BOTTOM-RIGHT: Compact Xiaowu Guide + GO 剧情 Golden Wooden Signpost */}
+                  {!dialogue && (
+                    <div className="hud-go-cluster">
+                      {tutorialStep >= 6 && !worldSpotlight && (
+                        <div className="hud-xiaowu-bubble">{goBubbleText}</div>
+                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <div
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: '50%',
+                            background: '#FFE8A0',
+                            border: '2.5px solid #1B0904',
+                            overflow: 'hidden',
+                            boxShadow: '0 2px 0 #1B0904',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <img
+                            src={assetUrl('./assets/npcs/xiaowu.png')}
+                            alt="小武"
+                            draggable={false}
+                            style={{
+                              width: '132%',
+                              height: '132%',
+                              objectFit: 'cover',
+                              objectPosition: '50% 8%',
+                              marginLeft: '-16%',
+                            }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="go-quest-arrow"
+                          onClick={handleGoQuest}
+                          title={activeQuest ? activeQuest.objective : '查看世界地图'}
+                        >
+                          <span style={{ fontSize: 13.5, fontWeight: 900 }}>GO 剧情</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* DUAL SEPARATED TRAPEZOID BOTTOM METAL DOCKS */}
+                  <div className="hud-dock-left" aria-hidden="true" />
+                  <div className="hud-dock-left-content">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                      <span className="flash-currency-pill" title="珍珠" style={{ padding: '3px 9px', fontSize: 12 }}>
+                        <PearlDot size={14} />
+                        {save.pearls.toLocaleString()}
+                      </span>
+                      <span className="flash-currency-pill" title="邮票" style={{ padding: '3px 8px', fontSize: 12 }}>
+                        <StampBadge size={14} />
+                        {save.stamps}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, marginRight: 10 }}>
+                      {unlockedSet.has('bag_sprite') && (
+                        <button
+                          type="button"
+                          className="hud-breakout-btn"
+                          style={{ width: 58 }}
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setActiveModal({ kind: 'shop', tab: 'bag' });
+                          }}
+                          title="我的背包 (B)"
+                        >
+                          <img src={assetUrl('./assets/ui/icon_bag.png')} alt="背包" draggable={false} style={{ width: 44, height: 44 }} />
+                          <span className="flash-icon-label-white">背包</span>
+                        </button>
+                      )}
+                      {unlockedSet.has('pokedex') && (
+                        <button
+                          type="button"
+                          className="hud-breakout-btn"
+                          style={{ width: 58 }}
+                          onClick={() => openLockedOrModal('pokedex', () => setActiveModal({ kind: 'pokedex' }))}
+                          title="精灵图鉴 (K)"
+                        >
+                          {isFreshBadge('pokedex') && <span className="flash-new-sticker">NEW</span>}
+                          <img src={assetUrl('./assets/ui/icon_pokedex.png')} alt="图鉴" draggable={false} style={{ width: 44, height: 44 }} />
+                          <span className="flash-icon-label-white">图鉴</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* OVERSIZED BREAK-OUT WORLD MAP COMPASS AT AUTHENTIC x=392px (40.8%)! */}
+                  <button
+                    type="button"
+                    className={`hud-compass-btn${unlockedSet.has('world_map') ? '' : ' is-locked'}`}
+                    onClick={() => openLockedOrModal('world_map', () => setActiveModal({ kind: 'world_map' }))}
+                    title={unlockedSet.has('world_map') ? '世界地图 (M)' : '击败莫老师后解锁世界地图'}
+                    aria-label="世界地图"
+                  >
+                    {isFreshBadge('world_map') && <span className="flash-new-sticker" style={{ top: 2, right: 2 }}>NEW</span>}
+                    <span
+                      className="flash-icon-label"
+                      style={{ fontSize: 12, marginBottom: -8, position: 'relative', zIndex: 4 }}
+                    >
+                      世界地图
+                    </span>
+                    <img src={assetUrl('./assets/ui/icon_compass.png')} alt="世界地图" draggable={false} />
+                    {!unlockedSet.has('world_map') && (
+                      <span className="hud-compass-lock" aria-hidden="true">
+                        <svg width={18} height={18} viewBox="0 0 20 20">
+                          <path
+                            d="M6.2 9V6.8C6.2 4.6 7.9 3 10 3C12.1 3 13.8 4.6 13.8 6.8V9"
+                            fill="none"
+                            stroke="#1B0904"
+                            strokeWidth="3.8"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M6.2 9V6.8C6.2 4.6 7.9 3 10 3C12.1 3 13.8 4.6 13.8 6.8V9"
+                            fill="none"
+                            stroke="#FFE670"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          />
+                          <rect
+                            x="3.6"
+                            y="8.4"
+                            width="12.8"
+                            height="9.2"
+                            rx="2.6"
+                            fill="#F7B32B"
+                            stroke="#1B0904"
+                            strokeWidth="2"
+                          />
+                          <rect x="5" y="9.6" width="10" height="2.4" rx="1" fill="#FFF3A8" opacity="0.82" />
+                          <circle cx="10" cy="12.8" r="1.4" fill="#2B0F02" />
+                          <rect x="9.3" y="13.4" width="1.4" height="2.2" rx="0.6" fill="#2B0F02" />
+                        </svg>
+                      </span>
+                    )}
+                  </button>
+
+                  {/* RIGHT TRAPEZOID METAL DOCK: Authentic 2013 6 Break-Out Cartoon Icons */}
+                  <div className="hud-dock-right" aria-hidden="true" />
+                  <div className="hud-dock-right-content">
+                    <button
+                      type="button"
+                      className="hud-breakout-btn"
+                      onClick={() => openLockedOrModal('guide_scroll', () => setActiveModal({ kind: 'guide' }))}
+                      title="新手指引"
+                    >
+                      <img src={assetUrl('./assets/ui/icon_guide.png')} alt="新手指引" draggable={false} />
+                      <span className="flash-icon-label-white">新手指引</span>
+                    </button>
+
+                    {unlockedSet.has('home_workshop') && (
+                      <button
+                        type="button"
+                        className="hud-breakout-btn"
+                        onClick={() =>
+                          openLockedOrModal('home_workshop', () => {
+                            if (save.mapId === 'home') setActiveModal({ kind: 'home', tab: 'wheel' });
+                            else travelToMap('home');
+                          })
+                        }
+                        title="我的小屋 (H)"
+                      >
+                        {isFreshBadge('home_workshop') && <span className="flash-new-sticker">NEW</span>}
+                        <img src={assetUrl('./assets/ui/icon_home.png')} alt="小屋" draggable={false} />
+                        <span className="flash-icon-label-white">小屋</span>
+                      </button>
+                    )}
+
+                    {unlockedSet.has('zhuangyuan') && (
+                      <button
+                        type="button"
+                        className="hud-breakout-btn"
+                        onClick={() =>
+                          openLockedOrModal('zhuangyuan', () => {
+                            if (save.mapId === 'manor') {
+                              setActiveModal({ kind: 'summon_circle' });
+                            } else {
+                              travelToMap('manor');
+                            }
+                          })
+                        }
+                        title="前往精灵庄园（召唤阵 / 果园 / 烹饪 / 排排看）"
+                      >
+                        {(isFreshBadge('zhuangyuan') || (tutorialStep >= 6 && hasDailySummonReady)) && (
+                          <span className="flash-new-sticker">NEW</span>
+                        )}
+                        <img src={assetUrl('./assets/ui/icon_manor.png')} alt="庄园" draggable={false} />
+                        <span className="flash-icon-label-white">庄园</span>
+                      </button>
+                    )}
+
+                    {unlockedSet.has('costume_person') && (
+                      <button
+                        type="button"
+                        className="hud-breakout-btn"
+                        onClick={() =>
+                          openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
+                        }
+                        title="人物换装 · 时尚制衣间"
+                      >
+                        {isFreshBadge('costume_person') && <span className="flash-new-sticker">NEW</span>}
+                        <img src={assetUrl('./assets/ui/icon_costume.png')} alt="服装" draggable={false} />
+                        <span className="flash-icon-label-white">服装</span>
+                      </button>
+                    )}
+
+                    {unlockedSet.has('bag_sprite') && (
+                      <button
+                        type="button"
+                        className="hud-breakout-btn"
+                        onClick={() => openLockedOrModal('bag_sprite', () => setActiveModal({ kind: 'party' }))}
+                        title="精灵背包 (P)"
+                      >
+                        {isFreshBadge('bag_sprite') && <span className="flash-new-sticker">NEW</span>}
+                        <img src={assetUrl('./assets/ui/icon_party.png')} alt="精灵" draggable={false} />
+                        <span className="flash-icon-label-white">精灵</span>
+                      </button>
+                    )}
+
+                    {unlockedSet.has('shop') && (
+                      <button
+                        type="button"
+                        className="hud-breakout-btn"
+                        onClick={() => openLockedOrModal('shop', () => setActiveModal({ kind: 'shop', tab: 'shop' }))}
+                        title="道具商城"
+                      >
+                        {isFreshBadge('shop') && <span className="flash-new-sticker">NEW</span>}
+                        <img src={assetUrl('./assets/ui/icon_shop.png')} alt="商城" draggable={false} />
+                        <span className="flash-icon-label-white">商城</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Non-blocking gentle FTUE guide strip (top-center below slim map bar) */}
+                  {worldSpotlight && (
+                    <TutorialSpotlight
+                      target={worldSpotlight.target}
+                      message={worldSpotlight.message}
+                      allowBackdropPassThrough
+                      onSkipGuides={handleSkipGuides}
+                    />
+                  )}
+                </>
+              )}
+
+              {/* HIGH-JUICE 2013 BATTLE STAGE */}
+              {battle && (
+                <BattleStage
+                  config={battle.config}
+                  party={save.party}
+                  inventory={save.items}
+                  costumeBonus={activeCostumeBonus}
+                  timerEnabled={timerEnabled}
+                  battleTimerEnabled={timerEnabled}
+                  screenShakeEnabled={shakeEnabled}
+                  onToggleTimer={() => setTimerEnabled((v) => !v)}
+                  tutorialMode={guidesSkipped ? undefined : battle.tutorialMode}
+                  onSkipTutorial={handleSkipGuides}
+                  heroCostumeId={save.equippedCostumeId}
+                  heroGender={heroGender}
+                  playerName={save.playerName}
+                  storageCount={save.storage.length}
+                  storage={save.storage}
+                  caughtSpecies={save.caughtSpecies}
+                  gymBadgeCount={save.badges.length}
+                  honorVipLevel={v3?.honorVip.level ?? 0}
+                  battleMode={battle.config.mode}
+                  hideItems={battle.config.hideItems}
+                  onFinish={handleBattleFinish}
+                  battleDebugRef={battleDebugRef}
+                />
+              )}
+
+              {/* DIALOGUE OVERLAY */}
+              {dialogue && !battle && (
+                <DialogueOverlay
+                  lines={dialogue.lines}
+                  playerGender={save.gender}
+                  heroCostumeId={save.equippedCostumeId}
+                  playerName={save.playerName}
+                  onChoice={(ch, idx) => {
+                    if (dialogue.onChoice) {
+                      dialogue.onChoice(ch, idx);
+                    } else {
+                      setDialogue(null);
+                    }
+                  }}
+                  onComplete={() => {
+                    const fn = dialogue.onDone;
+                    setDialogue(null);
+                    fn?.();
+                  }}
+                />
+              )}
+
+              {/* SINGLE-PURPOSE, KID-FRIENDLY MODALS */}
+              {activeModal?.kind === 'world_map' && (
+                <WorldMapModal
+                  currentMapId={save.mapId}
+                  earnedBadges={save.badges}
+                  activeQuestMapId={activeQuest?.targetMap ?? null}
+                  serverName={save.serverName}
+                  playerGender={save.gender}
+                  onTravel={(mapId) => travelToMap(mapId)}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'party' && (
+                <PartyModal
+                  save={save}
+                  initialSelectedUid={activeModal.initialSelectedUid}
+                  onUpdateSave={updateSave}
+                  onRequestMegaEvo={handleRequestMegaEvo}
+                  onOpenEvWheel={() => setActiveModal({ kind: 'home', tab: 'wheel' })}
+                  onOpenWorkshop={(tab) => setActiveModal({ kind: 'home', tab })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'pokedex' && (
+                <PokedexModal
+                  seenIds={save.seenSpecies}
+                  caughtIds={save.caughtSpecies}
+                  claimedMilestones={formatClaimedMilestones(save.flags)}
+                  leadType={save.party[0] ? getSpecies(save.party[0].speciesId).types[0] : '火'}
+                  initialTab={activeModal.tab}
+                  ownedShinySpeciesIds={ownedShinySpeciesIds}
+                  claimedShinyCount={claimedShinyCount}
+                  onClaimShinyBonus={handleClaimShinyBonus}
+                  onClaimMilestone={handleClaimMilestone}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'shop' && activeModal.tab === 'costume' && (
+                <CostumeRoomModal save={save} onUpdateSave={updateSave} onToast={showToast} onClose={() => setActiveModal(null)} />
+              )}
+              {activeModal?.kind === 'shop' && activeModal.tab === 'shop' && (
+                <ItemShopModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onOpenParty={(uid) => setActiveModal({ kind: 'party', initialSelectedUid: uid })}
+                  onOpenHatchery={() => setActiveModal({ kind: 'egg_hatchery' })}
+                  onOpenActivities={() => setActiveModal({ kind: 'activities_hub', initialTab: 'dragon' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+              {activeModal?.kind === 'shop' && activeModal.tab === 'bag' && (
+                <BagModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onOpenParty={(uid) => setActiveModal({ kind: 'party', initialSelectedUid: uid })}
+                  onOpenHatchery={() => setActiveModal({ kind: 'egg_hatchery' })}
+                  onOpenActivities={() => setActiveModal({ kind: 'activities_hub', initialTab: 'dragon' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+              {activeModal?.kind === 'shop' && activeModal.tab === 'stamp' && (
+                <BillStampShopModal save={save} onUpdateSave={updateSave} onToast={showToast} onClose={() => setActiveModal(null)} />
+              )}
+
+              {activeModal?.kind === 'home' && activeModal.tab === 'wheel' && (
+                <EvWheelModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
+                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+              {activeModal?.kind === 'home' && activeModal.tab === 'iv' && (
+                <IvUpgradeModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
+                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+              {activeModal?.kind === 'home' && activeModal.tab === 'nature' && (
+                <NatureModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
+                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+              {activeModal?.kind === 'home' && activeModal.tab === 'charm' && (
+                <CharmBoardModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
+                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+              {activeModal?.kind === 'home' && activeModal.tab === 'breed' && (
+                <BreedingModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
+                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+              {activeModal?.kind === 'home' && activeModal.tab === 'daily' && (
+                <DailyRewardModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
+                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+              {activeModal?.kind === 'home' && activeModal.tab === 'badges' && (
+                <BadgesWallModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
+                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {/* V3 DAILY & HOME / MANOR / ACTIVITIES MODALS (ALL 11 MOUNTED!) */}
+              {activeModal?.kind === 'summon_circle' && (
+                <SummonCircleModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onRestToTomorrow={handleRestToTomorrow}
+                  onPickupToast={showPickupToast}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'hotspring_sign' && (
+                <HotSpringSignModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onEnterHotSpring={startHotSpringSoak}
+                  onRestToTomorrow={handleRestToTomorrow}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'hunt_3tier' && (
+                <Hunt3TierModal
+                  save={save}
+                  initialKind={activeModal.initialKind}
+                  onUpdateSave={updateSave}
+                  onOpenEvAllocator={() => setActiveModal({ kind: 'ev_allocator' })}
+                  onPickupToast={showPickupToast}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'ev_allocator' && (
+                <EvAllocatorModal
+                  save={save}
+                  initialSpriteUid={activeModal.initialSpriteUid}
+                  onUpdateSave={updateSave}
+                  onOpenTrainHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'train' })}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'manor_farm_cook' && (
+                <ManorFarmAndCookModal
+                  save={save}
+                  initialTab={activeModal.initialTab}
+                  onUpdateSave={updateSave}
+                  onRestToTomorrow={handleRestToTomorrow}
+                  onPickupToast={showPickupToast}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'constellation' && (
+                <ConstellationModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onRestToTomorrow={handleRestToTomorrow}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'quwan_times' && (
+                <QuwanTimesModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onPickupToast={showPickupToast}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'activities_hub' && (
+                <ActivitiesHubModal
+                  save={save}
+                  initialTab={activeModal.initialTab}
+                  onUpdateSave={updateSave}
+                  onStartLegendBattle={handleStartLegendBattle}
+                  onStartWeatherBattle={handleStartWeatherBattle}
+                  onStartDreamBattle={handleStartDreamBattle}
+                  onRestToTomorrow={handleRestToTomorrow}
+                  onPickupToast={showPickupToast}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'daily_activity' && (
+                <DailyActivityAndVipModal
+                  save={save}
+                  initialTab={activeModal.initialTab}
+                  onUpdateSave={updateSave}
+                  onNavigateTask={handleNavigateDailyTask}
+                  onRestToTomorrow={handleRestToTomorrow}
+                  onPickupToast={showPickupToast}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'egg_hatchery' && (
+                <EggHatcheryModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onPickupToast={showPickupToast}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'mailbox' && (
+                <MailBoxModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onPickupToast={showPickupToast}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'battle_center' && (
+                <BattleCenterModal
+                  save={save}
+                  initialMode={activeModal.mode}
+                  onUpdateSave={updateSave}
+                  onLaunchMatch={handleLaunchCenterMatch}
+                  tianjiMatch={tianjiMatch}
+                  onChangeTianjiMatch={setTianjiMatch}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'quiz' && (
+                <QuizModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'heal_machine' && (
+                <HealMachineModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'goals' && (
+                <GoalsModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'guide' && (
+                <GuideScrollModal
+                  tutorialSkipped={guidesSkipped}
+                  onRestartTutorial={handleRestartGuides}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'manor' && (
+                <ManorMiniGameModal
+                  save={save}
+                  onUpdateSave={updateSave}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'settings' && (
+                <SettingsModal
+                  muted={muted}
+                  bgmVol={bgmVol}
+                  sfxVol={sfxVol}
+                  bgmSource={bgmSource}
+                  theaterMode={theaterMode}
+                  timerEnabled={timerEnabled}
+                  isFullscreen={isFullscreen}
+                  shakeEnabled={shakeEnabled}
+                  guideHintsEnabled={!guidesSkipped}
+                  retroDateEgg={retroDateEgg}
+                  calendarMode={calendarMode}
+                  onChangeCalendarMode={(mode) => {
+                    updateSave((prev) => {
+                      const ph = ensureV3State(prev);
+                      return { ...ph, v3: { ...ph.v3, calendarMode: mode } };
+                    });
+                    showToast(
+                      mode === 'quwan' ? '已切换为「趣丸历」显示！' : '已切换为普通日期显示！',
+                      2000,
+                    );
+                  }}
+                  hotSpringSpeedMode={v3?.hotSpring.speedMode ?? 'fast30s'}
+                  onChangeHotSpringSpeedMode={(mode) => {
+                    updateSave((prev) => {
+                      const ph = ensureV3State(prev);
+                      return {
+                        ...ph,
+                        v3: { ...ph.v3, hotSpring: { ...ph.v3.hotSpring, speedMode: mode } },
+                      };
+                    });
+                    showToast(
+                      mode === 'fast30s'
+                        ? '温泉模式：快速泡汤（30 秒拿满经验！）'
+                        : '温泉模式：悠闲泡汤（10 分钟沉浸泡汤）',
+                      2200,
+                    );
+                  }}
+                  onRestToTomorrow={handleRestToTomorrow}
+                  simDayOffset={simDayOffset}
+                  onUpdateAudio={handleUpdateAudio}
+                  onToggleTheater={() => setTheaterMode((v) => !v)}
+                  onToggleTimer={() => setTimerEnabled((v) => !v)}
+                  onToggleFullscreen={handleToggleFullscreen}
+                  onToggleShake={() => setShakeEnabled((v) => !v)}
+                  onToggleGuideHints={() => (guidesSkipped ? handleRestartGuides() : handleSkipGuides())}
+                  onToggleRetroDateEgg={() => setRetroDateEgg((v) => !v)}
+                  onExportSave={handleExportSave}
+                  onImportSave={handleImportSave}
+                  onReturnLogin={() => {
+                    if (soakStateRef.current.active) {
+                      const stopped = {
+                        active: false,
+                        elapsedSec: 0,
+                        totalSec: soakStateRef.current.totalSec,
+                      };
+                      soakStateRef.current = stopped;
+                      setHotSpringSoak(stopped);
+                    }
+                    void (async () => {
+                      if (!(await flushSaveNow())) {
+                        showToast('网络有点慢，进度还没存好，等一会儿再回登录页吧', 3200);
+                        return;
+                      }
+                      mpClient.disconnect(1000, 'RETURN_LOGIN');
+                      if (authUserRef.current) {
+                        try {
+                          const r = await fetchSaves();
+                          setServerSlots(r.slots);
+                        } catch {
+                          // ignore summary refresh failure
+                        }
+                      }
+                      setActiveModal(null);
+                      setDialogue(null);
+                      setBattle(null);
+                      setScreen('login');
+                    })();
+                  }}
+                  onOpenUpdates={() => setActiveModal({ kind: 'updates' })}
+                  onOpenFeedback={() => {
+                    trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
+                    setActiveModal({ kind: 'feedback' });
+                  }}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'feedback' && (
+                <FeedbackModal
+                  currentMapId={save.mapId}
+                  mapName={currentMap.name}
+                  tutorialStep={tutorialStep}
+                  quwanId={save.quwanId}
+                  nickname={save.playerName}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'updates' && (
+                <UpdatesModal
+                  onOpenFeedback={() => {
+                    trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
+                    setActiveModal({ kind: 'feedback' });
+                  }}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'museum' && (
+                <MuseumModal
+                  onClose={() => setActiveModal({ kind: 'settings' })}
+                  onReplayPrologue={() => {
+                    setActiveModal(null);
+                    setIsReplayPrologue(true);
+                    setScreen('prologue');
+                  }}
+                />
+              )}
+
+              {/* Post-battle fallback evolution confirm card */}
+              {evolveTarget && !battle && !activeModal && (() => {
+                const fromDef = getSpecies(evolveTarget.speciesId);
+                const toDef = fromDef.evolvesTo ? getSpecies(fromDef.evolvesTo) : null;
+                if (!toDef) return null;
+                return (
+                  <div className="flash-backdrop" role="dialog" aria-modal="true" aria-label="精灵进化">
+                    <div
+                      className="flash-panel"
+                      style={{
+                        width: 440,
+                        padding: 20,
+                        textAlign: 'center',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 12,
+                      }}
+                    >
+                      <div className="flash-title-crown">进化之光闪耀！</div>
+                      <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#FFF4C8' }}>
+                        【{fromDef.name}】已经准备好进化成【{toDef.name}】啦！
+                      </p>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+                        <img
+                          src={assetUrl(`./assets/sprites/${fromDef.spriteKey}.png`)}
+                          alt={fromDef.name}
+                          style={{ width: 108, height: 108, objectFit: 'contain' }}
+                        />
+                        <span style={{ fontSize: 24, fontWeight: 900, color: '#FFE85E' }}>→</span>
+                        <img
+                          src={assetUrl(`./assets/sprites/${toDef.spriteKey}.png`)}
+                          alt={toDef.name}
+                          style={{ width: 124, height: 124, objectFit: 'contain' }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: 12 }}>
+                        <button type="button" className="flash-btn-primary" onClick={confirmPendingEvolution}>
+                          立即进化！
+                        </button>
+                        <button
+                          type="button"
+                          className="flash-btn-secondary"
+                          onClick={() => setEvolvePromptUid(null)}
+                        >
+                          稍后再说
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* MEGA EVOLUTION CINEMA */}
+              {megaCinema && (
+                <MegaEvoCinema
+                  fromSpeciesId={megaCinema.fromSpeciesId}
+                  toSpeciesId={megaCinema.toSpeciesId}
+                  spriteName={megaCinema.spriteName}
+                  isShiny={megaCinema.isShiny}
+                  statDelta={megaCinema.statDelta}
+                  muted={muted}
+                  onClose={() => {
+                    setMegaCinema(null);
+                    const latest = saveRef.current;
+                    if (latest) checkAutoQuest(latest);
+                  }}
+                />
+              )}
+            </>
+          )}
+
+          {/* CELEBRATORY GOLDEN UNLOCK RIBBON BANNER */}
+          {unlockBanner && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 98,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 92,
+                padding: '9px 32px',
+                background: 'linear-gradient(180deg, #FFE866 0%, #F48F14 55%, #C94208 100%)',
+                border: '3px solid #1B0904',
+                clipPath: 'polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%)',
+                boxShadow: '0 6px 18px rgba(0,0,0,0.6)',
+                fontSize: 15,
+                fontWeight: 900,
+                color: '#FFFDF5',
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                animation: 'bannerUnfurl 2.6s ease forwards',
+              }}
+              className="stroke-text"
+            >
+              {unlockBanner}
+            </div>
+          )}
+
+          {/* 9-BALL CONTINUOUS HORIZONTAL CLIP-MASK LOADING OVERLAY */}
+          {loadingState && (
+            <LoadingBarOverlay progress={loadingState.progress} message={loadingState.message} />
+          )}
+
+          {/* 409 VERSION_CONFLICT inline resolution banner */}
+          {syncSnap.conflict && (
+            <div
+              role="alertdialog"
+              aria-label="进度同步提醒"
+              style={{
+                position: 'absolute',
+                bottom: 10,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 120,
+                maxWidth: 'calc(100% - 24px)',
+                padding: '7px 14px',
+                borderRadius: 10,
+                background: 'linear-gradient(180deg, #521A0E 0%, #2D0C06 100%)',
+                border: '2.5px solid #F59E0B',
+                boxShadow: '0 6px 20px rgba(0,0,0,0.72)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                <AlertTriangle size={16} color="#FCD34D" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FEF3C7', lineHeight: 1.25 }}>
+                  你在别处玩过这个角色，继续哪份进度？
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  className="flash-btn-blue"
+                  onClick={() => {
+                    const serverSave = saveSync.resolveConflictUseServer();
+                    if (!serverSave) return;
+                    const hydrated = refreshDailyIfNeeded(ensureV3State(serverSave));
+                    saveRef.current = hydrated;
+                    setSave(hydrated);
+                    setStore(saveSlot(hydrated, localOwnerId()));
+                    showToast('已切换为最新进度！', 2400);
+                  }}
+                  style={{ padding: '4px 10px', fontSize: 12, whiteSpace: 'nowrap' }}
+                >
+                  继续那边的进度
+                </button>
+                <button
+                  type="button"
+                  className="flash-btn-primary"
+                  onClick={() => {
+                    void saveSync.resolveConflictOverwriteServer(saveRef.current).then((okSave) => {
+                      if (okSave) {
+                        showToast('已保留现在的进度！', 2400);
+                      }
+                    });
+                  }}
+                  style={{ padding: '4px 10px', fontSize: 12, whiteSpace: 'nowrap' }}
+                >
+                  保留现在的进度
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 4001 Duplicate-session eviction notice (non-blocking, zero reconnect storm) */}
+          {screen === 'world' && (mpSnap.serverUpdating || connectionLost || ((mpSnap.newVersionReady || serverNewBuild) && !updateDismissed)) && (
+            <div
+              role="dialog"
+              aria-label="游戏更新"
+              style={{
+                position: 'absolute',
+                top: 64,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 130,
+                padding: '10px 16px',
+                borderRadius: 12,
+                background: 'linear-gradient(180deg, #521A0E 0%, #2D0C06 100%)',
+                border: '2.5px solid #F59E0B',
+                boxShadow: '0 6px 20px rgba(0,0,0,0.72)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                whiteSpace: 'nowrap',
+                color: '#FEF3C7',
+                fontSize: 13,
+                fontWeight: 900,
+              }}
+            >
+              {mpSnap.serverUpdating ? (
+                <span>游戏正在更新，马上就好，先别关页面哦</span>
+              ) : connectionLost ? (
+                <span>网络断开啦，正在重新连接…</span>
+              ) : (
+                <>
+                  <span>更新好啦！刷新一下就能玩到新版本</span>
+                  <button
+                    type="button"
+                    className="flash-btn-primary"
+                    onClick={() => {
+                      // 进度确认存好了才刷新；没存上就先别刷，免得丢掉只在这台电脑上的进度
+                      void flushSaveNow().then((ok) => {
+                        if (ok) window.location.reload();
+                        else showToast('网络有点慢，等进度存好再刷新吧', 2800);
+                      });
+                    }}
+                  >
+                    现在刷新
+                  </button>
+                  <button type="button" className="flash-btn-secondary" onClick={() => setUpdateDismissed(true)}>
+                    等会儿
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {screen === 'world' && mpSnap.status === 'evicted' && !evictionDismissed && (
+            <div
+              role="status"
+              style={{
+                position: 'absolute',
+                top: syncSnap.conflict ? 116 : 56,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 93,
+                padding: '6px 14px',
+                borderRadius: 999,
+                background: 'linear-gradient(180deg, #4A1914 0%, #260A08 100%)',
+                border: '2px solid #F87171',
+                boxShadow: '0 4px 14px rgba(0,0,0,0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                color: '#FEE2E2',
+                fontSize: 12.5,
+                fontWeight: 900,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span>{mpSnap.evictionMessage || '你的账号在别的地方登录啦'}</span>
+              <button
+                type="button"
+                className="flash-btn-secondary"
+                onClick={() => {
+                  const cur = saveRef.current;
+                  if (cur && authUserRef.current) {
+                    setEvictionDismissed(false);
+                    mpClient.connect({
+                      mapId: cur.mapId,
+                      x: cur.pos.x,
+                      y: cur.pos.y,
+                      facing: motionRef.current.facing,
+                      dirY: motionRef.current.dirY,
+                      moving: false,
+                      nickname: cur.playerName,
+                      avatar: buildRemoteAvatar(cur),
+                    });
+                  }
+                }}
+                style={{ padding: '2px 9px', fontSize: 11.5 }}
+              >
+                重新进入
+              </button>
+              <button
+                type="button"
+                onClick={() => setEvictionDismissed(true)}
+                aria-label="关闭提醒"
+                style={{ color: '#FECACA', fontSize: 14, fontWeight: 900, padding: '0 4px' }}
+              >
+                ×
+              </button>
+            </div>
+          )}
+
+          {/* SAFE TOP-CENTER TOAST (below map pill, never overlaps top-left HUD!) */}
+          {toastMsg && (
+            <div className="sn-toast" role="status" aria-live="polite">
+              {toastMsg}
+            </div>
+          )}
+
+          {/* AUTHENTIC 2013–2014 BOTTOM-LEFT ITEM PICKUP TOAST ([物品] >> [红黑背包/仓库]) */}
+          {pickupToast && !battle && activeModal === null && (
+            <BagPickupToast
+              key={pickupToast.id}
+              itemId={pickupToast.itemId}
+              itemName={pickupToast.itemName}
+              count={pickupToast.count}
+              destination={pickupToast.destination}
+              iconSrc={pickupToast.iconSrc}
+              message={pickupToast.message}
+              style={{ bottom: dialogue ? 186 : 68 }}
+            />
+          )}
+
+          {/* AUTHENTIC BOTTOM-LEFT PAIRED LOOT TOAST (stacks cleanly if pickupToast is active!) */}
+          {lootToast && !battle && (
+            <div
+              key={lootToast.id}
+              className="sn-loot-toast"
+              style={
+                dialogue
+                  ? { bottom: pickupToast ? 244 : 186 }
+                  : pickupToast
+                    ? { bottom: 126 }
+                    : undefined
+              }
+              role="status"
+              aria-live="polite"
+            >
+              <UiIcon name={lootToast.icon} size={24} />
+              <span>{lootToast.text}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

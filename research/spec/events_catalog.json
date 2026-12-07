@@ -1,0 +1,1903 @@
+[
+  {
+    "id": "evt_legendary_meicaolu",
+    "title": "传说精灵大挑战：美草鹿（用户记忆「仙女鹿」最核心对应）",
+    "date": "2014-03-27",
+    "category": "challenge",
+    "archetype": "boss_challenge_srank_pity",
+    "entryPath": "世界地图 > 闯关中心 > 传说（传说精灵大挑战）> 常规挑战 > 美草鹿",
+    "rules": "带随机天气的单Boss/多轮挑战。达成S级评价（全程死亡精灵≤4只 且 回合数≤12回合）直接获得；或累计20次非S级评价保底获得（0/20进度条）。界面底部提供6槽推荐精灵组合（含免费途径或30-50金币直购）。",
+    "duration": "2014-03-27起常驻/轮换；2014-09-10中秋「金秋大献礼」在线直接免费领满级",
+    "rewards": [
+      "小小芽 / 美草鹿（草系·白银3星，含五品异色）"
+    ],
+    "featuredPets": [
+      "小小芽",
+      "美草鹿"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/369476.html"
+  },
+  {
+    "id": "evt_legendary_weakening",
+    "title": "传说精灵大挑战 & 弱化机制（火瀑兽/恶蛟兽/库巴蜥/吉利尼/独角甲士/卡瓦迪/浮空翼/钢齿龙鱼/雷云獒/毒素海豹/岩甲龟/克瑞卡/糙龙兽/钢普拉/爆炎猴/斯巴斗熊/骨甲犀牛/云腾狐）",
+    "date": "2013-10-31",
+    "category": "challenge",
+    "archetype": "boss_challenge_srank_pity",
+    "entryPath": "世界地图 > 闯关中心 > 传说",
+    "rules": "新传说精灵上线首周为完整高难度（约3-4周限时窗口，如恶蛟兽11/21-12/11）；次周起开放「弱化」：早期支付珍珠大幅削弱，2014-03-13达战力仅需1000珍珠，2014-04-24改为固定100邮票削弱。",
+    "duration": "常驻轮换（单期限时挑战约3-4周）",
+    "rewards": [
+      "对应传说精灵（低级形态或成体）",
+      "闯关排行榜积分"
+    ],
+    "featuredPets": [
+      "梦魇",
+      "火瀑兽",
+      "恶蛟兽",
+      "库巴蜥",
+      "吉利尼",
+      "独角甲士",
+      "卡瓦迪",
+      "浮空翼",
+      "钢齿龙鱼",
+      "雷云獒",
+      "毒素海豹",
+      "岩甲龟",
+      "美草鹿",
+      "克瑞卡",
+      "糙龙兽",
+      "钢普拉",
+      "爆炎猴",
+      "斯巴斗熊",
+      "骨甲犀牛",
+      "云腾狐"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131125-619460.html"
+  },
+  {
+    "id": "evt_god_beast_realm",
+    "title": "神兽领域（神兽山）四大神兽挑战",
+    "date": "2013-12-19",
+    "category": "challenge",
+    "archetype": "boss_challenge_gate",
+    "entryPath": "世界地图（右上角）> 神兽领域（神兽山）",
+    "rules": "挑战四大神兽获5品神兽精灵。2014-04-24前每次挑战消耗2000珍珠，2014-04-24起取消入场费免费挑战。击败第四神兽上古炎魔库多多可解锁第六周目与精灵刻印系统。",
+    "duration": "永久常驻",
+    "rewards": [
+      "5品神兽精灵",
+      "第六周目/精灵刻印解锁（库多多）"
+    ],
+    "featuredPets": [
+      "夏鲁鲁",
+      "戈戈隆",
+      "卡卡诺",
+      "库多多"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140903-668366.html"
+  },
+  {
+    "id": "evt_star_battle_trait",
+    "title": "精灵星级战（闯关得特性）",
+    "date": "2014-03-27",
+    "category": "challenge",
+    "archetype": "preset_team_puzzle",
+    "entryPath": "世界地图 > 闯关中心（左下角）> 星级战",
+    "rules": "需完成前置主线剧情解锁。使用系统分配好的弱势/规定精灵以弱克强击败高级别精灵（如一星挑战2只4冠青铜飞系VS1只5冠黄金1虫系）；每局胜利获得特定特性（如白色「生命特性」），每10关有特殊道具奖励。",
+    "duration": "2014-03-27起永久常驻",
+    "rewards": [
+      "各类精灵特性（生命特性等）",
+      "每10关特殊道具奖励"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/369483.html"
+  },
+  {
+    "id": "evt_kaleidoscope",
+    "title": "万花筒迷阵（多规则异常状态12连关）",
+    "date": "2013-07-22",
+    "category": "challenge",
+    "archetype": "mutator_tower",
+    "entryPath": "世界地图 > 闯关中心（左侧）> 万花筒（NPC俊彦）",
+    "rules": "每种模式赋予对战双方固定全局规则/异常状态，共12关。已核验模式：神情恍惚（双方麻痹）、三味真火（双方灼烧）、皮糙肉厚、走火入魔、玄冰三结、无坚不摧、虚张声势、动弹不得、万念俱灰、混乱、雪中送炭、深仇大恨、变化莫测、神圣守护、无处遁形、蓄势待发、色内厉荏、蜗行牛步（全场-2速度等级）、气定神闲（无法降能力等级）。",
+    "duration": "2013-07-22起永久常驻，每周/隔周新增模式",
+    "rewards": [
+      "累积经验",
+      "闯关排行榜积分",
+      "通关宝箱道具"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131224-626152.html"
+  },
+  {
+    "id": "evt_trainer_battle",
+    "title": "训练师之战（单系/双系专精道馆门）",
+    "date": "2013-10-10",
+    "category": "challenge",
+    "archetype": "boss_challenge_gate",
+    "entryPath": "世界地图 > 闯关中心（左侧）> 训练师",
+    "rules": "面对一系列同系（后期含水火/草火/火地/飞斗/水草/普电双系）精灵连战，考验属性克制理解。",
+    "duration": "2013-10-10起永久常驻（首批水/火/草，后续逐步开放全系与双系）",
+    "rewards": [
+      "累积经验",
+      "闯关排行榜积分"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131010-610599.html"
+  },
+  {
+    "id": "evt_cp_trial",
+    "title": "战斗力试炼场",
+    "date": "2014-01-03",
+    "category": "challenge",
+    "archetype": "idle_power_gate",
+    "entryPath": "世界地图 > 闯关中心（右侧）> 试炼",
+    "rules": "进入后挂机/自动推进试炼回合，战斗力越高可通过回合数越多，每轮赠送不同精灵（如约10,000战力通过可乐关得4品可乐）；2014-01-16起可解锁馆主精灵超进化。",
+    "duration": "永久常驻（按月改版奖励，如3/6-4/2、5/8）",
+    "rewards": [
+      "4品可乐/黄金精灵",
+      "馆主精灵超进化资格"
+    ],
+    "featuredPets": [
+      "可乐",
+      "蛮斗熊猫"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140103-628405.html"
+  },
+  {
+    "id": "evt_world_boss",
+    "title": "世界BOSS大作战（魔焰龙/巴尔萨/夜之魇）",
+    "date": "2014-04-24",
+    "category": "challenge",
+    "archetype": "world_boss_damage_score",
+    "entryPath": "世界地图 > 12号公路（如夜之魇）",
+    "rules": "全服玩家共同挑战世界BOSS。2014-07-10改版为真实伤害积分制，造成伤害越高积分越多，可用积分兑换装备、珍珠与时装。",
+    "duration": "定期轮换刷新",
+    "rewards": [
+      "大量珍珠",
+      "专属装备与时装"
+    ],
+    "featuredPets": [
+      "魔焰龙",
+      "巴尔萨",
+      "夜之魇"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/402377.html"
+  },
+  {
+    "id": "evt_seven_reincarnations",
+    "title": "七道轮回（VIP乐园战力7关挑战）",
+    "date": "2014-02-27",
+    "category": "challenge",
+    "archetype": "boss_challenge_gate",
+    "entryPath": "世界地图 > VIP乐园（乐园大厅）> 七道轮回",
+    "rules": "依托高战斗力完成连续轮回考验，通关即领当期主题稀有/黄金精灵。",
+    "duration": "约每2周轮换（翠伊达2/27、钢铁加鲁鲁4/3-4/16、伊芙琳4/30-5/14、雷蛇5/29、熊猫大侠6/26、稀有可乐8/1-8/14）",
+    "rewards": [
+      "当期主题精灵"
+    ],
+    "featuredPets": [
+      "翠伊达",
+      "钢铁加鲁鲁",
+      "伊芙琳",
+      "雷蛇",
+      "熊猫大侠",
+      "稀有可乐"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/jingling/20140402-642470.html"
+  },
+  {
+    "id": "evt_coop_challenge",
+    "title": "齐心大闯关（借好友精灵助战）",
+    "date": "2014-05-08",
+    "category": "challenge",
+    "archetype": "friend_assist_boss",
+    "entryPath": "世界地图 > 闯关中心 > 齐心大闯关",
+    "rules": "面对高难度NPC对手时，可从好友栏“拉壮丁”请出高战力好友的精灵帮忙出阵。",
+    "duration": "2014-05-08起常驻",
+    "rewards": [
+      "通关经验与道具"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/383514.html"
+  },
+  {
+    "id": "evt_star_sprite_dream",
+    "title": "明星精灵梦（生态区怀旧双挑战）",
+    "date": "2013-11-07",
+    "category": "challenge",
+    "archetype": "boss_challenge_gate",
+    "entryPath": "城镇 > 精灵王之路 > 4000战力档推荐内容 > 生态区",
+    "rules": "含两类挑战：①捕捉精灵挑战（极简单，胜利得明星精灵）；②明星精灵特训（对手6只满级队，胜利得专属技能石）。",
+    "duration": "常驻轮换",
+    "rewards": [
+      "蛮斗熊猫/可乐冰/五毒蝎",
+      "专属技能石"
+    ],
+    "featuredPets": [
+      "蛮斗熊猫",
+      "可乐冰",
+      "五毒蝎"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618132.html"
+  },
+  {
+    "id": "evt_elite_training",
+    "title": "极英团特训（莫里克/提利昂/小乔/古斯特等）",
+    "date": "2013-11-28",
+    "category": "challenge",
+    "archetype": "boss_challenge_gate",
+    "entryPath": "世界地图 > 闯关中心 > 特训",
+    "rules": "挑战极英团馆主主持的专项特训，通关获得对应属性增伤徽章（如莫里克→飞系徽章）。",
+    "duration": "定期新增",
+    "rewards": [
+      "属性增伤徽章"
+    ],
+    "featuredPets": [
+      "酋长鹰",
+      "冰原狼"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131126-619982.html"
+  },
+  {
+    "id": "evt_borrow_arrows",
+    "title": "草船借箭（租借精灵克制试炼）",
+    "date": "2013-10-10",
+    "category": "challenge",
+    "archetype": "preset_team_puzzle",
+    "entryPath": "世界地图 > 闯关中心 > 克制",
+    "rules": "系统提供预设精灵供训练师使用，通过属性克制战胜对手以掌握克制关系。",
+    "duration": "2013-10-10起常驻",
+    "rewards": [
+      "经验与道具"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131010-610598.html"
+  },
+  {
+    "id": "evt_phantom_battle",
+    "title": "幻像大作战（周末5倍经验）",
+    "date": "2013-11-19",
+    "category": "challenge",
+    "archetype": "timed_window_grind",
+    "entryPath": "对战中心 / 闯关中心",
+    "rules": "常规练级挑战；周末三天14:00-15:00常开启5倍经验。",
+    "duration": "常驻（5倍窗口为周末14:00-15:00）",
+    "rewards": [
+      "大量经验（周末5倍）"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618325.html"
+  },
+  {
+    "id": "evt_eternal_exp_tower",
+    "title": "永恒经验塔",
+    "date": "2013-11-14",
+    "category": "challenge",
+    "archetype": "minigame_multiplier",
+    "entryPath": "闯关中心",
+    "rules": "玩小游戏翻倍获取经验，最高可达10倍经验。",
+    "duration": "2013-11-14起常驻",
+    "rewards": [
+      "最高10倍经验"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618325.html"
+  },
+  {
+    "id": "evt_weather_house",
+    "title": "绝版精灵气象馆（天气收集 & 两期4品/5品+超进化）",
+    "date": "2013-10-17",
+    "category": "permanent_rotating",
+    "archetype": "weather_collection_boss",
+    "entryPath": "世界地图 > 闯关中心（右侧）> 绝版（2014-04-11搬家；2014-05-29亦在VIP乐园大厅开设回归馆）",
+    "rules": "每次点击挑战自动随机分配天气（对战受天气影响）。收集相同天气获阶段奖励（甜甜圈），集齐全部天气解锁最终BOSS战。分两期：第一期胜利9次（+Boss战）得4品绝版精灵；第二期增加战斗次数，胜利得5品绝版精灵；满级可超进化（部分后期如黑瓦→利瓦兽需VIP1）。",
+    "duration": "约每2-3周轮换1只（已核验完整轮换：火鹦鹉/火羽鸦→皮筋鱼/橡皮海豚→花粉鼠→小鲸鱼/艇舰鲸→蜥蜥/淅淅→蘑菇娃/蘑菇大师→乐芙熊/霍夫熊→巨岩蜥/绿岩巨蜥→三黄包/朋克三逗包→梦妖→草雉鼠[回归]→蜇尾蟒/毒羽蟒→黑瓦/利瓦兽→橡皮海豚[返场]→预告辣球）",
+    "rewards": [
+      "阶段甜甜圈",
+      "4品绝版精灵（1期）",
+      "5品绝版精灵（2期）",
+      "绝版超进化形态"
+    ],
+    "featuredPets": [
+      "火羽鸦",
+      "橡皮海豚",
+      "花粉鼠",
+      "艇舰鲸",
+      "淅淅",
+      "蘑菇大师",
+      "霍夫熊",
+      "绿岩巨蜥",
+      "朋克三逗包",
+      "梦妖",
+      "草雉鼠",
+      "毒羽蟒",
+      "利瓦兽",
+      "辣球"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618118.html"
+  },
+  {
+    "id": "evt_manor_summon_circle",
+    "title": "庄园召唤阵（用户记忆「小屋每天刷新免费宠物」最核心对应）",
+    "date": "2013-08-19",
+    "category": "daily_permanent",
+    "archetype": "daily_free_pet_refresh",
+    "entryPath": "庄园（左侧符文石碑/底部「召唤」按钮；紧邻左下角小屋入口）",
+    "rules": "每天刷新1只随机免费宠物（每日1次，耗时约1分钟）。点击宠物可二选一：①「契约」直接免费获得该宠物；②「放弃」转化为+15点召唤阵经验。亦可点击「扩建」消耗200珍珠获得+15点经验（实机截图显示Lv.3需180经验）以升级解锁更高阶召唤池。",
+    "duration": "永久每日1次",
+    "rewards": [
+      "每日免费随机精灵（或+15召唤阵经验）"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/zhuangyuan/20131218-624715.html"
+  },
+  {
+    "id": "evt_route15_hotspring",
+    "title": "15号公路·快乐温泉乡（用户记忆「温泉」）",
+    "date": "2013-11-07",
+    "category": "daily_permanent",
+    "archetype": "afk_timed_soak",
+    "entryPath": "世界地图 > 野外15号公路（地图中偏中部位，点击池水进入）",
+    "rules": "在温泉池中挂机泡澡10分钟不可中途离开（离开无法获全额经验），结算60,000累积经验，VIP享2倍经验（120,000）。可随机获得「温泉红蛋」「温泉白蛋」用于兑换珍珠及冲刺家族排行榜火热度；2014-03-20起额外奖励珍珠；2014-07-17起VIP1可一键速成。（B站老玩家回忆补充：池边有小猴子会丢东西。）",
+    "duration": "2013-11-07起永久每日可泡（10分钟/次）",
+    "rewards": [
+      "60,000累积经验（VIP 2倍）",
+      "温泉红蛋 / 温泉白蛋",
+      "额外珍珠",
+      "家族火热度积分"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/yewai/20131219-625128.html"
+  },
+  {
+    "id": "evt_times_star_pet",
+    "title": "趣丸时报·本周小明星（打开报纸免费抓宠）",
+    "date": "2014-02-20",
+    "category": "weekly_permanent",
+    "archetype": "newspaper_hide_and_seek",
+    "entryPath": "主界面 > 趣丸时报（第1页 → 第2页「本周关注」）",
+    "rules": "每周轮换1只免费稀有小明星。打开时报第1页鼠标点击逗一逗它，小精灵会逃跑；翻到第2页「本周关注」找到躲在左上角的精灵直接扑过去捕捉即可免费获得。",
+    "duration": "每周轮换（如3/27-4/2竹小宝）",
+    "rewards": [
+      "每周免费稀有精灵1只"
+    ],
+    "featuredPets": [
+      "南瓜娃娃",
+      "辣球",
+      "铃铃羊",
+      "竹小宝",
+      "小冰象",
+      "阿库鹞",
+      "酷酷熊",
+      "蒙面丸",
+      "蘑菇娃",
+      "迷彩蛹",
+      "小火狮"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/369501.html"
+  },
+  {
+    "id": "evt_fated_sprite_foster",
+    "title": "有缘精灵来邂逅（领养+养成仓库计划）",
+    "date": "2014-04-30",
+    "category": "rotating",
+    "archetype": "affection_foster_claim",
+    "entryPath": "世界地图 > 活动中心 > 有缘精灵来邂逅",
+    "rules": "喂食庄园产出的水果提升目标精灵好感，好感达标后带入「养成仓库」进行培育，完成养成计划后永久归属玩家（涵盖青铜、白银与黄金精灵）。",
+    "duration": "2014-04-30首推，6/19等多次返场",
+    "rewards": [
+      "永久青铜/白银/黄金精灵"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140429-646954.html"
+  },
+  {
+    "id": "evt_vip_pet_raising",
+    "title": "VIP专属养成计划（彩蝶宝宝/黑子虫）",
+    "date": "2013-12-26",
+    "category": "vip_rotating",
+    "archetype": "affection_foster_claim",
+    "entryPath": "世界地图 > VIP乐园",
+    "rules": "按月轮换的VIP专属宠物养成：每日喂养和训练目标宠物，最后让其「战胜自我」即可永久带回家。",
+    "duration": "约4周/期（彩蝶宝宝12/26-1/22、黑子虫2/8等）",
+    "rewards": [
+      "VIP专属精灵"
+    ],
+    "featuredPets": [
+      "彩蝶宝宝",
+      "黑子虫"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131224-626302.html"
+  },
+  {
+    "id": "evt_feed_return_pet",
+    "title": "绝版归来喂养领宠（例：五品100级钢戟鲨）",
+    "date": "2013-10-24",
+    "category": "seasonal",
+    "archetype": "daily_feed_countdown",
+    "entryPath": "活动中心（左侧）",
+    "rules": "活动期内（10/24-11/6）至少喂养1次即可在11/7统一领走100级5品钢戟鲨；累计完成全部6次喂养可提前领取。",
+    "duration": "2周（2013-10-24至2013-11-06）",
+    "rewards": [
+      "100级五品钢戟鲨"
+    ],
+    "featuredPets": [
+      "钢戟鲨"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131104-615025.html"
+  },
+  {
+    "id": "evt_dream_space",
+    "title": "幻梦空间（城镇随机红圈精灵）",
+    "date": "2013-06-13",
+    "category": "daily_permanent",
+    "archetype": "wild_special_spawn",
+    "entryPath": "扇贝镇等任意城镇 > 点击脚带红色光圈的随机精灵",
+    "rules": "进入幻梦空间捕捉随机/限定稀有精灵。2014-07-17起VIP2及以上玩家无论胜败皆可直接领走精灵。",
+    "duration": "永久常驻",
+    "rewards": [
+      "随机/限定稀有精灵"
+    ],
+    "featuredPets": [
+      "怒目蟹",
+      "杰杰塔",
+      "飞翼奴"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/405107.html"
+  },
+  {
+    "id": "evt_route18_20_rare",
+    "title": "18号公路稀有精灵 & 20号公路流氓掉落 & 11号公路绝版倒计时",
+    "date": "2013-11-14",
+    "category": "weekly_permanent",
+    "archetype": "wild_special_spawn",
+    "entryPath": "世界地图 > 野外11/18/20号公路",
+    "rules": "18号公路按一三五/二四六（暑期每日2只）轮换出没稀有精灵；20号公路战胜「流氓」概率获稀有新宠；11号公路为即将冬眠绝版精灵的最后1-2周捕捉区。",
+    "duration": "每周轮换",
+    "rewards": [
+      "稀有精灵与临绝版精灵"
+    ],
+    "featuredPets": [
+      "霜珠儿",
+      "海泽尔",
+      "哈欠草",
+      "毒斑虫",
+      "辣球",
+      "冲角蛛",
+      "月牙鸟"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/xiaobian/shenyou/20131224-626149.html"
+  },
+  {
+    "id": "evt_catch_happy_all",
+    "title": "捕捉人人乐（免费赢五品黄金宠）",
+    "date": "2014-01-16",
+    "category": "rotating",
+    "archetype": "gacha_wheel",
+    "entryPath": "活动中心 > 捕捉人人乐",
+    "rules": "免费参与抽取/领养精灵，有机会带走5品黄金精灵（2014-03-20大幅提升领养几率）。",
+    "duration": "定期开放",
+    "rewards": [
+      "随机精灵（最高5品黄金）"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140114-630326.html"
+  },
+  {
+    "id": "evt_7star_fairy_dragon",
+    "title": "七星神龙迎寒假：崔斯特 / 仙女龙（用户记忆「仙女」相关）",
+    "date": "2014-01-09",
+    "category": "monthly_flagship",
+    "archetype": "seven_orb_gacha_or_buyout",
+    "entryPath": "世界地图 > VIP乐园 > 七星神龙（仙女龙）",
+    "rules": "30天限时月度旗舰模板（7k7k 634337证实与七星白虎一致）：3种途径——①抽奖直接出；②抽奖集齐7种龙珠免费兑换黄金2星精灵+酷帅套装；③趣丸币直购（参照七星白虎为50趣丸币）。同期上线极光仙女套装。",
+    "duration": "2014-01-09 至 2014-02-07（30天）",
+    "rewards": [
+      "崔斯特 / 仙女龙（龙系·黄金2星）",
+      "配套时装"
+    ],
+    "featuredPets": [
+      "崔斯特",
+      "仙女龙"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/jingling/long/20140108-629199.html"
+  },
+  {
+    "id": "evt_7star_series",
+    "title": "七星神宠月度轮换系列（白虎/焰虎/扎克/魔狼）",
+    "date": "2014-02-13",
+    "category": "monthly_flagship",
+    "archetype": "seven_orb_gacha_or_buyout",
+    "entryPath": "世界地图 > VIP乐园 > 当期七星入口",
+    "rules": "沿用七星神龙模板：珍珠抽奖直出 / 集齐7颗专属魂珠唤醒 / 50趣丸币直购。配套「夺宝奇兵」7重战力考验（持有当期七星宠领双倍奖，金币可直通）。",
+    "duration": "约30天/期（七星白虎2/13-3/12、七星焰虎3/13-4/9、七星扎克4/11-5/7、七星魔狼灵能狼5/8-6/4）",
+    "rewards": [
+      "黄金2星七星神宠"
+    ],
+    "featuredPets": [
+      "七星白虎",
+      "烟霄虎",
+      "扎克",
+      "灵能狼"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140213-634337.html"
+  },
+  {
+    "id": "evt_happy_wheel",
+    "title": "快乐大转盘（积分换王者12强/圣系神宠）",
+    "date": "2014-02-27",
+    "category": "vip_rotating",
+    "archetype": "gacha_wheel",
+    "entryPath": "世界地图 > VIP乐园（后期亦在趣丸城）> 快乐大转盘",
+    "rules": "每日转动转盘抽取奖励并累积积分，积分可兑换王者之战12强精灵（如亚古斯，玩家攻略称约30元换到）、圣系圣奇奥、固定性格速成剂、全能品质胶囊等。",
+    "duration": "按月轮换（如亚古斯2/27-3/26）",
+    "rewards": [
+      "亚古斯/圣奇奥",
+      "固定性格速成剂",
+      "全能品质胶囊"
+    ],
+    "featuredPets": [
+      "亚古斯",
+      "圣奇奥"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140228-637442.html"
+  },
+  {
+    "id": "evt_vip_lucky_wheel",
+    "title": "VIP幸运转盘（内外双环）",
+    "date": "2014-02-10",
+    "category": "daily_permanent",
+    "archetype": "gacha_wheel",
+    "entryPath": "世界地图 > VIP乐园 > 幸运转盘",
+    "rules": "每天第1次转动位于外环且仅消耗珍珠；第2次起进入内环需消耗趣丸币（2014-03-04起加入魔焰龙）。",
+    "duration": "永久每日",
+    "rewards": [
+      "魔焰龙等精灵与道具"
+    ],
+    "featuredPets": [
+      "魔焰龙"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/vip/20140210-633768.html"
+  },
+  {
+    "id": "evt_scratchcard",
+    "title": "VIP乐园刮刮乐",
+    "date": "2014-03-06",
+    "category": "vip_rotating",
+    "archetype": "scratchcard_dual_currency",
+    "entryPath": "世界地图 > VIP乐园（右下角）> 刮刮乐",
+    "rules": "分两种卡片：①珍珠刮刮卡（攒齐指定张数兑换精灵）；②趣丸币刮刮卡（可直接刮出精灵）。",
+    "duration": "2014-03-06起定期开放（如3/6-3/26）",
+    "rewards": [
+      "极品神宠与道具"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/vip/20140306-638243.html"
+  },
+  {
+    "id": "evt_lucky_value_draw",
+    "title": "幸运大抽奖 & 幸运值兑换",
+    "date": "2014-04-30",
+    "category": "holiday",
+    "archetype": "gacha_wheel_pity_points",
+    "entryPath": "活动中心",
+    "rules": "节庆期间转动转盘获鲜花/药材/道具并累计「幸运值」，用幸运值直接兑换稀有精灵（五一：澎澎/梦妖/小狸/毒斑虫/空卡/阿蛟；暑期8/1-8/14：领完10轮大献礼开启，兑冰卡/小糙兽）。",
+    "duration": "14天（五一/暑期/周年）",
+    "rewards": [
+      "鲜花/药材",
+      "主宠超进化道具",
+      "白银/黄金精灵"
+    ],
+    "featuredPets": [
+      "空卡",
+      "阿蛟",
+      "冰卡",
+      "小糙兽"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140429-646954.html"
+  },
+  {
+    "id": "evt_ticket_carnival_draw",
+    "title": "庆典大狂欢·公路拾点券抽奖（装备/火系/冰系）",
+    "date": "2014-07-10",
+    "category": "holiday",
+    "archetype": "map_pickup_gacha",
+    "entryPath": "野外公路拾取庆典点券 > 活动中心抽奖",
+    "rules": "在公路地图拾取掉落的「庆典点券」，用于活动中心抽奖（绿色精灵装备、强化石、合成石、性格药剂、蓝碎片、火系/冰系精灵）；庆典日10:00-11:00可10点券+10邮票换100贝壳（上限300贝壳）。",
+    "duration": "7天/期（2014年7-9月每周轮换）",
+    "rewards": [
+      "绿色精灵装备",
+      "强化石/合成石",
+      "冰系/火系精灵",
+      "贝壳（限时兑换）"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140903-668562.html"
+  },
+  {
+    "id": "evt_dare_play_dare_take",
+    "title": "敢玩就能拿",
+    "date": "2014-08-08",
+    "category": "rotating",
+    "archetype": "gacha_wheel",
+    "entryPath": "活动中心",
+    "rules": "双周常驻抽奖活动，可抽取可乐冰、五毒蝎、火爆兽等黄金精灵。",
+    "duration": "14天/期（如8/8-8/21、9/4-9/18）",
+    "rewards": [
+      "可乐冰/五毒蝎/火爆兽等黄金精灵"
+    ],
+    "featuredPets": [
+      "可乐冰",
+      "五毒蝎",
+      "火爆兽"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140904-668704.html"
+  },
+  {
+    "id": "evt_crazy_5min_wheel_card",
+    "title": "庆典日整点：疯狂大转盘 / 疯狂牌运来",
+    "date": "2014-07-15",
+    "category": "holiday_timed",
+    "archetype": "timed_5min_guaranteed_draw",
+    "entryPath": "活动中心",
+    "rules": "庆典日11:00-12:00限时1小时，每5分钟免费抽奖/翻牌1次，每次必中，最多领12份大奖（含全能品质胶囊、飞行器、翅膀）。",
+    "duration": "1小时（7/15、8/18、9/6 11:00-12:00）",
+    "rewards": [
+      "最多12份必中奖励",
+      "全能品质胶囊",
+      "翅膀/飞行器"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140813-663473.html"
+  },
+  {
+    "id": "evt_hejing_treasure",
+    "title": "赫晶龙的宝藏（主题家具抽奖）",
+    "date": "2013-10-31",
+    "category": "weekly_permanent",
+    "archetype": "gacha_wheel",
+    "entryPath": "活动中心 / 商城",
+    "rules": "每周随节日切换主题专场（万圣/中世纪/感恩/圣诞/元宵/周年/愚人/夏季），考验眼明手快抽取独特小屋家具。",
+    "duration": "常驻周更主题",
+    "rewards": [
+      "节日限定小屋家具"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618325.html"
+  },
+  {
+    "id": "evt_route14_moneytree",
+    "title": "14号公路·谜之摇钱树",
+    "date": "2013-11-21",
+    "category": "daily_permanent",
+    "archetype": "push_your_luck_harvest",
+    "entryPath": "世界地图 > 野外14号公路 > 摇钱树",
+    "rules": "浇灌/摇晃树苗赢取大量珍珠，有几率掉落「玉叶」（亦可3趣丸币换18个玉叶）。2014-03-27曾作为家族排行榜积分来源；2014-07-17起VIP1一键速成。",
+    "duration": "2013-11-21起永久常驻",
+    "rewards": [
+      "大量珍珠",
+      "玉叶"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131123-618744.html"
+  },
+  {
+    "id": "evt_interview_lotto",
+    "title": "会谈大乐透",
+    "date": "2013-12-26",
+    "category": "daily_permanent",
+    "archetype": "random_encounter_event",
+    "entryPath": "世界地图 > 闯关中心 > 会谈大乐透",
+    "rules": "每日触发随机稀有事件，几率直接获珍稀好宠与丰厚道具。",
+    "duration": "2013-12-26起常驻",
+    "rewards": [
+      "稀有事件奖励",
+      "珍稀精灵"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131224-626354.html"
+  },
+  {
+    "id": "evt_letter_card_system",
+    "title": "字母卡生态（野怪掉落 / 字母闯出来 / 字母卡收藏家 / 兑换师菜菜）",
+    "date": "2013-05-30",
+    "category": "permanent_rotating",
+    "archetype": "collection_exchange",
+    "entryPath": "活动中心（字母卡/兑换师菜菜） & 小屋（字母卡收藏家） & VIP乐园",
+    "rules": "获取：打野怪、帮好友、通关梦幻之塔、小屋字母卡连连看（每日1次1分钟得6张随机卡）、活动中心「字母闯出来」（双线交叉击碎卡牌）。兑换：①7张相同字母卡找菜菜换甜甜圈；②小屋换珍珠或节日稀有家具；③VIP字母卡拼3个单词领奖励+神秘大奖；④周期限定套装（可爱桃花装/奇异摇滚装/爱斯基摩熊熊装/少年冒险装）。",
+    "duration": "永久核心循环 + 限时套装轮换",
+    "rewards": [
+      "甜甜圈",
+      "珍珠",
+      "稀有家具",
+      "限定时装"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140902-668217.html"
+  },
+  {
+    "id": "evt_stamp_mobilization",
+    "title": "邮票总动员（拾拾看小游戏）",
+    "date": "2013-10-17",
+    "category": "daily_permanent",
+    "archetype": "minigame_drop",
+    "entryPath": "活动中心 > 邮票",
+    "rules": "玩「拾拾看」躲避炸弹接道具领取当日邮票（每日数量不同）。邮票可找大善人比尔兑换/抢购/20张抽奖、或100张削弱传说精灵、或在商城换珍珠。",
+    "duration": "常驻/周期回归",
+    "rewards": [
+      "邮票"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/huodong/20131220-625610.html"
+  },
+  {
+    "id": "evt_fruit_seafood_collector",
+    "title": "水果发烧友 / 海鲜商人（以旧换新 & 换670贝壳）",
+    "date": "2013-10-31",
+    "category": "rotating",
+    "archetype": "collection_exchange",
+    "entryPath": "庄园（巡山牌前）或 活动中心",
+    "rules": "上交庄园巡山/出海产出的水果或贝壳，兑换限定时装（侠盗装/万花装）、传说食材（冰冰果/彩虹螺/刀刀果）；2014-07-17至08-28声望达标可用水果兑换最多670贝壳！",
+    "duration": "通常14天/期（暑期贝壳版6周）",
+    "rewards": [
+      "最多670贝壳",
+      "限定时装",
+      "传说食材"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140807-662395.html"
+  },
+  {
+    "id": "evt_furniture_collector",
+    "title": "我为家具狂（格吉斯/吉格斯收家具）",
+    "date": "2013-11-07",
+    "category": "rotating",
+    "archetype": "collection_exchange",
+    "entryPath": "活动中心 / 小屋",
+    "rules": "向NPC赠送指定数量旧家具（低级家具与高级家具回报相同！），换取珍珠、性格药剂、个体药剂、努力值果实或稀有新家具。",
+    "duration": "14天/期（如7/3-7/16、8/1-8/14、9/4-9/18）",
+    "rewards": [
+      "珍珠",
+      "性格药剂",
+      "个体药剂",
+      "努力值果实",
+      "稀有家具"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140904-668698.html"
+  },
+  {
+    "id": "evt_nature_collector",
+    "title": "性格收集狂",
+    "date": "2014-03-06",
+    "category": "rotating",
+    "archetype": "collection_exchange",
+    "entryPath": "活动中心（正中及右侧）",
+    "rules": "向神秘狂人上交指定性格（I/II/III级）的白银或黄金精灵，换取丰厚奖励及指定稀有/繁殖精灵（3月固执→机巧战熊；8月固执→小灵通；9月谨慎→小岩蛛）。",
+    "duration": "14天/期",
+    "rewards": [
+      "机巧战熊 / 小灵通 / 小岩蛛",
+      "珍珠与道具"
+    ],
+    "featuredPets": [
+      "机巧战熊",
+      "小灵通",
+      "小岩蛛"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140904-668701.html"
+  },
+  {
+    "id": "evt_crazy_collect_show",
+    "title": "疯狂收集秀（宝石龙 / 稀有小毒蝎 / 机巧魔灵）",
+    "date": "2014-02-08",
+    "category": "monthly_flagship",
+    "archetype": "collection_bingo_stars",
+    "entryPath": "活动中心 > 疯狂收集秀",
+    "rules": "跨系统大收集：收集指定水果、海鲜、石材、木材、精灵、套装点亮星标（8/15-9/11点亮21颗星免费领机巧魔灵）。",
+    "duration": "约4周/期",
+    "rewards": [
+      "宝石龙 / 稀有小毒蝎 / 机巧魔灵"
+    ],
+    "featuredPets": [
+      "宝石龙",
+      "小毒蝎",
+      "机巧魔灵"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140827-666704.html"
+  },
+  {
+    "id": "evt_constellation_treasure",
+    "title": "16号公路·星座宝藏（星星宝藏）",
+    "date": "2013-11-21",
+    "category": "daily_permanent",
+    "archetype": "maze_key_exchange",
+    "entryPath": "世界地图 > 野外16号公路（中偏左）> 对话当月星座使者",
+    "rules": "耗时约5分钟。多路线迷宫寻宝，与星座使者猜拳（如处女座）收集星座钥匙（黄金/白银钥匙；VIP享推荐路线）。钥匙兑换星座套装（如潮流魔角装/水瓶座装）、料理与珍珠。",
+    "duration": "永久常驻，按十二星座月度轮换",
+    "rewards": [
+      "星座套装",
+      "料理",
+      "珍珠",
+      "家族火热度"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/yewai/20131201-625163.html"
+  },
+  {
+    "id": "evt_fool_coin_lulu",
+    "title": "愚人节明星精灵·钢弹露露（地图拾币+转盘）",
+    "date": "2014-03-27",
+    "category": "holiday",
+    "archetype": "map_pickup_gacha",
+    "entryPath": "主界面右上角 > 愚人节活动",
+    "rules": "大转盘抽中钢弹露露后用「愚人币」兑换。每日第1次点「前去获取」直领10愚人币，第2次自动传送至各场景地图拾取地面愚人币。",
+    "duration": "2014-03-27 至 2014-04-02",
+    "rewards": [
+      "钢弹露露（钢系）"
+    ],
+    "featuredPets": [
+      "钢弹露露"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/369488.html"
+  },
+  {
+    "id": "evt_water_fairy_elena",
+    "title": "水灵仙子·伊伦娜（七色光芒宝珠）",
+    "date": "2014-07-17",
+    "category": "seasonal",
+    "archetype": "collection_exchange",
+    "entryPath": "世界地图 > 社交中心",
+    "rules": "收集「七色光芒宝珠」召唤水系女神伊伦娜；若拥有指定装扮额外获赠20颗宝珠。",
+    "duration": "2014年7月限时",
+    "rewards": [
+      "水灵仙子·伊伦娜（水系）"
+    ],
+    "featuredPets": [
+      "伊伦娜"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/405107.html"
+  },
+  {
+    "id": "evt_panda_assembly",
+    "title": "熊猫大侠拼装秀 / 扳手大收集 / 冰晶降温洛基",
+    "date": "2014-01-16",
+    "category": "holiday",
+    "archetype": "collection_exchange",
+    "entryPath": "活动中心 / 城镇公路",
+    "rules": "收集主题组件（大侠眼镜/战袍；五一公路拾扳手；夏日雪落冰晶）凑齐后直接兑换完整精灵或满努力满个体活动宠。",
+    "duration": "1-4周/期",
+    "rewards": [
+      "熊猫大侠 / 满配皮皮诺 / 洛基"
+    ],
+    "featuredPets": [
+      "熊猫大侠",
+      "皮皮诺",
+      "洛基"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140114-630326.html"
+  },
+  {
+    "id": "evt_ap_spend_pet",
+    "title": "来玩就能拿（消耗行动力得精灵）",
+    "date": "2014-07-17",
+    "category": "seasonal",
+    "archetype": "stamina_milestone",
+    "entryPath": "活动中心",
+    "rules": "参与各类活动累计消耗行动力达标即领稀有白银/黄金精灵，剩余行动力还可抽奖。",
+    "duration": "2014-07-17 至 2014-07-23",
+    "rewards": [
+      "白银/黄金精灵",
+      "抽奖道具"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/405107.html"
+  },
+  {
+    "id": "evt_daily_online_gift",
+    "title": "每日在线领大礼（累时90分钟）",
+    "date": "2013-11-18",
+    "category": "daily_permanent",
+    "archetype": "online_timer_gift",
+    "entryPath": "主界面上方/右上角在线礼包",
+    "rules": "每日累计在线（满90分钟领全套），约得70万经验 + 1.2万珍珠 + 3个水果 + 1件装扮/家具/星座钥匙（VIP经验×2）；2014-07-03起每日另送1个贝壳包。",
+    "duration": "永久每日",
+    "rewards": [
+      "70万经验（VIP×2）",
+      "12,000珍珠",
+      "水果×3",
+      "贝壳包×1",
+      "家具/装扮"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131118-617889.html"
+  },
+  {
+    "id": "evt_daily_signin_vip",
+    "title": "每日签到 & VIP双倍签到",
+    "date": "2013-09-17",
+    "category": "daily_permanent",
+    "archetype": "daily_signin",
+    "entryPath": "主界面签到（2014-03-13小武问候升级）",
+    "rules": "每日签到领累计天数奖励（甜甜圈/珍珠/努力值果实）；2014-08-01起VIP玩家每日额外拥有第2次签到机会。",
+    "duration": "永久每日",
+    "rewards": [
+      "甜甜圈",
+      "海量珍珠",
+      "努力值果实"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140801-661278.html"
+  },
+  {
+    "id": "evt_grand_gift_201409",
+    "title": "暑期/金秋大献礼（每天免费领一只满级精灵，含补签）",
+    "date": "2014-08-08",
+    "category": "holiday",
+    "archetype": "daily_signin_free_pet",
+    "entryPath": "活动中心 / 庆典面板",
+    "rules": "连续4周每天登录/在线直接领满级精灵，错过可补签，VIP2-9免费补签。①8/8-8/14：可乐冰/熊猫大侠/满配翠伊达；②8/15-8/21：洛基/钢铁加鲁鲁/满配魔焰龙；③8/22-8/28：五毒蝎/提莫/机巧魔灵/梦魇/火瀑兽/拉提修/裂魂兽；④8/29-9/4：哈鲁王/婕拉/闪电战马/库巴蜥/恶蛟兽/独角甲士/糙龙兽；⑤9/4-9/11：糙龙兽/怪狼蛛/灵能狼/毒玉儿/雷云獒/岩甲龟/美草鹿(9.10)/爆炎猴。",
+    "duration": "2014-08-08 至 2014-09-11",
+    "rewards": [
+      "每日1只满级强力精灵",
+      "个体药剂"
+    ],
+    "featuredPets": [
+      "翠伊达",
+      "魔焰龙",
+      "提莫",
+      "婕拉",
+      "灵能狼",
+      "美草鹿",
+      "爆炎猴"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140903-668567.html"
+  },
+  {
+    "id": "evt_700day_dila",
+    "title": "相伴700天·圣魔龙尊迪拉全民免费送",
+    "date": "2014-07-17",
+    "category": "holiday",
+    "archetype": "free_milestone_claim",
+    "entryPath": "福利中心 / 庆典面板",
+    "rules": "全体玩家免费领取圣·龙双系精灵「迪拉」；VIP2额外领完全形态「迪拉诺」，VIP4额外领究极形态「奥诺亚克斯」。",
+    "duration": "2014-07-17 至 2014-08-14",
+    "rewards": [
+      "迪拉（全民）",
+      "迪拉诺（VIP2）",
+      "奥诺亚克斯（VIP4）"
+    ],
+    "featuredPets": [
+      "迪拉",
+      "迪拉诺",
+      "奥诺亚克斯"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140801-661280.html"
+  },
+  {
+    "id": "evt_instant_lv100",
+    "title": "敢来就满级（60级+精灵直升100级）",
+    "date": "2014-04-30",
+    "category": "holiday",
+    "archetype": "free_milestone_claim",
+    "entryPath": "活动中心",
+    "rules": "活动期间将背包中任意1只60级以上的精灵直接升至100级。",
+    "duration": "7天/期（五一4/30-5/7、六一5/29、暑期7/3）",
+    "rewards": [
+      "1只精灵直升Lv.100"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140429-646954.html"
+  },
+  {
+    "id": "evt_free_vip_trial",
+    "title": "全民VIP免费试用 & 寒暑假大冲关送正式VIP1",
+    "date": "2013-05-30",
+    "category": "holiday",
+    "archetype": "minigame_drop",
+    "entryPath": "活动中心",
+    "rules": "日常版通过活动中心小游戏获试用VIP；2013六一/端午分别送14/28天体验；2014寒假/暑假「大冲关」达成条件直接送永久正式VIP1。",
+    "duration": "常驻/寒暑假",
+    "rewards": [
+      "试用VIP / 永久正式VIP1"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/389886.html"
+  },
+  {
+    "id": "evt_xiaowu_training",
+    "title": "小武特训（午间13:00-14:00限时福利）",
+    "date": "2013-09-26",
+    "category": "timed_recurring",
+    "archetype": "timed_window_event",
+    "entryPath": "活动中心 / 主界面快捷入口",
+    "rules": "固定在13:00-14:00开启。平时轮换产出珍珠/邮票/字母卡/努力值/道具（含品质胶囊）/贝壳包；周末与节庆日直接赠送整只神宠（翠达达/五毒蝎/发条/稀有可乐冰/熊猫大侠/机巧魔灵）。",
+    "duration": "每周六日或节庆每日 13:00-14:00",
+    "rewards": [
+      "珍珠/邮票/努力值/品质胶囊/贝壳包",
+      "周末限时神宠"
+    ],
+    "featuredPets": [
+      "翠达达",
+      "五毒蝎",
+      "稀有可乐冰",
+      "熊猫大侠",
+      "机巧魔灵"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140903-668568.html"
+  },
+  {
+    "id": "evt_national_quiz",
+    "title": "全民答题（双时段珍珠问答）",
+    "date": "2013-05-30",
+    "category": "timed_recurring",
+    "archetype": "timed_quiz",
+    "entryPath": "主界面活动入口",
+    "rules": "二选一/选择题在线答题赚珍珠，每周更换节日主题题库（感恩/圣诞/春节/历史名人/愚人等）。2013年为14:00-14:20 & 19:00-19:20；2014年起调整为11:00-11:20 & 18:00-18:20。",
+    "duration": "每日2场，每场20分钟",
+    "rewards": [
+      "大量珍珠（寒假专场翻倍）"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140114-630326.html"
+  },
+  {
+    "id": "evt_6star_gauntlet_5min",
+    "title": "庆典日三连爆：绝版传说试练 + 六星大闯关 + 宿敌之战",
+    "date": "2014-07-15",
+    "category": "holiday_timed",
+    "archetype": "timed_celebration_finale",
+    "entryPath": "活动中心 / 庆典专题",
+    "rules": "2014年三大庆典（7/15 500天、8/18二周年、9/6中秋）固定4小时狂欢时刻表：①10:00-11:00点券换300贝壳；②11:00-12:00疯狂转盘/翻牌；③12:00-12:30绝版传说试练（每5分钟挑战1次，结束即得）；④12:30-13:00六星大闯关（白送满级/五品满个体/满努力/满护符/满特性黄金2星精灵！）；⑤13:00-14:00宿敌之战（8/18周瑜VS诸葛亮、9/6诸葛亮VS司马懿，坚持到14:00收六星神将！）。",
+    "duration": "单日 10:00-14:00",
+    "rewards": [
+      "300贝壳",
+      "绝版传说精灵×6",
+      "全满配黄金2星精灵",
+      "六星三国神将（周瑜/诸葛亮/司马懿）"
+    ],
+    "featuredPets": [
+      "周瑜",
+      "诸葛亮",
+      "司马懿"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140903-668530.html"
+  },
+  {
+    "id": "evt_voice_apprentice",
+    "title": "中国好徒弟 & 师徒派对",
+    "date": "2013-10-31",
+    "category": "social_timed",
+    "archetype": "timed_social_show",
+    "entryPath": "社交中心 / 活动中心",
+    "rules": "每天13:00-14:00开启拜师收徒舞台，玩家可向师父投掷鲜花或鸡蛋；2014-08-08起收徒唯一门槛为25,000战力；出师送大量邮票。每周六20:00举行师徒派对，每次10万经验。",
+    "duration": "每日13:00-14:00；师徒派对每周六20:00",
+    "rewards": [
+      "师徒绑定",
+      "出师邮票",
+      "10万经验/次（派对）"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618325.html"
+  },
+  {
+    "id": "evt_voice_family",
+    "title": "中国好家族（家族选秀招募）",
+    "date": "2014-02-20",
+    "category": "social_timed",
+    "archetype": "timed_social_show",
+    "entryPath": "社交中心 / 家族活动",
+    "rules": "各家族大队长/中队长登台当导师，无家族训练师参与竞选，获导师青睐即直接加入强大家族。",
+    "duration": "每日 13:00-14:00 & 21:00-22:00",
+    "rewards": [
+      "快速加入高等级家族"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140304-637907.html"
+  },
+  {
+    "id": "evt_party_tycoon",
+    "title": "派对大亨",
+    "date": "2014-06-12",
+    "category": "social_timed",
+    "archetype": "timed_social_show",
+    "entryPath": "世界地图 > 社交中心 > 派对大亨",
+    "rules": "系统每场抽选1名举办者，参加人数越多举办者获得的鲜花越多；所有参与者结束可领上万珍珠。",
+    "duration": "每日4场：18:00-18:20 / 18:30-18:50 / 19:00-19:20 / 19:30-19:50",
+    "rewards": [
+      "鲜花（举办者）",
+      "上万珍珠（全员）"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/393747.html"
+  },
+  {
+    "id": "evt_tianji_racing",
+    "title": "田忌赛马（周末邮票场）",
+    "date": "2013-11-28",
+    "category": "timed_recurring",
+    "archetype": "timed_window_event",
+    "entryPath": "竞技中心 / 闯关中心",
+    "rules": "经典3v3排阵田忌赛马玩法；周末三天14:00-15:00通关获大量邮票。",
+    "duration": "常驻（邮票加码窗口：周末14:00-15:00）",
+    "rewards": [
+      "大量邮票"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131126-619982.html"
+  },
+  {
+    "id": "evt_king_of_sprites",
+    "title": "王者之战（综合 / 青铜 / 白银 / 黄金分级赛）",
+    "date": "2013-11-28",
+    "category": "pvp",
+    "archetype": "tournament_bracket",
+    "entryPath": "世界地图 > 竞技中心 > 王者之战教官金蝉子",
+    "rules": "分海选赛→晋级赛（192强）→淘汰赛（12强）→冠军赛。2014年4月细分青铜（仅青铜宠，4/21）、白银（白银+青铜，4/28）、黄金（全品质，5/4）。冠军奖金30万珍珠；晋级第2轮即有≥10万珍珠+黄金精灵蛋+固定黄金宠；前12强获属性时装+亚古斯，前4强专属真·亚古斯；获排位解锁最高称号「精灵王」。",
+    "duration": "多周赛季制循环",
+    "rewards": [
+      "冠军30万珍珠",
+      "黄金精灵蛋",
+      "限量属性时装（前12）",
+      "亚古斯/真·亚古斯",
+      "「精灵王」称号"
+    ],
+    "featuredPets": [
+      "亚古斯",
+      "真·亚古斯"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140416-644700.html"
+  },
+  {
+    "id": "evt_tactics_masters",
+    "title": "战术大师赛（公平池自选3宠PVP）",
+    "date": "2014-04-24",
+    "category": "pvp",
+    "archetype": "draft_pvp_tournament",
+    "entryPath": "世界地图 > 竞技中心 > 战术大师赛",
+    "rules": "所有选手从组委会给定的同一批青铜/白银/黄金精灵中任选3只组队参赛，拼阵容搭配、出战顺序与技能策略。",
+    "duration": "2014-04-24起赛季制",
+    "rewards": [
+      "海量珍珠",
+      "黄金精灵蛋",
+      "国王版乔巴（冰·超）"
+    ],
+    "featuredPets": [
+      "国王乔巴"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140422-645802.html"
+  },
+  {
+    "id": "evt_doubles_2v2",
+    "title": "双打大作战（2V2组队赛）",
+    "date": "2014-08-08",
+    "category": "pvp",
+    "archetype": "tournament_bracket",
+    "entryPath": "竞技中心",
+    "rules": "8组训练师随机分组，与强力训练师搭档进行2V2双打争夺冠军。",
+    "duration": "2014-08-08起开放",
+    "rewards": [
+      "大量珍珠"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140807-662395.html"
+  },
+  {
+    "id": "evt_battlefield_peak",
+    "title": "巅峰之战·精灵王战场",
+    "date": "2013-12-12",
+    "category": "pvp",
+    "archetype": "timed_pvp_points",
+    "entryPath": "世界地图 > 竞技中心",
+    "rules": "周五/六/日 13:00-13:55 与 19:00-19:55 开放。累计积分兑换蓝色护符、蓝色特性与当期繁殖神宠（灵克/浣熊小子/彩丘）。",
+    "duration": "约4周/赛季（如8/29-9/25）",
+    "rewards": [
+      "蓝色护符",
+      "蓝色特性",
+      "当期繁殖精灵"
+    ],
+    "featuredPets": [
+      "灵克",
+      "浣熊小子",
+      "彩丘"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140827-666697.html"
+  },
+  {
+    "id": "evt_honor_battle",
+    "title": "荣誉之战",
+    "date": "2013-12-20",
+    "category": "pvp",
+    "archetype": "timed_pvp_points",
+    "entryPath": "世界地图 > 竞技中心 > 荣誉之战",
+    "rules": "每周五17:00-19:00、周六日11:00-13:00开放。2014-04-24起500声望即可打6V6多精灵模式，取消败场扣声望与2周未打衰减，声望上限5000。",
+    "duration": "每周五/六/日固定时段",
+    "rewards": [
+      "荣誉值（换荣誉商店）",
+      "声望值"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/jingji/20131220-625557.html"
+  },
+  {
+    "id": "evt_faction_war",
+    "title": "热血阵营战（光照会VS极英团）",
+    "date": "2013-12-12",
+    "category": "pvp",
+    "archetype": "faction_war",
+    "entryPath": "竞技中心 / 活动中心",
+    "rules": "随机抽取加入光照会或极英团，累积阵营积分决胜。获胜奖神秘金宝箱，积分前100名获大量邮票。",
+    "duration": "限时赛季",
+    "rewards": [
+      "神秘金宝箱",
+      "前100名大量邮票"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/329596.html"
+  },
+  {
+    "id": "evt_egg_race",
+    "title": "勇争精灵蛋（家族队长战力榜）",
+    "date": "2013-12-26",
+    "category": "leaderboard",
+    "archetype": "leaderboard_race",
+    "entryPath": "世界地图 > 竞技中心 > 勇争精灵蛋",
+    "rules": "仅限家族大队长和中队长参赛！提升战斗力角逐榜单排名，争夺黄金精灵蛋。",
+    "duration": "2013-12-26 至 2014-01-15",
+    "rewards": [
+      "黄金精灵蛋"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131224-626361.html"
+  },
+  {
+    "id": "evt_challenge_ranking",
+    "title": "闯关大排行 / 家族排行榜 / 家族王中王",
+    "date": "2013-11-21",
+    "category": "leaderboard",
+    "archetype": "leaderboard_race",
+    "entryPath": "闯关中心 / 家族基地",
+    "rules": "闯关大排行前1000名奖珍珠、前10名奖20万珍珠、前3名曾奖稀有可乐冰。家族排行榜每期轮换主题积分（15号公路温泉红/白蛋、16号公路金/银钥匙、14号公路摇钱树），仅少先队员及以上可领奖。2014-06-13增设「家族王中王」争霸赛（周五18:00）。",
+    "duration": "每2-4周1期",
+    "rewards": [
+      "最高20万珍珠",
+      "稀有可乐冰（前三）",
+      "最强家族称号"
+    ],
+    "featuredPets": [
+      "可乐冰"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618325.html"
+  },
+  {
+    "id": "evt_treasure_hunt",
+    "title": "寻宝大冒险（3v3抢夺 + NPC馆主乱入）",
+    "date": "2013-11-14",
+    "category": "pvp",
+    "archetype": "async_raid_loot",
+    "entryPath": "世界地图 > 竞技中心 > 寻宝大冒险（2014-03-13起野外便捷栏可进）",
+    "rules": "每日可寻宝2次，可3v3抢夺其他玩家宝物；概率遭遇道馆馆主NPC乱入，击败得意外奖励。",
+    "duration": "永久每日2次",
+    "rewards": [
+      "珍珠/宝物道具"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/jingji/20131220-625541.html"
+  },
+  {
+    "id": "evt_leader_reveal",
+    "title": "馆主大揭秘（莫老师/阿彻/翎/吉格斯/橙子/J博士）",
+    "date": "2013-09-30",
+    "category": "story_mega_evo",
+    "archetype": "story_quest_mega_evo",
+    "entryPath": "活动中心 > 馆主大揭秘",
+    "rules": "限时7天剧情外传活动，揭秘馆主与王牌精灵相遇过往。未持有王牌精灵可直接领取，已持有则可直接升至100级或免费超进化。",
+    "duration": "7天/期（如莫老师9/30、阿彻10/24、翎11/21、吉格斯12/19、橙子1/16、J博士7/17）",
+    "rewards": [
+      "馆主王牌精灵 / 免费超进化",
+      "纪念时装"
+    ],
+    "featuredPets": [
+      "狒狒王",
+      "龙牙刀螂",
+      "雷霆战犬",
+      "硬甲龙",
+      "青羽大鹏",
+      "磁力钢颚"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618325.html"
+  },
+  {
+    "id": "evt_starter_mega_evo",
+    "title": "三大主宠超进化演武场",
+    "date": "2014-01-23",
+    "category": "story_mega_evo",
+    "archetype": "energy_charge_mega_evo",
+    "entryPath": "世界地图 > 闯关中心 > 主宠超进化演武场",
+    "rules": "在J博士指导下为花冠鹿/火爆兔/烈波王开展特训，积累进化能量完成超进化（后期暑期大抽奖亦可获超进化道具）。",
+    "duration": "2014-01-23 至 2014-02-09（后续返场）",
+    "rewards": [
+      "草晶兽 / 炎晶兔 / 水晶熊"
+    ],
+    "featuredPets": [
+      "草晶兽",
+      "炎晶兔",
+      "水晶熊"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140121-631633.html"
+  },
+  {
+    "id": "evt_dragon_prince_evo",
+    "title": "龙族太子·赫晶龙超进化（伊特诺斯）& 圣化赫晶龙",
+    "date": "2014-03-06",
+    "category": "vip_rotating",
+    "archetype": "wheel_collect_mega_evo",
+    "entryPath": "世界地图 > VIP乐园 > 龙族太子",
+    "rules": "消耗珍珠转动转盘集齐道具兑换赫晶龙超进化道具，进化为伊特诺斯（专克仙女龙）；亦支持趣丸币一键购买满努力满个体版。后期推出圣·龙双系「圣·伊特诺斯」。",
+    "duration": "2014-03-06 至 2014-03-19",
+    "rewards": [
+      "伊特诺斯（后期：圣·伊特诺斯）"
+    ],
+    "featuredPets": [
+      "赫晶龙",
+      "伊特诺斯",
+      "圣·伊特诺斯"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140306-638200.html"
+  },
+  {
+    "id": "evt_6th_disciple",
+    "title": "六代目弟子招募（入门/进阶/终极考验）",
+    "date": "2013-09-30",
+    "category": "story_quest",
+    "archetype": "multi_week_quest_chain",
+    "entryPath": "活动中心 / 20号公路",
+    "rules": "分入门考验、进阶考验（含第4弹高徒珍妮主持）、终极考验多期开放。",
+    "duration": "2013年9-12月连载",
+    "rewards": [
+      "经验值",
+      "稀有精灵",
+      "大量邮票"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20130926-607107.html"
+  },
+  {
+    "id": "evt_saga_shenzun6",
+    "title": "神尊六将系列（2014年2月-7月完整实装6/6）",
+    "date": "2014-02-20",
+    "category": "flagship_saga",
+    "archetype": "vip_summon_saga",
+    "entryPath": "世界地图 > VIP乐园 / 趣丸城",
+    "rules": "2014上半年的核心顶级系列，全6将均已实装：#1闪光狮鹫·爱洛斯(电,2/20) → #2神翼飞鹏·恰克斯(飞,3/20) → #3熔岩巨兽·提斯坦(4/17) → #4钢铁妖狐·卓玛(5/15) → #5毒沼魔蜥·撒兹勒(6/12) → #6圣奇奥(圣系首发,7/3)。8月底衍生「魔·爱洛斯」。",
+    "duration": "每将约4周限时召唤",
+    "rewards": [
+      "黄金2星神尊六将"
+    ],
+    "featuredPets": [
+      "爱洛斯",
+      "恰克斯",
+      "提斯坦",
+      "卓玛",
+      "撒兹勒",
+      "圣奇奥",
+      "魔·爱洛斯"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/399900.html"
+  },
+  {
+    "id": "evt_saga_tianlong8",
+    "title": "天龙八将系列（仅实装先锋#1克布拉）",
+    "date": "2014-07-10",
+    "category": "flagship_saga",
+    "archetype": "vip_summon_saga",
+    "entryPath": "世界地图 > 趣丸城",
+    "rules": "停更前未完结企划，仅实装首将毒·龙双系「绿甲毒龙·克布拉」。",
+    "duration": "2014-07-10 至 2014-08-06",
+    "rewards": [
+      "克布拉（毒·龙）"
+    ],
+    "featuredPets": [
+      "克布拉"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/402377.html"
+  },
+  {
+    "id": "evt_saga_tianjie12",
+    "title": "天界十二将系列（阿波罗/宙斯/雅典娜装备等）",
+    "date": "2014-07-17",
+    "category": "flagship_saga",
+    "archetype": "vip_summon_saga",
+    "entryPath": "世界地图 > 趣丸城 / 竞技中心",
+    "rules": "停更前未完结企划，实装阿波罗（火，7/17先锋）、宙斯（8/25）等，并推出天界十二将4只黄金2星战斗力组合与雅典娜/天界手持装扮。",
+    "duration": "2014-07-17 起",
+    "rewards": [
+      "天界十二将黄金2星精灵",
+      "专属手持"
+    ],
+    "featuredPets": [
+      "阿波罗",
+      "宙斯"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/405107.html"
+  },
+  {
+    "id": "evt_saga_three_kingdoms",
+    "title": "三国群英传系列（吕布/赵子龙/周瑜/诸葛亮/司马懿/貂蝉/曹操·张飞武器）",
+    "date": "2014-07-17",
+    "category": "flagship_saga",
+    "archetype": "vip_summon_and_rivalry",
+    "entryPath": "趣丸城 / 竞技中心 / 庆典宿敌之战",
+    "rules": "穿越三国主题六星神将：7/17首推飞将军吕布；8/18二周年周瑜(#521 飞·超)VS诸葛亮；8/29貂蝉；9/6中秋诸葛亮VS司马懿。配三国群英传4宠黄金2星战斗力组合。",
+    "duration": "2014-07-17 至 2014-09-06",
+    "rewards": [
+      "六星三国神将",
+      "专属武器时装"
+    ],
+    "featuredPets": [
+      "吕布",
+      "赵子龙",
+      "周瑜",
+      "诸葛亮",
+      "司马懿",
+      "貂蝉"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/405107.html"
+  },
+  {
+    "id": "evt_saga_superhero",
+    "title": "超级英雄系列（斯塔克）",
+    "date": "2014-09-25",
+    "category": "flagship_saga",
+    "archetype": "vip_summon_saga",
+    "entryPath": "[UNVERIFIED / 存疑]",
+    "rules": "停更前夕推出钢·超双系肉盾精灵「斯塔克」（标志技：断罪之刃 钢特145/PP3几率眩晕、眩晕之光 先手眩晕1-3回合）。",
+    "duration": "2014年8-9月",
+    "rewards": [
+      "斯塔克（钢·超）"
+    ],
+    "featuredPets": [
+      "斯塔克"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140925-673547.html"
+  },
+  {
+    "id": "evt_anniv_four_aces",
+    "title": "纪念版四小强全球首发（限时限量）",
+    "date": "2014-03-06",
+    "category": "holiday",
+    "archetype": "pearl_or_premium_purchase",
+    "entryPath": "VIP乐园",
+    "rules": "基础能力与普通版一致但外观更帅；集齐4只激活精灵组合额外+800以上战斗力。珍珠途径单只需80×2,000=160,000珍珠（4只共640,000珍珠），亦可趣丸币直购。",
+    "duration": "2014-03-06 至 2014-04-02",
+    "rewards": [
+      "纪念版四小强（含机巧魔灵/可乐冰/五毒蝎/蛮斗熊猫）",
+      "+800+战斗力组合"
+    ],
+    "featuredPets": [
+      "机巧魔灵",
+      "可乐冰",
+      "五毒蝎",
+      "蛮斗熊猫"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/vip/20140306-638207.html"
+  },
+  {
+    "id": "evt_family_boss_coop",
+    "title": "家族BOSS战 / 家族共退敌",
+    "date": "2013-12-19",
+    "category": "family_coop",
+    "archetype": "guild_coop_boss",
+    "entryPath": "家族基地",
+    "rules": "早期为周五18:00-18:20全族齐力退敌；2014年5-8月常态化为「家族共退敌」，收集「齿轮」兑换限定精灵（5月纪念版可乐冰、7月稀有可乐、8月熊猫大侠）。",
+    "duration": "每周五18:00-18:20 / 周期兑换约3-4周",
+    "rewards": [
+      "齿轮",
+      "甜甜圈/料理",
+      "纪念版可乐冰/稀有可乐/熊猫大侠"
+    ],
+    "featuredPets": [
+      "可乐冰",
+      "熊猫大侠"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131217-624530.html"
+  },
+  {
+    "id": "evt_big_dipper_array",
+    "title": "北斗七星阵（家族协同挂经验）",
+    "date": "2014-01-16",
+    "category": "family_coop",
+    "archetype": "coop_array_buff",
+    "entryPath": "活动中心",
+    "rules": "多名玩家入阵领经验，同家族成员越多额外赠送的甜甜圈越多。",
+    "duration": "2014年寒假限时",
+    "rewards": [
+      "大量经验",
+      "额外甜甜圈"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140114-630326.html"
+  },
+  {
+    "id": "evt_milestone_cp_charm_fame",
+    "title": "全民三榜回馈（战斗力 / 魅力值 / 声望值 & 精灵王之路）",
+    "date": "2013-10-31",
+    "category": "milestone_feedback",
+    "archetype": "stat_threshold_reward",
+    "entryPath": "福利中心 / 城镇「精灵王之路」",
+    "rules": "达成指定阈值直接领奖：①精灵王之路（1000-6000战力送甜甜圈/个体药/胶囊/努力值/草药）；②全民魅力值（送波波/南瓜娃娃/炊火鼠/库巴娃/毒素海豹）；③全民声望值（送表情与属性装扮如小恶魔套装/尾巴/主手）；④战力领贝壳。",
+    "duration": "月度/双周轮换（精灵王之路常驻）",
+    "rewards": [
+      "属性装扮",
+      "稀有精灵",
+      "贝壳",
+      "个体/努力道具"
+    ],
+    "featuredPets": [
+      "波波",
+      "南瓜娃娃",
+      "炊火鼠",
+      "库巴娃",
+      "毒素海豹"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140807-662395.html"
+  },
+  {
+    "id": "evt_recharge_god_suit",
+    "title": "首充豪礼 / 累充送神装（例：玫瑰贵妇套装）",
+    "date": "2013-11-28",
+    "category": "monetization",
+    "archetype": "recharge_feedback",
+    "entryPath": "福利中心 / VIP乐园",
+    "rules": "首充任意金额送价值199趣丸币礼包（黄金精灵蛋+青龙之翼等）；月度累充30元起送努力值果实、金/银精灵蛋、翅膀坐骑、药剂及「欢乐充值券」（兑黄金2星宠）；2014-09-04至09-18充值送全属性神装「玫瑰贵妇套装」。",
+    "duration": "月度/双周轮换",
+    "rewards": [
+      "黄金/白银精灵蛋",
+      "翅膀/飞行坐骑",
+      "欢乐充值券",
+      "全属性神装（玫瑰贵妇套装）"
+    ],
+    "featuredPets": [
+      "梦妖",
+      "宝石龙",
+      "卡瓦迪"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140928-674370.html"
+  },
+  {
+    "id": "evt_summer_camp_movies",
+    "title": "趣丸岛夏令营 & 大电影观影送套装 & 百日精灵大咖秀",
+    "date": "2014-05-29",
+    "category": "seasonal",
+    "archetype": "cutscene_and_gauntlet_hub",
+    "entryPath": "夏令营 / 庄园大电影",
+    "rules": "观看玩家海选投票拍出的官方微电影领限定套装（《冰晶奇恋》→冰雪女王套装、《驯龙小勇士》→蛮角勇者装、《疯狂小野人》→原始人套装）；「百日精灵大咖秀」每过1关送精灵/超进化道具（含幼魔龙/婕拉/巴尔萨/亚古斯）；夏令营签到领贝壳。",
+    "duration": "2014年5月29日起整个暑期",
+    "rewards": [
+      "限定套装",
+      "贝壳",
+      "幼魔龙/婕拉/巴尔萨/亚古斯"
+    ],
+    "featuredPets": [
+      "幼魔龙",
+      "婕拉",
+      "巴尔萨",
+      "亚古斯"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140813-663473.html"
+  },
+  {
+    "id": "evt_beast_mountain",
+    "title": "百兽山系列小游戏（捉虫/捕鱼/气球大赛）",
+    "date": "2014-06-12",
+    "category": "permanent_rotating",
+    "archetype": "minigame_score_loot",
+    "entryPath": "世界地图 > 百兽山（神兽山）",
+    "rules": "2014年6月起逐步开放捉虫大赛（6/12）、捕鱼大赛（7/10）、阿波罗气球大赛（8/8），产出积分、黄金宝箱及精灵装备强化/合成材料。",
+    "duration": "2014-06-12起常驻",
+    "rewards": [
+      "黄金宝箱",
+      "强化石/合成石",
+      "虫系精灵"
+    ],
+    "featuredPets": [
+      "阿波罗"
+    ],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/393747.html"
+  },
+  {
+    "id": "evt_sprite_olympics",
+    "title": "精灵奥林匹克（奖牌兑换）",
+    "date": "2013-09-30",
+    "category": "holiday",
+    "archetype": "minigame_score_loot",
+    "entryPath": "庄园 / 活动中心",
+    "rules": "参与运动会项目夺取金牌/奖牌兑换奖品（2014-08-01至08-14回归，金牌大奖发条魔灵；11/28抢金牌亦同模板）。",
+    "duration": "约14天/期",
+    "rewards": [
+      "发条魔灵",
+      "大礼包"
+    ],
+    "featuredPets": [
+      "发条魔灵"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140807-662395.html"
+  },
+  {
+    "id": "evt_exp_minigames_bundle",
+    "title": "节日经验小游戏群（翻翻乐/大撞击/射射看/大擂鼓/道具翻出来/空中大冒险/圣诞树）",
+    "date": "2013-10-31",
+    "category": "rotating",
+    "archetype": "minigame_drop",
+    "entryPath": "活动中心 / 庄园 / 沉阳市（道具翻出来）/ 圆度市（圣诞树）",
+    "rules": "轻量级1分钟互动：经验翻翻乐（翻牌）、经验大撞击（移动碰撞）、精灵大擂鼓（敲鼓）、道具“翻”出来（免费赢收费道具，2014-04移至沉阳市）、圆度市圣诞树（挂糖果/铃铛/彩灯/袜子）。",
+    "duration": "7-14天/期轮换",
+    "rewards": [
+      "海量经验",
+      "免费收费道具",
+      "节日礼盒"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131224-626157.html"
+  },
+  {
+    "id": "evt_charity_board",
+    "title": "趣丸岛慈善榜（慈善券赠未充值好友）",
+    "date": "2014-08-29",
+    "category": "social_monetization",
+    "archetype": "gifting_leaderboard",
+    "entryPath": "福利中心（榜单）> 毒雾道馆找慈善会长阿宝（兑换）",
+    "rules": "每充值10趣丸币获得1张「慈善券」，券越多慈善榜排名越高；慈善券可赠送给从未充值过的好友，由其赴毒雾道馆找阿宝兑换趣丸币。",
+    "duration": "2014-08-29起",
+    "rewards": [
+      "慈善榜排名",
+      "好友兑换趣丸币"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140903-668481.html"
+  },
+  {
+    "id": "evt_card_prepaid_bonus",
+    "title": "实体充值卡首充送宠（KK卡 / 乐乐卡 / 骏网卡）",
+    "date": "2014-04-30",
+    "category": "monetization",
+    "archetype": "channel_first_recharge",
+    "entryPath": "充值中心",
+    "rules": "首次使用实体「乐乐卡」充值送乔巴（2014-04-30）或蓝波（2014-08-01至08-28）；首充「骏网卡」亦送蓝波（2014-08-22至09-25）。",
+    "duration": "周期轮换",
+    "rewards": [
+      "乔巴 / 蓝波"
+    ],
+    "featuredPets": [
+      "乔巴",
+      "蓝波"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140807-662395.html"
+  },
+  {
+    "id": "evt_weekend_exp_mult",
+    "title": "全服多倍经验周/周末（2×/3×/4×/6×/8×）",
+    "date": "2013-05-16",
+    "category": "recurring_buff",
+    "archetype": "global_multiplier",
+    "entryPath": "全服野外挂机自动生效（22号公路等）",
+    "rules": "常态周一至五挂机2倍经验、周末全天3倍（300%）；六一/端午/春节寒假4倍（400%）；2014-07-15 500天庆典周6倍（600%）；2014-08-15二周年庆典周8倍（800%）。叠加徽章+经验卡收益更高。",
+    "duration": "常驻周末 / 节庆整周",
+    "rewards": [
+      "200% ~ 800% 野外经验倍率"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140813-663473.html"
+  },
+  {
+    "id": "evt_7k7k_web_singles_newyear",
+    "title": "7k7k站外专题活动（国庆/双十一光棍节/双旦/新年大派送）",
+    "date": "2013-10-01",
+    "category": "portal_promo",
+    "archetype": "external_web_campaign",
+    "entryPath": "news.7k7k.com/snjlw/{13-10-1, 11-11, 14-1-1, 2014newyear}/",
+    "rules": "双十一「光棍节大闯关」告白积分前90名奖VIP1；双旦「孵化箱+圣诞袜」跨年双倍热量（12/31 17:00起）；2014新年大派送发5000份礼包（3倍经验卡×2+小甜甜圈×99+企鹅套装）、1000份300趣丸币、200份永久VIP1、50只熊猫玩偶。",
+    "duration": "节庆期间",
+    "rewards": [
+      "永久VIP1",
+      "300趣丸币",
+      "企鹅套装",
+      "99小甜甜圈",
+      "实物熊猫玩偶"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140115-630664.html"
+  },
+  {
+    "id": "evt_tibu_yaqi_ezreal_lanbao",
+    "title": "2014暑期单宠专属小游戏（提布/亚奇/伊泽尔/蓝宝）",
+    "date": "2014-08-08",
+    "category": "seasonal",
+    "archetype": "minigame_score_loot",
+    "entryPath": "竞技中心 / 庄园",
+    "rules": "①绝世海鲜控·提布（接海鲜躲仙人掌球积分领宠）；②夜空探险·亚奇（探险+射击积分领宠）；③伊泽尔的极限防守（防守收集翡翠叶领宠）；④神奇连连看·蓝宝（收集蓝水晶领宠）。",
+    "duration": "2014年8月",
+    "rewards": [
+      "提布 / 亚奇 / 伊泽尔 / 蓝宝",
+      "水果海鲜礼包"
+    ],
+    "featuredPets": [
+      "提布",
+      "亚奇",
+      "伊泽尔",
+      "蓝宝"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140807-662395.html"
+  },
+  {
+    "id": "evt_mood_week",
+    "title": "精灵心情周（每周系别×品质动态Buff/Debuff）",
+    "date": "2013-11-21",
+    "category": "weekly_permanent",
+    "archetype": "global_meta_modifier",
+    "entryPath": "全局自动生效（公告公示）",
+    "rules": "每周指定若干「属性×品质」组合处于「亢奋」状态（实力提升）或「低落」状态（实力下降），例：2013-11-28虫/斗青铜亢奋、钢白银低落；2014-02-08电/飞/地白银亢奋、超/冰/龙白银低落，鼓励冷门低阶宠上场。",
+    "duration": "2013-11-21起每周轮换",
+    "rewards": [
+      "对战动态数值波动（打破唯黄金论）"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131126-619982.html"
+  },
+  {
+    "id": "evt_golden_island_lore_relics",
+    "title": "公路剧情收集日常（19号超进化之谜 / 20号黄金岛传说 / 鲁邦三世考古）",
+    "date": "2013-11-14",
+    "category": "daily_permanent",
+    "archetype": "npc_lore_daily",
+    "entryPath": "19号公路（扫地老爷爷）/ 17·20号公路（六代目会长/扫地老爷爷）/ 扇贝镇（考古发掘）",
+    "rules": "听NPC讲述超进化/黄金岛故事直接领技能石等奖励；考古收集文物交鲁邦三世换奖励与故事。2014-07-17起VIP1可一键速成黄金岛传说与超进化故事。",
+    "duration": "永久常驻",
+    "rewards": [
+      "技能石",
+      "珍珠",
+      "考古收藏奖励"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131119-618325.html"
+  },
+  {
+    "id": "evt_pearl_mountain_war",
+    "title": "山珍争夺战（珍珠矿山占领）",
+    "date": "2014-01-16",
+    "category": "daily_permanent",
+    "archetype": "territory_idle_loot",
+    "entryPath": "珍珠山",
+    "rules": "占领珍珠矿山持续产出大量珍珠，结合实力、运气与策略。",
+    "duration": "2014-01-16起开放",
+    "rewards": [
+      "大量珍珠"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20140114-630326.html"
+  },
+  {
+    "id": "evt_gold_coin_daily",
+    "title": "全民领金币 → 贝壳大放送",
+    "date": "2014-02-27",
+    "category": "daily_permanent",
+    "archetype": "daily_currency_claim",
+    "entryPath": "VIP乐园（2014-03-13起野外便捷栏可领）> 背包「精灵-精灵道具」开启金币包/贝壳包",
+    "rules": "普通与VIP玩家每日免费领金币包（VIP6最高7金币/天），2014-07-03更名贝壳/贝壳包。可在金币/贝壳商城兑换个体强化剂、黄金1星蛋、努力值（69金币=60点战力）、珍珠。",
+    "duration": "永久每日",
+    "rewards": [
+      "金币 / 贝壳"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/vip/20140306-638221.html"
+  },
+  {
+    "id": "evt_vip_weekly_luck_fashion",
+    "title": "VIP乐园常规三件套（VIP周任务 / 祝你好运 / VIP时尚）",
+    "date": "2013-12-05",
+    "category": "vip_permanent",
+    "archetype": "vip_daily_weekly",
+    "entryPath": "世界地图 > VIP乐园",
+    "rules": "①VIP周任务（5分钟，每周赢当期新稀有宠如刺海胆/柒角虫）；②祝你好运（每周1次，1分钟按提示猜组合，保底10万经验）；③VIP时尚（每日1分钟献爱心，攒爱心值换套装）。",
+    "duration": "永久",
+    "rewards": [
+      "当周稀有精灵",
+      "≥10万经验/周",
+      "VIP时尚套装"
+    ],
+    "featuredPets": [
+      "刺海胆",
+      "柒角虫"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/vip/20131221-625796.html"
+  },
+  {
+    "id": "evt_bill_stamp_hub",
+    "title": "大善人比尔四项服务（能力祝福 / 邮票兑换 / 定时抢购 / 20邮票抽奖）",
+    "date": "2013-12-05",
+    "category": "daily_permanent",
+    "archetype": "npc_exchange_shop",
+    "entryPath": "世界地图 > VIP乐园 > 比尔<收集协会会长>",
+    "rules": "①能力祝福：VIP1攻+2/特攻+2，VIP2-6攻+3/特攻+3；②定时邮票抢购（体力强化道具/精灵约战卡等）；③周期邮票兑换（体力强化药剂/二级性格药）；④20邮票转盘抽奖（可抽品质胶囊，2014-04-24起VIP0亦可参与！）。",
+    "duration": "永久每日/定时",
+    "rewards": [
+      "临时攻/特攻+2~+3祝福",
+      "体力强化剂",
+      "约战卡",
+      "品质胶囊"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "https://news.7k7k.com/snjlw/8/vip/20131221-625789.html"
+  },
+  {
+    "id": "evt_home_5_lieming",
+    "title": "小屋五大三阶递进「猎命式」养成（大餐 / 护符 / 特性 / 采摘 / 修炼）",
+    "date": "2014-01-03",
+    "category": "daily_permanent",
+    "archetype": "three_tier_push_your_luck",
+    "entryPath": "世界地图 > 小屋 > 大餐 / 护符 / 特性 / 采摘 / 修炼（VIP2起可一键速成）",
+    "rules": "共用「2×8=16格暂存箱 + 3阶递进场景/NPC + 一键拾取」框架：①大餐（土耳其[5000经验+小甜甜圈]→法国→中国，R1消耗100珍珠）；②护符（森林→矿洞→五毒窟[稀有×3]，产普通/良好/优秀护符）；③特性（马克→青年训练师→扫地老爷爷，R1消耗100珍珠，蓝色特性+92战力）；④采摘（上古之树个体果实）；⑤修炼（努力值池）。荣誉会员享额外每日次数。",
+    "duration": "永久每日",
+    "rewards": [
+      "经验/甜甜圈",
+      "护符",
+      "特性",
+      "个体果实",
+      "努力值"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/369468.html"
+  },
+  {
+    "id": "evt_thanksgiving_trust",
+    "title": "感恩节委托 & 感恩大使（炊火鼠）",
+    "date": "2013-11-28",
+    "category": "holiday",
+    "archetype": "commission_exchange",
+    "entryPath": "活动中心",
+    "rules": "完成感恩节委托任务累计40感恩值兑换炊火鼠（11/29-12/1登录亦直接赠炊火鼠与品质胶囊）；同期开展小雪的感恩宴会。",
+    "duration": "2013-11-28 至 2013-12-04",
+    "rewards": [
+      "炊火鼠",
+      "感恩节纪念装扮",
+      "家具与经验"
+    ],
+    "featuredPets": [
+      "炊火鼠"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/jingling/20131128-620367.html"
+  },
+  {
+    "id": "evt_universal_mega_2rmb",
+    "title": "全民超进化2元抽奖 & 乐透技能石",
+    "date": "2014-07-10",
+    "category": "monetization",
+    "archetype": "gacha_wheel",
+    "entryPath": "世界地图 > 趣丸城",
+    "rules": "仅需2元参与超进化道具抽奖，覆盖光照会/极英团馆主精灵及部分黄金传说精灵超进化道具。",
+    "duration": "2014-07-10 至 2014-08-06",
+    "rewards": [
+      "各系馆主/传说精灵超进化道具"
+    ],
+    "featuredPets": [],
+    "sourceUrl": "http://news.4399.com/gonglue/jlw/xinwen/402377.html"
+  },
+  {
+    "id": "evt_pet_upgrade_race",
+    "title": "单宠升级送甜甜圈（奈奈花/剧毒蜈蚣/磁力巨蟹）",
+    "date": "2013-10-31",
+    "category": "rotating",
+    "archetype": "levelup_milestone",
+    "entryPath": "活动中心",
+    "rules": "馆主超进化前夕预热活动：将指定馆主王牌精灵练级达标，返还大量甜甜圈奖励。",
+    "duration": "7天/期",
+    "rewards": [
+      "大量甜甜圈"
+    ],
+    "featuredPets": [
+      "奈奈花",
+      "剧毒蜈蚣",
+      "磁力巨蟹"
+    ],
+    "sourceUrl": "https://news.7k7k.com/snjlw/20131126-619982.html"
+  }
+]

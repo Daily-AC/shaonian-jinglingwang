@@ -1,0 +1,47 @@
+name: 童年记忆 / 考古素材投稿
+description: 分享你保存的《少年精灵王》老截图、录屏、SWF、音频、精灵数据或剧情回忆（无需会写代码！）
+title: "[考古] "
+labels: ["archive", "community"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **非常感谢你帮忙抢救这段童年记忆！**
+        已有档案总览见 [`research/README.md`](../../blob/main/research/README.md)。即使只是一张模糊的老截图或一句记得的台词，也很珍贵！
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 投稿类型
+      options:
+        - 原版截图 / 贴吧老图
+        - 实况录屏 / 视频链接
+        - Flash 文件（.swf）/ 客户端缓存 / 抓包
+        - 原版 BGM / 音效音频
+        - 精灵资料 / 进化条件 / 技能与数值记忆
+        - 剧情台词 / 活动规则 / 地图细节回忆
+        - 纠错现有 research/ 档案中的偏差
+    validations:
+      required: true
+  - type: textarea
+    id: content
+    attributes:
+      label: 资料内容或回忆描述
+      description: 可直接拖拽图片，或粘贴网盘/视频/归档链接，并尽量说明对应的大致年份或版本。
+      placeholder: 例如：我翻到 2013 年夏天在 15 号公路温泉的 3 张老截图……
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: 来源与可信度说明
+      description: 例如：本人当年实机截图 / B 站 UP 主录屏链接 / 个人记忆（待交叉核实）。
+      placeholder: 例如：个人当年保存在 QQ 空间的原图（约 2013-08）
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 投稿确认
+      options:
+        - label: 我理解本项目为纯非商业怀旧存档与学习复刻，且投稿内容不含个人隐私信息或第三方侵权付费素材。
+          required: true
