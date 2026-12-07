@@ -119,7 +119,8 @@ npm run build
 
 ```json
 {
-  "sshHost": "your-ssh-host-alias",
+  "dbSshHost": "your-game-server-ssh-host",
+  "qqSshHost": "your-onebot-ssh-host",
   "bridgeContainer": "your-onebot-bridge-container",
   "groupId": "123456789",
   "deployScript": "/path/to/your/deploy.sh",
@@ -130,6 +131,7 @@ npm run build
   "maxChars": 480
 }
 ```
+（若游戏服与 OneBot 容器在同一台机器上，也可只填一个 `"sshHost"`。）
 
 - 详细范式见 [ADR-001：内外循环自动化开发范式](docs/adr/2026-12-07-inner-outer-loop.md)。
 - `scripts/loop/announce-release.sh` **默认 `--dry-run`**，不会在未显式传 `--send` 时发出任何消息。

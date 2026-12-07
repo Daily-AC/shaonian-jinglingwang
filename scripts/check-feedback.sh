@@ -10,7 +10,7 @@
 #   DAYS=7                  Lookback window for telemetry funnel & errors (default: 7)
 #   FEEDBACK_LIMIT=20       Number of recent feedback rows (default: 20)
 #   ERROR_LIMIT=10          Number of recent client_error rows (default: 10)
-#   SNJLW_SSH_HOST=<host>   SSH host alias (or set sshHost in local/config/loop.json)
+#   SNJLW_DB_SSH_HOST=<h>   SSH host for SQLite/uploads (fallback: SNJLW_SSH_HOST / local/config/loop.json dbSshHost -> sshHost)
 #   SNJLW_CONTAINER=<name>  Override remote Docker container name auto-detection
 #   SNJLW_REMOTE_HOST_DB=/srv/data/snjlw/snjlw.sqlite
 #   SNJLW_CONTAINER_DB=/data/snjlw.sqlite
@@ -47,7 +47,8 @@ read_local_cfg() {
 DAYS="${DAYS:-7}"
 FEEDBACK_LIMIT="${FEEDBACK_LIMIT:-20}"
 ERROR_LIMIT="${ERROR_LIMIT:-10}"
-SSH_HOST="${SNJLW_SSH_HOST:-$(read_local_cfg sshHost)}"
+SSH_HOST="${SNJLW_DB_SSH_HOST:-${SNJLW_SSH_HOST:-$(read_local_cfg dbSshHost)}}"
+SSH_HOST="${SSH_HOST:-$(read_local_cfg sshHost)}"
 REMOTE_HOST_DB="${SNJLW_REMOTE_HOST_DB:-$(read_local_cfg remoteHostDb)}"
 REMOTE_HOST_DB="${REMOTE_HOST_DB:-/srv/data/snjlw/snjlw.sqlite}"
 CONTAINER_DB="${SNJLW_CONTAINER_DB:-/data/snjlw.sqlite}"
@@ -281,7 +282,7 @@ if [[ -n "${SNJLW_DB_PATH:-}" ]]; then
 fi
 
 if [[ -z "$SSH_HOST" ]]; then
-  echo "Error: set SNJLW_DB_PATH for local inspection, or configure SNJLW_SSH_HOST (or local/config/loop.json -> sshHost) for remote inspection." >&2
+  echo "Error: set SNJLW_DB_PATH for local inspection, or configure SNJLW_DB_SSH_HOST / SNJLW_SSH_HOST (or local/config/loop.json -> dbSshHost) for remote inspection." >&2
   exit 1
 fi
 

@@ -4,9 +4,9 @@
 # never stores or prints tokens.
 #
 # Config precedence: env vars > local/config/loop.json (gitignored).
-#   SNJLW_SSH_HOST         SSH host running the OneBot container
+#   QQ_SSH_HOST             SSH host running the OneBot container (fallback: SNJLW_SSH_HOST / qqSshHost -> sshHost)
 #   ONEBOT_BRIDGE_CONTAINER Container name (also accepts DSH_BRIDGE_CONTAINER)
-#   QQ_GROUP_ID            Target QQ group ID
+#   QQ_GROUP_ID             Target QQ group ID
 #
 # Usage:
 #   ./scripts/pull-qq-group.sh                  # Pull latest 80 messages from configured group
@@ -31,7 +31,8 @@ read_local_cfg() {
   ' "$COMMON_ROOT/local/config/loop.json" "$1"
 }
 
-SSH_HOST="${SNJLW_SSH_HOST:-$(read_local_cfg sshHost)}"
+SSH_HOST="${QQ_SSH_HOST:-${SNJLW_SSH_HOST:-$(read_local_cfg qqSshHost)}}"
+SSH_HOST="${SSH_HOST:-$(read_local_cfg sshHost)}"
 BRIDGE_CONTAINER="${ONEBOT_BRIDGE_CONTAINER:-${DSH_BRIDGE_CONTAINER:-$(read_local_cfg bridgeContainer)}}"
 GROUP_ID="${QQ_GROUP_ID:-$(read_local_cfg groupId)}"
 COUNT=80
@@ -68,7 +69,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$SSH_HOST" || -z "$BRIDGE_CONTAINER" ]]; then
-  echo "Error: configure SNJLW_SSH_HOST and ONEBOT_BRIDGE_CONTAINER (or local/config/loop.json)." >&2
+  echo "Error: configure QQ_SSH_HOST (or SNJLW_SSH_HOST) and ONEBOT_BRIDGE_CONTAINER (or local/config/loop.json)." >&2
   exit 1
 fi
 if [[ "$MODE" != "groups" ]] && ! [[ "$GROUP_ID" =~ ^[0-9]+$ ]]; then

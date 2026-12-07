@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: 加入 QQ 交流群【少年精灵王复刻】（1135863747）
+    url: https://qm.qq.com/q/NVC2FlW1iY
+    about: 和老玩家与开发者实时交流、看更新通知、分享童年回忆
   - name: 查看最新更新公告
     url: https://snjlw.z10.dev/updates
     about: 看看你遇到的问题是不是已经在最新版本修复

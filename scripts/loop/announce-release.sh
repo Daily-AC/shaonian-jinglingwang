@@ -93,7 +93,7 @@ PLAN_JSON="$(node -e '
     } catch {}
   }
 
-  const sshHost = process.env.SNJLW_SSH_HOST || cfg.sshHost || "";
+  const sshHost = process.env.QQ_SSH_HOST || process.env.SNJLW_SSH_HOST || cfg.qqSshHost || cfg.sshHost || "";
   const bridgeContainer = process.env.ONEBOT_BRIDGE_CONTAINER || process.env.DSH_BRIDGE_CONTAINER || cfg.bridgeContainer || "";
   const groupId = String(groupOverride || process.env.QQ_GROUP_ID || cfg.groupId || "0");
   const quietStart = process.env.ANNOUNCE_QUIET_START || cfg.quietStart || "23:30";
@@ -272,7 +272,7 @@ if [[ "${#BLOCKS[@]}" -gt 0 ]]; then
   exit 1
 fi
 if [[ -z "$SSH_HOST" || -z "$BRIDGE_CONTAINER" || "$GROUP_ID" == "0" ]]; then
-  echo "Error: configure SNJLW_SSH_HOST, ONEBOT_BRIDGE_CONTAINER, and QQ_GROUP_ID (or local/config/loop.json) before using --send." >&2
+  echo "Error: configure QQ_SSH_HOST (or SNJLW_SSH_HOST), ONEBOT_BRIDGE_CONTAINER, and QQ_GROUP_ID (or local/config/loop.json) before using --send." >&2
   exit 1
 fi
 

@@ -61,7 +61,8 @@ function readLocalConfig() {
 const localCfg = readLocalConfig();
 
 const opts = {
-  sshHost: process.env.SNJLW_SSH_HOST || localCfg.sshHost || '',
+  dbSshHost: process.env.SNJLW_DB_SSH_HOST || process.env.SNJLW_SSH_HOST || localCfg.dbSshHost || localCfg.sshHost || '',
+  qqSshHost: process.env.QQ_SSH_HOST || process.env.SNJLW_SSH_HOST || localCfg.qqSshHost || localCfg.sshHost || '',
   groupId: String(process.env.QQ_GROUP_ID || localCfg.groupId || ''),
   qqCount: Number(process.env.QQ_COUNT || localCfg.qqCount || 100),
   feedbackLimit: Number(process.env.FEEDBACK_LIMIT || localCfg.feedbackLimit || 50),
@@ -154,8 +155,8 @@ if (!opts.skipQq && !/^\d+$/.test(opts.groupId)) {
   console.error('Error: configure QQ_GROUP_ID (or local/config/loop.json -> groupId) or pass --skip-qq.');
   process.exit(1);
 }
-if (!opts.skipDb && !opts.dbPath && !opts.sshHost) {
-  console.error('Error: set SNJLW_DB_PATH or SNJLW_SSH_HOST (or local/config/loop.json -> sshHost), or pass --skip-db.');
+if (!opts.skipDb && !opts.dbPath && !opts.dbSshHost) {
+  console.error('Error: set SNJLW_DB_PATH or SNJLW_DB_SSH_HOST (or local/config/loop.json -> dbSshHost), or pass --skip-db.');
   process.exit(1);
 }
 
@@ -201,7 +202,7 @@ function fetchQqMessages() {
     ['--group', opts.groupId, '--count', String(opts.qqCount), '--json'],
     {
       cwd: repoRoot,
-      env: { ...process.env, SNJLW_SSH_HOST: opts.sshHost },
+      env: { ...process.env, ...(opts.qqSshHost ? { QQ_SSH_HOST: opts.qqSshHost } : {}) },
       encoding: 'utf8',
       timeout: 25000,
       maxBuffer: 8 * 1024 * 1024,
@@ -360,7 +361,7 @@ docker exec "$CONTAINER" node --no-warnings -e "$JS_CODE" "$CONTAINER_DB" "$DAYS
       'BatchMode=yes',
       '-o',
       'ConnectTimeout=10',
-      opts.sshHost,
+      opts.dbSshHost,
       'bash',
       '-s',
       '--',
@@ -386,13 +387,13 @@ function syncFeedbackImages() {
   try {
     execFileSync(
       'ssh',
-      ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', opts.sshHost, `test -d '${remoteUploads}'`],
+      ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', opts.dbSshHost, `test -d '${remoteUploads}'`],
       { timeout: 12000 },
     );
   } catch {
     return { synced: false, note: 'no remote feedback_uploads directory yet' };
   }
-  execFileSync('rsync', ['-a', `${opts.sshHost}:${remoteUploads}/`, `${opts.imageDir}/`], {
+  execFileSync('rsync', ['-a', `${opts.dbSshHost}:${remoteUploads}/`, `${opts.imageDir}/`], {
     timeout: 45000,
   });
   const count = fs.readdirSync(opts.imageDir).filter((f) => !f.startsWith('.')).length;

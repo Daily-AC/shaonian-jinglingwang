@@ -1,6 +1,7 @@
 # 少年精灵王 · 开源复刻与考古档案馆（Sinomon Master）
 
 [![CI](https://github.com/Daily-AC/shaonian-jinglingwang/actions/workflows/ci.yml/badge.svg)](https://github.com/Daily-AC/shaonian-jinglingwang/actions/workflows/ci.yml)
+[![QQ 交流群](https://img.shields.io/badge/QQ%E7%BE%A4-1135863747-12B7F5?logo=tencentqq&logoColor=white)](https://qm.qq.com/q/NVC2FlW1iY)
 [![Code License: MIT](https://img.shields.io/badge/Code-MIT-blue.svg)](LICENSE)
 [![Research License: CC BY-NC-SA 4.0](https://img.shields.io/badge/Research-CC%20BY--NC--SA%204.0-orange.svg)](NOTICE)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933.svg)](package.json)
@@ -12,6 +13,7 @@
 
 - **在线试玩**：[https://snjlw.z10.dev](https://snjlw.z10.dev)
 - **更新公告**：[https://snjlw.z10.dev/updates](https://snjlw.z10.dev/updates)
+- **玩家与开发交流 QQ 群**：[少年精灵王复刻（`1135863747`）](https://qm.qq.com/q/NVC2FlW1iY)
 - **考古资料总览**：[research/README.md](research/README.md)（含 519 MB 原始录屏/站点归档/贴吧原图 [GitHub Release 下载](https://github.com/Daily-AC/shaonian-jinglingwang/releases/tag/archive-2026-12)）
 - **贡献与开发范式**：[CONTRIBUTING.md](CONTRIBUTING.md) · [CLAUDE.md](CLAUDE.md)
 
@@ -147,6 +149,16 @@ node scripts/verify-ftue-bbox.mjs          # 新号 step 0~6 真浏览器 HUD �
 1. **老玩家记忆与老素材投稿**（无需会写代码！）：使用「童年记忆 / 考古素材投稿」Issue 模板分享你记得的精灵数值、剧情台词、活动规则、老截图或录屏链接。
 2. **体验反馈与 Bug 报告**：通过游戏顶部「意见信箱」附图反馈，或提交 Bug Report Issue。
 3. **代码、美术与 AI Coding 贡献**：遵循「**先 1:1 还原原版，再克制优化**」铁律，先读 [CLAUDE.md](CLAUDE.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)，在独立分支/worktree 开发并通过全部 CI 门禁后提 PR。
+
+---
+
+## 加入交流群
+
+欢迎加入玩家与复刻开发者交流 QQ 群 **【少年精灵王复刻】**（群号：`1135863747`），第一时间看版本更新、一起联机捉宠、分享老截图与童年回忆：
+
+- **一键加群**：[https://qm.qq.com/q/NVC2FlW1iY](https://qm.qq.com/q/NVC2FlW1iY)
+
+<img src="docs/images/qq-group-qr.jpg" alt="QQ 群 少年精灵王复刻（1135863747）二维码" width="260" />
 
 ---
 
