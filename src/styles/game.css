@@ -986,75 +986,276 @@
 }
 
 /* ============================================================================
-   3. AUTHENTIC 2013 OVERWORLD HUD (Exact 960x560 geometry!)
+   3. AUTHENTIC 2013 DUAL HUD (Overworld Charcoal-Silver + Cozy Frameless Room)
+   Exact 960x560 geometry — ZERO backdrop-filter!
    ============================================================================ */
 .hud-avatar-wrap {
   position: absolute;
-  top: 6px;
-  left: 8px;
+  top: 4px;
+  left: 6px;
   display: flex;
   align-items: flex-start;
   gap: 0;
   z-index: var(--z-hud);
 }
 
-.hud-avatar-ring {
+.h13-avatar-slot {
   position: relative;
-  width: 62px;
-  height: 62px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 38% 30%, #FFE89C 0%, #D99232 100%);
-  border: 3px solid var(--ink-dark);
-  box-shadow: inset 0 0 0 2.5px #FFF6D6, 0 3px 8px rgba(0, 0, 0, 0.5);
-  overflow: hidden;
+  width: 70px;
+  height: 70px;
   flex-shrink: 0;
-  z-index: 2;
-  transition: transform 100ms ease;
-}
-.hud-avatar-ring:hover {
-  transform: scale(1.06);
+  z-index: 3;
 }
 
+.hud-avatar-ring {
+  position: relative;
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 28%, #FFF6D2 0%, #DFD3B0 65%, #9B8E6E 100%);
+  border: 2.5px solid #0C0C0B;
+  box-shadow:
+    inset 0 0 0 2.5px #E2E6EC,
+    inset 0 0 0 4px #242321,
+    0 0 0 1px rgba(235, 239, 245, 0.72),
+    0 3px 7px rgba(0, 0, 0, 0.58);
+  overflow: hidden;
+  display: block;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 100ms ease, filter 100ms ease;
+}
+.hud-avatar-ring:hover {
+  transform: scale(1.05);
+  filter: brightness(1.06);
+}
+
+/* Classic 2013 top-left bronze-gold "友" circular badge on avatar rim */
+.h13-avatar-friend {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #FFE98A 0%, #D98E1E 62%, #7D4408 100%);
+  border: 1.8px solid #160A03;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 224, 0.85), 0 1.5px 3px rgba(0, 0, 0, 0.65);
+  color: #FFFBE8;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  -webkit-text-stroke: 1.8px #2B1002;
+  paint-order: stroke fill;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  z-index: 4;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+.h13-avatar-friend:hover {
+  transform: scale(1.12);
+  filter: brightness(1.1);
+}
+
+/* Authentic 2013 chunky bronze cartoon gear pinned at bottom-left of avatar */
+.h13-avatar-gear {
+  position: absolute;
+  bottom: -2px;
+  left: -3px;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 4;
+  transition: transform 120ms ease, filter 90ms ease;
+}
+.h13-avatar-gear img {
+  width: 25px;
+  height: 25px;
+  object-fit: contain;
+  filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.78));
+}
+.h13-avatar-gear:hover {
+  transform: rotate(28deg) scale(1.12);
+  filter: brightness(1.12);
+}
+
+.h13-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.h13-date-text {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #FFF4D2;
+  letter-spacing: 0.02em;
+  -webkit-text-stroke: 2.4px #110F0D;
+  paint-order: stroke fill;
+  text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.72);
+}
+.h13-mini-curr-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+  margin-top: 1px;
+  border-top: 1px solid rgba(215, 222, 228, 0.2);
+}
+.h13-mini-curr {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  color: #FFE78A;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-shadow: 0 1px 1px #061405;
+}
+
+/* Classic 2013 slanted cool charcoal-silver 行动力 bar */
 .hud-stamina-strip {
   position: relative;
   isolation: isolate;
-  margin-left: -14px;
-  margin-top: 0;
-  padding: 4px 28px 5px 22px;
+  margin-left: -16px;
+  margin-top: 1px;
+  padding: 4px 28px 4px 22px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  min-width: 170px;
-  max-width: 190px;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.48));
+  gap: 2.5px;
+  min-width: 174px;
+  max-width: 196px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.56));
 }
 .hud-stamina-strip::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -2;
-  background: var(--ink-dark);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+  background: #0C0C0B;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
   pointer-events: none;
 }
 .hud-stamina-strip::after {
   content: "";
   position: absolute;
-  inset: 2.5px 3px 2.5px 0;
+  inset: 1.5px 2.5px 1.5px 0;
   z-index: -1;
-  background: linear-gradient(180deg, #3B281E 0%, #1F140E 100%);
-  border-top: 1.5px solid var(--gold-trim);
-  border-bottom: 1.5px solid var(--gold-trim);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  background: linear-gradient(180deg, #32312E 0%, #1B1A18 52%, #0F0E0D 100%);
+  border-top: 1.5px solid #D4D9E0;
+  border-bottom: 1.5px solid #9AA1AB;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
   pointer-events: none;
+}
+
+.h13-stamina-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  min-width: 0;
+}
+.h13-stamina-label {
+  font-size: 13px;
+  font-weight: 900;
+  color: #FFCA4B;
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+  white-space: nowrap;
+  -webkit-text-stroke: 2px #1C0A02;
+  paint-order: stroke fill;
+}
+.h13-stamina-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 60px;
+  padding: 1px 7px;
+  background: linear-gradient(180deg, #1E0D06 0%, #34190C 100%);
+  border: 1.2px solid #96572B;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.78);
+  color: #FFF2C8;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.h13-stamina-bar {
+  height: 3.5px;
+  background: #0D0B0A;
+  border-radius: 2px;
+  overflow: hidden;
+  border: 0.8px solid rgba(210, 216, 224, 0.25);
+}
+.h13-stamina-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #FF9D2E 0%, #FFE259 100%);
+}
+
+/* Tight slanted dark-crimson 战斗力 ribbon right under 行动力 */
+.h13-cp-ribbon {
+  position: relative;
+  isolation: isolate;
+  align-self: flex-start;
+  margin-left: -10px;
+  margin-top: -1px;
+  padding: 1.5px 18px 2px 16px;
+  background: transparent;
+  border: none;
+  color: #FFE98A;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 #1A0403;
+  cursor: pointer;
+  filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.55));
+  transition: filter 90ms ease, transform 90ms ease;
+}
+.h13-cp-ribbon::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: #140504;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  pointer-events: none;
+}
+.h13-cp-ribbon::after {
+  content: "";
+  position: absolute;
+  inset: 1px 1.5px 1.2px 0;
+  z-index: -1;
+  background: linear-gradient(180deg, #6E1A14 0%, #3E0C09 100%);
+  border-bottom: 1px solid #C97D56;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  pointer-events: none;
+}
+.h13-cp-ribbon:hover {
+  filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.55)) brightness(1.14);
+  transform: translateX(1px);
 }
 
 /* Sleek translucent dark "即将开启" plate (1:1 original world_03_town_hud_201402_234780.png) */
 .hud-upcoming-box {
   position: absolute;
-  top: 94px;
+  top: 86px;
   left: 8px;
-  width: 156px;
+  width: 158px;
   padding: 6px 12px;
   isolation: isolate;
   overflow: visible;
@@ -1063,15 +1264,19 @@
   z-index: var(--z-hud);
   text-align: center;
   cursor: pointer;
-  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.36));
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.42));
   transition: transform 90ms ease, filter 90ms ease;
+}
+.hud-upcoming-box.is-room {
+  top: 10px;
+  left: 10px;
 }
 .hud-upcoming-box::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -2;
-  background: rgba(218, 168, 86, 0.42);
+  background: rgba(210, 216, 224, 0.52);
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
   pointer-events: none;
 }
@@ -1080,13 +1285,13 @@
   position: absolute;
   inset: 1px;
   z-index: -1;
-  background: rgba(16, 11, 8, 0.78);
+  background: rgba(14, 14, 13, 0.78);
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
   pointer-events: none;
 }
 .hud-upcoming-box:hover {
   transform: translateY(-1px);
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.46)) brightness(1.08);
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5)) brightness(1.08);
 }
 .hud-upcoming-divider {
   height: 1px;
@@ -1094,7 +1299,7 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(218, 168, 86, 0.65) 50%,
+    rgba(218, 222, 228, 0.55) 50%,
     transparent 100%
   );
   pointer-events: none;
@@ -1102,8 +1307,8 @@
 
 .hud-upcoming-heli {
   position: absolute;
-  top: -5px;
-  right: -6px;
+  top: -6px;
+  right: -7px;
   width: 26px;
   height: 26px;
   object-fit: contain;
@@ -1112,43 +1317,87 @@
   animation: gentleFloat 2.4s ease-in-out infinite;
 }
 
-/* Top-Left Stage B: Green underlined clickable daily shortcut bar */
+/* Lightweight 2013 translucent green-underlined 3-line daily strip (overworld only!) */
 .hud-daily-links {
   position: absolute;
-  top: 76px;
+  top: 84px;
   left: 8px;
-  width: 196px;
-  padding: 6px 9px;
-  background: linear-gradient(180deg, rgba(28, 20, 15, 0.90) 0%, rgba(15, 10, 8, 0.92) 100%);
-  border: 2px solid var(--ink-dark);
-  box-shadow: inset 0 0 0 1.5px var(--gold-bronze), 0 3px 8px rgba(0, 0, 0, 0.42);
-  border-radius: 6px;
+  min-width: 126px;
+  max-width: 168px;
+  padding: 4px 8px;
+  background: rgba(10, 12, 10, 0.48);
+  border: 1px solid rgba(215, 222, 228, 0.24);
+  border-radius: 4px;
   z-index: var(--z-hud);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .hud-daily-link-btn {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
   color: #6CFF72;
   text-decoration: underline;
+  text-decoration-color: rgba(108, 255, 114, 0.78);
   text-underline-offset: 2px;
   text-align: left;
-  padding: 2px 2px;
-  text-shadow: 0 1px 0 #0B1F09;
+  padding: 1.5px 1px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-shadow: 0 1px 1px #061405, 1px 0 1px #061405, -1px 0 1px #061405;
+  white-space: nowrap;
   transition: color 70ms ease, transform 70ms ease;
 }
 .hud-daily-link-btn:hover {
   color: #FFE866;
+  text-decoration-color: #FFE866;
   transform: translateX(2px);
 }
+.h13-dot-green {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ADE80;
+  border: 1px solid #0B1F09;
+  box-shadow: 0 0 5px #4ADE80;
+  flex-shrink: 0;
+}
+.h13-tag-new {
+  padding: 0 3.5px;
+  border-radius: 3px;
+  background: #FACC15;
+  border: 1px solid #1B0904;
+  color: #2B1002;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.3;
+  text-decoration: none;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.h13-tag-mail {
+  padding: 0 4px;
+  min-width: 15px;
+  text-align: center;
+  border-radius: 999px;
+  background: #DC2626;
+  border: 1px solid #1B0904;
+  color: #FFFDF5;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.3;
+  text-decoration: none;
+  display: inline-block;
+  flex-shrink: 0;
+}
 
-/* Top-Center Beveled Map Name Capsule */
+/* Top-Center Authentic 2013 Cool Charcoal-Silver Map Bar */
 .hud-map-center {
   position: absolute;
   top: 0;
@@ -1160,71 +1409,164 @@
   z-index: var(--z-hud);
 }
 
-.hud-map-pill {
+.h13-map-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 10px 5px;
-  background: linear-gradient(180deg, #3D362F 0%, #1E1A16 100%);
-  border: 2.5px solid var(--ink-dark);
-  border-top: none;
-  border-radius: 0 0 18px 18px;
-  box-shadow:
-    inset 0 -2px 0 var(--gold-trim),
-    inset 2px 0 0 var(--gold-bronze),
-    inset -2px 0 0 var(--gold-bronze),
-    0 4px 10px rgba(0, 0, 0, 0.5);
+  justify-content: center;
 }
 
+.hud-map-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 29px;
+  padding: 0 3px;
+  background: linear-gradient(180deg, #2D2C29 0%, #161514 54%, #0E0D0C 100%);
+  border: 1.8px solid #C8CDD4;
+  border-top: none;
+  border-radius: 0 0 15px 15px;
+  box-shadow:
+    0 0 0 1.4px #0A0A09,
+    inset 0 -1px 0 #7E8590,
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 2.5px 6px rgba(0, 0, 0, 0.56);
+}
+
+.h13-map-name {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #F6DB9E;
+  padding: 0 14px;
+  min-width: 92px;
+  text-align: center;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 1.5px 0 #090807, 0 0 4px rgba(0, 0, 0, 0.65);
+}
+
+/* Glossy round charcoal-silver endcap buttons flanking map pill (1:1 2013!) */
 .hud-circle-btn {
-  width: 28px;
-  height: 28px;
+  position: relative;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: linear-gradient(180deg, #FFE066 0%, #E08714 100%);
-  border: 2px solid var(--ink-dark);
-  color: #2B0F02;
+  background: radial-gradient(circle at 38% 28%, #4C4B48 0%, #1F1E1C 62%, #0D0C0B 100%);
+  border: 1.8px solid #D4D9E0;
+  color: #FFE49E;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: inset 0 1.5px 0 #FFF8C8;
+  padding: 0;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 1.4px #090908,
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
+    0 1.5px 3px rgba(0, 0, 0, 0.55);
   transition: transform 80ms ease, filter 80ms ease;
 }
 .hud-circle-btn:hover {
   transform: scale(1.09);
-  filter: brightness(1.09);
+  filter: brightness(1.16);
 }
 
-/* Merged compact online count pill inside top-center map plaque */
+/* Authentic diagonal red mute slash over top-center speaker endcap */
+.h13-mute-slash {
+  position: absolute;
+  width: 21px;
+  height: 3.2px;
+  background: #FF3329;
+  border: 0.9px solid #260302;
+  border-radius: 2px;
+  transform: rotate(-42deg);
+  pointer-events: none;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.85);
+}
+
+/* Merged compact online count pill on left cap of map plaque */
 .hud-people-pill {
-  height: 28px;
-  min-width: 28px;
-  padding: 0 8px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 7px;
   border-radius: 999px;
-  background: linear-gradient(180deg, #FFE066 0%, #E08714 100%);
-  border: 2px solid var(--ink-dark);
-  color: #2B0F02;
+  background: radial-gradient(circle at 38% 28%, #4C4B48 0%, #1F1E1C 62%, #0D0C0B 100%);
+  border: 1.8px solid #D4D9E0;
+  color: #FFE49E;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 900;
   line-height: 1;
-  box-shadow: inset 0 1.5px 0 #FFF8C8;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 1.4px #090908,
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
+    0 1.5px 3px rgba(0, 0, 0, 0.55);
   transition: transform 80ms ease, filter 80ms ease;
 }
 .hud-people-pill:hover {
   transform: scale(1.07);
-  filter: brightness(1.09);
+  filter: brightness(1.16);
+}
+
+/* Discreet tiny dark-silver satellite buttons to the right of map pill */
+.h13-pill-sats {
+  position: absolute;
+  left: calc(100% + 7px);
+  top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.h13-pill-sat {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(46, 45, 42, 0.9) 0%, rgba(16, 15, 14, 0.92) 100%);
+  border: 1.3px solid rgba(206, 212, 220, 0.78);
+  color: #E8ECF2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.72), 0 1.5px 3px rgba(0, 0, 0, 0.45);
+  transition: transform 80ms ease, filter 80ms ease, border-color 80ms ease;
+}
+.h13-pill-sat:hover {
+  transform: scale(1.12);
+  border-color: #FFE484;
+  color: #FFE484;
+  filter: brightness(1.12);
+}
+.h13-pill-sat.is-gear {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  width: 24px;
+  height: 24px;
+}
+.h13-pill-sat.is-gear img {
+  width: 23px;
+  height: 23px;
+  object-fit: contain;
+  filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.7));
+}
+.h13-pill-sat.is-gear:hover {
+  transform: rotate(28deg) scale(1.14);
 }
 
 /* Discrete amber sync warning button (shown ONLY on offline/conflict error!) */
 .hud-sync-warn-btn {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: linear-gradient(180deg, #5C2B08 0%, #2E1304 100%);
-  border: 1.8px solid #F59E0B;
+  border: 1.5px solid #F59E0B;
   color: #FCD34D;
   display: inline-flex;
   align-items: center;
@@ -1237,28 +1579,29 @@
   filter: brightness(1.15);
 }
 
+/* Classic 2013 slim event ticker directly beneath overworld map bar */
 .hud-event-ticker {
-  margin-top: -1px;
+  margin-top: 1px;
   padding: 2px 12px 3px;
-  background: rgba(18, 14, 11, 0.86);
-  border: 1.5px solid var(--gold-bronze);
+  background: rgba(14, 15, 14, 0.78);
+  border: 1px solid rgba(204, 210, 218, 0.56);
   border-top: none;
-  border-radius: 0 0 8px 8px;
-  font-size: 12px;
+  border-radius: 0 0 6px 6px;
+  font-size: 11px;
   font-weight: 800;
-  color: #6CFF72;
-  text-shadow: 0 1px 0 #0B1F09;
+  color: #5CF268;
+  text-shadow: 0 1px 0 #071406;
   white-space: nowrap;
 }
 
-/* Frameless Floating Top-Right Illustrated Cartoon Icons */
+/* Frameless Floating Illustrated Cartoon Icons (Top-Right Horizontal Row) */
 .hud-top-right-icons {
   position: absolute;
-  top: 6px;
+  top: 8px;
   right: 10px;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
   z-index: var(--z-hud);
 }
 
@@ -1268,100 +1611,368 @@
   flex-direction: column;
   align-items: center;
   gap: 0;
+  min-width: 48px;
+  padding: 0 1px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
   transition: transform 90ms var(--ease-bounce), filter 90ms ease;
 }
 .hud-float-icon-btn:hover {
-  transform: translateY(-3px) scale(1.07);
+  transform: translateY(-2.5px) scale(1.07);
   filter: brightness(1.08);
 }
 .hud-float-icon-btn:active {
   transform: translateY(1px) scale(0.96);
 }
 .hud-float-icon-btn img {
-  width: 46px;
-  height: 46px;
+  width: 45px;
+  height: 45px;
   object-fit: contain;
-  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 2.5px 2.5px rgba(0, 0, 0, 0.58));
 }
 .hud-float-icon-btn .flash-icon-label {
-  margin-top: -4px;
+  margin-top: -7px;
+  font-size: 11.5px;
+}
+.hud-float-icon-btn .flash-icon-label-white {
+  margin-top: -6px;
+  font-size: 11.5px;
 }
 
-/* DUAL SEPARATED TRAPEZOID BOTTOM METAL DOCKS (with open V-gap at x=392!) */
+/* Tiny 2013 status caption directly under floating cartoon icons (可强化/可培育/签到/50/100) */
+.h13-sub-tag {
+  margin-top: 1px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #FFF4CC;
+  -webkit-text-stroke: 2.2px #140903;
+  paint-order: stroke fill;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+.h13-sub-tag.is-ready {
+  color: #7EFF83;
+}
+.h13-icon-dot {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #4ADE80;
+  border: 1.5px solid #140903;
+  box-shadow: 0 0 6px #4ADE80;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Cozy Room (小屋/庄园) Top-Left Frameless Dual Rows — 1:1 37_home_cabin_xiaowu_2013_12.jpg */
+.h13-room-tl {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  z-index: var(--z-hud);
+}
+.h13-room-tl-row2 {
+  position: absolute;
+  top: 84px;
+  left: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  z-index: var(--z-hud);
+}
+
+/* Authentic 2013 Right-Edge Vertical L-Shape Column (shared by 小屋 & Overworld!) */
+.h13-room-right-col {
+  position: absolute;
+  top: 74px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  z-index: var(--z-hud);
+}
+.h13-room-right-col.has-skip-guide {
+  top: 114px;
+}
+.h13-room-right-col .hud-float-icon-btn img {
+  width: 42px;
+  height: 42px;
+}
+
+/* Cozy Room Bottom-Left SINGLE Naked Campfire 庄园 Button (width <= 60px!) */
+.h13-room-manor-btn {
+  position: absolute;
+  left: 14px;
+  bottom: 8px;
+  width: 54px;
+  z-index: var(--z-hud);
+}
+.h13-room-manor-btn img {
+  width: 48px;
+  height: 48px;
+}
+
+/* Cozy Room Bottom-Right 5 Naked Floating Icons (NO bottom metal dock!) */
+.h13-room-br {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: var(--z-hud);
+}
+.h13-room-br .hud-float-icon-btn {
+  min-width: 50px;
+}
+.h13-room-br .hud-float-icon-btn img {
+  width: 46px;
+  height: 46px;
+}
+
+/* DUAL SEPARATED TRAPEZOID BOTTOM METAL DOCKS — 2013 Cool Charcoal-Steel + Silver Double Hairline */
 .hud-dock-left {
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 356px;
-  height: 44px;
-  background: linear-gradient(180deg, #473E35 0%, #241F1B 48%, #13100E 100%);
-  border-top: 3px solid var(--ink-dark);
-  clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 100%, 0 100%);
-  box-shadow: inset 0 2.5px 0 var(--gold-trim);
+  width: 360px;
+  height: 40px;
+  background: linear-gradient(180deg, #2F2F2C 0%, #191917 50%, #0D0D0C 100%);
+  border-top: 2px solid #0A0A09;
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 100%, 0 100%);
   z-index: var(--z-hud);
 }
-.hud-dock-left::after {
+.hud-dock-left::before {
   content: "";
   position: absolute;
   top: 0;
   left: 0;
-  right: 22px;
-  height: 2.5px;
-  background: linear-gradient(90deg, var(--gold-yellow), var(--gold-trim));
+  right: 21px;
+  height: 2px;
+  background: linear-gradient(90deg, #D5DAE2 0%, #A9B1BC 80%, #DCE0E8 100%);
+  pointer-events: none;
+}
+.hud-dock-left::after {
+  content: "";
+  position: absolute;
+  top: 3.5px;
+  left: 0;
+  right: 23px;
+  height: 1px;
+  background: rgba(220, 226, 234, 0.34);
   pointer-events: none;
 }
 
 .hud-dock-left-content {
   position: absolute;
-  left: 8px;
+  left: 6px;
   bottom: 0;
-  width: 332px;
-  height: 58px;
+  width: 334px;
+  height: 60px;
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding-bottom: 5px;
-  z-index: calc(var(--z-hud) + 1);
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 5px;
+  padding-bottom: 6px;
+  z-index: calc(var(--z-hud) + 2);
   pointer-events: none;
 }
 .hud-dock-left-content > * {
   pointer-events: auto;
 }
 
+/* Authentic 2013 golden VIP tag riding the top-left lip of the chat dock */
+.h13-vip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 8px;
+  margin-left: 8px;
+  border-radius: 5px 5px 2px 2px;
+  background: linear-gradient(180deg, #FFF099 0%, #F2B528 56%, #B86E08 100%);
+  border: 1.8px solid #160902;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 240, 0.85), 0 1.5px 3px rgba(0, 0, 0, 0.58);
+  color: #2B1002;
+  font-size: 11px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+.h13-vip-badge:hover {
+  transform: translateY(-1px) scale(1.06);
+  filter: brightness(1.1);
+}
+
+/* Classic 2013 white chat input bar + yellow curved return arrow + smiley */
+.h13-chat-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding-left: 4px;
+}
+.h13-chat-input {
+  width: 248px;
+  height: 25px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #F0F3F6 0%, #FFFFFF 35%, #F8FAFC 100%);
+  border: 1.8px solid #141413;
+  box-shadow: inset 0 1.5px 2.5px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(212, 218, 226, 0.65);
+  color: #1A1A18;
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+}
+.h13-chat-input::placeholder {
+  color: #7A828C;
+  font-weight: 600;
+}
+.h13-chat-input:focus {
+  border-color: #F5B82E;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 1.5px #FFE16B;
+}
+
+.h13-chat-send {
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.72));
+  transition: transform 80ms ease, filter 80ms ease;
+}
+.h13-chat-send:hover {
+  transform: scale(1.14);
+  filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.72)) brightness(1.12);
+}
+.h13-chat-send:active {
+  transform: scale(0.94);
+}
+
+.h13-chat-smile {
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 80ms ease, filter 80ms ease;
+}
+.h13-chat-smile img {
+  width: 27px;
+  height: 27px;
+  object-fit: contain;
+  filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.68));
+}
+.h13-chat-smile:hover {
+  transform: scale(1.12) rotate(-6deg);
+  filter: brightness(1.08);
+}
+
+/* Quick-phrase upward popup anchored above the smiley button (2013 warm bronze-gold 2x3 grid) */
+.h13-emote-pop {
+  position: absolute;
+  left: 162px;
+  bottom: 33px;
+  width: 168px;
+  padding: 6px;
+  background: linear-gradient(180deg, #4A2E1A 0%, #24140B 100%);
+  border: 2px solid #E5B95C;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1.8px #160902, inset 0 1px 0 rgba(255, 246, 210, 0.36), 0 5px 14px rgba(0, 0, 0, 0.65);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  z-index: calc(var(--z-hud) + 10);
+}
+.h13-emote-item {
+  padding: 3.5px 5px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #623D22 0%, #3C2212 100%);
+  border: 1px solid rgba(242, 200, 112, 0.55);
+  color: #FFF4D2;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 70ms ease, color 70ms ease;
+}
+.h13-emote-item:hover {
+  background: linear-gradient(180deg, #FFE67A 0%, #E59E1A 100%);
+  color: #261002;
+  border-color: #160902;
+}
+
 .hud-dock-right {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 526px;
-  height: 44px;
-  background: linear-gradient(180deg, #473E35 0%, #241F1B 48%, #13100E 100%);
-  border-top: 3px solid var(--ink-dark);
-  clip-path: polygon(24px 0, 100% 0, 100% 100%, 0 100%);
-  box-shadow: inset 0 2.5px 0 var(--gold-trim);
+  width: 530px;
+  height: 40px;
+  background: linear-gradient(180deg, #2F2F2C 0%, #191917 50%, #0D0D0C 100%);
+  border-top: 2px solid #0A0A09;
+  clip-path: polygon(22px 0, 100% 0, 100% 100%, 0 100%);
   z-index: var(--z-hud);
+}
+.hud-dock-right::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 21px;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #DCE0E8 0%, #A9B1BC 20%, #D5DAE2 100%);
+  pointer-events: none;
 }
 .hud-dock-right::after {
   content: "";
   position: absolute;
-  top: 0;
-  left: 22px;
+  top: 3.5px;
+  left: 23px;
   right: 0;
-  height: 2.5px;
-  background: linear-gradient(90deg, var(--gold-trim), var(--gold-yellow));
+  height: 1px;
+  background: rgba(220, 226, 234, 0.34);
   pointer-events: none;
 }
 
 .hud-dock-right-content {
   position: absolute;
-  right: 10px;
+  right: 12px;
   bottom: 0;
   width: 492px;
-  height: 66px;
+  height: 68px;
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
-  gap: 8px;
-  padding-bottom: 3px;
+  gap: 10px;
+  padding-bottom: 2px;
   z-index: calc(var(--z-hud) + 1);
   pointer-events: none;
 }
@@ -1369,14 +1980,18 @@
   pointer-events: auto;
 }
 
-/* Oversized Break-Out Compass Globe at authentic x=392px (40.8% offset center-left!) */
+/* Oversized Break-Out Compass Globe at authentic x=392px with curved SVG arc "世界地图" */
 .hud-compass-btn {
   position: absolute;
   left: 392px;
-  bottom: 2px;
+  bottom: 1px;
   transform: translateX(-50%);
-  width: 78px;
+  width: 80px;
   height: 82px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1385,24 +2000,36 @@
   transition: transform 110ms var(--ease-bounce), filter 110ms ease;
 }
 .hud-compass-btn:hover {
-  transform: translateX(-50%) scale(1.08) translateY(-3px);
+  transform: translateX(-50%) scale(1.07) translateY(-3px);
   filter: brightness(1.08);
 }
 .hud-compass-btn:active {
   transform: translateX(-50%) scale(0.96);
 }
 .hud-compass-btn img {
-  width: 70px;
-  height: 70px;
+  width: 68px;
+  height: 68px;
   object-fit: contain;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.65));
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.72));
 }
 .hud-compass-btn.is-locked img {
-  filter: saturate(0.25) brightness(0.62) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.7));
+  filter: saturate(0.25) brightness(0.62) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.75));
+}
+.h13-compass-arc {
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 86px;
+  height: 36px;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 4;
+  filter: drop-shadow(0 1.5px 1px rgba(0, 0, 0, 0.75));
 }
 .hud-compass-lock {
   position: absolute;
-  right: 4px;
+  right: 5px;
   bottom: 4px;
   width: 22px;
   height: 22px;
@@ -1414,10 +2041,14 @@
   filter: drop-shadow(0 2px 2px rgba(27, 9, 4, 0.85));
 }
 
-/* Break-out glossy cartoon dock icon (rises above the metal dock rim!) */
+/* Break-out glossy cartoon dock icon (rises above cool charcoal-silver dock rim!) */
 .hud-breakout-btn {
   position: relative;
-  width: 70px;
+  width: 68px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1425,49 +2056,85 @@
   transition: transform 90ms var(--ease-bounce), filter 90ms ease;
 }
 .hud-breakout-btn .flash-new-sticker {
-  top: -4px;
-  right: 4px;
+  top: -3px;
+  right: 3px;
 }
 .hud-breakout-btn:hover {
-  transform: translateY(-5px) scale(1.07);
+  transform: translateY(-4px) scale(1.07);
   filter: brightness(1.09);
 }
 .hud-breakout-btn:active {
   transform: translateY(1px) scale(0.96);
 }
 .hud-breakout-btn img {
-  width: 50px;
-  height: 50px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
-  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.65));
+  filter: drop-shadow(0 2.5px 2.5px rgba(0, 0, 0, 0.72));
 }
 .hud-breakout-btn .flash-icon-label-white {
   margin-top: -5px;
+  font-size: 11.5px;
+  color: #FFF4C8;
 }
 
-/* Bottom-right Xiaowu miniature guide + compact GO 剧情 golden wooden signpost */
+/* Crisp mini SHOP tag pinned on 商城 dock icon (world_03_town_hud_201402_234780.png) */
+.h13-shop-tag {
+  position: absolute;
+  top: 1px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-3deg);
+  padding: 0 4px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #FFE97A 0%, #D98614 100%);
+  border: 1.4px solid #1C0A02;
+  color: #2B0F02;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  line-height: 1.25;
+  pointer-events: none;
+  z-index: 3;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.65);
+}
+
+/* Bottom-right Xiaowu frameless guide bust + classic warm cream-gold GO 剧情 signpost */
 .hud-go-cluster {
   position: absolute;
   right: 10px;
-  bottom: 74px;
+  bottom: 66px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
+  gap: 4px;
   z-index: var(--z-float);
+}
+.hud-go-cluster.is-room {
+  bottom: 12px;
+  right: 12px;
+}
+
+.h13-xiaowu-bust {
+  width: 34px;
+  height: 36px;
+  object-fit: contain;
+  object-position: 50% 10%;
+  pointer-events: none;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1.5px 0 #1B0904) drop-shadow(0 -1px 0 #1B0904) drop-shadow(1px 0 0 #1B0904) drop-shadow(-1px 0 0 #1B0904) drop-shadow(0 2.5px 3px rgba(0, 0, 0, 0.45));
 }
 
 .hud-xiaowu-bubble {
-  max-width: 192px;
-  padding: 4px 10px;
+  max-width: 184px;
+  padding: 3.5px 9px;
   background: #FFF9E6;
-  border: 2px solid var(--ink-dark);
-  border-radius: 10px 10px 2px 10px;
-  box-shadow: 0 3px 0 rgba(27, 9, 4, 0.55);
+  border: 1.8px solid #1B0904;
+  border-radius: 9px 9px 2px 9px;
+  box-shadow: 0 2px 0 rgba(27, 9, 4, 0.55);
   color: #2B1203;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
-  line-height: 1.3;
+  line-height: 1.28;
 }
 
 .go-quest-arrow {
@@ -1476,18 +2143,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 5px 20px 5px 12px;
-  min-height: 36px;
+  gap: 4px;
+  padding: 4px 18px 4px 11px;
+  min-height: 32px;
   background: transparent;
   border: none;
-  color: #2B0F02;
+  cursor: pointer;
+  color: #4A2306;
   font-weight: 900;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1;
   white-space: nowrap;
-  text-shadow: 0 1px 0 rgba(255, 250, 210, 0.78);
-  filter: drop-shadow(0 2.5px 0 #1B0904);
+  text-shadow: 0 1px 0 rgba(255, 253, 232, 0.88);
+  filter: drop-shadow(0 2px 0 #1B0904) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
   transition: transform 90ms var(--ease-bounce), filter 90ms ease;
 }
 .go-quest-arrow::before {
@@ -1495,19 +2163,18 @@
   position: absolute;
   inset: 0;
   z-index: -2;
-  background: #1B0904;
-  clip-path: polygon(0 12%, 77% 12%, 77% 0%, 100% 50%, 77% 100%, 77% 88%, 0 88%);
+  background: #231004;
+  clip-path: polygon(0 12%, 78% 12%, 78% 0%, 100% 50%, 78% 100%, 78% 88%, 0 88%);
   pointer-events: none;
 }
 .go-quest-arrow::after {
   content: "";
   position: absolute;
-  inset: 2.5px 3.5px 2.5px 2.5px;
+  inset: 2px 3px 2px 2px;
   z-index: -1;
   background:
-    linear-gradient(180deg, rgba(255, 253, 224, 0.62) 0%, rgba(255, 253, 224, 0.08) 42%, transparent 44%),
-    linear-gradient(180deg, #FFE86E 0%, #F5A61A 56%, #C26208 100%);
-  clip-path: polygon(0 11%, 76.5% 11%, 76.5% 2%, 98% 50%, 76.5% 98%, 76.5% 89%, 0 89%);
+    linear-gradient(180deg, #FFFCE6 0%, #FFEFA8 38%, #F2C14B 72%, #D48C1E 100%);
+  clip-path: polygon(0 11%, 77.5% 11%, 77.5% 2%, 98% 50%, 77.5% 98%, 77.5% 89%, 0 89%);
   pointer-events: none;
 }
 .go-quest-arrow .flash-new-sticker {
@@ -1517,7 +2184,7 @@
 }
 .go-quest-arrow:hover {
   transform: translateX(3px) scale(1.04);
-  filter: drop-shadow(0 3px 0 #1B0904) brightness(1.08);
+  filter: drop-shadow(0 2.5px 0 #1B0904) brightness(1.07);
 }
 
 /* Home painted furniture subtle sparkle hotspots (1:1 clean bedroom, label on hover only!) */

@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 
-/** 全部 22 枚 2013–2014 Flash 厚描边高光手绘真透明 UI 图标 */
+/** 全部 30 枚 2013–2014 Flash 厚描边高光手绘真透明 UI 图标 */
 export const UI_ICONS = {
   compass: './assets/ui/icon_compass.png',
   guide: './assets/ui/icon_guide.png',
@@ -25,6 +25,15 @@ export const UI_ICONS = {
   summon: './assets/ui/icon_summon.png',
   times: './assets/ui/icon_times.png',
   feast: './assets/ui/icon_feast.png',
+  ivHeart: './assets/ui/hud_iv_heart.png',
+  natureHeart: './assets/ui/hud_nature_heart.png',
+  constellation: './assets/ui/hud_constellation.png',
+  mailbox: './assets/ui/hud_mailbox.png',
+  blessingStar: './assets/ui/hud_blessing_star.png',
+  decoBlocks: './assets/ui/hud_deco_blocks.png',
+  gearBronze: './assets/ui/hud_gear_bronze.png',
+  chatSmile: './assets/ui/hud_chat_smile.png',
+  megaBadge: './assets/ui/party_badge_mega.png',
 } as const;
 
 export type UiIconKey = keyof typeof UI_ICONS;

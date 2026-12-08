@@ -2,17 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CloudOff,
-  Crown,
   Eye,
   EyeOff,
-  Flame,
-  Mail,
   Maximize2,
   Megaphone,
   MessageSquare,
   Minimize2,
-  Settings,
-  Sparkles,
   Users,
   Volume2,
   VolumeX,
@@ -444,47 +439,58 @@ const PRIVATE_SOLO_MAPS: ReadonlySet<MapId> = new Set<MapId>(['home']);
 const HOME_RIGHT_DOCK_BUTTONS: ReadonlyArray<{
   id: string;
   label: string;
+  subLabel?: string;
   icon: UiIconKey;
   modal: NonNullable<ActiveModal>;
   gate?: FeatureGateKey;
   title: string;
 }> = [
   {
-    id: 'feast',
-    label: '猎命',
-    icon: 'feast',
-    modal: { kind: 'hunt_3tier', initialKind: 'feast' },
-    title: '小屋三阶猎命（享受大餐 / 修炼 / 采摘 / 护符探险）',
+    id: 'iv',
+    label: '个体',
+    subLabel: '可强化',
+    icon: 'ivHeart',
+    modal: { kind: 'home', tab: 'iv' },
+    title: '精灵个体值强化',
   },
   {
-    id: 'constellation',
-    label: '星座',
-    icon: 'summon',
-    modal: { kind: 'constellation' },
-    title: '十二星座祝福星图',
+    id: 'nature',
+    label: '性格',
+    subLabel: '可培育',
+    icon: 'natureHeart',
+    modal: { kind: 'party' },
+    title: '前往精灵背包培育性格',
   },
   {
     id: 'wheel',
-    label: '努力转',
+    label: '努力',
     icon: 'wheel',
     modal: { kind: 'home', tab: 'wheel' },
     title: '努力值幸运大转盘',
   },
   {
-    id: 'allocator',
-    label: '分配仪',
-    icon: 'thermo',
-    modal: { kind: 'ev_allocator' },
-    title: '努力值分配仪',
+    id: 'constellation',
+    label: '星座',
+    icon: 'constellation',
+    modal: { kind: 'constellation' },
+    title: '十二星座祝福星图',
   },
   {
-    id: 'hatch',
-    label: '孵蛋室',
-    icon: 'egg',
-    modal: { kind: 'egg_hatchery' },
-    gate: 'breeding',
-    title: '精灵孵蛋室',
+    id: 'mailbox',
+    label: '邮箱',
+    icon: 'mailbox',
+    modal: { kind: 'mailbox' },
+    title: '新消息 · 精灵邮箱',
   },
+];
+
+const QUICK_CHAT_PHRASES: ReadonlyArray<string> = [
+  '你好呀！',
+  '加油！',
+  '一起抓宠！',
+  '切磋吗？',
+  '哈哈哈~',
+  '太帅啦！',
 ];
 
 const WALK_LOCAL_WRITE_MS = 5000;
@@ -619,6 +625,9 @@ export default function App() {
   const soakStateRef = useRef<HotSpringTimerState>(hotSpringSoak);
   soakStateRef.current = hotSpringSoak;
   const [hideMode, setHideMode] = useState<0 | 1 | 2>(0);
+  const [chatDraft, setChatDraft] = useState<string>('');
+  const [chatBubbleText, setChatBubbleText] = useState<string | null>(null);
+  const [showEmoteMenu, setShowEmoteMenu] = useState<boolean>(false);
   const [tianjiMatch, setTianjiMatch] = useState<TianjiMatchState | null>(null);
   const [evolvePromptUid, setEvolvePromptUid] = useState<string | null>(null);
   const [isReplayPrologue, setIsReplayPrologue] = useState<boolean>(false);
@@ -647,8 +656,41 @@ export default function App() {
   const pickupTimerRef = useRef<number | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
   const loadingTimerRef = useRef<number | null>(null);
+  const chatTimerRef = useRef<number | null>(null);
   const lootSeqRef = useRef<number>(1);
   const pickupSeqRef = useRef<number>(1);
+
+  const handleSubmitChat = useCallback((overrideText?: string) => {
+    const raw = (overrideText ?? chatDraft).replace(/\s+/g, ' ').trim().slice(0, 32);
+    if (!raw) return;
+    audio.playSfx('click');
+    setChatBubbleText(raw);
+    if (overrideText === undefined) setChatDraft('');
+    setShowEmoteMenu(false);
+    if (chatTimerRef.current !== null) window.clearTimeout(chatTimerRef.current);
+    chatTimerRef.current = window.setTimeout(() => {
+      setChatBubbleText(null);
+      chatTimerRef.current = null;
+    }, 4200);
+  }, [chatDraft]);
+
+  useEffect(() => {
+    return () => {
+      if (chatTimerRef.current !== null) window.clearTimeout(chatTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    setShowEmoteMenu(false);
+  }, [save?.mapId, activeModal]);
+
+  useEffect(() => {
+    setChatBubbleText(null);
+    if (chatTimerRef.current !== null) {
+      window.clearTimeout(chatTimerRef.current);
+      chatTimerRef.current = null;
+    }
+  }, [save?.mapId]);
 
   // Save UI prefs silently
   useEffect(() => {
@@ -1331,12 +1373,11 @@ export default function App() {
             launchXiaowuWarmupBattle();
           } else {
             setDialogue(null);
-            showToast('提示：点击小武即可热身切磋，或走右下角前往 11 号公路！', 3200);
           }
         },
       });
     },
-    [launchXiaowuWarmupBattle, showToast],
+    [launchXiaowuWarmupBattle],
   );
 
   // Wild encounter handler (auto-enables safe 1-HP capture tutorial on first wild encounter!)
@@ -3805,815 +3846,1272 @@ export default function App() {
                     });
                   }
                 }}
+                playerChatBubble={chatBubbleText}
                 disabled={Boolean(activeModal || dialogue || battle || megaCinema || loadingState)}
                 handleRef={worldRef}
               />
 
-              {/* Hide overworld chrome cleanly during battle or mega cinema */}
-              {!battle && !megaCinema && (
-                <>
-                  {/* TOP-LEFT: Avatar Ring + Slanted Stamina Strip + Date */}
-                  <div className="hud-avatar-wrap">
-                    <button
-                      type="button"
-                      className="hud-avatar-ring"
-                      onClick={() => openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))}
-                      title={`${save.playerName} · 点击换装`}
-                      aria-label="训练师头像"
-                    >
-                      <img
-                        src={assetUrl(heroAvatarSrc)}
-                        alt={save.playerName}
-                        draggable={false}
-                        style={{
-                          width: '122%',
-                          height: '122%',
-                          objectFit: 'cover',
-                          objectPosition: '50% 10%',
-                          marginLeft: '-11%',
-                          marginTop: '2px',
-                        }}
-                      />
-                    </button>
+              {/* Authentic 2013 Dual HUD: Frameless Cozy Room (小屋/庄园) vs Classic Charcoal-Silver Overworld */}
+              {!battle && !megaCinema && (() => {
+                const isCozyRoomHud = save.mapId === 'home' || save.mapId === 'manor';
+                const hudMapTitle =
+                  save.mapId === 'home' ? '小屋' : save.mapId === 'manor' ? '庄园' : currentMap.name;
+                const compactDateText = formatQuwanDate(retroDateEgg, calendarMode, simDayOffset).replace(
+                  /^趣丸历\s*/,
+                  '',
+                );
+                const honorVipLv = v3?.honorVip.level ?? 0;
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 2 }}>
-                      <div
-                        style={{
-                          paddingLeft: 10,
-                          fontSize: 12,
-                          fontWeight: 900,
-                          color: '#FFE866',
-                          lineHeight: 1.15,
-                          whiteSpace: 'nowrap',
-                        }}
-                        className="stroke-text tabular"
-                      >
-                        {formatQuwanDate(retroDateEgg, calendarMode, simDayOffset)}
-                      </div>
-                      <div className="hud-stamina-strip">
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
-                          <span
-                            style={{
-                              fontSize: 12,
-                              fontWeight: 900,
-                              color: '#FFF6D6',
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              minWidth: 0,
+                return (
+                  <>
+                    {/* SHARED TOP-CENTER: Slim 2013 Cool Charcoal-Silver Map Bar + Round Endcaps */}
+                    <div className="hud-map-center">
+                      <div className="h13-map-row">
+                        <div className="hud-map-pill">
+                          <button
+                            type="button"
+                            className={
+                              authUser && mpSnap.status === 'connected' && !PRIVATE_SOLO_MAPS.has(save.mapId)
+                                ? 'hud-people-pill tabular'
+                                : 'hud-circle-btn'
+                            }
+                            onClick={() => {
+                              const next = ((hideMode + 1) % 3) as 0 | 1 | 2;
+                              setHideMode(next);
+                              audio.playSfx('click');
+                              showToast(
+                                next === 0 ? '显示全部训练师' : next === 1 ? '仅显示自己与伙伴' : '隐藏其他训练师',
+                                1500,
+                              );
                             }}
+                            aria-label="切换显示模式"
+                            title={
+                              PRIVATE_SOLO_MAPS.has(save.mapId)
+                                ? '我的专属小屋（私密空间）'
+                                : authUser && mpSnap.status === 'connected'
+                                  ? `同图在线 ${onlineHereCount} 位训练师 · 点击切换视野显示`
+                                  : '切换视野显示'
+                            }
                           >
-                            {save.playerName}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: 12,
-                              fontWeight: 800,
-                              color: '#7CE8FF',
-                              whiteSpace: 'nowrap',
-                              flexShrink: 0,
-                            }}
-                            className="tabular"
-                          >
-                            {save.stamina}/{save.maxStamina}
-                          </span>
-                        </div>
-                        <div
-                          style={{
-                            height: 6,
-                            background: '#120804',
-                            border: '1.5px solid #1B0904',
-                            borderRadius: 4,
-                            overflow: 'hidden',
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: `${staminaPct}%`,
-                              height: '100%',
-                              background: 'linear-gradient(90deg, #4FD8FF 0%, #6CFF72 100%)',
-                            }}
-                          />
-                        </div>
-                      </div>
-                      {/* Compact Trainer CP + Free Honor VIP badge (clicks to VIP tab!) */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          marginLeft: -2,
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setActiveModal({ kind: 'daily_activity', initialTab: 'vip' });
-                          }}
-                          title="查看战斗力与荣誉 VIP"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            padding: '1px 8px',
-                            borderRadius: 999,
-                            background: 'linear-gradient(180deg, #3C1E0F 0%, #1F0E07 100%)',
-                            border: '2px solid #1B0904',
-                            boxShadow: 'inset 0 0 0 1px #D99232, 0 2px 4px rgba(0,0,0,0.45)',
-                            color: '#FFE875',
-                            fontSize: 12,
-                            fontWeight: 900,
-                            lineHeight: 1.25,
-                            whiteSpace: 'nowrap',
-                            cursor: 'pointer',
-                          }}
-                          className="tabular"
-                        >
-                          <span>战力 {trainerCp.toLocaleString()}</span>
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 2,
-                              padding: '0 5px',
-                              borderRadius: 4,
-                              background:
-                                (v3?.honorVip.level ?? 0) >= 3
-                                  ? 'linear-gradient(180deg, #FDE047 0%, #D97706 100%)'
-                                  : 'linear-gradient(180deg, #60A5FA 0%, #1D4ED8 100%)',
-                              border: '1px solid #1B0904',
-                              color: (v3?.honorVip.level ?? 0) >= 3 ? '#2B1002' : '#FFFDF5',
-                              fontSize: 11,
-                              fontWeight: 900,
-                            }}
-                          >
-                            <Crown size={10} />
-                            VIP{v3?.honorVip.level ?? 0}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                            {hideMode === 0 ? (
+                              <Users size={12.5} />
+                            ) : hideMode === 1 ? (
+                              <Eye size={12.5} />
+                            ) : (
+                              <EyeOff size={12.5} />
+                            )}
+                            {authUser && mpSnap.status === 'connected' && !PRIVATE_SOLO_MAPS.has(save.mapId) && (
+                              <span>{onlineHereCount}</span>
+                            )}
+                          </button>
 
-                  {/* TOP-LEFT BELOW AVATAR: Stage A "即将开启" OR Stage B Compact V3 Daily Shortcut Strip */}
-                  {!dialogue && (
-                    tutorialStep < 6 ? (
-                      <button
-                        type="button"
-                        className="hud-upcoming-box"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          showToast(currentTutDef.hint, 3600);
-                        }}
-                        title={currentTutDef.hint}
-                      >
-                        <div
-                          style={{
-                            fontSize: 12,
-                            fontWeight: 800,
-                            color: '#F2D28B',
-                            lineHeight: 1.2,
-                            letterSpacing: '0.06em',
-                          }}
-                        >
-                          即将开启
-                        </div>
-                        <div className="hud-upcoming-divider" aria-hidden="true" />
-                        <div
-                          style={{
-                            fontSize: 13,
-                            fontWeight: 900,
-                            color: '#38BDF8',
-                            lineHeight: 1.25,
-                            textShadow: '0 0 8px rgba(56, 189, 248, 0.55), 0 1px 0 rgba(0, 0, 0, 0.85)',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {currentTutDef.upcomingLabel}
-                        </div>
-                        <img
-                          src={assetUrl(UI_ICONS.heli)}
-                          alt=""
-                          width={26}
-                          height={26}
-                          draggable={false}
-                          className="hud-upcoming-heli"
-                        />
-                      </button>
-                    ) : (
-                      <div
-                        className="hud-daily-links"
-                        style={{ top: 92, width: 172, gap: 4, padding: '6px 8px' }}
-                        aria-label="每日快捷入口"
-                      >
-                        <button
-                          type="button"
-                          className="hud-daily-link-btn"
-                          style={{
-                            fontSize: 13,
-                            textDecoration: 'none',
-                            justifyContent: 'space-between',
-                            color: '#E9FFEA',
-                          }}
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setActiveModal({ kind: 'daily_activity', initialTab: 'activity' });
-                          }}
-                          title="每日活跃度宝箱与荣誉 VIP"
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <Flame size={15} color="#4ADE80" />
-                            <span className="tabular">活跃 {activityScore}/100</span>
+                          <span className="h13-map-name" title={currentMap.name}>
+                            {hudMapTitle}
                           </span>
-                          {hasClaimableActivityChest && (
-                            <span
-                              aria-label="有可领取活跃宝箱"
-                              style={{
-                                width: 9,
-                                height: 9,
-                                borderRadius: '50%',
-                                background: '#4ADE80',
-                                border: '1.5px solid #1B0904',
-                                boxShadow: '0 0 6px #4ADE80',
-                                flexShrink: 0,
+
+                          {authUser && (syncSnap.status === 'offline' || syncSnap.status === 'conflict') && (
+                            <button
+                              type="button"
+                              className="hud-sync-warn-btn"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                void saveSync.flushSave(saveRef.current).then((ok) => {
+                                  if (ok) showToast('进度已恢复保存！', 1800);
+                                });
                               }}
-                            />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          className="hud-daily-link-btn"
-                          style={{
-                            fontSize: 13,
-                            textDecoration: 'none',
-                            justifyContent: 'space-between',
-                            color: '#FFF4C8',
-                          }}
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setActiveModal({ kind: 'quwan_times' });
-                          }}
-                          title="《趣丸时报》每周小明星"
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <img
-                              src={assetUrl(UI_ICONS.times)}
-                              alt=""
-                              draggable={false}
-                              style={{ width: 17, height: 17, objectFit: 'contain' }}
-                            />
-                            <span>趣丸时报</span>
-                          </span>
-                          {v3 && !v3.quwanTimes.claimedP2 && (
-                            <span
-                              style={{
-                                padding: '0 4px',
-                                borderRadius: 4,
-                                background: '#FACC15',
-                                border: '1px solid #1B0904',
-                                color: '#2B1002',
-                                fontSize: 10,
-                                fontWeight: 900,
-                                lineHeight: 1.3,
-                              }}
+                              aria-label={syncSnap.status === 'conflict' ? '存档同步异常' : '当前离线暂存'}
+                              title={
+                                syncSnap.status === 'conflict'
+                                  ? '存档在另一窗口有更新，点击重试同步'
+                                  : '网络波动暂存本地，点击重试同步'
+                              }
                             >
+                              <CloudOff size={11.5} />
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            className="hud-circle-btn"
+                            onClick={handleToggleMute}
+                            aria-label={muted ? '开启声音' : '静音'}
+                            title={muted ? '点击开启音乐与音效' : '点击静音'}
+                          >
+                            <Volume2 size={13} color={muted ? '#CBD5E1' : '#FFE49E'} />
+                            {muted && <span className="h13-mute-slash" aria-hidden="true" />}
+                          </button>
+                        </div>
+
+                        {/* Discreet tiny dark-silver satellites beside the map capsule */}
+                        <div className="h13-pill-sats">
+                          <button
+                            type="button"
+                            className="h13-pill-sat"
+                            onClick={() => {
+                              audio.playSfx('click');
+                              setActiveModal({ kind: 'updates' });
+                            }}
+                            aria-label="更新公告"
+                            title="更新公告 · 查看最新改动"
+                          >
+                            <Megaphone size={11} />
+                          </button>
+                          <button
+                            type="button"
+                            className="h13-pill-sat"
+                            onClick={() => {
+                              audio.playSfx('click');
+                              trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
+                              setActiveModal({ kind: 'feedback' });
+                            }}
+                            aria-label="意见信箱"
+                            title="意见信箱 · 写建议/报问题"
+                          >
+                            <MessageSquare size={11} />
+                          </button>
+                          {isCozyRoomHud && (
+                            <button
+                              type="button"
+                              className="h13-pill-sat is-gear"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'settings' });
+                              }}
+                              aria-label="游戏设置"
+                              title="游戏设置"
+                            >
+                              <img src={assetUrl(UI_ICONS.gearBronze)} alt="设置" draggable={false} />
+                            </button>
+                          )}
+                          {isFullscreen && (
+                            <button
+                              type="button"
+                              className="h13-pill-sat"
+                              onClick={handleToggleFullscreen}
+                              aria-label="退出全屏"
+                              title="退出全屏"
+                            >
+                              <Minimize2 size={11} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {tutorialStep >= 6 && !isCozyRoomHud && (
+                        <div className="hud-event-ticker">{getTodayEventText()}</div>
+                      )}
+                    </div>
+
+                    {isCozyRoomHud ? (
+                      /* ================================================================
+                         BRANCH A: 1:1 2013 FRAMELESS COZY ROOM HUD (小屋 / 庄园)
+                         Zero bottom metal dock, zero avatar card, zero duplicate 庄园!
+                         ================================================================ */
+                      save.mapId === 'home' && tutorialStep < 6 ? (
+                        <>
+                          {/* FTUE Home: ultra-clean onboarding chrome */}
+                          {!dialogue && (
+                            <button
+                              type="button"
+                              className="hud-upcoming-box is-room"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                showToast(currentTutDef.hint, 3600);
+                              }}
+                              title={currentTutDef.hint}
+                            >
+                              <div
+                                style={{
+                                  fontSize: 11.5,
+                                  fontWeight: 800,
+                                  color: '#F2D28B',
+                                  lineHeight: 1.2,
+                                  letterSpacing: '0.06em',
+                                }}
+                              >
+                                即将开启
+                              </div>
+                              <div className="hud-upcoming-divider" aria-hidden="true" />
+                              <div
+                                style={{
+                                  fontSize: 12.5,
+                                  fontWeight: 900,
+                                  color: '#38BDF8',
+                                  lineHeight: 1.25,
+                                  textShadow: '0 0 8px rgba(56, 189, 248, 0.55), 0 1px 0 rgba(0, 0, 0, 0.85)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {currentTutDef.upcomingLabel}
+                              </div>
+                              <img
+                                src={assetUrl(UI_ICONS.heli)}
+                                alt=""
+                                width={26}
+                                height={26}
+                                draggable={false}
+                                className="hud-upcoming-heli"
+                              />
+                            </button>
+                          )}
+
+                          <div className="hud-top-right-icons">
+                            {tutorialStep >= 1 && (
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'goals' });
+                                }}
+                                title="训练师目标"
+                              >
+                                {claimableGoals > 0 && (
+                                  <span className="flash-new-sticker tabular">{claimableGoals}</span>
+                                )}
+                                <img src={assetUrl(UI_ICONS.goal)} alt="目标" draggable={false} />
+                                <span className="flash-icon-label">目标</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'home', tab: 'daily' });
+                              }}
+                              title="每日签到与温度计福利"
+                            >
+                              <img src={assetUrl(UI_ICONS.signin)} alt="福利" draggable={false} />
+                              <span className="flash-icon-label">福利</span>
+                            </button>
+                          </div>
+
+                          {!dialogue && unlockedSet.has('bag_sprite') && (
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn h13-room-manor-btn"
+                              onClick={() => openLockedOrModal('bag_sprite', () => setActiveModal({ kind: 'party' }))}
+                              title="精灵背包 (P)"
+                              aria-label="精灵背包"
+                            >
+                              {isFreshBadge('bag_sprite') && <span className="flash-new-sticker">NEW</span>}
+                              <img src={assetUrl(UI_ICONS.party)} alt="精灵" draggable={false} />
+                              <span className="flash-icon-label">精灵</span>
+                            </button>
+                          )}
+
+                          {!dialogue && (
+                            <div className="hud-go-cluster is-room">
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                <img
+                                  src={assetUrl('./assets/npcs/xiaowu.png')}
+                                  alt="小武"
+                                  draggable={false}
+                                  className="h13-xiaowu-bust"
+                                />
+                                <button
+                                  type="button"
+                                  className="go-quest-arrow"
+                                  onClick={handleGoQuest}
+                                  title={activeQuest ? activeQuest.objective : '继续主线冒险'}
+                                >
+                                  <span>GO 剧情</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      ) : save.mapId === 'home' ? (
+                        <>
+                          {/* Post-FTUE 小屋 — 1:1 37_home_cabin_xiaowu_2013_12.jpg */}
+                          {!dialogue && (
+                            <>
+                              <div className="h13-room-tl" aria-label="小屋日常入口">
+                                <button
+                                  type="button"
+                                  className="hud-float-icon-btn"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'daily_activity', initialTab: 'activity' });
+                                  }}
+                                  title="每日活跃度宝箱与荣誉 VIP"
+                                >
+                                  {hasClaimableActivityChest && (
+                                    <span className="h13-icon-dot" aria-label="有可领取活跃宝箱" />
+                                  )}
+                                  <img src={assetUrl(UI_ICONS.blessingStar)} alt="活跃" draggable={false} />
+                                  <span className="flash-icon-label">活跃</span>
+                                  <span className={`h13-sub-tag tabular${hasClaimableActivityChest ? ' is-ready' : ''}`}>
+                                    {activityScore}/100
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="hud-float-icon-btn"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'home', tab: 'daily' });
+                                  }}
+                                  title="每日温度计签到与福利"
+                                >
+                                  <img src={assetUrl(UI_ICONS.thermo)} alt="温度计" draggable={false} />
+                                  <span className="flash-icon-label">温度计</span>
+                                  <span className="h13-sub-tag">签到</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="hud-float-icon-btn"
+                                  onClick={() => openLockedOrModal('bag_sprite', () => setActiveModal({ kind: 'party' }))}
+                                  title="查看精灵超进化与背包"
+                                >
+                                  <img src={assetUrl(UI_ICONS.megaBadge)} alt="超进化" draggable={false} />
+                                  <span className="flash-icon-label">超进化</span>
+                                </button>
+                              </div>
+
+                              <div className="h13-room-tl-row2" aria-label="小屋活动入口">
+                                {unlockedSet.has('breeding') && (
+                                  <button
+                                    type="button"
+                                    className="hud-float-icon-btn"
+                                    onClick={() => {
+                                      audio.playSfx('click');
+                                      setActiveModal({ kind: 'egg_hatchery' });
+                                    }}
+                                    title="精灵繁殖与孵蛋室"
+                                  >
+                                    <img src={assetUrl(UI_ICONS.egg)} alt="繁殖" draggable={false} />
+                                    <span className="flash-icon-label">繁殖</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="hud-float-icon-btn"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'quwan_times' });
+                                  }}
+                                  title="《趣丸时报》每周小明星"
+                                >
+                                  {v3 && !v3.quwanTimes.claimedP2 && (
+                                    <span className="flash-new-sticker">NEW</span>
+                                  )}
+                                  <img src={assetUrl(UI_ICONS.times)} alt="时报" draggable={false} />
+                                  <span className="flash-icon-label">时报</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="hud-float-icon-btn"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'activities_hub', initialTab: 'meicaolu' });
+                                  }}
+                                  title="美草鹿传说 · 仙女龙 · 气象馆 · 翻翻乐 · 幻梦空间"
+                                >
+                                  <img src={assetUrl(UI_ICONS.challenge)} alt="活动" draggable={false} />
+                                  <span className="flash-icon-label">活动</span>
+                                </button>
+                              </div>
+                            </>
+                          )}
+
+                          {/* Top-Right Horizontal Row (4 naked cartoon icons) */}
+                          <div className="hud-top-right-icons">
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'hunt_3tier', initialKind: 'feast' });
+                              }}
+                              title="小屋大餐 · 精灵修炼 · 采摘与护符探险"
+                            >
+                              <img src={assetUrl(UI_ICONS.feast)} alt="大餐" draggable={false} />
+                              <span className="flash-icon-label">大餐</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() =>
+                                openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
+                              }
+                              title="人物换装 · 时尚制衣间"
+                            >
+                              {isFreshBadge('costume_person') && <span className="flash-new-sticker">NEW</span>}
+                              <img src={assetUrl(UI_ICONS.costume)} alt="服装" draggable={false} />
+                              <span className="flash-icon-label">服装</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'goals' });
+                              }}
+                              title="训练师目标"
+                            >
+                              {claimableGoals > 0 && (
+                                <span className="flash-new-sticker tabular">{claimableGoals}</span>
+                              )}
+                              <img src={assetUrl(UI_ICONS.goal)} alt="目标" draggable={false} />
+                              <span className="flash-icon-label">目标</span>
+                              {claimableGoals > 0 && <span className="h13-sub-tag is-ready">可领取</span>}
+                            </button>
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => openLockedOrModal('pokedex', () => setActiveModal({ kind: 'pokedex' }))}
+                              title="精灵图鉴 (K)"
+                            >
+                              {isFreshBadge('pokedex') && <span className="flash-new-sticker">NEW</span>}
+                              <img src={assetUrl(UI_ICONS.pokedex)} alt="图鉴" draggable={false} />
+                              <span className="flash-icon-label">图鉴</span>
+                            </button>
+                          </div>
+
+                          {/* Right-Edge Vertical L-Shape Column (clears window & curtains!) */}
+                          {!dialogue && (
+                            <div className="h13-room-right-col" aria-label="小屋精灵培养入口">
+                              {HOME_RIGHT_DOCK_BUTTONS.filter((b) => !b.gate || unlockedSet.has(b.gate)).map((b) => (
+                                <button
+                                  key={b.id}
+                                  type="button"
+                                  className="hud-float-icon-btn"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal(b.modal);
+                                  }}
+                                  title={b.title}
+                                >
+                                  {b.id === 'mailbox' && unreadMailCount > 0 && (
+                                    <span className="flash-new-sticker tabular">{unreadMailCount}</span>
+                                  )}
+                                  <img src={assetUrl(UI_ICONS[b.icon])} alt={b.label} draggable={false} />
+                                  <span className="flash-icon-label">{b.label}</span>
+                                  {b.subLabel && <span className="h13-sub-tag">{b.subLabel}</span>}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Bottom-Left SINGLE Naked Campfire 庄园 Button (width=54px <= 72px) */}
+                          {!dialogue && unlockedSet.has('zhuangyuan') && (
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn h13-room-manor-btn"
+                              onClick={() => openLockedOrModal('zhuangyuan', () => travelToMap('manor'))}
+                              aria-label="前往精灵庄园（每日召唤）"
+                              title="前往精灵庄园（召唤阵 / 果园 / 烹饪）"
+                            >
+                              {(isFreshBadge('zhuangyuan') || hasDailySummonReady) && (
+                                <span className="flash-new-sticker">NEW</span>
+                              )}
+                              <img src={assetUrl(UI_ICONS.manor)} alt="庄园" draggable={false} />
+                              <span className="flash-icon-label">庄园</span>
+                            </button>
+                          )}
+
+                          {/* Bottom-Right 5 Naked Floating Icons (zero metal bar!) */}
+                          {!dialogue && (
+                            <div className="h13-room-br" aria-label="小屋快捷栏">
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => openLockedOrModal('world_map', () => setActiveModal({ kind: 'world_map' }))}
+                                aria-label="打开大地图"
+                                title="打开大地图 (M)"
+                              >
+                                <img src={assetUrl(UI_ICONS.compass)} alt="地图" draggable={false} />
+                                <span className="flash-icon-label">地图</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'shop', tab: 'bag' });
+                                }}
+                                title="我的背包 (B)"
+                              >
+                                <img src={assetUrl(UI_ICONS.bag)} alt="背包" draggable={false} />
+                                <span className="flash-icon-label">背包</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => openLockedOrModal('bag_sprite', () => setActiveModal({ kind: 'party' }))}
+                                title="精灵背包 (P)"
+                              >
+                                <img src={assetUrl(UI_ICONS.party)} alt="精灵" draggable={false} />
+                                <span className="flash-icon-label">精灵</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => openLockedOrModal('shop', () => setActiveModal({ kind: 'shop', tab: 'shop' }))}
+                                title="道具商城"
+                              >
+                                <span className="h13-shop-tag" aria-hidden="true">SHOP</span>
+                                <img src={assetUrl(UI_ICONS.shop)} alt="商城" draggable={false} />
+                                <span className="flash-icon-label">商城</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'ev_allocator' });
+                                }}
+                                title="小屋精灵努力培养工坊"
+                              >
+                                <img src={assetUrl(UI_ICONS.decoBlocks)} alt="工坊" draggable={false} />
+                                <span className="flash-icon-label">工坊</span>
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {/* 精灵庄园 Frameless HUD (uses existing wooden gate plaque back to 小屋) */}
+                          {!dialogue && (
+                            <div className="h13-room-tl" aria-label="庄园日常入口">
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'daily_activity', initialTab: 'activity' });
+                                }}
+                                title="每日活跃度宝箱与荣誉 VIP"
+                              >
+                                {hasClaimableActivityChest && (
+                                  <span className="h13-icon-dot" aria-label="有可领取活跃宝箱" />
+                                )}
+                                <img src={assetUrl(UI_ICONS.blessingStar)} alt="活跃" draggable={false} />
+                                <span className="flash-icon-label">活跃</span>
+                                <span className={`h13-sub-tag tabular${hasClaimableActivityChest ? ' is-ready' : ''}`}>
+                                  {activityScore}/100
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'home', tab: 'daily' });
+                                }}
+                                title="每日温度计签到与福利"
+                              >
+                                <img src={assetUrl(UI_ICONS.thermo)} alt="温度计" draggable={false} />
+                                <span className="flash-icon-label">温度计</span>
+                                <span className="h13-sub-tag">签到</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'quwan_times' });
+                                }}
+                                title="《趣丸时报》每周小明星"
+                              >
+                                {v3 && !v3.quwanTimes.claimedP2 && (
+                                  <span className="flash-new-sticker">NEW</span>
+                                )}
+                                <img src={assetUrl(UI_ICONS.times)} alt="时报" draggable={false} />
+                                <span className="flash-icon-label">时报</span>
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="hud-top-right-icons">
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'goals' });
+                              }}
+                              title="训练师目标"
+                            >
+                              {claimableGoals > 0 && (
+                                <span className="flash-new-sticker tabular">{claimableGoals}</span>
+                              )}
+                              <img src={assetUrl(UI_ICONS.goal)} alt="目标" draggable={false} />
+                              <span className="flash-icon-label">目标</span>
+                              {claimableGoals > 0 && <span className="h13-sub-tag is-ready">可领取</span>}
+                            </button>
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => openLockedOrModal('pokedex', () => setActiveModal({ kind: 'pokedex' }))}
+                              title="精灵图鉴 (K)"
+                            >
+                              <img src={assetUrl(UI_ICONS.pokedex)} alt="图鉴" draggable={false} />
+                              <span className="flash-icon-label">图鉴</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'home', tab: 'daily' });
+                              }}
+                              title="每日签到福利"
+                            >
+                              <img src={assetUrl(UI_ICONS.signin)} alt="福利" draggable={false} />
+                              <span className="flash-icon-label">福利</span>
+                            </button>
+                          </div>
+
+                          {!dialogue && (
+                            <div className="h13-room-br" aria-label="庄园快捷栏">
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'summon_circle' });
+                                }}
+                                title="每日精灵召唤阵"
+                              >
+                                {hasDailySummonReady && <span className="flash-new-sticker">NEW</span>}
+                                <img src={assetUrl(UI_ICONS.summon)} alt="召唤" draggable={false} />
+                                <span className="flash-icon-label">召唤</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => openLockedOrModal('world_map', () => setActiveModal({ kind: 'world_map' }))}
+                                aria-label="打开大地图"
+                                title="打开大地图 (M)"
+                              >
+                                <img src={assetUrl(UI_ICONS.compass)} alt="地图" draggable={false} />
+                                <span className="flash-icon-label">地图</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => openLockedOrModal('bag_sprite', () => setActiveModal({ kind: 'party' }))}
+                                title="精灵背包 (P)"
+                              >
+                                <img src={assetUrl(UI_ICONS.party)} alt="精灵" draggable={false} />
+                                <span className="flash-icon-label">精灵</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'shop', tab: 'bag' });
+                                }}
+                                title="我的背包 (B)"
+                              >
+                                <img src={assetUrl(UI_ICONS.bag)} alt="背包" draggable={false} />
+                                <span className="flash-icon-label">背包</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => openLockedOrModal('shop', () => setActiveModal({ kind: 'shop', tab: 'shop' }))}
+                                title="道具商城"
+                              >
+                                <span className="h13-shop-tag" aria-hidden="true">SHOP</span>
+                                <img src={assetUrl(UI_ICONS.shop)} alt="商城" draggable={false} />
+                                <span className="flash-icon-label">商城</span>
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )
+                    ) : (
+                      /* ================================================================
+                         BRANCH B: 1:1 2013 OVERWORLD HUD (城镇 / 野外 / 道馆)
+                         Matches world_03_town_hud_201402_234780.png!
+                         ================================================================ */
+                      <>
+                        {/* TOP-LEFT: 70px Round Avatar + 友 Badge + Bronze Gear + Slanted 行动力 + 战斗力 */}
+                        <div className="hud-avatar-wrap">
+                          <div className="h13-avatar-slot">
+                            <button
+                              type="button"
+                              className="hud-avatar-ring"
+                              onClick={() =>
+                                openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
+                              }
+                              title={`${save.playerName} · 点击换装`}
+                              aria-label="训练师头像"
+                            >
+                              <img
+                                src={assetUrl(heroAvatarSrc)}
+                                alt={save.playerName}
+                                draggable={false}
+                                style={{
+                                  width: '122%',
+                                  height: '122%',
+                                  objectFit: 'cover',
+                                  objectPosition: '50% 10%',
+                                  marginLeft: '-11%',
+                                  marginTop: '2px',
+                                }}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              className="h13-avatar-friend"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'mailbox' });
+                              }}
+                              aria-label="好友与信箱"
+                              title="好友消息与精灵邮箱"
+                            >
+                              友
+                            </button>
+                            <button
+                              type="button"
+                              className="h13-avatar-gear"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'settings' });
+                              }}
+                              aria-label="游戏设置"
+                              title="游戏设置"
+                            >
+                              <img src={assetUrl(UI_ICONS.gearBronze)} alt="设置" draggable={false} />
+                            </button>
+                          </div>
+
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 1, paddingTop: 2 }}>
+                            <div className="h13-meta-row tabular">
+                              <span className="h13-date-text">{compactDateText}</span>
+                            </div>
+
+                            <div className="hud-stamina-strip" title={`${save.playerName} · 当前行动力 ${save.stamina}/${save.maxStamina}`}>
+                              <div className="h13-stamina-row">
+                                <span className="h13-stamina-label">行动力</span>
+                                <span className="h13-stamina-box tabular">
+                                  {save.stamina}/{save.maxStamina}
+                                </span>
+                              </div>
+                              <div className="h13-stamina-bar">
+                                <div className="h13-stamina-fill" style={{ width: `${staminaPct}%` }} />
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              className="h13-cp-ribbon tabular"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'daily_activity', initialTab: 'vip' });
+                              }}
+                              title="查看战斗力与荣誉 VIP"
+                            >
+                              战斗力: {trainerCp.toLocaleString()}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* TOP-LEFT BELOW AVATAR: FTUE "即将开启" OR Lightweight Green-Underlined 3-Line Strip */}
+                        {!dialogue && (
+                          tutorialStep < 6 ? (
+                            <button
+                              type="button"
+                              className="hud-upcoming-box"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                showToast(currentTutDef.hint, 3600);
+                              }}
+                              title={currentTutDef.hint}
+                            >
+                              <div
+                                style={{
+                                  fontSize: 11.5,
+                                  fontWeight: 800,
+                                  color: '#F2D28B',
+                                  lineHeight: 1.2,
+                                  letterSpacing: '0.06em',
+                                }}
+                              >
+                                即将开启
+                              </div>
+                              <div className="hud-upcoming-divider" aria-hidden="true" />
+                              <div
+                                style={{
+                                  fontSize: 12.5,
+                                  fontWeight: 900,
+                                  color: '#38BDF8',
+                                  lineHeight: 1.25,
+                                  textShadow: '0 0 8px rgba(56, 189, 248, 0.55), 0 1px 0 rgba(0, 0, 0, 0.85)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {currentTutDef.upcomingLabel}
+                              </div>
+                              <img
+                                src={assetUrl(UI_ICONS.heli)}
+                                alt=""
+                                width={26}
+                                height={26}
+                                draggable={false}
+                                className="hud-upcoming-heli"
+                              />
+                            </button>
+                          ) : (
+                            <div className="hud-daily-links" aria-label="每日快捷入口">
+                              <button
+                                type="button"
+                                className="hud-daily-link-btn tabular"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'daily_activity', initialTab: 'activity' });
+                                }}
+                                title="每日活跃度宝箱与荣誉 VIP"
+                              >
+                                <span>活跃 {activityScore}/100</span>
+                                {hasClaimableActivityChest && (
+                                  <span className="h13-dot-green" aria-label="有可领取活跃宝箱" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-daily-link-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'quwan_times' });
+                                }}
+                                title="《趣丸时报》每周小明星"
+                              >
+                                <span>趣丸时报</span>
+                                {v3 && !v3.quwanTimes.claimedP2 && <span className="h13-tag-new">NEW</span>}
+                              </button>
+                              <button
+                                type="button"
+                                className="hud-daily-link-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'mailbox' });
+                                }}
+                                title="新消息 · 精灵邮箱"
+                              >
+                                <span>精灵邮箱</span>
+                                {unreadMailCount > 0 && (
+                                  <span className="h13-tag-mail tabular">{unreadMailCount}</span>
+                                )}
+                              </button>
+                              <div className="h13-mini-curr-bar tabular">
+                                <span className="h13-mini-curr" title="珍珠">
+                                  <PearlDot size={10} />
+                                  {save.pearls.toLocaleString()}
+                                </span>
+                                <span className="h13-mini-curr" title="邮票">
+                                  <StampBadge size={10} />
+                                  {save.stamps}
+                                </span>
+                              </div>
+                            </div>
+                          )
+                        )}
+
+                        {/* TOP-RIGHT L-SHAPE: Horizontal Row */}
+                        <div className="hud-top-right-icons">
+                          {unlockedSet.has('battle_center') && (
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => openLockedOrModal('battle_center', () => travelToMap('battle_center'))}
+                              title="前往对战中心"
+                            >
+                              {isFreshBadge('battle_center') && <span className="flash-new-sticker">NEW</span>}
+                              <img src={assetUrl(UI_ICONS.challenge)} alt="挑战" draggable={false} />
+                              <span className="flash-icon-label">挑战</span>
+                            </button>
+                          )}
+
+                          {unlockedSet.has('quiz') && (
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => openLockedOrModal('quiz', () => setActiveModal({ kind: 'quiz' }))}
+                              title="趣味答题"
+                            >
+                              {isFreshBadge('quiz') && <span className="flash-new-sticker">NEW</span>}
+                              <img src={assetUrl(UI_ICONS.quiz)} alt="答题" draggable={false} />
+                              <span className="flash-icon-label">答题</span>
+                            </button>
+                          )}
+
+                          {tutorialStep >= 1 && (
+                            <button
+                              type="button"
+                              className="hud-float-icon-btn"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({ kind: 'goals' });
+                              }}
+                              title="训练师目标"
+                            >
+                              {claimableGoals > 0 && (
+                                <span className="flash-new-sticker tabular">{claimableGoals}</span>
+                              )}
+                              <img src={assetUrl(UI_ICONS.goal)} alt="目标" draggable={false} />
+                              <span className="flash-icon-label">目标</span>
+                              {claimableGoals > 0 && tutorialStep >= 6 && (
+                                <span className="h13-sub-tag is-ready">可领取</span>
+                              )}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            className="hud-float-icon-btn"
+                            onClick={() => {
+                              audio.playSfx('click');
+                              setActiveModal({ kind: 'home', tab: 'daily' });
+                            }}
+                            title="每日签到与温度计福利"
+                          >
+                            <img src={assetUrl(UI_ICONS.signin)} alt="福利" draggable={false} />
+                            <span className="flash-icon-label">福利</span>
+                            {tutorialStep >= 6 && <span className="h13-sub-tag">签到</span>}
+                          </button>
+                        </div>
+
+                        {/* TOP-RIGHT L-SHAPE: Right-Edge Vertical Column (活动 / 背包 / 图鉴) */}
+                        {!dialogue && (tutorialStep >= 6 || unlockedSet.has('bag_sprite') || unlockedSet.has('pokedex')) && (
+                          <div
+                            className={`h13-room-right-col${worldSpotlight ? ' has-skip-guide' : ''}`}
+                            aria-label="右侧快捷入口"
+                          >
+                            {tutorialStep >= 6 && (
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'activities_hub', initialTab: 'meicaolu' });
+                                }}
+                                title="美草鹿传说 · 仙女龙 · 气象馆 · 翻翻乐 · 幻梦空间"
+                              >
+                                <img src={assetUrl(UI_ICONS.blessingStar)} alt="活动" draggable={false} />
+                                <span className="flash-icon-label">活动</span>
+                              </button>
+                            )}
+                            {unlockedSet.has('bag_sprite') && (
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveModal({ kind: 'shop', tab: 'bag' });
+                                }}
+                                title="我的背包 (B)"
+                              >
+                                <img src={assetUrl(UI_ICONS.bag)} alt="背包" draggable={false} />
+                                <span className="flash-icon-label">背包</span>
+                              </button>
+                            )}
+                            {unlockedSet.has('pokedex') && (
+                              <button
+                                type="button"
+                                className="hud-float-icon-btn"
+                                onClick={() => openLockedOrModal('pokedex', () => setActiveModal({ kind: 'pokedex' }))}
+                                title="精灵图鉴 (K)"
+                              >
+                                {isFreshBadge('pokedex') && <span className="flash-new-sticker">NEW</span>}
+                                <img src={assetUrl(UI_ICONS.pokedex)} alt="图鉴" draggable={false} />
+                                <span className="flash-icon-label">图鉴</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {/* BOTTOM-RIGHT: Frameless Xiaowu Bust + Warm Cream-Gold GO 剧情 Arrow */}
+                        {!dialogue && (
+                          <div className="hud-go-cluster">
+                            {tutorialStep >= 6 && !worldSpotlight && (
+                              <div className="hud-xiaowu-bubble">{goBubbleText}</div>
+                            )}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                              <img
+                                src={assetUrl('./assets/npcs/xiaowu.png')}
+                                alt="小武"
+                                draggable={false}
+                                className="h13-xiaowu-bust"
+                              />
+                              <button
+                                type="button"
+                                className="go-quest-arrow"
+                                onClick={handleGoQuest}
+                                title={activeQuest ? activeQuest.objective : '查看世界地图'}
+                              >
+                                <span>GO 剧情</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* BOTTOM-LEFT DOCK: 2013 Cool Charcoal-Silver Bar + VIP Tag + Pure White Chat Input */}
+                        <div className="hud-dock-left" aria-hidden="true" />
+                        <div className="hud-dock-left-content">
+                          <button
+                            type="button"
+                            className="h13-vip-badge tabular"
+                            onClick={() => {
+                              audio.playSfx('click');
+                              setActiveModal({ kind: 'daily_activity', initialTab: 'vip' });
+                            }}
+                            title="查看荣誉 VIP 与每日活跃奖励"
+                          >
+                            {honorVipLv > 0 ? `VIP${honorVipLv}` : 'VIP'}
+                          </button>
+
+                          <div className="h13-chat-wrap">
+                            <input
+                              type="text"
+                              className="h13-chat-input"
+                              value={chatDraft}
+                              maxLength={32}
+                              placeholder="说点什么，回车发气泡..."
+                              aria-label="聊天输入框"
+                              onChange={(e) => setChatDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                e.stopPropagation();
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSubmitChat();
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  setShowEmoteMenu(false);
+                                  e.currentTarget.blur();
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="h13-chat-send"
+                              onClick={() => handleSubmitChat()}
+                              aria-label="发送气泡消息"
+                              title="发送头顶气泡"
+                            >
+                              <svg width={24} height={24} viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                  d="M20.5 5.5v4.8c0 3.3-2.6 5.9-5.9 5.9h-4v3.4L3 13.7l7.6-5.9v3.4h3.9c.9 0 1.6-.7 1.6-1.6V5.5h4.4z"
+                                  fill="#FFBE24"
+                                  stroke="#1B0A02"
+                                  strokeWidth="2.1"
+                                  strokeLinejoin="round"
+                                />
+                                <path
+                                  d="M18.4 7v2.7c0 2.1-1.7 3.8-3.8 3.8H9.2"
+                                  fill="none"
+                                  stroke="#FFF8C8"
+                                  strokeWidth="1.6"
+                                  strokeLinecap="round"
+                                />
+                              </svg>
+                            </button>
+                            <button
+                              type="button"
+                              className="h13-chat-smile"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setShowEmoteMenu((v) => !v);
+                              }}
+                              aria-label="快捷短语"
+                              title="快捷短语气泡"
+                            >
+                              <img src={assetUrl(UI_ICONS.chatSmile)} alt="表情" draggable={false} />
+                            </button>
+
+                            {showEmoteMenu && (
+                              <div className="h13-emote-pop" role="menu" aria-label="快捷短语列表">
+                                {QUICK_CHAT_PHRASES.map((phrase) => (
+                                  <button
+                                    key={phrase}
+                                    type="button"
+                                    className="h13-emote-item"
+                                    onClick={() => handleSubmitChat(phrase)}
+                                  >
+                                    {phrase}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* OVERSIZED BREAK-OUT WORLD MAP COMPASS AT x=392px WITH CURVED SVG ARC "世界地图" */}
+                        <button
+                          type="button"
+                          className={`hud-compass-btn${unlockedSet.has('world_map') ? '' : ' is-locked'}`}
+                          onClick={() => openLockedOrModal('world_map', () => setActiveModal({ kind: 'world_map' }))}
+                          title={unlockedSet.has('world_map') ? '世界地图 (M)' : '击败莫老师后解锁世界地图'}
+                          aria-label="世界地图"
+                        >
+                          {isFreshBadge('world_map') && (
+                            <span className="flash-new-sticker" style={{ top: 2, right: 2 }}>
                               NEW
                             </span>
                           )}
-                        </button>
-                        <button
-                          type="button"
-                          className="hud-daily-link-btn"
-                          style={{
-                            fontSize: 13,
-                            textDecoration: 'none',
-                            justifyContent: 'space-between',
-                            color: '#FFE875',
-                          }}
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setActiveModal({ kind: 'activities_hub', initialTab: 'meicaolu' });
-                          }}
-                          title="美草鹿传说 · 仙女龙 · 气象馆 · 翻翻乐 · 幻梦空间"
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <Sparkles size={15} color="#FDE047" />
-                            <span>活动大厅</span>
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          className="hud-daily-link-btn"
-                          style={{
-                            fontSize: 13,
-                            textDecoration: 'none',
-                            justifyContent: 'space-between',
-                            color: '#CFEFFF',
-                          }}
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setActiveModal({ kind: 'mailbox' });
-                          }}
-                          title="新消息 · 精灵邮箱"
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <Mail size={15} color="#7CE8FF" />
-                            <span>邮箱</span>
-                          </span>
-                          {unreadMailCount > 0 && (
-                            <span
-                              className="tabular"
-                              style={{
-                                padding: '0 5px',
-                                minWidth: 18,
-                                textAlign: 'center',
-                                borderRadius: 999,
-                                background: '#DC2626',
-                                border: '1px solid #1B0904',
-                                color: '#FFFDF5',
-                                fontSize: 10.5,
-                                fontWeight: 900,
-                                lineHeight: 1.35,
-                              }}
+                          <svg className="h13-compass-arc" viewBox="0 0 86 36" aria-hidden="true">
+                            <defs>
+                              <path id="h13CompassArc" d="M 8,32 A 37,37 0 0,1 78,32" />
+                            </defs>
+                            <text
+                              fill="#FFFFFF"
+                              stroke="#0D2C56"
+                              strokeWidth="4.2"
+                              strokeLinejoin="round"
+                              paintOrder="stroke fill"
+                              fontSize="11.5"
+                              fontWeight="900"
+                              letterSpacing="1.2"
                             >
-                              {unreadMailCount}
+                              <textPath href="#h13CompassArc" startOffset="50%" textAnchor="middle">
+                                世界地图
+                              </textPath>
+                            </text>
+                          </svg>
+                          <img src={assetUrl(UI_ICONS.compass)} alt="世界地图" draggable={false} />
+                          {!unlockedSet.has('world_map') && (
+                            <span className="hud-compass-lock" aria-hidden="true">
+                              <svg width={18} height={18} viewBox="0 0 20 20">
+                                <path
+                                  d="M6.2 9V6.8C6.2 4.6 7.9 3 10 3C12.1 3 13.8 4.6 13.8 6.8V9"
+                                  fill="none"
+                                  stroke="#1B0904"
+                                  strokeWidth="3.8"
+                                  strokeLinecap="round"
+                                />
+                                <path
+                                  d="M6.2 9V6.8C6.2 4.6 7.9 3 10 3C12.1 3 13.8 4.6 13.8 6.8V9"
+                                  fill="none"
+                                  stroke="#FFE670"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                />
+                                <rect
+                                  x="3.6"
+                                  y="8.4"
+                                  width="12.8"
+                                  height="9.2"
+                                  rx="2.6"
+                                  fill="#F7B32B"
+                                  stroke="#1B0904"
+                                  strokeWidth="2"
+                                />
+                                <rect x="5" y="9.6" width="10" height="2.4" rx="1" fill="#FFF3A8" opacity="0.82" />
+                                <circle cx="10" cy="12.8" r="1.4" fill="#2B0F02" />
+                                <rect x="9.3" y="13.4" width="1.4" height="2.2" rx="0.6" fill="#2B0F02" />
+                              </svg>
                             </span>
                           )}
                         </button>
-                      </div>
-                    )
-                  )}
 
-                  {/* TOP-CENTER: Single Slim Beveled Map Capsule (1:1 original 01_xiaowu_zhuachong_btn.jpg!) */}
-                  <div className="hud-map-center">
-                    <div className="hud-map-pill">
-                      <button
-                        type="button"
-                        className={
-                          authUser && mpSnap.status === 'connected' && !PRIVATE_SOLO_MAPS.has(save.mapId)
-                            ? 'hud-people-pill tabular'
-                            : 'hud-circle-btn'
-                        }
-                        onClick={() => {
-                          const next = ((hideMode + 1) % 3) as 0 | 1 | 2;
-                          setHideMode(next);
-                          audio.playSfx('click');
-                          showToast(
-                            next === 0 ? '显示全部训练师' : next === 1 ? '仅显示自己与伙伴' : '隐藏其他训练师',
-                            1500,
-                          );
-                        }}
-                        aria-label="切换显示模式"
-                        title={
-                          PRIVATE_SOLO_MAPS.has(save.mapId)
-                            ? '我的专属小屋（私密空间）'
-                            : authUser && mpSnap.status === 'connected'
-                              ? `同图在线 ${onlineHereCount} 位训练师 · 点击切换视野显示`
-                              : '切换视野显示'
-                        }
-                      >
-                        {hideMode === 0 ? <Users size={13} /> : hideMode === 1 ? <Eye size={13} /> : <EyeOff size={13} />}
-                        {authUser && mpSnap.status === 'connected' && !PRIVATE_SOLO_MAPS.has(save.mapId) && (
-                          <span>{onlineHereCount}</span>
-                        )}
-                      </button>
-                      <span
-                        style={{
-                          fontSize: 15,
-                          fontWeight: 900,
-                          color: '#FFFDF5',
-                          padding: '0 6px',
-                          minWidth: 88,
-                          textAlign: 'center',
-                          letterSpacing: '0.03em',
-                          whiteSpace: 'nowrap',
-                        }}
-                        className="stroke-text"
-                      >
-                        {currentMap.name}
-                      </span>
-                      {authUser && (syncSnap.status === 'offline' || syncSnap.status === 'conflict') && (
-                        <button
-                          type="button"
-                          className="hud-sync-warn-btn"
-                          onClick={() => {
-                            audio.playSfx('click');
-                            void saveSync.flushSave(saveRef.current).then((ok) => {
-                              if (ok) showToast('进度已恢复保存！', 1800);
-                            });
-                          }}
-                          aria-label={syncSnap.status === 'conflict' ? '存档同步异常' : '当前离线暂存'}
-                          title={
-                            syncSnap.status === 'conflict'
-                              ? '存档在另一窗口有更新，点击重试同步'
-                              : '网络波动暂存本地，点击重试同步'
-                          }
-                        >
-                          <CloudOff size={13} />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="hud-circle-btn"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setActiveModal({ kind: 'updates' });
-                        }}
-                        aria-label="更新公告"
-                        title="更新公告 · 查看最新改动"
-                      >
-                        <Megaphone size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="hud-circle-btn"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
-                          setActiveModal({ kind: 'feedback' });
-                        }}
-                        aria-label="意见信箱"
-                        title="意见信箱 · 写建议/报问题"
-                      >
-                        <MessageSquare size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="hud-circle-btn"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setActiveModal({ kind: 'settings' });
-                        }}
-                        aria-label="游戏设置"
-                        title="游戏设置"
-                      >
-                        <Settings size={14} />
-                      </button>
-                      {isFullscreen && (
-                        <button
-                          type="button"
-                          className="hud-circle-btn"
-                          onClick={handleToggleFullscreen}
-                          aria-label="退出全屏"
-                          title="退出全屏"
-                        >
-                          <Minimize2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                    {tutorialStep >= 6 && save.mapId !== 'home' && save.mapId !== 'manor' && (
-                      <div className="hud-event-ticker">{getTodayEventText()}</div>
-                    )}
-                  </div>
+                        {/* RIGHT TRAPEZOID COOL CHARCOAL-SILVER DOCK: Authentic 2013 6 Break-Out Icons */}
+                        <div className="hud-dock-right" aria-hidden="true" />
+                        <div className="hud-dock-right-content">
+                          <button
+                            type="button"
+                            className="hud-breakout-btn"
+                            onClick={() => openLockedOrModal('guide_scroll', () => setActiveModal({ kind: 'guide' }))}
+                            title="新手指引"
+                          >
+                            <img src={assetUrl(UI_ICONS.guide)} alt="新手指引" draggable={false} />
+                            <span className="flash-icon-label-white">新手指引</span>
+                          </button>
 
-                  {/* TOP-RIGHT: Frameless Floating Glossy Cartoon Icons (Progressive Unlock!) */}
-                  <div className="hud-top-right-icons">
-                    {unlockedSet.has('battle_center') && (
-                      <button
-                        type="button"
-                        className="hud-float-icon-btn"
-                        onClick={() => openLockedOrModal('battle_center', () => travelToMap('battle_center'))}
-                        title="前往对战中心"
-                      >
-                        {isFreshBadge('battle_center') && <span className="flash-new-sticker">NEW</span>}
-                        <img src={assetUrl('./assets/ui/icon_challenge.png')} alt="挑战" draggable={false} />
-                        <span className="flash-icon-label">挑战</span>
-                      </button>
-                    )}
+                          {unlockedSet.has('home_workshop') && (
+                            <button
+                              type="button"
+                              className="hud-breakout-btn"
+                              onClick={() => openLockedOrModal('home_workshop', () => travelToMap('home'))}
+                              title="我的小屋 (H)"
+                            >
+                              {isFreshBadge('home_workshop') && <span className="flash-new-sticker">NEW</span>}
+                              <img src={assetUrl(UI_ICONS.home)} alt="小屋" draggable={false} />
+                              <span className="flash-icon-label-white">小屋</span>
+                            </button>
+                          )}
 
-                    {unlockedSet.has('quiz') && (
-                      <button
-                        type="button"
-                        className="hud-float-icon-btn"
-                        onClick={() => openLockedOrModal('quiz', () => setActiveModal({ kind: 'quiz' }))}
-                        title="趣味答题"
-                      >
-                        {isFreshBadge('quiz') && <span className="flash-new-sticker">NEW</span>}
-                        <img src={assetUrl('./assets/ui/icon_quiz.png')} alt="答题" draggable={false} />
-                        <span className="flash-icon-label">答题</span>
-                      </button>
-                    )}
+                          {unlockedSet.has('zhuangyuan') && (
+                            <button
+                              type="button"
+                              className="hud-breakout-btn"
+                              onClick={() => openLockedOrModal('zhuangyuan', () => travelToMap('manor'))}
+                              title="前往精灵庄园（召唤阵 / 果园 / 烹饪）"
+                            >
+                              {(isFreshBadge('zhuangyuan') || (tutorialStep >= 6 && hasDailySummonReady)) && (
+                                <span className="flash-new-sticker">NEW</span>
+                              )}
+                              <img src={assetUrl(UI_ICONS.manor)} alt="庄园" draggable={false} />
+                              <span className="flash-icon-label-white">庄园</span>
+                            </button>
+                          )}
 
-                    {tutorialStep >= 1 && (
-                      <button
-                        type="button"
-                        className="hud-float-icon-btn"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setActiveModal({ kind: 'goals' });
-                        }}
-                        title="训练师目标"
-                      >
-                        {claimableGoals > 0 && (
-                          <span className="flash-new-sticker tabular">{claimableGoals}</span>
-                        )}
-                        <img src={assetUrl('./assets/ui/icon_goal.png')} alt="目标" draggable={false} />
-                        <span className="flash-icon-label">目标</span>
-                      </button>
-                    )}
+                          {unlockedSet.has('costume_person') && (
+                            <button
+                              type="button"
+                              className="hud-breakout-btn"
+                              onClick={() =>
+                                openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
+                              }
+                              title="人物换装 · 时尚制衣间"
+                            >
+                              {isFreshBadge('costume_person') && <span className="flash-new-sticker">NEW</span>}
+                              <img src={assetUrl(UI_ICONS.costume)} alt="服装" draggable={false} />
+                              <span className="flash-icon-label-white">服装</span>
+                            </button>
+                          )}
 
-                    <button
-                      type="button"
-                      className="hud-float-icon-btn"
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setActiveModal({ kind: 'home', tab: 'daily' });
-                      }}
-                      title="每日签到与温度计福利"
-                    >
-                      <img src={assetUrl('./assets/ui/icon_signin.png')} alt="福利" draggable={false} />
-                      <span className="flash-icon-label">福利</span>
-                    </button>
-                  </div>
+                          {unlockedSet.has('bag_sprite') && (
+                            <button
+                              type="button"
+                              className="hud-breakout-btn"
+                              onClick={() => openLockedOrModal('bag_sprite', () => setActiveModal({ kind: 'party' }))}
+                              title="精灵背包 (P)"
+                            >
+                              {isFreshBadge('bag_sprite') && <span className="flash-new-sticker">NEW</span>}
+                              <img src={assetUrl(UI_ICONS.party)} alt="精灵" draggable={false} />
+                              <span className="flash-icon-label-white">精灵</span>
+                            </button>
+                          )}
 
-                  {/* HOME EXCLUSIVE RIGHT-EDGE FLOATING WORKSHOP SHORTCUTS (hidden during FTUE; 100% distinct icons!) */}
-                  {save.mapId === 'home' && !dialogue && tutorialStep >= 6 && (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        right: 12,
-                        top: 84,
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: 6,
-                        zIndex: 14,
-                      }}
-                      aria-label="小屋进阶培养入口"
-                    >
-                      {HOME_RIGHT_DOCK_BUTTONS.filter((b) => !b.gate || unlockedSet.has(b.gate)).map((b) => (
-                        <button
-                          key={b.id}
-                          type="button"
-                          className="hud-float-icon-btn"
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setActiveModal(b.modal);
-                          }}
-                          title={b.title}
-                        >
-                          <img
-                            src={assetUrl(UI_ICONS[b.icon])}
-                            alt={b.label}
-                            draggable={false}
-                            style={{ width: 36, height: 36 }}
-                          />
-                          <span className="flash-icon-label-white" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                            {b.label}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* BOTTOM-RIGHT: Compact Xiaowu Guide + GO 剧情 Golden Wooden Signpost */}
-                  {!dialogue && (
-                    <div className="hud-go-cluster">
-                      {tutorialStep >= 6 && !worldSpotlight && (
-                        <div className="hud-xiaowu-bubble">{goBubbleText}</div>
-                      )}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <div
-                          style={{
-                            width: 36,
-                            height: 36,
-                            borderRadius: '50%',
-                            background: '#FFE8A0',
-                            border: '2.5px solid #1B0904',
-                            overflow: 'hidden',
-                            boxShadow: '0 2px 0 #1B0904',
-                            flexShrink: 0,
-                          }}
-                        >
-                          <img
-                            src={assetUrl('./assets/npcs/xiaowu.png')}
-                            alt="小武"
-                            draggable={false}
-                            style={{
-                              width: '132%',
-                              height: '132%',
-                              objectFit: 'cover',
-                              objectPosition: '50% 8%',
-                              marginLeft: '-16%',
-                            }}
-                          />
+                          {unlockedSet.has('shop') && (
+                            <button
+                              type="button"
+                              className="hud-breakout-btn"
+                              onClick={() => openLockedOrModal('shop', () => setActiveModal({ kind: 'shop', tab: 'shop' }))}
+                              title="道具商城"
+                            >
+                              {isFreshBadge('shop') ? (
+                                <span className="flash-new-sticker">NEW</span>
+                              ) : (
+                                <span className="h13-shop-tag" aria-hidden="true">SHOP</span>
+                              )}
+                              <img src={assetUrl(UI_ICONS.shop)} alt="商城" draggable={false} />
+                              <span className="flash-icon-label-white">商城</span>
+                            </button>
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          className="go-quest-arrow"
-                          onClick={handleGoQuest}
-                          title={activeQuest ? activeQuest.objective : '查看世界地图'}
-                        >
-                          <span style={{ fontSize: 13.5, fontWeight: 900 }}>GO 剧情</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* DUAL SEPARATED TRAPEZOID BOTTOM METAL DOCKS */}
-                  <div className="hud-dock-left" aria-hidden="true" />
-                  <div className="hud-dock-left-content">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                      <span className="flash-currency-pill" title="珍珠" style={{ padding: '3px 9px', fontSize: 12 }}>
-                        <PearlDot size={14} />
-                        {save.pearls.toLocaleString()}
-                      </span>
-                      <span className="flash-currency-pill" title="邮票" style={{ padding: '3px 8px', fontSize: 12 }}>
-                        <StampBadge size={14} />
-                        {save.stamps}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, marginRight: 10 }}>
-                      {unlockedSet.has('bag_sprite') && (
-                        <button
-                          type="button"
-                          className="hud-breakout-btn"
-                          style={{ width: 58 }}
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setActiveModal({ kind: 'shop', tab: 'bag' });
-                          }}
-                          title="我的背包 (B)"
-                        >
-                          <img src={assetUrl('./assets/ui/icon_bag.png')} alt="背包" draggable={false} style={{ width: 44, height: 44 }} />
-                          <span className="flash-icon-label-white">背包</span>
-                        </button>
-                      )}
-                      {unlockedSet.has('pokedex') && (
-                        <button
-                          type="button"
-                          className="hud-breakout-btn"
-                          style={{ width: 58 }}
-                          onClick={() => openLockedOrModal('pokedex', () => setActiveModal({ kind: 'pokedex' }))}
-                          title="精灵图鉴 (K)"
-                        >
-                          {isFreshBadge('pokedex') && <span className="flash-new-sticker">NEW</span>}
-                          <img src={assetUrl('./assets/ui/icon_pokedex.png')} alt="图鉴" draggable={false} style={{ width: 44, height: 44 }} />
-                          <span className="flash-icon-label-white">图鉴</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* OVERSIZED BREAK-OUT WORLD MAP COMPASS AT AUTHENTIC x=392px (40.8%)! */}
-                  <button
-                    type="button"
-                    className={`hud-compass-btn${unlockedSet.has('world_map') ? '' : ' is-locked'}`}
-                    onClick={() => openLockedOrModal('world_map', () => setActiveModal({ kind: 'world_map' }))}
-                    title={unlockedSet.has('world_map') ? '世界地图 (M)' : '击败莫老师后解锁世界地图'}
-                    aria-label="世界地图"
-                  >
-                    {isFreshBadge('world_map') && <span className="flash-new-sticker" style={{ top: 2, right: 2 }}>NEW</span>}
-                    <span
-                      className="flash-icon-label"
-                      style={{ fontSize: 12, marginBottom: -8, position: 'relative', zIndex: 4 }}
-                    >
-                      世界地图
-                    </span>
-                    <img src={assetUrl('./assets/ui/icon_compass.png')} alt="世界地图" draggable={false} />
-                    {!unlockedSet.has('world_map') && (
-                      <span className="hud-compass-lock" aria-hidden="true">
-                        <svg width={18} height={18} viewBox="0 0 20 20">
-                          <path
-                            d="M6.2 9V6.8C6.2 4.6 7.9 3 10 3C12.1 3 13.8 4.6 13.8 6.8V9"
-                            fill="none"
-                            stroke="#1B0904"
-                            strokeWidth="3.8"
-                            strokeLinecap="round"
-                          />
-                          <path
-                            d="M6.2 9V6.8C6.2 4.6 7.9 3 10 3C12.1 3 13.8 4.6 13.8 6.8V9"
-                            fill="none"
-                            stroke="#FFE670"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                          />
-                          <rect
-                            x="3.6"
-                            y="8.4"
-                            width="12.8"
-                            height="9.2"
-                            rx="2.6"
-                            fill="#F7B32B"
-                            stroke="#1B0904"
-                            strokeWidth="2"
-                          />
-                          <rect x="5" y="9.6" width="10" height="2.4" rx="1" fill="#FFF3A8" opacity="0.82" />
-                          <circle cx="10" cy="12.8" r="1.4" fill="#2B0F02" />
-                          <rect x="9.3" y="13.4" width="1.4" height="2.2" rx="0.6" fill="#2B0F02" />
-                        </svg>
-                      </span>
-                    )}
-                  </button>
-
-                  {/* RIGHT TRAPEZOID METAL DOCK: Authentic 2013 6 Break-Out Cartoon Icons */}
-                  <div className="hud-dock-right" aria-hidden="true" />
-                  <div className="hud-dock-right-content">
-                    <button
-                      type="button"
-                      className="hud-breakout-btn"
-                      onClick={() => openLockedOrModal('guide_scroll', () => setActiveModal({ kind: 'guide' }))}
-                      title="新手指引"
-                    >
-                      <img src={assetUrl('./assets/ui/icon_guide.png')} alt="新手指引" draggable={false} />
-                      <span className="flash-icon-label-white">新手指引</span>
-                    </button>
-
-                    {unlockedSet.has('home_workshop') && (
-                      <button
-                        type="button"
-                        className="hud-breakout-btn"
-                        onClick={() =>
-                          openLockedOrModal('home_workshop', () => {
-                            if (save.mapId === 'home') setActiveModal({ kind: 'home', tab: 'wheel' });
-                            else travelToMap('home');
-                          })
-                        }
-                        title="我的小屋 (H)"
-                      >
-                        {isFreshBadge('home_workshop') && <span className="flash-new-sticker">NEW</span>}
-                        <img src={assetUrl('./assets/ui/icon_home.png')} alt="小屋" draggable={false} />
-                        <span className="flash-icon-label-white">小屋</span>
-                      </button>
+                      </>
                     )}
 
-                    {unlockedSet.has('zhuangyuan') && (
-                      <button
-                        type="button"
-                        className="hud-breakout-btn"
-                        onClick={() =>
-                          openLockedOrModal('zhuangyuan', () => {
-                            if (save.mapId === 'manor') {
-                              setActiveModal({ kind: 'summon_circle' });
-                            } else {
-                              travelToMap('manor');
-                            }
-                          })
-                        }
-                        title="前往精灵庄园（召唤阵 / 果园 / 烹饪 / 排排看）"
-                      >
-                        {(isFreshBadge('zhuangyuan') || (tutorialStep >= 6 && hasDailySummonReady)) && (
-                          <span className="flash-new-sticker">NEW</span>
-                        )}
-                        <img src={assetUrl('./assets/ui/icon_manor.png')} alt="庄园" draggable={false} />
-                        <span className="flash-icon-label-white">庄园</span>
-                      </button>
+                    {/* Non-blocking gentle FTUE guide strip (top-center below slim map bar) */}
+                    {worldSpotlight && (
+                      <TutorialSpotlight
+                        target={worldSpotlight.target}
+                        message={worldSpotlight.message}
+                        allowBackdropPassThrough
+                        onSkipGuides={handleSkipGuides}
+                      />
                     )}
-
-                    {unlockedSet.has('costume_person') && (
-                      <button
-                        type="button"
-                        className="hud-breakout-btn"
-                        onClick={() =>
-                          openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
-                        }
-                        title="人物换装 · 时尚制衣间"
-                      >
-                        {isFreshBadge('costume_person') && <span className="flash-new-sticker">NEW</span>}
-                        <img src={assetUrl('./assets/ui/icon_costume.png')} alt="服装" draggable={false} />
-                        <span className="flash-icon-label-white">服装</span>
-                      </button>
-                    )}
-
-                    {unlockedSet.has('bag_sprite') && (
-                      <button
-                        type="button"
-                        className="hud-breakout-btn"
-                        onClick={() => openLockedOrModal('bag_sprite', () => setActiveModal({ kind: 'party' }))}
-                        title="精灵背包 (P)"
-                      >
-                        {isFreshBadge('bag_sprite') && <span className="flash-new-sticker">NEW</span>}
-                        <img src={assetUrl('./assets/ui/icon_party.png')} alt="精灵" draggable={false} />
-                        <span className="flash-icon-label-white">精灵</span>
-                      </button>
-                    )}
-
-                    {unlockedSet.has('shop') && (
-                      <button
-                        type="button"
-                        className="hud-breakout-btn"
-                        onClick={() => openLockedOrModal('shop', () => setActiveModal({ kind: 'shop', tab: 'shop' }))}
-                        title="道具商城"
-                      >
-                        {isFreshBadge('shop') && <span className="flash-new-sticker">NEW</span>}
-                        <img src={assetUrl('./assets/ui/icon_shop.png')} alt="商城" draggable={false} />
-                        <span className="flash-icon-label-white">商城</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Non-blocking gentle FTUE guide strip (top-center below slim map bar) */}
-                  {worldSpotlight && (
-                    <TutorialSpotlight
-                      target={worldSpotlight.target}
-                      message={worldSpotlight.message}
-                      allowBackdropPassThrough
-                      onSkipGuides={handleSkipGuides}
-                    />
-                  )}
-                </>
-              )}
+                  </>
+                );
+              })()}
 
               {/* HIGH-JUICE 2013 BATTLE STAGE */}
               {battle && (
@@ -5409,22 +5907,27 @@ export default function App() {
               destination={pickupToast.destination}
               iconSrc={pickupToast.iconSrc}
               message={pickupToast.message}
-              style={{ bottom: dialogue ? 186 : 68 }}
+              style={{
+                bottom: dialogue
+                  ? 186
+                  : save?.mapId === 'home' || save?.mapId === 'manor'
+                    ? 94
+                    : 68,
+              }}
             />
           )}
 
-          {/* AUTHENTIC BOTTOM-LEFT PAIRED LOOT TOAST (stacks cleanly if pickupToast is active!) */}
+          {/* AUTHENTIC BOTTOM-LEFT PAIRED LOOT TOAST (clears frameless room 庄园/精灵+NEW icon!) */}
           {lootToast && !battle && (
             <div
               key={lootToast.id}
               className="sn-loot-toast"
-              style={
-                dialogue
-                  ? { bottom: pickupToast ? 244 : 186 }
-                  : pickupToast
-                    ? { bottom: 126 }
-                    : undefined
-              }
+              style={(() => {
+                const isRoom = save?.mapId === 'home' || save?.mapId === 'manor';
+                if (dialogue) return { bottom: pickupToast ? 244 : 186 };
+                if (pickupToast) return { bottom: isRoom ? 152 : 126 };
+                return { bottom: isRoom ? 94 : 66 };
+              })()}
               role="status"
               aria-live="polite"
             >

@@ -112,6 +112,8 @@ export interface WorldStageProps {
   /** 远端玩家位置源：直接写进画布插值缓冲，不经过 React 渲染 */
   remoteFeed?: { subscribe(listener: (snap: { remotePlayers: RemotePlayerState[] }) => void): () => void };
   selfPlayerId?: string | null;
+  /** 经典底栏白聊天框发出的头顶气泡台词 */
+  playerChatBubble?: string | null;
   disabled?: boolean;
   handleRef?: React.Ref<WorldStageHandle>;
 }
@@ -178,7 +180,6 @@ interface RemoteInterpState {
 
 const MANOR_ALTAR_DISC = { x: 206, y: 290, rx: 74, ry: 31 } as const;
 const MANOR_FREE_BADGE_POS = { x: 202, y: 228 } as const;
-const MANOR_GATE_PLAQUE_POS = { x: 146, y: 444 } as const;
 const MANOR_STOVE_STEAM_POS = { x: 874, y: 210 } as const;
 
 const MANOR_HOTSPOTS: ReadonlyArray<{
@@ -230,7 +231,7 @@ const MANOR_HOTSPOTS: ReadonlyArray<{
   },
 ];
 
-// 与 map_home.jpg 真实手绘家具像素对齐（绝不遮挡 678..804 的微笑兔子沙发！）
+// 与 2013 复刻版 map_home.jpg 真实手绘家具像素对齐（绝不遮挡微笑兔子沙发与 7 枚墙挂勋章）
 const HOME_SHORTCUTS: ReadonlyArray<{
   id: HomeFeatureId;
   kind: HomeShortcutKind;
@@ -239,12 +240,12 @@ const HOME_SHORTCUTS: ReadonlyArray<{
   y: number;
   icon: string;
 }> = [
-  { id: 'wheel', kind: 'wheel', label: '努力转', x: 100, y: 326, icon: UI_ICONS.wheel },
-  { id: 'feast', kind: 'thermo', label: '小屋大餐', x: 198, y: 282, icon: UI_ICONS.feast },
-  { id: 'costume', kind: 'costume', label: '换装镜', x: 332, y: 252, icon: UI_ICONS.costume },
-  { id: 'iv', kind: 'iv', label: '个体修炼', x: 484, y: 212, icon: UI_ICONS.thermo },
-  { id: 'breed', kind: 'breed', label: '繁殖', x: 628, y: 216, icon: UI_ICONS.goal },
-  { id: 'hatch', kind: 'breed', label: '孵蛋室', x: 824, y: 302, icon: UI_ICONS.egg },
+  { id: 'wheel', kind: 'wheel', label: '努力转盘', x: 112, y: 344, icon: UI_ICONS.wheel },
+  { id: 'feast', kind: 'thermo', label: '小屋大餐', x: 196, y: 300, icon: UI_ICONS.feast },
+  { id: 'costume', kind: 'costume', label: '换装镜', x: 338, y: 262, icon: UI_ICONS.costume },
+  { id: 'iv', kind: 'iv', label: '个体修炼', x: 512, y: 226, icon: UI_ICONS.ivHeart },
+  { id: 'breed', kind: 'breed', label: '繁殖', x: 626, y: 250, icon: UI_ICONS.goal },
+  { id: 'hatch', kind: 'breed', label: '精灵繁殖', x: 814, y: 306, icon: UI_ICONS.egg },
 ];
 
 function formatCountdownMmSs(totalSec: number): string {
@@ -603,6 +604,33 @@ function drawOutlinedText(
   ctx.strokeText(text, x, y);
   ctx.fillStyle = fill;
   ctx.fillText(text, x, y);
+}
+
+/** 2013 原版经典脚下亮绿双描边椭圆环（主角与跟随宠统一标识） */
+function drawClassicGreenFootRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(72, 232, 56, 0.20)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(12, 56, 10, 0.88)';
+  ctx.lineWidth = 4.2;
+  ctx.stroke();
+  ctx.strokeStyle = '#39EE2E';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(x, y, Math.max(4, rx - 2.4), Math.max(2, ry - 1.1), 0, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(235, 255, 224, 0.78)';
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawContactShadow(
@@ -2259,7 +2287,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               ctx,
               fellow.name,
               fellow.x,
-              fellow.y + 13,
+              fellow.y - 92,
               '#E8F7FF',
               '800 12px "PingFang SC","Microsoft YaHei",sans-serif',
             );
@@ -2347,7 +2375,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 ctx,
                 rp.nickname,
                 rx,
-                ry + 14,
+                ry - (isDefault ? 98 : 104),
                 '#B8F2FF',
                 '900 12.5px "PingFang SC","Microsoft YaHei",sans-serif',
               );
@@ -2399,60 +2427,62 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             const gymDef = npc.gymId ? ALL_GYMS.find((g) => g.id === npc.gymId) : undefined;
             const badgeEarned = gymDef ? p.save.badges.includes(gymDef.badgeId) : false;
 
+            // 2013 原版铁律：NPC 昵称与 <称号> 位于头顶上方，任务金色「!」再叠于最顶避免重叠
+            const showNpcTitle = Boolean(npc.title && p.hideMode < 2);
+            drawOutlinedText(
+              ctx,
+              npc.name,
+              npc.x,
+              npc.y - h - 2,
+              isHover ? '#FFE85E' : '#FFFDF5',
+              '900 12.5px "PingFang SC","Microsoft YaHei",sans-serif',
+            );
+            if (showNpcTitle && npc.title) {
+              drawOutlinedText(
+                ctx,
+                npc.title,
+                npc.x,
+                npc.y - h - 16,
+                '#FFE066',
+                '800 11.5px "PingFang SC","Microsoft YaHei",sans-serif',
+              );
+            }
+
             if (isQuestTarget || (npc.action === 'gym' && !badgeEarned)) {
-              const qBob = Math.sin(st.time * 4.2) * 4;
-              const qy = npc.y - h - 8 + qBob;
+              const qBob = Math.sin(st.time * 4.2) * 3.5;
+              const qy = npc.y - h - (showNpcTitle ? 36 : 22) + qBob;
               ctx.save();
               ctx.beginPath();
-              ctx.arc(npc.x, qy, 12, 0, Math.PI * 2);
+              ctx.arc(npc.x, qy, 11.5, 0, Math.PI * 2);
               ctx.fillStyle = '#FFE14D';
               ctx.strokeStyle = '#1B0904';
               ctx.lineWidth = 2.4;
               ctx.fill();
               ctx.stroke();
               ctx.fillStyle = '#B91C1C';
-              ctx.font = '900 16px "PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.font = '900 15.5px "PingFang SC","Microsoft YaHei",sans-serif';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
               ctx.fillText('!', npc.x, qy + 0.5);
               ctx.restore();
             } else if (npc.action === 'gym' && badgeEarned) {
-              const qy = npc.y - h - 6;
+              const qy = npc.y - h - (showNpcTitle ? 34 : 20);
               ctx.save();
               ctx.beginPath();
-              ctx.arc(npc.x, qy, 11, 0, Math.PI * 2);
+              ctx.arc(npc.x, qy, 10.5, 0, Math.PI * 2);
               ctx.fillStyle = '#3CC418';
               ctx.strokeStyle = '#1B0904';
               ctx.lineWidth = 2;
               ctx.fill();
               ctx.stroke();
               ctx.beginPath();
-              ctx.moveTo(npc.x - 5, qy);
-              ctx.lineTo(npc.x - 1, qy + 4);
-              ctx.lineTo(npc.x + 5, qy - 4);
+              ctx.moveTo(npc.x - 4.5, qy);
+              ctx.lineTo(npc.x - 1, qy + 3.5);
+              ctx.lineTo(npc.x + 4.5, qy - 3.5);
               ctx.strokeStyle = '#FFFFFF';
-              ctx.lineWidth = 2.5;
+              ctx.lineWidth = 2.4;
               ctx.stroke();
               ctx.restore();
-            }
-
-            drawOutlinedText(
-              ctx,
-              npc.name,
-              npc.x,
-              npc.y + 13,
-              isHover ? '#FFE85E' : '#FFFDF5',
-              '900 12.5px "PingFang SC","Microsoft YaHei",sans-serif',
-            );
-            if (npc.title && p.hideMode < 2) {
-              drawOutlinedText(
-                ctx,
-                npc.title,
-                npc.x,
-                npc.y + 27,
-                '#FFE066',
-                '800 12px "PingFang SC","Microsoft YaHei",sans-serif',
-              );
             }
           },
         });
@@ -2548,12 +2578,16 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             const hasRainbow =
               lead.crownGrade === 5 || isMaxIvs(lead.ivs) || lead.isShiny;
             if (hasRainbow) {
-              drawRoyalRainbowHalo(ctx, st.fx, st.fy, 26, 10, st.time);
+              ctx.save();
+              ctx.globalAlpha = 0.48;
+              drawRoyalRainbowHalo(ctx, st.fx, st.fy, 29, 11, st.time);
+              ctx.restore();
             }
-            drawContactShadow(ctx, st.fx, st.fy, 19, 7, 0.34);
+            drawClassicGreenFootRing(ctx, st.fx, st.fy, 23, 8.8);
+            drawContactShadow(ctx, st.fx, st.fy, 20, 7.2, 0.30);
 
             const { img, filter } = resolveSpriteImage(dispId, lead.isShiny);
-            const sz = 62;
+            const sz = 80;
             const runHop = followerSpeed > 22 ? Math.abs(Math.sin(st.time * 12)) * 7 : 0;
             const petK = st.petAnimTimer > 0 ? 1 - st.petAnimTimer / 0.65 : 0;
             const petHop = st.petAnimTimer > 0 ? Math.sin(petK * Math.PI) * 16 : 0;
@@ -2587,15 +2621,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             const wadeDropY = wadeClip ? 18 : 0;
 
             if (!wadeClip) {
-              // 脚底淡绿玩家光环
-              ctx.save();
-              ctx.beginPath();
-              ctx.ellipse(st.px, st.py, 24, 9, 0, 0, Math.PI * 2);
-              ctx.strokeStyle = 'rgba(72, 223, 58, 0.72)';
-              ctx.lineWidth = 2.2;
-              ctx.stroke();
-              ctx.restore();
-              drawContactShadow(ctx, st.px, st.py, 22, 8.2, 0.36);
+              // 2013 原版经典亮绿双描边脚环
+              drawClassicGreenFootRing(ctx, st.px, st.py, 25, 9.5);
+              drawContactShadow(ctx, st.px, st.py, 21, 7.8, 0.32);
             } else {
               // 水下同心青白扩散涟漪
               for (let rIdx = 0; rIdx < 2; rIdx += 1) {
@@ -2698,14 +2726,19 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               drawSpeechBubble(ctx, st.px, st.py - 108 + wadeDropY, '「爽死了，我想整天待这里！」');
             }
 
+            // 2013 原版铁律：玩家昵称位于头顶上方（含可选头顶聊天气泡）
+            const headNameY = st.py - (isDefaultCostume ? 99 : 106) + wadeDropY;
             drawOutlinedText(
               ctx,
               p.save.playerName,
               st.px,
-              st.py + (wadeClip ? 6 : 14),
+              headNameY,
               '#FFF9C2',
               '900 13px "PingFang SC","Microsoft YaHei",sans-serif',
             );
+            if (!wadeClip && p.playerChatBubble) {
+              drawSpeechBubble(ctx, st.px, headNameY - 26, p.playerChatBubble);
+            }
           },
         });
       }
@@ -3546,41 +3579,21 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               </button>
             ))}
 
-            {/* 左下角木门返回传送牌 */}
+            {/* 左下角 2013 原版裸浮「小屋」返回图标（与小屋左下「庄园」对称，无现代蓝胶囊） */}
             <button
               type="button"
+              className="hud-float-icon-btn h13-room-manor-btn"
               onClick={() => triggerPortalDirect('p_manor_to_home')}
-              style={{
-                position: 'absolute',
-                left: MANOR_GATE_PLAQUE_POS.x,
-                top: MANOR_GATE_PLAQUE_POS.y,
-                transform: 'translate(-50%, -50%)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '5px 13px',
-                borderRadius: 999,
-                background: 'linear-gradient(180deg, #3B82F6 0%, #1D4ED8 100%)',
-                border: '2.5px solid #1B0904',
-                boxShadow: 'inset 0 1.5px 0 #BFDBFE, 0 3px 0 #1B0904',
-                fontSize: 13,
-                fontWeight: 900,
-                color: '#FFFFFF',
-                textShadow: '0 1.5px 0 #1B0904',
-                whiteSpace: 'nowrap',
-                cursor: 'pointer',
-                pointerEvents: overlayPointer,
-              }}
+              aria-label="返回我的小屋"
+              title="返回我的小屋 (H)"
+              style={{ pointerEvents: overlayPointer }}
             >
               <img
                 src={assetUrl(UI_ICONS.home)}
-                alt=""
-                width={20}
-                height={20}
+                alt="小屋"
                 draggable={false}
-                style={{ width: 20, height: 20, objectFit: 'contain', flexShrink: 0 }}
               />
-              <span>← 回我的小屋</span>
+              <span className="flash-icon-label">小屋</span>
             </button>
           </>
         )}
@@ -3638,39 +3651,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 </button>
               ))}
 
-            {/* 1:1 原版 2013 左下角浮动篝火卡通图标：庄园 */}
-            <button
-              type="button"
-              className="hud-float-icon-btn"
-              onClick={() => triggerPortalDirect('p_home_to_manor')}
-              aria-label="前往精灵庄园（每日召唤）"
-              title="前往精灵庄园（每日召唤）"
-              style={{
-                position: 'absolute',
-                left: 14,
-                bottom: 72,
-                background: 'transparent',
-                border: 'none',
-                padding: 0,
-                cursor: 'pointer',
-                pointerEvents: overlayPointer,
-              }}
-            >
-              {props.hasDailySummonReady && (
-                <span className="flash-new-sticker" style={{ top: -4, right: -4 }}>
-                  NEW
-                </span>
-              )}
-              <img
-                src={assetUrl(UI_ICONS.manor)}
-                alt="庄园"
-                width={46}
-                height={46}
-                draggable={false}
-                style={{ width: 46, height: 46, objectFit: 'contain' }}
-              />
-              <span className="flash-icon-label">庄园</span>
-            </button>
+            {/* 庄园浮动篝火按钮已统一收口至 App.tsx 小屋无底栏 HUD（杜绝双份「庄园 NEW」重复） */}
           </>
         )}
       </div>
