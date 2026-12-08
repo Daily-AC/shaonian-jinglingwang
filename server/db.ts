@@ -23,6 +23,9 @@ import {
   validateQuwanId,
   validateUsername,
 } from '../shared/protocol.ts';
+import { initOpsSchema } from './ops/schema.ts';
+import { initPvpSchema } from './pvp/store.ts';
+import { initQuotaSchema } from './quota/store.ts';
 
 const SCRYPT_KEY_LEN = 64;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -252,6 +255,15 @@ export class AppDatabase {
     if (!fbCols.some((c) => c.name === 'attachments_json')) {
       this.db.exec("ALTER TABLE feedback_items ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'");
     }
+
+    // v0.4 feature schemas (idempotent CREATE TABLE IF NOT EXISTS)
+    initPvpSchema(this.db);
+    initQuotaSchema(this.db);
+    initOpsSchema(this.db);
+  }
+
+  getRawDb(): DatabaseSync {
+    return this.db;
   }
 
   close(): void {
@@ -758,9 +770,10 @@ export class AppDatabase {
     try {
       let inserted = 0;
       for (const evt of input.events) {
+        const metaCap = evt.eventName === 'client_error' ? 4096 : 512;
         const metaJson =
           typeof evt.metaJson === 'string' && evt.metaJson.length > 0
-            ? evt.metaJson.slice(0, 512)
+            ? evt.metaJson.slice(0, metaCap)
             : null;
         stmt.run(
           createdAt,

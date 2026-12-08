@@ -1951,5 +1951,7 @@ export function getSkillsByType(type: ElementType): SkillDef[] {
 
 /** 安全获取技能（若未找到则回退到「撞击」避免运行时崩溃） */
 export function getSkill(id: string): SkillDef {
-  return SKILLS[id] ?? SKILLS['zhuangji'];
+  const found = SKILLS[id] ?? SKILLS['zhuangji'] ?? SKILL_LIST[0];
+  if (!found) throw new Error(`Missing skill fallback for ${id}`);
+  return found;
 }

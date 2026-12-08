@@ -1589,7 +1589,9 @@ export const SPECIES: Record<string, SpeciesDef> = Object.fromEntries(
 export const ALL_SPECIES: readonly SpeciesDef[] = SPECIES_LIST;
 
 export function getSpecies(id: string): SpeciesDef {
-  return SPECIES[id] ?? SPECIES['huoxintu'];
+  const found = SPECIES[id] ?? SPECIES['huoxintu'] ?? SPECIES_LIST[0];
+  if (!found) throw new Error(`Missing species fallback for ${id}`);
+  return found;
 }
 
 /** 拥有独立重绘残血低伏受伤立绘 (`*_hurt.png`) 的核心精灵集合 */

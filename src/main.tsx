@@ -9,7 +9,9 @@ import './styles/route11-slice.css';
 import './styles/battle-slice.css';
 import './styles/party-slice.css';
 import App from './App.tsx';
-import { initAssetRouter } from './utils/assetUrl.ts';
+import { opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
+import { trackAssetCdnPick, trackAssetFallback } from './features/ops/trackers.ts';
+import { initAssetRouter, setAssetTelemetryHooks } from './utils/assetUrl.ts';
 
 /**
  * Polyfill CanvasRenderingContext2D.prototype.roundRect for legacy iOS Safari (<15.4)
@@ -89,6 +91,13 @@ function installCanvasRoundRectPolyfill(): void {
 
 async function bootstrap(): Promise<void> {
   installCanvasRoundRectPolyfill();
+  const sendTelemetry = (eventName: Parameters<typeof trackEvent>[0], meta: Record<string, unknown>) =>
+    trackEvent(eventName, { meta });
+  setAssetTelemetryHooks({
+    onPick: (info) => trackAssetCdnPick(sendTelemetry, info, opsBreadcrumbs),
+    onFallback: (info) =>
+      trackAssetFallback(sendTelemetry, { ...info, assetKind: 'image' }, opsBreadcrumbs),
+  });
   try {
     await initAssetRouter({ timeoutMs: 650 });
   } catch {

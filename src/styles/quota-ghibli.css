@@ -1,0 +1,1277 @@
+/* ============================================================================
+ * 《少年精灵王》 Sunny Ghibli x Modern Pokemon HD Remake — Quota & Calendar UI
+ * Exclusive CSS prefix: EVERY class selector in this file starts with `.quota-gh-`.
+ * Solid comic-inked Ghibli materials only (no frosted blur, no broken borders).
+ * Font sizes obey docs/art-bible/KID_READABILITY_STANDARD.md (minimum 12px).
+ * ============================================================================ */
+
+@keyframes quotaGhStampIn {
+  0% {
+    opacity: 0;
+    transform: scale(1.28) rotate(-8deg);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(0.95) rotate(-1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+}
+
+@keyframes quotaGhStarGlow {
+  0%, 100% {
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 240, 0.92),
+      0 2px 0 var(--gh-ink),
+      0 0 0 0 rgba(255, 211, 79, 0.45);
+  }
+  50% {
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 240, 0.98),
+      0 2px 0 var(--gh-ink),
+      0 0 10px 1px rgba(255, 211, 79, 0.58);
+  }
+}
+
+@keyframes quotaGhCtaPulse {
+  0%, 100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.06);
+  }
+}
+
+.quota-gh-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+ * 1. QuotaCountdownPill — Warm cream & wood sunny reset countdown badge
+ * ============================================================================ */
+
+.quota-gh-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 2.2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF9E6 0%, #F7E4B2 64%, #E8C777 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 246, 0.92),
+    inset 0 -1.5px 0 rgba(164, 96, 26, 0.28),
+    0 2.5px 0 var(--gh-ink);
+  color: #2B1203;
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+
+.quota-gh-pill--compact {
+  min-height: 32px;
+  padding: 4px 10px;
+  gap: 6px;
+}
+
+.quota-gh-pill-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #2B1203;
+  font-size: 13.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.quota-gh-pill-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #B46818;
+  border: 1px solid #3C1A06;
+  flex-shrink: 0;
+}
+
+.quota-gh-pill-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #5C2E0E;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.quota-gh-pill-clock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.8px solid var(--gh-ink);
+  background: linear-gradient(180deg, #4B210B 0%, #2D1204 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.48);
+  color: #FFF4B8;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.quota-gh-pill-star {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  border: 1.8px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF7B2 0%, #FFD44A 58%, #E89614 100%);
+  color: #2B1203;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 252, 226, 0.78);
+  animation: quotaGhStarGlow 2.8s ease-in-out infinite;
+}
+
+/* ============================================================================
+ * 2. IslandCalendarWidget — Sunny island cedar-wood & cream parchment plaque
+ * ============================================================================ */
+
+.quota-gh-cal-frame {
+  width: 100%;
+}
+
+.quota-gh-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 20px;
+  border-bottom: 2px solid rgba(248, 211, 106, 0.6);
+  background: linear-gradient(180deg, rgba(255, 248, 212, 0.18) 0%, rgba(30, 11, 3, 0.24) 100%);
+  border-radius: 9px 9px 0 0;
+}
+
+.quota-gh-cal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #FFF8E4;
+  -webkit-text-stroke: 3px var(--gh-ink);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 rgba(30, 11, 3, 0.85);
+}
+
+.quota-gh-cal-date-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF8E4 0%, #F5DCA2 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 246, 0.9),
+    0 2px 0 var(--gh-ink);
+  color: #2B1203;
+  font-size: 14px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.quota-gh-cal-paper {
+  margin: 10px 12px 12px;
+  padding: 16px 18px;
+  border-radius: 11px;
+  border: 2.2px solid var(--gh-ink);
+  background:
+    radial-gradient(circle at 12% 0%, rgba(255, 250, 224, 0.9) 0%, rgba(255, 248, 228, 0) 55%),
+    linear-gradient(180deg, #FFF8E4 0%, #F8E6B8 68%, #ECCF87 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 253, 244, 0.8),
+    inset 0 -2px 5px rgba(142, 74, 32, 0.2),
+    0 2px 0 rgba(30, 11, 3, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #2B1203;
+}
+
+.quota-gh-cal-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.quota-gh-cal-clock-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 2px solid #8A4F18;
+  background: linear-gradient(180deg, #FFFDF4 0%, #F9EAC4 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 2px 0 rgba(90, 44, 12, 0.24);
+}
+
+.quota-gh-cal-clock-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quota-gh-cal-clock-label {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #6E3E16;
+  line-height: 1.2;
+}
+
+.quota-gh-cal-clock-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 112px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #4E230C 0%, #2D1204 100%);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.45);
+  color: #FFF4B8;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  line-height: 1.25;
+}
+
+.quota-gh-cal-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.quota-gh-cal-blessing {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 2.2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF8BA 0%, #FFD54E 56%, #E89614 100%);
+  color: #2B1203;
+  font-size: 14px;
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 252, 226, 0.78);
+  animation: quotaGhStarGlow 2.8s ease-in-out infinite;
+}
+
+.quota-gh-cal-blessing-sub {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(43, 18, 3, 0.14);
+  color: #2B1203;
+  font-size: 12.5px;
+  font-weight: 900;
+}
+
+.quota-gh-cal-voucher {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFFDF4 0%, #F4DCA0 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 248, 0.92),
+    0 2px 0 var(--gh-ink);
+  color: #2B1203;
+  font-size: 14px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.quota-gh-cal-gift-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 2.2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF3A8 0%, #F7BC2E 54%, #CC7310 100%);
+  box-shadow:
+    inset 0 1.5px 0 #FFFDF2,
+    0 3px 0 var(--gh-ink);
+  color: #2B1203;
+  font-size: 15px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
+}
+.quota-gh-cal-gift-btn:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.07);
+}
+.quota-gh-cal-gift-btn:active {
+  transform: translateY(1px) scale(0.96);
+}
+
+.quota-gh-cal-note {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1.5px solid rgba(138, 79, 24, 0.28);
+  font-size: 14px;
+  font-weight: 700;
+  color: #5A2F10;
+  line-height: 1.45;
+}
+
+/* ============================================================================
+ * 3. QuotaStatusBar — Warm parchment count strip + glossy rounded progress bar
+ * ============================================================================ */
+
+.quota-gh-status {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 2.2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF9E6 0%, #F7E5B4 66%, #EBCB80 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 246, 0.92),
+    inset 0 -2px 0 rgba(142, 74, 32, 0.2),
+    0 3px 0 var(--gh-ink);
+  color: #2B1203;
+}
+
+.quota-gh-status--exhausted {
+  background: linear-gradient(180deg, #FFF5EE 0%, #F9DFCE 68%, #ECC0A4 100%);
+}
+
+.quota-gh-status-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.quota-gh-status-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.quota-gh-status-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #4D2407;
+  white-space: nowrap;
+}
+
+.quota-gh-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink);
+  font-size: 14.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
+    0 2px 0 var(--gh-ink);
+}
+
+.quota-gh-status-pill--ok {
+  background: linear-gradient(180deg, #EBFFD4 0%, #B8F272 100%);
+  color: #164405;
+}
+
+.quota-gh-status-pill--low {
+  background: linear-gradient(180deg, #FFF6C2 0%, #FFD65A 100%);
+  color: #4A2103;
+}
+
+.quota-gh-status-pill--empty {
+  background: linear-gradient(180deg, #FFE8E0 0%, #FFBEB0 100%);
+  color: #7D160B;
+}
+
+.quota-gh-status-pill--unlimited {
+  background: linear-gradient(180deg, #DCF7FF 0%, #98E3FF 100%);
+  color: #0B3E69;
+}
+
+.quota-gh-status-pill--guest {
+  background: linear-gradient(180deg, #FFFDF5 0%, #F1DFB4 100%);
+  color: #5C3210;
+}
+
+.quota-gh-status-num {
+  font-size: 16.5px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+}
+
+.quota-gh-status-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1.8px solid #8A4F18;
+  background: rgba(255, 252, 240, 0.85);
+  color: #3D1B06;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.quota-gh-status-timer {
+  color: #2B1203;
+  font-size: 13.5px;
+  font-weight: 900;
+}
+
+.quota-gh-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Smooth rounded progress track (limit > 10) */
+.quota-gh-bar-track {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #512810 0%, #6D3A1B 100%);
+  box-shadow: inset 0 2px 4px rgba(20, 8, 2, 0.55);
+  overflow: hidden;
+}
+
+.quota-gh-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+}
+
+.quota-gh-bar-fill--meadow {
+  background: linear-gradient(180deg, #A2F64B 0%, #52C414 58%, #2E8A08 100%);
+  box-shadow: inset 0 2px 0 rgba(238, 255, 208, 0.78);
+}
+
+.quota-gh-bar-fill--gold {
+  background: linear-gradient(180deg, #FFF08A 0%, #F7B526 58%, #CE6D0E 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 253, 232, 0.85);
+}
+
+.quota-gh-bar-fill--bonus {
+  background: linear-gradient(180deg, #FFF49A 0%, #FFD036 52%, #52C414 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 238, 0.9);
+}
+
+/* Chunky segmented jewel bar (limit <= 10, easy for 8-year-olds to count!) */
+.quota-gh-bar-segments {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.quota-gh-bar-seg {
+  flex: 1;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #C7A46B 0%, #E1C58E 100%);
+  box-shadow: inset 0 2px 3px rgba(58, 28, 8, 0.34);
+  transition: transform 180ms ease, background 180ms ease;
+}
+
+.quota-gh-bar-seg--meadow {
+  background: linear-gradient(180deg, #A2F64B 0%, #52C414 58%, #2E8A08 100%);
+  box-shadow: inset 0 1.8px 0 rgba(238, 255, 208, 0.85);
+}
+
+.quota-gh-bar-seg--gold {
+  background: linear-gradient(180deg, #FFF08A 0%, #F7B526 58%, #CE6D0E 100%);
+  box-shadow: inset 0 1.8px 0 rgba(255, 253, 232, 0.88);
+}
+
+.quota-gh-bar-used-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.6px solid #8A4F18;
+  background: #FFF3C4;
+  color: #5C2B08;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+ * 4. BatchVoucherBar — Cheerful tactile gold pills (×1, ×10, ×50)
+ * ============================================================================ */
+
+.quota-gh-voucher {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  border: 2.2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF6D8 0%, #F4DCA0 68%, #E5BE68 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 253, 240, 0.9),
+    inset 0 -2px 0 rgba(142, 74, 32, 0.22),
+    0 3px 0 var(--gh-ink);
+  color: #2B1203;
+}
+
+.quota-gh-voucher-info {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #2B1203;
+}
+
+.quota-gh-voucher-count {
+  font-size: 16.5px;
+  font-weight: 900;
+  color: #9A4204;
+}
+
+.quota-gh-voucher-sub {
+  font-size: 13px;
+  font-weight: 800;
+  color: #6E3E16;
+}
+
+.quota-gh-voucher-free-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1.8px solid #2A7A10;
+  background: #E9FCD4;
+  color: #174906;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.quota-gh-voucher-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.quota-gh-voucher-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 6px 15px;
+  border-radius: 999px;
+  border: 2.2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF6B8 0%, #F9C332 54%, #CE7410 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 244, 0.92),
+    0 3px 0 var(--gh-ink);
+  color: #2B1203;
+  font-size: 14.5px;
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 253, 232, 0.72);
+  cursor: pointer;
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
+}
+
+.quota-gh-voucher-btn:hover:not(:disabled):not(.quota-gh-voucher-btn--unavailable) {
+  transform: translateY(-2px) scale(1.04);
+  filter: brightness(1.07);
+}
+
+.quota-gh-voucher-btn:active:not(:disabled):not(.quota-gh-voucher-btn--unavailable) {
+  transform: translateY(1px) scale(0.96);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 244, 0.8),
+    0 1px 0 var(--gh-ink);
+}
+
+.quota-gh-voucher-btn--single {
+  background: linear-gradient(180deg, #FFFCE6 0%, #FFE07D 58%, #E09B26 100%);
+}
+
+.quota-gh-voucher-btn--unavailable,
+.quota-gh-voucher-btn:disabled {
+  background: linear-gradient(180deg, #DCD5CC 0%, #BEB6AC 100%);
+  border-color: #5C5249;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.42),
+    0 1.5px 0 #473F37;
+  color: #524940;
+  text-shadow: none;
+  cursor: not-allowed;
+}
+
+.quota-gh-voucher-btn--unavailable:active {
+  transform: scale(0.98);
+}
+
+.quota-gh-voucher-cost {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(43, 18, 3, 0.14);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.quota-gh-voucher-feedback {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1.8px solid #B5471C;
+  background: #FFF0E4;
+  color: #7D2209;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+/* ============================================================================
+ * 5. S0CatchupMailCard — Warm illustrated postcard for Mailbox / Hub lists
+ * ============================================================================ */
+
+.quota-gh-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 0 14px;
+  border-radius: 13px;
+  border: 2.4px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFFBF0 0%, #F9E7BA 66%, #EED08B 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 253, 245, 0.85),
+    0 3.5px 0 var(--gh-ink);
+  color: #2B1203;
+  overflow: hidden;
+}
+
+.quota-gh-card--claimed {
+  background: linear-gradient(180deg, #F8F3E4 0%, #EBE0C4 72%, #DDD0AE 100%);
+}
+
+.quota-gh-ribbon {
+  height: 9px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    #C93B22 0px,
+    #C93B22 14px,
+    #FFF8E4 14px,
+    #FFF8E4 22px,
+    #E69B1E 22px,
+    #E69B1E 36px,
+    #FFF8E4 36px,
+    #FFF8E4 44px
+  );
+  border-bottom: 2px solid var(--gh-ink);
+  flex-shrink: 0;
+}
+
+.quota-gh-ribbon--claimed {
+  background: repeating-linear-gradient(
+    -45deg,
+    #48A81E 0px,
+    #48A81E 14px,
+    #FFF8E4 14px,
+    #FFF8E4 22px,
+    #C99A3B 22px,
+    #C99A3B 36px,
+    #FFF8E4 36px,
+    #FFF8E4 44px
+  );
+}
+
+.quota-gh-card-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 2px 15px 0;
+}
+
+.quota-gh-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.quota-gh-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.quota-gh-card-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quota-gh-card-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #2B1203;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quota-gh-card-sender {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #6E3E16;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quota-gh-card-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.8px solid var(--gh-ink);
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.quota-gh-card-tag--new {
+  background: linear-gradient(180deg, #FF7058 0%, #C9301A 100%);
+  color: #FFFBF4;
+  text-shadow: 0 1px 0 #4D0B04;
+  box-shadow: 0 2px 0 var(--gh-ink);
+}
+
+.quota-gh-card-tag--done {
+  background: linear-gradient(180deg, #DFFCC2 0%, #A9EA6C 100%);
+  color: #164905;
+}
+
+.quota-gh-card-gifts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quota-gh-card-gift-chip {
+  flex: 1 1 132px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1.8px solid #96571E;
+  background: linear-gradient(180deg, #FFFDF5 0%, #F8E8BF 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #2B1203;
+}
+
+.quota-gh-card-gift-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.quota-gh-card-gift-qty {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.6px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF4A8 0%, #F6BA2E 100%);
+  color: #2B1203;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.quota-gh-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.quota-gh-card-btn-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 2px solid var(--gh-ink);
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 238, 200, 0.35),
+    0 2.5px 0 var(--gh-ink);
+  color: #FFF8E4;
+  font-size: 14.5px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
+}
+.quota-gh-card-btn-open:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.08);
+}
+.quota-gh-card-btn-open:active {
+  transform: translateY(1px) scale(0.96);
+}
+
+.quota-gh-card-btn-claim {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 16px;
+  border-radius: 10px;
+  border: 2px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFF5AE 0%, #F8BE2C 56%, #CA700E 100%);
+  box-shadow:
+    inset 0 1.5px 0 #FFFDF2,
+    0 2.5px 0 var(--gh-ink);
+  color: #2B1203;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
+}
+.quota-gh-card-btn-claim:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.03);
+  filter: brightness(1.07);
+}
+.quota-gh-card-btn-claim:active:not(:disabled) {
+  transform: translateY(1px) scale(0.96);
+}
+.quota-gh-card-btn-claim:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* ============================================================================
+ * 6. S0CatchupMailModal — Big illustrated welcome-back gift postcard
+ * ============================================================================ */
+
+.quota-gh-modal-body {
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.quota-gh-modal-foot-text {
+  color: #FFF2D0;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.quota-gh-modal-foot-hint {
+  color: #F0D4A0;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.quota-gh-postcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 2.5px solid var(--gh-ink);
+  background:
+    radial-gradient(circle at 86% 12%, rgba(255, 240, 172, 0.55) 0%, rgba(255, 240, 172, 0) 42%),
+    linear-gradient(180deg, #FFFDF4 0%, #FFF6DD 54%, #F3D99B 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 248, 0.85),
+    inset 0 0 0 5px rgba(212, 152, 62, 0.24),
+    0 5px 0 rgba(30, 11, 3, 0.58);
+  color: #2B1203;
+  overflow: hidden;
+}
+
+.quota-gh-postcard-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 22px 20px;
+}
+
+.quota-gh-postcard-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.quota-gh-postcard-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.quota-gh-postcard-kicker {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1.8px solid var(--gh-ink);
+  background: linear-gradient(180deg, #D9482B 0%, #9E2312 100%);
+  color: #FFFBF2;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow: 0 1.5px 0 var(--gh-ink);
+}
+
+.quota-gh-postcard-kicker--claimed {
+  background: linear-gradient(180deg, #4AB81E 0%, #26780A 100%);
+}
+
+.quota-gh-postcard-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  color: #2B1203;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+
+.quota-gh-postcard-meta {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #6E3E16;
+}
+
+.quota-gh-postcard-seal {
+  flex-shrink: 0;
+  transform: rotate(-6deg);
+  filter: drop-shadow(0 3px 3px rgba(43, 18, 3, 0.32));
+}
+
+.quota-gh-postcard-letter {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 11px;
+  border: 2px solid #D8AE62;
+  border-left: 6px solid #D96B16;
+  background: rgba(255, 253, 245, 0.88);
+  color: #2B1203;
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.55;
+}
+
+.quota-gh-gift-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.quota-gh-gift-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 108px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 2.4px solid var(--gh-ink);
+  background: linear-gradient(180deg, #FFFDF7 0%, #FBECC4 64%, #F0D287 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.94),
+    0 3.5px 0 var(--gh-ink);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.quota-gh-gift-tile:hover {
+  transform: translateY(-2px);
+}
+
+.quota-gh-gift-tile--claimed {
+  background: linear-gradient(180deg, #F4FBE9 0%, #E0F2C8 100%);
+  border-color: #2E6E14;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+    0 2.5px 0 #1E4C0B;
+}
+
+.quota-gh-gift-pedestal {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  border: 2px solid var(--gh-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.68);
+}
+
+.quota-gh-gift-pedestal--gold {
+  background: radial-gradient(circle at 50% 42%, #FFFBE0 0%, #FFE082 62%, #E5A02A 100%);
+}
+
+.quota-gh-gift-pedestal--sky {
+  background: radial-gradient(circle at 50% 42%, #F0FCFF 0%, #9EE5FF 60%, #3CA2E8 100%);
+}
+
+.quota-gh-gift-badge {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink);
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--gh-ink);
+}
+
+.quota-gh-gift-badge--gold {
+  background: linear-gradient(180deg, #FFF5AE 0%, #F7BC2E 100%);
+  color: #2B1203;
+}
+
+.quota-gh-gift-badge--sky {
+  background: linear-gradient(180deg, #6AD9FF 0%, #1676CE 100%);
+  color: #FFFFFF;
+  text-shadow: 0 1.5px 0 #093058;
+}
+
+.quota-gh-gift-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.quota-gh-gift-name {
+  font-size: 17px;
+  font-weight: 900;
+  color: #2B1203;
+  line-height: 1.25;
+}
+
+.quota-gh-gift-desc {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #6E3E16;
+  line-height: 1.3;
+}
+
+.quota-gh-safe-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1.8px solid rgba(138, 79, 24, 0.42);
+  background: rgba(255, 244, 210, 0.78);
+  color: #52290A;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.quota-gh-status-toast {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 2px solid #2A7A10;
+  background: #E9FCD4;
+  color: #154506;
+  font-size: 14px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.quota-gh-status-toast--warn {
+  border-color: #B5471C;
+  background: #FFF0E4;
+  color: #7D2209;
+}
+
+.quota-gh-postcard-cta-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 2px;
+}
+
+.quota-gh-claim-btn {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 28px;
+  border-radius: 14px;
+  border: 2.8px solid var(--gh-ink);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 246, 0.65) 0%, rgba(255, 255, 246, 0) 44%),
+    linear-gradient(180deg, #FFF29E 0%, #F9C028 52%, #D4720C 100%);
+  box-shadow:
+    inset 0 2px 0 #FFFDF4,
+    inset 0 -3px 0 rgba(138, 62, 6, 0.45),
+    0 4px 0 var(--gh-ink),
+    0 8px 16px rgba(43, 18, 3, 0.28);
+  color: #2B1203;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1.5px 0 rgba(255, 252, 224, 0.85);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  animation: quotaGhCtaPulse 2.4s ease-in-out infinite;
+  transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
+}
+
+.quota-gh-claim-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.018);
+  filter: brightness(1.08);
+}
+
+.quota-gh-claim-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.98);
+  box-shadow:
+    inset 0 1px 0 #FFFDF4,
+    0 1.5px 0 var(--gh-ink);
+}
+
+.quota-gh-claim-btn:disabled {
+  animation: none;
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.quota-gh-claimed-stamp {
+  flex: 1;
+  min-height: 52px;
+  padding: 8px 24px;
+  border-radius: 14px;
+  border: 3px solid #1E6E0B;
+  background: linear-gradient(180deg, #EBFFD4 0%, #B8F274 100%);
+  box-shadow:
+    inset 0 0 0 2.5px rgba(255, 255, 246, 0.85),
+    inset 0 0 0 4.5px rgba(30, 110, 11, 0.32),
+    0 3px 0 #144A06;
+  color: #144A06;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  animation: quotaGhStampIn 280ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.quota-gh-done-close-btn {
+  min-height: 48px;
+  padding: 8px 22px;
+  border-radius: 12px;
+  border: 2.4px solid var(--gh-ink);
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 238, 200, 0.35),
+    0 3px 0 var(--gh-ink);
+  color: #FFF8E4;
+  font-size: 16px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
+}
+
+.quota-gh-done-close-btn:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.08);
+}
+
+.quota-gh-done-close-btn:active {
+  transform: translateY(1px) scale(0.96);
+}
+
+@media (max-width: 580px) {
+  .quota-gh-gift-grid {
+    grid-template-columns: 1fr;
+  }
+}

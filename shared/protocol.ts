@@ -1,4 +1,15 @@
-import type { MapId, SaveSlot } from '../src/data/types.ts';
+import type {
+  ElementType,
+  MapId,
+  NpcKey,
+  SaveSlot,
+  SkillCategory,
+  SpriteInstance,
+  Stats,
+  StatStages,
+  StatusEffect,
+  WeatherType,
+} from '../src/data/types.ts';
 
 export const STAGE_WIDTH = 960;
 export const STAGE_HEIGHT = 560;
@@ -183,7 +194,15 @@ export type TelemetryEventName =
   | 'hotspring_done'
   | 'hunt_roll'
   | 'client_error'
-  | 'feedback_open';
+  | 'feedback_open'
+  | 'modal_open'
+  | 'modal_close'
+  | 'pvp_queue'
+  | 'pvp_match_end'
+  | 'pvp_disconnect'
+  | 'quota_hit'
+  | 'asset_cdn_pick'
+  | 'asset_fallback';
 
 export const VALID_TELEMETRY_EVENTS: ReadonlySet<TelemetryEventName> = new Set<TelemetryEventName>([
   'splash_view',
@@ -202,6 +221,14 @@ export const VALID_TELEMETRY_EVENTS: ReadonlySet<TelemetryEventName> = new Set<T
   'hunt_roll',
   'client_error',
   'feedback_open',
+  'modal_open',
+  'modal_close',
+  'pvp_queue',
+  'pvp_match_end',
+  'pvp_disconnect',
+  'quota_hit',
+  'asset_cdn_pick',
+  'asset_fallback',
 ]);
 
 export const TELEMETRY_FUNNEL_STEPS: readonly TelemetryEventName[] = [
@@ -710,4 +737,687 @@ export function validateSaveSlotPayload(
   }
 
   return { ok: true, save: raw as SaveSlot };
+}
+
+// ==================== v0.4 Lane A: Authoritative PVP ====================
+
+export type PvpMode = 'ranked_fair' | 'casual_free';
+
+export const VALID_PVP_MODES: ReadonlySet<PvpMode> = new Set<PvpMode>([
+  'ranked_fair',
+  'casual_free',
+]);
+
+export type PvpActionKind = 'skill' | 'switch' | 'forfeit';
+
+export type PvpRoomPhase = 'waiting' | 'active' | 'ended';
+
+export type PvpMatchEndReason =
+  | 'ko'
+  | 'forfeit'
+  | 'disconnect_timeout'
+  | 'draw'
+  | 'cancelled';
+
+export const PVP_TURN_TIMEOUT_MS = 20_000;
+export const PVP_RECONNECT_GRACE_MS = 30_000;
+export const PVP_MAX_IV = 31;
+export const PVP_MAX_EV_SINGLE = 252;
+export const PVP_MAX_EV_TOTAL = 510;
+
+/** Fair-build entry for `ranked_fair` (Lv.100, IV 31, EV each 0..252 & total <= 510). */
+export interface PvpFairBuildEntry {
+  speciesId: string;
+  nickname?: string;
+  gender?: 'M' | 'F';
+  evs: Stats;
+  nature: string;
+  skillIds: string[];
+  isShiny?: boolean;
+  displaySpeciesId?: string;
+}
+
+export interface PvpRosterValidationIssue {
+  slotIndex: number;
+  field: 'party' | 'speciesId' | 'level' | 'ivs' | 'evs' | 'nature' | 'skillIds';
+  code: string;
+  message: string;
+}
+
+export type PvpRosterValidationResult =
+  | { ok: true; mode: PvpMode; normalizedParty: SpriteInstance[] }
+  | { ok: false; mode: PvpMode; errors: PvpRosterValidationIssue[] };
+
+export interface PvpSkillSnapshot {
+  id: string;
+  name: string;
+  type: ElementType;
+  category: SkillCategory;
+  power: number;
+  pp: number;
+  maxPp: number;
+  priority: number;
+}
+
+export interface PvpShieldSnapshot {
+  kind: 'guard' | 'holy' | 'focus' | 'charge';
+  turnsLeft: number;
+  reduceRatio: number;
+}
+
+/** Public pet snapshot visible to both players (hides unrevealed opponent moves/PP/stats). */
+export interface PvpPetSnapshot {
+  uid: string;
+  speciesId: string;
+  displaySpeciesId?: string;
+  nickname?: string;
+  level: number;
+  gender: 'M' | 'F';
+  isShiny: boolean;
+  crownGrade: 1 | 2 | 3 | 4 | 5;
+  hp: number;
+  maxHp: number;
+  fainted: boolean;
+  status: StatusEffect;
+  types: [ElementType] | [ElementType, ElementType];
+}
+
+/** Private pet snapshot sent only for the viewer's own party. */
+export interface PvpSelfPetSnapshot extends PvpPetSnapshot {
+  stats: Stats;
+  nature: string;
+  skills: PvpSkillSnapshot[];
+}
+
+export interface PvpActiveSlotState {
+  activeIndex: number;
+  stages: StatStages;
+  shield: PvpShieldSnapshot | null;
+  statusTurns: number;
+  lastTakenDamage: number;
+  lastTakenCategory: SkillCategory | null;
+}
+
+export interface PvpPlayerSnapshot {
+  userId: number;
+  quwanId: string;
+  nickname: string;
+  rating: number;
+  connected: boolean;
+  submittedAction: boolean;
+  active: PvpActiveSlotState;
+  party: PvpPetSnapshot[];
+}
+
+export interface PvpBattleSnapshot {
+  roomId: string;
+  roomCode?: string | null;
+  mode: PvpMode;
+  season: string;
+  phase: PvpRoomPhase;
+  turn: number;
+  weather: WeatherType;
+  tieToggle: boolean;
+  turnDeadlineAt: number;
+  serverTime: number;
+  yourSide: 'p1' | 'p2';
+  p1: PvpPlayerSnapshot;
+  p2: PvpPlayerSnapshot;
+  yourParty: PvpSelfPetSnapshot[];
+  mustSwitch: boolean;
+  opponentDisconnectedUntil?: number | null;
+  winnerUserId?: number | null;
+  endReason?: PvpMatchEndReason | null;
+}
+
+export type PvpTurnEventKind =
+  | 'switch'
+  | 'status_check'
+  | 'skill_use'
+  | 'damage'
+  | 'miss'
+  | 'heal'
+  | 'status_apply'
+  | 'status_clear'
+  | 'stage_change'
+  | 'shield_apply'
+  | 'weather_change'
+  | 'end_of_turn_status'
+  | 'faint'
+  | 'timeout_auto'
+  | 'forfeit';
+
+export interface PvpTurnEvent {
+  kind: PvpTurnEventKind;
+  side: 'p1' | 'p2';
+  text: string;
+  skillId?: string;
+  damage?: number;
+  heal?: number;
+  effectiveness?: number;
+  effectivenessTag?: 'strong' | 'weak' | 'immune' | 'normal';
+  isCrit?: boolean;
+  hits?: number;
+  status?: StatusEffect;
+  petIndex?: number;
+}
+
+export type PvpClientWsMessage =
+  | {
+      type: 'pvp_queue_join';
+      mode: PvpMode;
+      party?: SpriteInstance[];
+      fairBuilds?: PvpFairBuildEntry[];
+      nickname?: string;
+    }
+  | {
+      type: 'pvp_queue_leave';
+    }
+  | {
+      type: 'pvp_room_create';
+      mode: PvpMode;
+      party?: SpriteInstance[];
+      fairBuilds?: PvpFairBuildEntry[];
+      nickname?: string;
+    }
+  | {
+      type: 'pvp_room_join';
+      roomCode: string;
+      party?: SpriteInstance[];
+      fairBuilds?: PvpFairBuildEntry[];
+      nickname?: string;
+    }
+  | {
+      type: 'pvp_room_leave';
+      roomId: string;
+    }
+  | {
+      type: 'pvp_action';
+      roomId: string;
+      turn: number;
+      action: PvpActionKind;
+      index: number;
+    }
+  | {
+      type: 'pvp_reconnect';
+      roomId?: string;
+    };
+
+export type PvpServerWsMessage =
+  | {
+      type: 'pvp_queued';
+      mode: PvpMode;
+      queueSize: number;
+      queuedAt: number;
+    }
+  | {
+      type: 'pvp_queue_left';
+      reason?: 'user' | 'matched' | 'cancelled';
+    }
+  | {
+      type: 'pvp_room_created';
+      roomId: string;
+      roomCode: string;
+      mode: PvpMode;
+      expiresAt: number;
+    }
+  | {
+      type: 'pvp_match_found';
+      roomId: string;
+      mode: PvpMode;
+      snapshot: PvpBattleSnapshot;
+    }
+  | {
+      type: 'pvp_snapshot';
+      snapshot: PvpBattleSnapshot;
+    }
+  | {
+      type: 'pvp_action_ack';
+      roomId: string;
+      turn: number;
+      action: PvpActionKind;
+      index: number;
+    }
+  | {
+      type: 'pvp_turn_resolved';
+      roomId: string;
+      turn: number;
+      order: ['p1' | 'p2', 'p1' | 'p2'] | ['p1' | 'p2'];
+      wasSpeedTie: boolean;
+      events: PvpTurnEvent[];
+      snapshot: PvpBattleSnapshot;
+    }
+  | {
+      type: 'pvp_opponent_status';
+      roomId: string;
+      connected: boolean;
+      reconnectDeadlineAt?: number | null;
+    }
+  | {
+      type: 'pvp_match_end';
+      roomId: string;
+      mode: PvpMode;
+      season: string;
+      winnerUserId: number | null;
+      reason: PvpMatchEndReason;
+      turns: number;
+      durationMs: number;
+      ratingBefore: number;
+      ratingAfter: number;
+      ratingDelta: number;
+      snapshot: PvpBattleSnapshot;
+    }
+  | {
+      type: 'pvp_error';
+      code: string;
+      message: string;
+      roomId?: string;
+      issues?: PvpRosterValidationIssue[];
+    };
+
+export type AnyClientWsMessage = ClientWsMessage | PvpClientWsMessage;
+export type AnyServerWsMessage = ServerWsMessage | PvpServerWsMessage;
+
+export interface PvpMatchRecord {
+  id: string;
+  mode: PvpMode;
+  p1UserId: number;
+  p2UserId: number;
+  winnerUserId: number | null;
+  turns: number;
+  durationMs: number;
+  createdAt: string;
+}
+
+export interface PvpRatingRecord {
+  userId: number;
+  season: string;
+  mode: PvpMode;
+  rating: number;
+  wins: number;
+  losses: number;
+  updatedAt: string;
+}
+
+// ==================== v0.4 Lane B: Economy Quota & Calendar ====================
+
+export type QuotaPolicyMode = 'unlimited' | 'daily_cap' | 'weekly_cap';
+
+export const VALID_QUOTA_POLICY_MODES: ReadonlySet<QuotaPolicyMode> = new Set<QuotaPolicyMode>([
+  'unlimited',
+  'daily_cap',
+  'weekly_cap',
+]);
+
+export type QuotaActivityKey =
+  | 'summon_free'
+  | 'hunt_feast'
+  | 'ev_wheel'
+  | 'hotspring'
+  | 'king_road_300k'
+  | 'constellation';
+
+export const VALID_QUOTA_ACTIVITY_KEYS: ReadonlySet<QuotaActivityKey> = new Set<QuotaActivityKey>([
+  'summon_free',
+  'hunt_feast',
+  'ev_wheel',
+  'hotspring',
+  'king_road_300k',
+  'constellation',
+]);
+
+export type QuotaBatchCount = 1 | 10 | 50;
+
+export interface QuotaRuleConfig {
+  mode: QuotaPolicyMode;
+  limit: number;
+  label?: string;
+  allowVoucher?: boolean;
+  voucherCost?: number;
+}
+
+export type QuotaConfigMap = Record<QuotaActivityKey, QuotaRuleConfig>;
+
+export interface QuotaActivityState {
+  activityKey: QuotaActivityKey;
+  mode: QuotaPolicyMode;
+  /** Period key in UTC+8 calendar: e.g. '2026-12-08' | '2026-W50' | 'lifetime' */
+  periodKey: string;
+  /** null when mode is 'unlimited' */
+  limit: number | null;
+  usedCount: number;
+  /** null when mode is 'unlimited' */
+  remaining: number | null;
+  voucherUsed: number;
+  allowVoucher: boolean;
+  voucherCost: number;
+}
+
+export interface QuotaStateResponse {
+  /** Authoritative Asia/Shanghai (UTC+8) natural date `YYYY-MM-DD`. */
+  serverDate: string;
+  /** ISO week key in UTC+8, e.g. `2026-W50`. */
+  serverWeek: string;
+  serverTime: number;
+  /** ISO timestamp of next UTC+8 00:00 reset. */
+  nextResetAt: string;
+  resetInMs: number;
+  doubleGrowthUntil: string | null;
+  doubleGrowthActive: boolean;
+  voucherBalance: number;
+  activities: Record<QuotaActivityKey, QuotaActivityState>;
+}
+
+export interface QuotaConsumeRequest {
+  activityKey: QuotaActivityKey;
+  count?: QuotaBatchCount;
+  useVoucher?: boolean;
+}
+
+export interface QuotaConsumeResponse {
+  ok: true;
+  activityKey: QuotaActivityKey;
+  consumed: number;
+  usedFree: number;
+  vouchersSpent: number;
+  voucherBalance: number;
+  activity: QuotaActivityState;
+  serverDate: string;
+  nextResetAt: string;
+  resetInMs: number;
+}
+
+export interface QuotaBatchVoucherRequest {
+  activityKey: QuotaActivityKey;
+  count: QuotaBatchCount;
+}
+
+export interface QuotaBatchVoucherResponse {
+  ok: true;
+  activityKey: QuotaActivityKey;
+  grantedPlays: number;
+  vouchersSpent: number;
+  voucherBalance: number;
+  activity: QuotaActivityState;
+}
+
+export interface S0CatchupMailPayload {
+  mailId: string;
+  season: 'S0';
+  title: string;
+  date: string;
+  body: string;
+  voucherCount: number;
+  doubleGrowthDays: number;
+  doubleGrowthUntil: string | null;
+  boundaryNote: string;
+  claimed: boolean;
+  claimedAt?: string | null;
+}
+
+export interface S0CatchupClaimResponse {
+  ok: true;
+  alreadyClaimed: boolean;
+  mail: S0CatchupMailPayload;
+  voucherBalance: number;
+  doubleGrowthUntil: string | null;
+}
+
+export interface AdminQuotaConfigResponse {
+  ok: true;
+  quotas: QuotaConfigMap;
+  updatedAt: string | null;
+}
+
+export interface AdminQuotaConfigUpdateRequest {
+  quotas: Partial<QuotaConfigMap>;
+}
+
+export interface AdminQuotaConfigUpdateResponse {
+  ok: true;
+  quotas: QuotaConfigMap;
+  updatedAt: string;
+}
+
+// ==================== v0.4 Lane C: 9-Chapter Story Player ====================
+
+export type StoryConfidence = 'confirmed' | 'partial' | 'title_only';
+
+export type StoryArc = '光照会' | '极英团' | '传说';
+
+export interface StoryDialogueChoice {
+  id: string;
+  label: string;
+  sublabel?: string;
+  flag?: string;
+  value?: string;
+  replyLines?: StoryDialogueLine[];
+}
+
+export interface StoryDialogueLine {
+  speaker: string;
+  speakerTitle?: string;
+  npcKey?: NpcKey | 'player' | 'narrator';
+  text: string;
+  mood?: 'normal' | 'happy' | 'serious' | 'excited' | 'shock';
+  choices?: StoryDialogueChoice[];
+}
+
+export interface StoryBattleHook {
+  id: string;
+  kind: 'gym' | 'boss' | 'rival' | 'wild';
+  label: string;
+  opponentName: string;
+  npcKey?: NpcKey;
+  gymId?: string;
+  mapId?: MapId;
+  team: Array<{
+    speciesId: string;
+    level: number;
+    isShiny?: boolean;
+    customSkills?: string[];
+  }>;
+  forbidItemsAndRun?: boolean;
+  recommendedLevel?: number;
+}
+
+export interface StoryReward {
+  pearls?: number;
+  stamps?: number;
+  expAll?: number;
+  badgeId?: string;
+  badgeName?: string;
+  title?: string;
+  items?: Array<{ itemId: string; count: number }>;
+  grantCounterStarter?: boolean;
+  notes?: string[];
+}
+
+export interface StoryEpisode {
+  /** Stable unique identifier (disambiguates duplicate episode numbers such as Ch.6 #5). */
+  id: string;
+  /** 1-based canonical order across all 90 episodes. */
+  seq: number;
+  /** 0 for 引子/序章, 1..9 for chapters 1-9. */
+  chapter: number;
+  episode: number;
+  code: string;
+  label: string;
+  title: string;
+  arc: StoryArc;
+  playable: boolean;
+  confidence: StoryConfidence;
+  summary: string;
+  mapId?: MapId;
+  locations: string[];
+  keyNpcs: string[];
+  badgeAwarded: string | null;
+  unlocks: string[];
+  dialogue: StoryDialogueLine[];
+  battleHook?: StoryBattleHook | null;
+  postBattleDialogue?: StoryDialogueLine[];
+  reward?: StoryReward | null;
+  prevEpisodeId?: string | null;
+  legacyQuestId?: string | null;
+}
+
+export interface StoryChapter {
+  chapter: number;
+  code: string;
+  title: string;
+  subtitle?: string;
+  arc: StoryArc;
+  episodeIds: string[];
+  episodeCount: number;
+  playableCount: number;
+  badges: string[];
+}
+
+export interface StoryProgressState {
+  completedEpisodeIds: string[];
+  claimedRewardEpisodeIds: string[];
+  unlockedEpisodeIds: string[];
+  activeEpisodeId: string | null;
+  lastViewedChapter: number;
+  choices: Record<string, string>;
+  updatedAt?: string;
+}
+
+// ==================== v0.4 Lane D: Telemetry & Ops Observability ====================
+
+export interface ErrorBreadcrumb {
+  ts: number;
+  kind: 'action' | 'modal' | 'map' | 'network' | 'battle' | 'ws' | 'console' | 'custom';
+  message: string;
+  data?: Record<string, string | number | boolean | null>;
+}
+
+export interface ClientErrorMeta {
+  message: string;
+  name?: string;
+  stack?: string;
+  source?: string;
+  lineno?: number;
+  colno?: number;
+  buildId: string | null;
+  fingerprint: string;
+  breadcrumbs: ErrorBreadcrumb[];
+  kind?: 'error' | 'unhandledrejection' | 'react_boundary' | 'manual';
+}
+
+export interface PerfMetric1mRow {
+  /** Minute bucket in ISO-like UTC format, e.g. `2026-12-08T07:10`. */
+  bucketMinute: string;
+  route: string;
+  reqCount: number;
+  err5xx: number;
+  p50Ms: number;
+  p95Ms: number;
+  maxMs: number;
+}
+
+export interface SlowQueryRow {
+  id: number;
+  createdAt: string;
+  label: string;
+  durationMs: number;
+}
+
+export interface OpsRoutePerfSummary {
+  route: string;
+  reqCount: number;
+  err5xx: number;
+  err5xxRate: number;
+  p50Ms: number;
+  p95Ms: number;
+  maxMs: number;
+}
+
+export interface OpsErrorFingerprintSummary {
+  fingerprint: string;
+  count: number;
+  uniqueSessions: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  sampleMessage: string;
+  sampleBuildId: string | null;
+  sampleStack?: string | null;
+  sampleBreadcrumbs?: ErrorBreadcrumb[];
+  isNew?: boolean;
+}
+
+export interface OpsModalStat {
+  modalKind: string;
+  openCount: number;
+  closeCount: number;
+  uniqueSessions: number;
+  avgDurationMs: number | null;
+}
+
+export interface OpsFtueStepStat {
+  step: number;
+  count: number;
+  uniqueSessions: number;
+  dropoffRate: number | null;
+}
+
+export interface OpsQuotaHitStat {
+  activityKey: string;
+  count: number;
+  uniqueSessions: number;
+}
+
+export interface OpsCdnHostStat {
+  host: string;
+  pickCount: number;
+  fallbackCount: number;
+  hitRate: number;
+  avgLatencyMs: number | null;
+}
+
+export interface OpsDailyRollupRow {
+  day: string;
+  eventName: string;
+  count: number;
+  uniqueSessions: number;
+}
+
+export interface OpsDailyStats {
+  date: string;
+  dau: number;
+  uniqueSessions: number;
+  totalEvents: number;
+  topModals: OpsModalStat[];
+  zeroClickModals: string[];
+  ftueFunnel: OpsFtueStepStat[];
+  quotaHits: OpsQuotaHitStat[];
+  cdnStats: OpsCdnHostStat[];
+}
+
+export interface OpsHealthSummary {
+  ok: boolean;
+  status: 'healthy' | 'degraded' | 'critical';
+  uptimeSec: number;
+  wsOnlineCount: number;
+  buildId: string | null;
+  nodeVersion: string;
+  rssMb: number;
+  heapUsedMb: number;
+  dbSizeBytes: number;
+  telemetryRowCount: number;
+  lastPrunedAt: string | null;
+}
+
+export interface OpsSummaryResponse {
+  ok: true;
+  generatedAt: string;
+  windowMinutes: number;
+  health: OpsHealthSummary;
+  rssMb: number;
+  dbSizeBytes: number;
+  routePerf: OpsRoutePerfSummary[];
+  recentBuckets?: PerfMetric1mRow[];
+  slowQueries: SlowQueryRow[];
+  errorFingerprints: OpsErrorFingerprintSummary[];
+  dailyStats: OpsDailyStats;
 }

@@ -65,10 +65,34 @@ export class WorldMultiplayerClient {
   private currentJoin: JoinMapParams | null = null;
   private readonly players = new Map<string, RemotePlayerState>();
   private readonly listeners = new Set<(snap: MultiplayerSnapshot) => void>();
+  private readonly customMessageListeners = new Set<(msg: unknown) => void>();
   private moveEmitPending = false;
   private serverUpdating = false;
   private newVersionReady = false;
   private readonly clientBuildId = readClientBuildId();
+
+  getClientBuildId(): string | null {
+    return this.clientBuildId;
+  }
+
+  subscribeCustomMessages(listener: (msg: unknown) => void): () => void {
+    this.customMessageListeners.add(listener);
+    return () => {
+      this.customMessageListeners.delete(listener);
+    };
+  }
+
+  sendRawJson(payload: unknown): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    try {
+      this.ws.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   subscribe(listener: (snap: MultiplayerSnapshot) => void): () => void {
     this.listeners.add(listener);
@@ -219,13 +243,24 @@ export class WorldMultiplayerClient {
     socket.addEventListener('message', (ev) => {
       if (this.ws !== socket) return;
       if (typeof ev.data !== 'string') return;
-      let msg: ServerWsMessage;
+      let parsed: unknown;
       try {
-        msg = JSON.parse(ev.data) as ServerWsMessage;
+        parsed = JSON.parse(ev.data);
       } catch {
         return;
       }
-      this.handleServerMessage(msg);
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        typeof (parsed as { type?: unknown }).type === 'string' &&
+        ((parsed as { type: string }).type.startsWith('pvp_'))
+      ) {
+        for (const listener of this.customMessageListeners) {
+          listener(parsed);
+        }
+        return;
+      }
+      this.handleServerMessage(parsed as ServerWsMessage);
     });
 
     socket.addEventListener('close', (ev) => {

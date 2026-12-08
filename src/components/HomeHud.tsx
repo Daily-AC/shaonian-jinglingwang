@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { HuntKind, MapId, QuestStepDef } from '../data/types.ts';
+import type { PvpMode } from '../../shared/protocol.ts';
+import type { PvpLobbyTab } from '../features/pvp/PvpArenaModal.tsx';
+import type { StoryPlayerPhase } from '../features/story/StoryEpisodePlayer.tsx';
 import { audio } from '../engine/audio.ts';
 import { assetUrl } from '../utils/assetUrl.ts';
 import { UI_ICONS } from './FlashChrome.tsx';
@@ -36,7 +39,17 @@ export type ActiveModal =
   | { kind: 'egg_hatchery' }
   | { kind: 'mailbox' }
   | { kind: 'feedback' }
-  | { kind: 'updates' };
+  | { kind: 'updates' }
+  | { kind: 'pvp'; initialMode?: PvpMode; initialTab?: PvpLobbyTab }
+  | {
+      kind: 'story';
+      chapter?: number;
+      episodeId?: string;
+      replayMode?: boolean;
+      initialPhase?: StoryPlayerPhase;
+    }
+  | { kind: 'island_calendar' }
+  | { kind: 's0_catchup' };
 
 export interface HomeHudProps {
   tutorialStep: number;
@@ -560,6 +573,17 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                       <span>孵蛋繁殖</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="home-hd-toolbox-item"
+                    data-home-shortcut="pvp"
+                    onMouseEnter={() => audio.playSfx('uiHover')}
+                    onClick={() => openFromToolbox(() => onOpenModal({ kind: 'pvp' }))}
+                  >
+                    <img src={assetUrl(UI_ICONS.challenge)} alt="" draggable={false} />
+                    <span>竞技场</span>
+                    <span className="home-hd-toolbox-badge">NEW</span>
+                  </button>
                 </div>
               </div>
 
@@ -626,12 +650,33 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                       <span className="home-hd-toolbox-badge tabular">{unreadMailCount}</span>
                     )}
                   </button>
+                  <button
+                    type="button"
+                    className="home-hd-toolbox-item"
+                    data-home-shortcut="island_calendar"
+                    onMouseEnter={() => audio.playSfx('uiHover')}
+                    onClick={() => openFromToolbox(() => onOpenModal({ kind: 'island_calendar' }))}
+                  >
+                    <img src={assetUrl(UI_ICONS.signin)} alt="" draggable={false} />
+                    <span>岛屿日历</span>
+                  </button>
                 </div>
               </div>
 
               <div className="home-hd-toolbox-group">
-                <div className="home-hd-toolbox-group-label">图鉴与收藏</div>
+                <div className="home-hd-toolbox-group-label">故事与图鉴</div>
                 <div className="home-hd-toolbox-grid">
+                  <button
+                    type="button"
+                    className="home-hd-toolbox-item"
+                    data-home-shortcut="story"
+                    onMouseEnter={() => audio.playSfx('uiHover')}
+                    onClick={() => openFromToolbox(() => onOpenModal({ kind: 'story' }))}
+                  >
+                    <img src={assetUrl(UI_ICONS.guide)} alt="" draggable={false} />
+                    <span>冒险故事</span>
+                    <span className="home-hd-toolbox-badge">NEW</span>
+                  </button>
                   <button
                     type="button"
                     className="home-hd-toolbox-item"

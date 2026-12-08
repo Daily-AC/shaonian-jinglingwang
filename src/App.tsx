@@ -80,7 +80,28 @@ import { onServerBuildChanged } from './engine/api.ts';
 import { createPendingSyncStore, decideSlotLoad, readPendingSync } from './engine/pendingSync.ts';
 import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
 import { WorldMultiplayerClient, type MultiplayerSnapshot } from './engine/multiplayer.ts';
-import { initTelemetryErrorCapture, trackEvent } from './engine/telemetry.ts';
+import type {
+  PvpMatchEndReason,
+  PvpMode,
+  PvpRoomPhase,
+  S0CatchupMailPayload,
+  StoryBattleHook,
+  StoryDialogueChoice,
+  StoryEpisode,
+  StoryProgressState,
+  StoryReward,
+} from '../shared/protocol.ts';
+import { initTelemetryErrorCapture, opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
+import {
+  ModalTelemetryTracker,
+  trackPvpDisconnect,
+  trackPvpMatchEnd,
+  trackPvpQueue,
+  trackQuotaHit,
+} from './features/ops/trackers.ts';
+import { PvpClientController, isPvpServerMessage } from './features/pvp/pvpClient.ts';
+import type { PvpLobbyTab } from './features/pvp/PvpArenaModal.tsx';
+import { useQuotaState } from './features/quota/useQuotaState.ts';
 import { audio } from './engine/audio.ts';
 import {
   BagPickupToast,
@@ -137,6 +158,9 @@ const loadJoyful = () => import('./components/JoyfulModals.tsx');
 const loadV3Daily = () => import('./components/V3DailyModals.tsx');
 const loadFeedback = () => import('./components/FeedbackModal.tsx');
 const loadUpdates = () => import('./components/UpdatesModal.tsx');
+const loadPvpArena = () => import('./features/pvp/PvpArenaModal.tsx');
+const loadStoryFeature = () => import('./features/story/index.ts');
+const loadQuotaUi = () => import('./features/quota/index.ts');
 
 const BattleStage = lazyComponent(() => loadBattleStage().then((m) => m.BattleStage));
 const WorldMapModal = lazyComponent(() => loadWorldMapModal().then((m) => m.WorldMapModal));
@@ -155,6 +179,9 @@ const CostumeRoomModal = lazyComponent(() => loadShopAndCostume().then((m) => m.
 const ItemShopModal = lazyComponent(() => loadShopAndCostume().then((m) => m.ItemShopModal));
 const BattleCenterModal = lazyComponent(() => loadBattleCenter().then((m) => m.BattleCenterModal));
 const MuseumModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.MuseumModal));
+const PvpArenaModal = lazyComponent(() => loadPvpArena().then((m) => m.PvpArenaModal));
+const IslandCalendarWidget = lazyComponent(() => loadQuotaUi().then((m) => m.IslandCalendarWidget));
+const S0CatchupMailModal = lazyComponent(() => loadQuotaUi().then((m) => m.S0CatchupMailModal));
 const QuizModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.QuizModal));
 const SettingsModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.SettingsModal));
 const GoalsModal = lazyComponent(() => loadJoyful().then((m) => m.GoalsModal));
@@ -202,6 +229,7 @@ interface ActiveBattleWrap {
     | { kind: 'legend'; speciesId: string; weakened: boolean }
     | { kind: 'weather'; speciesId: string; weather: WeatherType }
     | { kind: 'dream'; speciesId: string };
+  storyBattle?: { episodeId: string; hookId: string };
 }
 
 interface PickupToastState extends V3PickupToastPayload {
@@ -1020,6 +1048,237 @@ export default function App() {
   }, [save]);
 
   const claimedShinyCount = Number(save?.flags.claimedShinyBonusCount ?? 0);
+
+  const sendOpsTelemetry = useCallback(
+    (eventName: Parameters<typeof trackEvent>[0], meta: Record<string, unknown>) => {
+      trackEvent(eventName, {
+        mapId: saveRef.current?.mapId ?? null,
+        tutorialStep: saveRef.current ? computeTutorialStep(saveRef.current) : null,
+        meta,
+      });
+    },
+    [],
+  );
+
+  const modalTrackerRef = useRef<ModalTelemetryTracker | null>(null);
+  useEffect(() => {
+    const tracker = new ModalTelemetryTracker(sendOpsTelemetry, {
+      breadcrumbs: opsBreadcrumbs,
+    });
+    modalTrackerRef.current = tracker;
+    return () => {
+      tracker.dispose();
+      modalTrackerRef.current = null;
+    };
+  }, [sendOpsTelemetry]);
+
+  useEffect(() => {
+    const tracker = modalTrackerRef.current;
+    if (!tracker) return;
+    if (!activeModal) {
+      tracker.sync(null);
+      return;
+    }
+    const tab =
+      'tab' in activeModal && typeof activeModal.tab === 'string'
+        ? activeModal.tab
+        : 'initialTab' in activeModal && typeof activeModal.initialTab === 'string'
+          ? activeModal.initialTab
+          : 'mode' in activeModal && typeof activeModal.mode === 'string'
+            ? activeModal.mode
+            : 'initialKind' in activeModal && typeof activeModal.initialKind === 'string'
+              ? activeModal.initialKind
+              : undefined;
+    tracker.sync({ kind: activeModal.kind, ...(tab ? { tab } : {}) });
+  }, [activeModal]);
+
+  const pvpControllerRef = useRef<PvpClientController | null>(null);
+  if (!pvpControllerRef.current) {
+    pvpControllerRef.current = new PvpClientController({
+      onTelemetry: (event, meta) => {
+        const m = meta ?? {};
+        const mode: PvpMode = m.mode === 'casual_free' ? 'casual_free' : 'ranked_fair';
+        if (event === 'pvp_queue') {
+          const action =
+            m.action === 'cancel' ||
+            m.action === 'matched' ||
+            m.action === 'create_room' ||
+            m.action === 'join_room'
+              ? m.action
+              : 'join';
+          trackPvpQueue(
+            sendOpsTelemetry,
+            {
+              action,
+              mode,
+              waitMs: typeof m.waitMs === 'number' ? m.waitMs : undefined,
+              roomId: typeof m.roomId === 'string' ? m.roomId : undefined,
+            },
+            opsBreadcrumbs,
+          );
+        } else if (event === 'pvp_match_end') {
+          const reason: PvpMatchEndReason =
+            m.reason === 'forfeit' ||
+            m.reason === 'disconnect_timeout' ||
+            m.reason === 'draw' ||
+            m.reason === 'cancelled'
+              ? m.reason
+              : 'ko';
+          const result =
+            m.result === 'win' || m.result === 'loss' || m.result === 'cancelled'
+              ? m.result
+              : 'draw';
+          trackPvpMatchEnd(
+            sendOpsTelemetry,
+            {
+              mode,
+              reason,
+              result,
+              turns: typeof m.turns === 'number' ? m.turns : 0,
+              durationMs: typeof m.durationMs === 'number' ? m.durationMs : 0,
+              ratingDelta: typeof m.ratingDelta === 'number' ? m.ratingDelta : undefined,
+            },
+            opsBreadcrumbs,
+          );
+        } else if (event === 'pvp_disconnect') {
+          const phase: PvpRoomPhase =
+            m.phase === 'waiting' || m.phase === 'ended' ? m.phase : 'active';
+          trackPvpDisconnect(
+            sendOpsTelemetry,
+            {
+              mode,
+              phase,
+              turn: typeof m.turn === 'number' ? m.turn : undefined,
+              reconnected: typeof m.reconnected === 'boolean' ? m.reconnected : undefined,
+            },
+            opsBreadcrumbs,
+          );
+        }
+      },
+    });
+  }
+  const pvpController = pvpControllerRef.current;
+
+  useEffect(() => {
+    pvpController.attachSender({
+      send: (msg) => mpClient.sendRawJson(msg),
+    });
+    const unsubCustom = mpClient.subscribeCustomMessages((msg) => {
+      if (isPvpServerMessage(msg)) {
+        pvpController.handleServerMessage(msg);
+      }
+    });
+    return () => {
+      unsubCustom();
+      pvpController.attachSender(null);
+    };
+  }, [mpClient, pvpController]);
+
+  useEffect(() => {
+    if (mpSnap.status === 'connected') pvpController.setConnectionStatus('connected');
+    else if (mpSnap.status === 'connecting') pvpController.setConnectionStatus('connecting');
+    else pvpController.setConnectionStatus('disconnected');
+  }, [mpSnap.status, pvpController]);
+
+  const handleQuotaHitTelemetry = useCallback(
+    (payload: {
+      activityKey: string;
+      reason: string;
+      requestedCount: number;
+      remaining: number | null;
+      voucherBalance: number;
+    }) => {
+      trackQuotaHit(
+        sendOpsTelemetry,
+        {
+          activityKey: payload.activityKey,
+          usedCount: 0,
+          limit: payload.remaining ?? 0,
+          batchCount: payload.requestedCount,
+          source: payload.reason,
+        },
+        opsBreadcrumbs,
+      );
+    },
+    [sendOpsTelemetry],
+  );
+
+  const quotaHook = useQuotaState({
+    enabled: Boolean(authUser) && screen === 'world',
+    loadCatchupMail: Boolean(authUser) && screen === 'world',
+    onQuotaHit: handleQuotaHitTelemetry,
+  });
+
+  const [catchupStatusMsg, setCatchupStatusMsg] = useState<string | null>(null);
+  const [storyFeatureMod, setStoryFeatureMod] = useState<
+    typeof import('./features/story/index.ts') | null
+  >(null);
+  useEffect(() => {
+    if (activeModal?.kind !== 'story' || storyFeatureMod) return;
+    let alive = true;
+    void loadStoryFeature().then((mod) => {
+      if (alive) setStoryFeatureMod(mod);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeModal?.kind, storyFeatureMod]);
+
+  const handleTriggerStoryBattle = useCallback(
+    (hook: StoryBattleHook, episode: StoryEpisode) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      if (!cur.party.some((p) => p.hp > 0)) {
+        showToast('先恢复伙伴体力再来挑战剧情对手吧！');
+        setActiveModal({ kind: 'heal_machine' });
+        return;
+      }
+      const targetMapId = hook.mapId && MAPS[hook.mapId] ? hook.mapId : cur.mapId;
+      const m = MAPS[targetMapId];
+      const enemyTeam = hook.team.map((member) => {
+        const sp = getSpecies(member.speciesId);
+        return createSpriteInstance(member.speciesId, member.level, {
+          isShiny: Boolean(member.isShiny),
+          crownTarget: member.isShiny ? 5 : 4,
+          nature: sp.recommendedNature ?? '平常',
+          customSkills: member.customSkills,
+        });
+      });
+      const linkedGym = hook.gymId ? GYMS[hook.gymId] : undefined;
+      const battleMode: BattleConfig['mode'] =
+        hook.kind === 'gym'
+          ? 'gym'
+          : hook.kind === 'boss'
+            ? 'boss'
+            : hook.kind === 'wild'
+              ? 'wild'
+              : 'trainer';
+      const config: BattleConfig = {
+        mode: battleMode,
+        gymId: linkedGym?.id,
+        title: `${episode.label} · ${hook.label}`,
+        enemyTrainerName: hook.opponentName,
+        enemyNpcKey: hook.npcKey,
+        enemyTeam,
+        terrain: m.terrain,
+        weather: m.weather,
+        bgImage: m.bgImage,
+        canCatch: hook.kind === 'wild',
+        canEscape: !hook.forbidItemsAndRun,
+        forbidItemsAndRun: Boolean(hook.forbidItemsAndRun),
+        rewardPearls: Math.max(150, (hook.recommendedLevel ?? 10) * 35),
+        rewardStamps: hook.kind === 'gym' || hook.kind === 'boss' ? 2 : 0,
+      };
+      setActiveModal(null);
+      setDialogue(null);
+      setBattle({
+        config,
+        gym: linkedGym,
+        storyBattle: { episodeId: episode.id, hookId: hook.id },
+      });
+    },
+    [showToast],
+  );
 
   const currentMap = save ? MAPS[save.mapId] : MAPS.home;
 
@@ -2090,6 +2349,56 @@ export default function App() {
         const sub = wrap.centerMeta.subMode as BattleCenterMode;
         if (sub === 'tianji' || sub === 'tower' || sub === 'king') {
           window.setTimeout(() => setActiveModal({ kind: 'battle_center', mode: sub }), 240);
+        }
+      }
+
+      if (wrap.storyBattle) {
+        const { episodeId, hookId } = wrap.storyBattle;
+        if (won) {
+          void loadStoryFeature().then((mod) => {
+            setStoryFeatureMod((prevMod) => prevMod ?? mod);
+            updateSave((prevSave) => {
+              let parsed: unknown = null;
+              const raw = prevSave.flags.story_progress_v1;
+              if (typeof raw === 'string' && raw.length > 0) {
+                try {
+                  parsed = JSON.parse(raw);
+                } catch {
+                  parsed = null;
+                }
+              }
+              const base = mod.seedStoryProgressFromLegacy(
+                prevSave.completedQuests,
+                parsed ? mod.normalizeStoryProgress(parsed) : undefined,
+              );
+              const nextProg = mod.markStoryBattleWon(
+                base,
+                episodeId,
+                hookId,
+                new Date().toISOString(),
+              );
+              return {
+                ...prevSave,
+                flags: {
+                  ...prevSave.flags,
+                  story_progress_v1: JSON.stringify(nextProg),
+                },
+              };
+            });
+            setActiveModal({
+              kind: 'story',
+              episodeId,
+              initialPhase: 'post_battle',
+            });
+          });
+        } else {
+          window.setTimeout(() => {
+            setActiveModal({
+              kind: 'story',
+              episodeId,
+              initialPhase: 'battle',
+            });
+          }, 260);
         }
       }
     },
@@ -3187,6 +3496,16 @@ export default function App() {
           setActiveModal({ kind: 'activities_hub', initialTab: (sub as ActivityHubTab) || 'meicaolu' });
         else if (kind === 'daily_activity')
           setActiveModal({ kind: 'daily_activity', initialTab: sub === 'vip' ? 'vip' : 'activity' });
+        else if (kind === 'pvp')
+          setActiveModal({ kind: 'pvp', initialTab: (sub as PvpLobbyTab) || 'match' });
+        else if (kind === 'story')
+          setActiveModal(
+            sub && sub.startsWith('ep-')
+              ? { kind: 'story', episodeId: sub }
+              : sub && /^\d+$/.test(sub)
+                ? { kind: 'story', chapter: Number(sub) }
+                : { kind: 'story' },
+          );
         else if (kind === 'manor_game') setActiveModal({ kind: 'manor' });
         else setActiveModal({ kind } as ActiveModal);
       },
@@ -5255,6 +5574,308 @@ export default function App() {
                   onClose={() => setActiveModal(null)}
                 />
               )}
+
+              {activeModal?.kind === 'pvp' && (
+                <PvpArenaModal
+                  save={save}
+                  currentUserId={authUser?.id ?? null}
+                  controller={
+                    !authUser || mpSnap.status === 'connected' ? pvpController : undefined
+                  }
+                  autoConnectStandalone={Boolean(authUser) && mpSnap.status !== 'connected'}
+                  initialMode={activeModal.initialMode}
+                  initialTab={activeModal.initialTab}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal?.kind === 'island_calendar' && (
+                <UnifiedModal
+                  title="趣丸岛日历与补给"
+                  icon="signin"
+                  modalId="island_calendar"
+                  variant="wood_parchment"
+                  width={620}
+                  onClose={() => setActiveModal(null)}
+                  bodyStyle={{ padding: '14px 16px' }}
+                >
+                  <IslandCalendarWidget
+                    serverDate={quotaHook.displayDate}
+                    resetInMs={quotaHook.displayResetInMs}
+                    doubleGrowthActive={Boolean(quotaHook.state?.doubleGrowthActive)}
+                    doubleGrowthUntil={quotaHook.state?.doubleGrowthUntil ?? null}
+                    nowMs={quotaHook.displayNowMs}
+                    voucherBalance={quotaHook.state?.voucherBalance ?? 0}
+                    hasUnclaimedCatchupMail={
+                      !authUser
+                        ? true
+                        : Boolean(quotaHook.catchupMail && !quotaHook.catchupMail.claimed)
+                    }
+                    offlineHint={!authUser}
+                    onOpenCatchupMail={() => {
+                      setCatchupStatusMsg(null);
+                      setActiveModal({ kind: 's0_catchup' });
+                    }}
+                  />
+                </UnifiedModal>
+              )}
+
+              {activeModal?.kind === 's0_catchup' && (() => {
+                const fallbackMail: S0CatchupMailPayload = {
+                  mailId: 's0-preview',
+                  season: 'S0',
+                  title: '趣丸岛冒险补给礼盒',
+                  date: quotaHook.displayDate,
+                  body: '欢迎回到趣丸岛！这是送给你的冒险补给礼物~',
+                  voucherCount: 20,
+                  doubleGrowthDays: 14,
+                  doubleGrowthUntil: null,
+                  boundaryNote: '你以前的精灵、珍珠和背包道具全部完整保留，放心冒险吧！',
+                  claimed: false,
+                };
+                const mailPayload = quotaHook.catchupMail ?? fallbackMail;
+                return (
+                  <S0CatchupMailModal
+                    mail={mailPayload}
+                    claiming={quotaHook.claimingMail}
+                    nowMs={quotaHook.displayNowMs}
+                    voucherBalance={quotaHook.state?.voucherBalance}
+                    statusText={
+                      catchupStatusMsg ??
+                      (!authUser ? '登录后即可领取这份免费补给礼物哦！' : quotaHook.errorMessage)
+                    }
+                    onClaim={async () => {
+                      if (!authUser) {
+                        showToast('请先登录账号领取补给礼物哦！');
+                        setCatchupStatusMsg('请先登录账号再领取哦！');
+                        return;
+                      }
+                      const res = await quotaHook.claimCatchupMail();
+                      if (res) {
+                        audio.playSfx('pickupSweep');
+                        setCatchupStatusMsg(
+                          res.alreadyClaimed ? '这份礼物你已经领过啦！' : '太棒啦！补给礼物已放进背包！',
+                        );
+                        showToast('S0 冒险补给礼物领取成功！', 2600);
+                      }
+                    }}
+                    onClose={() => setActiveModal(null)}
+                  />
+                );
+              })()}
+
+              {activeModal?.kind === 'story' && storyFeatureMod && (() => {
+                const mod = storyFeatureMod;
+                const readProg = (s: SaveSlot): StoryProgressState => {
+                  const raw = s.flags.story_progress_v1;
+                  let parsed: unknown = null;
+                  if (typeof raw === 'string' && raw.length > 0) {
+                    try {
+                      parsed = JSON.parse(raw);
+                    } catch {
+                      parsed = null;
+                    }
+                  }
+                  return mod.seedStoryProgressFromLegacy(
+                    s.completedQuests,
+                    parsed ? mod.normalizeStoryProgress(parsed) : undefined,
+                  );
+                };
+                const storyProgress = readProg(save);
+                const activeEpisode = activeModal.episodeId
+                  ? mod.getStoryEpisode(activeModal.episodeId)
+                  : undefined;
+
+                const persistStoryProgress = (
+                  mutate: (cur: StoryProgressState, s: SaveSlot) => {
+                    progress: StoryProgressState;
+                    patch?: Partial<SaveSlot>;
+                  },
+                ) => {
+                  updateSave((prevSave) => {
+                    const curProg = readProg(prevSave);
+                    const { progress: nextProg, patch } = mutate(curProg, prevSave);
+                    return {
+                      ...prevSave,
+                      ...(patch ?? {}),
+                      flags: {
+                        ...prevSave.flags,
+                        ...(patch?.flags ?? {}),
+                        story_progress_v1: JSON.stringify(nextProg),
+                      },
+                    };
+                  });
+                };
+
+                const grantStoryRewardOnce = (reward: StoryReward, ep: StoryEpisode) => {
+                  const willGrantToast =
+                    ep.playable && !mod.isEpisodeRewardClaimed(storyProgress, ep.id);
+                  const summaryParts: string[] = [];
+                  if (reward.pearls && reward.pearls > 0) {
+                    summaryParts.push(`${reward.pearls.toLocaleString()} 珍珠`);
+                  }
+                  if (reward.stamps && reward.stamps > 0) {
+                    summaryParts.push(`邮票 ×${reward.stamps}`);
+                  }
+                  if (reward.badgeName || reward.badgeId) {
+                    summaryParts.push(reward.badgeName ?? reward.badgeId!);
+                  }
+                  if (reward.expAll && reward.expAll > 0) {
+                    summaryParts.push(`全队经验 +${reward.expAll.toLocaleString()}`);
+                  }
+                  for (const it of reward.items ?? []) {
+                    const def = ITEMS[it.itemId];
+                    summaryParts.push(`${def?.name ?? it.itemId} ×${it.count}`);
+                  }
+                  if (reward.grantCounterStarter && !save.flags.counterStarterGranted) {
+                    summaryParts.push(`伙伴 ${getSpecies(getStarterCounter(save.starterId)).name}`);
+                  }
+                  persistStoryProgress((curProg, prevSave) => {
+                    const claim = mod.markStoryRewardClaimed(
+                      curProg,
+                      ep.id,
+                      new Date().toISOString(),
+                    );
+                    if (!claim.granted) {
+                      return { progress: curProg };
+                    }
+                    const nextItems = { ...prevSave.items };
+                    for (const it of reward.items ?? []) {
+                      nextItems[it.itemId] = (nextItems[it.itemId] ?? 0) + it.count;
+                    }
+                    const nextBadges = [...prevSave.badges];
+                    if (reward.badgeId && !nextBadges.includes(reward.badgeId)) {
+                      nextBadges.push(reward.badgeId);
+                    }
+                    const nextParty = prevSave.party.map((p) => ({
+                      ...p,
+                      ivs: { ...p.ivs },
+                      evs: { ...p.evs },
+                      skillIds: [...p.skillIds],
+                      learnedSkillIds: [...p.learnedSkillIds],
+                      skillPps: { ...p.skillPps },
+                      charms: [...p.charms],
+                    }));
+                    const nextStorage = [...prevSave.storage];
+                    const nextSeen = [...prevSave.seenSpecies];
+                    const nextCaught = [...prevSave.caughtSpecies];
+                    if (reward.expAll && reward.expAll > 0) {
+                      for (const pet of nextParty) {
+                        addExp(pet, reward.expAll);
+                      }
+                    }
+                    if (reward.grantCounterStarter && !prevSave.flags.counterStarterGranted) {
+                      const counterId = getStarterCounter(prevSave.starterId);
+                      const counterPet = createSpriteInstance(counterId, 10, {
+                        crownTarget: 3,
+                        caughtMap: prevSave.mapId,
+                      });
+                      if (nextParty.length < MAX_PARTY_SIZE) nextParty.push(counterPet);
+                      else nextStorage.push(counterPet);
+                      if (!nextSeen.includes(counterId)) nextSeen.push(counterId);
+                      if (!nextCaught.includes(counterId)) nextCaught.push(counterId);
+                    }
+                    return {
+                      progress: claim.progress,
+                      patch: {
+                        pearls: prevSave.pearls + (reward.pearls ?? 0),
+                        stamps: prevSave.stamps + (reward.stamps ?? 0),
+                        items: nextItems,
+                        badges: nextBadges,
+                        party: nextParty,
+                        storage: nextStorage,
+                        seenSpecies: nextSeen,
+                        caughtSpecies: nextCaught,
+                        flags: reward.grantCounterStarter
+                          ? { ...prevSave.flags, counterStarterGranted: true }
+                          : prevSave.flags,
+                      },
+                    };
+                  });
+                  if (willGrantToast) {
+                    audio.playSfx('pickupSweep');
+                    showToast(
+                      `领取「${ep.title}」奖励：${summaryParts.join(' · ') || '冒险奖励已入袋'}！`,
+                      3600,
+                    );
+                  }
+                };
+
+                if (activeEpisode) {
+                  const battleWon = activeEpisode.battleHook
+                    ? mod.isStoryBattleWon(
+                        storyProgress,
+                        activeEpisode.id,
+                        activeEpisode.battleHook.id,
+                      )
+                    : false;
+                  return (
+                    <mod.StoryEpisodePlayer
+                      episode={activeEpisode}
+                      progress={storyProgress}
+                      replayMode={activeModal.replayMode}
+                      battleWon={battleWon}
+                      initialPhase={activeModal.initialPhase}
+                      playerName={save.playerName}
+                      playerGender={save.gender}
+                      heroCostumeId={save.equippedCostumeId}
+                      onClose={() => setActiveModal(null)}
+                      onReturnToLog={() =>
+                        setActiveModal({ kind: 'story', chapter: activeEpisode.chapter })
+                      }
+                      onChoice={(choice: StoryDialogueChoice) => {
+                        if (!choice.flag || choice.value === undefined) return;
+                        persistStoryProgress((curProg) => ({
+                          progress: mod.recordStoryChoice(
+                            curProg,
+                            choice.flag!,
+                            choice.value!,
+                            new Date().toISOString(),
+                          ),
+                        }));
+                      }}
+                      onTriggerBattle={handleTriggerStoryBattle}
+                      onClaimReward={grantStoryRewardOnce}
+                      onCompleteEpisode={(ep, { isReplay }) => {
+                        if (isReplay) return;
+                        persistStoryProgress((curProg) => ({
+                          progress: mod.completeStoryEpisode(curProg, ep.id, {
+                            nowIso: new Date().toISOString(),
+                          }).progress,
+                        }));
+                      }}
+                      onSelectEpisode={(nextEp, mode) =>
+                        setActiveModal({
+                          kind: 'story',
+                          episodeId: nextEp.id,
+                          replayMode: mode === 'replay',
+                        })
+                      }
+                    />
+                  );
+                }
+
+                return (
+                  <mod.StoryLogModal
+                    progress={storyProgress}
+                    initialChapter={activeModal.chapter}
+                    onClose={() => setActiveModal(null)}
+                    onSelectChapter={(ch) =>
+                      persistStoryProgress((curProg) => ({
+                        progress: mod.setLastViewedChapter(curProg, ch),
+                      }))
+                    }
+                    onOpenEpisode={(ep, mode) =>
+                      setActiveModal({
+                        kind: 'story',
+                        episodeId: ep.id,
+                        replayMode: mode === 'replay',
+                      })
+                    }
+                  />
+                );
+              })()}
 
               {activeModal?.kind === 'museum' && (
                 <MuseumModal

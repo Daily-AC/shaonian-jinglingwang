@@ -133,6 +133,52 @@ const CONFIG_SIGNATURE = `${ASSET_VERSION}|${CONFIGURED_MIRRORS.map((m) => `${m.
 /** Legacy export kept for backwards compatibility (points to first configured mirror or ''). */
 export const CDN_BASE: string = CONFIGURED_MIRRORS[0]?.baseUrl ?? rawCdnBase;
 
+export interface AssetTelemetryHooks {
+  onPick?: (info: {
+    host: string;
+    mirrorId: string;
+    latencyMs: number | null;
+    webp: boolean;
+    reason: 'probe' | 'cache' | 'manual' | 'origin_fallback';
+  }) => void;
+  onFallback?: (info: {
+    fromHost: string;
+    toHost: string;
+    fromMirrorId: string | undefined;
+    toMirrorId: string | undefined;
+    failures: number | undefined;
+    demoted: boolean;
+  }) => void;
+}
+
+let telemetryHooks: AssetTelemetryHooks = {};
+
+/** Register optional telemetry callbacks for CDN mirror selection & cascading fallbacks. */
+export function setAssetTelemetryHooks(hooks: AssetTelemetryHooks): void {
+  telemetryHooks = hooks;
+}
+
+function hostForMirrorId(id: string): string {
+  if (id === ORIGIN_ID) return 'origin';
+  return MIRROR_BY_ID.get(id)?.baseUrl ?? id;
+}
+
+function emitCdnPick(reason: 'probe' | 'cache' | 'manual' | 'origin_fallback'): void {
+  if (!telemetryHooks.onPick) return;
+  const activeId = getEffectiveOrder()[0] ?? ORIGIN_ID;
+  try {
+    telemetryHooks.onPick({
+      host: hostForMirrorId(activeId),
+      mirrorId: activeId,
+      latencyMs: rttById.get(activeId) ?? null,
+      webp: supportsLosslessWebp,
+      reason,
+    });
+  } catch {
+    // ignore telemetry errors
+  }
+}
+
 let routerInitialized = false;
 let initPromise: Promise<AssetRouterSnapshot> | null = null;
 let globalListenersInstalled = false;
@@ -481,10 +527,26 @@ export function applyLocalAssetFallback(img: HTMLImageElement): boolean {
   while (nextIdx < candidates.length) {
     const cand = candidates[nextIdx];
     if (!urlsMatch(cand, failingUrl) && !urlsMatch(cand, img.src)) {
+      const fromId = identifyMirrorFromUrl(failingUrl) ?? undefined;
+      const toId = identifyMirrorFromUrl(cand) ?? undefined;
       img.dataset.assetCanon = canon;
       img.dataset.assetFallbackIdx = String(nextIdx);
       img.dataset.cdnFallbackApplied = cand.startsWith('./assets/') && !/\.webp(?:$|\?)/i.test(cand) ? '1' : '0';
       img.src = cand;
+      if (telemetryHooks.onFallback && fromId !== toId) {
+        try {
+          telemetryHooks.onFallback({
+            fromHost: fromId ? hostForMirrorId(fromId) : failingUrl,
+            toHost: toId ? hostForMirrorId(toId) : cand,
+            fromMirrorId: fromId,
+            toMirrorId: toId,
+            failures: fromId ? consecutiveFailuresById.get(fromId) : undefined,
+            demoted: fromId ? demotedIds.has(fromId) : false,
+          });
+        } catch {
+          // ignore telemetry errors
+        }
+      }
       return true;
     }
     nextIdx += 1;
@@ -645,6 +707,7 @@ export function setPreferredMirror(id: string): AssetRouterSnapshot {
       // Ignore storage errors
     }
   }
+  emitCdnPick('manual');
   return getAssetRouterSnapshot();
 }
 
@@ -688,6 +751,7 @@ export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }):
       rankedIds = [ORIGIN_ID];
       routerInitialized = true;
       exposeDebugHandle();
+      emitCdnPick('origin_fallback');
       return getAssetRouterSnapshot();
     }
 
@@ -702,6 +766,7 @@ export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }):
         supportsLosslessWebp = cached.webp ?? (needWebpCheck ? await detectLosslessWebp() : false);
         routerInitialized = true;
         exposeDebugHandle();
+        emitCdnPick('cache');
         return getAssetRouterSnapshot();
       }
     }
@@ -779,11 +844,17 @@ export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }):
 
     routerInitialized = true;
     exposeDebugHandle();
+    emitCdnPick(rttById.size === 0 ? 'origin_fallback' : 'probe');
 
     // Let slower mirrors finish in background to complete fallback ranking & cache in sessionStorage
     void Promise.allSettled(allProbes).then(() => {
+      const prevActive = getEffectiveOrder()[0] ?? ORIGIN_ID;
       recomputeRankingFromRtts();
       writeCachedProbe();
+      const nextActive = getEffectiveOrder()[0] ?? ORIGIN_ID;
+      if (nextActive !== prevActive) {
+        emitCdnPick('probe');
+      }
     });
 
     return getAssetRouterSnapshot();

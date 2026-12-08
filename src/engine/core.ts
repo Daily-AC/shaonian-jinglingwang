@@ -294,6 +294,7 @@ export function calcTrainerCpBreakdown(save: SaveSlot): TrainerCpBreakdown {
   if (cons) {
     for (let i = 0; i < cons.signIndex && i < ZODIAC_SIGNS.length; i++) {
       const sign = ZODIAC_SIGNS[i];
+      if (!sign) continue;
       constellationCp += sign.stars.reduce((s, n) => s + n.bonusCp, 0) + sign.bonusCpComplete;
     }
     const curSign = ZODIAC_SIGNS[cons.signIndex];
@@ -336,8 +337,9 @@ export function getUnlockedSkillsAtLevel(speciesId: string, level: number): stri
     .filter((e) => e.level <= level && SKILLS[e.skillId])
     .map((e) => e.skillId);
   const dedup = Array.from(new Set(unlocked));
-  if (dedup.length === 0 && sp.learnset.length > 0) {
-    dedup.push(sp.learnset[0].skillId);
+  const firstEntry = sp.learnset[0];
+  if (dedup.length === 0 && firstEntry) {
+    dedup.push(firstEntry.skillId);
   }
   return dedup;
 }
@@ -1528,8 +1530,9 @@ export function pickAiSkill(
   const rng = opts.rng ?? Math.random;
   const usable = enemy.skillIds.filter((id) => (enemy.skillPps[id] ?? 1) > 0);
   const pool = usable.length > 0 ? usable : enemy.skillIds;
-  if (pool.length === 0) return 'zhuangji';
-  if (pool.length === 1) return pool[0];
+  const firstPoolSkill = pool[0];
+  if (!firstPoolSkill) return 'zhuangji';
+  if (pool.length === 1) return firstPoolSkill;
 
   const eMaxHp = calcStats(enemy).hp;
   const eHpRatio = enemy.hp / Math.max(1, eMaxHp);
@@ -1538,7 +1541,7 @@ export function pickAiSkill(
   const eStages = opts.enemyStages ?? createDefaultStages();
   const pStatus = opts.playerStatus ?? 'none';
 
-  let bestId = pool[0];
+  let bestId: string = firstPoolSkill;
   let bestScore = -9999;
 
   for (const sid of pool) {
@@ -1692,11 +1695,11 @@ export function rollDailySummonOffer(
   });
   const totalWeight = weights.reduce((a, b) => a + b, 0);
   let pickRoll = rng() * totalWeight;
-  let speciesId = candidates[0];
+  let speciesId: string = candidates[0] ?? 'huoxintu';
   for (let i = 0; i < candidates.length; i++) {
-    pickRoll -= weights[i];
+    pickRoll -= weights[i] ?? 0;
     if (pickRoll <= 0) {
-      speciesId = candidates[i];
+      speciesId = candidates[i] ?? speciesId;
       break;
     }
   }
@@ -1904,6 +1907,9 @@ export function rollHunt3Tier(
         ? goodCharms
         : commonCharms;
     const picked = bucket[Math.floor(rng() * bucket.length)] ?? CHARMS[0];
+    if (!picked) {
+      throw new Error('Missing charm definition for hunt roll');
+    }
     loot = {
       id: makeUid('loot'),
       kind,
@@ -1929,7 +1935,10 @@ export function rollHunt3Tier(
             { name: '蓝色极品个体果', color: '蓝', count: 2, rarity: 'rare', ivBonus: 4 },
             { name: '个体修炼石 ×2', color: '星', count: 2, rarity: 'rare', ivBonus: 4 },
           ];
-    const picked = fruits[Math.floor(rng() * fruits.length)];
+    const picked = fruits[Math.floor(rng() * fruits.length)] ?? fruits[0];
+    if (!picked) {
+      throw new Error('Missing fruit definition for hunt roll');
+    }
     loot = {
       id: makeUid('loot'),
       kind,
@@ -1947,7 +1956,10 @@ export function rollHunt3Tier(
       { stat: 'def', label: '防御修炼球' },
       { stat: 'spdef', label: '特防修炼球' },
     ];
-    const picked = labels[Math.floor(rng() * labels.length)];
+    const picked = labels[Math.floor(rng() * labels.length)] ?? labels[0];
+    if (!picked) {
+      throw new Error('Missing ev label definition for hunt roll');
+    }
     const mult = rng() < 0.2 ? 3 : rng() < 0.55 ? 2 : 1;
     const baseEv = curTier === 1 ? 3 : curTier === 2 ? 6 : 10;
     const evAmount = baseEv * mult;

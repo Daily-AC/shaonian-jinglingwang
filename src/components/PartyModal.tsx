@@ -1802,7 +1802,7 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                   <div className="party-hd-ribbon-row" style={{ height: 30 }}>
-                    <span className="party-hd-ribbon-tag" style={{ width: 76, fontSize: 11.5 }}>百科ID</span>
+                    <span className="party-hd-ribbon-tag" style={{ width: 76, fontSize: 11.5 }}>百科编号</span>
                     <span className="party-hd-ribbon-val tabular">{String(sp.dexId).padStart(3, '0')}</span>
                   </div>
                   <div className="party-hd-ribbon-row" style={{ height: 30 }}>
@@ -3228,7 +3228,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                     {tab === 'info' && (
                       <div key="tab-info" className="party-hd-tab-panel" style={{ justifyContent: 'center', gap: 10 }}>
                         <div className="party-hd-ribbon-row">
-                          <span className="party-hd-ribbon-tag">百科ID</span>
+                          <span className="party-hd-ribbon-tag">百科编号</span>
                           <span className="party-hd-ribbon-val tabular">{String(sp.dexId).padStart(3, '0')}</span>
                         </div>
 

@@ -1,4 +1,6 @@
 import type { TelemetryEventInput, TelemetryEventName } from '../../shared/protocol.ts';
+import { BreadcrumbTracker } from '../features/ops/breadcrumbs.ts';
+import { attachGlobalErrorCapture } from '../features/ops/errors.ts';
 import { sendTelemetryBatchApi } from './api.ts';
 
 const SESSION_STORAGE_KEY = 'snjlw_telemetry_sid';
@@ -21,10 +23,12 @@ let cachedSessionId: string | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let errorCaptureInitialized = false;
 let pageHideInitialized = false;
-let clientErrorEventsSent = 0;
 
 const eventQueue: TelemetryEventInput[] = [];
 const recentErrorRing: string[] = [];
+
+/** Shared 15-step rolling breadcrumb ring attached to `client_error` reports. */
+export const opsBreadcrumbs = new BreadcrumbTracker({ maxItems: 15 });
 
 function createRandomSessionId(): string {
   try {
@@ -182,85 +186,31 @@ function normalizeErrorText(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, MAX_ERROR_TEXT_LEN);
 }
 
-function shortenSourcePath(filename: string | undefined): string {
-  if (!filename) return '';
-  try {
-    const parsed = new URL(filename);
-    const segments = parsed.pathname.split('/').filter(Boolean);
-    return segments.slice(-2).join('/');
-  } catch {
-    return filename.split('?')[0]?.slice(-60) ?? '';
-  }
-}
-
-/** Third-party extension / in-app WebView ad-injector noise we never generate. */
-const THIRD_PARTY_NOISE_RE =
-  /^(?:Script error\.?$|Rejection:\s*Ad loaded,\s*but response or ad data is empty|ResizeObserver loop (?:limit exceeded|completed with undelivered notifications))/i;
-
-function recordClientError(kind: 'error' | 'rejection', rawText: string): void {
-  const concise = normalizeErrorText(rawText);
-  if (!concise || THIRD_PARTY_NOISE_RE.test(concise)) return;
-
-  recentErrorRing.push(concise);
-  while (recentErrorRing.length > MAX_RECENT_ERRORS) {
-    recentErrorRing.shift();
-  }
-
-  if (clientErrorEventsSent >= MAX_CLIENT_ERROR_EVENTS) {
-    return;
-  }
-  clientErrorEventsSent += 1;
-  trackEvent('client_error', {
-    meta: {
-      kind,
-      message: concise.slice(0, 260),
-    },
-  });
-}
-
-function formatRejectionReason(reason: unknown): string {
-  if (reason instanceof Error) {
-    const name = reason.name || 'Error';
-    const msg = reason.message || '';
-    return msg ? `${name}: ${msg}` : name;
-  }
-  if (typeof reason === 'string') {
-    return reason;
-  }
-  if (typeof reason === 'object' && reason !== null) {
-    const obj = reason as Record<string, unknown>;
-    if (typeof obj.message === 'string' && obj.message.trim()) {
-      return obj.message;
-    }
-    try {
-      return JSON.stringify(reason);
-    } catch {
-      return 'Unhandled rejection (object)';
-    }
-  }
-  return String(reason ?? 'Unhandled rejection');
-}
-
-export function initTelemetryErrorCapture(): void {
+export function initTelemetryErrorCapture(getBuildId?: () => string | null): void {
   if (errorCaptureInitialized || typeof window === 'undefined') {
     return;
   }
   errorCaptureInitialized = true;
   ensurePageHideListener();
 
-  window.addEventListener('error', (event: ErrorEvent) => {
-    const baseMessage =
-      event.error instanceof Error && event.error.message
-        ? `${event.error.name || 'Error'}: ${event.error.message}`
-        : event.message || 'Script error';
-    const shortSrc = shortenSourcePath(event.filename);
-    const loc = shortSrc
-      ? ` @ ${shortSrc}${event.lineno ? `:${event.lineno}` : ''}${event.colno ? `:${event.colno}` : ''}`
-      : '';
-    recordClientError('error', `${baseMessage}${loc}`);
-  });
-
-  window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
-    recordClientError('rejection', `Rejection: ${formatRejectionReason(event.reason)}`);
+  attachGlobalErrorCapture({
+    send: (eventName, meta) => {
+      trackEvent(eventName, { meta });
+    },
+    breadcrumbs: opsBreadcrumbs,
+    getBuildId,
+    maxEvents: MAX_CLIENT_ERROR_EVENTS,
+    onCaptured: (meta) => {
+      const loc = meta.source
+        ? ` @ ${meta.source}${meta.lineno ? `:${meta.lineno}` : ''}${meta.colno ? `:${meta.colno}` : ''}`
+        : '';
+      const prefix = meta.kind === 'unhandledrejection' ? 'Rejection: ' : '';
+      const concise = normalizeErrorText(`${prefix}${meta.message}${loc}`);
+      if (!concise) return;
+      recentErrorRing.push(concise);
+      while (recentErrorRing.length > MAX_RECENT_ERRORS) {
+        recentErrorRing.shift();
+      }
+    },
   });
 }

@@ -17,6 +17,19 @@ import {
 } from '../shared/protocol.ts';
 import { AppDatabase, type TelemetryBatchItem } from './db.ts';
 import { loadChangelog, renderUpdatesHtml } from './changelog.ts';
+import {
+  OpsMetricsCollector,
+  createAdminOpsSummaryHandler,
+  measureSql,
+  startDailyTelemetryPruner,
+} from './ops/index.ts';
+import {
+  PvpRoomManager,
+  PvpStore,
+  handlePvpHttpRequest,
+  peekIsPvpRawMessage,
+} from './pvp/index.ts';
+import { QuotaStore, createQuotaRouteHandler } from './quota/index.ts';
 import { WorldPresenceHub, type WsTransport } from './wsHub.ts';
 
 const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
@@ -31,6 +44,7 @@ const STATIC_COMPRESS_MIN_BYTES = 1024;
 const STATIC_COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.txt', '.webmanifest']);
 const TELEMETRY_MAX_EVENTS_PER_BATCH = 25;
 const TELEMETRY_META_MAX_CHARS = 512;
+const TELEMETRY_CLIENT_ERROR_META_MAX_CHARS = 4096;
 const FEEDBACK_MAX_RECENT_ERRORS = 5;
 const FEEDBACK_ERROR_MAX_CHARS = 300;
 const SAFE_SESSION_ID_RE = /^[a-zA-Z0-9_.:-]{1,64}$/;
@@ -229,7 +243,10 @@ function sanitizeRecentErrors(raw: unknown): string[] {
   return out;
 }
 
-function serializeCappedMetaJson(raw: unknown): string | null {
+function serializeCappedMetaJson(
+  raw: unknown,
+  maxChars: number = TELEMETRY_META_MAX_CHARS,
+): string | null {
   if (raw === undefined || raw === null) return null;
   let serialized: string | undefined;
   try {
@@ -238,16 +255,16 @@ function serializeCappedMetaJson(raw: unknown): string | null {
     return null;
   }
   if (typeof serialized !== 'string' || serialized.length === 0) return null;
-  if (serialized.length <= TELEMETRY_META_MAX_CHARS) {
+  if (serialized.length <= maxChars) {
     return serialized;
   }
-  let take = Math.min(serialized.length, TELEMETRY_META_MAX_CHARS - 20);
+  let take = Math.min(serialized.length, maxChars - 20);
   while (take > 0) {
     const wrapped = JSON.stringify({ _truncated: serialized.slice(0, take) });
-    if (wrapped.length <= TELEMETRY_META_MAX_CHARS) {
+    if (wrapped.length <= maxChars) {
       return wrapped;
     }
-    take -= Math.max(16, wrapped.length - TELEMETRY_META_MAX_CHARS);
+    take -= Math.max(16, wrapped.length - maxChars);
   }
   return '{"_truncated":true}';
 }
@@ -626,6 +643,53 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   );
   const startedAtMs = now();
 
+  const rawDb = db.getRawDb();
+  const opsMetrics = new OpsMetricsCollector(rawDb, { now });
+  opsMetrics.startPeriodicFlush();
+  const telemetryPruner = startDailyTelemetryPruner(rawDb, { now });
+  const handleAdminOpsSummaryRoute = createAdminOpsSummaryHandler(rawDb, {
+    startedAtMs,
+    dbPath,
+    collector: opsMetrics,
+    now,
+    getWsOnlineCount: () => hub.getOnlineCount(),
+    getBuildId: () => buildId,
+  });
+
+  const quotaStore = new QuotaStore(rawDb, { now });
+  const handleQuotaRoute = createQuotaRouteHandler({
+    store: quotaStore,
+    now,
+    sendJson,
+    isAdmin: isAuthorizedAdmin,
+    getAuthUserId: (req) => db.getSessionUser(extractAuthToken(req))?.id ?? null,
+  });
+
+  const pvpStore = new PvpStore(rawDb, { now });
+  const pvpRooms = new PvpRoomManager({
+    store: pvpStore,
+    onTelemetry: (event, userId, meta) => {
+      if (closed) return;
+      try {
+        db.insertTelemetryBatch({
+          sessionId: `srv_pvp_${userId}`,
+          userId,
+          quwanId: null,
+          events: [
+            {
+              eventName: event,
+              mapId: 'battle_center',
+              tutorialStep: null,
+              metaJson: serializeCappedMetaJson(meta),
+            },
+          ],
+        });
+      } catch {
+        // ignore telemetry persistence errors during disconnect/shutdown
+      }
+    },
+  });
+
   const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 });
   const activeSockets = new Map<string, WebSocket>();
   let closed = false;
@@ -642,6 +706,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
               } catch {
                 activeSockets.delete(connId);
                 hub.removeClient(connId);
+                pvpRooms.handleDisconnect(connId);
               }
             }
           }
@@ -1204,7 +1269,12 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           eventName: rawName,
           mapId: sanitizeSingleLine(item.mapId ?? item.map_id, 40),
           tutorialStep: sanitizeTutorialStep(item.tutorialStep ?? item.tutorial_step),
-          metaJson: serializeCappedMetaJson(item.meta),
+          metaJson: serializeCappedMetaJson(
+            item.meta,
+            rawName === 'client_error'
+              ? TELEMETRY_CLIENT_ERROR_META_MAX_CHARS
+              : TELEMETRY_META_MAX_CHARS,
+          ),
         });
       }
 
@@ -1261,7 +1331,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
       const limit = parsePositiveIntQuery(req.url, 'limit', 50, 1, 200);
-      sendJson(res, 200, { ok: true, items: db.listFeedback(limit) });
+      const items = measureSql(rawDb, 'admin.listFeedback', () => db.listFeedback(limit), now);
+      sendJson(res, 200, { ok: true, items });
       return;
     }
 
@@ -1271,7 +1342,35 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
       const days = parsePositiveIntQuery(req.url, 'days', 7, 1, 90);
-      sendJson(res, 200, { ok: true, ...db.getTelemetrySummary(days) });
+      const summary = measureSql(
+        rawDb,
+        'admin.getTelemetrySummary',
+        () => db.getTelemetrySummary(days),
+        now,
+      );
+      sendJson(res, 200, { ok: true, ...summary });
+      return;
+    }
+
+    if (pathname === '/api/admin/ops/summary') {
+      if (!isAuthorizedAdmin(req)) {
+        sendJson(res, 403, { error: 'forbidden' });
+        return;
+      }
+      handleAdminOpsSummaryRoute(req, res);
+      return;
+    }
+
+    if (await handleQuotaRoute(req, res, pathname)) {
+      return;
+    }
+
+    if (
+      handlePvpHttpRequest(req, res, pathname, pvpStore, {
+        roomManager: pvpRooms,
+        resolveCurrentUserId: (r) => db.getSessionUser(extractAuthToken(r))?.id ?? null,
+      })
+    ) {
       return;
     }
 
@@ -1284,6 +1383,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     const pathname = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl;
 
     if (pathname.startsWith('/api/')) {
+      opsMetrics.trackRequest(req, res, pathname);
       // 每个接口响应都带当前前端版本号：没连联机的玩家也能从存档、遥测请求里知道换了新版本
       if (buildId) res.setHeader('X-Build-Id', buildId);
       void handleApi(req, res, pathname).catch((err: unknown) => {
@@ -1388,8 +1488,30 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         transport,
       );
 
+      pvpRooms.registerConnection(
+        connId,
+        {
+          userId: user.id,
+          quwanId: user.quwanId,
+          displayName: user.displayName,
+        },
+        {
+          send: (msg) => {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify(msg));
+            }
+          },
+        },
+      );
+
       ws.on('message', (data) => {
-        hub.handleMessage(connId, rawDataToBufferOrString(data));
+        const raw = rawDataToBufferOrString(data);
+        if (peekIsPvpRawMessage(raw)) {
+          hub.touchActivity(connId);
+          pvpRooms.handleMessage(connId, raw);
+          return;
+        }
+        hub.handleMessage(connId, raw);
       });
 
       ws.on('pong', () => {
@@ -1399,11 +1521,13 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       ws.on('close', () => {
         activeSockets.delete(connId);
         hub.removeClient(connId);
+        pvpRooms.handleDisconnect(connId);
       });
 
       ws.on('error', () => {
         activeSockets.delete(connId);
         hub.removeClient(connId);
+        pvpRooms.handleDisconnect(connId);
         try {
           ws.terminate();
         } catch {
@@ -1448,6 +1572,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       clearInterval(heartbeatTimer);
     }
     hub.announceShutdown();
+    pvpRooms.dispose();
     for (const [connId, ws] of activeSockets) {
       activeSockets.delete(connId);
       hub.removeClient(connId);
@@ -1470,6 +1595,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         server.closeAllConnections?.();
       });
     }
+    telemetryPruner.stop();
+    opsMetrics.stop(true);
     db.close();
   };
 

@@ -92,7 +92,9 @@ export const NATURES: Record<string, NatureDef> = Object.fromEntries(
 );
 
 export function getNature(name: string): NatureDef {
-  return NATURES[name] ?? NATURES['平常'];
+  const found = NATURES[name] ?? NATURES['平常'] ?? BASIC_NATURES_12[0];
+  if (!found) throw new Error(`Missing nature fallback for ${name}`);
+  return found;
 }
 
 // ==================== 道具商城与背包定义 ====================
