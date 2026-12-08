@@ -15,6 +15,23 @@
 import type { BgmSource, MusicTrackId, SfxId } from '../data/types.ts';
 import { getAssetCandidates, recordAssetLoadFailure, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
 
+export type FoleySfxId =
+  | 'footstepWood'
+  | 'footstepGrass'
+  | 'footstepSand'
+  | 'furnitureBounce'
+  | 'alertChime'
+  | 'uiHover'
+  | 'uiOpen'
+  | 'uiClose'
+  | 'cardSnap'
+  | 'hitHeavy'
+  | 'ultimateCharge'
+  | 'ultimateRelease'
+  | 'pageTurn';
+
+export type AnySfxId = SfxId | FoleySfxId;
+
 /** 双源实证母带化原声 MP3 曲目映射（null 表示使用内置温暖八音盒/凯旋合成器） */
 export const ORIGINAL_BGM_URLS: Record<MusicTrackId, string | null> = {
   splash: './assets/audio/bgm_piano.mp3',
@@ -398,6 +415,7 @@ export class AudioEngine {
   }>();
   private failedUrls = new Set<string>();
   private htmlPlayToken = 0;
+  private recentSfxLog: AnySfxId[] = [];
 
   /** 在用户首次手势交互时解锁音频上下文与受限播放 */
   public unlock(): boolean {
@@ -1236,7 +1254,15 @@ export class AudioEngine {
     osc.stop(t + dur + 0.02);
   }
 
-  public playSfx(id: SfxId): void {
+  public getRecentSfx(): readonly AnySfxId[] {
+    return this.recentSfxLog;
+  }
+
+  public playSfx(id: AnySfxId): void {
+    this.recentSfxLog.push(id);
+    if (this.recentSfxLog.length > 32) {
+      this.recentSfxLog.shift();
+    }
     if (this.muted) return;
     if (!this.unlock() || !this.ctx || !this.sfxGain) return;
     const now = this.ctx.currentTime;
@@ -1433,6 +1459,118 @@ export class AudioEngine {
         this.playKick(now + 0.53, 0.34, this.sfxGain);
         break;
       }
+      case 'footstepWood': {
+        // Warm hollow timber step tap
+        this.tone('triangle', 185, 92, 0.045, 0.14);
+        if (this.noiseBuffer) {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = 640;
+          bp.Q.value = 1.8;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.08, now);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(this.sfxGain);
+          src.start(now);
+          src.stop(now + 0.05);
+        }
+        break;
+      }
+      case 'footstepGrass': {
+        // Soft sunlit meadow grass rustle
+        if (this.noiseBuffer) {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(2400, now);
+          bp.frequency.exponentialRampToValueAtTime(3600, now + 0.055);
+          bp.Q.value = 1.4;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.11, now + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(this.sfxGain);
+          src.start(now);
+          src.stop(now + 0.075);
+        }
+        this.tone('sine', 420, 310, 0.032, 0.04);
+        break;
+      }
+      case 'footstepSand': {
+        // Warm sandy trail crunch
+        if (this.noiseBuffer) {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = 1380;
+          bp.Q.value = 1.1;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.1, now);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(this.sfxGain);
+          src.start(now);
+          src.stop(now + 0.065);
+        }
+        this.tone('triangle', 145, 78, 0.04, 0.09);
+        break;
+      }
+      case 'furnitureBounce':
+        this.tone('triangle', 330, 620, 0.085, 0.16);
+        this.tone('sine', 620, 460, 0.09, 0.12, 0.045);
+        break;
+      case 'alertChime':
+        this.tone('sine', 880, 920, 0.065, 0.16);
+        this.tone('sine', 1318.5, 1340, 0.12, 0.15, 0.045);
+        break;
+      case 'uiHover':
+        this.tone('sine', 920, 1140, 0.028, 0.065);
+        break;
+      case 'uiOpen':
+        this.tone('triangle', 392, 587.33, 0.085, 0.16);
+        this.tone('sine', 783.99, 880, 0.11, 0.14, 0.035);
+        break;
+      case 'uiClose':
+        this.tone('triangle', 523.25, 329.63, 0.085, 0.14);
+        this.tone('sine', 392, 261.63, 0.08, 0.09, 0.025);
+        break;
+      case 'cardSnap':
+        this.tone('triangle', 660, 990, 0.045, 0.15);
+        this.playHat(now, 0.035, 0.018, this.sfxGain);
+        break;
+      case 'hitHeavy':
+        this.playKick(now, 0.52, this.sfxGain);
+        this.playSnare(now + 0.012, 0.3, this.sfxGain);
+        this.tone('sawtooth', 124, 42, 0.16, 0.22);
+        break;
+      case 'ultimateCharge':
+        this.tone('sine', 260, 1040, 0.34, 0.2);
+        this.tone('triangle', 520, 1560, 0.32, 0.15, 0.02);
+        [784, 987.77, 1174.66].forEach((f, i) =>
+          this.tone('sine', f, f * 1.03, 0.18, 0.1, 0.08 + i * 0.055),
+        );
+        break;
+      case 'ultimateRelease':
+        this.playKick(now, 0.58, this.sfxGain);
+        this.playSnare(now + 0.01, 0.36, this.sfxGain);
+        this.tone('sawtooth', 220, 52, 0.26, 0.28);
+        this.tone('triangle', 880, 1760, 0.22, 0.2, 0.03);
+        this.tone('sine', 1318.5, 2093, 0.24, 0.16, 0.06);
+        break;
+      case 'pageTurn':
+        this.playHat(now, 0.12, 0.05, this.sfxGain);
+        this.playSteamNoise(now + 0.008, 0.09, 0.1, this.sfxGain);
+        this.tone('triangle', 460, 720, 0.05, 0.09, 0.015);
+        break;
     }
   }
 }

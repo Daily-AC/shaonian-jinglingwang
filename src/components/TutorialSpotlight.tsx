@@ -1,10 +1,11 @@
 import React from 'react';
 import { assetUrl } from '../utils/assetUrl.ts';
+import { HD_HEIGHT, HD_WIDTH, worldToHd } from '../engine/stageScale.ts';
 
-const STAGE_W = 960;
-const STAGE_H = 560;
-const BUBBLE_W = 352;
-const BUBBLE_EST_H = 128;
+const STAGE_W = HD_WIDTH;
+const STAGE_H = HD_HEIGHT;
+const BUBBLE_W = 376;
+const BUBBLE_EST_H = 136;
 
 export interface SpotlightTarget {
   x: number;
@@ -12,6 +13,7 @@ export interface SpotlightTarget {
   w: number;
   h: number;
   radius?: number;
+  isWorldCoords?: boolean;
 }
 
 export interface TutorialSpotlightProps {
@@ -82,14 +84,21 @@ export const TutorialSpotlight: React.FC<TutorialSpotlightProps> = ({
     : 'auto';
 
   const pad = 4;
-  const tx = target ? Math.max(0, Math.min(STAGE_W, target.x - pad)) : 0;
-  const ty = target ? Math.max(0, Math.min(STAGE_H, target.y - pad)) : 0;
-  const tw = target ? Math.max(12, Math.min(STAGE_W - tx, target.w + pad * 2)) : 0;
-  const th = target ? Math.max(12, Math.min(STAGE_H - ty, target.h + pad * 2)) : 0;
-  const holeRadius = target?.radius ?? 10;
+  const resolvedTarget = target && target.isWorldCoords
+    ? (() => {
+        const tl = worldToHd(target.x, target.y);
+        const br = worldToHd(target.x + target.w, target.y + target.h);
+        return { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y, radius: target.radius };
+      })()
+    : target;
+  const tx = resolvedTarget ? Math.max(0, Math.min(STAGE_W, resolvedTarget.x - pad)) : 0;
+  const ty = resolvedTarget ? Math.max(0, Math.min(STAGE_H, resolvedTarget.y - pad)) : 0;
+  const tw = resolvedTarget ? Math.max(12, Math.min(STAGE_W - tx, resolvedTarget.w + pad * 2)) : 0;
+  const th = resolvedTarget ? Math.max(12, Math.min(STAGE_H - ty, resolvedTarget.h + pad * 2)) : 0;
+  const holeRadius = resolvedTarget?.radius ?? 10;
 
-  const placeAbove = target ? target.y > 220 : false;
-  const targetCenterX = target ? tx + tw / 2 : STAGE_W / 2;
+  const placeAbove = resolvedTarget ? resolvedTarget.y > 280 : false;
+  const targetCenterX = resolvedTarget ? tx + tw / 2 : STAGE_W / 2;
 
   const bubbleLeft = target
     ? Math.max(16, Math.min(STAGE_W - 16 - BUBBLE_W, Math.round(targetCenterX - BUBBLE_W / 2)))

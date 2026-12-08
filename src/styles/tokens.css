@@ -17,6 +17,32 @@
   --theater-ink: #F5E6CC;
 
   /* ============================================================================
+     SUNNY GHIBLI x MODERN POKEMON HD REMAKE UNIFIED MATERIAL TOKENS
+     ============================================================================ */
+  --gh-wood-hi: #8E4A20;
+  --gh-wood-mid: #5E2B10;
+  --gh-wood-deep: #341506;
+  --gh-ink: #1E0B03;
+  --gh-parch-hi: #FFF7DF;
+  --gh-parch-mid: #F6E2AD;
+  --gh-parch-lo: #E5C170;
+  --gh-parch-ink: #2C1506;
+  --gh-parch-sub: #6E3E16;
+  --gh-brass-hi: #FFF3A8;
+  --gh-brass-mid: #F5B82E;
+  --gh-brass-lo: #C26B10;
+  --gh-brass-rim: #F8D36A;
+  --gh-sky: #63B8EE;
+  --gh-sunbeam: rgba(255, 240, 178, 0.24);
+  --gh-meadow-hi: #8CE83A;
+  --gh-meadow-lo: #399E12;
+  --gh-azure-hi: #64D8FF;
+  --gh-azure-lo: #126EC4;
+  --gh-crimson-hi: #C94024;
+  --gh-crimson-mid: #8A2410;
+  --gh-crimson-deep: #4A1106;
+
+  /* ============================================================================
      AUTHENTIC 2013–2014 4-MATERIAL PALETTE FAMILIES
      ============================================================================ */
 
@@ -203,9 +229,9 @@
   --dur-base: 190ms;
   --dur-slow: 320ms;
 
-  /* Exact 2013 Flash Native Stage Dimensions */
-  --stage-w: 960px;
-  --stage-h: 560px;
+  /* Native HD 16:9 Stage Dimensions */
+  --stage-w: 1280px;
+  --stage-h: 720px;
 }
 
 *, *::before, *::after {

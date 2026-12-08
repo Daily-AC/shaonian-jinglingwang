@@ -19,7 +19,6 @@ import {
 } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import {
-  EV_STAT_DIVISOR,
   MAX_EV_SINGLE,
   MAX_EV_TOTAL,
   MAX_LEVEL,
@@ -41,6 +40,7 @@ import {
   CreamItemSlot,
   CrownStrip,
   FlashModal,
+  GhibliEmptySlot,
   GoldStatRow,
   ItemSpriteIcon,
   PearlDot,
@@ -265,7 +265,7 @@ function getSlotMicroBadge(item: ItemDef): string {
     case 'ball_master': return '100%';
     case 'ev_fruit': return '+15';
     case 'ev_reset_tonic': return '存池';
-    case 'iv_stone': return 'IV+2';
+    case 'iv_stone': return '天赋+2';
     case 'quality_capsule': return '+1冠';
     case 'nature_tonic': return '性格';
     case 'mega_core': return '超进';
@@ -286,8 +286,8 @@ function formatShortReason(reason?: string): string {
   if (reason.includes('体力已满')) return '已满血';
   if (reason.includes('PP')) return 'PP已满';
   if (reason.includes('61')) return '61级限主宠';
-  if (reason.includes('努力值') && reason.includes('上限')) return 'EV已满';
-  if (reason.includes('暂无努力值')) return '无EV可清';
+  if (reason.includes('努力值') && reason.includes('上限')) return '努力已满';
+  if (reason.includes('暂无努力值')) return '暂无努力';
   if (reason.includes('战斗')) return '仅战内用';
   if (reason.includes('满级')) return '已满级';
   if (reason.includes('五品')) return '已五品';
@@ -516,7 +516,7 @@ const InlineLevelUpOverlay: React.FC<{
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <span className="flash-gold-ribbon" style={{ fontSize: 15, padding: '4px 18px 4px 12px' }}>
-            LEVEL UP · 升级成长！
+            升级啦！伙伴变强了！
           </span>
           <span
             className="tabular"
@@ -1640,7 +1640,7 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
         return { ...prev, party, items: { ...prev.items, [activeItem.id]: curQty - take } };
       });
       audio.playSfx('buff');
-      showPetPop(pet.uid, `${statLabel}EV +${added}`, 'green');
+      showPetPop(pet.uid, `${statLabel}努力 +${added}`, 'green');
       onToast(`「${nm}」的${statLabel}努力值 +${added}（战力 +${added}）！`);
       return;
     }
@@ -1693,7 +1693,7 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
         return { ...prev, party, items: { ...prev.items, [activeItem.id]: curQty - 1 } };
       });
       audio.playSfx(unlockedShiny ? 'evolve' : 'buff');
-      showPetPop(pet.uid, unlockedShiny ? '五品异色！' : `全IV +${activeItem.ivBoost}`, 'gold');
+      showPetPop(pet.uid, unlockedShiny ? '五品异色！' : `全天赋 +${activeItem.ivBoost}`, 'gold');
       onToast(
         unlockedShiny
           ? `「${nm}」天赋大涨，觉醒五品彩虹皇冠异色形态！`
@@ -2209,10 +2209,10 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                     }}
                   >
                     <span
-                      title={`${EV_STAT_DIVISOR} 努力 = 1 能力 · 1 努力 = 1 战力`}
+                      title="努力值越高，伙伴越强哦！"
                       style={{ fontSize: 13, fontWeight: 900, color: '#BEEB63', marginRight: 2 }}
                     >
-                      +{evBoostAmt} 注入（{EV_STAT_DIVISOR}努=1能）：
+                      +{evBoostAmt} 努力注入：
                     </span>
                     {STAT_OPTIONS.map((s) => (
                       <button
@@ -2529,22 +2529,12 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                     const pet = save.party[idx];
                     if (!pet) {
                       return (
-                        <div
+                        <GhibliEmptySlot
                           key={`empty_pet_${idx}`}
-                          style={{
-                            borderRadius: 7,
-                            border: '1.5px dashed #5B2E14',
-                            background: 'rgba(20, 8, 4, 0.4)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            color: '#8D7053',
-                          }}
-                        >
-                          空位
-                        </div>
+                          dark
+                          label="空位"
+                          style={{ borderRadius: 7 }}
+                        />
                       );
                     }
 
@@ -2754,7 +2744,7 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                                   className="tabular"
                                   style={{ fontSize: 11, fontWeight: 800, color: '#9BE9FF', flexShrink: 0 }}
                                 >
-                                  {pet.level >= MAX_LEVEL ? 'MAX' : `${expPct}%`}
+                                  {pet.level >= MAX_LEVEL ? '满级' : `${expPct}%`}
                                 </span>
                               </>
                             ) : showEvInfo ? (
@@ -2762,7 +2752,7 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                                 className="tabular"
                                 style={{ fontSize: 11, fontWeight: 800, color: '#C8F574' }}
                               >
-                                EV {totalEv}/{MAX_EV_TOTAL}
+                                努力 {totalEv}/{MAX_EV_TOTAL}
                                 {activeItem.evBoost
                                   ? ` · ${STAT_OPTIONS.find((s) => s.key === evStat)?.short ?? ''}${pet.evs[evStat]}/${MAX_EV_SINGLE}`
                                   : ''}

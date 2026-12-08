@@ -1,19 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeftRight,
-  Award,
-  CheckCircle2,
-  Crown,
-  Gift,
-  Heart,
-  RefreshCw,
-  RotateCcw,
-  Sparkles,
-  Swords,
-  Trophy,
-  XCircle,
-  Zap,
-} from 'lucide-react';
 import { COSTUMES_BY_ID } from '../data/world.ts';
 import {
   getSpecies,
@@ -43,6 +28,7 @@ import {
   QualityCrowns,
   StampBadge,
 } from './FlashChrome.tsx';
+import { HandPaintedIcon } from './Icons.tsx';
 
 export type BattleCenterMode = 'tianji' | 'brawl' | 'illusion' | 'tower' | 'king';
 
@@ -549,7 +535,7 @@ export const TianjiRaceModal: React.FC<BattleCenterPanelProps> = ({
       headerRight={
         <>
           <div className="flash-currency-pill">
-            <Trophy size={15} color="#FFE85E" />
+            <HandPaintedIcon name="trophy" size={15} color="#FFE85E" />
             <span>胜场 {save.stats.tianjiCleared}</span>
           </div>
           <div className="flash-currency-pill">
@@ -689,11 +675,11 @@ export const TianjiRaceModal: React.FC<BattleCenterPanelProps> = ({
                 >
                   {res === 'win' ? (
                     <span style={{ color: '#4ADE80', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <CheckCircle2 size={16} /> 我方获胜
+                      <HandPaintedIcon name="check" size={16} color="#4ADE80" /> 我方获胜
                     </span>
                   ) : res === 'lose' ? (
                     <span style={{ color: '#FCA5A5', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <XCircle size={16} /> 惜败
+                      <HandPaintedIcon name="close" size={16} color="#FCA5A5" /> 惜败
                     </span>
                   ) : (
                     <>
@@ -774,7 +760,7 @@ export const TianjiRaceModal: React.FC<BattleCenterPanelProps> = ({
                       minWidth: 52,
                     }}
                   >
-                    <ArrowLeftRight size={16} />
+                    <HandPaintedIcon name="refresh" size={16} />
                     <span>互换</span>
                   </button>
                 </div>
@@ -792,7 +778,7 @@ export const TianjiRaceModal: React.FC<BattleCenterPanelProps> = ({
           onClick={handleRefresh}
           style={{ padding: '9px 16px', fontSize: 13.5 }}
         >
-          <RefreshCw size={16} />
+          <HandPaintedIcon name="refresh" size={16} />
           <span>刷新对手</span>
         </button>
 
@@ -810,7 +796,7 @@ export const TianjiRaceModal: React.FC<BattleCenterPanelProps> = ({
           onClick={handleLaunchRound}
           style={{ padding: '10px 24px', fontSize: 15 }}
         >
-          <Swords size={18} />
+          <HandPaintedIcon name="sword" size={18} />
           <span>{isFinished ? '再开新一轮！' : `出战第 ${series.round + 1} 场！`}</span>
         </button>
       </div>
@@ -890,7 +876,7 @@ export const BrawlBattleModal: React.FC<BattleCenterPanelProps> = ({
       height={504}
       headerRight={
         <div className="flash-currency-pill" style={{ color: '#86EFAC' }}>
-          <Zap size={15} />
+          <HandPaintedIcon name="sparkle" size={15} />
           <span>0 行动力消耗</span>
         </div>
       }
@@ -911,7 +897,7 @@ export const BrawlBattleModal: React.FC<BattleCenterPanelProps> = ({
             }}
             style={{ padding: '7px 12px', fontSize: 12.5, flexShrink: 0 }}
           >
-            <RefreshCw size={15} />
+            <HandPaintedIcon name="refresh" size={15} />
             <span>换一批对手</span>
           </button>
         }
@@ -1094,7 +1080,7 @@ export const BrawlBattleModal: React.FC<BattleCenterPanelProps> = ({
           onClick={handleLaunch}
           style={{ padding: '9px 26px', fontSize: 15.5 }}
         >
-          <Swords size={18} />
+          <HandPaintedIcon name="sword" size={18} />
           <span>开始大乱斗！</span>
         </button>
       </div>
@@ -1166,7 +1152,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       height={504}
       headerRight={
         <div className="flash-currency-pill" style={{ color: '#67E8F9' }}>
-          <Sparkles size={15} />
+          <HandPaintedIcon name="sparkle" size={15} />
           <span>今日 {left}/3</span>
         </div>
       }
@@ -1270,7 +1256,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
               borderRadius: '50%',
               background:
                 'repeating-linear-gradient(to bottom, rgba(103,232,249,0.22) 0px, rgba(103,232,249,0.22) 2px, transparent 2px, transparent 6px), radial-gradient(circle, rgba(34,211,238,0.34), transparent 72%)',
-              border: '2px dashed #67E8F9',
+              border: '2px solid rgba(103, 232, 249, 0.78)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -1297,7 +1283,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
           onClick={handleLaunch}
           style={{ padding: '9px 26px', fontSize: 15.5 }}
         >
-          <Sparkles size={18} />
+          <HandPaintedIcon name="sparkle" size={18} />
           <span>{left > 0 ? '挑战幻象！' : '今日次数已用完'}</span>
         </button>
       </div>
@@ -1498,21 +1484,21 @@ export const DreamTowerModal: React.FC<BattleCenterPanelProps> = ({
   const renderSlotIcon = (kind: TowerEventKind) => {
     switch (kind) {
       case 'exp':
-        return <Zap size={18} color="#38BDF8" />;
+        return <HandPaintedIcon name="sparkle" size={18} color="#38BDF8" />;
       case 'elite':
-        return <Crown size={18} color="#FB923C" />;
+        return <HandPaintedIcon name="star" size={18} color="#FB923C" />;
       case 'chest':
-        return <Gift size={18} color="#E879F9" />;
+        return <HandPaintedIcon name="trophy" size={18} color="#E879F9" />;
       case 'heal':
-        return <Heart size={18} color="#4ADE80" fill="#4ADE80" />;
+        return <HandPaintedIcon name="heart" size={18} color="#4ADE80" />;
       case 'pearls':
         return <PearlDot size={18} />;
       case 'stamps':
         return <StampBadge size={18} />;
       case 'guard':
-        return <Swords size={18} color="#F87171" />;
+        return <HandPaintedIcon name="sword" size={18} color="#F87171" />;
       case 'skip':
-        return <Sparkles size={18} color="#C4B5FD" />;
+        return <HandPaintedIcon name="sparkle" size={18} color="#C4B5FD" />;
     }
   };
 
@@ -1550,7 +1536,7 @@ export const DreamTowerModal: React.FC<BattleCenterPanelProps> = ({
               onClick={handleResetTower}
               style={{ padding: '6px 10px', fontSize: 12, flexShrink: 0 }}
             >
-              <RotateCcw size={14} />
+              <HandPaintedIcon name="refresh" size={14} />
               <span>回 1 层</span>
             </button>
           ) : undefined
@@ -1767,7 +1753,7 @@ export const DreamTowerModal: React.FC<BattleCenterPanelProps> = ({
                 onClick={handleLaunchGuardBattle}
                 style={{ padding: '7px 18px', fontSize: 14, flexShrink: 0 }}
               >
-                <Swords size={16} />
+                <HandPaintedIcon name="sword" size={16} />
                 <span>迎战守卫！</span>
               </button>
             )}
@@ -1843,7 +1829,7 @@ export const KingTourneyModal: React.FC<BattleCenterPanelProps> = ({
       headerRight={
         <>
           <div className="flash-currency-pill">
-            <Crown size={15} color="#FFE85E" />
+            <HandPaintedIcon name="star" size={15} color="#FFE85E" />
             <span>冠军 {save.stats.kingWarTitles} 次</span>
           </div>
           <div className="flash-currency-pill">
@@ -1880,7 +1866,7 @@ export const KingTourneyModal: React.FC<BattleCenterPanelProps> = ({
             }}
           >
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <Award size={14} /> 总冠军大奖
+              <HandPaintedIcon name="trophy" size={14} /> 总冠军大奖
             </div>
             <div style={{ fontSize: 12, color: '#FFF6C8', marginTop: 1 }}>
               300,000 珍珠 + 王者金冠披风
@@ -2114,7 +2100,7 @@ export const KingTourneyModal: React.FC<BattleCenterPanelProps> = ({
               onClick={handleClaimKingCape}
               style={{ padding: '9px 14px', fontSize: 13 }}
             >
-              <Crown size={16} />
+              <HandPaintedIcon name="star" size={16} />
               <span>领取王者金冠披风</span>
             </button>
           )}
@@ -2124,7 +2110,7 @@ export const KingTourneyModal: React.FC<BattleCenterPanelProps> = ({
             onClick={handleLaunchStage}
             style={{ padding: '10px 24px', fontSize: 15 }}
           >
-            <Swords size={18} />
+            <HandPaintedIcon name="sword" size={18} />
             <span>出战 {stage.stageName}！</span>
           </button>
         </div>

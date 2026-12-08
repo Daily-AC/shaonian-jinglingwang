@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Volume2, VolumeX } from 'lucide-react';
 import type { StatKey, Stats } from '../data/types.ts';
 import {
   STARTER_IDS,
@@ -12,8 +11,8 @@ import { TYPE_META } from '../data/typeChart.ts';
 import { SERVERS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl, getNextAssetFallback, recordAssetLoadFailure } from '../utils/assetUrl.ts';
-import { FlashModal, UiIcon } from './FlashChrome.tsx';
-import { SpriteBallIcon, StarTierBadge } from './Icons.tsx';
+import { GhibliFrame, UiIcon } from './FlashChrome.tsx';
+import { HandPaintedIcon, SpriteBallIcon, StarTierBadge } from './Icons.tsx';
 import { J92PokeOrb, J92StageShell } from '../ui/j92/index.tsx';
 export { LoginScreen, type LoginScreenProps } from './LoginScreen.tsx';
 
@@ -81,7 +80,7 @@ const COVER_INFO_COPY: Record<CoverInfoKey, { title: string; body: string }> = {
   },
   desktop: {
     title: '桌面图标',
-    body: '在浏览器菜单选择「添加到桌面 / 创建快捷方式」，就能在桌面直接启动啦！',
+    body: '在页面菜单选择「添加到桌面 / 创建快捷方式」，就能在桌面直接启动啦！',
   },
   parents: {
     title: '家长须知',
@@ -528,13 +527,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             key: 'mute',
             onClick: onToggleMute,
             label: muted ? '开启声音' : '静音',
-            icon: muted ? <VolumeX size={16} strokeWidth={2.7} /> : <Volume2 size={16} strokeWidth={2.7} />,
+            icon: muted ? <HandPaintedIcon name="soundOff" size={16} /> : <HandPaintedIcon name="soundOn" size={16} />,
           },
           {
             key: 'fs',
             onClick: onToggleFullscreen,
             label: isFullscreen ? '退出全屏' : '全屏',
-            icon: isFullscreen ? <Minimize2 size={15} strokeWidth={2.7} /> : <Maximize2 size={15} strokeWidth={2.7} />,
+            icon: isFullscreen ? <HandPaintedIcon name="fullscreenExit" size={15} /> : <HandPaintedIcon name="fullscreenEnter" size={15} />,
           },
         ].map((btn) => (
           <button
@@ -1697,7 +1696,8 @@ export const MegaEvoCinema: React.FC<MegaEvoCinemaProps> = ({
             width: 212,
             height: 212,
             borderRadius: '50%',
-            border: '3px dashed #FFF8C4',
+            border: '2.5px solid rgba(255, 248, 196, 0.85)',
+            boxShadow: 'inset 0 0 14px rgba(255, 248, 196, 0.45)',
           }}
         />
         <SparkleStar size={26} style={{ position: 'absolute', top: 14, left: 26, animation: 'gentleFloat 1.1s ease-in-out infinite' }} />
@@ -2280,30 +2280,29 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
 
       {step === 'register' ? (
         /* ---------- Step A: 训练师登记表 ---------- */
-        <div
-          className="flash-panel"
+        <GhibliFrame
+          variant="wood_parchment"
           style={{
             position: 'relative',
             zIndex: 2,
+            flex: '0 1 auto',
             width: 786,
             maxWidth: '100%',
-            borderRadius: 12,
-            overflow: 'hidden',
-            animation: 'modalPop 180ms var(--ease-bounce)',
+            animation: 'ghibliSpringIn 210ms cubic-bezier(0.34, 1.56, 0.64, 1)',
           }}
         >
-          <div className="flash-modal-header">
+          <div className="ghibli-modal-head" style={{ padding: '6px 18px' }}>
             <div style={{ flex: '1 1 0' }}>
               <button
                 type="button"
-                className="flash-btn-secondary"
+                className="ghibli-btn ghibli-btn--wood"
                 onClick={onBack}
                 style={{ padding: '5px 14px', fontSize: 13 }}
               >
                 返回选服
               </button>
             </div>
-            <div className="flash-title-crown">
+            <div className="ghibli-modal-title">
               <UiIcon name="guide" size={24} />
               <span>训练师登记表</span>
             </div>
@@ -2313,9 +2312,9 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
                   padding: '3px 10px',
                   fontSize: 12,
                   fontWeight: 900,
-                  color: '#FFE89E',
-                  background: '#1E0A05',
-                  border: '2px solid #A86416',
+                  color: 'var(--gh-brass-hi)',
+                  background: 'var(--gh-wood-deep)',
+                  border: '2px solid var(--gh-brass-rim)',
                   borderRadius: 999,
                 }}
               >
@@ -2542,26 +2541,25 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </GhibliFrame>
       ) : (
         /* ---------- Step B: 三选一主宠（严格控制高度 <= 490px，底部绝不裁切！） ---------- */
-        <div
-          className="flash-panel"
+        <GhibliFrame
+          variant="wood_parchment"
           style={{
             position: 'relative',
             zIndex: 2,
+            flex: '0 1 auto',
             width: 896,
             maxWidth: '100%',
-            borderRadius: 12,
-            overflow: 'hidden',
-            animation: 'modalPop 180ms var(--ease-bounce)',
+            animation: 'ghibliSpringIn 210ms cubic-bezier(0.34, 1.56, 0.64, 1)',
           }}
         >
-          <div className="flash-modal-header" style={{ minHeight: 44, padding: '4px 12px' }}>
+          <div className="ghibli-modal-head" style={{ minHeight: 44, padding: '4px 16px' }}>
             <div style={{ flex: '1 1 0' }}>
               <button
                 type="button"
-                className="flash-btn-secondary"
+                className="ghibli-btn ghibli-btn--wood"
                 onClick={() => {
                   audio.playSfx('click');
                   setStep('register');
@@ -2571,7 +2569,7 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
                 修改登记表
               </button>
             </div>
-            <div className="flash-title-crown" style={{ fontSize: 17, minHeight: 34, padding: '3px 24px' }}>
+            <div className="ghibli-modal-title" style={{ fontSize: 17 }}>
               <UiIcon name="party" size={22} />
               <span>选择你的第一位伙伴</span>
             </div>
@@ -2581,9 +2579,9 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
                   padding: '3px 10px',
                   fontSize: 12,
                   fontWeight: 900,
-                  color: '#FFE89E',
-                  background: '#1E0A05',
-                  border: '2px solid #A86416',
+                  color: 'var(--gh-brass-hi)',
+                  background: 'var(--gh-wood-deep)',
+                  border: '2px solid var(--gh-brass-rim)',
                   borderRadius: 999,
                   whiteSpace: 'nowrap',
                 }}
@@ -2798,10 +2796,11 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
 
             {/* 底部紧凑确认栏 */}
             <div
-              className="flash-subcard"
+              className="ghibli-section"
               style={{
                 padding: '9px 16px',
                 display: 'flex',
+                flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 12,
@@ -2813,8 +2812,8 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
                     width: 44,
                     height: 44,
                     borderRadius: 8,
-                    background: '#1E0A05',
-                    border: '2px solid #FFE14D',
+                    background: 'var(--gh-wood-deep)',
+                    border: '2px solid var(--gh-brass-rim)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -2824,10 +2823,10 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
                   <SafeSpriteThumb speciesId={starterId} alt={activeStarterSpec.name} size={38} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 900, color: '#FFF6D6' }}>
+                  <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
                     已选择：{activeStarterSpec.name}（{STARTER_COPY[starterId].role}）
                   </div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#E2C598' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gh-parch-sub)' }}>
                     选定后它将一直陪伴你，不能放回仓库哦！
                   </div>
                 </div>
@@ -2835,7 +2834,7 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
 
               <button
                 type="button"
-                className="flash-btn-green"
+                className="ghibli-btn ghibli-btn--meadow"
                 disabled={submitting}
                 onClick={() => {
                   if (submitting) return;
@@ -2857,7 +2856,7 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </GhibliFrame>
       )}
     </div>
   );

@@ -1,8 +1,13 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './styles/tokens.css';
+import './styles/ghibli-ui.css';
 import './styles/game.css';
 import './styles/j92.css';
+import './styles/home-slice.css';
+import './styles/route11-slice.css';
+import './styles/battle-slice.css';
+import './styles/party-slice.css';
 import App from './App.tsx';
 import { initAssetRouter } from './utils/assetUrl.ts';
 

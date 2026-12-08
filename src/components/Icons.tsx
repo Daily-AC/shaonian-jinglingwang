@@ -1,5 +1,358 @@
 import React from 'react';
-import { CloudRain, Moon, Snowflake, Sun, Wind } from 'lucide-react';
+
+export type HandPaintedIconName =
+  | 'soundOn'
+  | 'soundOff'
+  | 'eyeAll'
+  | 'eyeSelf'
+  | 'eyeNone'
+  | 'megaphone'
+  | 'mailbox'
+  | 'gear'
+  | 'fullscreenEnter'
+  | 'fullscreenExit'
+  | 'sun'
+  | 'clearBreeze'
+  | 'rain'
+  | 'snow'
+  | 'moon'
+  | 'sandstorm'
+  | 'calendar'
+  | 'flame'
+  | 'sunrise'
+  | 'sparkle'
+  | 'keyboard'
+  | 'refresh'
+  | 'exportScroll'
+  | 'exitDoor'
+  | 'backpack'
+  | 'drawerHome'
+  | 'chevronDown'
+  | 'warningSign'
+  | 'cloudSync'
+  | 'trophy'
+  | 'book'
+  | 'heart'
+  | 'shield'
+  | 'sword'
+  | 'boot'
+  | 'star'
+  | 'check'
+  | 'close';
+
+export interface HandPaintedIconProps {
+  name: HandPaintedIconName;
+  size?: number;
+  color?: string;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+const INK = '#1E0B03';
+
+export const HandPaintedIcon: React.FC<HandPaintedIconProps> = ({
+  name,
+  size = 18,
+  color,
+  className,
+  style,
+}) => {
+  const renderGlyph = (): React.ReactNode => {
+    switch (name) {
+      case 'soundOn':
+        return (
+          <>
+            <path d="M4 9.5H8L13.5 5V19L8 14.5H4Z" fill={color ?? '#FFE484'} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M5.5 10.5H8.5L12.5 7.2V11.5H5.5Z" fill="#FFF8D2" opacity="0.55" />
+            <path d="M16.2 8.5C17.6 9.8 17.6 14.2 16.2 15.5" fill="none" stroke={color ?? '#FFE484'} strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M19 6.2C21.4 8.8 21.4 15.2 19 17.8" fill="none" stroke={color ?? '#FFE484'} strokeWidth="2.2" strokeLinecap="round" />
+          </>
+        );
+      case 'soundOff':
+        return (
+          <>
+            <path d="M4 9.5H8L13.5 5V19L8 14.5H4Z" fill={color ?? '#CBD5E1'} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M16.5 9L21 15M21 9L16.5 15" stroke="#FF5A4E" strokeWidth="2.4" strokeLinecap="round" />
+          </>
+        );
+      case 'eyeAll':
+        return (
+          <>
+            <circle cx="9" cy="8.5" r="3" fill={color ?? '#FFE49E'} stroke={INK} strokeWidth="2" />
+            <path d="M3.5 18C3.5 14.8 6 13 9 13C12 13 14.5 14.8 14.5 18Z" fill="#F5B82E" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+            <circle cx="16.5" cy="9.5" r="2.5" fill="#7CE8FF" stroke={INK} strokeWidth="1.9" />
+            <path d="M13.5 18H21C21 15.5 19 14 16.5 14" fill="#38BDF8" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        );
+      case 'eyeSelf':
+        return (
+          <>
+            <path d="M2.5 12C5 7.5 8.5 5.5 12 5.5C15.5 5.5 19 7.5 21.5 12C19 16.5 15.5 18.5 12 18.5C8.5 18.5 5 16.5 2.5 12Z" fill={color ?? '#FFF6D4'} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <circle cx="12" cy="12" r="3.6" fill="#38BDF8" stroke={INK} strokeWidth="2" />
+            <circle cx="11" cy="10.8" r="1.2" fill="#FFFFFF" />
+          </>
+        );
+      case 'eyeNone':
+        return (
+          <>
+            <path d="M3 12C5.5 8 8.8 6 12 6C15.2 6 18.5 8 21 12C18.5 16 15.2 18 12 18C8.8 18 5.5 16 3 12Z" fill="#CBD5E1" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <circle cx="12" cy="12" r="3" fill="#64748B" stroke={INK} strokeWidth="1.8" />
+            <path d="M4 19L20 5" stroke="#FF5A4E" strokeWidth="2.4" strokeLinecap="round" />
+          </>
+        );
+      case 'megaphone':
+        return (
+          <>
+            <path d="M4 10.5H8.5L17.5 5.5V18.5L8.5 13.5H4Z" fill={color ?? '#FFD34F'} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M7.5 14L9 19.5H11.5L10.2 14" fill="#C26B10" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+            <path d="M19.5 9.5C21 10.8 21 13.2 19.5 14.5" fill="none" stroke="#FFF4B0" strokeWidth="2" strokeLinecap="round" />
+          </>
+        );
+      case 'mailbox':
+        return (
+          <>
+            <rect x="3" y="5.5" width="18" height="13" rx="3" fill={color ?? '#FFF4C8'} stroke={INK} strokeWidth="2.2" />
+            <path d="M3.5 6.5L12 13L20.5 6.5" fill="#F5B82E" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+            <circle cx="18.2" cy="6.2" r="2.5" fill="#FF5A4E" stroke={INK} strokeWidth="1.6" />
+          </>
+        );
+      case 'gear':
+        return (
+          <>
+            <path d="M10.4 3H13.6L14.2 5.4C15 5.7 15.7 6.1 16.3 6.7L18.6 5.8L20.2 8.6L18.3 10.3C18.5 11.4 18.5 12.6 18.3 13.7L20.2 15.4L18.6 18.2L16.3 17.3C15.7 17.9 15 18.3 14.2 18.6L13.6 21H10.4L9.8 18.6C9 18.3 8.3 17.9 7.7 17.3L5.4 18.2L3.8 15.4L5.7 13.7C5.5 12.6 5.5 11.4 5.7 10.3L3.8 8.6L5.4 5.8L7.7 6.7C8.3 6.1 9 5.7 9.8 5.4Z" fill={color ?? '#E5A84B'} stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+            <circle cx="12" cy="12" r="3.4" fill="#FFF6D4" stroke={INK} strokeWidth="2" />
+          </>
+        );
+      case 'fullscreenEnter':
+        return (
+          <>
+            <path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15" fill="none" stroke={color ?? '#FFE878'} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        );
+      case 'fullscreenExit':
+        return (
+          <>
+            <path d="M9 4V9H4M15 4V9H20M20 15H15V20M4 15H9V20" fill="none" stroke={color ?? '#FFE878'} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        );
+      case 'sun':
+        return (
+          <>
+            <circle cx="12" cy="12" r="5" fill="#FFE14D" stroke={INK} strokeWidth="2.2" />
+            <path d="M9.5 10A2.5 2.5 0 0 1 13 9" fill="none" stroke="#FFFCE8" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M12 2.5V5M12 19V21.5M2.5 12H5M19 12H21.5M5.2 5.2L7 7M17 17L18.8 18.8M18.8 5.2L17 7M7 17L5.2 18.8" stroke="#FFD34F" strokeWidth="2.2" strokeLinecap="round" />
+          </>
+        );
+      case 'clearBreeze':
+        return (
+          <>
+            <circle cx="8.5" cy="9" r="3.5" fill="#FFE14D" stroke={INK} strokeWidth="2" />
+            <path d="M4 15H16.5C18.5 15 19.5 13.8 19.5 12.5C19.5 11.2 18.5 10.2 17.2 10.2C16.2 10.2 15.5 10.8 15.3 11.5" fill="none" stroke="#FFFDF2" strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M6 18.5H14.5C16 18.5 17 19.3 17 20.3" fill="none" stroke="#BAE6FD" strokeWidth="2.2" strokeLinecap="round" />
+          </>
+        );
+      case 'rain':
+        return (
+          <>
+            <path d="M6.5 14H17.5C19.4 14 20.8 12.6 20.8 10.8C20.8 9.1 19.5 7.8 17.8 7.6C17.2 5 14.9 3.5 12.3 3.5C9.5 3.5 7.2 5.4 6.7 8C4.8 8.3 3.5 9.8 3.5 11.6C3.5 13 4.8 14 6.5 14Z" fill="#BAE6FD" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M8 16.5L6.8 20M12.5 16.5L11.3 20M17 16.5L15.8 20" stroke="#38BDF8" strokeWidth="2.2" strokeLinecap="round" />
+          </>
+        );
+      case 'snow':
+        return (
+          <>
+            <path d="M12 3V21M4.2 7.5L19.8 16.5M19.8 7.5L4.2 16.5" stroke="#E0F7FF" strokeWidth="2.4" strokeLinecap="round" />
+            <circle cx="12" cy="12" r="2.6" fill="#7CEEFF" stroke={INK} strokeWidth="1.6" />
+          </>
+        );
+      case 'moon':
+        return (
+          <>
+            <path d="M15.5 4.2C10.5 4.6 6.8 8.8 7.2 13.8C7.6 17.8 11 20.6 15.2 20.4C17.2 20.3 18.8 19.6 20 18.4C16.2 18.8 12.8 16.2 12.4 12.4C12 9 13.5 6 15.5 4.2Z" fill="#FFE866" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <circle cx="17.5" cy="7.5" r="1.4" fill="#FFFDE0" />
+          </>
+        );
+      case 'sandstorm':
+        return (
+          <>
+            <path d="M3.5 9H16.5C18.5 9 19.8 7.8 19.8 6.4C19.8 5 18.6 4 17.2 4C16 4 15.1 4.7 14.9 5.5" fill="none" stroke="#FDE68A" strokeWidth="2.3" strokeLinecap="round" />
+            <path d="M5 13.5H19C20.5 13.5 21.4 14.5 21.4 15.8C21.4 17 20.4 18 19 18" fill="none" stroke="#F59E0B" strokeWidth="2.3" strokeLinecap="round" />
+            <circle cx="6.5" cy="17.5" r="1.4" fill="#FDE68A" />
+            <circle cx="11.5" cy="18.2" r="1.4" fill="#FDE68A" />
+          </>
+        );
+      case 'calendar':
+        return (
+          <>
+            <rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="#FFF7DF" stroke={INK} strokeWidth="2.2" />
+            <path d="M3.5 9.5H20.5V7.5C20.5 6 19.5 5 18 5H6C4.5 5 3.5 6 3.5 7.5Z" fill="#E85A34" stroke={INK} strokeWidth="2" />
+            <path d="M8 3V6.5M16 3V6.5" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="9" cy="14" r="1.4" fill="#C26B10" />
+            <circle cx="15" cy="14" r="1.4" fill="#C26B10" />
+          </>
+        );
+      case 'flame':
+        return (
+          <>
+            <path d="M12.5 2.5C15.5 6.5 18.5 9.5 18.5 14C18.5 17.8 15.6 20.8 12 20.8C8.4 20.8 5.5 17.8 5.5 14C5.5 10.6 7.8 8.2 9.2 6.8C9.6 9 11 9.8 11.4 8.2C11.8 6.4 11.8 4.4 12.5 2.5Z" fill="#FF7A24" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M12 12C13.6 13.4 14.4 14.8 14.4 16.5C14.4 18 13.3 19.2 12 19.2C10.7 19.2 9.6 18 9.6 16.5C9.6 15.1 10.6 13.8 12 12Z" fill="#FFE66D" />
+          </>
+        );
+      case 'sunrise':
+        return (
+          <>
+            <path d="M6 16A6 6 0 0 1 18 16" fill="#FFD34F" stroke={INK} strokeWidth="2.2" />
+            <path d="M3 16.5H21M6 20H18M12 4V7.5M5.5 8.5L7.5 10.5M18.5 8.5L16.5 10.5" stroke="#FFE484" strokeWidth="2.2" strokeLinecap="round" />
+          </>
+        );
+      case 'sparkle':
+        return (
+          <>
+            <path d="M12 2.5L14.3 9.7L21.5 12L14.3 14.3L12 21.5L9.7 14.3L2.5 12L9.7 9.7Z" fill={color ?? '#FFE866'} stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+            <circle cx="12" cy="12" r="2" fill="#FFFDF2" />
+          </>
+        );
+      case 'keyboard':
+        return (
+          <>
+            <rect x="2.5" y="6" width="19" height="12" rx="2.5" fill={color ?? '#F6E2AD'} stroke={INK} strokeWidth="2.2" />
+            <path d="M6 10H8M11 10H13M16 10H18M6.5 14H17.5" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+          </>
+        );
+      case 'refresh':
+        return (
+          <>
+            <path d="M18.5 8.5A7.2 7.2 0 0 0 5.8 7.5M5.5 15.5A7.2 7.2 0 0 0 18.2 16.5" fill="none" stroke={color ?? '#FFE484'} strokeWidth="2.4" strokeLinecap="round" />
+            <polygon points="19.5,4 19.5,10 14,9.5" fill={color ?? '#FFE484'} stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+          </>
+        );
+      case 'exportScroll':
+        return (
+          <>
+            <rect x="5" y="4" width="14" height="16" rx="2.5" fill="#FFF7DF" stroke={INK} strokeWidth="2.2" />
+            <path d="M12 15V8M9 10.5L12 7.5L15 10.5" fill="none" stroke="#C26B10" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        );
+      case 'exitDoor':
+        return (
+          <>
+            <rect x="4" y="3.5" width="10" height="17" rx="2" fill="#C26B10" stroke={INK} strokeWidth="2.2" />
+            <path d="M13 12H20.5M17.5 9L20.5 12L17.5 15" fill="none" stroke="#FFE484" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        );
+      case 'backpack':
+        return (
+          <>
+            <path d="M8 7V5.5C8 4.1 9.1 3 10.5 3H13.5C14.9 3 16 4.1 16 5.5V7" fill="none" stroke={INK} strokeWidth="2.2" />
+            <rect x="5" y="6.5" width="14" height="14" rx="4" fill="#D97A28" stroke={INK} strokeWidth="2.2" />
+            <rect x="7.5" y="12" width="9" height="5.5" rx="2" fill="#FFE484" stroke={INK} strokeWidth="1.8" />
+          </>
+        );
+      case 'drawerHome':
+        return (
+          <>
+            <rect x="3.5" y="7" width="17" height="13" rx="3" fill="#C6742A" stroke={INK} strokeWidth="2.2" />
+            <path d="M3.5 11.5H20.5" stroke={INK} strokeWidth="2.2" />
+            <path d="M8.5 7V5C8.5 4 9.5 3.2 10.5 3.2H13.5C14.5 3.2 15.5 4 15.5 5V7" fill="none" stroke={INK} strokeWidth="2.2" />
+            <rect x="10" y="9.8" width="4" height="3.6" rx="1" fill="#FFE866" stroke={INK} strokeWidth="1.6" />
+          </>
+        );
+      case 'chevronDown':
+        return (
+          <path d="M6 9L12 15L18 9" fill="none" stroke={color ?? INK} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        );
+      case 'warningSign':
+        return (
+          <>
+            <polygon points="12,3.5 21.5,19.5 2.5,19.5" fill={color ?? '#FACC15'} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M12 9.5V14" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
+            <circle cx="12" cy="16.8" r="1.2" fill={INK} />
+          </>
+        );
+      case 'cloudSync':
+        return (
+          <>
+            <path d="M6.5 16.5H17.5C19.4 16.5 20.8 15.1 20.8 13.3C20.8 11.6 19.5 10.3 17.8 10.1C17.2 7.5 14.9 6 12.3 6C9.5 6 7.2 7.9 6.7 10.5C4.8 10.8 3.5 12.3 3.5 14.1C3.5 15.5 4.8 16.5 6.5 16.5Z" fill={color ?? '#FCD34D'} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M9.5 12.5L12 10L14.5 12.5M12 10V15" fill="none" stroke={INK} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        );
+      case 'trophy':
+        return (
+          <>
+            <path d="M7 4H17V9.5C17 12.5 14.8 14.5 12 14.5C9.2 14.5 7 12.5 7 9.5Z" fill="#FFE14D" stroke={INK} strokeWidth="2.2" />
+            <path d="M7 5.5H4.5C4 8.5 5 10.5 7 10.5M17 5.5H19.5C20 8.5 19 10.5 17 10.5" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+            <path d="M12 14.5V18M8.5 19.5H15.5" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
+          </>
+        );
+      case 'book':
+        return (
+          <>
+            <path d="M4 5.5C7 4.5 10 5 12 6.5C14 5 17 4.5 20 5.5V18.5C17 17.5 14 18 12 19.5C10 18 7 17.5 4 18.5Z" fill="#FFF7DF" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M12 6.5V19.5" stroke={INK} strokeWidth="2" />
+          </>
+        );
+      case 'heart':
+        return (
+          <>
+            <path d="M12 20C12 20 3.5 14.4 3.5 8.8C3.5 6 5.7 4 8.3 4C10 4 11.3 4.9 12 6.1C12.7 4.9 14 4 15.7 4C18.3 4 20.5 6 20.5 8.8C20.5 14.4 12 20 12 20Z" fill={color ?? '#FF5478'} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <circle cx="8" cy="8" r="1.5" fill="#FFD4E0" />
+          </>
+        );
+      case 'shield':
+        return (
+          <>
+            <path d="M12 3L19.5 6V11.5C19.5 16 16.2 19.4 12 21C7.8 19.4 4.5 16 4.5 11.5V6Z" fill={color ?? '#64D8FF'} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M12 5.2V18.5" stroke="#FFFDF2" strokeWidth="1.6" opacity="0.65" />
+          </>
+        );
+      case 'sword':
+        return (
+          <>
+            <path d="M18.5 3.5L13 6L6.5 14.5L9.5 17.5L18 11Z" fill="#E2E8F0" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+            <path d="M5 14L10 19M4 20L7.5 16.5" stroke="#F5B82E" strokeWidth="2.4" strokeLinecap="round" />
+          </>
+        );
+      case 'boot':
+        return (
+          <>
+            <path d="M7 4H13V13L19 15.5V19.5H5.5V13.5L7 12Z" fill="#8CE83A" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M15 7L18.5 5.5M15.5 10L19 9.5" stroke="#FFFDF2" strokeWidth="2" strokeLinecap="round" />
+          </>
+        );
+      case 'star':
+        return (
+          <polygon
+            points="12,3 14.8,8.7 21,9.6 16.5,14 17.6,20.2 12,17.2 6.4,20.2 7.5,14 3,9.6 9.2,8.7"
+            fill={color ?? '#FFE14D'}
+            stroke={INK}
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+          />
+        );
+      case 'check':
+        return (
+          <path d="M4.5 12.5L9.5 17.5L19.5 6.5" fill="none" stroke={color ?? '#4ADE80'} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        );
+      case 'close':
+        return (
+          <path d="M5.5 5.5L18.5 18.5M18.5 5.5L5.5 18.5" fill="none" stroke={color ?? INK} strokeWidth="2.8" strokeLinecap="round" />
+        );
+    }
+  };
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      className={className}
+      aria-hidden="true"
+      style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle', ...style }}
+    >
+      {renderGlyph()}
+    </svg>
+  );
+};
 
 /**
  * 标志性《少年精灵王》红白精灵球 SVG — 正中央为金色正三角形扣徽（非圆钮！）
@@ -394,13 +747,13 @@ export const StatRadarChart: React.FC<{
  * 战斗顶栏中央天气图标
  */
 export const WeatherBadge: React.FC<{ weather: string; size?: number }> = ({ weather, size = 34 }) => {
-  const map: Record<string, { label: string; bg: string; icon: React.ReactNode }> = {
-    sunny: { label: '晴朗', bg: '#F59E0B', icon: <Sun size={18} color="#FFFBEB" /> },
-    clear: { label: '微风', bg: '#38BDF8', icon: <Sun size={18} color="#FFFBEB" /> },
-    rain: { label: '雨天', bg: '#2563EB', icon: <CloudRain size={18} color="#EFF6FF" /> },
-    snow: { label: '飘雪', bg: '#06B6D4', icon: <Snowflake size={18} color="#ECFEFF" /> },
-    moon: { label: '夜月', bg: '#6366F1', icon: <Moon size={18} color="#FEF08A" /> },
-    sand: { label: '沙暴', bg: '#B45309', icon: <Wind size={18} color="#FEF3C7" /> },
+  const map: Record<string, { label: string; bg: string; icon: HandPaintedIconName }> = {
+    sunny: { label: '晴朗', bg: '#F59E0B', icon: 'sun' },
+    clear: { label: '微风', bg: '#38BDF8', icon: 'clearBreeze' },
+    rain: { label: '雨天', bg: '#2563EB', icon: 'rain' },
+    snow: { label: '飘雪', bg: '#06B6D4', icon: 'snow' },
+    moon: { label: '夜月', bg: '#6366F1', icon: 'moon' },
+    sand: { label: '沙暴', bg: '#B45309', icon: 'sandstorm' },
   };
   const info = map[weather] ?? map.clear;
   return (
@@ -419,7 +772,7 @@ export const WeatherBadge: React.FC<{ weather: string; size?: number }> = ({ wea
         flexShrink: 0,
       }}
     >
-      {info.icon}
+      <HandPaintedIcon name={info.icon} size={Math.round(size * 0.56)} />
     </div>
   );
 };

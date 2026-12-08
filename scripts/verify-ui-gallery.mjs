@@ -223,12 +223,12 @@ async function main() {
 
   // Open Settings modal & verify ZERO vertical scrollbar clipping + CDN line switcher works!
   await evalJs(`document.querySelector('button[aria-label="游戏设置"]')?.click()`);
-  await waitFor(evalJs, `document.querySelector('.j92-win')`, 5000);
+  await waitFor(evalJs, `document.querySelector('[data-modal="settings"]')`, 5000);
   await sleep(250);
   const setAudit = await evalJs(`(() => {
-    const body = document.querySelector('.j92-win-body');
+    const body = document.querySelector('[data-modal="settings"] [data-modal-body]');
     const br = body ? body.getBoundingClientRect() : null;
-    const sectionOverflows = [...document.querySelectorAll('.j92-section')].map((s, i) => ({
+    const sectionOverflows = [...document.querySelectorAll('[data-modal="settings"] [data-modal-section]')].map((s, i) => ({
       i,
       ov: Math.max(0, s.scrollHeight - s.clientHeight),
       bottomPastBody: br ? Math.max(0, Math.round(s.getBoundingClientRect().bottom - br.bottom)) : 0,
@@ -265,10 +265,17 @@ async function main() {
   await sleep(150);
 
   // Quick Pokedex shiny chip reset test (regression for user feedback #3!)
-  await evalJs(`[...document.querySelectorAll('.hud-top-right-icons button')].find(b => /图鉴/.test(b.innerText||''))?.click()`);
+  await evalJs(`(() => {
+    const direct = [...document.querySelectorAll('.hud-top-right-icons button')].find(b => /图鉴/.test(b.innerText||''));
+    if (direct) { direct.click(); return; }
+    document.querySelector('button[aria-label="小屋百宝箱"]')?.click();
+    setTimeout(() => {
+      (document.querySelector('[data-home-shortcut="pokedex"]') || [...document.querySelectorAll('button')].find(b => /精灵图鉴/.test(b.innerText||'')))?.click();
+    }, 100);
+  })()`);
   await waitFor(evalJs, `document.querySelector('[role="dialog"]')`, 5000);
   await sleep(250);
-  await evalJs(`[...document.querySelectorAll('[role="dialog"] button')].find(b => /^异色\\s*\\(/.test((b.innerText||'').trim()))?.click()`);
+  await evalJs(`[...document.querySelectorAll('[role="dialog"] button')].find(b => /^(?:五品)?异色\\s*\\(/.test((b.innerText||'').trim()))?.click()`);
   await sleep(150);
   await evalJs(`[...document.querySelectorAll('[role="dialog"] button')].find(b => /^全部\\s*\\(/.test((b.innerText||'').trim()))?.click()`);
   await sleep(220);
@@ -278,10 +285,10 @@ async function main() {
 
   // Save demo slot into server slot 0 & inspect occupied golden Role Select card!
   await evalJs(`document.querySelector('button[aria-label="游戏设置"]')?.click()`);
-  await waitFor(evalJs, `document.querySelector('.j92-win')`, 4000);
-  await evalJs(`[...document.querySelectorAll('.j92-win button')].find(b => /返回登录界面/.test(b.innerText||''))?.click()`);
+  await waitFor(evalJs, `document.querySelector('[data-modal="settings"]')`, 4000);
+  await evalJs(`[...document.querySelectorAll('[data-modal="settings"] button')].find(b => /返回登录界面/.test(b.innerText||''))?.click()`);
   await sleep(100);
-  await evalJs(`[...document.querySelectorAll('.j92-win button')].find(b => /^确认$/.test((b.innerText||'').trim()))?.click()`);
+  await evalJs(`[...document.querySelectorAll('[data-modal="settings"] button')].find(b => /^确认$/.test((b.innerText||'').trim()))?.click()`);
   const backRoles = await waitFor(evalJs, `document.querySelector('.j92-role-card')`, 8000);
   await sleep(300);
   const sRolesFilled = await snap('07_roles_filled.png');

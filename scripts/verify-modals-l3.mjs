@@ -115,7 +115,7 @@ async function launchChrome(url) {
   activeUserDir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-l3-cdp-'));
   const proc = spawn(
     chromeBin,
-    buildHeadlessChromeArgs({ userDir: activeUserDir, url, width: 960, height: 560 }),
+    buildHeadlessChromeArgs({ userDir: activeUserDir, url, width: 1280, height: 720 }),
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
   activeProc = proc;
@@ -233,7 +233,7 @@ async function launchChrome(url) {
   await cdp('Log.enable');
   await cdp('Network.enable');
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await setViewport(960, 560, 1);
+  await setViewport(1280, 720, 1);
   return { cdp, on, evalJs, setViewport, clickPt, pressKey, snapStage, chromeBin };
 }
 
@@ -255,7 +255,7 @@ const MEASURE_MODAL_EXPR = `((opts) => {
   const stage = document.querySelector('.game-stage');
   if (!stage) return { ok: false, reason: 'missing .game-stage' };
   const sr = stage.getBoundingClientRect();
-  const stageScale = sr.width / 960;
+  const stageScale = sr.width / 1280;
   const sStyle = getComputedStyle(stage);
   const bL = (parseFloat(sStyle.borderLeftWidth) || 0) * stageScale;
   const bR = (parseFloat(sStyle.borderRightWidth) || 0) * stageScale;
@@ -372,7 +372,7 @@ const MEASURE_MODAL_EXPR = `((opts) => {
     modal = matches[matches.length - 1] || null;
   } else {
     const candidates = [
-      ...stage.querySelectorAll('.j92bag-shell, .j92-win, .flash-modal-shell'),
+      ...stage.querySelectorAll('.ghibli-modal-shell, .party-hd-shell, .j92bag-shell, .j92-win, .flash-modal-shell'),
     ].filter(isVisible);
     modal = candidates[candidates.length - 1] || null;
   }
@@ -399,7 +399,7 @@ const MEASURE_MODAL_EXPR = `((opts) => {
   };
 
   // Backdrop alpha & HUD bleed-through probe
-  const backdrop = modal.closest('.j92-backdrop, .j92-modal-backdrop, .flash-backdrop');
+  const backdrop = modal.closest('.ghibli-backdrop, .party-hd-backdrop, .j92-backdrop, .j92-modal-backdrop, .flash-backdrop');
   const backdropBg = backdrop ? getComputedStyle(backdrop).backgroundColor : null;
   const hudBleed = [];
   if (backdrop) {
@@ -419,7 +419,7 @@ const MEASURE_MODAL_EXPR = `((opts) => {
 
   // Close button check
   const closeBtn = modal.querySelector(
-    '.j92-close, .j92-win-close, .flash-close-btn, button[aria-label="关闭"], button[aria-label*="关闭"]',
+    '.ghibli-modal-close, .party-hd-close, .j92-close, .j92-win-close, .flash-close-btn, .flash-close-x, button[aria-label="关闭"], button[aria-label*="关闭"]',
   );
   let closeInfo = null;
   if (closeBtn && isVisible(closeBtn)) {
@@ -437,7 +437,7 @@ const MEASURE_MODAL_EXPR = `((opts) => {
   }
 
   // Clipped non-scrolling primary CTA buttons inside modal
-  const ctaSelector = '.flash-btn-primary, .flash-btn-blue, .flash-btn-green, .j92bag-btn, .j92-btn';
+  const ctaSelector = '.ghibli-btn, .party-hd-btn, .flash-cta-btn, .flash-btn-primary, .flash-btn-blue, .flash-btn-green, .j92bag-btn, .j92-btn';
   const clippedCtas = [];
   for (const btn of modal.querySelectorAll(ctaSelector)) {
     if (!isVisible(btn)) continue;
@@ -451,9 +451,9 @@ const MEASURE_MODAL_EXPR = `((opts) => {
     }
   }
 
-  // Overflowing non-scrollable .flash-subcard & .j92-win-body containers
+  // Overflowing non-scrollable .flash-subcard, .j92-win-body & [data-modal-body] containers
   const overflowingCards = [];
-  for (const card of modal.querySelectorAll('.flash-subcard, .j92-win-body')) {
+  for (const card of modal.querySelectorAll('.flash-subcard, .j92-win-body, [data-modal-body]')) {
     if (!isVisible(card)) continue;
     const cs = getComputedStyle(card);
     if (cs.overflowY === 'hidden' || cs.overflowY === 'clip') {
@@ -659,7 +659,7 @@ async function main() {
     await sleep(350);
   };
 
-  // Suite B: PartyModal suite across 960x560@1x, 1440x900@2x, and 2000x1161@1x
+  // Suite B: PartyModal suite across 1280x720@1x, 1440x900@2x, and 2000x1161@1x
   const checkPartySuiteAt = async (vpLabel, w, h, dpr) => {
     await setViewport(w, h, dpr);
     await evalJs(`window.__SNJLW__.openModal('party')`);
@@ -670,7 +670,7 @@ async function main() {
     const pmOk =
       pm.ok &&
       Math.abs(pm.modalBox.dx) <= 3 &&
-      Math.abs(pm.modalBox.y - 91) <= 4 &&
+      Math.abs(pm.modalBox.y - 100) <= 6 &&
       pm.modalBox.position === 'relative' &&
       pm.modalBox.overflow === 'visible' &&
       !pm.modalBox.borderTop.includes('212, 132, 46') &&
@@ -682,10 +682,10 @@ async function main() {
       pm.brokenImages.length === 0 &&
       pm.blurHits === 0;
     assertCheck(`party_modal_${vpLabel}`, pmOk, pm);
-    await saveShot(`party_${vpLabel}.png`, !pmOk || vpLabel === '960x560');
+    await saveShot(`party_${vpLabel}.png`, !pmOk || vpLabel === '1280x720');
 
-    // Open all 4 tabs on 960x560
-    if (vpLabel === '960x560') {
+    // Open all 4 tabs on 1280x720
+    if (vpLabel === '1280x720') {
       for (const tabName of ['精灵能力', '精灵技能', '精灵道具', '精灵资料']) {
         await evalJs(`(() => {
           const btn = [...document.querySelectorAll('[data-modal="party"] button')].find((b) => (b.innerText || '').trim() === ${JSON.stringify(tabName)});
@@ -712,9 +712,9 @@ async function main() {
       if (openedAwaken && await waitFor(evalJs, `document.querySelector('[data-modal="skill-awaken"]')`, 3000)) {
         await sleep(180);
         const sm = await measure({ selector: '[data-modal="skill-awaken"]' });
-        const smOk = sm.ok && Math.abs(sm.modalBox.dx) <= 3 && Math.abs(sm.modalBox.y - 91) <= 4 && sm.closeInfo?.ratio >= 0.99 && sm.closeInfo?.hitOk && sm.clippedCtas.length === 0;
-        assertCheck('party_skill_awaken_960x560', smOk, sm);
-        await saveShot('party_skill_awaken_960x560.png', !smOk);
+        const smOk = sm.ok && Math.abs(sm.modalBox.dx) <= 3 && Math.abs(sm.modalBox.y - 102) <= 6 && !sm.modalBox.clipOutsideStage && sm.closeInfo?.ratio >= 0.99 && sm.closeInfo?.hitOk && sm.clippedCtas.length === 0;
+        assertCheck('party_skill_awaken_1280x720', smOk, sm);
+        await saveShot('party_skill_awaken_1280x720.png', !smOk);
         if (sm.closeInfo?.cx) {
           await clickPt(sm.closeInfo.cx, sm.closeInfo.cy);
           await sleep(180);
@@ -733,7 +733,8 @@ async function main() {
     const stOk =
       stM.ok &&
       Math.abs(stM.modalBox.dx) <= 3 &&
-      Math.abs(stM.modalBox.y - 82) <= 4 &&
+      Math.abs(stM.modalBox.y - 96) <= 6 &&
+      !stM.modalBox.clipOutsideStage &&
       stM.closeInfo?.ratio >= 0.99 &&
       stM.closeInfo?.hitOk &&
       stM.clippedCtas.length === 0 &&
@@ -752,12 +753,12 @@ async function main() {
     assertCheck(`party_close_click_${vpLabel}`, partyClosed);
   };
 
-  await checkPartySuiteAt('960x560', 960, 560, 1);
+  await checkPartySuiteAt('1280x720', 1280, 720, 1);
   await checkPartySuiteAt('1440x900_2x', 1440, 900, 2);
   await checkPartySuiteAt('2000x1161', 2000, 1161, 1);
 
-  // Suite C: Full core modal matrix at 960x560@1x
-  await setViewport(960, 560, 1);
+  // Suite C: Full core modal matrix at 1280x720@1x
+  await setViewport(1280, 720, 1);
   const MODAL_SPECS = [
     ['world_map'],
     ['shop', 'bag'],
@@ -801,7 +802,7 @@ async function main() {
   for (const [kind, sub] of MODAL_SPECS) {
     const label = sub ? `${kind}_${sub}` : kind;
     await evalJs(`window.__SNJLW__.openModal(${JSON.stringify(kind)}, ${JSON.stringify(sub)})`);
-    await waitFor(evalJs, `document.querySelector('.j92bag-shell, .j92-win, .flash-modal-shell')`, 6000);
+    await waitFor(evalJs, `document.querySelector('.ghibli-modal-shell, .party-hd-shell, .j92bag-shell, .j92-win, .flash-modal-shell')`, 6000);
     await sleep(160);
     const m = await measure({});
     const ok =
@@ -835,7 +836,7 @@ async function main() {
   for (const [kind, sub] of [['home', 'wheel'], ['home', 'iv'], ['battle_center', 'brawl'], ['battle_center', 'illusion'], ['settings']]) {
     const label = sub ? `${kind}_${sub}` : kind;
     await evalJs(`window.__SNJLW__.openModal(${JSON.stringify(kind)}, ${JSON.stringify(sub)})`);
-    await waitFor(evalJs, `document.querySelector('.j92-win, .flash-modal-shell')`, 6000);
+    await waitFor(evalJs, `document.querySelector('.ghibli-modal-shell, .party-hd-shell, .j92-win, .flash-modal-shell')`, 6000);
     await sleep(160);
     const m = await measure({});
     const ok =
@@ -852,16 +853,28 @@ async function main() {
     await sleep(90);
   }
 
-  // Suite D: High-risk interactive regression guards (960x560@1x)
-  await setViewport(960, 560, 1);
+  // Suite D: High-risk interactive regression guards (1280x720@1x)
+  await setViewport(1280, 720, 1);
 
-  // D1: Home right-dock "性格 / 可培育" real click -> opens NatureModal, not PartyModal
+  // D1: Home consolidated "小屋百宝箱" -> "性格培育" real click -> opens NatureModal, not PartyModal
   await evalJs(`window.__SNJLW__.gotoMap('home')`);
   await sleep(300);
+  const toolboxPt = await evalJs(`(() => {
+    const btn = document.querySelector('.game-stage button[aria-label="小屋百宝箱"]');
+    if (!btn) return null;
+    const r = btn.getBoundingClientRect();
+    return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+  })()`);
+  if (toolboxPt) {
+    await clickPt(toolboxPt.x, toolboxPt.y);
+    await sleep(180);
+  }
   const naturePt = await evalJs(`(() => {
-    const btn = [...document.querySelectorAll('.game-stage button.hud-float-icon-btn')].find((b) =>
-      /性格/.test(b.innerText || b.getAttribute('aria-label') || '')
-    );
+    const btn =
+      document.querySelector('.game-stage [data-home-shortcut="nature"]') ||
+      [...document.querySelectorAll('.game-stage button.hud-float-icon-btn, .game-stage button')].find((b) =>
+        /性格/.test(b.innerText || b.getAttribute('aria-label') || '')
+      );
     if (!btn) return null;
     const r = btn.getBoundingClientRect();
     return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
@@ -870,7 +883,7 @@ async function main() {
   await sleep(260);
   const natureState = await evalJs(`(() => {
     const st = window.__SNJLW__.stats();
-    const title = document.querySelector('.flash-modal-shell')?.innerText?.slice(0, 40) || '';
+    const title = document.querySelector('.ghibli-modal-shell, .flash-modal-shell')?.innerText?.slice(0, 40) || '';
     return { activeModal: st.activeModal, hasParty: Boolean(document.querySelector('[data-modal="party"]')), title };
   })()`);
   assertCheck(

@@ -101,8 +101,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  max-width: 926px;
-  max-height: 526px;
+  max-width: 1180px;
+  max-height: 670px;
   z-index: var(--z-modal);
   overflow: visible;
   animation: modalPop var(--dur-base) var(--ease-bounce);
@@ -1980,10 +1980,10 @@
   pointer-events: auto;
 }
 
-/* Oversized Break-Out Compass Globe at authentic x=392px with curved SVG arc "世界地图" */
+/* Oversized Break-Out Compass Globe centered between dual bottom docks on 1280x720 HD stage */
 .hud-compass-btn {
   position: absolute;
-  left: 392px;
+  left: 560px;
   bottom: 1px;
   transform: translateX(-50%);
   width: 80px;
@@ -2200,6 +2200,7 @@
   border: none;
   padding: 0;
   cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .home-furniture-star {
   width: 12px;
@@ -2208,7 +2209,7 @@
   pointer-events: none;
   filter: drop-shadow(0 0 4px rgba(255, 232, 94, 0.92));
   animation: homeSparklePulse 2.1s ease-in-out infinite;
-  transition: transform 110ms ease;
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .home-furniture-hotspot:hover .home-furniture-star,
 .home-furniture-hotspot:focus-visible .home-furniture-star {
@@ -2235,7 +2236,7 @@
   text-shadow: 0 1.5px 0 #1B0904;
   white-space: nowrap;
   z-index: 8;
-  transition: opacity 110ms ease, transform 110ms ease;
+  transition: opacity 140ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .home-furniture-hotspot:hover .home-furniture-tooltip,
 .home-furniture-hotspot:focus-visible .home-furniture-tooltip {
@@ -4308,9 +4309,10 @@
   box-shadow: 0 0 9px rgba(253, 224, 71, 0.56), inset 0 1px 0 rgba(255, 252, 208, 0.45);
 }
 .j92-store-empty {
-  border-radius: 4px;
-  background: rgba(16, 4, 1, 0.62);
-  border: 1px dashed rgba(166, 98, 44, 0.42);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(52, 21, 6, 0.62) 0%, rgba(30, 11, 3, 0.72) 100%);
+  border: 1.6px solid rgba(194, 107, 16, 0.52);
+  box-shadow: inset 0 2px 5px rgba(14, 5, 2, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;

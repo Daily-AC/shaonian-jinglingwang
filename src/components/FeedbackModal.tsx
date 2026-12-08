@@ -523,7 +523,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 zIndex: 10,
                 borderRadius: 8,
                 background: 'rgba(255, 246, 210, 0.92)',
-                border: '3px dashed #D97706',
+                border: '2.5px solid rgba(217, 119, 6, 0.85)',
+                boxShadow: 'inset 0 0 18px rgba(217, 119, 6, 0.22)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -586,7 +587,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   flexShrink: 0,
                   padding: '3px 9px',
                   background: '#FCE3A6',
-                  border: '1.5px dashed #8A4B14',
+                  border: '1.5px solid rgba(110, 62, 22, 0.45)',
                   borderRadius: 4,
                   fontSize: 13,
                   fontWeight: 800,
@@ -780,7 +781,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 justifyContent: 'space-between',
                 gap: 8,
                 paddingTop: 6,
-                borderTop: '1px dashed #D1A45E',
+                borderTop: '1px solid rgba(110, 62, 22, 0.28)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>

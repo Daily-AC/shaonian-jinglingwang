@@ -1,15 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Check,
-  Crown,
-  Gift,
-  Heart,
-  Lightbulb,
-  RefreshCw,
-  RotateCcw,
-  Sparkles,
-  Zap,
-} from 'lucide-react';
 import { COSTUMES_BY_ID, ITEMS, PLAYER_GOALS } from '../data/world.ts';
 import { getSpecies } from '../data/sprites.ts';
 import { IMMUNE_PAIRS_16, TYPE_META } from '../data/typeChart.ts';
@@ -22,7 +11,7 @@ import {
   StampBadge,
   UiIcon,
 } from './FlashChrome.tsx';
-import { SpriteBallIcon } from './Icons.tsx';
+import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 
 // ==================== 1. HealMachineModal（精灵治疗仪） ====================
 
@@ -208,7 +197,7 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
                           pointerEvents: 'none',
                         }}
                       >
-                        <Heart size={16} color="#FF5C8A" fill="#FF5C8A" />
+                        <HandPaintedIcon name="heart" size={16} color="#FF5C8A" />
                       </span>
                     )}
                   </div>
@@ -254,8 +243,9 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
                     width: 34,
                     height: 34,
                     borderRadius: '50%',
-                    border: '2px dashed #2A636A',
-                    opacity: 0.55,
+                    border: '2px solid rgba(42, 99, 106, 0.72)',
+                    boxShadow: 'inset 0 2px 4px rgba(0, 0, 0, 0.45)',
+                    opacity: 0.65,
                   }}
                 />
               )}
@@ -283,7 +273,7 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
             color: phase === 'done' ? '#86EFAC' : '#99F6E4',
           }}
         >
-          <Sparkles size={18} color={phase === 'done' ? '#FFE85E' : '#5EEAD4'} />
+          <HandPaintedIcon name="sparkle" size={18} color={phase === 'done' ? '#FFE85E' : '#5EEAD4'} />
           <span>
             {phase === 'dropping'
               ? '正在安放精灵球……'
@@ -534,7 +524,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
           }}
         >
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-            <Crown size={17} color="#FFE45E" fill="#F59E0B" />
+            <HandPaintedIcon name="star" size={17} color="#FFE45E" />
             <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFE8A3' }}>
               十阶荣誉称号
             </span>
@@ -649,7 +639,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 900 }}>
-          <Gift size={18} color="#C2410C" />
+          <HandPaintedIcon name="trophy" size={18} color="#C2410C" />
           <span>
             {claimableList.length > 0
               ? `太棒啦！你有 ${claimableList.length} 项成长奖励可以领取！`
@@ -663,7 +653,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
             onClick={() => claimGoals(claimableList.map((x) => x.goal))}
             style={{ padding: '5px 14px', fontSize: 13, flexShrink: 0 }}
           >
-            <Sparkles size={15} />
+            <HandPaintedIcon name="sparkle" size={15} />
             <span>全部领取 ({claimableList.length})</span>
           </button>
         )}
@@ -846,7 +836,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                       fontWeight: 900,
                     }}
                   >
-                    <Check size={15} strokeWidth={3} /> 已领取
+                    <HandPaintedIcon name="check" size={15} color="#86EFAC" /> 已领取
                   </span>
                 ) : claimable ? (
                   <button
@@ -860,7 +850,7 @@ export const GoalsModal: React.FC<GoalsModalProps> = ({
                       boxShadow: '0 0 16px rgba(255, 224, 90, 0.72), 0 3px 0 #1B0904',
                     }}
                   >
-                    <Sparkles size={15} />
+                    <HandPaintedIcon name="sparkle" size={15} />
                     <span>领取奖励</span>
                   </button>
                 ) : (
@@ -958,7 +948,7 @@ export const GuideScrollModal: React.FC<GuideScrollModalProps> = ({
             }}
             style={{ padding: '6px 14px', fontSize: 13 }}
           >
-            <RotateCcw size={14} />
+            <HandPaintedIcon name="refresh" size={14} />
             <span>重新开启教学指引</span>
           </button>
           <button
@@ -1197,7 +1187,7 @@ export const GuideScrollModal: React.FC<GuideScrollModalProps> = ({
               {
                 icon: 'egg' as const,
                 title: '双树桩孵出稀有二代',
-                text: '两只 Lv.20+ 伙伴放上小屋树桩共鸣产蛋，不仅高个体保底，还有高概率孵出异色！',
+                text: '两只 Lv.20+ 伙伴放上小屋树桩共鸣产蛋，不仅高天赋起点，还有高概率孵出异色！',
               },
               {
                 icon: 'wheel' as const,
@@ -1920,7 +1910,7 @@ export const ManorMiniGameModal: React.FC<ManorMiniGameModalProps> = ({
               zIndex: 6,
             }}
           >
-            COMBO ×{combo}！
+            连击 ×{combo}！
           </div>
         )}
 
@@ -1967,7 +1957,7 @@ export const ManorMiniGameModal: React.FC<ManorMiniGameModalProps> = ({
                   className="flash-currency-pill"
                   style={{ padding: '6px 14px', fontSize: 14, color: '#86EFAC' }}
                 >
-                  <Zap size={16} /> 行动力 +{settledReward.stamina}
+                  <HandPaintedIcon name="sparkle" size={16} /> 行动力 +{settledReward.stamina}
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
@@ -1977,7 +1967,7 @@ export const ManorMiniGameModal: React.FC<ManorMiniGameModalProps> = ({
                   onClick={handleNewGame}
                   style={{ padding: '9px 20px', fontSize: 14.5 }}
                 >
-                  <RefreshCw size={16} />
+                  <HandPaintedIcon name="refresh" size={16} />
                   <span>再来一局</span>
                 </button>
                 <button
@@ -2062,7 +2052,7 @@ export const ManorMiniGameModal: React.FC<ManorMiniGameModalProps> = ({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13, fontWeight: 900 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#86EFAC' }}>
-              <Zap size={14} /> 行动力
+              <HandPaintedIcon name="sparkle" size={14} /> 行动力
             </span>
             <span className="tabular" style={{ color: '#86EFAC' }}>
               +{STAMINA_BONUS}
@@ -2132,7 +2122,7 @@ export const ManorMiniGameModal: React.FC<ManorMiniGameModalProps> = ({
             onClick={handleShowHint}
             style={{ flex: 1, padding: '6px 10px', fontSize: 13.5 }}
           >
-            <Lightbulb size={15} />
+            <HandPaintedIcon name="sparkle" size={15} />
             <span>提示</span>
           </button>
           <button
@@ -2141,7 +2131,7 @@ export const ManorMiniGameModal: React.FC<ManorMiniGameModalProps> = ({
             onClick={handleNewGame}
             style={{ flex: 1, padding: '6px 10px', fontSize: 13.5 }}
           >
-            <RefreshCw size={15} />
+            <HandPaintedIcon name="refresh" size={15} />
             <span>重开</span>
           </button>
         </div>

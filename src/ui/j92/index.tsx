@@ -1,10 +1,40 @@
-import React, { useEffect } from 'react';
-import { assetUrl } from '../../utils/assetUrl.ts';
-import { UI_ICONS, type UiIconKey } from '../../components/FlashChrome.tsx';
+import React from 'react';
+import {
+  GhibliButton,
+  GhibliChoiceGroup,
+  GhibliEmptySlot,
+  GhibliFrame,
+  GhibliSelect,
+  GhibliSlider,
+  GhibliToggle,
+  UnifiedModal,
+  type GhibliButtonVariant,
+  type GhibliChoiceOption,
+  type GhibliFrameVariant,
+  type GhibliSelectOption,
+  type UiIconKey,
+} from '../../components/FlashChrome.tsx';
+
+export {
+  GhibliButton,
+  GhibliChoiceGroup,
+  GhibliEmptySlot,
+  GhibliFrame,
+  GhibliSelect,
+  GhibliSlider,
+  GhibliToggle,
+  UnifiedModal,
+};
+export type {
+  GhibliButtonVariant,
+  GhibliChoiceOption,
+  GhibliFrameVariant,
+  GhibliSelectOption,
+};
 
 /**
- * Reusable 2013 red-white-yellow-triangle Sinomon Pokéball emblem
- * (exact silhouette from 7k7k_v1_01b server list & 7k7k_v1_01 empty role cards).
+ * Reusable red-white-yellow-triangle Sinomon Pokéball emblem
+ * (for server list & role cards).
  */
 export const J92PokeOrb: React.FC<{
   size?: number;
@@ -16,32 +46,32 @@ export const J92PokeOrb: React.FC<{
       <svg width={size} height={size} viewBox="0 0 120 120" className={className} aria-hidden="true">
         <defs>
           <radialGradient id="j92WmBall" cx="42%" cy="30%" r="68%">
-            <stop offset="0%" stopColor="#6D2014" stopOpacity="0.44" />
-            <stop offset="65%" stopColor="#350B06" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#120302" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#A65A28" stopOpacity="0.34" />
+            <stop offset="65%" stopColor="#6E3314" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="#341506" stopOpacity="0.02" />
           </radialGradient>
         </defs>
         <circle cx="60" cy="60" r="54" fill="url(#j92WmBall)" />
-        <ellipse cx="46" cy="36" rx="18" ry="11" fill="#A84A32" opacity="0.22" transform="rotate(-22 46 36)" />
+        <ellipse cx="46" cy="36" rx="18" ry="11" fill="#F8D36A" opacity="0.18" transform="rotate(-22 46 36)" />
         <path
           d="M10 60 H36 L44 74 H76 L84 60 H110"
           fill="none"
-          stroke="#7A2414"
+          stroke="#C26B10"
           strokeWidth="7"
           strokeLinejoin="round"
-          opacity="0.38"
+          opacity="0.34"
         />
-        <polygon points="60,42 78,74 42,74" fill="#8C2A16" opacity="0.42" />
+        <polygon points="60,42 78,74 42,74" fill="#F5B82E" opacity="0.38" />
       </svg>
     );
   }
 
   const isDim = variant === 'dim';
-  const topColor = variant === 'friend' ? '#2563EB' : isDim ? '#5A2116' : '#E01E16';
-  const topHi = variant === 'friend' ? '#93C5FD' : isDim ? '#8E3E2A' : '#FF7C6E';
-  const botColor = isDim ? '#33120B' : '#F4F4F0';
-  const triColor = isDim ? '#8C4326' : '#FFE038';
-  const ringStroke = isDim ? '#2A0D07' : '#260804';
+  const topColor = variant === 'friend' ? '#2563EB' : isDim ? '#7A3D1C' : '#E01E16';
+  const topHi = variant === 'friend' ? '#93C5FD' : isDim ? '#B2673A' : '#FF7C6E';
+  const botColor = isDim ? '#5A2C12' : '#FAF6EA';
+  const triColor = isDim ? '#C27A34' : '#FFE038';
+  const ringStroke = '#1E0B03';
 
   return (
     <svg width={size} height={size} viewBox="0 0 44 44" className={className} aria-hidden="true">
@@ -62,7 +92,7 @@ export const J92PokeOrb: React.FC<{
 };
 
 /**
- * Full-stage 960x560 obsidian-crimson 2013 theater shell
+ * Full-stage 1280x720 sunlit cedar-and-brass theater shell
  * (shared by LoginScreen, Role Select, and ServerSelectScreen).
  */
 export const J92StageShell: React.FC<{
@@ -75,11 +105,11 @@ export const J92StageShell: React.FC<{
 }> = ({ title, leftSlot, rightSlot, footer, innerStyle, children }) => (
   <div className="j92-shell">
     <div className="j92-shell-watermark" aria-hidden="true">
-      <div style={{ position: 'absolute', left: -34, top: 86, opacity: 0.72 }}>
-        <J92PokeOrb size={240} variant="watermark" />
+      <div style={{ position: 'absolute', left: -34, top: 100, opacity: 0.72 }}>
+        <J92PokeOrb size={260} variant="watermark" />
       </div>
-      <div style={{ position: 'absolute', right: -34, top: 86, opacity: 0.72 }}>
-        <J92PokeOrb size={240} variant="watermark" />
+      <div style={{ position: 'absolute', right: -34, top: 100, opacity: 0.72 }}>
+        <J92PokeOrb size={260} variant="watermark" />
       </div>
     </div>
     <div className="j92-shell-corner-tl" aria-hidden="true" />
@@ -100,11 +130,13 @@ export const J92StageShell: React.FC<{
 );
 
 /**
- * Floating chamfered 2013 espresso modal window (zero backdrop-filter!).
+ * Backward-compatible J92Modal thin wrapper around UnifiedModal
+ * (unifies Settings & secondary windows onto Sunny Ghibli wood/parchment chrome).
  */
 export const J92Modal: React.FC<{
   title: string;
   icon?: UiIconKey;
+  modalId?: string;
   width?: number;
   height?: number;
   onClose: () => void;
@@ -116,74 +148,35 @@ export const J92Modal: React.FC<{
 }> = ({
   title,
   icon,
-  width = 820,
-  height = 508,
+  modalId = 'settings',
+  width = 860,
+  height = 560,
   onClose,
   closeOnBackdrop = true,
   headerRight,
   footer,
   bodyStyle,
   children,
-}) => {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  return (
-    <div
-      className="j92-modal-backdrop"
-      onClick={closeOnBackdrop ? onClose : undefined}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="j92-win"
-        style={{ width, height }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="j92-win-head">
-          <div className="j92-win-title">
-            {icon && (
-              <img
-                src={assetUrl(UI_ICONS[icon])}
-                alt=""
-                width={22}
-                height={22}
-                draggable={false}
-                style={{ width: 22, height: 22, objectFit: 'contain' }}
-              />
-            )}
-            <span>{title}</span>
-          </div>
-          {headerRight && <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{headerRight}</div>}
-          <button
-            type="button"
-            className="j92-win-close"
-            onClick={onClose}
-            aria-label="关闭"
-            title="关闭 (Esc)"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="j92-win-body" style={bodyStyle}>
-          {children}
-        </div>
-
-        {footer && <div className="j92-win-foot">{footer}</div>}
-      </div>
-    </div>
-  );
-};
+}) => (
+  <UnifiedModal
+    title={title}
+    icon={icon}
+    modalId={modalId}
+    variant="wood_parchment"
+    width={width}
+    height={height}
+    maxHeight={640}
+    onClose={onClose}
+    closeOnBackdrop={closeOnBackdrop}
+    headerRight={headerRight}
+    footer={footer}
+    bodyStyle={bodyStyle}
+    shellClassName="j92-win"
+    bodyClassName="j92-win-body"
+  >
+    {children}
+  </UnifiedModal>
+);
 
 export const J92Section: React.FC<{
   title: React.ReactNode;
@@ -192,12 +185,12 @@ export const J92Section: React.FC<{
   bodyStyle?: React.CSSProperties;
   children: React.ReactNode;
 }> = ({ title, right, style, bodyStyle, children }) => (
-  <section className="j92-section" style={style}>
-    <div className="j92-section-head">
+  <section data-modal-section="true" className="ghibli-section j92-section" style={style}>
+    <div className="ghibli-section-head">
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>{title}</span>
       {right}
     </div>
-    <div className="j92-section-body" style={bodyStyle}>
+    <div className="ghibli-section-body" style={bodyStyle}>
       {children}
     </div>
   </section>
@@ -209,66 +202,21 @@ export const J92Toggle: React.FC<{
   offLabel?: string;
   onClick: () => void;
   ariaLabel?: string;
-}> = ({ on, onLabel = '开', offLabel = '关', onClick, ariaLabel }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={on}
-    aria-label={ariaLabel}
-    className={`j92-toggle ${on ? 'is-on' : 'is-off'}`}
-    onClick={onClick}
-  >
-    {on ? onLabel : offLabel}
-  </button>
-);
+}> = (props) => <GhibliToggle {...props} />;
 
-export interface J92ChoiceOption<T extends string> {
-  value: T;
-  label: React.ReactNode;
-  title?: string;
-}
+export type J92ChoiceOption<T extends string> = GhibliChoiceOption<T>;
 
-export function J92ChoiceGroup<T extends string>({
-  value,
-  options,
-  onChange,
-  ariaLabel,
-}: {
+export function J92ChoiceGroup<T extends string>(props: {
   value: T;
   options: ReadonlyArray<J92ChoiceOption<T>>;
   onChange: (next: T) => void;
   ariaLabel?: string;
 }): React.ReactElement {
-  return (
-    <div className="j92-choices" role="radiogroup" aria-label={ariaLabel}>
-      {options.map((opt) => {
-        const active = opt.value === value;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            title={opt.title}
-            className={`j92-choice${active ? ' is-active' : ''}`}
-            onClick={() => onChange(opt.value)}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
-  );
+  return <GhibliChoiceGroup {...props} />;
 }
 
 export const J92Button: React.FC<
   React.ButtonHTMLAttributes<HTMLButtonElement> & {
     variant?: 'copper' | 'gold' | 'green' | 'blue' | 'danger';
   }
-> = ({ variant = 'copper', className = '', type = 'button', ...rest }) => (
-  <button
-    type={type}
-    className={`j92-btn j92-btn-${variant}${className ? ` ${className}` : ''}`}
-    {...rest}
-  />
-);
+> = ({ variant = 'copper', ...rest }) => <GhibliButton variant={variant} {...rest} />;

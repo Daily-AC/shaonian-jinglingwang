@@ -1,0 +1,1218 @@
+/* ============================================================================
+ * 《少年精灵王》 Sunny Ghibli x Modern Pokemon HD Remake — Party Modal Slice
+ * Prefix exclusivity: ALL scoped classes in this file MUST use `.party-hd-*`.
+ * STRICT RULE: Exclusive `.party-hd-*` selectors only, solid bevel borders only,
+ * opaque/translucent scrims without blur filters!
+ * ============================================================================ */
+
+@keyframes partyHdSpringIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes partyHdTabSpring {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes partyHdSpritePop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.86);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes partyHdBreathe {
+  0%, 100% {
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+  50% {
+    transform: translateY(-4px) scaleX(0.985) scaleY(1.028);
+  }
+}
+
+@keyframes partyHdHaloSpin {
+  0% {
+    transform: rotateX(70deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(70deg) rotateZ(360deg);
+  }
+}
+
+@keyframes partyHdMoteRise {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.55);
+  }
+  20% {
+    opacity: 0.92;
+  }
+  75% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-136px) scale(1.15);
+  }
+}
+
+@keyframes partyHdFloatPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.78);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.08);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, -12px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -22px) scale(0.94);
+  }
+}
+
+/* ---------- Backdrop & Centered HD Shell (1280x720 stage safe) ---------- */
+.party-hd-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-backdrop, 52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 28px;
+  background: radial-gradient(
+    ellipse 78% 72% at 50% 50%,
+    rgba(28, 16, 6, 0.42) 0%,
+    rgba(16, 8, 2, 0.64) 100%
+  );
+  animation: fadeIn 150ms ease-out;
+}
+
+.party-hd-shell {
+  position: relative;
+  overflow: visible;
+  user-select: none;
+  animation: partyHdSpringIn 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  filter: drop-shadow(0 0 1px var(--gh-ink)) drop-shadow(0 16px 28px rgba(22, 9, 2, 0.56));
+}
+
+.party-hd-layout {
+  display: grid;
+  grid-template-columns: 274px 1fr;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  align-items: stretch;
+}
+
+/* ---------- Left Column: 6 Slanted Cedar & Parchment Creature Strips ---------- */
+.party-hd-left-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 2px 36px 0;
+  z-index: 4;
+}
+
+.party-hd-strip-slot {
+  position: relative;
+  height: 70px;
+  display: flex;
+  align-items: flex-end;
+  cursor: pointer;
+  outline: none;
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.party-hd-strip-slot.is-empty {
+  cursor: default;
+  align-items: center;
+}
+.party-hd-strip-slot:not(.is-empty):hover {
+  transform: translateX(4px);
+}
+.party-hd-strip-slot--dragging {
+  opacity: 0.48;
+  transform: scale(0.97);
+}
+
+.party-hd-strip-empty {
+  border-radius: 10px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+
+.party-hd-strip-bar {
+  position: relative;
+  width: 100%;
+  height: 58px;
+  margin-left: 14px;
+  padding: 6px 24px 6px 58px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-parch-mid) 68%, var(--gh-parch-lo) 100%);
+  border: 2.2px solid var(--gh-ink);
+  border-radius: 9px 14px 9px 9px;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 245, 0.85),
+    inset 0 -2px 0 rgba(142, 74, 32, 0.28),
+    0 3px 0 rgba(30, 11, 3, 0.85);
+  transition: filter 110ms ease, box-shadow 140ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.party-hd-strip-slot:hover .party-hd-strip-bar {
+  filter: brightness(1.04);
+}
+.party-hd-strip-slot.is-active .party-hd-strip-bar {
+  background: linear-gradient(180deg, #FFFCE6 0%, #FFE474 45%, #F5B82E 100%);
+  border-color: var(--gh-ink);
+  box-shadow:
+    inset 0 0 0 2px #FFFDF0,
+    0 0 12px rgba(255, 214, 72, 0.72),
+    0 3px 0 var(--gh-ink);
+}
+.party-hd-strip-slot.is-fainted .party-hd-strip-bar {
+  background: linear-gradient(180deg, #E2D8CE 0%, #BEB0A3 100%);
+  opacity: 0.86;
+}
+.party-hd-strip-slot--drop .party-hd-strip-bar {
+  box-shadow: 0 0 0 3px #38BDF8, 0 4px 12px rgba(56, 189, 248, 0.55);
+}
+.party-hd-strip-slot--swap .party-hd-strip-bar {
+  box-shadow: 0 0 0 3px #22D3EE, 0 4px 12px rgba(34, 211, 238, 0.55);
+}
+
+.party-hd-strip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.party-hd-strip-name-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.party-hd-strip-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--gh-parch-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.15;
+}
+
+.party-hd-strip-gender {
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.party-hd-strip-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.party-hd-lead-pill {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #E8563A 0%, #A92812 100%);
+  border: 1.4px solid var(--gh-ink);
+  color: #FFF8E6;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.party-hd-strip-hp-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.party-hd-hp-track {
+  position: relative;
+  flex: 1;
+  height: 13px;
+  border-radius: 999px;
+  background: #2C1506;
+  border: 1.6px solid var(--gh-ink);
+  box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.party-hd-hp-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.party-hd-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 900;
+  color: #FFFFFF;
+  -webkit-text-stroke: 2px var(--gh-ink);
+  paint-order: stroke fill;
+  line-height: 1;
+}
+
+.party-hd-strip-portrait {
+  position: absolute;
+  left: 0;
+  bottom: 6px;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #FFF9DF 0%, #E7C272 68%, #9A5B20 100%);
+  border: 2.2px solid var(--gh-ink);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 245, 0.85),
+    0 2px 4px rgba(30, 11, 3, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+.party-hd-strip-slot.is-active .party-hd-strip-portrait {
+  border-color: var(--gh-ink);
+  box-shadow:
+    0 0 0 2px #FFF4B0,
+    0 3px 6px rgba(30, 11, 3, 0.6);
+}
+.party-hd-strip-slot.is-fainted .party-hd-strip-portrait img {
+  filter: grayscale(0.85) brightness(0.8);
+}
+
+.party-hd-strip-lv {
+  position: absolute;
+  left: 6px;
+  bottom: 0;
+  z-index: 4;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--gh-wood-deep);
+  border: 1.5px solid var(--gh-ink);
+  color: #FFF7DF;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+.party-hd-strip-swap-btn {
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  transform: translateY(-45%);
+  z-index: 6;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 56%, var(--gh-brass-lo) 100%);
+  border: 2px solid var(--gh-ink);
+  box-shadow: 0 2px 4px rgba(30, 11, 3, 0.52);
+  color: var(--gh-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, transform 130ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.party-hd-strip-slot:hover .party-hd-strip-swap-btn,
+.party-hd-strip-slot.is-active .party-hd-strip-swap-btn,
+.party-hd-strip-slot--swap .party-hd-strip-swap-btn,
+.party-hd-strip-swap-btn:focus-visible {
+  opacity: 1;
+}
+.party-hd-strip-swap-btn:hover {
+  transform: translateY(-45%) scale(1.14);
+}
+
+.party-hd-drag-hint {
+  position: absolute;
+  left: 20px;
+  bottom: 8px;
+  z-index: 12;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--gh-wood-deep);
+  border: 1.6px solid var(--gh-brass-rim);
+  color: var(--gh-brass-hi);
+  font-size: 11px;
+  font-weight: 800;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* ---------- Right Showcase Frame (Cedar-Mahogany + Warm Parchment + Arch Crest) ---------- */
+.party-hd-right-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.party-hd-wood-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 14px 12px;
+  border-radius: 14px;
+  border: 2.5px solid var(--gh-ink);
+  background:
+    linear-gradient(180deg, rgba(255, 250, 224, 0.22) 0%, rgba(255, 250, 224, 0) 16%),
+    linear-gradient(165deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 56%, var(--gh-wood-deep) 100%);
+  box-shadow:
+    inset 0 0 0 2px var(--gh-brass-rim),
+    inset 0 0 0 4px rgba(30, 11, 3, 0.48),
+    0 5px 0 rgba(30, 11, 3, 0.85);
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+
+/* Top Arched Cedar Crest Medallion */
+.party-hd-arch-crest {
+  position: absolute;
+  left: 50%;
+  top: -22px;
+  transform: translateX(-50%);
+  z-index: 8;
+  width: 66px;
+  height: 48px;
+  border-radius: 34px 34px 14px 14px;
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 70%, var(--gh-wood-deep) 100%);
+  border: 2.4px solid var(--gh-ink);
+  box-shadow:
+    inset 0 0 0 2px var(--gh-brass-rim),
+    0 3px 6px rgba(24, 10, 3, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* Brass Corner Rivets */
+.party-hd-rivet {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #FFF9D6 0%, var(--gh-brass-mid) 58%, var(--gh-brass-lo) 100%);
+  border: 1.8px solid var(--gh-ink);
+  box-shadow: 0 1px 0 rgba(30, 11, 3, 0.65);
+  pointer-events: none;
+  z-index: 9;
+}
+.party-hd-rivet--tl { top: 6px; left: 6px; }
+.party-hd-rivet--tr { top: 6px; right: 6px; }
+.party-hd-rivet--bl { bottom: 6px; left: 6px; }
+.party-hd-rivet--br { bottom: 6px; right: 6px; }
+
+/* Decorative Crimson Pennant Ribbons flanking the frame corners */
+.party-hd-pennant {
+  position: absolute;
+  top: 12px;
+  width: 22px;
+  height: 36px;
+  background: linear-gradient(180deg, #DC482E 0%, #992212 100%);
+  border: 1.8px solid var(--gh-ink);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.45);
+  pointer-events: none;
+  z-index: 5;
+}
+.party-hd-pennant--left { left: 22px; }
+.party-hd-pennant--right { right: 22px; }
+
+/* Inner Warm Cream Parchment Canvas */
+.party-hd-parchment {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 9px;
+  border: 2.2px solid var(--gh-ink);
+  background:
+    radial-gradient(ellipse 64% 62% at 32% 54%, rgba(255, 253, 240, 0.92) 0%, rgba(255, 247, 223, 0) 70%),
+    linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-parch-mid) 62%, var(--gh-parch-lo) 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 254, 246, 0.85),
+    inset 0 -3px 8px rgba(142, 74, 32, 0.24);
+  color: var(--gh-parch-ink);
+  padding: 10px 16px 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.party-hd-header-bar {
+  position: relative;
+  z-index: 6;
+  height: 34px;
+  flex-shrink: 0;
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1.6px solid rgba(110, 62, 22, 0.24);
+  margin-bottom: 6px;
+}
+
+.party-hd-pet-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.party-hd-pet-name {
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--gh-parch-ink);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.party-hd-type-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.6px solid var(--gh-ink);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-shadow: 0 1px 0 rgba(20, 8, 2, 0.72);
+}
+
+.party-hd-stage-grid {
+  position: relative;
+  z-index: 4;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 274px 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.party-hd-hero-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 0;
+}
+
+/* Orbiting brass-and-wood action medallions */
+.party-hd-medallions {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.party-hd-medallion {
+  position: relative;
+  width: 52px;
+  height: 48px;
+  padding: 2px 0 0;
+  border-radius: 10px;
+  border: 1.8px solid var(--gh-ink);
+  background: linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-parch-mid) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 245, 0.8), 0 2px 0 var(--gh-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  cursor: pointer;
+  transition: transform 130ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 90ms ease;
+}
+.party-hd-medallion:hover:not(:disabled) {
+  transform: scale(1.09) translateY(-1px);
+  filter: brightness(1.06);
+}
+.party-hd-medallion:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.party-hd-medallion:disabled {
+  opacity: 0.45;
+  filter: grayscale(0.5);
+  cursor: not-allowed;
+}
+.party-hd-medallion--lit {
+  background: linear-gradient(180deg, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 100%);
+  box-shadow: inset 0 1px 0 #FFFDF2, 0 0 8px rgba(245, 184, 46, 0.65), 0 2px 0 var(--gh-ink);
+}
+.party-hd-medallion--mega {
+  background: linear-gradient(180deg, #F5D0FE 0%, #C084FC 100%);
+}
+.party-hd-medallion img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.party-hd-medallion-label {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--gh-wood-deep);
+  border: 1.4px solid var(--gh-ink);
+  color: var(--gh-brass-hi);
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+/* ---------- Elemental Aura Pedestal ---------- */
+.party-hd-pedestal-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-left: 44px;
+  padding-bottom: 8px;
+}
+.party-hd-pedestal-stage.is-compact {
+  padding-left: 40px;
+  padding-bottom: 4px;
+}
+
+.party-hd-aura-bloom {
+  position: absolute;
+  left: calc(50% + 22px);
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: 210px;
+  height: 170px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 62%,
+    var(--party-aura-hi, #FFE066) 0%,
+    rgba(255, 210, 110, 0.22) 48%,
+    rgba(255, 210, 110, 0) 74%
+  );
+  opacity: 0.42;
+  pointer-events: none;
+}
+.party-hd-pedestal-stage.is-compact .party-hd-aura-bloom {
+  width: 150px;
+  height: 120px;
+  bottom: 14px;
+}
+
+.party-hd-motes-layer {
+  position: absolute;
+  left: 44px;
+  right: 6px;
+  top: 10px;
+  bottom: 24px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.party-hd-mote {
+  position: absolute;
+  bottom: 14px;
+  border-radius: 50%;
+  animation-name: partyHdMoteRise;
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+}
+
+.party-hd-plinth {
+  position: absolute;
+  left: calc(50% + 22px);
+  bottom: 2px;
+  transform: translateX(-50%);
+  width: 212px;
+  height: 62px;
+  pointer-events: none;
+  z-index: 1;
+}
+.party-hd-plinth.is-compact {
+  width: 158px;
+  height: 46px;
+}
+
+.party-hd-rune-halo-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: -48px;
+  width: 210px;
+  height: 210px;
+  transform: translateX(-50%);
+  perspective: 420px;
+  pointer-events: none;
+}
+.party-hd-plinth.is-compact .party-hd-rune-halo-wrap {
+  width: 154px;
+  height: 154px;
+  bottom: -36px;
+}
+
+.party-hd-rune-halo {
+  width: 100%;
+  height: 100%;
+  animation: partyHdHaloSpin 12s linear infinite;
+}
+
+.party-hd-stone-base {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 2;
+}
+
+.party-hd-sprite-wrap {
+  position: relative;
+  z-index: 4;
+  margin-bottom: 24px;
+  animation: partyHdSpritePop 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.party-hd-pedestal-stage.is-compact .party-hd-sprite-wrap {
+  margin-bottom: 14px;
+}
+
+.party-hd-sprite-breathe {
+  transform-origin: 50% 92%;
+  animation: partyHdBreathe 2.8s ease-in-out infinite;
+}
+
+.party-hd-float-pop {
+  position: absolute;
+  top: 8px;
+  left: calc(50% + 22px);
+  z-index: 16;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 100%);
+  border: 2px solid var(--gh-ink);
+  color: var(--gh-ink);
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 10px rgba(30, 11, 3, 0.35);
+  animation: partyHdFloatPop 1.08s ease-out forwards;
+}
+
+/* ---------- Right Detail Tabs & Warm Parchment Ribbons ---------- */
+.party-hd-detail-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.party-hd-tab-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  animation: partyHdTabSpring 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.party-hd-ribbon-row {
+  position: relative;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(255, 252, 240, 0.92) 0%, rgba(246, 226, 173, 0.72) 100%);
+  border: 1.8px solid rgba(110, 62, 22, 0.56);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 248, 0.8), 0 1.5px 0 rgba(30, 11, 3, 0.22);
+  overflow: hidden;
+}
+
+.party-hd-ribbon-tag {
+  width: 86px;
+  height: 100%;
+  flex-shrink: 0;
+  padding-right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--gh-brass-hi);
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 100%);
+  clip-path: polygon(0 0, 82% 0, 100% 100%, 0 100%);
+  text-shadow: 0 1px 0 var(--gh-ink);
+}
+.party-hd-ribbon-row--azure .party-hd-ribbon-tag {
+  background: linear-gradient(180deg, #32A8EC 0%, #126EC4 100%);
+  color: #FFFFFF;
+}
+
+.party-hd-ribbon-val {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--gh-parch-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.party-hd-radar-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 50%, rgba(74, 34, 12, 0.9) 0%, rgba(44, 18, 6, 0.94) 100%);
+  border: 2px solid var(--gh-ink);
+  box-shadow: inset 0 0 0 1.5px rgba(248, 211, 106, 0.45);
+  padding: 4px;
+}
+
+/* ---------- Octagonal Element Skill Cards ---------- */
+.party-hd-skill-oct-wrap {
+  position: relative;
+  padding: 2px;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  background: var(--gh-ink);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 130ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 90ms ease;
+}
+.party-hd-skill-oct-wrap:hover {
+  transform: translateY(-1.5px) scale(1.015);
+  filter: brightness(1.06);
+}
+.party-hd-skill-oct-wrap.is-selected {
+  padding: 2.8px;
+  background: linear-gradient(180deg, #FFFCE0 0%, #FDE047 50%, #F59E0B 100%);
+  filter: drop-shadow(0 0 7px rgba(245, 184, 46, 0.72));
+}
+.party-hd-skill-oct {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px 5px 10px;
+  overflow: hidden;
+}
+.party-hd-skill-oct::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 44%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+/* ---------- 3x4 Warm Cream Item Grid ---------- */
+.party-hd-item-tile {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #FFF7DF 0%, #F6D888 58%, #E4B24E 100%);
+  border: 2px solid var(--gh-ink);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 245, 0.88),
+    0 2px 0 rgba(30, 11, 3, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 90ms ease;
+}
+.party-hd-item-tile:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1.5px) scale(1.03);
+}
+.party-hd-item-tile.is-selected {
+  background: linear-gradient(180deg, #FFFCE6 0%, #FFE472 60%, #F5B82E 100%);
+  box-shadow:
+    inset 0 0 0 2px #FFFFFF,
+    0 0 0 2px var(--gh-brass-mid),
+    0 3px 6px rgba(30, 11, 3, 0.42);
+}
+.party-hd-item-tile.is-zero {
+  opacity: 0.46;
+  filter: grayscale(0.55);
+}
+.party-hd-item-tile.is-zero.is-selected {
+  opacity: 0.78;
+  filter: grayscale(0.2);
+}
+.party-hd-item-tile img {
+  max-width: 78%;
+  max-height: 78%;
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain;
+  pointer-events: none;
+}
+.party-hd-item-qty {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--gh-wood-deep);
+  border: 1px solid var(--gh-ink);
+  color: var(--gh-brass-hi);
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+/* ---------- Bottom 4 Slanted Copper-Gold Folder Tabs ---------- */
+.party-hd-tabs-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 40px;
+  margin-top: -2px;
+  padding: 0 18px;
+  gap: 4px;
+  z-index: 6;
+}
+
+.party-hd-tab {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  border: none;
+  padding: 0 14px;
+  background: linear-gradient(180deg, #A35524 0%, #6D3112 62%, #441C07 100%);
+  color: #F6DCAA;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 100%, 0 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-shadow: 0 1.5px 0 var(--gh-ink);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 90ms ease, color 90ms ease;
+}
+.party-hd-tab:hover:not(.is-active) {
+  filter: brightness(1.14);
+  color: #FFF7DF;
+  transform: translateY(-2px);
+}
+.party-hd-tab.is-active {
+  background: linear-gradient(180deg, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 56%, var(--gh-brass-lo) 100%);
+  color: var(--gh-ink);
+  text-shadow: 0 1px 0 rgba(255, 253, 232, 0.72);
+  transform: translateY(-4px) scale(1.03);
+  z-index: 3;
+}
+
+/* ---------- Unified Buttons, Pills & Close [X] ---------- */
+.party-hd-close {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  z-index: 35;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 56%, var(--gh-brass-lo) 100%);
+  border: 2.5px solid var(--gh-ink);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 240, 0.9),
+    0 3px 0 var(--gh-ink),
+    0 5px 10px rgba(24, 10, 3, 0.45);
+  color: var(--gh-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 90ms ease;
+}
+.party-hd-close:hover {
+  transform: scale(1.09) rotate(4deg);
+  filter: brightness(1.08);
+}
+.party-hd-close:active {
+  transform: scale(0.94);
+}
+
+.party-hd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 2px solid var(--gh-ink);
+  font-size: 12.5px;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
+}
+.party-hd-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1.5px) scale(1.02);
+}
+.party-hd-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.96);
+}
+.party-hd-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.party-hd-btn--gold {
+  background: linear-gradient(180deg, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 58%, var(--gh-brass-lo) 100%);
+  box-shadow: inset 0 1.5px 0 #FFFDF2, 0 2px 0 var(--gh-ink);
+  color: var(--gh-ink);
+}
+.party-hd-btn--copper {
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 235, 195, 0.34), 0 2px 0 var(--gh-ink);
+  color: var(--gh-parch-hi);
+}
+.party-hd-btn--green {
+  background: linear-gradient(180deg, var(--gh-meadow-hi) 0%, #4FB818 58%, var(--gh-meadow-lo) 100%);
+  box-shadow: inset 0 1.5px 0 #E4FFB8, 0 2px 0 var(--gh-ink);
+  color: #FFFFFF;
+  text-shadow: 0 1px 0 #123604;
+}
+.party-hd-btn--danger {
+  background: linear-gradient(180deg, #E8563A 0%, var(--gh-crimson-mid) 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 212, 198, 0.44), 0 2px 0 var(--gh-ink);
+  color: #FFF7F2;
+}
+
+.party-hd-pill {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1.6px solid var(--gh-ink);
+  background: linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-parch-lo) 100%);
+  color: var(--gh-parch-ink);
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
+}
+.party-hd-pill:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.party-hd-pill.is-active {
+  background: linear-gradient(180deg, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 100%);
+  box-shadow: inset 0 1px 0 #FFFDF2, 0 1.5px 0 var(--gh-ink);
+  color: var(--gh-ink);
+}
+.party-hd-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.party-hd-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--gh-wood-deep);
+  border: 1.6px solid var(--gh-ink);
+  gap: 2px;
+}
+.party-hd-seg button {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: #F6DCAA;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.party-hd-seg button.is-active {
+  background: linear-gradient(180deg, var(--gh-azure-hi) 0%, var(--gh-azure-lo) 100%);
+  color: #FFFFFF;
+}
+.party-hd-seg button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---------- Storage Album & Input ---------- */
+.party-hd-input {
+  height: 30px;
+  border-radius: 8px;
+  border: 2px solid var(--gh-ink);
+  background: var(--gh-parch-hi);
+  color: var(--gh-parch-ink);
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 0 10px;
+  outline: none;
+}
+.party-hd-input::placeholder {
+  color: var(--gh-parch-sub);
+  opacity: 0.75;
+}
+.party-hd-input:focus {
+  box-shadow: 0 0 0 2px var(--gh-brass-mid);
+}
+
+.party-hd-store-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 6px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #4E240E 0%, #311406 100%);
+  border: 2px solid var(--gh-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 180, 0.28), 0 2px 0 var(--gh-ink);
+  cursor: pointer;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 90ms ease;
+}
+.party-hd-store-card:hover {
+  filter: brightness(1.1);
+  transform: translateY(-2px);
+}
+.party-hd-store-card.is-selected {
+  background: linear-gradient(180deg, #8E4A20 0%, #5E2B10 100%);
+  box-shadow: 0 0 0 2.5px #FFE46B, 0 4px 10px rgba(30, 11, 3, 0.45);
+}
+
+.party-hd-scroll::-webkit-scrollbar {
+  width: 7px;
+}
+.party-hd-scroll::-webkit-scrollbar-track {
+  background: rgba(110, 62, 22, 0.18);
+  border-radius: 4px;
+}
+.party-hd-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 100%);
+  border-radius: 4px;
+  border: 1.5px solid var(--gh-ink);
+}
+
+.party-hd-stroke-sm {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2px var(--gh-ink);
+  text-shadow: 0 1px 0 rgba(20, 8, 2, 0.72);
+}
+
+.party-hd-stroke-gold {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.4px var(--gh-ink);
+  text-shadow: 0 1.5px 0 rgba(20, 8, 2, 0.8);
+}
+
+/* ---------- Inline Level-Up Celebration Overlay (NO role="dialog") ---------- */
+.party-hd-levelup-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  border-radius: 12px;
+  background: rgba(20, 9, 3, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.party-hd-levelup-card {
+  width: 480px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  border: 2.5px solid var(--gh-ink);
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 54%, var(--gh-wood-deep) 100%);
+  box-shadow: inset 0 0 0 2px var(--gh-brass-rim), 0 12px 26px rgba(18, 8, 2, 0.68);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: partyHdSpringIn 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}

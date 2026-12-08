@@ -40,7 +40,16 @@ import {
   useQualityCapsule,
 } from '../engine/core.ts';
 import { ensureV3State } from '../engine/save.ts';
-import { CrownStrip, ItemSpriteIcon } from './FlashChrome.tsx';
+import {
+  CrownStrip,
+  GhibliEmptySlot,
+  GhibliSelect,
+  ItemSpriteIcon,
+  type GhibliSelectOption,
+} from './FlashChrome.tsx';
+import { HandPaintedIcon, StatRadarChart } from './Icons.tsx';
+import { ElementalCrestGlyph, ElementalPedestal } from './party/ElementalPedestal.tsx';
+import { PartySpriteStrip } from './party/PartySpriteStrip.tsx';
 
 export type PartyDetailTab = 'info' | 'stats' | 'skills' | 'items' | 'feed';
 
@@ -148,24 +157,22 @@ const PET_ITEM_IDS = [
 ] as const;
 
 const ITEM_SUB_TABS: ReadonlyArray<{ key: ItemSubFilter; label: string; title: string }> = [
-  { key: 'all', label: '全', title: '全部精灵道具' },
-  { key: 'heal', label: '药', title: '体力与 PP 恢复' },
-  { key: 'exp', label: '经', title: '经验甜甜圈与大餐' },
-  { key: 'ev', label: '果', title: '努力值与天赋石' },
-  { key: 'train', label: '育', title: '性格/品阶/外观培育' },
+  { key: 'all', label: '全部', title: '全部精灵道具' },
+  { key: 'heal', label: '恢复', title: '体力与 PP 恢复' },
+  { key: 'exp', label: '经验', title: '经验甜甜圈与大餐' },
+  { key: 'ev', label: '修炼', title: '努力值与天赋石' },
+  { key: 'train', label: '培育', title: '性格/品阶/外观培育' },
 ];
 
 const QUICK_STORAGE_TYPES: ReadonlyArray<ElementType> = ['火', '水', '草', '电'];
-const PET_ITEMS_PAGE_SIZE = 12; // 2013 original 3 cols × 4 rows golden grid!
-const STORAGE_PAGE_SIZE = 15; // 5 cols × 3 rows dark-velvet album
+const PET_ITEMS_PAGE_SIZE = 12;
+const STORAGE_PAGE_SIZE = 15;
 
-/** Hand-drawn 2013 Flash RGBA icons under public/assets/ui/ (relative ./ for base:'./' & CDN fallback!) */
 const UI_ICON = {
   stage: './assets/ui/party_badge_stage.png',
   follow: './assets/ui/party_badge_follow.png',
   storage: './assets/ui/party_badge_storage.png',
   mega: './assets/ui/party_badge_mega.png',
-  ball: './assets/ui/party_ball_92jlw.png',
   heart: './assets/ui/party_heart_ruby.png',
 } as const;
 
@@ -209,7 +216,7 @@ function getItemEffectPill(item: ItemDef): { label: string; bg: string; color: s
     return { label: '品阶 +1 冠', bg: '#78350F', color: '#FEF08A', border: '#FACC15' };
   }
   if (item.restoreBaseForm) {
-    return { label: '外观幼态切换', bg: '#581C87', color: '#E9D5FF', border: '#C084FC' };
+    return { label: '幼体萌态切换', bg: '#581C87', color: '#E9D5FF', border: '#C084FC' };
   }
   return { label: item.shortEffect ?? '精灵道具', bg: '#4A1E08', color: '#FDE68A', border: '#D97706' };
 }
@@ -259,14 +266,6 @@ function cloneSave(s: SaveSlot): SaveSlot {
 }
 
 const spriteName = (inst: SpriteInstance) => inst.nickname?.trim() || getSpecies(inst.speciesId).name;
-
-function getHpBarFill(hp: number, maxHp: number): string {
-  if (hp <= 0) return '#6B5A50';
-  const r = hp / Math.max(1, maxHp);
-  if (r > 0.5) return 'linear-gradient(180deg, #9CFF3D 0%, #44C80F 55%, #238706 100%)';
-  if (r > 0.22) return 'linear-gradient(180deg, #FFE066 0%, #F59E0B 55%, #B45309 100%)';
-  return 'linear-gradient(180deg, #FF7B72 0%, #E11D1D 55%, #991B1B 100%)';
-}
 
 function getUpgradedNatureName(currentNature: string): string | null {
   if (currentNature === '平常' || currentNature.endsWith('Ⅲ')) return null;
@@ -332,8 +331,7 @@ function computeActualQty(
   return 1;
 }
 
-/** Capture-phase Escape handler so nested sub-modals close strictly ONE layer (IME-safe) */
-function useJ92Escape(onEscape: () => void): void {
+function useLayerEscape(onEscape: () => void): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.key !== 'Escape' || e.defaultPrevented) return;
@@ -346,7 +344,6 @@ function useJ92Escape(onEscape: () => void): void {
   }, [onEscape]);
 }
 
-/** Authentic 2013 Sprite image renderer — supports all 35/71 filter-shiny species + CDN fallback + zero stale overlap! */
 const SpriteArt: React.FC<{
   speciesId: string;
   isShiny?: boolean;
@@ -361,7 +358,7 @@ const SpriteArt: React.FC<{
   const useTintFallback = isShiny && failedKey === activeKey;
   const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !useTintFallback));
   const shinyCss = getSpriteShinyFilter(speciesId, isShiny, useTintFallback);
-  const shadow = softShadow ? 'drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72))' : '';
+  const shadow = softShadow ? 'drop-shadow(0 4px 8px rgba(30, 11, 3, 0.45))' : '';
   const filter = [shinyCss, shadow].filter(Boolean).join(' ') || undefined;
 
   return (
@@ -389,10 +386,10 @@ const SpriteArt: React.FC<{
   );
 };
 
-/** Subtle giant 92jlw triangular-clasp Pokéball emblem watermark behind pet stage (exact 7k7k_639207 detail) */
+/** Faint triangular-clasp Pokéball watermark behind parchment showcase */
 const StageBallWatermark: React.FC<{ size?: number; opacity?: number }> = ({
-  size = 186,
-  opacity = 0.068,
+  size = 210,
+  opacity = 0.06,
 }) => (
   <svg
     aria-hidden="true"
@@ -402,69 +399,25 @@ const StageBallWatermark: React.FC<{ size?: number; opacity?: number }> = ({
     style={{
       position: 'absolute',
       left: '50%',
-      top: '47%',
+      top: '50%',
       transform: 'translate(-50%, -50%)',
       opacity,
       pointerEvents: 'none',
     }}
   >
-    <circle cx="100" cy="100" r="88" fill="none" stroke="#F6C88C" strokeWidth="14" />
-    <path d="M14 100 H64 M136 100 H186" stroke="#F6C88C" strokeWidth="14" strokeLinecap="round" />
-    <polygon points="100,60 134,122 66,122" fill="none" stroke="#F6C88C" strokeWidth="12" strokeLinejoin="round" />
-    <circle cx="100" cy="100" r="56" fill="none" stroke="#F6C88C" strokeWidth="3" strokeDasharray="8 6" />
+    <circle cx="100" cy="100" r="88" fill="none" stroke="#8E4A20" strokeWidth="12" />
+    <path d="M14 100 H64 M136 100 H186" stroke="#8E4A20" strokeWidth="12" strokeLinecap="round" />
+    <polygon points="100,60 134,122 66,122" fill="none" stroke="#8E4A20" strokeWidth="10" strokeLinejoin="round" />
+    <circle cx="100" cy="100" r="56" fill="none" stroke="#8E4A20" strokeWidth="3" />
   </svg>
 );
 
-/** Small faint Pokéball watermark for empty dark-velvet storage cells */
-const EmptyStoreBall: React.FC<{ size?: number }> = ({ size = 28 }) => (
-  <svg aria-hidden="true" width={size} height={size} viewBox="0 0 64 64" style={{ opacity: 0.16, pointerEvents: 'none' }}>
-    <circle cx="32" cy="32" r="26" fill="none" stroke="#D99B58" strokeWidth="4.2" />
-    <line x1="6" y1="32" x2="22" y2="32" stroke="#D99B58" strokeWidth="4.2" />
-    <line x1="42" y1="32" x2="58" y2="32" stroke="#D99B58" strokeWidth="4.2" />
-    <polygon points="32,21 42,39 22,39" fill="none" stroke="#D99B58" strokeWidth="3.8" strokeLinejoin="round" />
-  </svg>
-);
-
-/** Crisp vector close X inside .j92-close copper button */
-const CloseXIcon: React.FC = () => (
-  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16">
-    <path
-      d="M3 3 L13 13 M13 3 L3 13"
-      stroke="#2A0B01"
-      strokeWidth="4.4"
-      strokeLinecap="round"
-    />
-    <path
-      d="M3 3 L13 13 M13 3 L3 13"
-      stroke="#FFF3D2"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-    />
-  </svg>
-);
-
-/** Crisp circular double-arrow glyph matching 2013 slot #1 swap icon */
-const SwapCycleIcon: React.FC<{ size?: number }> = ({ size = 12 }) => (
-  <svg aria-hidden="true" width={size} height={size} viewBox="0 0 20 20">
-    <path
-      d="M15.5 6.5 A6.5 6.5 0 0 0 5.2 5.4 M4.5 13.5 A6.5 6.5 0 0 0 14.8 14.6"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-    />
-    <polygon points="16.5,2.5 17.2,8.2 11.6,7.2" fill="currentColor" />
-    <polygon points="3.5,17.5 2.8,11.8 8.4,12.8" fill="currentColor" />
-  </svg>
-);
-
-/** Crisp chamfered hexagonal star-tier crest (matches bottom-left of 7k7k_639207) */
 const HexStarTierCrest: React.FC<{
   metal: 'bronze' | 'silver' | 'gold';
   stars: 1 | 2 | 3;
   label?: string;
   size?: number;
-}> = ({ metal, stars, label, size = 30 }) => {
+}> = ({ metal, stars, label, size = 32 }) => {
   const uid = useId();
   const rimTop = metal === 'gold' ? '#FFF2A6' : metal === 'silver' ? '#F1F5F9' : '#F6BA8A';
   const rimBot = metal === 'gold' ? '#A16207' : metal === 'silver' ? '#475569' : '#6F330F';
@@ -502,7 +455,7 @@ const HexStarTierCrest: React.FC<{
       aria-label={`稀有星级 ${label ?? `${stars}星`}`}
       style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, cursor: 'help' }}
     >
-      <svg width={size} height={size} viewBox="0 0 40 40" style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.75))' }}>
+      <svg width={size} height={size} viewBox="0 0 40 40" style={{ filter: 'drop-shadow(0 2px 3px rgba(30,11,3,0.45))' }}>
         <defs>
           <linearGradient id={`hxr-${uid}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={rimTop} />
@@ -516,7 +469,7 @@ const HexStarTierCrest: React.FC<{
         <polygon
           points="20,2 36,11 36,29 20,38 4,29 4,11"
           fill={`url(#hxr-${uid})`}
-          stroke="#0A0201"
+          stroke="#1E0B03"
           strokeWidth="2.2"
           strokeLinejoin="round"
         />
@@ -542,319 +495,7 @@ const HexStarTierCrest: React.FC<{
   );
 };
 
-/** 6 crimson hand-crafted cel-shaded mini stat emblems from modal_13_pet_bag_radar_wuyang.png */
-const RadarStatEmblem: React.FC<{ stat: StatKey; x: number; y: number }> = ({ stat, x, y }) => (
-  <g transform={`translate(${x - 8}, ${y - 8})`}>
-    {stat === 'hp' && (
-      <path
-        d="M8 14.2 C7.4 13.7 2 9.8 2 6 A3.3 3.3 0 0 1 8 4.1 A3.3 3.3 0 0 1 14 6 C14 9.8 8.6 13.7 8 14.2 Z"
-        fill="#E52B23"
-        stroke="#FFE0C2"
-        strokeWidth="1.2"
-      />
-    )}
-    {stat === 'atk' && (
-      <g>
-        <path
-          d="M13.5 2.5 L6.5 9.5 L4.5 7.5 L11.5 2.5 Z"
-          fill="#F03D2E"
-          stroke="#FFE0C2"
-          strokeWidth="1.1"
-          strokeLinejoin="round"
-        />
-        <path d="M3.2 8.8 L7.2 12.8 M2.5 13.5 L5.2 10.8" stroke="#FFE0C2" strokeWidth="1.8" strokeLinecap="round" />
-      </g>
-    )}
-    {stat === 'def' && (
-      <g>
-        <circle cx="8" cy="8" r="5.6" fill="#D92E22" stroke="#FFE0C2" strokeWidth="1.2" />
-        <line x1="8" y1="2.4" x2="8" y2="13.6" stroke="#FFE0C2" strokeWidth="1.2" />
-        <line x1="2.4" y1="8" x2="13.6" y2="8" stroke="#FFE0C2" strokeWidth="1.2" />
-        <circle cx="8" cy="8" r="1.8" fill="#FFE0C2" />
-      </g>
-    )}
-    {stat === 'spatk' && (
-      <g>
-        <circle cx="8" cy="8.2" r="5.4" fill="#E02F24" stroke="#FFE0C2" strokeWidth="1.2" />
-        <polygon points="8,4 9.3,6.8 12.3,7.1 10,9.1 10.7,12 8,10.5 5.3,12 6,9.1 3.7,7.1 6.7,6.8" fill="#FFE599" />
-      </g>
-    )}
-    {stat === 'spdef' && (
-      <g>
-        <path
-          d="M8 2.2 L13.2 4.3 V8.3 C13.2 11.4 10.8 13.4 8 14.3 C5.2 13.4 2.8 11.4 2.8 8.3 V4.3 Z"
-          fill="#D92E22"
-          stroke="#FFE0C2"
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-        />
-        <polygon points="8,5.1 9,7.1 11.2,7.4 9.6,8.8 10,11 8,9.9 6,11 6.4,8.8 4.8,7.4 7,7.1" fill="#FFE599" />
-      </g>
-    )}
-    {stat === 'spd' && (
-      <path
-        d="M2.5 11.2 C2.8 6.8 6.4 4.2 12.8 4.2 C10.6 6.2 9.4 7 12.2 7.2 C9.8 9 8.8 9.6 11.2 10.2 C8.4 12.2 4.6 12.8 2.5 11.2 Z"
-        fill="#E53226"
-        stroke="#FFE0C2"
-        strokeWidth="1.15"
-        strokeLinejoin="round"
-      />
-    )}
-  </g>
-);
-
-/**
- * 1:1 2013 原版发光琥珀金外框 + 亮青能量六维雷达图 (exact match to modal_13_pet_bag_radar_wuyang.png)
- */
-const Classic2013Radar: React.FC<{
-  ratios: Record<StatKey, number>;
-  values: Record<StatKey, number>;
-  ivs: Record<StatKey, number>;
-  evs: Record<StatKey, number>;
-  hoveredStat: StatKey | null;
-  onHoverStat: (k: StatKey | null) => void;
-}> = ({ ratios, values, ivs, evs, hoveredStat, onHoverStat }) => {
-  const uid = useId();
-  const cx = 112;
-  const cy = 109;
-  const R = 56;
-  // Exact vertex order from modal_13_pet_bag_radar_wuyang.png:
-  // Top: HP, Top-Right: 特攻, Bot-Right: 特防, Bot: 速度, Bot-Left: 防御, Top-Left: 攻击
-  const vertices: ReadonlyArray<{
-    key: StatKey;
-    label: string;
-    angle: number;
-    badgeX: number;
-    badgeY: number;
-    layout: 'top' | 'bottom' | 'left' | 'right';
-  }> = [
-    { key: 'hp', label: 'HP', angle: -90, badgeX: cx, badgeY: 22, layout: 'top' },
-    { key: 'spatk', label: '特攻', angle: -30, badgeX: 193, badgeY: 71, layout: 'right' },
-    { key: 'spdef', label: '特防', angle: 30, badgeX: 193, badgeY: 141, layout: 'right' },
-    { key: 'spd', label: '速度', angle: 90, badgeX: cx, badgeY: 187, layout: 'bottom' },
-    { key: 'def', label: '防御', angle: 150, badgeX: 31, badgeY: 141, layout: 'left' },
-    { key: 'atk', label: '攻击', angle: 210, badgeX: 31, badgeY: 71, layout: 'left' },
-  ];
-
-  const pt = (angDeg: number, r: number): [number, number] => {
-    const rad = (angDeg * Math.PI) / 180;
-    return [cx + Math.cos(rad) * r, cy + Math.sin(rad) * r];
-  };
-
-  const outerHex = vertices.map((v) => pt(v.angle, R).map((n) => n.toFixed(1)).join(',')).join(' ');
-  const innerHex = vertices.map((v) => pt(v.angle, R * 0.5).map((n) => n.toFixed(1)).join(',')).join(' ');
-  const valueHex = vertices
-    .map((v) => pt(v.angle, R * Math.max(0.2, Math.min(0.96, ratios[v.key]))).map((n) => n.toFixed(1)).join(','))
-    .join(' ');
-
-  return (
-    <svg
-      width="224"
-      height="214"
-      viewBox="0 0 224 214"
-      role="img"
-      aria-label="六维能力雷达图"
-      style={{ display: 'block', overflow: 'visible', margin: '0 auto' }}
-    >
-      <defs>
-        <filter id={`glow-${uid}`} x="-35%" y="-35%" width="170%" height="170%">
-          <feGaussianBlur stdDeviation="2.6" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-        <radialGradient id={`cyan-${uid}`} cx="50%" cy="48%" r="58%">
-          <stop offset="0%" stopColor="#6CE2FF" stopOpacity="0.46" />
-          <stop offset="65%" stopColor="#0D7DE5" stopOpacity="0.68" />
-          <stop offset="100%" stopColor="#084B9E" stopOpacity="0.78" />
-        </radialGradient>
-        <linearGradient id={`chip-${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#F5BD47" />
-          <stop offset="100%" stopColor="#B86B10" />
-        </linearGradient>
-      </defs>
-
-      {/* Dark subtle interior hex */}
-      <polygon points={outerHex} fill="rgba(16, 4, 1, 0.58)" />
-      {/* Inner reference ring */}
-      <polygon points={innerHex} fill="none" stroke="rgba(255, 206, 98, 0.25)" strokeWidth="1" />
-
-      {/* 6 glowing radial spokes */}
-      {vertices.map((v) => {
-        const [vx, vy] = pt(v.angle, R);
-        return (
-          <line
-            key={`sp-${v.key}`}
-            x1={cx}
-            y1={cy}
-            x2={vx}
-            y2={vy}
-            stroke="#FFDF78"
-            strokeOpacity="0.75"
-            strokeWidth="1.4"
-          />
-        );
-      })}
-
-      {/* Outer neon-gold glowing hexagonal frame */}
-      <polygon
-        points={outerHex}
-        fill="none"
-        stroke="#FFE066"
-        strokeWidth="2.4"
-        strokeLinejoin="round"
-        filter={`url(#glow-${uid})`}
-      />
-
-      {/* Glowing electric-cyan stat fill polygon */}
-      <polygon
-        points={valueHex}
-        fill={`url(#cyan-${uid})`}
-        stroke="#70E5FF"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-
-      {/* Center soft star highlight */}
-      <circle cx={cx} cy={cy} r="2.2" fill="#E0F7FF" opacity="0.85" />
-
-      {/* Interactive vertex dots */}
-      {vertices.map((v) => {
-        const [vx, vy] = pt(v.angle, R * Math.max(0.2, Math.min(0.96, ratios[v.key])));
-        const isH = hoveredStat === v.key;
-        return (
-          <circle
-            key={`dot-${v.key}`}
-            cx={vx}
-            cy={vy}
-            r={isH ? 3.8 : 2.1}
-            fill={isH ? '#FFF799' : '#B8F2FF'}
-            stroke="#064E7A"
-            strokeWidth="0.9"
-          />
-        );
-      })}
-
-      {/* 6 iconic 2013 stat badges + amber label pills + crisp cream numbers */}
-      {vertices.map((v) => {
-        const isH = hoveredStat === v.key;
-        const tip = `${v.label}: ${values[v.key]}（天赋 ${ivs[v.key]}/${MAX_IV} · 努力 ${evs[v.key]}/${MAX_EV_SINGLE}）`;
-        if (v.layout === 'top') {
-          return (
-            <g
-              key={v.key}
-              style={{ cursor: 'pointer' }}
-              onMouseEnter={() => onHoverStat(v.key)}
-              onMouseLeave={() => onHoverStat(null)}
-            >
-              <title>{tip}</title>
-              <RadarStatEmblem stat="hp" x={cx} y={13} />
-              <rect
-                x={cx - 17}
-                y={24}
-                width="34"
-                height="16"
-                rx="3"
-                fill={`url(#chip-${uid})`}
-                stroke={isH ? '#FFF799' : '#421A02'}
-                strokeWidth={isH ? 1.6 : 1.1}
-              />
-              <text x={cx} y={35.5} textAnchor="middle" fill="#2A0E02" fontSize="10.5" fontWeight="900">
-                HP
-              </text>
-              <text
-                x={cx + 22}
-                y={36}
-                textAnchor="start"
-                fill={isH ? '#FFF799' : '#FCECD2'}
-                fontSize="12"
-                fontWeight="900"
-                className="tabular"
-              >
-                {values.hp}
-              </text>
-            </g>
-          );
-        }
-        if (v.layout === 'bottom') {
-          return (
-            <g
-              key={v.key}
-              style={{ cursor: 'pointer' }}
-              onMouseEnter={() => onHoverStat(v.key)}
-              onMouseLeave={() => onHoverStat(null)}
-            >
-              <title>{tip}</title>
-              <RadarStatEmblem stat="spd" x={cx} y={180} />
-              <rect
-                x={cx - 17}
-                y={191}
-                width="34"
-                height="16"
-                rx="3"
-                fill={`url(#chip-${uid})`}
-                stroke={isH ? '#FFF799' : '#421A02'}
-                strokeWidth={isH ? 1.6 : 1.1}
-              />
-              <text x={cx} y={202.5} textAnchor="middle" fill="#2A0E02" fontSize="10.5" fontWeight="900">
-                速度
-              </text>
-              <text
-                x={cx + 22}
-                y={203}
-                textAnchor="start"
-                fill={isH ? '#FFF799' : '#FCECD2'}
-                fontSize="12"
-                fontWeight="900"
-                className="tabular"
-              >
-                {values.spd}
-              </text>
-            </g>
-          );
-        }
-        return (
-          <g
-            key={v.key}
-            style={{ cursor: 'pointer' }}
-            onMouseEnter={() => onHoverStat(v.key)}
-            onMouseLeave={() => onHoverStat(null)}
-          >
-            <title>{tip}</title>
-            <RadarStatEmblem stat={v.key} x={v.badgeX} y={v.badgeY - 12} />
-            <rect
-              x={v.badgeX - 18}
-              y={v.badgeY - 1}
-              width="36"
-              height="16"
-              rx="3"
-              fill={`url(#chip-${uid})`}
-              stroke={isH ? '#FFF799' : '#421A02'}
-              strokeWidth={isH ? 1.6 : 1.1}
-            />
-            <text x={v.badgeX} y={v.badgeY + 10.5} textAnchor="middle" fill="#2A0E02" fontSize="10.5" fontWeight="900">
-              {v.label}
-            </text>
-            <text
-              x={v.badgeX}
-              y={v.badgeY + 29}
-              textAnchor="middle"
-              fill={isH ? '#FFF799' : '#FCECD2'}
-              fontSize="12"
-              fontWeight="900"
-              className="tabular"
-            >
-              {values[v.key]}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-};
-
-/** Beveled octagonal full-color element skill card (exact match to modal_10b & ref_skill_swap_07) */
+/** Beveled octagonal full-color element skill card */
 const OctSkillCard: React.FC<{
   skillId: string;
   curPp?: number;
@@ -871,7 +512,7 @@ const OctSkillCard: React.FC<{
   selected = false,
   dimmed = false,
   badgeText,
-  height = 55,
+  height = 68,
   onClick,
   onMouseEnter,
   onMouseLeave,
@@ -898,43 +539,42 @@ const OctSkillCard: React.FC<{
             }
           : undefined
       }
-      className={`j92-skill-oct-wrap ${selected ? 'is-selected' : ''}`}
+      className={`party-hd-skill-oct-wrap ${selected ? 'is-selected' : ''}`}
       style={{
         height,
-        opacity: dimmed ? 0.56 : 1,
+        opacity: dimmed ? 0.58 : 1,
         outline: 'none',
       }}
     >
       <div
-        className="j92-skill-oct"
+        className="party-hd-skill-oct"
         style={{
-          background: `linear-gradient(180deg, ${tm.highlight} 0%, ${tm.bg} 42%, ${tm.border} 100%)`,
+          background: `linear-gradient(180deg, ${tm.highlight} 0%, ${tm.bg} 46%, ${tm.border} 100%)`,
         }}
       >
-        {/* Left element circular crest + 物理/特殊/变化 label */}
         <div
           style={{
-            width: 34,
+            width: 38,
             flexShrink: 0,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 1.5,
+            gap: 2,
             position: 'relative',
             zIndex: 1,
           }}
         >
           <span
-            className="j92-stroke-sm"
+            className="party-hd-stroke-sm"
             style={{
-              width: 26,
-              height: 26,
+              width: 28,
+              height: 28,
               borderRadius: '50%',
               background: 'rgba(20, 6, 2, 0.36)',
-              border: '1.3px solid rgba(255, 245, 224, 0.78)',
+              border: '1.5px solid rgba(255, 245, 224, 0.85)',
               color: '#FFFFFF',
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: 900,
               display: 'flex',
               alignItems: 'center',
@@ -945,19 +585,13 @@ const OctSkillCard: React.FC<{
             {tm.short}
           </span>
           <span
-            className="j92-stroke-sm"
-            style={{
-              fontSize: 9.5,
-              fontWeight: 900,
-              color: '#FFF4DC',
-              lineHeight: 1,
-            }}
+            className="party-hd-stroke-sm"
+            style={{ fontSize: 10, fontWeight: 900, color: '#FFF6DF', lineHeight: 1 }}
           >
             {sk.category}
           </span>
         </div>
 
-        {/* Right skill name + 威力 + PP */}
         <div
           style={{
             flex: 1,
@@ -965,16 +599,16 @@ const OctSkillCard: React.FC<{
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
-            gap: 1,
+            gap: 2,
             position: 'relative',
             zIndex: 1,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <span
-              className="j92-stroke-sm"
+              className="party-hd-stroke-sm"
               style={{
-                fontSize: 12.5,
+                fontSize: 14,
                 fontWeight: 900,
                 color: '#FFFFFF',
                 whiteSpace: 'nowrap',
@@ -988,13 +622,13 @@ const OctSkillCard: React.FC<{
             {badgeText && (
               <span
                 style={{
-                  fontSize: 9,
+                  fontSize: 10,
                   fontWeight: 900,
-                  padding: '0 4px',
-                  borderRadius: 2,
-                  background: 'rgba(16, 4, 1, 0.72)',
-                  color: '#FDE68A',
-                  border: '0.8px solid rgba(253, 224, 71, 0.5)',
+                  padding: '1px 6px',
+                  borderRadius: 4,
+                  background: 'rgba(24, 9, 3, 0.78)',
+                  color: '#FFE484',
+                  border: '1px solid rgba(248, 211, 106, 0.65)',
                   flexShrink: 0,
                 }}
               >
@@ -1003,35 +637,20 @@ const OctSkillCard: React.FC<{
             )}
           </div>
           <div
-            className="tabular j92-stroke-sm"
+            className="tabular party-hd-stroke-sm"
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 10,
-              fontSize: 10.5,
+              gap: 14,
+              fontSize: 11.5,
               fontWeight: 900,
-              color: '#FFF2CE',
-              lineHeight: 1.15,
+              color: '#FFF4D4',
+              lineHeight: 1.2,
             }}
           >
-            <span>威力</span>
-            <span style={{ color: '#FFFFFF' }}>{powerStr}</span>
-          </div>
-          <div
-            className="tabular j92-stroke-sm"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              fontSize: 10.5,
-              fontWeight: 900,
-              color: ppNow === 0 ? '#FCA5A5' : '#FFECC4',
-              lineHeight: 1.15,
-            }}
-          >
-            <span>P P</span>
-            <span style={{ color: ppNow === 0 ? '#FCA5A5' : '#FFFFFF' }}>
-              {ppNow}/{sk.pp}
+            <span>威力 {powerStr}</span>
+            <span style={{ color: ppNow === 0 ? '#FCA5A5' : '#FFF4D4' }}>
+              PP {ppNow}/{sk.pp}
             </span>
           </div>
         </div>
@@ -1040,7 +659,6 @@ const OctSkillCard: React.FC<{
   );
 };
 
-/** Six-star achievement breakdown (matches modal_01_pet_bag_hd_243021.png!) */
 interface SixStarItem {
   key: string;
   label: string;
@@ -1097,7 +715,6 @@ function evaluateSixStars(pet: SpriteInstance): SixStarItem[] {
   ];
 }
 
-/** 2013 Dark-Mahogany In-place Level-Up Overlay (matches orig_victory_and_items.jpg #15) */
 interface PartyLevelUpData {
   petName: string;
   displaySpeciesId: string;
@@ -1106,6 +723,7 @@ interface PartyLevelUpData {
   gain: LevelUpGain;
 }
 
+/** Inline Level-Up Overlay (NO role="dialog" so modal stack depth stays <= 2) */
 const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => void }> = ({
   data,
   onClose,
@@ -1115,99 +733,61 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
 
   return (
     <div
-      role="dialog"
+      role="status"
+      aria-live="polite"
       aria-label={`${petName} 升级`}
+      className="party-hd-levelup-scrim"
       onClick={onClose}
-      style={{
-        position: 'absolute',
-        inset: 0,
-        zIndex: 45,
-        background: 'rgba(8, 2, 0, 0.72)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: 410,
-          padding: '14px 18px',
-          background: 'linear-gradient(180deg, #160501 0%, #3A1003 55%, #5C1A05 100%)',
-          border: '2px solid #E5A042',
-          boxShadow: '0 0 0 2px #090201, 0 10px 26px rgba(0, 0, 0, 0.85)',
-          borderRadius: 4,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 10,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span className="j92-stroke-gold" style={{ fontSize: 16, fontWeight: 900, color: '#FFE57F' }}>
+      <div className="party-hd-levelup-card" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <span className="party-hd-stroke-gold" style={{ fontSize: 18, fontWeight: 900, color: '#FFF3A8' }}>
             {petName} 升级啦！ Lv.{gain.fromLevel} → Lv.{gain.toLevel}
           </span>
           <span
             className="tabular"
             style={{
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: 900,
-              padding: '1px 7px',
-              borderRadius: 3,
+              padding: '2px 9px',
+              borderRadius: 999,
               background: '#0C4A6E',
-              border: '1px solid #38BDF8',
-              color: '#BAE6FD',
+              border: '1.6px solid #38BDF8',
+              color: '#E0F2FE',
             }}
           >
             {expGained > 0 ? `经验 +${expGained.toLocaleString()}` : `大餐 +${lvDiff} 级`}
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '126px 1fr', gap: 12, alignItems: 'center' }}>
-          <div style={{ position: 'relative', height: 126, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-            <div className={isShiny ? 'j92-pedestal-rainbow' : 'j92-pedestal-classic'} style={{ width: 112, height: 24 }} />
-            <div style={{ position: 'relative', zIndex: 2, marginBottom: 8 }}>
-              <SpriteArt speciesId={displaySpeciesId} isShiny={isShiny} maxSize={114} alt={petName} />
-            </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 14, alignItems: 'center' }}>
+          <div
+            style={{
+              position: 'relative',
+              height: 140,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 10,
+              background: 'linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-parch-mid) 100%)',
+              border: '2px solid var(--gh-ink)',
+            }}
+          >
+            <SpriteArt speciesId={displaySpeciesId} isShiny={isShiny} maxSize={120} alt={petName} />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {STAT_META.map((sm) => {
               const after = gain.after[sm.key];
               const delta = gain.delta[sm.key];
               return (
-                <div
-                  key={sm.key}
-                  className="tabular"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    height: 20,
-                    padding: '0 8px 0 0',
-                    background: 'rgba(14, 4, 1, 0.72)',
-                    borderBottom: '1px solid #B86E22',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 48,
-                      height: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 10.5,
-                      fontWeight: 900,
-                      color: '#2B0E02',
-                      background: 'linear-gradient(180deg, #F6C352 0%, #C47A12 100%)',
-                      clipPath: 'polygon(0 0, 82% 0, 100% 100%, 0 100%)',
-                      paddingRight: 6,
-                    }}
-                  >
+                <div key={sm.key} className="party-hd-ribbon-row tabular" style={{ height: 26 }}>
+                  <span className="party-hd-ribbon-tag" style={{ width: 64, fontSize: 11.5 }}>
                     {sm.label}
                   </span>
-                  <span style={{ fontSize: 11.5, fontWeight: 900, color: '#FFF4DC' }}>
+                  <span className="party-hd-ribbon-val" style={{ fontSize: 13 }}>
                     {after}
-                    {delta > 0 && <span style={{ color: '#7EFF4A', marginLeft: 5 }}>+{delta}</span>}
+                    {delta > 0 && <span style={{ color: '#15803D', marginLeft: 8 }}>+{delta}</span>}
                   </span>
                 </div>
               );
@@ -1218,11 +798,11 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
         {gain.newlyLearnedSkillIds.length > 0 && (
           <div
             style={{
-              padding: '4px 10px',
-              background: 'linear-gradient(90deg, rgba(14,116,144,0.6), rgba(3,105,161,0.3))',
-              border: '1px solid #38BDF8',
-              borderRadius: 3,
-              fontSize: 11,
+              padding: '6px 12px',
+              background: '#0C4A6E',
+              border: '1.8px solid #64D8FF',
+              borderRadius: 8,
+              fontSize: 12.5,
               fontWeight: 900,
               color: '#E0F2FE',
               textAlign: 'center',
@@ -1233,7 +813,12 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
         )}
 
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <button type="button" className="j92bag-btn j92bag-btn--gold j92-stroke-gold" onClick={onClose} style={{ minWidth: 104 }}>
+          <button
+            type="button"
+            className="party-hd-btn party-hd-btn--gold"
+            onClick={onClose}
+            style={{ minWidth: 120, height: 32, fontSize: 13.5 }}
+          >
             确 定
           </button>
         </div>
@@ -1242,188 +827,8 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
   );
 };
 
-/** Reusable 2013 slanted metallic party strip (used in both PartyModal & SpriteStorageModal) */
-const PartyStripRow: React.FC<{
-  inst: SpriteInstance | null;
-  idx: number;
-  maxHp: number;
-  isActive: boolean;
-  isLead: boolean;
-  isDragging: boolean;
-  isDropTarget: boolean;
-  isSwapSource: boolean;
-  canDrag: boolean;
-  onSelect: () => void;
-  onStartSwap: () => void;
-  onDragStart: (e: React.DragEvent) => void;
-  onDragOver: (e: React.DragEvent) => void;
-  onDragLeave: () => void;
-  onDrop: (e: React.DragEvent) => void;
-  onDragEnd: () => void;
-  onHoverTip?: (show: boolean) => void;
-}> = ({
-  inst,
-  idx,
-  maxHp,
-  isActive,
-  isLead,
-  isDragging,
-  isDropTarget,
-  isSwapSource,
-  canDrag,
-  onSelect,
-  onStartSwap,
-  onDragStart,
-  onDragOver,
-  onDragLeave,
-  onDrop,
-  onDragEnd,
-  onHoverTip,
-}) => {
-  if (!inst) {
-    return (
-      <div className="j92-pet-slot" style={{ cursor: 'default' }}>
-        <div
-          className="j92-pet-bar"
-          style={{
-            background: 'rgba(22, 6, 1, 0.56)',
-            border: '1.2px dashed rgba(154, 92, 42, 0.45)',
-            boxShadow: 'none',
-            paddingLeft: 44,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <span style={{ fontSize: 10.5, fontWeight: 700, color: '#7D5132' }}>空出战位 {idx + 1}</span>
-        </div>
-        <img
-          src={assetUrl(UI_ICON.ball)}
-          alt=""
-          aria-hidden="true"
-          onError={handleImgError}
-          className="j92-pet-ball"
-          style={{ opacity: 0.22, filter: 'grayscale(1)' }}
-        />
-      </div>
-    );
-  }
-
-  const dispId = getDisplaySpeciesId(inst);
-  const name = spriteName(inst);
-  const fainted = inst.hp <= 0;
-  const hpPct = Math.max(0, Math.min(100, Math.round((inst.hp / Math.max(1, maxHp)) * 100)));
-
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      draggable={canDrag}
-      data-party-slot={idx}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-      onDragEnd={onDragEnd}
-      onMouseEnter={() => onHoverTip?.(true)}
-      onMouseLeave={() => onHoverTip?.(false)}
-      onClick={onSelect}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
-      className={[
-        'j92-pet-slot',
-        isActive ? 'is-active' : '',
-        isLead ? 'is-lead' : '',
-        fainted ? 'is-fainted' : '',
-        isDragging ? 'is-dragging' : '',
-        isDropTarget ? 'is-drop-target' : '',
-        isSwapSource ? 'is-swap-source' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
-    >
-      <div className="j92-pet-bar">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, paddingRight: 8 }}>
-          <span
-            className={isActive ? '' : 'j92-stroke-sm'}
-            style={{
-              fontSize: 12,
-              fontWeight: 900,
-              color: isActive ? '#240A01' : fainted ? '#B5A296' : '#FFF1D2',
-              textShadow: isActive ? '0 0.8px 0 rgba(255,255,255,0.65)' : undefined,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              lineHeight: 1.15,
-            }}
-          >
-            {name}
-          </span>
-          <span
-            aria-label={inst.gender === 'M' ? '雄性' : '雌性'}
-            className="j92-stroke-sm"
-            style={{
-              fontSize: 11.5,
-              fontWeight: 900,
-              lineHeight: 1,
-              color: inst.gender === 'M' ? '#5DD7FF' : '#FF7AB8',
-              flexShrink: 0,
-            }}
-          >
-            {inst.gender === 'M' ? '♂' : '♀'}
-          </span>
-        </div>
-
-        <div className="j92-hp-track">
-          <div className="j92-hp-fill" style={{ width: `${hpPct}%`, background: getHpBarFill(inst.hp, maxHp) }} />
-          <span className="j92-hp-text tabular j92-stroke-sm">
-            {inst.hp}/{maxHp}
-          </span>
-        </div>
-      </div>
-
-      {/* Iconic 2013 crimson-gold 92jlw Pokéball */}
-      <img
-        src={assetUrl(UI_ICON.ball)}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        onError={handleImgError}
-        className="j92-pet-ball"
-      />
-
-      {/* Zoomed breaking-out portrait */}
-      <div className="j92-pet-portrait">
-        <SpriteArt speciesId={dispId} isShiny={inst.isShiny} maxSize={56} alt={name} softShadow={false} />
-      </div>
-
-      {/* Bold white-on-black outlined Lv. badge */}
-      <span className="j92-pet-lv tabular j92-stroke">Lv.{inst.level}</span>
-
-      {/* Authentic 2013 orange circular swap handle (supports tap-to-swap on mobile/trackpad too!) */}
-      {canDrag && (
-        <button
-          type="button"
-          className="j92-swap-btn"
-          aria-label={`调换${name}顺序`}
-          title="拖动或点击调换出战顺序"
-          onClick={(e) => {
-            e.stopPropagation();
-            onStartSwap();
-          }}
-        >
-          <SwapCycleIcon size={12} />
-        </button>
-      )}
-    </div>
-  );
-};
-
 /* ============================================================================
- * 1:1 2013 暗檀双矩阵「精灵仓库」浮窗（左 6 宠斜切条拖拽 + 右 5×3 深绒发光卡册）
+ * Sunny Ghibli HD 「精灵仓库」浮窗（左 6 宠条 + 右 5×3 卡册 + GhibliSelect）
  * ============================================================================ */
 export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
   save,
@@ -1449,8 +854,11 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
   const [swapAnchorIdx, setSwapAnchorIdx] = useState<number | null>(null);
   const [pendingRelease, setPendingRelease] = useState<SpriteInstance | null>(null);
 
-  // Layered Escape: release confirmation -> swap selection -> close storage back to bag
-  useJ92Escape(() => {
+  useEffect(() => {
+    audio.playSfx('uiOpen');
+  }, []);
+
+  useLayerEscape(() => {
     if (pendingRelease) {
       setPendingRelease(null);
     } else if (swapAnchorIdx !== null) {
@@ -1462,6 +870,17 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
 
   const costumeBonus = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
   const releasedTotal = save.v3?.releasedCount ?? 0;
+
+  const extraTypeOptions: ReadonlyArray<GhibliSelectOption<string>> = useMemo(
+    () => [
+      { value: '', label: '更多属性…' },
+      ...ALL_TYPES.filter((t) => !QUICK_STORAGE_TYPES.includes(t)).map((t) => ({
+        value: t,
+        label: TYPE_META[t].fullName,
+      })),
+    ],
+    [],
+  );
 
   const filteredStorage = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1523,7 +942,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
     });
     setActivePartyIdx(toIdx);
     setSwapAnchorIdx(null);
-    audio.playSfx('click');
+    audio.playSfx('cardSnap');
     onToast(
       toIdx === 0 || fromIdx === 0
         ? `已将「${aName}」与「${bName}」调换位置，首位伙伴将跟随出战！`
@@ -1620,7 +1039,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
     });
     setSelectedRef({ zone: 'storage', uid });
     setPendingRelease(null);
-    audio.playSfx('click');
+    audio.playSfx('cardSnap');
     onToast(`「${nm}」已放回精灵仓库。`);
   };
 
@@ -1635,7 +1054,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
       onToast('随身队伍至少要留 1 只伙伴！');
       return;
     }
-    audio.playSfx('click');
+    audio.playSfx('cardSnap');
     setPendingRelease(inst);
   };
 
@@ -1669,14 +1088,11 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
     onToast(`爱心放生了「${nm}」，全队永久 +1 战力（累计 +${releasedTotal + 1}）！`);
   };
 
-  const W = 718;
-  const H = 392;
-  const LEFT_W = 232;
   const isFilteredEmpty = filteredStorage.length === 0 && (query.trim().length > 0 || typeFilter !== 'ALL');
 
   return (
     <div
-      className="j92-backdrop j92-backdrop--storage"
+      className="party-hd-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label="精灵仓库"
@@ -1684,219 +1100,213 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="j92bag-shell j92-modal-box" data-modal="storage" style={{ width: W, height: H }}>
-        <div
-          className="j92-surface"
-          style={{
-            clipPath: 'polygon(20px 0, 100% 0, 100% 100%, 0 100%, 0 20px)',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          {/* Top compact mahogany title bar */}
+      <div className="party-hd-shell" data-modal="storage" style={{ width: 940, height: 512 }}>
+        <div className="party-hd-wood-frame" style={{ height: '100%', padding: '12px 14px' }}>
+          <span className="party-hd-rivet party-hd-rivet--tl" aria-hidden="true" />
+          <span className="party-hd-rivet party-hd-rivet--tr" aria-hidden="true" />
+          <span className="party-hd-rivet party-hd-rivet--bl" aria-hidden="true" />
+          <span className="party-hd-rivet party-hd-rivet--br" aria-hidden="true" />
+
+          {/* Header bar */}
           <div
             style={{
-              height: 34,
+              height: 36,
               flexShrink: 0,
-              padding: '0 26px 0 24px',
-              background: 'linear-gradient(180deg, #521E08 0%, #2D0E03 100%)',
-              borderBottom: '1.6px solid #C88446',
+              padding: '0 28px 6px 6px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 10,
             }}
           >
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <img
                 src={assetUrl(UI_ICON.storage)}
                 alt=""
                 aria-hidden="true"
                 onError={handleImgError}
-                style={{ width: 22, height: 22, objectFit: 'contain' }}
+                style={{ width: 24, height: 24, objectFit: 'contain' }}
               />
-              <span className="j92-stroke-gold" style={{ fontSize: 14, fontWeight: 900, color: '#FFE499', letterSpacing: '0.06em' }}>
+              <span className="party-hd-stroke-gold" style={{ fontSize: 17, fontWeight: 900, color: '#FFF3A8', letterSpacing: '0.06em' }}>
                 精灵仓库
               </span>
               <span
                 className="tabular"
                 title="每放生 1 只非初始精灵，全队永久 +1 战力"
                 style={{
-                  fontSize: 10,
-                  fontWeight: 800,
-                  padding: '1px 7px',
-                  borderRadius: 99,
-                  background: 'rgba(136, 19, 55, 0.55)',
-                  border: '1px solid #F472B6',
+                  fontSize: 11.5,
+                  fontWeight: 900,
+                  padding: '2px 10px',
+                  borderRadius: 999,
+                  background: '#881337',
+                  border: '1.6px solid #F472B6',
                   color: '#FBCFE8',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: 3,
+                  gap: 4,
                 }}
               >
-                <img
-                  src={assetUrl(UI_ICON.heart)}
-                  alt=""
-                  aria-hidden="true"
-                  onError={handleImgError}
-                  style={{ width: 11, height: 11 }}
-                />
+                <img src={assetUrl(UI_ICON.heart)} alt="" aria-hidden="true" onError={handleImgError} style={{ width: 13, height: 13 }} />
                 爱心祝福 +{releasedTotal} 战力
               </span>
             </div>
 
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
               <span
                 className="tabular"
                 style={{
-                  fontSize: 10.5,
-                  fontWeight: 800,
-                  color: '#F5D4A0',
-                  padding: '1px 8px',
-                  borderRadius: 2,
-                  background: 'rgba(14, 4, 1, 0.72)',
-                  border: '1px solid #8A4D22',
+                  fontSize: 12,
+                  fontWeight: 900,
+                  color: '#FFF7DF',
+                  padding: '3px 10px',
+                  borderRadius: 999,
+                  background: 'rgba(30, 11, 3, 0.56)',
+                  border: '1.5px solid var(--gh-brass-rim)',
                 }}
               >
                 队伍 {save.party.length}/{MAX_PARTY_SIZE} · 仓库 {save.storage.length}
               </span>
               <button
                 type="button"
-                className="j92bag-btn j92bag-btn--copper"
-                onClick={onClose}
-                style={{ height: 21, padding: '0 8px', fontSize: 10.5 }}
+                className="party-hd-btn party-hd-btn--gold"
+                onClick={() => {
+                  audio.playSfx('pageTurn');
+                  onClose();
+                }}
               >
                 返回背包
               </button>
             </div>
           </div>
 
-          {/* Dual-matrix body */}
-          <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: `${LEFT_W}px 1fr` }}>
-            {/* Left column: 6 slanted 2013 party strips */}
-            <div
-              style={{
-                borderRight: '1.6px solid #C88446',
-                padding: '7px 11px 8px 8px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                background: 'linear-gradient(180deg, rgba(12,3,1,0.5) 0%, rgba(46,12,2,0.35) 100%)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 12, marginBottom: 1 }}>
-                <span style={{ fontSize: 10.5, fontWeight: 900, color: '#F6CC88' }}>随身出战队伍</span>
-                <span style={{ fontSize: 9.5, fontWeight: 700, color: '#B8895C' }}>
-                  {swapAnchorIdx !== null ? '点目标位互换' : '拖拽调序/互换'}
+          {/* Dual matrix inside warm parchment */}
+          <div
+            className="party-hd-parchment"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '274px 1fr',
+              gap: 14,
+              padding: '10px 12px',
+            }}
+          >
+            {/* Left column: 6 slanted party strips */}
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4, minHeight: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 6px' }}>
+                <span style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>随身出战队伍</span>
+                <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--gh-parch-sub)' }}>
+                  {swapAnchorIdx !== null ? '点目标位互换' : '拖拽调序 / 互换'}
                 </span>
               </div>
 
-              {Array.from({ length: MAX_PARTY_SIZE }).map((_, idx) => {
-                const inst = save.party[idx] ?? null;
-                const maxHp = inst ? calcStats(inst, costumeBonus).hp : 1;
-                const isSelected = Boolean(inst && selectedPet?.zone === 'party' && selectedPet.inst.uid === inst.uid);
-                const isAnchor = Boolean(inst && selectedPet?.zone === 'storage' && safePartyIdx === idx);
-                return (
-                  <PartyStripRow
-                    key={inst?.uid ?? `st-empty-${idx}`}
-                    inst={inst}
-                    idx={idx}
-                    maxHp={maxHp}
-                    isActive={isSelected || isAnchor}
-                    isLead={idx === 0}
-                    isDragging={dragItem?.zone === 'party' && dragItem.idx === idx}
-                    isDropTarget={dropPartyIdx === idx}
-                    isSwapSource={swapAnchorIdx === idx}
-                    canDrag={Boolean(inst && save.party.length > 1)}
-                    onSelect={() => {
-                      if (!inst) return;
-                      if (swapAnchorIdx !== null) {
-                        if (swapAnchorIdx === idx) setSwapAnchorIdx(null);
-                        else swapPartySlots(swapAnchorIdx, idx);
-                        return;
-                      }
-                      audio.playSfx('click');
-                      setActivePartyIdx(idx);
-                      setSelectedRef({ zone: 'party', uid: inst.uid });
-                      setPendingRelease(null);
-                    }}
-                    onStartSwap={() => {
-                      if (!inst) return;
-                      audio.playSfx('click');
-                      if (swapAnchorIdx === idx) {
-                        setSwapAnchorIdx(null);
-                        return;
-                      }
-                      if (swapAnchorIdx !== null) {
-                        swapPartySlots(swapAnchorIdx, idx);
-                        return;
-                      }
-                      setSwapAnchorIdx(idx);
-                      onToast(`已选中「${spriteName(inst)}」，再点另一只即可互换！`);
-                    }}
-                    onDragStart={(e) => {
-                      if (!inst) return;
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('text/plain', `party:${idx}`);
-                      setDragItem({ zone: 'party', idx, uid: inst.uid });
-                    }}
-                    onDragOver={(e) => {
-                      const hasData = Boolean(dragItem) || Boolean(e.dataTransfer?.types?.length);
-                      if (!hasData) return;
-                      if (dragItem?.zone === 'party' && dragItem.idx === idx) return;
-                      e.preventDefault();
-                      setDropPartyIdx(idx);
-                    }}
-                    onDragLeave={() => setDropPartyIdx((cur) => (cur === idx ? null : cur))}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setDropPartyIdx(null);
-                      let payload = dragItem;
-                      if (!payload) {
-                        const raw = e.dataTransfer?.getData('text/plain') || '';
-                        if (raw.startsWith('party:')) {
-                          const from = Number(raw.slice(6));
-                          if (Number.isInteger(from) && save.party[from]) {
-                            payload = { zone: 'party', idx: from, uid: save.party[from].uid };
-                          }
-                        } else if (raw.startsWith('storage:')) {
-                          payload = { zone: 'storage', uid: raw.slice(8) };
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 0 }}>
+                {Array.from({ length: MAX_PARTY_SIZE }).map((_, idx) => {
+                  const inst = save.party[idx] ?? null;
+                  const maxHp = inst ? calcStats(inst, costumeBonus).hp : 1;
+                  const isSelected = Boolean(inst && selectedPet?.zone === 'party' && selectedPet.inst.uid === inst.uid);
+                  const isAnchor = Boolean(inst && selectedPet?.zone === 'storage' && safePartyIdx === idx);
+                  return (
+                    <PartySpriteStrip
+                      key={inst?.uid ?? `st-empty-${idx}`}
+                      inst={inst}
+                      idx={idx}
+                      maxHp={maxHp}
+                      isActive={isSelected || isAnchor}
+                      isLead={idx === 0}
+                      isDragging={dragItem?.zone === 'party' && dragItem.idx === idx}
+                      isDropTarget={dropPartyIdx === idx}
+                      isSwapSource={swapAnchorIdx === idx}
+                      canDrag={Boolean(inst && save.party.length > 1)}
+                      onSelect={() => {
+                        if (!inst) return;
+                        if (swapAnchorIdx !== null) {
+                          if (swapAnchorIdx === idx) setSwapAnchorIdx(null);
+                          else swapPartySlots(swapAnchorIdx, idx);
+                          return;
                         }
-                      }
-                      if (!payload) return;
-                      if (payload.zone === 'party' && payload.idx !== undefined) {
-                        swapPartySlots(payload.idx, idx);
-                      } else if (payload.zone === 'storage') {
-                        swapStorageIntoPartySlot(payload.uid, idx);
-                      }
-                      setDragItem(null);
-                    }}
-                    onDragEnd={() => {
-                      setDragItem(null);
-                      setDropPartyIdx(null);
-                    }}
-                  />
-                );
-              })}
+                        audio.playSfx('cardSnap');
+                        setActivePartyIdx(idx);
+                        setSelectedRef({ zone: 'party', uid: inst.uid });
+                        setPendingRelease(null);
+                      }}
+                      onStartSwap={() => {
+                        if (!inst) return;
+                        audio.playSfx('cardSnap');
+                        if (swapAnchorIdx === idx) {
+                          setSwapAnchorIdx(null);
+                          return;
+                        }
+                        if (swapAnchorIdx !== null) {
+                          swapPartySlots(swapAnchorIdx, idx);
+                          return;
+                        }
+                        setSwapAnchorIdx(idx);
+                        onToast(`已选中「${spriteName(inst)}」，再点另一只即可互换！`);
+                      }}
+                      onDragStart={(e) => {
+                        if (!inst) return;
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', `party:${idx}`);
+                        setDragItem({ zone: 'party', idx, uid: inst.uid });
+                      }}
+                      onDragOver={(e) => {
+                        const hasData = Boolean(dragItem) || Boolean(e.dataTransfer?.types?.length);
+                        if (!hasData) return;
+                        if (dragItem?.zone === 'party' && dragItem.idx === idx) return;
+                        e.preventDefault();
+                        setDropPartyIdx(idx);
+                      }}
+                      onDragLeave={() => setDropPartyIdx((cur) => (cur === idx ? null : cur))}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDropPartyIdx(null);
+                        let payload = dragItem;
+                        if (!payload) {
+                          const raw = e.dataTransfer?.getData('text/plain') || '';
+                          if (raw.startsWith('party:')) {
+                            const from = Number(raw.slice(6));
+                            if (Number.isInteger(from) && save.party[from]) {
+                              payload = { zone: 'party', idx: from, uid: save.party[from].uid };
+                            }
+                          } else if (raw.startsWith('storage:')) {
+                            payload = { zone: 'storage', uid: raw.slice(8) };
+                          }
+                        }
+                        if (!payload) return;
+                        if (payload.zone === 'party' && payload.idx !== undefined) {
+                          swapPartySlots(payload.idx, idx);
+                        } else if (payload.zone === 'storage') {
+                          swapStorageIntoPartySlot(payload.uid, idx);
+                        }
+                        setDragItem(null);
+                      }}
+                      onDragEnd={() => {
+                        setDragItem(null);
+                        setDropPartyIdx(null);
+                      }}
+                    />
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Right column: Filter bar + 5x3 dark-velvet album + Fixed bottom 48px action bar */}
-            <div style={{ padding: '8px 11px 8px 11px', display: 'flex', flexDirection: 'column', gap: 6, minHeight: 0, overflow: 'hidden' }}>
-              {/* Search & Element filter bar */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+            {/* Right column: Filter bar (with GhibliSelect) + 5x3 grid + Inline bottom action bar */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, overflow: 'hidden' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="搜名称或编号…"
-                  className="j92-input"
-                  style={{ flex: '1 1 100px', minWidth: 80, height: 21, padding: '0 8px' }}
+                  className="party-hd-input"
+                  style={{ flex: '1 1 110px', minWidth: 90 }}
                 />
                 <button
                   type="button"
-                  className={`j92-pill ${typeFilter === 'ALL' ? 'is-active' : ''}`}
-                  onClick={() => setTypeFilter('ALL')}
-                  style={{ height: 21 }}
+                  className={`party-hd-pill ${typeFilter === 'ALL' ? 'is-active' : ''}`}
+                  onClick={() => {
+                    audio.playSfx('cardSnap');
+                    setTypeFilter('ALL');
+                  }}
                 >
                   全部
                 </button>
@@ -1904,77 +1314,59 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                   <button
                     key={t}
                     type="button"
-                    className={`j92-pill ${typeFilter === t ? 'is-active' : ''}`}
-                    onClick={() => setTypeFilter((cur) => (cur === t ? 'ALL' : t))}
-                    style={{ height: 21 }}
+                    className={`party-hd-pill ${typeFilter === t ? 'is-active' : ''}`}
+                    onClick={() => {
+                      audio.playSfx('cardSnap');
+                      setTypeFilter((cur) => (cur === t ? 'ALL' : t));
+                    }}
                   >
                     <span
                       style={{
-                        width: 6,
-                        height: 6,
+                        width: 8,
+                        height: 8,
                         borderRadius: '50%',
                         background: TYPE_META[t].bg,
-                        border: '0.6px solid rgba(255,255,255,0.6)',
+                        border: '1px solid var(--gh-ink)',
                       }}
                     />
                     {t}
                   </button>
                 ))}
-                <div style={{ position: 'relative', width: 66, flexShrink: 0 }}>
-                  <select
-                    aria-label="更多属性筛选"
-                    value={extraTypeSelected ? typeFilter : ''}
-                    onChange={(e) => setTypeFilter((e.target.value || 'ALL') as ElementType | 'ALL')}
-                    className="j92-input"
-                    style={{
-                      width: '100%',
-                      height: 21,
-                      fontSize: 10,
-                      padding: '0 18px 0 6px',
-                      appearance: 'none',
-                      WebkitAppearance: 'none',
-                      cursor: 'pointer',
-                      borderColor: extraTypeSelected ? '#FDE047' : '#8A4B1E',
-                    }}
-                  >
-                    <option value="">更多…</option>
-                    {ALL_TYPES.filter((t) => !QUICK_STORAGE_TYPES.includes(t)).map((t) => (
-                      <option key={t} value={t}>
-                        {TYPE_META[t].fullName}
-                      </option>
-                    ))}
-                  </select>
-                  <svg
-                    aria-hidden="true"
-                    width="10"
-                    height="10"
-                    viewBox="0 0 12 12"
-                    style={{ position: 'absolute', right: 5, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
-                  >
-                    <path d="M2.5 4.2 L6 7.8 L9.5 4.2" fill="none" stroke="#E5B97A" strokeWidth="1.6" strokeLinecap="round" />
-                  </svg>
-                </div>
+                <GhibliSelect
+                  ariaLabel="更多属性筛选"
+                  value={extraTypeSelected ? typeFilter : ''}
+                  options={extraTypeOptions}
+                  placeholder="更多属性…"
+                  onChange={(val) => setTypeFilter((val || 'ALL') as ElementType | 'ALL')}
+                  style={{ minWidth: 112 }}
+                />
 
                 {totalPages > 1 && (
-                  <div className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, color: '#F5D4A0' }}>
+                  <div className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
                     <button
                       type="button"
-                      className="j92-pill"
+                      className="party-hd-pill"
                       aria-label="上一页"
                       disabled={safePage <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      style={{ padding: '0 4px' }}
+                      onClick={() => {
+                        audio.playSfx('pageTurn');
+                        setPage((p) => Math.max(1, p - 1));
+                      }}
+                      style={{ padding: '0 7px' }}
                     >
                       ‹
                     </button>
                     <span>{safePage}/{totalPages}</span>
                     <button
                       type="button"
-                      className="j92-pill"
+                      className="party-hd-pill"
                       aria-label="下一页"
                       disabled={safePage >= totalPages}
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      style={{ padding: '0 4px' }}
+                      onClick={() => {
+                        audio.playSfx('pageTurn');
+                        setPage((p) => Math.min(totalPages, p + 1));
+                      }}
+                      style={{ padding: '0 7px' }}
                     >
                       ›
                     </button>
@@ -1982,36 +1374,26 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                 )}
               </div>
 
-              {/* 5x3 dark-velvet glowing collectible card grid */}
               {isFilteredEmpty ? (
-                <div
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8,
-                    border: '1px dashed rgba(186, 114, 52, 0.45)',
-                    borderRadius: 4,
-                    background: 'rgba(14, 4, 1, 0.5)',
-                    color: '#DFBE92',
-                    fontSize: 12,
-                    fontWeight: 800,
-                  }}
+                <GhibliEmptySlot
+                  label="未找到符合条件的仓库精灵"
+                  style={{ flex: 1, gap: 10 }}
                 >
-                  <span>未找到符合条件的仓库精灵</span>
+                  <span style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                    未找到符合条件的仓库精灵
+                  </span>
                   <button
                     type="button"
-                    className="j92bag-btn j92bag-btn--copper"
+                    className="party-hd-btn party-hd-btn--gold"
                     onClick={() => {
+                      audio.playSfx('cardSnap');
                       setQuery('');
                       setTypeFilter('ALL');
                     }}
                   >
                     重置筛选
                   </button>
-                </div>
+                </GhibliEmptySlot>
               ) : (
                 <div
                   style={{
@@ -2020,17 +1402,13 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                     display: 'grid',
                     gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                     gridTemplateRows: 'repeat(3, minmax(0, 1fr))',
-                    gap: 6,
+                    gap: 8,
                   }}
                 >
                   {Array.from({ length: STORAGE_PAGE_SIZE }).map((_, idx) => {
                     const inst = pageStorage[idx];
                     if (!inst) {
-                      return (
-                        <div key={`em-${idx}`} className="j92-store-empty">
-                          <EmptyStoreBall size={26} />
-                        </div>
-                      );
+                      return <GhibliEmptySlot key={`em-${idx}`} dark style={{ padding: 4 }} />;
                     }
                     const sSp = getSpecies(inst.speciesId);
                     const tm = TYPE_META[sSp.types[0]];
@@ -2051,7 +1429,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                           setDropPartyIdx(null);
                         }}
                         onClick={() => {
-                          audio.playSfx('click');
+                          audio.playSfx('cardSnap');
                           setSelectedRef({ zone: 'storage', uid: inst.uid });
                           setPendingRelease(null);
                         }}
@@ -2060,15 +1438,15 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                           else swapStorageIntoPartySlot(inst.uid, safePartyIdx);
                         }}
                         title={`${nm} Lv.${inst.level} · 可拖到左侧出战位互换`}
-                        className={`j92-store-card ${isSel ? 'is-selected' : ''}`}
+                        className={`party-hd-store-card ${isSel ? 'is-selected' : ''}`}
                       >
-                        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+                        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
                           <span
-                            className="j92-stroke-sm"
+                            className="party-hd-stroke-sm"
                             style={{
-                              fontSize: 9.8,
+                              fontSize: 11,
                               fontWeight: 900,
-                              color: '#FFF1D4',
+                              color: '#FFF6DF',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
@@ -2078,28 +1456,28 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                           </span>
                           <span
                             style={{
-                              fontSize: 8.5,
+                              fontSize: 9.5,
                               fontWeight: 900,
-                              padding: '0 3px',
-                              borderRadius: 2,
+                              padding: '1px 4px',
+                              borderRadius: 4,
                               background: tm.bg,
-                              border: `0.7px solid ${tm.highlight}`,
+                              border: `1px solid ${tm.highlight}`,
                               color: '#FFF',
                               flexShrink: 0,
-                              lineHeight: 1.35,
+                              lineHeight: 1.2,
                             }}
                           >
                             {tm.short}
                           </span>
                         </div>
                         <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                          <SpriteArt speciesId={getDisplaySpeciesId(inst)} isShiny={inst.isShiny} maxSize={40} alt={nm} />
+                          <SpriteArt speciesId={getDisplaySpeciesId(inst)} isShiny={inst.isShiny} maxSize={48} alt={nm} />
                         </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
-                          <span className="tabular j92-stroke-sm" style={{ fontSize: 9.5, fontWeight: 900, color: '#FFE49E', lineHeight: 1 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                          <span className="tabular party-hd-stroke-sm" style={{ fontSize: 10.5, fontWeight: 900, color: '#FFE49E', lineHeight: 1 }}>
                             Lv.{inst.level}
                           </span>
-                          <CrownStrip quality={inst.crownGrade} isShiny={inst.isShiny} size={8} />
+                          <CrownStrip quality={inst.crownGrade} isShiny={inst.isShiny} size={9} />
                         </div>
                       </button>
                     );
@@ -2107,79 +1485,58 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                 </div>
               )}
 
-              {/* Fixed-height 46px bottom action bar — swaps in-place for release confirm (0px grid shift!) */}
+              {/* Fixed-height bottom action bar — inline release confirmation (NO role="dialog") */}
               <div
                 style={{
-                  height: 46,
+                  height: 52,
                   flexShrink: 0,
-                  padding: '0 10px',
-                  borderRadius: 3,
+                  padding: '0 12px',
+                  borderRadius: 9,
                   background: pendingRelease
-                    ? 'linear-gradient(180deg, #4B1012 0%, #2D0809 100%)'
-                    : 'linear-gradient(180deg, rgba(46,16,5,0.95) 0%, rgba(22,6,1,0.96) 100%)',
-                  border: `1.4px solid ${pendingRelease ? '#F87171' : '#B66F30'}`,
+                    ? 'linear-gradient(180deg, #7F1D1D 0%, #450A0A 100%)'
+                    : 'linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-deep) 100%)',
+                  border: `2px solid ${pendingRelease ? '#FCA5A5' : 'var(--gh-ink)'}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: 8,
+                  gap: 10,
                 }}
               >
                 {pendingRelease ? (
                   <>
                     <div
                       data-role="release-confirm-text"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 7,
-                        flex: 1,
-                        minWidth: 0,
-                      }}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}
                     >
-                      <img
-                        src={assetUrl(UI_ICON.heart)}
-                        alt=""
-                        aria-hidden="true"
-                        onError={handleImgError}
-                        style={{ width: 17, height: 17, flexShrink: 0 }}
-                      />
+                      <img src={assetUrl(UI_ICON.heart)} alt="" aria-hidden="true" onError={handleImgError} style={{ width: 20, height: 20, flexShrink: 0 }} />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, lineHeight: 1.25 }}>
-                        <span
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 800,
-                            color: '#FEE2E2',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
+                        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FEE2E2', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           确认放生「{spriteName(pendingRelease)} Lv.{pendingRelease.level}」？
                         </span>
-                        <span style={{ fontSize: 9.8, fontWeight: 700, color: '#FCA5A5', whiteSpace: 'nowrap' }}>
-                          全队永久 +1 战力 · 不可找回
+                        <span style={{ fontSize: 11, fontWeight: 700, color: '#FCA5A5', whiteSpace: 'nowrap' }}>
+                          全队永久 +1 战力 · 放生后不可找回
                         </span>
                       </div>
                     </div>
-                    <div style={{ display: 'inline-flex', gap: 6, flexShrink: 0 }}>
-                      <button type="button" className="j92bag-btn j92bag-btn--copper" onClick={() => setPendingRelease(null)}>
+                    <div style={{ display: 'inline-flex', gap: 8, flexShrink: 0 }}>
+                      <button type="button" className="party-hd-btn party-hd-btn--copper" onClick={() => setPendingRelease(null)}>
                         取消
                       </button>
-                      <button type="button" className="j92bag-btn j92bag-btn--danger-solid" onClick={confirmRelease}>
+                      <button type="button" className="party-hd-btn party-hd-btn--danger" onClick={confirmRelease}>
                         确认放生
                       </button>
                     </div>
                   </>
                 ) : selectedPet ? (
                   <>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                       <div
                         style={{
-                          width: 34,
-                          height: 34,
-                          borderRadius: 3,
-                          background: '#1A0602',
-                          border: '1.2px solid #B66F30',
+                          width: 38,
+                          height: 38,
+                          borderRadius: 7,
+                          background: 'var(--gh-parch-hi)',
+                          border: '1.8px solid var(--gh-ink)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -2189,36 +1546,36 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                         <SpriteArt
                           speciesId={getDisplaySpeciesId(selectedPet.inst)}
                           isShiny={selectedPet.inst.isShiny}
-                          maxSize={30}
+                          maxSize={34}
                           alt={spriteName(selectedPet.inst)}
                         />
                       </div>
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                          <span style={{ fontSize: 12, fontWeight: 900, color: '#FFF2D6', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: 13, fontWeight: 900, color: '#FFF7DF', whiteSpace: 'nowrap' }}>
                             {spriteName(selectedPet.inst)}
                           </span>
-                          <span className="tabular" style={{ fontSize: 10.5, fontWeight: 800, color: '#F5C97B' }}>
+                          <span className="tabular" style={{ fontSize: 11.5, fontWeight: 900, color: '#FFE484' }}>
                             Lv.{selectedPet.inst.level}
                           </span>
                         </div>
-                        <CrownStrip quality={selectedPet.inst.crownGrade} isShiny={selectedPet.inst.isShiny} size={9} />
+                        <CrownStrip quality={selectedPet.inst.crownGrade} isShiny={selectedPet.inst.isShiny} size={10} />
                       </div>
                     </div>
 
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                       {selectedPet.zone === 'storage' ? (
                         save.party.length < MAX_PARTY_SIZE ? (
                           <button
                             type="button"
-                            className="j92bag-btn j92bag-btn--green j92-stroke-sm"
+                            className="party-hd-btn party-hd-btn--green"
                             onClick={() => handleWithdraw(selectedPet.inst.uid)}
                           >
                             一键入队
                           </button>
                         ) : (
                           <>
-                            <span style={{ fontSize: 10, fontWeight: 800, color: '#E2BA86', whiteSpace: 'nowrap' }}>
+                            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#FFE49E', whiteSpace: 'nowrap' }}>
                               {anchorPartyPet?.isStarter
                                 ? '请点选 2~6 号位'
                                 : `目标 ${safePartyIdx + 1} 号位 ${anchorPartyPet ? spriteName(anchorPartyPet) : ''}`}
@@ -2226,7 +1583,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                             {anchorPartyPet && (
                               <button
                                 type="button"
-                                className="j92bag-btn j92bag-btn--gold j92-stroke-gold"
+                                className="party-hd-btn party-hd-btn--gold"
                                 disabled={anchorPartyPet.isStarter}
                                 onClick={() => swapStorageIntoPartySlot(selectedPet.inst.uid, safePartyIdx)}
                               >
@@ -2240,7 +1597,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                           {save.party.findIndex((p) => p.uid === selectedPet.inst.uid) > 0 && (
                             <button
                               type="button"
-                              className="j92bag-btn j92bag-btn--gold j92-stroke-gold"
+                              className="party-hd-btn party-hd-btn--gold"
                               onClick={() => {
                                 const i = save.party.findIndex((p) => p.uid === selectedPet.inst.uid);
                                 if (i > 0) swapPartySlots(i, 0);
@@ -2251,7 +1608,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                           )}
                           <button
                             type="button"
-                            className="j92bag-btn j92bag-btn--copper"
+                            className="party-hd-btn party-hd-btn--copper"
                             disabled={selectedPet.inst.isStarter || save.party.length <= 1}
                             onClick={() => handleDeposit(selectedPet.inst.uid)}
                           >
@@ -2260,11 +1617,9 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                         </>
                       )}
 
-                      <span aria-hidden="true" style={{ width: 1, height: 22, background: '#8C4D20' }} />
-
                       <button
                         type="button"
-                        className="j92bag-btn j92bag-btn--danger"
+                        className="party-hd-btn party-hd-btn--danger"
                         disabled={selectedPet.inst.isStarter}
                         onClick={() => requestRelease(selectedPet.inst)}
                         title={
@@ -2272,14 +1627,13 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                             ? '初始伙伴受永久保护，不可放生'
                             : '爱心放生：全队永久 +1 战力'
                         }
-                        style={{ padding: '0 9px', fontSize: 10.5 }}
                       >
                         {selectedPet.inst.isStarter ? '受保护' : '爱心放生'}
                       </button>
                     </div>
                   </>
                 ) : (
-                  <span style={{ fontSize: 11.5, color: '#D4AF80', fontWeight: 700 }}>
+                  <span style={{ fontSize: 12.5, color: '#FFF3D4', fontWeight: 800 }}>
                     点选左侧出战精灵或右侧仓库卡册即可编队互换。
                   </span>
                 )}
@@ -2288,24 +1642,16 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
           </div>
         </div>
 
-        {/* Crisp SVG outer bevel frame */}
-        <svg className="j92-frame-svg" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-          <polygon
-            points={`20,1 ${W - 1},1 ${W - 1},${H - 1} 1,${H - 1} 1,20`}
-            fill="none"
-            stroke="#060100"
-            strokeWidth="3.2"
-          />
-          <polygon
-            points={`21,2.2 ${W - 2.2},2.2 ${W - 2.2},${H - 2.2} 2.2,${H - 2.2} 2.2,21`}
-            fill="none"
-            stroke="#D99F6A"
-            strokeWidth="1.6"
-          />
-        </svg>
-
-        <button type="button" className="j92-close" aria-label="关闭" onClick={onClose}>
-          <CloseXIcon />
+        <button
+          type="button"
+          className="party-hd-close"
+          aria-label="关闭"
+          onClick={() => {
+            audio.playSfx('uiClose');
+            onClose();
+          }}
+        >
+          <HandPaintedIcon name="close" size={16} color="#1E0B03" />
         </button>
       </div>
     </div>
@@ -2313,7 +1659,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
 };
 
 /* ============================================================================
- * 1:1 2013 原版「技能替换面板」(exact match to ref_skill_swap_07.jpg!)
+ * Sunny Ghibli HD 「技能替换」浮窗（左展示台 + 2×2 招式槽 + 内联遗忘确认 + 右可替换池）
  * ============================================================================ */
 export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
   sprite,
@@ -2322,7 +1668,19 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
   onClose,
   initialSlot = 0,
 }) => {
-  useJ92Escape(onClose);
+  const [pendingRemoveSlot, setPendingRemoveSlot] = useState<number | null>(null);
+
+  useEffect(() => {
+    audio.playSfx('uiOpen');
+  }, []);
+
+  useLayerEscape(() => {
+    if (pendingRemoveSlot !== null) {
+      setPendingRemoveSlot(null);
+    } else {
+      onClose();
+    }
+  });
 
   const sp = getSpecies(sprite.speciesId);
   const dispId = getDisplaySpeciesId(sprite);
@@ -2369,22 +1727,29 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
     }
     if (nextPps[targetSid] === undefined) nextPps[targetSid] = sk.pp;
     onApplySkills(nextIds, nextPps);
+    setPendingRemoveSlot(null);
     audio.playSfx('buff');
     onToast?.(`「${nm}」已装配【${sk.name}】！`);
   };
 
-  const handleRemove = () => {
+  const confirmRemove = () => {
+    if (pendingRemoveSlot === null) return;
     if (sprite.skillIds.length <= 1) {
       audio.playSfx('errorBuzz');
       onToast?.('至少需要保留 1 个出战招式！');
+      setPendingRemoveSlot(null);
       return;
     }
-    const sid = sprite.skillIds[activeSlot];
-    if (!sid) return;
-    const nextIds = sprite.skillIds.filter((_, i) => i !== activeSlot);
+    const sid = sprite.skillIds[pendingRemoveSlot];
+    if (!sid) {
+      setPendingRemoveSlot(null);
+      return;
+    }
+    const nextIds = sprite.skillIds.filter((_, i) => i !== pendingRemoveSlot);
     onApplySkills(nextIds, { ...sprite.skillPps });
-    setActiveSlot(Math.max(0, Math.min(activeSlot, nextIds.length - 1)));
-    audio.playSfx('click');
+    setActiveSlot(Math.max(0, Math.min(pendingRemoveSlot, nextIds.length - 1)));
+    setPendingRemoveSlot(null);
+    audio.playSfx('cardSnap');
     onToast?.(`已卸下【${getSkill(sid).name}】。`);
   };
 
@@ -2394,13 +1759,9 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
       ? getSkill(selectedPoolId)
       : null;
 
-  const W = 660;
-  const H = 378;
-  const LEFT_W = 418;
-
   return (
     <div
-      className="j92-backdrop"
+      className="party-hd-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={`${nm} 更换技能`}
@@ -2408,248 +1769,282 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="j92bag-shell j92-modal-box" data-modal="skill-awaken" style={{ width: W, height: H }}>
-        <div
-          className="j92-surface"
-          style={{
-            clipPath: 'polygon(20px 0, 100% 0, 100% 100%, 0 100%, 0 20px)',
-            display: 'grid',
-            gridTemplateColumns: `${LEFT_W}px 1fr`,
-          }}
-        >
-          {/* Left pane: Sprite + 4 diagonal ribbons + 已有技能 2×2 + 替 换 CTA (1:1 ref_skill_swap_07!) */}
+      <div className="party-hd-shell" data-modal="skill-awaken" style={{ width: 880, height: 500 }}>
+        <div className="party-hd-wood-frame" style={{ height: '100%', padding: '14px' }}>
+          <span className="party-hd-rivet party-hd-rivet--tl" aria-hidden="true" />
+          <span className="party-hd-rivet party-hd-rivet--tr" aria-hidden="true" />
+          <span className="party-hd-rivet party-hd-rivet--bl" aria-hidden="true" />
+          <span className="party-hd-rivet party-hd-rivet--br" aria-hidden="true" />
+
           <div
+            className="party-hd-parchment"
             style={{
-              position: 'relative',
-              borderRight: '1.8px solid #C88446',
-              padding: '14px 16px 12px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: 8,
+              display: 'grid',
+              gridTemplateColumns: '520px 1fr',
+              gap: 14,
+              padding: '12px 16px',
             }}
           >
-            {/* Top half: Sprite + 4 diagonal-cut ribbons */}
-            <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: 10, alignItems: 'center', height: 132 }}>
-              <div style={{ position: 'relative', height: '100%', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-                <StageBallWatermark size={132} opacity={0.08} />
-                <div
-                  className={sprite.crownGrade >= 5 || sprite.isShiny ? 'j92-pedestal-rainbow' : 'j92-pedestal-classic'}
-                  style={{ width: 122, height: 22, bottom: 2 }}
-                />
-                <div style={{ position: 'relative', zIndex: 2, marginBottom: 7 }}>
-                  <SpriteArt speciesId={dispId} isShiny={sprite.isShiny} maxSize={122} alt={nm} />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div className="j92-ribbon-row" style={{ height: 25 }}>
-                  <span className="j92-ribbon-tag j92-stroke-gold" style={{ width: 70, fontSize: 11 }}>百科ID</span>
-                  <span className="j92-ribbon-val tabular">{String(sp.dexId).padStart(3, '0')}</span>
-                </div>
-                <div className="j92-ribbon-row" style={{ height: 25 }}>
-                  <span className="j92-ribbon-tag j92-stroke-gold" style={{ width: 70, fontSize: 11 }}>属 性</span>
-                  <span className="j92-ribbon-val">{sp.types.join(' · ')}</span>
-                </div>
-                <div className="j92-ribbon-row" style={{ height: 25 }}>
-                  <span className="j92-ribbon-tag j92-stroke-gold" style={{ width: 70, fontSize: 11 }}>等 级</span>
-                  <span className="j92-ribbon-val tabular">{sprite.level}</span>
-                </div>
-                <div className="j92-ribbon-row is-blue" style={{ height: 25 }}>
-                  <span className="j92-ribbon-tag j92-stroke-sm" style={{ width: 70, fontSize: 11 }}>性 格</span>
-                  <span className="j92-ribbon-val">{formatNatureDisplay(sprite.nature)}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Section divider: ─── 已有技能 ─── */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ flex: 1, height: 1, background: 'linear-gradient(90deg, transparent, #D9923B)' }} />
-              <span className="j92-stroke-gold" style={{ fontSize: 12, fontWeight: 900, color: '#FFE499', letterSpacing: '0.08em' }}>
-                已有技能
-              </span>
-              <span style={{ flex: 1, height: 1, background: 'linear-gradient(90deg, #D9923B, transparent)' }} />
-            </div>
-
-            {/* 2x2 equipped octagonal element cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              {[0, 1, 2, 3].map((slotIdx) => {
-                const sid = sprite.skillIds[slotIdx];
-                if (!sid) {
-                  const isSel = activeSlot === slotIdx;
-                  return (
-                    <button
-                      key={`eq-empty-${slotIdx}`}
-                      type="button"
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setActiveSlot(slotIdx);
-                      }}
-                      style={{
-                        height: 55,
-                        borderRadius: 6,
-                        border: isSel ? '2px dashed #FDE047' : '1.4px dashed #8C5024',
-                        background: 'rgba(20, 6, 1, 0.56)',
-                        color: '#C79B6B',
-                        fontSize: 11,
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      空招式槽 {slotIdx + 1}
-                    </button>
-                  );
-                }
-                return (
-                  <OctSkillCard
-                    key={`eq-${slotIdx}-${sid}`}
-                    skillId={sid}
-                    curPp={sprite.skillPps[sid]}
-                    selected={activeSlot === slotIdx}
-                    height={55}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setActiveSlot(slotIdx);
-                    }}
-                    onMouseEnter={() => setHoverSkillId(sid)}
-                    onMouseLeave={() => setHoverSkillId(null)}
+            {/* Left pane */}
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10, minHeight: 0 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '185px 1fr', gap: 12, alignItems: 'center', height: 156 }}>
+                <div style={{ position: 'relative', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <ElementalPedestal
+                    speciesId={dispId}
+                    petName={nm}
+                    primaryType={sp.types[0]}
+                    isShiny={sprite.isShiny}
+                    crownGrade={sprite.crownGrade}
+                    maxSpriteSize={114}
+                    compact
                   />
-                );
-              })}
-            </div>
-
-            {/* Full readable skill preview + chamfered copper 替 换 CTA */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              {previewSkill && (
-                <div
-                  style={{
-                    fontSize: 9.8,
-                    fontWeight: 700,
-                    lineHeight: 1.3,
-                    color: '#F3D6A8',
-                    background: 'rgba(14, 4, 1, 0.76)',
-                    border: '1px solid #8A4D20',
-                    borderRadius: 2,
-                    padding: '3.5px 8px',
-                    minHeight: 30,
-                  }}
-                >
-                  <strong style={{ color: '#FFE488' }}>{previewSkill.name}</strong>
-                  {' · '}
-                  {previewSkill.power > 0 ? `威力 ${previewSkill.power}` : '辅助强化'}
-                  {' · 命中 '}
-                  {previewSkill.accuracy === 0 || previewSkill.accuracy >= 999 ? '必中' : `${previewSkill.accuracy}%`}
-                  {' — '}
-                  {previewSkill.description}
                 </div>
-              )}
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-                <button
-                  type="button"
-                  className="j92bag-btn j92bag-btn--gold j92-stroke-gold"
-                  disabled={!canSwap}
-                  onClick={() => executeSwap()}
-                  style={{
-                    width: 118,
-                    height: 29,
-                    fontSize: 13.5,
-                    letterSpacing: '0.32em',
-                    paddingLeft: 16,
-                    clipPath: 'polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%)',
-                  }}
-                >
-                  {sprite.skillIds.length < 4 && !sprite.skillIds[activeSlot] ? '装备' : '替换'}
-                </button>
-                {sprite.skillIds.length > 1 && sprite.skillIds[activeSlot] && (
-                  <button
-                    type="button"
-                    className="j92bag-btn j92bag-btn--copper"
-                    onClick={handleRemove}
-                    style={{ height: 26, fontSize: 11, padding: '0 10px' }}
-                  >
-                    卸下第 {activeSlot + 1} 槽
-                  </button>
-                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  <div className="party-hd-ribbon-row" style={{ height: 30 }}>
+                    <span className="party-hd-ribbon-tag" style={{ width: 76, fontSize: 11.5 }}>百科ID</span>
+                    <span className="party-hd-ribbon-val tabular">{String(sp.dexId).padStart(3, '0')}</span>
+                  </div>
+                  <div className="party-hd-ribbon-row" style={{ height: 30 }}>
+                    <span className="party-hd-ribbon-tag" style={{ width: 76, fontSize: 11.5 }}>属 性</span>
+                    <span className="party-hd-ribbon-val">{sp.types.join(' · ')}</span>
+                  </div>
+                  <div className="party-hd-ribbon-row" style={{ height: 30 }}>
+                    <span className="party-hd-ribbon-tag" style={{ width: 76, fontSize: 11.5 }}>等 级</span>
+                    <span className="party-hd-ribbon-val tabular">Lv.{sprite.level}</span>
+                  </div>
+                  <div className="party-hd-ribbon-row party-hd-ribbon-row--azure" style={{ height: 30 }}>
+                    <span className="party-hd-ribbon-tag" style={{ width: 76, fontSize: 11.5 }}>性 格</span>
+                    <span className="party-hd-ribbon-val">{formatNatureDisplay(sprite.nature)}</span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
 
-          {/* Right pane: 可替换技能 vertical scrollable column */}
-          <div style={{ padding: '12px 12px 10px 12px', display: 'flex', flexDirection: 'column', gap: 6, minHeight: 0, overflow: 'hidden' }}>
-            <div style={{ textAlign: 'center', flexShrink: 0 }}>
-              <div className="j92-stroke-gold" style={{ fontSize: 15.5, fontWeight: 900, color: '#FFE580', letterSpacing: '0.1em', lineHeight: 1.2 }}>
-                可替换技能
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ flex: 1, height: 2, background: 'linear-gradient(90deg, transparent, #8E4A20)' }} />
+                <span style={{ fontSize: 13, fontWeight: 900, color: 'var(--gh-parch-ink)', letterSpacing: '0.08em' }}>
+                  已有出战招式
+                </span>
+                <span style={{ flex: 1, height: 2, background: 'linear-gradient(90deg, #8E4A20, transparent)' }} />
               </div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: '#DFBE92', marginTop: 1 }}>
-                点选招式后点「替换」（双击直换）
-              </div>
-            </div>
 
-            <div
-              className="j92-scroll"
-              style={{
-                flex: 1,
-                minHeight: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 7,
-                overflowY: 'auto',
-                paddingRight: 4,
-              }}
-            >
-              {poolIds.map((sid) => {
-                const equipped = sprite.skillIds.includes(sid);
-                return (
-                  <div
-                    key={sid}
-                    onDoubleClick={() => {
-                      if (!equipped) executeSwap(sid);
-                    }}
-                    style={{ flexShrink: 0 }}
-                  >
+              {/* 2x2 equipped octagonal element cards */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                {[0, 1, 2, 3].map((slotIdx) => {
+                  const sid = sprite.skillIds[slotIdx];
+                  if (!sid) {
+                    const isSel = activeSlot === slotIdx;
+                    return (
+                      <button
+                        key={`eq-empty-${slotIdx}`}
+                        type="button"
+                        onClick={() => {
+                          audio.playSfx('cardSnap');
+                          setActiveSlot(slotIdx);
+                          setPendingRemoveSlot(null);
+                        }}
+                        style={{
+                          padding: 0,
+                          border: 'none',
+                          background: 'transparent',
+                          cursor: 'pointer',
+                          borderRadius: 8,
+                          boxShadow: isSel ? '0 0 0 2.5px #F5B82E' : undefined,
+                        }}
+                      >
+                        <GhibliEmptySlot
+                          label={`空招式槽 ${slotIdx + 1}`}
+                          style={{ height: 64, width: '100%', padding: '4px 8px' }}
+                        />
+                      </button>
+                    );
+                  }
+                  return (
                     <OctSkillCard
+                      key={`eq-${slotIdx}-${sid}`}
                       skillId={sid}
-                      selected={selectedPoolId === sid && !equipped}
-                      dimmed={equipped}
-                      badgeText={equipped ? '已装备' : undefined}
-                      height={54}
+                      curPp={sprite.skillPps[sid]}
+                      selected={activeSlot === slotIdx}
+                      height={64}
                       onClick={() => {
-                        audio.playSfx('click');
-                        setSelectedPoolId(sid);
+                        audio.playSfx('cardSnap');
+                        setActiveSlot(slotIdx);
+                        setPendingRemoveSlot(null);
                       }}
                       onMouseEnter={() => setHoverSkillId(sid)}
                       onMouseLeave={() => setHoverSkillId(null)}
                     />
+                  );
+                })}
+              </div>
+
+              {/* Skill preview + inline forget/replace actions (NO role="dialog") */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {previewSkill && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      lineHeight: 1.35,
+                      color: 'var(--gh-parch-ink)',
+                      background: 'rgba(255, 252, 240, 0.85)',
+                      border: '1.6px solid rgba(110, 62, 22, 0.5)',
+                      borderRadius: 8,
+                      padding: '6px 10px',
+                      minHeight: 40,
+                    }}
+                  >
+                    <strong style={{ color: '#9A3412' }}>{previewSkill.name}</strong>
+                    {' · '}
+                    {previewSkill.power > 0 ? `威力 ${previewSkill.power}` : '辅助强化'}
+                    {' · 命中 '}
+                    {previewSkill.accuracy === 0 || previewSkill.accuracy >= 999 ? '必中' : `${previewSkill.accuracy}%`}
+                    {' — '}
+                    {previewSkill.description}
                   </div>
-                );
-              })}
+                )}
+
+                {pendingRemoveSlot !== null && sprite.skillIds[pendingRemoveSlot] ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '6px 12px',
+                      borderRadius: 8,
+                      background: '#7F1D1D',
+                      border: '2px solid var(--gh-ink)',
+                      color: '#FEE2E2',
+                    }}
+                  >
+                    <span style={{ fontSize: 12.5, fontWeight: 900 }}>
+                      确认卸下【{getSkill(sprite.skillIds[pendingRemoveSlot]).name}】？
+                    </span>
+                    <div style={{ display: 'inline-flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="party-hd-btn party-hd-btn--copper"
+                        onClick={() => setPendingRemoveSlot(null)}
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        className="party-hd-btn party-hd-btn--danger"
+                        onClick={confirmRemove}
+                      >
+                        确认卸下
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+                    <button
+                      type="button"
+                      className="party-hd-btn party-hd-btn--gold"
+                      disabled={!canSwap}
+                      onClick={() => executeSwap()}
+                      style={{ minWidth: 132, height: 32, fontSize: 13.5 }}
+                    >
+                      {sprite.skillIds.length < 4 && !sprite.skillIds[activeSlot] ? '装备招式' : '替换招式'}
+                    </button>
+                    {sprite.skillIds.length > 1 && sprite.skillIds[activeSlot] && (
+                      <button
+                        type="button"
+                        className="party-hd-btn party-hd-btn--copper"
+                        onClick={() => {
+                          audio.playSfx('cardSnap');
+                          setPendingRemoveSlot(activeSlot);
+                        }}
+                        style={{ height: 32 }}
+                      >
+                        卸下第 {activeSlot + 1} 槽
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div style={{ textAlign: 'center', fontSize: 9.5, fontWeight: 800, color: '#B8895C', flexShrink: 0 }}>
-              已领悟 {poolIds.length} 招 · 当前目标第 {activeSlot + 1} 槽
+            {/* Right pane: Scrollable skill pool */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                minHeight: 0,
+                overflow: 'hidden',
+                borderLeft: '2px solid rgba(110, 62, 22, 0.28)',
+                paddingLeft: 14,
+              }}
+            >
+              <div style={{ textAlign: 'center', flexShrink: 0 }}>
+                <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--gh-parch-ink)', letterSpacing: '0.08em' }}>
+                  可替换技能
+                </div>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gh-parch-sub)', marginTop: 2 }}>
+                  点选招式后点「替换招式」（双击直换）
+                </div>
+              </div>
+
+              <div
+                className="party-hd-scroll"
+                style={{
+                  flex: 1,
+                  minHeight: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  overflowY: 'auto',
+                  paddingRight: 4,
+                }}
+              >
+                {poolIds.map((sid) => {
+                  const equipped = sprite.skillIds.includes(sid);
+                  return (
+                    <div
+                      key={sid}
+                      onDoubleClick={() => {
+                        if (!equipped) executeSwap(sid);
+                      }}
+                      style={{ flexShrink: 0 }}
+                    >
+                      <OctSkillCard
+                        skillId={sid}
+                        selected={selectedPoolId === sid && !equipped}
+                        dimmed={equipped}
+                        badgeText={equipped ? '已装备' : undefined}
+                        height={62}
+                        onClick={() => {
+                          audio.playSfx('cardSnap');
+                          setSelectedPoolId(sid);
+                        }}
+                        onMouseEnter={() => setHoverSkillId(sid)}
+                        onMouseLeave={() => setHoverSkillId(null)}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div style={{ textAlign: 'center', fontSize: 11.5, fontWeight: 800, color: 'var(--gh-parch-sub)', flexShrink: 0 }}>
+                已领悟 {poolIds.length} 招 · 当前目标第 {activeSlot + 1} 槽
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Crisp SVG outer double bevel frame */}
-        <svg className="j92-frame-svg" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-          <polygon
-            points={`20,1 ${W - 1},1 ${W - 1},${H - 1} 1,${H - 1} 1,20`}
-            fill="none"
-            stroke="#060100"
-            strokeWidth="3.2"
-          />
-          <polygon
-            points={`21,2.2 ${W - 2.2},2.2 ${W - 2.2},${H - 2.2} 2.2,${H - 2.2} 2.2,21`}
-            fill="none"
-            stroke="#D99F6A"
-            strokeWidth="1.6"
-          />
-        </svg>
-
-        <button type="button" className="j92-close" aria-label="关闭" onClick={onClose}>
-          <CloseXIcon />
+        <button
+          type="button"
+          className="party-hd-close"
+          aria-label="关闭"
+          onClick={() => {
+            audio.playSfx('uiClose');
+            onClose();
+          }}
+        >
+          <HandPaintedIcon name="close" size={16} color="#1E0B03" />
         </button>
       </div>
     </div>
@@ -2657,8 +2052,9 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
 };
 
 /* ============================================================================
- * 1:1 2013 原版《少年精灵王》随身「精灵背包」主浮窗 (712 × 374 px)
- * 严格悬浮于 960×560 舞台中央，顶/底/右世界 HUD 完整露出不裁切！
+ * Sunny Ghibli × Modern Pokemon HD 「精灵背包 & 培养台」主浮窗 (960 × 520 px)
+ * Centered inside 1280×720 stage with cedar-mahogany 9-slice frame,
+ * Elemental Aura Pedestal, parchment ribbons, StatRadarChart & 4 slanted tabs!
  * ============================================================================ */
 export const PartyModal: React.FC<PartyModalProps> = ({
   save,
@@ -2693,7 +2089,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   const [hoveredStat, setHoveredStat] = useState<StatKey | null>(null);
   const [hoveredSkillSlot, setHoveredSkillSlot] = useState<number | null>(null);
 
-  // 精灵道具 3×4 暖金格状态
+  // Items tab state
   const [itemSub, setItemSub] = useState<ItemSubFilter>('all');
   const [itemPage, setItemPage] = useState(1);
   const [selectedItemId, setSelectedItemId] = useState<string>('donut_small');
@@ -2705,7 +2101,11 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   const [feedPop, setFeedPop] = useState<{ id: number; text: string } | null>(null);
   const [levelUpData, setLevelUpData] = useState<PartyLevelUpData | null>(null);
 
-  // Capture-phase Escape ONLY active when main PartyModal itself is rendered (IME-safe)
+  useEffect(() => {
+    audio.playSfx('uiOpen');
+  }, []);
+
+  // Capture-phase Escape ONLY active when main PartyModal itself is rendered
   useEffect(() => {
     if (showStorage || skillModalSlot !== null) return;
     const onKey = (e: KeyboardEvent) => {
@@ -2755,7 +2155,6 @@ export const PartyModal: React.FC<PartyModalProps> = ({
     [allPetItems, itemSub],
   );
 
-  // Reset to page 1 ONLY when switching sub-category (never kick player back from page 2/2!)
   useEffect(() => {
     setItemPage(1);
     setSelectedItemId((cur) => {
@@ -2767,7 +2166,6 @@ export const PartyModal: React.FC<PartyModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemSub]);
 
-  // Default to first owned item ONLY when switching into items tab (allow clicking ×0 freely!)
   useEffect(() => {
     if (tab !== 'items') return;
     setSelectedItemId((cur) => {
@@ -2778,7 +2176,6 @@ export const PartyModal: React.FC<PartyModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
-  // Auto-pick a sensible non-current nature target when switching pet or after changing nature
   useEffect(() => {
     if (!selected) return;
     const up = getUpgradedNatureName(selected.nature);
@@ -2788,7 +2185,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.uid, selected?.nature]);
 
-  // Single-layer replacement rendering for secondary modals (zero stacked double [X]!)
+  // Single-layer replacement rendering for secondary modals (modal stack depth <= 1)
   if (showStorage) {
     return (
       <SpriteStorageModal
@@ -2824,18 +2221,32 @@ export const PartyModal: React.FC<PartyModalProps> = ({
 
   if (!selected) {
     return (
-      <div className="j92-backdrop" role="dialog" aria-modal="true" aria-label="精灵背包" onClick={onClose}>
-        <div className="j92bag-shell j92-modal-box" style={{ width: 420, height: 180 }} onClick={(e) => e.stopPropagation()}>
-          <div className="j92-surface" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, border: '2px solid #D99F6A' }}>
-            <span style={{ fontSize: 14, fontWeight: 900, color: '#FFE499' }}>随身队伍还没有精灵哦！</span>
-            {save.storage.length > 0 && (
-              <button type="button" className="j92bag-btn j92bag-btn--gold j92-stroke-gold" onClick={() => setShowStorage(true)}>
-                打开精灵仓库 ({save.storage.length})
-              </button>
-            )}
+      <div className="party-hd-backdrop" role="dialog" aria-modal="true" aria-label="精灵背包" onClick={onClose}>
+        <div className="party-hd-shell" data-modal="party" style={{ width: 460, height: 210 }} onClick={(e) => e.stopPropagation()}>
+          <div className="party-hd-wood-frame" style={{ height: '100%' }}>
+            <div
+              className="party-hd-parchment"
+              style={{ alignItems: 'center', justifyContent: 'center', gap: 12 }}
+            >
+              <span style={{ fontSize: 15, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                随身队伍还没有精灵哦！
+              </span>
+              {save.storage.length > 0 && (
+                <button
+                  type="button"
+                  className="party-hd-btn party-hd-btn--gold"
+                  onClick={() => {
+                    audio.playSfx('cardSnap');
+                    setShowStorage(true);
+                  }}
+                >
+                  打开精灵仓库 ({save.storage.length})
+                </button>
+              )}
+            </div>
           </div>
-          <button type="button" className="j92-close" aria-label="关闭" onClick={onClose}>
-            <CloseXIcon />
+          <button type="button" className="party-hd-close" aria-label="关闭" onClick={onClose}>
+            <HandPaintedIcon name="close" size={16} color="#1E0B03" />
           </button>
         </div>
       </div>
@@ -2844,6 +2255,8 @@ export const PartyModal: React.FC<PartyModalProps> = ({
 
   const costumeBonus = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
   const sp = getSpecies(selected.speciesId);
+  const primaryType = sp.types[0];
+  const primaryTypeMeta = TYPE_META[primaryType] ?? TYPE_META['火'];
   const displayName = spriteName(selected);
   const displaySpeciesId = getDisplaySpeciesId(selected);
   const isEvolved = sp.id !== sp.baseStageId;
@@ -2865,7 +2278,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   const canRegularEvolve = Boolean(sp.evolvesTo && sp.evolveLevel && selected.level >= sp.evolveLevel);
   const canMegaEvolve = Boolean(!canRegularEvolve && sp.megaTo && selected.level >= 40);
   const isFollowing = selectedIndex === 0 && save.followUid === selected.uid;
-  const hasRainbowPedestal = selected.crownGrade >= 5 || selected.isShiny;
+  const isPrismatic = selected.crownGrade >= 5 || selected.isShiny;
 
   const sixStars = evaluateSixStars(selected);
   const litStarCount = sixStars.filter((s) => s.lit).length;
@@ -2944,7 +2357,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
       return next;
     });
     setSwapSourceIdx(null);
-    audio.playSfx('click');
+    audio.playSfx('cardSnap');
     const newLead = toIdx === 0 ? fromName : fromIdx === 0 ? toName : null;
     popFeedback(newLead ? `「${newLead}」成为首发！` : '已调换顺序！');
     onToast(
@@ -3144,7 +2557,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
       });
       audio.playSfx('buff');
       popFeedback(`${statLbl}努力 +${added}`);
-      onToast(`${displayName} ${statLbl}努力 ${before} → ${before + added}！`);
+      onToast(`${displayName} ${statLbl}努力值 ${before} → ${before + added}！`);
       return;
     }
 
@@ -3160,7 +2573,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
         return next;
       });
       audio.playSfx('buff');
-      popFeedback(`回收 ${reclaimed} 努力`);
+      popFeedback(`回收 ${reclaimed} 努力值`);
       onToast(`已将 ${reclaimed} 点努力值回收至努力值池！`);
       return;
     }
@@ -3217,13 +2630,6 @@ export const PartyModal: React.FC<PartyModalProps> = ({
     }
   };
 
-  // Exact 2013 92jlw.com proportions mapped 1:1 onto 960×560 stage (aspect 1.901!)
-  const W = 712;
-  const H = 374;
-  const LEFT_W = 236;
-  const TAB_H = 36;
-  const MAIN_H = H - TAB_H; // 338px
-
   const natureSummary =
     nature.plus && nature.minus
       ? `${BATTLE_STAT_LABEL[nature.plus]} +${Math.round((nature.plusMult - 1) * 100)}% · ${BATTLE_STAT_LABEL[nature.minus]} -${Math.round((1 - nature.minusMult) * 100)}%`
@@ -3234,21 +2640,20 @@ export const PartyModal: React.FC<PartyModalProps> = ({
       ? getSkill(selected.skillIds[hoveredSkillSlot])
       : null;
 
-  const tabs: ReadonlyArray<{ key: InternalTab; label: string }> = [
-    { key: 'info', label: '精灵资料' },
-    { key: 'stats', label: '精灵能力' },
-    { key: 'skills', label: '精灵技能' },
-    { key: 'items', label: '精灵道具' },
+  const tabs: ReadonlyArray<{ key: InternalTab; label: string; icon: 'book' | 'star' | 'sword' | 'backpack' }> = [
+    { key: 'info', label: '精灵资料', icon: 'book' },
+    { key: 'stats', label: '精灵能力', icon: 'star' },
+    { key: 'skills', label: '精灵技能', icon: 'sword' },
+    { key: 'items', label: '精灵道具', icon: 'backpack' },
   ];
 
-  // Compact sprite size in items tab so inline item action card sits cleanly inside center stage
   const isItemsTab = tab === 'items';
   const hasExtraItemPicker = Boolean(isItemsTab && (activeItem?.evBoost || (activeItem?.natureTonic && natureMode === 'preset')));
-  const stageSpriteMax = isItemsTab ? (hasExtraItemPicker ? 102 : 122) : 172;
+  const stageSpriteMax = isItemsTab ? (hasExtraItemPicker ? 98 : 120) : 186;
 
   return (
     <div
-      className="j92-backdrop"
+      className="party-hd-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label="精灵背包"
@@ -3256,34 +2661,15 @@ export const PartyModal: React.FC<PartyModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="j92bag-shell j92-modal-box" data-modal="party" style={{ width: W, height: H }}>
-        {/* Clipped chamfered mahogany window */}
-        <div
-          className="j92-surface"
-          style={{
-            clipPath: `polygon(22px 0, 100% 0, 100% ${MAIN_H}px, ${W - 22}px 100%, 0 100%, 0 22px)`,
-          }}
-        >
-          {/* LEFT COLUMN: 6 Iconic 2013 Slanted Metallic Pet Strips (full height 374px) */}
-          <div
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: LEFT_W,
-              padding: '10px 15px 12px 9px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              zIndex: 5,
-            }}
-          >
+      <div className="party-hd-shell" data-modal="party" style={{ width: 960, height: 520 }}>
+        <div className="party-hd-layout">
+          {/* LEFT COLUMN: 6 Slanted Party Strips */}
+          <div className="party-hd-left-col">
             {Array.from({ length: MAX_PARTY_SIZE }).map((_, idx) => {
               const p = save.party[idx] ?? null;
               const pMaxHp = p ? calcStats(p, costumeBonus).hp : 1;
               return (
-                <PartyStripRow
+                <PartySpriteStrip
                   key={p?.uid ?? `empty-${idx}`}
                   inst={p}
                   idx={idx}
@@ -3302,13 +2688,13 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                       else swapPartyOrder(swapSourceIdx, idx);
                       return;
                     }
-                    audio.playSfx('click');
+                    audio.playSfx('cardSnap');
                     setSelectedUid(p.uid);
                     setShowSixStarDrawer(false);
                   }}
                   onStartSwap={() => {
                     if (!p) return;
-                    audio.playSfx('click');
+                    audio.playSfx('cardSnap');
                     if (swapSourceIdx === idx) {
                       setSwapSourceIdx(null);
                       return;
@@ -3353,1128 +2739,1024 @@ export const PartyModal: React.FC<PartyModalProps> = ({
               );
             })}
 
-            {/* Authentic 2013 subtle drag-reorder tooltip (matches modal_10c_pet_bag_skills_water_243603) */}
             {(showDragHint || swapSourceIdx !== null) && save.party.length > 1 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  left: 22,
-                  bottom: 3,
-                  zIndex: 18,
-                  padding: '1px 7px',
-                  borderRadius: 2,
-                  background: 'rgba(18, 5, 1, 0.92)',
-                  border: '1px solid #C88446',
-                  color: swapSourceIdx !== null ? '#7DD3FC' : '#F6D8A4',
-                  fontSize: 9.5,
-                  fontWeight: 800,
-                  pointerEvents: 'none',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {swapSourceIdx !== null ? '点选另一只精灵互换位置' : '拖动精灵更换出战顺序'}
+              <div className="party-hd-drag-hint">
+                {swapSourceIdx !== null ? '点选另一只精灵互换位置' : '拖动精灵或点按钮调换顺序'}
               </div>
             )}
           </div>
 
-          {/* RIGHT MAIN PANEL (476 × 338 px) */}
-          <div
-            style={{
-              position: 'absolute',
-              left: LEFT_W,
-              top: 0,
-              right: 0,
-              height: MAIN_H,
-              padding: '9px 14px 8px 12px',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-            }}
-          >
-            {/* Subtle giant concentric Pokéball emblem behind pet showcase (7k7k_639207) */}
-            <div style={{ position: 'absolute', left: 10, top: 20, width: 226, height: 280, pointerEvents: 'none' }}>
-              <StageBallWatermark size={190} opacity={0.075} />
-            </div>
+          {/* RIGHT MAIN SHOWCASE STAGE + BOTTOM 4 FOLDER TABS */}
+          <div className="party-hd-right-wrap">
+            <div className="party-hd-wood-frame">
+              {/* Top Arch Elemental Crest Medallion */}
+              <div className="party-hd-arch-crest" aria-hidden="true">
+                <ElementalCrestGlyph type={primaryType} isPrismatic={isPrismatic} size={36} />
+              </div>
 
-            {/* TOP HEADER: 亲密程度 + 5 3D ruby hearts (or EXP bar on items tab!) */}
-            <div
-              style={{
-                position: 'relative',
-                zIndex: 6,
-                height: 28,
-                flexShrink: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                paddingLeft: 8,
-                paddingRight: 10,
-              }}
-            >
-              {isItemsTab ? (
-                <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: 230 }}>
-                    <span className="j92-stroke-sm" style={{ fontSize: 10.5, fontWeight: 900, color: '#F2C98A', whiteSpace: 'nowrap' }}>
-                      升级经验
-                    </span>
-                    <div
-                      style={{
-                        flex: 1,
-                        height: 12,
-                        borderRadius: 2,
-                        background: '#120804',
-                        border: '1.1px solid #60A5FA',
-                        overflow: 'hidden',
-                        position: 'relative',
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${expPct}%`,
-                          height: '100%',
-                          background: 'linear-gradient(180deg, #7DD3FC 0%, #0284C7 100%)',
-                          transition: 'width 260ms ease-out',
-                        }}
-                      />
-                      <span
-                        className="tabular j92-stroke-sm"
-                        style={{
-                          position: 'absolute',
-                          inset: 0,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: 9,
-                          fontWeight: 900,
-                          color: '#FFFFFF',
-                        }}
-                      >
-                        {selected.level >= MAX_LEVEL ? '已满级' : `${expPct}% · 差 ${remainExp.toLocaleString()}`}
-                      </span>
-                    </div>
-                  </div>
-                  <div style={{ width: 204, textAlign: 'center', fontSize: 11.5, fontWeight: 900, color: '#F6CC88' }}>
-                    请点击使用道具
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <span className="j92-stroke-sm" style={{ fontSize: 12.5, fontWeight: 900, color: '#F4C98B', letterSpacing: '0.03em' }}>
-                      亲密程度：{intimacyWord}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setShowSixStarDrawer((v) => !v);
-                      }}
-                      title="查看六星评定明细"
-                      className={`j92-pill ${showSixStarDrawer ? 'is-active' : ''}`}
-                      style={{ height: 18, fontSize: 9.8, padding: '0 6px' }}
-                    >
-                      ★ {litStarCount}/6
-                    </button>
-                  </div>
+              {/* Brass Corner Rivets & Pennant Ribbons */}
+              <span className="party-hd-rivet party-hd-rivet--tl" aria-hidden="true" />
+              <span className="party-hd-rivet party-hd-rivet--tr" aria-hidden="true" />
+              <span className="party-hd-rivet party-hd-rivet--bl" aria-hidden="true" />
+              <span className="party-hd-rivet party-hd-rivet--br" aria-hidden="true" />
+              <span className="party-hd-pennant party-hd-pennant--left" aria-hidden="true" />
+              <span className="party-hd-pennant party-hd-pennant--right" aria-hidden="true" />
 
-                  {/* 5 iconic 3D ruby red hearts (img2.6 RGBA!) */}
-                  <div
-                    title={`亲密度 ${friendship}/5（${intimacyWord}）`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                  >
-                    {[1, 2, 3, 4, 5].map((i) => (
-                      <img
-                        key={i}
-                        src={assetUrl(UI_ICON.heart)}
-                        alt=""
-                        aria-hidden="true"
-                        draggable={false}
-                        onError={handleImgError}
-                        style={{
-                          width: 24,
-                          height: 24,
-                          objectFit: 'contain',
-                          opacity: i <= friendship ? 1 : 0.2,
-                          filter: i <= friendship ? 'drop-shadow(0 1px 3px rgba(0,0,0,0.65))' : 'grayscale(0.9)',
-                        }}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
+              {/* Inner Warm Cream Parchment Canvas */}
+              <div className="party-hd-parchment">
+                <StageBallWatermark size={220} opacity={0.055} />
 
-            {/* TWO-COLUMN CONTENT: Center Hero Stage + Right Tab Content */}
-            <div
-              style={{
-                position: 'relative',
-                zIndex: 5,
-                flex: 1,
-                minHeight: 0,
-                display: 'grid',
-                gridTemplateColumns: isItemsTab ? '234px 1fr' : '226px 1fr',
-                gap: 10,
-                alignItems: 'stretch',
-              }}
-            >
-              {/* CENTER HERO STAGE */}
-              <div
-                style={{
-                  position: 'relative',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  minHeight: 0,
-                }}
-              >
-                {/* Live HP mini strip on items tab */}
-                {isItemsTab && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 4px', marginBottom: 2 }}>
-                    <span className="j92-stroke-sm" style={{ fontSize: 10, fontWeight: 900, color: '#8CFF4A', width: 24 }}>
-                      体力
-                    </span>
-                    <div className="j92-hp-track" style={{ height: 11 }}>
-                      <div className="j92-hp-fill" style={{ width: `${hpPct}%`, background: getHpBarFill(selected.hp, stats.hp) }} />
-                      <span className="j92-hp-text tabular j92-stroke-sm">
-                        {selected.hp}/{stats.hp}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Orbiting hand-drawn 2013 medallions (hidden down to 2 on cramped items picker) */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    top: isItemsTab ? 18 : 6,
-                    zIndex: 8,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: isItemsTab ? 4 : 7,
-                  }}
-                >
-                  <button
-                    type="button"
-                    className={`j92-medallion ${isShowingBase ? 'is-lit' : ''}`}
-                    disabled={!isEvolved}
-                    onClick={() => handleToggleStage(false)}
-                    title={isEvolved ? '切换最高形态 / 幼体萌态（不影响实力）' : '当前已是初始形态'}
-                    style={isItemsTab ? { width: 40, height: 36 } : undefined}
-                  >
-                    <img
-                      src={assetUrl(UI_ICON.stage)}
-                      alt="最高形态"
-                      onError={handleImgError}
-                      style={isItemsTab ? { width: 31, height: 31 } : undefined}
-                    />
-                    <span className="j92-medallion-label">{isShowingBase ? '幼体萌态' : '最高形态'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`j92-medallion ${isFollowing ? 'is-lit' : ''}`}
-                    onClick={handleSetFollow}
-                    title={isFollowing ? '当前正在跟随并首发' : '设为跟随伙伴并排至首位出战'}
-                    style={isItemsTab ? { width: 40, height: 36 } : undefined}
-                  >
-                    <img
-                      src={assetUrl(UI_ICON.follow)}
-                      alt="跟随"
-                      onError={handleImgError}
-                      style={isItemsTab ? { width: 31, height: 31 } : undefined}
-                    />
-                    <span className="j92-medallion-label">{isFollowing ? '跟随中' : '跟随'}</span>
-                  </button>
-
-                  {!isItemsTab && (
-                    <button
-                      type="button"
-                      className="j92-medallion"
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setShowStorage(true);
-                      }}
-                      title={`打开精灵仓库（共 ${save.storage.length} 只）`}
-                    >
-                      <img src={assetUrl(UI_ICON.storage)} alt="仓库" onError={handleImgError} />
-                      <span className="j92-medallion-label">仓库</span>
-                    </button>
-                  )}
-
-                  {!isItemsTab && (canRegularEvolve || canMegaEvolve) && (
-                    <button
-                      type="button"
-                      className="j92-medallion is-mega"
-                      onClick={() => {
-                        if (canRegularEvolve) handleEvolve();
-                        else {
-                          audio.playSfx('click');
-                          onRequestMegaEvo(selected);
-                        }
-                      }}
-                      title={canRegularEvolve ? '点击立即进化！' : '点击觉醒超进化！'}
-                    >
-                      <img src={assetUrl(UI_ICON.mega)} alt={canRegularEvolve ? '进化' : '超进化'} onError={handleImgError} />
-                      <span className="j92-medallion-label">{canRegularEvolve ? '进化' : '超进化'}</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Main sprite + glowing rainbow / gold pedestal (feet planted right on ring!) */}
-                <div
-                  style={{
-                    position: 'relative',
-                    flex: 1,
-                    minHeight: 0,
-                    display: 'flex',
-                    alignItems: 'flex-end',
-                    justifyContent: 'center',
-                    paddingLeft: 32,
-                  }}
-                >
-                  <div
-                    className={hasRainbowPedestal ? 'j92-pedestal-rainbow' : 'j92-pedestal-classic'}
-                    style={
-                      isItemsTab
-                        ? { width: 122, height: 24, left: 'calc(50% + 16px)', bottom: 2 }
-                        : { left: 'calc(50% + 16px)', bottom: 4 }
-                    }
-                  />
-                  <div
-                    style={{
-                      position: 'relative',
-                      zIndex: 3,
-                      marginBottom: isItemsTab ? 8 : 14,
-                    }}
-                  >
-                    <SpriteArt
-                      speciesId={displaySpeciesId}
-                      isShiny={selected.isShiny}
-                      maxSize={stageSpriteMax}
-                      alt={displayName}
-                      className="sprite-idle"
-                    />
-                  </div>
-
-                  {/* Centered floating feedback pop */}
-                  {feedPop && (
-                    <div
-                      key={feedPop.id}
-                      className="j92-float-pop tabular j92-stroke-gold"
-                      style={{
-                        position: 'absolute',
-                        top: 8,
-                        left: 'calc(50% + 14px)',
-                        zIndex: 15,
-                        padding: '2px 10px',
-                        borderRadius: 999,
-                        background: 'linear-gradient(180deg, #FFF59D 0%, #F59E0B 100%)',
-                        border: '1.6px solid #2A0D02',
-                        color: '#FFFDF2',
-                        fontSize: 12,
-                        fontWeight: 900,
-                        whiteSpace: 'nowrap',
-                        pointerEvents: 'none',
-                        boxShadow: '0 3px 10px rgba(0,0,0,0.65)',
-                      }}
-                    >
-                      {feedPop.text}
-                    </div>
-                  )}
-                </div>
-
-                {/* Bottom of Center Stage: Hex Star Crest + 5 Crowns (or Selected Item Use Card on items tab!) */}
-                {isItemsTab && activeItem && activePill ? (
-                  <div
-                    style={{
-                      position: 'relative',
-                      zIndex: 9,
-                      marginTop: 4,
-                      padding: '6px 8px',
-                      borderRadius: 3,
-                      background: 'linear-gradient(180deg, rgba(36, 11, 3, 0.96) 0%, rgba(16, 4, 1, 0.98) 100%)',
-                      border: '1.4px solid #C88446',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4.5,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {/* Header row: name + effect badge + owned */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 900, color: '#FFF3D4', whiteSpace: 'nowrap' }}>
-                          {activeItem.name}
+                {/* Top Header Bar */}
+                <div className="party-hd-header-bar">
+                  {isItemsTab ? (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: 274 }}>
+                        <span style={{ fontSize: 12, fontWeight: 900, color: 'var(--gh-parch-ink)', whiteSpace: 'nowrap' }}>
+                          升级经验
                         </span>
-                        <span
+                        <div
                           style={{
-                            fontSize: 9,
-                            fontWeight: 900,
-                            padding: '0.5px 4.5px',
-                            borderRadius: 2,
-                            background: activePill.bg,
-                            color: activePill.color,
-                            border: `0.9px solid ${activePill.border}`,
-                            whiteSpace: 'nowrap',
+                            flex: 1,
+                            height: 15,
+                            borderRadius: 999,
+                            background: '#2C1506',
+                            border: '1.6px solid var(--gh-ink)',
+                            overflow: 'hidden',
+                            position: 'relative',
                           }}
                         >
-                          {activePill.label}
-                        </span>
-                      </div>
-                      <span className="tabular" style={{ fontSize: 10, fontWeight: 800, color: activeItemOwned > 0 ? '#FDE68A' : '#FCA5A5', flexShrink: 0 }}>
-                        ×{activeItemOwned}
-                      </span>
-                    </div>
-
-                    {/* EV Fruit 6-stat compact grid (3×2 full Chinese names!) */}
-                    {activeItem.evBoost && (
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 2.5 }}>
-                        {STAT_META.map((sm) => (
-                          <button
-                            key={sm.key}
-                            type="button"
-                            className={`j92-pill ${evStat === sm.key ? 'is-active' : ''}`}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setEvStat(sm.key);
+                          <div
+                            style={{
+                              width: `${expPct}%`,
+                              height: '100%',
+                              background: 'linear-gradient(180deg, #64D8FF 0%, #126EC4 100%)',
+                              transition: 'width 240ms cubic-bezier(0.34, 1.56, 0.64, 1)',
                             }}
-                            title={`${sm.label} 当前努力 ${selected.evs[sm.key]}/${MAX_EV_SINGLE}`}
-                            style={{ height: 19, padding: 0, justifyContent: 'center', fontSize: 9.5 }}
+                          />
+                          <span
+                            className="tabular party-hd-stroke-sm"
+                            style={{
+                              position: 'absolute',
+                              inset: 0,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: 10.5,
+                              fontWeight: 900,
+                              color: '#FFFFFF',
+                            }}
                           >
-                            {sm.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Nature Tonic separated mode switch + target pills (current nature disabled!) */}
-                    {activeItem.natureTonic && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                          <div className="j92-seg" role="group" aria-label="性格培育方式">
-                            <button
-                              type="button"
-                              disabled={!upgradedNature}
-                              className={natureMode === 'upgrade' ? 'is-active' : ''}
-                              onClick={() => setNatureMode('upgrade')}
-                            >
-                              {upgradedNature ? `升→${upgradedNature}` : '已满Ⅲ阶'}
-                            </button>
-                            <button
-                              type="button"
-                              className={natureMode === 'preset' ? 'is-active' : ''}
-                              onClick={() => setNatureMode('preset')}
-                            >
-                              定向Ⅱ阶
-                            </button>
-                          </div>
-                          <span style={{ fontSize: 9.2, color: '#D4AF80', fontWeight: 700, whiteSpace: 'nowrap' }}>
-                            现:{selected.nature}
+                            {selected.level >= MAX_LEVEL ? '已满级' : `${expPct}% · 差 ${remainExp.toLocaleString()}`}
                           </span>
                         </div>
-                        {natureMode === 'preset' && (
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 2.5 }}>
-                            {POPULAR_T2_NATURE_NAMES.map((natName) => {
-                              const isCur = selected.nature === natName;
-                              const tip = formatNatureTip(natName);
-                              return (
-                                <button
-                                  key={natName}
-                                  type="button"
-                                  disabled={isCur}
-                                  title={isCur ? `${natName}（当前性格）` : tip}
-                                  className={`j92-pill ${targetNature === natName && !isCur ? 'is-active' : ''}`}
-                                  onClick={() => setTargetNature(natName)}
-                                  style={{ height: 18, padding: 0, justifyContent: 'center', fontSize: 9.4 }}
-                                >
-                                  {natName}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
                       </div>
-                    )}
-
-                    {/* Description, nature preview, or disabled reason (never awkwardly truncated!) */}
-                    <div
-                      style={{
-                        fontSize: 9.5,
-                        fontWeight: 700,
-                        lineHeight: 1.28,
-                        color: activeItemCheck.ok ? (activeItem.natureTonic ? '#BAE6FD' : '#DFC29A') : '#FCA5A5',
-                      }}
-                    >
-                      {!activeItemCheck.ok
-                        ? activeItemCheck.reason
-                        : activeItem.natureTonic
-                          ? natureMode === 'upgrade' && upgradedNature
-                            ? `将升阶为【${upgradedNature}】性格（强化原有增幅）`
-                            : `目标【${targetNature}】：${formatNatureTip(targetNature)}`
-                          : activeItem.evBoost
-                            ? `${STAT_META.find((s) => s.key === evStat)?.label}当前努力 ${selected.evs[evStat]}/${MAX_EV_SINGLE}，总计 ${totalEv}/${MAX_EV_TOTAL}`
-                            : activeItem.description}
-                    </div>
-
-                    {/* Stepper (when batchable) + Gold CTA */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                      {supportsBatchQty(activeItem) && activeItemOwned > 0 ? (
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                          <button
-                            type="button"
-                            className="j92-pill"
-                            aria-label="减少数量"
-                            disabled={!activeItemCheck.ok || clampedQty <= 1}
-                            onClick={() => setItemQty((q) => Math.max(1, q - 1))}
-                            style={{ width: 20, height: 22, padding: 0, justifyContent: 'center', fontSize: 13 }}
-                          >
-                            −
-                          </button>
-                          <span className="tabular" style={{ minWidth: 18, textAlign: 'center', fontSize: 11, fontWeight: 900, color: activeItemCheck.ok ? '#FFF4D2' : '#7D5E46' }}>
-                            {clampedQty}
-                          </span>
-                          <button
-                            type="button"
-                            className="j92-pill"
-                            aria-label="增加数量"
-                            disabled={!activeItemCheck.ok || clampedQty >= maxStepQty}
-                            onClick={() => setItemQty((q) => Math.min(maxStepQty, q + 1))}
-                            style={{ width: 20, height: 22, padding: 0, justifyContent: 'center', fontSize: 13 }}
-                          >
-                            +
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="tabular" style={{ fontSize: 9.4, fontWeight: 700, color: '#B8895C' }}>
-                          努力 {totalEv}/{MAX_EV_TOTAL} · {allMaxIv ? '满天赋' : '可升天赋'}
+                      <span style={{ fontSize: 13, fontWeight: 900, color: 'var(--gh-parch-sub)' }}>
+                        点选右侧道具培育「{displayName}」
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <div className="party-hd-pet-title">
+                        <span className="party-hd-pet-name">{displayName}</span>
+                        <span
+                          className="party-hd-type-pill"
+                          style={{ background: primaryTypeMeta.bg }}
+                        >
+                          {primaryTypeMeta.fullName}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            audio.playSfx('cardSnap');
+                            setShowSixStarDrawer((v) => !v);
+                          }}
+                          title="查看六星评定明细"
+                          className={`party-hd-pill ${showSixStarDrawer ? 'is-active' : ''}`}
+                          style={{ height: 22, fontSize: 11 }}
+                        >
+                          ★ {litStarCount}/6
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--gh-parch-sub)' }}>
+                          亲密：{intimacyWord}
+                        </span>
+                        <div title={`亲密度 ${friendship}/5（${intimacyWord}）`} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          {[1, 2, 3, 4, 5].map((i) => (
+                            <img
+                              key={i}
+                              src={assetUrl(UI_ICON.heart)}
+                              alt=""
+                              aria-hidden="true"
+                              draggable={false}
+                              onError={handleImgError}
+                              style={{
+                                width: 22,
+                                height: 22,
+                                objectFit: 'contain',
+                                opacity: i <= friendship ? 1 : 0.22,
+                                filter: i <= friendship ? 'drop-shadow(0 1px 2px rgba(30,11,3,0.4))' : 'grayscale(0.9)',
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Main Showcase Split: Center Pedestal + Right Tab Content */}
+                <div className="party-hd-stage-grid">
+                  {/* CENTER HERO PEDESTAL COLUMN */}
+                  <div className="party-hd-hero-col">
+                    {isItemsTab && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 4px', marginBottom: 2 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 900, color: 'var(--gh-parch-ink)', width: 28 }}>
+                          体力
+                        </span>
+                        <div className="party-hd-hp-track" style={{ height: 13 }}>
+                          <div
+                            className="party-hd-hp-fill"
+                            style={{
+                              width: `${hpPct}%`,
+                              background: 'linear-gradient(180deg, #9CFF48 0%, #399E12 100%)',
+                            }}
+                          />
+                          <span className="party-hd-hp-text tabular">
+                            {selected.hp}/{stats.hp}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Orbiting Hand-Painted Medallions */}
+                    <div className="party-hd-medallions" style={{ top: isItemsTab ? 20 : 4 }}>
+                      <button
+                        type="button"
+                        className={`party-hd-medallion ${isShowingBase ? 'party-hd-medallion--lit' : ''}`}
+                        disabled={!isEvolved}
+                        onClick={() => handleToggleStage(false)}
+                        title={isEvolved ? '切换最高形态 / 幼体萌态（不影响实力）' : '当前已是初始形态'}
+                        style={isItemsTab ? { width: 46, height: 42 } : undefined}
+                      >
+                        <img src={assetUrl(UI_ICON.stage)} alt="最高形态" onError={handleImgError} />
+                        <span className="party-hd-medallion-label">{isShowingBase ? '幼体萌态' : '最高形态'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`party-hd-medallion ${isFollowing ? 'party-hd-medallion--lit' : ''}`}
+                        onClick={handleSetFollow}
+                        title={isFollowing ? '当前正在跟随并首发' : '设为跟随伙伴并排至首位出战'}
+                        style={isItemsTab ? { width: 46, height: 42 } : undefined}
+                      >
+                        <img src={assetUrl(UI_ICON.follow)} alt="跟随" onError={handleImgError} />
+                        <span className="party-hd-medallion-label">{isFollowing ? '跟随中' : '跟随'}</span>
+                      </button>
+
+                      {!isItemsTab && (
+                        <button
+                          type="button"
+                          className="party-hd-medallion"
+                          onClick={() => {
+                            audio.playSfx('cardSnap');
+                            setShowStorage(true);
+                          }}
+                          title={`打开精灵仓库（共 ${save.storage.length} 只）`}
+                        >
+                          <img src={assetUrl(UI_ICON.storage)} alt="仓库" onError={handleImgError} />
+                          <span className="party-hd-medallion-label">仓库</span>
+                        </button>
                       )}
 
-                      <button
-                        type="button"
-                        className="j92bag-btn j92bag-btn--gold j92-stroke-gold"
-                        disabled={!activeItemCheck.ok}
-                        onClick={handleUseItem}
-                        style={{ height: 24, padding: '0 14px', fontSize: 11.5 }}
-                      >
-                        {getActionVerb(activeItem)}
-                      </button>
+                      {!isItemsTab && (canRegularEvolve || canMegaEvolve) && (
+                        <button
+                          type="button"
+                          className="party-hd-medallion party-hd-medallion--mega"
+                          onClick={() => {
+                            if (canRegularEvolve) handleEvolve();
+                            else {
+                              audio.playSfx('cardSnap');
+                              onRequestMegaEvo(selected);
+                            }
+                          }}
+                          title={canRegularEvolve ? '点击立即进化！' : '点击觉醒超进化！'}
+                        >
+                          <img src={assetUrl(UI_ICON.mega)} alt={canRegularEvolve ? '进化' : '超进化'} onError={handleImgError} />
+                          <span className="party-hd-medallion-label">{canRegularEvolve ? '进化' : '超进化'}</span>
+                        </button>
+                      )}
                     </div>
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      height: 32,
-                      flexShrink: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      paddingLeft: 8,
-                    }}
-                  >
-                    <HexStarTierCrest
-                      metal={sp.starTier.metal}
-                      stars={sp.starTier.stars}
-                      label={sp.starTier.label}
-                      size={30}
+
+                    {/* Animated Elemental Aura Pedestal */}
+                    <ElementalPedestal
+                      speciesId={displaySpeciesId}
+                      petName={displayName}
+                      primaryType={primaryType}
+                      isShiny={selected.isShiny}
+                      crownGrade={selected.crownGrade}
+                      maxSpriteSize={stageSpriteMax}
+                      compact={isItemsTab}
+                      motionKey={`${selected.uid}:${displaySpeciesId}:${selected.isShiny ? 1 : 0}`}
                     />
-                    <CrownStrip quality={selected.crownGrade} isShiny={selected.isShiny} size={19} />
-                  </div>
-                )}
-              </div>
 
-              {/* RIGHT DETAIL AREA (switches across 4 authentic bottom slanted tabs) */}
-              <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
-                {/* ---------- TAB 1: 精灵资料 (1:1 7k7k_639207 diagonal ribbons!) ---------- */}
-                {tab === 'info' && (
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 9, padding: '2px 4px 2px 2px' }}>
-                    <div className="j92-ribbon-row">
-                      <span className="j92-ribbon-tag j92-stroke-gold">百科ID</span>
-                      <span className="j92-ribbon-val tabular">{String(sp.dexId).padStart(3, '0')}</span>
-                    </div>
-
-                    <div className="j92-ribbon-row">
-                      <span className="j92-ribbon-tag j92-stroke-gold">属 性</span>
-                      <span className="j92-ribbon-val">{sp.types.join(' · ')}</span>
-                    </div>
-
-                    <div className="j92-ribbon-row">
-                      <span className="j92-ribbon-tag j92-stroke-gold">身高体重</span>
-                      <span className="j92-ribbon-val tabular">
-                        {sp.heightM}m/{sp.weightKg}kg
-                      </span>
-                    </div>
-
-                    <div>
-                      <div className="j92-ribbon-row is-blue">
-                        <span className="j92-ribbon-tag j92-stroke-sm">性 格</span>
-                        <span className="j92-ribbon-val">{formatNatureDisplay(selected.nature)}</span>
+                    {/* Floating action pop */}
+                    {feedPop && (
+                      <div key={feedPop.id} className="party-hd-float-pop tabular">
+                        {feedPop.text}
                       </div>
-                      <div style={{ fontSize: 9.8, fontWeight: 700, color: '#9DD8F8', paddingLeft: 84, marginTop: 2 }}>
-                        {natureSummary}
-                      </div>
-                    </div>
+                    )}
 
-                    {/* Slim glowing blue EXP bar + Combat Power readout */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 2 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 10 }}>
-                        <span className="tabular" style={{ fontWeight: 900, color: '#FFD875' }}>
-                          战力 {petCp.toLocaleString()}
-                        </span>
-                        <span className="tabular" style={{ fontWeight: 800, color: '#93C5FD' }}>
-                          {selected.level >= MAX_LEVEL ? '已满级' : `差 ${remainExp.toLocaleString()} 经验`}
-                        </span>
-                      </div>
-                      <div style={{ height: 6, borderRadius: 99, background: '#140804', border: '0.9px solid #3B82F6', overflow: 'hidden' }}>
-                        <div style={{ width: `${expPct}%`, height: '100%', background: 'linear-gradient(90deg, #38BDF8, #0EA5E9)' }} />
-                      </div>
-                    </div>
-
-                    {/* Dynamic evolution status hint (single crisp line!) */}
-                    {(sp.evolvesTo || sp.megaTo) && (
+                    {/* Bottom of Hero Column: Item Action Card (Items tab) OR Star Tier + 5 Crowns */}
+                    {isItemsTab && activeItem && activePill ? (
                       <div
                         style={{
-                          padding: '3px 7px',
-                          borderRadius: 2,
-                          background: canRegularEvolve || canMegaEvolve ? 'rgba(180, 83, 9, 0.36)' : 'rgba(20, 6, 1, 0.56)',
-                          border: `1px solid ${canRegularEvolve || canMegaEvolve ? '#FACC15' : '#8A4D20'}`,
-                          color: canRegularEvolve || canMegaEvolve ? '#FEF08A' : '#E5C392',
-                          fontSize: 9.8,
-                          fontWeight: 800,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {sp.evolvesTo && sp.evolveLevel
-                          ? canRegularEvolve
-                            ? `已达进化等级！点左侧「进化」`
-                            : `Lv.${sp.evolveLevel} 可进化为【${getSpecies(sp.evolvesTo).name}】`
-                          : sp.megaTo
-                            ? canMegaEvolve
-                              ? `已达超进化条件！点左侧「超进化」`
-                              : `Lv.40 可觉醒超进化【${getSpecies(sp.megaTo).name}】`
-                            : ''}
-                      </div>
-                    )}
-
-                    {/* Concise lore caption (full 3 lines, no premature ellipsis) */}
-                    <div
-                      style={{
-                        fontSize: 9.6,
-                        lineHeight: 1.34,
-                        color: '#D8B68A',
-                        borderTop: '1px solid rgba(212, 138, 66, 0.28)',
-                        paddingTop: 4,
-                        display: '-webkit-box',
-                        WebkitLineClamp: 3,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
-                      }}
-                      title={sp.bio}
-                    >
-                      {sp.bio}
-                    </div>
-                  </div>
-                )}
-
-                {/* ---------- TAB 2: 精灵能力 (1:1 modal_13_pet_bag_radar_wuyang.png!) ---------- */}
-                {tab === 'stats' && (
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 0, paddingTop: 2 }}>
-                    {!showStatBars ? (
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                        <Classic2013Radar
-                          ratios={radarRatios}
-                          values={stats}
-                          ivs={selected.ivs}
-                          evs={selected.evs}
-                          hoveredStat={hoveredStat}
-                          onHoverStat={setHoveredStat}
-                        />
-                        <div
-                          className="tabular"
-                          style={{
-                            height: 15,
-                            fontSize: 9.8,
-                            fontWeight: 800,
-                            color: hoveredStat ? '#FEF08A' : '#C99E6E',
-                            textAlign: 'center',
-                            marginTop: -2,
-                          }}
-                        >
-                          {hoveredStat
-                            ? `${STAT_META.find((m) => m.key === hoveredStat)?.label} · 天赋 ${selected.ivs[hoveredStat]}/${MAX_IV} · 努力 ${selected.evs[hoveredStat]}/${MAX_EV_SINGLE}`
-                            : '悬停六维图标查看天赋与努力'}
-                        </div>
-                      </div>
-                    ) : (
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 9, padding: '6px 2px' }}>
-                        {STAT_META.map((sm) => {
-                          const val = stats[sm.key];
-                          const iv = selected.ivs[sm.key];
-                          const ev = selected.evs[sm.key];
-                          const pct = Math.max(8, Math.min(100, Math.round((val / maxStatBar) * 100)));
-                          const isBoost = nature.plus === sm.key;
-                          const isNerf = nature.minus === sm.key;
-                          return (
-                            <div key={sm.key} className="tabular" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                              <span
-                                style={{
-                                  width: 28,
-                                  fontSize: 10.5,
-                                  fontWeight: 900,
-                                  color: isBoost ? '#86EFAC' : isNerf ? '#FCA5A5' : '#F6CC88',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {sm.label}
-                              </span>
-                              <span
-                                style={{
-                                  width: 30,
-                                  textAlign: 'center',
-                                  fontSize: 9.2,
-                                  fontWeight: 900,
-                                  padding: '0.5px 2px',
-                                  borderRadius: 2,
-                                  background: iv >= MAX_IV ? 'rgba(234,179,8,0.28)' : 'rgba(20,6,1,0.65)',
-                                  border: `0.9px solid ${iv >= MAX_IV ? '#FACC15' : '#7C451C'}`,
-                                  color: iv >= MAX_IV ? '#FEF08A' : '#DFC096',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                ★{iv}
-                              </span>
-                              <div style={{ flex: 1, height: 8, borderRadius: 2, background: '#160602', border: '0.8px solid #6E3A16', overflow: 'hidden' }}>
-                                <div style={{ width: `${pct}%`, height: '100%', background: sm.color }} />
-                              </div>
-                              <span style={{ width: 38, textAlign: 'right', fontSize: 9, fontWeight: 700, color: '#C89F72', flexShrink: 0 }}>
-                                {ev}/255
-                              </span>
-                              <span style={{ width: 26, textAlign: 'right', fontSize: 11.5, fontWeight: 900, color: '#FFF5DD', flexShrink: 0 }}>
-                                {val}
-                              </span>
-                            </div>
-                          );
-                        })}
-                        <div style={{ fontSize: 9.5, color: '#C99E6E', textAlign: 'center', marginTop: 2, whiteSpace: 'nowrap' }}>
-                          ★ 天赋满 {MAX_IV} · 满级每 5 点努力 = +1 能力
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Bottom micro bar: 总努力 + 雷达/明细切换 + 天赋/转盘 */}
-                    <div
-                      style={{
-                        height: 24,
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 4,
-                        borderTop: '1px solid rgba(212, 138, 66, 0.3)',
-                        paddingTop: 3,
-                      }}
-                    >
-                      <span className="tabular" style={{ fontSize: 9.8, fontWeight: 800, color: '#F0CA8E' }}>
-                        努力 {totalEv}/{MAX_EV_TOTAL}
-                      </span>
-                      <div style={{ display: 'inline-flex', gap: 3 }}>
-                        <button
-                          type="button"
-                          className={`j92-pill ${showStatBars ? 'is-active' : ''}`}
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setShowStatBars((v) => !v);
-                          }}
-                        >
-                          {showStatBars ? '雷达' : '明细'}
-                        </button>
-                        <button
-                          type="button"
-                          className="j92-pill"
-                          onClick={() => (onOpenWorkshop ? onOpenWorkshop('iv') : onOpenEvWheel())}
-                        >
-                          天赋
-                        </button>
-                        <button type="button" className="j92-pill" onClick={onOpenEvWheel}>
-                          转盘
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* ---------- TAB 3: 精灵技能 (1:1 modal_10b_pet_bag_skills_fire_245247!) ---------- */}
-                {tab === 'skills' && (
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 0, paddingTop: 2 }}>
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 }}>
-                      {[0, 1, 2, 3].map((slotIdx) => {
-                        const sid = selected.skillIds[slotIdx];
-                        if (!sid) {
-                          return (
-                            <button
-                              key={`sk-e-${slotIdx}`}
-                              type="button"
-                              onClick={() => {
-                                audio.playSfx('click');
-                                setSkillModalSlot(slotIdx);
-                              }}
-                              style={{
-                                height: 55,
-                                borderRadius: 6,
-                                border: '1.4px dashed #9A5B2A',
-                                background: 'rgba(18, 5, 1, 0.56)',
-                                color: '#CBA070',
-                                fontSize: 11,
-                                fontWeight: 800,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              空招式槽 {slotIdx + 1} · 点击装入
-                            </button>
-                          );
-                        }
-                        return (
-                          <OctSkillCard
-                            key={sid}
-                            skillId={sid}
-                            curPp={selected.skillPps[sid]}
-                            height={55}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setSkillModalSlot(slotIdx);
-                            }}
-                            onMouseEnter={() => setHoveredSkillSlot(slotIdx)}
-                            onMouseLeave={() => setHoveredSkillSlot(null)}
-                          />
-                        );
-                      })}
-                    </div>
-
-                    <div
-                      style={{
-                        height: 28,
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingTop: 4,
-                      }}
-                    >
-                      <span className="tabular" style={{ fontSize: 10.5, fontWeight: 800, color: '#F0CA8E' }}>
-                        已领悟 {unlockedPoolCount} 招
-                      </span>
-                      <button
-                        type="button"
-                        className="j92bag-btn j92bag-btn--gold j92-stroke-gold"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setSkillModalSlot(0);
-                        }}
-                        style={{ height: 24, padding: '0 12px', fontSize: 11 }}
-                      >
-                        更换技能
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* ---------- TAB 4: 精灵道具 (1:1 3×4 warm golden tiles!) ---------- */}
-                {tab === 'items' && (
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5, minHeight: 0 }}>
-                    {/* Compact sub-category filter pills */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3, flexShrink: 0 }}>
-                      {ITEM_SUB_TABS.map((st) => (
-                        <button
-                          key={st.key}
-                          type="button"
-                          title={st.title}
-                          className={`j92-pill ${itemSub === st.key ? 'is-active' : ''}`}
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setItemSub(st.key);
-                          }}
-                          style={{ flex: 1, justifyContent: 'center', height: 18, fontSize: 10 }}
-                        >
-                          {st.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Iconic 3 cols × 4 rows warm glowing golden square grid */}
-                    <div
-                      style={{
-                        flex: 1,
-                        minHeight: 0,
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                        gridTemplateRows: 'repeat(4, minmax(0, 1fr))',
-                        gap: 5,
-                      }}
-                    >
-                      {Array.from({ length: PET_ITEMS_PAGE_SIZE }).map((_, slotIdx) => {
-                        const it = pagedPetItems[slotIdx];
-                        if (!it) {
-                          return (
-                            <div
-                              key={`it-em-${slotIdx}`}
-                              data-slot-idx={slotIdx}
-                              className="j92-item-tile j92-item-tile--empty"
-                            />
-                          );
-                        }
-                        const owned = save.items[it.id] ?? 0;
-                        const isSel = activeItem?.id === it.id;
-                        const eff = getItemEffectPill(it);
-                        return (
-                          <button
-                            key={it.id}
-                            type="button"
-                            data-slot-idx={slotIdx}
-                            aria-label={`${it.name} 拥有 ${owned}`}
-                            title={`${it.name} · ${eff.label}（拥有 ${owned}）`}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setSelectedItemId(it.id);
-                              setItemQty(1);
-                            }}
-                            className={[
-                              'j92-item-tile',
-                              isSel ? 'is-selected' : '',
-                              owned <= 0 ? 'is-zero' : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' ')}
-                          >
-                            <ItemSpriteIcon itemId={it.id} size={40} />
-                            <span className="j92-item-qty tabular">×{owned}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Authentic centered 1/2 pager below 3×4 grid */}
-                    <div
-                      className="tabular"
-                      style={{
-                        height: 20,
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 10,
-                        fontSize: 10.5,
-                        fontWeight: 900,
-                        color: '#F5D6A2',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        className="j92-pill"
-                        aria-label="上一页"
-                        disabled={safeItemPage <= 1}
-                        onClick={() => setItemPage((p) => Math.max(1, p - 1))}
-                        style={{ height: 18, padding: '0 6px' }}
-                      >
-                        ‹
-                      </button>
-                      <span>{safeItemPage}/{totalItemPages}</span>
-                      <button
-                        type="button"
-                        className="j92-pill"
-                        aria-label="下一页"
-                        disabled={safeItemPage >= totalItemPages}
-                        onClick={() => setItemPage((p) => Math.min(totalItemPages, p + 1))}
-                        style={{ height: 18, padding: '0 6px' }}
-                      >
-                        ›
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Authentic 2013 floating dark-mahogany skill hover tooltip (clears 0..48px medallions!) */}
-              {hoveredSkill && hoveredSkillSlot !== null && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: 52,
-                    top: Math.max(8, Math.min(182, hoveredSkillSlot * 60 + 8)),
-                    width: 172,
-                    zIndex: 18,
-                    padding: '7px 9px',
-                    borderRadius: 3,
-                    background: 'rgba(20, 6, 1, 0.94)',
-                    border: '1.5px solid #D98E3A',
-                    boxShadow: '0 4px 14px rgba(0,0,0,0.78)',
-                    pointerEvents: 'none',
-                  }}
-                >
-                  <div style={{ fontSize: 12, fontWeight: 900, color: '#FFE480', marginBottom: 2 }}>
-                    {hoveredSkill.name}
-                  </div>
-                  <div className="tabular" style={{ fontSize: 9.8, fontWeight: 800, color: '#F5C484', marginBottom: 3 }}>
-                    {hoveredSkill.power > 0 ? `威力 ${hoveredSkill.power}` : '辅助强化'}
-                    {' · 命中 '}
-                    {hoveredSkill.accuracy === 0 || hoveredSkill.accuracy >= 999 ? '必中' : `${hoveredSkill.accuracy}%`}
-                    {' · PP '}
-                    {hoveredSkill.pp}
-                  </div>
-                  <div style={{ fontSize: 10.2, lineHeight: 1.38, color: '#F8E7CA', fontWeight: 600 }}>
-                    {hoveredSkill.description}
-                  </div>
-                  <div style={{ fontSize: 9, color: '#C69666', marginTop: 3 }}>点击卡片可直接更换该槽招式</div>
-                </div>
-              )}
-
-              {/* Authentic 2013 translucent espresso 6-Star Rules Drawer (modal_01_pet_bag_hd_243021!) */}
-              {showSixStarDrawer && !isItemsTab && (
-                <div
-                  role="region"
-                  aria-label="六星评定规则"
-                  onClick={() => setShowSixStarDrawer(false)}
-                  style={{
-                    position: 'absolute',
-                    right: 0,
-                    top: 0,
-                    width: 242,
-                    zIndex: 22,
-                    padding: '6px 7px',
-                    borderRadius: 3,
-                    background: 'rgba(18, 5, 1, 0.95)',
-                    border: '1.6px solid #D9963E',
-                    boxShadow: '0 6px 18px rgba(0,0,0,0.82)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 4.5,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #8A4D20', paddingBottom: 3 }}>
-                    <span style={{ fontSize: 11, fontWeight: 900, color: '#FFE484' }}>
-                      六星评定（{litStarCount}/6）
-                    </span>
-                    <span style={{ fontSize: 9, color: '#C89B6B' }}>点击收起</span>
-                  </div>
-                  {sixStars.map((st) => (
-                    <div
-                      key={st.key}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        padding: '3.5px 6px',
-                        borderRadius: 2,
-                        background: st.lit ? 'rgba(120, 53, 15, 0.45)' : 'rgba(34, 10, 3, 0.72)',
-                        border: `1px solid ${st.lit ? '#E5A938' : '#5E2D12'}`,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 13,
-                          lineHeight: 1,
-                          color: st.lit ? '#FDE047' : '#5A3A24',
+                          position: 'relative',
+                          zIndex: 9,
+                          padding: '7px 9px',
+                          borderRadius: 9,
+                          background: 'linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-deep) 100%)',
+                          border: '2px solid var(--gh-ink)',
+                          boxShadow: 'inset 0 0 0 1.2px var(--gh-brass-rim)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 5,
                           flexShrink: 0,
                         }}
                       >
-                        ★
-                      </span>
-                      <span style={{ width: 34, fontSize: 10, fontWeight: 900, color: '#FFE8B6', flexShrink: 0 }}>
-                        {st.label}
-                      </span>
-                      <span style={{ fontSize: 9.4, fontWeight: 700, color: st.lit ? '#FEF08A' : '#D4B286', lineHeight: 1.25 }}>
-                        {st.rule}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                            <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFF7DF', whiteSpace: 'nowrap' }}>
+                              {activeItem.name}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 900,
+                                padding: '1px 6px',
+                                borderRadius: 4,
+                                background: activePill.bg,
+                                color: activePill.color,
+                                border: `1px solid ${activePill.border}`,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {activePill.label}
+                            </span>
+                          </div>
+                          <span className="tabular" style={{ fontSize: 11.5, fontWeight: 900, color: activeItemOwned > 0 ? '#FFE484' : '#FCA5A5', flexShrink: 0 }}>
+                            ×{activeItemOwned}
+                          </span>
+                        </div>
 
-          {/* BOTTOM 4 SLANTED COPPER-GOLD FOLDER TABS (1:1 7k7k_639207!) */}
-          <div className="j92-tabs-wrap" role="tablist" aria-label="精灵背包页签">
-            {tabs.map((t) => {
-              const isAct = tab === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={isAct}
-                  className={`j92-tab j92-stroke-gold ${isAct ? 'is-active' : ''}`}
-                  onClick={() => {
-                    audio.playSfx('click');
-                    setTab(t.key);
-                    setHoveredSkillSlot(null);
-                    setShowSixStarDrawer(false);
-                  }}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
+                        {activeItem.evBoost && (
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 3 }}>
+                            {STAT_META.map((sm) => (
+                              <button
+                                key={sm.key}
+                                type="button"
+                                className={`party-hd-pill ${evStat === sm.key ? 'is-active' : ''}`}
+                                onClick={() => {
+                                  audio.playSfx('cardSnap');
+                                  setEvStat(sm.key);
+                                }}
+                                title={`${sm.label} 当前努力值 ${selected.evs[sm.key]}/${MAX_EV_SINGLE}`}
+                                style={{ height: 21, padding: 0, justifyContent: 'center', fontSize: 10.5 }}
+                              >
+                                {sm.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {activeItem.natureTonic && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                              <div className="party-hd-seg" role="group" aria-label="性格培育方式">
+                                <button
+                                  type="button"
+                                  disabled={!upgradedNature}
+                                  className={natureMode === 'upgrade' ? 'is-active' : ''}
+                                  onClick={() => {
+                                    audio.playSfx('cardSnap');
+                                    setNatureMode('upgrade');
+                                  }}
+                                >
+                                  {upgradedNature ? `升→${upgradedNature}` : '已满Ⅲ阶'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={natureMode === 'preset' ? 'is-active' : ''}
+                                  onClick={() => {
+                                    audio.playSfx('cardSnap');
+                                    setNatureMode('preset');
+                                  }}
+                                >
+                                  定向Ⅱ阶
+                                </button>
+                              </div>
+                              <span style={{ fontSize: 10.5, color: '#FFE49E', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                                现:{selected.nature}
+                              </span>
+                            </div>
+                            {natureMode === 'preset' && (
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 3 }}>
+                                {POPULAR_T2_NATURE_NAMES.map((natName) => {
+                                  const isCur = selected.nature === natName;
+                                  const tip = formatNatureTip(natName);
+                                  return (
+                                    <button
+                                      key={natName}
+                                      type="button"
+                                      disabled={isCur}
+                                      title={isCur ? `${natName}（当前性格）` : tip}
+                                      className={`party-hd-pill ${targetNature === natName && !isCur ? 'is-active' : ''}`}
+                                      onClick={() => {
+                                        audio.playSfx('cardSnap');
+                                        setTargetNature(natName);
+                                      }}
+                                      style={{ height: 20, padding: 0, justifyContent: 'center', fontSize: 10 }}
+                                    >
+                                      {natName}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <div
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                            lineHeight: 1.28,
+                            color: activeItemCheck.ok ? (activeItem.natureTonic ? '#BAE6FD' : '#FFF3D4') : '#FCA5A5',
+                          }}
+                        >
+                          {!activeItemCheck.ok
+                            ? activeItemCheck.reason
+                            : activeItem.natureTonic
+                              ? natureMode === 'upgrade' && upgradedNature
+                                ? `将升阶为【${upgradedNature}】性格（强化原有增幅）`
+                                : `目标【${targetNature}】：${formatNatureTip(targetNature)}`
+                              : activeItem.evBoost
+                                ? `${STAT_META.find((s) => s.key === evStat)?.label}努力值 ${selected.evs[evStat]}/${MAX_EV_SINGLE}，总计 ${totalEv}/${MAX_EV_TOTAL}`
+                                : activeItem.description}
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          {supportsBatchQty(activeItem) && activeItemOwned > 0 ? (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <button
+                                type="button"
+                                className="party-hd-pill"
+                                aria-label="减少数量"
+                                disabled={!activeItemCheck.ok || clampedQty <= 1}
+                                onClick={() => setItemQty((q) => Math.max(1, q - 1))}
+                                style={{ width: 22, height: 22, padding: 0, justifyContent: 'center', fontSize: 13 }}
+                              >
+                                −
+                              </button>
+                              <span className="tabular" style={{ minWidth: 20, textAlign: 'center', fontSize: 12, fontWeight: 900, color: '#FFF7DF' }}>
+                                {clampedQty}
+                              </span>
+                              <button
+                                type="button"
+                                className="party-hd-pill"
+                                aria-label="增加数量"
+                                disabled={!activeItemCheck.ok || clampedQty >= maxStepQty}
+                                onClick={() => setItemQty((q) => Math.min(maxStepQty, q + 1))}
+                                style={{ width: 22, height: 22, padding: 0, justifyContent: 'center', fontSize: 13 }}
+                              >
+                                +
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="tabular" style={{ fontSize: 10.5, fontWeight: 800, color: '#F8D36A' }}>
+                              努力值 {totalEv}/{MAX_EV_TOTAL} · {allMaxIv ? '满天赋' : '可升天赋'}
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            className="party-hd-btn party-hd-btn--gold"
+                            disabled={!activeItemCheck.ok}
+                            onClick={handleUseItem}
+                            style={{ height: 26, padding: '0 14px', fontSize: 12 }}
+                          >
+                            {getActionVerb(activeItem)}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        style={{
+                          height: 36,
+                          flexShrink: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          padding: '0 8px',
+                          borderRadius: 8,
+                          background: 'rgba(110, 62, 22, 0.12)',
+                          border: '1.5px solid rgba(110, 62, 22, 0.28)',
+                        }}
+                      >
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <HexStarTierCrest
+                            metal={sp.starTier.metal}
+                            stars={sp.starTier.stars}
+                            label={sp.starTier.label}
+                            size={30}
+                          />
+                          <CrownStrip quality={selected.crownGrade} isShiny={selected.isShiny} size={18} />
+                        </div>
+                        <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                          {selected.crownGrade}品{isPrismatic ? ' · 珍稀闪光' : ''}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* RIGHT DETAIL PANE (spring transitions on tab switch) */}
+                  <div className="party-hd-detail-col">
+                    {tab === 'info' && (
+                      <div key="tab-info" className="party-hd-tab-panel" style={{ justifyContent: 'center', gap: 10 }}>
+                        <div className="party-hd-ribbon-row">
+                          <span className="party-hd-ribbon-tag">百科ID</span>
+                          <span className="party-hd-ribbon-val tabular">{String(sp.dexId).padStart(3, '0')}</span>
+                        </div>
+
+                        <div className="party-hd-ribbon-row">
+                          <span className="party-hd-ribbon-tag">属 性</span>
+                          <span className="party-hd-ribbon-val">{sp.types.join(' · ')}</span>
+                        </div>
+
+                        <div className="party-hd-ribbon-row">
+                          <span className="party-hd-ribbon-tag">身高体重</span>
+                          <span className="party-hd-ribbon-val tabular">
+                            {sp.heightM}m / {sp.weightKg}kg
+                          </span>
+                        </div>
+
+                        <div>
+                          <div className="party-hd-ribbon-row party-hd-ribbon-row--azure">
+                            <span className="party-hd-ribbon-tag">性 格</span>
+                            <span className="party-hd-ribbon-val">{formatNatureDisplay(selected.nature)}</span>
+                          </div>
+                          <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0369A1', paddingLeft: 94, marginTop: 3 }}>
+                            {natureSummary}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
+                            <span className="tabular" style={{ fontWeight: 900, color: '#9A3412' }}>
+                              战力 {petCp.toLocaleString()}
+                            </span>
+                            <span className="tabular" style={{ fontWeight: 800, color: '#0369A1' }}>
+                              {selected.level >= MAX_LEVEL ? '已满级' : `差 ${remainExp.toLocaleString()} 经验升级`}
+                            </span>
+                          </div>
+                          <div style={{ height: 8, borderRadius: 999, background: '#2C1506', border: '1.5px solid var(--gh-ink)', overflow: 'hidden' }}>
+                            <div style={{ width: `${expPct}%`, height: '100%', background: 'linear-gradient(90deg, #64D8FF, #126EC4)' }} />
+                          </div>
+                        </div>
+
+                        {(sp.evolvesTo || sp.megaTo) && (
+                          <div
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: 8,
+                              background: canRegularEvolve || canMegaEvolve ? '#FEF08A' : 'rgba(110, 62, 22, 0.12)',
+                              border: `1.6px solid ${canRegularEvolve || canMegaEvolve ? '#CA8A04' : 'rgba(110, 62, 22, 0.35)'}`,
+                              color: canRegularEvolve || canMegaEvolve ? '#713F12' : 'var(--gh-parch-ink)',
+                              fontSize: 12,
+                              fontWeight: 900,
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {sp.evolvesTo && sp.evolveLevel
+                              ? canRegularEvolve
+                                ? '已达进化等级！点击左侧「进化」'
+                                : `Lv.${sp.evolveLevel} 可进化为【${getSpecies(sp.evolvesTo).name}】`
+                              : sp.megaTo
+                                ? canMegaEvolve
+                                  ? '已达超进化条件！点击左侧「超进化」'
+                                  : `Lv.40 可觉醒超进化【${getSpecies(sp.megaTo).name}】`
+                                : ''}
+                          </div>
+                        )}
+
+                        <div
+                          style={{
+                            fontSize: 12,
+                            lineHeight: 1.42,
+                            color: 'var(--gh-parch-sub)',
+                            borderTop: '1.5px solid rgba(110, 62, 22, 0.24)',
+                            paddingTop: 6,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                          title={sp.bio}
+                        >
+                          {sp.bio}
+                        </div>
+                      </div>
+                    )}
+
+                    {tab === 'stats' && (
+                      <div key="tab-stats" className="party-hd-tab-panel" style={{ gap: 8 }}>
+                        {!showStatBars ? (
+                          <div className="party-hd-radar-stage">
+                            <StatRadarChart ratios={radarRatios} values={stats} size={232} />
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                justifyContent: 'center',
+                                gap: 6,
+                                marginTop: 2,
+                              }}
+                            >
+                              {STAT_META.map((sm) => (
+                                <button
+                                  key={sm.key}
+                                  type="button"
+                                  onMouseEnter={() => setHoveredStat(sm.key)}
+                                  onMouseLeave={() => setHoveredStat(null)}
+                                  onClick={() => setHoveredStat((cur) => (cur === sm.key ? null : sm.key))}
+                                  className="tabular"
+                                  style={{
+                                    padding: '2px 7px',
+                                    borderRadius: 6,
+                                    border: `1.2px solid ${hoveredStat === sm.key ? '#FFE46B' : 'rgba(248, 211, 106, 0.35)'}`,
+                                    background: hoveredStat === sm.key ? 'rgba(245, 184, 46, 0.28)' : 'rgba(24, 9, 3, 0.55)',
+                                    color: '#FFF7DF',
+                                    fontSize: 11,
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {sm.label} {stats[sm.key]}
+                                </button>
+                              ))}
+                            </div>
+                            <div
+                              className="tabular"
+                              style={{
+                                fontSize: 11.5,
+                                fontWeight: 800,
+                                color: hoveredStat ? '#FFE484' : '#F6DCAA',
+                                textAlign: 'center',
+                                marginTop: 3,
+                              }}
+                            >
+                              {hoveredStat
+                                ? `${STAT_META.find((m) => m.key === hoveredStat)?.label} · 天赋 ${selected.ivs[hoveredStat]}/${MAX_IV} · 努力值 ${selected.evs[hoveredStat]}/${MAX_EV_SINGLE}`
+                                : '悬停下方属性查看天赋与努力值'}
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              flex: 1,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'center',
+                              gap: 10,
+                              padding: '8px 10px',
+                              borderRadius: 10,
+                              background: 'rgba(255, 252, 240, 0.72)',
+                              border: '1.8px solid rgba(110, 62, 22, 0.45)',
+                            }}
+                          >
+                            {STAT_META.map((sm) => {
+                              const val = stats[sm.key];
+                              const iv = selected.ivs[sm.key];
+                              const ev = selected.evs[sm.key];
+                              const pct = Math.max(8, Math.min(100, Math.round((val / maxStatBar) * 100)));
+                              const isBoost = nature.plus === sm.key;
+                              const isNerf = nature.minus === sm.key;
+                              return (
+                                <div key={sm.key} className="tabular" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <span
+                                    style={{
+                                      width: 34,
+                                      fontSize: 12.5,
+                                      fontWeight: 900,
+                                      color: isBoost ? '#15803D' : isNerf ? '#B91C1C' : 'var(--gh-parch-ink)',
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    {sm.label}
+                                  </span>
+                                  <span
+                                    style={{
+                                      width: 48,
+                                      textAlign: 'center',
+                                      fontSize: 11,
+                                      fontWeight: 900,
+                                      padding: '1px 4px',
+                                      borderRadius: 5,
+                                      background: iv >= MAX_IV ? '#FEF08A' : 'var(--gh-wood-deep)',
+                                      border: '1.2px solid var(--gh-ink)',
+                                      color: iv >= MAX_IV ? '#713F12' : '#FFF7DF',
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    天赋{iv}
+                                  </span>
+                                  <div style={{ flex: 1, height: 11, borderRadius: 999, background: '#2C1506', border: '1.4px solid var(--gh-ink)', overflow: 'hidden' }}>
+                                    <div style={{ width: `${pct}%`, height: '100%', background: sm.color }} />
+                                  </div>
+                                  <span style={{ width: 66, textAlign: 'right', fontSize: 11, fontWeight: 800, color: 'var(--gh-parch-sub)', flexShrink: 0 }}>
+                                    努力 {ev}
+                                  </span>
+                                  <span style={{ width: 34, textAlign: 'right', fontSize: 13.5, fontWeight: 900, color: 'var(--gh-parch-ink)', flexShrink: 0 }}>
+                                    {val}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                            <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--gh-parch-sub)', textAlign: 'center', marginTop: 2 }}>
+                              天赋最高 {MAX_IV} · 努力值越高，伙伴战斗力越强哦！
+                            </div>
+                          </div>
+                        )}
+
+                        <div
+                          style={{
+                            height: 32,
+                            flexShrink: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            borderTop: '1.6px solid rgba(110, 62, 22, 0.24)',
+                            paddingTop: 4,
+                          }}
+                        >
+                          <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                            总努力值 {totalEv}/{MAX_EV_TOTAL}
+                          </span>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className={`party-hd-pill ${showStatBars ? 'is-active' : ''}`}
+                              onClick={() => {
+                                audio.playSfx('cardSnap');
+                                setShowStatBars((v) => !v);
+                              }}
+                            >
+                              {showStatBars ? '雷达图' : '明细条'}
+                            </button>
+                            <button
+                              type="button"
+                              className="party-hd-pill"
+                              onClick={() => {
+                                audio.playSfx('cardSnap');
+                                if (onOpenWorkshop) onOpenWorkshop('iv');
+                                else onOpenEvWheel();
+                              }}
+                            >
+                              天赋修炼
+                            </button>
+                            <button
+                              type="button"
+                              className="party-hd-pill"
+                              onClick={() => {
+                                audio.playSfx('cardSnap');
+                                onOpenEvWheel();
+                              }}
+                            >
+                              努力转盘
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {tab === 'skills' && (
+                      <div key="tab-skills" className="party-hd-tab-panel" style={{ gap: 8 }}>
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 9 }}>
+                          {[0, 1, 2, 3].map((slotIdx) => {
+                            const sid = selected.skillIds[slotIdx];
+                            if (!sid) {
+                              return (
+                                <button
+                                  key={`sk-e-${slotIdx}`}
+                                  type="button"
+                                  onClick={() => {
+                                    audio.playSfx('cardSnap');
+                                    setSkillModalSlot(slotIdx);
+                                  }}
+                                  style={{ padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                                >
+                                  <GhibliEmptySlot
+                                    label={`空招式槽 ${slotIdx + 1} · 点击装入`}
+                                    style={{ height: 68, width: '100%', flexDirection: 'row', gap: 8 }}
+                                  />
+                                </button>
+                              );
+                            }
+                            return (
+                              <OctSkillCard
+                                key={sid}
+                                skillId={sid}
+                                curPp={selected.skillPps[sid]}
+                                height={68}
+                                onClick={() => {
+                                  audio.playSfx('cardSnap');
+                                  setSkillModalSlot(slotIdx);
+                                }}
+                                onMouseEnter={() => setHoveredSkillSlot(slotIdx)}
+                                onMouseLeave={() => setHoveredSkillSlot(null)}
+                              />
+                            );
+                          })}
+                        </div>
+
+                        <div
+                          style={{
+                            height: 34,
+                            flexShrink: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            borderTop: '1.6px solid rgba(110, 62, 22, 0.24)',
+                            paddingTop: 4,
+                          }}
+                        >
+                          <span className="tabular" style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                            已领悟 {unlockedPoolCount} 招
+                          </span>
+                          <button
+                            type="button"
+                            className="party-hd-btn party-hd-btn--gold"
+                            onClick={() => {
+                              audio.playSfx('cardSnap');
+                              setSkillModalSlot(0);
+                            }}
+                          >
+                            更换技能
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {tab === 'items' && (
+                      <div key="tab-items" className="party-hd-tab-panel" style={{ gap: 7 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5, flexShrink: 0 }}>
+                          {ITEM_SUB_TABS.map((st) => (
+                            <button
+                              key={st.key}
+                              type="button"
+                              title={st.title}
+                              className={`party-hd-pill ${itemSub === st.key ? 'is-active' : ''}`}
+                              onClick={() => {
+                                audio.playSfx('cardSnap');
+                                setItemSub(st.key);
+                              }}
+                              style={{ flex: 1, justifyContent: 'center' }}
+                            >
+                              {st.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div
+                          style={{
+                            flex: 1,
+                            minHeight: 0,
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                            gridTemplateRows: 'repeat(4, minmax(0, 1fr))',
+                            gap: 7,
+                          }}
+                        >
+                          {Array.from({ length: PET_ITEMS_PAGE_SIZE }).map((_, slotIdx) => {
+                            const it = pagedPetItems[slotIdx];
+                            if (!it) {
+                              return <GhibliEmptySlot key={`it-em-${slotIdx}`} data-slot-idx={slotIdx} style={{ padding: 4 }} />;
+                            }
+                            const owned = save.items[it.id] ?? 0;
+                            const isSel = activeItem?.id === it.id;
+                            const eff = getItemEffectPill(it);
+                            return (
+                              <button
+                                key={it.id}
+                                type="button"
+                                data-slot-idx={slotIdx}
+                                aria-label={`${it.name} 拥有 ${owned}`}
+                                title={`${it.name} · ${eff.label}（拥有 ${owned}）`}
+                                onClick={() => {
+                                  audio.playSfx('cardSnap');
+                                  setSelectedItemId(it.id);
+                                  setItemQty(1);
+                                }}
+                                className={[
+                                  'party-hd-item-tile',
+                                  isSel ? 'is-selected' : '',
+                                  owned <= 0 ? 'is-zero' : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ')}
+                              >
+                                <ItemSpriteIcon itemId={it.id} size={46} />
+                                <span className="party-hd-item-qty tabular">×{owned}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div
+                          className="tabular"
+                          style={{
+                            height: 24,
+                            flexShrink: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 12,
+                            fontSize: 12,
+                            fontWeight: 900,
+                            color: 'var(--gh-parch-ink)',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="party-hd-pill"
+                            aria-label="上一页"
+                            disabled={safeItemPage <= 1}
+                            onClick={() => {
+                              audio.playSfx('pageTurn');
+                              setItemPage((p) => Math.max(1, p - 1));
+                            }}
+                            style={{ padding: '0 8px' }}
+                          >
+                            ‹
+                          </button>
+                          <span>{safeItemPage}/{totalItemPages}</span>
+                          <button
+                            type="button"
+                            className="party-hd-pill"
+                            aria-label="下一页"
+                            disabled={safeItemPage >= totalItemPages}
+                            onClick={() => {
+                              audio.playSfx('pageTurn');
+                              setItemPage((p) => Math.min(totalItemPages, p + 1));
+                            }}
+                            style={{ padding: '0 8px' }}
+                          >
+                            ›
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Floating Skill Hover Tooltip */}
+                  {hoveredSkill && hoveredSkillSlot !== null && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 60,
+                        top: Math.max(8, Math.min(220, hoveredSkillSlot * 74 + 10)),
+                        width: 204,
+                        zIndex: 18,
+                        padding: '8px 11px',
+                        borderRadius: 9,
+                        background: 'var(--gh-wood-deep)',
+                        border: '2px solid var(--gh-brass-rim)',
+                        boxShadow: '0 6px 16px rgba(24, 10, 3, 0.55)',
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE480', marginBottom: 3 }}>
+                        {hoveredSkill.name}
+                      </div>
+                      <div className="tabular" style={{ fontSize: 11, fontWeight: 800, color: '#F6DCAA', marginBottom: 4 }}>
+                        {hoveredSkill.power > 0 ? `威力 ${hoveredSkill.power}` : '辅助强化'}
+                        {' · 命中 '}
+                        {hoveredSkill.accuracy === 0 || hoveredSkill.accuracy >= 999 ? '必中' : `${hoveredSkill.accuracy}%`}
+                        {' · PP '}
+                        {hoveredSkill.pp}
+                      </div>
+                      <div style={{ fontSize: 11.5, lineHeight: 1.4, color: '#FFF7DF', fontWeight: 600 }}>
+                        {hoveredSkill.description}
+                      </div>
+                      <div style={{ fontSize: 10, color: '#F8D36A', marginTop: 4 }}>点击卡片可直接更换该槽招式</div>
+                    </div>
+                  )}
+
+                  {/* Six-Star Rules Drawer */}
+                  {showSixStarDrawer && !isItemsTab && (
+                    <div
+                      role="region"
+                      aria-label="六星评定规则"
+                      onClick={() => setShowSixStarDrawer(false)}
+                      style={{
+                        position: 'absolute',
+                        right: 0,
+                        top: 0,
+                        width: 286,
+                        zIndex: 22,
+                        padding: '9px 11px',
+                        borderRadius: 10,
+                        background: 'var(--gh-wood-deep)',
+                        border: '2px solid var(--gh-brass-rim)',
+                        boxShadow: '0 8px 22px rgba(24, 10, 3, 0.65)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(248, 211, 106, 0.4)', paddingBottom: 4 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE484' }}>
+                          六星评定（{litStarCount}/6）
+                        </span>
+                        <span style={{ fontSize: 10.5, color: '#F6DCAA' }}>点击收起</span>
+                      </div>
+                      {sixStars.map((st) => (
+                        <div
+                          key={st.key}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 7,
+                            padding: '5px 8px',
+                            borderRadius: 6,
+                            background: st.lit ? 'rgba(245, 184, 46, 0.22)' : 'rgba(255, 247, 223, 0.08)',
+                            border: `1.2px solid ${st.lit ? '#F5B82E' : 'rgba(248, 211, 106, 0.25)'}`,
+                          }}
+                        >
+                          <span style={{ fontSize: 14, lineHeight: 1, color: st.lit ? '#FDE047' : '#785032', flexShrink: 0 }}>
+                            ★
+                          </span>
+                          <span style={{ width: 42, fontSize: 11.5, fontWeight: 900, color: '#FFF7DF', flexShrink: 0 }}>
+                            {st.label}
+                          </span>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: st.lit ? '#FEF08A' : '#F6DCAA', lineHeight: 1.25 }}>
+                            {st.rule}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* BOTTOM 4 SLANTED COPPER-GOLD FOLDER TABS */}
+            <div className="party-hd-tabs-wrap" role="tablist" aria-label="精灵背包页签">
+              {tabs.map((t) => {
+                const isAct = tab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isAct}
+                    className={`party-hd-tab ${isAct ? 'is-active' : ''}`}
+                    onClick={() => {
+                      audio.playSfx('pageTurn');
+                      setTab(t.key);
+                      setHoveredSkillSlot(null);
+                      setShowSixStarDrawer(false);
+                    }}
+                  >
+                    <HandPaintedIcon name={t.icon} size={15} color={isAct ? '#1E0B03' : '#FFF3A8'} />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Crisp Adobe-Flash-vector SVG double bevel & exact diagonal seams overlay */}
-        <svg className="j92-frame-svg" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-          {/* Outer black ink silhouette */}
-          <polygon
-            points={`22,1 ${W - 1},1 ${W - 1},${MAIN_H} ${W - 22},${H - 1} 1,${H - 1} 1,22`}
-            fill="none"
-            stroke="#060100"
-            strokeWidth="3.2"
-          />
-          {/* Inner warm copper-gold bevel hairline */}
-          <polygon
-            points={`23,2.2 ${W - 2.2},2.2 ${W - 2.2},${MAIN_H - 0.6} ${W - 22.8},${H - 2.2} 2.2,${H - 2.2} 2.2,23`}
-            fill="none"
-            stroke="#D9A06C"
-            strokeWidth="1.6"
-          />
-          {/* Vertical divider between left 6-pet column & right panel + bottom diagonal chamfer into tabs */}
-          <polyline
-            points={`${LEFT_W},2 ${LEFT_W},${MAIN_H} ${LEFT_W - 22},${H - 2}`}
-            fill="none"
-            stroke="#060100"
-            strokeWidth="3.4"
-          />
-          <polyline
-            points={`${LEFT_W},2 ${LEFT_W},${MAIN_H} ${LEFT_W - 22},${H - 2}`}
-            fill="none"
-            stroke="#D9A06C"
-            strokeWidth="1.5"
-          />
-          {/* Horizontal seam between right panel & bottom 4 slanted tabs */}
-          <line x1={LEFT_W} y1={MAIN_H} x2={W - 2} y2={MAIN_H} stroke="#060100" strokeWidth="3.2" />
-          <line x1={LEFT_W} y1={MAIN_H} x2={W - 2} y2={MAIN_H} stroke="#D9A06C" strokeWidth="1.4" />
-          {/* 3 slanted black diagonal tab dividers */}
-          {[1, 2, 3].map((k) => {
-            const topX = LEFT_W + (k * (W - LEFT_W)) / 4;
-            return (
-              <line
-                key={k}
-                x1={topX}
-                y1={MAIN_H}
-                x2={topX - 22}
-                y2={H - 2}
-                stroke="#090201"
-                strokeWidth="2.8"
-              />
-            );
-          })}
-        </svg>
-
-        {/* Authentic 2013 square chamfered copper [X] close button perched top-right */}
-        <button type="button" className="j92-close" aria-label="关闭" onClick={onClose}>
-          <CloseXIcon />
+        {/* Unclipped [X] Close Button perched top-right */}
+        <button
+          type="button"
+          className="party-hd-close"
+          aria-label="关闭"
+          onClick={() => {
+            audio.playSfx('uiClose');
+            onClose();
+          }}
+        >
+          <HandPaintedIcon name="close" size={16} color="#1E0B03" />
         </button>
 
-        {/* In-place dark-mahogany Level-Up Growth Overlay */}
+        {/* Inline Level-Up Celebration Overlay */}
         {levelUpData && (
           <PartyLevelUpOverlay data={levelUpData} onClose={() => setLevelUpData(null)} />
         )}

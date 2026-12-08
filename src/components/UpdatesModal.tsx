@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, MessageSquare, RefreshCw, Sparkles, Wrench } from 'lucide-react';
 import { audio } from '../engine/audio.ts';
 import { FlashModal } from './FlashChrome.tsx';
+import { HandPaintedIcon } from './Icons.tsx';
 
 export type ClientChangelogSectionKind = 'added' | 'fixed' | 'improved';
 
@@ -144,7 +144,7 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
               textUnderlineOffset: 3,
             }}
           >
-            <ExternalLink size={13} />
+            <HandPaintedIcon name="exportScroll" size={14} />
             <span>打开网页版完整公告</span>
           </a>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -164,7 +164,7 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
                   padding: '5px 12px',
                 }}
               >
-                <MessageSquare size={13} />
+                <HandPaintedIcon name="mailbox" size={14} />
                 <span>意见信箱</span>
               </button>
             )}
@@ -292,7 +292,7 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
               }}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5, padding: '4px 12px' }}
             >
-              <RefreshCw size={13} />
+              <HandPaintedIcon name="refresh" size={14} />
               <span>重新加载</span>
             </button>
           </div>
@@ -312,7 +312,7 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-            <div style={{ borderBottom: '1.5px dashed #DEC087', paddingBottom: 8 }}>
+            <div style={{ borderBottom: '1.5px solid rgba(110, 62, 22, 0.28)', paddingBottom: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <div style={{ fontSize: 17, fontWeight: 900, color: '#53200A', lineHeight: 1.3 }}>
                   {active.title}
@@ -337,7 +337,7 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
 
             {active.sections.map((sec) => {
               const palette = SECTION_STYLE[sec.kind] ?? SECTION_STYLE.improved;
-              const Icon = sec.kind === 'fixed' ? Wrench : Sparkles;
+              const iconName = sec.kind === 'fixed' ? 'gear' : 'sparkle';
               return (
                 <div key={`${active.version}-${sec.kind}-${sec.label}`}>
                   <div style={{ marginBottom: 4 }}>
@@ -355,7 +355,7 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
                         color: palette.text,
                       }}
                     >
-                      <Icon size={11} />
+                      <HandPaintedIcon name={iconName} size={12} />
                       <span>{sec.label}</span>
                     </span>
                   </div>

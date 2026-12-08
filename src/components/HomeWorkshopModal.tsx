@@ -1,20 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Crown,
-  Flame,
-  Heart,
-  RotateCw,
-  Shield,
-  Sparkles,
-  Sun,
-  Zap,
-} from 'lucide-react';
-import {
   ADVANCED_NATURES_T3,
   ALL_GYMS,
   BASIC_NATURES_12,
@@ -59,12 +44,14 @@ import {
 import { audio } from '../engine/audio.ts';
 import {
   FlashModal,
+  GhibliEmptySlot,
   GoldStatRow,
   PearlDot,
   QualityCrowns,
   StampBadge,
   UiIcon,
 } from './FlashChrome.tsx';
+import { HandPaintedIcon } from './Icons.tsx';
 
 export type HomeWorkshopTab =
   | 'wheel'
@@ -913,12 +900,12 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
         >
           {spinning ? (
             <>
-              <RotateCw size={17} color="#B45309" />
+              <HandPaintedIcon name="refresh" size={17} color="#B45309" />
               <span>指针飞转中……会落在哪项能力呢？</span>
             </>
           ) : lastHit ? (
             <>
-              <Sparkles size={18} color="#C2410C" />
+              <HandPaintedIcon name="sparkle" size={18} color="#C2410C" />
               <span>
                 太棒了！【{STAT_LABEL_MAP[lastHit.stat]}】努力值{' '}
                 <strong style={{ color: '#B91C1C', fontSize: 15 }}>+{lastHit.added}</strong>
@@ -1042,7 +1029,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
           onClick={() => handleSpin(false)}
           style={{ width: '100%', padding: '7px 12px', fontSize: 13.5, flexShrink: 0 }}
         >
-          <RotateCw size={16} />
+          <HandPaintedIcon name="refresh" size={16} />
           <span>
             {isTotalMaxed
               ? '努力值已全部满额'
@@ -1062,7 +1049,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
             onClick={() => handleSpin(true)}
             style={{ width: '100%', padding: '5px 10px', fontSize: 12, flexShrink: 0 }}
           >
-            <Sparkles size={14} />
+            <HandPaintedIcon name="sparkle" size={14} />
             <span>用努力值果实转（余 {fruitCount}）</span>
           </button>
         )}
@@ -1366,7 +1353,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
                 width: 172,
                 height: 172,
                 borderRadius: '50%',
-                border: '3px dashed #FFE26A',
+                border: '2.5px solid rgba(255, 226, 106, 0.85)',
                 boxShadow: '0 0 24px rgba(255, 118, 212, 0.55), inset 0 0 18px rgba(76, 232, 255, 0.45)',
                 animation: 'pulseRing 1.8s ease-in-out infinite',
                 pointerEvents: 'none',
@@ -1408,7 +1395,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
               animation: 'stampSlam 420ms ease-out',
             }}
           >
-            <Sparkles size={15} />
+            <HandPaintedIcon name="sparkle" size={15} />
             <span>异色稀有形态觉醒！</span>
           </div>
         )}
@@ -1581,7 +1568,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             style={{ padding: '7px 8px', fontSize: 13.5, flexDirection: 'column', gap: 1 }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Sparkles size={15} />
+              <HandPaintedIcon name="sparkle" size={15} />
               洗炼强化天赋
             </span>
             <span style={{ fontSize: 11.5, fontWeight: 800, opacity: 0.94, whiteSpace: 'nowrap' }}>
@@ -1601,7 +1588,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             style={{ padding: '7px 8px', fontSize: 13.5, flexDirection: 'column', gap: 1 }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Crown size={15} />
+              <HandPaintedIcon name="star" size={15} />
               品质胶囊升品
             </span>
             <span style={{ fontSize: 11.5, fontWeight: 800, opacity: 0.95, whiteSpace: 'nowrap' }}>
@@ -1859,11 +1846,11 @@ export const NatureModal: React.FC<HomePanelProps> = ({
               {curNature.plus && curNature.minus ? (
                 <>
                   <span style={{ color: '#4ADE80', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                    <ArrowUp size={16} strokeWidth={3} />
+                    <HandPaintedIcon name="chevronDown" size={15} color="#4ADE80" style={{ transform: 'rotate(180deg)' }} />
                     {STAT_LABEL_MAP[curNature.plus]} +{Math.round((curNature.plusMult - 1) * 100)}%
                   </span>
                   <span style={{ color: '#FB7185', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                    <ArrowDown size={16} strokeWidth={3} />
+                    <HandPaintedIcon name="chevronDown" size={15} color="#FB7185" />
                     {STAT_LABEL_MAP[curNature.minus]} -{Math.round((1 - curNature.minusMult) * 100)}%
                   </span>
                 </>
@@ -2080,7 +2067,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
             onClick={handleRollNature}
             style={{ padding: '8px 14px', fontSize: 14 }}
           >
-            <RotateCw size={17} />
+            <HandPaintedIcon name="refresh" size={17} />
             <span>随机培育性格（{NATURE_ROLL_COST} 珍珠）</span>
           </button>
           <button
@@ -2090,7 +2077,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
             onClick={handleUpgradeTier2}
             style={{ padding: '8px 14px', fontSize: 14 }}
           >
-            <Sparkles size={17} />
+            <HandPaintedIcon name="sparkle" size={17} />
             <span>
               {isTier3
                 ? '已达巅峰性格Ⅲ'
@@ -2954,7 +2941,7 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
                 }}
                 title="暖巢蛋窝"
               >
-                <Heart size={24} color="#FFFDF5" fill={canGenericBreed ? '#FFFDF5' : 'none'} />
+                <HandPaintedIcon name="heart" size={24} color={canGenericBreed ? '#FFFDF5' : '#FBCFE8'} />
               </div>
               <button
                 type="button"
@@ -3215,22 +3202,12 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
             const egg = save.eggs[idx];
             if (!egg) {
               return (
-                <div
+                <GhibliEmptySlot
                   key={idx}
-                  className="flash-inset"
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#C7A97F',
-                    fontSize: 13,
-                    fontWeight: 800,
-                    borderStyle: 'dashed',
-                  }}
-                >
-                  空暖巢 #{idx + 1} · 等待精灵蛋
-                </div>
+                  dark
+                  label={`空暖巢 #${idx + 1} · 等待精灵蛋`}
+                  style={{ flex: 1 }}
+                />
               );
             }
             const ready = egg.progress >= egg.maxProgress;
@@ -3458,7 +3435,7 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Sun size={18} color="#C2410C" />
+            <HandPaintedIcon name="sun" size={18} />
             <span style={{ fontSize: 17, fontWeight: 900, color: '#3B1402' }}>
               小屋晴雨温度计
             </span>
@@ -3516,7 +3493,7 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
             onClick={handleClaimThermo}
             style={{ padding: '10px 18px', fontSize: 14, minWidth: 152 }}
           >
-            <Flame size={17} />
+            <HandPaintedIcon name="flame" size={17} />
             <span>{thermoClaimed ? '今日已领取' : '注满阳光领取'}</span>
           </button>
           {thermoClaimed && (
@@ -3559,7 +3536,7 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
             onClick={handleClaimSignin}
             style={{ padding: '7px 18px', fontSize: 13.5 }}
           >
-            <Check size={16} />
+            <HandPaintedIcon name="check" size={16} />
             <span>{signedToday ? '今日已签到' : `领取第 ${nextDay} 天好礼`}</span>
           </button>
         </div>
@@ -3638,7 +3615,7 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
                         color: '#86EFAC',
                       }}
                     >
-                      <Check size={14} strokeWidth={3} /> 已领
+                      <HandPaintedIcon name="check" size={14} color="#86EFAC" /> 已领
                     </span>
                   )}
                   {isToday && (
@@ -3730,7 +3707,7 @@ export const BadgesWallModal: React.FC<HomePanelProps> = ({ save, onClose, onSwi
       height={502}
       headerRight={
         <div className="flash-currency-pill">
-          <Shield size={15} color="#FFE85E" />
+          <HandPaintedIcon name="shield" size={15} color="#FFE85E" />
           <span>已获 {save.badges.length} / 24</span>
         </div>
       }
@@ -3818,7 +3795,7 @@ export const BadgesWallModal: React.FC<HomePanelProps> = ({ save, onClose, onSwi
           }}
           style={{ padding: '7px 20px', fontSize: 13.5 }}
         >
-          {showAll24 ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+          <HandPaintedIcon name="chevronDown" size={16} color="#FFF7DF" style={{ transform: showAll24 ? 'rotate(180deg)' : 'rotate(0deg)' }} />
           <span>{showAll24 ? '收起全部 24 馆名录' : '展开全部 24 馆名录（12 光照会 + 12 极英团）'}</span>
         </button>
       </div>
@@ -3903,7 +3880,7 @@ export const BadgesWallModal: React.FC<HomePanelProps> = ({ save, onClose, onSwi
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-            <Zap size={17} color="#B45309" />
+            <HandPaintedIcon name="sparkle" size={17} color="#B45309" />
             趣丸岛共有 6 座开放挑战的活跃道馆，以及 24 馆完整巡礼名录！
           </span>
           <span style={{ color: '#7C2D12', fontWeight: 900 }}>

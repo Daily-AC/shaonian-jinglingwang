@@ -1,33 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  Award,
-  BookOpen,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Download,
-  Film,
-  Flame,
-  HelpCircle,
-  Keyboard,
-  LogOut,
-  Mail,
-  Maximize2,
-  MessageSquareHeart,
-  Minimize2,
-  Moon,
-  Music,
-  RefreshCw,
-  Sparkles,
-  Sun,
-  Sunrise,
-  Upload,
-  Volume2,
-  VolumeX,
-  Wifi,
-  XCircle,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MUSEUM_ARCHIVE, QUIZ_QUESTIONS } from '../data/world.ts';
 import type { BgmSource, QuizQuestion, SaveSlot } from '../data/types.ts';
 import { audio } from '../engine/audio.ts';
@@ -39,7 +10,8 @@ import {
   type AssetRouterSnapshot,
 } from '../utils/assetUrl.ts';
 import { FlashModal, PearlDot, UiIcon } from './FlashChrome.tsx';
-import { J92Button, J92ChoiceGroup, J92Modal, J92Section, J92Toggle } from '../ui/j92/index.tsx';
+import { HandPaintedIcon } from './Icons.tsx';
+import { GhibliSlider, J92Button, J92ChoiceGroup, J92Modal, J92Section, J92Toggle } from '../ui/j92/index.tsx';
 
 // ==================== 1. QuizModal（趣味答题） ====================
 
@@ -221,9 +193,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               >
                 {res ? (
                   res.correct ? (
-                    <CheckCircle2 size={18} />
+                    <HandPaintedIcon name="check" size={18} color="#FFFFFF" />
                   ) : (
-                    <XCircle size={18} />
+                    <HandPaintedIcon name="close" size={18} color="#FFFFFF" />
                   )
                 ) : (
                   i + 1
@@ -356,8 +328,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                     {OPTION_LETTERS[idx]}
                   </span>
                   <span style={{ flex: 1 }}>{opt}</span>
-                  {revealed && isAnswer && <CheckCircle2 size={20} color="#FFFDF5" />}
-                  {revealed && isPicked && !isAnswer && <XCircle size={20} color="#FFFDF5" />}
+                  {revealed && isAnswer && <HandPaintedIcon name="check" size={20} color="#FFFDF5" />}
+                  {revealed && isPicked && !isAnswer && <HandPaintedIcon name="close" size={20} color="#FFFDF5" />}
                 </button>
               );
             })}
@@ -383,7 +355,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           >
             {picked === null ? (
               <div style={{ fontSize: 13.5, fontWeight: 800, color: '#FFE4A3', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <HelpCircle size={18} color="#FFE85E" />
+                <HandPaintedIcon name="sparkle" size={18} color="#FFE85E" />
                 <span>想一想，点击上面的 A / B / C / D 选项作答吧！</span>
               </div>
             ) : (
@@ -411,7 +383,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                   style={{ padding: '9px 20px', fontSize: 14, flexShrink: 0 }}
                 >
                   <span>{index + 1 < questions.length ? '下一题' : '领取本轮奖励'}</span>
-                  <ArrowRight size={16} />
+                  <HandPaintedIcon name="chevronDown" size={16} color="#1E0B03" style={{ transform: 'rotate(-90deg)' }} />
                 </button>
               </>
             )}
@@ -454,7 +426,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 className="flash-currency-pill"
                 style={{ padding: '7px 16px', fontSize: 14.5, color: '#86EFAC' }}
               >
-                <Award size={18} />
+                <HandPaintedIcon name="trophy" size={18} />
                 <span>满分额外奖：品质胶囊 ×1 + 超级球 ×2</span>
               </div>
             )}
@@ -467,7 +439,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               onClick={handleRestart}
               style={{ padding: '10px 24px', fontSize: 15 }}
             >
-              <RefreshCw size={17} />
+              <HandPaintedIcon name="refresh" size={17} />
               <span>再来一轮</span>
             </button>
             <button
@@ -485,7 +457,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   );
 };
 
-// ==================== 2. MuseumModal（开发档案室 — 仅由设置页底部入口打开） ====================
+// ==================== 2. MuseumModal（时光记忆） ====================
 
 export type MuseumTab = 'letter' | 'timeline' | 'memories' | 'trivia';
 
@@ -505,8 +477,8 @@ interface ExtraTriviaCard {
 const AUDIO_TRIVIA_CARD: ExtraTriviaCard = {
   id: 't6_audio',
   kind: '音频考据',
-  title: '143.6 BPM 摇滚战斗曲与 81 BPM 钢琴考据',
-  body: '依据社区留存实况音频频谱测算：战斗曲接近 143.6 BPM A 小调电吉他摇滚（5.5kHz 温润低通质感），城镇主题接近 81 BPM 大调抒情钢琴，内置 Web Audio 合成器即按此节拍与音色逐曲编排。',
+  title: '143.6 BPM 摇滚战斗曲与 81 BPM 钢琴旋律',
+  body: '依据社区留存旋律谱面编排：战斗曲接近 143.6 BPM A 小调电吉他摇滚，城镇主题接近 81 BPM 大调抒情钢琴，内置精灵岛合成旋律引擎即按此节拍与音色逐曲编排。',
 };
 
 const TRIVIA_BADGE_STYLE: Record<
@@ -537,7 +509,7 @@ export const MuseumModal: React.FC<MuseumModalProps> = ({
 
   return (
     <FlashModal
-      title="开发档案室"
+      title="时光记忆"
       icon="guide"
       onClose={onClose}
       width={832}
@@ -553,7 +525,7 @@ export const MuseumModal: React.FC<MuseumModalProps> = ({
             }}
             style={{ padding: '5px 10px', fontSize: 12.5 }}
           >
-            <Film size={14} />
+            <HandPaintedIcon name="sparkle" size={14} />
             <span>重温序章</span>
           </button>
         ) : undefined
@@ -563,10 +535,10 @@ export const MuseumModal: React.FC<MuseumModalProps> = ({
       <div className="sn-tabs" style={{ flexShrink: 0 }}>
         {(
           [
-            { id: 'letter', label: '致训练师的信', icon: <Mail size={14} /> },
-            { id: 'timeline', label: '大事记', icon: <Clock size={14} /> },
-            { id: 'memories', label: '社区摘录', icon: <MessageSquareHeart size={14} /> },
-            { id: 'trivia', label: '资料与辟谣', icon: <BookOpen size={14} /> },
+            { id: 'letter', label: '致训练师的信', icon: <HandPaintedIcon name="mailbox" size={14} /> },
+            { id: 'timeline', label: '大事记', icon: <HandPaintedIcon name="calendar" size={14} /> },
+            { id: 'memories', label: '社区摘录', icon: <HandPaintedIcon name="heart" size={14} /> },
+            { id: 'trivia', label: '趣闻小记', icon: <HandPaintedIcon name="book" size={14} /> },
           ] as const
         ).map((t) => (
           <button
@@ -612,7 +584,7 @@ export const MuseumModal: React.FC<MuseumModalProps> = ({
               style={{
                 marginTop: 6,
                 paddingTop: 10,
-                borderTop: '1.5px dashed #9F6318',
+                borderTop: '1.5px solid rgba(110, 62, 22, 0.28)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 4,
@@ -863,8 +835,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleShake,
   onToggleGuideHints,
   onToggleRetroDateEgg,
-  onExportSave,
-  onImportSave,
   onReturnLogin,
   onOpenUpdates,
   onOpenFeedback,
@@ -885,10 +855,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     hotSpringSpeedProp ?? 'fast30s',
   );
   const [localFs, setLocalFs] = useState(() => Boolean(document.fullscreenElement));
-  const [importStatus, setImportStatus] = useState<string>('');
   const [netSnap, setNetSnap] = useState<AssetRouterSnapshot>(() => getAssetRouterSnapshot());
   const [probingNet, setProbingNet] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleSelectMirror = (id: string) => {
     audio.playSfx('click');
@@ -896,7 +864,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setNetSnap(next);
     const chosen =
       id === 'auto'
-        ? '自动测速选路'
+        ? '自动优选线路'
         : (next.mirrors.find((m) => m.id === id)?.label ?? id);
     onToast?.(`已切换资源线路：${chosen}`);
   };
@@ -911,8 +879,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         const active = snap.mirrors.find((m) => m.id === snap.activeMirrorId);
         onToast?.(
           active
-            ? `测速完成，当前最快：${active.label}${active.rttMs !== null ? ` (${active.rttMs}ms)` : ''}`
-            : '线路测速完成！',
+            ? `线路检查完成，当前顺畅：${active.label}`
+            : '线路检查完成！',
         );
       })
       .finally(() => setProbingNet(false));
@@ -972,29 +940,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : '';
-      if (!text.trim()) {
-        setImportStatus('文件为空，请重新选择存档文件。');
-        return;
-      }
-      if (onImportSave) {
-        onImportSave(text);
-        setImportStatus(`已读取「${file.name}」！`);
-      } else {
-        setImportStatus('暂时无法读取这个文件，请回到登录页再试试。');
-        onToast?.('暂时无法读取这个文件，请回到登录页再试试。');
-      }
-    };
-    reader.readAsText(file);
-  };
-
   const activeMirrorObj = netSnap.mirrors.find((m) => m.id === netSnap.activeMirrorId);
+  const mirrorStatusText = (m: AssetRouterSnapshot['mirrors'][number]) =>
+    m.demoted || !m.ok ? '暂不可用' : (m.rttMs ?? 0) > 400 ? '较慢' : '流畅';
 
   return (
     <J92Modal
@@ -1002,12 +950,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       icon="gearBronze"
       onClose={onClose}
       width={864}
-      height={540}
+      height={604}
       bodyStyle={{
-        padding: '4px 10px',
+        padding: '6px 10px',
         display: 'grid',
         gridTemplateColumns: '1fr 1fr',
-        gap: 4,
+        gap: 5,
         alignContent: 'start',
         overflowY: 'auto',
       }}
@@ -1067,11 +1015,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <J92Section
         title={
           <>
-            <Music size={13.5} color="#FFE470" />
+            <HandPaintedIcon name="soundOn" size={14} color="#FFE470" />
             <span>音乐与音效</span>
           </>
         }
-        bodyStyle={{ gap: 5, padding: '5px 10px' }}
+        bodyStyle={{ gap: 4, padding: '5px 10px' }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={{ fontSize: 12.5, fontWeight: 800 }}>背景音乐源</span>
@@ -1089,48 +1037,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         </div>
 
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 800 }}>
-            <span>背景音乐音量</span>
-            <span className="tabular" style={{ color: '#FFE85E' }}>
-              {Math.round(bgmVol * 100)}%
-            </span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, opacity: muted ? 0.55 : 1 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 800 }}>背景音乐音量</span>
+          <div style={{ pointerEvents: muted ? 'none' : 'auto' }}>
+            <GhibliSlider
+              ariaLabel="背景音乐音量"
+              value={Math.round(bgmVol * 100)}
+              min={0}
+              max={100}
+              step={1}
+              onChange={(next) => emitAudio({ bgmVol: next / 100 })}
+            />
           </div>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(bgmVol * 100)}
-            disabled={muted}
-            onChange={(e) => emitAudio({ bgmVol: Number(e.target.value) / 100 })}
-            className="j92-range"
-            style={{ accentColor: '#F59E0B' }}
-          />
         </div>
 
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 800 }}>
-            <span>动作与界面音效</span>
-            <span className="tabular" style={{ color: '#FFE85E' }}>
-              {Math.round(sfxVol * 100)}%
-            </span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, opacity: muted ? 0.55 : 1 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 800 }}>动作与界面音效</span>
+          <div style={{ pointerEvents: muted ? 'none' : 'auto' }}>
+            <GhibliSlider
+              ariaLabel="动作与界面音效"
+              value={Math.round(sfxVol * 100)}
+              min={0}
+              max={100}
+              step={1}
+              onChange={(next) => emitAudio({ sfxVol: next / 100 })}
+            />
           </div>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(sfxVol * 100)}
-            disabled={muted}
-            onChange={(e) => emitAudio({ sfxVol: Number(e.target.value) / 100 })}
-            onMouseUp={() => audio.playSfx('click')}
-            className="j92-range"
-            style={{ accentColor: '#4ADE80' }}
-          />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
           <span style={{ fontSize: 12.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            {muted ? <VolumeX size={15} color="#FDA4AF" /> : <Volume2 size={15} color="#86EFAC" />}
+            <HandPaintedIcon name={muted ? 'soundOff' : 'soundOn'} size={15} />
             静音模式
           </span>
           <TogglePill
@@ -1146,11 +1083,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <J92Section
         title={
           <>
-            <Sparkles size={13.5} color="#FFE470" />
+            <HandPaintedIcon name="sparkle" size={14} color="#FFE470" />
             <span>画面与体验</span>
           </>
         }
-        bodyStyle={{ gap: 2, padding: '3px 10px' }}
+        bodyStyle={{ gap: 3, padding: '4px 10px' }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 800 }}>外框背景</span>
@@ -1168,7 +1105,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 value: 'sky',
                 label: (
                   <>
-                    <Sun size={12} /> 晴空上午
+                    <HandPaintedIcon name="sun" size={12} /> 晴空上午
                   </>
                 ),
               },
@@ -1176,7 +1113,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 value: 'theater',
                 label: (
                   <>
-                    <Moon size={12} /> 影院暗边
+                    <HandPaintedIcon name="moon" size={12} /> 影院暗边
                   </>
                 ),
               },
@@ -1187,7 +1124,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: 12.5, fontWeight: 800 }}>全屏切换</span>
           <J92Button variant="copper" onClick={handleFullscreen} style={{ padding: '2px 9px', fontSize: 11.5 }}>
-            {activeFs ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+            <HandPaintedIcon name={activeFs ? 'fullscreenExit' : 'fullscreenEnter'} size={12} />
             <span>{activeFs ? '退出全屏' : '进入全屏'}</span>
           </J92Button>
         </div>
@@ -1231,7 +1168,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 12, fontWeight: 800, color: '#FFE4A3' }}>趣丸历 213年 样式</span>
+          <span style={{ fontSize: 12, fontWeight: 800, color: '#6E3E16' }}>趣丸历 213年 样式</span>
           <J92Toggle
             ariaLabel="趣丸历 213年 样式"
             on={activeRetro}
@@ -1245,8 +1182,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       </J92Section>
 
       {/* Row 2: 历法 / 温泉 / 每日休息（跨双列紧凑排布） */}
-      <div
-        className="j92-section"
+      <section
+        data-modal-section="true"
+        className="ghibli-section j92-section"
         style={{
           gridColumn: '1 / -1',
           padding: '4px 10px',
@@ -1257,8 +1195,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE492', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <Calendar size={13} color="#FFE470" /> 纪年显示
+          <span style={{ fontSize: 12, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <HandPaintedIcon name="calendar" size={13} color="#C26B10" /> 纪年显示
           </span>
           <J92ChoiceGroup
             ariaLabel="纪年显示"
@@ -1276,8 +1214,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE492', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <Flame size={13} color="#5EEAD4" /> 温泉泡汤速度
+          <span style={{ fontSize: 12, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <HandPaintedIcon name="flame" size={13} color="#E85A34" /> 温泉泡汤速度
           </span>
           <J92ChoiceGroup
             ariaLabel="温泉泡汤速度"
@@ -1295,10 +1233,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE492', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <Sunrise size={13} color="#FDE047" /> 每日休息
+          <span style={{ fontSize: 12, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <HandPaintedIcon name="sunrise" size={13} color="#C26B10" /> 每日休息
             {simDayOffset > 0 && (
-              <span className="tabular" style={{ fontSize: 11, color: '#99F6E4' }}>
+              <span className="tabular" style={{ fontSize: 11, color: '#15803D' }}>
                 (+{simDayOffset}天)
               </span>
             )}
@@ -1313,24 +1251,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             style={{ padding: '4px 10px', fontSize: 12 }}
             title="刷新召唤阵、温泉、星座免费星光与每日活跃度任务"
           >
-            <Sunrise size={13} />
+            <HandPaintedIcon name="sunrise" size={13} />
             <span>休息到明天</span>
           </J92Button>
         </div>
-      </div>
+      </section>
 
-      {/* Row 3: NEW 玩家可见「资源线路」多源无损切换器 */}
+      {/* Row 3: 玩家可见「资源线路」多源切换器 */}
       <J92Section
         style={{ gridColumn: '1 / -1' }}
         title={
           <>
-            <Wifi size={13.5} color="#7CE8FF" />
+            <HandPaintedIcon name="cloudSync" size={14} color="#7CE8FF" />
             <span>资源线路</span>
-            <span className="tabular" style={{ fontSize: 11, fontWeight: 700, color: '#CFE8D2', marginLeft: 4 }}>
+            <span className="tabular" style={{ fontSize: 11, fontWeight: 700, color: '#E8F7DC', marginLeft: 4 }}>
               当前：{activeMirrorObj ? activeMirrorObj.label : netSnap.activeMirrorId}
-              {activeMirrorObj?.rttMs !== null && activeMirrorObj?.rttMs !== undefined
-                ? ` (${activeMirrorObj.rttMs}ms)`
-                : ''}
+              {activeMirrorObj ? ` · ${mirrorStatusText(activeMirrorObj)}` : ''}
             </span>
           </>
         }
@@ -1342,11 +1278,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             aria-label="重新测速"
             style={{ padding: '1.5px 8px', fontSize: 11 }}
           >
-            <RefreshCw size={11} />
-            <span>{probingNet ? '测速中…' : '重新测速'}</span>
+            <HandPaintedIcon name="refresh" size={11} />
+            <span>{probingNet ? '检查中…' : '检查线路'}</span>
           </J92Button>
         }
-        bodyStyle={{ padding: '3px 10px', gap: 0 }}
+        bodyStyle={{ padding: '4px 10px', gap: 0 }}
       >
         <div className="j92-choices" role="radiogroup" aria-label="选择资源加载线路">
           <button
@@ -1355,13 +1291,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             aria-checked={netSnap.preferredMirrorId === 'auto'}
             className={`j92-choice${netSnap.preferredMirrorId === 'auto' ? ' is-active' : ''}`}
             onClick={() => handleSelectMirror('auto')}
-            title="进游戏自动测速并挑选当前最快线路"
+            title="进游戏自动挑选当前最流畅的线路"
           >
             自动优选
           </button>
           {netSnap.mirrors.map((m) => {
             const pinned = netSnap.preferredMirrorId === m.id;
             const dotCls = m.demoted || !m.ok ? 'bad' : (m.rttMs ?? 0) > 400 ? 'warn' : 'ok';
+            const statusText = mirrorStatusText(m);
             return (
               <button
                 key={m.id}
@@ -1370,61 +1307,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 aria-checked={pinned}
                 className={`j92-choice tabular${pinned ? ' is-active' : ''}`}
                 onClick={() => handleSelectMirror(m.id)}
-                title={m.ok ? `${m.label} · 延迟 ${m.rttMs ?? '-'}ms` : `${m.label} · 暂不可用`}
+                title={`${m.label} · ${statusText}`}
               >
                 <span className={`j92-net-dot ${dotCls}`} aria-hidden="true" />
                 <span>{m.label}</span>
-                {m.ok && m.rttMs !== null && (
-                  <span style={{ fontSize: 10, opacity: 0.85 }}>{m.rttMs}ms</span>
-                )}
+                <span style={{ fontSize: 10, opacity: 0.85 }}>{statusText}</span>
               </button>
             );
           })}
         </div>
       </J92Section>
 
-      {/* Row 4 Left: 存档管理 */}
-      <J92Section title="存档管理" bodyStyle={{ gap: 4, padding: '4px 10px' }}>
-        <div style={{ fontSize: 11.5, color: '#DFC59D', lineHeight: 1.3 }}>
-          导出冒险存档到本地妥善保管，或随时导入已有存档继续旅程。
+      {/* Row 4 Left: 冒险账号 */}
+      <J92Section title="冒险账号" bodyStyle={{ gap: 4, padding: '5px 10px' }}>
+        <div style={{ fontSize: 12, color: '#5C2D0C', fontWeight: 700, lineHeight: 1.4 }}>
+          你的每一步冒险进度都会自动妥善保存，随时都能返回登录界面切换角色哦。
         </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json,application/json"
-          style={{ display: 'none' }}
-          onChange={handleFileChange}
-        />
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
-          <J92Button
-            variant="blue"
-            onClick={() => {
-              audio.playSfx('click');
-              onExportSave();
-            }}
-            style={{ padding: '4.5px 10px', fontSize: 12 }}
-          >
-            <Download size={13.5} />
-            <span>导出存档</span>
-          </J92Button>
-          <J92Button
-            variant="copper"
-            onClick={() => {
-              audio.playSfx('click');
-              fileInputRef.current?.click();
-            }}
-            style={{ padding: '4.5px 10px', fontSize: 12 }}
-          >
-            <Upload size={13.5} />
-            <span>导入存档</span>
-          </J92Button>
-        </div>
-
-        {importStatus && (
-          <div style={{ fontSize: 11.5, fontWeight: 800, color: '#86EFAC' }}>{importStatus}</div>
-        )}
 
         <div style={{ marginTop: 'auto' }}>
           {!confirmLogout ? (
@@ -1434,9 +1332,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 audio.playSfx('click');
                 setConfirmLogout(true);
               }}
-              style={{ width: '100%', padding: '4.5px 10px', fontSize: 12 }}
+              style={{ width: '100%', padding: '5px 10px', fontSize: 12 }}
             >
-              <LogOut size={13.5} />
+              <HandPaintedIcon name="exitDoor" size={14} />
               <span>返回登录界面</span>
             </J92Button>
           ) : (
@@ -1481,11 +1379,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <J92Section
         title={
           <>
-            <Keyboard size={13.5} color="#FFE470" />
+            <HandPaintedIcon name="keyboard" size={14} color="#FFE470" />
             <span>快捷键一览</span>
           </>
         }
-        bodyStyle={{ padding: '4px 9px', gap: 3 }}
+        bodyStyle={{ padding: '4px 9px', gap: 2 }}
       >
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
           {SHORTCUTS.map((sc) => (

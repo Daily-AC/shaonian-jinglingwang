@@ -9,6 +9,7 @@ import { audio } from '../engine/audio.ts';
 import {
   CrownStrip,
   FlashModal,
+  GhibliSelect,
   HURT_SPRITE_IDS,
   ItemSpriteIcon,
   PearlDot,
@@ -561,11 +562,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               display: 'flex',
               flexDirection: 'column',
               gap: 6,
-              overflow: 'hidden',
+              overflow: 'visible',
             }}
           >
             {/* Search + Type + Metal */}
-            <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+            <div style={{ display: 'flex', gap: 5, flexShrink: 0, alignItems: 'center' }}>
               <input
                 type="text"
                 value={wikiQuery}
@@ -584,53 +585,31 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   fontWeight: 700,
                 }}
               />
-              <select
+              <GhibliSelect
                 value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value as ElementType | 'ALL')}
-                aria-label="按属性筛选"
-                style={{
-                  width: 82,
-                  height: 30,
-                  padding: '0 4px',
-                  borderRadius: 6,
-                  background: '#120603',
-                  border: '1.8px solid #7A4316',
-                  color: '#FFE4A3',
-                  fontSize: 12,
-                  fontWeight: 800,
-                }}
-              >
-                <option value="ALL">全属性</option>
-                {ALL_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {TYPE_META[t].fullName}
-                  </option>
-                ))}
-              </select>
-              <select
+                onChange={(val) => setTypeFilter(val as ElementType | 'ALL')}
+                ariaLabel="按属性筛选"
+                style={{ minWidth: 88, width: 88 }}
+                options={[
+                  { value: 'ALL', label: '全属性' },
+                  ...ALL_TYPES.map((t) => ({ value: t, label: TYPE_META[t].fullName })),
+                ]}
+              />
+              <GhibliSelect
                 value={metalFilter}
-                onChange={(e) => setMetalFilter(e.target.value as MetalFilter)}
-                aria-label="按星级筛选"
-                style={{
-                  width: 68,
-                  height: 30,
-                  padding: '0 4px',
-                  borderRadius: 6,
-                  background: '#120603',
-                  border: '1.8px solid #7A4316',
-                  color: '#FFE4A3',
-                  fontSize: 12,
-                  fontWeight: 800,
-                }}
-              >
-                <option value="all">全星</option>
-                <option value="bronze">青铜</option>
-                <option value="silver">白银</option>
-                <option value="gold">黄金</option>
-              </select>
+                onChange={(val) => setMetalFilter(val as MetalFilter)}
+                ariaLabel="按星级筛选"
+                style={{ minWidth: 74, width: 74 }}
+                options={[
+                  { value: 'all', label: '全星' },
+                  { value: 'bronze', label: '青铜' },
+                  { value: 'silver', label: '白银' },
+                  { value: 'gold', label: '黄金' },
+                ]}
+              />
             </div>
 
-            {/* 6 crisp filter chips: 全部 / 已拥有 / 传说 / 三国 / 5P异色 / 残血姿态 */}
+            {/* 6 crisp filter chips: 全部 / 已拥有 / 传说 / 三国 / 五品异色 / 残血姿态 */}
             <div
               style={{
                 display: 'grid',
@@ -645,7 +624,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   ['owned', '已拥有', chipCounts.owned],
                   ['legend', '传说', chipCounts.legend],
                   ['sanguo', '三国', chipCounts.sanguo],
-                  ['shiny', '5P异色', chipCounts.shiny],
+                  ['shiny', '五品异色', chipCounts.shiny],
                   ['hurt', '残血姿态', chipCounts.hurt],
                 ] as const
               ).map(([id, label, count]) => {
@@ -821,7 +800,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     padding: '6px 8px',
                     borderRadius: 6,
                     background: '#381B0B',
-                    border: '1.5px dashed #E6931B',
+                    border: '1.5px solid rgba(230, 147, 27, 0.72)',
                     color: '#FFE88A',
                     fontSize: 12,
                     fontWeight: 800,
@@ -1193,7 +1172,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         </div>
       )}
 
-      {/* Collapsible 收集奖励 + 极品5P异色奖励 drawer */}
+      {/* Collapsible 收集奖励 + 极品五品异色奖励 drawer */}
       {showRewards && (
         <div
           style={{
@@ -1411,28 +1390,16 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 fontWeight: 700,
               }}
             />
-            <select
+            <GhibliSelect
               value={archiveType}
-              onChange={(e) => setArchiveType(e.target.value as ElementType | 'ALL')}
-              aria-label="按属性筛选全图鉴"
-              style={{
-                height: 33,
-                padding: '0 10px',
-                borderRadius: 6,
-                background: '#160703',
-                border: '2px solid #8A5218',
-                color: '#FFE4A3',
-                fontSize: 13,
-                fontWeight: 800,
-              }}
-            >
-              <option value="ALL">全部属性</option>
-              {ALL_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {TYPE_META[t].fullName}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setArchiveType(val as ElementType | 'ALL')}
+              ariaLabel="按属性筛选全图鉴"
+              style={{ minWidth: 112, width: 112 }}
+              options={[
+                { value: 'ALL', label: '全部属性' },
+                ...ALL_TYPES.map((t) => ({ value: t, label: TYPE_META[t].fullName })),
+              ]}
+            />
             <button
               type="button"
               className={archivePlayableOnly ? 'flash-btn-primary' : 'flash-btn-secondary'}

@@ -1,5 +1,7 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import { audio } from '../engine/audio.ts';
+import { HandPaintedIcon, type HandPaintedIconName } from './Icons.tsx';
 
 /** 全部 30 枚 2013–2014 Flash 厚描边高光手绘真透明 UI 图标 */
 export const UI_ICONS = {
@@ -497,6 +499,233 @@ export const ItemSpriteIcon: React.FC<{
   );
 };
 
+export type GhibliFrameVariant = 'wood_parchment' | 'crimson_gold' | 'azure_brass' | 'meadow_wood';
+
+function mapModalVariantToGhibli(v?: ModalVariant | GhibliFrameVariant): GhibliFrameVariant {
+  if (!v || v === 'parchment' || v === 'plaid' || v === 'wood_parchment') return 'wood_parchment';
+  if (v === 'crimson' || v === 'crimson_gold') return 'crimson_gold';
+  if (v === 'blue_steel' || v === 'azure_brass') return 'azure_brass';
+  if (v === 'wood_spring' || v === 'meadow_wood') return 'meadow_wood';
+  return 'wood_parchment';
+}
+
+/** 9-slice style Sunny Ghibli cedar-wood / brass / parchment illustrated frame */
+export const GhibliFrame: React.FC<{
+  variant?: GhibliFrameVariant | ModalVariant;
+  parchmentSurface?: boolean;
+  showRivets?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  children: React.ReactNode;
+}> = ({
+  variant = 'wood_parchment',
+  parchmentSurface = false,
+  showRivets = true,
+  className = '',
+  style,
+  children,
+}) => {
+  const resolved = mapModalVariantToGhibli(variant);
+  return (
+    <div
+      className={`ghibli-frame ghibli-frame--${resolved} ${className}`.trim()}
+      style={style}
+    >
+      {showRivets && (
+        <>
+          <span className="ghibli-frame-rivet ghibli-frame-rivet--tl" aria-hidden="true" />
+          <span className="ghibli-frame-rivet ghibli-frame-rivet--tr" aria-hidden="true" />
+          <span className="ghibli-frame-rivet ghibli-frame-rivet--bl" aria-hidden="true" />
+          <span className="ghibli-frame-rivet ghibli-frame-rivet--br" aria-hidden="true" />
+        </>
+      )}
+      {parchmentSurface ? <div className="ghibli-frame-surface">{children}</div> : children}
+    </div>
+  );
+};
+
+export interface UnifiedModalProps {
+  title: string;
+  icon?: UiIconKey | HandPaintedIconName;
+  modalId?: string;
+  onClose: () => void;
+  width?: number;
+  height?: number;
+  maxHeight?: number;
+  headerLeft?: React.ReactNode;
+  headerRight?: React.ReactNode;
+  bodyStyle?: React.CSSProperties;
+  bodyClassName?: string;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+  closeOnBackdrop?: boolean;
+  variant?: GhibliFrameVariant | ModalVariant;
+  backdropImage?: string;
+  backdropScrim?: string;
+  breakingTitle?: boolean;
+  zoomFromParty?: boolean;
+  compact?: boolean;
+  hideClose?: boolean;
+  className?: string;
+  shellClassName?: string;
+  shellStyle?: React.CSSProperties;
+  silent?: boolean;
+}
+
+/** Unified Sunny Ghibli x Modern Pokemon Modal Shell (replaces FlashModal & J92Modal split) */
+export const UnifiedModal: React.FC<UnifiedModalProps> = ({
+  title,
+  icon,
+  modalId,
+  onClose,
+  width = 880,
+  height,
+  maxHeight = 640,
+  headerLeft,
+  headerRight,
+  bodyStyle,
+  bodyClassName = '',
+  footer,
+  children,
+  closeOnBackdrop = true,
+  variant = 'wood_parchment',
+  backdropImage,
+  backdropScrim,
+  breakingTitle = false,
+  zoomFromParty = false,
+  compact = false,
+  hideClose = false,
+  className = '',
+  shellClassName = '',
+  shellStyle,
+  silent = false,
+}) => {
+  const closedByUserRef = useRef(false);
+
+  const handleUserClose = React.useCallback(() => {
+    if (!silent && !closedByUserRef.current) {
+      closedByUserRef.current = true;
+      audio.playSfx('uiClose');
+    }
+    onClose();
+  }, [onClose, silent]);
+
+  useEffect(() => {
+    closedByUserRef.current = false;
+    if (!silent) {
+      audio.playSfx('uiOpen');
+    }
+  }, [silent]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      handleUserClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [handleUserClose]);
+
+  const resolvedVariant = mapModalVariantToGhibli(variant);
+  const renderIcon = () => {
+    if (!icon) return null;
+    if (icon in UI_ICONS) {
+      return <UiIcon name={icon as UiIconKey} size={breakingTitle ? 26 : 22} />;
+    }
+    return <HandPaintedIcon name={icon as HandPaintedIconName} size={breakingTitle ? 24 : 20} />;
+  };
+
+  return (
+    <div
+      className="ghibli-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (closeOnBackdrop && e.target === e.currentTarget) handleUserClose();
+      }}
+    >
+      <div
+        data-modal={modalId}
+        className={[
+          'ghibli-modal-shell',
+          'flash-modal-shell',
+          zoomFromParty ? 'sn-modal-zoom-party' : '',
+          breakingTitle && !compact ? 'has-breaking-title' : '',
+          shellClassName,
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        style={{
+          width: `min(100%, ${width}px)`,
+          height: height ? `min(100%, ${height}px)` : undefined,
+          maxHeight: breakingTitle && !compact ? Math.min(maxHeight, 620) : maxHeight,
+          ...shellStyle,
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <GhibliFrame variant={resolvedVariant} className={className}>
+          {backdropImage && (
+            <div className="ghibli-modal-clip" aria-hidden="true">
+              <img
+                src={assetUrl(backdropImage)}
+                alt=""
+                draggable={false}
+                onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                className="flash-modal-backdrop-img"
+              />
+              {backdropScrim && (
+                <div className="flash-modal-backdrop-scrim" style={{ background: backdropScrim }} />
+              )}
+            </div>
+          )}
+
+          {!hideClose && (
+            <button
+              type="button"
+              className="ghibli-modal-close flash-close-x"
+              onClick={handleUserClose}
+              aria-label="关闭"
+              title="关闭 (Esc)"
+            >
+              <HandPaintedIcon name="close" size={14} color="#1E0B03" />
+            </button>
+          )}
+
+          {!compact && (
+            <div className="ghibli-modal-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <div className="ghibli-modal-title">
+                  {renderIcon()}
+                  <span>{title}</span>
+                </div>
+                {headerLeft}
+              </div>
+              {headerRight && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  {headerRight}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div
+            data-modal-body="true"
+            className={`ghibli-modal-body flash-modal-body ${bodyClassName}`.trim()}
+            style={bodyStyle}
+          >
+            {children}
+          </div>
+
+          {footer && <div className="ghibli-modal-foot">{footer}</div>}
+        </GhibliFrame>
+      </div>
+    </div>
+  );
+};
+
 /** 经典破框亮黄方块 X 关闭钮 */
 export const FlashCloseBtn: React.FC<{
   onClick: () => void;
@@ -512,18 +741,11 @@ export const FlashCloseBtn: React.FC<{
     aria-label={label}
     title={label}
   >
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M3 3L13 13M13 3L3 13"
-        stroke="#2A0E04"
-        strokeWidth="3.6"
-        strokeLinecap="round"
-      />
-    </svg>
+    <HandPaintedIcon name="close" size={14} color="#2A0E04" />
   </button>
 );
 
-/** 2013–2014 四大材质家族统一弹窗壳（100% 兼容所有旧调用方） */
+/** Backward-compatible FlashModal thin wrapper around UnifiedModal */
 export const FlashModal: React.FC<{
   title: string;
   icon?: UiIconKey;
@@ -547,160 +769,315 @@ export const FlashModal: React.FC<{
   hideClose?: boolean;
   className?: string;
   shellStyle?: React.CSSProperties;
+}> = ({ maxHeight = 620, ...rest }) => (
+  <UnifiedModal maxHeight={Math.max(maxHeight, 560)} {...rest} />
+);
+
+export type GhibliButtonVariant = 'gold' | 'wood' | 'meadow' | 'azure' | 'crimson' | 'copper' | 'green' | 'blue' | 'danger';
+
+export const GhibliButton: React.FC<
+  React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    variant?: GhibliButtonVariant;
+    silent?: boolean;
+  }
+> = ({ variant = 'wood', silent = false, className = '', type = 'button', onClick, ...rest }) => {
+  const mapped =
+    variant === 'copper' ? 'wood'
+      : variant === 'green' ? 'meadow'
+        : variant === 'blue' ? 'azure'
+          : variant === 'danger' ? 'crimson'
+            : variant;
+  return (
+    <button
+      type={type}
+      className={`ghibli-btn ghibli-btn--${mapped}${className ? ` ${className}` : ''}`}
+      onClick={(e) => {
+        if (!silent) audio.playSfx('cardSnap');
+        onClick?.(e);
+      }}
+      {...rest}
+    />
+  );
+};
+
+export const GhibliToggle: React.FC<{
+  on: boolean;
+  onLabel?: string;
+  offLabel?: string;
+  onClick: () => void;
+  ariaLabel?: string;
+  disabled?: boolean;
+}> = ({ on, onLabel = '开', offLabel = '关', onClick, ariaLabel, disabled = false }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={on}
+    aria-label={ariaLabel}
+    disabled={disabled}
+    className={`ghibli-toggle ${on ? 'ghibli-toggle--on' : 'ghibli-toggle--off'}`}
+    onClick={() => {
+      audio.playSfx('cardSnap');
+      onClick();
+    }}
+  >
+    {on ? onLabel : offLabel}
+  </button>
+);
+
+export interface GhibliChoiceOption<T extends string> {
+  value: T;
+  label: React.ReactNode;
+  title?: string;
+}
+
+export function GhibliChoiceGroup<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+}: {
+  value: T;
+  options: ReadonlyArray<GhibliChoiceOption<T>>;
+  onChange: (next: T) => void;
+  ariaLabel?: string;
+}): React.ReactElement {
+  return (
+    <div className="ghibli-choices" role="radiogroup" aria-label={ariaLabel}>
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            title={opt.title}
+            className={`ghibli-choice${active ? ' is-active' : ''}`}
+            onClick={() => {
+              audio.playSfx('cardSnap');
+              onChange(opt.value);
+            }}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Custom wooden-track + brass-fill + Poke-gem thumb slider (zero <input type="range">) */
+export const GhibliSlider: React.FC<{
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  ariaLabel?: string;
+  formatValue?: (val: number) => string;
+  onChange: (next: number) => void;
+  className?: string;
 }> = ({
-  title,
-  icon,
-  onClose,
-  width = 860,
-  height,
-  maxHeight = 524,
-  headerLeft,
-  headerRight,
-  bodyStyle,
-  bodyClassName = '',
-  footer,
-  children,
-  closeOnBackdrop = true,
-  variant = 'crimson',
-  backdropImage,
-  backdropScrim,
-  breakingTitle = false,
-  zoomFromParty = false,
-  compact = false,
-  hideClose = false,
+  value,
+  min = 0,
+  max = 100,
+  step = 1,
+  ariaLabel,
+  formatValue,
+  onChange,
   className = '',
-  shellStyle,
 }) => {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const span = Math.max(0.0001, max - min);
+  const clamped = Math.max(min, Math.min(max, value));
+  const pct = ((clamped - min) / span) * 100;
+
+  const updateFromClientX = (clientX: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / (rect.width || 1)));
+    const raw = min + ratio * span;
+    const snapped = Math.round(raw / step) * step;
+    const next = Math.max(min, Math.min(max, Number(snapped.toFixed(4))));
+    onChange(next);
+  };
 
   return (
-    <div
-      className="flash-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      onClick={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onClose();
-      }}
-    >
+    <div className={`ghibli-slider ${className}`.trim()}>
       <div
-        className={[
-          'flash-modal-shell',
-          zoomFromParty ? 'sn-modal-zoom-party' : '',
-          breakingTitle && !compact ? 'has-breaking-title' : '',
-        ]
-          .filter(Boolean)
-          .join(' ')}
-        style={{
-          width: `min(100%, ${width}px)`,
-          height: height ? `min(100%, ${height}px)` : undefined,
-          maxHeight: breakingTitle && !compact ? Math.min(maxHeight, 506) : maxHeight,
-          ...shellStyle,
+        ref={trackRef}
+        role="slider"
+        tabIndex={0}
+        aria-label={ariaLabel}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={clamped}
+        className="ghibli-slider-track"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          updateFromClientX(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (e.buttons === 1 || e.pointerType === 'touch') {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              updateFromClientX(e.clientX);
+            }
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            onChange(Math.max(min, Number((clamped - step).toFixed(4))));
+          } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            onChange(Math.min(max, Number((clamped + step).toFixed(4))));
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            onChange(min);
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            onChange(max);
+          }
         }}
       >
-        <div
-          className={`flash-modal-box flash-modal-box--${variant} flash-modal-panel ${className}`.trim()}
-        >
-          {/* Clipped background layer (illustrated scene photo + scrim + top 18% glass sheen) */}
-          <div className="flash-modal-clip" aria-hidden="true">
-            {backdropImage && (
-              <img
-                src={assetUrl(backdropImage)}
-                alt=""
-                draggable={false}
-                onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-                className="flash-modal-backdrop-img"
-              />
-            )}
-            {backdropScrim && (
-              <div
-                className="flash-modal-backdrop-scrim"
-                style={{ background: backdropScrim }}
-              />
-            )}
-            {variant === 'crimson' && <div className="flash-modal-sheen" />}
-          </div>
-
-          {/* Unclipped breaking-out top-right [X] button */}
-          {!hideClose && (
-            <div className="flash-modal-close-anchor">
-              <FlashCloseBtn onClick={onClose} />
-            </div>
-          )}
-
-          {/* Unclipped breaking-out title crown or oversized double-stroked cartoon title */}
-          {!compact && (
-            <div className={`flash-modal-crown-anchor ${breakingTitle ? 'is-breaking' : ''}`.trim()}>
-              {breakingTitle ? (
-                <div className="flash-breaking-title">
-                  {icon && <UiIcon name={icon} size={28} />}
-                  <span>{title}</span>
-                </div>
-              ) : (
-                <div className="flash-title-crown">
-                  {icon && <UiIcon name={icon} size={24} />}
-                  <span>{title}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Header bar (with invisible centered spacer so headerLeft/headerRight never slide under title!) */}
-          {!compact && (
-            <div
-              className={[
-                'flash-modal-header',
-                !hideClose ? 'has-breaking-close' : '',
-                breakingTitle ? 'is-breaking-title' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 64, flex: '1 1 0' }}>
-                {headerLeft}
-              </div>
-              <div
-                aria-hidden="true"
-                className={breakingTitle ? 'flash-breaking-title' : 'flash-title-crown'}
-                style={{ visibility: 'hidden', pointerEvents: 'none', height: 28, minHeight: 0, paddingTop: 0, paddingBottom: 0 }}
-              >
-                {icon && <span style={{ width: breakingTitle ? 28 : 24, flexShrink: 0 }} />}
-                <span>{title}</span>
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'flex-end',
-                  gap: 8,
-                  minWidth: 64,
-                  flex: '1 1 0',
-                }}
-              >
-                {headerRight}
-              </div>
-            </div>
-          )}
-
-          <div className={`flash-modal-body ${bodyClassName}`.trim()} style={bodyStyle}>
-            {children}
-          </div>
-
-          {footer && <div className="flash-modal-footer">{footer}</div>}
-        </div>
+        <div className="ghibli-slider-fill" style={{ width: `${pct}%` }} />
+        <div className="ghibli-slider-thumb" style={{ left: `${pct}%` }} />
       </div>
+      <span className="ghibli-slider-badge">
+        {formatValue ? formatValue(clamped) : `${Math.round(pct)}%`}
+      </span>
     </div>
   );
 };
+
+export interface GhibliSelectOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+/** Custom parchment & brass dropdown popover (zero <select>) */
+export function GhibliSelect<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  placeholder = '请选择',
+  className = '',
+  style,
+}: {
+  value: T;
+  options: ReadonlyArray<GhibliSelectOption<T>>;
+  onChange: (next: T) => void;
+  ariaLabel?: string;
+  placeholder?: string;
+  className?: string;
+  style?: React.CSSProperties;
+}): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const current = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocDown = (ev: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(ev.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDocDown);
+    return () => window.removeEventListener('mousedown', onDocDown);
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className={`ghibli-select ${className}`.trim()} style={style}>
+      <button
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        className="ghibli-select-trigger"
+        onClick={() => {
+          audio.playSfx('cardSnap');
+          setOpen((v) => !v);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && open) {
+            e.stopPropagation();
+            setOpen(false);
+          } else if (e.key === 'ArrowDown' && !open) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {current ? current.label : placeholder}
+        </span>
+        <HandPaintedIcon
+          name="chevronDown"
+          size={14}
+          style={{
+            transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
+            transition: 'transform 140ms ease',
+          }}
+        />
+      </button>
+
+      {open && (
+        <div className="ghibli-select-menu" role="listbox" aria-label={ariaLabel}>
+          {options.map((opt) => {
+            const active = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={`ghibli-select-option${active ? ' is-selected' : ''}`}
+                onClick={() => {
+                  audio.playSfx('cardSnap');
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+              >
+                <span>{opt.label}</span>
+                {active && <HandPaintedIcon name="check" size={13} color="#1E0B03" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Solid grooved illustrated empty slot with Pokeball seal (zero dashed border!) */
+export const GhibliEmptySlot: React.FC<{
+  label?: string;
+  subLabel?: string;
+  dark?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  children?: React.ReactNode;
+}> = ({ label, subLabel, dark = false, className = '', style, children }) => (
+  <div
+    className={`ghibli-empty-slot ${dark ? 'ghibli-empty-slot--dark' : ''} ${className}`.trim()}
+    style={style}
+  >
+    {children ?? (
+      <>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ opacity: 0.48 }}>
+          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+          <path d="M2.5 12H8.5L10.5 14.5H13.5L15.5 12H21.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+          <polygon points="12,8.5 14.5,13 9.5,13" fill="currentColor" opacity="0.65" />
+        </svg>
+        {label && <span>{label}</span>}
+        {subLabel && <span style={{ fontSize: 11, opacity: 0.78 }}>{subLabel}</span>}
+      </>
+    )}
+  </div>
+);
 
 /** 渐隐金线斜切属性行（等级固定亮青 #46B4FF，性格唯一天蓝 #2B9BE8，绝不渲染死灰 '—'！） */
 export interface GoldStatRowProps {

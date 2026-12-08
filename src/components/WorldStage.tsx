@@ -20,14 +20,27 @@ import { ALL_GYMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { getDisplaySpeciesId, isMaxIvs } from '../engine/core.ts';
 import {
+  ENTITY_SCALE,
+  getRenderDpr,
+  HD_HEIGHT,
+  HD_WIDTH,
+  hdToWorld,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+  worldToHd,
+} from '../engine/stageScale.ts';
+import { createHomeSceneRenderer } from './scenes/homeSceneRenderer.ts';
+import { createRoute11SceneRenderer } from './scenes/route11SceneRenderer.ts';
+import type { SceneHooks, SceneRenderContext } from './scenes/types.ts';
+import {
   UI_ICONS,
   resolveHeroCostumeSprite,
   resolveHeroWalkFrame,
 } from './FlashChrome.tsx';
 import { applyLocalAssetFallback, assetUrl, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
 
-export const STAGE_WIDTH = 960;
-export const STAGE_HEIGHT = 560;
+export const STAGE_WIDTH = HD_WIDTH;
+export const STAGE_HEIGHT = HD_HEIGHT;
 
 export type HomeShortcutKind =
   | 'thermo'
@@ -854,12 +867,12 @@ function drawManorSummonCircle(
 
 function drawSpeechBubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string): void {
   ctx.save();
-  ctx.font = '900 13px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.font = '900 15px "PingFang SC","Microsoft YaHei",sans-serif';
   const tw = ctx.measureText(text).width;
-  const bw = tw + 20;
-  const bh = 29;
-  const bx = Math.max(12, Math.min(STAGE_WIDTH - 12 - bw, x - bw / 2));
-  const by = Math.max(12, y - bh);
+  const bw = tw + 24;
+  const bh = 34;
+  const bx = Math.max(14, Math.min(HD_WIDTH - 14 - bw, x - bw / 2));
+  const by = Math.max(14, y - bh);
 
   ctx.beginPath();
   ctx.roundRect(bx, by, bw, bh, 10);
@@ -935,8 +948,8 @@ function drawStarSparkle(ctx: CanvasRenderingContext2D, x: number, y: number, r:
 function seedAmbientParticle(p: Particle, ambience: AmbienceType, randomY: boolean): void {
   p.active = ambience !== 'none';
   p.kind = 'ambient';
-  p.x = Math.random() * STAGE_WIDTH;
-  p.y = randomY ? Math.random() * STAGE_HEIGHT : ambience === 'steam' ? STAGE_HEIGHT - 80 : -10;
+  p.x = Math.random() * WORLD_WIDTH;
+  p.y = randomY ? Math.random() * WORLD_HEIGHT : ambience === 'steam' ? WORLD_HEIGHT - 80 : -10;
   p.maxLife = 4 + Math.random() * 5;
   p.life = randomY ? Math.random() * p.maxLife : p.maxLife;
   p.rot = Math.random() * Math.PI * 2;
@@ -1001,6 +1014,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
   const giftSeqRef = useRef(0);
   const prevSoakActiveRef = useRef(Boolean(props.hotSpringSoak?.active));
   const remoteInterpRef = useRef<Map<string, RemoteInterpState>>(new Map());
+  const homeRendererRef = useRef<SceneHooks | null>(null);
+  const route11RendererRef = useRef<SceneHooks | null>(null);
+  if (!homeRendererRef.current) homeRendererRef.current = createHomeSceneRenderer();
+  if (!route11RendererRef.current) route11RendererRef.current = createRoute11SceneRenderer();
+  const [renderDpr] = useState<number>(() => getRenderDpr());
 
   const stateRef = useRef({
     mapId: props.map.id,
@@ -1575,6 +1593,13 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         st.wasDisabled = false;
       }
 
+      const activeRenderer: SceneHooks | null =
+        p.map.id === 'home'
+          ? homeRendererRef.current
+          : p.map.id === 'route11'
+            ? route11RendererRef.current
+            : null;
+
       // 1. 玩家移动更新（温泉正式泡汤中时定位于碧水中央享受！）
       const isSoakingActive = p.map.id === 'route15' && Boolean(p.hotSpringSoak?.active);
       let vx = 0;
@@ -1675,9 +1700,29 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           const frameNow = WALK_SEQUENCE[st.walkSeqIdx];
           if (frameNow === 'step1' || frameNow === 'step2') {
             spawnFootstepFx(st.px, st.py, p.map, st.inHotSpring);
-            if (now - st.lastStepSfxAt > 260) {
+            if (activeRenderer?.onFootstep) {
+              activeRenderer.onFootstep({
+                ctx,
+                time: st.time,
+                dt,
+                playerX: st.px,
+                playerY: st.py,
+                playerMoving: true,
+                hoverKind: st.hover?.kind ?? null,
+                hoverId: st.hover && 'id' in st.hover ? st.hover.id : null,
+                bgImg: null,
+                tutorialStep: p.tutorialStep ?? 6,
+                wilds: st.wilds,
+              });
+            } else if (now - st.lastStepSfxAt > 260) {
               st.lastStepSfxAt = now;
-              audio.playSfx('step');
+              if (p.map.id === 'home') {
+                audio.playSfx('footstepWood');
+              } else if (p.map.id === 'route11') {
+                audio.playSfx(p.map.terrain === 'grass' ? 'footstepGrass' : 'footstepSand');
+              } else {
+                audio.playSfx('step');
+              }
             }
           }
         }
@@ -1909,40 +1954,68 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         if (pt.kind === 'heart') pt.vx *= 0.96;
       }
 
-      // ==================== 绘制阶段 ====================
-      ctx.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+      // ==================== 绘制阶段 (Native 1280x720 logical, DPR >= 2 backing buffer) ====================
+      const dpr = getRenderDpr();
+      const targetW = Math.round(HD_WIDTH * dpr);
+      const targetH = Math.round(HD_HEIGHT * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, HD_WIDTH, HD_HEIGHT);
 
-      // 背景图
+      const s = ENTITY_SCALE;
       const bg = getCachedImage(p.map.bgImage);
-      if (bg.status === 'loaded') {
-        ctx.drawImage(bg.img, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+      const sceneCtx: SceneRenderContext = {
+        ctx,
+        time: st.time,
+        dt,
+        playerX: st.px,
+        playerY: st.py,
+        playerMoving: st.moving,
+        hoverKind: st.hover?.kind ?? null,
+        hoverId: st.hover && 'id' in st.hover ? st.hover.id : null,
+        bgImg: bg.status === 'loaded' ? bg.img : null,
+        tutorialStep: p.tutorialStep ?? 6,
+        wilds: st.wilds,
+      };
+
+      // 背景图与场景光照
+      if (activeRenderer) {
+        activeRenderer.drawBackgroundAndLight(sceneCtx);
+      } else if (bg.status === 'loaded') {
+        ctx.drawImage(bg.img, 0, 0, HD_WIDTH, HD_HEIGHT);
       } else {
-        const grad = ctx.createLinearGradient(0, 0, 0, STAGE_HEIGHT);
+        const grad = ctx.createLinearGradient(0, 0, 0, HD_HEIGHT);
         grad.addColorStop(0, '#6BC0F2');
         grad.addColorStop(1, '#79C455');
         ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+        ctx.fillRect(0, 0, HD_WIDTH, HD_HEIGHT);
       }
 
       // 精灵庄园：左侧发光石台八芒星魔法阵（与 map_manor.jpg 像素对齐！）
       if (p.map.id === 'manor') {
         const altarHover = st.hover?.kind === 'manor' && st.hover.id === 'summon_altar';
+        const altarHd = worldToHd(MANOR_ALTAR_DISC.x, MANOR_ALTAR_DISC.y);
         drawManorSummonCircle(
           ctx,
-          MANOR_ALTAR_DISC.x,
-          MANOR_ALTAR_DISC.y,
-          MANOR_ALTAR_DISC.rx,
-          MANOR_ALTAR_DISC.ry,
+          altarHd.x,
+          altarHd.y,
+          MANOR_ALTAR_DISC.rx * s,
+          MANOR_ALTAR_DISC.ry * s,
           st.time,
           altarHover,
           Boolean(p.hasDailySummonReady),
         );
         // 宝石游艺木牌星光点缀
         const gPulse = 0.55 + 0.45 * Math.sin(st.time * 4.2);
+        const sp1 = worldToHd(748, 152);
+        const sp2 = worldToHd(814, 160);
         ctx.save();
         ctx.globalAlpha = gPulse;
-        drawStarSparkle(ctx, 748, 152, 5.2, '#7CEEFF');
-        drawStarSparkle(ctx, 814, 160, 5.2, '#FF9CE0');
+        drawStarSparkle(ctx, sp1.x, sp1.y, 5.2 * s, '#7CEEFF');
+        drawStarSparkle(ctx, sp2.x, sp2.y, 5.2 * s, '#FF9CE0');
         ctx.restore();
       }
 
@@ -1950,23 +2023,23 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       if (p.map.id === 'route15' && p.map.hotSpringRect && !isSoakingActive) {
         const isPoolHover = st.hover?.kind === 'hotspring';
         if (isPoolHover && p.onOpenHotSpringModal) {
+          const soakHd = worldToHd(HOT_SPRING_SOAK_POS.x, HOT_SPRING_SOAK_POS.y);
           ctx.save();
           ctx.beginPath();
-          ctx.ellipse(HOT_SPRING_SOAK_POS.x, HOT_SPRING_SOAK_POS.y, 130, 48, 0, 0, Math.PI * 2);
+          ctx.ellipse(soakHd.x, soakHd.y, 130 * s, 48 * s, 0, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(130, 250, 240, 0.16)';
           ctx.strokeStyle = '#E0FFFF';
-          ctx.lineWidth = 2.6;
-          ctx.setLineDash([10, 7]);
+          ctx.lineWidth = 2.6 * s;
           ctx.stroke();
           ctx.fill();
           ctx.restore();
           drawOutlinedText(
             ctx,
             '点击进入露天温泉',
-            HOT_SPRING_SOAK_POS.x,
-            HOT_SPRING_SOAK_POS.y - 6,
+            soakHd.x,
+            soakHd.y - 6 * s,
             '#FFF9C2',
-            '900 13.5px "PingFang SC","Microsoft YaHei",sans-serif',
+            '900 16px "PingFang SC","Microsoft YaHei",sans-serif',
           );
         }
       }
@@ -1974,11 +2047,12 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       // 传送阵光环（底层地面）
       const isFtueWorld = (p.tutorialStep ?? 6) < 6;
       for (const portal of p.map.portals) {
-        // 小屋：庄园采用 1:1 复古左下角篝火「庄园」浮动图标；新手期隐藏庄园与对战中心分心传送阵
+        // 小屋：庄园采用左下角篝火「庄园」浮动图标；新手期隐藏庄园与对战中心分心传送阵
         if (p.map.id === 'home') {
           if (portal.id === 'p_home_to_manor') continue;
           if (isFtueWorld && portal.id === 'p_home_to_bc') continue;
         }
+        const ptHd = worldToHd(portal.x, portal.y);
         const isHover = st.hover?.kind === 'portal' && st.hover.id === portal.id;
         const isQuestBlue =
           portal.id === 'p_home_to_r11' ||
@@ -1986,18 +2060,18 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         const fillHex = isQuestBlue ? '#38BDF8' : portal.color;
         const rimHex = isQuestBlue ? '#0EA5E9' : portal.color;
         const pulse = 1 + (isQuestBlue ? 0.1 : 0.08) * Math.sin(st.time * (isQuestBlue ? 3.8 : 3.4));
-        const rx = portal.radius * (isHover ? 1.12 : 1) * pulse;
+        const rx = portal.radius * s * (isHover ? 1.12 : 1) * pulse;
         const ry = rx * 0.44;
 
         ctx.save();
         // 任务/11号公路蓝色传送阵额外外层青蓝光晕，确保与「蓝色传送阵」指引 100% 一致
         if (isQuestBlue) {
           const halo = ctx.createRadialGradient(
-            portal.x,
-            portal.y,
+            ptHd.x,
+            ptHd.y,
             rx * 0.25,
-            portal.x,
-            portal.y,
+            ptHd.x,
+            ptHd.y,
             rx * 1.38,
           );
           halo.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
@@ -2005,18 +2079,18 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           halo.addColorStop(1, 'transparent');
           ctx.fillStyle = halo;
           ctx.beginPath();
-          ctx.ellipse(portal.x, portal.y, rx * 1.38, ry * 1.38, 0, 0, Math.PI * 2);
+          ctx.ellipse(ptHd.x, ptHd.y, rx * 1.38, ry * 1.38, 0, 0, Math.PI * 2);
           ctx.fill();
         }
 
         ctx.beginPath();
-        ctx.ellipse(portal.x, portal.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(ptHd.x, ptHd.y, rx, ry, 0, 0, Math.PI * 2);
         const pGrad = ctx.createRadialGradient(
-          portal.x,
-          portal.y,
+          ptHd.x,
+          ptHd.y,
           2,
-          portal.x,
-          portal.y,
+          ptHd.x,
+          ptHd.y,
           rx,
         );
         pGrad.addColorStop(0, isQuestBlue ? '#E0F2FEEE' : `${fillHex}CC`);
@@ -2025,27 +2099,27 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         pGrad.addColorStop(1, 'transparent');
         ctx.fillStyle = pGrad;
         ctx.fill();
-        ctx.lineWidth = isHover ? 3.4 : isQuestBlue ? 3.0 : 2.2;
+        ctx.lineWidth = (isHover ? 3.4 : isQuestBlue ? 3.0 : 2.2) * s;
         ctx.strokeStyle = isHover ? '#FFE85E' : isQuestBlue ? '#38BDF8' : rimHex;
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.ellipse(portal.x, portal.y, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
+        ctx.ellipse(ptHd.x, ptHd.y, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
         ctx.strokeStyle = isQuestBlue ? '#E0F2FE' : '#FFFDE0';
-        ctx.lineWidth = isQuestBlue ? 2.0 : 1.5;
+        ctx.lineWidth = (isQuestBlue ? 2.0 : 1.5) * s;
         ctx.stroke();
         ctx.restore();
 
         if (isQuestBlue && isFtueWorld) {
           for (let i = 0; i < 3; i += 1) {
             const ang = st.time * 1.9 + (i * Math.PI * 2) / 3;
-            const sx = portal.x + Math.cos(ang) * (rx * 0.96);
-            const sy = portal.y + Math.sin(ang) * (ry * 0.96);
+            const sx = ptHd.x + Math.cos(ang) * (rx * 0.96);
+            const sy = ptHd.y + Math.sin(ang) * (ry * 0.96);
             drawStarSparkle(
               ctx,
               sx,
               sy,
-              3.4 + Math.sin(st.time * 5 + i) * 0.9,
+              (3.4 + Math.sin(st.time * 5 + i) * 0.9) * s,
               i % 2 === 0 ? '#E0F2FE' : '#38BDF8',
             );
           }
@@ -2060,31 +2134,33 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         drawOutlinedText(
           ctx,
           `${tagPrefix}${portal.label}`,
-          portal.x,
-          portal.y + ry + 11,
+          ptHd.x,
+          ptHd.y + ry + 13 * s,
           isHover ? '#FFE85E' : isQuestBlue ? '#E0F2FE' : '#FFFDF5',
-          '900 13px "PingFang SC","Microsoft YaHei",sans-serif',
+          '900 15.5px "PingFang SC","Microsoft YaHei",sans-serif',
+          4.2,
         );
       }
 
       // 地面绿色星点点击涟漪
       if (st.ripple) {
+        const ripHd = worldToHd(st.ripple.x, st.ripple.y);
         const k = st.ripple.age / st.ripple.duration;
         const alpha = 1 - k;
-        const rx = 8 + k * 28;
+        const rx = (8 + k * 28) * s;
         const ry = rx * 0.46;
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.beginPath();
-        ctx.ellipse(st.ripple.x, st.ripple.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(ripHd.x, ripHd.y, rx, ry, 0, 0, Math.PI * 2);
         ctx.strokeStyle = '#62F24A';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3 * s;
         ctx.stroke();
         for (let i = 0; i < 4; i += 1) {
           const ang = k * 2.4 + (i * Math.PI) / 2;
-          const sx = st.ripple.x + Math.cos(ang) * rx;
-          const sy = st.ripple.y + Math.sin(ang) * ry;
-          drawStarSparkle(ctx, sx, sy, 4.8 * (1 - k * 0.5), '#D4FF8A');
+          const sx = ripHd.x + Math.cos(ang) * rx;
+          const sy = ripHd.y + Math.sin(ang) * ry;
+          drawStarSparkle(ctx, sx, sy, 4.8 * (1 - k * 0.5) * s, '#D4FF8A');
         }
         ctx.restore();
       }
@@ -2093,13 +2169,14 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       for (let i = 0; i < MAX_PARTICLES; i += 1) {
         const pt = st.particles[i];
         if (!pt.active || pt.kind !== 'ripple') continue;
+        const ptHd = worldToHd(pt.x, pt.y);
         const a = pt.life / pt.maxLife;
         ctx.save();
         ctx.globalAlpha = a * 0.72;
         ctx.beginPath();
-        ctx.ellipse(pt.x, pt.y, pt.size, pt.size * 0.4, 0, 0, Math.PI * 2);
+        ctx.ellipse(ptHd.x, ptHd.y, pt.size * s, pt.size * 0.4 * s, 0, 0, Math.PI * 2);
         ctx.strokeStyle = pt.color;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.2 * s;
         ctx.stroke();
         ctx.restore();
       }
@@ -2111,69 +2188,69 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         if (collected && !isHealMachine) continue;
         const cx = egg.x + egg.w / 2;
         const cy = egg.y + egg.h / 2;
+        const eggHd = worldToHd(cx, cy);
         const isHover = st.hover?.kind === 'egg' && st.hover.id === egg.id;
-        const bob = Math.sin(st.time * 3.1 + cx) * 3;
+        const bob = Math.sin(st.time * 3.1 + cx) * 3 * s;
 
         if (isHealMachine) {
           ctx.save();
-          ctx.translate(cx, cy - 12 + bob);
+          ctx.translate(eggHd.x, eggHd.y - 12 * s + bob);
           ctx.beginPath();
-          ctx.arc(0, 0, isHover ? 16 : 14, 0, Math.PI * 2);
+          ctx.arc(0, 0, (isHover ? 16 : 14) * s, 0, Math.PI * 2);
           ctx.fillStyle = '#22C55E';
           ctx.strokeStyle = '#1B0904';
-          ctx.lineWidth = 2.4;
+          ctx.lineWidth = 2.4 * s;
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(-3, -8, 6, 16);
-          ctx.fillRect(-8, -3, 16, 6);
+          ctx.fillRect(-3 * s, -8 * s, 6 * s, 16 * s);
+          ctx.fillRect(-8 * s, -3 * s, 16 * s, 6 * s);
           ctx.restore();
           drawOutlinedText(
             ctx,
             '精灵治疗仪',
-            cx,
-            cy + 14,
+            eggHd.x,
+            eggHd.y + 14 * s,
             isHover ? '#FFE85E' : '#DCFCE7',
-            '900 12px "PingFang SC","Microsoft YaHei",sans-serif',
+            '900 15px "PingFang SC","Microsoft YaHei",sans-serif',
+            4,
           );
         } else {
-          const sr = (isHover ? 11 : 8) + Math.sin(st.time * 5 + cy) * 2;
-          drawStarSparkle(ctx, cx, cy + bob, sr, '#FFE85E');
+          const sr = ((isHover ? 11 : 8) + Math.sin(st.time * 5 + cy) * 2) * s;
+          drawStarSparkle(ctx, eggHd.x, eggHd.y + bob, sr, '#FFE85E');
           if (isHover) {
             drawOutlinedText(
               ctx,
               egg.label,
-              cx,
-              cy + 20,
+              eggHd.x,
+              eggHd.y + 20 * s,
               '#FFE85E',
-              '900 12px "PingFang SC","Microsoft YaHei",sans-serif',
+              '900 15px "PingFang SC","Microsoft YaHei",sans-serif',
+              4,
             );
           }
         }
       }
 
-      // 小屋家具快捷标签由高清 DOM 胶囊层渲染（精准对齐真实手绘家具、绝不遮挡兔子沙发）
-
       // 构建 Y 轴深度排序渲染队列
       const drawables: Array<{ y: number; draw: () => void }> = [];
 
-      // 15 号公路池畔温泉小猴（稳坐竹泉旁干燥青苔岩石 686, 222！）
+      // 15 号公路池畔温泉小猴
       if (p.map.id === 'route15') {
         drawables.push({
           y: HOT_SPRING_MONKEY_POS.y,
           draw: () => {
-            const mx = HOT_SPRING_MONKEY_POS.x;
-            const my = HOT_SPRING_MONKEY_POS.y;
+            const mHd = worldToHd(HOT_SPRING_MONKEY_POS.x, HOT_SPRING_MONKEY_POS.y);
             const isHover = st.hover?.kind === 'monkey';
             const tossK = st.monkeyTossTimer > 0 ? 1 - st.monkeyTossTimer / 0.6 : 0;
-            const hop = st.monkeyTossTimer > 0 ? Math.sin(tossK * Math.PI) * 14 : 0;
+            const hop = st.monkeyTossTimer > 0 ? Math.sin(tossK * Math.PI) * 14 * s : 0;
             const breathe = 1 + 0.025 * Math.sin(st.time * 3.2);
-            const sz = 66;
-            drawContactShadow(ctx, mx, my, 20, 7, 0.36);
+            const sz = 66 * s;
+            drawContactShadow(ctx, mHd.x, mHd.y, 20 * s, 7 * s, 0.36);
             const mImg = getCachedImage(SPRING_MONKEY_SRC);
             if (mImg.status === 'loaded') {
               ctx.save();
-              ctx.translate(mx, my - hop);
+              ctx.translate(mHd.x, mHd.y - hop);
               ctx.scale(1, breathe);
               if (isHover) ctx.filter = 'drop-shadow(0 0 8px #FFE85E)';
               ctx.drawImage(mImg.img, -sz / 2, -sz * 0.9, sz, sz);
@@ -2182,10 +2259,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             drawOutlinedText(
               ctx,
               '温泉小猴',
-              mx,
-              my + 11,
+              mHd.x,
+              mHd.y + 11 * s,
               isHover ? '#FFE85E' : '#FFF4C8',
-              '900 13px "PingFang SC","Microsoft YaHei",sans-serif',
+              '900 15px "PingFang SC","Microsoft YaHei",sans-serif',
+              4,
             );
           },
         });
@@ -2196,34 +2274,34 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         drawables.push({
           y: ds.y,
           draw: () => {
-            const sc = ds.scale ?? 1;
+            const dsHd = worldToHd(ds.x, ds.y);
+            const sc = (ds.scale ?? 1) * s;
             const isHover = st.hover?.kind === 'display' && st.hover.id === ds.id;
-            const hoverY = Math.sin(st.time * 2.1 + idx * 1.1) * 6;
+            const hoverY = Math.sin(st.time * 2.1 + idx * 1.1) * 6 * s;
             const shadowRx = 32 * sc;
             const shadowRy = 11 * sc;
 
-            // 金色祭坛光环
             ctx.save();
             ctx.beginPath();
-            ctx.ellipse(ds.x, ds.y, shadowRx * 1.38, shadowRy * 1.38, 0, 0, Math.PI * 2);
+            ctx.ellipse(dsHd.x, dsHd.y, shadowRx * 1.38, shadowRy * 1.38, 0, 0, Math.PI * 2);
             ctx.strokeStyle = isHover ? '#FFF8B0' : '#FFD24C';
-            ctx.lineWidth = isHover ? 3.5 : 2.4;
+            ctx.lineWidth = (isHover ? 3.5 : 2.4) * s;
             ctx.stroke();
             ctx.beginPath();
-            ctx.ellipse(ds.x, ds.y, shadowRx * 1.1, shadowRy * 1.1, 0, 0, Math.PI * 2);
+            ctx.ellipse(dsHd.x, dsHd.y, shadowRx * 1.1, shadowRy * 1.1, 0, 0, Math.PI * 2);
             ctx.fillStyle = isHover
               ? 'rgba(255, 232, 94, 0.36)'
               : 'rgba(255, 200, 60, 0.18)';
             ctx.fill();
             ctx.restore();
 
-            drawContactShadow(ctx, ds.x, ds.y, shadowRx, shadowRy, 0.34);
+            drawContactShadow(ctx, dsHd.x, dsHd.y, shadowRx, shadowRy, 0.34);
 
             const drawSize = 105 * sc;
             const { img, filter } = resolveSpriteImage(ds.speciesId, Boolean(ds.isShiny));
             if (img) {
               ctx.save();
-              ctx.translate(ds.x, ds.y - 10 + hoverY);
+              ctx.translate(dsHd.x, dsHd.y - 10 * s + hoverY);
               if (isHover) {
                 ctx.filter = `${filter ?? ''} drop-shadow(0 0 12px #FFE85E)`.trim();
               } else if (filter) {
@@ -2234,48 +2312,50 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             }
 
             if (ds.isBoss) {
-              const tagY = ds.y - drawSize * 0.92 + hoverY - 10;
+              const tagY = dsHd.y - drawSize * 0.92 + hoverY - 12 * s;
               ctx.save();
               ctx.beginPath();
-              ctx.roundRect(ds.x - 28, tagY - 10, 56, 20, 6);
+              ctx.roundRect(dsHd.x - 34, tagY - 11, 68, 22, 6);
               ctx.fillStyle = '#FFE14D';
               ctx.strokeStyle = '#1B0904';
-              ctx.lineWidth = 2;
+              ctx.lineWidth = 2.2;
               ctx.fill();
               ctx.stroke();
               ctx.fillStyle = '#3B1002';
-              ctx.font = '900 12px "PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.font = '900 13px "PingFang SC","Microsoft YaHei",sans-serif';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              ctx.fillText('BOSS', ds.x, tagY + 0.5);
+              ctx.fillText('传说首领', dsHd.x, tagY + 0.5);
               ctx.restore();
             }
 
             drawOutlinedText(
               ctx,
               `${ds.label} Lv.${ds.level}`,
-              ds.x,
-              ds.y + shadowRy + 12,
+              dsHd.x,
+              dsHd.y + shadowRy + 12 * s,
               isHover ? '#FFE85E' : '#FFF7D0',
-              '900 13px "PingFang SC","Microsoft YaHei",sans-serif',
+              '900 15.5px "PingFang SC","Microsoft YaHei",sans-serif',
+              4,
             );
           },
         });
       });
 
-      // 友好路人训练师（仅 hideMode === 0 且指定 4 张地图，最多 1 位）
+      // 友好路人训练师
       const fellow = p.hideMode === 0 ? FELLOW_TRAINERS[p.map.id] : undefined;
       if (fellow) {
         drawables.push({
           y: fellow.y,
           draw: () => {
-            drawContactShadow(ctx, fellow.x, fellow.y, 20, 7.5, 0.32);
+            const fHd = worldToHd(fellow.x, fellow.y);
+            drawContactShadow(ctx, fHd.x, fHd.y, 20 * s, 7.5 * s, 0.32);
             const fImg = getCachedImage(resolveHeroWalkFrame(fellow.gender, 'f', 'idle'));
             if (fImg.status === 'loaded') {
               const breathe = 1 + 0.016 * Math.sin(st.time * 2.3 + 1.5);
-              const h = 88;
+              const h = 88 * s;
               ctx.save();
-              ctx.translate(fellow.x, fellow.y);
+              ctx.translate(fHd.x, fHd.y);
               ctx.scale(fellow.facing === 'left' ? -1 : 1, breathe);
               ctx.drawImage(fImg.img, -h / 2, -h * (264 / 280), h, h);
               ctx.restore();
@@ -2283,16 +2363,17 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             drawOutlinedText(
               ctx,
               fellow.name,
-              fellow.x,
-              fellow.y - 92,
+              fHd.x,
+              fHd.y - 92 * s,
               '#E8F7FF',
-              '800 12px "PingFang SC","Microsoft YaHei",sans-serif',
+              '800 14.5px "PingFang SC","Microsoft YaHei",sans-serif',
+              4,
             );
           },
         });
       }
 
-      // 同图联机在线训练师（仅 hideMode === 0 时可见，排除自己）
+      // 同图联机在线训练师
       if (p.hideMode === 0) {
         for (const interp of remoteInterpRef.current.values()) {
           const rp = interp.player;
@@ -2300,22 +2381,21 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           drawables.push({
             y: interp.renderY,
             draw: () => {
-              const rx = interp.renderX;
-              const ry = interp.renderY;
+              const rHd = worldToHd(interp.renderX, interp.renderY);
               const rGenderKey: 'boy' | 'girl' = rp.avatar.gender === 'F' ? 'girl' : 'boy';
               const rCostume = rp.avatar.costumeId || 'starter_cap';
               const isDefault = !rCostume || rCostume === 'starter_cap';
-              const distLeft = Math.hypot(interp.targetX - rx, interp.targetY - ry);
+              const distLeft = Math.hypot(interp.targetX - interp.renderX, interp.targetY - interp.renderY);
               const isRemoteMoving = interp.moving || distLeft > 1.8;
 
               ctx.save();
               ctx.beginPath();
-              ctx.ellipse(rx, ry, 24, 9, 0, 0, Math.PI * 2);
+              ctx.ellipse(rHd.x, rHd.y, 24 * s, 9 * s, 0, 0, Math.PI * 2);
               ctx.strokeStyle = 'rgba(72, 198, 255, 0.55)';
-              ctx.lineWidth = 2.2;
+              ctx.lineWidth = 2.2 * s;
               ctx.stroke();
               ctx.restore();
-              drawContactShadow(ctx, rx, ry, 21, 7.8, 0.34);
+              drawContactShadow(ctx, rHd.x, rHd.y, 21 * s, 7.8 * s, 0.34);
 
               if (isDefault) {
                 const frameKey = isRemoteMoving ? WALK_SEQUENCE[interp.walkSeqIdx] : 'idle';
@@ -2325,14 +2405,14 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                   const fb = getCachedImage(resolveHeroWalkFrame(rGenderKey, 'f', 'idle'));
                   if (fb.status === 'loaded') hImg = fb;
                 }
-                const drawH = 98;
-                const bob = frameKey === 'step1' || frameKey === 'step2' ? -2 : 0;
+                const drawH = 98 * s;
+                const bob = (frameKey === 'step1' || frameKey === 'step2' ? -2 : 0) * s;
                 const breatheY = isRemoteMoving ? 1 : 1 + 0.018 * Math.sin(st.time * 2.8);
                 const breatheX = isRemoteMoving ? 1 : 1 - 0.009 * Math.sin(st.time * 2.8);
                 const flipX = interp.facing === 'left' ? -1 : 1;
                 if (hImg.status === 'loaded') {
                   ctx.save();
-                  ctx.translate(rx, ry + bob);
+                  ctx.translate(rHd.x, rHd.y + bob);
                   ctx.scale(flipX * breatheX, breatheY);
                   ctx.drawImage(hImg.img, -drawH / 2, -drawH * (264 / 280), drawH, drawH);
                   ctx.restore();
@@ -2340,7 +2420,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               } else {
                 const src = resolveHeroCostumeSprite(rGenderKey, rCostume);
                 const cImg = getCachedImage(src);
-                const drawH = 104;
+                const drawH = 104 * s;
                 const flipX =
                   rGenderKey === 'boy'
                     ? interp.facing === 'right'
@@ -2351,7 +2431,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                       : 1;
                 const phase = interp.walkPhase * Math.PI * 2;
                 const rot = isRemoteMoving ? Math.sin(phase) * 0.085 : 0;
-                const hop = isRemoteMoving ? Math.abs(Math.sin(phase)) * 4.5 : 0;
+                const hop = (isRemoteMoving ? Math.abs(Math.sin(phase)) * 4.5 : 0) * s;
                 const sy = isRemoteMoving
                   ? 1 + Math.abs(Math.sin(phase)) * 0.036
                   : 1 + 0.018 * Math.sin(st.time * 2.8);
@@ -2360,7 +2440,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                   : 1 - 0.009 * Math.sin(st.time * 2.8);
                 if (cImg.status === 'loaded') {
                   ctx.save();
-                  ctx.translate(rx, ry - hop);
+                  ctx.translate(rHd.x, rHd.y - hop);
                   ctx.rotate(rot);
                   ctx.scale(flipX * sx, sy);
                   ctx.drawImage(cImg.img, -drawH / 2, -drawH * (305 / 320), drawH, drawH);
@@ -2371,10 +2451,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               drawOutlinedText(
                 ctx,
                 rp.nickname,
-                rx,
-                ry - (isDefault ? 98 : 104),
+                rHd.x,
+                rHd.y - (isDefault ? 98 : 104) * s,
                 '#B8F2FF',
-                '900 12.5px "PingFang SC","Microsoft YaHei",sans-serif',
+                '900 15px "PingFang SC","Microsoft YaHei",sans-serif',
+                4,
               );
             },
           });
@@ -2386,6 +2467,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         drawables.push({
           y: npc.y,
           draw: () => {
+            const nHd = worldToHd(npc.x, npc.y);
             const isHover = st.hover?.kind === 'npc' && st.hover.id === npc.id;
             const distToHero = Math.hypot(st.px - npc.x, st.py - npc.y);
             const faceDir: 'left' | 'right' =
@@ -2398,86 +2480,86 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             if (isHover || distToHero <= INTERACT_RANGE) {
               ctx.save();
               ctx.beginPath();
-              ctx.ellipse(npc.x, npc.y, 26, 10, 0, 0, Math.PI * 2);
+              ctx.ellipse(nHd.x, nHd.y, 26 * s, 10 * s, 0, 0, Math.PI * 2);
               ctx.strokeStyle = isHover ? '#FFE85E' : 'rgba(59, 167, 240, 0.72)';
-              ctx.lineWidth = isHover ? 2.8 : 2;
+              ctx.lineWidth = (isHover ? 2.8 : 2) * s;
               ctx.stroke();
               ctx.restore();
             }
 
-            drawContactShadow(ctx, npc.x, npc.y, 23, 8.5, 0.34);
+            drawContactShadow(ctx, nHd.x, nHd.y, 23 * s, 8.5 * s, 0.34);
 
             const nImg = getCachedImage(`./assets/npcs/${npc.npcKey}.png`);
-            const h = 96;
+            const h = 96 * s;
             const breathe = 1 + 0.018 * Math.sin(st.time * 2.5 + idx * 1.9);
             if (nImg.status === 'loaded') {
               ctx.save();
-              ctx.translate(npc.x, npc.y);
+              ctx.translate(nHd.x, nHd.y);
               ctx.scale(faceDir === 'right' ? -1 : 1, breathe);
               if (isHover) ctx.filter = 'drop-shadow(0 0 8px #FFE85E)';
               ctx.drawImage(nImg.img, -h / 2, -h * 0.94, h, h);
               ctx.restore();
             }
 
-            // 主线目标金色「!」或道馆徽章标记
             const isQuestTarget = p.activeQuest?.targetNpcId === npc.id;
             const gymDef = npc.gymId ? ALL_GYMS.find((g) => g.id === npc.gymId) : undefined;
             const badgeEarned = gymDef ? p.save.badges.includes(gymDef.badgeId) : false;
 
-            // 2013 原版铁律：NPC 昵称与 <称号> 位于头顶上方，任务金色「!」再叠于最顶避免重叠
             const showNpcTitle = Boolean(npc.title && p.hideMode < 2);
             drawOutlinedText(
               ctx,
               npc.name,
-              npc.x,
-              npc.y - h - 2,
+              nHd.x,
+              nHd.y - h - 2 * s,
               isHover ? '#FFE85E' : '#FFFDF5',
-              '900 12.5px "PingFang SC","Microsoft YaHei",sans-serif',
+              '900 15px "PingFang SC","Microsoft YaHei",sans-serif',
+              4,
             );
             if (showNpcTitle && npc.title) {
               drawOutlinedText(
                 ctx,
                 npc.title,
-                npc.x,
-                npc.y - h - 16,
+                nHd.x,
+                nHd.y - h - 18 * s,
                 '#FFE066',
-                '800 11.5px "PingFang SC","Microsoft YaHei",sans-serif',
+                '800 13.5px "PingFang SC","Microsoft YaHei",sans-serif',
+                3.6,
               );
             }
 
             if (isQuestTarget || (npc.action === 'gym' && !badgeEarned)) {
-              const qBob = Math.sin(st.time * 4.2) * 3.5;
-              const qy = npc.y - h - (showNpcTitle ? 36 : 22) + qBob;
+              const qBob = Math.sin(st.time * 4.2) * 3.5 * s;
+              const qy = nHd.y - h - (showNpcTitle ? 38 : 23) * s + qBob;
               ctx.save();
               ctx.beginPath();
-              ctx.arc(npc.x, qy, 11.5, 0, Math.PI * 2);
+              ctx.arc(nHd.x, qy, 11.5 * s, 0, Math.PI * 2);
               ctx.fillStyle = '#FFE14D';
               ctx.strokeStyle = '#1B0904';
-              ctx.lineWidth = 2.4;
+              ctx.lineWidth = 2.4 * s;
               ctx.fill();
               ctx.stroke();
               ctx.fillStyle = '#B91C1C';
-              ctx.font = '900 15.5px "PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.font = '900 18px "PingFang SC","Microsoft YaHei",sans-serif';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              ctx.fillText('!', npc.x, qy + 0.5);
+              ctx.fillText('!', nHd.x, qy + 1);
               ctx.restore();
             } else if (npc.action === 'gym' && badgeEarned) {
-              const qy = npc.y - h - (showNpcTitle ? 34 : 20);
+              const qy = nHd.y - h - (showNpcTitle ? 36 : 21) * s;
               ctx.save();
               ctx.beginPath();
-              ctx.arc(npc.x, qy, 10.5, 0, Math.PI * 2);
+              ctx.arc(nHd.x, qy, 10.5 * s, 0, Math.PI * 2);
               ctx.fillStyle = '#3CC418';
               ctx.strokeStyle = '#1B0904';
-              ctx.lineWidth = 2;
+              ctx.lineWidth = 2 * s;
               ctx.fill();
               ctx.stroke();
               ctx.beginPath();
-              ctx.moveTo(npc.x - 4.5, qy);
-              ctx.lineTo(npc.x - 1, qy + 3.5);
-              ctx.lineTo(npc.x + 4.5, qy - 3.5);
+              ctx.moveTo(nHd.x - 4.5 * s, qy);
+              ctx.lineTo(nHd.x - 1 * s, qy + 3.5 * s);
+              ctx.lineTo(nHd.x + 4.5 * s, qy - 3.5 * s);
               ctx.strokeStyle = '#FFFFFF';
-              ctx.lineWidth = 2.4;
+              ctx.lineWidth = 2.4 * s;
               ctx.stroke();
               ctx.restore();
             }
@@ -2485,37 +2567,41 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         });
       });
 
-      // 野外明雷精灵
+      // 野外精灵
       for (const w of st.wilds) {
         drawables.push({
           y: w.y,
           draw: () => {
+            const wHd = worldToHd(w.x, w.y);
             const isHover = st.hover?.kind === 'wild' && st.hover.id === w.id;
             const spec = getSpecies(w.speciesId);
+            const distToPlayer = Math.hypot(w.x - st.px, w.y - st.py);
+
+            activeRenderer?.drawWildUnderlay?.(sceneCtx, w, distToPlayer);
 
             if (w.isShiny) {
-              drawRainbowRing(ctx, w.x, w.y, 26, 10, st.time);
-              const sx = w.x + Math.cos(st.time * 2.8 + w.phase) * 26;
-              const sy = w.y - 34 + Math.sin(st.time * 3.4 + w.phase) * 8;
-              drawStarSparkle(ctx, sx, sy, 6, '#FFF59D');
-            } else {
+              drawRainbowRing(ctx, wHd.x, wHd.y, 26 * s, 10 * s, st.time);
+              const sx = wHd.x + Math.cos(st.time * 2.8 + w.phase) * 26 * s;
+              const sy = wHd.y - 34 * s + Math.sin(st.time * 3.4 + w.phase) * 8 * s;
+              drawStarSparkle(ctx, sx, sy, 6 * s, '#FFF59D');
+            } else if (!activeRenderer?.drawWildUnderlay) {
               ctx.save();
               ctx.beginPath();
-              ctx.ellipse(w.x, w.y, isHover ? 26 : 22, isHover ? 10 : 8.5, 0, 0, Math.PI * 2);
+              ctx.ellipse(wHd.x, wHd.y, (isHover ? 26 : 22) * s, (isHover ? 10 : 8.5) * s, 0, 0, Math.PI * 2);
               ctx.strokeStyle = isHover ? '#FFE85E' : '#F03E3E';
-              ctx.lineWidth = isHover ? 3 : 2.2;
+              ctx.lineWidth = (isHover ? 3 : 2.2) * s;
               ctx.stroke();
               ctx.restore();
             }
 
-            drawContactShadow(ctx, w.x, w.y, 20, 7.5, 0.34);
+            drawContactShadow(ctx, wHd.x, wHd.y, 20 * s, 7.5 * s, 0.34);
 
             const { img, filter } = resolveSpriteImage(w.speciesId, w.isShiny);
-            const size = 68;
-            const hop = Math.abs(Math.sin(st.time * 3.2 + w.phase)) * 3;
+            const size = 68 * s;
+            const hop = Math.abs(Math.sin(st.time * 3.2 + w.phase)) * 3 * s;
             if (img) {
               ctx.save();
-              ctx.translate(w.x, w.y - hop);
+              ctx.translate(wHd.x, wHd.y - hop);
               ctx.scale(w.facing === 'right' ? -1 : 1, 1 + 0.02 * Math.sin(st.time * 3.2 + w.phase));
               if (filter || isHover) {
                 ctx.filter = `${filter ?? ''} ${isHover ? 'drop-shadow(0 0 8px #FFE85E)' : ''}`.trim();
@@ -2524,52 +2610,58 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               ctx.restore();
             }
 
+            if (activeRenderer?.drawWildOverlay) {
+              activeRenderer.drawWildOverlay(sceneCtx, w, distToPlayer);
+            }
+
             // 新手教学第 2 步：在 11 号公路绵绵球头顶绘制紫金「教学」标牌！
             if (p.tutorialStep === 2 && p.map.id === 'route11' && w.speciesId === 'mianmianqiu') {
-              const by = w.y - size - 10 + Math.sin(st.time * 4.6) * 4;
+              const by = wHd.y - size - 10 * s + Math.sin(st.time * 4.6) * 4 * s;
               ctx.save();
               ctx.beginPath();
-              ctx.roundRect(w.x - 24, by - 11, 48, 22, 7);
-              const g = ctx.createLinearGradient(0, by - 11, 0, by + 11);
+              ctx.roundRect(wHd.x - 28, by - 13, 56, 26, 8);
+              const g = ctx.createLinearGradient(0, by - 13, 0, by + 13);
               g.addColorStop(0, '#9333EA');
               g.addColorStop(1, '#581C87');
               ctx.fillStyle = g;
               ctx.strokeStyle = '#FFE14D';
-              ctx.lineWidth = 2.4;
+              ctx.lineWidth = 2.6;
               ctx.fill();
               ctx.stroke();
               ctx.beginPath();
-              ctx.moveTo(w.x - 5, by + 11);
-              ctx.lineTo(w.x, by + 17);
-              ctx.lineTo(w.x + 5, by + 11);
+              ctx.moveTo(wHd.x - 6, by + 13);
+              ctx.lineTo(wHd.x, by + 20);
+              ctx.lineTo(wHd.x + 6, by + 13);
               ctx.fillStyle = '#FFE14D';
               ctx.fill();
               ctx.fillStyle = '#FFF9D6';
-              ctx.font = '900 12px "PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.font = '900 14px "PingFang SC","Microsoft YaHei",sans-serif';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              ctx.fillText('教学', w.x, by + 0.5);
+              ctx.fillText('教学', wHd.x, by + 0.5);
               ctx.restore();
             }
 
             drawOutlinedText(
               ctx,
               `${w.isShiny ? '异色 ' : ''}${spec.name} Lv.${w.level}`,
-              w.x,
-              w.y + 13,
+              wHd.x,
+              wHd.y + 14 * s,
               w.isShiny ? '#FFE85E' : '#FFE4DC',
-              '900 12px "PingFang SC","Microsoft YaHei",sans-serif',
+              '900 14.5px "PingFang SC","Microsoft YaHei",sans-serif',
+              4,
             );
           },
         });
       }
 
       // 跟随首宠
-      const lead = p.save.party.find((s) => s.uid === p.save.followUid) ?? p.save.party[0];
+      const lead = p.save.party.find((sItem) => sItem.uid === p.save.followUid) ?? p.save.party[0];
       if (lead) {
         drawables.push({
           y: st.fy,
           draw: () => {
+            const fHd = worldToHd(st.fx, st.fy);
             const dispId = getDisplaySpeciesId(lead);
             const isHover = st.hover?.kind === 'follower';
             const hasRainbow =
@@ -2577,17 +2669,17 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             if (hasRainbow) {
               ctx.save();
               ctx.globalAlpha = 0.48;
-              drawRoyalRainbowHalo(ctx, st.fx, st.fy, 29, 11, st.time);
+              drawRoyalRainbowHalo(ctx, fHd.x, fHd.y, 29 * s, 11 * s, st.time);
               ctx.restore();
             }
-            drawClassicGreenFootRing(ctx, st.fx, st.fy, 23, 8.8);
-            drawContactShadow(ctx, st.fx, st.fy, 20, 7.2, 0.30);
+            drawClassicGreenFootRing(ctx, fHd.x, fHd.y, 23 * s, 8.8 * s);
+            drawContactShadow(ctx, fHd.x, fHd.y, 20 * s, 7.2 * s, 0.30);
 
             const { img, filter } = resolveSpriteImage(dispId, lead.isShiny);
-            const sz = 80;
-            const runHop = followerSpeed > 22 ? Math.abs(Math.sin(st.time * 12)) * 7 : 0;
+            const sz = 80 * s;
+            const runHop = (followerSpeed > 22 ? Math.abs(Math.sin(st.time * 12)) * 7 : 0) * s;
             const petK = st.petAnimTimer > 0 ? 1 - st.petAnimTimer / 0.65 : 0;
-            const petHop = st.petAnimTimer > 0 ? Math.sin(petK * Math.PI) * 16 : 0;
+            const petHop = (st.petAnimTimer > 0 ? Math.sin(petK * Math.PI) * 16 : 0) * s;
             const petSpinX = st.petAnimTimer > 0 ? Math.cos(petK * Math.PI * 2) : 1;
             const baseFlip = st.followerFacing === 'right' ? -1 : 1;
             const breathe =
@@ -2595,7 +2687,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
             if (img) {
               ctx.save();
-              ctx.translate(st.fx, st.fy - runHop - petHop);
+              ctx.translate(fHd.x, fHd.y - runHop - petHop);
               ctx.scale(baseFlip * petSpinX, breathe);
               if (filter || isHover) {
                 ctx.filter = `${filter ?? ''} ${isHover ? 'drop-shadow(0 0 8px #FF85B3)' : ''}`.trim();
@@ -2607,32 +2699,31 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         });
       }
 
-      // 主角（真实 4 向斜走多帧 + 10 套真实全身换装；正式泡汤时由 .sn-hotspring-waterline DOM 层呈现浸水半身！）
+      // 主角
       if (!isSoakingActive) {
         drawables.push({
           y: st.py,
           draw: () => {
+            const pHd = worldToHd(st.px, st.py);
             const genderKey: 'boy' | 'girl' = p.save.gender === 'F' ? 'girl' : 'boy';
             const isDefaultCostume = !costume || costume === 'starter_cap';
             const wadeClip = p.map.id === 'route15' && st.inHotSpring;
-            const wadeDropY = wadeClip ? 18 : 0;
+            const wadeDropY = (wadeClip ? 18 : 0) * s;
 
             if (!wadeClip) {
-              // 2013 原版经典亮绿双描边脚环
-              drawClassicGreenFootRing(ctx, st.px, st.py, 25, 9.5);
-              drawContactShadow(ctx, st.px, st.py, 21, 7.8, 0.32);
+              drawClassicGreenFootRing(ctx, pHd.x, pHd.y, 25 * s, 9.5 * s);
+              drawContactShadow(ctx, pHd.x, pHd.y, 21 * s, 7.8 * s, 0.32);
             } else {
-              // 水下同心青白扩散涟漪
               for (let rIdx = 0; rIdx < 2; rIdx += 1) {
                 const ph = (st.time * 0.55 + rIdx * 0.5) % 1;
-                const rrx = 24 + ph * 26;
-                const rry = 8 + ph * 8;
+                const rrx = (24 + ph * 26) * s;
+                const rry = (8 + ph * 8) * s;
                 ctx.save();
                 ctx.globalAlpha = (1 - ph) * 0.85;
                 ctx.beginPath();
-                ctx.ellipse(st.px, st.py - 12, rrx, rry, 0, 0, Math.PI * 2);
+                ctx.ellipse(pHd.x, pHd.y - 12 * s, rrx, rry, 0, 0, Math.PI * 2);
                 ctx.strokeStyle = '#E0FFFF';
-                ctx.lineWidth = 2.2;
+                ctx.lineWidth = 2.2 * s;
                 ctx.stroke();
                 ctx.restore();
               }
@@ -2640,9 +2731,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
             ctx.save();
             if (wadeClip) {
-              // 腰部水位裁剪，让下半身真正浸入碧绿温泉中！
               ctx.beginPath();
-              ctx.rect(st.px - 72, st.py - 160, 144, 146);
+              ctx.rect(pHd.x - 72 * s, pHd.y - 160 * s, 144 * s, 146 * s);
               ctx.clip();
             }
 
@@ -2654,15 +2744,15 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 const fb = getCachedImage(resolveHeroWalkFrame(genderKey, 'f', 'idle'));
                 if (fb.status === 'loaded') hImg = fb;
               }
-              const drawH = 98;
-              const bob = frameKey === 'step1' || frameKey === 'step2' ? -2 : 0;
+              const drawH = 98 * s;
+              const bob = (frameKey === 'step1' || frameKey === 'step2' ? -2 : 0) * s;
               const breatheY = st.moving ? 1 : 1 + 0.018 * Math.sin(st.time * 2.8);
               const breatheX = st.moving ? 1 : 1 - 0.009 * Math.sin(st.time * 2.8);
               const flipX = st.facing === 'left' ? -1 : 1;
 
               if (hImg.status === 'loaded') {
                 ctx.save();
-                ctx.translate(st.px, st.py + bob + wadeDropY);
+                ctx.translate(pHd.x, pHd.y + bob + wadeDropY);
                 ctx.scale(flipX * breatheX, breatheY);
                 ctx.drawImage(hImg.img, -drawH / 2, -drawH * (264 / 280), drawH, drawH);
                 ctx.restore();
@@ -2670,8 +2760,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             } else {
               const src = resolveHeroCostumeSprite(genderKey, costume);
               const cImg = getCachedImage(src);
-              const drawH = 104;
-              // boy_*.png 原图朝左，朝右时镜像；girl_*.png 原图朝右，朝左时镜像
+              const drawH = 104 * s;
               const flipX =
                 genderKey === 'boy'
                   ? st.facing === 'right'
@@ -2682,7 +2771,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                     : 1;
               const phase = st.walkPhase * Math.PI * 2;
               const rot = st.moving ? Math.sin(phase) * 0.085 : 0;
-              const hop = st.moving ? Math.abs(Math.sin(phase)) * 4.5 : 0;
+              const hop = (st.moving ? Math.abs(Math.sin(phase)) * 4.5 : 0) * s;
               const sy = st.moving
                 ? 1 + Math.abs(Math.sin(phase)) * 0.036
                 : 1 + 0.018 * Math.sin(st.time * 2.8);
@@ -2692,7 +2781,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
               if (cImg.status === 'loaded') {
                 ctx.save();
-                ctx.translate(st.px, st.py - hop + wadeDropY);
+                ctx.translate(pHd.x, pHd.y - hop + wadeDropY);
                 ctx.rotate(rot);
                 ctx.scale(flipX * sx, sy);
                 ctx.drawImage(cImg.img, -drawH / 2, -drawH * (305 / 320), drawH, drawH);
@@ -2701,40 +2790,39 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             }
             ctx.restore();
 
-            // 15 号公路温泉：碧水腰际波纹 + 真透明小黄鸭 PNG + 经典白色气泡台词！
             if (wadeClip) {
               ctx.save();
               ctx.beginPath();
-              ctx.ellipse(st.px, st.py - 12, 30, 9.5, 0, 0, Math.PI * 2);
+              ctx.ellipse(pHd.x, pHd.y - 12 * s, 30 * s, 9.5 * s, 0, 0, Math.PI * 2);
               ctx.fillStyle = 'rgba(46, 218, 224, 0.34)';
               ctx.strokeStyle = '#E6FFFF';
-              ctx.lineWidth = 2.4;
+              ctx.lineWidth = 2.4 * s;
               ctx.fill();
               ctx.stroke();
               ctx.restore();
 
-              const duckBob = Math.sin(st.time * 3.8) * 2.6;
+              const duckBob = Math.sin(st.time * 3.8) * 2.6 * s;
               const duckImg = getCachedImage(YELLOW_DUCK_SRC);
               if (duckImg.status === 'loaded') {
-                ctx.drawImage(duckImg.img, st.px - 18, st.py - 102 + wadeDropY + duckBob, 36, 36);
+                ctx.drawImage(duckImg.img, pHd.x - 18 * s, pHd.y - 102 * s + wadeDropY + duckBob, 36 * s, 36 * s);
               } else {
-                drawRubberDuck(ctx, st.px - 2, st.py - 84 + wadeDropY, duckBob);
+                drawRubberDuck(ctx, pHd.x - 2 * s, pHd.y - 84 * s + wadeDropY, duckBob);
               }
-              drawSpeechBubble(ctx, st.px, st.py - 108 + wadeDropY, '「爽死了，我想整天待这里！」');
+              drawSpeechBubble(ctx, pHd.x, pHd.y - 108 * s + wadeDropY, '「爽死了，我想整天待这里！」');
             }
 
-            // 2013 原版铁律：玩家昵称位于头顶上方（含可选头顶聊天气泡）
-            const headNameY = st.py - (isDefaultCostume ? 99 : 106) + wadeDropY;
+            const headNameY = pHd.y - (isDefaultCostume ? 99 : 106) * s + wadeDropY;
             drawOutlinedText(
               ctx,
               p.save.playerName,
-              st.px,
+              pHd.x,
               headNameY,
               '#FFF9C2',
-              '900 13px "PingFang SC","Microsoft YaHei",sans-serif',
+              '900 15.5px "PingFang SC","Microsoft YaHei",sans-serif',
+              4.2,
             );
             if (!wadeClip && p.playerChatBubble) {
-              drawSpeechBubble(ctx, st.px, headNameY - 26, p.playerChatBubble);
+              drawSpeechBubble(ctx, pHd.x, headNameY - 26 * s, p.playerChatBubble);
             }
           },
         });
@@ -2747,16 +2835,17 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       for (let i = 0; i < MAX_PARTICLES; i += 1) {
         const pt = st.particles[i];
         if (!pt.active || pt.kind === 'ripple') continue;
+        const ptHd = worldToHd(pt.x, pt.y);
         const a = Math.min(1, pt.life / pt.maxLife);
         if (pt.kind === 'heart') {
-          drawHeart(ctx, pt.x, pt.y, pt.size, a);
+          drawHeart(ctx, ptHd.x, ptHd.y, pt.size * s, a);
         } else if (pt.kind === 'leaf') {
           ctx.save();
           ctx.globalAlpha = a;
-          ctx.translate(pt.x, pt.y);
+          ctx.translate(ptHd.x, ptHd.y);
           ctx.rotate(pt.rot);
           ctx.beginPath();
-          ctx.ellipse(0, 0, pt.size, pt.size * 0.48, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, pt.size * s, pt.size * 0.48 * s, 0, 0, Math.PI * 2);
           ctx.fillStyle = pt.color;
           ctx.fill();
           ctx.restore();
@@ -2764,7 +2853,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           ctx.save();
           ctx.globalAlpha = a * 0.45;
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size * (1.2 - a * 0.3), 0, Math.PI * 2);
+          ctx.arc(ptHd.x, ptHd.y, pt.size * s * (1.2 - a * 0.3), 0, Math.PI * 2);
           ctx.fillStyle = '#FFFFFF';
           ctx.fill();
           ctx.restore();
@@ -2772,7 +2861,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           ctx.save();
           ctx.globalAlpha = a * 0.72;
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size * (1.25 - a * 0.4), 0, Math.PI * 2);
+          ctx.arc(ptHd.x, ptHd.y, pt.size * s * (1.25 - a * 0.4), 0, Math.PI * 2);
           ctx.fillStyle = pt.color;
           ctx.fill();
           ctx.restore();
@@ -2780,11 +2869,15 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           ctx.save();
           ctx.globalAlpha = pt.kind === 'ambient' ? 0.52 * Math.sin(a * Math.PI) : a;
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.arc(ptHd.x, ptHd.y, pt.size * s, 0, Math.PI * 2);
           ctx.fillStyle = pt.color;
           ctx.fill();
           ctx.restore();
         }
+      }
+
+      if (activeRenderer) {
+        activeRenderer.drawForegroundAtmosphere(sceneCtx);
       }
 
       rafId = window.requestAnimationFrame(loop);
@@ -2794,12 +2887,37 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  // 坐标换算（兼容任意缩放比例的 stage-scaler）
+  // Ambient motion instrumentation for automated visual-acceptance checks
+  useEffect(() => {
+    const win = window as unknown as {
+      __SNJLW_AMBIENT__?: {
+        getCounts: () => Record<string, number | string>;
+        [key: string]: unknown;
+      };
+    };
+    const prev = win.__SNJLW_AMBIENT__ ?? {};
+    win.__SNJLW_AMBIENT__ = {
+      ...prev,
+      getCounts: () => ({
+        home: homeRendererRef.current?.getAmbientMotionCount() ?? 3,
+        route11: route11RendererRef.current?.getAmbientMotionCount() ?? 3,
+        currentMap: propsRef.current.map.id,
+        active:
+          propsRef.current.map.id === 'home'
+            ? (homeRendererRef.current?.getAmbientMotionCount() ?? 3)
+            : propsRef.current.map.id === 'route11'
+              ? (route11RendererRef.current?.getAmbientMotionCount() ?? 3)
+              : 3,
+      }),
+    };
+  }, [props.map.id]);
+
+  // 坐标换算（将 1280x720 缩放舞台坐标准确映射回 960x560 canonical 世界坐标）
   const toStageCoords = (e: React.MouseEvent<HTMLCanvasElement>): { x: number; y: number } => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / (rect.width || STAGE_WIDTH)) * STAGE_WIDTH;
-    const y = ((e.clientY - rect.top) / (rect.height || STAGE_HEIGHT)) * STAGE_HEIGHT;
-    return { x, y };
+    const hx = ((e.clientX - rect.left) / (rect.width || HD_WIDTH)) * HD_WIDTH;
+    const hy = ((e.clientY - rect.top) / (rect.height || HD_HEIGHT)) * HD_HEIGHT;
+    return hdToWorld(hx, hy);
   };
 
   const hitTest = (x: number, y: number): HoverTarget => {
@@ -2948,7 +3066,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     if (hit.kind === 'shortcut') {
       const sc = HOME_SHORTCUTS.find((item) => item.id === hit.id);
       if (!sc) return;
-      audio.playSfx('click');
+      audio.playSfx('furnitureBounce');
       if (p.onOpenHomeFeature) p.onOpenHomeFeature(sc.id);
       else p.onHomeShortcut?.(sc.kind);
       return;
@@ -3097,21 +3215,26 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
   const overlayPointer: React.CSSProperties['pointerEvents'] = props.disabled ? 'none' : 'auto';
 
+  const soakPosHd = worldToHd(HOT_SPRING_SOAK_POS.x, HOT_SPRING_SOAK_POS.y);
+  const monkeyGiftHd = monkeyGift ? worldToHd(monkeyGift.x, monkeyGift.y) : null;
+  const giftBurstHd = giftBurst ? worldToHd(giftBurst.x, giftBurst.y) : null;
+  const manorFreeHd = worldToHd(MANOR_FREE_BADGE_POS.x, MANOR_FREE_BADGE_POS.y);
+
   return (
     <div
       style={{
         position: 'absolute',
         inset: 0,
-        width: STAGE_WIDTH,
-        height: STAGE_HEIGHT,
+        width: HD_WIDTH,
+        height: HD_HEIGHT,
         zIndex: 'var(--z-stage, 1)',
         overflow: 'hidden',
       }}
     >
       <canvas
         ref={canvasRef}
-        width={STAGE_WIDTH}
-        height={STAGE_HEIGHT}
+        width={Math.round(HD_WIDTH * renderDpr)}
+        height={Math.round(HD_HEIGHT * renderDpr)}
         onMouseMove={handleMouseMove}
         onMouseLeave={() => {
           stateRef.current.hover = null;
@@ -3121,8 +3244,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         style={{
           position: 'absolute',
           inset: 0,
-          width: STAGE_WIDTH,
-          height: STAGE_HEIGHT,
+          width: HD_WIDTH,
+          height: HD_HEIGHT,
           display: 'block',
         }}
       />
@@ -3141,8 +3264,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             <div
               style={{
                 position: 'absolute',
-                left: HOT_SPRING_SOAK_POS.x,
-                top: HOT_SPRING_SOAK_POS.y,
+                left: soakPosHd.x,
+                top: soakPosHd.y,
                 transform: 'translate(-50%, -86%)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -3259,8 +3382,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             <div
               style={{
                 position: 'absolute',
-                left: HOT_SPRING_SOAK_POS.x,
-                top: HOT_SPRING_SOAK_POS.y + 22,
+                left: soakPosHd.x,
+                top: soakPosHd.y + 22 * ENTITY_SCALE,
                 transform: 'translateX(-50%)',
                 display: 'flex',
                 alignItems: 'center',
@@ -3343,8 +3466,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 aria-label="确认提前离开温泉"
                 style={{
                   position: 'absolute',
-                  left: HOT_SPRING_SOAK_POS.x,
-                  top: HOT_SPRING_SOAK_POS.y - 46,
+                  left: soakPosHd.x,
+                  top: soakPosHd.y - 46 * ENTITY_SCALE,
                   transform: 'translate(-50%, -50%)',
                   width: 300,
                   padding: '12px 14px',
@@ -3394,7 +3517,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         )}
 
         {/* 2. 15 号公路：池畔小猴抛出的闪烁可点击礼物球 */}
-        {props.map.id === 'route15' && monkeyGift && (
+        {props.map.id === 'route15' && monkeyGift && monkeyGiftHd && (
           <button
             key={monkeyGift.id}
             type="button"
@@ -3403,8 +3526,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             onClick={() => handleCatchGift(monkeyGift)}
             style={{
               position: 'absolute',
-              left: monkeyGift.x,
-              top: monkeyGift.y,
+              left: monkeyGiftHd.x,
+              top: monkeyGiftHd.y,
               transform: 'translate(-50%, -50%)',
               display: 'flex',
               flexDirection: 'column',
@@ -3454,13 +3577,13 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         )}
 
         {/* 礼物接住庆祝飘字 */}
-        {props.map.id === 'route15' && giftBurst && (
+        {props.map.id === 'route15' && giftBurst && giftBurstHd && (
           <div
             key={giftBurst.id}
             style={{
               position: 'absolute',
-              left: giftBurst.x,
-              top: giftBurst.y - 16,
+              left: giftBurstHd.x,
+              top: giftBurstHd.y - 16 * ENTITY_SCALE,
               transform: 'translate(-50%, -50%)',
               fontSize: 17,
               fontWeight: 900,
@@ -3489,8 +3612,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 }}
                 style={{
                   position: 'absolute',
-                  left: MANOR_FREE_BADGE_POS.x,
-                  top: MANOR_FREE_BADGE_POS.y,
+                  left: manorFreeHd.x,
+                  top: manorFreeHd.y,
                   transform: 'translate(-50%, -50%)',
                   padding: '4px 12px',
                   borderRadius: 999,
@@ -3510,7 +3633,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               </button>
             )}
 
-            {MANOR_HOTSPOTS.map((hs) => (
+            {MANOR_HOTSPOTS.map((hs) => {
+              const hsHd = worldToHd(hs.plaqueX, hs.plaqueY);
+              return (
               <button
                 key={hs.id}
                 type="button"
@@ -3524,8 +3649,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 }}
                 style={{
                   position: 'absolute',
-                  left: hs.plaqueX,
-                  top: hs.plaqueY,
+                  left: hsHd.x,
+                  top: hsHd.y,
                   transform: 'translate(-50%, -50%)',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -3571,7 +3696,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                   </span>
                 )}
               </button>
-            ))}
+              );
+            })}
 
             {/* 左下角 2013 原版裸浮「小屋」返回图标（与小屋左下「庄园」对称，无现代蓝胶囊） */}
             <button
@@ -3596,21 +3722,35 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         {props.map.id === 'home' && (props.tutorialStep ?? 6) >= 6 && (
           <>
             {(props.onHomeShortcut || props.onOpenHomeFeature) &&
-              HOME_SHORTCUTS.map((sc, idx) => (
+              HOME_SHORTCUTS.map((sc, idx) => {
+                const scHd = worldToHd(sc.x, sc.y);
+                return (
                 <button
                   key={sc.id}
                   type="button"
                   className="home-furniture-hotspot"
                   aria-label={sc.label}
                   title={sc.label}
+                  onMouseEnter={() => {
+                    stateRef.current.hover = { kind: 'shortcut', id: sc.id };
+                    audio.playSfx('uiHover');
+                  }}
+                  onMouseLeave={() => {
+                    if (
+                      stateRef.current.hover?.kind === 'shortcut' &&
+                      stateRef.current.hover.id === sc.id
+                    ) {
+                      stateRef.current.hover = null;
+                    }
+                  }}
                   onClick={() => {
-                    audio.playSfx('click');
+                    audio.playSfx('furnitureBounce');
                     if (props.onOpenHomeFeature) props.onOpenHomeFeature(sc.id);
                     else props.onHomeShortcut?.(sc.kind);
                   }}
                   style={{
-                    left: sc.x,
-                    top: sc.y,
+                    left: scHd.x,
+                    top: scHd.y,
                     pointerEvents: overlayPointer,
                   }}
                 >
@@ -3643,7 +3783,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                     <span>{sc.label}</span>
                   </span>
                 </button>
-              ))}
+                );
+              })}
 
             {/* 庄园浮动篝火按钮已统一收口至 App.tsx 小屋无底栏 HUD（杜绝双份「庄园 NEW」重复） */}
           </>

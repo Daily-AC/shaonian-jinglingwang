@@ -1,26 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Crown,
-  Flame,
-  Gift,
-  Heart,
-  Lock,
-  Mail,
-  MailOpen,
-  Moon,
-  RotateCw,
-  Shield,
-  Sparkles,
-  Sprout,
-  Star,
-  Sun,
-  Utensils,
-  Zap,
-} from 'lucide-react';
-import {
   ALL_SPECIES,
   getSpecies,
   getSpriteAssetPath,
@@ -88,12 +67,14 @@ import {
 import {
   CrownStrip,
   FlashModal,
+  GhibliEmptySlot,
   GoldStatRow,
   ItemSpriteIcon,
   PearlDot,
   resolveHeroCostumeSprite,
   StampBadge,
 } from './FlashChrome.tsx';
+import { HandPaintedIcon } from './Icons.tsx';
 
 // ==================== Shared Types & Helpers ====================
 
@@ -518,7 +499,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             width: '100%',
             padding: '2px 4px',
           }}
-          title={`当前 Lv.${circle.level}：4品几率 ${q4RatePct}% · 5品异色几率 ${shinyRatePct}%。升级越高，白银/黄金稀有精灵权重与异色率越高！`}
+          title={`当前 Lv.${circle.level}：4品几率 ${q4RatePct}% · 5品异色几率 ${shinyRatePct}%。升级越高，白银/黄金稀有精灵出现机会与异色率越高！`}
         >
           <span
             style={{
@@ -572,13 +553,13 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                   textShadow: '0 1px 2px #1B0904',
                 }}
               >
-                {isMaxLevel ? 'MAX 满级' : `${circle.exp} / ${expCap}`}
+                {isMaxLevel ? '已满级' : `${circle.exp} / ${expCap}`}
               </span>
             </div>
             <div style={{ fontSize: 12, fontWeight: 800, color: '#F5D8A3' }}>
               等级越高异色与稀有率越高（当前{' '}
-              <span style={{ whiteSpace: 'nowrap' }}>4P {q4RatePct}%</span> ·{' '}
-              <span style={{ whiteSpace: 'nowrap' }}>5P 异色 {shinyRatePct}%</span>）
+              <span style={{ whiteSpace: 'nowrap' }}>四品 {q4RatePct}%</span> ·{' '}
+              <span style={{ whiteSpace: 'nowrap' }}>五品异色 {shinyRatePct}%</span>）
             </div>
           </div>
 
@@ -602,7 +583,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                   }
             }
           >
-            <Sparkles size={15} />
+            <HandPaintedIcon name="sparkle" size={15} />
             <span>
               {isMaxLevel
                 ? '已满级'
@@ -716,7 +697,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                   style={{
                     fontSize: 12.5,
                     color: '#4E2005',
-                    borderTop: '1.5px dashed rgba(97,38,4,0.35)',
+                    borderTop: '1.5px solid rgba(97,38,4,0.35)',
                     paddingTop: 4,
                   }}
                 >
@@ -952,7 +933,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 className="sn-btn-slant"
                 onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
               >
-                <Moon size={15} />
+                <HandPaintedIcon name="moon" size={15} />
                 <span>休息到明天（刷新今日）</span>
               </button>
             </div>
@@ -965,7 +946,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 onClick={handleContract}
                 style={{ padding: '9px 22px', fontSize: 15, minHeight: 40 }}
               >
-                <Heart size={16} fill="#FFFFFF" />
+                <HandPaintedIcon name="heart" size={16} color="#FFFFFF" />
                 <span>契约（免费带走）</span>
               </button>
               <button
@@ -1082,7 +1063,7 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
           }}
           className="tabular"
         >
-          <Sun size={15} color="#FFE866" />
+          <HandPaintedIcon name="sun" size={15} />
           <span>本月剩余 {hs.monthlyRemaining}</span>
         </div>
       }
@@ -1302,7 +1283,7 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
               onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
               style={{ padding: '8px 13px', fontSize: 13.5 }}
             >
-              <Moon size={15} />
+              <HandPaintedIcon name="moon" size={15} />
               <span>休息到明天</span>
             </button>
           )}
@@ -1316,7 +1297,7 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
             }}
             style={{ padding: '10px 28px', fontSize: 16, minHeight: 42 }}
           >
-            <Sparkles size={17} />
+            <HandPaintedIcon name="sparkle" size={17} />
             <span>
               {noMonthlyLeft ? '本月次数已用完' : alreadySoaked ? '今日已泡过温泉' : '进入温泉'}
             </span>
@@ -1584,7 +1565,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       );
     } else if (pityAny) {
       audio.playSfx('levelUp');
-      setTicker(`大厨馈赠触发！保底获得「${lastLootLabel}」！`);
+      setTicker(`大厨馈赠触发！必得「${lastLootLabel}」！`);
     } else {
       audio.playSfx('coin');
       setTicker(
@@ -1806,7 +1787,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <Sparkles size={15} color="#FFD34F" />
+          <HandPaintedIcon name="sparkle" size={15} color="#FFD34F" />
           <span>{ticker || navMeta.defaultTicker}</span>
         </span>
         {activeKind === 'feast' && (
@@ -2080,7 +2061,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           onClick={() => handleRoll(1)}
           style={{ padding: '8px 24px', fontSize: 15.5, minHeight: 40 }}
         >
-          <Flame size={18} />
+          <HandPaintedIcon name="flame" size={18} />
           <span>{cfg.buttonLabel}</span>
         </button>
 
@@ -2118,7 +2099,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
             title={canQuickBurst ? '连续进行最多 5 轮！' : '荣誉 VIP 2 免费解锁一键速成！'}
             style={{ padding: '8px 11px', fontSize: 13 }}
           >
-            {!canQuickBurst && <Lock size={14} />}
+            {!canQuickBurst && <HandPaintedIcon name="shield" size={14} />}
             <span>一键速成</span>
           </button>
         </div>
@@ -2296,6 +2277,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span
+            title="努力值越高，伙伴越强哦！"
             style={{
               padding: '3px 10px',
               borderRadius: 999,
@@ -2306,7 +2288,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
               fontWeight: 900,
             }}
           >
-            {EV_STAT_DIVISOR} 努力 = 1 能力 · 1 努力 = 1 战力
+            自由注入努力值 · 满额成长更强
           </span>
           {onOpenTrainHunt && (
             <button
@@ -2378,7 +2360,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                       color: active ? '#5A2604' : '#E8CCA0',
                     }}
                   >
-                    总 EV {sum} / {MAX_EV_TOTAL}
+                    总努力 {sum} / {MAX_EV_TOTAL}
                   </div>
                 </div>
               </button>
@@ -2585,8 +2567,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
             onClick={handleResetEv}
             style={{ padding: '7px 16px', fontSize: 13.5 }}
           >
-            <RotateCw size={15} />
-            <span>使用「努力值重置药剂」回收全部 EV 至池中（零浪费！）</span>
+            <HandPaintedIcon name="refresh" size={15} />
+            <span>使用「努力值重置药剂」回收全部努力至池中（零浪费！）</span>
           </button>
         </div>
       </div>
@@ -2953,7 +2935,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
           }}
           className="tabular"
         >
-          <Sprout size={15} color="#86EFAC" />
+          <HandPaintedIcon name="clearBreeze" size={15} color="#86EFAC" />
           <span>作物篮：{cropsCount} 份</span>
         </div>
       }
@@ -2982,7 +2964,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
           }}
           style={{ fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
         >
-          <Sprout size={15} />
+          <HandPaintedIcon name="clearBreeze" size={15} />
           <span>3×3 菜地种植</span>
         </button>
         <button
@@ -2994,7 +2976,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
           }}
           style={{ fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
         >
-          <Utensils size={15} />
+          <HandPaintedIcon name="flame" size={15} />
           <span>庄园烹饪 (+1 级菜肴!)</span>
         </button>
         {tab === 'farm' && (
@@ -3004,7 +2986,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
             onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
             style={{ marginLeft: 'auto', padding: '5px 11px', fontSize: 13 }}
           >
-            <Moon size={14} />
+            <HandPaintedIcon name="moon" size={14} />
             <span>休息到明天（一键催熟）</span>
           </button>
         )}
@@ -3114,7 +3096,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                         color: '#EBD3AA',
                       }}
                     >
-                      <Sprout size={24} opacity={0.75} />
+                      <HandPaintedIcon name="clearBreeze" size={24} />
                       <span style={{ fontSize: 13, fontWeight: 900 }}>点击播种</span>
                     </div>
                   )}
@@ -3208,7 +3190,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                 onClick={() => handleHarvest()}
                 style={{ width: '100%', padding: '9px 14px', fontSize: 15, minHeight: 40 }}
               >
-                <Sparkles size={16} />
+                <HandPaintedIcon name="sparkle" size={16} />
                 <span>一键收获（{readyCount}）</span>
               </button>
             </div>
@@ -3354,7 +3336,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                     onClick={() => handleCook(rec.id)}
                     style={{ padding: '10px 18px', fontSize: 14.5, flexShrink: 0 }}
                   >
-                    <Utensils size={16} />
+                    <HandPaintedIcon name="flame" size={16} />
                     <span>立即烹饪</span>
                   </button>
                 </div>
@@ -3560,8 +3542,8 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
             >
               <span>{z.symbol}</span>
               <span>{z.name}</span>
-              {done && <Check size={14} color={active ? '#14532D' : '#86EFAC'} strokeWidth={3} />}
-              {locked && <Lock size={13} opacity={0.7} />}
+              {done && <HandPaintedIcon name="check" size={14} color={active ? '#14532D' : '#86EFAC'} />}
+              {locked && <HandPaintedIcon name="shield" size={13} />}
             </button>
           );
         })}
@@ -3810,7 +3792,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
                   onClick={handleAdvanceSign}
                   style={{ width: '100%', padding: '10px 14px', fontSize: 15 }}
                 >
-                  <Star size={16} fill="#FFFFFF" />
+                  <HandPaintedIcon name="star" size={16} color="#FFFFFF" />
                   <span>开启下一星宫 →</span>
                 </button>
               ) : (
@@ -3838,7 +3820,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
                   onClick={() => handleLightStar()}
                   style={{ width: '100%', padding: '10px 14px', fontSize: 15, minHeight: 42 }}
                 >
-                  <Sparkles size={16} />
+                  <HandPaintedIcon name="sparkle" size={16} />
                   <span>
                     {cons.todayFreeLeft > 0
                       ? '激活星辰（免费）'
@@ -3852,7 +3834,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
                     onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
                     style={{ width: '100%', padding: '6px 10px', fontSize: 13 }}
                   >
-                    <Moon size={14} />
+                    <HandPaintedIcon name="moon" size={14} />
                     <span>休息到明天（领免费星光）</span>
                   </button>
                 )}
@@ -4092,7 +4074,7 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
               borderRadius: 10,
               padding: 12,
               background: 'linear-gradient(180deg, #FFF5D2 0%, #F4D28A 100%)',
-              border: '2.5px dashed #8F380C',
+              border: '2.5px solid rgba(143, 56, 12, 0.72)',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -4148,10 +4130,10 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
               aria-label={`逗一逗 ${issue.starName}`}
             >
               {heartBurst && (
-                <Heart
+                <HandPaintedIcon
+                  name="heart"
                   size={34}
-                  color="#E11D48"
-                  fill="#FF4769"
+                  color="#FF4769"
                   style={{
                     position: 'absolute',
                     top: -6,
@@ -4253,33 +4235,27 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
                   onClick={handleCatchP2}
                   style={{ padding: '10px 24px', fontSize: 15.5, minHeight: 42 }}
                 >
-                  <Sparkles size={17} />
+                  <HandPaintedIcon name="sparkle" size={17} />
                   <span>扑抓！免费带走</span>
                 </button>
               </>
             ) : isCurrentIssue ? (
               <>
-                <div
+                <GhibliEmptySlot
                   style={{
                     width: 140,
                     height: 140,
                     borderRadius: '50%',
-                    background: 'rgba(92, 46, 12, 0.14)',
-                    border: '2px dashed #8F5220',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    padding: 12,
                     color: '#7C431C',
                     fontSize: 13.5,
                     fontWeight: 900,
-                    textAlign: 'center',
-                    padding: 12,
                   }}
                 >
                   纸页沙沙作响…
                   <br />
                   好像还没溜过来！
-                </div>
+                </GhibliEmptySlot>
                 <div style={{ fontSize: 13, fontWeight: 800, color: '#5A2C0E', textAlign: 'center' }}>
                   先回第 1 页点一点小明星，它就会溜到第 2 页等你扑抓哦！
                 </div>
@@ -4390,7 +4366,7 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
           onClick={() => handleFlip(1)}
           style={{ padding: '5px 12px', fontSize: 13 }}
         >
-          <ChevronLeft size={15} />
+          <HandPaintedIcon name="chevronDown" size={15} style={{ transform: 'rotate(90deg)' }} />
           <span>上一页</span>
         </button>
 
@@ -4433,7 +4409,7 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
           style={{ padding: '5px 12px', fontSize: 13 }}
         >
           <span>下一页</span>
-          <ChevronRight size={15} />
+          <HandPaintedIcon name="chevronDown" size={15} style={{ transform: 'rotate(-90deg)' }} />
         </button>
       </div>
     </FlashModal>
@@ -4606,7 +4582,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     const pet = createSpriteInstance('meicaolu', 36, {
       crownTarget: isShiny ? 5 : 4,
       isShiny,
-      caughtMap: '传说试炼 · 保底领取',
+      caughtMap: '传说试炼 · 幸运蓄力',
       caughtDate: getVirtualDayKey(hydrated),
     });
     const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
@@ -4633,7 +4609,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       destination: destIsParty ? 'bag' : 'warehouse',
       iconSrc: getSpriteAssetPath('meicaolu', isShiny),
     });
-    onToast(`保底达成！传说精灵【美草鹿】已加入${destIsParty ? '随身队伍' : '精灵仓库'}！`);
+    onToast(`幸运蓄力圆满！传说精灵【美草鹿】已加入${destIsParty ? '随身队伍' : '精灵仓库'}！`);
   };
 
   // ---- Dragon Orb Handlers ----
@@ -4671,7 +4647,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       });
       onToast(
         guaranteed
-          ? `保底光芒闪耀！寻得【七星龙珠 ×1】（当前 ${dragonOrbs + 1}/7）！`
+          ? `幸运光芒闪耀！寻得【七星龙珠 ×1】（当前 ${dragonOrbs + 1}/7）！`
           : `好运降临！寻得【七星龙珠 ×1】（当前 ${dragonOrbs + 1}/7）！`,
       );
     } else {
@@ -5257,7 +5233,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               <div>★ S 级评价直得规则：</div>
               <div style={{ color: '#9A2406' }}>倒下 ≤ 4 只且 12 回合内获胜即可获得！</div>
               <div style={{ fontSize: 12.5, color: '#5A2C0E', marginTop: 2 }}>
-                每次挑战不论胜负均累计 1 次保底进度，满 20 次必领美草鹿！
+                每次挑战不论胜负均累计 1 次幸运蓄力，满 20 次必领美草鹿！
               </div>
             </div>
 
@@ -5273,7 +5249,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 }}
                 className="tabular"
               >
-                <span>传说保底进度</span>
+                <span>传说幸运蓄力</span>
                 <span>{Math.min(20, pity.attempts)} / 20</span>
               </div>
               <div
@@ -5335,8 +5311,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   onClick={handleClaimMeicaoluPity}
                   style={{ flex: 1, padding: '11px 12px', fontSize: 14.5 }}
                 >
-                  <Gift size={17} />
-                  <span>保底领取美草鹿</span>
+                  <HandPaintedIcon name="trophy" size={17} />
+                  <span>蓄力领取美草鹿</span>
                 </button>
               )}
               <button
@@ -5345,7 +5321,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 onClick={handleChallengeMeicaolu}
                 style={{ flex: 1.3, padding: '12px 18px', fontSize: 16.5, minHeight: 46 }}
               >
-                <Zap size={18} />
+                <HandPaintedIcon name="sparkle" size={18} />
                 <span>挑战美草鹿</span>
               </button>
             </div>
@@ -5432,7 +5408,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                       background: lit
                         ? 'radial-gradient(circle, rgba(255, 188, 48, 0.45) 0%, #3E1A04 82%)'
                         : '#0C1730',
-                      border: lit ? '2.5px solid #FFE85E' : '2px dashed #4A6A9B',
+                      border: lit ? '2.5px solid #FFE85E' : '2px solid rgba(74, 106, 155, 0.72)',
                       boxShadow: lit ? '0 0 14px rgba(255, 178, 36, 0.65)' : undefined,
                       display: 'flex',
                       flexDirection: 'column',
@@ -5485,7 +5461,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 onClick={handleSummonFairyDragon}
                 style={{ padding: '12px 16px', fontSize: 15.5, minHeight: 46 }}
               >
-                <Sparkles size={18} />
+                <HandPaintedIcon name="sparkle" size={18} />
                 <span>集齐 7 龙珠 · 召唤仙女龙</span>
               </button>
             </div>
@@ -5530,7 +5506,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   position: 'absolute',
                   inset: 28,
                   borderRadius: '50%',
-                  border: '2.5px dashed rgba(255, 224, 112, 0.5)',
+                  border: '2.5px solid rgba(255, 224, 112, 0.5)',
                 }}
               />
               {WEATHER_HALL_SPECIES.map((sid, idx) => {
@@ -5756,7 +5732,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               }}
               style={{ width: '100%', padding: '12px 18px', fontSize: 16, minHeight: 46 }}
             >
-              <Zap size={18} />
+              <HandPaintedIcon name="sparkle" size={18} />
               <span>挑战 {activeWeatherSpecies.name}（赢取胜场！）</span>
             </button>
           </div>
@@ -5808,7 +5784,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
                   style={{ padding: '4px 10px', fontSize: 12.5 }}
                 >
-                  <Moon size={14} />
+                  <HandPaintedIcon name="moon" size={14} />
                   <span>休息到明天</span>
                 </button>
               )}
@@ -5853,7 +5829,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                     </>
                   ) : (
                     <>
-                      <Sparkles size={26} color="#FFFDF5" />
+                      <HandPaintedIcon name="sparkle" size={26} color="#FFFDF5" />
                       <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFFDF5' }} className="stroke-text">
                         点我翻开
                       </span>
@@ -5952,7 +5928,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               height: 168,
               borderRadius: '50%',
               background: 'radial-gradient(circle, rgba(232,121,249,0.34), transparent 72%)',
-              border: '2.5px dashed rgba(245, 208, 254, 0.65)',
+              border: '2.5px solid rgba(245, 208, 254, 0.65)',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -6036,7 +6012,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   onClick={handleDreamQuickCatch}
                   style={{ padding: '10px 22px', fontSize: 15 }}
                 >
-                  <Sparkles size={16} />
+                  <HandPaintedIcon name="sparkle" size={16} />
                   <span>直接免费捕捉（高成功率！）</span>
                 </button>
                 {onStartDreamBattle && (
@@ -6077,7 +6053,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 onClick={handleStopDreamNeedle}
                 style={{ padding: '11px 32px', fontSize: 16.5, minHeight: 44 }}
               >
-                <Zap size={18} />
+                <HandPaintedIcon name="sparkle" size={18} />
                 <span>锁定星光！</span>
               </button>
             ) : dream.triesLeft <= 0 ? (
@@ -6087,7 +6063,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
                 style={{ padding: '10px 22px', fontSize: 14.5 }}
               >
-                <Moon size={16} />
+                <HandPaintedIcon name="moon" size={16} />
                 <span>休息到明天（刷新次数）</span>
               </button>
             ) : (
@@ -6097,7 +6073,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 onClick={handleStartDreamNeedle}
                 style={{ padding: '11px 30px', fontSize: 16, minHeight: 44 }}
               >
-                <Sparkles size={17} />
+                <HandPaintedIcon name="sparkle" size={17} />
                 <span>开始星光共鸣</span>
               </button>
             )}
@@ -6254,7 +6230,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
             fontWeight: 900,
           }}
         >
-          <Crown size={14} color="#FFE85E" />
+          <HandPaintedIcon name="star" size={14} color="#FFE85E" />
           <span>{hv.level > 0 ? `荣誉 VIP ${hv.level}` : '见习训练师'}</span>
         </div>
       }
@@ -6308,7 +6284,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
           onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
           style={{ marginLeft: 'auto', padding: '5px 12px', fontSize: 13 }}
         >
-          <Moon size={14} />
+          <HandPaintedIcon name="moon" size={14} />
           <span>休息到明天</span>
         </button>
       </div>
@@ -6384,7 +6360,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
                       textAlign: 'left',
                     }}
                   >
-                    <Gift size={22} color={ready ? '#8F1D0A' : claimed ? '#86EFAC' : '#F5B82E'} />
+                    <HandPaintedIcon name="trophy" size={22} color={ready ? '#8F1D0A' : claimed ? '#86EFAC' : '#F5B82E'} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 900 }} className="tabular">
                         {chest.threshold} 分 · {claimed ? '已领' : ready ? '点我领!' : '未达'}
@@ -6476,7 +6452,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      <Check size={14} strokeWidth={3} />
+                      <HandPaintedIcon name="check" size={14} color="#86EFAC" />
                       已完成
                     </span>
                   ) : task.id === 'act_signin' ? (
@@ -6575,7 +6551,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
               onClick={handleDailyHonorSign}
               style={{ padding: '10px 18px', fontSize: 14, flexShrink: 0 }}
             >
-              <Crown size={16} />
+              <HandPaintedIcon name="star" size={16} />
               <span>{signedHonorToday ? '今日已签到' : '每日签到 (+30积分+贝壳包)'}</span>
             </button>
           </div>
@@ -6715,7 +6691,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
                       color: '#2B1203',
                     }}
                   >
-                    <Shield size={14} color="#B45309" />
+                    <HandPaintedIcon name="shield" size={14} color="#B45309" />
                     {perk}
                   </span>
                 ))}
@@ -6734,7 +6710,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
                       color: '#1E3A8A',
                     }}
                   >
-                    <Zap size={14} />
+                    <HandPaintedIcon name="sparkle" size={14} />
                     猎命一键速成已解锁
                   </span>
                 )}
@@ -7278,9 +7254,9 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                 }}
               >
                 {mail.read ? (
-                  <MailOpen size={18} color="#8F5216" style={{ marginTop: 2, flexShrink: 0 }} />
+                  <HandPaintedIcon name="mailbox" size={18} color="#8F5216" style={{ marginTop: 2, flexShrink: 0 }} />
                 ) : (
-                  <Mail size={18} color="#C93B16" style={{ marginTop: 2, flexShrink: 0 }} />
+                  <HandPaintedIcon name="mailbox" size={18} color="#C93B16" style={{ marginTop: 2, flexShrink: 0 }} />
                 )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 900, color: '#2B1203', lineHeight: 1.3 }}>
@@ -7342,7 +7318,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
             <div>
               <div
                 style={{
-                  borderBottom: '2px dashed #C89652',
+                  borderBottom: '2px solid rgba(110, 62, 22, 0.28)',
                   paddingBottom: 9,
                   marginBottom: 12,
                 }}

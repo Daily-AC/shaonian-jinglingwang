@@ -1,11 +1,10 @@
 /* ============================================================================
-   J92 — Shared 2013–2014 《少年精灵王》 Four-Material UI Primitive Kit
-   Grounded in 7k7k_v1_01 (login/roles), 7k7k_v1_01b (servers), and
-   xiaowu_小屋个体强化攻略 (floating espresso chamfered window).
+   J92 — Sunny Ghibli x Modern Pokemon HD Remake Unified Shell & Entry Kit
+   Restyled onto sunlit cedar-wood, warm cream parchment & burnished brass tokens.
    STRICT RULE: ZERO backdrop-filter anywhere inside .game-stage!
    ============================================================================ */
 
-/* ---------- 1. Full-Stage Obsidian-Crimson Theater Shell (Login / Role / Server) ---------- */
+/* ---------- 1. Full-Stage Sunlit Cedar & Meadow Theater Shell (Login / Role / Server) ---------- */
 .j92-shell {
   position: absolute;
   inset: 0;
@@ -14,12 +13,13 @@
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(ellipse 68% 60% at 50% 42%, #3B1209 0%, #1B0704 58%, #0B0302 100%);
-  color: #FFF4DC;
-  border: 2.5px solid #D4842E;
+    radial-gradient(ellipse 76% 62% at 50% 34%, rgba(255, 240, 178, 0.28) 0%, transparent 62%),
+    linear-gradient(165deg, #6E3616 0%, #4E230C 52%, #341506 100%);
+  color: var(--gh-parch-hi);
+  border: 2.5px solid var(--gh-brass-rim);
   box-shadow:
-    inset 0 0 0 2px #140503,
-    inset 0 0 0 3.5px rgba(212, 132, 46, 0.35);
+    inset 0 0 0 2px var(--gh-ink),
+    inset 0 0 0 4px rgba(248, 211, 106, 0.34);
 }
 
 .j92-shell-watermark {
@@ -52,15 +52,15 @@
 .j92-shell-topbar {
   position: relative;
   z-index: 3;
-  height: 46px;
-  padding: 0 32px;
+  height: 52px;
+  padding: 0 36px;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 12px;
-  background: linear-gradient(180deg, #3A1A10 0%, #230D07 52%, #140603 100%);
-  border-bottom: 1.5px solid #B5642B;
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.8), 0 3px 8px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 58%, var(--gh-wood-deep) 100%);
+  border-bottom: 2px solid var(--gh-brass-rim);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 224, 0.28), 0 3px 10px rgba(30, 11, 3, 0.42);
   flex-shrink: 0;
 }
 .j92-shell-topbar-left {
@@ -116,23 +116,25 @@
   clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 13px 100%);
 }
 
-/* Inner chamfered copper-hairline dark well */
+/* Inner chamfered warm cedar-and-parchment well */
 .j92-shell-inner {
   position: relative;
   z-index: 2;
   flex: 1;
   min-height: 0;
-  margin: 12px 42px 12px;
-  padding: 16px 26px;
+  margin: 14px 48px 14px;
+  padding: 18px 28px;
   display: flex;
   flex-direction: column;
-  background: rgba(14, 4, 2, 0.72);
-  border: 1.5px solid #B66734;
-  border-radius: 6px;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(255, 240, 178, 0.14) 0%, transparent 65%),
+    rgba(68, 30, 11, 0.72);
+  border: 2px solid var(--gh-brass-rim);
+  border-radius: 10px;
   box-shadow:
-    0 0 0 1.5px rgba(0, 0, 0, 0.8),
-    inset 0 0 32px rgba(0, 0, 0, 0.58),
-    inset 0 1px 0 rgba(255, 214, 148, 0.16);
+    0 0 0 2px var(--gh-ink),
+    inset 0 0 28px rgba(30, 11, 3, 0.42),
+    inset 0 1px 0 rgba(255, 247, 223, 0.24);
 }
 .j92-shell-inner.has-footer {
   margin-bottom: 6px;
@@ -150,7 +152,7 @@
   flex-shrink: 0;
 }
 
-/* ---------- 2. Floating 2013 Chamfered Espresso Modal Window (Settings / Dialogs) ---------- */
+/* ---------- 2. Floating Unified Ghibli Wood & Parchment Modal Window ---------- */
 .j92-modal-backdrop {
   position: absolute;
   inset: 0;
@@ -158,7 +160,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(8, 3, 1, 0.44);
+  background: rgba(24, 11, 4, 0.52);
 }
 
 .j92-win {
@@ -166,33 +168,32 @@
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  max-width: calc(100% - 20px);
-  max-height: calc(100% - 18px);
-  background: linear-gradient(180deg, #271109 0%, #180904 100%);
-  border: 2.5px solid #140602;
-  border-radius: 8px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  background:
+    linear-gradient(180deg, rgba(255, 250, 224, 0.22) 0%, transparent 18%),
+    linear-gradient(165deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 56%, var(--gh-wood-deep) 100%);
+  border: 2.5px solid var(--gh-ink);
+  border-radius: 12px;
   box-shadow:
-    0 0 0 1.8px #D68736,
-    0 0 0 3.5px #140602,
-    inset 0 1px 0 rgba(255, 224, 160, 0.35),
-    0 14px 32px rgba(0, 0, 0, 0.72);
-  color: #FFF4DC;
-  animation: modalPop 160ms var(--ease-bounce);
+    inset 0 0 0 2px var(--gh-brass-rim),
+    inset 0 1px 0 rgba(255, 250, 224, 0.35),
+    0 14px 28px rgba(24, 10, 3, 0.58);
+  color: var(--gh-parch-hi);
+  animation: modalPop 180ms var(--ease-bounce);
 }
 
 .j92-win-head {
   position: relative;
-  height: 32px;
-  padding: 0 44px 0 14px;
+  height: 38px;
+  padding: 0 46px 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background:
-    linear-gradient(180deg, rgba(255, 232, 180, 0.16) 0%, transparent 50%),
-    linear-gradient(180deg, #4F2312 0%, #2C1107 100%);
-  border-bottom: 1.8px solid #C8792A;
-  border-radius: 6px 6px 0 0;
+  background: linear-gradient(180deg, rgba(255, 246, 208, 0.16) 0%, rgba(30, 11, 3, 0.22) 100%);
+  border-bottom: 1.8px solid var(--gh-brass-rim);
+  border-radius: 9px 9px 0 0;
   flex-shrink: 0;
 }
 
@@ -203,26 +204,25 @@
   font-size: 16px;
   font-weight: 900;
   letter-spacing: 0.06em;
-  color: #FFF6D6;
-  -webkit-text-stroke: 2.4px #1E0A03;
+  color: var(--gh-parch-hi);
+  -webkit-text-stroke: 2.6px var(--gh-ink);
   paint-order: stroke fill;
-  text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1.5px 0 rgba(30, 11, 3, 0.8);
 }
 
 .j92-win-close {
   position: absolute;
   top: -7px;
   right: -7px;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-  background: linear-gradient(180deg, #B86724 0%, #6D300B 60%, #481D05 100%);
-  border: 2px solid #140602;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 58%, var(--gh-brass-lo) 100%);
+  border: 2.2px solid var(--gh-ink);
   box-shadow:
-    0 0 0 1.5px #F4C46A,
-    inset 0 1.5px 0 rgba(255, 240, 196, 0.65),
-    0 3px 6px rgba(0, 0, 0, 0.65);
-  color: #FFF6D4;
+    inset 0 1.5px 0 rgba(255, 255, 240, 0.88),
+    0 3px 0 var(--gh-ink);
+  color: var(--gh-ink);
   font-size: 16px;
   font-weight: 900;
   line-height: 1;
@@ -231,11 +231,11 @@
   justify-content: center;
   cursor: pointer;
   z-index: 6;
-  transition: transform 80ms ease, filter 80ms ease;
+  transition: transform 90ms var(--ease-bounce), filter 80ms ease;
 }
 .j92-win-close:hover {
   transform: scale(1.08);
-  filter: brightness(1.16);
+  filter: brightness(1.1);
 }
 .j92-win-close:active {
   transform: scale(0.94);
@@ -244,55 +244,56 @@
 .j92-win-body {
   flex: 1;
   min-height: 0;
-  padding: 9px 12px;
+  padding: 10px 14px;
   overflow-y: auto;
 }
 
 .j92-win-foot {
-  height: 26px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: linear-gradient(180deg, #251008 0%, #150703 100%);
-  border-top: 1.4px solid #7E431B;
-  border-radius: 0 0 6px 6px;
-  font-size: 11.5px;
+  background: rgba(30, 11, 3, 0.24);
+  border-top: 1.5px solid rgba(248, 211, 106, 0.45);
+  border-radius: 0 0 9px 9px;
+  font-size: 12px;
   flex-shrink: 0;
 }
 
-/* ---------- 3. Recessed Copper Section Sub-Panel ---------- */
+/* ---------- 3. Warm Parchment Section Sub-Panel ---------- */
 .j92-section {
-  background: linear-gradient(180deg, #2F150B 0%, #1E0B05 100%);
-  border: 1.5px solid #8A4A1F;
-  border-radius: 6px;
-  box-shadow: inset 0 1px 0 rgba(255, 224, 168, 0.12), inset 0 -2px 6px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, rgba(255, 247, 223, 0.96) 0%, rgba(246, 226, 173, 0.96) 100%);
+  border: 2px solid var(--gh-ink);
+  border-radius: 9px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 245, 0.72), 0 2px 0 rgba(30, 11, 3, 0.42);
+  color: var(--gh-parch-ink);
   display: flex;
   flex-direction: column;
 }
 
 .j92-section-head {
-  padding: 3px 10px;
-  background: linear-gradient(180deg, #532613 0%, #37160A 100%);
-  border-bottom: 1px solid #8E4E21;
-  border-radius: 4.5px 4.5px 0 0;
+  padding: 4px 11px;
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 100%);
+  border-bottom: 1.6px solid var(--gh-ink);
+  border-radius: 7px 7px 0 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   font-size: 12px;
   font-weight: 900;
-  color: #FFE492;
+  color: var(--gh-brass-hi);
   letter-spacing: 0.03em;
-  text-shadow: 0 1px 0 #1A0802;
+  text-shadow: 0 1px 0 var(--gh-ink);
 }
 
 .j92-section-body {
-  padding: 5px 10px;
+  padding: 7px 11px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   flex: 1;
 }
 
@@ -532,7 +533,7 @@
   position: absolute;
   inset: 0;
   z-index: -2;
-  background: #9E4C28;
+  background: var(--gh-brass-rim);
   clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
 }
 .j92-role-card::after {
@@ -540,21 +541,21 @@
   position: absolute;
   inset: 2px;
   z-index: -1;
-  background: radial-gradient(circle at 50% 44%, #3D120A 0%, #1B0603 70%, #110302 100%);
+  background: radial-gradient(circle at 50% 42%, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 68%, var(--gh-wood-deep) 100%);
   clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
 }
 .j92-role-card.is-selected {
-  filter: drop-shadow(0 0 10px rgba(255, 232, 68, 0.55));
+  filter: drop-shadow(0 0 12px rgba(255, 232, 86, 0.62));
 }
 .j92-role-card.is-selected::before {
-  background: linear-gradient(180deg, #FFFF6E 0%, #FFE128 50%, #F5B80E 100%);
+  background: linear-gradient(180deg, #FFFF8A 0%, #FFE148 50%, #F5B82E 100%);
 }
 .j92-role-card.is-filled.is-selected::after {
   inset: 4.5px;
-  background: linear-gradient(180deg, #F0CF74 0%, #DFB454 68%, #C49334 100%);
+  background: linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-parch-mid) 65%, var(--gh-parch-lo) 100%);
 }
 .j92-role-card.is-filled:not(.is-selected)::after {
-  background: linear-gradient(180deg, #6A4422 0%, #3E200F 72%, #291107 100%);
+  background: linear-gradient(180deg, #9B5A2A 0%, #6A3716 70%, #442009 100%);
 }
 
 .j92-role-nameplate {
@@ -611,14 +612,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, #6B2616 0%, #2C0B05 100%);
-  border: 2px solid #9E4224;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 100%);
+  border: 2px solid var(--gh-brass-rim);
+  box-shadow: 0 2px 5px rgba(30, 11, 3, 0.55);
 }
 .j92-srv-row.is-selected .j92-srv-orb {
-  background: linear-gradient(180deg, #FFFFFF 0%, #CDB8F5 100%);
-  border-color: #FFFFFF;
-  box-shadow: 0 0 12px rgba(206, 184, 255, 0.8), 0 2px 6px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-brass-hi) 100%);
+  border-color: var(--gh-ink);
+  box-shadow: 0 0 12px rgba(255, 240, 168, 0.8), 0 2px 6px rgba(30, 11, 3, 0.5);
 }
 .j92-srv-bar {
   position: relative;
@@ -638,7 +639,7 @@
   position: absolute;
   inset: 0;
   z-index: -2;
-  background: #A64626;
+  background: var(--gh-brass-rim);
   clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 42%, calc(100% - 10px) 100%, 0 100%);
 }
 .j92-srv-bar::after {
@@ -646,17 +647,17 @@
   position: absolute;
   inset: 1.6px 2px 1.6px 0;
   z-index: -1;
-  background: linear-gradient(180deg, #571D11 0%, #370E07 52%, #240804 100%);
+  background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 54%, var(--gh-wood-deep) 100%);
   clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 42%, calc(100% - 9px) 100%, 0 100%);
 }
 .j92-srv-row.is-selected .j92-srv-bar {
-  filter: drop-shadow(0 0 8px rgba(196, 174, 255, 0.58));
+  filter: drop-shadow(0 0 8px rgba(255, 232, 130, 0.62));
 }
 .j92-srv-row.is-selected .j92-srv-bar::before {
-  background: #FFFFFF;
+  background: var(--gh-ink);
 }
 .j92-srv-row.is-selected .j92-srv-bar::after {
-  background: linear-gradient(180deg, #F6F2FF 0%, #D2C0F6 54%, #A486DF 100%);
+  background: linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-parch-mid) 60%, var(--gh-parch-lo) 100%);
 }
 
 /* ---------- 8. Classic Recessed Dark Chamfered Text Input (7k7k_v1_01) ---------- */

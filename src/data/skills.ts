@@ -1805,7 +1805,7 @@ const SKILL_LIST: SkillDef[] = [
     power: 120,
     accuracy: 95,
     pp: 5,
-    description: '首只世界 BOSS 巴尔萨绝技！刻下恐怖暗影咒印引爆伤害。',
+    description: '传说恶系霸主巴尔萨绝技！刻下恐怖暗影咒印引爆伤害。',
     vfx: 'shadow',
     verified: true,
   },
