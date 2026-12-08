@@ -2891,3 +2891,803 @@
   from { background-position: 0 0; }
   to { background-position: 48px 48px; }
 }
+
+/* ==========================================================================
+   2013–2014 Original 92jlw.com 1:1 Pixel-Faithful Pet Bag Suite (.j92-*)
+   Zero backdrop-filter: blur! Floating frame preserves full overworld HUD!
+   ========================================================================== */
+
+.j92-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-backdrop);
+  background: rgba(12, 4, 1, 0.14);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 91px;
+  animation: fadeIn 140ms ease-out;
+}
+.j92-backdrop--storage {
+  padding-top: 82px;
+}
+
+.j92-shell {
+  position: relative;
+  user-select: none;
+  filter: drop-shadow(0 10px 22px rgba(8, 2, 0, 0.72));
+  animation: j92PopIn 160ms cubic-bezier(0.2, 0.9, 0.3, 1.04);
+}
+@keyframes j92PopIn {
+  from { opacity: 0; transform: scale(0.95) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Authentic deep obsidian-to-ember mahogany vertical gradient sampled from 2013 native frame */
+.j92-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #090201 0%, #160401 28%, #340C02 64%, #5C1703 100%);
+  overflow: hidden;
+}
+
+/* Crisp SVG Flash-vector double bevel overlay (never blurs diagonal cuts!) */
+.j92-frame-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* Authentic 2013 square chamfered copper-brown [X] close button */
+.j92-close {
+  position: absolute;
+  top: -11px;
+  right: -9px;
+  z-index: 35;
+  width: 28px;
+  height: 27px;
+  padding: 0;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #CC6A20 0%, #9E430B 52%, #6E2904 100%);
+  border: 2px solid #0A0201;
+  box-shadow:
+    inset 0 1.5px 0 #F6BA72,
+    inset 0 -1.5px 0 #421602,
+    inset 1.5px 0 0 #E08D42,
+    inset -1.5px 0 0 #5E2304,
+    0 3px 6px rgba(0, 0, 0, 0.58);
+  color: #FFF0CC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 90ms ease, filter 100ms ease;
+}
+.j92-close:hover {
+  filter: brightness(1.18);
+  transform: scale(1.06);
+}
+.j92-close:active {
+  transform: scale(0.95);
+}
+
+/* Bold 2013 Flash dark-stroked display text utility */
+.j92-stroke {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.4px #160501;
+  text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.85);
+}
+.j92-stroke-sm {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1.9px #160501;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.82);
+}
+.j92-stroke-gold {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.2px #361202;
+  text-shadow: 0 1.5px 0 rgba(20, 6, 0, 0.88);
+}
+
+/* Left 6-pet slanted metallic strips (exact match to 7k7k_639207) */
+.j92-pet-slot {
+  position: relative;
+  height: 51px;
+  display: flex;
+  align-items: flex-end;
+  cursor: pointer;
+  outline: none;
+}
+.j92-pet-bar {
+  position: relative;
+  width: 100%;
+  height: 40px;
+  margin-left: 11px;
+  padding: 2px 10px 2px 66px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  background: linear-gradient(180deg, #6E2C0D 0%, #4E1C07 48%, #310F03 100%);
+  border: 1.4px solid #C27432;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 222, 166, 0.28),
+    inset 0 -1px 0 rgba(16, 4, 0, 0.72),
+    0 2px 4px rgba(0, 0, 0, 0.52);
+  transition: filter 90ms ease, border-color 90ms ease, transform 90ms ease;
+}
+.j92-pet-slot:hover .j92-pet-bar {
+  filter: brightness(1.13);
+  border-color: #F4A948;
+}
+.j92-pet-slot.is-active .j92-pet-bar {
+  background: linear-gradient(180deg, #FFF9A6 0%, #FDE047 36%, #EAB308 82%, #C98A06 100%);
+  border: 1.6px solid #FFFDE8;
+  box-shadow:
+    inset 0 1.5px 0 #FFFFFF,
+    inset 0 -1.5px 0 #9A5B04,
+    0 0 9px rgba(253, 224, 71, 0.56);
+}
+.j92-pet-slot.is-fainted .j92-pet-bar {
+  background: linear-gradient(180deg, #3D2B24 0%, #261A15 100%);
+  border-color: #70554A;
+}
+.j92-pet-slot.is-fainted.is-active .j92-pet-bar {
+  background: linear-gradient(180deg, #E2D59B 0%, #B89D4A 100%);
+  border-color: #FFF4C2;
+}
+.j92-pet-slot.is-dragging {
+  opacity: 0.48;
+  transform: scale(0.98);
+}
+.j92-pet-slot.is-drop-target .j92-pet-bar {
+  border: 2px solid #38BDF8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55), 0 0 12px rgba(56, 189, 248, 0.65);
+}
+.j92-pet-slot.is-swap-source .j92-pet-bar {
+  border: 2px solid #67E8F9;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.55), 0 0 12px rgba(34, 211, 238, 0.65);
+}
+
+.j92-pet-ball {
+  position: absolute;
+  left: 0;
+  bottom: 4px;
+  width: 31px;
+  height: 31px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.68));
+}
+.j92-pet-slot.is-fainted .j92-pet-ball {
+  filter: grayscale(0.92) brightness(0.75) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.68));
+}
+
+/* Zoomed breaking-out portrait frame on each pet strip */
+.j92-pet-portrait {
+  position: absolute;
+  left: 25px;
+  bottom: 2px;
+  width: 48px;
+  height: 48px;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.j92-pet-portrait img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  object-position: 50% 18%;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+.j92-pet-slot.is-fainted .j92-pet-portrait img {
+  filter: grayscale(0.8) brightness(0.78);
+}
+
+.j92-pet-lv {
+  position: absolute;
+  left: 26px;
+  bottom: 1px;
+  z-index: 5;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #FFFDF2;
+  line-height: 1;
+  pointer-events: none;
+  letter-spacing: -0.02em;
+}
+
+/* Authentic 2013 glowing neon-green HP trough */
+.j92-hp-track {
+  position: relative;
+  width: 100%;
+  height: 10.5px;
+  background: #1B0903;
+  border: 1.1px solid #090201;
+  border-radius: 1.5px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85), 0 0.5px 0 rgba(255, 224, 150, 0.35);
+  overflow: hidden;
+}
+.j92-hp-fill {
+  height: 100%;
+  transition: width 220ms ease-out;
+}
+.j92-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 900;
+  color: #FFFFFF;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+/* Original 2013 orange circular swap/reorder handle on strip right edge */
+.j92-swap-btn {
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #FFF3A1 0%, #F59E0B 52%, #B45309 100%);
+  border: 1.6px solid #1E0801;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  color: #260A01;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 110ms ease, transform 100ms ease;
+}
+.j92-pet-slot.is-lead .j92-swap-btn,
+.j92-pet-slot.is-active .j92-swap-btn,
+.j92-pet-slot.is-swap-source .j92-swap-btn,
+.j92-pet-slot:hover .j92-swap-btn,
+.j92-swap-btn:focus-visible {
+  opacity: 1;
+}
+.j92-swap-btn:hover {
+  transform: translateY(-50%) scale(1.14);
+}
+.j92-pet-slot.is-swap-source .j92-swap-btn {
+  background: radial-gradient(circle at 35% 30%, #E0F2FE 0%, #38BDF8 55%, #0284C7 100%);
+  color: #082F49;
+}
+
+/* Orbiting hand-drawn medallion buttons (最高形态 / 跟随 / 仓库 / 超进化) */
+.j92-medallion {
+  position: relative;
+  width: 48px;
+  height: 46px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  cursor: pointer;
+  transition: transform 110ms cubic-bezier(0.2, 0.9, 0.3, 1.2), filter 110ms ease;
+}
+.j92-medallion:hover:not(:disabled) {
+  transform: scale(1.1) translateY(-1px);
+  filter: drop-shadow(0 0 6px rgba(255, 212, 82, 0.7));
+}
+.j92-medallion:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.j92-medallion:disabled {
+  opacity: 0.42;
+  filter: grayscale(0.55);
+  cursor: not-allowed;
+}
+.j92-medallion img {
+  width: 39px;
+  height: 39px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65));
+  pointer-events: none;
+}
+.j92-medallion.is-lit img {
+  filter: drop-shadow(0 0 5px rgba(253, 224, 71, 0.85)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65));
+}
+.j92-medallion-label {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 900;
+  color: #FFE494;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(28, 8, 2, 0.86);
+  border: 1px solid rgba(240, 178, 88, 0.72);
+  text-shadow: 0 1px 0 #000;
+}
+.j92-medallion.is-mega .j92-medallion-label {
+  background: linear-gradient(180deg, #9333EA 0%, #581C87 100%);
+  border-color: #FDE047;
+  color: #FFF7B0;
+}
+@keyframes j92MegaPulse {
+  0%, 100% { filter: drop-shadow(0 0 3px rgba(250, 204, 21, 0.55)); }
+  50% { filter: drop-shadow(0 0 9px rgba(250, 204, 21, 0.95)); }
+}
+.j92-medallion.is-mega img {
+  animation: j92MegaPulse 1.8s ease-in-out infinite;
+}
+
+/* Iconic 2013 concentric rainbow holographic pedestal for 5-grade / shiny pets */
+.j92-pedestal-rainbow {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 158px;
+  height: 36px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    #FFF8B0 0%,
+    #3DF5A7 18%,
+    #00C6FF 34%,
+    #3B5BFF 50%,
+    #B832F5 66%,
+    #FF4B8B 79%,
+    #FFE45E 90%,
+    rgba(255, 224, 94, 0) 100%
+  );
+  box-shadow:
+    0 0 16px rgba(255, 215, 90, 0.45),
+    0 0 28px rgba(120, 60, 255, 0.25);
+  pointer-events: none;
+}
+.j92-pedestal-rainbow::after {
+  content: '';
+  position: absolute;
+  inset: 3px 8px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 252, 210, 0.72);
+  box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.42);
+}
+.j92-pedestal-classic {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 146px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(255, 216, 128, 0.56) 0%,
+    rgba(218, 122, 24, 0.36) 52%,
+    rgba(140, 48, 8, 0.14) 78%,
+    rgba(140, 48, 8, 0) 100%
+  );
+  border: 1px solid rgba(255, 206, 112, 0.32);
+  pointer-events: none;
+}
+
+/* Exact 2013 diagonal-cut trapezoid data ribbon (百科ID / 属性 / 身高体重 / 性格) */
+.j92-ribbon-row {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  background: linear-gradient(90deg, rgba(22, 6, 1, 0.9) 0%, rgba(44, 12, 3, 0.58) 70%, rgba(44, 12, 3, 0) 100%);
+  border-bottom: 1.8px solid #D99226;
+}
+.j92-ribbon-row.is-blue {
+  border-bottom-color: #2EA8E6;
+}
+.j92-ribbon-tag {
+  position: relative;
+  width: 78px;
+  height: 100%;
+  flex-shrink: 0;
+  padding-right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #FFF7DC;
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, #F0B642 0%, #C47A12 58%, #8F4F06 100%);
+  clip-path: polygon(0 0, 81% 0, 100% 100%, 0 100%);
+  border-top: 1px solid rgba(255, 244, 196, 0.65);
+}
+.j92-ribbon-row.is-blue .j92-ribbon-tag {
+  background: linear-gradient(180deg, #4DC6FF 0%, #0E8AD4 58%, #07598A 100%);
+}
+.j92-ribbon-val {
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px 0 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #FBE9CA;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Bottom 4 slanted copper-gold folder tabs */
+.j92-tabs-wrap {
+  position: absolute;
+  left: 214px;
+  right: 1px;
+  bottom: 1px;
+  height: 36px;
+  display: flex;
+  z-index: 12;
+}
+.j92-tab {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  border: none;
+  margin-left: -22px;
+  padding: 0 12px 0 18px;
+  background: linear-gradient(180deg, #A14612 0%, #7C2F08 55%, #591D04 100%);
+  color: #EBC48A;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: filter 100ms ease, color 100ms ease;
+}
+.j92-tab:first-child {
+  margin-left: 0;
+}
+.j92-tab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 224, 160, 0.34) 0%, rgba(255, 224, 160, 0) 35%);
+  pointer-events: none;
+}
+.j92-tab:hover:not(.is-active) {
+  filter: brightness(1.18);
+  color: #FFF0C4;
+}
+.j92-tab.is-active {
+  background: linear-gradient(180deg, #FFBE3D 0%, #DB7114 48%, #9E3E08 100%);
+  color: #FFFBE0;
+  z-index: 2;
+}
+
+/* Authentic 2013 beveled octagonal full-color element skill card */
+.j92-skill-oct-wrap {
+  position: relative;
+  padding: 1.8px;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  background: rgba(255, 232, 198, 0.78);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 95ms ease, filter 95ms ease;
+}
+.j92-skill-oct-wrap:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+}
+.j92-skill-oct-wrap.is-selected {
+  padding: 2.5px;
+  background: linear-gradient(180deg, #FFFCE0 0%, #FDE047 50%, #F59E0B 100%);
+  filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.72));
+}
+.j92-skill-oct {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 9px;
+  overflow: hidden;
+}
+.j92-skill-oct::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 44%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+/* Authentic 2013 warm golden 3x4 item tile (from item_01_petbag_items_3x3_yt2013.png) */
+.j92-item-tile {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #FFE8AB 0%, #F5C76A 56%, #E2A33E 100%);
+  border: 1.5px solid #592607;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 253, 232, 0.85),
+    inset 0 -1.5px 0 rgba(168, 96, 16, 0.65),
+    0 1px 2px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 90ms ease, filter 90ms ease, border-color 90ms ease;
+}
+.j92-item-tile:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.j92-item-tile.is-selected {
+  background: linear-gradient(180deg, #FFFCE0 0%, #FDE047 65%, #F59E0B 100%);
+  border: 2px solid #FFFDE8;
+  box-shadow:
+    0 0 0 1.5px #E59B10,
+    0 0 8px rgba(253, 224, 71, 0.72),
+    inset 0 1.5px 0 #FFFFFF;
+}
+.j92-item-tile.is-zero {
+  opacity: 0.44;
+  filter: grayscale(0.55);
+}
+.j92-item-tile.is-zero.is-selected {
+  opacity: 0.72;
+  filter: grayscale(0.25);
+}
+.j92-item-tile--empty {
+  cursor: default;
+  opacity: 0.88;
+}
+.j92-item-tile--empty:hover {
+  filter: none;
+  transform: none;
+}
+.j92-item-tile img {
+  max-width: 78%;
+  max-height: 78%;
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(40, 14, 0, 0.45));
+}
+.j92-item-qty {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(24, 7, 1, 0.82);
+  color: #FFF4CC;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+/* Authentic 2013 chamfered copper/gold action button */
+.j92-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 12px;
+  height: 26px;
+  border-radius: 3px;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  border: 1.4px solid #160501;
+  transition: filter 90ms ease, transform 90ms ease;
+}
+.j92-btn:hover:not(:disabled) {
+  filter: brightness(1.14);
+}
+.j92-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.j92-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.j92-btn--gold {
+  background: linear-gradient(180deg, #FFE169 0%, #E59614 55%, #AE5806 100%);
+  color: #FFFDF0;
+  box-shadow: inset 0 1px 0 #FFFCE0, inset 0 -1px 0 #6B2C02, 0 2px 4px rgba(0, 0, 0, 0.52);
+  border-color: #2B0D02;
+}
+.j92-btn--copper {
+  background: linear-gradient(180deg, #B85A1C 0%, #8A390B 56%, #5E2104 100%);
+  color: #FDE7BF;
+  box-shadow: inset 0 1px 0 rgba(255, 212, 150, 0.55), 0 1.5px 3px rgba(0, 0, 0, 0.5);
+  border-color: #D48D48;
+}
+.j92-btn--green {
+  background: linear-gradient(180deg, #74E83A 0%, #37AE0F 56%, #1E7205 100%);
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 0 #DCFFCC, 0 2px 4px rgba(0, 0, 0, 0.5);
+  border-color: #133E03;
+}
+.j92-btn--danger {
+  background: linear-gradient(180deg, #6E1C1A 0%, #4A100F 100%);
+  color: #FECACA;
+  border-color: #B94844;
+}
+.j92-btn--danger-solid {
+  background: linear-gradient(180deg, #F87171 0%, #DC2626 58%, #991B1B 100%);
+  color: #FFFFFF;
+  border-color: #450A0A;
+}
+
+/* Micro pill filters inside dark mahogany panels */
+.j92-pill {
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 2px;
+  border: 1px solid #8A4B1E;
+  background: rgba(34, 11, 3, 0.85);
+  color: #E2BE8E;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: background 90ms ease, color 90ms ease, border-color 90ms ease;
+}
+.j92-pill:hover:not(:disabled) {
+  border-color: #E5A948;
+  color: #FFF4D4;
+}
+.j92-pill.is-active {
+  background: linear-gradient(180deg, #F8B62B 0%, #C4680A 100%);
+  border-color: #FFF0B2;
+  color: #240901;
+}
+.j92-pill:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* Dark mahogany segmented toggle (nature tonic mode) */
+.j92-seg {
+  display: inline-flex;
+  padding: 1px;
+  border-radius: 3px;
+  background: #140501;
+  border: 1px solid #8C4E20;
+  gap: 1px;
+}
+.j92-seg button {
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 2px;
+  border: none;
+  background: transparent;
+  color: #CFA878;
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.j92-seg button.is-active {
+  background: linear-gradient(180deg, #38BDF8 0%, #0369A1 100%);
+  color: #FFFFFF;
+}
+.j92-seg button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* Dark-velvet glowing 5x3 storage card album (makes white-gold pets like 伊特诺斯 glow!) */
+.j92-store-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 4px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1E0802 0%, #3E1205 68%, #581B07 100%);
+  border: 1.4px solid #A45D26;
+  box-shadow: inset 0 1px 0 rgba(255, 206, 138, 0.22), 0 2px 4px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  transition: transform 90ms ease, border-color 90ms ease, filter 90ms ease;
+}
+.j92-store-card:hover {
+  border-color: #F4A948;
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+.j92-store-card.is-selected {
+  background: linear-gradient(180deg, #3B1704 0%, #692808 68%, #8A3A0C 100%);
+  border: 2px solid #FDE047;
+  box-shadow: 0 0 9px rgba(253, 224, 71, 0.56), inset 0 1px 0 rgba(255, 252, 208, 0.45);
+}
+.j92-store-empty {
+  border-radius: 4px;
+  background: rgba(16, 4, 1, 0.62);
+  border: 1px dashed rgba(166, 98, 44, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Warm amber dark-mahogany scrollbar */
+.j92-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.j92-scroll::-webkit-scrollbar-track {
+  background: rgba(16, 4, 1, 0.65);
+  border-radius: 3px;
+}
+.j92-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #D98A32 0%, #9E4E12 100%);
+  border-radius: 3px;
+  border: 1px solid #2A0D02;
+}
+
+.j92-input {
+  height: 22px;
+  border-radius: 3px;
+  border: 1.2px solid #9E5924;
+  background: rgba(18, 5, 1, 0.9);
+  color: #FCE9C8;
+  font-size: 11px;
+  font-weight: 700;
+  outline: none;
+}
+.j92-input::placeholder {
+  color: #9A714E;
+}
+.j92-input:focus {
+  border-color: #FDE047;
+}
+
+@keyframes j92FloatPop {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.8); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+  78% { opacity: 1; transform: translate(-50%, -10px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -18px) scale(0.95); }
+}
+.j92-float-pop {
+  animation: j92FloatPop 1.08s ease-out forwards;
+}
