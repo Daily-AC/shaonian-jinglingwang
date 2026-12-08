@@ -14,7 +14,7 @@
  *   VITE_CDN_BASE                Legacy single-mirror fallback when VITE_ASSET_MIRRORS is unset.
  *   VITE_ASSET_VERSION           Appended as `?v=<ver>` on same-origin URLs to bust `immutable` cache.
  *   VITE_ASSET_LOCAL_WEBP        Set to `1` when same-origin `dist/assets/` serves side-by-side `.webp`.
- *   VITE_ASSET_ORIGIN_HANDICAP_MS  Head-start (ms) given to free external mirrors over same-origin (default 320).
+ *   VITE_ASSET_ORIGIN_HANDICAP_MS  Head-start (ms) given to free external mirrors over same-origin (default 120).
  */
 
 export interface AssetMirrorConfig {
@@ -45,19 +45,27 @@ export interface AssetRouterSnapshot {
   mirrors: AssetMirrorProbeResult[];
 }
 
+export interface MirrorHealthSummary {
+  hasHealthyExternal: boolean;
+  workingCount: number;
+  totalCount: number;
+  originOnly: boolean;
+  activeLabel: string;
+}
+
 const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
 const rawCdnBase = String(metaEnv?.VITE_CDN_BASE ?? '').trim().replace(/\/+$/, '');
 const rawMirrorsEnv = String(metaEnv?.VITE_ASSET_MIRRORS ?? '').trim();
 export const ASSET_VERSION = String(metaEnv?.VITE_ASSET_VERSION ?? '').trim();
 const LOCAL_WEBP_ENABLED = String(metaEnv?.VITE_ASSET_LOCAL_WEBP ?? '').trim() === '1';
-const parsedHandicap = Number(metaEnv?.VITE_ASSET_ORIGIN_HANDICAP_MS ?? '320');
-const ORIGIN_HANDICAP_MS = Number.isFinite(parsedHandicap) && parsedHandicap >= 0 ? parsedHandicap : 320;
+const parsedHandicap = Number(metaEnv?.VITE_ASSET_ORIGIN_HANDICAP_MS ?? '120');
+const ORIGIN_HANDICAP_MS = Number.isFinite(parsedHandicap) && parsedHandicap >= 0 ? parsedHandicap : 120;
 
 const ORIGIN_ID = 'origin';
 const PREF_STORAGE_KEY = 'snjlw_asset_mirror_pref';
-const PROBE_CACHE_KEY = 'snjlw_asset_probe_v1';
-const PROBE_CACHE_TTL_MS = 30 * 60 * 1000;
-const CIRCUIT_BREAKER_THRESHOLD = 3;
+const PROBE_CACHE_KEY = 'snjlw_asset_probe_v2';
+const PROBE_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+const CIRCUIT_BREAKER_THRESHOLD = 2;
 
 const MEDIA_PATH_RE = /^\.\/assets\/(?:(?:maps|sprites|npcs|items|ui|audio|video)\/.+|probe\.(?:png|webp))$/i;
 const SAFE_MEDIA_EXT_RE = /\.(?:png|jpe?g|webp|gif|mp3|m4a|mp4|woff2)$/i;
@@ -213,12 +221,28 @@ interface CachedProbePayload {
   ranked: string[];
   rtts: Record<string, number | null>;
   webp?: boolean;
+  demoted?: string[];
+}
+
+function readProbeStorageRaw(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const localVal = window.localStorage.getItem(PROBE_CACHE_KEY);
+    if (localVal) return localVal;
+  } catch {
+    // Fallback to sessionStorage when localStorage is unavailable (private mode / sandbox)
+  }
+  try {
+    return window.sessionStorage.getItem(PROBE_CACHE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 function readCachedProbe(): CachedProbePayload | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.sessionStorage.getItem(PROBE_CACHE_KEY);
+    const raw = readProbeStorageRaw();
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<CachedProbePayload>;
     if (
@@ -233,12 +257,16 @@ function readCachedProbe(): CachedProbePayload | null {
       (id): id is string => typeof id === 'string' && (id === ORIGIN_ID || MIRROR_BY_ID.has(id)),
     );
     if (validRanked.length === 0) return null;
+    const validDemoted = Array.isArray(parsed.demoted)
+      ? parsed.demoted.filter((id): id is string => typeof id === 'string' && MIRROR_BY_ID.has(id))
+      : undefined;
     return {
       sig: parsed.sig,
       ts: parsed.ts,
       ranked: validRanked,
       rtts: (parsed.rtts && typeof parsed.rtts === 'object' ? parsed.rtts : {}) as Record<string, number | null>,
       webp: typeof parsed.webp === 'boolean' ? parsed.webp : undefined,
+      demoted: validDemoted,
     };
   } catch {
     return null;
@@ -247,17 +275,37 @@ function readCachedProbe(): CachedProbePayload | null {
 
 function writeCachedProbe(): void {
   if (typeof window === 'undefined') return;
+  const rtts: Record<string, number | null> = {};
+  let anyReachable = false;
+  for (const [k, v] of rttById.entries()) {
+    rtts[k] = v;
+    if (typeof v === 'number') anyReachable = true;
+  }
+  // Avoid caching a completely offline probe snapshot for 2 hours.
+  if (!anyReachable) return;
+
+  const payload: CachedProbePayload = {
+    sig: CONFIG_SIGNATURE,
+    ts: Date.now(),
+    ranked: rankedIds,
+    rtts,
+    webp: supportsLosslessWebp,
+    demoted: demotedIds.size > 0 ? Array.from(demotedIds) : undefined,
+  };
+  let serialized: string;
   try {
-    const rtts: Record<string, number | null> = {};
-    for (const [k, v] of rttById.entries()) rtts[k] = v;
-    const payload: CachedProbePayload = {
-      sig: CONFIG_SIGNATURE,
-      ts: Date.now(),
-      ranked: rankedIds,
-      rtts,
-      webp: supportsLosslessWebp,
-    };
-    window.sessionStorage.setItem(PROBE_CACHE_KEY, JSON.stringify(payload));
+    serialized = JSON.stringify(payload);
+  } catch {
+    return;
+  }
+  try {
+    window.localStorage.setItem(PROBE_CACHE_KEY, serialized);
+    return;
+  } catch {
+    // Fallback to sessionStorage
+  }
+  try {
+    window.sessionStorage.setItem(PROBE_CACHE_KEY, serialized);
   } catch {
     // Ignore storage errors
   }
@@ -299,9 +347,11 @@ function normalizeRankedOrder(ids: string[]): string[] {
 
 function getEffectiveOrder(): string[] {
   const base = normalizeRankedOrder(rankedIds);
-  const healthy = base.filter((id) => id === ORIGIN_ID || !demotedIds.has(id));
-  const demoted = base.filter((id) => id !== ORIGIN_ID && demotedIds.has(id));
-  const combined = [...healthy, ...demoted];
+  const isUnhealthyExternal = (id: string) =>
+    id !== ORIGIN_ID && (demotedIds.has(id) || okById.get(id) === false);
+  const healthy = base.filter((id) => !isUnhealthyExternal(id));
+  const unhealthy = base.filter((id) => isUnhealthyExternal(id));
+  const combined = [...healthy, ...unhealthy];
 
   if (preferredMirrorId !== 'auto' && (preferredMirrorId === ORIGIN_ID || MIRROR_BY_ID.has(preferredMirrorId))) {
     return [preferredMirrorId, ...combined.filter((id) => id !== preferredMirrorId)];
@@ -388,6 +438,19 @@ export function getAssetCandidates(path: string): string[] {
     if (!candidates.includes(u)) candidates.push(u);
   };
 
+  // Fast path: when origin is healthy and every external mirror failed/demoted (typical mainland phone),
+  // route straight to origin at index 0 with zero wasted hops unless the user pinned a mirror.
+  const allExternalsDown =
+    CONFIGURED_MIRRORS.length > 0 &&
+    CONFIGURED_MIRRORS.every((m) => demotedIds.has(m.id) || okById.get(m.id) === false);
+  if (preferredMirrorId === 'auto' && okById.get(ORIGIN_ID) === true && allExternalsDown) {
+    if (isPng && supportsLosslessWebp && LOCAL_WEBP_ENABLED) {
+      pushUnique(buildMirrorUrl(ORIGIN_ID, rel, true));
+    }
+    pushUnique(buildMirrorUrl(ORIGIN_ID, rel, false));
+    return candidates;
+  }
+
   for (const id of order) {
     if (id === ORIGIN_ID) {
       if (isPng && supportsLosslessWebp && LOCAL_WEBP_ENABLED) {
@@ -399,7 +462,12 @@ export function getAssetCandidates(path: string): string[] {
     const m = MIRROR_BY_ID.get(id);
     if (!m) continue;
     // Skip mirrors known dead or circuit-broken unless explicitly chosen by the user.
-    if (preferredMirrorId !== id && (demotedIds.has(id) || okById.get(id) === false)) continue;
+    if (
+      preferredMirrorId !== id &&
+      (demotedIds.has(id) || okById.get(id) === false)
+    ) {
+      continue;
+    }
     // Skip non-Range mirrors for streaming MP4/MP3 unless user explicitly chose this mirror,
     // so iOS Safari HTTP 206 playback stays reliable.
     if (isStream && !m.range && preferredMirrorId !== id) continue;
@@ -454,8 +522,11 @@ export function recordAssetLoadFailure(url: string): void {
   if (!id || id === ORIGIN_ID) return;
   const nextCount = (consecutiveFailuresById.get(id) ?? 0) + 1;
   consecutiveFailuresById.set(id, nextCount);
-  if (nextCount >= CIRCUIT_BREAKER_THRESHOLD) {
+  if (nextCount >= CIRCUIT_BREAKER_THRESHOLD && !demotedIds.has(id)) {
     demotedIds.add(id);
+    if (routerInitialized) {
+      writeCachedProbe();
+    }
   }
 }
 
@@ -694,6 +765,35 @@ export function getAssetRouterSnapshot(): AssetRouterSnapshot {
   };
 }
 
+export function getMirrorHealthSummary(): MirrorHealthSummary {
+  const order = getEffectiveOrder();
+  const activeId = order[0] ?? ORIGIN_ID;
+  const healthyExternalCount = CONFIGURED_MIRRORS.filter(
+    (m) => okById.get(m.id) === true && !demotedIds.has(m.id),
+  ).length;
+  const hasHealthyExternal = healthyExternalCount > 0;
+  const originHealthy = okById.get(ORIGIN_ID) !== false;
+  const totalCount = CONFIGURED_MIRRORS.length + 1;
+  const workingCount = healthyExternalCount + (originHealthy ? 1 : 0);
+  const originOnly =
+    activeId === ORIGIN_ID &&
+    (!hasHealthyExternal || preferredMirrorId === ORIGIN_ID || CONFIGURED_MIRRORS.length === 0);
+  const activeLabel =
+    activeId === ORIGIN_ID ? '直连源' : (MIRROR_BY_ID.get(activeId)?.label ?? activeId);
+
+  return {
+    hasHealthyExternal,
+    workingCount,
+    totalCount,
+    originOnly,
+    activeLabel,
+  };
+}
+
+export function reprobeAssetMirrors(timeoutMs = 2400): Promise<AssetRouterSnapshot> {
+  return initAssetRouter({ force: true, timeoutMs, waitAll: true });
+}
+
 export function setPreferredMirror(id: string): AssetRouterSnapshot {
   const next = id === 'auto' || id === ORIGIN_ID || MIRROR_BY_ID.has(id) ? id : 'auto';
   preferredMirrorId = next;
@@ -724,7 +824,7 @@ function exposeDebugHandle(): void {
   win.__SNJLW_ASSETS__ = {
     snapshot: getAssetRouterSnapshot,
     setMirror: setPreferredMirror,
-    reprobe: () => initAssetRouter({ force: true, timeoutMs: 1200 }),
+    reprobe: () => reprobeAssetMirrors(),
     candidates: getAssetCandidates,
   };
 }
@@ -732,13 +832,18 @@ function exposeDebugHandle(): void {
 /**
  * Initialize multi-source mirror routing before React mounts.
  * - Zero overhead in local dev when no mirrors & no local WebP overlay are configured.
- * - Reuses 30-min `sessionStorage` probe ranking on reload (0ms).
+ * - Reuses 2-hour `localStorage` (fallback `sessionStorage`) probe ranking across reloads (0ms).
  * - Races free external mirrors in parallel (with a small head start over same-origin)
  *   and caps startup waiting at `timeoutMs` (default 650ms).
  */
-export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }): Promise<AssetRouterSnapshot> {
+export function initAssetRouter(opts?: {
+  timeoutMs?: number;
+  force?: boolean;
+  waitAll?: boolean;
+}): Promise<AssetRouterSnapshot> {
   const timeoutMs = opts?.timeoutMs ?? 650;
   const force = Boolean(opts?.force);
+  const waitAll = Boolean(opts?.waitAll);
   if (!force && initPromise) return initPromise;
 
   initPromise = (async () => {
@@ -749,6 +854,7 @@ export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }):
     if (!force && CONFIGURED_MIRRORS.length === 0) {
       supportsLosslessWebp = needWebpCheck ? await detectLosslessWebp() : false;
       rankedIds = [ORIGIN_ID];
+      okById.set(ORIGIN_ID, true);
       routerInitialized = true;
       exposeDebugHandle();
       emitCdnPick('origin_fallback');
@@ -759,9 +865,15 @@ export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }):
       const cached = readCachedProbe();
       if (cached) {
         rankedIds = normalizeRankedOrder(cached.ranked);
+        rttById.clear();
+        okById.clear();
+        demotedIds.clear();
         for (const [k, v] of Object.entries(cached.rtts)) {
           rttById.set(k, v);
           okById.set(k, typeof v === 'number');
+        }
+        if (cached.demoted) {
+          for (const id of cached.demoted) demotedIds.add(id);
         }
         supportsLosslessWebp = cached.webp ?? (needWebpCheck ? await detectLosslessWebp() : false);
         routerInitialized = true;
@@ -778,7 +890,9 @@ export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }):
 
     const webpPromise = needWebpCheck ? detectLosslessWebp() : Promise.resolve(false);
     const cacheBust = String(Date.now());
-    const fullProbeTimeout = Math.max(2200, timeoutMs + 1200);
+    const fullProbeTimeout = waitAll
+      ? Math.max(1200, timeoutMs)
+      : Math.max(2200, timeoutMs + 1200);
 
     let firstWinnerResolved = false;
     let resolveFirst!: () => void;
@@ -802,13 +916,14 @@ export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }):
         if (typeof rtt === 'number') {
           recomputeRankingFromRtts();
           // Free external CDN succeeded fast — start rendering right away!
-          resolveFirst();
+          if (!waitAll) resolveFirst();
         }
       });
     });
 
-    // Give free external mirrors `ORIGIN_HANDICAP_MS` head start before probing same-origin
-    // so zero-egress CDNs absorb load when healthy, while throttled networks seamlessly switch to origin.
+    // Give free external mirrors a brief head start (capped at 120ms for fast mainland detection)
+    // before probing same-origin so origin RTT is measured promptly when overseas CDNs stall.
+    const originStartDelayMs = Math.min(120, ORIGIN_HANDICAP_MS);
     const originProbe = new Promise<void>((resolve) => {
       const startOrigin = () => {
         const url = `./assets/probe.png?t=${cacheBust}`;
@@ -817,37 +932,47 @@ export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }):
           okById.set(ORIGIN_ID, typeof rtt === 'number');
           if (typeof rtt === 'number') {
             recomputeRankingFromRtts();
-            resolveFirst();
+            if (!waitAll) resolveFirst();
           }
           resolve();
         });
       };
-      if (typeof window !== 'undefined' && ORIGIN_HANDICAP_MS > 0) {
-        window.setTimeout(startOrigin, ORIGIN_HANDICAP_MS);
+      if (typeof window !== 'undefined' && originStartDelayMs > 0) {
+        window.setTimeout(startOrigin, originStartDelayMs);
       } else {
         startOrigin();
       }
     });
     allProbes.push(originProbe);
 
-    // Wait for lossless WebP check + (first mirror winner OR boot timeout)
-    const [webpOk] = await Promise.all([webpPromise, firstReady]);
+    const allSettledPromise = Promise.allSettled(allProbes);
+    const waitGate = waitAll ? Promise.race([allSettledPromise, firstReady]) : firstReady;
+
+    // Wait for lossless WebP check + (first mirror winner / all probes / boot timeout)
+    const [webpOk] = await Promise.all([webpPromise, waitGate]);
     supportsLosslessWebp = webpOk;
     if (bootTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(bootTimer);
     }
 
-    // If all probes were still pending at boot timeout, prefer origin until background probes finish
-    if (rttById.size === 0 && preferredMirrorId === 'auto') {
+    recomputeRankingFromRtts();
+
+    // If all probes were still pending or failed at boot timeout, prefer origin until background probes finish
+    const hasAnyOk = Array.from(okById.values()).some(Boolean);
+    if (!hasAnyOk && preferredMirrorId === 'auto') {
       rankedIds = normalizeRankedOrder([ORIGIN_ID, ...CONFIGURED_MIRRORS.map((m) => m.id)]);
     }
 
     routerInitialized = true;
     exposeDebugHandle();
-    emitCdnPick(rttById.size === 0 ? 'origin_fallback' : 'probe');
+    emitCdnPick(hasAnyOk ? 'probe' : 'origin_fallback');
 
-    // Let slower mirrors finish in background to complete fallback ranking & cache in sessionStorage
-    void Promise.allSettled(allProbes).then(() => {
+    if (waitAll) {
+      writeCachedProbe();
+    }
+
+    // Let slower mirrors finish in background to complete fallback ranking & persist to localStorage
+    void allSettledPromise.then(() => {
       const prevActive = getEffectiveOrder()[0] ?? ORIGIN_ID;
       recomputeRankingFromRtts();
       writeCachedProbe();

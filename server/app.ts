@@ -823,12 +823,13 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
     const isHtml = ext === '.html';
     const isProbeAsset = decodedPath === '/assets/probe.png' || decodedPath === '/assets/probe.webp';
+    const isNoCacheRootFile = decodedPath === '/sw.js' || decodedPath === '/assets-manifest.json';
     const isHashedAsset =
       decodedPath.startsWith('/assets/') ||
       path.relative(distDir, filePath).startsWith(`assets${path.sep}`);
     const cacheControl = isProbeAsset
       ? 'no-store'
-      : isHtml
+      : isHtml || isNoCacheRootFile
         ? 'no-cache'
         : isHashedAsset
           ? 'public, max-age=31536000, immutable'

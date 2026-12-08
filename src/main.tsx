@@ -8,7 +8,10 @@ import './styles/home-slice.css';
 import './styles/route11-slice.css';
 import './styles/battle-slice.css';
 import './styles/party-slice.css';
+import './styles/loading-mobile.css';
 import App from './App.tsx';
+import { registerAssetServiceWorker } from './engine/assetPreloader.ts';
+import { initPerfProfile } from './engine/perfProfile.ts';
 import { opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
 import { trackAssetCdnPick, trackAssetFallback } from './features/ops/trackers.ts';
 import { initAssetRouter, setAssetTelemetryHooks } from './utils/assetUrl.ts';
@@ -91,6 +94,8 @@ function installCanvasRoundRectPolyfill(): void {
 
 async function bootstrap(): Promise<void> {
   installCanvasRoundRectPolyfill();
+  initPerfProfile();
+  void registerAssetServiceWorker();
   const sendTelemetry = (eventName: Parameters<typeof trackEvent>[0], meta: Record<string, unknown>) =>
     trackEvent(eventName, { meta });
   setAssetTelemetryHooks({

@@ -23,7 +23,22 @@ import type {
   Stats,
   WeatherType,
 } from './data/types.ts';
-import { assetUrl } from './utils/assetUrl.ts';
+import { assetUrl, getMirrorHealthSummary } from './utils/assetUrl.ts';
+import {
+  getMapAssetPaths,
+  isPackMarkedReady,
+  loadAssetManifest,
+  preloadAssets,
+  startIdleMultiplayerWarmup,
+  type AssetPreloadSnapshot,
+  type PreloadPackKind,
+} from './engine/assetPreloader.ts';
+import {
+  detectIsMobileDevice,
+  detectScreenOrientation,
+  setCurrentStageScale,
+  subscribePerfProfile,
+} from './engine/perfProfile.ts';
 import { getSpecies, getSpriteAssetPath, type StarterId } from './data/sprites.ts';
 import {
   COSTUMES_BY_ID,
@@ -123,6 +138,7 @@ import {
   StarterSelectScreen,
 } from './components/EntryScreens.tsx';
 import {
+  warmWorldImageCache,
   WorldStage,
   type HomeFeatureId,
   type HomeShortcutKind,
@@ -130,6 +146,7 @@ import {
   type WildEncounterPayload,
   type WorldStageHandle,
 } from './components/WorldStage.tsx';
+import { AssetLoadingScreen, MobilePortraitBar } from './components/AssetLoadingScreen.tsx';
 import { DialogueOverlay } from './components/DialogueOverlay.tsx';
 import { TutorialSpotlight, type SpotlightTarget } from './components/TutorialSpotlight.tsx';
 import type { BattleConfig, BattleDebugHandle, BattleResult } from './components/BattleStage.tsx';
@@ -551,6 +568,17 @@ export default function App() {
   const [battle, setBattle] = useState<ActiveBattleWrap | null>(null);
   const [megaCinema, setMegaCinema] = useState<PendingMegaCinema | null>(null);
   const [loadingState, setLoadingState] = useState<{ progress?: number; message: string } | null>(null);
+  const [assetLoading, setAssetLoading] = useState<{
+    snap: AssetPreloadSnapshot;
+    subtitle?: string;
+    isMultiplayerGate: boolean;
+    awaitingAction: boolean;
+  } | null>(null);
+  const preloadAbortRef = useRef<AbortController | null>(null);
+  const preloadActionRef = useRef<{
+    retry: () => void;
+    continueAnyway: () => void;
+  } | null>(null);
   const [unlockBanner, setUnlockBanner] = useState<string | null>(null);
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -580,6 +608,9 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [stageScale, setStageScale] = useState<number>(1);
   const [hasOuterRightMargin, setHasOuterRightMargin] = useState<boolean>(false);
+  const [isMobileDevice, setIsMobileDevice] = useState<boolean>(() => detectIsMobileDevice());
+  const [isPortrait, setIsPortrait] = useState<boolean>(() => detectScreenOrientation() === 'portrait');
+  const [portraitBarDismissed, setPortraitBarDismissed] = useState<boolean>(false);
 
   // Audio state mirrors singleton AudioEngine
   const initAudio = useMemo(() => audio.getState(), []);
@@ -644,19 +675,33 @@ export default function App() {
     }
   }, [theaterMode, timerEnabled, shakeEnabled, retroDateEgg]);
 
-  // Responsive full-bleed scaling (native 1280x720 HD stage)
+  // Responsive full-bleed scaling (native 1280x720 HD stage + mobile safe-area / visualViewport)
   useEffect(() => {
     const compute = () => {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      const vv = window.visualViewport;
+      const vw = Math.round(vv?.width ?? window.innerWidth);
+      const vh = Math.round(vv?.height ?? window.innerHeight);
       const fs = Boolean(document.fullscreenElement);
-      const pad = fs || (vw === HD_WIDTH && vh === HD_HEIGHT) ? 0 : 16;
-      const clamped = computeStageScale(vw, vh, pad);
+      const mobile = detectIsMobileDevice();
+      const portrait = vh > vw;
+      // Reserve small bottom space for the non-blocking portrait rotate hint only when tall enough
+      const availH = mobile && portrait && !portraitBarDismissed && vh - (vw * HD_HEIGHT) / HD_WIDTH > 88
+        ? vh - 68
+        : vh;
+      const pad = fs || mobile || vw <= HD_WIDTH || vh <= HD_HEIGHT ? 0 : 16;
+      const clamped = computeStageScale(vw, availH, pad);
+      setCurrentStageScale(clamped);
       setStageScale(clamped);
-      setHasOuterRightMargin(!fs && (vw - HD_WIDTH * clamped) / 2 >= 84);
+      setIsMobileDevice(mobile);
+      setIsPortrait(portrait);
+      setHasOuterRightMargin(!fs && !mobile && (vw - HD_WIDTH * clamped) / 2 >= 84);
     };
     compute();
     window.addEventListener('resize', compute);
+    window.addEventListener('orientationchange', compute);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', compute);
+    const unsubPerf = subscribePerfProfile(() => compute());
     const onFs = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
       compute();
@@ -664,9 +709,12 @@ export default function App() {
     document.addEventListener('fullscreenchange', onFs);
     return () => {
       window.removeEventListener('resize', compute);
+      window.removeEventListener('orientationchange', compute);
+      vv?.removeEventListener('resize', compute);
+      unsubPerf();
       document.removeEventListener('fullscreenchange', onFs);
     };
-  }, []);
+  }, [portraitBarDismissed]);
 
   // Unlock browser Web Audio / HTMLAudio on first user gesture
   useEffect(() => {
@@ -818,9 +866,17 @@ export default function App() {
 
   // Multiplayer Phase 1 lifecycle: connect / switch room when in public world map with authenticated user
   // Personal home ('home') is private: disconnect presence so strangers never appear in your bedroom.
+  // Never connect presence while foreground asset loading is in progress so peers never pull uncached sprites live.
+  const isAssetGateBusy = Boolean(assetLoading || loadingState);
   useEffect(() => {
     const curSave = saveRef.current;
-    if (screen === 'world' && curSave && authUser && !PRIVATE_SOLO_MAPS.has(curSave.mapId)) {
+    if (
+      screen === 'world' &&
+      !isAssetGateBusy &&
+      curSave &&
+      authUser &&
+      !PRIVATE_SOLO_MAPS.has(curSave.mapId)
+    ) {
       mpClient.connect({
         mapId: curSave.mapId,
         x: curSave.pos?.x ?? MAPS[curSave.mapId].spawnPoint.x,
@@ -831,13 +887,27 @@ export default function App() {
         nickname: curSave.playerName,
         avatar: buildRemoteAvatar(curSave),
       });
-    } else {
+    } else if (!isAssetGateBusy) {
       mpClient.disconnect(
         1000,
         curSave && PRIVATE_SOLO_MAPS.has(curSave.mapId) ? 'PRIVATE_MAP' : 'EXIT_WORLD',
       );
     }
-  }, [screen, authUser?.id, save?.mapId, mpClient]);
+  }, [screen, isAssetGateBusy, authUser?.id, save?.mapId, mpClient]);
+
+  // Gently pre-cache the multiplayer pack in the background while resting inside private 'home'
+  useEffect(() => {
+    if (screen !== 'world' || save?.mapId !== 'home' || isAssetGateBusy || battle) return undefined;
+    if (isPackMarkedReady('multiplayer')) return undefined;
+    let cancelWarmup: (() => void) | null = null;
+    const startTimer = window.setTimeout(() => {
+      cancelWarmup = startIdleMultiplayerWarmup({ concurrency: 2 });
+    }, 1800);
+    return () => {
+      window.clearTimeout(startTimer);
+      cancelWarmup?.();
+    };
+  }, [screen, save?.mapId, isAssetGateBusy, battle]);
 
   // Sync avatar/costume/follower/name updates to same-map peers (skip private solo maps)
   useEffect(() => {
@@ -974,26 +1044,185 @@ export default function App() {
     [saveSync],
   );
 
-  // Smooth 9-ball continuous clip-mask loading transition
+  // Smooth 9-ball quick transition (used ONLY when required assets are already cached locally)
   const runLoadingTransition = useCallback(
-    (message: string, onReady: () => void, durationMs = 760) => {
+    (message: string, onReady: () => void, durationMs = 220) => {
       if (loadingTimerRef.current) window.clearInterval(loadingTimerRef.current);
       const start = performance.now();
-      setLoadingState({ progress: 4, message });
+      setLoadingState({ progress: 12, message });
       loadingTimerRef.current = window.setInterval(() => {
         const elapsed = performance.now() - start;
-        const pct = Math.min(100, Math.round(4 + (elapsed / durationMs) * 96));
+        const pct = Math.min(100, Math.round(12 + (elapsed / durationMs) * 88));
         setLoadingState({ progress: pct, message });
         if (elapsed >= durationMs) {
           if (loadingTimerRef.current) window.clearInterval(loadingTimerRef.current);
           loadingTimerRef.current = null;
           onReady();
-          window.setTimeout(() => setLoadingState(null), 90);
+          window.setTimeout(() => setLoadingState(null), 60);
         }
       }, 32);
     },
     [],
   );
+
+  // Collect canonical image paths for the active party/costume so they warm into Canvas memory right away
+  const collectSaveWarmPaths = useCallback((slot: SaveSlot | null, targetMapId?: MapId): string[] => {
+    const out: string[] = [];
+    const mapId = targetMapId ?? slot?.mapId;
+    if (mapId && MAPS[mapId]) {
+      out.push(...getMapAssetPaths(MAPS[mapId]));
+    }
+    if (slot) {
+      const genderKey: 'boy' | 'girl' = slot.gender === 'F' ? 'girl' : 'boy';
+      out.push(resolveHeroCostumeSprite(genderKey, slot.equippedCostumeId));
+      for (const pet of slot.party.slice(0, 6)) {
+        out.push(getSpriteAssetPath(getDisplaySpeciesId(pet), pet.isShiny));
+      }
+    }
+    return out;
+  }, []);
+
+  // Real persistent local-first resource preloader (pulls uncached pack into Cache Storage before entering!)
+  const runRealPreload = useCallback(
+    (opts: {
+      pack: PreloadPackKind;
+      title: string;
+      subtitle?: string;
+      extraPaths?: string[];
+      isMultiplayerGate?: boolean;
+      forceOverlay?: boolean;
+      onReady: () => void;
+    }) => {
+      const {
+        pack,
+        title,
+        subtitle,
+        extraPaths = [],
+        isMultiplayerGate = false,
+        forceOverlay = false,
+        onReady,
+      } = opts;
+
+      // Cancel any prior in-flight preload cleanly
+      preloadAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      preloadAbortRef.current = ctrl;
+
+      const health = getMirrorHealthSummary();
+      const initialSnap: AssetPreloadSnapshot = {
+        active: true,
+        pack,
+        title,
+        totalFiles: 0,
+        doneFiles: 0,
+        cachedHits: 0,
+        failedFiles: 0,
+        totalBytes: 0,
+        downloadedBytes: 0,
+        networkBytes: 0,
+        speedBps: 0,
+        percent: 4,
+        mirrorLabel: health.activeLabel,
+        originOnly: health.originOnly,
+        currentFile: '',
+        failedPaths: [],
+      };
+
+      const finishAndEnter = async () => {
+        if (ctrl.signal.aborted) return;
+        if (extraPaths.length > 0) {
+          await warmWorldImageCache(extraPaths);
+        }
+        if (ctrl.signal.aborted) return;
+        preloadActionRef.current = null;
+        setAssetLoading(null);
+        onReady();
+      };
+
+      // Instant fast-path if already marked cached in this build version (verified offline-ready)
+      const alreadyMarked =
+        !forceOverlay &&
+        ((pack === 'boot' && isPackMarkedReady('boot')) ||
+          (pack === 'multiplayer' && isPackMarkedReady('multiplayer')) ||
+          (pack === 'all' && isPackMarkedReady('boot') && isPackMarkedReady('multiplayer')));
+      if (alreadyMarked) {
+        void warmWorldImageCache(extraPaths);
+        runLoadingTransition(title, onReady, 180);
+        return;
+      }
+
+      setAssetLoading({
+        snap: initialSnap,
+        subtitle,
+        isMultiplayerGate,
+        awaitingAction: false,
+      });
+
+      const execute = async (pathsOnly?: string[]) => {
+        try {
+          await loadAssetManifest();
+          const finalSnap = await preloadAssets({
+            pack: pathsOnly ? 'map' : pack,
+            extraPaths: pathsOnly ?? extraPaths,
+            title,
+            signal: ctrl.signal,
+            onProgress: (snap) => {
+              if (ctrl.signal.aborted) return;
+              setAssetLoading((cur) =>
+                cur
+                  ? { ...cur, snap, awaitingAction: false }
+                  : { snap, subtitle, isMultiplayerGate, awaitingAction: false },
+              );
+            },
+          });
+          if (ctrl.signal.aborted) return;
+          // If a handful of non-critical files failed after mirror fallback, let player retry or continue safely
+          if (finalSnap.failedFiles > 0 && finalSnap.failedPaths.length > 0 && finalSnap.doneFiles < finalSnap.totalFiles) {
+            preloadActionRef.current = {
+              retry: () => {
+                void execute(finalSnap.failedPaths);
+              },
+              continueAnyway: () => {
+                void finishAndEnter();
+              },
+            };
+            setAssetLoading({
+              snap: { ...finalSnap, active: false },
+              subtitle: `有 ${finalSnap.failedFiles} 个资源下载失败，可以点重试或先进入游戏哦~`,
+              isMultiplayerGate,
+              awaitingAction: true,
+            });
+            return;
+          }
+          setAssetLoading({
+            snap: { ...finalSnap, percent: 100, active: false },
+            subtitle:
+              finalSnap.networkBytes === 0 && finalSnap.cachedHits > 0
+                ? '全部资源已在本地，马上出发！'
+                : '资源已保存到本地，下次打开秒进哦！',
+            isMultiplayerGate,
+            awaitingAction: false,
+          });
+          window.setTimeout(() => {
+            void finishAndEnter();
+          }, finalSnap.networkBytes === 0 ? 120 : 220);
+        } catch {
+          if (!ctrl.signal.aborted) {
+            void finishAndEnter();
+          }
+        }
+      };
+
+      void execute();
+    },
+    [runLoadingTransition],
+  );
+
+  useEffect(() => {
+    return () => {
+      preloadAbortRef.current?.abort();
+    };
+  }, []);
 
   const hydratedSave = useMemo(() => (save ? ensureV3State(save) : null), [save]);
   const v3 = hydratedSave?.v3 ?? null;
@@ -1478,10 +1707,31 @@ export default function App() {
         applyMove();
       } else {
         audio.playSfx('warp');
-        runLoadingTransition(`正在前往 ${dest.name}...`, applyMove, 620);
+        const enteringPublicMp = !PRIVATE_SOLO_MAPS.has(targetMap);
+        const needMpPack = enteringPublicMp && !isPackMarkedReady('multiplayer');
+        const warmPaths = collectSaveWarmPaths(saveRef.current, targetMap);
+        if (needMpPack) {
+          runRealPreload({
+            pack: 'all',
+            title: `正在准备多人地图 · ${dest.name}`,
+            subtitle: '先把全部精灵、服装和地图存到本地，遇到小伙伴零卡顿！',
+            extraPaths: warmPaths,
+            isMultiplayerGate: true,
+            onReady: applyMove,
+          });
+        } else {
+          runRealPreload({
+            pack: 'map',
+            title: `正在前往 ${dest.name}…`,
+            subtitle: '正在检查本地资源缓存…',
+            extraPaths: warmPaths,
+            isMultiplayerGate: false,
+            onReady: applyMove,
+          });
+        }
       }
     },
-    [runLoadingTransition, checkAutoQuest, showUnlockBanner, flushSaveNow],
+    [runRealPreload, collectSaveWarmPaths, checkAutoQuest, showUnlockBanner, flushSaveNow],
   );
 
   // Launch Xiaowu's friendly 1v1 FTUE warm-up battle (Step 0)
@@ -3359,7 +3609,7 @@ export default function App() {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-      if (screen !== 'world' || battle || dialogue || megaCinema || loadingState) return;
+      if (screen !== 'world' || battle || dialogue || megaCinema || loadingState || assetLoading) return;
       const k = e.key.toLowerCase();
       if (k === 'm') {
         setActiveModal((cur) => (cur === null ? { kind: 'world_map' } : cur.kind === 'world_map' ? null : cur));
@@ -3378,7 +3628,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen, activeModal, battle, dialogue, megaCinema, loadingState, travelToMap]);
+  }, [screen, activeModal, battle, dialogue, megaCinema, loadingState, assetLoading, travelToMap]);
 
   // Invisible deterministic instrumentation handle for automated CDP QA (ZERO visible UI!)
   useEffect(() => {
@@ -3568,6 +3818,41 @@ export default function App() {
       showLoadingPreview: (pct = 62) => {
         setLoadingState(pct >= 0 ? { progress: pct, message: '正在连接 0001 源深镇...' } : null);
       },
+      showAssetLoadingPreview: (pct = 64, isMp = true) => {
+        if (pct < 0) {
+          setAssetLoading(null);
+          return;
+        }
+        const totalFiles = isMp ? 412 : 137;
+        const doneFiles = Math.round((totalFiles * Math.min(100, pct)) / 100);
+        const totalBytes = isMp ? 45_871_890 : 12_073_703;
+        const downloadedBytes = Math.round((totalBytes * Math.min(100, pct)) / 100);
+        setAssetLoading({
+          snap: {
+            active: pct < 100,
+            pack: isMp ? 'all' : 'boot',
+            title: isMp ? '正在下载多人世界资源…' : '正在准备冒险小岛…',
+            totalFiles,
+            doneFiles,
+            cachedHits: Math.min(doneFiles, 137),
+            failedFiles: 0,
+            totalBytes,
+            downloadedBytes,
+            networkBytes: Math.max(0, downloadedBytes - 12_073_703),
+            speedBps: 2_350_000,
+            percent: Math.min(100, pct),
+            mirrorLabel: '直连源',
+            originOnly: true,
+            currentFile: './assets/sprites/caojingshou.png',
+            failedPaths: [],
+          },
+          subtitle: isMp
+            ? '先把全部精灵、服装和地图存到本地，遇到小伙伴零卡顿！'
+            : '第一次进图会先存到手机里，以后打开秒进不卡顿哦！',
+          isMultiplayerGate: isMp,
+          awaitingAction: false,
+        });
+      },
       triggerSampleDialogue: () => {
         setActiveModal(null);
         setDialogue({ lines: MAIN_QUESTS[0].introDialogue });
@@ -3644,7 +3929,7 @@ export default function App() {
     target: SpotlightTarget | null;
     message: string;
   } | null>(() => {
-    if (screen !== 'world' || !save || guidesSkipped || activeModal || dialogue || battle || megaCinema || loadingState) {
+    if (screen !== 'world' || !save || guidesSkipped || activeModal || dialogue || battle || megaCinema || loadingState || assetLoading) {
       return null;
     }
     if (tutorialStep === 0 && save.mapId === 'home' && !save.flags.xiaowuWarmupDone) {
@@ -3774,7 +4059,7 @@ export default function App() {
         style={{ width: HD_WIDTH * stageScale, height: HD_HEIGHT * stageScale }}
       >
         <div
-          className={`game-stage${isFullscreen ? ' is-fullscreen' : ''}`}
+          className={`game-stage${isFullscreen || isMobileDevice ? ' is-fullscreen' : ''}`}
           style={{ transform: `scale(${stageScale})` }}
         >
           {/* 1. SPLASH SCREEN */}
@@ -3966,10 +4251,16 @@ export default function App() {
                 audio.playSfx('click');
                 setPendingServer(serverName);
                 if (pendingIsNew) {
-                  runLoadingTransition(`正在连接 ${serverName}...`, () => {
-                    setIsReplayPrologue(false);
-                    setScreen('prologue');
-                  }, 780);
+                  runRealPreload({
+                    pack: 'boot',
+                    title: `正在准备冒险小岛 · ${serverName}`,
+                    subtitle: '第一次进图会先存到本地，以后打开秒进不卡顿哦！',
+                    isMultiplayerGate: false,
+                    onReady: () => {
+                      setIsReplayPrologue(false);
+                      setScreen('prologue');
+                    },
+                  });
                 } else {
                   const chosen = pendingLoadedSaveRef.current ?? store.slots[pendingSlotIdx];
                   if (!chosen) {
@@ -3982,14 +4273,26 @@ export default function App() {
                   if (chosen.serverName !== serverName || updated.daily.dateKey !== chosen.daily.dateKey) {
                     flushSaveNow(updated);
                   }
-                  runLoadingTransition(`正在进入 ${serverName}...`, () => {
-                    setActiveSlotIdx(pendingSlotIdx);
-                    setSave(updated);
-                    setActiveModal(null);
-                    setDialogue(null);
-                    setBattle(null);
-                    setScreen('world');
-                  }, 780);
+                  const enteringPublic = !PRIVATE_SOLO_MAPS.has(updated.mapId);
+                  runRealPreload({
+                    pack: enteringPublic ? 'all' : 'boot',
+                    title: enteringPublic
+                      ? `正在准备多人世界 · ${serverName}`
+                      : `正在进入 ${serverName}…`,
+                    subtitle: enteringPublic
+                      ? '先把全部精灵、服装和地图存到本地，遇到小伙伴零卡顿！'
+                      : '第一次进图会先存到本地，以后打开秒进不卡顿哦！',
+                    extraPaths: collectSaveWarmPaths(updated),
+                    isMultiplayerGate: enteringPublic,
+                    onReady: () => {
+                      setActiveSlotIdx(pendingSlotIdx);
+                      setSave(updated);
+                      setActiveModal(null);
+                      setDialogue(null);
+                      setBattle(null);
+                      setScreen('world');
+                    },
+                  });
                 }
               }}
             />
@@ -4051,16 +4354,23 @@ export default function App() {
                         }
                       }
                     }
-                    runLoadingTransition(`欢迎来到源深镇，${fresh.playerName}！`, () => {
-                      setStarterSubmitting(false);
-                      setSave(fresh);
-                      setActiveModal(null);
-                      setBattle(null);
-                      setScreen('world');
-                      showUnlockBanner(`获得初始伙伴【${starterName}】Lv.5！`, 2800);
-                      showLootToast('新手补给：精灵球×10 · 恢复药×5 · 2,000 珍珠！', 'bag', 3800);
-                      window.setTimeout(() => triggerBedroomWelcome(fresh.playerName, starterName), 420);
-                    }, 860);
+                    runRealPreload({
+                      pack: 'boot',
+                      title: `欢迎来到源深镇，${fresh.playerName}！`,
+                      subtitle: '正在把小屋和初始伙伴存到本地，马上出发！',
+                      extraPaths: collectSaveWarmPaths(fresh, 'home'),
+                      isMultiplayerGate: false,
+                      onReady: () => {
+                        setStarterSubmitting(false);
+                        setSave(fresh);
+                        setActiveModal(null);
+                        setBattle(null);
+                        setScreen('world');
+                        showUnlockBanner(`获得初始伙伴【${starterName}】Lv.5！`, 2800);
+                        showLootToast('新手补给：精灵球×10 · 恢复药×5 · 2,000 珍珠！', 'bag', 3800);
+                        window.setTimeout(() => triggerBedroomWelcome(fresh.playerName, starterName), 420);
+                      },
+                    });
                   } catch {
                     setStarterSubmitting(false);
                   }
@@ -4129,7 +4439,7 @@ export default function App() {
                   }
                 }}
                 playerChatBubble={chatBubbleText}
-                disabled={Boolean(activeModal || dialogue || battle || megaCinema || loadingState)}
+                disabled={Boolean(activeModal || dialogue || battle || megaCinema || loadingState || assetLoading)}
                 handleRef={worldRef}
               />
 
@@ -4180,6 +4490,17 @@ export default function App() {
                             trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
                           }
                           setDialogue(null);
+                          if (modal?.kind === 'pvp' && !isPackMarkedReady('multiplayer')) {
+                            runRealPreload({
+                              pack: 'all',
+                              title: '正在准备趣丸竞技场资源…',
+                              subtitle: '先把全部 166 只精灵和竞技场画面存到本地，联机对战零卡顿！',
+                              extraPaths: ['./assets/maps/battle_pvp_arena_ghibli.jpg'],
+                              isMultiplayerGate: true,
+                              onReady: () => setActiveModal(modal),
+                            });
+                            return;
+                          }
                           setActiveModal(modal);
                         }}
                         onTravelToMap={(mapId) => travelToMap(mapId)}
@@ -5545,6 +5866,16 @@ export default function App() {
                     })();
                   }}
                   onOpenUpdates={() => setActiveModal({ kind: 'updates' })}
+                  onDownloadAllAssets={() => {
+                    runRealPreload({
+                      pack: 'all',
+                      title: '正在下载全量离线资源包…',
+                      subtitle: '全部精灵、服装、地图与音乐都会存到本机，多人游玩丝滑不卡顿！',
+                      isMultiplayerGate: true,
+                      forceOverlay: true,
+                      onReady: () => showToast('全部离线资源已保存到本地啦！', 2800),
+                    });
+                  }}
                   onOpenFeedback={() => {
                     trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
                     setActiveModal({ kind: 'feedback' });
@@ -5993,8 +6324,31 @@ export default function App() {
             </div>
           )}
 
-          {/* 9-BALL CONTINUOUS HORIZONTAL CLIP-MASK LOADING OVERLAY */}
-          {loadingState && (
+          {/* REAL LOCAL-FIRST GHIBLI ASSET LOADING SCREEN */}
+          {assetLoading && (
+            <AssetLoadingScreen
+              title={assetLoading.snap.title}
+              subtitle={assetLoading.subtitle}
+              percent={assetLoading.snap.percent}
+              doneFiles={assetLoading.snap.doneFiles}
+              totalFiles={assetLoading.snap.totalFiles}
+              cachedHits={assetLoading.snap.cachedHits}
+              downloadedBytes={assetLoading.snap.downloadedBytes}
+              totalBytes={assetLoading.snap.totalBytes}
+              speedBps={assetLoading.snap.speedBps}
+              mirrorLabel={assetLoading.snap.mirrorLabel}
+              originOnly={assetLoading.snap.originOnly}
+              failedCount={assetLoading.snap.failedFiles}
+              isMultiplayerGate={assetLoading.isMultiplayerGate}
+              onRetry={assetLoading.awaitingAction ? () => preloadActionRef.current?.retry() : undefined}
+              onContinueAnyway={
+                assetLoading.awaitingAction ? () => preloadActionRef.current?.continueAnyway() : undefined
+              }
+            />
+          )}
+
+          {/* 9-BALL CONTINUOUS HORIZONTAL CLIP-MASK LOADING OVERLAY (cached instant transitions) */}
+          {!assetLoading && loadingState && (
             <LoadingBarOverlay progress={loadingState.progress} message={loadingState.message} />
           )}
 
@@ -6181,6 +6535,7 @@ export default function App() {
               role="status"
               aria-live="polite"
               style={(() => {
+                if (activeModal?.kind === 'pvp') return { top: 74, bottom: 'auto' };
                 if (activeModal) return { bottom: 10 };
                 if (battle) return { bottom: 104 };
                 const hasLeftToast = Boolean(pickupToast || lootToast);
@@ -6250,6 +6605,46 @@ export default function App() {
           )}
         </div>
       </div>
+
+      {/* Mobile landscape quick fullscreen corner pill (safe-area aware, desktop hidden) */}
+      {isMobileDevice && !isPortrait && !isFullscreen && !battle && !activeModal && !assetLoading && (
+        <div className="mob-gh-corner-tools" aria-label="手机全屏快捷栏">
+          <button
+            type="button"
+            className="mob-gh-fs-pill"
+            onClick={handleToggleFullscreen}
+            aria-label="全屏游玩"
+          >
+            <HandPaintedIcon name="fullscreenEnter" size={14} color="#FFF3A8" />
+            <span className="mob-gh-fs-pill-label">全屏</span>
+          </button>
+        </div>
+      )}
+
+      {/* Non-blocking Ghibli portrait hint banner on vertical phones */}
+      {isMobileDevice && isPortrait && !portraitBarDismissed && (
+        <MobilePortraitBar
+          onEnterLandscapeFullscreen={() => {
+            void (async () => {
+              try {
+                const el = document.documentElement;
+                if (!document.fullscreenElement && el.requestFullscreen) {
+                  await el.requestFullscreen();
+                }
+                const orient = window.screen?.orientation as
+                  | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
+                  | undefined;
+                if (orient?.lock) {
+                  await orient.lock('landscape');
+                }
+              } catch {
+                showToast('请打开手机自动旋转并横握屏幕，画面会大两倍哦~', 3200);
+              }
+            })();
+          }}
+          onDismiss={() => setPortraitBarDismissed(true)}
+        />
+      )}
     </main>
   );
 }

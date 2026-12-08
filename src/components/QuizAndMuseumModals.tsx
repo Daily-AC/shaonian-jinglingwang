@@ -4,8 +4,20 @@ import type { BgmSource, QuizQuestion, SaveSlot } from '../data/types.ts';
 import { audio } from '../engine/audio.ts';
 import { recordDailyTask } from '../engine/save.ts';
 import {
+  clearAssetCache,
+  inspectCacheStats,
+  type CacheStorageStats,
+} from '../engine/assetPreloader.ts';
+import {
+  getPerfPreference,
+  getPerfSnapshot,
+  setPerfPreference,
+  type PerfPreference,
+} from '../engine/perfProfile.ts';
+import {
   getAssetRouterSnapshot,
-  initAssetRouter,
+  getMirrorHealthSummary,
+  reprobeAssetMirrors,
   setPreferredMirror,
   type AssetRouterSnapshot,
 } from '../utils/assetUrl.ts';
@@ -778,6 +790,7 @@ export interface SettingsModalProps {
   onOpenMuseum?: () => void;
   onOpenUpdates?: () => void;
   onOpenFeedback?: () => void;
+  onDownloadAllAssets?: () => void;
   onToast?: (msg: string) => void;
   onClose: () => void;
 }
@@ -838,6 +851,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onReturnLogin,
   onOpenUpdates,
   onOpenFeedback,
+  onDownloadAllAssets,
   onToast,
   onClose,
 }) => {
@@ -857,6 +871,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [localFs, setLocalFs] = useState(() => Boolean(document.fullscreenElement));
   const [netSnap, setNetSnap] = useState<AssetRouterSnapshot>(() => getAssetRouterSnapshot());
   const [probingNet, setProbingNet] = useState(false);
+  const [showDeadMirrors, setShowDeadMirrors] = useState(false);
+  const [perfPref, setPerfPref] = useState<PerfPreference>(() => getPerfPreference());
+  const [cacheStats, setCacheStats] = useState<CacheStorageStats | null>(null);
+  const [clearingCache, setClearingCache] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void inspectCacheStats().then((st) => {
+      if (alive) setCacheStats(st);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handleSelectPerf = (next: PerfPreference) => {
+    audio.playSfx('click');
+    setPerfPreference(next);
+    setPerfPref(next);
+    const snap = getPerfSnapshot();
+    const labelMap: Record<PerfPreference, string> = {
+      auto: `智能推荐（当前 ${snap.targetFps} 帧）`,
+      saver: '省电降温（30 帧 · 手机推荐）',
+      balanced: '流畅均衡（30 帧 · 清晰）',
+      ultra: '高清高帧（60 帧）',
+    };
+    onToast?.(`画质已切换：${labelMap[next]}`);
+  };
+
+  const handleClearCache = () => {
+    if (clearingCache) return;
+    audio.playSfx('click');
+    setClearingCache(true);
+    void clearAssetCache()
+      .then(() => inspectCacheStats())
+      .then((st) => {
+        setCacheStats(st);
+        onToast?.('已清理本地资源缓存，下次进图将重新下载');
+      })
+      .finally(() => setClearingCache(false));
+  };
 
   const handleSelectMirror = (id: string) => {
     audio.playSfx('click');
@@ -873,7 +928,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (probingNet) return;
     audio.playSfx('click');
     setProbingNet(true);
-    void initAssetRouter({ timeoutMs: 1200, force: true })
+    void reprobeAssetMirrors(2400)
       .then((snap) => {
         setNetSnap(snap);
         const active = snap.mirrors.find((m) => m.id === snap.activeMirrorId);
@@ -941,8 +996,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const activeMirrorObj = netSnap.mirrors.find((m) => m.id === netSnap.activeMirrorId);
+  const mirrorHealth = getMirrorHealthSummary();
+  const workingMirrors = netSnap.mirrors.filter((m) => !m.demoted && m.ok);
+  const deadMirrors = netSnap.mirrors.filter((m) => m.demoted || !m.ok);
+  const visibleMirrors = showDeadMirrors
+    ? [...workingMirrors, ...deadMirrors]
+    : workingMirrors.length > 0
+      ? workingMirrors
+      : netSnap.mirrors.filter((m) => m.id === 'origin');
+  const cachedCount = cacheStats ? cacheStats.bootCached + cacheStats.mpCached : 0;
+  const totalPackCount = cacheStats ? cacheStats.bootTotal + cacheStats.mpTotal : 0;
   const mirrorStatusText = (m: AssetRouterSnapshot['mirrors'][number]) =>
-    m.demoted || !m.ok ? '暂不可用' : (m.rttMs ?? 0) > 400 ? '较慢' : '流畅';
+    m.demoted || !m.ok
+      ? '暂不可用'
+      : typeof m.rttMs === 'number'
+        ? m.rttMs > 400
+          ? `较慢 ${m.rttMs}ms`
+          : `流畅 ${m.rttMs}ms`
+        : '流畅';
 
   return (
     <J92Modal
@@ -950,12 +1021,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       icon="gearBronze"
       onClose={onClose}
       width={960}
-      height={638}
+      height={656}
       bodyStyle={{
-        padding: '7px 14px',
+        padding: '6px 14px',
         display: 'grid',
         gridTemplateColumns: '1fr 1fr',
-        gap: 6,
+        gap: 5,
         alignContent: 'start',
         overflowY: 'auto',
       }}
@@ -1087,46 +1158,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span>画面与体验</span>
           </>
         }
-        bodyStyle={{ gap: 3, padding: '5px 13px' }}
+        bodyStyle={{ gap: 2.5, padding: '4px 13px' }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 14, fontWeight: 900 }}>外框背景</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+          <span style={{ fontSize: 13.5, fontWeight: 900, whiteSpace: 'nowrap' }}>画质省电</span>
           <J92ChoiceGroup
-            ariaLabel="外框背景"
-            value={theaterMode ? 'theater' : 'sky'}
-            onChange={(next) => {
-              if ((next === 'theater') !== theaterMode) {
-                audio.playSfx('click');
-                onToggleTheater();
-              }
-            }}
+            ariaLabel="画质与省电模式"
+            value={perfPref}
+            onChange={handleSelectPerf}
             options={[
-              {
-                value: 'sky',
-                label: (
-                  <>
-                    <HandPaintedIcon name="sun" size={13} /> 晴空
-                  </>
-                ),
-              },
-              {
-                value: 'theater',
-                label: (
-                  <>
-                    <HandPaintedIcon name="moon" size={13} /> 暗边
-                  </>
-                ),
-              },
+              { value: 'auto', label: '自动' },
+              { value: 'saver', label: '省电' },
+              { value: 'balanced', label: '流畅' },
+              { value: 'ultra', label: '高清' },
             ]}
           />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 14, fontWeight: 900 }}>全屏游玩</span>
-          <J92Button variant="copper" onClick={handleFullscreen} style={{ padding: '3px 12px', fontSize: 13 }}>
-            <HandPaintedIcon name={activeFs ? 'fullscreenExit' : 'fullscreenEnter'} size={13} />
-            <span>{activeFs ? '退出全屏' : '进入全屏'}</span>
-          </J92Button>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <span style={{ fontSize: 13.5, fontWeight: 900 }}>外框与全屏</span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <J92ChoiceGroup
+              ariaLabel="外框背景"
+              value={theaterMode ? 'theater' : 'sky'}
+              onChange={(next) => {
+                if ((next === 'theater') !== theaterMode) {
+                  audio.playSfx('click');
+                  onToggleTheater();
+                }
+              }}
+              options={[
+                {
+                  value: 'sky',
+                  label: (
+                    <>
+                      <HandPaintedIcon name="sun" size={12} /> 晴空
+                    </>
+                  ),
+                },
+                {
+                  value: 'theater',
+                  label: (
+                    <>
+                      <HandPaintedIcon name="moon" size={12} /> 暗边
+                    </>
+                  ),
+                },
+              ]}
+            />
+            <J92Button variant="copper" onClick={handleFullscreen} style={{ padding: '2.5px 9px', fontSize: 12 }}>
+              <HandPaintedIcon name={activeFs ? 'fullscreenExit' : 'fullscreenEnter'} size={12} />
+              <span>{activeFs ? '退全屏' : '全屏'}</span>
+            </J92Button>
+          </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -1257,64 +1341,116 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
       </section>
 
-      {/* Row 3: 玩家可见「资源线路」多源切换器 */}
+      {/* Row 3: 玩家可见「资源线路与离线缓存」多源切换器 */}
       <J92Section
         style={{ gridColumn: '1 / -1' }}
         title={
           <>
             <HandPaintedIcon name="cloudSync" size={14} color="#7CE8FF" />
-            <span>资源线路</span>
-            <span className="tabular" style={{ fontSize: 11, fontWeight: 700, color: '#E8F7DC', marginLeft: 4 }}>
+            <span>资源线路与离线包</span>
+            <span className="tabular" style={{ fontSize: 12, fontWeight: 700, color: '#E8F7DC', marginLeft: 4 }}>
               当前：{activeMirrorObj ? activeMirrorObj.label : netSnap.activeMirrorId}
-              {activeMirrorObj ? ` · ${mirrorStatusText(activeMirrorObj)}` : ''}
+              {totalPackCount > 0 ? ` · 已存本地 ${cachedCount}/${totalPackCount}` : ''}
             </span>
           </>
         }
         right={
-          <J92Button
-            variant="copper"
-            disabled={probingNet}
-            onClick={handleReprobeMirrors}
-            aria-label="重新测速"
-            style={{ padding: '1.5px 8px', fontSize: 11 }}
-          >
-            <HandPaintedIcon name="refresh" size={11} />
-            <span>{probingNet ? '检查中…' : '检查线路'}</span>
-          </J92Button>
-        }
-        bodyStyle={{ padding: '4px 10px', gap: 0 }}
-      >
-        <div className="j92-choices" role="radiogroup" aria-label="选择资源加载线路">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={netSnap.preferredMirrorId === 'auto'}
-            className={`j92-choice${netSnap.preferredMirrorId === 'auto' ? ' is-active' : ''}`}
-            onClick={() => handleSelectMirror('auto')}
-            title="进游戏自动挑选当前最流畅的线路"
-          >
-            自动优选
-          </button>
-          {netSnap.mirrors.map((m) => {
-            const pinned = netSnap.preferredMirrorId === m.id;
-            const dotCls = m.demoted || !m.ok ? 'bad' : (m.rttMs ?? 0) > 400 ? 'warn' : 'ok';
-            const statusText = mirrorStatusText(m);
-            return (
-              <button
-                key={m.id}
-                type="button"
-                role="radio"
-                aria-checked={pinned}
-                className={`j92-choice tabular${pinned ? ' is-active' : ''}`}
-                onClick={() => handleSelectMirror(m.id)}
-                title={`${m.label} · ${statusText}`}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {onDownloadAllAssets && (
+              <J92Button
+                variant="green"
+                onClick={() => {
+                  audio.playSfx('click');
+                  onClose();
+                  onDownloadAllAssets();
+                }}
+                style={{ padding: '2px 9px', fontSize: 12 }}
+                title="把全部精灵、服装和地图提前存到设备里，多人游玩不卡顿"
               >
-                <span className={`j92-net-dot ${dotCls}`} aria-hidden="true" />
-                <span>{m.label}</span>
-                <span style={{ fontSize: 10, opacity: 0.85 }}>{statusText}</span>
+                <span>{cacheStats?.allReady ? '✓ 已全量缓存' : '预下全量资源'}</span>
+              </J92Button>
+            )}
+            {cachedCount > 0 && (
+              <J92Button
+                variant="copper"
+                disabled={clearingCache}
+                onClick={handleClearCache}
+                style={{ padding: '2px 8px', fontSize: 12 }}
+              >
+                <span>{clearingCache ? '清理中…' : '清缓存'}</span>
+              </J92Button>
+            )}
+            <J92Button
+              variant="copper"
+              disabled={probingNet}
+              onClick={handleReprobeMirrors}
+              aria-label="重新测速"
+              style={{ padding: '2px 8px', fontSize: 12 }}
+            >
+              <HandPaintedIcon name="refresh" size={11} />
+              <span>{probingNet ? '检查中…' : '检查线路'}</span>
+            </J92Button>
+          </div>
+        }
+        bodyStyle={{ padding: '5px 10px', gap: 4 }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 6,
+          }}
+        >
+          <div className="j92-choices" role="radiogroup" aria-label="选择资源加载线路" style={{ flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={netSnap.preferredMirrorId === 'auto'}
+              className={`j92-choice${netSnap.preferredMirrorId === 'auto' ? ' is-active' : ''}`}
+              onClick={() => handleSelectMirror('auto')}
+              title="进游戏自动挑选当前最流畅的线路"
+            >
+              自动优选
+            </button>
+            {visibleMirrors.map((m) => {
+              const pinned = netSnap.preferredMirrorId === m.id;
+              const dotCls = m.demoted || !m.ok ? 'bad' : (m.rttMs ?? 0) > 400 ? 'warn' : 'ok';
+              const statusText = mirrorStatusText(m);
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={pinned}
+                  className={`j92-choice tabular${pinned ? ' is-active' : ''}`}
+                  onClick={() => handleSelectMirror(m.id)}
+                  title={`${m.label} · ${statusText}`}
+                >
+                  <span className={`j92-net-dot ${dotCls}`} aria-hidden="true" />
+                  <span>{m.label}</span>
+                  <span style={{ fontSize: 12, opacity: 0.85 }}>{statusText}</span>
+                </button>
+              );
+            })}
+            {deadMirrors.length > 0 && (
+              <button
+                type="button"
+                className="j92-choice"
+                onClick={() => setShowDeadMirrors((v) => !v)}
+                style={{ opacity: 0.82, fontSize: 12 }}
+                title="查看当前网络下不可达的备用线路"
+              >
+                {showDeadMirrors ? '收起不可用 ▴' : `不可用 (${deadMirrors.length}) ▾`}
               </button>
-            );
-          })}
+            )}
+          </div>
+          {mirrorHealth.originOnly && deadMirrors.length > 0 && (
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#166534' }}>
+              已自动锁定「直连源」并优先读本地缓存，免去卡顿重试
+            </span>
+          )}
         </div>
       </J92Section>
 

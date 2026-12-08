@@ -515,7 +515,11 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
     waitingOppSwitch;
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowTick(Date.now()), 200);
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      const now = Date.now();
+      setNowTick((prev) => (Math.floor(prev / 1000) === Math.floor(now / 1000) ? prev : now));
+    }, 500);
     return () => window.clearInterval(id);
   }, []);
 

@@ -38,6 +38,7 @@ import {
   resolveHeroWalkFrame,
 } from './FlashChrome.tsx';
 import { applyLocalAssetFallback, assetUrl, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
+import { getPerfSnapshot } from '../engine/perfProfile.ts';
 
 export const STAGE_WIDTH = HD_WIDTH;
 export const STAGE_HEIGHT = HD_HEIGHT;
@@ -359,6 +360,46 @@ function getCachedImage(src: string): CachedImg {
   img.src = resolved;
   IMAGE_CACHE.set(src, entry);
   return entry;
+}
+
+/** Warm in-memory Canvas image cache from already-downloaded Service Worker / local cache. */
+export function warmWorldImageCache(paths: readonly string[]): Promise<void> {
+  const pending: Array<Promise<void>> = [];
+  for (const raw of paths) {
+    if (!raw || !raw.startsWith('./assets/')) continue;
+    if (!/\.(?:png|jpe?g|webp|gif)$/i.test(raw)) continue;
+    const entry = getCachedImage(raw);
+    if (entry.status !== 'loading') continue;
+    pending.push(
+      new Promise<void>((resolve) => {
+        const img = entry.img;
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        const timer = window.setTimeout(done, 4000);
+        img.addEventListener(
+          'load',
+          () => {
+            window.clearTimeout(timer);
+            done();
+          },
+          { once: true },
+        );
+        img.addEventListener(
+          'error',
+          () => {
+            window.clearTimeout(timer);
+            done();
+          },
+          { once: true },
+        );
+      }),
+    );
+  }
+  return pending.length > 0 ? Promise.all(pending).then(() => undefined) : Promise.resolve();
 }
 
 function preloadAllWalkFrames(): void {
@@ -1152,6 +1193,43 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
   if (!homeRendererRef.current) homeRendererRef.current = createHomeSceneRenderer();
   if (!route11RendererRef.current) route11RendererRef.current = createRoute11SceneRenderer();
   const [renderDpr] = useState<number>(() => getRenderDpr());
+  const joyBaseRef = useRef<HTMLDivElement | null>(null);
+  const joyKnobRef = useRef<HTMLDivElement | null>(null);
+  const touchJoyRef = useRef<{
+    pointerId: number | null;
+    startClientX: number;
+    startClientY: number;
+    originHx: number;
+    originHy: number;
+    vx: number;
+    vy: number;
+    dragging: boolean;
+    suppressNextClickUntil: number;
+  }>({
+    pointerId: null,
+    startClientX: 0,
+    startClientY: 0,
+    originHx: 0,
+    originHy: 0,
+    vx: 0,
+    vy: 0,
+    dragging: false,
+    suppressNextClickUntil: 0,
+  });
+
+  const resetTouchJoystick = () => {
+    const j = touchJoyRef.current;
+    j.pointerId = null;
+    j.vx = 0;
+    j.vy = 0;
+    j.dragging = false;
+    if (joyBaseRef.current) {
+      joyBaseRef.current.classList.remove('is-active');
+    }
+    if (joyKnobRef.current) {
+      joyKnobRef.current.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+  };
 
   const stateRef = useRef({
     mapId: props.map.id,
@@ -1670,25 +1748,58 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     };
   }, []);
 
-  // 主 60fps 渲染与物理循环
+  // 主渲染与物理循环（桌面 60fps；手机/省电档 30fps；弹窗遮挡 4fps；切后台完全休眠 0% 占用）
   useEffect(() => {
     let rafId = 0;
+    let disposed = false;
     let lastTs = performance.now();
+    let lastDrawTs = 0;
+    let disabledFrameDrawn = false;
+
+    const scheduleNext = () => {
+      if (disposed || document.hidden) {
+        rafId = 0;
+        return;
+      }
+      rafId = window.requestAnimationFrame(loop);
+    };
 
     const loop = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      rafId = 0;
+      if (disposed || document.hidden) return;
+
+      const p = propsRef.current;
+      const perf = getPerfSnapshot();
+
+      // Throttle when covered by a modal/battle/dialogue, or when mobile/saver caps FPS
+      if (p.disabled) {
+        if (disabledFrameDrawn && lastDrawTs > 0 && now - lastDrawTs < 240) {
+          scheduleNext();
+          return;
+        }
+        disabledFrameDrawn = true;
+      } else {
+        disabledFrameDrawn = false;
+        const minFrameMs = perf.targetFps < 55 ? 1000 / Math.max(15, perf.targetFps) - 1.5 : 0;
+        if (minFrameMs > 0 && lastDrawTs > 0 && now - lastDrawTs < minFrameMs) {
+          scheduleNext();
+          return;
+        }
+      }
+
+      lastDrawTs = now;
+      const dt = Math.min(0.06, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
       const st = stateRef.current;
-      const p = propsRef.current;
       const canvas = canvasRef.current;
       if (!canvas) {
-        rafId = window.requestAnimationFrame(loop);
+        scheduleNext();
         return;
       }
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        rafId = window.requestAnimationFrame(loop);
+        scheduleNext();
         return;
       }
 
@@ -1703,6 +1814,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
       if (p.disabled) {
         st.keys.clear();
+        if (touchJoyRef.current.pointerId !== null) {
+          resetTouchJoystick();
+        }
         if (!st.wasDisabled) {
           st.wasDisabled = true;
           st.targetX = null;
@@ -1742,6 +1856,14 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         if (st.keys.has('d') || st.keys.has('arrowright')) vx += 1;
         if (st.keys.has('w') || st.keys.has('arrowup')) vy -= 1;
         if (st.keys.has('s') || st.keys.has('arrowdown')) vy += 1;
+        const joy = touchJoyRef.current;
+        if (joy.dragging && vx === 0 && vy === 0 && (joy.vx !== 0 || joy.vy !== 0)) {
+          vx = joy.vx;
+          vy = joy.vy;
+          st.targetX = null;
+          st.targetY = null;
+          st.pending = null;
+        }
       }
 
       const costume = p.save.equippedCostumeId || 'starter_cap';
@@ -2983,6 +3105,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       for (let i = 0; i < MAX_PARTICLES; i += 1) {
         const pt = st.particles[i];
         if (!pt.active || pt.kind === 'ripple') continue;
+        if (perf.reduceParticles && pt.kind === 'ambient' && (i & 1) === 1) continue;
         const ptHd = worldToHd(pt.x, pt.y);
         const a = Math.min(1, pt.life / pt.maxLife);
         if (pt.kind === 'heart') {
@@ -3028,11 +3151,33 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         activeRenderer.drawForegroundAtmosphere(sceneCtx);
       }
 
-      rafId = window.requestAnimationFrame(loop);
+      scheduleNext();
     };
 
-    rafId = window.requestAnimationFrame(loop);
-    return () => window.cancelAnimationFrame(rafId);
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        resetTouchJoystick();
+      } else if (!disposed && !rafId) {
+        lastTs = performance.now();
+        lastDrawTs = 0;
+        disabledFrameDrawn = false;
+        rafId = window.requestAnimationFrame(loop);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    if (!document.hidden) {
+      rafId = window.requestAnimationFrame(loop);
+    }
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   // Ambient motion instrumentation for automated visual-acceptance checks
@@ -3165,7 +3310,82 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     e.currentTarget.style.cursor = hit ? 'pointer' : 'default';
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType !== 'touch' || propsRef.current.disabled) return;
+    if (touchJoyRef.current.pointerId !== null) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const hx = ((e.clientX - rect.left) / (rect.width || HD_WIDTH)) * HD_WIDTH;
+    const hy = ((e.clientY - rect.top) / (rect.height || HD_HEIGHT)) * HD_HEIGHT;
+    const j = touchJoyRef.current;
+    j.pointerId = e.pointerId;
+    j.startClientX = e.clientX;
+    j.startClientY = e.clientY;
+    j.originHx = Math.max(64, Math.min(HD_WIDTH - 64, hx));
+    j.originHy = Math.max(64, Math.min(HD_HEIGHT - 64, hy));
+    j.vx = 0;
+    j.vy = 0;
+    j.dragging = false;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore pointer capture failure on older WebViews
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const j = touchJoyRef.current;
+    if (e.pointerType !== 'touch' || j.pointerId !== e.pointerId) return;
+    if (propsRef.current.disabled) {
+      resetTouchJoystick();
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const scaleX = HD_WIDTH / (rect.width || HD_WIDTH);
+    const dxScreen = e.clientX - j.startClientX;
+    const dyScreen = e.clientY - j.startClientY;
+    const distScreen = Math.hypot(dxScreen, dyScreen);
+    if (!j.dragging) {
+      if (distScreen < 12) return;
+      j.dragging = true;
+      if (joyBaseRef.current) {
+        joyBaseRef.current.style.transform = `translate3d(${j.originHx}px, ${j.originHy}px, 0px)`;
+        joyBaseRef.current.classList.add('is-active');
+      }
+    }
+    const maxRadiusHd = 38;
+    const dxHd = dxScreen * scaleX;
+    const dyHd = dyScreen * scaleX;
+    const distHd = Math.hypot(dxHd, dyHd) || 1;
+    const clamped = Math.min(maxRadiusHd, distHd);
+    const nx = dxHd / distHd;
+    const ny = dyHd / distHd;
+    const mag = Math.min(1, clamped / 24);
+    j.vx = nx * mag;
+    j.vy = ny * mag;
+    if (joyKnobRef.current) {
+      joyKnobRef.current.style.transform = `translate3d(${(nx * clamped).toFixed(1)}px, ${(ny * clamped).toFixed(1)}px, 0px)`;
+    }
+  };
+
+  const handlePointerEnd = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const j = touchJoyRef.current;
+    if (j.pointerId !== e.pointerId) return;
+    const wasDragging = j.dragging;
+    resetTouchJoystick();
+    if (wasDragging) {
+      j.suppressNextClickUntil = performance.now() + 260;
+    }
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (performance.now() < touchJoyRef.current.suppressNextClickUntil) return;
     const p = propsRef.current;
     if (p.disabled) return;
     const st = stateRef.current;
@@ -3387,6 +3607,10 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         onMouseLeave={() => {
           stateRef.current.hover = null;
         }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
         onClick={handleClick}
         aria-label={`${props.map.name} 探索场景`}
         style={{
@@ -3395,8 +3619,17 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           width: HD_WIDTH,
           height: HD_HEIGHT,
           display: 'block',
+          touchAction: 'none',
         }}
       />
+
+      {/* 手机触屏动态浮动摇杆（按住拖动自动出现，零 React 重渲染，桌面端完全隐藏） */}
+      <div className="mob-gh-joy-layer" aria-hidden="true">
+        <div ref={joyBaseRef} className="mob-gh-joy-base">
+          <div className="mob-gh-joy-ring" />
+          <div ref={joyKnobRef} className="mob-gh-joy-knob" />
+        </div>
+      </div>
 
       {/* 场景交互 DOM 叠层（无毛玻璃滤镜、精准属性过渡、>= 13px 清晰字体） */}
       <div

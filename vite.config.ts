@@ -1,8 +1,296 @@
-import { defineConfig } from 'vite';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+export interface AssetManifestEntry {
+  path: string; // canonical './assets/...'
+  bytes: number;
+  pack: 'boot' | 'multiplayer' | 'video';
+  group: 'ui' | 'items' | 'npcs' | 'costumes' | 'maps' | 'sprites' | 'audio' | 'video';
+}
+
+export interface AssetManifest {
+  version: string;
+  generatedAt: string;
+  totalBytes: number;
+  packs: {
+    boot: { count: number; bytes: number };
+    multiplayer: { count: number; bytes: number };
+    video: { count: number; bytes: number };
+  };
+  entries: AssetManifestEntry[];
+}
+
+const MANIFEST_CATEGORIES = ['maps', 'sprites', 'npcs', 'items', 'ui', 'audio', 'video'] as const;
+type ManifestCategory = (typeof MANIFEST_CATEGORIES)[number];
+
+const BOOT_MAP_FILES = new Set([
+  'map_home_ghibli.jpg',
+  'map_home.jpg',
+  'map_route11_ghibli.jpg',
+  'battle_route11_ghibli.jpg',
+  'world_map.jpg',
+  'splash_cover.jpg',
+  'story_prologue_ghibli.jpg',
+]);
+
+const BOOT_AUDIO_FILES = new Set(['bgm_overworld.mp3', 'bgm_battle.mp3']);
+
+// Actual 3 starter lines (base + Mega) and Route 11 early wild spawns in public/assets/sprites
+const BOOT_SPRITE_STEMS = new Set([
+  'youyalu',
+  'huoxintu',
+  'boboxiong',
+  'caojingshou',
+  'yanjingtu',
+  'shuijingxiong',
+  'xiaoshun',
+  'mianmianqiu',
+  'bobo',
+  'zuandishu',
+]);
+
+function shouldIgnoreAssetFile(name: string): boolean {
+  if (!name || name === '.DS_Store' || name.startsWith('._')) return true;
+  if (name === '_headers' || name === 'manifest.json') return true;
+  if (/^probe\./i.test(name)) return true;
+  return false;
+}
+
+function isBootSpriteFilename(filename: string): boolean {
+  const lower = filename.toLowerCase();
+  const dot = lower.lastIndexOf('.');
+  const stem = dot > 0 ? lower.slice(0, dot) : lower;
+  for (const s of BOOT_SPRITE_STEMS) {
+    if (stem === s || stem.startsWith(`${s}_`)) return true;
+  }
+  return false;
+}
+
+function classifyAsset(
+  category: ManifestCategory,
+  relInCategory: string,
+  filename: string,
+): { pack: AssetManifestEntry['pack']; group: AssetManifestEntry['group'] } {
+  const lowerFile = filename.toLowerCase();
+  switch (category) {
+    case 'video':
+      return { pack: 'video', group: 'video' };
+    case 'ui':
+      return { pack: 'boot', group: 'ui' };
+    case 'items':
+      return { pack: 'boot', group: 'items' };
+    case 'npcs': {
+      const isCostume = relInCategory.toLowerCase().startsWith('costumes/');
+      return { pack: 'boot', group: isCostume ? 'costumes' : 'npcs' };
+    }
+    case 'maps':
+      return { pack: BOOT_MAP_FILES.has(lowerFile) ? 'boot' : 'multiplayer', group: 'maps' };
+    case 'audio':
+      return { pack: BOOT_AUDIO_FILES.has(lowerFile) ? 'boot' : 'multiplayer', group: 'audio' };
+    case 'sprites':
+      return { pack: isBootSpriteFilename(lowerFile) ? 'boot' : 'multiplayer', group: 'sprites' };
+  }
+}
+
+function readReleaseVersion(rootDir: string, envVersion?: string): string {
+  const fromEnv = (envVersion ?? process.env.VITE_ASSET_VERSION ?? '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const raw = fs.readFileSync(path.join(rootDir, 'releases', 'changelog.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { releases?: Array<{ version?: unknown }> };
+    const first = parsed.releases?.[0]?.version;
+    if (typeof first === 'string' && first.trim()) {
+      return first.trim();
+    }
+  } catch {
+    // Fallback when changelog.json is absent
+  }
+  return 'v0';
+}
+
+interface ScannedFile {
+  absPath: string;
+  canonPath: string;
+  bytes: number;
+  mtimeMs: number;
+  pack: AssetManifestEntry['pack'];
+  group: AssetManifestEntry['group'];
+}
+
+function walkCategoryFiles(
+  assetsRoot: string,
+  category: ManifestCategory,
+  dir: string,
+  relPrefix: string,
+  out: ScannedFile[],
+): void {
+  let dirents: fs.Dirent[];
+  try {
+    dirents = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+
+  const lowerFiles = new Set<string>();
+  for (const d of dirents) {
+    if (d.isFile()) lowerFiles.add(d.name.toLowerCase());
+  }
+
+  dirents.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+  for (const d of dirents) {
+    if (shouldIgnoreAssetFile(d.name)) continue;
+    const absPath = path.join(dir, d.name);
+    const relInCategory = relPrefix ? `${relPrefix}/${d.name}` : d.name;
+
+    if (d.isDirectory()) {
+      walkCategoryFiles(assetsRoot, category, absPath, relInCategory, out);
+      continue;
+    }
+    if (!d.isFile()) continue;
+
+    // Never duplicate side-by-side lossless .webp when canonical .png exists;
+    // assetUrl() selects .webp transparently at runtime.
+    const lowerName = d.name.toLowerCase();
+    if (lowerName.endsWith('.webp')) {
+      const pngSibling = `${lowerName.slice(0, -5)}.png`;
+      if (lowerFiles.has(pngSibling)) continue;
+    }
+
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(absPath);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+
+    const { pack, group } = classifyAsset(category, relInCategory, d.name);
+    out.push({
+      absPath,
+      canonPath: `./assets/${category}/${relInCategory}`,
+      bytes: stat.size,
+      mtimeMs: stat.mtimeMs,
+      pack,
+      group,
+    });
+  }
+}
+
+function buildAssetsManifest(
+  rootDir: string,
+  publicDir: string,
+  envVersion?: string,
+  prevCache?: { sig: string; json: string },
+): { sig: string; json: string; manifest?: AssetManifest } {
+  const assetsRoot = path.join(publicDir, 'assets');
+  const scanned: ScannedFile[] = [];
+
+  for (const category of MANIFEST_CATEGORIES) {
+    walkCategoryFiles(assetsRoot, category, path.join(assetsRoot, category), '', scanned);
+  }
+  scanned.sort((a, b) => (a.canonPath < b.canonPath ? -1 : a.canonPath > b.canonPath ? 1 : 0));
+
+  const releaseVer = readReleaseVersion(rootDir, envVersion);
+  const sig = `${releaseVer}|${scanned.map((f) => `${f.canonPath}:${f.bytes}:${f.mtimeMs}`).join(';')}`;
+  if (prevCache && prevCache.sig === sig) {
+    return prevCache;
+  }
+
+  const contentHash = crypto.createHash('sha1');
+  const packs: AssetManifest['packs'] = {
+    boot: { count: 0, bytes: 0 },
+    multiplayer: { count: 0, bytes: 0 },
+    video: { count: 0, bytes: 0 },
+  };
+  let totalBytes = 0;
+  const entries: AssetManifestEntry[] = [];
+
+  for (const file of scanned) {
+    const fileBuf = fs.readFileSync(file.absPath);
+    const fileSha = crypto.createHash('sha1').update(fileBuf).digest('hex');
+    contentHash.update(`${file.canonPath}\0${file.bytes}\0${fileSha}\n`);
+
+    entries.push({
+      path: file.canonPath,
+      bytes: file.bytes,
+      pack: file.pack,
+      group: file.group,
+    });
+    totalBytes += file.bytes;
+    packs[file.pack].count += 1;
+    packs[file.pack].bytes += file.bytes;
+  }
+
+  const hash10 = contentHash.digest('hex').slice(0, 10);
+  const manifest: AssetManifest = {
+    version: `${releaseVer}-${hash10}`,
+    generatedAt: new Date().toISOString(),
+    totalBytes,
+    packs,
+    entries,
+  };
+
+  return { sig, json: JSON.stringify(manifest), manifest };
+}
+
+function snjlwAssetsManifestPlugin(): Plugin {
+  let rootDir = process.cwd();
+  let publicDir = path.resolve(rootDir, 'public');
+  let outDir = 'dist';
+  let envAssetVersion: string | undefined;
+  let devCache: { sig: string; json: string } | undefined;
+
+  return {
+    name: 'snjlw-assets-manifest',
+    configResolved(config: ResolvedConfig) {
+      rootDir = config.root;
+      publicDir = config.publicDir;
+      outDir = config.build.outDir;
+      envAssetVersion = config.env?.VITE_ASSET_VERSION;
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const reqPath = (req.url ?? '').split('?')[0];
+        if (reqPath === '/sw.js') {
+          res.setHeader('Cache-Control', 'no-cache');
+          next();
+          return;
+        }
+        if (reqPath !== '/assets-manifest.json') {
+          next();
+          return;
+        }
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.statusCode = 405;
+          res.end('Method Not Allowed');
+          return;
+        }
+        devCache = buildAssetsManifest(rootDir, publicDir, envAssetVersion, devCache);
+        const body = Buffer.from(devCache.json, 'utf8');
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Content-Length', String(body.byteLength));
+        res.end(req.method === 'HEAD' ? undefined : body);
+      });
+    },
+    writeBundle(outputOptions) {
+      const targetDir = outputOptions.dir
+        ? path.resolve(rootDir, outputOptions.dir)
+        : path.resolve(rootDir, outDir);
+      const built = buildAssetsManifest(rootDir, publicDir, envAssetVersion);
+      fs.mkdirSync(targetDir, { recursive: true });
+      fs.writeFileSync(path.join(targetDir, 'assets-manifest.json'), built.json, 'utf8');
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), snjlwAssetsManifestPlugin()],
   base: './',
   server: {
     host: '127.0.0.1',

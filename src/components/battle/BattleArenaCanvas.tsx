@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import type { TerrainType, WeatherType } from '../../data/types.ts';
 import { getRenderDpr, HD_HEIGHT, HD_WIDTH } from '../../engine/stageScale.ts';
+import { getPerfSnapshot } from '../../engine/perfProfile.ts';
 import {
   LEFT_DISC,
   LEFT_HIT,
@@ -415,7 +416,9 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
     if (!ctx) return;
 
     let rafId = 0;
+    let disposed = false;
     let lastTs = performance.now();
+    let lastDrawTs = 0;
 
     const syncBuffer = () => {
       const dpr = getRenderDpr();
@@ -428,8 +431,25 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
+    const scheduleNext = () => {
+      if (disposed || document.hidden) {
+        rafId = 0;
+        return;
+      }
+      rafId = window.requestAnimationFrame(drawFrame);
+    };
+
     const drawFrame = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      rafId = 0;
+      if (disposed || document.hidden) return;
+      const perf = getPerfSnapshot();
+      const minFrameMs = perf.targetFps < 55 ? 1000 / Math.max(15, perf.targetFps) - 1.5 : 0;
+      if (minFrameMs > 0 && lastDrawTs > 0 && now - lastDrawTs < minFrameMs) {
+        scheduleNext();
+        return;
+      }
+      lastDrawTs = now;
+      const dt = Math.min(0.06, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       const t = now / 1000;
       const { weather: w, terrain: ter, isBoss: boss } = propsRef.current;
@@ -517,7 +537,8 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
 
       // ========== Ambient Motion #2: Dynamic Weather Particles ==========
       ctx.save();
-      for (let i = 0; i < weatherParticlesRef.current.length; i++) {
+      const weatherStep = perf.reduceParticles ? 2 : 1;
+      for (let i = 0; i < weatherParticlesRef.current.length; i += weatherStep) {
         const wp = weatherParticlesRef.current[i];
         wp.x += wp.vx * dt;
         wp.y += (wp.vy + (w === 'snow' || w === 'clear' || w === 'sunny' ? Math.sin(t * 1.8 + wp.phase) * 14 : 0)) * dt;
@@ -690,11 +711,31 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
       }
       ctx.restore();
 
-      rafId = window.requestAnimationFrame(drawFrame);
+      scheduleNext();
     };
 
-    rafId = window.requestAnimationFrame(drawFrame);
-    return () => window.cancelAnimationFrame(rafId);
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!disposed && !rafId) {
+        lastTs = performance.now();
+        lastDrawTs = 0;
+        rafId = window.requestAnimationFrame(drawFrame);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    if (!document.hidden) {
+      rafId = window.requestAnimationFrame(drawFrame);
+    }
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   return (

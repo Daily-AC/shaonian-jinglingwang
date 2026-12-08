@@ -2,17 +2,49 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#2B1203" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
     <title>少年精灵王</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <style>
       /* 游戏脚本下载完之前就能看到的加载画面；React 首次渲染时整块被替换掉 */
-      html, body { margin: 0; height: 100%; background: #1E0702; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        height: 100dvh;
+        background: #2B1203;
+        overscroll-behavior: none;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
       .boot {
-        position: fixed; inset: 0; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 18px;
-        color: #FFF6C8; font: 600 15px/1.4 "PingFang SC", "Microsoft YaHei", sans-serif;
+        position: fixed;
+        inset: 0;
+        box-sizing: border-box;
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding:
+          env(safe-area-inset-top)
+          env(safe-area-inset-right)
+          env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
+        background: radial-gradient(ellipse at 50% 34%, #4D240B 0%, #2B1203 60%, #1E0702 100%);
+        color: #FFF6C8;
+        font: 600 15px/1.4 "PingFang SC", "Microsoft YaHei", sans-serif;
         letter-spacing: 0.08em;
+        overscroll-behavior: none;
+        touch-action: manipulation;
       }
       .boot-bar {
         width: 220px; height: 10px; border-radius: 6px; overflow: hidden;
