@@ -657,8 +657,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     onClick={() => {
                       audio.playSfx('click');
                       setChip(id);
-                      if (id === 'shiny') setShowShiny(true);
-                      if (id === 'hurt') setShowHurt(true);
+                      setShowShiny(id === 'shiny');
+                      setShowHurt(id === 'hurt');
                     }}
                     style={{
                       padding: '3px 4px',
@@ -779,10 +779,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       }}
                     >
                       <img
+                        key={`${sp.id}:${isShinyChip ? 's' : 'n'}`}
                         src={cardImgSrc}
                         alt={sp.name}
                         loading="lazy"
                         draggable={false}
+                        onError={(e) => {
+                          applyLocalAssetFallback(e.currentTarget);
+                        }}
                         style={{ maxWidth: 46, maxHeight: 42, objectFit: 'contain' }}
                       />
                     </div>

@@ -397,8 +397,9 @@ const SpritePreviewImg: React.FC<{
   hologram?: boolean;
   flipX?: boolean;
 }> = ({ speciesId, isShiny = false, size, hologram = false, flipX = false }) => {
-  const [fb, setFb] = useState(false);
-  useEffect(() => setFb(false), [speciesId, isShiny]);
+  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const fb = failedKey === activeKey;
   const src = assetUrl(fb ? getSpriteAssetPath(speciesId, false) : getSpriteAssetPath(speciesId, isShiny));
   const shinyF = getSpriteShinyFilter(speciesId, isShiny, fb);
   const filter = hologram
@@ -406,11 +407,12 @@ const SpritePreviewImg: React.FC<{
     : [shinyF, 'drop-shadow(0 4px 5px rgba(16, 5, 2, 0.55))'].filter(Boolean).join(' ');
   return (
     <img
+      key={`${activeKey}:${fb ? 'fb' : 'raw'}`}
       src={src}
       alt={getSpecies(speciesId).name}
       draggable={false}
       onError={() => {
-        if (isShiny && !fb) setFb(true);
+        if (isShiny && !fb) setFailedKey(activeKey);
       }}
       style={{
         width: size,

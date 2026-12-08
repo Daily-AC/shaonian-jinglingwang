@@ -2,10 +2,88 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/game.css';
+import './styles/j92.css';
 import App from './App.tsx';
 import { initAssetRouter } from './utils/assetUrl.ts';
 
+/**
+ * Polyfill CanvasRenderingContext2D.prototype.roundRect for legacy iOS Safari (<15.4)
+ * and older Android / QQ in-app WebViews observed in live production telemetry.
+ */
+function installCanvasRoundRectPolyfill(): void {
+  if (typeof CanvasRenderingContext2D === 'undefined') return;
+  const proto = CanvasRenderingContext2D.prototype as CanvasRenderingContext2D & {
+    roundRect?: (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      radii?: number | DOMPointInit | Iterable<number | DOMPointInit>,
+    ) => void;
+  };
+  if (typeof proto.roundRect === 'function') return;
+
+  const toRadius = (r: number | DOMPointInit | undefined): number => {
+    if (typeof r === 'number') return Number.isFinite(r) && r > 0 ? r : 0;
+    if (r && typeof r === 'object') {
+      const v = typeof r.x === 'number' ? r.x : typeof r.y === 'number' ? r.y : 0;
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    }
+    return 0;
+  };
+
+  proto.roundRect = function roundRectPolyfill(x, y, w, h, radii = 0) {
+    let rx = x;
+    let ry = y;
+    let rw = w;
+    let rh = h;
+    if (rw < 0) {
+      rx += rw;
+      rw = -rw;
+    }
+    if (rh < 0) {
+      ry += rh;
+      rh = -rh;
+    }
+    const list: number[] =
+      typeof radii === 'number'
+        ? [toRadius(radii)]
+        : radii && typeof (radii as Iterable<number | DOMPointInit>)[Symbol.iterator] === 'function'
+          ? Array.from(radii as Iterable<number | DOMPointInit>, toRadius)
+          : [toRadius(radii as DOMPointInit)];
+    let [tl, tr, br, bl] = [0, 0, 0, 0];
+    if (list.length === 1) tl = tr = br = bl = list[0];
+    else if (list.length === 2) {
+      tl = br = list[0];
+      tr = bl = list[1];
+    } else if (list.length === 3) {
+      tl = list[0];
+      tr = bl = list[1];
+      br = list[2];
+    } else if (list.length >= 4) {
+      [tl, tr, br, bl] = list;
+    }
+    const maxR = Math.min(rw, rh) / 2;
+    tl = Math.min(tl, maxR);
+    tr = Math.min(tr, maxR);
+    br = Math.min(br, maxR);
+    bl = Math.min(bl, maxR);
+
+    this.moveTo(rx + tl, ry);
+    this.lineTo(rx + rw - tr, ry);
+    if (tr > 0) this.quadraticCurveTo(rx + rw, ry, rx + rw, ry + tr);
+    this.lineTo(rx + rw, ry + rh - br);
+    if (br > 0) this.quadraticCurveTo(rx + rw, ry + rh, rx + rw - br, ry + rh);
+    this.lineTo(rx + bl, ry + rh);
+    if (bl > 0) this.quadraticCurveTo(rx, ry + rh, rx, ry + rh - bl);
+    this.lineTo(rx, ry + tl);
+    if (tl > 0) this.quadraticCurveTo(rx, ry, rx + tl, ry);
+    this.closePath();
+  };
+}
+
 async function bootstrap(): Promise<void> {
+  installCanvasRoundRectPolyfill();
   try {
     await initAssetRouter({ timeoutMs: 650 });
   } catch {

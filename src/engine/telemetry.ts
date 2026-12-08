@@ -193,9 +193,13 @@ function shortenSourcePath(filename: string | undefined): string {
   }
 }
 
+/** Third-party extension / in-app WebView ad-injector noise we never generate. */
+const THIRD_PARTY_NOISE_RE =
+  /^(?:Script error\.?$|Rejection:\s*Ad loaded,\s*but response or ad data is empty|ResizeObserver loop (?:limit exceeded|completed with undelivered notifications))/i;
+
 function recordClientError(kind: 'error' | 'rejection', rawText: string): void {
   const concise = normalizeErrorText(rawText);
-  if (!concise) return;
+  if (!concise || THIRD_PARTY_NOISE_RE.test(concise)) return;
 
   recentErrorRing.push(concise);
   while (recentErrorRing.length > MAX_RECENT_ERRORS) {
