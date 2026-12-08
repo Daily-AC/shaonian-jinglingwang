@@ -911,7 +911,7 @@ const OctSkillCard: React.FC<{
           background: `linear-gradient(180deg, ${tm.highlight} 0%, ${tm.bg} 42%, ${tm.border} 100%)`,
         }}
       >
-        {/* Left element square crest + 物理/特殊/变化 label */}
+        {/* Left element circular crest + 物理/特殊/变化 label */}
         <div
           style={{
             width: 34,
