@@ -757,14 +757,17 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
     const isHtml = ext === '.html';
+    const isProbeAsset = decodedPath === '/assets/probe.png' || decodedPath === '/assets/probe.webp';
     const isHashedAsset =
       decodedPath.startsWith('/assets/') ||
       path.relative(distDir, filePath).startsWith(`assets${path.sep}`);
-    const cacheControl = isHtml
-      ? 'no-cache'
-      : isHashedAsset
-        ? 'public, max-age=31536000, immutable'
-        : 'public, max-age=3600';
+    const cacheControl = isProbeAsset
+      ? 'no-store'
+      : isHtml
+        ? 'no-cache'
+        : isHashedAsset
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=3600';
 
     const rangeHeader = req.headers.range;
     const compressible = STATIC_COMPRESSIBLE_EXTS.has(ext) && stat.size >= STATIC_COMPRESS_MIN_BYTES;

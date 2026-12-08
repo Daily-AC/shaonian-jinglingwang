@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { applyLocalAssetFallback, assetUrl, toLocalAssetFallback } from '../utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 
 /** 全部 22 枚 2013–2014 Flash 厚描边高光手绘真透明 UI 图标 */
 export const UI_ICONS = {
@@ -370,13 +370,11 @@ export const UiIcon: React.FC<{
   style?: React.CSSProperties;
   shadow?: boolean;
 }> = ({ name, size = 36, alt = '', className, style, shadow = true }) => {
-  const [cdnFallback, setCdnFallback] = useState(false);
   const [failed, setFailed] = useState(false);
   const rawSrc = UI_ICONS[name];
-  const resolvedSrc = cdnFallback ? rawSrc : assetUrl(rawSrc);
+  const resolvedSrc = assetUrl(rawSrc);
 
   useEffect(() => {
-    setCdnFallback(false);
     setFailed(false);
   }, [name]);
 
@@ -412,9 +410,8 @@ export const UiIcon: React.FC<{
       height={size}
       alt={alt}
       draggable={false}
-      onError={() => {
-        if (!cdnFallback && toLocalAssetFallback(resolvedSrc)) {
-          setCdnFallback(true);
+      onError={(e) => {
+        if (applyLocalAssetFallback(e.currentTarget)) {
           return;
         }
         setFailed(true);
@@ -441,13 +438,11 @@ export const ItemSpriteIcon: React.FC<{
   style?: React.CSSProperties;
   glow?: boolean;
 }> = ({ itemId, size = 48, alt = '', className, style, glow = false }) => {
-  const [cdnFallback, setCdnFallback] = useState(false);
   const [failed, setFailed] = useState(false);
   const rawSrc = ITEM_ICONS[itemId] ?? `./assets/items/${itemId}.png`;
-  const src = cdnFallback ? rawSrc : assetUrl(rawSrc);
+  const src = assetUrl(rawSrc);
 
   useEffect(() => {
-    setCdnFallback(false);
     setFailed(false);
   }, [itemId]);
 
@@ -474,9 +469,8 @@ export const ItemSpriteIcon: React.FC<{
       height={size}
       alt={alt}
       draggable={false}
-      onError={() => {
-        if (!cdnFallback && toLocalAssetFallback(src)) {
-          setCdnFallback(true);
+      onError={(e) => {
+        if (applyLocalAssetFallback(e.currentTarget)) {
           return;
         }
         setFailed(true);

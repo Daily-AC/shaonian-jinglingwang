@@ -11,7 +11,7 @@ import {
 import { TYPE_META } from '../data/typeChart.ts';
 import { SERVERS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
-import { applyLocalAssetFallback, assetUrl, toLocalAssetFallback } from '../utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl, getNextAssetFallback, recordAssetLoadFailure } from '../utils/assetUrl.ts';
 import { FlashModal, UiIcon } from './FlashChrome.tsx';
 import { SpriteBallIcon, StarTierBadge } from './Icons.tsx';
 export { LoginScreen, type LoginScreenProps } from './LoginScreen.tsx';
@@ -1419,9 +1419,10 @@ export const PrologueCinema: React.FC<PrologueCinemaProps> = ({ onFinish, muted 
           playsInline
           preload="auto"
           onError={() => {
-            const localFb = toLocalAssetFallback(videoSrc);
-            if (localFb && localFb !== videoSrc) {
-              setVideoSrc(localFb);
+            recordAssetLoadFailure(videoSrc);
+            const nextFb = getNextAssetFallback(videoSrc);
+            if (nextFb && nextFb !== videoSrc) {
+              setVideoSrc(nextFb);
             } else {
               setVideoFailed(true);
             }
@@ -1615,9 +1616,10 @@ export const MegaEvoCinema: React.FC<MegaEvoCinemaProps> = ({
           playsInline
           preload="auto"
           onError={() => {
-            const localFb = toLocalAssetFallback(videoSrc);
-            if (localFb && localFb !== videoSrc) {
-              setVideoSrc(localFb);
+            recordAssetLoadFailure(videoSrc);
+            const nextFb = getNextAssetFallback(videoSrc);
+            if (nextFb && nextFb !== videoSrc) {
+              setVideoSrc(nextFb);
             } else {
               setVideoFailed(true);
             }

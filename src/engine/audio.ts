@@ -13,7 +13,7 @@
  */
 
 import type { BgmSource, MusicTrackId, SfxId } from '../data/types.ts';
-import { assetUrl } from '../utils/assetUrl.ts';
+import { getAssetCandidates, recordAssetLoadFailure, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
 
 /** 双源实证母带化原声 MP3 曲目映射（null 表示使用内置温暖八音盒/凯旋合成器） */
 export const ORIGINAL_BGM_URLS: Record<MusicTrackId, string | null> = {
@@ -758,7 +758,9 @@ export class AudioEngine {
     }
 
     const rawTargetUrl = this.bgmSource === 'original' ? ORIGINAL_BGM_URLS[track] : null;
-    const targetUrl = rawTargetUrl ? assetUrl(rawTargetUrl) : null;
+    const targetUrl = rawTargetUrl
+      ? (getAssetCandidates(rawTargetUrl).find((u) => !this.failedUrls.has(u)) ?? null)
+      : null;
     const canUseHtmlAudio =
       Boolean(targetUrl) &&
       typeof window !== 'undefined' &&
@@ -780,6 +782,7 @@ export class AudioEngine {
               void playPromise
                 .then(() => {
                   if (token === this.htmlPlayToken && this.activeHtmlAudio === el) {
+                    recordAssetLoadSuccess(targetUrl);
                     this.startHtmlFadeIn(el, fadeSec, token);
                   }
                 })
@@ -787,6 +790,7 @@ export class AudioEngine {
                   this.handleHtmlPlayError(err, targetUrl, track, fadeSec, token, el);
                 });
             } else {
+              recordAssetLoadSuccess(targetUrl);
               this.startHtmlFadeIn(el, fadeSec, token);
             }
           } catch (err: unknown) {
@@ -825,6 +829,7 @@ export class AudioEngine {
         () => {
           if (token !== this.htmlPlayToken) return;
           this.failedUrls.add(targetUrl);
+          recordAssetLoadFailure(targetUrl);
           if (this.activeHtmlAudio === el) {
             this.clearActiveHtmlFadeTimer();
             this.activeHtmlAudio = null;
@@ -832,6 +837,10 @@ export class AudioEngine {
             this.activeHtmlFade = 0;
           }
           this.disposeHtmlElement(el);
+          if (rawTargetUrl && getAssetCandidates(rawTargetUrl).some((u) => !this.failedUrls.has(u))) {
+            this.playBgmInternal(track, Math.min(fadeSec, 0.25), true);
+            return;
+          }
           this.startSynthBgm(track, Math.min(fadeSec, 0.35));
         },
         { once: true },
@@ -846,6 +855,7 @@ export class AudioEngine {
                 this.disposeHtmlElement(el);
                 return;
               }
+              recordAssetLoadSuccess(targetUrl);
               this.startHtmlFadeIn(el, fadeSec, token);
             })
             .catch((err: unknown) => {
@@ -888,6 +898,7 @@ export class AudioEngine {
       return;
     }
     this.failedUrls.add(url);
+    recordAssetLoadFailure(url);
     if (this.activeHtmlAudio === el) {
       this.clearActiveHtmlFadeTimer();
       this.activeHtmlAudio = null;
@@ -895,6 +906,11 @@ export class AudioEngine {
       this.activeHtmlFade = 0;
     }
     this.disposeHtmlElement(el);
+    const rawTargetUrl = this.bgmSource === 'original' ? ORIGINAL_BGM_URLS[track] : null;
+    if (rawTargetUrl && getAssetCandidates(rawTargetUrl).some((u) => !this.failedUrls.has(u))) {
+      this.playBgmInternal(track, Math.min(fadeSec, 0.25), true);
+      return;
+    }
     this.startSynthBgm(track, Math.min(fadeSec, 0.35));
   }
 

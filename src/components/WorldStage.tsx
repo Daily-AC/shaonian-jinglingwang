@@ -24,7 +24,7 @@ import {
   resolveHeroCostumeSprite,
   resolveHeroWalkFrame,
 } from './FlashChrome.tsx';
-import { assetUrl, toLocalAssetFallback } from '../utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
 
 export const STAGE_WIDTH = 960;
 export const STAGE_HEIGHT = 560;
@@ -333,12 +333,11 @@ function getCachedImage(src: string): CachedImg {
   const resolved = assetUrl(src);
   img.decoding = 'async';
   img.onload = () => {
+    recordAssetLoadSuccess(img.src);
     entry.status = 'loaded';
   };
   img.onerror = () => {
-    const localFb = toLocalAssetFallback(img.src);
-    if (localFb && img.getAttribute('src') !== localFb) {
-      img.src = localFb;
+    if (applyLocalAssetFallback(img)) {
       return;
     }
     entry.status = 'error';

@@ -1,41 +1,793 @@
-const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-const rawCdnBase = metaEnv?.VITE_CDN_BASE ?? '';
-
-export const CDN_BASE = String(rawCdnBase).replace(/\/+$/, '');
-
 /**
- * Rewrite canonical `./assets/...` relative paths to `${CDN_BASE}/...` when `VITE_CDN_BASE` is configured.
- * Canonical data tables in `src/data/*` keep `./assets/...` intact for test compatibility.
+ * Multi-source network-aware static media asset router for 《少年精灵王》.
+ *
+ * Security invariant: ONLY routes static media files (images/audio/video under `./assets/...`)
+ * to external mirrors — NEVER executable `.js`/`.mjs`/`.css`/`.html`.
+ *
+ * Canonical data tables in `src/data/*` keep `./assets/...` relative paths intact
+ * for unit/contract test compatibility.
+ *
+ * Build-time environment variables (all optional; empty => pure same-origin `./assets/...`):
+ *   VITE_ASSET_MIRRORS           Comma-separated `id|label|baseUrl[|flags]` entries.
+ *                                Flags joined by `+`: `webp` (exact lossless .webp for .png),
+ *                                `range` (reliable HTTP 206 Partial Content for .mp4/.mp3).
+ *   VITE_CDN_BASE                Legacy single-mirror fallback when VITE_ASSET_MIRRORS is unset.
+ *   VITE_ASSET_VERSION           Appended as `?v=<ver>` on same-origin URLs to bust `immutable` cache.
+ *   VITE_ASSET_LOCAL_WEBP        Set to `1` when same-origin `dist/assets/` serves side-by-side `.webp`.
+ *   VITE_ASSET_ORIGIN_HANDICAP_MS  Head-start (ms) given to free external mirrors over same-origin (default 320).
  */
-export function resolveAssetUrl(path: string, cdnBase: string = CDN_BASE): string {
-  const cleanBase = cdnBase.replace(/\/+$/, '');
-  if (!cleanBase || !path.startsWith('./assets/')) return path;
-  return `${cleanBase}/${path.slice('./assets/'.length)}`;
+
+export interface AssetMirrorConfig {
+  id: string;
+  label: string;
+  baseUrl: string;
+  webp: boolean;
+  range: boolean;
+  queryVer: boolean;
 }
 
-export function assetUrl(path: string): string {
-  return resolveAssetUrl(path, CDN_BASE);
+export interface AssetMirrorProbeResult {
+  id: string;
+  label: string;
+  ok: boolean;
+  rttMs: number | null;
+  failures: number;
+  demoted: boolean;
+}
+
+export interface AssetRouterSnapshot {
+  initialized: boolean;
+  activeMirrorId: string;
+  preferredMirrorId: string;
+  losslessWebp: boolean;
+  assetVersion: string;
+  rankedOrder: string[];
+  mirrors: AssetMirrorProbeResult[];
+}
+
+const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+const rawCdnBase = String(metaEnv?.VITE_CDN_BASE ?? '').trim().replace(/\/+$/, '');
+const rawMirrorsEnv = String(metaEnv?.VITE_ASSET_MIRRORS ?? '').trim();
+export const ASSET_VERSION = String(metaEnv?.VITE_ASSET_VERSION ?? '').trim();
+const LOCAL_WEBP_ENABLED = String(metaEnv?.VITE_ASSET_LOCAL_WEBP ?? '').trim() === '1';
+const parsedHandicap = Number(metaEnv?.VITE_ASSET_ORIGIN_HANDICAP_MS ?? '320');
+const ORIGIN_HANDICAP_MS = Number.isFinite(parsedHandicap) && parsedHandicap >= 0 ? parsedHandicap : 320;
+
+const ORIGIN_ID = 'origin';
+const PREF_STORAGE_KEY = 'snjlw_asset_mirror_pref';
+const PROBE_CACHE_KEY = 'snjlw_asset_probe_v1';
+const PROBE_CACHE_TTL_MS = 30 * 60 * 1000;
+const CIRCUIT_BREAKER_THRESHOLD = 3;
+
+const MEDIA_PATH_RE = /^\.\/assets\/(?:(?:maps|sprites|npcs|items|ui|audio|video)\/.+|probe\.(?:png|webp))$/i;
+const SAFE_MEDIA_EXT_RE = /\.(?:png|jpe?g|webp|gif|mp3|m4a|mp4|woff2)$/i;
+const STREAM_MEDIA_EXT_RE = /\.(?:mp4|mp3|m4a)$/i;
+// Minimal valid 26-byte 1x1 lossless WebP (VP8L) with alpha
+const LOSSLESS_WEBP_DATA_URI =
+  'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+
+/** Parse comma-separated `id|label|baseUrl[|flags]` mirror specs. */
+export function parseMirrorSpecs(raw: string, legacyCdnBase = ''): AssetMirrorConfig[] {
+  const out: AssetMirrorConfig[] = [];
+  const seenIds = new Set<string>();
+  const seenUrls = new Set<string>();
+
+  if (raw.trim()) {
+    for (const part of raw.split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const segs = trimmed.split('|').map((s) => s.trim());
+      let id = '';
+      let label = '';
+      let baseUrl = '';
+      let flagsRaw = '';
+      if (segs.length === 1) {
+        baseUrl = segs[0];
+        id = `m${out.length + 1}`;
+        label = `镜像 ${out.length + 1}`;
+      } else if (segs.length === 2) {
+        [id, baseUrl] = segs;
+        label = id;
+      } else {
+        [id, label, baseUrl, flagsRaw = ''] = segs;
+      }
+      const cleanUrl = baseUrl.replace(/\/+$/, '');
+      if (!id || id === ORIGIN_ID || !/^https?:\/\//i.test(cleanUrl)) continue;
+      if (seenIds.has(id) || seenUrls.has(cleanUrl)) continue;
+      const flagSet = new Set(
+        flagsRaw
+          .toLowerCase()
+          .split(/[+;/\s]+/)
+          .filter(Boolean),
+      );
+      seenIds.add(id);
+      seenUrls.add(cleanUrl);
+      out.push({
+        id,
+        label: label || id,
+        baseUrl: cleanUrl,
+        webp: flagSet.has('webp'),
+        range: flagSet.has('range') || flagSet.has('media'),
+        queryVer: flagSet.has('qv') || flagSet.has('ver'),
+      });
+    }
+  } else if (legacyCdnBase && /^https?:\/\//i.test(legacyCdnBase)) {
+    const clean = legacyCdnBase.replace(/\/+$/, '');
+    out.push({
+      id: 'cdn',
+      label: '默认加速',
+      baseUrl: clean,
+      webp: false,
+      range: true,
+      queryVer: false,
+    });
+  }
+
+  return out;
+}
+
+const CONFIGURED_MIRRORS: readonly AssetMirrorConfig[] = parseMirrorSpecs(rawMirrorsEnv, rawCdnBase);
+const MIRROR_BY_ID = new Map<string, AssetMirrorConfig>(CONFIGURED_MIRRORS.map((m) => [m.id, m]));
+const CONFIG_SIGNATURE = `${ASSET_VERSION}|${CONFIGURED_MIRRORS.map((m) => `${m.id}=${m.baseUrl}`).join(',')}`;
+
+/** Legacy export kept for backwards compatibility (points to first configured mirror or ''). */
+export const CDN_BASE: string = CONFIGURED_MIRRORS[0]?.baseUrl ?? rawCdnBase;
+
+let routerInitialized = false;
+let initPromise: Promise<AssetRouterSnapshot> | null = null;
+let globalListenersInstalled = false;
+let supportsLosslessWebp = false;
+let preferredMirrorId = 'auto';
+let rankedIds: string[] = [...CONFIGURED_MIRRORS.map((m) => m.id), ORIGIN_ID];
+const rttById = new Map<string, number | null>();
+const okById = new Map<string, boolean>();
+const consecutiveFailuresById = new Map<string, number>();
+const demotedIds = new Set<string>();
+
+function isSafeMediaAsset(canonicalPath: string): boolean {
+  return MEDIA_PATH_RE.test(canonicalPath) && SAFE_MEDIA_EXT_RE.test(canonicalPath);
+}
+
+function readStoredPreference(): string {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const v = window.localStorage.getItem(PREF_STORAGE_KEY);
+    if (!v || v === 'auto' || v === ORIGIN_ID || MIRROR_BY_ID.has(v)) {
+      return v || 'auto';
+    }
+  } catch {
+    // Ignore storage errors (private mode / sandbox)
+  }
+  return 'auto';
+}
+
+interface CachedProbePayload {
+  sig: string;
+  ts: number;
+  ranked: string[];
+  rtts: Record<string, number | null>;
+  webp?: boolean;
+}
+
+function readCachedProbe(): CachedProbePayload | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(PROBE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedProbePayload>;
+    if (
+      parsed.sig !== CONFIG_SIGNATURE ||
+      typeof parsed.ts !== 'number' ||
+      Date.now() - parsed.ts > PROBE_CACHE_TTL_MS ||
+      !Array.isArray(parsed.ranked)
+    ) {
+      return null;
+    }
+    const validRanked = parsed.ranked.filter(
+      (id): id is string => typeof id === 'string' && (id === ORIGIN_ID || MIRROR_BY_ID.has(id)),
+    );
+    if (validRanked.length === 0) return null;
+    return {
+      sig: parsed.sig,
+      ts: parsed.ts,
+      ranked: validRanked,
+      rtts: (parsed.rtts && typeof parsed.rtts === 'object' ? parsed.rtts : {}) as Record<string, number | null>,
+      webp: typeof parsed.webp === 'boolean' ? parsed.webp : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProbe(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const rtts: Record<string, number | null> = {};
+    for (const [k, v] of rttById.entries()) rtts[k] = v;
+    const payload: CachedProbePayload = {
+      sig: CONFIG_SIGNATURE,
+      ts: Date.now(),
+      ranked: rankedIds,
+      rtts,
+      webp: supportsLosslessWebp,
+    };
+    window.sessionStorage.setItem(PROBE_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function appendVersionQuery(url: string, version: string = ASSET_VERSION): string {
+  if (!version) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}v=${encodeURIComponent(version)}`;
+}
+
+function stripQueryAndHash(url: string): string {
+  const q = url.search(/[?#]/);
+  return q >= 0 ? url.slice(0, q) : url;
+}
+
+function toWebpRel(rel: string): string {
+  return rel.replace(/\.png$/i, '.webp');
+}
+
+function normalizeRankedOrder(ids: string[]): string[] {
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  for (const id of ids) {
+    if ((id === ORIGIN_ID || MIRROR_BY_ID.has(id)) && !seen.has(id)) {
+      seen.add(id);
+      valid.push(id);
+    }
+  }
+  for (const m of CONFIGURED_MIRRORS) {
+    if (!seen.has(m.id)) {
+      seen.add(m.id);
+      valid.push(m.id);
+    }
+  }
+  if (!seen.has(ORIGIN_ID)) valid.push(ORIGIN_ID);
+  return valid;
+}
+
+function getEffectiveOrder(): string[] {
+  const base = normalizeRankedOrder(rankedIds);
+  const healthy = base.filter((id) => id === ORIGIN_ID || !demotedIds.has(id));
+  const demoted = base.filter((id) => id !== ORIGIN_ID && demotedIds.has(id));
+  const combined = [...healthy, ...demoted];
+
+  if (preferredMirrorId !== 'auto' && (preferredMirrorId === ORIGIN_ID || MIRROR_BY_ID.has(preferredMirrorId))) {
+    return [preferredMirrorId, ...combined.filter((id) => id !== preferredMirrorId)];
+  }
+  return combined;
+}
+
+function buildMirrorUrl(mirrorId: string, rel: string, useWebp: boolean): string {
+  const isPng = /\.png$/i.test(rel);
+  const outRel = isPng && useWebp ? toWebpRel(rel) : rel;
+  if (mirrorId === ORIGIN_ID) {
+    return appendVersionQuery(`./assets/${outRel}`);
+  }
+  const m = MIRROR_BY_ID.get(mirrorId);
+  if (!m) return appendVersionQuery(`./assets/${rel}`);
+  const full = `${m.baseUrl}/${outRel}`;
+  return m.queryVer ? appendVersionQuery(full) : full;
 }
 
 /**
- * Convert a CDN-hosted URL back to local `./assets/...` for automatic `<img onError>` fallback.
+ * Identify which mirror ID owns a given URL (returns `null` if unknown/external unrelated URL).
+ */
+export function identifyMirrorFromUrl(url: string): string | null {
+  if (!url) return null;
+  const clean = stripQueryAndHash(url);
+  for (const m of CONFIGURED_MIRRORS) {
+    if (clean.startsWith(`${m.baseUrl}/`)) return m.id;
+  }
+  if (clean.startsWith('./assets/') || clean.startsWith('/assets/')) return ORIGIN_ID;
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    const originPrefix = `${window.location.origin}/assets/`;
+    if (clean.startsWith(originPrefix)) return ORIGIN_ID;
+  }
+  return null;
+}
+
+/**
+ * Recover canonical `./assets/...` relative path from a resolved mirror/local URL.
+ * When `restorePngExt` is true (default), converts upgraded `.webp` back to `.png`.
+ */
+export function extractCanonicalAssetPath(url: string, restorePngExt = true): string | null {
+  if (!url) return null;
+  const clean = stripQueryAndHash(url);
+  let rel: string | null = null;
+
+  for (const m of CONFIGURED_MIRRORS) {
+    const prefix = `${m.baseUrl}/`;
+    if (clean.startsWith(prefix)) {
+      rel = clean.slice(prefix.length);
+      break;
+    }
+  }
+  if (rel === null) {
+    if (clean.startsWith('./assets/')) {
+      rel = clean.slice('./assets/'.length);
+    } else if (clean.startsWith('/assets/')) {
+      rel = clean.slice('/assets/'.length);
+    } else if (typeof window !== 'undefined' && window.location?.origin) {
+      const originPrefix = `${window.location.origin}/assets/`;
+      if (clean.startsWith(originPrefix)) {
+        rel = clean.slice(originPrefix.length);
+      }
+    }
+  }
+  if (!rel) return null;
+  const normalizedRel = restorePngExt && /\.webp$/i.test(rel) ? rel.replace(/\.webp$/i, '.png') : rel;
+  const canon = `./assets/${normalizedRel}`;
+  return isSafeMediaAsset(canon) ? canon : null;
+}
+
+/**
+ * Build the ordered, deduplicated list of candidate URLs for a canonical `./assets/...` media path.
+ * Always ends with canonical same-origin `./assets/...` (with `?v=` if ASSET_VERSION is set).
+ */
+export function getAssetCandidates(path: string): string[] {
+  if (!path.startsWith('./assets/') || !isSafeMediaAsset(path)) return [path];
+  const rel = path.slice('./assets/'.length);
+  const isPng = /\.png$/i.test(rel);
+  const isStream = STREAM_MEDIA_EXT_RE.test(rel);
+  const order = getEffectiveOrder();
+
+  const candidates: string[] = [];
+  const pushUnique = (u: string) => {
+    if (!candidates.includes(u)) candidates.push(u);
+  };
+
+  for (const id of order) {
+    if (id === ORIGIN_ID) {
+      if (isPng && supportsLosslessWebp && LOCAL_WEBP_ENABLED) {
+        pushUnique(buildMirrorUrl(ORIGIN_ID, rel, true));
+      }
+      pushUnique(buildMirrorUrl(ORIGIN_ID, rel, false));
+      continue;
+    }
+    const m = MIRROR_BY_ID.get(id);
+    if (!m) continue;
+    // Skip mirrors known dead or circuit-broken unless explicitly chosen by the user.
+    if (preferredMirrorId !== id && (demotedIds.has(id) || okById.get(id) === false)) continue;
+    // Skip non-Range mirrors for streaming MP4/MP3 unless user explicitly chose this mirror,
+    // so iOS Safari HTTP 206 playback stays reliable.
+    if (isStream && !m.range && preferredMirrorId !== id) continue;
+    if (isPng && m.webp && supportsLosslessWebp) {
+      pushUnique(buildMirrorUrl(id, rel, true));
+    } else if (!isPng || !m.webp) {
+      pushUnique(buildMirrorUrl(id, rel, false));
+    }
+  }
+
+  // Always guarantee canonical same-origin fallback strictly at the tail
+  const localCanonical = buildMirrorUrl(ORIGIN_ID, rel, false);
+  const existingIdx = candidates.indexOf(localCanonical);
+  if (existingIdx >= 0 && existingIdx !== candidates.length - 1) {
+    // Only stop at origin if origin was ranked first (slow mirrors after origin aren't worth retrying)
+    candidates.splice(existingIdx + 1);
+  } else {
+    pushUnique(localCanonical);
+  }
+  return candidates;
+}
+
+/**
+ * Rewrite canonical `./assets/...` relative paths to a specific CDN base (pure helper)
+ * or, when `cdnBase` is omitted, to the active router's fastest mirror.
+ */
+export function resolveAssetUrl(path: string, cdnBase?: string): string {
+  if (!path.startsWith('./assets/') || !isSafeMediaAsset(path)) return path;
+  if (cdnBase !== undefined) {
+    const cleanBase = cdnBase.replace(/\/+$/, '');
+    if (!cleanBase) return appendVersionQuery(path);
+    return `${cleanBase}/${path.slice('./assets/'.length)}`;
+  }
+  return getAssetCandidates(path)[0] ?? path;
+}
+
+/** Resolve canonical `./assets/...` media path via the active network-aware mirror router. */
+export function assetUrl(path: string): string {
+  return resolveAssetUrl(path);
+}
+
+/** Record a successful media load (clears consecutive failure count for that mirror). */
+export function recordAssetLoadSuccess(url: string): void {
+  const id = identifyMirrorFromUrl(url);
+  if (!id || id === ORIGIN_ID) return;
+  consecutiveFailuresById.set(id, 0);
+}
+
+/** Record a failed media load and demote flaky mirrors after repeated consecutive failures. */
+export function recordAssetLoadFailure(url: string): void {
+  const id = identifyMirrorFromUrl(url);
+  if (!id || id === ORIGIN_ID) return;
+  const nextCount = (consecutiveFailuresById.get(id) ?? 0) + 1;
+  consecutiveFailuresById.set(id, nextCount);
+  if (nextCount >= CIRCUIT_BREAKER_THRESHOLD) {
+    demotedIds.add(id);
+  }
+}
+
+function urlsMatch(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (typeof window !== 'undefined' && window.location?.href) {
+    try {
+      return new URL(a, window.location.href).href === new URL(b, window.location.href).href;
+    } catch {
+      return false;
+    }
+  }
+  return stripQueryAndHash(a) === stripQueryAndHash(b);
+}
+
+/**
+ * Return the next cascading fallback URL after `currentSrc`, or `null` when already at
+ * canonical same-origin (so caller-specific fallbacks like shiny CSS tint or inline SVG can run).
+ */
+export function getNextAssetFallback(currentSrc: string, canonicalHint?: string): string | null {
+  const canon = canonicalHint && isSafeMediaAsset(canonicalHint)
+    ? canonicalHint
+    : extractCanonicalAssetPath(currentSrc);
+  if (!canon) return null;
+  const candidates = getAssetCandidates(canon);
+  const idx = candidates.findIndex((c) => urlsMatch(c, currentSrc));
+  if (idx >= 0) {
+    return candidates[idx + 1] ?? null;
+  }
+  // If `currentSrc` is an external mirror URL not in the active subset, fall straight to same-origin.
+  const id = identifyMirrorFromUrl(currentSrc);
+  if (id && id !== ORIGIN_ID) {
+    return candidates[candidates.length - 1] ?? null;
+  }
+  return null;
+}
+
+/**
+ * Backwards-compatible alias: returns next fallback URL (mirror cascade -> canonical same-origin)
+ * or `null` when already on canonical local asset.
  */
 export function toLocalAssetFallback(src: string): string | null {
-  if (!CDN_BASE) return null;
-  const prefix = `${CDN_BASE}/`;
-  if (!src.startsWith(prefix)) return null;
-  return `./assets/${src.slice(prefix.length)}`;
+  return getNextAssetFallback(src);
 }
 
 /**
- * One-shot `<img onError>` fallback from CDN URL back to local `./assets/...`.
+ * Cascading `<img onError>` fallback across all mirrors -> local `.webp` -> canonical local `.png`.
+ * Returns `true` when `img.src` was advanced to a backup URL, or `false` when exhausted
+ * (allowing caller fallbacks such as `SpriteArt` shiny hue-rotate or inline SVG icons to fire).
  */
 export function applyLocalAssetFallback(img: HTMLImageElement): boolean {
-  if (img.dataset.cdnFallbackApplied === '1') return false;
   const attrSrc = img.getAttribute('src') ?? '';
-  const fb = toLocalAssetFallback(attrSrc) ?? toLocalAssetFallback(img.src);
-  if (!fb) return false;
+  const failingUrl = attrSrc || img.src;
+  const canon = extractCanonicalAssetPath(failingUrl) ?? extractCanonicalAssetPath(img.src);
+  if (!canon) return false;
+
+  recordAssetLoadFailure(failingUrl);
+
+  const candidates = getAssetCandidates(canon);
+  // Reset per-element step cursor if React reassigned this <img> to a different canonical asset.
+  let nextIdx = 0;
+  if (img.dataset.assetCanon === canon && img.dataset.assetFallbackIdx !== undefined) {
+    nextIdx = Number(img.dataset.assetFallbackIdx) + 1;
+  } else {
+    const matched = candidates.findIndex((c) => urlsMatch(c, failingUrl) || urlsMatch(c, img.src));
+    nextIdx = matched >= 0 ? matched + 1 : candidates.length - 1;
+  }
+
+  while (nextIdx < candidates.length) {
+    const cand = candidates[nextIdx];
+    if (!urlsMatch(cand, failingUrl) && !urlsMatch(cand, img.src)) {
+      img.dataset.assetCanon = canon;
+      img.dataset.assetFallbackIdx = String(nextIdx);
+      img.dataset.cdnFallbackApplied = cand.startsWith('./assets/') && !/\.webp(?:$|\?)/i.test(cand) ? '1' : '0';
+      img.src = cand;
+      return true;
+    }
+    nextIdx += 1;
+  }
+
+  img.dataset.assetCanon = canon;
+  img.dataset.assetFallbackIdx = String(candidates.length);
   img.dataset.cdnFallbackApplied = '1';
-  img.src = fb;
-  return true;
+  return false;
+}
+
+function probeImageUrl(url: string, timeoutMs: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    if (typeof Image === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let settled = false;
+    const finish = (rtt: number | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      resolve(rtt);
+    };
+    const timer = window.setTimeout(() => finish(null), timeoutMs);
+    img.decoding = 'async';
+    img.onload = () => {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      finish(img.naturalWidth > 0 ? Math.max(1, Math.round(now - start)) : null);
+    };
+    img.onerror = () => finish(null);
+    img.src = url;
+  });
+}
+
+function detectLosslessWebp(): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') {
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = window.setTimeout(() => resolve(false), 180);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(img.width === 1 && img.height === 1);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(false);
+    };
+    img.src = LOSSLESS_WEBP_DATA_URI;
+  });
+}
+
+function recomputeRankingFromRtts(): void {
+  const scored: Array<{ id: string; score: number }> = [];
+  for (const m of CONFIGURED_MIRRORS) {
+    const rtt = rttById.get(m.id);
+    if (typeof rtt === 'number') {
+      scored.push({ id: m.id, score: rtt });
+    }
+  }
+  const originRtt = rttById.get(ORIGIN_ID);
+  if (typeof originRtt === 'number') {
+    scored.push({ id: ORIGIN_ID, score: originRtt + ORIGIN_HANDICAP_MS });
+  }
+  scored.sort((a, b) => a.score - b.score);
+  if (scored.length > 0) {
+    rankedIds = normalizeRankedOrder(scored.map((s) => s.id));
+  }
+}
+
+function installGlobalAssetListeners(): void {
+  if (globalListenersInstalled || typeof document === 'undefined') return;
+  globalListenersInstalled = true;
+
+  document.addEventListener(
+    'error',
+    (ev) => {
+      const target = ev.target;
+      if (!(target instanceof HTMLImageElement)) return;
+      const src = target.getAttribute('src') ?? target.src;
+      if (!src) return;
+      // Only intercept while an external mirror or `.webp` upgrade fallback remains;
+      // canonical local `.png` errors propagate untouched to component `onError` handlers.
+      const mirrorId = identifyMirrorFromUrl(src);
+      const isUpgradedWebp = mirrorId === ORIGIN_ID && /\.webp(?:$|\?)/i.test(src);
+      if ((mirrorId && mirrorId !== ORIGIN_ID) || isUpgradedWebp) {
+        if (applyLocalAssetFallback(target)) {
+          ev.stopImmediatePropagation();
+        }
+      }
+    },
+    true,
+  );
+
+  document.addEventListener(
+    'load',
+    (ev) => {
+      const target = ev.target;
+      if (target instanceof HTMLImageElement) {
+        recordAssetLoadSuccess(target.getAttribute('src') ?? target.src);
+      }
+    },
+    true,
+  );
+}
+
+export function getAssetMirrors(): ReadonlyArray<AssetMirrorConfig> {
+  return CONFIGURED_MIRRORS;
+}
+
+export function getAssetRouterSnapshot(): AssetRouterSnapshot {
+  const order = getEffectiveOrder();
+  const mirrors: AssetMirrorProbeResult[] = [
+    ...CONFIGURED_MIRRORS.map((m) => ({
+      id: m.id,
+      label: m.label,
+      ok: okById.get(m.id) ?? false,
+      rttMs: rttById.get(m.id) ?? null,
+      failures: consecutiveFailuresById.get(m.id) ?? 0,
+      demoted: demotedIds.has(m.id),
+    })),
+    {
+      id: ORIGIN_ID,
+      label: '直连源',
+      ok: okById.get(ORIGIN_ID) ?? true,
+      rttMs: rttById.get(ORIGIN_ID) ?? null,
+      failures: 0,
+      demoted: false,
+    },
+  ];
+  return {
+    initialized: routerInitialized,
+    activeMirrorId: order[0] ?? ORIGIN_ID,
+    preferredMirrorId,
+    losslessWebp: supportsLosslessWebp,
+    assetVersion: ASSET_VERSION,
+    rankedOrder: order,
+    mirrors,
+  };
+}
+
+export function setPreferredMirror(id: string): AssetRouterSnapshot {
+  const next = id === 'auto' || id === ORIGIN_ID || MIRROR_BY_ID.has(id) ? id : 'auto';
+  preferredMirrorId = next;
+  demotedIds.delete(next);
+  consecutiveFailuresById.set(next, 0);
+  if (typeof window !== 'undefined') {
+    try {
+      if (next === 'auto') window.localStorage.removeItem(PREF_STORAGE_KEY);
+      else window.localStorage.setItem(PREF_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return getAssetRouterSnapshot();
+}
+
+function exposeDebugHandle(): void {
+  if (typeof window === 'undefined') return;
+  const win = window as unknown as {
+    __SNJLW_ASSETS__?: {
+      snapshot: () => AssetRouterSnapshot;
+      setMirror: (id: string) => AssetRouterSnapshot;
+      reprobe: () => Promise<AssetRouterSnapshot>;
+      candidates: (path: string) => string[];
+    };
+  };
+  win.__SNJLW_ASSETS__ = {
+    snapshot: getAssetRouterSnapshot,
+    setMirror: setPreferredMirror,
+    reprobe: () => initAssetRouter({ force: true, timeoutMs: 1200 }),
+    candidates: getAssetCandidates,
+  };
+}
+
+/**
+ * Initialize multi-source mirror routing before React mounts.
+ * - Zero overhead in local dev when no mirrors & no local WebP overlay are configured.
+ * - Reuses 30-min `sessionStorage` probe ranking on reload (0ms).
+ * - Races free external mirrors in parallel (with a small head start over same-origin)
+ *   and caps startup waiting at `timeoutMs` (default 650ms).
+ */
+export function initAssetRouter(opts?: { timeoutMs?: number; force?: boolean }): Promise<AssetRouterSnapshot> {
+  const timeoutMs = opts?.timeoutMs ?? 650;
+  const force = Boolean(opts?.force);
+  if (!force && initPromise) return initPromise;
+
+  initPromise = (async () => {
+    preferredMirrorId = readStoredPreference();
+    installGlobalAssetListeners();
+
+    const needWebpCheck = LOCAL_WEBP_ENABLED || CONFIGURED_MIRRORS.some((m) => m.webp);
+    if (!force && CONFIGURED_MIRRORS.length === 0) {
+      supportsLosslessWebp = needWebpCheck ? await detectLosslessWebp() : false;
+      rankedIds = [ORIGIN_ID];
+      routerInitialized = true;
+      exposeDebugHandle();
+      return getAssetRouterSnapshot();
+    }
+
+    if (!force) {
+      const cached = readCachedProbe();
+      if (cached) {
+        rankedIds = normalizeRankedOrder(cached.ranked);
+        for (const [k, v] of Object.entries(cached.rtts)) {
+          rttById.set(k, v);
+          okById.set(k, typeof v === 'number');
+        }
+        supportsLosslessWebp = cached.webp ?? (needWebpCheck ? await detectLosslessWebp() : false);
+        routerInitialized = true;
+        exposeDebugHandle();
+        return getAssetRouterSnapshot();
+      }
+    }
+
+    rttById.clear();
+    okById.clear();
+    demotedIds.clear();
+    consecutiveFailuresById.clear();
+
+    const webpPromise = needWebpCheck ? detectLosslessWebp() : Promise.resolve(false);
+    const cacheBust = String(Date.now());
+    const fullProbeTimeout = Math.max(2200, timeoutMs + 1200);
+
+    let firstWinnerResolved = false;
+    let resolveFirst!: () => void;
+    const firstReady = new Promise<void>((resolve) => {
+      resolveFirst = () => {
+        if (firstWinnerResolved) return;
+        firstWinnerResolved = true;
+        resolve();
+      };
+    });
+
+    const bootTimer =
+      typeof window !== 'undefined' ? window.setTimeout(resolveFirst, timeoutMs) : null;
+
+    const allProbes: Array<Promise<void>> = CONFIGURED_MIRRORS.map((m) => {
+      const probeFile = m.webp ? 'probe.webp' : 'probe.png';
+      const url = `${m.baseUrl}/${probeFile}?t=${cacheBust}`;
+      return probeImageUrl(url, fullProbeTimeout).then((rtt) => {
+        rttById.set(m.id, rtt);
+        okById.set(m.id, typeof rtt === 'number');
+        if (typeof rtt === 'number') {
+          recomputeRankingFromRtts();
+          // Free external CDN succeeded fast — start rendering right away!
+          resolveFirst();
+        }
+      });
+    });
+
+    // Give free external mirrors `ORIGIN_HANDICAP_MS` head start before probing same-origin
+    // so zero-egress CDNs absorb load when healthy, while throttled networks seamlessly switch to origin.
+    const originProbe = new Promise<void>((resolve) => {
+      const startOrigin = () => {
+        const url = `./assets/probe.png?t=${cacheBust}`;
+        void probeImageUrl(url, fullProbeTimeout).then((rtt) => {
+          rttById.set(ORIGIN_ID, rtt);
+          okById.set(ORIGIN_ID, typeof rtt === 'number');
+          if (typeof rtt === 'number') {
+            recomputeRankingFromRtts();
+            resolveFirst();
+          }
+          resolve();
+        });
+      };
+      if (typeof window !== 'undefined' && ORIGIN_HANDICAP_MS > 0) {
+        window.setTimeout(startOrigin, ORIGIN_HANDICAP_MS);
+      } else {
+        startOrigin();
+      }
+    });
+    allProbes.push(originProbe);
+
+    // Wait for lossless WebP check + (first mirror winner OR boot timeout)
+    const [webpOk] = await Promise.all([webpPromise, firstReady]);
+    supportsLosslessWebp = webpOk;
+    if (bootTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(bootTimer);
+    }
+
+    // If all probes were still pending at boot timeout, prefer origin until background probes finish
+    if (rttById.size === 0 && preferredMirrorId === 'auto') {
+      rankedIds = normalizeRankedOrder([ORIGIN_ID, ...CONFIGURED_MIRRORS.map((m) => m.id)]);
+    }
+
+    routerInitialized = true;
+    exposeDebugHandle();
+
+    // Let slower mirrors finish in background to complete fallback ranking & cache in sessionStorage
+    void Promise.allSettled(allProbes).then(() => {
+      recomputeRankingFromRtts();
+      writeCachedProbe();
+    });
+
+    return getAssetRouterSnapshot();
+  })();
+
+  return initPromise;
 }
