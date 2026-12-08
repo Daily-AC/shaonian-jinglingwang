@@ -44,32 +44,6 @@ function createMotes(count: number): HomeDustMote[] {
   });
 }
 
-function drawFourPointSparkle(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number,
-  fill: string,
-  alpha = 1,
-): void {
-  ctx.save();
-  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  ctx.translate(x, y);
-  ctx.beginPath();
-  for (let i = 0; i < 8; i += 1) {
-    const ang = (i * Math.PI) / 4;
-    const rad = i % 2 === 0 ? r : r * 0.32;
-    const px = Math.cos(ang) * rad;
-    const py = Math.sin(ang) * rad;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.restore();
-}
-
 export function createHomeSceneRenderer(): SceneHooks {
   const motes = createMotes(36);
   let lastFootstepTime = -1;
@@ -229,77 +203,77 @@ export function createHomeSceneRenderer(): SceneHooks {
         const alpha = 0.22 + 0.62 * twinkle * Math.min(1, 0.55 + m.depth * 0.35);
         const radius = m.r * s * (0.88 + 0.24 * twinkle);
 
-        // Soft warm outer bloom
-        ctx.globalAlpha = alpha * 0.28;
-        ctx.fillStyle = '#FFE484';
+        // Soft warm sunlit bokeh outer bloom (no sharp cartoon star glints)
+        ctx.globalAlpha = alpha * 0.24;
+        ctx.fillStyle = '#FFE48A';
         ctx.beginPath();
-        ctx.arc(m.x, m.y, radius * 2.4, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, radius * 2.7, 0, Math.PI * 2);
         ctx.fill();
 
-        // Crisp luminous core
-        ctx.globalAlpha = Math.min(0.92, alpha);
-        ctx.fillStyle = '#FFFCE0';
+        // Gentle luminous dust core
+        ctx.globalAlpha = Math.min(0.68, alpha * 0.78);
+        ctx.fillStyle = '#FFFCE6';
         ctx.beginPath();
-        ctx.arc(m.x, m.y, radius, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, radius * 0.92, 0, Math.PI * 2);
         ctx.fill();
-
-        // Subtle 4-point star glint on bright foreground motes
-        if (m.depth > 1.2 && twinkle > 0.78) {
-          drawFourPointSparkle(ctx, m.x, m.y, radius * 2.2, '#FFFDF2', (twinkle - 0.78) * 3.2);
-        }
       }
       ctx.restore();
 
-      // Ambient Motion #4 (interactive): Subtle warm glint + hover sparkle halo on HOME_SHORTCUTS
+      // Ambient Motion #4 (interactive): Warm painterly hover halo on HOME_SHORTCUTS (clean when idle)
       if (tutorialStep >= 6) {
         for (let i = 0; i < HOME_SHORTCUT_POINTS.length; i += 1) {
           const sc = HOME_SHORTCUT_POINTS[i];
           const pt = worldToHd(sc.x, sc.y);
           const isHovered = hoverKind === 'shortcut' && hoverId === sc.id;
-          const idlePulse = 0.5 + 0.5 * Math.sin(time * 2.4 + i * 1.1);
+          const idlePulse = 0.5 + 0.5 * Math.sin(time * 2.1 + i * 1.15);
 
           if (isHovered) {
-            const haloR = (26 + 4 * Math.sin(time * 5.2)) * s;
+            const haloR = (26 + 4 * Math.sin(time * 4.8)) * s;
             ctx.save();
-            const halo = ctx.createRadialGradient(pt.x, pt.y, 4 * s, pt.x, pt.y, haloR * 1.45);
-            halo.addColorStop(0, 'rgba(255, 248, 184, 0.45)');
-            halo.addColorStop(0.58, 'rgba(255, 214, 72, 0.24)');
+            const halo = ctx.createRadialGradient(pt.x, pt.y, 4 * s, pt.x, pt.y, haloR * 1.5);
+            halo.addColorStop(0, 'rgba(255, 248, 188, 0.48)');
+            halo.addColorStop(0.58, 'rgba(255, 214, 72, 0.22)');
             halo.addColorStop(1, 'rgba(255, 214, 72, 0)');
             ctx.fillStyle = halo;
             ctx.beginPath();
-            ctx.arc(pt.x, pt.y, haloR * 1.45, 0, Math.PI * 2);
+            ctx.arc(pt.x, pt.y, haloR * 1.5, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.beginPath();
             ctx.ellipse(pt.x, pt.y + 4 * s, haloR, haloR * 0.52, 0, 0, Math.PI * 2);
-            ctx.strokeStyle = '#FFF3A8';
+            ctx.strokeStyle = 'rgba(255, 245, 186, 0.92)';
             ctx.lineWidth = 2.4 * s;
             ctx.stroke();
 
+            // Orbiting soft golden light motes (replacing harsh 4-point star stickers)
             for (let k = 0; k < 4; k += 1) {
-              const ang = time * 2.6 + (k * Math.PI) / 2;
+              const ang = time * 2.4 + (k * Math.PI) / 2;
               const sx = pt.x + Math.cos(ang) * haloR * 0.92;
               const sy = pt.y + Math.sin(ang) * haloR * 0.52;
-              drawFourPointSparkle(
-                ctx,
-                sx,
-                sy,
-                (5.2 + Math.sin(time * 6 + k) * 1.2) * s,
-                k % 2 === 0 ? '#FFFDF2' : sc.color,
-                0.95,
-              );
+              const mr = (3.4 + Math.sin(time * 5 + k) * 0.8) * s;
+              const mg = ctx.createRadialGradient(sx, sy, 0.5, sx, sy, mr * 2.1);
+              mg.addColorStop(0, 'rgba(255, 253, 240, 0.95)');
+              mg.addColorStop(0.5, 'rgba(255, 232, 138, 0.45)');
+              mg.addColorStop(1, 'rgba(255, 232, 138, 0)');
+              ctx.fillStyle = mg;
+              ctx.beginPath();
+              ctx.arc(sx, sy, mr * 2.1, 0, Math.PI * 2);
+              ctx.fill();
             }
             ctx.restore();
           } else {
-            // Gentle ambient glint inviting exploration without visual noise
-            drawFourPointSparkle(
-              ctx,
-              pt.x + Math.sin(time * 1.2 + i) * 2.5 * s,
-              pt.y - 2 * s,
-              (4.2 + idlePulse * 1.8) * s,
-              sc.color,
-              0.22 + idlePulse * 0.28,
-            );
+            // Ultra-subtle warm breathing golden glow bead so the Ghibli painting stays clean
+            ctx.save();
+            const br = (7 + idlePulse * 3.5) * s;
+            const bg = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, br);
+            bg.addColorStop(0, `rgba(255, 250, 214, ${0.26 + idlePulse * 0.2})`);
+            bg.addColorStop(0.55, `rgba(255, 216, 98, ${0.12 + idlePulse * 0.1})`);
+            bg.addColorStop(1, 'rgba(255, 216, 98, 0)');
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, br, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
           }
         }
       }

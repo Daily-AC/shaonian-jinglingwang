@@ -401,7 +401,9 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
 
           <div className="battle-hd-hud-foot" style={{ justifyContent: 'flex-end', paddingRight: 4 }}>
             {isGymRestricted && (
-              <span className="battle-hd-restrict-tag">道馆考核 · 禁道具/逃跑</span>
+              <span className="battle-hd-restrict-tag">
+                {resolvedMode === 'gym' ? '道馆考核 · 禁道具/逃跑' : '竞技规则 · 禁道具/逃跑'}
+              </span>
             )}
             <div style={{ display: 'inline-flex', gap: 4 }}>
               {Array.from({ length: 6 }).map((_, i) => (
@@ -639,21 +641,21 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                   >
                     <div className="skill-card-v2-inner">
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                        <ElementBadge type={sk.type} size={38} fontSize={21} />
-                        <span className="stroke-text" style={{ fontSize: 12, fontWeight: 900, color: '#FFF7E0', lineHeight: 1 }}>
+                        <ElementBadge type={sk.type} size={42} fontSize={22} />
+                        <span className="stroke-text" style={{ fontSize: 13, fontWeight: 900, color: '#FFF7E0', lineHeight: 1 }}>
                           {sk.category}
                         </span>
                       </div>
-                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                        <div className="stroke-text" style={{ fontSize: 17, fontWeight: 900, color: '#FFF', lineHeight: 1.15, whiteSpace: 'nowrap' }}>
+                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div className="stroke-text" style={{ fontSize: 19, fontWeight: 900, color: '#FFF', lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {sk.name}
                         </div>
-                        <div className="tabular stroke-text" style={{ fontSize: 13, fontWeight: 800, color: '#FFF4C8', lineHeight: 1.15 }}>
-                          威力 {sk.power > 0 ? sk.power : sk.halfHp ? '半血' : sk.fixedDamage ? sk.fixedDamage : '变化'}
+                        <div className="tabular stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFF4C8', lineHeight: 1.15 }}>
+                          威力 {sk.power > 0 ? sk.power : sk.halfHp ? '半血' : sk.fixedDamage ? sk.fixedDamage : '-'}
                         </div>
                         <div
                           className="tabular stroke-text"
-                          style={{ fontSize: 13, fontWeight: 800, color: pp <= 2 ? '#FF9494' : '#E8F6FF', lineHeight: 1.15 }}
+                          style={{ fontSize: 14, fontWeight: 900, color: pp <= 2 ? '#FF9494' : '#E8F6FF', lineHeight: 1.15 }}
                         >
                           PP {pp}/{sk.pp}
                         </div>
@@ -1135,8 +1137,8 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
             className="parchment-box battle-hd-log-box"
             onClick={onSkipIntroOrWait}
           >
-            <span style={{ fontSize: 16, fontWeight: 900, lineHeight: 1.5, color: '#2B1203' }}>{logText}</span>
-            <span style={{ fontSize: 13, fontWeight: 800, color: '#7A4310', whiteSpace: 'nowrap', flexShrink: 0 }}>
+            <span style={{ fontSize: 19, fontWeight: 900, lineHeight: 1.45, color: '#2B1203' }}>{logText}</span>
+            <span style={{ fontSize: 14.5, fontWeight: 900, color: '#7A4310', whiteSpace: 'nowrap', flexShrink: 0 }}>
               {phase === 'intro' ? '点击跳过 ▶' : phase === 'busy' ? '空格快进 ▶' : ''}
             </span>
           </button>
@@ -1192,7 +1194,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                     }}
                   />
                 )}
-                <span className="stroke-text" style={{ fontSize: 13, color: '#FFE875', marginTop: -2 }}>
+                <span className="stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
                   道具
                 </span>
               </button>
@@ -1217,7 +1219,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
               }}
             >
               <UiIcon name="challenge" size={28} />
-              <span className="stroke-text" style={{ fontSize: 13, color: '#FFE875', marginTop: -2 }}>
+              <span className="stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
                 战斗
               </span>
             </button>
@@ -1242,7 +1244,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                 }}
               >
                 <UiIcon name="party" size={28} />
-                <span className="stroke-text" style={{ fontSize: 13, color: '#FFE875', marginTop: -2 }}>
+                <span className="stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
                   精灵
                 </span>
               </button>
@@ -1263,7 +1265,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                 onClick={onEscape}
               >
                 <HandPaintedIcon name="boot" size={28} />
-                <span className="stroke-text" style={{ fontSize: 13, color: '#FFE875', marginTop: -2 }}>
+                <span className="stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFE875', marginTop: -2 }}>
                   逃跑
                 </span>
               </button>

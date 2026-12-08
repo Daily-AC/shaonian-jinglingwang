@@ -315,40 +315,62 @@ const BattlePlatform: React.FC<{ terrain: TerrainType; x: number; y: number; sid
   side,
 }) => {
   const pal = TERRAIN_PALETTES[terrain] ?? TERRAIN_PALETTES.grass;
-  const gid = `plat_${terrain}_${side}`;
+  const shadowId = `platShadow_${terrain}_${side}`;
+  const haloId = `platHalo_${terrain}_${side}`;
+  const isTechOrArena = terrain === 'tech' || terrain === 'arena';
   return (
     <svg
-      width="428"
-      height="118"
+      width="390"
+      height="104"
       viewBox="0 0 332 92"
       aria-hidden="true"
       style={{
         position: 'absolute',
-        left: x - 214,
-        top: y - 56,
+        left: x - 195,
+        top: y - 48,
         pointerEvents: 'none',
         zIndex: 5,
-        filter: `drop-shadow(0 10px 14px rgba(0,0,0,0.55)) drop-shadow(0 0 16px ${pal.glow})`,
       }}
     >
       <defs>
-        <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={pal.rimTop} />
-          <stop offset="68%" stopColor={pal.rimBot} />
-          <stop offset="100%" stopColor="#1A120C" />
-        </linearGradient>
+        <radialGradient id={shadowId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#1B1006" stopOpacity="0.56" />
+          <stop offset="48%" stopColor="#1B1006" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#1B1006" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={haloId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={pal.core} stopOpacity={isTechOrArena ? '0.28' : '0.18'} />
+          <stop offset="68%" stopColor={pal.rimTop} stopOpacity={isTechOrArena ? '0.16' : '0.08'} />
+          <stop offset="100%" stopColor={pal.rimTop} stopOpacity="0" />
+        </radialGradient>
       </defs>
-      <ellipse cx="166" cy="54" rx="154" ry="30" fill="#18120C" opacity="0.72" />
-      <ellipse cx="166" cy="48" rx="154" ry="31" fill={`url(#${gid})`} stroke="#1E0B03" strokeWidth="3" />
-      <ellipse cx="166" cy="43" rx="146" ry="26" fill={pal.rimTop} opacity="0.88" />
-      <ellipse cx="166" cy="43" rx="108" ry="18" fill={pal.core} stroke={pal.coreEdge} strokeWidth="2.5" />
-      {terrain === 'tech' && <ellipse cx="166" cy="43" rx="78" ry="12" fill="none" stroke="#8CF6FF" strokeWidth="1.8" />}
-      {terrain === 'arena' && <ellipse cx="166" cy="43" rx="82" ry="13" fill="none" stroke="#E0A526" strokeWidth="2" />}
-      <polygon points="34,48 48,28 64,46 56,54 38,54" fill={pal.rock} stroke="#1E0B03" strokeWidth="2.2" strokeLinejoin="round" />
-      <polygon points="50,49 62,36 74,50" fill={pal.tuft} stroke="#1E0B03" strokeWidth="2" strokeLinejoin="round" />
-      <polygon points="274,48 286,27 302,49 288,54" fill={pal.rock} stroke="#1E0B03" strokeWidth="2.2" strokeLinejoin="round" />
-      <polygon points="258,50 272,35 282,50" fill={pal.tuft} stroke="#1E0B03" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M22 44L30 34L36 45M296 44L304 33L312 45" fill={pal.tuft} stroke="#1E0B03" strokeWidth="1.8" strokeLinejoin="round" />
+      {/* Painterly ambient ground glow blending naturally onto the sunlit meadow / marble altar */}
+      <ellipse cx="166" cy="48" rx="152" ry="30" fill={`url(#${haloId})`} />
+      {/* Soft feathered contact shadow anchoring the fighter's feet to the painted earth */}
+      <ellipse cx="166" cy="49" rx="116" ry="22" fill={`url(#${shadowId})`} />
+      {/* Delicate outer luminous positioning ring (zero flat pancake slab or triangle rock stickers!) */}
+      <ellipse
+        cx="166"
+        cy="47"
+        rx="132"
+        ry="24"
+        fill="none"
+        stroke={terrain === 'tech' ? '#8CF6FF' : side === 'left' ? '#FFF2B2' : '#FFE0A3'}
+        strokeOpacity={isTechOrArena ? '0.62' : '0.42'}
+        strokeWidth={isTechOrArena ? '2.2' : '1.6'}
+      />
+      {isTechOrArena && (
+        <ellipse
+          cx="166"
+          cy="47"
+          rx="96"
+          ry="16"
+          fill="none"
+          stroke={terrain === 'tech' ? '#8CF6FF' : '#F8D36A'}
+          strokeOpacity="0.48"
+          strokeWidth="1.4"
+        />
+      )}
     </svg>
   );
 };
@@ -1736,7 +1758,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             isCrit: res.isCrit,
           });
           audio.playSfx('ultimateCharge');
-          await wait(520, true);
+          await wait(780, true);
           audio.playSfx('ultimateRelease');
           setUltimateCutIn(null);
         }
@@ -2433,12 +2455,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       }, 0);
       if (eligibleCount === 0) {
         audio.playSfx('errorBuzz');
+        const hasFaintedAlly = pTeamRef.current.some((ally) => ally.hp <= 0);
         const reasonMsg = item.restorePp
           ? '全队技能 PP 均已满！'
           : item.cureStatus
             ? '全队当前无异常状态！'
             : item.healHp || item.healRatio
-              ? '全队当前体力已满！'
+              ? hasFaintedAlly
+                ? '存活伙伴体力已满，倒下伙伴需先去治疗仪恢复！'
+                : '全队当前体力已满！'
               : `全队当前均无法使用【${item.name}】！`;
         showDockFeedback(reasonMsg);
         return;
@@ -2834,14 +2859,21 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const allPpsZero = activePlayer.skillIds.every((sid) => (activePlayer.skillPps[sid] ?? getSkill(sid).pp) <= 0);
 
   const hexCount = tutorialMode === 'xiaowu' ? 1 : tutorialMode === 'capture' || isTwoHexDuel ? 2 : isThreeHexNoItems ? 3 : 4;
+  // Clean non-clipping positions inside the right cedar-brass command deck (y: 18..140, inside top brass line y=10)
   const hexPos =
     tutorialMode === 'xiaowu'
-      ? { fight: { left: 102, top: 38 }, items: { left: 102, top: -6 }, party: { left: 102, top: 76 }, escape: { left: 174, top: 38 } }
+      ? { fight: { left: 108, top: 46 }, items: { left: 158, top: 18 }, party: { left: 54, top: 80 }, escape: { left: 158, top: 80 } }
       : tutorialMode === 'capture'
-        ? { fight: { left: 52, top: 52 }, items: { left: 136, top: 14 }, party: { left: 102, top: 76 }, escape: { left: 174, top: 38 } }
+        ? { fight: { left: 58, top: 46 }, items: { left: 156, top: 46 }, party: { left: 54, top: 80 }, escape: { left: 158, top: 80 } }
         : isTwoHexDuel
-          ? { fight: { left: 52, top: 20 }, items: { left: 102, top: -6 }, party: { left: 136, top: 60 }, escape: { left: 174, top: 38 } }
-          : { fight: { left: 24, top: 38 }, items: { left: 98, top: -6 }, party: { left: 98, top: 76 }, escape: { left: 172, top: 38 } };
+          ? { fight: { left: 58, top: 46 }, items: { left: 158, top: 18 }, party: { left: 156, top: 46 }, escape: { left: 158, top: 80 } }
+          : isThreeHexNoItems
+            ? { fight: { left: 26, top: 46 }, items: { left: 108, top: 18 }, party: { left: 108, top: 46 }, escape: { left: 190, top: 46 } }
+            : { fight: { left: 54, top: 18 }, items: { left: 156, top: 18 }, party: { left: 54, top: 80 }, escape: { left: 156, top: 80 } };
+
+  const resolvedBattleBg = /map_route11(?:_ghibli)?\.jpg$/i.test(config.bgImage)
+    ? './assets/maps/battle_route11_ghibli.jpg'
+    : config.bgImage;
 
   function getItemBattleTab(it: ItemDef): BattleItemTab {
     if (it.battleCategory) return it.battleCategory;
@@ -2867,7 +2899,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           }}
         >
           <img
-            src={assetUrl(config.bgImage)}
+            src={assetUrl(resolvedBattleBg)}
             alt=""
             draggable={false}
             style={{
@@ -2878,7 +2910,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               objectFit: 'cover',
               pointerEvents: 'none',
               transition: 'filter 90ms ease',
-              filter: impactCrush ? 'brightness(0.42) saturate(1.14)' : 'brightness(0.68) saturate(1.04)',
+              filter: impactCrush ? 'brightness(0.46) saturate(1.18)' : 'brightness(0.92) saturate(1.06)',
             }}
           />
 
@@ -3001,28 +3033,28 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {/* Parabolic Arc-Physics Floating Damage Popups */}
       {popups.map((p) => {
         const toneColor: Record<DamageTone, string> = {
-          crit: '#FFE44D',
-          strong: '#FF9826',
-          weak: '#9CC4E4',
-          immune: '#D6B8FF',
-          heal: '#6CFF78',
-          buff: '#7CE8FF',
-          debuff: '#FF8A9A',
-          miss: '#E5E7EB',
-          normal: '#FFF9DE',
+          crit: '#FFF066',
+          strong: '#FF9F2E',
+          weak: '#D1FAE5',
+          immune: '#E9D5FF',
+          heal: '#7CFF87',
+          buff: '#93ECFF',
+          debuff: '#FFA4B2',
+          miss: '#F8FAFC',
+          normal: '#FFFDF0',
         };
         const fontSize =
           p.tone === 'crit'
-            ? 44
+            ? 50
             : p.tone === 'strong'
-              ? 40
+              ? 44
               : p.tone === 'normal'
-                ? 36
+                ? 40
                 : p.tone === 'heal'
-                  ? 34
+                  ? 38
                   : p.tone === 'immune'
-                    ? 30
-                    : 26;
+                    ? 34
+                    : 32;
         return (
           <div
             key={p.id}

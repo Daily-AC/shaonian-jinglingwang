@@ -19,23 +19,24 @@ export interface WorldMapModalProps {
 }
 
 type LabelSide = 'left' | 'right' | 'top' | 'bottom';
+type PillPlacement = LabelSide | 'top-right';
 
-const PIN_LAYOUT: Record<MapId, { shortName: string; side: LabelSide }> = {
-  home: { shortName: '源深镇·小屋', side: 'right' },
-  manor: { shortName: '精灵庄园', side: 'left' },
-  route11: { shortName: '11号公路', side: 'right' },
-  shanbei: { shortName: '扇贝镇', side: 'left' },
-  gym_victory: { shortName: '胜利道馆', side: 'right' },
-  gym_steel: { shortName: '赛番·钢烈馆', side: 'left' },
-  lanxing: { shortName: '蓝星镇', side: 'bottom' },
-  qijie: { shortName: '七节镇', side: 'top' },
-  route15: { shortName: '15号公路·温泉', side: 'left' },
-  chunlei: { shortName: '春雷市', side: 'bottom' },
-  gym_forest: { shortName: '森林道馆', side: 'right' },
-  eco_bamboo: { shortName: '生态一·竹林', side: 'left' },
-  eco_ice: { shortName: '生态二·冰洞', side: 'right' },
-  battle_center: { shortName: '对战中心', side: 'left' },
-  shenshou: { shortName: '神兽山', side: 'left' },
+const PIN_LAYOUT: Record<MapId, { shortName: string; side: LabelSide; pillSide: PillPlacement }> = {
+  home: { shortName: '源深镇·小屋', side: 'right', pillSide: 'bottom' },
+  manor: { shortName: '精灵庄园', side: 'left', pillSide: 'top' },
+  route11: { shortName: '11号公路', side: 'right', pillSide: 'left' },
+  shanbei: { shortName: '扇贝镇', side: 'left', pillSide: 'right' },
+  gym_victory: { shortName: '胜利道馆', side: 'right', pillSide: 'top-right' },
+  gym_steel: { shortName: '赛番·钢烈馆', side: 'left', pillSide: 'bottom' },
+  lanxing: { shortName: '蓝星镇', side: 'bottom', pillSide: 'top' },
+  qijie: { shortName: '七节镇', side: 'top', pillSide: 'bottom' },
+  route15: { shortName: '15号公路·温泉', side: 'left', pillSide: 'bottom' },
+  chunlei: { shortName: '春雷市', side: 'bottom', pillSide: 'right' },
+  gym_forest: { shortName: '森林道馆', side: 'right', pillSide: 'top' },
+  eco_bamboo: { shortName: '生态一·竹林', side: 'left', pillSide: 'top' },
+  eco_ice: { shortName: '生态二·冰洞', side: 'right', pillSide: 'bottom' },
+  battle_center: { shortName: '对战中心', side: 'left', pillSide: 'bottom' },
+  shenshou: { shortName: '神兽山', side: 'left', pillSide: 'bottom' },
 };
 
 const TOWN_LINKED_GYMS: Partial<Record<MapId, string[]>> = {
@@ -121,6 +122,51 @@ function getLabelPosStyle(side: LabelSide): React.CSSProperties {
     case 'bottom':
     default:
       return { top: 'calc(100% + 5px)', left: '50%', transform: 'translateX(-50%)' };
+  }
+}
+
+function getPillAnchorStyle(placement: PillPlacement): React.CSSProperties {
+  switch (placement) {
+    case 'left':
+      return {
+        right: 'calc(100% + 6px)',
+        top: '50%',
+        transform: 'translateY(-50%)',
+        flexDirection: 'column',
+        alignItems: 'flex-end',
+      };
+    case 'right':
+      return {
+        left: 'calc(100% + 6px)',
+        top: '50%',
+        transform: 'translateY(-50%)',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+      };
+    case 'top-right':
+      return {
+        left: 'calc(100% + 4px)',
+        bottom: 'calc(100% - 2px)',
+        flexDirection: 'row',
+        alignItems: 'center',
+      };
+    case 'bottom':
+      return {
+        top: 'calc(100% + 4px)',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        flexDirection: 'row',
+        alignItems: 'center',
+      };
+    case 'top':
+    default:
+      return {
+        bottom: 'calc(100% + 4px)',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        flexDirection: 'row',
+        alignItems: 'center',
+      };
   }
 }
 
@@ -412,7 +458,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 
         {/* 地标图钉 */}
         {visibleMaps.map((m) => {
-          const layout = PIN_LAYOUT[m.id] ?? { shortName: m.name, side: 'bottom' as LabelSide };
+          const layout = PIN_LAYOUT[m.id] ?? { shortName: m.name, side: 'bottom' as LabelSide, pillSide: 'top' as PillPlacement };
           const isCurrent = m.id === currentMapId;
           const isQuest = m.id === activeQuestMapId;
           const isLocked = lockedSet.has(m.id);
@@ -484,77 +530,99 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 <PinGlyph map={m} locked={isLocked} />
               )}
 
-              {/* 当前位置脉冲环与标签 */}
+              {/* 当前位置脉冲环 */}
               {isCurrent && (
-                <>
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      position: 'absolute',
-                      inset: -6,
-                      borderRadius: '50%',
-                      border: '2.5px solid #6BFF3B',
-                      animation: 'pulseRing 1.3s ease-in-out infinite',
-                      pointerEvents: 'none',
-                    }}
-                  />
-                  <span
-                    style={{
-                      position: 'absolute',
-                      bottom: 'calc(100% + 5px)',
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      padding: '1px 7px',
-                      fontSize: 12,
-                      fontWeight: 900,
-                      color: '#FFFFFF',
-                      background: 'linear-gradient(180deg, #6CE022 0%, #2D8A06 100%)',
-                      border: '2px solid #1B0904',
-                      borderRadius: 999,
-                      whiteSpace: 'nowrap',
-                      boxShadow: '0 2px 0 #1B0904',
-                      pointerEvents: 'none',
-                    }}
-                  >
-                    你在这里
-                  </span>
-                </>
-              )}
-
-              {/* 主线目标脉冲金色箭头 */}
-              {isQuest && (
                 <span
                   aria-hidden="true"
                   style={{
                     position: 'absolute',
-                    bottom: isCurrent ? 'calc(100% + 27px)' : 'calc(100% + 5px)',
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    display: 'inline-flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    animation: 'gentleFloat 0.85s ease-in-out infinite',
+                    inset: -6,
+                    borderRadius: '50%',
+                    border: '2.5px solid #6BFF3B',
+                    animation: 'pulseRing 1.3s ease-in-out infinite',
                     pointerEvents: 'none',
                   }}
+                />
+              )}
+
+              {/* 防遮挡定位容器：你在这里 / 主线目标按节点空旷方向停靠，绝不遮挡相邻路名 */}
+              {(isCurrent || isQuest) && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    ...getPillAnchorStyle(layout.pillSide),
+                    display: 'inline-flex',
+                    gap: 3,
+                    pointerEvents: 'none',
+                    zIndex: 10,
+                  }}
                 >
-                  <span
-                    style={{
-                      padding: '1px 7px',
-                      fontSize: 12,
-                      fontWeight: 900,
-                      color: '#2B0F02',
-                      background: 'linear-gradient(180deg, #FFF59D 0%, #F5A615 100%)',
-                      border: '2px solid #1B0904',
-                      borderRadius: 999,
-                      whiteSpace: 'nowrap',
-                      boxShadow: '0 2px 0 #1B0904',
-                    }}
-                  >
-                    主线目标
-                  </span>
-                  <svg width={14} height={9} viewBox="0 0 14 9">
-                    <polygon points="7,8.5 1,1 13,1" fill="#FFE14D" stroke="#1B0904" strokeWidth="1.6" />
-                  </svg>
+                  {isCurrent && (
+                    <span
+                      style={{
+                        padding: '1px 6px',
+                        fontSize: 11,
+                        fontWeight: 900,
+                        lineHeight: 1.25,
+                        color: '#FFFFFF',
+                        background: 'linear-gradient(180deg, #6CE022 0%, #2D8A06 100%)',
+                        border: '1.8px solid #1B0904',
+                        borderRadius: 999,
+                        whiteSpace: 'nowrap',
+                        boxShadow: '0 2px 0 #1B0904',
+                      }}
+                    >
+                      你在这里
+                    </span>
+                  )}
+                  {isQuest && (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        display: 'inline-flex',
+                        flexDirection: layout.pillSide === 'bottom' ? 'column-reverse' : layout.pillSide === 'left' ? 'row' : layout.pillSide === 'right' ? 'row-reverse' : 'column',
+                        alignItems: 'center',
+                        animation: 'gentleFloat 0.85s ease-in-out infinite',
+                      }}
+                    >
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          fontSize: 11,
+                          fontWeight: 900,
+                          lineHeight: 1.25,
+                          color: '#2B0F02',
+                          background: 'linear-gradient(180deg, #FFF59D 0%, #F5A615 100%)',
+                          border: '1.8px solid #1B0904',
+                          borderRadius: 999,
+                          whiteSpace: 'nowrap',
+                          boxShadow: '0 2px 0 #1B0904',
+                        }}
+                      >
+                        主线目标
+                      </span>
+                      {!isCurrent && layout.pillSide === 'top' && (
+                        <svg width={12} height={7} viewBox="0 0 14 9">
+                          <polygon points="7,8.5 1,1 13,1" fill="#FFE14D" stroke="#1B0904" strokeWidth="1.8" />
+                        </svg>
+                      )}
+                      {!isCurrent && layout.pillSide === 'bottom' && (
+                        <svg width={12} height={7} viewBox="0 0 14 9">
+                          <polygon points="7,0.5 1,8 13,8" fill="#FFE14D" stroke="#1B0904" strokeWidth="1.8" />
+                        </svg>
+                      )}
+                      {!isCurrent && layout.pillSide === 'left' && (
+                        <svg width={7} height={11} viewBox="0 0 9 14">
+                          <polygon points="8.5,7 1,1 1,13" fill="#FFE14D" stroke="#1B0904" strokeWidth="1.8" />
+                        </svg>
+                      )}
+                      {!isCurrent && layout.pillSide === 'right' && (
+                        <svg width={7} height={11} viewBox="0 0 9 14">
+                          <polygon points="0.5,7 8,1 8,13" fill="#FFE14D" stroke="#1B0904" strokeWidth="1.8" />
+                        </svg>
+                      )}
+                    </span>
+                  )}
                 </span>
               )}
 

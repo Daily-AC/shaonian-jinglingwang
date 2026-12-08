@@ -166,11 +166,11 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 900;
   letter-spacing: 0.05em;
   color: var(--gh-parch-hi);
-  -webkit-text-stroke: 3px var(--gh-ink);
+  -webkit-text-stroke: 3.2px var(--gh-ink);
   paint-order: stroke fill;
   text-shadow: 0 2px 0 rgba(30, 11, 3, 0.85);
 }
@@ -179,8 +179,8 @@
   position: absolute;
   top: -8px;
   right: -8px;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 8px;
   background: linear-gradient(180deg, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 56%, var(--gh-brass-lo) 100%);
   border: 2.5px solid var(--gh-ink);
@@ -243,7 +243,7 @@
 }
 
 .ghibli-section-head {
-  padding: 5px 12px;
+  padding: 6px 14px;
   background: linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 100%);
   border-bottom: 1.8px solid var(--gh-ink);
   border-radius: 7px 7px 0 0;
@@ -251,7 +251,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 900;
   color: var(--gh-brass-hi);
   letter-spacing: 0.03em;
@@ -259,10 +259,10 @@
 }
 
 .ghibli-section-body {
-  padding: 8px 12px;
+  padding: 9px 14px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   flex: 1;
 }
 
@@ -271,10 +271,10 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 6px 14px;
+  padding: 6px 15px;
   border-radius: 8px;
   border: 2.2px solid var(--gh-ink);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
   line-height: 1.2;
   white-space: nowrap;
@@ -326,12 +326,12 @@
 
 .ghibli-toggle {
   position: relative;
-  min-width: 58px;
-  height: 24px;
-  padding: 0 10px;
+  min-width: 64px;
+  height: 27px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 2px solid var(--gh-ink);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 900;
   line-height: 1;
   cursor: pointer;
@@ -359,10 +359,10 @@
   gap: 5px;
 }
 .ghibli-choice {
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 4.5px 11px;
+  border-radius: 7px;
   border: 1.8px solid var(--gh-ink);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
   line-height: 1.25;
   white-space: nowrap;

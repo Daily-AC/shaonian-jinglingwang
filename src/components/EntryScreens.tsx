@@ -1797,23 +1797,46 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
 
   const [picked, setPicked] = useState(initialFull);
   const [jumpCode, setJumpCode] = useState('');
+  const [jumpError, setJumpError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.tagName === 'INPUT' && (target as HTMLInputElement).value.trim().length > 0) {
+        return;
+      }
+      e.preventDefault();
+      audio.playSfx('click');
+      onBack();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onBack]);
 
   const handleQuickJump = () => {
-    const digits = jumpCode.replace(/\D/g, '').trim();
-    if (!digits) {
+    const raw = jumpCode.trim();
+    if (!raw) {
+      setJumpError(null);
+      audio.playSfx('click');
       onConfirm(picked);
       return;
     }
-    const target = SERVERS.find(
-      (s) => Number(s.code) === Number(digits) || s.code.endsWith(digits),
-    );
+    const isNumeric = /^\d+$/.test(raw);
+    const parsed = isNumeric ? Number(raw) : NaN;
+    const target =
+      Number.isInteger(parsed) && parsed > 0
+        ? SERVERS.find((s) => Number(s.code) === parsed)
+        : undefined;
     if (target) {
+      setJumpError(null);
       const full = `${target.code} ${target.name}`;
       setPicked(full);
+      audio.playSfx('click');
       onConfirm(full);
     } else {
-      audio.playSfx('click');
-      onConfirm(picked);
+      audio.playSfx('errorBuzz');
+      setJumpError(`没找到该服号，请输入 1~${SERVERS.length} 号服务器哦！`);
     }
   };
 
@@ -1898,6 +1921,7 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
               onClick={() => {
                 audio.playSfx('click');
                 setPicked(fullName);
+                setJumpError(null);
               }}
               onDoubleClick={() => onConfirm(fullName)}
             >
@@ -1976,31 +2000,63 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
           1/1
         </span>
 
-        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+        <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+          {jumpError && (
+            <div
+              role="alert"
+              style={{
+                position: 'absolute',
+                bottom: 'calc(100% + 5px)',
+                right: 0,
+                padding: '2.5px 9px',
+                borderRadius: 4,
+                background: 'linear-gradient(180deg, #6E1510 0%, #420B08 100%)',
+                border: '1.5px solid #F87171',
+                color: '#FFE4E0',
+                fontSize: 11.5,
+                fontWeight: 900,
+                whiteSpace: 'nowrap',
+                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.65)',
+                pointerEvents: 'none',
+                zIndex: 6,
+              }}
+            >
+              {jumpError}
+            </div>
+          )}
           <input
             type="tel"
             inputMode="numeric"
             maxLength={4}
             value={jumpCode}
-            onChange={(e) => setJumpCode(e.target.value)}
+            onChange={(e) => {
+              setJumpCode(e.target.value);
+              if (jumpError) setJumpError(null);
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
+                if (e.nativeEvent.isComposing) return;
                 e.preventDefault();
                 handleQuickJump();
               }
             }}
             placeholder="服号 1~8"
             aria-label="输入服务器编号"
+            aria-invalid={Boolean(jumpError)}
             className="j92-field-input tabular"
-            style={{ width: 96, height: 29, fontSize: 12.5, textAlign: 'center', padding: '0 8px' }}
+            style={{
+              width: 96,
+              height: 29,
+              fontSize: 12.5,
+              textAlign: 'center',
+              padding: '0 8px',
+              borderColor: jumpError ? '#F87171' : undefined,
+            }}
           />
           <button
             type="button"
             className="j92-plaque-btn is-gold"
-            onClick={() => {
-              audio.playSfx('click');
-              handleQuickJump();
-            }}
+            onClick={handleQuickJump}
             aria-label="进入服务器"
             style={{ padding: '4px 20px', fontSize: 15, letterSpacing: '0.08em' }}
           >
@@ -2258,7 +2314,7 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
       }}
     >
       <img
-        src={assetUrl('./assets/maps/map_home.jpg')}
+        src={assetUrl('./assets/maps/map_home_ghibli.jpg')}
         alt="源深镇小屋"
         draggable={false}
         style={{

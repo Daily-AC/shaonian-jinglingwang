@@ -18,13 +18,15 @@ function getHpBarFill(hp: number, maxHp: number): string {
 const StripThumb: React.FC<{
   speciesId: string;
   isShiny: boolean;
+  fainted?: boolean;
   alt: string;
-}> = ({ speciesId, isShiny, alt }) => {
+}> = ({ speciesId, isShiny, fainted = false, alt }) => {
   const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const useTintFallback = isShiny && failedKey === activeKey;
   const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !useTintFallback));
   const shinyCss = getSpriteShinyFilter(speciesId, isShiny, useTintFallback);
+  const faintedCss = fainted ? 'grayscale(0.8) brightness(0.78)' : '';
 
   return (
     <img
@@ -41,7 +43,7 @@ const StripThumb: React.FC<{
         height: 58,
         objectFit: 'contain',
         display: 'block',
-        filter: [shinyCss, 'drop-shadow(0 2px 3px rgba(30, 11, 3, 0.45))']
+        filter: [shinyCss, faintedCss, 'drop-shadow(0 2px 3px rgba(30, 11, 3, 0.45))']
           .filter(Boolean)
           .join(' '),
       }}
@@ -221,7 +223,7 @@ export const PartySpriteStrip: React.FC<PartySpriteStripProps> = ({
 
       {/* Breaking-out portrait */}
       <div className="party-hd-strip-portrait">
-        <StripThumb speciesId={dispId} isShiny={inst.isShiny} alt={name} />
+        <StripThumb speciesId={dispId} isShiny={inst.isShiny} fainted={fainted} alt={name} />
       </div>
 
       {/* Level pill anchored bottom-left */}

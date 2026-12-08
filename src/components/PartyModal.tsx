@@ -2343,6 +2343,14 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   const swapPartyOrder = (fromIdx: number, toIdx: number) => {
     if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
     if (fromIdx >= save.party.length || toIdx >= save.party.length) return;
+    const incomingLead = toIdx === 0 ? save.party[fromIdx] : fromIdx === 0 ? save.party[toIdx] : null;
+    if (incomingLead && incomingLead.hp <= 0) {
+      audio.playSfx('errorBuzz');
+      setSwapSourceIdx(null);
+      popFeedback('体力耗尽啦！');
+      onToast(`「${spriteName(incomingLead)}」体力耗尽啦，先去治疗仪恢复后再设为首位出战吧！`);
+      return;
+    }
     const fromName = spriteName(save.party[fromIdx]);
     const toName = spriteName(save.party[toIdx]);
     onUpdateSave((prev) => {
@@ -2368,6 +2376,12 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   };
 
   const handleSetFollow = () => {
+    if (selected.hp <= 0) {
+      audio.playSfx('errorBuzz');
+      popFeedback('体力耗尽啦！');
+      onToast(`「${displayName}」体力耗尽啦，先去治疗仪恢复后再设为首位出战吧！`);
+      return;
+    }
     if (isFollowing) {
       audio.playSfx('heartPop');
       popFeedback('正在跟随你哦！');
@@ -2497,12 +2511,17 @@ export const PartyModal: React.FC<PartyModalProps> = ({
     }
 
     if (activeItem.healHp || activeItem.healRatio) {
+      if (selected.hp <= 0) {
+        audio.playSfx('errorBuzz');
+        onToast(`「${displayName}」体力耗尽啦，请先去治疗仪恢复！`);
+        return;
+      }
       const per = activeItem.healRatio ? Math.round(stats.hp * activeItem.healRatio) : (activeItem.healHp ?? 0);
       const healed = Math.min(stats.hp - selected.hp, per * useCount);
       onUpdateSave((prev) => {
         const next = cloneSave(prev);
         const t = next.party.find((p) => p.uid === selected.uid);
-        if (!t || (next.items[activeItem.id] ?? 0) < useCount) return prev;
+        if (!t || t.hp <= 0 || (next.items[activeItem.id] ?? 0) < useCount) return prev;
         const mHp = calcStats(t, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus).hp;
         t.hp = Math.min(mHp, t.hp + per * useCount);
         next.items[activeItem.id] -= useCount;
@@ -2824,6 +2843,28 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                         >
                           {primaryTypeMeta.fullName}
                         </span>
+                        {selected.hp <= 0 && (
+                          <span
+                            data-testid="party-fainted-pill"
+                            title="体力已耗尽，请先去治疗仪恢复"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              height: 22,
+                              padding: '0 8px',
+                              borderRadius: 999,
+                              background: 'linear-gradient(180deg, #DC2626 0%, #7F1D1D 100%)',
+                              border: '1.6px solid #1E0B03',
+                              color: '#FFF5F5',
+                              fontSize: 12,
+                              fontWeight: 900,
+                              lineHeight: 1,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            已倒下
+                          </span>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -2832,7 +2873,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                           }}
                           title="查看六星评定明细"
                           className={`party-hd-pill ${showSixStarDrawer ? 'is-active' : ''}`}
-                          style={{ height: 22, fontSize: 11 }}
+                          style={{ height: 24, fontSize: 12.5 }}
                         >
                           ★ {litStarCount}/6
                         </button>
@@ -2955,6 +2996,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                       petName={displayName}
                       primaryType={primaryType}
                       isShiny={selected.isShiny}
+                      fainted={selected.hp <= 0}
                       crownGrade={selected.crownGrade}
                       maxSpriteSize={stageSpriteMax}
                       compact={isItemsTab}
@@ -3276,52 +3318,30 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                       <div key="tab-stats" className="party-hd-tab-panel" style={{ gap: 8 }}>
                         {!showStatBars ? (
                           <div className="party-hd-radar-stage">
-                            <StatRadarChart ratios={radarRatios} values={stats} size={232} />
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                justifyContent: 'center',
-                                gap: 6,
-                                marginTop: 2,
-                              }}
-                            >
-                              {STAT_META.map((sm) => (
-                                <button
-                                  key={sm.key}
-                                  type="button"
-                                  onMouseEnter={() => setHoveredStat(sm.key)}
-                                  onMouseLeave={() => setHoveredStat(null)}
-                                  onClick={() => setHoveredStat((cur) => (cur === sm.key ? null : sm.key))}
-                                  className="tabular"
-                                  style={{
-                                    padding: '2px 7px',
-                                    borderRadius: 6,
-                                    border: `1.2px solid ${hoveredStat === sm.key ? '#FFE46B' : 'rgba(248, 211, 106, 0.35)'}`,
-                                    background: hoveredStat === sm.key ? 'rgba(245, 184, 46, 0.28)' : 'rgba(24, 9, 3, 0.55)',
-                                    color: '#FFF7DF',
-                                    fontSize: 11,
-                                    fontWeight: 800,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  {sm.label} {stats[sm.key]}
-                                </button>
-                              ))}
-                            </div>
+                            <StatRadarChart
+                              ratios={radarRatios}
+                              values={stats}
+                              size={296}
+                              activeKey={hoveredStat}
+                              onSelectAxis={setHoveredStat}
+                              variant="ghibli"
+                            />
                             <div
                               className="tabular"
                               style={{
-                                fontSize: 11.5,
-                                fontWeight: 800,
-                                color: hoveredStat ? '#FFE484' : '#F6DCAA',
+                                fontSize: 13.5,
+                                fontWeight: 900,
+                                color: hoveredStat ? '#9A3412' : '#6E3E16',
                                 textAlign: 'center',
-                                marginTop: 3,
+                                marginTop: 4,
+                                padding: '3px 12px',
+                                borderRadius: 999,
+                                background: hoveredStat ? 'rgba(253, 224, 71, 0.45)' : 'rgba(142, 74, 32, 0.08)',
                               }}
                             >
                               {hoveredStat
                                 ? `${STAT_META.find((m) => m.key === hoveredStat)?.label} · 天赋 ${selected.ivs[hoveredStat]}/${MAX_IV} · 努力值 ${selected.evs[hoveredStat]}/${MAX_EV_SINGLE}`
-                                : '悬停下方属性查看天赋与努力值'}
+                                : '点一下任意能力看天赋与努力值'}
                             </div>
                           </div>
                         ) : (
@@ -3404,8 +3424,8 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             paddingTop: 4,
                           }}
                         >
-                          <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
-                            总努力值 {totalEv}/{MAX_EV_TOTAL}
+                          <span className="tabular" style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                            努力值 {totalEv}/{MAX_EV_TOTAL}
                           </span>
                           <div style={{ display: 'inline-flex', gap: 6 }}>
                             <button

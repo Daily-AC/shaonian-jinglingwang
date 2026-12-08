@@ -619,7 +619,7 @@ export const UnifiedModal: React.FC<UnifiedModalProps> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       handleUserClose();

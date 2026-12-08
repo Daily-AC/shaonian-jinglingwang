@@ -258,7 +258,7 @@ const HOME_SHORTCUTS: ReadonlyArray<{
   { id: 'costume', kind: 'costume', label: '换装镜', x: 338, y: 262, icon: UI_ICONS.costume },
   { id: 'iv', kind: 'iv', label: '个体修炼', x: 512, y: 226, icon: UI_ICONS.ivHeart },
   { id: 'breed', kind: 'breed', label: '繁殖', x: 626, y: 250, icon: UI_ICONS.goal },
-  { id: 'hatch', kind: 'breed', label: '精灵繁殖', x: 814, y: 306, icon: UI_ICONS.egg },
+  { id: 'hatch', kind: 'breed', label: '孵蛋室', x: 814, y: 306, icon: UI_ICONS.egg },
 ];
 
 function formatCountdownMmSs(totalSec: number): string {
@@ -549,6 +549,134 @@ type HoverTarget =
   | { kind: 'follower' }
   | null;
 
+interface ClearanceZone {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
+function isWalkableWildPoint(
+  x: number,
+  y: number,
+  bounds: WalkBounds,
+  hotSpringRect?: { x: number; y: number; w: number; h: number },
+  hotPad = 20,
+): boolean {
+  if (x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY) return false;
+  if (bounds.polygon && bounds.polygon.length >= 3 && !pointInPolygon(x, y, bounds.polygon)) {
+    return false;
+  }
+  if (bounds.blocked) {
+    for (const r of bounds.blocked) {
+      if (inRect(x, y, r, 6)) return false;
+    }
+  }
+  if (hotSpringRect && inRect(x, y, hotSpringRect, hotPad)) return false;
+  return true;
+}
+
+function buildStaticWildObstacles(map: MapDef): ClearanceZone[] {
+  const zones: ClearanceZone[] = [];
+  for (const npc of map.npcs) {
+    // Tall humanoid silhouette (feet at y, overhead title around y - 112): bias upward so wilds/labels never sit behind torso or nameplate
+    zones.push({ x: npc.x, y: npc.y - 44, rx: 96, ry: 96 });
+  }
+  for (const ds of map.displaySprites ?? []) {
+    zones.push({ x: ds.x, y: ds.y, rx: 96, ry: 68 });
+  }
+  for (const portal of map.portals) {
+    zones.push({
+      x: portal.x,
+      y: portal.y,
+      rx: Math.max(92, portal.radius + 58),
+      ry: Math.max(66, portal.radius + 32),
+    });
+  }
+  // Keep player spawn point (feet at y, nameplate at y - 104) and default follower spot clear on arrival
+  zones.push({ x: map.spawnPoint.x, y: map.spawnPoint.y - 44, rx: 102, ry: 98 });
+  zones.push({ x: map.spawnPoint.x - 46, y: map.spawnPoint.y - 24, rx: 82, ry: 74 });
+  const fellow = FELLOW_TRAINERS[map.id];
+  if (fellow) {
+    zones.push({ x: fellow.x, y: fellow.y - 42, rx: 96, ry: 94 });
+  }
+  return zones;
+}
+
+function minClearanceRatio(x: number, y: number, zones: readonly ClearanceZone[]): number {
+  let minR = Infinity;
+  for (const z of zones) {
+    const r = Math.hypot((x - z.x) / z.rx, (y - z.y) / z.ry);
+    if (r < minR) minR = r;
+  }
+  return minR;
+}
+
+function pickClearWildAnchor(
+  prefX: number,
+  prefY: number,
+  map: MapDef,
+  zones: readonly ClearanceZone[],
+): { x: number; y: number } {
+  const b = map.walkBounds;
+  const safe = clampToWalkBounds(prefX, prefY, b, map.hotSpringRect, 20);
+  if (isWalkableWildPoint(safe.x, safe.y, b, map.hotSpringRect, 20) && minClearanceRatio(safe.x, safe.y, zones) >= 1) {
+    return safe;
+  }
+
+  let bestValid: { x: number; y: number; score: number } | null = null;
+  let bestFallback: { x: number; y: number; ratio: number; dist: number } = {
+    x: safe.x,
+    y: safe.y,
+    ratio: minClearanceRatio(safe.x, safe.y, zones),
+    dist: 0,
+  };
+
+  const evaluate = (cx: number, cy: number) => {
+    if (!isWalkableWildPoint(cx, cy, b, map.hotSpringRect, 20)) return;
+    const ratio = minClearanceRatio(cx, cy, zones);
+    const dist = Math.hypot(cx - prefX, cy - prefY);
+    if (ratio >= 1) {
+      // Stay close to the preferred zone while rewarding comfortable breathing room
+      const score = dist - Math.min(ratio - 1, 0.5) * 28;
+      if (!bestValid || score < bestValid.score) {
+        bestValid = { x: cx, y: cy, score };
+      }
+    } else if (
+      ratio > bestFallback.ratio + 0.005 ||
+      (Math.abs(ratio - bestFallback.ratio) <= 0.005 && dist < bestFallback.dist)
+    ) {
+      bestFallback = { x: cx, y: cy, ratio, dist };
+    }
+  };
+
+  // 1. Concentric spiral search around the preferred anchor
+  const radii = [28, 56, 84, 112, 144, 178, 216];
+  for (const r of radii) {
+    for (let a = 0; a < 16; a += 1) {
+      const ang = (a / 16) * Math.PI * 2;
+      evaluate(safe.x + Math.cos(ang) * r, safe.y + Math.sin(ang) * r * 0.78);
+    }
+  }
+
+  // 2. Deterministic full-bounds grid sweep so crowded spawns always find open ground
+  const padX = b.maxX - b.minX > 120 ? 22 : 6;
+  const padY = b.maxY - b.minY > 80 ? 14 : 4;
+  for (let gx = b.minX + padX; gx <= b.maxX - padX; gx += 24) {
+    for (let gy = b.minY + padY; gy <= b.maxY - padY; gy += 20) {
+      evaluate(gx, gy);
+    }
+  }
+
+  if (bestValid !== null) {
+    const picked = bestValid as { x: number; y: number; score: number };
+    return { x: Math.round(picked.x), y: Math.round(picked.y) };
+  }
+  return { x: Math.round(bestFallback.x), y: Math.round(bestFallback.y) };
+}
+
+const DEFAULT_WILD_Y_FACTORS = [0.28, 0.72, 0.34, 0.76, 0.48] as const;
+
 function createWildEntities(map: MapDef): WildEntity[] {
   if (!map.wildSpawns.length || map.maxVisibleWild <= 0) return [];
   const count = Math.min(map.maxVisibleWild, map.wildSpawns.length);
@@ -560,8 +688,11 @@ function createWildEntities(map: MapDef): WildEntity[] {
   }
 
   const list: WildEntity[] = [];
+  const zones = buildStaticWildObstacles(map);
   const day = new Date().getDay();
   const isWeekend = day === 0 || day === 6;
+  const spanX = map.walkBounds.maxX - map.walkBounds.minX;
+  const spanY = map.walkBounds.maxY - map.walkBounds.minY;
 
   for (let i = 0; i < count; i += 1) {
     const def = pool[i % pool.length];
@@ -571,12 +702,14 @@ function createWildEntities(map: MapDef): WildEntity[] {
     const shinyRate = map.worldMapCategory === 'eco' && isWeekend ? Math.min(0.45, baseShiny * 3) : baseShiny;
     const isShiny = Math.random() < shinyRate;
 
+    const yFactor = DEFAULT_WILD_Y_FACTORS[i % DEFAULT_WILD_Y_FACTORS.length];
     const rawX =
       def.anchor?.x ??
-      map.walkBounds.minX + ((i + 0.5) / count) * (map.walkBounds.maxX - map.walkBounds.minX);
+      map.walkBounds.minX + ((i + 0.5) / count) * spanX;
     const rawY =
-      def.anchor?.y ?? (map.walkBounds.minY + map.walkBounds.maxY) * 0.5;
-    const safe = clampToWalkBounds(rawX, rawY, map.walkBounds, map.hotSpringRect, 16);
+      def.anchor?.y ?? (map.walkBounds.minY + spanY * yFactor);
+    const safe = pickClearWildAnchor(rawX, rawY, map, zones);
+    zones.push({ x: safe.x, y: safe.y, rx: 108, ry: 58 });
 
     list.push({
       id: `${map.id}_w_${i}_${def.speciesId}`,
@@ -1901,7 +2034,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
       if (st.petAnimTimer > 0) st.petAnimTimer = Math.max(0, st.petAnimTimer - dt);
 
-      // 5. 野外明雷轻柔巡逻（严守 anchor，绝不踏入温泉池或障碍）
+      // 5. 野外明雷轻柔巡逻（严守 anchor，绝不踏入温泉池、障碍或贴近 NPC/传送门）
       for (const w of st.wilds) {
         const dx = w.targetX - w.x;
         const dy = w.targetY - w.y;
@@ -1910,17 +2043,32 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           w.waitTimer -= dt;
           if (w.waitTimer <= 0) {
             w.waitTimer = 1.8 + Math.random() * 2.6;
-            const ang = Math.random() * Math.PI * 2;
-            const rad = Math.random() * 22;
-            const next = clampToWalkBounds(
-              w.anchorX + Math.cos(ang) * rad,
-              w.anchorY + Math.sin(ang) * rad,
-              p.map.walkBounds,
-              p.map.hotSpringRect,
-              16,
-            );
-            w.targetX = next.x;
-            w.targetY = next.y;
+            const patrolZones = buildStaticWildObstacles(p.map);
+            for (const other of st.wilds) {
+              if (other.id !== w.id) {
+                patrolZones.push({ x: other.anchorX, y: other.anchorY, rx: 98, ry: 52 });
+              }
+            }
+            const baseRatio = minClearanceRatio(w.anchorX, w.anchorY, patrolZones);
+            const minAllowed = Math.min(0.88, baseRatio * 0.92);
+            let chosen = { x: w.anchorX, y: w.anchorY };
+            for (let attempt = 0; attempt < 4; attempt += 1) {
+              const ang = Math.random() * Math.PI * 2;
+              const rad = Math.random() * 16;
+              const cand = clampToWalkBounds(
+                w.anchorX + Math.cos(ang) * rad,
+                w.anchorY + Math.sin(ang) * rad,
+                p.map.walkBounds,
+                p.map.hotSpringRect,
+                20,
+              );
+              if (minClearanceRatio(cand.x, cand.y, patrolZones) >= minAllowed) {
+                chosen = cand;
+                break;
+              }
+            }
+            w.targetX = chosen.x;
+            w.targetY = chosen.y;
           }
         } else {
           const spd = 28 * dt;
@@ -3756,20 +3904,15 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 >
                   <svg
                     viewBox="0 0 16 16"
-                    width={12}
-                    height={12}
+                    width={11}
+                    height={11}
                     aria-hidden="true"
                     className="home-furniture-star"
-                    style={{ animationDelay: `${idx * 0.28}s` }}
+                    style={{ animationDelay: `${idx * 0.28}s`, opacity: 0.72 }}
                   >
-                    <path
-                      d="M8 1 L9.8 6.2 L15 8 L9.8 9.8 L8 15 L6.2 9.8 L1 8 L6.2 6.2 Z"
-                      fill="#FFE85E"
-                      stroke="#1B0904"
-                      strokeWidth="1.6"
-                      strokeLinejoin="round"
-                    />
-                    <circle cx="8" cy="8" r="1.8" fill="#FFFDF5" />
+                    <circle cx="8" cy="8" r="6.2" fill="rgba(255, 224, 102, 0.34)" />
+                    <circle cx="8" cy="8" r="3.4" fill="#FFF4B8" stroke="rgba(122, 62, 16, 0.58)" strokeWidth="1" />
+                    <circle cx="7.1" cy="7.1" r="1.2" fill="#FFFFFF" />
                   </svg>
                   <span className="home-furniture-tooltip">
                     <img

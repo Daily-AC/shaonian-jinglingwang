@@ -539,6 +539,7 @@ export default function App() {
   const [chatDraft, setChatDraft] = useState<string>('');
   const [chatBubbleText, setChatBubbleText] = useState<string | null>(null);
   const [showEmoteMenu, setShowEmoteMenu] = useState<boolean>(false);
+  const chatWrapRef = useRef<HTMLDivElement | null>(null);
   const [tianjiMatch, setTianjiMatch] = useState<TianjiMatchState | null>(null);
   const [evolvePromptUid, setEvolvePromptUid] = useState<string | null>(null);
   const [isReplayPrologue, setIsReplayPrologue] = useState<boolean>(false);
@@ -3010,26 +3011,61 @@ export default function App() {
     [activeSlotIdx, showToast, flushSaveNow],
   );
 
+  // Dismiss quick-emote menu on outside click or Escape
+  useEffect(() => {
+    if (!showEmoteMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (chatWrapRef.current && !chatWrapRef.current.contains(e.target as Node)) {
+        setShowEmoteMenu(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.isComposing) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setShowEmoteMenu(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [showEmoteMenu]);
+
   // Global keyboard shortcuts inside world view
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (e.isComposing) return;
       if (e.key === 'Escape') {
+        if (e.defaultPrevented) return;
         if (activeModal) {
           setActiveModal(null);
           audio.playSfx('click');
         }
         return;
       }
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       if (screen !== 'world' || battle || dialogue || megaCinema || loadingState) return;
       const k = e.key.toLowerCase();
-      if (k === 'm') setActiveModal((cur) => (cur?.kind === 'world_map' ? null : { kind: 'world_map' }));
-      else if (k === 'p') setActiveModal((cur) => (cur?.kind === 'party' ? null : { kind: 'party' }));
-      else if (k === 'b')
-        setActiveModal((cur) => (cur?.kind === 'shop' && cur.tab === 'bag' ? null : { kind: 'shop', tab: 'bag' }));
-      else if (k === 'k') setActiveModal((cur) => (cur?.kind === 'pokedex' ? null : { kind: 'pokedex' }));
-      else if (k === 'h') travelToMap('home');
+      if (k === 'm') {
+        setActiveModal((cur) => (cur === null ? { kind: 'world_map' } : cur.kind === 'world_map' ? null : cur));
+      } else if (k === 'p') {
+        setActiveModal((cur) => (cur === null ? { kind: 'party' } : cur.kind === 'party' ? null : cur));
+      } else if (k === 'b') {
+        setActiveModal((cur) =>
+          cur === null ? { kind: 'shop', tab: 'bag' } : cur.kind === 'shop' && cur.tab === 'bag' ? null : cur,
+        );
+      } else if (k === 'k') {
+        setActiveModal((cur) => (cur === null ? { kind: 'pokedex' } : cur.kind === 'pokedex' ? null : cur));
+      } else if (k === 'h') {
+        if (activeModal !== null || dialogue !== null || battle !== null || megaCinema !== null) return;
+        travelToMap('home');
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -3925,8 +3961,8 @@ export default function App() {
                           >
                             <HandPaintedIcon
                               name={muted ? 'soundOff' : 'soundOn'}
-                              size={13.5}
-                              color={muted ? '#CBD5E1' : '#FFE49E'}
+                              size={14}
+                              color={muted ? '#475569' : '#1E0B03'}
                             />
                           </button>
                         </div>
@@ -4487,7 +4523,7 @@ export default function App() {
                             {honorVipLv > 0 ? `VIP${honorVipLv}` : 'VIP'}
                           </button>
 
-                          <div className="h13-chat-wrap">
+                          <div className="h13-chat-wrap" ref={chatWrapRef}>
                             <input
                               type="text"
                               className="h13-chat-input"
@@ -4499,9 +4535,11 @@ export default function App() {
                               onKeyDown={(e) => {
                                 e.stopPropagation();
                                 if (e.key === 'Enter') {
+                                  if (e.nativeEvent.isComposing) return;
                                   e.preventDefault();
                                   handleSubmitChat();
                                 } else if (e.key === 'Escape') {
+                                  if (e.nativeEvent.isComposing) return;
                                   e.preventDefault();
                                   setShowEmoteMenu(false);
                                   e.currentTarget.blur();
@@ -5220,7 +5258,7 @@ export default function App() {
 
               {activeModal?.kind === 'museum' && (
                 <MuseumModal
-                  onClose={() => setActiveModal({ kind: 'settings' })}
+                  onClose={() => setActiveModal(null)}
                   onReplayPrologue={() => {
                     setActiveModal(null);
                     setIsReplayPrologue(true);

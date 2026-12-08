@@ -1124,37 +1124,37 @@
   text-shadow: 0 1px 1px #061405;
 }
 
-/* Classic 2013 slanted cool charcoal-silver 行动力 bar */
+/* Warm Sunny Ghibli cedar-wood & burnished-brass 行动力 bar */
 .hud-stamina-strip {
   position: relative;
   isolation: isolate;
   margin-left: -16px;
   margin-top: 1px;
-  padding: 4px 28px 4px 22px;
+  padding: 5px 30px 5px 22px;
   display: flex;
   flex-direction: column;
-  gap: 2.5px;
-  min-width: 174px;
-  max-width: 196px;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.56));
+  gap: 3px;
+  min-width: 186px;
+  max-width: 214px;
+  filter: drop-shadow(0 2px 4px rgba(30, 11, 3, 0.52));
 }
 .hud-stamina-strip::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -2;
-  background: #0C0C0B;
+  background: #1E0B03;
   clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
   pointer-events: none;
 }
 .hud-stamina-strip::after {
   content: "";
   position: absolute;
-  inset: 1.5px 2.5px 1.5px 0;
+  inset: 1.8px 2.8px 1.8px 0;
   z-index: -1;
-  background: linear-gradient(180deg, #32312E 0%, #1B1A18 52%, #0F0E0D 100%);
-  border-top: 1.5px solid #D4D9E0;
-  border-bottom: 1.5px solid #9AA1AB;
+  background: linear-gradient(180deg, #8E4A20 0%, #5E2B10 58%, #3B1808 100%);
+  border-top: 1.8px solid #F8D36A;
+  border-bottom: 1.6px solid #D4943A;
   clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
   pointer-events: none;
 }
@@ -1167,27 +1167,27 @@
   min-width: 0;
 }
 .h13-stamina-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
-  color: #FFCA4B;
+  color: #FFF2A6;
   letter-spacing: 0.03em;
   line-height: 1.05;
   white-space: nowrap;
-  -webkit-text-stroke: 2px #1C0A02;
+  -webkit-text-stroke: 2.2px #1E0B03;
   paint-order: stroke fill;
 }
 .h13-stamina-box {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 60px;
-  padding: 1px 7px;
-  background: linear-gradient(180deg, #1E0D06 0%, #34190C 100%);
-  border: 1.2px solid #96572B;
-  border-radius: 3px;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.78);
-  color: #FFF2C8;
-  font-size: 12px;
+  min-width: 64px;
+  padding: 1px 8px;
+  background: linear-gradient(180deg, #FFF7DF 0%, #F2D696 100%);
+  border: 1.5px solid #1E0B03;
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 248, 0.85);
+  color: #2B1203;
+  font-size: 12.5px;
   font-weight: 900;
   line-height: 1.15;
   white-space: nowrap;
@@ -1212,18 +1212,18 @@
   align-self: flex-start;
   margin-left: -10px;
   margin-top: -1px;
-  padding: 1.5px 18px 2px 16px;
+  padding: 2px 18px 2.5px 16px;
   background: transparent;
   border: none;
-  color: #FFE98A;
-  font-size: 11px;
+  color: #FFF3B0;
+  font-size: 12.5px;
   font-weight: 900;
   line-height: 1.2;
   letter-spacing: 0.02em;
   white-space: nowrap;
-  text-shadow: 0 1px 0 #1A0403;
+  text-shadow: 0 1.5px 0 #1E0B03;
   cursor: pointer;
-  filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 1.5px 2px rgba(30, 11, 3, 0.5));
   transition: filter 90ms ease, transform 90ms ease;
 }
 .h13-cp-ribbon::before {
@@ -1420,52 +1420,52 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 29px;
-  padding: 0 3px;
-  background: linear-gradient(180deg, #2D2C29 0%, #161514 54%, #0E0D0C 100%);
-  border: 1.8px solid #C8CDD4;
+  gap: 6px;
+  height: 36px;
+  padding: 0 6px;
+  background:
+    linear-gradient(180deg, rgba(255, 248, 212, 0.22) 0%, transparent 45%),
+    linear-gradient(180deg, #8E4A20 0%, #5E2B10 62%, #3B1808 100%);
+  border: 2.2px solid #1E0B03;
   border-top: none;
-  border-radius: 0 0 15px 15px;
+  border-radius: 0 0 16px 16px;
   box-shadow:
-    0 0 0 1.4px #0A0A09,
-    inset 0 -1px 0 #7E8590,
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 2.5px 6px rgba(0, 0, 0, 0.56);
+    inset 0 -1.8px 0 #F8D36A,
+    inset 0 0 0 1px rgba(255, 243, 168, 0.28),
+    0 3px 8px rgba(30, 11, 3, 0.48);
 }
 
 .h13-map-name {
-  font-size: 13.5px;
+  font-size: 16px;
   font-weight: 900;
-  color: #F6DB9E;
-  padding: 0 14px;
-  min-width: 92px;
+  color: #FFF4BA;
+  padding: 0 16px;
+  min-width: 102px;
   text-align: center;
   letter-spacing: 0.06em;
   line-height: 1;
   white-space: nowrap;
-  text-shadow: 0 1.5px 0 #090807, 0 0 4px rgba(0, 0, 0, 0.65);
+  text-shadow: 0 1.5px 0 #1E0B03, 0 0 4px rgba(30, 11, 3, 0.55);
 }
 
-/* Glossy round charcoal-silver endcap buttons flanking map pill (1:1 2013!) */
+/* Warm burnished-brass round endcap buttons flanking map pill (unified Sunny Ghibli HUD) */
 .hud-circle-btn {
   position: relative;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 28%, #4C4B48 0%, #1F1E1C 62%, #0D0C0B 100%);
-  border: 1.8px solid #D4D9E0;
-  color: #FFE49E;
+  background: radial-gradient(circle at 35% 28%, #FFF5B8 0%, #F5B82E 58%, #B86E08 100%);
+  border: 2px solid #1E0B03;
+  color: #1E0B03;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   cursor: pointer;
   box-shadow:
-    0 0 0 1.4px #090908,
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
-    0 1.5px 3px rgba(0, 0, 0, 0.55);
-  transition: transform 80ms ease, filter 80ms ease;
+    inset 0 1px 0 rgba(255, 255, 240, 0.85),
+    0 1.5px 0 #1E0B03;
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
 }
 .hud-circle-btn:hover {
   transform: scale(1.09);
@@ -1523,19 +1523,19 @@
   gap: 4px;
 }
 .h13-pill-sat {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: linear-gradient(180deg, rgba(46, 45, 42, 0.9) 0%, rgba(16, 15, 14, 0.92) 100%);
-  border: 1.3px solid rgba(206, 212, 220, 0.78);
-  color: #E8ECF2;
+  background: linear-gradient(180deg, #8E4A20 0%, #4E2209 100%);
+  border: 1.8px solid #1E0B03;
+  color: #FFF4BA;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   cursor: pointer;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.72), 0 1.5px 3px rgba(0, 0, 0, 0.45);
-  transition: transform 80ms ease, filter 80ms ease, border-color 80ms ease;
+  box-shadow: inset 0 0 0 1.2px #F8D36A, 0 2px 4px rgba(30, 11, 3, 0.45);
+  transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
 }
 .h13-pill-sat:hover {
   transform: scale(1.12);
@@ -1579,18 +1579,18 @@
   filter: brightness(1.15);
 }
 
-/* Classic 2013 slim event ticker directly beneath overworld map bar */
+/* Warm parchment-wood event ribbon beneath overworld map bar */
 .hud-event-ticker {
-  margin-top: 1px;
-  padding: 2px 12px 3px;
-  background: rgba(14, 15, 14, 0.78);
-  border: 1px solid rgba(204, 210, 218, 0.56);
-  border-top: none;
-  border-radius: 0 0 6px 6px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #5CF268;
-  text-shadow: 0 1px 0 #071406;
+  margin-top: 2px;
+  padding: 3px 14px 3px;
+  background: linear-gradient(180deg, rgba(255, 247, 223, 0.95) 0%, rgba(244, 220, 166, 0.95) 100%);
+  border: 1.8px solid #1E0B03;
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 245, 0.85), 0 2px 5px rgba(30, 11, 3, 0.35);
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #4A2008;
+  text-shadow: none;
   white-space: nowrap;
 }
 
@@ -1632,18 +1632,18 @@
   filter: drop-shadow(0 2.5px 2.5px rgba(0, 0, 0, 0.58));
 }
 .hud-float-icon-btn .flash-icon-label {
-  margin-top: -7px;
-  font-size: 11.5px;
+  margin-top: -4px;
+  font-size: 13.5px;
 }
 .hud-float-icon-btn .flash-icon-label-white {
-  margin-top: -6px;
-  font-size: 11.5px;
+  margin-top: -4px;
+  font-size: 13.5px;
 }
 
-/* Tiny 2013 status caption directly under floating cartoon icons (可强化/可培育/签到/50/100) */
+/* Status caption directly under floating cartoon icons (kid-readable floor) */
 .h13-sub-tag {
   margin-top: 1px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 900;
   line-height: 1.1;
   color: #FFF4CC;
@@ -1693,7 +1693,7 @@
 /* Authentic 2013 Right-Edge Vertical L-Shape Column (shared by 小屋 & Overworld!) */
 .h13-room-right-col {
   position: absolute;
-  top: 74px;
+  top: 90px;
   right: 10px;
   display: flex;
   flex-direction: column;
@@ -1740,15 +1740,17 @@
   height: 46px;
 }
 
-/* DUAL SEPARATED TRAPEZOID BOTTOM METAL DOCKS — 2013 Cool Charcoal-Steel + Silver Double Hairline */
+/* DUAL SEPARATED TRAPEZOID BOTTOM DOCKS — Unified Sunny Ghibli Cedar-Wood & Burnished-Brass */
 .hud-dock-left {
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 360px;
-  height: 40px;
-  background: linear-gradient(180deg, #2F2F2C 0%, #191917 50%, #0D0D0C 100%);
-  border-top: 2px solid #0A0A09;
+  width: 368px;
+  height: 44px;
+  background:
+    linear-gradient(180deg, rgba(255, 248, 212, 0.22) 0%, transparent 38%),
+    linear-gradient(180deg, #8A471E 0%, #5A2910 56%, #341506 100%);
+  border-top: 2.2px solid #1E0B03;
   clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 100%, 0 100%);
   z-index: var(--z-hud);
 }
@@ -1758,18 +1760,18 @@
   top: 0;
   left: 0;
   right: 21px;
-  height: 2px;
-  background: linear-gradient(90deg, #D5DAE2 0%, #A9B1BC 80%, #DCE0E8 100%);
+  height: 2.5px;
+  background: linear-gradient(90deg, #F8D36A 0%, #FFF3B0 50%, #D99228 100%);
   pointer-events: none;
 }
 .hud-dock-left::after {
   content: "";
   position: absolute;
-  top: 3.5px;
+  top: 4px;
   left: 0;
   right: 23px;
   height: 1px;
-  background: rgba(220, 226, 234, 0.34);
+  background: rgba(255, 246, 200, 0.36);
   pointer-events: none;
 }
 
@@ -1827,21 +1829,21 @@
   padding-left: 4px;
 }
 .h13-chat-input {
-  width: 248px;
-  height: 25px;
-  padding: 0 10px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #F0F3F6 0%, #FFFFFF 35%, #F8FAFC 100%);
-  border: 1.8px solid #141413;
-  box-shadow: inset 0 1.5px 2.5px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(212, 218, 226, 0.65);
-  color: #1A1A18;
-  font-size: 12px;
-  font-weight: 700;
+  width: 252px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #FFFDF4 0%, #FBF1D4 100%);
+  border: 2px solid #1E0B03;
+  box-shadow: inset 0 1.5px 2.5px rgba(92, 45, 12, 0.2), 0 0 0 1px rgba(248, 211, 106, 0.55);
+  color: #2B1203;
+  font-size: 13px;
+  font-weight: 800;
   outline: none;
 }
 .h13-chat-input::placeholder {
-  color: #7A828C;
-  font-weight: 600;
+  color: #8A6240;
+  font-weight: 700;
 }
 .h13-chat-input:focus {
   border-color: #F5B82E;
@@ -1934,10 +1936,12 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 530px;
-  height: 40px;
-  background: linear-gradient(180deg, #2F2F2C 0%, #191917 50%, #0D0D0C 100%);
-  border-top: 2px solid #0A0A09;
+  width: 536px;
+  height: 44px;
+  background:
+    linear-gradient(180deg, rgba(255, 248, 212, 0.22) 0%, transparent 38%),
+    linear-gradient(180deg, #8A471E 0%, #5A2910 56%, #341506 100%);
+  border-top: 2.2px solid #1E0B03;
   clip-path: polygon(22px 0, 100% 0, 100% 100%, 0 100%);
   z-index: var(--z-hud);
 }
@@ -1947,18 +1951,18 @@
   top: 0;
   left: 21px;
   right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, #DCE0E8 0%, #A9B1BC 20%, #D5DAE2 100%);
+  height: 2.5px;
+  background: linear-gradient(90deg, #D99228 0%, #FFF3B0 50%, #F8D36A 100%);
   pointer-events: none;
 }
 .hud-dock-right::after {
   content: "";
   position: absolute;
-  top: 3.5px;
+  top: 4px;
   left: 23px;
   right: 0;
   height: 1px;
-  background: rgba(220, 226, 234, 0.34);
+  background: rgba(255, 246, 200, 0.36);
   pointer-events: none;
 }
 

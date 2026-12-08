@@ -670,19 +670,22 @@ export const StarTierBadge: React.FC<{
 };
 
 /**
- * 经典 2013 图鉴 6 维金色发光雷达图 (HP / 特攻 / 特防 / 速度 / 防御 / 攻击)
+ * Sunny Ghibli 暖金发光 6 维能力雷达图（直接融入羊皮纸底，大字号 + 顶点可点选/悬停）
  */
 export const StatRadarChart: React.FC<{
   ratios: { hp: number; atk: number; def: number; spatk: number; spdef: number; spd: number };
   values?: { hp: number; atk: number; def: number; spatk: number; spdef: number; spd: number };
   size?: number;
-}> = ({ ratios, values, size = 216 }) => {
+  activeKey?: 'hp' | 'atk' | 'def' | 'spatk' | 'spdef' | 'spd' | null;
+  onSelectAxis?: (key: 'hp' | 'atk' | 'def' | 'spatk' | 'spdef' | 'spd' | null) => void;
+  variant?: 'ghibli' | 'dark';
+}> = ({ ratios, values, size = 278, activeKey = null, onSelectAxis, variant = 'ghibli' }) => {
   const cx = size / 2;
   const cy = size / 2;
-  const r = size * 0.31;
-  // Exact clockwise order from 2013 Pokedex screenshot: top=HP, top-right=特攻, bot-right=特防, bot=速度, bot-left=防御, top-left=攻击
+  const r = size * 0.295;
+  const isGhibli = variant === 'ghibli';
   const axes: { key: keyof typeof ratios; label: string; angle: number }[] = [
-    { key: 'hp', label: 'HP', angle: -90 },
+    { key: 'hp', label: '体力', angle: -90 },
     { key: 'spatk', label: '特攻', angle: -30 },
     { key: 'spdef', label: '特防', angle: 30 },
     { key: 'spd', label: '速度', angle: 90 },
@@ -695,44 +698,135 @@ export const StatRadarChart: React.FC<{
   };
   const hexPath = (scale: number) => axes.map((a) => pt(a.angle, scale).join(',')).join(' ');
   const dataPath = axes
-    .map((a) => pt(a.angle, Math.max(0.14, Math.min(1, ratios[a.key] ?? 0.5))).join(','))
+    .map((a) => pt(a.angle, Math.max(0.18, Math.min(1, ratios[a.key] ?? 0.5))).join(','))
     .join(' ');
+  const gradId = isGhibli ? 'radarFillAmber' : 'radarFillBlue';
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: 'block', margin: '0 auto' }}>
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      style={{ display: 'block', margin: '0 auto', overflow: 'visible' }}
+    >
       <defs>
-        <radialGradient id="radarFill" cx="50%" cy="50%" r="55%">
+        <radialGradient id="radarFillAmber" cx="50%" cy="46%" r="58%">
+          <stop offset="0%" stopColor="#FFF08A" stopOpacity="0.88" />
+          <stop offset="55%" stopColor="#FFA726" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="#E65100" stopOpacity="0.58" />
+        </radialGradient>
+        <radialGradient id="radarFillBlue" cx="50%" cy="50%" r="55%">
           <stop offset="0%" stopColor="#60B8FF" stopOpacity="0.82" />
           <stop offset="100%" stopColor="#1255A6" stopOpacity="0.65" />
         </radialGradient>
+        <radialGradient id="radarRingGlow" cx="50%" cy="50%" r="54%">
+          <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.2" />
+          <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+        </radialGradient>
       </defs>
+      {isGhibli && <circle cx={cx} cy={cy} r={r * 1.16} fill="url(#radarRingGlow)" />}
       {[0.33, 0.66, 1].map((s, idx) => (
         <polygon
           key={s}
           points={hexPath(s)}
-          fill={idx === 2 ? 'rgba(24, 9, 4, 0.55)' : 'none'}
-          stroke={idx === 2 ? '#F9C94A' : 'rgba(249, 201, 74, 0.34)'}
-          strokeWidth={idx === 2 ? 2.2 : 1}
+          fill={
+            idx === 2
+              ? isGhibli
+                ? 'rgba(138, 74, 24, 0.14)'
+                : 'rgba(24, 9, 4, 0.55)'
+              : 'none'
+          }
+          stroke={
+            idx === 2
+              ? isGhibli
+                ? '#C97B18'
+                : '#F9C94A'
+              : isGhibli
+                ? 'rgba(142, 74, 32, 0.34)'
+                : 'rgba(249, 201, 74, 0.34)'
+          }
+          strokeWidth={idx === 2 ? 2.6 : 1.3}
         />
       ))}
       {axes.map((a) => {
         const [x, y] = pt(a.angle, 1);
-        return <line key={a.key} x1={cx} y1={cy} x2={x} y2={y} stroke="rgba(249, 201, 74, 0.45)" strokeWidth="1.2" />;
-      })}
-      <polygon points={dataPath} fill="url(#radarFill)" stroke="#7CE3FF" strokeWidth="2" strokeLinejoin="round" />
-      {axes.map((a) => {
-        const [dx, dy] = pt(a.angle, Math.max(0.14, Math.min(1, ratios[a.key] ?? 0.5)));
-        const [lx, ly] = pt(a.angle, 1.36);
-        const val = values ? values[a.key] : undefined;
         return (
-          <g key={a.key}>
-            <circle cx={dx} cy={dy} r="3" fill="#CFF4FF" stroke="#0C4A6E" strokeWidth="1" />
-            <rect x={lx - 22} y={ly - 11} width={44} height={val !== undefined ? 28 : 19} rx={4} fill="#36160B" stroke="#D98A1A" strokeWidth="1.2" />
-            <text x={lx} y={ly + 2} textAnchor="middle" fontSize="11" fontWeight="700" fill="#FFE699">
+          <line
+            key={a.key}
+            x1={cx}
+            y1={cy}
+            x2={x}
+            y2={y}
+            stroke={isGhibli ? 'rgba(142, 74, 32, 0.38)' : 'rgba(249, 201, 74, 0.45)'}
+            strokeWidth="1.4"
+          />
+        );
+      })}
+      <polygon
+        points={dataPath}
+        fill={`url(#${gradId})`}
+        stroke={isGhibli ? '#D96208' : '#7CE3FF'}
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      {axes.map((a) => {
+        const [dx, dy] = pt(a.angle, Math.max(0.18, Math.min(1, ratios[a.key] ?? 0.5)));
+        const [lx, ly] = pt(a.angle, 1.37);
+        const val = values ? values[a.key] : undefined;
+        const isActive = activeKey === a.key;
+        const boxW = val !== undefined ? 58 : 48;
+        const boxH = val !== undefined ? 38 : 24;
+        return (
+          <g
+            key={a.key}
+            style={{ cursor: onSelectAxis ? 'pointer' : 'default' }}
+            onMouseEnter={onSelectAxis ? () => onSelectAxis(a.key) : undefined}
+            onMouseLeave={onSelectAxis ? () => onSelectAxis(null) : undefined}
+            onClick={onSelectAxis ? () => onSelectAxis(isActive ? null : a.key) : undefined}
+          >
+            <circle
+              cx={dx}
+              cy={dy}
+              r={isActive ? 5.5 : 4.2}
+              fill={isGhibli ? '#FFFBE0' : '#CFF4FF'}
+              stroke={isGhibli ? '#B44304' : '#0C4A6E'}
+              strokeWidth="2"
+            />
+            <rect
+              x={lx - boxW / 2}
+              y={ly - boxH / 2}
+              width={boxW}
+              height={boxH}
+              rx={8}
+              fill={
+                isActive
+                  ? '#FDE047'
+                  : isGhibli
+                    ? '#FFF9E8'
+                    : '#36160B'
+              }
+              stroke={isActive ? '#7C2D12' : isGhibli ? '#8E4A20' : '#D98A1A'}
+              strokeWidth={isActive ? 2.4 : 1.8}
+            />
+            <text
+              x={lx}
+              y={val !== undefined ? ly - 3 : ly + 5}
+              textAnchor="middle"
+              fontSize="13"
+              fontWeight="900"
+              fill={isGhibli ? '#5C2A0E' : '#FFE699'}
+            >
               {a.label}
             </text>
             {val !== undefined && (
-              <text x={lx} y={ly + 14} textAnchor="middle" fontSize="10" fontWeight="700" fill="#7CE3FF">
+              <text
+                x={lx}
+                y={ly + 14}
+                textAnchor="middle"
+                fontSize="14.5"
+                fontWeight="900"
+                fill={isGhibli ? '#B44304' : '#7CE3FF'}
+              >
                 {val}
               </text>
             )}

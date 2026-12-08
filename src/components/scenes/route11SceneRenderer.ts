@@ -513,7 +513,7 @@ export function createRoute11SceneRenderer(): SceneHooks & {
 
     // Glyph
     ctx.fillStyle = isAlert ? '#DC2626' : '#C26B10';
-    ctx.font = `900 ${Math.round(16 * s)}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif`;
+    ctx.font = `900 ${Math.round(18 * s)}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(symbol, 0, 1);
@@ -559,24 +559,27 @@ export function createRoute11SceneRenderer(): SceneHooks & {
       for (const c of farClouds) {
         const span = 820;
         const cx = 490 + (((c.x - 490 + time * c.speed) % span) + span) % span + farShiftX;
-        ctx.globalAlpha = c.alpha * (0.85 + 0.15 * Math.sin(time * 0.7 + c.x));
-        ctx.fillStyle = '#FFFDF4';
+        const cloudA = c.alpha * 0.42 * (0.85 + 0.15 * Math.sin(time * 0.7 + c.x));
+        const cg = ctx.createRadialGradient(cx, c.y, 4, cx, c.y, c.w * 0.58);
+        cg.addColorStop(0, `rgba(255, 253, 245, ${cloudA})`);
+        cg.addColorStop(0.65, `rgba(255, 250, 232, ${cloudA * 0.38})`);
+        cg.addColorStop(1, 'rgba(255, 250, 232, 0)');
+        ctx.fillStyle = cg;
         ctx.beginPath();
-        ctx.ellipse(cx, c.y, c.w * 0.5, c.h * 0.5, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx - c.w * 0.24, c.y + 4, c.w * 0.32, c.h * 0.4, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx + c.w * 0.25, c.y + 5, c.w * 0.28, c.h * 0.36, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, c.y, c.w * 0.58, c.h * 0.48, 0, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
 
-      // 3. Ambient Motion #2: Dappled canopy sunlight shafts & shifting warm pools across the dirt path
+      // 3. Ambient Motion #2: Soft screen-blended canopy sunlight shafts & shifting warm pools
       ctx.save();
-      const beamBreath = 0.78 + 0.22 * Math.sin(time * 0.72);
-      const shaftSwing = Math.sin(time * 0.45) * 18;
+      ctx.globalCompositeOperation = 'screen';
+      const beamBreath = 0.76 + 0.24 * Math.sin(time * 0.72);
+      const shaftSwing = Math.sin(time * 0.45) * 16;
 
       const shaft1 = ctx.createLinearGradient(160 + shaftSwing, 40, 720 + shaftSwing, 660);
-      shaft1.addColorStop(0, `rgba(255, 246, 188, ${0.22 * beamBreath})`);
-      shaft1.addColorStop(0.52, `rgba(255, 236, 162, ${0.1 * beamBreath})`);
+      shaft1.addColorStop(0, `rgba(255, 248, 200, ${0.18 * beamBreath})`);
+      shaft1.addColorStop(0.52, `rgba(255, 236, 162, ${0.08 * beamBreath})`);
       shaft1.addColorStop(1, 'rgba(255, 236, 162, 0)');
       ctx.fillStyle = shaft1;
       ctx.beginPath();
@@ -588,8 +591,8 @@ export function createRoute11SceneRenderer(): SceneHooks & {
       ctx.fill();
 
       const shaft2 = ctx.createLinearGradient(340 - shaftSwing * 0.6, 0, 960 - shaftSwing * 0.6, 620);
-      shaft2.addColorStop(0, `rgba(255, 249, 204, ${0.14 * beamBreath})`);
-      shaft2.addColorStop(0.55, `rgba(255, 238, 174, ${0.06 * beamBreath})`);
+      shaft2.addColorStop(0, `rgba(255, 250, 212, ${0.12 * beamBreath})`);
+      shaft2.addColorStop(0.55, `rgba(255, 238, 174, ${0.05 * beamBreath})`);
       shaft2.addColorStop(1, 'rgba(255, 238, 174, 0)');
       ctx.fillStyle = shaft2;
       ctx.beginPath();
@@ -607,12 +610,12 @@ export function createRoute11SceneRenderer(): SceneHooks & {
         { x: 870, y: 340, rx: 98, ry: 32, phase: 3.1 },
       ];
       for (const p of pools) {
-        const px = p.x + Math.sin(time * 0.68 + p.phase) * 20;
-        const py = p.y + Math.cos(time * 0.52 + p.phase) * 7;
-        const a = 0.1 + 0.05 * Math.sin(time * 1.1 + p.phase);
+        const px = p.x + Math.sin(time * 0.68 + p.phase) * 18;
+        const py = p.y + Math.cos(time * 0.52 + p.phase) * 6;
+        const a = 0.08 + 0.04 * Math.sin(time * 1.1 + p.phase);
         const pg = ctx.createRadialGradient(px, py, 8, px, py, p.rx);
-        pg.addColorStop(0, `rgba(255, 246, 186, ${a})`);
-        pg.addColorStop(0.65, `rgba(255, 232, 150, ${a * 0.45})`);
+        pg.addColorStop(0, `rgba(255, 248, 198, ${a})`);
+        pg.addColorStop(0.65, `rgba(255, 232, 150, ${a * 0.42})`);
         pg.addColorStop(1, 'rgba(255, 232, 150, 0)');
         ctx.fillStyle = pg;
         ctx.beginPath();
@@ -621,10 +624,8 @@ export function createRoute11SceneRenderer(): SceneHooks & {
       }
       ctx.restore();
 
-      // 4. Midground swaying grass & wildflowers along trail edges (0px parallax, behind actors)
-      for (const tuft of midgroundTufts) {
-        drawGouacheGrassTuft(ctx, tuft, 0, time, 0.92);
-      }
+      // Midground foliage is natively painted in map_route11_ghibli.jpg (no stamped vector triangles)
+      void midgroundTufts;
     },
 
     drawWildUnderlay(
@@ -810,19 +811,16 @@ export function createRoute11SceneRenderer(): SceneHooks & {
 
         ctx.save();
         if (pt.kind === 'grass') {
-          ctx.globalAlpha = alpha * 0.92;
+          ctx.globalAlpha = alpha * 0.72;
           ctx.translate(ptHd.x, ptHd.y);
           ctx.rotate(pt.rot);
           ctx.fillStyle = pt.color;
-          ctx.strokeStyle = '#1E0B03';
-          ctx.lineWidth = 1.2 * s;
           ctx.beginPath();
-          ctx.ellipse(0, 0, pt.size * s, pt.size * 0.36 * s, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, pt.size * s * 0.85, pt.size * 0.32 * s, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.stroke();
         } else {
-          ctx.globalAlpha = alpha * 0.72;
-          const r = pt.size * s * (1.28 - alpha * 0.38);
+          ctx.globalAlpha = alpha * 0.58;
+          const r = pt.size * s * (1.22 - alpha * 0.34);
           ctx.fillStyle = pt.color;
           ctx.beginPath();
           ctx.arc(ptHd.x, ptHd.y, r, 0, Math.PI * 2);
@@ -831,7 +829,7 @@ export function createRoute11SceneRenderer(): SceneHooks & {
         ctx.restore();
       }
 
-      // Ambient Motion #3: Drifting golden pollen motes & tiny meadow butterflies
+      // Ambient Motion #3: Soft backlit golden pollen bokeh & delicate lineless fluttering petals/butterflies
       ctx.save();
       for (const p of pollen) {
         p.x += p.vx * p.depth * safeDt;
@@ -840,11 +838,15 @@ export function createRoute11SceneRenderer(): SceneHooks & {
         if (p.y > HD_HEIGHT - 24) p.y = 55;
         if (p.y < 36) p.y = HD_HEIGHT - 60;
 
-        const alpha = 0.34 + 0.4 * Math.sin(time * 2.4 + p.phase);
-        ctx.globalAlpha = clamp(alpha, 0.08, 0.82);
-        ctx.fillStyle = p.tint;
+        const px = p.x + fgShiftX * (p.depth - 0.5) * 0.45;
+        const alpha = clamp(0.22 + 0.36 * Math.sin(time * 2.2 + p.phase), 0.06, 0.62);
+        const glow = ctx.createRadialGradient(px, p.y, 0.4, px, p.y, p.r * 2.4);
+        glow.addColorStop(0, `rgba(255, 253, 232, ${alpha})`);
+        glow.addColorStop(0.55, `rgba(255, 236, 154, ${alpha * 0.42})`);
+        glow.addColorStop(1, 'rgba(255, 236, 154, 0)');
+        ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(p.x + fgShiftX * (p.depth - 0.5) * 0.45, p.y, p.r, 0, Math.PI * 2);
+        ctx.arc(px, p.y, p.r * 2.4, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -854,76 +856,48 @@ export function createRoute11SceneRenderer(): SceneHooks & {
           bf.cy +
           Math.sin(time * bf.speed * 2 + bf.phase) * bf.ry +
           Math.cos(time * 3.1 + bf.phase) * 3;
-        const flap = 0.28 + 0.72 * Math.abs(Math.sin(time * 11.5 + bf.phase));
+        const flap = 0.22 + 0.78 * Math.abs(Math.sin(time * 10.5 + bf.phase));
 
+        // Lineless Ghibli-style backlit pastel butterfly silhouette (zero harsh black outline!)
         ctx.save();
         ctx.translate(bx, by);
-        ctx.rotate(Math.cos(time * bf.speed + bf.phase) * 0.24);
-        ctx.globalAlpha = 0.92;
-        ctx.lineWidth = 1.4;
-        ctx.strokeStyle = '#1E0B03';
-
-        // Left & right wings
+        ctx.rotate(Math.cos(time * bf.speed + bf.phase) * 0.28);
+        ctx.globalAlpha = 0.78;
         ctx.fillStyle = bf.wingColor;
         ctx.beginPath();
-        ctx.ellipse(-4.5 * flap, -1, 5.2 * flap, 4.2, -0.35, 0, Math.PI * 2);
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-5.5 * flap, -5.5, -7.2 * flap, -1.2);
+        ctx.quadraticCurveTo(-4.8 * flap, 3.2, 0, 1.2);
+        ctx.quadraticCurveTo(4.8 * flap, 3.2, 7.2 * flap, -1.2);
+        ctx.quadraticCurveTo(5.5 * flap, -5.5, 0, 0);
         ctx.fill();
-        ctx.stroke();
-
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = '#FFFDF2';
         ctx.beginPath();
-        ctx.ellipse(4.5 * flap, -1, 5.2 * flap, 4.2, 0.35, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Body & warm trim dot
-        ctx.fillStyle = bf.trimColor;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 1.4, 3.6, 0, 0, Math.PI * 2);
+        ctx.arc(-2.6 * flap, -1.4, 1.4 * flap, 0, Math.PI * 2);
+        ctx.arc(2.6 * flap, -1.4, 1.4 * flap, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
       ctx.restore();
 
-      // Ambient Motion #1 (Foreground Layer): Lush roadside grass silhouettes & wildflowers (∓14px parallax)
-      for (const tuft of foregroundTufts) {
-        drawGouacheGrassTuft(ctx, tuft, fgShiftX, time, 1);
-      }
+      // Foreground grass, flowers & overhanging mushroom-tree canopy are hand-painted in map_route11_ghibli.jpg
+      // (removed stamped vector M-triangles & black-stroked canopy ovals).
+      void foregroundTufts;
+      void drawGouacheGrassTuft;
 
-      // Foreground overhanging sunlit canopy leaves & leaf-shadow dapple at top-left corner (∓14px parallax)
+      // Soft warm sunlit canopy vignette framing without blur (subtle parallax breath)
       ctx.save();
-      const canopyLeaves = [
-        { x: 24, y: 12, rx: 34, ry: 14, baseRot: 0.36, color: '#4AB626' },
-        { x: 92, y: 6, rx: 38, ry: 15, baseRot: 0.22, color: '#64CD34' },
-        { x: 172, y: 8, rx: 32, ry: 13, baseRot: 0.14, color: '#3B9E1B' },
-        { x: 248, y: 4, rx: 28, ry: 11, baseRot: 0.28, color: '#78DC44' },
-      ];
-      for (let i = 0; i < canopyLeaves.length; i += 1) {
-        const lf = canopyLeaves[i];
-        const swayRot = Math.sin(time * 1.9 + i * 0.85) * 0.08;
-        ctx.save();
-        ctx.translate(lf.x + fgShiftX * 0.85, lf.y);
-        ctx.rotate(lf.baseRot + swayRot);
-        ctx.fillStyle = lf.color;
-        ctx.strokeStyle = '#1E0B03';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, lf.rx, lf.ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Soft warm sunlit canopy vignette framing without blur
       const vig = ctx.createRadialGradient(
-        HD_WIDTH * 0.5 + fgShiftX * 0.5,
-        HD_HEIGHT * 0.45,
-        HD_WIDTH * 0.36,
-        HD_WIDTH * 0.5 + fgShiftX * 0.5,
-        HD_HEIGHT * 0.48,
-        HD_WIDTH * 0.72,
+        HD_WIDTH * 0.5 + fgShiftX * 0.45,
+        HD_HEIGHT * 0.46,
+        HD_WIDTH * 0.39,
+        HD_WIDTH * 0.5 + fgShiftX * 0.45,
+        HD_HEIGHT * 0.49,
+        HD_WIDTH * 0.74,
       );
-      vig.addColorStop(0, 'rgba(255, 245, 195, 0)');
-      vig.addColorStop(1, 'rgba(38, 62, 18, 0.14)');
+      vig.addColorStop(0, 'rgba(255, 248, 210, 0)');
+      vig.addColorStop(1, 'rgba(36, 56, 18, 0.11)');
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, HD_WIDTH, HD_HEIGHT);
       ctx.restore();

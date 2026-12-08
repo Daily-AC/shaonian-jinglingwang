@@ -759,6 +759,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       setConfirmDeleteIdx(null);
                     }}
                     onDoubleClick={() => {
+                      if (isConfirming) return;
                       if (summary) void handleEnterSlot(idx);
                       else onCreateNew(idx, authUser.quwanId);
                     }}
@@ -821,6 +822,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                             e.stopPropagation();
                             setConfirmDeleteIdx(idx);
                           }}
+                          onDoubleClick={(e) => e.stopPropagation()}
                           style={{
                             padding: '1px 6px',
                             fontSize: 10.5,
@@ -934,6 +936,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     {summary && isConfirming && (
                       <div
                         onClick={(e) => e.stopPropagation()}
+                        onDoubleClick={(e) => e.stopPropagation()}
                         style={{
                           position: 'absolute',
                           inset: 4,

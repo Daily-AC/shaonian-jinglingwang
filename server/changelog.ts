@@ -180,6 +180,7 @@ export function renderUpdatesHtml(customPath?: string): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>更新公告 · 少年精灵王</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23FFFFFF' stroke='%2324120B' stroke-width='5'/%3E%3Cpath d='M3 32A29 29 0 0 1 61 32Z' fill='%23E62B2B' stroke='%2324120B' stroke-width='5'/%3E%3Crect x='3' y='28' width='58' height='8' fill='%2324120B'/%3E%3Cpolygon points='32,18 45,42 19,42' fill='%23F7C948' stroke='%2324120B' stroke-width='4' stroke-linejoin='round'/%3E%3Cpolygon points='32,24 39,38 25,38' fill='%23FFF2A8'/%3E%3C/svg%3E" />
   <meta name="description" content="《少年精灵王》趣丸岛版本更新公告与详细改动记录" />
   <style>
     :root {

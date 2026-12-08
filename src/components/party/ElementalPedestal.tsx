@@ -139,6 +139,7 @@ export interface ElementalPedestalProps {
   petName: string;
   primaryType: ElementType;
   isShiny?: boolean;
+  fainted?: boolean;
   crownGrade?: number;
   maxSpriteSize?: number;
   compact?: boolean;
@@ -158,6 +159,7 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
   petName,
   primaryType,
   isShiny = false,
+  fainted = false,
   crownGrade = 1,
   maxSpriteSize = 186,
   compact = false,
@@ -378,7 +380,7 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
           src={src}
           alt={petName}
           draggable={false}
-          className="party-hd-sprite-breathe"
+          className={fainted ? undefined : 'party-hd-sprite-breathe'}
           onError={(e) => {
             if (applyLocalAssetFallback(e.currentTarget)) return;
             if (isShiny && failedShinyKey !== activeKey) setFailedShinyKey(activeKey);
@@ -390,7 +392,11 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
             height: 'auto',
             objectFit: 'contain',
             display: 'block',
-            filter: [shinyCss, 'drop-shadow(0 6px 10px rgba(30, 11, 3, 0.42))']
+            filter: [
+              shinyCss,
+              fainted ? 'grayscale(0.8) brightness(0.78)' : '',
+              'drop-shadow(0 6px 10px rgba(30, 11, 3, 0.42))',
+            ]
               .filter(Boolean)
               .join(' '),
           }}

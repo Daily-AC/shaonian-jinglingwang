@@ -949,13 +949,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       title="游戏设置"
       icon="gearBronze"
       onClose={onClose}
-      width={864}
-      height={604}
+      width={960}
+      height={638}
       bodyStyle={{
-        padding: '6px 10px',
+        padding: '7px 14px',
         display: 'grid',
         gridTemplateColumns: '1fr 1fr',
-        gap: 5,
+        gap: 6,
         alignContent: 'start',
         overflowY: 'auto',
       }}
@@ -1019,10 +1019,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span>音乐与音效</span>
           </>
         }
-        bodyStyle={{ gap: 4, padding: '5px 10px' }}
+        bodyStyle={{ gap: 5, padding: '6px 13px' }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 800 }}>背景音乐源</span>
+          <span style={{ fontSize: 14.5, fontWeight: 900 }}>背景音乐</span>
           <J92ChoiceGroup
             ariaLabel="背景音乐源"
             value={activeBgmSource}
@@ -1037,8 +1037,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, opacity: muted ? 0.55 : 1 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 800 }}>背景音乐音量</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, opacity: muted ? 0.55 : 1 }}>
+          <span style={{ fontSize: 14.5, fontWeight: 900 }}>音乐音量</span>
           <div style={{ pointerEvents: muted ? 'none' : 'auto' }}>
             <GhibliSlider
               ariaLabel="背景音乐音量"
@@ -1051,8 +1051,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, opacity: muted ? 0.55 : 1 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 800 }}>动作与界面音效</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, opacity: muted ? 0.55 : 1 }}>
+          <span style={{ fontSize: 14.5, fontWeight: 900 }}>游戏音效</span>
           <div style={{ pointerEvents: muted ? 'none' : 'auto' }}>
             <GhibliSlider
               ariaLabel="动作与界面音效"
@@ -1066,8 +1066,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-          <span style={{ fontSize: 12.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <HandPaintedIcon name={muted ? 'soundOff' : 'soundOn'} size={15} />
+          <span style={{ fontSize: 14.5, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <HandPaintedIcon name={muted ? 'soundOff' : 'soundOn'} size={16} />
             静音模式
           </span>
           <TogglePill
@@ -1087,10 +1087,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span>画面与体验</span>
           </>
         }
-        bodyStyle={{ gap: 3, padding: '4px 10px' }}
+        bodyStyle={{ gap: 3, padding: '5px 13px' }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 12, fontWeight: 800 }}>外框背景</span>
+          <span style={{ fontSize: 14, fontWeight: 900 }}>外框背景</span>
           <J92ChoiceGroup
             ariaLabel="外框背景"
             value={theaterMode ? 'theater' : 'sky'}
@@ -1105,7 +1105,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 value: 'sky',
                 label: (
                   <>
-                    <HandPaintedIcon name="sun" size={12} /> 晴空上午
+                    <HandPaintedIcon name="sun" size={13} /> 晴空
                   </>
                 ),
               },
@@ -1113,7 +1113,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 value: 'theater',
                 label: (
                   <>
-                    <HandPaintedIcon name="moon" size={12} /> 影院暗边
+                    <HandPaintedIcon name="moon" size={13} /> 暗边
                   </>
                 ),
               },
@@ -1122,15 +1122,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 12.5, fontWeight: 800 }}>全屏切换</span>
-          <J92Button variant="copper" onClick={handleFullscreen} style={{ padding: '2px 9px', fontSize: 11.5 }}>
-            <HandPaintedIcon name={activeFs ? 'fullscreenExit' : 'fullscreenEnter'} size={12} />
+          <span style={{ fontSize: 14, fontWeight: 900 }}>全屏游玩</span>
+          <J92Button variant="copper" onClick={handleFullscreen} style={{ padding: '3px 12px', fontSize: 13 }}>
+            <HandPaintedIcon name={activeFs ? 'fullscreenExit' : 'fullscreenEnter'} size={13} />
             <span>{activeFs ? '退出全屏' : '进入全屏'}</span>
           </J92Button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 12, fontWeight: 800 }}>战斗震屏反馈</span>
+          <span style={{ fontSize: 14, fontWeight: 900 }}>战斗震屏</span>
           <J92Toggle
             ariaLabel="战斗震屏反馈"
             on={activeShake}
@@ -1143,7 +1143,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 12, fontWeight: 800 }}>战斗 20 秒倒计时</span>
+          <span style={{ fontSize: 14, fontWeight: 900 }}>20秒倒计时</span>
           <J92Toggle
             ariaLabel="战斗 20 秒倒计时"
             on={timerEnabled}
@@ -1155,7 +1155,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 12, fontWeight: 800 }}>新手引导提示</span>
+          <span style={{ fontSize: 14, fontWeight: 900 }}>新手引导提示</span>
           <J92Toggle
             ariaLabel="新手引导提示"
             on={activeGuide}
@@ -1168,7 +1168,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 12, fontWeight: 800, color: '#6E3E16' }}>趣丸历 213年 样式</span>
+          <span style={{ fontSize: 13.5, fontWeight: 900, color: '#6E3E16' }}>趣丸历 213年 样式</span>
           <J92Toggle
             ariaLabel="趣丸历 213年 样式"
             on={activeRetro}
@@ -1187,16 +1187,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         className="ghibli-section j92-section"
         style={{
           gridColumn: '1 / -1',
-          padding: '4px 10px',
+          padding: '5px 13px',
           display: 'grid',
-          gridTemplateColumns: '1.05fr 1.25fr 0.95fr',
+          gridTemplateColumns: '1fr 1.15fr 0.9fr',
           gap: 12,
           alignItems: 'center',
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <span style={{ fontSize: 12, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <HandPaintedIcon name="calendar" size={13} color="#C26B10" /> 纪年显示
+          <span style={{ fontSize: 14, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <HandPaintedIcon name="calendar" size={14} color="#C26B10" /> 日期样式
           </span>
           <J92ChoiceGroup
             ariaLabel="纪年显示"
@@ -1213,9 +1213,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <span style={{ fontSize: 12, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <HandPaintedIcon name="flame" size={13} color="#E85A34" /> 温泉泡汤速度
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <span style={{ fontSize: 14, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <HandPaintedIcon name="flame" size={14} color="#E85A34" /> 温泉泡汤
           </span>
           <J92ChoiceGroup
             ariaLabel="温泉泡汤速度"
@@ -1232,11 +1232,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <span style={{ fontSize: 12, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <HandPaintedIcon name="sunrise" size={13} color="#C26B10" /> 每日休息
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <span style={{ fontSize: 14, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <HandPaintedIcon name="sunrise" size={14} color="#C26B10" /> 每日休息
             {simDayOffset > 0 && (
-              <span className="tabular" style={{ fontSize: 11, color: '#15803D' }}>
+              <span className="tabular" style={{ fontSize: 12, color: '#15803D' }}>
                 (+{simDayOffset}天)
               </span>
             )}
@@ -1248,10 +1248,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               if (onRestToTomorrow) onRestToTomorrow();
               else onToast?.('新的一天已开启！');
             }}
-            style={{ padding: '4px 10px', fontSize: 12 }}
+            style={{ padding: '6px 12px', fontSize: 14 }}
             title="刷新召唤阵、温泉、星座免费星光与每日活跃度任务"
           >
-            <HandPaintedIcon name="sunrise" size={13} />
+            <HandPaintedIcon name="sunrise" size={15} />
             <span>休息到明天</span>
           </J92Button>
         </div>
@@ -1319,9 +1319,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       </J92Section>
 
       {/* Row 4 Left: 冒险账号 */}
-      <J92Section title="冒险账号" bodyStyle={{ gap: 4, padding: '5px 10px' }}>
-        <div style={{ fontSize: 12, color: '#5C2D0C', fontWeight: 700, lineHeight: 1.4 }}>
-          你的每一步冒险进度都会自动妥善保存，随时都能返回登录界面切换角色哦。
+      <J92Section title="冒险账号" bodyStyle={{ gap: 4, padding: '6px 13px' }}>
+        <div style={{ fontSize: 13.5, color: '#5C2D0C', fontWeight: 800, lineHeight: 1.35 }}>
+          进度会自动保存，随时可以切换角色哦！
         </div>
 
         <div style={{ marginTop: 'auto' }}>
@@ -1332,9 +1332,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 audio.playSfx('click');
                 setConfirmLogout(true);
               }}
-              style={{ width: '100%', padding: '5px 10px', fontSize: 12 }}
+              style={{ width: '100%', padding: '5px 12px', fontSize: 14 }}
             >
-              <HandPaintedIcon name="exitDoor" size={14} />
+              <HandPaintedIcon name="exitDoor" size={16} />
               <span>返回登录界面</span>
             </J92Button>
           ) : (
@@ -1375,48 +1375,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
       </J92Section>
 
-      {/* Row 4 Right: 快捷键一览（全展示零裁切！） */}
+      {/* Row 4 Right: 常用按键（精简低密度、大字号易读） */}
       <J92Section
         title={
           <>
             <HandPaintedIcon name="keyboard" size={14} color="#FFE470" />
-            <span>快捷键一览</span>
+            <span>常用按键</span>
           </>
         }
-        bodyStyle={{ padding: '4px 9px', gap: 2 }}
+        bodyStyle={{ padding: '5px 11px', gap: 0 }}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
-          {SHORTCUTS.map((sc) => (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+          {[
+            ...SHORTCUTS.filter((s) => s.keys !== 'Esc').slice(0, 5),
+            ...SHORTCUTS.filter((s) => s.keys === 'Esc'),
+          ].map((sc) => (
             <div
               key={sc.keys}
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 5,
-                padding: '1.5px 6px',
-                borderRadius: 4,
-                background: '#170703',
-                border: '1px solid #6E3A18',
-                gridColumn: sc.keys.length > 12 ? 'span 2' : undefined,
+                gap: 6,
+                padding: '3px 8px',
+                borderRadius: 6,
+                background: '#3D1A08',
+                border: '1.5px solid #7A431C',
               }}
             >
               <kbd
                 style={{
-                  padding: '0.5px 5px',
-                  borderRadius: 3,
-                  background: 'linear-gradient(180deg, #FFF0A0, #E0921B)',
-                  border: '1.2px solid #140602',
+                  padding: '1px 6px',
+                  borderRadius: 4,
+                  background: 'linear-gradient(180deg, #FFF3AE, #F2A926)',
+                  border: '1.4px solid #1E0B03',
                   color: '#2B0F02',
-                  fontSize: 10,
+                  fontSize: 11.5,
                   fontWeight: 900,
                   whiteSpace: 'nowrap',
                   flexShrink: 0,
                 }}
               >
-                {sc.keys}
+                {sc.keys.replace(' / 方向键', '').replace('Space / ', '')}
               </kbd>
-              <span style={{ fontSize: 11, fontWeight: 800, color: '#FFF2D6', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {sc.desc}
+              <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFF6DE', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {sc.desc.replace('与最近 NPC / 物体互动', '对话互动').replace('移动主角', '走路')}
               </span>
             </div>
           ))}
