@@ -458,8 +458,8 @@ const HOME_RIGHT_DOCK_BUTTONS: ReadonlyArray<{
     label: '性格',
     subLabel: '可培育',
     icon: 'natureHeart',
-    modal: { kind: 'party' },
-    title: '前往精灵背包培育性格',
+    modal: { kind: 'home', tab: 'nature' },
+    title: '精灵性格培育',
   },
   {
     id: 'wheel',
@@ -1524,35 +1524,49 @@ export default function App() {
     [launchBossBattle],
   );
 
-  // Battle Center coach launch handler
-  const handleLaunchCenterMatch = useCallback((payload: BattleCenterLaunchPayload) => {
-    setActiveModal(null);
-    setDialogue(null);
-    const m = MAPS.battle_center;
-    const config: BattleConfig = {
-      mode: payload.mode,
-      title: payload.title,
-      bgImage: m.bgImage,
-      terrain: m.terrain,
-      weather: m.weather,
-      enemyTeam: payload.enemyTeam,
-      playerOverrideTeam: payload.playerOverrideTeam,
-      enemyTrainerName: payload.enemyTrainerName,
-      enemyNpcKey: payload.enemyNpcKey,
-      canCatch: false,
-      canEscape: false,
-      forbidItemsAndRun: true,
-      rewardPearls: payload.rewardPearls,
-      rewardStamps: payload.rewardStamps,
-      rewardExpMult: payload.rewardExpMult,
-      rewardItems: payload.rewardItems,
-      hologramEnemy: payload.hologramEnemy,
-    };
-    setBattle({
-      config,
-      centerMeta: payload.meta,
-    });
-  }, []);
+  // Battle Center coach launch handler (returns false when blocked so callers skip daily-count deduction)
+  const handleLaunchCenterMatch = useCallback(
+    (payload: BattleCenterLaunchPayload): boolean => {
+      const hasOverride = Boolean(payload.playerOverrideTeam?.length);
+      const cur = saveRef.current;
+      const hasAlive = hasOverride
+        ? Boolean(payload.playerOverrideTeam?.some((p) => p.hp > 0))
+        : Boolean(cur?.party.some((p) => p.hp > 0));
+      if (!hasAlive) {
+        showToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战吧！');
+        setActiveModal({ kind: 'heal_machine' });
+        return false;
+      }
+      setActiveModal(null);
+      setDialogue(null);
+      const m = MAPS.battle_center;
+      const config: BattleConfig = {
+        mode: payload.mode,
+        title: payload.title,
+        bgImage: m.bgImage,
+        terrain: m.terrain,
+        weather: m.weather,
+        enemyTeam: payload.enemyTeam,
+        playerOverrideTeam: payload.playerOverrideTeam,
+        enemyTrainerName: payload.enemyTrainerName,
+        enemyNpcKey: payload.enemyNpcKey,
+        canCatch: false,
+        canEscape: false,
+        forbidItemsAndRun: true,
+        rewardPearls: payload.rewardPearls,
+        rewardStamps: payload.rewardStamps,
+        rewardExpMult: payload.rewardExpMult,
+        rewardItems: payload.rewardItems,
+        hologramEnemy: payload.hologramEnemy,
+      };
+      setBattle({
+        config,
+        centerMeta: payload.meta,
+      });
+      return true;
+    },
+    [showToast],
+  );
 
   // V3 Activities Hub battle launchers (#339 美草鹿传说 / 绝版精灵气象馆 / 幻梦空间)
   const handleStartLegendBattle = useCallback(
@@ -5890,9 +5904,38 @@ export default function App() {
             </div>
           )}
 
-          {/* SAFE TOP-CENTER TOAST (below map pill, never overlaps top-left HUD!) */}
+          {/* SAFE TOAST (clears bottom dock compass, hot-spring soak pill, BagPickupToast, dialogue & battle skill bar!) */}
           {toastMsg && (
-            <div className="sn-toast" role="status" aria-live="polite">
+            <div
+              className="sn-toast"
+              role="status"
+              aria-live="polite"
+              style={(() => {
+                if (activeModal) return { bottom: 10 };
+                if (battle) return { bottom: 104 };
+                const hasLeftToast = Boolean(pickupToast || lootToast);
+                const isPostFtue = tutorialStep >= 6;
+                const isRoomMap = save?.mapId === 'home' || save?.mapId === 'manor';
+                if (screen === 'world') {
+                  if (save?.mapId === 'route15' && hotSpringSoak.active) {
+                    return { top: 66, bottom: 'auto' };
+                  }
+                  if (hasLeftToast && isPostFtue) {
+                    return { top: 66, bottom: 'auto' };
+                  }
+                }
+                if (dialogue) {
+                  return { bottom: hasLeftToast ? 250 : 186 };
+                }
+                if (screen === 'world') {
+                  if (hasLeftToast) {
+                    return { bottom: isRoomMap ? 156 : 132 };
+                  }
+                  return { bottom: isRoomMap ? 92 : 96 };
+                }
+                return { bottom: 12 };
+              })()}
+            >
               {toastMsg}
             </div>
           )}

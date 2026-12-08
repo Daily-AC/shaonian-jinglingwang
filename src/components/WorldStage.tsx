@@ -1298,12 +1298,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     const isFtueInteract = (p.tutorialStep ?? 6) < 6;
     for (const portal of p.map.portals) {
-      if (
-        p.map.id === 'home' &&
-        isFtueInteract &&
-        (portal.id === 'p_home_to_manor' || portal.id === 'p_home_to_bc')
-      ) {
-        continue;
+      if (p.map.id === 'home') {
+        if (portal.id === 'p_home_to_manor') continue;
+        if (isFtueInteract && portal.id === 'p_home_to_bc') continue;
       }
       const d = Math.hypot(portal.x - st.px, portal.y - st.py);
       consider(d, () => {
@@ -2870,12 +2867,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     // 9. 传送阵
     for (const portal of p.map.portals) {
-      if (
-        p.map.id === 'home' &&
-        isFtueHit &&
-        (portal.id === 'p_home_to_manor' || portal.id === 'p_home_to_bc')
-      ) {
-        continue;
+      if (p.map.id === 'home') {
+        if (portal.id === 'p_home_to_manor') continue;
+        if (isFtueHit && portal.id === 'p_home_to_bc') continue;
       }
       if (Math.hypot(x - portal.x, (y - portal.y) * 1.45) <= portal.radius + 10) {
         return { kind: 'portal', id: portal.id };

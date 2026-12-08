@@ -81,7 +81,7 @@ export interface BattleCenterLaunchPayload {
 export interface BattleCenterPanelProps {
   save: SaveSlot;
   onUpdateSave: (updater: (prev: SaveSlot) => SaveSlot) => void;
-  onLaunchMatch: (payload: BattleCenterLaunchPayload) => void;
+  onLaunchMatch: (payload: BattleCenterLaunchPayload) => boolean | void;
   onToast: (msg: string) => void;
   onClose: () => void;
   tianjiMatch?: TianjiMatchState | null;
@@ -887,14 +887,14 @@ export const BrawlBattleModal: React.FC<BattleCenterPanelProps> = ({
       icon="challenge"
       onClose={onClose}
       width={828}
-      height={484}
+      height={504}
       headerRight={
         <div className="flash-currency-pill" style={{ color: '#86EFAC' }}>
           <Zap size={15} />
           <span>0 行动力消耗</span>
         </div>
       }
-      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 11, padding: 12, overflow: 'hidden' }}
+      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 9, padding: '10px 12px', overflow: 'hidden' }}
     >
       <CoachBanner
         npcKey="sean"
@@ -922,7 +922,8 @@ export const BrawlBattleModal: React.FC<BattleCenterPanelProps> = ({
         className="flash-subcard"
         style={{
           flex: 1,
-          padding: '12px 14px',
+          minHeight: 0,
+          padding: '9px 12px',
           display: 'grid',
           gridTemplateColumns: '1fr auto 1fr',
           alignItems: 'center',
@@ -1082,7 +1083,7 @@ export const BrawlBattleModal: React.FC<BattleCenterPanelProps> = ({
         </div>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, flexShrink: 0 }}>
         <span style={{ fontSize: 13, fontWeight: 800, color: '#FFE4A3' }}>
           胜场奖：{diffDef.pearls.toLocaleString()} 珍珠
           {diffDef.stamps > 0 ? ` + ${diffDef.stamps} 邮票` : ''} + 首宠 {EV_STATS.find((s) => s.key === evStat)?.label} +{diffDef.ev}
@@ -1091,9 +1092,9 @@ export const BrawlBattleModal: React.FC<BattleCenterPanelProps> = ({
           type="button"
           className="flash-btn-primary"
           onClick={handleLaunch}
-          style={{ padding: '11px 28px', fontSize: 16 }}
+          style={{ padding: '9px 26px', fontSize: 15.5 }}
         >
-          <Swords size={19} />
+          <Swords size={18} />
           <span>开始大乱斗！</span>
         </button>
       </div>
@@ -1131,16 +1132,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       nickname: `幻象·${leadName}`,
     });
 
-    onUpdateSave((prev) => ({
-      ...prev,
-      daily: {
-        ...prev.daily,
-        illusionLeft: Math.max(0, prev.daily.illusionLeft - 1),
-      },
-    }));
-
-    audio.playSfx('turnBanner');
-    onLaunchMatch({
+    const launched = onLaunchMatch({
       mode: 'illusion',
       title: `幻象大作战 · 镜像 ${leadName}`,
       enemyTeam: [clone],
@@ -1152,6 +1144,16 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       hologramEnemy: true,
       meta: { subMode: 'illusion' },
     });
+    if (launched === false) return;
+
+    onUpdateSave((prev) => ({
+      ...prev,
+      daily: {
+        ...prev.daily,
+        illusionLeft: Math.max(0, prev.daily.illusionLeft - 1),
+      },
+    }));
+    audio.playSfx('turnBanner');
   };
 
   return (
@@ -1161,14 +1163,14 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       variant="blue_steel"
       onClose={onClose}
       width={792}
-      height={476}
+      height={504}
       headerRight={
         <div className="flash-currency-pill" style={{ color: '#67E8F9' }}>
           <Sparkles size={15} />
           <span>今日 {left}/3</span>
         </div>
       }
-      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 14, overflow: 'hidden' }}
+      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '11px 14px', overflow: 'hidden' }}
     >
       <CoachBanner
         npcKey="jenny"
@@ -1182,7 +1184,8 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         className="flash-subcard"
         style={{
           flex: 1,
-          padding: 18,
+          minHeight: 0,
+          padding: '10px 16px',
           display: 'grid',
           gridTemplateColumns: '1fr auto 1fr',
           alignItems: 'center',
@@ -1195,12 +1198,12 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         }}
       >
         {/* Real Lead Sprite */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
           <span className="flash-gold-ribbon">我方首发</span>
           <div
             style={{
-              width: 158,
-              height: 158,
+              width: 136,
+              height: 136,
               borderRadius: '50%',
               background: 'radial-gradient(circle, rgba(255,216,102,0.22), transparent 72%)',
               display: 'flex',
@@ -1208,9 +1211,9 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
               justifyContent: 'center',
             }}
           >
-            <SpritePreviewImg speciesId={dispId} isShiny={lead.isShiny} size={136} flipX />
+            <SpritePreviewImg speciesId={dispId} isShiny={lead.isShiny} size={118} flipX />
           </div>
-          <div style={{ fontSize: 16, fontWeight: 900, color: '#FFFDF0' }}>{leadName}</div>
+          <div style={{ fontSize: 15.5, fontWeight: 900, color: '#FFFDF0', lineHeight: 1.2 }}>{leadName}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: 13, fontWeight: 900, color: '#FFE499' }} className="tabular">
               Lv.{lead.level}
@@ -1257,13 +1260,13 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         </div>
 
         {/* Glowing Cyan Hologram Sprite */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
           <span className="flash-blue-ribbon">全息镜像</span>
           <div
             style={{
               position: 'relative',
-              width: 158,
-              height: 158,
+              width: 136,
+              height: 136,
               borderRadius: '50%',
               background:
                 'repeating-linear-gradient(to bottom, rgba(103,232,249,0.22) 0px, rgba(103,232,249,0.22) 2px, transparent 2px, transparent 6px), radial-gradient(circle, rgba(34,211,238,0.34), transparent 72%)',
@@ -1274,16 +1277,16 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
               boxShadow: '0 0 24px rgba(34, 211, 238, 0.42)',
             }}
           >
-            <SpritePreviewImg speciesId={dispId} isShiny={lead.isShiny} size={136} hologram />
+            <SpritePreviewImg speciesId={dispId} isShiny={lead.isShiny} size={118} hologram />
           </div>
-          <div style={{ fontSize: 16, fontWeight: 900, color: '#A5F3FC' }}>幻象 · {leadName}</div>
+          <div style={{ fontSize: 15.5, fontWeight: 900, color: '#A5F3FC', lineHeight: 1.2 }}>幻象 · {leadName}</div>
           <div style={{ fontSize: 13, fontWeight: 900, color: '#67E8F9' }} className="tabular">
             Lv.{lead.level} · 2.5× 经验
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexShrink: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 800, color: '#BAE6FD' }}>
           获胜奖励：<strong>2.5× 超高经验</strong> + 5,500 珍珠 + 2 邮票（可在精灵背包更换首发宠）
         </div>
@@ -1292,9 +1295,9 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
           className="flash-btn-blue"
           disabled={left <= 0}
           onClick={handleLaunch}
-          style={{ padding: '11px 28px', fontSize: 16 }}
+          style={{ padding: '9px 26px', fontSize: 15.5 }}
         >
-          <Sparkles size={19} />
+          <Sparkles size={18} />
           <span>{left > 0 ? '挑战幻象！' : '今日次数已用完'}</span>
         </button>
       </div>

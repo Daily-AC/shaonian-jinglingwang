@@ -697,7 +697,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
       backdropScrim="rgba(16, 28, 12, 0.36)"
       onClose={onClose}
       width={856}
-      height={504}
+      height={516}
       headerRight={
         <div className="flash-currency-pill">
           <PearlDot size={16} />
@@ -937,23 +937,25 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
         style={{
           width: 248,
           flexShrink: 0,
-          padding: 12,
+          minHeight: 0,
+          overflow: 'hidden',
+          padding: '8px 10px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 10,
+          gap: 6,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <SpriteArt speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={50} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexShrink: 0 }}>
+          <SpriteArt speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={40} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 15, fontWeight: 900, color: '#FFF6D8' }}>{spName}</div>
-            <div style={{ fontSize: 12, fontWeight: 800, color: '#FFE08A' }} className="tabular">
+            <div style={{ fontSize: 14, fontWeight: 900, color: '#FFF6D8', lineHeight: 1.2 }}>{spName}</div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#FFE08A', marginTop: 1 }} className="tabular">
               总努力 {totalEv} / {MAX_EV_TOTAL}
             </div>
             <div
               style={{
-                marginTop: 4,
-                height: 7,
+                marginTop: 3,
+                height: 6,
                 borderRadius: 99,
                 background: '#170905',
                 border: '1.5px solid #1B0904',
@@ -972,7 +974,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, justifyContent: 'center' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minHeight: 0, justifyContent: 'center' }}>
           {STAT_META.map((st) => {
             const val = sprite.evs[st.key];
             const pct = Math.min(100, (val / MAX_EV_SINGLE) * 100);
@@ -981,7 +983,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
               <div
                 key={st.key}
                 style={{
-                  padding: '4px 7px',
+                  padding: '2.5px 7px',
                   borderRadius: 6,
                   background: hit ? 'rgba(255, 224, 90, 0.2)' : 'rgba(20, 7, 3, 0.45)',
                   border: hit ? '1.5px solid #FFE85E' : '1.5px solid #5A2D12',
@@ -992,15 +994,16 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: 900,
-                    marginBottom: 3,
+                    lineHeight: 1.2,
+                    marginBottom: 2,
                   }}
                 >
                   <span style={{ color: st.color }}>{st.label}</span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} className="tabular">
                     {hit && (
-                      <span style={{ color: '#FFE85E', fontSize: 12, fontWeight: 900 }}>
+                      <span style={{ color: '#FFE85E', fontSize: 11.5, fontWeight: 900 }}>
                         +{lastHit.added}
                       </span>
                     )}
@@ -1011,7 +1014,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
                 </div>
                 <div
                   style={{
-                    height: 11,
+                    height: 8,
                     borderRadius: 99,
                     background: '#160804',
                     border: '1.5px solid #1B0904',
@@ -1037,9 +1040,9 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
           className="flash-btn-primary"
           disabled={spinning || isTotalMaxed}
           onClick={() => handleSpin(false)}
-          style={{ width: '100%', padding: '11px 14px', fontSize: 15 }}
+          style={{ width: '100%', padding: '7px 12px', fontSize: 13.5, flexShrink: 0 }}
         >
-          <RotateCw size={18} />
+          <RotateCw size={16} />
           <span>
             {isTotalMaxed
               ? '努力值已全部满额'
@@ -1057,9 +1060,9 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
             className="flash-btn-green"
             disabled={spinning}
             onClick={() => handleSpin(true)}
-            style={{ width: '100%', padding: '7px 12px', fontSize: 13 }}
+            style={{ width: '100%', padding: '5px 10px', fontSize: 12, flexShrink: 0 }}
           >
-            <Sparkles size={15} />
+            <Sparkles size={14} />
             <span>用努力值果实转（余 {fruitCount}）</span>
           </button>
         )}
@@ -1257,7 +1260,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
       variant="crimson"
       onClose={onClose}
       width={856}
-      height={508}
+      height={518}
       headerLeft={
         <span
           className="tabular"
@@ -1440,22 +1443,35 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
         className="flash-subcard"
         style={{
           flex: 1,
-          padding: '10px 13px',
+          minHeight: 0,
+          overflow: 'hidden',
+          padding: '8px 12px',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          gap: 7,
+          gap: 5,
         }}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <GoldStatRow label="均天赋" value={`${avgIv} / ${MAX_IV}（${sprite.crownGrade}品）`} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, flexShrink: 0 }}>
+          <GoldStatRow
+            label="均天赋"
+            value={
+              <span style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>
+                {avgIv}/{MAX_IV} · {sprite.crownGrade}品
+              </span>
+            }
+          />
           <GoldStatRow
             label="今日次数"
             isLevel
-            value={`5 次/日（余 ${save.daily.ivAttemptsLeft}）`}
+            value={
+              <span style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>
+                余 {save.daily.ivAttemptsLeft}/5 次
+              </span>
+            }
           />
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {STAT_META.map((st) => {
             const iv = sprite.ivs[st.key];
             const pct = Math.min(100, (iv / MAX_IV) * 100);
@@ -1468,7 +1484,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   gap: 10,
-                  padding: '5px 10px',
+                  padding: '3.5px 9px',
                   borderRadius: 7,
                   background: isPerfect
                     ? 'rgba(255, 224, 90, 0.16)'
@@ -1476,13 +1492,13 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
                   border: isPerfect ? '2px solid #FFD24C' : '1.5px solid #5E3012',
                 }}
               >
-                <div style={{ width: 42, fontSize: 13.5, fontWeight: 900, color: st.color }}>
+                <div style={{ width: 42, fontSize: 13, fontWeight: 900, color: st.color }}>
                   {st.label}
                 </div>
                 <div
                   style={{
                     flex: 1,
-                    height: 16,
+                    height: 13,
                     borderRadius: 99,
                     background: '#160804',
                     border: '2px solid #1B0904',
@@ -1508,18 +1524,18 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
                     alignItems: 'center',
                     justifyContent: 'flex-end',
                     gap: 4,
-                    fontSize: 13.5,
+                    fontSize: 13,
                     fontWeight: 900,
                   }}
                   className="tabular"
                 >
                   {delta ? (
-                    <span style={{ color: '#86EFAC', fontSize: 12.5 }}>+{delta}</span>
+                    <span style={{ color: '#86EFAC', fontSize: 12 }}>+{delta}</span>
                   ) : null}
                   <span style={{ color: isPerfect ? '#FFE85E' : '#FFF7E4' }}>
                     {iv}/{MAX_IV}
                   </span>
-                  {isPerfect && <GoldStarIcon size={16} />}
+                  {isPerfect && <GoldStarIcon size={15} />}
                 </div>
                 <div
                   style={{
@@ -1541,10 +1557,11 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
         <div
           className="parchment-box"
           style={{
-            padding: '8px 12px',
-            fontSize: 13,
+            padding: '5px 10px',
+            fontSize: 12,
             fontWeight: 800,
-            lineHeight: 1.45,
+            lineHeight: 1.35,
+            flexShrink: 0,
           }}
         >
           天赋强化只会稳步变强，绝不倒扣！<strong>4 品</strong>（均 20+）用{' '}
@@ -1555,19 +1572,19 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, flexShrink: 0 }}>
           <button
             type="button"
             className="flash-btn-blue"
             disabled={allMax || (stoneCount === 0 && allAtLeast25)}
             onClick={handleWashBoost}
-            style={{ padding: '9px 10px', fontSize: 14, flexDirection: 'column', gap: 2 }}
+            style={{ padding: '7px 8px', fontSize: 13.5, flexDirection: 'column', gap: 1 }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Sparkles size={16} />
+              <Sparkles size={15} />
               洗炼强化天赋
             </span>
-            <span style={{ fontSize: 12, fontWeight: 800, opacity: 0.94, whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 800, opacity: 0.94, whiteSpace: 'nowrap' }}>
               {stoneCount > 0
                 ? '修炼石×1 · 全项+2'
                 : allAtLeast25
@@ -1581,13 +1598,13 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             className="flash-btn-primary"
             disabled={allMax || capsuleCount <= 0}
             onClick={handleUseCapsule}
-            style={{ padding: '9px 10px', fontSize: 14, flexDirection: 'column', gap: 2 }}
+            style={{ padding: '7px 8px', fontSize: 13.5, flexDirection: 'column', gap: 1 }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Crown size={16} />
+              <Crown size={15} />
               品质胶囊升品
             </span>
-            <span style={{ fontSize: 12, fontWeight: 800, opacity: 0.95, whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 800, opacity: 0.95, whiteSpace: 'nowrap' }}>
               {allMax
                 ? '已达五品全满 31'
                 : capsuleCount <= 0
