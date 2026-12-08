@@ -14,6 +14,7 @@ import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl, getNextAssetFallback, recordAssetLoadFailure } from '../utils/assetUrl.ts';
 import { FlashModal, UiIcon } from './FlashChrome.tsx';
 import { SpriteBallIcon, StarTierBadge } from './Icons.tsx';
+import { J92PokeOrb, J92StageShell } from '../ui/j92/index.tsx';
 export { LoginScreen, type LoginScreenProps } from './LoginScreen.tsx';
 
 // ==================== 共享常量与小组件 ====================
@@ -1795,207 +1796,219 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
   }, [selectedServer]);
 
   const [picked, setPicked] = useState(initialFull);
+  const [jumpCode, setJumpCode] = useState('');
+
+  const handleQuickJump = () => {
+    const digits = jumpCode.replace(/\D/g, '').trim();
+    if (!digits) {
+      onConfirm(picked);
+      return;
+    }
+    const target = SERVERS.find(
+      (s) => Number(s.code) === Number(digits) || s.code.endsWith(digits),
+    );
+    if (target) {
+      const full = `${target.code} ${target.name}`;
+      setPicked(full);
+      onConfirm(full);
+    } else {
+      audio.playSfx('click');
+      onConfirm(picked);
+    }
+  };
 
   return (
-    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-      <img
-        src={assetUrl('./assets/maps/splash_cover.jpg')}
-        alt="趣丸岛背景"
-        draggable={false}
-        onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-        }}
-      />
-
-      <FlashModal
-        title="选择服务器"
-        icon="compass"
-        width={748}
-        height={452}
-        onClose={onBack}
-        closeOnBackdrop={false}
-        bodyStyle={{
-          padding: '14px 18px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-        }}
-        footer={
-          <>
-            <button
-              type="button"
-              className="flash-btn-secondary"
-              onClick={onBack}
-              style={{ padding: '7px 18px', fontSize: 13 }}
-            >
-              返回登录
-            </button>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ fontSize: 13, fontWeight: 800, color: '#FFE8A3' }}>
-                当前选择：{picked}
-              </span>
-              <button
-                type="button"
-                className="flash-btn-primary"
-                onClick={() => onConfirm(picked)}
-                style={{ padding: '8px 26px', fontSize: 15 }}
-              >
-                进入服务器
-              </button>
-            </div>
-          </>
-        }
-      >
-        {/* 顶部绿色「快速进入」横栏 */}
-        <div
-          className="flash-subcard"
-          style={{
-            padding: '10px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
+    <J92StageShell
+      title="选择服务器"
+      leftSlot={
+        <button
+          type="button"
+          className="j92-plaque-btn"
+          onClick={() => {
+            audio.playSfx('click');
+            onBack();
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <SpriteBallIcon size={28} />
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 900, color: '#FFF6D6' }}>
-                推荐首服 · 0001 源深镇
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#E8D0A8' }}>
-                阳光正好，冒险伙伴们已准备就绪！
-              </div>
-            </div>
-          </div>
+          <UiIcon name="goal" size={18} />
+          <span>返回登录</span>
+        </button>
+      }
+      rightSlot={
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <svg width={26} height={22} viewBox="0 0 28 22" aria-hidden="true">
+            <polygon points="2,2 10,2 17,11 10,20 2,20 9,11" fill="#4ADE80" stroke="#0C2B08" strokeWidth="1.8" strokeLinejoin="round" />
+            <polygon points="12,2 20,2 27,11 20,20 12,20 19,11" fill="#86EFAC" stroke="#0C2B08" strokeWidth="1.8" strokeLinejoin="round" />
+          </svg>
           <button
             type="button"
-            className="flash-btn-green"
-            onClick={() => onConfirm('0001 源深镇')}
-            style={{ padding: '9px 24px', fontSize: 15, flexShrink: 0 }}
+            className="j92-plaque-btn is-gold"
+            onClick={() => {
+              audio.playSfx('click');
+              onConfirm('0001 源深镇');
+            }}
+            style={{ fontSize: 15, padding: '5px 20px' }}
           >
             快速进入
           </button>
         </div>
-
-        {/* 2 列 × 4 行 经典服务器列表 */}
-        <div
-          style={{
-            flex: 1,
-            display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-            gridTemplateRows: 'repeat(4, minmax(0, 1fr))',
-            gap: 10,
-          }}
-        >
-          {SERVERS.map((srv) => {
-            const fullName = `${srv.code} ${srv.name}`;
-            const isPicked = picked === fullName;
-            const isBusy = srv.stars >= 4;
-            const statusText = isBusy ? '热闹' : srv.kind === 'quiet' ? '清闲' : '顺畅';
-            return (
-              <button
-                key={srv.code}
-                type="button"
-                onClick={() => {
-                  audio.playSfx('click');
-                  setPicked(fullName);
-                }}
-                onDoubleClick={() => onConfirm(fullName)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  padding: '0 14px',
-                  borderRadius: 8,
-                  background: isPicked
-                    ? 'linear-gradient(180deg, #FFF19A 0%, #F5AA1C 58%, #CC7208 100%)'
-                    : 'linear-gradient(180deg, #471F12 0%, #2C1008 100%)',
-                  border: '2.5px solid #1B0904',
-                  boxShadow: isPicked
-                    ? 'inset 0 2px 0 #FFFEE2, 0 0 0 2px #FFE85E, 0 3px 0 #1B0904'
-                    : 'inset 0 1px 0 rgba(255, 232, 168, 0.2), 0 2px 0 #1B0904',
-                  transition: 'transform 70ms ease, filter 70ms ease',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                  <span
-                    className="tabular"
-                    style={{
-                      padding: '2px 7px',
-                      borderRadius: 4,
-                      fontSize: 13,
-                      fontWeight: 900,
-                      background: isPicked ? '#2B1004' : '#1B0804',
-                      color: '#FFE880',
-                      border: '1.5px solid #1B0904',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {srv.code}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 15,
-                      fontWeight: 900,
-                      color: isPicked ? '#2B0F02' : '#FFF9EC',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {srv.name}
-                  </span>
+      }
+      innerStyle={{
+        padding: '22px 46px 14px',
+        justifyContent: 'space-between',
+        gap: 12,
+      }}
+      footer={
+        <>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 900, color: '#FFE9A8' }}>
+            <J92PokeOrb size={24} variant="normal" />
+            普通服务器
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 900, color: '#FFE9A8' }}>
+            <J92PokeOrb size={24} variant="friend" />
+            好友所在服
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 900, color: '#FFE9A8' }}>
+            <YellowStar filled size={19} />
+            当前在线人数
+          </span>
+        </>
+      }
+    >
+      {/* 1:1 2013 2 列 × 4 行 精灵球 + 斜切暗红/薰衣草紫亮条 (7k7k_v1_01b) */}
+      <div
+        style={{
+          flex: 1,
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gridTemplateRows: 'repeat(4, minmax(0, 1fr))',
+          columnGap: 36,
+          rowGap: 14,
+          alignItems: 'center',
+        }}
+      >
+        {SERVERS.map((srv) => {
+          const fullName = `${srv.code} ${srv.name}`;
+          const isPicked = picked === fullName;
+          return (
+            <button
+              key={srv.code}
+              type="button"
+              className={`j92-srv-row${isPicked ? ' is-selected' : ''}`}
+              aria-pressed={isPicked}
+              onClick={() => {
+                audio.playSfx('click');
+                setPicked(fullName);
+              }}
+              onDoubleClick={() => onConfirm(fullName)}
+            >
+              <span className="j92-srv-orb">
+                <J92PokeOrb size={40} variant={srv.kind === 'friend' ? 'friend' : 'normal'} />
+              </span>
+              <span className="j92-srv-bar">
+                <span
+                  className="tabular"
+                  style={{
+                    fontSize: 14.5,
+                    fontWeight: 900,
+                    letterSpacing: '0.03em',
+                    color: isPicked ? '#24143D' : '#F6DEC0',
+                    textShadow: isPicked
+                      ? '0 1px 0 rgba(255,255,255,0.72)'
+                      : '0 1.5px 0 #160402',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {srv.code} {srv.name}
                   {srv.kind === 'friend' && (
                     <span
                       style={{
-                        padding: '1px 6px',
-                        borderRadius: 4,
-                        fontSize: 13,
+                        marginLeft: 6,
+                        padding: '0 4px',
+                        borderRadius: 3,
+                        fontSize: 10,
                         fontWeight: 900,
-                        background: '#2563EB',
-                        color: '#EFF6FF',
-                        border: '1.5px solid #1B0904',
-                        whiteSpace: 'nowrap',
-                        flexShrink: 0,
+                        background: isPicked ? '#4C1D95' : '#2563EB',
+                        color: '#FFFFFF',
+                        textShadow: 'none',
+                        verticalAlign: 'middle',
                       }}
                     >
                       好友
                     </span>
                   )}
-                </div>
+                </span>
+                <span
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}
+                  aria-label={`${srv.stars}星人气`}
+                >
+                  {Array.from({ length: srv.stars }, (_, i) => (
+                    <YellowStar key={i} filled size={17} />
+                  ))}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                  <span style={{ display: 'inline-flex', gap: 2 }} aria-label={`${srv.stars}星人气`}>
-                    {[1, 2, 3, 4].map((n) => (
-                      <YellowStar key={n} filled={n <= srv.stars} size={13} />
-                    ))}
-                  </span>
-                  <span
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 999,
-                      fontSize: 13,
-                      fontWeight: 900,
-                      background: isBusy ? '#DC2626' : '#2E9E12',
-                      color: '#FFFFFF',
-                      border: '1.5px solid #1B0904',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {statusText}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
+      {/* 底部原版三段栏：当前选中 / 1/1 / 服号直达 + GO! */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr auto 1fr',
+          alignItems: 'center',
+          gap: 12,
+          paddingTop: 6,
+        }}
+      >
+        <div>
+          <span
+            className="j92-plaque-btn tabular"
+            style={{ cursor: 'default', fontSize: 12.5, color: '#F5D39E' }}
+          >
+            已选 · {picked}
+          </span>
         </div>
-      </FlashModal>
-    </div>
+
+        <span className="tabular" style={{ fontSize: 13.5, fontWeight: 900, color: '#F2CFB0', letterSpacing: '0.1em' }}>
+          1/1
+        </span>
+
+        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+          <input
+            type="tel"
+            inputMode="numeric"
+            maxLength={4}
+            value={jumpCode}
+            onChange={(e) => setJumpCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleQuickJump();
+              }
+            }}
+            placeholder="服号 1~8"
+            aria-label="输入服务器编号"
+            className="j92-field-input tabular"
+            style={{ width: 96, height: 29, fontSize: 12.5, textAlign: 'center', padding: '0 8px' }}
+          />
+          <button
+            type="button"
+            className="j92-plaque-btn is-gold"
+            onClick={() => {
+              audio.playSfx('click');
+              handleQuickJump();
+            }}
+            aria-label="进入服务器"
+            style={{ padding: '4px 20px', fontSize: 15, letterSpacing: '0.08em' }}
+          >
+            GO!
+          </button>
+        </div>
+      </div>
+    </J92StageShell>
   );
 };
 

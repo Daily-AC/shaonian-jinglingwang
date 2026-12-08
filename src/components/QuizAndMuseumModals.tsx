@@ -25,13 +25,21 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  Wifi,
   XCircle,
 } from 'lucide-react';
 import { MUSEUM_ARCHIVE, QUIZ_QUESTIONS } from '../data/world.ts';
 import type { BgmSource, QuizQuestion, SaveSlot } from '../data/types.ts';
 import { audio } from '../engine/audio.ts';
 import { recordDailyTask } from '../engine/save.ts';
+import {
+  getAssetRouterSnapshot,
+  initAssetRouter,
+  setPreferredMirror,
+  type AssetRouterSnapshot,
+} from '../utils/assetUrl.ts';
 import { FlashModal, PearlDot, UiIcon } from './FlashChrome.tsx';
+import { J92Button, J92ChoiceGroup, J92Modal, J92Section, J92Toggle } from '../ui/j92/index.tsx';
 
 // ==================== 1. QuizModal（趣味答题） ====================
 
@@ -878,7 +886,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
   const [localFs, setLocalFs] = useState(() => Boolean(document.fullscreenElement));
   const [importStatus, setImportStatus] = useState<string>('');
+  const [netSnap, setNetSnap] = useState<AssetRouterSnapshot>(() => getAssetRouterSnapshot());
+  const [probingNet, setProbingNet] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSelectMirror = (id: string) => {
+    audio.playSfx('click');
+    const next = setPreferredMirror(id);
+    setNetSnap(next);
+    const chosen =
+      id === 'auto'
+        ? '自动测速选路'
+        : (next.mirrors.find((m) => m.id === id)?.label ?? id);
+    onToast?.(`已切换资源线路：${chosen}`);
+  };
+
+  const handleReprobeMirrors = () => {
+    if (probingNet) return;
+    audio.playSfx('click');
+    setProbingNet(true);
+    void initAssetRouter({ timeoutMs: 1200, force: true })
+      .then((snap) => {
+        setNetSnap(snap);
+        const active = snap.mirrors.find((m) => m.id === snap.activeMirrorId);
+        onToast?.(
+          active
+            ? `测速完成，当前最快：${active.label}${active.rttMs !== null ? ` (${active.rttMs}ms)` : ''}`
+            : '线路测速完成！',
+        );
+      })
+      .finally(() => setProbingNet(false));
+  };
 
   useEffect(() => {
     if (bgmSourceProp) setLocalBgmSource(bgmSourceProp);
@@ -956,27 +994,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     reader.readAsText(file);
   };
 
+  const activeMirrorObj = netSnap.mirrors.find((m) => m.id === netSnap.activeMirrorId);
+
   return (
-    <FlashModal
+    <J92Modal
       title="游戏设置"
-      icon="guide"
+      icon="gearBronze"
       onClose={onClose}
-      width={866}
-      height={534}
+      width={864}
+      height={540}
       bodyStyle={{
-        padding: '7px 11px',
+        padding: '4px 10px',
         display: 'grid',
         gridTemplateColumns: '1fr 1fr',
-        gap: 6,
+        gap: 4,
         alignContent: 'start',
         overflowY: 'auto',
       }}
       footer={
         <>
-          <span style={{ fontSize: 12.5, color: '#D5B992', fontWeight: 700 }}>
+          <span style={{ color: '#D8BD96', fontWeight: 700 }}>
             你的冒险进度会自动保存哦！
           </span>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
             {onOpenUpdates && (
               <button
                 type="button"
@@ -985,12 +1025,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onOpenUpdates();
                 }}
                 style={{
-                  fontSize: 12.5,
+                  fontSize: 12,
                   fontWeight: 800,
                   color: '#FFE49E',
                   textDecoration: 'underline',
-                  textUnderlineOffset: 3,
-                  padding: '2px 6px',
+                  textUnderlineOffset: 2,
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
                 }}
               >
                 更新公告
@@ -1004,12 +1046,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onOpenFeedback();
                 }}
                 style={{
-                  fontSize: 12.5,
+                  fontSize: 12,
                   fontWeight: 800,
                   color: '#FFE49E',
                   textDecoration: 'underline',
-                  textUnderlineOffset: 3,
-                  padding: '2px 6px',
+                  textUnderlineOffset: 2,
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
                 }}
               >
                 意见信箱
@@ -1020,47 +1064,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       }
     >
       {/* Card 1: 音乐与音效 */}
-      <div
-        className="flash-subcard"
-        style={{ padding: '6px 11px', display: 'flex', flexDirection: 'column', gap: 4 }}
+      <J92Section
+        title={
+          <>
+            <Music size={13.5} color="#FFE470" />
+            <span>音乐与音效</span>
+          </>
+        }
+        bodyStyle={{ gap: 5, padding: '5px 10px' }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Music size={15} color="#FFE85E" />
-          <span style={{ fontSize: 14.5, fontWeight: 900, color: '#FFE899' }}>音乐与音效</span>
-        </div>
-
-        {/* 背景音乐源 toggle */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 800 }}>背景音乐源</span>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button"
-              className={activeBgmSource === 'original' ? 'sn-tab active' : 'sn-tab'}
-              onClick={() => {
-                audio.playSfx('click');
-                emitAudio({ bgmSource: 'original' });
-              }}
-              style={{ padding: '2px 10px', fontSize: 12.5 }}
-            >
-              乐曲原声
-            </button>
-            <button
-              type="button"
-              className={activeBgmSource === 'synth' ? 'sn-tab active' : 'sn-tab'}
-              onClick={() => {
-                audio.playSfx('click');
-                emitAudio({ bgmSource: 'synth' });
-              }}
-              style={{ padding: '2px 10px', fontSize: 12.5 }}
-            >
-              合成旋律
-            </button>
-          </div>
+          <span style={{ fontSize: 12.5, fontWeight: 800 }}>背景音乐源</span>
+          <J92ChoiceGroup
+            ariaLabel="背景音乐源"
+            value={activeBgmSource}
+            onChange={(next) => {
+              audio.playSfx('click');
+              emitAudio({ bgmSource: next });
+            }}
+            options={[
+              { value: 'original', label: '乐曲原声' },
+              { value: 'synth', label: '合成旋律' },
+            ]}
+          />
         </div>
 
-        {/* BGM Volume Slider */}
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 800, marginBottom: 1 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 800 }}>
             <span>背景音乐音量</span>
             <span className="tabular" style={{ color: '#FFE85E' }}>
               {Math.round(bgmVol * 100)}%
@@ -1073,13 +1103,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             value={Math.round(bgmVol * 100)}
             disabled={muted}
             onChange={(e) => emitAudio({ bgmVol: Number(e.target.value) / 100 })}
-            style={{ width: '100%', accentColor: '#F59E0B', cursor: 'pointer' }}
+            className="j92-range"
+            style={{ accentColor: '#F59E0B' }}
           />
         </div>
 
-        {/* SFX Volume Slider */}
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 800, marginBottom: 1 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 800 }}>
             <span>动作与界面音效</span>
             <span className="tabular" style={{ color: '#FFE85E' }}>
               {Math.round(sfxVol * 100)}%
@@ -1093,14 +1123,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             disabled={muted}
             onChange={(e) => emitAudio({ sfxVol: Number(e.target.value) / 100 })}
             onMouseUp={() => audio.playSfx('click')}
-            style={{ width: '100%', accentColor: '#4ADE80', cursor: 'pointer' }}
+            className="j92-range"
+            style={{ accentColor: '#4ADE80' }}
           />
         </div>
 
-        {/* Mute switch */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 13.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            {muted ? <VolumeX size={16} color="#FDA4AF" /> : <Volume2 size={16} color="#86EFAC" />}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
+          <span style={{ fontSize: 12.5, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            {muted ? <VolumeX size={15} color="#FDA4AF" /> : <Volume2 size={15} color="#86EFAC" />}
             静音模式
           </span>
           <TogglePill
@@ -1110,66 +1140,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={() => emitAudio({ muted: !muted })}
           />
         </div>
-      </div>
+      </J92Section>
 
       {/* Card 2: 画面与体验 */}
-      <div
-        className="flash-subcard"
-        style={{ padding: '6px 11px', display: 'flex', flexDirection: 'column', gap: 3 }}
+      <J92Section
+        title={
+          <>
+            <Sparkles size={13.5} color="#FFE470" />
+            <span>画面与体验</span>
+          </>
+        }
+        bodyStyle={{ gap: 2, padding: '3px 10px' }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Sparkles size={15} color="#FFE85E" />
-          <span style={{ fontSize: 14.5, fontWeight: 900, color: '#FFE899' }}>画面与体验</span>
-        </div>
-
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 800 }}>外框背景</span>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button"
-              className={!theaterMode ? 'sn-tab active' : 'sn-tab'}
-              onClick={() => {
-                if (theaterMode) {
-                  audio.playSfx('click');
-                  onToggleTheater();
-                }
-              }}
-              style={{ padding: '2px 9px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-            >
-              <Sun size={13} /> 晴空上午
-            </button>
-            <button
-              type="button"
-              className={theaterMode ? 'sn-tab active' : 'sn-tab'}
-              onClick={() => {
-                if (!theaterMode) {
-                  audio.playSfx('click');
-                  onToggleTheater();
-                }
-              }}
-              style={{ padding: '2px 9px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-            >
-              <Moon size={13} /> 影院暗边
-            </button>
-          </div>
+          <span style={{ fontSize: 12, fontWeight: 800 }}>外框背景</span>
+          <J92ChoiceGroup
+            ariaLabel="外框背景"
+            value={theaterMode ? 'theater' : 'sky'}
+            onChange={(next) => {
+              if ((next === 'theater') !== theaterMode) {
+                audio.playSfx('click');
+                onToggleTheater();
+              }
+            }}
+            options={[
+              {
+                value: 'sky',
+                label: (
+                  <>
+                    <Sun size={12} /> 晴空上午
+                  </>
+                ),
+              },
+              {
+                value: 'theater',
+                label: (
+                  <>
+                    <Moon size={12} /> 影院暗边
+                  </>
+                ),
+              },
+            ]}
+          />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 13, fontWeight: 800 }}>全屏切换</span>
-          <button
-            type="button"
-            className="flash-btn-secondary"
-            onClick={handleFullscreen}
-            style={{ padding: '2px 10px', fontSize: 12.5 }}
-          >
-            {activeFs ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          <span style={{ fontSize: 12.5, fontWeight: 800 }}>全屏切换</span>
+          <J92Button variant="copper" onClick={handleFullscreen} style={{ padding: '2px 9px', fontSize: 11.5 }}>
+            {activeFs ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
             <span>{activeFs ? '退出全屏' : '进入全屏'}</span>
-          </button>
+          </J92Button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 13.5, fontWeight: 800 }}>战斗震屏反馈</span>
-          <TogglePill
+          <span style={{ fontSize: 12, fontWeight: 800 }}>战斗震屏反馈</span>
+          <J92Toggle
+            ariaLabel="战斗震屏反馈"
             on={activeShake}
             onClick={() => {
               audio.playSfx('click');
@@ -1180,8 +1206,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 13.5, fontWeight: 800 }}>战斗 20 秒倒计时</span>
-          <TogglePill
+          <span style={{ fontSize: 12, fontWeight: 800 }}>战斗 20 秒倒计时</span>
+          <J92Toggle
+            ariaLabel="战斗 20 秒倒计时"
             on={timerEnabled}
             onClick={() => {
               audio.playSfx('click');
@@ -1191,8 +1218,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 13.5, fontWeight: 800 }}>新手引导提示</span>
-          <TogglePill
+          <span style={{ fontSize: 12, fontWeight: 800 }}>新手引导提示</span>
+          <J92Toggle
+            ariaLabel="新手引导提示"
             on={activeGuide}
             onClick={() => {
               audio.playSfx('click');
@@ -1203,8 +1231,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 13, fontWeight: 800, color: '#FFE4A3' }}>趣丸历 213年 样式</span>
-          <TogglePill
+          <span style={{ fontSize: 12, fontWeight: 800, color: '#FFE4A3' }}>趣丸历 213年 样式</span>
+          <J92Toggle
+            ariaLabel="趣丸历 213年 样式"
             on={activeRetro}
             onClick={() => {
               audio.playSfx('click');
@@ -1213,147 +1242,150 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }}
           />
         </div>
-      </div>
+      </J92Section>
 
-      {/* V3 Card: 历法与单机日常设置（跨双列，零截断！） */}
+      {/* Row 2: 历法 / 温泉 / 每日休息（跨双列紧凑排布） */}
       <div
-        className="flash-subcard"
+        className="j92-section"
         style={{
           gridColumn: '1 / -1',
-          padding: '6px 11px',
+          padding: '4px 10px',
           display: 'grid',
-          gridTemplateColumns: '1.05fr 1.15fr 1fr',
-          gap: 10,
+          gridTemplateColumns: '1.05fr 1.25fr 0.95fr',
+          gap: 12,
           alignItems: 'center',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span
-            style={{
-              fontSize: 13,
-              fontWeight: 900,
-              color: '#FFE899',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-            }}
-          >
-            <Calendar size={14} color="#FFE85E" /> 纪年显示
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE492', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <Calendar size={13} color="#FFE470" /> 纪年显示
           </span>
-          <div style={{ display: 'flex', gap: 5 }}>
-            <button
-              type="button"
-              className={activeCalendarMode === 'quwan' ? 'sn-tab active' : 'sn-tab'}
-              onClick={() => {
-                audio.playSfx('click');
-                setLocalCalendarMode('quwan');
-                onChangeCalendarMode?.('quwan');
-              }}
-              style={{ padding: '4px 9px', fontSize: 12.5, whiteSpace: 'nowrap' }}
-            >
-              趣丸历 {activeRetro ? '213' : '214'}年
-            </button>
-            <button
-              type="button"
-              className={activeCalendarMode === 'gregorian' ? 'sn-tab active' : 'sn-tab'}
-              onClick={() => {
-                audio.playSfx('click');
-                setLocalCalendarMode('gregorian');
-                onChangeCalendarMode?.('gregorian');
-              }}
-              style={{ padding: '4px 9px', fontSize: 12.5, whiteSpace: 'nowrap' }}
-            >
-              普通日期
-            </button>
-          </div>
+          <J92ChoiceGroup
+            ariaLabel="纪年显示"
+            value={activeCalendarMode}
+            onChange={(next) => {
+              audio.playSfx('click');
+              setLocalCalendarMode(next);
+              onChangeCalendarMode?.(next);
+            }}
+            options={[
+              { value: 'quwan', label: `趣丸历 ${activeRetro ? '213' : '214'}年` },
+              { value: 'gregorian', label: '普通日期' },
+            ]}
+          />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span
-            style={{
-              fontSize: 13,
-              fontWeight: 900,
-              color: '#FFE899',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-            }}
-          >
-            <Flame size={14} color="#5EEAD4" /> 温泉泡汤速度
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE492', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <Flame size={13} color="#5EEAD4" /> 温泉泡汤速度
           </span>
-          <div style={{ display: 'flex', gap: 5 }}>
-            <button
-              type="button"
-              className={activeHotSpringSpeed === 'fast30s' ? 'sn-tab active' : 'sn-tab'}
-              onClick={() => {
-                audio.playSfx('click');
-                setLocalHotSpringSpeed('fast30s');
-                onChangeHotSpringSpeedMode?.('fast30s');
-              }}
-              style={{ padding: '4px 9px', fontSize: 12.5, whiteSpace: 'nowrap' }}
-            >
-              快速泡汤 30秒
-            </button>
-            <button
-              type="button"
-              className={activeHotSpringSpeed === 'classic10m' ? 'sn-tab active' : 'sn-tab'}
-              onClick={() => {
-                audio.playSfx('click');
-                setLocalHotSpringSpeed('classic10m');
-                onChangeHotSpringSpeedMode?.('classic10m');
-              }}
-              style={{ padding: '4px 9px', fontSize: 12.5, whiteSpace: 'nowrap' }}
-            >
-              悠闲泡汤 10分钟
-            </button>
-          </div>
+          <J92ChoiceGroup
+            ariaLabel="温泉泡汤速度"
+            value={activeHotSpringSpeed}
+            onChange={(next) => {
+              audio.playSfx('click');
+              setLocalHotSpringSpeed(next);
+              onChangeHotSpringSpeedMode?.(next);
+            }}
+            options={[
+              { value: 'fast30s', label: '快速泡汤 30秒' },
+              { value: 'classic10m', label: '悠闲泡汤 10分钟' },
+            ]}
+          />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span
-            style={{
-              fontSize: 13,
-              fontWeight: 900,
-              color: '#FFE899',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-            }}
-          >
-            <Sunrise size={14} color="#FDE047" /> 每日休息
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE492', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <Sunrise size={13} color="#FDE047" /> 每日休息
             {simDayOffset > 0 && (
-              <span className="tabular" style={{ fontSize: 12, color: '#99F6E4' }}>
+              <span className="tabular" style={{ fontSize: 11, color: '#99F6E4' }}>
                 (+{simDayOffset}天)
               </span>
             )}
           </span>
-          <button
-            type="button"
-            className="flash-btn-green"
+          <J92Button
+            variant="green"
             onClick={() => {
               audio.playSfx('heal');
-              if (onRestToTomorrow) {
-                onRestToTomorrow();
-              } else {
-                onToast?.('新的一天已开启！');
-              }
+              if (onRestToTomorrow) onRestToTomorrow();
+              else onToast?.('新的一天已开启！');
             }}
-            style={{ padding: '5px 12px', fontSize: 13, whiteSpace: 'nowrap' }}
+            style={{ padding: '4px 10px', fontSize: 12 }}
             title="刷新召唤阵、温泉、星座免费星光与每日活跃度任务"
           >
-            <Sunrise size={14} />
+            <Sunrise size={13} />
             <span>休息到明天</span>
-          </button>
+          </J92Button>
         </div>
       </div>
 
-      {/* Card 3: 存档管理 */}
-      <div
-        className="flash-subcard"
-        style={{ padding: '7px 11px', display: 'flex', flexDirection: 'column', gap: 5 }}
+      {/* Row 3: NEW 玩家可见「资源线路」多源无损切换器 */}
+      <J92Section
+        style={{ gridColumn: '1 / -1' }}
+        title={
+          <>
+            <Wifi size={13.5} color="#7CE8FF" />
+            <span>资源线路</span>
+            <span className="tabular" style={{ fontSize: 11, fontWeight: 700, color: '#CFE8D2', marginLeft: 4 }}>
+              当前：{activeMirrorObj ? activeMirrorObj.label : netSnap.activeMirrorId}
+              {activeMirrorObj?.rttMs !== null && activeMirrorObj?.rttMs !== undefined
+                ? ` (${activeMirrorObj.rttMs}ms)`
+                : ''}
+            </span>
+          </>
+        }
+        right={
+          <J92Button
+            variant="copper"
+            disabled={probingNet}
+            onClick={handleReprobeMirrors}
+            aria-label="重新测速"
+            style={{ padding: '1.5px 8px', fontSize: 11 }}
+          >
+            <RefreshCw size={11} />
+            <span>{probingNet ? '测速中…' : '重新测速'}</span>
+          </J92Button>
+        }
+        bodyStyle={{ padding: '3px 10px', gap: 0 }}
       >
-        <div style={{ fontSize: 14.5, fontWeight: 900, color: '#FFE899' }}>存档管理</div>
-        <div style={{ fontSize: 12.5, color: '#E3C89E', lineHeight: 1.3 }}>
+        <div className="j92-choices" role="radiogroup" aria-label="选择资源加载线路">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={netSnap.preferredMirrorId === 'auto'}
+            className={`j92-choice${netSnap.preferredMirrorId === 'auto' ? ' is-active' : ''}`}
+            onClick={() => handleSelectMirror('auto')}
+            title="进游戏自动测速并挑选当前最快线路"
+          >
+            自动优选
+          </button>
+          {netSnap.mirrors.map((m) => {
+            const pinned = netSnap.preferredMirrorId === m.id;
+            const dotCls = m.demoted || !m.ok ? 'bad' : (m.rttMs ?? 0) > 400 ? 'warn' : 'ok';
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={pinned}
+                className={`j92-choice tabular${pinned ? ' is-active' : ''}`}
+                onClick={() => handleSelectMirror(m.id)}
+                title={m.ok ? `${m.label} · 延迟 ${m.rttMs ?? '-'}ms` : `${m.label} · 暂不可用`}
+              >
+                <span className={`j92-net-dot ${dotCls}`} aria-hidden="true" />
+                <span>{m.label}</span>
+                {m.ok && m.rttMs !== null && (
+                  <span style={{ fontSize: 10, opacity: 0.85 }}>{m.rttMs}ms</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </J92Section>
+
+      {/* Row 4 Left: 存档管理 */}
+      <J92Section title="存档管理" bodyStyle={{ gap: 4, padding: '4px 10px' }}>
+        <div style={{ fontSize: 11.5, color: '#DFC59D', lineHeight: 1.3 }}>
           导出冒险存档到本地妥善保管，或随时导入已有存档继续旅程。
         </div>
 
@@ -1365,122 +1397,119 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           onChange={handleFileChange}
         />
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button
-            type="button"
-            className="flash-btn-blue"
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
+          <J92Button
+            variant="blue"
             onClick={() => {
               audio.playSfx('click');
               onExportSave();
             }}
-            style={{ padding: '6px 12px', fontSize: 13 }}
+            style={{ padding: '4.5px 10px', fontSize: 12 }}
           >
-            <Download size={15} />
+            <Download size={13.5} />
             <span>导出存档</span>
-          </button>
-          <button
-            type="button"
-            className="flash-btn-secondary"
+          </J92Button>
+          <J92Button
+            variant="copper"
             onClick={() => {
               audio.playSfx('click');
               fileInputRef.current?.click();
             }}
-            style={{ padding: '6px 12px', fontSize: 13 }}
+            style={{ padding: '4.5px 10px', fontSize: 12 }}
           >
-            <Upload size={15} />
+            <Upload size={13.5} />
             <span>导入存档</span>
-          </button>
+          </J92Button>
         </div>
 
         {importStatus && (
-          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#86EFAC' }}>{importStatus}</div>
+          <div style={{ fontSize: 11.5, fontWeight: 800, color: '#86EFAC' }}>{importStatus}</div>
         )}
 
-        <div style={{ marginTop: 'auto', paddingTop: 2 }}>
+        <div style={{ marginTop: 'auto' }}>
           {!confirmLogout ? (
-            <button
-              type="button"
-              className="flash-btn-danger"
+            <J92Button
+              variant="danger"
               onClick={() => {
                 audio.playSfx('click');
                 setConfirmLogout(true);
               }}
-              style={{ width: '100%', padding: '6px 12px', fontSize: 13 }}
+              style={{ width: '100%', padding: '4.5px 10px', fontSize: 12 }}
             >
-              <LogOut size={15} />
+              <LogOut size={13.5} />
               <span>返回登录界面</span>
-            </button>
+            </J92Button>
           ) : (
             <div
-              className="parchment-box"
               style={{
-                padding: '7px 10px',
+                padding: '4px 8px',
+                borderRadius: 5,
+                background: '#3B150B',
+                border: '1.4px solid #FACC15',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 8,
+                gap: 6,
               }}
             >
-              <span style={{ fontSize: 13, fontWeight: 900 }}>确认返回登录界面？</span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  type="button"
-                  className="flash-btn-danger"
+              <span style={{ fontSize: 12, fontWeight: 900, color: '#FFF4C8' }}>确认返回登录界面？</span>
+              <div style={{ display: 'flex', gap: 5 }}>
+                <J92Button
+                  variant="danger"
                   onClick={() => {
                     audio.playSfx('click');
                     onReturnLogin();
                   }}
-                  style={{ padding: '4px 12px', fontSize: 12.5 }}
+                  style={{ padding: '2.5px 10px', fontSize: 11.5 }}
                 >
                   确认
-                </button>
-                <button
-                  type="button"
-                  className="flash-btn-secondary"
+                </J92Button>
+                <J92Button
+                  variant="copper"
                   onClick={() => setConfirmLogout(false)}
-                  style={{ padding: '4px 10px', fontSize: 12.5 }}
+                  style={{ padding: '2.5px 9px', fontSize: 11.5 }}
                 >
                   取消
-                </button>
+                </J92Button>
               </div>
             </div>
           )}
         </div>
-      </div>
+      </J92Section>
 
-      {/* Card 4: 快捷键一览 */}
-      <div
-        className="flash-subcard"
-        style={{ padding: '7px 11px', display: 'flex', flexDirection: 'column', gap: 4 }}
+      {/* Row 4 Right: 快捷键一览（全展示零裁切！） */}
+      <J92Section
+        title={
+          <>
+            <Keyboard size={13.5} color="#FFE470" />
+            <span>快捷键一览</span>
+          </>
+        }
+        bodyStyle={{ padding: '4px 9px', gap: 3 }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Keyboard size={15} color="#FFE85E" />
-          <span style={{ fontSize: 14.5, fontWeight: 900, color: '#FFE899' }}>快捷键一览</span>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
           {SHORTCUTS.map((sc) => (
             <div
               key={sc.keys}
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 6,
-                padding: '3px 7px',
-                borderRadius: 6,
-                background: '#1E0A05',
-                border: '1.5px solid #633414',
-                gridColumn: sc.keys.length > 6 ? 'span 2' : undefined,
+                gap: 5,
+                padding: '1.5px 6px',
+                borderRadius: 4,
+                background: '#170703',
+                border: '1px solid #6E3A18',
+                gridColumn: sc.keys.length > 12 ? 'span 2' : undefined,
               }}
             >
               <kbd
                 style={{
-                  padding: '2px 7px',
-                  borderRadius: 4,
-                  background: 'linear-gradient(180deg, #FFF3B0, #E89F24)',
-                  border: '1.5px solid #1B0904',
-                  color: '#2B1002',
-                  fontSize: 12,
+                  padding: '0.5px 5px',
+                  borderRadius: 3,
+                  background: 'linear-gradient(180deg, #FFF0A0, #E0921B)',
+                  border: '1.2px solid #140602',
+                  color: '#2B0F02',
+                  fontSize: 10,
                   fontWeight: 900,
                   whiteSpace: 'nowrap',
                   flexShrink: 0,
@@ -1488,11 +1517,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 {sc.keys}
               </kbd>
-              <span style={{ fontSize: 12.5, fontWeight: 800, color: '#FFF4DC' }}>{sc.desc}</span>
+              <span style={{ fontSize: 11, fontWeight: 800, color: '#FFF2D6', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {sc.desc}
+              </span>
             </div>
           ))}
         </div>
-      </div>
-    </FlashModal>
+      </J92Section>
+    </J92Modal>
   );
 };

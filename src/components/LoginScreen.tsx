@@ -8,9 +8,9 @@ import { trackEvent } from '../engine/telemetry.ts';
 import { audio } from '../engine/audio.ts';
 import { getDisplaySpeciesId } from '../engine/core.ts';
 import type { LegacySaveCandidate, SaveStore } from '../engine/save.ts';
-import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
-import { UiIcon, resolveHeroCostumeSprite } from './FlashChrome.tsx';
-import { SpriteBallIcon } from './Icons.tsx';
+import { assetUrl } from '../utils/assetUrl.ts';
+import { resolveHeroCostumeSprite } from './FlashChrome.tsx';
+import { J92Button, J92PokeOrb, J92StageShell } from '../ui/j92/index.tsx';
 
 export interface LoginScreenProps {
   authUser: AuthUser | null;
@@ -126,20 +126,22 @@ const LoginSpriteThumb: React.FC<{
   alt: string;
   size: number;
 }> = ({ speciesId, isShiny = false, alt, size }) => {
-  const [fallback, setFallback] = useState(false);
-  useEffect(() => setFallback(false), [speciesId, isShiny]);
+  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const fallback = failedKey === activeKey;
   const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !fallback));
   const filter = getSpriteShinyFilter(speciesId, isShiny, fallback);
 
   return (
     <img
+      key={`${activeKey}:${fallback ? 'fb' : 'raw'}`}
       src={src}
       alt={alt}
       width={size}
       height={size}
       draggable={false}
       onError={() => {
-        if (isShiny && !fallback) setFallback(true);
+        if (isShiny && !fallback) setFailedKey(activeKey);
       }}
       style={{
         width: size,
@@ -335,879 +337,667 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
-  const cardHeight = showLegacyMigration ? 204 : 234;
+  const activeSlotSummary: SaveSlotSummary | null = serverSlots[selectedIdx] ?? null;
+  const activeSlotBusy = busySlotIdx === selectedIdx;
 
   return (
-    <div
-      style={{
-        position: 'absolute',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
+    <J92StageShell
+      title={authUser ? '选择角色' : mode === 'register' ? '注册账号' : '账号登录'}
+      leftSlot={
+        <button
+          type="button"
+          className="j92-plaque-btn"
+          onClick={onBack}
+          style={{ padding: '4px 14px', fontSize: 12.5 }}
+        >
+          返回封面
+        </button>
+      }
+      rightSlot={
+        authUser ? (
+          <>
+            <span
+              className="tabular"
+              title={`趣丸号 ${authUser.quwanId} · ${authUser.username}`}
+              style={{
+                padding: '2.5px 10px',
+                fontSize: 11.5,
+                fontWeight: 900,
+                color: '#FFEBB5',
+                background: 'linear-gradient(180deg, #3D160B 0%, #1F0904 100%)',
+                border: '1.5px solid #B86228',
+                borderRadius: 4,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                maxWidth: 220,
+              }}
+            >
+              趣丸号 {authUser.quwanId} · {authUser.username}
+            </span>
+            <J92Button
+              variant="danger"
+              onClick={() => {
+                audio.playSfx('click');
+                void onLogout();
+              }}
+              style={{ padding: '3px 10px', fontSize: 12 }}
+            >
+              退出登录
+            </J92Button>
+          </>
+        ) : (
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 800,
+              color: '#F59B56',
+              whiteSpace: 'nowrap',
+              textShadow: '0 1px 0 #140502',
+            }}
+          >
+            温馨提示：请谨记你的账号和密码哦！
+          </span>
+        )
+      }
+      innerStyle={{
+        padding: authUser ? '12px 30px 14px' : '12px 26px 14px',
+        justifyContent: 'space-between',
+        gap: 8,
       }}
     >
-      {/* 阳光封面背景（零模糊） */}
-      <img
-        src={assetUrl('./assets/maps/splash_cover.jpg')}
-        alt="趣丸岛背景"
-        draggable={false}
-        onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-        }}
-      />
-      <div
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background:
-            'radial-gradient(ellipse at 50% 45%, rgba(28, 12, 4, 0.3) 0%, rgba(18, 6, 2, 0.58) 100%)',
-        }}
-      />
+      {errorMsg && (
+        <div
+          role="alert"
+          style={{
+            padding: '5px 12px',
+            borderRadius: 5,
+            background: 'linear-gradient(180deg, #6E1510 0%, #420B08 100%)',
+            border: '1.5px solid #F87171',
+            color: '#FFE4E0',
+            fontSize: 12.5,
+            fontWeight: 900,
+            textAlign: 'center',
+          }}
+        >
+          {errorMsg}
+        </div>
+      )}
 
-      {/* 主棕红斜切金属框（严格 <= 520px 高度，零裁剪溢出） */}
-      <div
-        className="flash-panel"
-        style={{
-          position: 'relative',
-          zIndex: 2,
-          width: 836,
-          maxWidth: 'calc(100% - 28px)',
-          maxHeight: 520,
-          borderRadius: 12,
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow:
-            'inset 0 0 0 2.5px #E6931B, inset 0 0 0 5px #57250B, 0 14px 30px rgba(10, 3, 1, 0.72), 0 4px 0 #1B0904',
-          animation: 'modalPop 180ms var(--ease-bounce)',
-        }}
-      >
-        {/* 顶栏 */}
-        <div className="flash-modal-header" style={{ padding: '6px 14px' }}>
-          <div style={{ flex: '0 1 auto', minWidth: 92, display: 'flex', alignItems: 'center' }}>
+      {inlineNotice && (
+        <div
+          role="status"
+          style={{
+            padding: '5px 12px',
+            borderRadius: 5,
+            background: 'linear-gradient(180deg, #6A3D0E 0%, #3E2106 100%)',
+            border: '1.5px solid #FACC15',
+            color: '#FFF4B8',
+            fontSize: 12.5,
+            fontWeight: 900,
+            textAlign: 'center',
+          }}
+        >
+          {inlineNotice}
+        </div>
+      )}
+
+      {authLoading ? (
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#FFE8A3',
+            fontSize: 15,
+            fontWeight: 900,
+          }}
+        >
+          正在连接趣丸岛…
+        </div>
+      ) : !authUser ? (
+        /* ==================== 1:1 2013 未登录：账号登录 / 注册账号 (7k7k_v1_01) ==================== */
+        <>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '146px 1fr 146px',
+              alignItems: 'start',
+              gap: 10,
+              paddingTop: 2,
+            }}
+          >
+            {/* 左上经典「注册账号」斜切牌 + 漂浮波波吉祥物 */}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+              <button
+                type="button"
+                className="j92-plaque-btn"
+                onClick={() => {
+                  audio.playSfx('click');
+                  setMode((m) => (m === 'login' ? 'register' : 'login'));
+                  setErrorMsg(null);
+                }}
+              >
+                {mode === 'login' ? '注册账号' : '返回登录'}
+              </button>
+              <img
+                src={assetUrl('./assets/sprites/bobo.png')}
+                alt="波波"
+                draggable={false}
+                className="sprite-idle"
+                style={{
+                  width: 56,
+                  height: 56,
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.6))',
+                }}
+              />
+            </div>
+
+            {/* 中央原版深棕红暗槽表单 */}
+            <form
+              onSubmit={(e) => void handleAuthSubmit(e)}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: mode === 'register' ? 7 : 10,
+                paddingTop: 4,
+              }}
+            >
+              <label style={{ display: 'grid', gridTemplateColumns: '86px 1fr', alignItems: 'center', gap: 8 }}>
+                <span
+                  style={{
+                    fontSize: 16,
+                    fontWeight: 900,
+                    color: '#FFE6A0',
+                    textAlign: 'right',
+                    letterSpacing: '0.06em',
+                    WebkitTextStroke: '2.4px #5C1A08',
+                    paintOrder: 'stroke fill',
+                  }}
+                >
+                  {mode === 'login' ? '趣丸号' : '账号名'}
+                </span>
+                <input
+                  type="text"
+                  name={mode === 'login' ? 'identifier' : 'username'}
+                  autoComplete={mode === 'login' ? 'username' : 'off'}
+                  maxLength={24}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder={mode === 'login' ? '账号名或 8 位趣丸号' : '3~24 位字母、数字或中文'}
+                  className="j92-field-input"
+                />
+              </label>
+
+              <label style={{ display: 'grid', gridTemplateColumns: '86px 1fr', alignItems: 'center', gap: 8 }}>
+                <span
+                  style={{
+                    fontSize: 16,
+                    fontWeight: 900,
+                    color: '#FFE6A0',
+                    textAlign: 'right',
+                    letterSpacing: '0.16em',
+                    WebkitTextStroke: '2.4px #5C1A08',
+                    paintOrder: 'stroke fill',
+                  }}
+                >
+                  密码
+                </span>
+                <input
+                  type="password"
+                  name="password"
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  maxLength={128}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="请输入密码（至少 6 位）"
+                  className="j92-field-input"
+                />
+              </label>
+
+              {mode === 'register' && (
+                <label style={{ display: 'grid', gridTemplateColumns: '86px 1fr', alignItems: 'center', gap: 8 }}>
+                  <span
+                    style={{
+                      fontSize: 14,
+                      fontWeight: 900,
+                      color: '#FFE6A0',
+                      textAlign: 'right',
+                      WebkitTextStroke: '2px #5C1A08',
+                      paintOrder: 'stroke fill',
+                    }}
+                  >
+                    确认密码
+                  </span>
+                  <input
+                    type="password"
+                    name="confirmPassword"
+                    autoComplete="new-password"
+                    maxLength={128}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="请再次输入密码"
+                    className="j92-field-input"
+                  />
+                </label>
+              )}
+
+              <button type="submit" style={{ display: 'none' }} aria-hidden="true" />
+            </form>
+
+            {/* 右侧经典荧光绿勾选「记住账号」 */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 10 }}>
+              {mode === 'login' ? (
+                <LoginGreenCheckbox
+                  checked={rememberId}
+                  label="记住账号"
+                  onToggle={() => setRememberId((v) => !v)}
+                />
+              ) : (
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#D8B288', lineHeight: 1.4 }}>
+                  注册后自动分配专属 8 位趣丸号
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 中央大金色发光圆钮（7k7k_v1_01 标志性锚点！） */}
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', margin: '2px 0' }}>
             <button
               type="button"
-              className="flash-btn-secondary"
-              onClick={onBack}
-              style={{ padding: '5px 13px', fontSize: 13, whiteSpace: 'nowrap' }}
+              disabled={submitting}
+              className="j92-coin-btn"
+              onClick={() => void handleAuthSubmit()}
+              aria-label={mode === 'login' ? '登录游戏' : '确认注册'}
             >
-              返回封面
+              <span style={{ fontSize: submitting ? 15 : 27 }}>
+                {submitting ? (mode === 'login' ? '登录中' : '注册中') : mode === 'login' ? '登录' : '注册'}
+              </span>
             </button>
           </div>
 
-          <div className="flash-title-crown" style={{ flexShrink: 0 }}>
-            <UiIcon name="party" size={22} />
-            <span>{authUser ? '选择角色' : mode === 'register' ? '注册新账号' : '账号登录'}</span>
-          </div>
-
-          <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
-            {authUser ? (
-              <>
-                <span
-                  className="tabular"
-                  title={`趣丸号 ${authUser.quwanId} · ${authUser.username}`}
-                  style={{
-                    padding: '3px 10px',
-                    fontSize: 12,
-                    fontWeight: 900,
-                    color: '#FFF7D4',
-                    background: 'linear-gradient(180deg, #4B2214 0%, #2B1007 100%)',
-                    border: '2px solid #D8902C',
-                    borderRadius: 999,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    maxWidth: 250,
-                  }}
-                >
-                  趣丸号 {authUser.quwanId} · {authUser.username}
-                </span>
-                <button
-                  type="button"
-                  className="flash-btn-danger"
-                  onClick={() => {
-                    audio.playSfx('click');
-                    void onLogout();
-                  }}
-                  style={{ padding: '4px 11px', fontSize: 12.5, whiteSpace: 'nowrap', flexShrink: 0 }}
-                >
-                  退出登录
-                </button>
-              </>
-            ) : (
-              <span
-                style={{
-                  padding: '4px 10px',
-                  fontSize: 12,
-                  fontWeight: 800,
-                  color: '#3A1905',
-                  background: 'linear-gradient(180deg, #FFF7D4 0%, #F3D482 100%)',
-                  border: '2px solid #1B0904',
-                  borderRadius: 999,
-                  boxShadow: '0 2px 0 #1B0904',
-                  whiteSpace: 'nowrap',
-                }}
+          {/* 底部 3 张经典竖版暗红球纹角色槽位预览 */}
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 48 }}>
+            {([0, 1, 2] as const).map((slotN) => (
+              <div
+                key={slotN}
+                aria-hidden="true"
+                className="j92-role-card"
+                style={{ width: 150, height: 174, cursor: 'default', opacity: 0.88 }}
               >
-                温馨提示：请谨记你的账号和密码哦！
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <J92PokeOrb size={96} variant="watermark" />
+                </div>
+                <div className="j92-role-nameplate is-empty" style={{ fontSize: 11, color: '#C7926A' }}>
+                  角色槽位 {slotN + 1}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        /* ==================== 1:1 2013 已登录：大金圆钮 + 3 张竖版斜角角色立绘卡 ==================== */
+        <>
+          {showLegacyMigration && legacySaves[0] && (
+            <div
+              style={{
+                padding: '5px 12px',
+                borderRadius: 5,
+                background: 'linear-gradient(180deg, #4F250E 0%, #2C1206 100%)',
+                border: '1.5px solid #D98E32',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 800, color: '#FFE8A3' }}>
+                发现之前的角色【{legacySaves[0].save.playerName}】（徽章 {legacySaves[0].save.badges.length}），要带进账号里吗？
               </span>
-            )}
-          </div>
-        </div>
-
-        <div style={{ padding: '12px 18px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {errorMsg && (
-            <div
-              role="alert"
-              style={{
-                padding: '6px 14px',
-                borderRadius: 7,
-                background: 'linear-gradient(180deg, #FEE2E2 0%, #FCA5A5 100%)',
-                border: '2px solid #7F1D1D',
-                color: '#7F1D1D',
-                fontSize: 13,
-                fontWeight: 900,
-                textAlign: 'center',
-                boxShadow: '0 2px 0 #1B0904',
-              }}
-            >
-              {errorMsg}
+              <J92Button
+                variant="green"
+                disabled={migrating}
+                onClick={() => void handleMigrateLegacy()}
+                style={{ padding: '3px 11px', fontSize: 12 }}
+              >
+                {migrating ? '导入中...' : '带回角色'}
+              </J92Button>
             </div>
           )}
 
-          {inlineNotice && (
-            <div
-              role="status"
-              style={{
-                padding: '6px 14px',
-                borderRadius: 7,
-                background: 'linear-gradient(180deg, #FFF4B8 0%, #F6C84C 100%)',
-                border: '2px solid #1B0904',
-                color: '#2B1203',
-                fontSize: 13,
-                fontWeight: 900,
-                textAlign: 'center',
-                boxShadow: '0 2px 0 #1B0904',
+          {/* 上方居中：原版大金色发光圆钮（一键进入或新建当前选中槽位） */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              paddingTop: showLegacyMigration ? 2 : 12,
+            }}
+          >
+            <button
+              type="button"
+              disabled={activeSlotBusy}
+              className="j92-coin-btn"
+              style={{ width: showLegacyMigration ? 84 : 104, height: showLegacyMigration ? 84 : 104 }}
+              onClick={() => {
+                if (activeSlotSummary) void handleEnterSlot(selectedIdx);
+                else onCreateNew(selectedIdx, authUser.quwanId);
               }}
+              aria-label={activeSlotSummary ? '进入冒险' : '创建新角色'}
+              title={activeSlotSummary ? `以「${activeSlotSummary.playerName}」进入冒险` : `在槽位 ${selectedIdx + 1} 创建新角色`}
             >
-              {inlineNotice}
-            </div>
-          )}
-
-          {authLoading ? (
-            <div
-              className="flash-inset"
-              style={{
-                padding: '48px 20px',
-                textAlign: 'center',
-                color: '#FFE8A3',
-                fontSize: 15,
-                fontWeight: 900,
-              }}
-            >
-              正在连接趣丸岛…
-            </div>
-          ) : !authUser ? (
-            /* ==================== 未登录：账号登录 / 注册新账号 ==================== */
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <div className="sn-tabs" role="tablist" aria-label="通行证模式切换">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'login'}
-                    className={`sn-tab ${mode === 'login' ? 'active' : ''}`}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setMode('login');
-                      setErrorMsg(null);
-                    }}
-                  >
-                    账号登录
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'register'}
-                    className={`sn-tab ${mode === 'register' ? 'active' : ''}`}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setMode('register');
-                      setErrorMsg(null);
-                    }}
-                  >
-                    注册新账号
-                  </button>
-                </div>
-
-                <span style={{ fontSize: 12.5, fontWeight: 800, color: '#F5D6A2' }}>
-                  {mode === 'login'
-                    ? '输入账号名或 8 位趣丸号即可继续你的冒险'
-                    : '注册后将为你分配专属 8 位趣丸号'}
+              <span style={{ fontSize: activeSlotBusy ? 15 : 24, lineHeight: 1 }}>
+                {activeSlotBusy ? '进入中' : activeSlotSummary ? '进入' : '新建'}
+              </span>
+              {!activeSlotBusy && (
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 900,
+                    lineHeight: 1,
+                    color: '#3B1A02',
+                    WebkitTextStroke: '0px transparent',
+                    letterSpacing: '0.06em',
+                  }}
+                >
+                  {activeSlotSummary ? '开始冒险' : `槽位 ${selectedIdx + 1}`}
                 </span>
-              </div>
-
-              <div
-                className="flash-inset"
-                style={{
-                  padding: '16px 18px',
-                  display: 'grid',
-                  gridTemplateColumns: '148px 1fr 122px',
-                  gap: 16,
-                  alignItems: 'center',
-                  background: 'linear-gradient(180deg, #2D1109 0%, #1B0804 100%)',
-                }}
-              >
-                {/* 左侧可乐吉祥物 */}
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 6,
-                    textAlign: 'center',
-                  }}
-                >
-                  <img
-                    src={assetUrl('./assets/sprites/kele.png')}
-                    alt="可乐"
-                    draggable={false}
-                    className="sprite-idle"
-                    style={{
-                      width: 82,
-                      height: 82,
-                      objectFit: 'contain',
-                      filter: 'drop-shadow(0 4px 4px rgba(0,0,0,0.55))',
-                    }}
-                  />
-                  <span style={{ fontSize: 12, fontWeight: 800, color: '#FFD98E', lineHeight: 1.35 }}>
-                    {mode === 'login' ? '欢迎回到趣丸岛！' : '创建你的趣丸通行证'}
-                  </span>
-                </div>
-
-                {/* 中间表单 */}
-                <form
-                  onSubmit={(e) => void handleAuthSubmit(e)}
-                  style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-                >
-                  <label style={{ display: 'grid', gridTemplateColumns: '88px 1fr', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFE4A3', textAlign: 'right' }}>
-                      {mode === 'login' ? '账号 / 趣丸号' : '训练师账号'}
-                    </span>
-                    <input
-                      type="text"
-                      name={mode === 'login' ? 'identifier' : 'username'}
-                      autoComplete={mode === 'login' ? 'username' : 'off'}
-                      maxLength={24}
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder={
-                        mode === 'login' ? '请输入账号名或 8 位趣丸号' : '3~24 位字母、数字或中文账号'
-                      }
-                      style={{
-                        height: 36,
-                        padding: '0 12px',
-                        borderRadius: 6,
-                        background: '#FFF9E8',
-                        border: '2.5px solid #1B0904',
-                        boxShadow: 'inset 0 2px 4px rgba(80, 35, 6, 0.25), 0 0 0 1.5px #B56E18',
-                        color: '#2B1203',
-                        fontSize: 14.5,
-                        fontWeight: 900,
-                      }}
-                    />
-                  </label>
-
-                  <label style={{ display: 'grid', gridTemplateColumns: '88px 1fr', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFE4A3', textAlign: 'right' }}>
-                      登录密码
-                    </span>
-                    <input
-                      type="password"
-                      name="password"
-                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                      maxLength={128}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="请输入密码（至少 6 位）"
-                      style={{
-                        height: 36,
-                        padding: '0 12px',
-                        borderRadius: 6,
-                        background: '#FFF9E8',
-                        border: '2.5px solid #1B0904',
-                        boxShadow: 'inset 0 2px 4px rgba(80, 35, 6, 0.25), 0 0 0 1.5px #B56E18',
-                        color: '#2B1203',
-                        fontSize: 14.5,
-                        fontWeight: 900,
-                      }}
-                    />
-                  </label>
-
-                  {mode === 'register' ? (
-                    <label style={{ display: 'grid', gridTemplateColumns: '88px 1fr', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFE4A3', textAlign: 'right' }}>
-                        确认密码
-                      </span>
-                      <input
-                        type="password"
-                        name="confirmPassword"
-                        autoComplete="new-password"
-                        maxLength={128}
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="请再次输入密码"
-                        style={{
-                          height: 36,
-                          padding: '0 12px',
-                          borderRadius: 6,
-                          background: '#FFF9E8',
-                          border: '2.5px solid #1B0904',
-                          boxShadow: 'inset 0 2px 4px rgba(80, 35, 6, 0.25), 0 0 0 1.5px #B56E18',
-                          color: '#2B1203',
-                          fontSize: 14.5,
-                          fontWeight: 900,
-                        }}
-                      />
-                    </label>
-                  ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 96 }}>
-                      <LoginGreenCheckbox
-                        checked={rememberId}
-                        label="记住账号"
-                        onToggle={() => setRememberId((v) => !v)}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setMode('register');
-                          setErrorMsg(null);
-                        }}
-                        style={{
-                          fontSize: 12.5,
-                          fontWeight: 800,
-                          color: '#7CE8FF',
-                          textDecoration: 'underline',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        还没有账号？立即注册
-                      </button>
-                    </div>
-                  )}
-
-                  {/* 隐藏提交触发器，支持回车提交 */}
-                  <button type="submit" style={{ display: 'none' }} aria-hidden="true" />
-                </form>
-
-                {/* 右侧发光圆形提交钮 */}
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => void handleAuthSubmit()}
-                    aria-label={mode === 'login' ? '登录游戏' : '确认注册'}
-                    style={{
-                      width: 102,
-                      height: 102,
-                      borderRadius: '50%',
-                      background: submitting
-                        ? 'radial-gradient(circle at 38% 28%, #EAE4D8 0%, #BEB3A4 72%, #8A7F74 100%)'
-                        : 'radial-gradient(circle at 38% 28%, #FFFBE0 0%, #FFE04D 32%, #F58F10 72%, #C23C05 100%)',
-                      border: '4px solid #1B0904',
-                      boxShadow:
-                        'inset 0 4px 0 rgba(255, 255, 240, 0.85), inset 0 -5px 0 rgba(120, 26, 2, 0.55), 0 0 0 3px #FFE26A, 0 0 22px rgba(255, 210, 64, 0.65), 0 5px 0 #1B0904',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: submitting ? 'wait' : 'pointer',
-                      transition: 'transform 80ms ease, filter 80ms ease',
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: submitting ? 17 : 25,
-                        fontWeight: 900,
-                        lineHeight: 1.05,
-                        color: '#FFFDF5',
-                        WebkitTextStroke: '3.8px #3A1002',
-                        paintOrder: 'stroke fill',
-                      }}
-                    >
-                      {submitting ? (mode === 'login' ? '登录中...' : '注册中...') : mode === 'login' ? '登录' : '注册'}
-                    </span>
-                    {!submitting && (
-                      <span
-                        style={{
-                          marginTop: 2,
-                          fontSize: 12,
-                          fontWeight: 900,
-                          color: '#3A1002',
-                          letterSpacing: '0.06em',
-                        }}
-                      >
-                        GO!
-                      </span>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* 底部说明条 */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: 10,
-                }}
-              >
-                {[
-                  { title: '3 位训练师角色', desc: '进度绑定账号，换设备也能继续冒险' },
-                  { title: '8 位趣丸通行证', desc: '支持趣丸号或账号名随时快捷登录' },
-                  { title: '同图实时相遇', desc: '进入源深镇与伙伴们同屏探索世界' },
-                ].map((item) => (
-                  <div
-                    key={item.title}
-                    className="flash-subcard"
-                    style={{
-                      padding: '8px 12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 2,
-                    }}
-                  >
-                    <span style={{ fontSize: 13, fontWeight: 900, color: '#FFE875' }}>{item.title}</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#E8D0A8' }}>{item.desc}</span>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            /* ==================== 已登录：3 个服务端角色存档槽位 ==================== */
-            <>
-              {showLegacyMigration && legacySaves[0] && (
-                <div
-                  className="flash-subcard"
-                  style={{
-                    padding: '6px 12px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    background: 'linear-gradient(180deg, #52290E 0%, #2F1406 100%)',
-                  }}
-                >
-                  <span style={{ fontSize: 12.5, fontWeight: 800, color: '#FFE8A3' }}>
-                    发现之前的角色【{legacySaves[0].save.playerName}】（徽章 {legacySaves[0].save.badges.length}），要带进账号里吗？
-                  </span>
-                  <button
-                    type="button"
-                    disabled={migrating}
-                    className="flash-btn-green"
-                    onClick={() => void handleMigrateLegacy()}
-                    style={{ padding: '4px 12px', fontSize: 12.5, whiteSpace: 'nowrap', flexShrink: 0 }}
-                  >
-                    {migrating ? '导入中...' : '带回这个角色'}
-                  </button>
-                </div>
               )}
+            </button>
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#E2BA86' }}>
+              {activeSlotSummary
+                ? `已选「${activeSlotSummary.playerName}」· ${MAPS[activeSlotSummary.mapId as MapId]?.name ?? activeSlotSummary.mapId}（双击卡片也可直接进入）`
+                : `已选空槽位 ${selectedIdx + 1} · 点击上方圆钮或下方卡片创建新角色`}
+            </span>
+          </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 14 }}>
-                {([0, 1, 2] as const).map((idx) => {
-                  const summary: SaveSlotSummary | null = serverSlots[idx];
-                  const cached: SaveSlot | null = cachedStore.slots[idx];
-                  const isSelected = selectedIdx === idx;
-                  const isConfirming = confirmDeleteIdx === idx;
-                  const isBusy = busySlotIdx === idx;
+          {/* 下方居中：3 张 1:1 2013 竖版斜角立绘角色卡（亮黄选中框 / 暗红精灵球空卡） */}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'flex-end',
+              gap: 50,
+              paddingBottom: 6,
+            }}
+          >
+            {([0, 1, 2] as const).map((idx) => {
+              const summary: SaveSlotSummary | null = serverSlots[idx];
+              const cached: SaveSlot | null = cachedStore.slots[idx];
+              const isSelected = selectedIdx === idx;
+              const isConfirming = confirmDeleteIdx === idx;
+              const isBusy = busySlotIdx === idx;
 
-                  const lead = cached
-                    ? (cached.party.find((p) => p.uid === cached.followUid) ?? cached.party[0])
-                    : null;
-                  const leadDisplayId = lead ? getDisplaySpeciesId(lead) : summary?.starterId ?? null;
-                  const heroSprite = summary
-                    ? assetUrl(
-                        resolveHeroCostumeSprite(
-                          cached?.gender === 'F' ? 'girl' : 'boy',
-                          cached?.equippedCostumeId,
-                        ),
-                      )
-                    : null;
-                  const mapLabel = summary ? (MAPS[summary.mapId as MapId]?.name ?? summary.mapId) : '';
+              const lead = cached
+                ? (cached.party.find((p) => p.uid === cached.followUid) ?? cached.party[0])
+                : null;
+              const leadDisplayId = lead ? getDisplaySpeciesId(lead) : summary?.starterId ?? null;
+              const heroSprite = summary
+                ? assetUrl(
+                    resolveHeroCostumeSprite(
+                      cached?.gender === 'F' ? 'girl' : 'boy',
+                      cached?.equippedCostumeId,
+                    ),
+                  )
+                : null;
 
-                  return (
-                    <div
-                      key={idx}
-                      onClick={() => {
+              return (
+                <div
+                  key={idx}
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}
+                >
+                  <div
+                    className={`j92-role-card${summary ? ' is-filled' : ''}${isSelected ? ' is-selected' : ''}`}
+                    style={{ height: showLegacyMigration ? 210 : 232 }}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setSelectedIdx(idx);
+                      setConfirmDeleteIdx(null);
+                    }}
+                    onDoubleClick={() => {
+                      if (summary) void handleEnterSlot(idx);
+                      else onCreateNew(idx, authUser.quwanId);
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
                         setSelectedIdx(idx);
-                        setConfirmDeleteIdx(null);
-                      }}
-                      onDoubleClick={() => {
-                        if (summary) void handleEnterSlot(idx);
-                        else onCreateNew(idx, authUser.quwanId);
-                      }}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setSelectedIdx(idx);
-                        }
-                      }}
-                      aria-label={
-                        summary
-                          ? `角色槽位 ${idx + 1}：${summary.playerName}`
-                          : `空槽位 ${idx + 1}：创建新角色`
                       }
+                    }}
+                    aria-label={
+                      summary
+                        ? `角色槽位 ${idx + 1}：${summary.playerName}`
+                        : `空槽位 ${idx + 1}：创建新角色`
+                    }
+                  >
+                    {/* 顶部精简信息条 */}
+                    <div
                       style={{
-                        position: 'relative',
-                        height: cardHeight,
-                        borderRadius: 9,
-                        overflow: 'hidden',
-                        cursor: 'pointer',
-                        background: summary
-                          ? isSelected
-                            ? 'linear-gradient(180deg, #562515 0%, #34130A 100%)'
-                            : 'linear-gradient(180deg, #431B0F 0%, #280E07 100%)'
-                          : isSelected
-                            ? 'linear-gradient(180deg, #3D190F 0%, #230C06 100%)'
-                            : 'linear-gradient(180deg, #2E120A 0%, #1C0804 100%)',
-                        border: '3px solid #1B0904',
-                        boxShadow: isSelected
-                          ? 'inset 0 0 0 2.5px #FFE85E, 0 0 16px rgba(255, 224, 90, 0.55), 0 4px 0 #1B0904'
-                          : 'inset 0 0 0 2px #8F5416, 0 3px 0 #1B0904',
+                        width: '100%',
                         display: 'flex',
-                        flexDirection: 'column',
+                        alignItems: 'center',
                         justifyContent: 'space-between',
-                        transition: 'transform 90ms ease, box-shadow 90ms ease',
+                        padding: '0 2px',
+                        minHeight: 20,
                       }}
                     >
-                      {/* 槽位角标 */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: '6px 8px 0',
-                        }}
-                      >
+                      {summary ? (
                         <span
+                          className="tabular"
                           style={{
-                            padding: '1px 8px',
-                            fontSize: 12,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            padding: '1px 6px',
+                            borderRadius: 3,
+                            background: 'rgba(34, 13, 5, 0.78)',
+                            border: '1px solid rgba(255, 224, 130, 0.5)',
+                            fontSize: 10.5,
                             fontWeight: 900,
-                            borderRadius: 4,
-                            background: isSelected ? '#FFE14D' : '#1E0A05',
-                            color: isSelected ? '#2B0F02' : '#D9BE94',
-                            border: '1.5px solid #1B0904',
+                            color: '#FFE88A',
                           }}
                         >
-                          {isSelected ? `已选 · 槽位 ${idx + 1}` : `槽位 ${idx + 1}`}
+                          {lead ? `Lv.${lead.level}` : `${summary.pearls.toLocaleString()}珠`}
+                          <LoginYellowStar filled size={10} />
+                          {summary.badgeCount}
                         </span>
+                      ) : (
+                        <span style={{ fontSize: 10.5, fontWeight: 800, color: '#B0724E' }}>
+                          槽位 {idx + 1}
+                        </span>
+                      )}
 
-                        {summary && !isConfirming && (
-                          <button
-                            type="button"
-                            aria-label={`删除角色 ${summary.playerName}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setConfirmDeleteIdx(idx);
-                            }}
-                            style={{
-                              padding: '1px 7px',
-                              fontSize: 12,
-                              fontWeight: 800,
-                              color: '#FFD7D2',
-                              background: '#6E1812',
-                              border: '1.5px solid #1B0904',
-                              borderRadius: 4,
-                            }}
-                          >
-                            删除
-                          </button>
-                        )}
-                      </div>
+                      {summary && !isConfirming && (
+                        <button
+                          type="button"
+                          aria-label={`删除角色 ${summary.playerName}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteIdx(idx);
+                          }}
+                          style={{
+                            padding: '1px 6px',
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                            color: '#FFD7D2',
+                            background: 'rgba(116, 22, 14, 0.9)',
+                            border: '1px solid #1B0904',
+                            borderRadius: 3,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          删除
+                        </button>
+                      )}
+                    </div>
 
-                      {summary && heroSprite ? (
-                        <>
+                    {summary && heroSprite ? (
+                      <>
+                        {/* 全身换装主角 + 跟随伙伴剪影（7k7k_v1_01 亮金底竖像！） */}
+                        <div
+                          style={{
+                            position: 'relative',
+                            flex: 1,
+                            width: '100%',
+                            display: 'flex',
+                            alignItems: 'flex-end',
+                            justifyContent: 'center',
+                            paddingBottom: 4,
+                            minHeight: 0,
+                          }}
+                        >
                           <div
+                            aria-hidden="true"
                             style={{
-                              flex: 1,
-                              display: 'flex',
-                              alignItems: 'center',
-                              padding: '2px 10px 4px 6px',
-                              gap: 6,
-                              minHeight: 0,
+                              position: 'absolute',
+                              bottom: 2,
+                              width: 102,
+                              height: 16,
+                              borderRadius: '50%',
+                              background: isSelected
+                                ? 'rgba(110, 68, 12, 0.36)'
+                                : 'rgba(12, 4, 2, 0.56)',
                             }}
-                          >
-                            {/* 真实全身换装主角立绘 */}
+                          />
+                          {leadDisplayId && (
                             <div
                               style={{
                                 position: 'relative',
-                                width: 92,
-                                height: 118,
-                                flexShrink: 0,
-                                display: 'flex',
-                                alignItems: 'flex-end',
-                                justifyContent: 'center',
+                                zIndex: 1,
+                                marginRight: -14,
+                                marginBottom: 4,
+                                filter: 'drop-shadow(0 2px 2px rgba(0,0,0,0.45))',
                               }}
                             >
-                              <div
-                                aria-hidden="true"
-                                style={{
-                                  position: 'absolute',
-                                  bottom: 2,
-                                  width: 62,
-                                  height: 14,
-                                  borderRadius: '50%',
-                                  background: 'rgba(15, 5, 2, 0.58)',
-                                }}
-                              />
-                              <img
-                                src={heroSprite}
-                                alt={summary.playerName}
-                                draggable={false}
-                                style={{
-                                  position: 'relative',
-                                  zIndex: 1,
-                                  width: 92,
-                                  height: 114,
-                                  objectFit: 'contain',
-                                  objectPosition: 'center bottom',
-                                  filter: 'drop-shadow(0 3px 3px rgba(0,0,0,0.45))',
-                                }}
+                              <LoginSpriteThumb
+                                speciesId={leadDisplayId}
+                                isShiny={Boolean(lead?.isShiny)}
+                                alt={lead?.nickname || getSpecies(leadDisplayId).name}
+                                size={64}
                               />
                             </div>
-
-                            {/* 角色档案信息 */}
-                            <div
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 4,
-                              }}
-                            >
-                              <div
-                                style={{
-                                  fontSize: 16,
-                                  fontWeight: 900,
-                                  color: '#FFF9E8',
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  textShadow: '0 2px 0 #1B0904',
-                                }}
-                              >
-                                {summary.playerName}
-                              </div>
-                              <div
-                                className="tabular"
-                                style={{
-                                  fontSize: 12,
-                                  fontWeight: 800,
-                                  color: '#E2C598',
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                }}
-                              >
-                                {mapLabel}
-                              </div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                                {leadDisplayId && (
-                                  <div
-                                    style={{
-                                      width: 38,
-                                      height: 38,
-                                      borderRadius: 6,
-                                      background: '#1E0905',
-                                      border: '2px solid #C87B18',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      flexShrink: 0,
-                                    }}
-                                  >
-                                    <LoginSpriteThumb
-                                      speciesId={leadDisplayId}
-                                      isShiny={Boolean(lead?.isShiny)}
-                                      alt={lead?.nickname || getSpecies(leadDisplayId).name}
-                                      size={32}
-                                    />
-                                  </div>
-                                )}
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                  <span
-                                    className="tabular"
-                                    style={{
-                                      fontSize: 12,
-                                      fontWeight: 900,
-                                      color: '#FFE46B',
-                                    }}
-                                  >
-                                    {lead ? `Lv.${lead.level}` : `${summary.pearls.toLocaleString()} 珍珠`}
-                                  </span>
-                                  <span
-                                    className="tabular"
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 3,
-                                      fontSize: 12,
-                                      fontWeight: 800,
-                                      color: '#9BE8FF',
-                                    }}
-                                  >
-                                    <LoginYellowStar filled size={12} />
-                                    徽章 {summary.badgeCount}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleEnterSlot(idx);
-                            }}
+                          )}
+                          <img
+                            src={heroSprite}
+                            alt={summary.playerName}
+                            draggable={false}
                             style={{
-                              width: '100%',
-                              padding: '7px 10px',
-                              background: isSelected
-                                ? 'linear-gradient(180deg, #FFC845 0%, #DF6A0C 100%)'
-                                : 'linear-gradient(180deg, #5A2814 0%, #37150A 100%)',
-                              borderTop: '2px solid #1B0904',
-                              fontSize: 13.5,
-                              fontWeight: 900,
-                              color: isSelected ? '#2B0F02' : '#FFE8A3',
-                              textAlign: 'center',
-                              cursor: isBusy ? 'wait' : 'pointer',
+                              position: 'relative',
+                              zIndex: 2,
+                              width: 112,
+                              height: showLegacyMigration ? 136 : 156,
+                              objectFit: 'contain',
+                              objectPosition: 'center bottom',
+                              filter: 'drop-shadow(0 3px 3px rgba(0,0,0,0.42))',
                             }}
-                          >
-                            {isBusy ? '正在进入…' : '进入冒险'}
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <div
-                            style={{
-                              flex: 1,
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: 8,
-                            }}
-                          >
-                            <div
-                              style={{
-                                width: 78,
-                                height: 78,
-                                borderRadius: '50%',
-                                background: isSelected
-                                  ? 'radial-gradient(circle, rgba(255, 224, 90, 0.34) 0%, transparent 72%)'
-                                  : 'radial-gradient(circle, rgba(230, 147, 27, 0.16) 0%, transparent 72%)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
-                              <SpriteBallIcon size={54} variant={isSelected ? 'normal' : 'dim'} />
-                            </div>
-                            <span style={{ fontSize: 12, fontWeight: 800, color: '#D9BE94' }}>
-                              空存档槽位
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onCreateNew(idx, authUser.quwanId);
-                            }}
-                            style={{
-                              width: '100%',
-                              padding: '7px 10px',
-                              background: isSelected
-                                ? 'linear-gradient(180deg, #8EEB34 0%, #3DA10A 100%)'
-                                : 'linear-gradient(180deg, #4B2011 0%, #2C1007 100%)',
-                              borderTop: '2px solid #1B0904',
-                              fontSize: 14,
-                              fontWeight: 900,
-                              color: isSelected ? '#133402' : '#FFE6A0',
-                              textAlign: 'center',
-                            }}
-                          >
-                            创建新角色
-                          </button>
-                        </>
-                      )}
+                          />
+                        </div>
 
-                      {/* 内联删除确认浮层 */}
-                      {summary && isConfirming && (
+                        <div className="j92-role-nameplate is-filled" title={summary.playerName}>
+                          {summary.playerName}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {/* 空槽位：暗红大精灵球暗纹 */}
                         <div
-                          onClick={(e) => e.stopPropagation()}
                           style={{
-                            position: 'absolute',
-                            inset: 0,
-                            zIndex: 5,
-                            background: 'rgba(22, 6, 3, 0.94)',
+                            flex: 1,
                             display: 'flex',
-                            flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            gap: 12,
-                            padding: 14,
-                            textAlign: 'center',
                           }}
                         >
-                          <div style={{ fontSize: 15, fontWeight: 900, color: '#FFE89E' }}>
-                            确认删除？
-                          </div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: '#FFD2C8', lineHeight: 1.4 }}>
-                            角色【{summary.playerName}】删除后无法找回
-                          </div>
-                          <div style={{ display: 'flex', gap: 10 }}>
-                            <button
-                              type="button"
-                              className="flash-btn-secondary"
-                              onClick={() => setConfirmDeleteIdx(null)}
-                              style={{ padding: '6px 16px', fontSize: 13 }}
-                            >
-                              取消
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              className="flash-btn-danger"
-                              onClick={() => void handleDeleteConfirm(idx)}
-                              style={{ padding: '6px 16px', fontSize: 13 }}
-                            >
-                              {isBusy ? '删除中...' : '删除'}
-                            </button>
-                          </div>
+                          <J92PokeOrb size={112} variant="watermark" />
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+                        <button
+                          type="button"
+                          className="j92-role-nameplate is-empty"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCreateNew(idx, authUser.quwanId);
+                          }}
+                          style={{ cursor: 'pointer' }}
+                        >
+                          创建新角色
+                        </button>
+                      </>
+                    )}
+
+                    {/* 内联删除确认浮层 */}
+                    {summary && isConfirming && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          position: 'absolute',
+                          inset: 4,
+                          zIndex: 5,
+                          borderRadius: 6,
+                          background: 'rgba(20, 6, 3, 0.95)',
+                          border: '1.5px solid #F87171',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 10,
+                          padding: 12,
+                          textAlign: 'center',
+                        }}
+                      >
+                        <div style={{ fontSize: 14, fontWeight: 900, color: '#FFE89E' }}>
+                          确认删除？
+                        </div>
+                        <div style={{ fontSize: 11.5, fontWeight: 700, color: '#FFD2C8', lineHeight: 1.4 }}>
+                          角色【{summary.playerName}】删除后无法找回
+                        </div>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <J92Button
+                            variant="copper"
+                            onClick={() => setConfirmDeleteIdx(null)}
+                            style={{ padding: '4px 12px', fontSize: 12 }}
+                          >
+                            取消
+                          </J92Button>
+                          <J92Button
+                            variant="danger"
+                            disabled={isBusy}
+                            onClick={() => void handleDeleteConfirm(idx)}
+                            style={{ padding: '4px 12px', fontSize: 12 }}
+                          >
+                            {isBusy ? '删除中' : '删除'}
+                          </J92Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 底部细条快捷操作 */}
+                  {summary ? (
+                    <J92Button
+                      variant={isSelected ? 'gold' : 'copper'}
+                      disabled={isBusy}
+                      onClick={() => void handleEnterSlot(idx)}
+                      style={{ width: 136, padding: '3.5px 10px', fontSize: 12 }}
+                    >
+                      {isBusy ? '正在进入…' : '进入冒险'}
+                    </J92Button>
+                  ) : (
+                    <span style={{ height: 25, display: 'inline-flex', alignItems: 'center', fontSize: 11, color: '#8F6246', fontWeight: 700 }}>
+                      空存档槽位
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </J92StageShell>
   );
 };
