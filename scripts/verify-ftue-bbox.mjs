@@ -18,6 +18,11 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
+import {
+  buildHeadlessChromeArgs,
+  isRelevantNetworkFailure,
+  resolveChromeBinary,
+} from './lib/cdp-chrome.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -25,7 +30,7 @@ const DIST = path.join(ROOT, 'dist');
 const OUT = path.join(ROOT, '.shots', 'ftue_hotfix');
 const PORT = Number(process.env.FTUE_PORT || 4182);
 const HOST = '127.0.0.1';
-const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME_BIN = resolveChromeBinary();
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
@@ -106,18 +111,7 @@ async function launchChrome(url) {
   activeUserDir = userDir;
   const proc = spawn(
     CHROME_BIN,
-    [
-      '--headless=new',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${userDir}`,
-      '--window-size=1280,720',
-      '--disable-gpu-sandbox',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--autoplay-policy=no-user-gesture-required',
-      '--mute-audio',
-      url,
-    ],
+    buildHeadlessChromeArgs({ userDir, url, width: 1280, height: 720 }),
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
   activeProc = proc;
@@ -215,6 +209,8 @@ async function launchChrome(url) {
   await cdp('Page.enable');
   await cdp('Runtime.enable');
   await cdp('Log.enable');
+  await cdp('Network.enable');
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await cdp('Emulation.setDeviceMetricsOverride', {
     width: 1280,
     height: 720,
@@ -319,7 +315,12 @@ async function dismissAllDialogues(evalJs, maxClicks = 18) {
 }
 
 async function auditHudBbox(evalJs, stepLabel, opts = {}) {
-  const { expectFtue = false, expectHomeBluePortal = false, expectPostFtueManor = false } = opts;
+  const {
+    expectFtue = false,
+    expectHomeBluePortal = false,
+    expectPostFtueManor = false,
+    expectOutdoorStamina = false,
+  } = opts;
   const data = await evalJs(`(() => {
     const stage = document.querySelector('.game-stage');
     if (!stage) return { error: 'no .game-stage' };
@@ -341,48 +342,55 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
     };
 
     const items = [];
+    const itemEls = [];
     const addOne = (id, el, group = id) => {
       if (!isVisible(el)) return;
       const r = rel(el.getBoundingClientRect());
+      itemEls.push(el);
       items.push({ id, group, ...r, text: (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 36) });
     };
 
-    // 1. Top-left HUD
+    // 1. Top-left HUD (incl. 2013 dual-HUD .h13-* controls)
     addOne('top_left_avatar_block', document.querySelector('.hud-avatar-wrap'), 'top_left');
+    addOne('top_left_cp_ribbon', document.querySelector('.h13-cp-ribbon'), 'top_left_cp');
+    addOne('top_left_stamina_row', document.querySelector('.h13-stamina-row'), 'top_left_stamina');
     addOne('top_left_upcoming', document.querySelector('.hud-upcoming-box'), 'upcoming');
     addOne('top_left_daily_links', document.querySelector('.hud-daily-links'), 'daily_links');
 
-    // 2. Top-center map pill + ticker
+    // 2. Top-center map pill + satellites + ticker
     addOne('top_center_map_pill', document.querySelector('.hud-map-pill'), 'map_pill');
+    addOne('top_center_pill_sats', document.querySelector('.h13-pill-sats'), 'pill_sats');
     addOne('top_center_ticker', document.querySelector('.hud-event-ticker'), 'ticker');
 
-    // 3. Top-right icons + skip guide button
+    // 3. Top-right icons (each gets its own group so sibling overlaps are caught!)
     document.querySelectorAll('.hud-top-right-icons > button').forEach((b, i) => {
-      addOne('top_right_icon_' + i, b, 'top_right_icons');
+      addOne('top_right_icon_' + i, b, 'top_right_icon_' + i);
     });
     const skipGuideBtn = [...document.querySelectorAll('.game-stage button')].find((b) =>
       isVisible(b) && (b.innerText || '').trim() === '跳过指引'
     );
     addOne('skip_guide_btn', skipGuideBtn, 'skip_guide');
 
-    // 4. Right-edge home dock buttons (outside top-right icons & not manor exit)
+    // 4. All floating HUD icon buttons (each gets its own group — never swallow room dock collisions!)
     document.querySelectorAll('.game-stage button.hud-float-icon-btn').forEach((b, i) => {
       if (b.closest('.hud-top-right-icons')) return;
       const lbl = (b.getAttribute('aria-label') || b.innerText || '').replace(/\\s+/g, ' ').trim();
       if (lbl.includes('庄园')) {
         addOne('manor_campfire_btn', b, 'manor_exit');
       } else {
-        addOne('right_dock_btn_' + i, b, 'right_dock');
+        addOne('float_hud_btn_' + i, b, 'float_hud_btn_' + i);
       }
     });
 
     // 5. Tutorial spotlight / Xiaowu hint banner
     document.querySelectorAll('.game-stage .parchment-box').forEach((el, i) => {
-      addOne('spotlight_banner_' + i, el, 'spotlight');
+      addOne('spotlight_banner_' + i, el, 'spotlight_' + i);
     });
 
-    // 6. Bottom-right GO cluster (arrow + optional bubble)
+    // 6. Bottom-right GO cluster + 2013 outdoor chat / VIP badge
     addOne('go_cluster', document.querySelector('.hud-go-cluster'), 'go_cluster');
+    addOne('h13_vip_badge', document.querySelector('.h13-vip-badge'), 'h13_vip');
+    addOne('h13_chat_wrap', document.querySelector('.h13-chat-wrap'), 'h13_chat');
     const xiaowuBubble = document.querySelector('.hud-xiaowu-bubble');
     const xiaowuBubbleVisible = isVisible(xiaowuBubble);
 
@@ -410,19 +418,18 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
     });
     portalButtons.forEach((b, i) => addOne('portal_' + i, b, 'portal_' + i));
 
-    // Pairwise intersection check (skip same group or parent-child dock button + its own NEW sticker)
+    // Pairwise intersection check: skip ONLY same element, real DOM ancestor/descendant,
+    // or intentional circular avatar-ring satellites (.h13-avatar-friend / .h13-avatar-gear / .h13-cp-ribbon).
     const overlaps = [];
     for (let i = 0; i < items.length; i++) {
       for (let j = i + 1; j < items.length; j++) {
         const a = items[i];
         const b = items[j];
+        const aEl = itemEls[i];
+        const bEl = itemEls[j];
         if (a.group === b.group) continue;
-        // Skip dock_btn overlapping its own child dock_new sticker
-        if ((a.id.startsWith('dock_btn_') && b.id.startsWith('dock_new_')) ||
-            (b.id.startsWith('dock_btn_') && a.id.startsWith('dock_new_'))) {
-          continue;
-        }
-        // Check actual intersection (allow 1px border touch tolerance)
+        if (aEl === bEl || aEl.contains(bEl) || bEl.contains(aEl)) continue;
+        // Check actual intersection (allow 1.5px stroke/border touch tolerance)
         const ix1 = Math.max(a.x1, b.x1);
         const iy1 = Math.max(a.y1, b.y1);
         const ix2 = Math.min(a.x2, b.x2);
@@ -539,7 +546,7 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
       staminaCheck,
       visibleFurnitureText,
       xiaowuBubbleVisible,
-      spotlightVisible: items.some((x) => x.group === 'spotlight'),
+      spotlightVisible: items.some((x) => x.id.startsWith('spotlight_banner_')),
       tickerVisible: isVisible(tickerEl),
       manorBtnVisible: isVisible(manorBtn),
       manorBtnRect: manorBtn && isVisible(manorBtn) ? rel(manorBtn.getBoundingClientRect()) : null,
@@ -554,7 +561,9 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
   const metaMatch = data.fullStageText ? data.fullStageText.match(FORBIDDEN_HUD_COPY_RE) : null;
   const checks = {
     zeroOverlaps: Array.isArray(data.overlaps) && data.overlaps.length === 0,
-    staminaNotClipped: !data.staminaCheck?.present || Boolean(data.staminaCheck.ok),
+    staminaNotClipped: expectOutdoorStamina
+      ? Boolean(data.staminaCheck?.present && data.staminaCheck.ok)
+      : (!data.staminaCheck?.present || Boolean(data.staminaCheck.ok)),
     zeroBrokenImgs: (data.brokenImgs?.length ?? 0) === 0,
     zeroBackdropFilter: data.backdropHits === 0,
     zeroForbiddenCopy: !metaMatch,
@@ -591,6 +600,7 @@ async function main() {
     consoleErrors: [],
     pageErrors: [],
     failedRequests: [],
+    httpErrors: [],
   };
   const assertCheck = (name, ok, detail = {}) => {
     report.assertions[name] = { ok: Boolean(ok), detail };
@@ -609,6 +619,7 @@ async function main() {
   });
 
   const { on, evalJs, snapStage } = await launchChrome(baseUrl);
+  const reqUrlById = new Map();
   on('Runtime.exceptionThrown', (p) => {
     report.pageErrors.push(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || 'exception');
   });
@@ -616,6 +627,27 @@ async function main() {
     if (p.type === 'error') {
       const txt = (p.args || []).map((a) => a.value ?? a.description ?? '').join(' ');
       if (txt) report.consoleErrors.push(txt);
+    }
+  });
+  on('Log.entryAdded', (p) => {
+    if (p.entry?.level === 'error') {
+      report.consoleErrors.push(`[Log] ${p.entry.text || 'error'}`);
+    }
+  });
+  on('Network.requestWillBeSent', (p) => {
+    if (p.requestId && p.request?.url) reqUrlById.set(p.requestId, p.request.url);
+  });
+  on('Network.loadingFailed', (p) => {
+    const url = reqUrlById.get(p.requestId) || '';
+    if (isRelevantNetworkFailure(url, p.errorText)) {
+      report.failedRequests.push({ url, errorText: p.errorText || 'failed' });
+    }
+  });
+  on('Network.responseReceived', (p) => {
+    const status = p.response?.status || 0;
+    const url = p.response?.url || '';
+    if (status >= 400 && !url.endsWith('/favicon.ico')) {
+      report.httpErrors.push({ url, status });
     }
   });
 
@@ -736,7 +768,7 @@ async function main() {
   await dismissAllDialogues(evalJs);
   await sleep(350);
   await snapStage('step2_route11_capture.png');
-  const s2 = await auditHudBbox(evalJs, 'step2_route11_capture', { expectFtue: true });
+  const s2 = await auditHudBbox(evalJs, 'step2_route11_capture', { expectFtue: true, expectOutdoorStamina: true });
   report.steps.push(s2);
   assertCheck('bbox_step2_route11_capture', s2.pass, s2);
 
@@ -746,7 +778,7 @@ async function main() {
   await dismissAllDialogues(evalJs);
   await sleep(350);
   await snapStage('step3_shanbei_heal.png');
-  const s3 = await auditHudBbox(evalJs, 'step3_shanbei_heal', { expectFtue: true });
+  const s3 = await auditHudBbox(evalJs, 'step3_shanbei_heal', { expectFtue: true, expectOutdoorStamina: true });
   report.steps.push(s3);
   assertCheck('bbox_step3_shanbei_heal', s3.pass, s3);
 
@@ -815,7 +847,7 @@ async function main() {
   await dismissAllDialogues(evalJs);
   await sleep(300);
   await snapStage('step6_shanbei_post_ftue.png');
-  const s6Town = await auditHudBbox(evalJs, 'step6_shanbei_post_ftue', { expectFtue: false });
+  const s6Town = await auditHudBbox(evalJs, 'step6_shanbei_post_ftue', { expectFtue: false, expectOutdoorStamina: true });
   report.steps.push(s6Town);
   assertCheck('bbox_step6_shanbei_post_ftue', s6Town.pass, s6Town);
 
@@ -842,6 +874,8 @@ async function main() {
 
   assertCheck('zero_console_errors', report.consoleErrors.length === 0, { errors: report.consoleErrors });
   assertCheck('zero_page_errors', report.pageErrors.length === 0, { errors: report.pageErrors });
+  assertCheck('zero_failed_requests', report.failedRequests.length === 0, { failed: report.failedRequests });
+  assertCheck('zero_http_errors', report.httpErrors.length === 0, { httpErrors: report.httpErrors });
 
   const total = Object.keys(report.assertions).length;
   const passed = Object.values(report.assertions).filter((a) => a.ok).length;

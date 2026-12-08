@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
+import { buildHeadlessChromeArgs, resolveChromeBinary } from './lib/cdp-chrome.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -18,7 +19,7 @@ const DIST = path.join(ROOT, 'dist');
 const OUT = path.join(ROOT, '.shots', 'ui_gallery');
 const PORT = Number(process.env.GALLERY_PORT || 4198);
 const HOST = '127.0.0.1';
-const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME_BIN = resolveChromeBinary();
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
@@ -61,18 +62,7 @@ async function launchChrome(url) {
   activeUserDir = fs.mkdtempSync(path.join(os.tmpdir(), 'snjlw-gal-cdp-'));
   const proc = spawn(
     CHROME_BIN,
-    [
-      '--headless=new',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${activeUserDir}`,
-      '--window-size=1280,720',
-      '--disable-gpu-sandbox',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--autoplay-policy=no-user-gesture-required',
-      '--mute-audio',
-      url,
-    ],
+    buildHeadlessChromeArgs({ userDir: activeUserDir, url, width: 1280, height: 720 }),
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
   activeProc = proc;

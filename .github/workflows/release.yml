@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   github-release:
@@ -16,6 +17,22 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify CI (safety-net + browser-l3 + docker-check) passed for tagged commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_SHA: ${{ github.sha }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ok_id="$(gh api "repos/${REPO_SLUG}/actions/workflows/ci.yml/runs?head_sha=${TARGET_SHA}&status=completed&per_page=20" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")][0].id // ""')"
+          if [[ -z "$ok_id" ]]; then
+            echo "Error: refusing to publish release because ci.yml has no passing run for commit ${TARGET_SHA}." >&2
+            echo "Wait for CI to complete and succeed on main before pushing release tags." >&2
+            exit 1
+          fi
+          echo "Verified passing CI workflow run id=${ok_id} for ${TARGET_SHA}."
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4

@@ -28,8 +28,14 @@ description: 以独立新上下文对《少年精灵王》改动做真实浏览�
    5. **信息层级与心智负担**：一屏内焦点明确（主按钮最突出），不给新手弹堆叠噪声。
    6. **交互闭环完整**：空态、加载态、错误态可读；新入口可点可关；Esc/遮罩/关闭按钮一致。
 
-3. **输出裁决**
-   严格返回以下结构：
+3. **输出裁决并落盘机器凭据（Gate B 硬门禁）**
+   - `PASS` 或 `VETO` 均须落盘绑定当前 `HEAD` SHA（`preflight-deploy.sh` 正式发布时强校验 `.shots/loop_reports/ui-review-<short-sha>.json`）：
+     ```bash
+     node scripts/loop/record-review-verdict.mjs write \
+       --verdict PASS --reviewer ui-ux-reviewer \
+       --summary "简要结论" --shot <已核验png路径>
+     ```
+   - 严格返回以下结构：
    - **裁决**：`PASS` 或 `VETO`
    - **已核验截图**：列出每张实际打开查看的 PNG 路径
    - **问题清单**（`VETO` 时必填）：按 `[阻断/建议]`、屏幕/状态、像素级现象、涉及文件与具体改法列出

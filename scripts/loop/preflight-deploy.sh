@@ -7,13 +7,14 @@
 #   ./scripts/loop/preflight-deploy.sh --dry-run                 # Run all local gates without touching prod
 #   ./scripts/loop/preflight-deploy.sh --dry-run --allow-branch  # Preflight inside a feature worktree
 #   ./scripts/loop/preflight-deploy.sh                           # Full gate + deploy + live verification
-#   ./scripts/loop/preflight-deploy.sh --skip-ftue               # Skip fresh-user CDP bbox gate (non-UI change only)
+#   ./scripts/loop/preflight-deploy.sh --skip-ftue               # Skip browser gates (ONLY allowed when no UI files changed)
+#   ./scripts/loop/preflight-deploy.sh --allow-protected         # Skip proof --base protected-file check (authorized exam edits only)
 #   ./scripts/loop/preflight-deploy.sh --allow-untracked progress.md
 
 set -euo pipefail
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -24,6 +25,7 @@ DRY_RUN=0
 ALLOW_BRANCH=0
 SKIP_FTUE=0
 SKIP_LIVE_CHECK=0
+ALLOW_PROTECTED=0
 ALLOW_UNTRACKED=()
 
 while [[ $# -gt 0 ]]; do
@@ -46,6 +48,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-live-check)
       SKIP_LIVE_CHECK=1
+      shift
+      ;;
+    --allow-protected)
+      ALLOW_PROTECTED=1
       shift
       ;;
     --allow-untracked)
@@ -120,10 +126,35 @@ cleanup_lock() {
 acquire_lock
 trap cleanup_lock EXIT
 
-echo "=== [1/6] Git branch & cleanliness check ==="
+echo "=== [1/7] Git branch, cleanliness & UI diff scope check ==="
 CUR_BRANCH="$(git branch --show-current)"
 HEAD_SHA="$(git rev-parse --short HEAD)"
-echo "Repo: $REPO_ROOT | Branch: ${CUR_BRANCH:-DETACHED} | HEAD: $HEAD_SHA"
+PREV_TAG="$(git tag --merged HEAD --sort=-v:refname 'v*.*.*' | head -n 1 || true)"
+if [[ -n "$PREV_TAG" && "$(git rev-parse "${PREV_TAG}^{commit}" 2>/dev/null || true)" == "$(git rev-parse HEAD)" ]]; then
+  PREV_TAG="$(git tag --merged HEAD~1 --sort=-v:refname 'v*.*.*' 2>/dev/null | head -n 1 || true)"
+fi
+BASE_REF="$PREV_TAG"
+if [[ "$CUR_BRANCH" != "$MAIN_BRANCH" ]]; then
+  MB="$(git merge-base "$MAIN_BRANCH" HEAD 2>/dev/null || true)"
+  if [[ -n "$MB" ]]; then
+    BASE_REF="$MB"
+  fi
+fi
+echo "Repo: $REPO_ROOT | Branch: ${CUR_BRANCH:-DETACHED} | HEAD: $HEAD_SHA | Base: ${BASE_REF:-<none>} (tag: ${PREV_TAG:-<none>})"
+
+UI_CHANGED_FILES=""
+if [[ -n "$BASE_REF" ]]; then
+  UI_CHANGED_FILES="$(git diff --name-only "${BASE_REF}..HEAD" -- src/components src/ui src/styles src/features src/App.tsx index.html || true)"
+fi
+if [[ -n "$UI_CHANGED_FILES" ]]; then
+  UI_CHANGED_COUNT="$(printf '%s\n' "$UI_CHANGED_FILES" | wc -l | tr -d ' ')"
+  echo "UI files changed since ${BASE_REF}: ${UI_CHANGED_COUNT}"
+  if [[ "$SKIP_FTUE" -eq 1 ]]; then
+    echo "Error: --skip-ftue is forbidden when UI files changed since ${BASE_REF}:" >&2
+    printf '  %s\n' $UI_CHANGED_FILES >&2
+    exit 1
+  fi
+fi
 
 if [[ "$CUR_BRANCH" != "$MAIN_BRANCH" && "$ALLOW_BRANCH" -eq 0 ]]; then
   echo "Error: deploys must run from '$MAIN_BRANCH' (currently '${CUR_BRANCH:-DETACHED}')." >&2
@@ -157,7 +188,7 @@ if [[ "${#DIRTY_LINES[@]}" -gt 0 ]]; then
   exit 1
 fi
 
-echo "=== [2/6] Validate releases/changelog.json ==="
+echo "=== [2/7] Validate releases/changelog.json ==="
 node scripts/loop/validate-changelog.mjs
 LATEST_VERSION="$(node -e '
   const fs = require("node:fs");
@@ -166,21 +197,46 @@ LATEST_VERSION="$(node -e '
 ')"
 echo "Latest release version: $LATEST_VERSION"
 
-echo "=== [3/6] Build frontend & server ==="
+echo "=== [3/7] Build frontend & server ==="
 npm run build
 
-echo "=== [4/6] Run 5-layer safety net (proof net --all) ==="
+echo "=== [4/7] Run 5-layer safety net (proof net --all) & CSS collision gate ==="
+node scripts/verify-css-collisions.mjs
 if ! command -v proof >/dev/null 2>&1; then
   echo "Error: 'proof' CLI not found in PATH." >&2
   exit 1
 fi
-proof net --all
+if [[ -n "$BASE_REF" && "$ALLOW_PROTECTED" -eq 0 ]]; then
+  echo "Exam integrity check active (--base ${BASE_REF})"
+  proof net --all --base "$BASE_REF"
+else
+  if [[ "$ALLOW_PROTECTED" -eq 1 ]]; then
+    echo "Note: --allow-protected specified; skipping proof --base protected-file check."
+  fi
+  proof net --all
+fi
 
 if [[ "$SKIP_FTUE" -eq 0 ]]; then
-  echo "=== [5/6] Run fresh-user FTUE HUD zero-overlap gate ==="
+  echo "=== [5/7] Run real-browser L3 gates (FTUE bbox + UI gallery + Full-modal geometry) ==="
   node scripts/verify-ftue-bbox.mjs
+  node scripts/verify-ui-gallery.mjs
+  node scripts/verify-modals-l3.mjs
 else
-  echo "=== [5/6] Skipped FTUE gate (--skip-ftue) ==="
+  echo "=== [5/7] Skipped browser L3 gates (--skip-ftue; verified zero UI diff since ${BASE_REF:-init}) ==="
+fi
+
+echo "=== [6/7] Independent ui-ux-reviewer verdict check (Gate B) ==="
+if [[ -n "$UI_CHANGED_FILES" ]]; then
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    node scripts/loop/record-review-verdict.mjs check
+  else
+    if ! node scripts/loop/record-review-verdict.mjs check; then
+      echo "  [ADVISORY] --dry-run passed automated gates; before real deploy you must obtain"
+      echo "  an independent ui-ux-reviewer PASS verdict for HEAD=${HEAD_SHA}."
+    fi
+  fi
+else
+  echo "No UI files changed since ${BASE_REF:-init}; Gate B screenshot verdict not required."
 fi
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -191,7 +247,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   exit 0
 fi
 
-echo "=== [6/6] Deploy & verify live service ==="
+echo "=== [7/7] Deploy & verify live service ==="
 if [[ ! -x "$DEPLOY_SCRIPT" ]]; then
   echo "Error: deploy script not found or not executable: $DEPLOY_SCRIPT" >&2
   exit 1

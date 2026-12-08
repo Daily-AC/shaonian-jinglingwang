@@ -37,6 +37,9 @@ jobs:
       - name: L0 — Lint
         run: npm run lint
 
+      - name: L0 — Cross-file CSS class collision gate
+        run: node scripts/verify-css-collisions.mjs
+
       - name: L1 — Unit tests
         run: npm run test:unit
 
@@ -64,6 +67,12 @@ jobs:
           bash -n scripts/check-feedback.sh
           node --check scripts/loop/collect-inbox.mjs
           node --check scripts/loop/validate-changelog.mjs
+          node --check scripts/loop/record-review-verdict.mjs
+          node --check scripts/lib/cdp-chrome.mjs
+          node --check scripts/verify-css-collisions.mjs
+          node --check scripts/verify-ftue-bbox.mjs
+          node --check scripts/verify-ui-gallery.mjs
+          node --check scripts/verify-modals-l3.mjs
 
       - name: Build frontend & server
         run: npm run build
@@ -84,11 +93,57 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18795/updates)" = "200"
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18795/api/admin/feedback)" = "403"
 
+  browser-l3:
+    name: L3 — Real-Browser FTUE, Gallery & Full-Modal Geometry
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: safety-net
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify Chromium / Chrome is installed
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y chromium-browser
+          fi
+          command -v google-chrome || command -v chromium || command -v chromium-browser
+
+      - name: Build frontend & server
+        run: npm run build
+
+      - name: L3 — Fresh-user FTUE HUD zero-overlap gate
+        run: node scripts/verify-ftue-bbox.mjs
+
+      - name: L3 — UI gallery & J92 primitive regression gate
+        run: node scripts/verify-ui-gallery.mjs
+
+      - name: L3 — Full-modal geometry & critical path gate
+        run: node scripts/verify-modals-l3.mjs
+
+      - name: Upload screenshots & reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: l3-browser-failure-shots
+          path: .shots/
+          if-no-files-found: ignore
+          retention-days: 7
+
   docker-check:
     name: Docker Build Check
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: safety-net
+    needs: [safety-net, browser-l3]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

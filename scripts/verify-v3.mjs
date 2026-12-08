@@ -2079,6 +2079,7 @@ async function main() {
     console.log(JSON.stringify(report.summary, null, 2));
     if (report.failures.length > 0) {
       console.log('FAILURES:', JSON.stringify(report.failures, null, 2));
+      process.exitCode = 1;
     }
     if (report.warnings.length > 0) {
       console.log('WARNINGS:', JSON.stringify(report.warnings, null, 2));

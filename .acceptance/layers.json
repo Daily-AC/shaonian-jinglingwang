@@ -1,7 +1,8 @@
 {
   "L0": [
     { "name": "typecheck", "cmd": "npm run typecheck" },
-    { "name": "lint", "cmd": "npm run lint" }
+    { "name": "lint", "cmd": "npm run lint" },
+    { "name": "css-collisions", "cmd": "node scripts/verify-css-collisions.mjs" }
   ],
   "L1": {
     "cmd": "npm run test:unit",
