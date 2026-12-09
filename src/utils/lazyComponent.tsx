@@ -1,16 +1,62 @@
 import React, { useEffect, useState } from 'react';
+import { LazyModalLoadingOverlay } from '../components/InlineSpinner.tsx';
 
-const prefetchers: Array<() => Promise<unknown>> = [];
+export interface LazyComponentOptions {
+  /** Shared module loader used for deduplicated idle prefetching. */
+  prefetch?: () => Promise<unknown>;
+  /** Render a stage loading card while an uncached modal/stage bundle loads. Default: true. */
+  overlay?: boolean;
+  /** Friendly loading title shown after delayMs. */
+  label?: string;
+  /** Friendly loading subtitle shown after delayMs. */
+  sublabel?: string;
+  /** Delay before showing the loading card so already-cached chunks never flash. Default: 120. */
+  delayMs?: number;
+}
+
+const prefetchers = new Set<() => Promise<unknown>>();
+const prefetchedInFlight = new WeakSet<() => Promise<unknown>>();
 const GIVE_UP_AFTER_TRIES = 3;
 
 /**
- * 首屏用不到的界面（各种弹窗、战斗）不进首包：打开时才加载，加载中先不画。
- * 进游戏后 prefetchLazyComponents 会在空闲时把它们提前拉下来，真正点开时通常已经就绪。
- * 网络抖动导致加载失败时退避重试，不让整个游戏白屏；连续失败（多半是游戏刚更新、旧文件已经没了）就请玩家刷新。
+ * 将模块加载函数加入空闲预取队列，按函数引用自动去重。
+ */
+export function registerPrefetcher(loader: () => Promise<unknown>): void {
+  prefetchers.add(loader);
+}
+
+/**
+ * 首屏用不到的界面（各种弹窗、战斗）不进首包：打开时按需加载，加载稍慢时展示友好的过渡卡片。
+ * 进游戏后 prefetchLazyComponents 会在空闲时把唯一模块提前拉下来，真正点开时通常已经就绪。
+ * 网络抖动导致加载失败时退避重试，不让整个游戏白屏；连续失败时提供“再试一次”与“刷新页面”。
  */
 export function lazyComponent<P extends object>(
   load: () => Promise<React.ComponentType<P>>,
+  options?: LazyComponentOptions,
+): React.FC<P>;
+export function lazyComponent<M, P extends object>(
+  loadModule: () => Promise<M>,
+  pick: (mod: M) => React.ComponentType<P>,
+  options?: Omit<LazyComponentOptions, 'prefetch'>,
+): React.FC<P>;
+export function lazyComponent<M, P extends object>(
+  loadOrModule: (() => Promise<React.ComponentType<P>>) | (() => Promise<M>),
+  pickOrOptions?: ((mod: M) => React.ComponentType<P>) | LazyComponentOptions,
+  maybeOptions?: Omit<LazyComponentOptions, 'prefetch'>,
 ): React.FC<P> {
+  const isModulePicker = typeof pickOrOptions === 'function';
+  const options: LazyComponentOptions = isModulePicker
+    ? (maybeOptions ?? {})
+    : (pickOrOptions ?? {});
+  const load: () => Promise<React.ComponentType<P>> = isModulePicker
+    ? () => (loadOrModule as () => Promise<M>)().then(pickOrOptions)
+    : (loadOrModule as () => Promise<React.ComponentType<P>>);
+
+  const showOverlay = options.overlay ?? true;
+  const loadingLabel = options.label ?? '正在打开…';
+  const loadingSublabel = options.sublabel ?? '马上就好哦';
+  const delayMs = options.delayMs ?? 120;
+
   let loaded: React.ComponentType<P> | null = null;
   let pending: Promise<React.ComponentType<P>> | null = null;
 
@@ -30,11 +76,16 @@ export function lazyComponent<P extends object>(
     }
     return pending;
   };
-  prefetchers.push(loadOnce);
+
+  const prefetcher: () => Promise<unknown> = isModulePicker
+    ? (loadOrModule as () => Promise<unknown>)
+    : (options.prefetch ?? loadOnce);
+  registerPrefetcher(prefetcher);
 
   const Lazy: React.FC<P> = (props) => {
     const [, setReady] = useState(0);
     const [failed, setFailed] = useState(false);
+    const [retryTick, setRetryTick] = useState(0);
 
     useEffect(() => {
       if (loaded) return undefined;
@@ -60,39 +111,70 @@ export function lazyComponent<P extends object>(
         alive = false;
         if (timer !== undefined) window.clearTimeout(timer);
       };
-    }, []);
+    }, [retryTick]);
 
     const Component = loaded;
     if (Component) return <Component {...props} />;
-    if (!failed) return null;
+
+    const maybeOnClose =
+      'onClose' in props && typeof (props as { onClose?: unknown }).onClose === 'function'
+        ? (props as { onClose: () => void }).onClose
+        : undefined;
+
+    if (!failed) {
+      if (!showOverlay) return null;
+      return (
+        <LazyModalLoadingOverlay
+          label={loadingLabel}
+          sublabel={loadingSublabel}
+          delayMs={delayMs}
+          onCancel={maybeOnClose}
+        />
+      );
+    }
+
     return (
-      <div
-        role="alertdialog"
-        aria-label="需要刷新"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          zIndex: 400,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 14,
-          background: 'rgba(30, 7, 2, 0.82)',
-          color: '#FFF6C8',
-          fontWeight: 700,
-          fontSize: 15,
-        }}
-      >
-        <div>游戏刚更新过，刷新一下就好</div>
-        <button
-          type="button"
-          className="flash-btn-primary"
-          onClick={() => window.location.reload()}
-          style={{ padding: '8px 26px' }}
+      <div className="fux-lazy-backdrop" role="alertdialog" aria-label="界面暂时没打开">
+        <div
+          className="fux-lazy-card"
+          style={{ flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 12, maxWidth: 340 }}
         >
-          刷新
-        </button>
+          <div className="fux-lazy-copy" style={{ alignItems: 'center' }}>
+            <div className="fux-lazy-title">这个界面暂时没打开</div>
+            <div className="fux-lazy-sub">网络有点慢，或趣丸岛刚刚更新过哦</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="flash-btn-primary"
+              onClick={() => {
+                setFailed(false);
+                setRetryTick((n) => n + 1);
+              }}
+              style={{ padding: '6px 18px', fontSize: 13 }}
+            >
+              再试一次
+            </button>
+            <button
+              type="button"
+              className="flash-btn-secondary"
+              onClick={() => window.location.reload()}
+              style={{ padding: '6px 16px', fontSize: 13 }}
+            >
+              刷新页面
+            </button>
+            {maybeOnClose && (
+              <button
+                type="button"
+                className="fux-lazy-cancel"
+                onClick={maybeOnClose}
+                style={{ marginLeft: 0 }}
+              >
+                先逛逛
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   };
@@ -101,8 +183,11 @@ export function lazyComponent<P extends object>(
 
 export function prefetchLazyComponents(): void {
   for (const prefetch of prefetchers) {
+    if (prefetchedInFlight.has(prefetch)) continue;
+    prefetchedInFlight.add(prefetch);
     prefetch().catch(() => {
-      // 打开时会再试
+      // 打开或下次空闲时会再试
+      prefetchedInFlight.delete(prefetch);
     });
   }
 }

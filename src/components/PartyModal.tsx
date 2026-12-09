@@ -414,14 +414,57 @@ const StageBallWatermark: React.FC<{ size?: number; opacity?: number }> = ({
   </svg>
 );
 
+const PennantRibbon: React.FC<{ side: 'left' | 'right' }> = ({ side }) => {
+  const uid = useId();
+  return (
+    <svg
+      className={`party-hd-pennant party-hd-pennant--${side}`}
+      viewBox="0 0 24 38"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={`pennant-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#E65236" />
+          <stop offset="56%" stopColor="#B82B16" />
+          <stop offset="100%" stopColor="#7C160A" />
+        </linearGradient>
+      </defs>
+      <polygon
+        points="2,1.5 22,1.5 22,35.5 12,27.5 2,35.5"
+        fill={`url(#pennant-${uid})`}
+        stroke="#2A1608"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <polyline
+        points="5,4.5 19,4.5"
+        fill="none"
+        stroke="#FFE0A3"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        opacity="0.72"
+      />
+      <polyline
+        points="5.5,31 12,25.2 18.5,31"
+        fill="none"
+        stroke="#F8D36A"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.78"
+      />
+    </svg>
+  );
+};
+
 const HexStarTierCrest: React.FC<{
   metal: 'bronze' | 'silver' | 'gold';
   stars: 1 | 2 | 3;
   label?: string;
   size?: number;
-}> = ({ metal, stars, label, size = 32 }) => {
+}> = ({ metal, stars, label, size = 36 }) => {
   const uid = useId();
-  const rimTop = metal === 'gold' ? '#FFF2A6' : metal === 'silver' ? '#F1F5F9' : '#F6BA8A';
+  const rimTop = metal === 'gold' ? '#FFF4B0' : metal === 'silver' ? '#F8FAFC' : '#F8C59A';
   const rimBot = metal === 'gold' ? '#A16207' : metal === 'silver' ? '#475569' : '#6F330F';
   const coreTop = metal === 'gold' ? '#4B2805' : metal === 'silver' ? '#1E293B' : '#3B1908';
   const coreBot = metal === 'gold' ? '#1E0E02' : metal === 'silver' ? '#0F172A' : '#180802';
@@ -429,16 +472,16 @@ const HexStarTierCrest: React.FC<{
 
   const positions: ReadonlyArray<[number, number, number]> =
     stars === 1
-      ? [[20, 20, 7.6]]
+      ? [[20, 20, 10.5]]
       : stars === 2
         ? [
-            [14.2, 20.5, 5.4],
-            [25.8, 20.5, 5.4],
+            [13.8, 20.4, 7.2],
+            [26.2, 20.4, 7.2],
           ]
         : [
-            [20, 14, 4.6],
-            [13.6, 24.4, 4.6],
-            [26.4, 24.4, 4.6],
+            [20, 13.4, 6.0],
+            [13.0, 24.4, 6.0],
+            [27.0, 24.4, 6.0],
           ];
 
   const starPts = (cx: number, cy: number, r: number) => {
@@ -457,7 +500,7 @@ const HexStarTierCrest: React.FC<{
       aria-label={`稀有星级 ${label ?? `${stars}星`}`}
       style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, cursor: 'help' }}
     >
-      <svg width={size} height={size} viewBox="0 0 40 40" style={{ filter: 'drop-shadow(0 2px 3px rgba(30,11,3,0.45))' }}>
+      <svg width={size} height={size} viewBox="0 0 40 40" style={{ filter: 'drop-shadow(0 2px 3px rgba(30,11,3,0.48))' }}>
         <defs>
           <linearGradient id={`hxr-${uid}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={rimTop} />
@@ -476,11 +519,11 @@ const HexStarTierCrest: React.FC<{
           strokeLinejoin="round"
         />
         <polygon
-          points="20,6.2 32.2,13.2 32.2,26.8 20,33.8 7.8,26.8 7.8,13.2"
+          points="20,5.6 32.8,12.8 32.8,27.2 20,34.4 7.2,27.2 7.2,12.8"
           fill={`url(#hxc-${uid})`}
           stroke={rimTop}
-          strokeWidth="0.9"
-          strokeOpacity="0.65"
+          strokeWidth="1"
+          strokeOpacity="0.72"
         />
         {positions.map(([cx, cy, r], i) => (
           <polygon
@@ -488,7 +531,7 @@ const HexStarTierCrest: React.FC<{
             points={starPts(cx, cy, r)}
             fill={starFill}
             stroke="#2B1202"
-            strokeWidth="1"
+            strokeWidth="1.1"
             strokeLinejoin="round"
           />
         ))}
@@ -497,7 +540,7 @@ const HexStarTierCrest: React.FC<{
   );
 };
 
-/** Beveled octagonal full-color element skill card */
+/** 2013 2-column beveled element skill card (unbroken 2-layer outline + crisp category & stat chips) */
 const OctSkillCard: React.FC<{
   skillId: string;
   curPp?: number;
@@ -522,7 +565,13 @@ const OctSkillCard: React.FC<{
   const sk = getSkill(skillId);
   const tm = TYPE_META[sk.type];
   const ppNow = curPp ?? sk.pp;
-  const powerStr = sk.power > 0 ? String(sk.power) : '-';
+  const powerStr = sk.power > 0 ? String(sk.power) : sk.halfHp ? '半血' : sk.fixedDamage ? String(sk.fixedDamage) : '-';
+  const catCls =
+    sk.category === '物理'
+      ? 'party-hd-skill-cat--phys'
+      : sk.category === '特殊'
+        ? 'party-hd-skill-cat--spec'
+        : 'party-hd-skill-cat--stat';
 
   return (
     <div
@@ -541,78 +590,46 @@ const OctSkillCard: React.FC<{
             }
           : undefined
       }
-      className={`party-hd-skill-oct-wrap ${selected ? 'is-selected' : ''}`}
+      className={`party-hd-skill-oct-wrap${selected ? ' is-selected' : ''}${dimmed ? ' is-disabled' : ''}`}
       style={{
         height,
-        opacity: dimmed ? 0.58 : 1,
         outline: 'none',
       }}
     >
       <div
-        className="party-hd-skill-oct"
-        style={{
-          background: `linear-gradient(180deg, ${tm.highlight} 0%, ${tm.bg} 46%, ${tm.border} 100%)`,
-        }}
+        className={`party-hd-skill-oct${dimmed ? ' is-disabled' : ''}`}
+        style={
+          dimmed
+            ? undefined
+            : {
+                background: `linear-gradient(180deg, ${tm.highlight} 0%, ${tm.cardBg} 44%, ${tm.border} 100%)`,
+              }
+        }
       >
-        <div
-          style={{
-            width: 38,
-            flexShrink: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 2,
-            position: 'relative',
-            zIndex: 1,
-          }}
-        >
+        <div className="party-hd-skill-left">
           <span
-            className="party-hd-stroke-sm"
+            className="party-hd-skill-emblem party-hd-stroke-sm"
             style={{
-              width: 28,
-              height: 28,
-              borderRadius: '50%',
-              background: 'rgba(20, 6, 2, 0.36)',
-              border: '1.5px solid rgba(255, 245, 224, 0.85)',
-              color: '#FFFFFF',
-              fontSize: 14,
-              fontWeight: 900,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              lineHeight: 1,
+              background: dimmed
+                ? 'linear-gradient(180deg, #8B8681 0%, #56524E 100%)'
+                : `linear-gradient(180deg, ${tm.highlight} 0%, ${tm.bg} 55%, ${tm.border} 100%)`,
             }}
           >
             {tm.short}
           </span>
-          <span
-            className="party-hd-stroke-sm"
-            style={{ fontSize: 10, fontWeight: 900, color: '#FFF6DF', lineHeight: 1 }}
-          >
+          <span className={`party-hd-skill-cat ${catCls}`}>
             {sk.category}
           </span>
         </div>
 
-        <div
-          style={{
-            flex: 1,
-            minWidth: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            gap: 2,
-            position: 'relative',
-            zIndex: 1,
-          }}
-        >
+        <div className="party-hd-skill-right">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <span
               className="party-hd-stroke-sm"
               style={{
-                fontSize: 14,
+                fontSize: 14.5,
                 fontWeight: 900,
-                color: '#FFFFFF',
+                color: dimmed ? '#E5E0DA' : '#FFFFFF',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -627,10 +644,10 @@ const OctSkillCard: React.FC<{
                   fontSize: 10,
                   fontWeight: 900,
                   padding: '1px 6px',
-                  borderRadius: 4,
-                  background: 'rgba(24, 9, 3, 0.78)',
+                  borderRadius: 5,
+                  background: 'rgba(24, 9, 3, 0.82)',
                   color: '#FFE484',
-                  border: '1px solid rgba(248, 211, 106, 0.65)',
+                  border: '1.2px solid rgba(248, 211, 106, 0.72)',
                   flexShrink: 0,
                 }}
               >
@@ -638,20 +655,10 @@ const OctSkillCard: React.FC<{
               </span>
             )}
           </div>
-          <div
-            className="tabular party-hd-stroke-sm"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 14,
-              fontSize: 11.5,
-              fontWeight: 900,
-              color: '#FFF4D4',
-              lineHeight: 1.2,
-            }}
-          >
-            <span>威力 {powerStr}</span>
-            <span style={{ color: ppNow === 0 ? '#FCA5A5' : '#FFF4D4' }}>
+          <div className="party-hd-skill-divider" aria-hidden="true" />
+          <div className="party-hd-skill-stats tabular">
+            <span className="party-hd-skill-chip">威力 {powerStr}</span>
+            <span className={`party-hd-skill-chip${ppNow === 0 ? ' party-hd-skill-chip--warn' : ''}`}>
               PP {ppNow}/{sk.pp}
             </span>
           </div>
@@ -762,20 +769,41 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 14, alignItems: 'center' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '168px 1fr', gap: 14, alignItems: 'stretch' }}>
           <div
             style={{
               position: 'relative',
-              height: 140,
+              height: 186,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              borderRadius: 10,
-              background: 'linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-parch-mid) 100%)',
-              border: '2px solid var(--gh-ink)',
+              borderRadius: 11,
+              background:
+                'radial-gradient(circle at 50% 48%, rgba(255, 248, 198, 0.96) 0%, rgba(255, 224, 128, 0.62) 48%, var(--gh-parch-mid) 100%)',
+              border: '2.2px solid var(--gh-ink)',
+              boxShadow: 'inset 0 0 0 2px rgba(255, 253, 240, 0.85), inset 0 -4px 12px rgba(180, 108, 24, 0.24)',
+              overflow: 'hidden',
             }}
           >
-            <SpriteArt speciesId={displaySpeciesId} isShiny={isShiny} maxSize={120} alt={petName} />
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                width: 136,
+                height: 136,
+                borderRadius: '50%',
+                border: '2px solid rgba(245, 184, 46, 0.52)',
+                background: 'radial-gradient(circle, rgba(255, 252, 224, 0.72) 0%, transparent 72%)',
+                pointerEvents: 'none',
+              }}
+            />
+            <SpriteArt
+              speciesId={displaySpeciesId}
+              isShiny={isShiny}
+              maxSize={156}
+              alt={petName}
+              style={{ position: 'relative', zIndex: 1 }}
+            />
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1479,7 +1507,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                           </span>
                         </div>
                         <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                          <SpriteArt speciesId={getDisplaySpeciesId(inst)} isShiny={inst.isShiny} maxSize={48} alt={nm} />
+                          <SpriteArt speciesId={getDisplaySpeciesId(inst)} isShiny={inst.isShiny} maxSize={64} alt={nm} />
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
                           <span className="tabular party-hd-stroke-sm" style={{ fontSize: 10.5, fontWeight: 900, color: '#FFE49E', lineHeight: 1 }}>
@@ -1813,8 +1841,9 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
                     primaryType={sp.types[0]}
                     isShiny={sprite.isShiny}
                     crownGrade={sprite.crownGrade}
-                    maxSpriteSize={114}
+                    maxSpriteSize={140}
                     compact
+                    centered
                   />
                 </div>
 
@@ -2686,7 +2715,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
 
   const isItemsTab = tab === 'items';
   const hasExtraItemPicker = Boolean(isItemsTab && (activeItem?.evBoost || (activeItem?.natureTonic && natureMode === 'preset')));
-  const stageSpriteMax = isItemsTab ? (hasExtraItemPicker ? 98 : 120) : 186;
+  const stageSpriteMax = isItemsTab ? (hasExtraItemPicker ? 110 : 148) : 224;
 
   return (
     <div
@@ -2796,15 +2825,15 @@ export const PartyModal: React.FC<PartyModalProps> = ({
               <span className="party-hd-rivet party-hd-rivet--tr" aria-hidden="true" />
               <span className="party-hd-rivet party-hd-rivet--bl" aria-hidden="true" />
               <span className="party-hd-rivet party-hd-rivet--br" aria-hidden="true" />
-              <span className="party-hd-pennant party-hd-pennant--left" aria-hidden="true" />
-              <span className="party-hd-pennant party-hd-pennant--right" aria-hidden="true" />
+              <PennantRibbon side="left" />
+              <PennantRibbon side="right" />
 
               {/* Inner Warm Cream Parchment Canvas */}
               <div className="party-hd-parchment">
                 <StageBallWatermark size={220} opacity={0.055} />
 
                 {/* Top Header Bar */}
-                <div className="party-hd-header-bar">
+                <div className="party-hd-header-bar" style={{ zIndex: showSixStarDrawer ? 26 : 6 }}>
                   {isItemsTab ? (
                     <>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: 274 }}>
@@ -2883,18 +2912,61 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             已倒下
                           </span>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            audio.playSfx('cardSnap');
-                            setShowSixStarDrawer((v) => !v);
-                          }}
-                          title="查看六星评定明细"
-                          className={`party-hd-pill ${showSixStarDrawer ? 'is-active' : ''}`}
-                          style={{ height: 24, fontSize: 12.5 }}
-                        >
-                          ★ {litStarCount}/6
-                        </button>
+                        <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              audio.playSfx('cardSnap');
+                              setShowSixStarDrawer((v) => !v);
+                            }}
+                            title="查看六星评定明细"
+                            className={`party-hd-pill ${showSixStarDrawer ? 'is-active' : ''}`}
+                            style={{ height: 24, fontSize: 12.5 }}
+                          >
+                            ★ {litStarCount}/6
+                          </button>
+
+                          {/* Six-Star Rules Popover anchored directly beneath ★ X/6 */}
+                          {showSixStarDrawer && !isItemsTab && (
+                            <div
+                              role="region"
+                              aria-label="六星评定规则"
+                              className="party-hd-sixstar-pop"
+                              onClick={() => setShowSixStarDrawer(false)}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(248, 211, 106, 0.42)', paddingBottom: 4 }}>
+                                <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE484' }}>
+                                  六星评定（{litStarCount}/6）
+                                </span>
+                                <span style={{ fontSize: 10.5, color: '#F6DCAA' }}>点击收起</span>
+                              </div>
+                              {sixStars.map((st) => (
+                                <div
+                                  key={st.key}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 7,
+                                    padding: '5px 8px',
+                                    borderRadius: 6,
+                                    background: st.lit ? 'rgba(245, 184, 46, 0.22)' : 'rgba(255, 247, 223, 0.08)',
+                                    border: `1.2px solid ${st.lit ? '#F5B82E' : 'rgba(248, 211, 106, 0.25)'}`,
+                                  }}
+                                >
+                                  <span style={{ fontSize: 14, lineHeight: 1, color: st.lit ? '#FDE047' : '#785032', flexShrink: 0 }}>
+                                    ★
+                                  </span>
+                                  <span style={{ width: 42, fontSize: 11.5, fontWeight: 900, color: '#FFF7DF', flexShrink: 0 }}>
+                                    {st.label}
+                                  </span>
+                                  <span style={{ fontSize: 11, fontWeight: 700, color: st.lit ? '#FEF08A' : '#F6DCAA', lineHeight: 1.25 }}>
+                                    {st.rule}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </span>
                       </div>
 
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -2957,7 +3029,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                         disabled={!isEvolved}
                         onClick={() => handleToggleStage(false)}
                         title={isEvolved ? '切换最高形态 / 幼体萌态（不影响实力）' : '当前已是初始形态'}
-                        style={isItemsTab ? { width: 46, height: 42 } : undefined}
+                        style={isItemsTab ? { width: 50, height: 46 } : undefined}
                       >
                         <img src={assetUrl(UI_ICON.stage)} alt="最高形态" onError={handleImgError} />
                         <span className="party-hd-medallion-label">{isShowingBase ? '幼体萌态' : '最高形态'}</span>
@@ -2968,7 +3040,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                         className={`party-hd-medallion ${isFollowing ? 'party-hd-medallion--lit' : ''}`}
                         onClick={handleSetFollow}
                         title={isFollowing ? '当前正在跟随并首发' : '设为跟随伙伴并排至首位出战'}
-                        style={isItemsTab ? { width: 46, height: 42 } : undefined}
+                        style={isItemsTab ? { width: 50, height: 46 } : undefined}
                       >
                         <img src={assetUrl(UI_ICON.follow)} alt="跟随" onError={handleImgError} />
                         <span className="party-hd-medallion-label">{isFollowing ? '跟随中' : '跟随'}</span>
@@ -3213,16 +3285,17 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                     ) : (
                       <div
                         style={{
-                          height: 36,
+                          height: 42,
                           flexShrink: 0,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           gap: 10,
-                          padding: '0 8px',
-                          borderRadius: 8,
-                          background: 'rgba(110, 62, 22, 0.12)',
-                          border: '1.5px solid rgba(110, 62, 22, 0.28)',
+                          padding: '0 10px 0 8px',
+                          borderRadius: 10,
+                          background: 'linear-gradient(180deg, #FFFDF4 0%, #F6DF9F 64%, #E8C16E 100%)',
+                          border: '2px solid var(--gh-ink)',
+                          boxShadow: 'inset 0 1.5px 0 rgba(255, 255, 248, 0.9), 0 2px 0 rgba(30, 11, 3, 0.55)',
                         }}
                       >
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -3230,11 +3303,11 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             metal={sp.starTier.metal}
                             stars={sp.starTier.stars}
                             label={sp.starTier.label}
-                            size={30}
+                            size={36}
                           />
-                          <CrownStrip quality={selected.crownGrade} isShiny={selected.isShiny} size={18} />
+                          <CrownStrip quality={selected.crownGrade} isShiny={selected.isShiny} size={19} />
                         </div>
-                        <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                        <span className="tabular" style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--gh-parch-ink)', whiteSpace: 'nowrap' }}>
                           {selected.crownGrade}品{isPrismatic ? ' · 珍稀闪光' : ''}
                         </span>
                       </div>
@@ -3661,95 +3734,38 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                     )}
                   </div>
 
-                  {/* Floating Skill Hover Tooltip */}
-                  {hoveredSkill && hoveredSkillSlot !== null && (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        left: 60,
-                        top: Math.max(8, Math.min(220, hoveredSkillSlot * 74 + 10)),
-                        width: 204,
-                        zIndex: 18,
-                        padding: '8px 11px',
-                        borderRadius: 9,
-                        background: 'var(--gh-wood-deep)',
-                        border: '2px solid var(--gh-brass-rim)',
-                        boxShadow: '0 6px 16px rgba(24, 10, 3, 0.55)',
-                        pointerEvents: 'none',
-                      }}
-                    >
-                      <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE480', marginBottom: 3 }}>
-                        {hoveredSkill.name}
-                      </div>
-                      <div className="tabular" style={{ fontSize: 11, fontWeight: 800, color: '#F6DCAA', marginBottom: 4 }}>
-                        {hoveredSkill.power > 0 ? `威力 ${hoveredSkill.power}` : '辅助强化'}
-                        {' · 命中 '}
-                        {hoveredSkill.accuracy === 0 || hoveredSkill.accuracy >= 999 ? '必中' : `${hoveredSkill.accuracy}%`}
-                        {' · PP '}
-                        {hoveredSkill.pp}
-                      </div>
-                      <div style={{ fontSize: 11.5, lineHeight: 1.4, color: '#FFF7DF', fontWeight: 600 }}>
-                        {hoveredSkill.description}
-                      </div>
-                      <div style={{ fontSize: 10, color: '#F8D36A', marginTop: 4 }}>点击卡片可直接更换该槽招式</div>
-                    </div>
-                  )}
-
-                  {/* Six-Star Rules Drawer */}
-                  {showSixStarDrawer && !isItemsTab && (
-                    <div
-                      role="region"
-                      aria-label="六星评定规则"
-                      onClick={() => setShowSixStarDrawer(false)}
-                      style={{
-                        position: 'absolute',
-                        right: 0,
-                        top: 0,
-                        width: 286,
-                        zIndex: 22,
-                        padding: '9px 11px',
-                        borderRadius: 10,
-                        background: 'var(--gh-wood-deep)',
-                        border: '2px solid var(--gh-brass-rim)',
-                        boxShadow: '0 8px 22px rgba(24, 10, 3, 0.65)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 6,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(248, 211, 106, 0.4)', paddingBottom: 4 }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE484' }}>
-                          六星评定（{litStarCount}/6）
-                        </span>
-                        <span style={{ fontSize: 10.5, color: '#F6DCAA' }}>点击收起</span>
-                      </div>
-                      {sixStars.map((st) => (
-                        <div
-                          key={st.key}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 7,
-                            padding: '5px 8px',
-                            borderRadius: 6,
-                            background: st.lit ? 'rgba(245, 184, 46, 0.22)' : 'rgba(255, 247, 223, 0.08)',
-                            border: `1.2px solid ${st.lit ? '#F5B82E' : 'rgba(248, 211, 106, 0.25)'}`,
-                          }}
-                        >
-                          <span style={{ fontSize: 14, lineHeight: 1, color: st.lit ? '#FDE047' : '#785032', flexShrink: 0 }}>
-                            ★
+                  {/* Floating Skill Hover Tooltip — anchored cleanly inside right skill column (never over pet's face) */}
+                  {hoveredSkill && hoveredSkillSlot !== null && (() => {
+                    const placeBelow = hoveredSkillSlot <= 1;
+                    const tipStyle: React.CSSProperties = placeBelow
+                      ? { top: hoveredSkillSlot === 0 ? 88 : 165 }
+                      : { bottom: hoveredSkillSlot === 2 ? 196 : 119 };
+                    return (
+                      <div
+                        className={`party-hd-skill-tip ${placeBelow ? 'party-hd-skill-tip--below' : 'party-hd-skill-tip--above'}`}
+                        style={tipStyle}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 3 }}>
+                          <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFE480' }}>
+                            {hoveredSkill.name}
                           </span>
-                          <span style={{ width: 42, fontSize: 11.5, fontWeight: 900, color: '#FFF7DF', flexShrink: 0 }}>
-                            {st.label}
-                          </span>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: st.lit ? '#FEF08A' : '#F6DCAA', lineHeight: 1.25 }}>
-                            {st.rule}
+                          <span className="tabular" style={{ fontSize: 11, fontWeight: 800, color: '#F6DCAA', whiteSpace: 'nowrap' }}>
+                            {hoveredSkill.power > 0 ? `威力 ${hoveredSkill.power}` : '辅助强化'}
+                            {' · 命中 '}
+                            {hoveredSkill.accuracy === 0 || hoveredSkill.accuracy >= 999 ? '必中' : `${hoveredSkill.accuracy}%`}
+                            {' · PP '}
+                            {hoveredSkill.pp}
                           </span>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                        <div style={{ fontSize: 11.5, lineHeight: 1.4, color: '#FFF7DF', fontWeight: 600 }}>
+                          {hoveredSkill.description}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#F8D36A', marginTop: 4, fontWeight: 800 }}>
+                          点击招式卡即可直接替换该槽技能
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -3793,12 +3809,12 @@ export const PartyModal: React.FC<PartyModalProps> = ({
         >
           <HandPaintedIcon name="close" size={16} color="#1E0B03" />
         </button>
-
-        {/* Inline Level-Up Celebration Overlay */}
-        {levelUpData && (
-          <PartyLevelUpOverlay data={levelUpData} onClose={() => setLevelUpData(null)} />
-        )}
       </div>
+
+      {/* Inline Level-Up Celebration Overlay — sibling of .party-hd-shell so scrim covers full backdrop seamlessly */}
+      {levelUpData && (
+        <PartyLevelUpOverlay data={levelUpData} onClose={() => setLevelUpData(null)} />
+      )}
     </div>
   );
 };

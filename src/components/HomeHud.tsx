@@ -96,7 +96,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   dialogueOpen,
   hideMode,
   onCycleHideMode,
-  onlineHereCount,
+  onlineHereCount: _onlineHereCount,
   mpConnected,
   authUser,
   syncStatus,
@@ -185,7 +185,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
               aria-label="切换显示模式"
               title={
                 mpConnected
-                  ? `当前小屋为私密空间 · 同线在线 ${onlineHereCount} 位训练师`
+                  ? '当前小屋为私密空间 · 点击切换视野显示'
                   : '切换视野显示'
               }
             >
@@ -236,7 +236,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
           <div className="h13-pill-sats">
             <button
               type="button"
-              className="h13-pill-sat home-hd-pill-sat"
+              className="h13-pill-sat home-hd-pill-sat home-hd-pill-sat--updates"
               onClick={() => {
                 audio.playSfx('click');
                 onOpenModal({ kind: 'updates' });
@@ -244,11 +244,11 @@ export const HomeHud: React.FC<HomeHudProps> = ({
               aria-label="更新公告"
               title="更新公告 · 查看最新冒险资讯"
             >
-              <HandPaintedIcon name="megaphone" size={12} />
+              <HandPaintedIcon name="megaphone" size={16} color="#FFFDF2" />
             </button>
             <button
               type="button"
-              className="h13-pill-sat home-hd-pill-sat"
+              className="h13-pill-sat home-hd-pill-sat home-hd-pill-sat--feedback"
               onClick={() => {
                 audio.playSfx('click');
                 onOpenModal({ kind: 'feedback' });
@@ -256,7 +256,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
               aria-label="意见信箱"
               title="意见信箱 · 写建议/报问题"
             >
-              <HandPaintedIcon name="mailbox" size={12} />
+              <HandPaintedIcon name="mailbox" size={16} color="#FFFDF2" />
             </button>
             <button
               type="button"
@@ -278,7 +278,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                 aria-label="退出全屏"
                 title="退出全屏"
               >
-                <HandPaintedIcon name="fullscreenExit" size={12} />
+                <HandPaintedIcon name="fullscreenExit" size={14} color="#FFFDF2" />
               </button>
             )}
           </div>

@@ -8,6 +8,7 @@ import {
   WORLD_WIDTH,
   worldToHd,
 } from '../../engine/stageScale.ts';
+import { roundedRectPath } from '../../utils/canvasHelpers.ts';
 import type { SceneHooks, SceneRenderContext, SceneWildEntity } from './types.ts';
 
 interface PollenMote {
@@ -483,7 +484,7 @@ export function createRoute11SceneRenderer(): SceneHooks & {
     const bw = 28 * s;
     const bh = 25 * s;
     ctx.beginPath();
-    ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 8 * s);
+    roundedRectPath(ctx, -bw / 2, -bh / 2, bw, bh, 8 * s);
     ctx.fillStyle = '#FFF8E1';
     ctx.fill();
     ctx.lineWidth = 2.4 * s;

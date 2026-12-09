@@ -143,6 +143,8 @@ export interface ElementalPedestalProps {
   crownGrade?: number;
   maxSpriteSize?: number;
   compact?: boolean;
+  /** Center dead-on without reserving left offset for action medallions (e.g. SkillAwakenModal) */
+  centered?: boolean;
   /** Key to retrigger spring pop-in animation when switching pets */
   motionKey?: string;
 }
@@ -161,8 +163,9 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
   isShiny = false,
   fainted = false,
   crownGrade = 1,
-  maxSpriteSize = 186,
+  maxSpriteSize = 224,
   compact = false,
+  centered = false,
   motionKey,
 }) => {
   const uid = useId();
@@ -234,12 +237,14 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
 
   return (
     <div
-      className={`party-hd-pedestal-stage ${compact ? 'is-compact' : ''} ${isPrismatic ? 'is-prismatic' : ''}`}
+      className={`party-hd-pedestal-stage ${compact ? 'is-compact' : ''} ${centered ? 'party-hd-pedestal-stage--centered' : ''} ${isPrismatic ? 'is-prismatic' : ''}`}
       style={stageStyle}
       data-ambient-party="3"
     >
-      {/* Subtle circular elemental glow backdrop behind sprite */}
-      <div className="party-hd-aura-bloom" aria-hidden="true" />
+      {/* Warm sunlit circular elemental aura halo behind sprite */}
+      <div className="party-hd-aura-bloom" aria-hidden="true">
+        <div className="party-hd-aura-ring" />
+      </div>
 
       {/* Ambient Motion #2: Rising elemental aura motes */}
       <div className="party-hd-motes-layer" aria-hidden="true">
@@ -377,6 +382,7 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
         className="party-hd-sprite-wrap"
       >
         <img
+          key={`${activeKey}:${useTintFallback ? 1 : 0}`}
           src={src}
           alt={petName}
           draggable={false}

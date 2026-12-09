@@ -7,7 +7,7 @@ import type {
   RemotePlayerState,
   ServerWsMessage,
 } from '../../shared/protocol.ts';
-import { sanitizeChatText } from '../../shared/protocol.ts';
+import { isPrivateSoloMap, sanitizeChatText } from '../../shared/protocol.ts';
 import { readClientBuildId } from '../utils/buildId.ts';
 import type { MapId } from '../data/types.ts';
 
@@ -55,14 +55,267 @@ export interface MultiplayerSnapshot {
 }
 
 
+export interface RemotePositionSample {
+  t: number;
+  x: number;
+  y: number;
+  facing: 'left' | 'right';
+  dirY: 'f' | 'b';
+  moving: boolean;
+  seq?: number;
+}
+
+export interface RemoteSampledPose {
+  x: number;
+  y: number;
+  facing: 'left' | 'right';
+  dirY: 'f' | 'b';
+  moving: boolean;
+  vx: number;
+  vy: number;
+  snapped: boolean;
+}
+
+export interface RemoteMotionEvent {
+  playerId: string;
+  mapId: MapId;
+  x: number;
+  y: number;
+  facing: 'left' | 'right';
+  dirY: 'f' | 'b';
+  moving: boolean;
+  seq: number;
+  receivedAt: number;
+}
+
 const BACKOFF_SCHEDULE_MS = [1000, 2000, 4000, 8000] as const;
-const MOVE_THROTTLE_MS = 100;
+export const MOVE_THROTTLE_MS = 65;
+export const STOP_DEBOUNCE_MS = 90;
+export const REMOTE_INTERP_DELAY_MS = 115;
+export const REMOTE_MAX_EXTRAPOLATE_MS = 160;
+export const REMOTE_MAX_EXTRAPOLATE_PX = 32;
+export const REMOTE_TELEPORT_SNAP_PX = 220;
+export const REMOTE_SAMPLE_BUFFER_LIMIT = 8;
+const REMOTE_IDLE_GAP_ANCHOR_MS = 200;
+const REMOTE_MAX_EXTRAPOLATE_SPEED = 260;
 const HEARTBEAT_INTERVAL_MS = 20_000;
 const CHAT_BUBBLE_TTL_MS = 4500;
 const MAX_MAP_CHAT_MESSAGES = 50;
 const MAX_WORLD_CHAT_MESSAGES = 60;
 const TERMINAL_CLOSE_NORMAL = 1000;
 const TERMINAL_CLOSE_REPLACED = 4001;
+
+function quantizeCoord(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function formatMotionSig(
+  mapId: MapId,
+  x: number,
+  y: number,
+  facing: 'left' | 'right',
+  dirY: 'f' | 'b',
+  moving: boolean,
+): string {
+  return `${mapId}:${x.toFixed(1)}:${y.toFixed(1)}:${facing}:${dirY}:${moving ? 1 : 0}`;
+}
+
+function nowMonotonicMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+/**
+ * Push a timestamped position sample into a remote player's sorted interpolation ring buffer.
+ * Returns `true` when a large teleport jump (> REMOTE_TELEPORT_SNAP_PX) resets the buffer.
+ */
+export function pushRemoteSample(
+  buffer: RemotePositionSample[],
+  sample: RemotePositionSample,
+  maxSamples = REMOTE_SAMPLE_BUFFER_LIMIT,
+): boolean {
+  if (buffer.length === 0) {
+    buffer.push({ ...sample });
+    return false;
+  }
+
+  const last = buffer[buffer.length - 1];
+  const isSeqReset = sample.seq === 0 && last.seq !== undefined && last.seq > 0;
+  if (
+    !isSeqReset &&
+    sample.seq !== undefined &&
+    last.seq !== undefined &&
+    sample.seq <= last.seq
+  ) {
+    return false;
+  }
+
+  const jumpDist = Math.hypot(sample.x - last.x, sample.y - last.y);
+  if (jumpDist > REMOTE_TELEPORT_SNAP_PX) {
+    buffer.length = 0;
+    buffer.push({ ...sample });
+    return true;
+  }
+
+  // If the remote trainer stood idle for a while before starting to move again,
+  // place a departure anchor one step before `sample.t` so playback accelerates
+  // smoothly from the resting point instead of jumping across the idle gap.
+  if (!last.moving && sample.moving && sample.t - last.t > REMOTE_IDLE_GAP_ANCHOR_MS) {
+    const anchorTime = Math.max(last.t + 1, sample.t - MOVE_THROTTLE_MS);
+    buffer.push({
+      t: anchorTime,
+      x: last.x,
+      y: last.y,
+      facing: sample.facing,
+      dirY: sample.dirY,
+      moving: true,
+    });
+  }
+
+  const curLast = buffer[buffer.length - 1];
+  if (sample.t <= curLast.t) {
+    if (
+      sample.x === curLast.x &&
+      sample.y === curLast.y &&
+      sample.facing === curLast.facing &&
+      sample.dirY === curLast.dirY &&
+      sample.moving === curLast.moving
+    ) {
+      if (sample.seq !== undefined) curLast.seq = sample.seq;
+      return false;
+    }
+    buffer.push({ ...sample, t: curLast.t + 1 });
+  } else {
+    buffer.push({ ...sample });
+  }
+
+  if (buffer.length > maxSamples) {
+    buffer.splice(0, buffer.length - maxSamples);
+  }
+  return false;
+}
+
+/**
+ * Sample a continuous interpolated (or short-bounded extrapolated) pose from a
+ * timestamped remote player buffer at `renderTime = now - delayMs`.
+ */
+export function sampleRemotePosition(
+  buffer: readonly RemotePositionSample[],
+  now: number,
+  delayMs = REMOTE_INTERP_DELAY_MS,
+): RemoteSampledPose | null {
+  if (buffer.length === 0) return null;
+  if (buffer.length === 1) {
+    const only = buffer[0];
+    return {
+      x: only.x,
+      y: only.y,
+      facing: only.facing,
+      dirY: only.dirY,
+      moving: false,
+      vx: 0,
+      vy: 0,
+      snapped: false,
+    };
+  }
+
+  const renderTime = now - delayMs;
+  const first = buffer[0];
+  if (renderTime <= first.t) {
+    return {
+      x: first.x,
+      y: first.y,
+      facing: first.facing,
+      dirY: first.dirY,
+      moving: false,
+      vx: 0,
+      vy: 0,
+      snapped: false,
+    };
+  }
+
+  const last = buffer[buffer.length - 1];
+  if (renderTime <= last.t) {
+    let idx = buffer.length - 2;
+    for (let i = 0; i < buffer.length - 1; i += 1) {
+      if (buffer[i].t <= renderTime && renderTime <= buffer[i + 1].t) {
+        idx = i;
+        break;
+      }
+    }
+    const s0 = buffer[idx];
+    const s1 = buffer[idx + 1];
+    const spanMs = Math.max(1, s1.t - s0.t);
+    const alpha = Math.max(0, Math.min(1, (renderTime - s0.t) / spanMs));
+    const x = s0.x + (s1.x - s0.x) * alpha;
+    const y = s0.y + (s1.y - s0.y) * alpha;
+    const rawVx = ((s1.x - s0.x) / spanMs) * 1000;
+    const rawVy = ((s1.y - s0.y) / spanMs) * 1000;
+    const settledAtStop = alpha >= 0.999 && !s1.moving;
+    const vx = settledAtStop ? 0 : rawVx;
+    const vy = settledAtStop ? 0 : rawVy;
+    return {
+      x,
+      y,
+      facing: s1.facing,
+      dirY: s1.dirY,
+      moving: !settledAtStop && Math.hypot(vx, vy) > 6,
+      vx,
+      vy,
+      snapped: false,
+    };
+  }
+
+  // renderTime > last.t: either stopped at rest, or packet is slightly late
+  if (!last.moving) {
+    return {
+      x: last.x,
+      y: last.y,
+      facing: last.facing,
+      dirY: last.dirY,
+      moving: false,
+      vx: 0,
+      vy: 0,
+      snapped: false,
+    };
+  }
+
+  const prev = buffer[buffer.length - 2];
+  const spanMs = Math.max(1, last.t - prev.t);
+  let vx = ((last.x - prev.x) / spanMs) * 1000;
+  let vy = ((last.y - prev.y) / spanMs) * 1000;
+  const speed = Math.hypot(vx, vy);
+  if (speed > REMOTE_MAX_EXTRAPOLATE_SPEED) {
+    const scale = REMOTE_MAX_EXTRAPOLATE_SPEED / speed;
+    vx *= scale;
+    vy *= scale;
+  }
+
+  const extraMs = renderTime - last.t;
+  const clampedMs = Math.min(extraMs, REMOTE_MAX_EXTRAPOLATE_MS);
+  let dx = vx * (clampedMs / 1000);
+  let dy = vy * (clampedMs / 1000);
+  const rawDisp = Math.hypot(dx, dy);
+  let hitDistCap = false;
+  if (rawDisp > REMOTE_MAX_EXTRAPOLATE_PX) {
+    const scale = REMOTE_MAX_EXTRAPOLATE_PX / rawDisp;
+    dx *= scale;
+    dy *= scale;
+    hitDistCap = true;
+  }
+
+  const stillExtrapolating =
+    extraMs <= REMOTE_MAX_EXTRAPOLATE_MS && !hitDistCap && Math.hypot(vx, vy) > 6;
+  return {
+    x: last.x + dx,
+    y: last.y + dy,
+    facing: last.facing,
+    dirY: last.dirY,
+    moving: stillExtrapolating,
+    vx: stillExtrapolating ? vx : 0,
+    vy: stillExtrapolating ? vy : 0,
+    snapped: false,
+  };
+}
 
 function mergeChatHistory(
   existing: ChatMessagePayload[],
@@ -90,9 +343,12 @@ export class WorldMultiplayerClient {
   private reconnectTimer: number | null = null;
   private heartbeatTimer: number | null = null;
   private moveThrottleTimer: number | null = null;
+  private stopDebounceTimer: number | null = null;
   private lastMoveSentAt = 0;
   private pendingMove: MotionUpdate | null = null;
+  private pendingStopMove: MotionUpdate | null = null;
   private lastSentMotionSig = '';
+  private lastSentMoving = false;
   private moveSeq = 0;
 
   private currentJoin: JoinMapParams | null = null;
@@ -103,6 +359,7 @@ export class WorldMultiplayerClient {
   private readonly remoteChatBubbles = new Map<string, { text: string; expiresAt: number }>();
   private bubbleExpiryTimer: number | null = null;
   private readonly listeners = new Set<(snap: MultiplayerSnapshot) => void>();
+  private readonly remoteMotionListeners = new Set<(evt: RemoteMotionEvent) => void>();
   private readonly customMessageListeners = new Set<(msg: unknown) => void>();
   private readonly socialEventListeners = new Set<(evt: FriendRealtimeEvent) => void>();
   private readonly chatErrorListeners = new Set<(msg: string) => void>();
@@ -154,6 +411,20 @@ export class WorldMultiplayerClient {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  /** Direct zero-delay feed for incoming `player_moved` packets (used by Canvas interpolation). */
+  subscribeRemoteMotion(listener: (evt: RemoteMotionEvent) => void): () => void {
+    this.remoteMotionListeners.add(listener);
+    return () => {
+      this.remoteMotionListeners.delete(listener);
+    };
+  }
+
+  private emitRemoteMotion(evt: RemoteMotionEvent): void {
+    for (const listener of this.remoteMotionListeners) {
+      listener(evt);
+    }
   }
 
   getSnapshot(): MultiplayerSnapshot {
@@ -221,17 +492,17 @@ export class WorldMultiplayerClient {
     }
   }
 
-  /** 同一帧里收到多条移动消息只通知一次 */
+  /** 同一微任务批次收到多条移动消息只通知一次，避免多余的 1 帧 rAF 延迟 */
   private emitMoveCoalesced(): void {
     if (this.moveEmitPending) return;
     this.moveEmitPending = true;
     const run = () => {
       if (this.moveEmitPending) this.emit();
     };
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(run);
+    if (typeof queueMicrotask === 'function') {
+      queueMicrotask(run);
     } else {
-      setTimeout(run, 16);
+      void Promise.resolve().then(run);
     }
   }
 
@@ -248,6 +519,10 @@ export class WorldMultiplayerClient {
     if (this.moveThrottleTimer !== null) {
       window.clearTimeout(this.moveThrottleTimer);
       this.moveThrottleTimer = null;
+    }
+    if (this.stopDebounceTimer !== null) {
+      window.clearTimeout(this.stopDebounceTimer);
+      this.stopDebounceTimer = null;
     }
     if (this.bubbleExpiryTimer !== null) {
       window.clearTimeout(this.bubbleExpiryTimer);
@@ -313,6 +588,8 @@ export class WorldMultiplayerClient {
     this.currentPresence = null;
     this.currentJoin = {
       ...initialJoin,
+      x: quantizeCoord(initialJoin.x),
+      y: quantizeCoord(initialJoin.y),
       avatar: { ...initialJoin.avatar },
     };
     this.intentionalClose = false;
@@ -340,6 +617,19 @@ export class WorldMultiplayerClient {
     this.evictionMessage = null;
 
     if (prevMapId !== null) {
+      if (typeof window !== 'undefined') {
+        if (this.moveThrottleTimer !== null) {
+          window.clearTimeout(this.moveThrottleTimer);
+          this.moveThrottleTimer = null;
+        }
+        if (this.stopDebounceTimer !== null) {
+          window.clearTimeout(this.stopDebounceTimer);
+          this.stopDebounceTimer = null;
+        }
+      }
+      this.pendingMove = null;
+      this.pendingStopMove = null;
+      this.lastSentMoving = false;
       this.players.clear();
       this.mapChatMessages = [];
       this.remoteChatBubbles.clear();
@@ -400,6 +690,9 @@ export class WorldMultiplayerClient {
       this.evictionMessage = null;
       this.moveSeq = 0;
       this.lastSentMotionSig = '';
+      this.lastSentMoving = false;
+      this.pendingMove = null;
+      this.pendingStopMove = null;
 
       if (this.currentJoin) {
         this.sendRaw(this.buildJoinMapPayload(this.currentJoin));
@@ -525,6 +818,7 @@ export class WorldMultiplayerClient {
         const prev = this.players.get(msg.playerId);
         if (!prev) return;
         if (msg.seq <= prev.seq) return;
+        const receivedAt = nowMonotonicMs();
         this.players.set(msg.playerId, {
           ...prev,
           x: msg.x,
@@ -534,6 +828,17 @@ export class WorldMultiplayerClient {
           moving: msg.moving,
           seq: msg.seq,
           updatedAt: msg.serverTs,
+        });
+        this.emitRemoteMotion({
+          playerId: msg.playerId,
+          mapId: msg.mapId,
+          x: msg.x,
+          y: msg.y,
+          facing: msg.facing,
+          dirY: msg.dirY,
+          moving: msg.moving,
+          seq: msg.seq,
+          receivedAt,
         });
         this.emitMoveCoalesced();
         return;
@@ -627,52 +932,134 @@ export class WorldMultiplayerClient {
   }
 
   joinMap(params: JoinMapParams): void {
-    const mapChanged = this.currentJoin?.mapId !== params.mapId;
-    this.currentPresence = null;
-    this.currentJoin = {
+    // Defense-in-depth: never join a shared room for personal solo maps (home / manor).
+    if (isPrivateSoloMap(params.mapId)) {
+      if (this.currentJoin && !isPrivateSoloMap(this.currentJoin.mapId)) {
+        this.leaveMap(this.currentJoin.mapId);
+      }
+      this.setPresence({
+        slotIndex: params.slotIndex,
+        serverName: params.serverName,
+      });
+      return;
+    }
+    const qx = quantizeCoord(params.x);
+    const qy = quantizeCoord(params.y);
+    const quantizedParams: JoinMapParams = {
       ...params,
+      x: qx,
+      y: qy,
       avatar: { ...params.avatar },
     };
+    const mapChanged = this.currentJoin?.mapId !== params.mapId;
+    this.currentPresence = null;
+    this.currentJoin = quantizedParams;
     this.moveSeq = 0;
     this.pendingMove = null;
-    if (this.moveThrottleTimer !== null && typeof window !== 'undefined') {
-      window.clearTimeout(this.moveThrottleTimer);
-      this.moveThrottleTimer = null;
+    this.pendingStopMove = null;
+    this.lastSentMoving = params.moving;
+    if (typeof window !== 'undefined') {
+      if (this.moveThrottleTimer !== null) {
+        window.clearTimeout(this.moveThrottleTimer);
+        this.moveThrottleTimer = null;
+      }
+      if (this.stopDebounceTimer !== null) {
+        window.clearTimeout(this.stopDebounceTimer);
+        this.stopDebounceTimer = null;
+      }
     }
-    this.lastSentMotionSig = `${params.mapId}:${Math.round(params.x)}:${Math.round(params.y)}:${params.facing}:${params.dirY}:${params.moving ? 1 : 0}`;
+    this.lastSentMotionSig = formatMotionSig(
+      params.mapId,
+      qx,
+      qy,
+      params.facing,
+      params.dirY,
+      params.moving,
+    );
     if (mapChanged) {
       this.players.clear();
       this.mapChatMessages = [];
       this.remoteChatBubbles.clear();
       this.emit();
     }
-    this.sendRaw(this.buildJoinMapPayload(params));
+    this.sendRaw(this.buildJoinMapPayload(quantizedParams));
   }
 
   sendMove(motion: MotionUpdate): void {
+    if (isPrivateSoloMap(motion.mapId)) return;
     if (!this.currentJoin || motion.mapId !== this.currentJoin.mapId) return;
 
-    this.currentJoin.x = motion.x;
-    this.currentJoin.y = motion.y;
+    const qx = quantizeCoord(motion.x);
+    const qy = quantizeCoord(motion.y);
+    const quantized: MotionUpdate = {
+      ...motion,
+      x: qx,
+      y: qy,
+    };
+
+    this.currentJoin.x = qx;
+    this.currentJoin.y = qy;
     this.currentJoin.facing = motion.facing;
     this.currentJoin.dirY = motion.dirY;
     this.currentJoin.moving = motion.moving;
 
-    const sig = `${motion.mapId}:${Math.round(motion.x)}:${Math.round(motion.y)}:${motion.facing}:${motion.dirY}:${motion.moving ? 1 : 0}`;
-    if (sig === this.lastSentMotionSig) return;
+    const sig = formatMotionSig(motion.mapId, qx, qy, motion.facing, motion.dirY, motion.moving);
+    if (sig === this.lastSentMotionSig && !this.pendingStopMove) return;
 
     if (!motion.moving) {
-      // Immediate stop frame so remote peers stop walking cleanly
       if (this.moveThrottleTimer !== null && typeof window !== 'undefined') {
         window.clearTimeout(this.moveThrottleTimer);
         this.moveThrottleTimer = null;
       }
       this.pendingMove = null;
-      this.flushMove(motion, sig);
+
+      // Debounce transient 1-frame stop pauses (corner slides / key transitions)
+      if (typeof window !== 'undefined' && this.lastSentMoving) {
+        this.pendingStopMove = quantized;
+        if (this.stopDebounceTimer === null) {
+          this.stopDebounceTimer = window.setTimeout(() => {
+            this.stopDebounceTimer = null;
+            const nextStop = this.pendingStopMove;
+            this.pendingStopMove = null;
+            if (nextStop && this.currentJoin && nextStop.mapId === this.currentJoin.mapId) {
+              const nextSig = formatMotionSig(
+                nextStop.mapId,
+                nextStop.x,
+                nextStop.y,
+                nextStop.facing,
+                nextStop.dirY,
+                nextStop.moving,
+              );
+              if (nextSig !== this.lastSentMotionSig) {
+                this.flushMove(nextStop, nextSig);
+              }
+            }
+          }, STOP_DEBOUNCE_MS);
+        }
+        return;
+      }
+
+      if (this.stopDebounceTimer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(this.stopDebounceTimer);
+        this.stopDebounceTimer = null;
+      }
+      this.pendingStopMove = null;
+      if (sig !== this.lastSentMotionSig) {
+        this.flushMove(quantized, sig);
+      }
       return;
     }
 
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // Resumed moving: cancel any pending stop debounce so observers never stutter
+    if (this.stopDebounceTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.stopDebounceTimer);
+      this.stopDebounceTimer = null;
+    }
+    this.pendingStopMove = null;
+
+    if (sig === this.lastSentMotionSig) return;
+
+    const now = nowMonotonicMs();
     const elapsed = now - this.lastMoveSentAt;
     if (elapsed >= MOVE_THROTTLE_MS) {
       if (this.moveThrottleTimer !== null && typeof window !== 'undefined') {
@@ -680,19 +1067,26 @@ export class WorldMultiplayerClient {
         this.moveThrottleTimer = null;
       }
       this.pendingMove = null;
-      this.flushMove(motion, sig);
+      this.flushMove(quantized, sig);
       return;
     }
 
-    this.pendingMove = motion;
+    this.pendingMove = quantized;
     if (this.moveThrottleTimer === null && typeof window !== 'undefined') {
-      const waitMs = Math.max(10, MOVE_THROTTLE_MS - elapsed);
+      const waitMs = Math.max(8, MOVE_THROTTLE_MS - elapsed);
       this.moveThrottleTimer = window.setTimeout(() => {
         this.moveThrottleTimer = null;
         const next = this.pendingMove;
         this.pendingMove = null;
         if (next && this.currentJoin && next.mapId === this.currentJoin.mapId) {
-          const nextSig = `${next.mapId}:${Math.round(next.x)}:${Math.round(next.y)}:${next.facing}:${next.dirY}:${next.moving ? 1 : 0}`;
+          const nextSig = formatMotionSig(
+            next.mapId,
+            next.x,
+            next.y,
+            next.facing,
+            next.dirY,
+            next.moving,
+          );
           if (nextSig !== this.lastSentMotionSig) {
             this.flushMove(next, nextSig);
           }
@@ -702,8 +1096,9 @@ export class WorldMultiplayerClient {
   }
 
   private flushMove(motion: MotionUpdate, sig: string): void {
-    this.lastMoveSentAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.lastMoveSentAt = nowMonotonicMs();
     this.lastSentMotionSig = sig;
+    this.lastSentMoving = motion.moving;
     this.moveSeq += 1;
     this.sendRaw({
       type: 'move',
@@ -746,6 +1141,19 @@ export class WorldMultiplayerClient {
     if (this.currentJoin?.mapId === mapId) {
       this.currentJoin = null;
     }
+    if (typeof window !== 'undefined') {
+      if (this.moveThrottleTimer !== null) {
+        window.clearTimeout(this.moveThrottleTimer);
+        this.moveThrottleTimer = null;
+      }
+      if (this.stopDebounceTimer !== null) {
+        window.clearTimeout(this.stopDebounceTimer);
+        this.stopDebounceTimer = null;
+      }
+    }
+    this.pendingMove = null;
+    this.pendingStopMove = null;
+    this.lastSentMoving = false;
     this.players.clear();
     this.mapChatMessages = [];
     this.remoteChatBubbles.clear();
@@ -756,6 +1164,9 @@ export class WorldMultiplayerClient {
   disconnect(code: number = TERMINAL_CLOSE_NORMAL, reason = 'CLIENT_CLOSE'): void {
     this.intentionalClose = true;
     this.clearTimers();
+    this.pendingMove = null;
+    this.pendingStopMove = null;
+    this.lastSentMoving = false;
     if (this.currentJoin && this.ws?.readyState === WebSocket.OPEN) {
       this.sendRaw({ type: 'leave_map', mapId: this.currentJoin.mapId });
     }

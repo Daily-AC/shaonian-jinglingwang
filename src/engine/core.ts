@@ -755,11 +755,13 @@ export function upgradeIv(
   delta: number,
   cap = MAX_IV,
 ): { before: number; after: number; crownedUp: boolean; unlockedShiny: boolean } {
-  const before = inst.ivs[stat];
+  const intDelta = Number.isFinite(delta) ? Math.trunc(delta) : 0;
+  const intCap = Number.isFinite(cap) ? Math.trunc(cap) : MAX_IV;
+  const before = Math.max(0, Math.min(MAX_IV, Math.trunc(inst.ivs[stat])));
   const prevCrown = inst.crownGrade;
   const wasShiny = inst.isShiny;
-  const limit = Math.min(MAX_IV, Math.max(before, cap));
-  inst.ivs[stat] = Math.max(0, Math.min(limit, before + delta));
+  const limit = Math.min(MAX_IV, Math.max(before, intCap));
+  inst.ivs[stat] = Math.max(0, Math.min(limit, before + intDelta));
   inst.crownGrade = calcCrownGrade(inst.ivs);
   if (inst.crownGrade === 5) {
     inst.isShiny = true;
@@ -823,13 +825,15 @@ export function applyEv(
   amount: number,
   costumeBonus?: CostumeBonus,
 ): number {
+  const intAmount = Number.isFinite(amount) ? Math.trunc(amount) : 0;
+  if (intAmount <= 0) return 0;
   const total = getTotalEvs(inst.evs);
   const roomTotal = Math.max(0, MAX_EV_TOTAL - total);
-  const roomStat = Math.max(0, MAX_EV_SINGLE - inst.evs[stat]);
-  const added = Math.max(0, Math.min(amount, roomTotal, roomStat));
+  const roomStat = Math.max(0, MAX_EV_SINGLE - Math.trunc(inst.evs[stat]));
+  const added = Math.max(0, Math.min(intAmount, roomTotal, roomStat));
   if (added === 0) return 0;
   const beforeHp = calcStats(inst, costumeBonus).hp;
-  inst.evs[stat] += added;
+  inst.evs[stat] = Math.trunc(inst.evs[stat]) + added;
   const afterHp = calcStats(inst, costumeBonus).hp;
   if (stat === 'hp' && inst.hp > 0) {
     inst.hp = Math.min(afterHp, inst.hp + Math.max(0, afterHp - beforeHp));
@@ -2016,4 +2020,30 @@ export function rollHunt3Tier(
     triggeredPity,
     nextState,
   };
+}
+
+/**
+ * Decide whether the player's party should automatically recover HP & PP after a PvE battle.
+ * Always recovers on defeat or during the Xiaowu warmup tutorial.
+ * When the opt-in `autoHealAfterBattle` setting is enabled, recovers after standard
+ * wild/trainer/gym/story/daily fights while preserving endurance gauntlet rules (tower/king/tianji).
+ */
+export function shouldAutoHealAfterBattle(opts: {
+  enabled: boolean;
+  outcome: 'win' | 'lose' | 'caught' | 'escape';
+  tutorialMode?: string;
+  centerSubMode?: string;
+}): boolean {
+  if (opts.outcome === 'lose' || opts.tutorialMode === 'xiaowu') {
+    return true;
+  }
+  if (!opts.enabled) return false;
+  if (
+    opts.centerSubMode === 'tower' ||
+    opts.centerSubMode === 'king' ||
+    opts.centerSubMode === 'tianji'
+  ) {
+    return false;
+  }
+  return true;
 }

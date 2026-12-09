@@ -42,14 +42,14 @@ export interface TypeMeta {
 }
 
 export const TYPE_META: Record<ElementType, TypeMeta> = {
-  普: { type: '普', short: '普', fullName: '普通系', bg: '#7E7A6A', border: '#464339', highlight: '#B7B3A3', text: '#FFFFFF', cardBg: '#8A8574' },
+  普: { type: '普', short: '普', fullName: '普通系', bg: '#C89B4B', border: '#6E4A12', highlight: '#F6DF9C', text: '#FFFFFF', cardBg: '#B8893A' },
   斗: { type: '斗', short: '斗', fullName: '格斗系', bg: '#B93822', border: '#6A1C10', highlight: '#EB745D', text: '#FFFFFF', cardBg: '#C4432C' },
   飞: { type: '飞', short: '飞', fullName: '飞行系', bg: '#4E82C8', border: '#274978', highlight: '#8FB9F0', text: '#FFFFFF', cardBg: '#558ED4' },
   毒: { type: '毒', short: '毒', fullName: '毒系',   bg: '#8C3CA8', border: '#4D1B61', highlight: '#C67AE0', text: '#FFFFFF', cardBg: '#9745B3' },
   地: { type: '地', short: '地', fullName: '地面系', bg: '#B47B2B', border: '#684311', highlight: '#E5B263', text: '#FFFFFF', cardBg: '#BF8633' },
   虫: { type: '虫', short: '虫', fullName: '虫系',   bg: '#6D9519', border: '#3B5409', highlight: '#A8CF4C', text: '#FFFFFF', cardBg: '#78A31F' },
   鬼: { type: '鬼', short: '鬼', fullName: '鬼系',   bg: '#594287', border: '#2D1E4D', highlight: '#9279C4', text: '#FFFFFF', cardBg: '#644C94' },
-  钢: { type: '钢', short: '钢', fullName: '钢系',   bg: '#5B6E82', border: '#2F3C4A', highlight: '#99AEBF', text: '#FFFFFF', cardBg: '#667B91' },
+  钢: { type: '钢', short: '钢', fullName: '钢系',   bg: '#5B84A6', border: '#2B4861', highlight: '#A8D0EC', text: '#FFFFFF', cardBg: '#50789A' },
   火: { type: '火', short: '火', fullName: '火系',   bg: '#D44817', border: '#7D2206', highlight: '#FF8A54', text: '#FFFFFF', cardBg: '#DE521F' },
   水: { type: '水', short: '水', fullName: '水系',   bg: '#1E7BC4', border: '#0D4370', highlight: '#63B5F5', text: '#FFFFFF', cardBg: '#2587D1' },
   草: { type: '草', short: '草', fullName: '草系',   bg: '#349830', border: '#175415', highlight: '#76D46F', text: '#FFFFFF', cardBg: '#3DA638' },
@@ -57,7 +57,7 @@ export const TYPE_META: Record<ElementType, TypeMeta> = {
   超: { type: '超', short: '超', fullName: '超能系', bg: '#C93A75', border: '#731A3F', highlight: '#F781B0', text: '#FFFFFF', cardBg: '#D64580' },
   冰: { type: '冰', short: '冰', fullName: '冰系',   bg: '#2494A3', border: '#10515B', highlight: '#6FE0ED', text: '#FFFFFF', cardBg: '#33AAB9' },
   龙: { type: '龙', short: '龙', fullName: '龙系',   bg: '#4F46C4', border: '#262075', highlight: '#8F88F7', text: '#FFFFFF', cardBg: '#5B52D1' },
-  恶: { type: '恶', short: '恶', fullName: '恶系',   bg: '#4A3C38', border: '#211917', highlight: '#85716B', text: '#FFFFFF', cardBg: '#574742' },
+  恶: { type: '恶', short: '恶', fullName: '恶系',   bg: '#4E3468', border: '#241436', highlight: '#9573B8', text: '#FFFFFF', cardBg: '#462D5E' },
   圣: { type: '圣', short: '圣', fullName: '圣系',   bg: '#C47B14', border: '#6E4104', highlight: '#FFE48A', text: '#FFFFFF', cardBg: '#D48A1E' },
 };
 

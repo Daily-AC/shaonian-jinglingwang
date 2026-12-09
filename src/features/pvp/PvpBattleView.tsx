@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getSkill } from '../../data/skills.ts';
 import {
+  SHINY_HURT_SPRITE_IDS,
   getHurtSpriteAssetPath,
   getSpecies,
   getSpriteAssetPath,
@@ -212,26 +213,26 @@ const FighterSpriteImage: React.FC<{
   className?: string;
   size?: number;
 }> = ({ speciesId, isShiny, isLowHp, facingLeft, alt, className, size }) => {
-  const [hurtFailed, setHurtFailed] = useState(false);
-  const [shinyFailed, setShinyFailed] = useState(false);
+  const activeKey = `${speciesId}:${isShiny ? 1 : 0}:${isLowHp ? 1 : 0}`;
+  const [hurtFailedKey, setHurtFailedKey] = useState<string | null>(null);
+  const [shinyFailedKey, setShinyFailedKey] = useState<string | null>(null);
+  const hurtFailed = hurtFailedKey === activeKey;
+  const shinyFailed = shinyFailedKey === activeKey;
 
-  useEffect(() => {
-    setHurtFailed(false);
-    setShinyFailed(false);
-  }, [speciesId, isShiny, isLowHp]);
-
+  const sp = getSpecies(speciesId);
   const hurtPath = isLowHp && !hurtFailed ? getHurtSpriteAssetPath(speciesId, isShiny && !shinyFailed) : null;
   const rawPath = hurtPath ?? getSpriteAssetPath(speciesId, isShiny && !shinyFailed);
   const shinyFilter = getSpriteShinyFilter(
     speciesId,
     isShiny,
-    shinyFailed || (Boolean(hurtPath) && speciesId !== 'huobaotu'),
+    shinyFailed || (Boolean(hurtPath) && !SHINY_HURT_SPRITE_IDS.has(sp.spriteKey)),
   );
   const hurtDesat = isLowHp && !hurtPath ? 'saturate(0.86) brightness(0.95)' : undefined;
   const combinedFilter = [shinyFilter, hurtDesat].filter(Boolean).join(' ') || undefined;
 
   return (
     <img
+      key={`${activeKey}:${hurtFailed ? 1 : 0}:${shinyFailed ? 1 : 0}`}
       src={assetUrl(rawPath)}
       alt={alt}
       draggable={false}
@@ -239,11 +240,11 @@ const FighterSpriteImage: React.FC<{
       onError={(e) => {
         if (applyLocalAssetFallback(e.currentTarget)) return;
         if (hurtPath && !hurtFailed) {
-          setHurtFailed(true);
+          setHurtFailedKey(activeKey);
           return;
         }
         if (isShiny && !shinyFailed) {
-          setShinyFailed(true);
+          setShinyFailedKey(activeKey);
         }
       }}
       style={{

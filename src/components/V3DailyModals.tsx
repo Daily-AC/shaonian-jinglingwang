@@ -105,6 +105,7 @@ import {
   StampBadge,
 } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
+import { InlineSpinner } from './InlineSpinner.tsx';
 import '../styles/trainer-card-ghibli.css';
 
 // ==================== Shared Types & Helpers ====================
@@ -330,10 +331,11 @@ const CompactQuotaBlockingPill: React.FC<{
       }}
     >
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-        <HandPaintedIcon
-          name={quota?.status === 'loading' ? 'cloudSync' : 'warningSign'}
-          size={14}
-        />
+        {quota?.status === 'loading' ? (
+          <InlineSpinner size={13} tone="ink" />
+        ) : (
+          <HandPaintedIcon name="warningSign" size={14} />
+        )}
         <span>{getQuotaBlockingMessage(quota)}</span>
       </span>
       {quota?.status === 'offline' && typeof quota.refresh === 'function' && (
@@ -343,13 +345,17 @@ const CompactQuotaBlockingPill: React.FC<{
           disabled={retrying}
           onClick={() => void handleRetry()}
           style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
             padding: '2px 8px',
             fontSize: 11.5,
             minHeight: 22,
             flexShrink: 0,
           }}
         >
-          {retrying ? '重试中…' : '重试'}
+          {retrying && <InlineSpinner size={13} tone="light" />}
+          <span>{retrying ? '重试中…' : '重试'}</span>
         </button>
       )}
     </div>
@@ -417,10 +423,11 @@ const ModalQuotaPanel: React.FC<{
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-            <HandPaintedIcon
-              name={quota?.status === 'loading' ? 'cloudSync' : 'warningSign'}
-              size={17}
-            />
+            {quota?.status === 'loading' ? (
+              <InlineSpinner size={13} tone="ink" />
+            ) : (
+              <HandPaintedIcon name="warningSign" size={17} />
+            )}
             <span>{getQuotaBlockingMessage(quota)}</span>
           </span>
           {quota?.status === 'offline' && typeof quota.refresh === 'function' && (
@@ -430,13 +437,17 @@ const ModalQuotaPanel: React.FC<{
               disabled={retrying}
               onClick={() => void handleRetryRefresh()}
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
                 padding: '3px 10px',
                 fontSize: 12.5,
                 minHeight: 26,
                 flexShrink: 0,
               }}
             >
-              {retrying ? '重试中…' : '重试'}
+              {retrying && <InlineSpinner size={13} tone="light" />}
+              <span>{retrying ? '重试中…' : '重试'}</span>
             </button>
           )}
         </div>
@@ -1240,7 +1251,6 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                     padding: '6px 18px',
                     minHeight: 34,
                     fontSize: 13,
-                    background: 'linear-gradient(180deg, #FFE169 0%, #F29512 50%, #D96B06 100%)',
                     color: '#2B0F02',
                     WebkitTextStroke: '0px',
                     textShadow: '0 1px 0 rgba(255, 249, 214, 0.72)',
@@ -5002,18 +5012,40 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                 className="flash-btn-blue"
                 disabled={emptyCount === 0 || farmBusy}
                 onClick={() => void handlePlantAllEmpty()}
-                style={{ width: '100%', padding: '8px 12px', fontSize: 13.5 }}
+                style={{
+                  width: '100%',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  padding: '8px 12px',
+                  fontSize: 13.5,
+                }}
               >
-                {farmBusy ? '处理中…' : `一键播种空地（${emptyCount} 块）`}
+                {farmBusy && <InlineSpinner size={14} tone="light" />}
+                <span>{farmBusy ? '处理中…' : `一键播种空地（${emptyCount} 块）`}</span>
               </button>
               <button
                 type="button"
                 className="sn-btn-slant"
                 disabled={readyCount === 0 || farmBusy}
                 onClick={() => void handleHarvest()}
-                style={{ width: '100%', padding: '9px 14px', fontSize: 15, minHeight: 40 }}
+                style={{
+                  width: '100%',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  padding: '9px 14px',
+                  fontSize: 15,
+                  minHeight: 40,
+                }}
               >
-                <HandPaintedIcon name="sparkle" size={16} />
+                {farmBusy ? (
+                  <InlineSpinner size={14} tone="ink" />
+                ) : (
+                  <HandPaintedIcon name="sparkle" size={16} />
+                )}
                 <span>{farmBusy ? '收获中…' : `一键收获（${readyCount}）`}</span>
               </button>
             </div>
@@ -5455,6 +5487,9 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
           className="tabular"
           style={{
             marginLeft: 'auto',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
             padding: '4px 10px',
             borderRadius: 999,
             background: 'rgba(14, 22, 56, 0.85)',
@@ -5464,16 +5499,19 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
             fontWeight: 900,
           }}
         >
-          今日免费激活剩余:{' '}
-          {isQuotaUnready
-            ? quota?.status === 'loading'
-              ? '读取中…'
-              : '暂不可用'
-            : constAct
-              ? isConstUnlimited
-                ? '不限次'
-                : `${freeLeft} / ${constAct.limit ?? 3}`
-              : `${cons.todayFreeLeft} / ${maxFree}`}
+          <span>今日免费激活剩余:</span>
+          {isQuotaUnready && quota?.status === 'loading' && <InlineSpinner size={13} tone="gold" />}
+          <span>
+            {isQuotaUnready
+              ? quota?.status === 'loading'
+                ? '读取中…'
+                : '暂不可用'
+              : constAct
+                ? isConstUnlimited
+                  ? '不限次'
+                  : `${freeLeft} / ${constAct.limit ?? 3}`
+                : `${cons.todayFreeLeft} / ${maxFree}`}
+          </span>
         </span>
       </div>
 
@@ -7615,6 +7653,9 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   <span
                     className="tabular"
                     style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
                       fontSize: 11.5,
                       fontWeight: 900,
                       padding: '0 5px',
@@ -7623,7 +7664,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                       color: '#FFE866',
                     }}
                   >
-                    {card.badge}
+                    {card.badge === '读取中' && <InlineSpinner size={11} tone="gold" />}
+                    <span>{card.badge}</span>
                   </span>
                 )}
               </div>
@@ -8132,8 +8174,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   left: '50%',
                   top: '50%',
                   transform: 'translate(-50%, -50%)',
-                  width: 126,
-                  height: 126,
+                  width: 152,
+                  height: 152,
                   borderRadius: '50%',
                   background: 'radial-gradient(circle, rgba(255,232,120,0.32), #0D2042 75%)',
                   border: '3px solid #FFD34F',
@@ -8143,8 +8185,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   justifyContent: 'center',
                 }}
               >
-                <SpriteArt speciesId={activeWeatherSpeciesId} size={86} className="sprite-idle" />
-                <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE878', marginTop: -4 }}>
+                <SpriteArt speciesId={activeWeatherSpeciesId} size={114} className="sprite-idle" />
+                <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE878', marginTop: -6 }}>
                   {activeWeatherSpecies.name}
                 </span>
               </div>
@@ -8496,6 +8538,9 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 <span
                   className="tabular"
                   style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
                     padding: '2px 10px',
                     borderRadius: 999,
                     background: '#1C0938',
@@ -8505,11 +8550,16 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                     fontWeight: 900,
                   }}
                 >
-                  {isDreamQuotaUnready
-                    ? getQuotaBlockingButtonLabel(quota)
-                    : isDreamUnlimited
-                      ? '不限次数'
-                      : `今日剩余 ${effectiveDreamLeft} / ${effectiveDreamCap} 次`}
+                  {isDreamQuotaUnready && quota?.status === 'loading' && (
+                    <InlineSpinner size={13} tone="gold" />
+                  )}
+                  <span>
+                    {isDreamQuotaUnready
+                      ? getQuotaBlockingButtonLabel(quota)
+                      : isDreamUnlimited
+                        ? '不限次数'
+                        : `今日剩余 ${effectiveDreamLeft} / ${effectiveDreamCap} 次`}
+                  </span>
                 </span>
                 <button
                   type="button"
@@ -8542,8 +8592,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
             <div
               style={{
                 position: 'relative',
-                width: 176,
-                height: 132,
+                width: 204,
+                height: 158,
                 borderRadius: '50%',
                 background: 'radial-gradient(circle, rgba(232,121,249,0.34), transparent 72%)',
                 border: '2.5px solid rgba(245, 208, 254, 0.65)',
@@ -8553,8 +8603,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 justifyContent: 'center',
               }}
             >
-              <SpriteArt speciesId={dreamSpecies.id} size={108} className="sprite-idle" />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: -8 }}>
+              <SpriteArt speciesId={dreamSpecies.id} size={138} className="sprite-idle" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: -12 }}>
                 <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFFFFF' }} className="stroke-text">
                   {dreamSpecies.name}
                 </span>
@@ -8631,7 +8681,11 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                     onClick={() => void handleDreamQuickCatch()}
                     style={{ padding: '8px 20px', fontSize: 14.5 }}
                   >
-                    <HandPaintedIcon name="sparkle" size={16} />
+                    {dreamBusy ? (
+                      <InlineSpinner size={13} tone="ink" />
+                    ) : (
+                      <HandPaintedIcon name="sparkle" size={16} />
+                    )}
                     <span>{dreamBusy ? '捕捉中…' : '直接免费捕捉（高成功率！）'}</span>
                   </button>
                   {onStartDreamBattle && (
@@ -8640,9 +8694,16 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                       className="flash-btn-blue"
                       disabled={dreamBusy || isDreamQuotaUnready}
                       onClick={() => void handleEnterDreamBattle()}
-                      style={{ padding: '8px 16px', fontSize: 14 }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '8px 16px',
+                        fontSize: 14,
+                      }}
                     >
-                      {dreamBusy ? '进入中…' : '进入虚弱对战（剩 35% 血）'}
+                      {dreamBusy && <InlineSpinner size={13} tone="light" />}
+                      <span>{dreamBusy ? '进入中…' : '进入虚弱对战（剩 35% 血）'}</span>
                     </button>
                   )}
                 </>
@@ -8680,7 +8741,11 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   onClick={() => void handleStartDreamNeedle()}
                   style={{ padding: '9px 28px', fontSize: 15.5, minHeight: 40 }}
                 >
-                  <HandPaintedIcon name="sparkle" size={17} />
+                  {dreamBusy || (isDreamQuotaUnready && quota?.status === 'loading') ? (
+                    <InlineSpinner size={13} tone="ink" />
+                  ) : (
+                    <HandPaintedIcon name="sparkle" size={17} />
+                  )}
                   <span>
                     {dreamBusy
                       ? '开启共鸣中…'
@@ -10349,9 +10414,20 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
     if (unclaimedCount === 0 || claimingAll) return;
     setClaimingAll(true);
     try {
-      let totalPearls = 0;
-      let totalItems = 0;
       if (unclaimedLocalCount > 0) {
+        // Compute claimed pearls & itemized rewards synchronously from current state
+        // (never depend on React 18 batched state updater executing before onToast!)
+        let claimedPearls = 0;
+        const claimedItemMap: Record<string, number> = {};
+        for (const m of hydrated.v3.mailbox) {
+          if (isLocalMailSupersededByServer(m, serverRefKeys) || m.rewardClaimed) continue;
+          const mp = m.rewardPearls ?? 0;
+          if (mp > 0) claimedPearls += mp;
+          if (m.itemIcon && ITEMS[m.itemIcon]) {
+            claimedItemMap[m.itemIcon] = (claimedItemMap[m.itemIcon] ?? 0) + 1;
+          }
+        }
+
         onUpdateSave((prev) => {
           const h = ensureV3State(prev);
           const nextItems = { ...h.items };
@@ -10364,11 +10440,9 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
             if (mp > 0) p += mp;
             if (mi) {
               nextItems[mi] = (nextItems[mi] ?? 0) + 1;
-              totalItems += 1;
             }
             return { ...m, read: true, rewardClaimed: true };
           });
-          totalPearls = p;
           return {
             ...h,
             pearls: h.pearls + p,
@@ -10378,8 +10452,15 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
         });
         audio.playSfx('pickupSweep');
         if (unclaimedServerMails.length === 0) {
+          const parts: string[] = [];
+          if (claimedPearls > 0) parts.push(`+${claimedPearls.toLocaleString()} 珍珠`);
+          for (const [itemId, qty] of Object.entries(claimedItemMap)) {
+            parts.push(`${ITEMS[itemId]?.name ?? itemId} ×${qty}`);
+          }
           onToast(
-            `一键领取完成！${totalPearls > 0 ? `+${totalPearls.toLocaleString()} 珍珠` : ''}${totalItems > 0 ? ` · 道具 ×${totalItems}` : ''}`,
+            parts.length > 0
+              ? `一键领取完成！获得 ${parts.join('、')}！`
+              : '一键领取完成！所有邮件已阅读！',
           );
         }
       }
@@ -10423,9 +10504,17 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
             className="flash-btn-green"
             disabled={claimingAll || claimingServerId !== null}
             onClick={() => void handleClaimAll()}
-            style={{ padding: '4px 12px', fontSize: 12.5 }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 5,
+              padding: '4px 12px',
+              fontSize: 12.5,
+            }}
           >
-            {claimingAll ? '领取中…' : `一键领附件 (${unclaimedCount})`}
+            {claimingAll && <InlineSpinner size={14} tone="light" />}
+            <span>{claimingAll ? '领取中…' : `一键领附件 (${unclaimedCount})`}</span>
           </button>
         ) : undefined
       }
@@ -10841,13 +10930,26 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                     className="sn-btn-slant"
                     disabled={claimingServerId === currentServerMail.id || claimingAll}
                     onClick={() => void handleClaimServerMailClick(currentServerMail)}
-                    style={{ padding: '8px 18px', fontSize: 14, whiteSpace: 'nowrap' }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      padding: '8px 18px',
+                      fontSize: 14,
+                      whiteSpace: 'nowrap',
+                    }}
                   >
-                    {claimingServerId === currentServerMail.id
-                      ? '领取中…'
-                      : currentServerMail.kind === 'feedback_thanks'
-                        ? '领取谢礼'
-                        : '领取贺礼'}
+                    {claimingServerId === currentServerMail.id && (
+                      <InlineSpinner size={14} tone="ink" />
+                    )}
+                    <span>
+                      {claimingServerId === currentServerMail.id
+                        ? '领取中…'
+                        : currentServerMail.kind === 'feedback_thanks'
+                          ? '领取谢礼'
+                          : '领取贺礼'}
+                    </span>
                   </button>
                 )}
               </div>

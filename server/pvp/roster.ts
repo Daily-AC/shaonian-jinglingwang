@@ -115,12 +115,32 @@ export function getLegalSkillPool(speciesId: string, level: number): string[] {
   return Array.from(pool);
 }
 
-/** Whether `displaySpeciesId` belongs to the same evolution family (`baseStageId`). */
+/** Whether `displaySpeciesId` belongs to the same evolution/mega family as `speciesId`. */
 export function isLegalDisplaySpecies(speciesId: string, displaySpeciesId: string): boolean {
   const sp = SPECIES[speciesId];
   const disp = SPECIES[displaySpeciesId];
   if (!sp || !disp) return false;
-  return sp.baseStageId === disp.baseStageId;
+  if (sp.baseStageId === disp.baseStageId) return true;
+
+  // Also allow convergent pre-evolution / mega ancestors (e.g. yadi -> yagusi --mega--> zhenyagusi)
+  const visited = new Set<string>();
+  const stack: string[] = [speciesId];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    if (visited.has(cur)) continue;
+    visited.add(cur);
+    const curSp = SPECIES[cur];
+    if (curSp && (cur === displaySpeciesId || curSp.baseStageId === disp.baseStageId)) {
+      return true;
+    }
+    const prevs = PRE_EVO_MAP.get(cur);
+    if (prevs) {
+      for (const prevId of prevs) {
+        if (!visited.has(prevId)) stack.push(prevId);
+      }
+    }
+  }
+  return false;
 }
 
 function parseOptionalPetNickname(raw: unknown): string | undefined {
@@ -275,7 +295,7 @@ const MAX_IV_STATS: Stats = {
  * Authoritative roster validator for both `ranked_fair` and `casual_free`.
  *
  * - Verifies party size (1..6), species existence, level (1..100), IVs (0..31),
- *   EVs (0..252 per stat & total <= 510), valid nature, and 1..4 distinct legal moves.
+ *   EVs (0..255 per stat & total <= 510), valid nature, and 1..4 distinct legal moves.
  * - In `ranked_fair`, normalizes every pet to Lv.100, all IVs = 31, strips charms,
  *   and explicitly ignores legacy offline-import flags, pearls, and rest days.
  * - In `casual_free`, preserves real level, IVs, charms, shiny flag, crown grade,
@@ -431,7 +451,7 @@ export function validateRoster(
 
 /**
  * Validate `PvpFairBuildEntry[]` submitted directly by the `ranked_fair` Lv.100 team builder
- * and normalize each entry into a full-spec `SpriteInstance` (Lv.100, IV 31, EV 0..252, sum <= 510).
+ * and normalize each entry into a full-spec `SpriteInstance` (Lv.100, IV 31, EV 0..255, sum <= 510).
  */
 export function validateFairBuilds(entries: unknown): PvpRosterValidationResult {
   const mode: PvpMode = 'ranked_fair';
@@ -559,8 +579,8 @@ export function buildDefaultFairTeam(): PvpFairBuildEntry[] {
       gender: 'M',
       nature,
       evs: isPhys
-        ? { hp: 6, atk: 252, def: 0, spatk: 0, spdef: 0, spd: 252 }
-        : { hp: 6, atk: 0, def: 0, spatk: 252, spdef: 0, spd: 252 },
+        ? { hp: 0, atk: 255, def: 0, spatk: 0, spdef: 0, spd: 255 }
+        : { hp: 0, atk: 0, def: 0, spatk: 255, spdef: 0, spd: 255 },
       skillIds,
       isShiny: false,
     });

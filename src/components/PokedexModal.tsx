@@ -151,9 +151,8 @@ const DexSpriteStageImg: React.FC<{
       tint = undefined;
     } else {
       src = `./assets/sprites/${key}_hurt.png`;
-      tint = isShiny
-        ? (species.shinyTintFilter ?? 'hue-rotate(180deg) saturate(1.3) brightness(1.06)')
-        : undefined;
+      // Never stack CSS hue-rotate onto a non-shiny _hurt.png
+      tint = undefined;
     }
   } else if (isShiny && bonusShiny && !fallback) {
     src = bonusShiny.shinyPath;
@@ -176,8 +175,8 @@ const DexSpriteStageImg: React.FC<{
         if (!fallback) setFailedKey(activeKey);
       }}
       style={{
-        maxWidth: maxSize,
-        maxHeight: maxSize,
+        maxWidth: `min(${maxSize}px, 100%)`,
+        maxHeight: `min(${maxSize}px, 100%)`,
         width: 'auto',
         height: 'auto',
         objectFit: 'contain',
@@ -265,9 +264,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   const selected = getSpecies(selectedId);
   const selectedHasHurt = hasRealHurtArt(selected);
   const selectedHasShinyPng = hasRealShinyArt(selected);
+  const selectedHasShinyHurt = SHINY_HURT_SPRITE_IDS.has(selected.spriteKey);
   useEffect(() => {
-    if (!selectedHasHurt && showHurt) setShowHurt(false);
-  }, [selectedHasHurt, showHurt]);
+    if (!selectedHasHurt && showHurt) {
+      setShowHurt(false);
+    } else if (showShiny && showHurt && !selectedHasShinyHurt) {
+      setShowHurt(false);
+    }
+  }, [selectedHasHurt, selectedHasShinyHurt, showHurt, showShiny]);
 
   const sortedPlayable = useMemo(
     () => [...ALL_SPECIES].sort((a, b) => a.dexId - b.dexId),
@@ -939,7 +943,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 style={{
                   width: 244,
                   flexShrink: 0,
-                  padding: '7px 8px 6px',
+                  padding: '5px 8px 5px',
                   background:
                     'radial-gradient(ellipse at 50% 52%, #6B3614 0%, #341509 58%, #1A0804 100%)',
                   borderColor: showShiny ? '#4CE8FF' : showHurt ? '#FF7566' : '#9E5E18',
@@ -947,9 +951,10 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: 2,
                 }}
               >
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center', flexShrink: 0 }}>
                   <button
                     type="button"
                     onClick={() => {
@@ -973,7 +978,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     type="button"
                     onClick={() => {
                       audio.playSfx('click');
-                      setShowShiny((v) => !v);
+                      const next = !showShiny;
+                      setShowShiny(next);
+                      if (next && !selectedHasShinyHurt) {
+                        setShowHurt(false);
+                      }
                     }}
                     style={{
                       padding: '2px 9px',
@@ -994,7 +1003,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       type="button"
                       onClick={() => {
                         audio.playSfx('click');
-                        setShowHurt((v) => !v);
+                        const next = !showHurt;
+                        setShowHurt(next);
+                        if (next && !selectedHasShinyHurt) {
+                          setShowShiny(false);
+                        }
                       }}
                       style={{
                         padding: '2px 9px',
@@ -1025,7 +1038,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     species={selected}
                     isShiny={showShiny}
                     isHurt={showHurt}
-                    maxSize={138}
+                    maxSize={184}
                   />
                 </div>
 
@@ -1080,12 +1093,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 padding: '5px 9px',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 6,
+                gap: evoChain.length >= 4 ? 3 : 6,
                 overflowX: 'auto',
                 flexShrink: 0,
               }}
             >
-              <span style={{ fontSize: 12, fontWeight: 900, color: '#FFD24C', flexShrink: 0 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 900, color: '#FFD24C', flexShrink: 0 }}>
                 进化链
               </span>
               {evoChain.map((node, i) => {
@@ -1096,6 +1109,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     : prev?.evolveLevel
                       ? `Lv.${prev.evolveLevel}`
                       : '';
+                const dense = evoChain.length >= 4;
                 return (
                   <React.Fragment key={node.id}>
                     {i > 0 && (
@@ -1108,9 +1122,9 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                           color: '#FFD24C',
                         }}
                       >
-                        <span style={{ fontSize: 13, fontWeight: 900, lineHeight: 1 }}>→</span>
+                        <span style={{ fontSize: dense ? 11 : 13, fontWeight: 900, lineHeight: 1 }}>→</span>
                         {evoLabel && (
-                          <span style={{ fontSize: 11, fontWeight: 800, color: '#FFE4A3', lineHeight: 1.1 }}>
+                          <span style={{ fontSize: dense ? 9.5 : 11, fontWeight: 800, color: '#FFE4A3', lineHeight: 1.05 }}>
                             {evoLabel}
                           </span>
                         )}
@@ -1125,15 +1139,16 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 5,
-                        padding: '2px 8px',
+                        gap: dense ? 3 : 5,
+                        padding: dense ? '2px 5px' : '2px 8px',
                         borderRadius: 7,
                         background: node.id === selected.id ? '#683114' : '#2C1209',
                         border:
                           node.id === selected.id ? '2px solid #FFE85E' : '1.5px solid #7A4316',
                         color: '#FFFDF4',
-                        fontSize: 12,
+                        fontSize: dense ? 11 : 12,
                         fontWeight: 900,
+                        whiteSpace: 'nowrap',
                         flexShrink: 0,
                       }}
                     >

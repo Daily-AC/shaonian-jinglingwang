@@ -15,7 +15,9 @@ import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl, getNextAssetFallback, recordAssetLoadFailure } from '../utils/assetUrl.ts';
 import { GhibliFrame, UiIcon } from './FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon, StarTierBadge } from './Icons.tsx';
-import { J92PokeOrb, J92StageShell } from '../ui/j92/index.tsx';
+import { InlineSpinner } from './InlineSpinner.tsx';
+import { J92PokeOrb } from '../ui/j92/index.tsx';
+import '../styles/server-select-ghibli.css';
 export { LoginScreen, type LoginScreenProps } from './LoginScreen.tsx';
 
 // ==================== 共享常量与小组件 ====================
@@ -1040,14 +1042,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           boxShadow: '0 -2.5px 0 #1B0904, inset 0 2px 0 rgba(255, 238, 178, 0.52)',
         }}
       >
-        {/* 金属护栏斜切金边装饰肩部 */}
+        {/* 金属护栏斜切金边装饰肩部（三层套叠多边形，斜边描边完整无裁切） */}
         <div
           style={{
             position: 'absolute',
             left: 26,
             right: 26,
-            top: -11,
-            height: 11,
+            top: -12,
+            height: 12,
             background: '#1B0904',
             clipPath:
               'polygon(2% 0%, 37% 0%, 39% 100%, 61% 100%, 63% 0%, 98% 0%, 100% 100%, 0% 100%)',
@@ -1056,39 +1058,59 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           <div
             style={{
               position: 'absolute',
-              left: 3,
-              right: 3,
-              top: 2.5,
+              left: 2,
+              right: 2,
+              top: 2,
               bottom: 0,
-              background: 'linear-gradient(180deg, #542815 0%, #2A140B 100%)',
-              borderTop: '2px solid #D8902C',
+              background: '#E59F36',
               clipPath:
                 'polygon(2% 0%, 37% 0%, 39% 100%, 61% 100%, 63% 0%, 98% 0%, 100% 100%, 0% 100%)',
             }}
-          />
+          >
+            <div
+              style={{
+                position: 'absolute',
+                left: 2,
+                right: 2,
+                top: 2,
+                bottom: 0,
+                background: 'linear-gradient(180deg, #542815 0%, #2A140B 100%)',
+                clipPath:
+                  'polygon(2% 0%, 37% 0%, 39% 100%, 61% 100%, 63% 0%, 98% 0%, 100% 100%, 0% 100%)',
+              }}
+            />
+          </div>
         </div>
-        {/* 中央六角古铜底座 */}
+        {/* 中央六角古铜底座（三层外墨描边 / 古铜金边 / 内雕青铜，零裁切黑边） */}
         <div
           style={{
             position: 'absolute',
             left: '50%',
             bottom: 0,
             transform: 'translateX(-50%)',
-            width: 214,
-            height: 62,
-            background: '#D8902C',
+            width: 220,
+            height: 65,
+            background: '#1B0904',
             clipPath: 'polygon(16% 0%, 84% 0%, 100% 52%, 86% 100%, 14% 100%, 0% 52%)',
-            boxShadow: '0 0 0 2px #1B0904',
           }}
         >
           <div
             style={{
               position: 'absolute',
-              inset: 3,
-              background: 'linear-gradient(180deg, #6E3415 0%, #2C1207 68%, #160804 100%)',
+              inset: 2.5,
+              background: 'linear-gradient(180deg, #F6BE54 0%, #C97A1B 100%)',
               clipPath: 'polygon(16% 0%, 84% 0%, 100% 52%, 86% 100%, 14% 100%, 0% 52%)',
             }}
-          />
+          >
+            <div
+              style={{
+                position: 'absolute',
+                inset: 3,
+                background: 'linear-gradient(180deg, #6E3415 0%, #2C1207 68%, #160804 100%)',
+                clipPath: 'polygon(16% 0%, 84% 0%, 100% 52%, 86% 100%, 14% 100%, 0% 52%)',
+              }}
+            />
+          </div>
         </div>
       </div>
 
@@ -1809,6 +1831,7 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
   }, [selectedServer]);
 
   const [picked, setPicked] = useState(initialFull);
+  const [enteringCode, setEnteringCode] = useState<string | null>(null);
   const [jumpCode, setJumpCode] = useState('');
   const [jumpError, setJumpError] = useState<string | null>(null);
   const [channelStats, setChannelStats] = useState<ChannelStatsResponse | null>(null);
@@ -1856,12 +1879,18 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [onBack]);
 
+  const enterServerNow = (fullName: string, code?: string) => {
+    setPicked(fullName);
+    setJumpError(null);
+    if (code) setEnteringCode(code);
+    audio.playSfx('click');
+    onConfirm(fullName);
+  };
+
   const handleQuickJump = () => {
     const raw = jumpCode.trim();
     if (!raw) {
-      setJumpError(null);
-      audio.playSfx('click');
-      onConfirm(picked);
+      enterServerNow(picked);
       return;
     }
     const isNumeric = /^\d+$/.test(raw);
@@ -1871,11 +1900,8 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
         ? SERVERS.find((s) => Number(s.code) === parsed)
         : undefined;
     if (target) {
-      setJumpError(null);
       const full = `${target.code} ${target.name}`;
-      setPicked(full);
-      audio.playSfx('click');
-      onConfirm(full);
+      enterServerNow(full, target.code);
     } else {
       audio.playSfx('errorBuzz');
       setJumpError(`没找到该服号，请输入 1~${SERVERS.length} 号服务器哦！`);
@@ -1883,325 +1909,241 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
   };
 
   return (
-    <J92StageShell
-      title="选择服务器"
-      leftSlot={
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+    <div className="j92-shell srv-gh-stage">
+      {/* Sunlit Ghibli Harbor & Archipelago Backdrop */}
+      <img
+        src={assetUrl('./assets/maps/story_ch1_gymtour_ghibli.jpg')}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="srv-gh-bg-img"
+      />
+      <div className="srv-gh-bg-sunlight" aria-hidden="true" />
+      <div className="srv-gh-bg-vignette" aria-hidden="true" />
+
+      {/* Carved Wood Header Beam */}
+      <header className="srv-gh-header">
+        <div className="srv-gh-header-left">
           <button
             type="button"
-            className="j92-plaque-btn"
+            className="srv-gh-back-btn"
             onClick={() => {
               audio.playSfx('click');
               onBack();
             }}
           >
-            <UiIcon name="goal" size={18} />
+            <UiIcon name="goal" size={17} />
             <span>返回登录</span>
           </button>
-          <span
-            className="tabular"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '3px 11px',
-              borderRadius: 999,
-              border: '1.8px solid #1E0B03',
-              background: 'linear-gradient(180deg, #4B210B 0%, #2C1004 100%)',
-              boxShadow: 'inset 0 1px 0 rgba(255, 240, 184, 0.24), 0 1.5px 0 #1E0B03',
-              color: '#FFF4C2',
-              fontSize: 12.5,
-              fontWeight: 900,
-              whiteSpace: 'nowrap',
-            }}
-          >
+          <span className="srv-gh-online-pill tabular">
             <span
               aria-hidden="true"
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                background: totalOnline > 0 ? '#4ADE80' : '#FACC15',
-                border: '1.2px solid #1E0B03',
-                flexShrink: 0,
-              }}
+              className={`srv-gh-online-dot${totalOnline > 0 ? ' is-active' : ''}`}
             />
             全岛当前在线 {totalOnline} 位训练师
           </span>
         </div>
-      }
-      rightSlot={
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <svg width={26} height={22} viewBox="0 0 28 22" aria-hidden="true">
-            <polygon points="2,2 10,2 17,11 10,20 2,20 9,11" fill="#4ADE80" stroke="#0C2B08" strokeWidth="1.8" strokeLinejoin="round" />
-            <polygon points="12,2 20,2 27,11 20,20 12,20 19,11" fill="#86EFAC" stroke="#0C2B08" strokeWidth="1.8" strokeLinejoin="round" />
-          </svg>
+
+        <div className="srv-gh-crown">选择服务器</div>
+
+        <div className="srv-gh-header-right">
+          <span className="srv-gh-chevrons" aria-hidden="true">
+            <svg width={26} height={20} viewBox="0 0 28 22">
+              <polygon
+                points="2,2 10,2 17,11 10,20 2,20 9,11"
+                fill="#4ADE80"
+                stroke="#103604"
+                strokeWidth="1.9"
+                strokeLinejoin="round"
+              />
+              <polygon
+                points="12,2 20,2 27,11 20,20 12,20 19,11"
+                fill="#A7F3D0"
+                stroke="#103604"
+                strokeWidth="1.9"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
           <button
             type="button"
-            className="j92-plaque-btn is-gold"
-            onClick={() => {
-              audio.playSfx('click');
-              onConfirm('0001 源深镇');
-            }}
-            style={{ fontSize: 15, padding: '5px 20px' }}
+            className="srv-gh-quick-btn"
+            onClick={() => enterServerNow('0001 源深镇', '0001')}
           >
             快速进入
           </button>
         </div>
-      }
-      innerStyle={{
-        padding: '22px 46px 14px',
-        justifyContent: 'space-between',
-        gap: 12,
-      }}
-      footer={
-        <>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 900, color: '#FFE9A8' }}>
-            <J92PokeOrb size={24} variant="normal" />
-            普通服务器
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 900, color: '#FFE9A8' }}>
-            <J92PokeOrb size={24} variant="friend" />
-            好友所在服
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 900, color: '#FFE9A8' }}>
-            <YellowStar filled size={19} />
-            当前在线人数
-          </span>
-        </>
-      }
-    >
-      {/* 1:1 2013 2 列 × 4 行 精灵球 + 斜切暗红/薰衣草紫亮条 (7k7k_v1_01b) */}
-      <div
-        style={{
-          flex: 1,
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-          gridTemplateRows: 'repeat(4, minmax(0, 1fr))',
-          columnGap: 36,
-          rowGap: 14,
-          alignItems: 'center',
-        }}
-      >
-        {SERVERS.map((srv) => {
-          const fullName = `${srv.code} ${srv.name}`;
-          const isPicked = picked === fullName;
-          const liveStat = statsByCode.get(srv.code);
-          const onlineCount = liveStat ? liveStat.onlineCount : 0;
-          const friendOnlineCount = liveStat ? liveStat.friendOnlineCount : 0;
-          const hasFriendOnline = friendOnlineCount > 0;
-          const congestion = getServerCongestion(onlineCount);
-          const editorialTag = srv.tag && srv.tag !== '好友在线' ? srv.tag : null;
-          return (
-            <button
-              key={srv.code}
-              type="button"
-              className={`j92-srv-row${isPicked ? ' is-selected' : ''}`}
-              aria-pressed={isPicked}
-              onClick={() => {
-                audio.playSfx('click');
-                setPicked(fullName);
-                setJumpError(null);
-              }}
-              onDoubleClick={() => onConfirm(fullName)}
-            >
-              <span className="j92-srv-orb">
-                <J92PokeOrb size={40} variant={hasFriendOnline ? 'friend' : 'normal'} />
-              </span>
-              <span className="j92-srv-bar">
-                <span
-                  className="tabular"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    minWidth: 0,
-                    fontSize: 14.5,
-                    fontWeight: 900,
-                    letterSpacing: '0.03em',
-                    color: isPicked ? '#24143D' : '#F6DEC0',
-                    textShadow: isPicked
-                      ? '0 1px 0 rgba(255,255,255,0.72)'
-                      : '0 1.5px 0 #160402',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {srv.code} {srv.name}
-                  </span>
-                  {editorialTag && (
-                    <span
-                      style={{
-                        padding: '0.5px 5px',
-                        borderRadius: 4,
-                        fontSize: 10,
-                        fontWeight: 900,
-                        background: isPicked ? '#8E4A20' : '#F5B82E',
-                        color: isPicked ? '#FFF7DF' : '#2B1203',
-                        border: '1px solid #1E0B03',
-                        textShadow: 'none',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {editorialTag}
-                    </span>
-                  )}
-                  {hasFriendOnline && (
-                    <span
-                      className="tabular"
-                      style={{
-                        padding: '0.5px 5px',
-                        borderRadius: 4,
-                        fontSize: 10,
-                        fontWeight: 900,
-                        background: isPicked ? '#4C1D95' : '#2563EB',
-                        color: '#FFFFFF',
-                        border: '1px solid #1E0B03',
-                        textShadow: 'none',
-                        flexShrink: 0,
-                      }}
-                    >
-                      好友在线 ({friendOnlineCount})
-                    </span>
-                  )}
-                </span>
-                <span
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
-                  title={`${congestion.label} · 当前 ${onlineCount} 人在线`}
-                >
-                  <span
-                    className="tabular"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '1px 7px',
-                      borderRadius: 999,
-                      border: '1.2px solid #1E0B03',
-                      background: isPicked ? '#4A1E05' : 'rgba(28, 10, 4, 0.72)',
-                      color: onlineCount > 0 ? '#A7F3D0' : '#F6DEC0',
-                      fontSize: 11,
-                      fontWeight: 900,
-                      textShadow: 'none',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: '50%',
-                        background: onlineCount > 0 ? '#4ADE80' : '#D4B591',
-                        flexShrink: 0,
-                      }}
-                    />
-                    {onlineCount} 人在线
-                  </span>
-                  <span
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}
-                    aria-label={`${congestion.stars}星${congestion.label}，当前${onlineCount}人在线`}
-                  >
-                    {Array.from({ length: congestion.stars }, (_, i) => (
-                      <YellowStar key={i} filled size={15} />
-                    ))}
-                  </span>
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      </header>
 
-      {/* 底部原版三段栏：当前选中 / 1/1 / 服号直达 + GO! */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr auto 1fr',
-          alignItems: 'center',
-          gap: 12,
-          paddingTop: 6,
-        }}
-      >
-        <div>
-          <span
-            className="j92-plaque-btn tabular"
-            style={{ cursor: 'default', fontSize: 12.5, color: '#F5D39E' }}
-          >
-            已选 · {picked}
-          </span>
-        </div>
+      {/* Sunlit Harbor Archipelago Parchment Ledger */}
+      <main className="srv-gh-main">
+        <section className="srv-gh-board" aria-label="趣丸岛服务器列表">
+          <span className="srv-gh-rivet srv-gh-rivet--tl" aria-hidden="true" />
+          <span className="srv-gh-rivet srv-gh-rivet--tr" aria-hidden="true" />
+          <span className="srv-gh-rivet srv-gh-rivet--bl" aria-hidden="true" />
+          <span className="srv-gh-rivet srv-gh-rivet--br" aria-hidden="true" />
 
-        <span className="tabular" style={{ fontSize: 13.5, fontWeight: 900, color: '#F2CFB0', letterSpacing: '0.1em' }}>
-          1/1
-        </span>
-
-        <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
-          {jumpError && (
-            <div
-              role="alert"
-              style={{
-                position: 'absolute',
-                bottom: 'calc(100% + 5px)',
-                right: 0,
-                padding: '2.5px 9px',
-                borderRadius: 4,
-                background: 'linear-gradient(180deg, #6E1510 0%, #420B08 100%)',
-                border: '1.5px solid #F87171',
-                color: '#FFE4E0',
-                fontSize: 11.5,
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-                boxShadow: '0 2px 6px rgba(0, 0, 0, 0.65)',
-                pointerEvents: 'none',
-                zIndex: 6,
-              }}
-            >
-              {jumpError}
+          <div className="srv-gh-parchment">
+            <div className="srv-gh-subbar">
+              <div className="srv-gh-subbar-title">
+                <span className="srv-gh-subbar-badge">趣丸群岛航线</span>
+                <span>点选任意服务器，即刻乘风启程！</span>
+              </div>
+              <span className="srv-gh-subbar-tip">共 {SERVERS.length} 条阳光频道 · 自由互通畅玩</span>
             </div>
-          )}
-          <input
-            type="tel"
-            inputMode="numeric"
-            maxLength={4}
-            value={jumpCode}
-            onChange={(e) => {
-              setJumpCode(e.target.value);
-              if (jumpError) setJumpError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                if (e.nativeEvent.isComposing) return;
-                e.preventDefault();
-                handleQuickJump();
-              }
-            }}
-            placeholder="服号 1~8"
-            aria-label="输入服务器编号"
-            aria-invalid={Boolean(jumpError)}
-            className="j92-field-input tabular"
-            style={{
-              width: 96,
-              height: 29,
-              fontSize: 12.5,
-              textAlign: 'center',
-              padding: '0 8px',
-              borderColor: jumpError ? '#F87171' : undefined,
-            }}
-          />
-          <button
-            type="button"
-            className="j92-plaque-btn is-gold"
-            onClick={handleQuickJump}
-            aria-label="进入服务器"
-            style={{ padding: '4px 20px', fontSize: 15, letterSpacing: '0.08em' }}
-          >
-            GO!
-          </button>
-        </div>
-      </div>
-    </J92StageShell>
+
+            {/* 2 Columns x 4 Rows Sunlit Harbor Server Cards (1-click direct entry) */}
+            <div className="srv-gh-grid">
+              {SERVERS.map((srv) => {
+                const fullName = `${srv.code} ${srv.name}`;
+                const isPicked = picked === fullName;
+                const isEntering = enteringCode === srv.code;
+                const liveStat = statsByCode.get(srv.code);
+                const onlineCount = liveStat ? liveStat.onlineCount : 0;
+                const friendOnlineCount = liveStat ? liveStat.friendOnlineCount : 0;
+                const hasFriend = friendOnlineCount > 0 || srv.kind === 'friend';
+                const congestion = getServerCongestion(onlineCount);
+                const displayStars =
+                  liveStat && onlineCount > 0 ? congestion.stars : srv.stars;
+                const tagKind =
+                  srv.tag === '经典一服'
+                    ? 'classic'
+                    : srv.tag === '推荐'
+                      ? 'rec'
+                      : srv.tag === '好友在线' || friendOnlineCount > 0
+                        ? 'friend'
+                        : null;
+                const tagLabel =
+                  friendOnlineCount > 0
+                    ? `好友在线 (${friendOnlineCount})`
+                    : srv.tag ?? null;
+
+                return (
+                  <button
+                    key={srv.code}
+                    type="button"
+                    className={`j92-srv-row srv-gh-card${isPicked ? ' is-selected' : ''}${isEntering ? ' is-busy' : ''}`}
+                    aria-pressed={isPicked}
+                    onClick={() => enterServerNow(fullName, srv.code)}
+                  >
+                    <span className="srv-gh-orb-socket">
+                      <J92PokeOrb size={38} variant={hasFriend ? 'friend' : 'normal'} />
+                    </span>
+
+                    <span className="srv-gh-card-body">
+                      <span className="srv-gh-card-top">
+                        <span className="srv-gh-code tabular">{srv.code}</span>
+                        <span className="srv-gh-name">{srv.name}</span>
+                        {tagLabel && tagKind && (
+                          <span className={`srv-gh-tag srv-gh-tag--${tagKind} tabular`}>
+                            {tagLabel}
+                          </span>
+                        )}
+                      </span>
+
+                      <span
+                        className="srv-gh-card-meta"
+                        title={`${congestion.label} · 当前 ${onlineCount} 人在线`}
+                      >
+                        <span
+                          className="srv-gh-stars"
+                          aria-label={`${displayStars}星热度，当前${onlineCount}人在线`}
+                        >
+                          {[0, 1, 2, 3, 4].map((i) => (
+                            <YellowStar key={i} filled={i < displayStars} size={14} />
+                          ))}
+                        </span>
+
+                        <span className="srv-gh-status-pill tabular">
+                          <span
+                            aria-hidden="true"
+                            className={`srv-gh-status-dot${onlineCount === 0 ? ' srv-gh-status-dot--quiet' : ''}`}
+                          />
+                          {onlineCount > 0 ? `${onlineCount} 人在线` : congestion.label}
+                        </span>
+                      </span>
+                    </span>
+
+                    <span className="srv-gh-enter-chip" aria-hidden="true">
+                      <span>进入</span>
+                      <svg width="9" height="10" viewBox="0 0 9 10">
+                        <polygon points="1,1 8,5 1,9" fill="currentColor" />
+                      </svg>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bottom Utility Dock: Last Picked / Page Indicator / Server Number Jump + GO! */}
+            <div className="srv-gh-dock">
+              <div style={{ minWidth: 0 }}>
+                <span className="srv-gh-picked-chip tabular">
+                  <J92PokeOrb size={17} variant="normal" />
+                  <span>当前默认 · {picked}</span>
+                </span>
+              </div>
+
+              <span className="srv-gh-page-pill tabular">1 / 1</span>
+
+              <div className="srv-gh-jump-group">
+                {jumpError && (
+                  <div role="alert" className="srv-gh-jump-error">
+                    {jumpError}
+                  </div>
+                )}
+                <span className="srv-gh-jump-label">服号直达</span>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={jumpCode}
+                  onChange={(e) => {
+                    setJumpCode(e.target.value);
+                    if (jumpError) setJumpError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      if (e.nativeEvent.isComposing) return;
+                      e.preventDefault();
+                      handleQuickJump();
+                    }
+                  }}
+                  placeholder="服号 1~8"
+                  aria-label="输入服务器编号"
+                  aria-invalid={Boolean(jumpError)}
+                  className={`srv-gh-jump-input tabular${jumpError ? ' is-error' : ''}`}
+                />
+                <button
+                  type="button"
+                  className="srv-gh-go-btn"
+                  onClick={handleQuickJump}
+                  aria-label="进入服务器"
+                >
+                  GO!
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Carved Cedar Legend Footer */}
+      <footer className="srv-gh-footer">
+        <span className="srv-gh-legend-item">
+          <J92PokeOrb size={22} variant="normal" />
+          普通服务器
+        </span>
+        <span className="srv-gh-legend-item">
+          <J92PokeOrb size={22} variant="friend" />
+          好友所在服
+        </span>
+        <span className="srv-gh-legend-item">
+          <YellowStar filled size={18} />
+          当前在线人数
+        </span>
+      </footer>
+    </div>
   );
 };
 
@@ -3041,11 +2983,22 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
                   padding: '10px 32px',
                   fontSize: 16,
                   flexShrink: 0,
-                  opacity: submitting ? 0.72 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  opacity: submitting ? 0.8 : 1,
                   cursor: submitting ? 'not-allowed' : 'pointer',
                 }}
               >
-                {submitting ? '正在出发...' : '就决定是你了！'}
+                {submitting ? (
+                  <>
+                    <InlineSpinner size={15} tone="ink" />
+                    <span>正在出发...</span>
+                  </>
+                ) : (
+                  '就决定是你了！'
+                )}
               </button>
             </div>
           </div>

@@ -9,6 +9,7 @@ import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { GhibliEmptySlot, UnifiedModal } from '../../components/FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon } from '../../components/Icons.tsx';
+import { InlineSpinner } from '../../components/InlineSpinner.tsx';
 import type { PvpFairBuildEntry, PvpMode } from '../../../shared/protocol.ts';
 import { PvpBattleView } from './PvpBattleView.tsx';
 import { PvpFairTeamBuilder } from './PvpFairTeamBuilder.tsx';
@@ -83,14 +84,12 @@ const MiniSpriteOrb: React.FC<{
   sky?: boolean;
   title?: string;
 }> = ({ speciesId, isShiny = false, sky = false, title }) => {
-  const [fallbackNormal, setFallbackNormal] = useState(false);
+  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const useFallback = failedKey === activeKey;
 
-  useEffect(() => {
-    setFallbackNormal(false);
-  }, [speciesId, isShiny]);
-
-  const rawPath = getSpriteAssetPath(speciesId, isShiny && !fallbackNormal);
-  const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, fallbackNormal);
+  const rawPath = getSpriteAssetPath(speciesId, isShiny && !useFallback);
+  const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, useFallback);
 
   return (
     <span
@@ -98,6 +97,7 @@ const MiniSpriteOrb: React.FC<{
       title={title}
     >
       <img
+        key={`${activeKey}:${useFallback ? 1 : 0}`}
         src={assetUrl(rawPath)}
         alt={title ?? ''}
         width={42}
@@ -105,7 +105,7 @@ const MiniSpriteOrb: React.FC<{
         draggable={false}
         onError={(e) => {
           if (applyLocalAssetFallback(e.currentTarget)) return;
-          if (isShiny && !fallbackNormal) setFallbackNormal(true);
+          if (isShiny && !useFallback) setFailedKey(activeKey);
         }}
         style={{ width: 42, height: 42, objectFit: 'contain', filter: shinyFilter }}
       />
@@ -529,7 +529,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
               <span>
                 {state.errorMessage}
                 {state.validationIssues.length > 1
-                  ? `（还有 ${state.validationIssues.length} 处可以调整）`
+                  ? `（还有 ${state.validationIssues.length - 1} 处可以调整）`
                   : ''}
               </span>
             </span>
@@ -547,7 +547,11 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         ) : !isConnected && tab === 'match' ? (
           <div className="pvp-gh-notice" role="status">
             <span className="pvp-gh-notice-text">
-              <HandPaintedIcon name={isConnecting ? 'cloudSync' : 'sun'} size={18} />
+              {isConnecting ? (
+                <InlineSpinner size={14} tone="ink" />
+              ) : (
+                <HandPaintedIcon name="sun" size={18} />
+              )}
               <span>
                 {isConnecting
                   ? '正在连接在线对战大厅，请稍等几秒…你也可以先逛逛公平配队！'
@@ -924,7 +928,11 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
                   void loadLeaderboard(rankMode);
                 }}
               >
-                <HandPaintedIcon name="refresh" size={14} />
+                {rankLoading ? (
+                  <InlineSpinner size={14} tone="gold" />
+                ) : (
+                  <HandPaintedIcon name="refresh" size={14} />
+                )}
                 {rankLoading ? '刷新中…' : '刷新榜单'}
               </button>
             </div>
@@ -942,8 +950,9 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
               {rankEntries.length === 0 ? (
                 <div className="pvp-gh-empty-panel">
                   <HandPaintedIcon name="trophy" size={44} />
-                  <div className="pvp-gh-empty-title">
-                    {rankLoading ? '正在打开荣誉榜…' : '暂时还没有上榜训练师'}
+                  <div className="pvp-gh-empty-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    {rankLoading && <InlineSpinner size={14} tone="ink" />}
+                    <span>{rankLoading ? '正在打开荣誉榜…' : '暂时还没有上榜训练师'}</span>
                   </div>
                   <div className="pvp-gh-empty-sub">
                     {rankLoading
@@ -1036,7 +1045,11 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
                   void loadHistory(historyFilter);
                 }}
               >
-                <HandPaintedIcon name="refresh" size={14} />
+                {historyLoading ? (
+                  <InlineSpinner size={14} tone="gold" />
+                ) : (
+                  <HandPaintedIcon name="refresh" size={14} />
+                )}
                 {historyLoading ? '刷新中…' : '刷新战绩'}
               </button>
             </div>
@@ -1054,8 +1067,9 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
               {historyItems.length === 0 ? (
                 <GhibliEmptySlot style={{ flex: 1, minHeight: 200, gap: 10 }}>
                   <HandPaintedIcon name="book" size={42} />
-                  <span className="pvp-gh-empty-title">
-                    {historyLoading ? '正在翻开战绩本…' : '还没有对战记录'}
+                  <span className="pvp-gh-empty-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    {historyLoading && <InlineSpinner size={14} tone="ink" />}
+                    <span>{historyLoading ? '正在翻开战绩本…' : '还没有对战记录'}</span>
                   </span>
                   <span className="pvp-gh-empty-sub">
                     {historyLoading

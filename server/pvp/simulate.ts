@@ -4,7 +4,7 @@
  * Runs cleanly with: `node server/pvp/simulate.ts` (zero sleeping via VirtualScheduler).
  * Exercises:
  *  - 100 full matches (60 `ranked_fair` + 40 `casual_free`) across all 166 species
- *  - Roster validation rejections (`validateRoster` & `validateFairBuilds`), incl. EV=253 (>252) & EV sum=511
+ *  - Roster validation rejections (`validateRoster` & `validateFairBuilds`), incl. EV=256 (>255) & EV sum=511
  *  - Pre-evolution inherited moves acceptance & `ranked_fair` ignoring offline-import flag
  *  - 20s turn timeout (`PVP_TURN_TIMEOUT_MS`) auto-fallback (`timeout_auto`)
  *  - Voluntary switch, forced switch (`mustSwitch`), and illegal skill rejection during `mustSwitch`
@@ -29,6 +29,8 @@ import type {
   PvpTurnEvent,
 } from '../../shared/protocol.ts';
 import {
+  PVP_MAX_EV_SINGLE,
+  PVP_MAX_EV_TOTAL,
   PVP_RECONNECT_GRACE_MS,
   PVP_TURN_TIMEOUT_MS,
 } from '../../shared/protocol.ts';
@@ -132,12 +134,12 @@ const CHARM_IDS = Object.keys(CHARMS_BY_ID);
 function randomEvSpread(rng: () => number): Stats {
   const keys: Array<keyof Stats> = ['hp', 'atk', 'def', 'spatk', 'spdef', 'spd'];
   const evs: Stats = { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 };
-  let remaining = 510;
+  let remaining = PVP_MAX_EV_TOTAL;
   for (let i = 0; i < 4 && remaining > 0; i++) {
     const k = keys[Math.floor(rng() * keys.length)] ?? 'hp';
-    const room = Math.min(252 - evs[k], remaining);
+    const room = Math.min(PVP_MAX_EV_SINGLE - evs[k], remaining);
     if (room <= 0) continue;
-    const add = i < 2 ? Math.min(room, 252) : Math.floor(rng() * (room + 1));
+    const add = i < 2 ? Math.min(room, PVP_MAX_EV_SINGLE) : Math.floor(rng() * (room + 1));
     evs[k] += add;
     remaining -= add;
   }
@@ -278,7 +280,7 @@ function testRosterValidation(): void {
 
   // 2. 7-pet party
   const basePet = createSpriteInstance('huaguanlu', 50, {
-    evs: { hp: 0, atk: 0, def: 0, spatk: 252, spdef: 6, spd: 252 },
+    evs: { hp: 0, atk: 0, def: 0, spatk: 255, spdef: 0, spd: 255 },
     nature: '谨慎',
     customSkills: ['xiaoye_xiqu', 'zhicai'],
   });
@@ -311,21 +313,31 @@ function testRosterValidation(): void {
     'reject IV 32',
   );
 
-  // 6. Single EV 253 (> PVP_MAX_EV_SINGLE=252, even though core.ts allows 255!)
-  const ev253 = validateRoster(
-    [{ ...basePet, evs: { hp: 0, atk: 253, def: 0, spatk: 0, spdef: 0, spd: 0 } }],
+  // 6. Single EV 255 is accepted (= PVP_MAX_EV_SINGLE=255), while 256 is rejected
+  const ev255Ok = validateRoster(
+    [{ ...basePet, evs: { hp: 0, atk: 255, def: 0, spatk: 0, spdef: 0, spd: 255 } }],
     'ranked_fair',
   );
-  assert.equal(ev253.ok, false, 'reject single EV 253 in ranked_fair');
-  const ev253Casual = validateRoster(
-    [{ ...basePet, evs: { hp: 0, atk: 253, def: 0, spatk: 0, spdef: 0, spd: 0 } }],
+  assert.equal(ev255Ok.ok, true, 'accept single EV 255 in ranked_fair');
+  const ev255CasualOk = validateRoster(
+    [{ ...basePet, evs: { hp: 0, atk: 255, def: 0, spatk: 0, spdef: 0, spd: 255 } }],
     'casual_free',
   );
-  assert.equal(ev253Casual.ok, false, 'reject single EV 253 in casual_free');
+  assert.equal(ev255CasualOk.ok, true, 'accept single EV 255 in casual_free');
+  const ev256 = validateRoster(
+    [{ ...basePet, evs: { hp: 0, atk: 256, def: 0, spatk: 0, spdef: 0, spd: 0 } }],
+    'ranked_fair',
+  );
+  assert.equal(ev256.ok, false, 'reject single EV 256 in ranked_fair');
+  const ev256Casual = validateRoster(
+    [{ ...basePet, evs: { hp: 0, atk: 256, def: 0, spatk: 0, spdef: 0, spd: 0 } }],
+    'casual_free',
+  );
+  assert.equal(ev256Casual.ok, false, 'reject single EV 256 in casual_free');
 
   // 7. Total EV 511 (> 510)
   const ev511 = validateRoster(
-    [{ ...basePet, evs: { hp: 7, atk: 252, def: 0, spatk: 252, spdef: 0, spd: 0 } }],
+    [{ ...basePet, evs: { hp: 1, atk: 255, def: 0, spatk: 255, spdef: 0, spd: 0 } }],
     'ranked_fair',
   );
   assert.equal(ev511.ok, false, 'reject total EV 511');
@@ -360,7 +372,7 @@ function testRosterValidation(): void {
   const lowLvImported = {
     ...createSpriteInstance('youyalu', 12, {
       ivs: { hp: 5, atk: 6, def: 7, spatk: 8, spdef: 9, spd: 10 },
-      evs: { hp: 6, atk: 0, def: 0, spatk: 252, spdef: 0, spd: 252 },
+      evs: { hp: 0, atk: 0, def: 0, spatk: 255, spdef: 0, spd: 255 },
       nature: '谨慎',
       customSkills: ['zhuangji', 'xiaoye_xiqu'],
       charms: [firstCharm, null, null, null, null, null],
@@ -382,12 +394,12 @@ function testRosterValidation(): void {
     assert.equal(mon.hp, calcStats(mon).hp, 'starts at full Lv.100 HP');
   }
 
-  // 13. validateFairBuilds accepts legal build & rejects EV 253
+  // 13. validateFairBuilds accepts legal build (EV 255) & rejects EV 256
   const goodFair = validateFairBuilds([
     {
       speciesId: 'caojingshou',
       nature: '谨慎',
-      evs: { hp: 6, atk: 0, def: 0, spatk: 252, spdef: 0, spd: 252 },
+      evs: { hp: 0, atk: 0, def: 0, spatk: 255, spdef: 0, spd: 255 },
       skillIds: ['jisheng_zhongzi', 'daoren', 'zhicai', 'qingwu_feiyang'],
     },
   ]);
@@ -396,11 +408,11 @@ function testRosterValidation(): void {
     {
       speciesId: 'caojingshou',
       nature: '谨慎',
-      evs: { hp: 0, atk: 0, def: 0, spatk: 253, spdef: 0, spd: 252 },
+      evs: { hp: 0, atk: 0, def: 0, spatk: 256, spdef: 0, spd: 254 },
       skillIds: ['zhicai'],
     },
   ]);
-  assert.equal(badFair.ok, false, 'validateFairBuilds rejects EV 253');
+  assert.equal(badFair.ok, false, 'validateFairBuilds rejects EV 256');
 }
 
 function testProtocolScenarios(): void {
@@ -428,13 +440,13 @@ function testProtocolScenarios(): void {
     {
       speciesId: 'caojingshou',
       nature: '谨慎',
-      evs: { hp: 6, atk: 0, def: 0, spatk: 252, spdef: 0, spd: 252 },
+      evs: { hp: 0, atk: 0, def: 0, spatk: 255, spdef: 0, spd: 255 },
       skillIds: ['daoren', 'zhicai', 'jisheng_zhongzi', 'qingwu_feiyang'],
     },
     {
       speciesId: 'yanjingtu',
       nature: '固执',
-      evs: { hp: 6, atk: 252, def: 0, spatk: 0, spdef: 0, spd: 252 },
+      evs: { hp: 0, atk: 255, def: 0, spatk: 0, spdef: 0, spd: 255 },
       skillIds: getLegalSkillPool('yanjingtu', 100).slice(-4),
     },
   ];
@@ -442,13 +454,13 @@ function testProtocolScenarios(): void {
     {
       speciesId: 'shuijingxiong',
       nature: '大胆',
-      evs: { hp: 252, atk: 0, def: 252, spatk: 0, spdef: 6, spd: 0 },
+      evs: { hp: 255, atk: 0, def: 255, spatk: 0, spdef: 0, spd: 0 },
       skillIds: getLegalSkillPool('shuijingxiong', 100).slice(-4),
     },
     {
       speciesId: 'caojingshou',
       nature: '谨慎',
-      evs: { hp: 6, atk: 0, def: 0, spatk: 252, spdef: 0, spd: 252 },
+      evs: { hp: 0, atk: 0, def: 0, spatk: 255, spdef: 0, spd: 255 },
       skillIds: ['daoren', 'zhicai'],
     },
   ];
@@ -579,7 +591,7 @@ function testProtocolScenarios(): void {
         {
           speciesId: normalMoveMon.id,
           nature: '平常',
-          evs: { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 252 },
+          evs: { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 255 },
           skillIds: [normSkill],
         },
       ],
@@ -591,7 +603,7 @@ function testProtocolScenarios(): void {
         {
           speciesId: ghostMon.id,
           nature: '平常',
-          evs: { hp: 252, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 },
+          evs: { hp: 255, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 },
           skillIds: [ghostSkill],
         },
       ],
@@ -611,7 +623,7 @@ function testProtocolScenarios(): void {
       speciesId: 'caojingshou',
       gender: 'M',
       nature: '平常',
-      evs: { hp: 252, atk: 0, def: 252, spatk: 0, spdef: 0, spd: 0 },
+      evs: { hp: 255, atk: 0, def: 255, spatk: 0, spdef: 0, spd: 0 },
       skillIds: ['jisheng_zhongzi'],
     },
   ];

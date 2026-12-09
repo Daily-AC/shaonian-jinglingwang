@@ -124,7 +124,7 @@ export function isPvpServerMessage(msg: unknown): msg is PvpServerWsMessage {
   );
 }
 
-/** Build a balanced 3-pet default team for `ranked_fair` (Lv.100, EV 252/252/6). */
+/** Build a balanced 3-pet default team for `ranked_fair` (Lv.100, EV 255/255/0). */
 export function createDefaultFairTeam(): PvpFairBuildEntry[] {
   const picks = ['caojingshou', 'yanjingtu', 'shuijingxiong'];
   const team: PvpFairBuildEntry[] = [];
@@ -139,8 +139,8 @@ export function createDefaultFairTeam(): PvpFairBuildEntry[] {
       gender: 'M',
       nature,
       evs: isPhys
-        ? { hp: 6, atk: 252, def: 0, spatk: 0, spdef: 0, spd: 252 }
-        : { hp: 6, atk: 0, def: 0, spatk: 252, spdef: 0, spd: 252 },
+        ? { hp: 0, atk: 255, def: 0, spatk: 0, spdef: 0, spd: 255 }
+        : { hp: 0, atk: 0, def: 0, spatk: 255, spdef: 0, spd: 255 },
       skillIds: pool.slice(-4),
       isShiny: false,
     });
@@ -229,7 +229,7 @@ export function saveFairTeam(team: readonly PvpFairBuildEntry[]): void {
 
 /**
  * Check a player's `casual_free` backpack party locally so obvious effort-value caps
- * (single stat > 252) can be trimmed cleanly before sending or warned clearly.
+ * (single stat > 255 or total > 510) can be trimmed cleanly before sending or warned clearly.
  */
 export function countCasualEvOverflowPets(party: readonly SpriteInstance[]): number {
   let count = 0;
@@ -250,16 +250,18 @@ export function countCasualEvOverflowPets(party: readonly SpriteInstance[]): num
   return count;
 }
 
-/** Create a non-mutating copy of `party` with any legacy 253..255 effort value clamped to 252. */
+/** Create a non-mutating copy of `party` with effort values clamped to [0, 255] and total <= 510. */
 export function clampCasualPartyForPvp(party: readonly SpriteInstance[]): SpriteInstance[] {
+  const clampStatEv = (v: number): number =>
+    Number.isFinite(v) ? Math.min(PVP_MAX_EV_SINGLE, Math.max(0, Math.trunc(v))) : 0;
   return party.slice(0, 6).map((pet) => {
     const evs = {
-      hp: Math.min(PVP_MAX_EV_SINGLE, Math.max(0, Math.floor(pet.evs.hp))),
-      atk: Math.min(PVP_MAX_EV_SINGLE, Math.max(0, Math.floor(pet.evs.atk))),
-      def: Math.min(PVP_MAX_EV_SINGLE, Math.max(0, Math.floor(pet.evs.def))),
-      spatk: Math.min(PVP_MAX_EV_SINGLE, Math.max(0, Math.floor(pet.evs.spatk))),
-      spdef: Math.min(PVP_MAX_EV_SINGLE, Math.max(0, Math.floor(pet.evs.spdef))),
-      spd: Math.min(PVP_MAX_EV_SINGLE, Math.max(0, Math.floor(pet.evs.spd))),
+      hp: clampStatEv(pet.evs.hp),
+      atk: clampStatEv(pet.evs.atk),
+      def: clampStatEv(pet.evs.def),
+      spatk: clampStatEv(pet.evs.spatk),
+      spdef: clampStatEv(pet.evs.spdef),
+      spd: clampStatEv(pet.evs.spd),
     };
     let over = evs.hp + evs.atk + evs.def + evs.spatk + evs.spdef + evs.spd - PVP_MAX_EV_TOTAL;
     if (over > 0) {

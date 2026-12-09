@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COSTUMES_BY_ID, ITEMS, PLAYER_GOALS } from '../data/world.ts';
-import { getSpecies } from '../data/sprites.ts';
+import { getSkill } from '../data/skills.ts';
+import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../data/sprites.ts';
 import { IMMUNE_PAIRS_16, TYPE_META } from '../data/typeChart.ts';
-import type { ElementType, GoalDef, SaveSlot } from '../data/types.ts';
-import { calcStats, healParty } from '../engine/core.ts';
+import type { ElementType, GoalDef, SaveSlot, SpriteInstance } from '../data/types.ts';
+import { calcStats, getDisplaySpeciesId, healParty } from '../engine/core.ts';
 import { audio } from '../engine/audio.ts';
+import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import {
   FlashModal,
   PearlDot,
@@ -12,6 +14,7 @@ import {
   UiIcon,
 } from './FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
+import '../styles/heal-machine-ghibli.css';
 
 // ==================== 1. HealMachineModal（精灵治疗仪） ====================
 
@@ -22,20 +25,100 @@ export interface HealMachineModalProps {
   onClose: () => void;
 }
 
+interface HealPodSnapshot {
+  hp: number;
+  maxHp: number;
+  hpRatio: number;
+  pp: number;
+  maxPp: number;
+  ppRatio: number;
+  hadStatus: boolean;
+  wasFainted: boolean;
+  neededHeal: boolean;
+}
+
+function capturePartyHealSnapshots(save: SaveSlot): HealPodSnapshot[] {
+  const costumeBonus = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
+  return save.party.map((sp) => {
+    const maxHp = Math.max(1, calcStats(sp, costumeBonus).hp);
+    const curHp = Math.max(0, Math.min(maxHp, sp.hp));
+    const maxPp = Math.max(
+      1,
+      sp.skillIds.reduce((sum, sid) => sum + Math.max(1, getSkill(sid).pp), 0),
+    );
+    const curPp = Math.max(
+      0,
+      Math.min(
+        maxPp,
+        sp.skillIds.reduce((sum, sid) => {
+          const sk = getSkill(sid);
+          return sum + Math.max(0, Math.min(sk.pp, sp.skillPps[sid] ?? sk.pp));
+        }, 0),
+      ),
+    );
+    const rawStatus = (sp as SpriteInstance & { status?: string }).status;
+    const hadStatus = Boolean(rawStatus && rawStatus !== 'none');
+    const wasFainted = curHp <= 0;
+    const neededHeal = curHp < maxHp || curPp < maxPp || hadStatus;
+    return {
+      hp: curHp,
+      maxHp,
+      hpRatio: curHp / maxHp,
+      pp: curPp,
+      maxPp,
+      ppRatio: curPp / maxPp,
+      hadStatus,
+      wasFainted,
+      neededHeal,
+    };
+  });
+}
+
+const HealPodSprite: React.FC<{
+  speciesId: string;
+  isShiny: boolean;
+  alt: string;
+  ready: boolean;
+  bobDelayMs: number;
+}> = ({ speciesId, isShiny, alt, ready, bobDelayMs }) => {
+  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const useTintFallback = isShiny && failedKey === activeKey;
+  const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !useTintFallback));
+  const shinyCss = getSpriteShinyFilter(speciesId, isShiny, useTintFallback);
+
+  return (
+    <img
+      key={`${activeKey}:${useTintFallback ? 'fb' : 'raw'}`}
+      src={src}
+      alt={alt}
+      draggable={false}
+      className={`heal-gh-sprite-img${ready ? ' is-ready' : ''}`}
+      onError={(e) => {
+        if (applyLocalAssetFallback(e.currentTarget)) return;
+        if (isShiny && failedKey !== activeKey) setFailedKey(activeKey);
+      }}
+      style={{
+        animationDelay: ready ? `${bobDelayMs}ms` : undefined,
+        filter: [shinyCss, 'drop-shadow(0 3px 4px rgba(18, 62, 34, 0.36))']
+          .filter(Boolean)
+          .join(' '),
+      }}
+    />
+  );
+};
+
 export const HealMachineModal: React.FC<HealMachineModalProps> = ({
   save,
   onUpdateSave,
-  onToast,
+  onToast: _onToast,
   onClose,
 }) => {
-  const costumeBonus = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
   const [runId, setRunId] = useState(1);
   const [phase, setPhase] = useState<'dropping' | 'healing' | 'done'>('dropping');
-  const [initialRatios, setInitialRatios] = useState<number[]>(() =>
-    save.party.map((sp) => {
-      const maxHp = Math.max(1, calcStats(sp, costumeBonus).hp);
-      return Math.max(0, Math.min(1, sp.hp / maxHp));
-    }),
+  const [chimeStep, setChimeStep] = useState(0);
+  const [snapshots, setSnapshots] = useState<HealPodSnapshot[]>(() =>
+    capturePartyHealSnapshots(save),
   );
   const timersRef = useRef<number[]>([]);
 
@@ -45,14 +128,15 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
   };
 
   const startHealCycle = useCallback(
-    (snapshot: number[]) => {
+    (snap: HealPodSnapshot[], isReplay: boolean) => {
       clearTimers();
-      setInitialRatios(snapshot);
-      setPhase('dropping');
+      setSnapshots(snap);
+      setChimeStep(0);
+      setPhase(isReplay ? 'healing' : 'dropping');
 
-      const dropFinishMs = Math.max(240, save.party.length * 110 + 180);
+      const dropFinishMs = isReplay ? 0 : Math.max(220, save.party.length * 85 + 140);
 
-      const t1 = window.setTimeout(() => {
+      const beginHealing = () => {
         setPhase('healing');
         audio.playSfx('healMachine');
         onUpdateSave((prev) => {
@@ -63,32 +147,47 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
           healParty(nextParty, COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus);
           return { ...prev, party: nextParty };
         });
-      }, dropFinishMs);
+
+        for (let step = 1; step <= 5; step++) {
+          const ct = window.setTimeout(() => setChimeStep(step), (step - 1) * 125);
+          timersRef.current.push(ct);
+        }
+      };
+
+      if (dropFinishMs === 0) {
+        beginHealing();
+      } else {
+        const t1 = window.setTimeout(beginHealing, dropFinishMs);
+        timersRef.current.push(t1);
+      }
 
       const t2 = window.setTimeout(() => {
+        setChimeStep(5);
         setPhase('done');
-        onToast?.('全队体力与 PP 已完全恢复！');
-      }, dropFinishMs + 720);
+      }, dropFinishMs + 740);
 
-      timersRef.current.push(t1, t2);
+      timersRef.current.push(t2);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onUpdateSave, onToast, save.party.length],
+    [onUpdateSave, save.party.length],
   );
 
   useEffect(() => {
-    startHealCycle(initialRatios);
+    startHealCycle(snapshots, runId > 1);
     return clearTimers;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runId]);
 
   const handleHealAgain = () => {
     audio.playSfx('click');
-    setInitialRatios(save.party.map(() => 0.35));
+    setSnapshots(capturePartyHealSnapshots(save));
     setRunId((n) => n + 1);
   };
 
   const restored = phase === 'healing' || phase === 'done';
+  const curedCount = snapshots.filter((s) => s.hadStatus).length;
+  const revivedCount = snapshots.filter((s) => s.wasFainted).length;
+  const partyCount = save.party.length;
 
   return (
     <FlashModal
@@ -96,200 +195,202 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
       icon="heal"
       variant="wood_spring"
       onClose={onClose}
-      width={560}
-      height={372}
-      bodyStyle={{
-        padding: 14,
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        gap: 11,
-        overflow: 'hidden',
-        background:
-          'radial-gradient(ellipse at 50% 26%, rgba(167, 243, 208, 0.2) 0%, rgba(18, 82, 58, 0.24) 68%, rgba(10, 44, 30, 0.34) 100%)',
-      }}
+      width={664}
+      height={448}
+      bodyClassName="heal-gh-body"
     >
-      {/* 6-Slot Illuminated Mint-Jade Recovery Tray */}
-      <div
-        style={{
-          position: 'relative',
-          padding: '14px 16px',
-          borderRadius: 14,
-          background:
-            'linear-gradient(180deg, #1E725E 0%, #125245 55%, #0C3A32 100%)',
-          border: '3px solid #1B0904',
-          boxShadow:
-            phase === 'healing'
-              ? 'inset 0 0 28px rgba(110, 255, 180, 0.78), 0 0 22px rgba(74, 222, 128, 0.58)'
-              : phase === 'done'
-              ? 'inset 0 0 18px rgba(110, 255, 180, 0.45), inset 0 1.5px 0 rgba(209, 250, 229, 0.35)'
-              : 'inset 0 3px 10px rgba(0, 0, 0, 0.48), inset 0 1.5px 0 rgba(209, 250, 229, 0.25)',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
-          gap: 12,
-          overflow: 'hidden',
-          transition: 'box-shadow 360ms ease',
-        }}
-      >
-        {/* Bright emerald wave sweep */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'linear-gradient(90deg, transparent 0%, rgba(110, 255, 180, 0.42) 50%, transparent 100%)',
-            transform: phase === 'healing' ? 'translateX(100%)' : 'translateX(-110%)',
-            transition: phase === 'healing' ? 'transform 680ms ease-out' : 'none',
-            pointerEvents: 'none',
-          }}
-        />
+      {/* Sunlit Conservatory Canopy Header + 5-Note Chime Gems */}
+      <div className="heal-gh-canopy">
+        <div className="heal-gh-canopy-left">
+          <div className={`heal-gh-crest-orb${phase === 'healing' ? ' is-active' : ''}`} aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 20 20">
+              <path
+                d="M8 2.5 H12 V8 H17.5 V12 H12 V17.5 H8 V12 H2.5 V8 H8 Z"
+                fill="#FFFFFF"
+                stroke="#0B4A28"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <span className={`heal-gh-status-text${phase === 'done' ? ' is-ready' : ''}`}>
+            {phase === 'dropping'
+              ? '正在安放精灵进入阳光治疗舱……'
+              : phase === 'healing'
+                ? '叮咚～翠绿生命光波回复中！'
+                : '全队体力与 PP 已完全回复！'}
+          </span>
+        </div>
+
+        <div className="heal-gh-chimes" aria-label="五音治疗能量指示">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <span
+              key={`${runId}-chime-${n}`}
+              className={`heal-gh-chime-gem${chimeStep >= n ? ' is-active' : ''}`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* 6 Sunlit Glass Healing Pods (3x2 Grid) */}
+      <div className={`heal-gh-bay${phase === 'healing' ? ' is-active' : ''}`}>
+        {phase === 'healing' && <div key={`wave-${runId}`} className="heal-gh-wave" aria-hidden="true" />}
 
         {Array.from({ length: 6 }).map((_, idx) => {
           const sp = save.party[idx];
-          const initRatio = initialRatios[idx] ?? 1;
-          const pct = restored ? 100 : Math.round(initRatio * 100);
+          if (!sp) {
+            return (
+              <div key={`empty-${idx}`} className="heal-gh-pod is-empty">
+                <div className="heal-gh-empty-cradle" aria-hidden="true">
+                  <div style={{ opacity: 0.45 }}>
+                    <SpriteBallIcon size={26} variant="dim" />
+                  </div>
+                </div>
+                <span className="heal-gh-empty-label">空闲舱位 {idx + 1}</span>
+              </div>
+            );
+          }
+
+          const snap = snapshots[idx];
+          const maxHp = snap?.maxHp ?? Math.max(1, calcStats(sp, COSTUMES_BY_ID[save.equippedCostumeId]?.bonus).hp);
+          const maxPp =
+            snap?.maxPp ??
+            Math.max(1, sp.skillIds.reduce((sum, sid) => sum + Math.max(1, getSkill(sid).pp), 0));
+          const displayHp = restored ? maxHp : (snap?.hp ?? sp.hp);
+          const displayPp = restored ? maxPp : (snap?.pp ?? maxPp);
+          const hpPct = restored ? 100 : Math.round((snap?.hpRatio ?? 1) * 100);
+          const ppPct = restored ? 100 : Math.round((snap?.ppRatio ?? 1) * 100);
+          const hpTier = hpPct >= 55 ? 'high' : hpPct >= 25 ? 'mid' : 'low';
+          const dispSpeciesId = getDisplaySpeciesId(sp);
+          const petName = sp.nickname?.trim() || getSpecies(sp.speciesId).name;
+
           return (
             <div
-              key={`${runId}_${idx}`}
-              style={{
-                position: 'relative',
-                padding: '7px 8px',
-                borderRadius: 10,
-                background: 'radial-gradient(circle at 50% 40%, #103A40, #061C20 82%)',
-                border:
-                  sp && restored
-                    ? '2.5px solid #4ADE80'
-                    : sp
-                    ? '2.5px solid #2DD4BF'
-                    : '2px solid #1C4A50',
-                boxShadow:
-                  sp && restored
-                    ? '0 0 12px rgba(74, 222, 128, 0.58), inset 0 2px 6px rgba(0,0,0,0.45)'
-                    : 'inset 0 2px 6px rgba(0,0,0,0.65)',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-                minHeight: 82,
-              }}
+              key={`${sp.uid}-${idx}`}
+              className={`heal-gh-pod is-filled${restored ? ' is-ready' : ''}`}
             >
-              {sp ? (
-                <>
-                  <div
-                    style={{
-                      position: 'relative',
-                      height: 46,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      animation: `healBallDrop 280ms cubic-bezier(0.34, 1.56, 0.64, 1) ${idx * 110}ms both`,
-                    }}
-                  >
-                    <SpriteBallIcon size={44} />
-                    {phase === 'done' && (
-                      <span
-                        style={{
-                          position: 'absolute',
-                          top: -4,
-                          right: -10,
-                          animation: `heartPop 900ms ease-out ${idx * 65}ms both`,
-                          pointerEvents: 'none',
-                        }}
-                      >
-                        <HandPaintedIcon name="heart" size={16} color="#FF5C8A" />
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 13,
-                      fontWeight: 900,
-                      color: '#ECFEFF',
-                      whiteSpace: 'nowrap',
-                      textShadow: '0 1px 0 #07261E',
-                    }}
-                  >
-                    {sp.nickname || getSpecies(sp.speciesId).name}
-                  </div>
-                  <div
-                    style={{
-                      width: '100%',
-                      height: 7,
-                      borderRadius: 99,
-                      background: '#08181A',
-                      border: '1px solid #1B0904',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: `${pct}%`,
-                        height: '100%',
-                        background:
-                          pct >= 55
-                            ? 'linear-gradient(90deg, #4ADE80, #86EFAC)'
-                            : pct >= 25
-                            ? 'linear-gradient(90deg, #F59E0B, #FDE047)'
-                            : 'linear-gradient(90deg, #EF4444, #FB7185)',
-                        transition: 'width 620ms ease-out',
-                      }}
-                    />
-                  </div>
-                </>
-              ) : (
+              <div className="heal-gh-dome">
+                <span className="heal-gh-lv-pill tabular">Lv.{sp.level}</span>
+                {sp.isShiny && (
+                  <span className="heal-gh-shiny-badge" title="异色伙伴">
+                    <svg width="11" height="11" viewBox="0 0 20 20" aria-hidden="true">
+                      <polygon
+                        points="10,1.5 12.6,7.2 18.8,7.9 14.1,12.1 15.4,18.3 10,15.1 4.6,18.3 5.9,12.1 1.2,7.9 7.4,7.2"
+                        fill="#FFFDF0"
+                        stroke="#78350F"
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </span>
+                )}
+
+                <div className="heal-gh-dome-ring" aria-hidden="true" />
                 <div
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: '50%',
-                    border: '2px solid rgba(42, 99, 106, 0.72)',
-                    boxShadow: 'inset 0 2px 4px rgba(0, 0, 0, 0.45)',
-                    opacity: 0.65,
-                  }}
-                />
-              )}
+                  key={`${runId}-sprite-${sp.uid}`}
+                  className="heal-gh-sprite-holder"
+                  style={{ animationDelay: `${idx * 65}ms` }}
+                >
+                  <HealPodSprite
+                    speciesId={dispSpeciesId}
+                    isShiny={sp.isShiny}
+                    alt={petName}
+                    ready={restored}
+                    bobDelayMs={idx * 160}
+                  />
+                </div>
+
+                {restored && snap?.hadStatus && (
+                  <span className="heal-gh-cured-tag">异常已清除</span>
+                )}
+                {restored && !snap?.hadStatus && snap?.wasFainted && (
+                  <span className="heal-gh-cured-tag">元气复苏</span>
+                )}
+
+                {restored && (
+                  <>
+                    <span
+                      key={`${runId}-sp1-${idx}`}
+                      className="heal-gh-sparkle"
+                      style={{ top: 10, left: 26, animationDelay: `${idx * 60}ms` }}
+                      aria-hidden="true"
+                    >
+                      <HandPaintedIcon name="sparkle" size={13} color="#22C55E" />
+                    </span>
+                    <span
+                      key={`${runId}-sp2-${idx}`}
+                      className="heal-gh-sparkle"
+                      style={{ top: 14, right: 24, animationDelay: `${idx * 60 + 140}ms` }}
+                      aria-hidden="true"
+                    >
+                      <HandPaintedIcon name="heart" size={12} color="#FF5C8A" />
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="heal-gh-name-row">
+                <span className="heal-gh-pet-name">{petName}</span>
+                <span className="heal-gh-state-tag">
+                  {phase === 'done'
+                    ? snap?.neededHeal
+                      ? '已回满'
+                      : '元气满满'
+                    : phase === 'healing'
+                      ? '回复中'
+                      : '就位'}
+                </span>
+              </div>
+
+              <div className="heal-gh-bars">
+                <div className="heal-gh-bar-row">
+                  <span className="heal-gh-bar-lbl">HP</span>
+                  <div className="heal-gh-bar-track">
+                    <div
+                      className={`heal-gh-bar-fill heal-gh-bar-fill--${hpTier}`}
+                      style={{ width: `${hpPct}%` }}
+                    />
+                    <span className="heal-gh-bar-val tabular">
+                      {displayHp}/{maxHp}
+                    </span>
+                  </div>
+                </div>
+                <div className="heal-gh-bar-row">
+                  <span className="heal-gh-bar-lbl">PP</span>
+                  <div className="heal-gh-bar-track heal-gh-bar-track--pp">
+                    <div
+                      className="heal-gh-bar-fill heal-gh-bar-fill--pp"
+                      style={{ width: `${ppPct}%` }}
+                    />
+                    <span className="heal-gh-bar-val tabular">
+                      {displayPp}/{maxPp}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
           );
         })}
       </div>
 
-      {/* Status + Buttons */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 10,
-        }}
-      >
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 7,
-            fontSize: 14,
-            fontWeight: 900,
-            color: phase === 'done' ? '#86EFAC' : '#99F6E4',
-          }}
-        >
-          <HandPaintedIcon name="sparkle" size={18} color={phase === 'done' ? '#FFE85E' : '#5EEAD4'} />
+      {/* Bottom Summary & Action Buttons */}
+      <div className="heal-gh-footer">
+        <div className="heal-gh-tip-pill tabular">
+          <HandPaintedIcon name="sparkle" size={15} color={phase === 'done' ? '#16A34A' : '#D97706'} />
           <span>
-            {phase === 'dropping'
-              ? '正在安放精灵球……'
-              : phase === 'healing'
-              ? '叮咚～温暖能量注入中！'
-              : '全队体力与 PP 已完全恢复！'}
+            {phase === 'done'
+              ? `已悉心照料 ${partyCount} 位伙伴${curedCount > 0 ? ` · 清除 ${curedCount} 项异常` : ''}${revivedCount > 0 ? ` · ${revivedCount} 位重振精神` : ''}`
+              : `正在同步 ${partyCount} 位伙伴的生命与招式能量……`}
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+        <div className="heal-gh-actions">
           <button
             type="button"
             className="flash-btn-secondary"
             disabled={phase !== 'done'}
             onClick={handleHealAgain}
-            style={{ padding: '8px 12px', fontSize: 13 }}
+            style={{ padding: '7px 14px', fontSize: 13 }}
           >
             再次治疗
           </button>
@@ -300,7 +401,7 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
               audio.playSfx('click');
               onClose();
             }}
-            style={{ padding: '9px 20px', fontSize: 14.5 }}
+            style={{ padding: '8px 22px', fontSize: 14.5 }}
           >
             元气出发！
           </button>

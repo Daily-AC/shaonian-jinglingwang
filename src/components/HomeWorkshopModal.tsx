@@ -52,6 +52,7 @@ import {
   UiIcon,
 } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
+import { InlineSpinner } from './InlineSpinner.tsx';
 import type { QuotaActivityKey, QuotaBatchCount } from '../../shared/protocol.ts';
 import {
   actionPetIvWash,
@@ -243,7 +244,11 @@ const WorkshopQuotaStrip: React.FC<{
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-            <HandPaintedIcon name={isLoading ? 'cloudSync' : 'warningSign'} size={16} />
+            {isLoading ? (
+              <InlineSpinner size={13} tone="ink" />
+            ) : (
+              <HandPaintedIcon name="warningSign" size={16} />
+            )}
             <span>{getWorkshopQuotaBlockingMsg(quota)}</span>
           </span>
           {!isLoading && typeof quota.refresh === 'function' && (
@@ -252,9 +257,18 @@ const WorkshopQuotaStrip: React.FC<{
               className="flash-btn-secondary"
               disabled={retrying}
               onClick={() => void handleRetry()}
-              style={{ padding: '2px 10px', fontSize: 12, minHeight: 24, flexShrink: 0 }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '2px 10px',
+                fontSize: 12,
+                minHeight: 24,
+                flexShrink: 0,
+              }}
             >
-              {retrying ? '重试中…' : '重试'}
+              {retrying && <InlineSpinner size={13} tone="light" />}
+              <span>{retrying ? '重试中…' : '重试'}</span>
             </button>
           )}
         </div>
@@ -924,6 +938,9 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
         <span
           className="tabular"
           style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
             padding: '3px 10px',
             borderRadius: 999,
             background: '#220903',
@@ -934,13 +951,16 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
             whiteSpace: 'nowrap',
           }}
         >
-          {isQuotaUnready
-            ? quota?.status === 'offline'
-              ? '网络波动'
-              : '读取次数中…'
-            : isUnlimited
-              ? '今日不限次数'
-              : `${effectiveLimit} 次/日 · 余 ${effectiveRemaining}`}
+          {isQuotaUnready && quota?.status !== 'offline' && <InlineSpinner size={13} tone="gold" />}
+          <span>
+            {isQuotaUnready
+              ? quota?.status === 'offline'
+                ? '网络波动'
+                : '读取次数中…'
+              : isUnlimited
+                ? '今日不限次数'
+                : `${effectiveLimit} 次/日 · 余 ${effectiveRemaining}`}
+          </span>
         </span>
       }
       headerRight={
@@ -1307,7 +1327,11 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
           onClick={() => void handleSpin(false)}
           style={{ width: '100%', padding: '6px 10px', fontSize: 13, flexShrink: 0 }}
         >
-          <HandPaintedIcon name="refresh" size={15} />
+          {spinning || spinSubmitting || (isQuotaUnready && quota?.status !== 'offline') ? (
+            <InlineSpinner size={13} tone="ink" />
+          ) : (
+            <HandPaintedIcon name="refresh" size={15} />
+          )}
           <span>
             {isTotalMaxed
               ? '努力值已全部满额'
@@ -1331,7 +1355,11 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
             onClick={() => void handleSpin(true)}
             style={{ width: '100%', padding: '4px 10px', fontSize: 12, flexShrink: 0 }}
           >
-            <HandPaintedIcon name="sparkle" size={14} />
+            {isQuotaUnready && quota?.status !== 'offline' ? (
+              <InlineSpinner size={13} tone="light" />
+            ) : (
+              <HandPaintedIcon name="sparkle" size={14} />
+            )}
             <span>
               {isQuotaUnready
                 ? getWorkshopQuotaBlockingBtnLabel(quota)
@@ -1388,7 +1416,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
   const showQuotaStrip = Boolean(quota && quota.status !== 'guest');
   const showVoucherBar = Boolean(quotaAct && isExhausted && quotaAct.allowVoucher);
   const pedestalSize = showVoucherBar ? 146 : showQuotaStrip ? 162 : 186;
-  const showcaseSpriteSize = showVoucherBar ? 122 : showQuotaStrip ? 136 : 154;
+  const showcaseSpriteSize = showVoucherBar ? 144 : showQuotaStrip ? 160 : 176;
 
   const def = getSpecies(sprite.speciesId);
   const spName = sprite.nickname || def.name;
@@ -1630,6 +1658,9 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
         <span
           className="tabular"
           style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
             padding: '3px 10px',
             borderRadius: 999,
             background: '#220903',
@@ -1640,13 +1671,16 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             whiteSpace: 'nowrap',
           }}
         >
-          {isQuotaUnready
-            ? quota?.status === 'offline'
-              ? '网络波动'
-              : '读取次数中…'
-            : isUnlimited
-              ? '今日不限次数'
-              : `${effectiveLimit} 次/日 · 余 ${effectiveRemaining}`}
+          {isQuotaUnready && quota?.status !== 'offline' && <InlineSpinner size={13} tone="gold" />}
+          <span>
+            {isQuotaUnready
+              ? quota?.status === 'offline'
+                ? '网络波动'
+                : '读取次数中…'
+              : isUnlimited
+                ? '今日不限次数'
+                : `${effectiveLimit} 次/日 · 余 ${effectiveRemaining}`}
+          </span>
         </span>
       }
       headerRight={
@@ -1851,14 +1885,25 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             label="今日次数"
             isLevel
             value={
-              <span style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>
-                {isQuotaUnready
-                  ? quota?.status === 'offline'
-                    ? '点重试'
-                    : '读取中…'
-                  : isUnlimited
-                    ? '不限次'
-                    : `余 ${effectiveRemaining}/${effectiveLimit} 次`}
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  whiteSpace: 'nowrap',
+                  fontSize: 12.5,
+                }}
+              >
+                {isQuotaUnready && quota?.status !== 'offline' && <InlineSpinner size={13} tone="gold" />}
+                <span>
+                  {isQuotaUnready
+                    ? quota?.status === 'offline'
+                      ? '点重试'
+                      : '读取中…'
+                    : isUnlimited
+                      ? '不限次'
+                      : `余 ${effectiveRemaining}/${effectiveLimit} 次`}
+                </span>
               </span>
             }
           />
@@ -1979,7 +2024,11 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             style={{ padding: '6px 8px', fontSize: 13, flexDirection: 'column', gap: 1 }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <HandPaintedIcon name="sparkle" size={14} />
+              {washBusy || (isQuotaUnready && quota?.status !== 'offline') ? (
+                <InlineSpinner size={13} tone="light" />
+              ) : (
+                <HandPaintedIcon name="sparkle" size={14} />
+              )}
               {washBusy ? '强化中…' : '洗炼强化天赋'}
             </span>
             <span style={{ fontSize: 12, fontWeight: 800, opacity: 0.94, whiteSpace: 'nowrap' }}>
@@ -2225,6 +2274,9 @@ export const NatureModal: React.FC<HomePanelProps> = ({
         <span
           className="tabular"
           style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
             padding: '3px 10px',
             borderRadius: 999,
             background: '#220903',
@@ -2235,13 +2287,16 @@ export const NatureModal: React.FC<HomePanelProps> = ({
             whiteSpace: 'nowrap',
           }}
         >
-          {isQuotaUnready
-            ? quota?.status === 'offline'
-              ? '网络波动'
-              : '读取次数中…'
-            : isUnlimited
-              ? '今日不限次数'
-              : `${effectiveLimit} 次/日 · 余 ${effectiveRemaining}`}
+          {isQuotaUnready && quota?.status !== 'offline' && <InlineSpinner size={13} tone="gold" />}
+          <span>
+            {isQuotaUnready
+              ? quota?.status === 'offline'
+                ? '网络波动'
+                : '读取次数中…'
+              : isUnlimited
+                ? '今日不限次数'
+                : `${effectiveLimit} 次/日 · 余 ${effectiveRemaining}`}
+          </span>
         </span>
       }
       headerRight={
@@ -2314,8 +2369,8 @@ export const NatureModal: React.FC<HomePanelProps> = ({
         >
           <div
             style={{
-              width: showVoucherBar ? 66 : 76,
-              height: showVoucherBar ? 66 : 76,
+              width: showVoucherBar ? 82 : 90,
+              height: showVoucherBar ? 82 : 90,
               borderRadius: 10,
               background: 'radial-gradient(circle, rgba(102,220,255,0.22), #1A0804 76%)',
               border: '2px solid #8A5216',
@@ -2328,7 +2383,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
             <SpriteArt
               speciesId={getDisplaySpeciesId(sprite)}
               isShiny={sprite.isShiny}
-              size={showVoucherBar ? 58 : 68}
+              size={showVoucherBar ? 76 : 84}
               className="sprite-idle"
             />
           </div>
@@ -2601,7 +2656,11 @@ export const NatureModal: React.FC<HomePanelProps> = ({
             onClick={() => void handleRollNature()}
             style={{ padding: '7px 14px', fontSize: 13.5 }}
           >
-            <HandPaintedIcon name="refresh" size={16} />
+            {rollBusy || (isQuotaUnready && quota?.status !== 'offline') ? (
+              <InlineSpinner size={13} tone="ink" />
+            ) : (
+              <HandPaintedIcon name="refresh" size={16} />
+            )}
             <span>
               {rollBusy
                 ? '培育中…'
@@ -2889,7 +2948,7 @@ export const CharmBoardModal: React.FC<HomePanelProps> = ({
               strokeWidth="2.8"
               strokeLinejoin="round"
             />
-            <circle cx="150" cy="150" r="62" fill="rgba(22, 10, 34, 0.72)" stroke="#E6931B" strokeWidth="2.5" />
+            <circle cx="150" cy="150" r="68" fill="rgba(22, 10, 34, 0.72)" stroke="#E6931B" strokeWidth="2.5" />
           </svg>
 
           {/* Center sprite */}
@@ -2905,7 +2964,7 @@ export const CharmBoardModal: React.FC<HomePanelProps> = ({
             <SpriteArt
               speciesId={getDisplaySpeciesId(sprite)}
               isShiny={sprite.isShiny}
-              size={104}
+              size={132}
               className="sprite-idle"
             />
           </div>
@@ -3755,9 +3814,17 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
                 className="sn-btn-slant"
                 disabled={!canGenericBreed || slotsFull || breedBusy}
                 onClick={() => void handleBreed()}
-                style={{ padding: '6px 14px', fontSize: 13.5 }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  padding: '6px 14px',
+                  fontSize: 13.5,
+                }}
               >
-                {breedBusy ? '产蛋中…' : '共鸣产蛋'}
+                {breedBusy && <InlineSpinner size={13} tone="ink" />}
+                <span>{breedBusy ? '产蛋中…' : '共鸣产蛋'}</span>
               </button>
               <span
                 style={{
@@ -4190,9 +4257,16 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
                         className="flash-btn-green"
                         disabled={isEggBusy || busyEggUid !== null}
                         onClick={() => void handleHatch(egg)}
-                        style={{ padding: '4px 11px', fontSize: 12.5 }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '4px 11px',
+                          fontSize: 12.5,
+                        }}
                       >
-                        {isEggBusy ? '破壳中…' : '破壳而出！'}
+                        {isEggBusy && <InlineSpinner size={13} tone="light" />}
+                        <span>{isEggBusy ? '破壳中…' : '破壳而出！'}</span>
                       </button>
                     ) : useServerTimers ? (
                       <button
@@ -4205,9 +4279,16 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
                             ? `消耗 1 张活动重置券立刻成熟（当前持有 ${voucherBalance} 张）`
                             : '消耗 1 张活动重置券立刻成熟'
                         }
-                        style={{ padding: '4px 9px', fontSize: 12 }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '4px 9px',
+                          fontSize: 12,
+                        }}
                       >
-                        {isEggBusy ? '加速中…' : '重置券加速 (1券)'}
+                        {isEggBusy && <InlineSpinner size={13} tone="ink" />}
+                        <span>{isEggBusy ? '加速中…' : '重置券加速 (1券)'}</span>
                       </button>
                     ) : (
                       <span
@@ -4485,7 +4566,11 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <HandPaintedIcon name={isLoadingQuota ? 'cloudSync' : 'warningSign'} size={16} />
+            {isLoadingQuota ? (
+              <InlineSpinner size={13} tone="ink" />
+            ) : (
+              <HandPaintedIcon name="warningSign" size={16} />
+            )}
             <span>{getWorkshopQuotaBlockingMsg(quota)}</span>
           </span>
           {!isLoadingQuota && typeof quota?.refresh === 'function' && (
@@ -4494,9 +4579,18 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
               className="flash-btn-secondary"
               disabled={retrying}
               onClick={() => void handleRetryQuota()}
-              style={{ padding: '2px 10px', fontSize: 12, minHeight: 24, flexShrink: 0 }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '2px 10px',
+                fontSize: 12,
+                minHeight: 24,
+                flexShrink: 0,
+              }}
             >
-              {retrying ? '重试中…' : '重试'}
+              {retrying && <InlineSpinner size={13} tone="light" />}
+              <span>{retrying ? '重试中…' : '重试'}</span>
             </button>
           )}
         </div>
@@ -4540,6 +4634,9 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
             </span>
             <span
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
                 padding: '1px 8px',
                 borderRadius: 99,
                 fontSize: 12,
@@ -4549,13 +4646,16 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
                 border: '1.5px solid #1B0904',
               }}
             >
-              {isThermoUnready
-                ? isLoadingQuota
-                  ? '读取中…'
-                  : '网络波动'
-                : thermoClaimed
-                  ? '阳光 100°C · 已领取'
-                  : '今日可领'}
+              {isThermoUnready && isLoadingQuota && <InlineSpinner size={13} tone="light" />}
+              <span>
+                {isThermoUnready
+                  ? isLoadingQuota
+                    ? '读取中…'
+                    : '网络波动'
+                  : thermoClaimed
+                    ? '阳光 100°C · 已领取'
+                    : '今日可领'}
+              </span>
             </span>
           </div>
 
@@ -4598,7 +4698,11 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
             onClick={() => void handleClaimThermo()}
             style={{ padding: '8px 16px', fontSize: 13.5, minWidth: 148 }}
           >
-            <HandPaintedIcon name="flame" size={16} />
+            {thermoBusy || (isThermoUnready && isLoadingQuota) ? (
+              <InlineSpinner size={13} tone="ink" />
+            ) : (
+              <HandPaintedIcon name="flame" size={16} />
+            )}
             <span>
               {thermoBusy
                 ? '领取中…'
@@ -4650,7 +4754,11 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
             onClick={() => void handleClaimSignin()}
             style={{ padding: '6px 16px', fontSize: 13.5 }}
           >
-            <HandPaintedIcon name="check" size={15} />
+            {signinBusy || (isSigninUnready && isLoadingQuota) ? (
+              <InlineSpinner size={13} tone="light" />
+            ) : (
+              <HandPaintedIcon name="check" size={15} />
+            )}
             <span>
               {signinBusy
                 ? '签到中…'

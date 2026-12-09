@@ -42,13 +42,13 @@ export const PVP_MODE_COPY: Record<
     title: '公平天梯',
     badge: '赛季积分',
     summary: '全员统一 100 级、满个体 31，自由搭配精灵、性格、招式与努力值，不消耗背包珍珠。',
-    ruleLine: '统一 100 级 · 全个体 31 · 努力值单项上限 252 / 总计上限 510',
+    ruleLine: '统一 100 级 · 全个体 31 · 努力值单项上限 255 / 总计上限 510',
   },
   casual_free: {
     title: '自由切磋',
     badge: '真实背包',
     summary: '派出你亲自培养的随身精灵切磋较量，完整保留异色光彩、五皇冠品阶与护符加成。',
-    ruleLine: '使用随身背包 · 不扣天梯积分 · 努力值单项不超过 252',
+    ruleLine: '使用随身背包 · 不扣天梯积分 · 努力值单项不超过 255',
   },
 };
 
@@ -141,6 +141,7 @@ for (const sp of ALL_SPECIES) {
 /** Collect all legal moves a species can equip at `level` (including pre-evolution moves). */
 export function getClientLegalSkillPool(speciesId: string, level = 100): string[] {
   if (!SPECIES[speciesId]) return [];
+  const lv = Math.max(1, Math.min(100, Math.floor(level)));
   const visited = new Set<string>();
   const stack = [speciesId];
   const ordered: string[] = [];
@@ -153,10 +154,21 @@ export function getClientLegalSkillPool(speciesId: string, level = 100): string[
     const sp = SPECIES[curId];
     if (!sp) continue;
 
+    let addedForForm = false;
     for (const entry of sp.learnset) {
-      if (entry.level <= level && SKILLS[entry.skillId] && !seenSkills.has(entry.skillId)) {
-        seenSkills.add(entry.skillId);
-        ordered.push(entry.skillId);
+      if (entry.level <= lv && SKILLS[entry.skillId]) {
+        addedForForm = true;
+        if (!seenSkills.has(entry.skillId)) {
+          seenSkills.add(entry.skillId);
+          ordered.push(entry.skillId);
+        }
+      }
+    }
+    if (!addedForForm && sp.learnset.length > 0) {
+      const first = sp.learnset[0];
+      if (first && SKILLS[first.skillId] && !seenSkills.has(first.skillId)) {
+        seenSkills.add(first.skillId);
+        ordered.push(first.skillId);
       }
     }
     const prevs = PRE_EVO_CLIENT.get(curId);

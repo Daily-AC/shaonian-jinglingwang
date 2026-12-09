@@ -1,4 +1,6 @@
 import type { MapId } from '../src/data/types.ts';
+import { SPECIES } from '../src/data/sprites.ts';
+import { COSTUMES_BY_ID } from '../src/data/world.ts';
 import type {
   ChatMessagePayload,
   ClientWsMessage,
@@ -7,6 +9,7 @@ import type {
   ServerWsMessage,
 } from '../shared/protocol.ts';
 import {
+  isPrivateSoloMap,
   parseClientWsMessage,
   sanitizeAvatar,
   sanitizeChatText,
@@ -46,6 +49,7 @@ interface ClientRecord {
   quwanId: string;
   nickname: string;
   avatar: RemoteAvatar;
+  hasLiveAvatar: boolean;
   serverName: string | null;
   slotIndex: 0 | 1 | 2 | undefined;
   lastChatAt: number;
@@ -66,6 +70,7 @@ function clonePlayerState(state: RemotePlayerState): RemotePlayerState {
 export class WorldPresenceHub {
   private readonly now: () => number;
   private readonly buildId: string | null;
+  private readonly enforcePrivateSoloMaps: boolean;
   private readonly resolveVerifiedProfile?: (
     userId: number,
     slotIndex?: 0 | 1 | 2,
@@ -80,11 +85,17 @@ export class WorldPresenceHub {
   constructor(options?: {
     now?: () => number;
     buildId?: string | null;
+    enforcePrivateSoloMaps?: boolean;
     resolveVerifiedProfile?: (userId: number, slotIndex?: 0 | 1 | 2) => VerifiedWsProfile | null;
   }) {
     this.now = options?.now ?? Date.now;
     this.buildId = options?.buildId ?? null;
+    this.enforcePrivateSoloMaps = Boolean(options?.enforcePrivateSoloMaps);
     this.resolveVerifiedProfile = options?.resolveVerifiedProfile;
+  }
+
+  private isBlockedPrivateMap(mapId: MapId | null | undefined): boolean {
+    return this.enforcePrivateSoloMaps && isPrivateSoloMap(mapId);
   }
 
   /** 关机换版本前告诉所有在线玩家 */
@@ -166,11 +177,68 @@ export class WorldPresenceHub {
     }
   }
 
+  private mergeEffectiveAvatar(
+    verified: VerifiedWsProfile | null,
+    incoming?: RemoteAvatar,
+    current?: RemoteAvatar,
+  ): RemoteAvatar {
+    const base = verified
+      ? sanitizeAvatar(verified.avatar)
+      : current
+        ? sanitizeAvatar(current)
+        : sanitizeAvatar(incoming);
+
+    if (!incoming) {
+      return base;
+    }
+
+    const sanitizedIncoming = sanitizeAvatar(incoming);
+    // Keep verified gender from DB when available so core identity fields cannot be spoofed
+    const gender: 'M' | 'F' = verified ? base.gender : sanitizedIncoming.gender;
+
+    // Allow freshly switched valid costume immediately without waiting for debounced DB save
+    const incomingCostume =
+      typeof incoming.costumeId === 'string' && COSTUMES_BY_ID[incoming.costumeId]
+        ? incoming.costumeId
+        : null;
+    const costumeId = incomingCostume ?? base.costumeId;
+
+    // Allow freshly switched valid follower species (or explicit null to hide follower)
+    let followerSpeciesId: string | null = base.followerSpeciesId ?? null;
+    let followerShiny = Boolean(base.followerShiny);
+    if (incoming.followerSpeciesId === null) {
+      followerSpeciesId = null;
+      followerShiny = false;
+    } else if (typeof incoming.followerSpeciesId === 'string') {
+      if (SPECIES[incoming.followerSpeciesId]) {
+        followerSpeciesId = incoming.followerSpeciesId;
+        followerShiny =
+          typeof incoming.followerShiny === 'boolean'
+            ? incoming.followerShiny
+            : Boolean(base.followerShiny);
+      }
+    } else if (
+      incoming.followerSpeciesId === undefined &&
+      typeof incoming.followerShiny === 'boolean' &&
+      followerSpeciesId !== null
+    ) {
+      followerShiny = incoming.followerShiny;
+    }
+
+    return {
+      gender,
+      costumeId,
+      followerSpeciesId,
+      followerShiny: followerSpeciesId !== null ? followerShiny : false,
+    };
+  }
+
   getActiveConnIdForUser(userId: number): string | null {
     return this.userToConn.get(userId) ?? null;
   }
 
   getMapPlayers(mapId: MapId): RemotePlayerState[] {
+    if (this.isBlockedPrivateMap(mapId)) return [];
     const room = this.rooms.get(mapId);
     if (!room) return [];
     const out: RemotePlayerState[] = [];
@@ -236,6 +304,7 @@ export class WorldPresenceHub {
       quwanId: user.quwanId,
       nickname: initialNickname,
       avatar: initialAvatar,
+      hasLiveAvatar: false,
       serverName: initialServerName,
       slotIndex: undefined,
       lastChatAt: -Infinity,
@@ -295,23 +364,19 @@ export class WorldPresenceHub {
 
       case 'join_map': {
         const prevMapId = client.mapId;
-        const switchingMap = prevMapId !== null && prevMapId !== msg.mapId;
-        const alreadyInTargetMap = prevMapId === msg.mapId && client.state !== null;
-
-        if (switchingMap && prevMapId !== null) {
-          this.leaveRoomOnly(client, prevMapId);
-        }
-
+        const slotChanged = msg.slotIndex !== undefined && msg.slotIndex !== client.slotIndex;
         if (msg.slotIndex !== undefined) {
           client.slotIndex = msg.slotIndex;
         }
         const verified = this.lookupVerifiedProfile(client.userId, client.slotIndex);
         const effectiveNickname = verified
           ? sanitizeNickname(verified.nickname)
-          : msg.nickname;
-        const effectiveAvatar: RemoteAvatar = verified
-          ? sanitizeAvatar(verified.avatar)
-          : { ...msg.avatar };
+          : sanitizeNickname(msg.nickname);
+        const effectiveAvatar = this.mergeEffectiveAvatar(
+          verified,
+          msg.avatar,
+          slotChanged ? undefined : client.avatar,
+        );
         const verifiedServer = verified?.serverName
           ? sanitizeServerName(verified.serverName)
           : null;
@@ -322,9 +387,43 @@ export class WorldPresenceHub {
           client.serverName = msgServer;
         }
 
-        client.mapId = msg.mapId;
         client.nickname = effectiveNickname;
         client.avatar = { ...effectiveAvatar };
+        client.hasLiveAvatar = true;
+
+        // Optional strict solo-map isolation mode (home / manor)
+        if (this.isBlockedPrivateMap(msg.mapId)) {
+          if (prevMapId !== null) {
+            this.leaveRoomOnly(client, prevMapId);
+          }
+          client.mapId = null;
+          client.state = null;
+          client.lastSeq = 0;
+
+          this.safeSend(client, {
+            type: 'map_snapshot',
+            mapId: msg.mapId,
+            players: [],
+          });
+          if (this.worldChatHistory.length > 0) {
+            this.safeSend(client, {
+              type: 'chat_history',
+              channel: 'world',
+              mapId: null,
+              messages: this.worldChatHistory.map((m) => ({ ...m })),
+            });
+          }
+          return;
+        }
+
+        const switchingMap = prevMapId !== null && prevMapId !== msg.mapId;
+        const alreadyInTargetMap = prevMapId === msg.mapId && client.state !== null;
+
+        if (switchingMap && prevMapId !== null) {
+          this.leaveRoomOnly(client, prevMapId);
+        }
+
+        client.mapId = msg.mapId;
         client.lastSeq = 0;
 
         const nextState: RemotePlayerState = {
@@ -409,7 +508,13 @@ export class WorldPresenceHub {
       }
 
       case 'move': {
-        if (client.mapId !== msg.mapId || !client.state) {
+        if (
+          client.mapId === null ||
+          this.isBlockedPrivateMap(client.mapId) ||
+          this.isBlockedPrivateMap(msg.mapId) ||
+          client.mapId !== msg.mapId ||
+          !client.state
+        ) {
           return;
         }
         if (msg.seq <= client.lastSeq) {
@@ -440,16 +545,19 @@ export class WorldPresenceHub {
       }
 
       case 'update_avatar': {
+        const slotChanged = msg.slotIndex !== undefined && msg.slotIndex !== client.slotIndex;
         if (msg.slotIndex !== undefined) {
           client.slotIndex = msg.slotIndex;
         }
         const verified = this.lookupVerifiedProfile(client.userId, client.slotIndex);
         const effectiveNickname = verified
           ? sanitizeNickname(verified.nickname)
-          : msg.nickname;
-        const effectiveAvatar: RemoteAvatar = verified
-          ? sanitizeAvatar(verified.avatar)
-          : { ...msg.avatar };
+          : sanitizeNickname(msg.nickname);
+        const effectiveAvatar = this.mergeEffectiveAvatar(
+          verified,
+          msg.avatar,
+          slotChanged ? undefined : client.avatar,
+        );
         const verifiedServer = verified?.serverName
           ? sanitizeServerName(verified.serverName)
           : null;
@@ -462,7 +570,8 @@ export class WorldPresenceHub {
 
         client.nickname = effectiveNickname;
         client.avatar = { ...effectiveAvatar };
-        if (client.mapId && client.state) {
+        client.hasLiveAvatar = true;
+        if (client.mapId && !this.isBlockedPrivateMap(client.mapId) && client.state) {
           client.state.nickname = effectiveNickname;
           client.state.avatar = { ...effectiveAvatar };
           client.state.updatedAt = nowMs;
@@ -486,13 +595,17 @@ export class WorldPresenceHub {
       }
 
       case 'set_presence': {
+        const slotChanged = msg.slotIndex !== undefined && msg.slotIndex !== client.slotIndex;
         if (msg.slotIndex !== undefined) {
           client.slotIndex = msg.slotIndex;
         }
         const verified = this.lookupVerifiedProfile(client.userId, client.slotIndex);
         if (verified) {
           client.nickname = sanitizeNickname(verified.nickname);
-          client.avatar = sanitizeAvatar(verified.avatar);
+          if (slotChanged || !client.hasLiveAvatar) {
+            client.avatar = sanitizeAvatar(verified.avatar);
+            client.hasLiveAvatar = false;
+          }
         }
         const verifiedServer = verified?.serverName
           ? sanitizeServerName(verified.serverName)
@@ -532,7 +645,7 @@ export class WorldPresenceHub {
           });
           return;
         }
-        if (msg.channel === 'map' && client.mapId === null) {
+        if (msg.channel === 'map' && (client.mapId === null || this.isBlockedPrivateMap(client.mapId))) {
           this.safeSend(client, {
             type: 'error',
             code: 'NOT_IN_MAP',
@@ -563,7 +676,7 @@ export class WorldPresenceHub {
           for (const peer of this.clients.values()) {
             this.safeSend(peer, serverMsg);
           }
-        } else if (client.mapId !== null) {
+        } else if (client.mapId !== null && !this.isBlockedPrivateMap(client.mapId)) {
           let hist = this.mapChatHistory.get(client.mapId);
           if (!hist) {
             hist = [];

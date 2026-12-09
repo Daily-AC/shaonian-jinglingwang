@@ -55,9 +55,10 @@ import {
   StampBadge,
   resolveHeroCostumeSprite,
 } from './FlashChrome.tsx';
-import { assetUrl } from '../utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import { formatCountdown } from '../features/quota/quotaMeta.ts';
 import { HandPaintedIcon } from './Icons.tsx';
+import { InlineSpinner } from './InlineSpinner.tsx';
 import type { QuotaController } from './V3DailyModals.tsx';
 import '../styles/trainer-card-ghibli.css';
 
@@ -509,6 +510,56 @@ const StarburstTag: React.FC<{ tag: CostumeDef['tag'] }> = ({ tag }) => (
   </div>
 );
 
+const ShopPetSpriteImg: React.FC<{
+  speciesId: string;
+  isShiny: boolean;
+  alt: string;
+  maxWidth: number;
+  maxHeight: number;
+  className?: string;
+  extraFilter?: string;
+  overrideFilter?: string;
+  style?: React.CSSProperties;
+}> = ({
+  speciesId,
+  isShiny,
+  alt,
+  maxWidth,
+  maxHeight,
+  className,
+  extraFilter,
+  overrideFilter,
+  style,
+}) => {
+  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const useFallback = failedKey === activeKey;
+  const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !useFallback));
+  const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, useFallback);
+  const computedFilter = overrideFilter ?? ([shinyFilter, extraFilter].filter(Boolean).join(' ') || undefined);
+
+  return (
+    <img
+      key={`${speciesId}:${isShiny ? 1 : 0}:${useFallback ? 'fb' : 'raw'}`}
+      src={src}
+      alt={alt}
+      draggable={false}
+      className={className}
+      onError={(e) => {
+        if (applyLocalAssetFallback(e.currentTarget)) return;
+        if (isShiny && !useFallback) setFailedKey(activeKey);
+      }}
+      style={{
+        maxWidth,
+        maxHeight,
+        objectFit: 'contain',
+        filter: computedFilter,
+        ...style,
+      }}
+    />
+  );
+};
+
 /** 紧凑原版 2013 EXP 升级成长浮层（7 行 <GoldStatRow> + 亮绿 ▲ +N，零死灰 '—'！） */
 interface LevelUpOverlayState {
   petName: string;
@@ -532,11 +583,13 @@ const InlineLevelUpOverlay: React.FC<{
         position: 'absolute',
         inset: 0,
         zIndex: 30,
-        background: 'rgba(18, 6, 2, 0.78)',
+        background:
+          'linear-gradient(180deg, rgba(26, 10, 3, 0.34) 0%, rgba(20, 7, 2, 0.74) 24px, rgba(18, 6, 2, 0.82) 100%)',
+        borderRadius: '0 0 9px 9px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 16,
+        padding: 14,
         animation: 'fadeIn 140ms ease-out',
       }}
       onClick={onClose}
@@ -545,9 +598,9 @@ const InlineLevelUpOverlay: React.FC<{
         className="flash-subcard"
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 540,
+          width: 548,
           maxWidth: '100%',
-          padding: '14px 18px',
+          padding: '13px 16px',
           background: 'linear-gradient(180deg, #54210A 0%, #2B0D04 100%)',
           border: '3px solid #FFD34F',
           boxShadow: 'inset 0 1px 0 rgba(255,248,196,0.5), 0 0 26px rgba(255,186,42,0.55), 0 6px 0 #1B0904',
@@ -577,53 +630,44 @@ const InlineLevelUpOverlay: React.FC<{
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
           {/* Left hero cheer */}
           <div
             className="flash-inset"
             style={{
-              width: 196,
+              width: 204,
               flexShrink: 0,
-              padding: '12px 10px',
+              padding: '8px 8px',
               background: 'radial-gradient(ellipse at 50% 48%, #7C3F16 0%, #381508 60%, #1C0803 100%)',
               border: '2px solid #E6931B',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: 6,
+              gap: 4,
             }}
           >
             <div style={{ fontSize: 15, fontWeight: 900, color: '#FFFDF4' }}>{petName}</div>
-            <div style={{ position: 'relative', width: 120, height: 112, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ position: 'relative', width: 152, height: 146, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <div
                 aria-hidden="true"
                 style={{
                   position: 'absolute',
                   bottom: 4,
-                  width: 96,
-                  height: 18,
+                  width: 122,
+                  height: 20,
                   borderRadius: '50%',
                   background: 'radial-gradient(ellipse, rgba(255,232,120,0.85) 0%, transparent 72%)',
                 }}
               />
-              <img
-                src={assetUrl(getSpriteAssetPath(displaySpeciesId, isShiny))}
+              <ShopPetSpriteImg
+                speciesId={displaySpeciesId}
+                isShiny={isShiny}
                 alt={petName}
-                draggable={false}
+                maxWidth={144}
+                maxHeight={140}
                 className="sprite-idle"
-                style={{
-                  position: 'relative',
-                  zIndex: 2,
-                  maxWidth: 112,
-                  maxHeight: 108,
-                  objectFit: 'contain',
-                  filter: [
-                    getSpriteShinyFilter(displaySpeciesId, isShiny),
-                    'drop-shadow(0 5px 8px rgba(0,0,0,0.6))',
-                  ]
-                    .filter(Boolean)
-                    .join(' '),
-                }}
+                extraFilter="drop-shadow(0 5px 8px rgba(0,0,0,0.6))"
+                style={{ position: 'relative', zIndex: 2 }}
               />
             </div>
             <div className="tabular" style={{ fontSize: 15, fontWeight: 900, color: '#6FE6FF' }}>
@@ -886,7 +930,7 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                padding: '6px 10px 8px',
+                padding: '4px 10px 7px',
                 background: equipped
                   ? 'radial-gradient(ellipse at 50% 24%, #1A8BE8 0%, #0D4B8C 56%, #072242 100%)'
                   : 'radial-gradient(ellipse at 50% 24%, #1469BA 0%, #0A376B 58%, #051A36 100%)',
@@ -922,9 +966,9 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
                   flex: 1,
                   minHeight: 0,
                   display: 'flex',
-                  alignItems: 'flex-end',
+                  alignItems: 'center',
                   justifyContent: 'center',
-                  paddingBottom: 5,
+                  paddingBottom: 2,
                 }}
               >
                 <div
@@ -950,7 +994,7 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
                   style={{
                     position: 'relative',
                     zIndex: 2,
-                    maxHeight: 102,
+                    maxHeight: 'min(132px, 100%)',
                     width: 'auto',
                     objectFit: 'contain',
                     filter: 'drop-shadow(0 4px 7px rgba(4,16,38,0.7))',
@@ -2802,18 +2846,13 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                             flexShrink: 0,
                           }}
                         >
-                          <img
-                            src={assetUrl(getSpriteAssetPath(disp, pet.isShiny))}
+                          <ShopPetSpriteImg
+                            speciesId={disp}
+                            isShiny={pet.isShiny}
                             alt={nm}
-                            draggable={false}
-                            style={{
-                              maxWidth: 38,
-                              maxHeight: 38,
-                              objectFit: 'contain',
-                              filter: !valid || isFainted
-                                ? 'grayscale(0.9) brightness(0.75)'
-                                : getSpriteShinyFilter(disp, pet.isShiny),
-                            }}
+                            maxWidth={38}
+                            maxHeight={38}
+                            overrideFilter={!valid || isFainted ? 'grayscale(0.9) brightness(0.75)' : undefined}
                           />
                         </div>
 
@@ -3353,6 +3392,9 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
             <span style={{ fontSize: 13, fontWeight: 900, color: '#FFF6C8' }}>大善人祝福</span>
             <span
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
                 padding: '1px 7px',
                 borderRadius: 99,
                 fontSize: 12,
@@ -3362,13 +3404,16 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
                 border: `1px solid ${blessingActive ? '#7EF74A' : '#FFD34F'}`,
               }}
             >
-              {isQuotaUnready
-                ? isLoadingQuota
-                  ? '读取中…'
-                  : '网络波动'
-                : blessingActive
-                  ? '今日生效中'
-                  : '每日免费'}
+              {isQuotaUnready && isLoadingQuota && <InlineSpinner size={13} tone="gold" />}
+              <span>
+                {isQuotaUnready
+                  ? isLoadingQuota
+                    ? '读取中…'
+                    : '网络波动'
+                  : blessingActive
+                    ? '今日生效中'
+                    : '每日免费'}
+              </span>
             </span>
           </div>
           <div style={{ fontSize: 12.5, fontWeight: 700, color: '#F2DFC2', lineHeight: 1.3 }}>
@@ -3389,7 +3434,11 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
                   lineHeight: 1.3,
                 }}
               >
-                <HandPaintedIcon name={isLoadingQuota ? 'cloudSync' : 'warningSign'} size={14} />
+                {isLoadingQuota ? (
+                  <InlineSpinner size={13} tone="gold" />
+                ) : (
+                  <HandPaintedIcon name="warningSign" size={14} />
+                )}
                 <span>
                   {isLoadingQuota
                     ? '正在读取今日祝福状态…'
@@ -3401,9 +3450,18 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
                   type="button"
                   className="flash-btn-secondary"
                   disabled
-                  style={{ flex: 1, padding: '5px 8px', fontSize: 12.5 }}
+                  style={{
+                    flex: 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 5,
+                    padding: '5px 8px',
+                    fontSize: 12.5,
+                  }}
                 >
-                  {isLoadingQuota ? '读取状态中…' : '请先点重试'}
+                  {isLoadingQuota && <InlineSpinner size={13} tone="light" />}
+                  <span>{isLoadingQuota ? '读取状态中…' : '请先点重试'}</span>
                 </button>
                 {!isLoadingQuota && typeof quota?.refresh === 'function' && (
                   <button
@@ -3411,9 +3469,18 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
                     className="flash-btn-primary"
                     disabled={retryingQuota}
                     onClick={() => void handleRetryQuota()}
-                    style={{ padding: '5px 10px', fontSize: 12.5, flexShrink: 0 }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 4,
+                      padding: '5px 10px',
+                      fontSize: 12.5,
+                      flexShrink: 0,
+                    }}
                   >
-                    {retryingQuota ? '重试中…' : '重试'}
+                    {retryingQuota && <InlineSpinner size={13} tone="ink" />}
+                    <span>{retryingQuota ? '重试中…' : '重试'}</span>
                   </button>
                 )}
               </div>
@@ -3433,13 +3500,24 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
                 className={blessingActive ? 'flash-btn-green' : 'sn-btn-slant'}
                 disabled={blessingBusy}
                 onClick={() => void handleBlessing()}
-                style={{ width: '100%', padding: '5px 8px', fontSize: 13 }}
+                style={{
+                  width: '100%',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  padding: '5px 8px',
+                  fontSize: 13,
+                }}
               >
-                {blessingBusy
-                  ? '领取祝福中…'
-                  : blessingActive
-                    ? '✓ 今日已领取祝福'
-                    : '免费领取祝福'}
+                {blessingBusy && <InlineSpinner size={13} tone={blessingActive ? 'light' : 'ink'} />}
+                <span>
+                  {blessingBusy
+                    ? '领取祝福中…'
+                    : blessingActive
+                      ? '✓ 今日已领取祝福'
+                      : '免费领取祝福'}
+                </span>
               </button>
             </>
           )}

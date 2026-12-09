@@ -14,7 +14,7 @@ import type {
 } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import { calcStats, canUseItemOnPet, expForLevel, getDisplaySpeciesId, MAX_LEVEL } from '../../engine/core.ts';
-import { assetUrl } from '../../utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { GhibliEmptySlot, ItemSpriteIcon, UI_ICONS, UiIcon } from '../FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon, WeatherBadge } from '../Icons.tsx';
 import type {
@@ -218,6 +218,38 @@ export interface TopHudProps {
   spriteLabel: (s: SpriteInstance) => string;
 }
 
+const HudPortraitImg: React.FC<{
+  displayId: string;
+  isShiny: boolean;
+  flip?: boolean;
+}> = ({ displayId, isShiny, flip = false }) => {
+  const activeKey = `${displayId}:${isShiny ? 1 : 0}`;
+  const [failedKey, setFailedKey] = React.useState<string | null>(null);
+  const useTintFallback = isShiny && failedKey === activeKey;
+  const src = assetUrl(getSpriteAssetPath(displayId, isShiny && !useTintFallback));
+  const shinyFilter = getSpriteShinyFilter(displayId, isShiny, useTintFallback);
+
+  return (
+    <img
+      key={`${activeKey}:${useTintFallback ? 1 : 0}`}
+      src={src}
+      alt=""
+      draggable={false}
+      onError={(e) => {
+        if (applyLocalAssetFallback(e.currentTarget)) return;
+        if (isShiny && failedKey !== activeKey) setFailedKey(activeKey);
+      }}
+      style={{
+        width: 48,
+        height: 48,
+        objectFit: 'contain',
+        transform: flip ? 'scaleX(-1)' : undefined,
+        filter: shinyFilter,
+      }}
+    />
+  );
+};
+
 export const BattleTopHud: React.FC<TopHudProps> = ({
   activePlayer,
   activeEnemy,
@@ -245,22 +277,12 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
   const pNeedExp = expForLevel(activePlayer.level);
   const pExpRatio = activePlayer.level >= MAX_LEVEL ? 1 : Math.max(0, Math.min(1, activePlayer.exp / Math.max(1, pNeedExp)));
 
-  const pPortraitSrc = assetUrl(getSpriteAssetPath(pDisplayId, activePlayer.isShiny));
-  const ePortraitSrc = assetUrl(getSpriteAssetPath(eDisplayId, activeEnemy.isShiny));
-  const pFilter = getSpriteShinyFilter(pDisplayId, activePlayer.isShiny);
-  const eFilter = getSpriteShinyFilter(eDisplayId, activeEnemy.isShiny);
-
   return (
     <div className="battle-hd-topbar">
       {/* Left: Player Cedar-Wood & Burnished-Gold HP Cluster */}
       <div className="battle-hd-hud-side battle-hd-hud-side--left">
         <div className="battle-hd-medallion">
-          <img
-            src={pPortraitSrc}
-            alt=""
-            draggable={false}
-            style={{ width: 48, height: 48, objectFit: 'contain', filter: pFilter }}
-          />
+          <HudPortraitImg displayId={pDisplayId} isShiny={activePlayer.isShiny} />
         </div>
 
         <div className="battle-hd-hud-bars">
@@ -290,7 +312,7 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
               <span className="stroke-text battle-hd-nameplate-text">{spriteLabel(activePlayer)}</span>
             </div>
             <div className="battle-hd-wood-rail battle-hd-wood-rail--left">
-              <div className="hp-bar-slant-left" style={{ width: '100%', height: 22 }}>
+              <div className="hp-bar-slant-left battle-hd-hp-track" style={{ width: '100%', height: 22 }}>
                 <div className="hp-trail" style={{ left: 0, width: `${(pHpRatio * 100).toFixed(2)}%` }} />
                 <div className={`hp-fill ${getHpTier(pHpRatio)}`} style={{ width: `${(pHpRatio * 100).toFixed(2)}%` }} />
                 <div className="battle-hd-hp-sheen" />
@@ -385,7 +407,7 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
 
           <div className="battle-hd-hp-row">
             <div className="battle-hd-wood-rail battle-hd-wood-rail--right">
-              <div className="hp-bar-slant-right" style={{ width: '100%', height: 22 }}>
+              <div className="hp-bar-slant-right battle-hd-hp-track" style={{ width: '100%', height: 22 }}>
                 <div className="hp-trail" style={{ right: 0, width: `${(eHpRatio * 100).toFixed(2)}%` }} />
                 <div
                   className={`hp-fill ${getHpTier(eHpRatio)}`}
@@ -418,18 +440,7 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
         </div>
 
         <div className={`battle-hd-medallion ${isBossMode ? 'battle-hd-medallion--boss' : ''}`}>
-          <img
-            src={ePortraitSrc}
-            alt=""
-            draggable={false}
-            style={{
-              width: 48,
-              height: 48,
-              objectFit: 'contain',
-              transform: 'scaleX(-1)',
-              filter: eFilter,
-            }}
-          />
+          <HudPortraitImg displayId={eDisplayId} isShiny={activeEnemy.isShiny} flip />
         </div>
       </div>
     </div>
@@ -612,6 +623,14 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
               const disabled = pp <= 0 && !allPpsZero;
               const isDamagingCard = sk.category === '物理' || sk.category === '特殊';
               const eff = isDamagingCard ? getTypeEffectiveness(sk.type, eSpecies.types) : null;
+              const catCls =
+                sk.category === '物理'
+                  ? 'battle-hd-skill-cat--phys'
+                  : sk.category === '特殊'
+                    ? 'battle-hd-skill-cat--spec'
+                    : 'battle-hd-skill-cat--stat';
+              const powerText = sk.power > 0 ? String(sk.power) : sk.halfHp ? '半血' : sk.fixedDamage ? String(sk.fixedDamage) : '-';
+
               return (
                 <div key={sid} style={{ position: 'relative', minWidth: 0 }}>
                   {eff && (eff.mult >= 2 || (eff.mult > 0 && eff.mult < 1) || eff.mult === 0) && (
@@ -619,7 +638,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                   )}
                   <button
                     type="button"
-                    className="skill-card-v2 battle-hd-skill-card"
+                    className={`skill-card-v2 battle-hd-skill-card${disabled ? ' is-disabled' : ''}`}
                     disabled={disabled}
                     onMouseEnter={() => {
                       setHoveredSkillId(sid);
@@ -632,7 +651,9 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                     style={{
                       width: '100%',
                       height: 96,
-                      background: `linear-gradient(180deg, ${meta.highlight} 0%, ${meta.cardBg} 44%, ${meta.border} 100%)`,
+                      background: disabled
+                        ? undefined
+                        : `linear-gradient(180deg, ${meta.highlight} 0%, ${meta.cardBg} 44%, ${meta.border} 100%)`,
                       animation:
                         tutorialMode === 'xiaowu' && eff?.tag === 'strong' && !disabled
                           ? 'spotlightPulse 1.1s ease-in-out infinite'
@@ -640,24 +661,30 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                     }}
                   >
                     <div className="skill-card-v2-inner">
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                        <ElementBadge type={sk.type} size={42} fontSize={22} />
-                        <span className="stroke-text" style={{ fontSize: 13, fontWeight: 900, color: '#FFF7E0', lineHeight: 1 }}>
+                      <div className="battle-hd-skill-left">
+                        <ElementBadge type={sk.type} size={40} fontSize={21} />
+                        <span className={`battle-hd-skill-cat ${catCls}`}>
                           {sk.category}
                         </span>
                       </div>
-                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <div className="stroke-text" style={{ fontSize: 19, fontWeight: 900, color: '#FFF', lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div className="battle-hd-skill-right">
+                        <div className="stroke-text battle-hd-skill-name">
                           {sk.name}
                         </div>
-                        <div className="tabular stroke-text" style={{ fontSize: 14, fontWeight: 900, color: '#FFF4C8', lineHeight: 1.15 }}>
-                          威力 {sk.power > 0 ? sk.power : sk.halfHp ? '半血' : sk.fixedDamage ? sk.fixedDamage : '-'}
-                        </div>
-                        <div
-                          className="tabular stroke-text"
-                          style={{ fontSize: 14, fontWeight: 900, color: pp <= 2 ? '#FF9494' : '#E8F6FF', lineHeight: 1.15 }}
-                        >
-                          PP {pp}/{sk.pp}
+                        <div className="battle-hd-skill-div" aria-hidden="true" />
+                        <div className="battle-hd-skill-stats tabular">
+                          <span className="battle-hd-skill-chip">威力 {powerText}</span>
+                          <span
+                            className={`battle-hd-skill-chip${
+                              disabled
+                                ? ' battle-hd-skill-chip--empty'
+                                : pp <= 2
+                                  ? ' battle-hd-skill-chip--low'
+                                  : ''
+                            }`}
+                          >
+                            {disabled ? 'PP 0' : `PP ${pp}/${sk.pp}`}
+                          </span>
                         </div>
                       </div>
                       <span className="battle-hd-hotkey">{slot + 1}</span>

@@ -69,7 +69,7 @@ import {
   StampBadge,
 } from './FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
-import { assetUrl } from '../utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import { BattleArenaCanvas } from './battle/BattleArenaCanvas.tsx';
 import { BattleUltimateCutIn } from './battle/BattleUltimateCutIn.tsx';
 import {
@@ -458,8 +458,42 @@ const BuffChipColumn: React.FC<{
   );
 };
 
+const BattleModalSprite: React.FC<{
+  speciesId: string;
+  isShiny: boolean;
+  alt: string;
+  style?: React.CSSProperties;
+  extraFilter?: string;
+  overrideFilter?: string;
+}> = ({ speciesId, isShiny, alt, style, extraFilter, overrideFilter }) => {
+  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const useTintFallback = isShiny && failedKey === activeKey;
+  const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !useTintFallback));
+  const shinyCss = getSpriteShinyFilter(speciesId, isShiny, useTintFallback);
+  const filter = overrideFilter ?? ([shinyCss, extraFilter].filter(Boolean).join(' ') || undefined);
+
+  return (
+    <img
+      key={`${activeKey}:${useTintFallback ? 1 : 0}`}
+      src={src}
+      alt={alt}
+      draggable={false}
+      onError={(e) => {
+        if (applyLocalAssetFallback(e.currentTarget)) return;
+        if (isShiny && failedKey !== activeKey) setFailedKey(activeKey);
+      }}
+      style={{
+        ...style,
+        filter,
+      }}
+    />
+  );
+};
+
 const FighterSprite: React.FC<{
   side: 'player' | 'enemy';
+  speciesId: string;
   disc: { x: number; y: number };
   name: string;
   isShiny: boolean;
@@ -468,8 +502,9 @@ const FighterSprite: React.FC<{
   absorbing?: boolean;
   hologram?: boolean;
   onError: () => void;
-}> = ({ side, disc, name, isShiny, visual, anim, absorbing, hologram, onError }) => {
+}> = ({ side, speciesId, disc, name, isShiny, visual, anim, absorbing, hologram, onError }) => {
   const isPlayer = side === 'player';
+  const spriteImgKey = `${speciesId}:${isShiny ? 1 : 0}:${visual.hurtMode}:${visual.shinyFilter ? 'fb' : 'raw'}`;
   const poseClass =
     anim === 'faint'
       ? 'battle-hd-pose-faint'
@@ -563,6 +598,7 @@ const FighterSprite: React.FC<{
           className={isPlayer ? 'battle-hd-afterimage-right' : 'battle-hd-afterimage-left'}
         >
           <img
+            key={`ghost:${spriteImgKey}`}
             src={visual.src}
             alt=""
             draggable={false}
@@ -571,7 +607,9 @@ const FighterSprite: React.FC<{
               maxHeight: 266,
               objectFit: 'contain',
               transform: isPlayer ? 'scaleX(1)' : 'scaleX(-1)',
-              filter: 'brightness(1.4) sepia(0.35) opacity(0.55)',
+              filter: [visual.shinyFilter, 'brightness(1.4) sepia(0.35) opacity(0.55)']
+                .filter(Boolean)
+                .join(' '),
             }}
           />
         </div>
@@ -593,6 +631,7 @@ const FighterSprite: React.FC<{
         }}
       >
         <img
+          key={spriteImgKey}
           src={visual.src}
           alt={name}
           draggable={false}
@@ -2995,6 +3034,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           {playerVisible && (
             <FighterSprite
               side="player"
+              speciesId={pDisplayId}
               disc={LEFT_DISC}
               name={spriteLabel(activePlayer)}
               isShiny={activePlayer.isShiny}
@@ -3012,6 +3052,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           {!enemyHiddenByBall && (
             <FighterSprite
               side="enemy"
+              speciesId={eDisplayId}
               disc={RIGHT_DISC}
               name={spriteLabel(activeEnemy)}
               isShiny={activeEnemy.isShiny}
@@ -3139,7 +3180,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         speciesTypes={eSpecies.types}
       />
 
-      {/* Giant Fiery Center Countdown (640, 256) */}
+      {/* Giant Fiery Center Countdown (640, 256) — outer centering wrapper prevents pulseRing clobbering translate */}
       {phase === 'input' && effectiveTimerEnabled && !tutorialMode && (
         <div
           aria-live="off"
@@ -3150,47 +3191,52 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             transform: 'translate(-50%,-50%)',
             pointerEvents: 'none',
             zIndex: 17,
-            animation: timerSec <= 5 ? 'pulseRing 0.65s ease-in-out infinite' : undefined,
           }}
         >
-          <svg width="124" height="94" viewBox="0 0 110 84" aria-hidden="true">
-            <defs>
-              <linearGradient id="fieryTimerGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={timerSec <= 5 ? '#FFE299' : '#FFF7A8'} />
-                <stop offset="48%" stopColor={timerSec <= 5 ? '#FF4D2E' : '#FFA51E'} />
-                <stop offset="100%" stopColor={timerSec <= 5 ? '#B80C0C' : '#E03E08'} />
-              </linearGradient>
-            </defs>
-            <text
-              x="55"
-              y="64"
-              textAnchor="middle"
-              fontSize="58"
-              fontWeight="900"
-              stroke="#FFFBE6"
-              strokeWidth="12"
-              strokeLinejoin="round"
-              fill="#FFFBE6"
-              style={{ fontVariantNumeric: 'tabular-nums' }}
-            >
-              {timerSec}
-            </text>
-            <text
-              x="55"
-              y="64"
-              textAnchor="middle"
-              fontSize="58"
-              fontWeight="900"
-              stroke={timerSec <= 5 ? '#5E0606' : '#521802'}
-              strokeWidth="6.5"
-              strokeLinejoin="round"
-              fill="url(#fieryTimerGrad)"
-              paintOrder="stroke fill"
-              style={{ fontVariantNumeric: 'tabular-nums' }}
-            >
-              {timerSec}
-            </text>
-          </svg>
+          <div
+            style={{
+              animation: timerSec <= 5 ? 'pulseRing 0.65s ease-in-out infinite' : undefined,
+            }}
+          >
+            <svg width="124" height="94" viewBox="0 0 110 84" aria-hidden="true">
+              <defs>
+                <linearGradient id="fieryTimerGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={timerSec <= 5 ? '#FFE299' : '#FFF7A8'} />
+                  <stop offset="48%" stopColor={timerSec <= 5 ? '#FF4D2E' : '#FFA51E'} />
+                  <stop offset="100%" stopColor={timerSec <= 5 ? '#B80C0C' : '#E03E08'} />
+                </linearGradient>
+              </defs>
+              <text
+                x="55"
+                y="64"
+                textAnchor="middle"
+                fontSize="58"
+                fontWeight="900"
+                stroke="#FFFBE6"
+                strokeWidth="12"
+                strokeLinejoin="round"
+                fill="#FFFBE6"
+                style={{ fontVariantNumeric: 'tabular-nums' }}
+              >
+                {timerSec}
+              </text>
+              <text
+                x="55"
+                y="64"
+                textAnchor="middle"
+                fontSize="58"
+                fontWeight="900"
+                stroke={timerSec <= 5 ? '#5E0606' : '#521802'}
+                strokeWidth="6.5"
+                strokeLinejoin="round"
+                fill="url(#fieryTimerGrad)"
+                paintOrder="stroke fill"
+                style={{ fontVariantNumeric: 'tabular-nums' }}
+              >
+                {timerSec}
+              </text>
+            </svg>
+          </div>
         </div>
       )}
 
@@ -3412,82 +3458,92 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         );
       })()}
 
-      {/* Master Ball 1-Tap Inline Confirm Bubble */}
+      {/* Master Ball 1-Tap Inline Confirm Bubble — outer centering wrapper prevents modalPop clobbering translateX */}
       {phase === 'input' && dockMode === 'items' && confirmMasterBall && ITEMS.ball_master && (
         <div
-          role="alertdialog"
-          aria-label="确认抛出大师精灵球"
-          data-testid="master-ball-confirm"
           style={{
             position: 'absolute',
             left: 496,
             bottom: 134,
             transform: 'translateX(-50%)',
             zIndex: 32,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '8px 16px',
-            borderRadius: 10,
-            background: 'linear-gradient(180deg, #4A186E 0%, #260B3B 100%)',
-            border: '2.5px solid #FFE45E',
-            boxShadow: '0 0 0 2px #1E0B03, 0 8px 18px rgba(0,0,0,0.72)',
-            whiteSpace: 'nowrap',
-            animation: 'modalPop 180ms cubic-bezier(0.34,1.56,0.64,1)',
           }}
         >
-          <ItemSpriteIcon itemId="ball_master" size={34} glow alt="大师精灵球" />
-          <span style={{ fontSize: 14.5, fontWeight: 900, color: '#FFF8DC', textShadow: '0 1.5px 0 #1E0B03' }}>
-            确定抛出大师精灵球（必定命中）？
-          </span>
-          <button
-            type="button"
-            className="sn-btn-slant"
-            onClick={() => void handleThrowBall(ITEMS.ball_master)}
-            style={{ padding: '4px 14px', minHeight: 28, fontSize: 13 }}
-          >
-            确认抛出
-          </button>
-          <button
-            type="button"
-            className="sn-btn-slant sn-btn-slant--bronze"
-            onClick={() => {
-              audio.playSfx('click');
-              setConfirmMasterBall(false);
+          <div
+            role="alertdialog"
+            aria-label="确认抛出大师精灵球"
+            data-testid="master-ball-confirm"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '8px 16px',
+              borderRadius: 10,
+              background: 'linear-gradient(180deg, #4A186E 0%, #260B3B 100%)',
+              border: '2.5px solid #FFE45E',
+              boxShadow: '0 0 0 2px #1E0B03, 0 8px 18px rgba(0,0,0,0.72)',
+              whiteSpace: 'nowrap',
+              animation: 'modalPop 180ms cubic-bezier(0.34,1.56,0.64,1)',
             }}
-            style={{ padding: '4px 12px', minHeight: 28, fontSize: 13 }}
           >
-            取消
-          </button>
+            <ItemSpriteIcon itemId="ball_master" size={34} glow alt="大师精灵球" />
+            <span style={{ fontSize: 14.5, fontWeight: 900, color: '#FFF8DC', textShadow: '0 1.5px 0 #1E0B03' }}>
+              确定抛出大师精灵球（必定命中）？
+            </span>
+            <button
+              type="button"
+              className="sn-btn-slant"
+              onClick={() => void handleThrowBall(ITEMS.ball_master)}
+              style={{ padding: '4px 14px', minHeight: 28, fontSize: 13 }}
+            >
+              确认抛出
+            </button>
+            <button
+              type="button"
+              className="sn-btn-slant sn-btn-slant--bronze"
+              onClick={() => {
+                audio.playSfx('click');
+                setConfirmMasterBall(false);
+              }}
+              style={{ padding: '4px 12px', minHeight: 28, fontSize: 13 }}
+            >
+              取消
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Inline Dock Feedback Pill */}
+      {/* Inline Dock Feedback Pill — outer centering wrapper prevents modalPop clobbering translateX */}
       {dockFeedback && phase === 'input' && (
         <div
-          role="status"
-          aria-live="polite"
-          data-testid="battle-dock-feedback"
           style={{
             position: 'absolute',
             left: 496,
             bottom: confirmMasterBall ? 192 : 134,
             transform: 'translateX(-50%)',
             zIndex: 33,
-            padding: '6px 18px',
-            borderRadius: 999,
-            background: 'linear-gradient(180deg, #8A1E0E 0%, #4A0D05 100%)',
-            border: '2px solid #FFE474',
-            boxShadow: '0 0 0 2px #1E0B03, 0 5px 12px rgba(0,0,0,0.65)',
-            color: '#FFF9E2',
-            fontSize: 13.5,
-            fontWeight: 900,
-            whiteSpace: 'nowrap',
             pointerEvents: 'none',
-            animation: 'modalPop 160ms cubic-bezier(0.22,1,0.36,1)',
           }}
         >
-          {dockFeedback}
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="battle-dock-feedback"
+            style={{
+              padding: '6px 18px',
+              borderRadius: 999,
+              background: 'linear-gradient(180deg, #8A1E0E 0%, #4A0D05 100%)',
+              border: '2px solid #FFE474',
+              boxShadow: '0 0 0 2px #1E0B03, 0 5px 12px rgba(0,0,0,0.65)',
+              color: '#FFF9E2',
+              fontSize: 13.5,
+              fontWeight: 900,
+              whiteSpace: 'nowrap',
+              animation: 'modalPop 160ms cubic-bezier(0.22,1,0.36,1)',
+            }}
+          >
+            {dockFeedback}
+          </div>
         </div>
       )}
 
@@ -4301,13 +4357,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               ? skillQueue.some((s) => s.uid === selectedGain.uid) || (g?.newlyLearnedSkillIds.length ?? 0) > 0
               : false;
             const displayCp = calcPetCp(livePet, costumeBonus);
-            const spriteSrc = assetUrl(
-              getSpriteAssetPath(selectedGain?.displaySpeciesId ?? pDisplayId, selectedGain?.isShiny ?? livePet.isShiny),
-            );
-            const spriteFilter = getSpriteShinyFilter(
-              selectedGain?.displaySpeciesId ?? pDisplayId,
-              selectedGain?.isShiny ?? livePet.isShiny,
-            );
+            const victoryDisplayId = selectedGain?.displaySpeciesId ?? pDisplayId;
+            const victoryIsShiny = selectedGain?.isShiny ?? livePet.isShiny;
 
             return (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
@@ -4364,10 +4415,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                                 }}
                                 title={`${item.name} +${item.expGained} 经验${didUp ? ` (升至 Lv.${item.gain!.toLevel}!)` : ''}`}
                               >
-                                <img
-                                  src={assetUrl(getSpriteAssetPath(item.displaySpeciesId, item.isShiny))}
+                                <BattleModalSprite
+                                  speciesId={item.displaySpeciesId}
+                                  isShiny={item.isShiny}
                                   alt=""
-                                  draggable={false}
                                   style={{ width: 22, height: 22, objectFit: 'contain', flexShrink: 0 }}
                                 />
                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{item.name}</span>
@@ -4405,33 +4456,40 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                             <CrownStrip quality={livePet.crownGrade} isShiny={livePet.isShiny} size={14} showEmpty={false} />
                           </div>
 
-                          <div style={{ position: 'relative', width: 146, height: 124, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <img
-                              src={spriteSrc}
+                          <div style={{ position: 'relative', width: 164, height: 150, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <BattleModalSprite
+                              speciesId={victoryDisplayId}
+                              isShiny={victoryIsShiny}
                               alt={selectedGain?.name ?? spriteLabel(livePet)}
-                              draggable={false}
+                              extraFilter="drop-shadow(0 5px 6px rgba(0,0,0,0.62))"
                               style={{
-                                maxWidth: 128,
-                                maxHeight: 122,
+                                maxWidth: 152,
+                                maxHeight: 148,
                                 objectFit: 'contain',
                                 animation: lvDelta > 0 ? 'gentleFloat 0.9s ease-in-out infinite' : undefined,
-                                filter: [spriteFilter, 'drop-shadow(0 5px 6px rgba(0,0,0,0.62))'].filter(Boolean).join(' '),
                               }}
                             />
                             {petHasNewSkill && (
                               <div
-                                className="sn-new-skill-ribbon"
                                 style={{
                                   position: 'absolute',
                                   left: '50%',
-                                  bottom: 6,
+                                  bottom: 4,
                                   transform: 'translateX(-50%)',
-                                  fontSize: 14,
-                                  padding: '4px 18px',
-                                  minWidth: 188,
+                                  zIndex: 4,
+                                  pointerEvents: 'none',
                                 }}
                               >
-                                精灵学会新技能
+                                <div
+                                  className="sn-new-skill-ribbon"
+                                  style={{
+                                    fontSize: 14,
+                                    padding: '4px 18px',
+                                    minWidth: 188,
+                                  }}
+                                >
+                                  精灵学会新技能
+                                </div>
                               </div>
                             )}
                           </div>
@@ -4686,47 +4744,54 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
                   <div
                     style={{
+                      margin: '0 6px',
                       padding: '10px 18px',
-                      borderRadius: 7,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 12,
+                      borderRadius: 9,
                       background: `linear-gradient(180deg, ${nm.highlight} 0%, ${nm.cardBg} 48%, ${nm.border} 100%)`,
                       border: '2.5px solid #FFE85E',
-                      boxShadow: '0 0 0 2px #1E0B03, 0 4px 10px rgba(0,0,0,0.5)',
-                      clipPath: 'polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)',
+                      boxShadow: '0 0 0 2px #1E0B03, inset 0 1.5px 0 rgba(255,255,245,0.48), 0 4px 10px rgba(0,0,0,0.5)',
+                      transform: 'skewX(-6deg)',
                     }}
                   >
-                    <ElementBadge type={newSk.type} size={42} fontSize={22} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <span className="stroke-text" style={{ fontSize: 19, fontWeight: 900, color: '#FFF' }}>
-                          {newSk.name}
-                        </span>
-                        <span className="stroke-text tabular" style={{ fontSize: 13, fontWeight: 800, color: '#FFF4C2' }}>
-                          {newSk.category} · 威力{' '}
-                          {newSk.power > 0 ? newSk.power : newSk.halfHp ? '半血' : newSk.fixedDamage ? newSk.fixedDamage : '无'} · 命中{' '}
-                          {newSk.accuracy >= 999 || newSk.accuracy <= 0 ? '必中' : `${newSk.accuracy}%`} · PP {newSk.pp}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 13, fontWeight: 800, color: '#FFFDF5', marginTop: 3, lineHeight: 1.4, whiteSpace: 'normal', wordBreak: 'break-word' }}>
-                        {newSk.description}
-                      </div>
-                    </div>
-                    <span
+                    <div
                       style={{
-                        padding: '3px 10px',
-                        borderRadius: 4,
-                        flexShrink: 0,
-                        background: '#FFE85E',
-                        color: '#2B0F02',
-                        fontSize: 12,
-                        fontWeight: 900,
-                        border: '1.8px solid #1E0B03',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        transform: 'skewX(6deg)',
                       }}
                     >
-                      新招
-                    </span>
+                      <ElementBadge type={newSk.type} size={42} fontSize={22} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span className="stroke-text" style={{ fontSize: 19, fontWeight: 900, color: '#FFF' }}>
+                            {newSk.name}
+                          </span>
+                          <span className="stroke-text tabular" style={{ fontSize: 13, fontWeight: 800, color: '#FFF4C2' }}>
+                            {newSk.category} · 威力{' '}
+                            {newSk.power > 0 ? newSk.power : newSk.halfHp ? '半血' : newSk.fixedDamage ? newSk.fixedDamage : '无'} · 命中{' '}
+                            {newSk.accuracy >= 999 || newSk.accuracy <= 0 ? '必中' : `${newSk.accuracy}%`} · PP {newSk.pp}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: '#FFFDF5', marginTop: 3, lineHeight: 1.4, whiteSpace: 'normal', wordBreak: 'break-word' }}>
+                          {newSk.description}
+                        </div>
+                      </div>
+                      <span
+                        style={{
+                          padding: '3px 10px',
+                          borderRadius: 5,
+                          flexShrink: 0,
+                          background: '#FFE85E',
+                          color: '#2B0F02',
+                          fontSize: 12,
+                          fontWeight: 900,
+                          border: '1.8px solid #1E0B03',
+                        }}
+                      >
+                        新招
+                      </span>
+                    </div>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 11, width: '100%' }}>
@@ -4789,10 +4854,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                             style={{
                               flexShrink: 0,
                               padding: '5px 12px',
-                              borderRadius: 4,
+                              borderRadius: 5,
                               background: 'linear-gradient(180deg, #FFE474 0%, #ED9814 55%, #C66A08 100%)',
-                              border: '1.5px solid #1E0B03',
-                              clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
+                              border: '1.8px solid #1E0B03',
+                              boxShadow: 'inset 0 1px 0 #FFFDF2, 0 2px 0 #1E0B03',
+                              transform: 'skewX(-10deg)',
                               fontSize: 13,
                               fontWeight: 900,
                               color: '#FFFFFF',
@@ -4801,7 +4867,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            替换
+                            <span style={{ display: 'inline-block', transform: 'skewX(10deg)' }}>替换</span>
                           </span>
                         </button>
                       );
@@ -4872,9 +4938,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                   })}
                 </svg>
               )}
-              <img
-                src={assetUrl(getSpriteAssetPath(curSpId, activeEvo.isShiny))}
+              <BattleModalSprite
+                speciesId={curSpId}
+                isShiny={activeEvo.isShiny}
                 alt={showNew ? toSp.name : fromSp.name}
+                overrideFilter={
+                  activeEvo.stage === 'morphing'
+                    ? 'brightness(0) invert(1) drop-shadow(0 0 22px #FFF8B2)'
+                    : undefined
+                }
+                extraFilter="drop-shadow(0 10px 14px rgba(0,0,0,0.55))"
                 style={{
                   maxWidth: 248,
                   maxHeight: 248,
@@ -4888,12 +4961,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       : activeEvo.stage === 'done'
                         ? 'scale(1.06)'
                         : 'scale(1)',
-                  filter:
-                    activeEvo.stage === 'morphing'
-                      ? 'brightness(0) invert(1) drop-shadow(0 0 22px #FFF8B2)'
-                      : [getSpriteShinyFilter(curSpId, activeEvo.isShiny), 'drop-shadow(0 10px 14px rgba(0,0,0,0.55))']
-                          .filter(Boolean)
-                          .join(' '),
                 }}
               />
             </div>

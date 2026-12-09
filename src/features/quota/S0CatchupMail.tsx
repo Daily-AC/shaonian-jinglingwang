@@ -2,6 +2,7 @@ import React from 'react';
 import type { S0CatchupMailPayload } from '../../../shared/protocol.ts';
 import { ItemSpriteIcon, UiIcon, UnifiedModal } from '../../components/FlashChrome.tsx';
 import { HandPaintedIcon } from '../../components/Icons.tsx';
+import { InlineSpinner } from '../../components/InlineSpinner.tsx';
 import { audio } from '../../engine/audio.ts';
 import { formatDoubleGrowthRemaining, formatIslandDate } from './quotaMeta.ts';
 import '../../styles/quota-ghibli.css';
@@ -201,7 +202,7 @@ export const S0CatchupMailCard: React.FC<S0CatchupMailCardProps> = ({
                   void onClaim();
                 }}
               >
-                <GiftBoxEmblem size={17} />
+                {claiming ? <InlineSpinner size={14} tone="ink" /> : <GiftBoxEmblem size={17} />}
                 <span>{claiming ? '领取中...' : '一键领取！'}</span>
               </button>
             )}
@@ -389,7 +390,7 @@ export const S0CatchupMailModal: React.FC<S0CatchupMailModalProps> = ({
                   void onClaim();
                 }}
               >
-                <GiftBoxEmblem size={24} />
+                {claiming ? <InlineSpinner size={14} tone="ink" /> : <GiftBoxEmblem size={24} />}
                 <span>{claiming ? '正在放进背包...' : '一键领取礼物！'}</span>
               </button>
             )}

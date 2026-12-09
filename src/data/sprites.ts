@@ -1172,7 +1172,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     starTier: { metal: 'gold', stars: 2, label: '黄金2星' },
     radarRatios: { hp: 0.766, atk: 0.876, def: 0.752, spatk: 0.71, spdef: 0.814, spd: 0.793 },
     baseStats: { hp: 111, atk: 127, def: 109, spatk: 103, spdef: 118, spd: 115 },
-    baseStageId: 'yadi',
+    baseStageId: 'zhenyadi',
     isMega: true,
     isLegendary: true,
     learnset: [{ level: 1, skillId: 'moti' }, { level: 1, skillId: 'yeyu_mengxi' }, { level: 5, skillId: 'emo_diyu' }, { level: 12, skillId: 'yueye_jianglin' }, { level: 38, skillId: 'xiee_longyan' }, { level: 46, skillId: 'molong_jupao' }, { level: 54, skillId: 'shanggu_xuemai' }],
@@ -1328,7 +1328,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     starTier: { metal: 'gold', stars: 1, label: '黄金1星' },
     radarRatios: { hp: 0.82, atk: 0.76, def: 0.92, spatk: 0.56, spdef: 0.74, spd: 0.46 },
     baseStats: { hp: 119, atk: 110, def: 133, spatk: 81, spdef: 107, spd: 67 },
-    baseStageId: 'yanjiagui',
+    baseStageId: 'duonuo',
     learnset: [{ level: 1, skillId: 'yanbeng' }, { level: 1, skillId: 'hudun' }, { level: 5, skillId: 'dizhen' }, { level: 12, skillId: 'shachen_bao' }, { level: 38, skillId: 'dadi_xuanwo' }, { level: 46, skillId: 'shuzui_zhijing' }],
     catchRate: 28,
     expYield: 266,
@@ -1437,7 +1437,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     starTier: { metal: 'gold', stars: 2, label: '黄金2星' },
     radarRatios: { hp: 0.72, atk: 0.80, def: 0.68, spatk: 0.76, spdef: 0.69, spd: 0.78 },
     baseStats: { hp: 104, atk: 116, def: 99, spatk: 110, spdef: 100, spd: 113 },
-    baseStageId: 'chenjinghu',
+    baseStageId: 'chenchen',
     learnset: [{ level: 1, skillId: 'bingzhui' }, { level: 1, skillId: 'xuanbing_jinghua' }, { level: 5, skillId: 'bingshuang_zhiwu' }, { level: 12, skillId: 'mantian_piaoxue' }, { level: 38, skillId: 'jidong_hanliu' }, { level: 46, skillId: 'xuanbing_sanjie' }],
     catchRate: 24,
     expYield: 274,
@@ -1458,7 +1458,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     starTier: { metal: 'gold', stars: 2, label: '黄金2星' },
     radarRatios: { hp: 0.71, atk: 0.83, def: 0.66, spatk: 0.77, spdef: 0.65, spd: 0.81 },
     baseStats: { hp: 103, atk: 120, def: 96, spatk: 112, spdef: 94, spd: 117 },
-    baseStageId: 'yanxiaohu',
+    baseStageId: 'yanyan',
     learnset: [{ level: 1, skillId: 'huohua' }, { level: 1, skillId: 'lieyan_chongfeng' }, { level: 5, skillId: 'lieri_yanyang' }, { level: 12, skillId: 'diyu_zhanche' }, { level: 38, skillId: 'baolie_nuyan' }, { level: 46, skillId: 'fentian_lieyan' }],
     catchRate: 24,
     expYield: 276,
@@ -1479,7 +1479,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     starTier: { metal: 'gold', stars: 2, label: '黄金2星' },
     radarRatios: { hp: 0.72, atk: 0.70, def: 0.68, spatk: 0.82, spdef: 0.74, spd: 0.84 },
     baseStats: { hp: 104, atk: 102, def: 99, spatk: 119, spdef: 107, spd: 122 },
-    baseStageId: 'qiakesi',
+    baseStageId: 'rubi',
     isLegendary: true,
     learnset: [{ level: 1, skillId: 'kongqi_zhan' }, { level: 1, skillId: 'yishen_futi' }, { level: 5, skillId: 'wuying_xiangzhu' }, { level: 12, skillId: 'fengbao_qinxi' }, { level: 42, skillId: 'lizi_chongji' }, { level: 50, skillId: 'zhoulang_zhihun' }],
     catchRate: 20,
@@ -1501,7 +1501,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     starTier: { metal: 'gold', stars: 2, label: '黄金2星' },
     radarRatios: { hp: 0.73, atk: 0.84, def: 0.78, spatk: 0.66, spdef: 0.68, spd: 0.79 },
     baseStats: { hp: 106, atk: 122, def: 113, spatk: 96, spdef: 99, spd: 115 },
-    baseStageId: 'gangtiejialulu',
+    baseStageId: 'lulu',
     isLegendary: true,
     learnset: [{ level: 1, skillId: 'tiewei' }, { level: 1, skillId: 'xieyao' }, { level: 5, skillId: 'xuanfeng_zhuan' }, { level: 12, skillId: 'suolun_shexian' }, { level: 40, skillId: 'emo_diyu' }, { level: 48, skillId: 'duanzui_zhiren' }],
     catchRate: 20,
@@ -1523,7 +1523,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     starTier: { metal: 'silver', stars: 3, label: '白银3星' },
     radarRatios: { hp: 0.68, atk: 0.75, def: 0.64, spatk: 0.74, spdef: 0.63, spd: 0.79 },
     baseStats: { hp: 99, atk: 109, def: 93, spatk: 107, spdef: 91, spd: 115 },
-    baseStageId: 'leiyunao',
+    baseStageId: 'dianlili',
     learnset: [{ level: 1, skillId: 'dianji' }, { level: 1, skillId: 'dianguang_shihuo' }, { level: 5, skillId: 'shandian_hudun' }, { level: 12, skillId: 'shiwan_fute' }, { level: 36, skillId: 'mabi_dianzhan' }, { level: 44, skillId: 'dianci_pao' }],
     catchRate: 36,
     expYield: 242,
@@ -1544,7 +1544,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     starTier: { metal: 'gold', stars: 2, label: '黄金2星' },
     radarRatios: { hp: 0.74, atk: 0.72, def: 0.67, spatk: 0.85, spdef: 0.74, spd: 0.80 },
     baseStats: { hp: 107, atk: 104, def: 97, spatk: 123, spdef: 107, spd: 116 },
-    baseStageId: 'jiediwusi',
+    baseStageId: 'jiedi',
     isLegendary: true,
     learnset: [{ level: 1, skillId: 'anying_qiu' }, { level: 1, skillId: 'huoyan_youhuo' }, { level: 5, skillId: 'siling_qiu' }, { level: 12, skillId: 'baolie_nuyan' }, { level: 42, skillId: 'jiuyou_wushuang' }, { level: 50, skillId: 'fentian_lieyan' }],
     catchRate: 20,
@@ -1616,6 +1616,9 @@ export const HURT_SPRITE_IDS: ReadonlySet<string> = new Set([
   'liehunshou',
 ]);
 
+/** 拥有独立异色残血立绘 (`*_shiny_hurt.png`) 的核心精灵集合 */
+export const SHINY_HURT_SPRITE_IDS: ReadonlySet<string> = new Set(['huobaotu']);
+
 /** 获取精灵透明立绘路径（支持 5 品异色 `_shiny.png` 与外观切换） */
 export function getSpriteAssetPath(speciesId: string, isShiny = false): string {
   const sp = getSpecies(speciesId);
@@ -1629,8 +1632,8 @@ export function getSpriteAssetPath(speciesId: string, isShiny = false): string {
 export function getHurtSpriteAssetPath(speciesId: string, isShiny = false): string | null {
   const sp = getSpecies(speciesId);
   if (!HURT_SPRITE_IDS.has(sp.spriteKey)) return null;
-  if (isShiny && sp.spriteKey === 'huobaotu') {
-    return './assets/sprites/huobaotu_shiny_hurt.png';
+  if (isShiny && SHINY_HURT_SPRITE_IDS.has(sp.spriteKey)) {
+    return `./assets/sprites/${sp.spriteKey}_shiny_hurt.png`;
   }
   return `./assets/sprites/${sp.spriteKey}_hurt.png`;
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { RemotePlayerState } from '../../shared/protocol.ts';
+import { isPrivateSoloMap, type RemotePlayerState } from '../../shared/protocol.ts';
 import type {
   AmbienceType,
   MapDef,
@@ -10,6 +10,7 @@ import type {
   QuestStepDef,
   SaveSlot,
   WalkBounds,
+  WildSpawnDef,
 } from '../data/types.ts';
 import {
   getSpecies,
@@ -19,6 +20,13 @@ import {
 import { ALL_GYMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { getDisplaySpeciesId, isMaxIvs } from '../engine/core.ts';
+import {
+  pushRemoteSample,
+  REMOTE_TELEPORT_SNAP_PX,
+  sampleRemotePosition,
+  type RemoteMotionEvent,
+  type RemotePositionSample,
+} from '../engine/multiplayer.ts';
 import {
   ENTITY_SCALE,
   getRenderDpr,
@@ -38,6 +46,9 @@ import {
   resolveHeroWalkFrame,
 } from './FlashChrome.tsx';
 import { applyLocalAssetFallback, assetUrl, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
+import { roundedRectPath } from '../utils/canvasHelpers.ts';
+import { pickRespawnWildSpawn, sampleWeightedWildSpawns } from '../engine/wildSpawns.ts';
+export { pickRespawnWildSpawn, sampleWeightedWildSpawns };
 import { getPerfSnapshot } from '../engine/perfProfile.ts';
 import { getAuthoritativeIslandClock } from '../features/quota/quotaMeta.ts';
 
@@ -132,6 +143,7 @@ export interface WorldStageProps {
         remoteChatBubbles?: Record<string, { text: string; expiresAt: number }>;
       }) => void,
     ): () => void;
+    subscribeRemoteMotion?: (listener: (evt: RemoteMotionEvent) => void) => () => void;
     getSnapshot?: () => {
       remotePlayers: RemotePlayerState[];
       remoteChatBubbles?: Record<string, { text: string; expiresAt: number }>;
@@ -202,14 +214,26 @@ interface RemoteInterpState {
   facing: 'left' | 'right';
   dirY: 'f' | 'b';
   moving: boolean;
+  visualMoving: boolean;
   walkPhase: number;
   walkSeqIdx: number;
   walkTimer: number;
+  samples: RemotePositionSample[];
+  lastSeq: number;
+  justSnapped: boolean;
+  followerX: number;
+  followerY: number;
+  followerFacing: 'left' | 'right';
+  followerBob: number;
+  followerSpeed: number;
+  followerSpeciesId: string | null;
+  followerShiny: boolean;
+  followerImgFailed: boolean;
   player: RemotePlayerState;
 }
 
 const MANOR_ALTAR_DISC = { x: 206, y: 290, rx: 74, ry: 31 } as const;
-const MANOR_FREE_BADGE_POS = { x: 202, y: 228 } as const;
+const MANOR_FREE_BADGE_POS = { x: 206, y: 228 } as const;
 const MANOR_STOVE_STEAM_POS = { x: 874, y: 210 } as const;
 
 const MANOR_HOTSPOTS: ReadonlyArray<{
@@ -845,6 +869,14 @@ function buildStaticWildObstacles(map: MapDef): ClearanceZone[] {
   for (const ds of map.displaySprites ?? []) {
     zones.push({ x: ds.x, y: ds.y, rx: 96, ry: 68 });
   }
+  for (const egg of map.easterEggs ?? []) {
+    zones.push({
+      x: egg.x + egg.w / 2,
+      y: egg.y + egg.h / 2 + 12,
+      rx: Math.max(84, egg.w / 2 + 50),
+      ry: Math.max(74, egg.h / 2 + 40),
+    });
+  }
   for (const portal of map.portals) {
     zones.push({
       x: portal.x,
@@ -937,55 +969,66 @@ function pickClearWildAnchor(
 
 const DEFAULT_WILD_Y_FACTORS = [0.28, 0.72, 0.34, 0.76, 0.48] as const;
 
+function buildWildEntity(
+  map: MapDef,
+  def: WildSpawnDef,
+  slotIndex: number,
+  totalSlots: number,
+  zones: ClearanceZone[],
+  isWeekend: boolean,
+  idSuffix?: number,
+): WildEntity {
+  const spanX = map.walkBounds.maxX - map.walkBounds.minX;
+  const spanY = map.walkBounds.maxY - map.walkBounds.minY;
+  const lvSpan = Math.max(0, def.maxLevel - def.minLevel);
+  const level = def.minLevel + Math.floor(Math.random() * (lvSpan + 1));
+  const baseShiny = def.shinyChance ?? 0.04;
+  const shinyRate =
+    map.worldMapCategory === 'eco' && isWeekend ? Math.min(0.45, baseShiny * 3) : baseShiny;
+  const isShiny = Math.random() < shinyRate;
+
+  const yFactor = DEFAULT_WILD_Y_FACTORS[slotIndex % DEFAULT_WILD_Y_FACTORS.length];
+  const rawX =
+    def.anchor?.x ??
+    map.walkBounds.minX + ((slotIndex + 0.5) / Math.max(1, totalSlots)) * spanX;
+  const rawY = def.anchor?.y ?? map.walkBounds.minY + spanY * yFactor;
+  const safe = pickClearWildAnchor(rawX, rawY, map, zones);
+  zones.push({ x: safe.x, y: safe.y, rx: 108, ry: 58 });
+
+  return {
+    id:
+      idSuffix !== undefined
+        ? `${map.id}_w_${slotIndex}_${def.speciesId}_${idSuffix}`
+        : `${map.id}_w_${slotIndex}_${def.speciesId}`,
+    speciesId: def.speciesId,
+    level,
+    isShiny,
+    anchorX: safe.x,
+    anchorY: safe.y,
+    x: safe.x,
+    y: safe.y,
+    targetX: safe.x,
+    targetY: safe.y,
+    facing: slotIndex % 2 === 0 ? 'left' : 'right',
+    waitTimer: 1.2 + Math.random() * 2.2,
+    phase: Math.random() * Math.PI * 2,
+  };
+}
+
 function createWildEntities(map: MapDef): WildEntity[] {
   if (!map.wildSpawns.length || map.maxVisibleWild <= 0) return [];
   const count = Math.min(map.maxVisibleWild, map.wildSpawns.length);
-  const pool = [...map.wildSpawns];
-
-  // 确保 11 号公路绵绵球一定在首屏刷新（便于新手捕捉教学！）
-  if (map.id === 'route11') {
-    pool.sort((a, b) => (a.speciesId === 'mianmianqiu' ? -1 : b.speciesId === 'mianmianqiu' ? 1 : 0));
-  }
+  // 确保 11 号公路绵绵球一定在首屏槽位 0 刷新（便于新手捕捉教学！）
+  const guaranteed = map.id === 'route11' ? ['mianmianqiu'] : undefined;
+  const chosen = sampleWeightedWildSpawns(map.wildSpawns, count, Math.random, guaranteed);
 
   const list: WildEntity[] = [];
   const zones = buildStaticWildObstacles(map);
   const islandClock = getAuthoritativeIslandClock();
   const isWeekend = islandClock.isWeekend;
-  const spanX = map.walkBounds.maxX - map.walkBounds.minX;
-  const spanY = map.walkBounds.maxY - map.walkBounds.minY;
 
-  for (let i = 0; i < count; i += 1) {
-    const def = pool[i % pool.length];
-    const lvSpan = Math.max(0, def.maxLevel - def.minLevel);
-    const level = def.minLevel + Math.floor(Math.random() * (lvSpan + 1));
-    const baseShiny = def.shinyChance ?? 0.04;
-    const shinyRate = map.worldMapCategory === 'eco' && isWeekend ? Math.min(0.45, baseShiny * 3) : baseShiny;
-    const isShiny = Math.random() < shinyRate;
-
-    const yFactor = DEFAULT_WILD_Y_FACTORS[i % DEFAULT_WILD_Y_FACTORS.length];
-    const rawX =
-      def.anchor?.x ??
-      map.walkBounds.minX + ((i + 0.5) / count) * spanX;
-    const rawY =
-      def.anchor?.y ?? (map.walkBounds.minY + spanY * yFactor);
-    const safe = pickClearWildAnchor(rawX, rawY, map, zones);
-    zones.push({ x: safe.x, y: safe.y, rx: 108, ry: 58 });
-
-    list.push({
-      id: `${map.id}_w_${i}_${def.speciesId}`,
-      speciesId: def.speciesId,
-      level,
-      isShiny,
-      anchorX: safe.x,
-      anchorY: safe.y,
-      x: safe.x,
-      y: safe.y,
-      targetX: safe.x,
-      targetY: safe.y,
-      facing: i % 2 === 0 ? 'left' : 'right',
-      waitTimer: 1.2 + Math.random() * 2.2,
-      phase: Math.random() * Math.PI * 2,
-    });
+  for (let i = 0; i < chosen.length; i += 1) {
+    list.push(buildWildEntity(map, chosen[i], i, count, zones, isWeekend));
   }
   return list;
 }
@@ -1303,7 +1346,7 @@ function drawSpeechBubble(ctx: CanvasRenderingContext2D, x: number, y: number, t
   const by = Math.max(14, y - bh);
 
   ctx.beginPath();
-  ctx.roundRect(bx, by, bw, bh, 10);
+  roundedRectPath(ctx, bx, by, bw, bh, 10);
   ctx.fillStyle = '#FFFFFF';
   ctx.strokeStyle = '#1B0904';
   ctx.lineWidth = 2.4;
@@ -1450,6 +1493,18 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
   const prevSoakActiveRef = useRef(Boolean(props.hotSpringSoak?.active));
   const remoteInterpRef = useRef<Map<string, RemoteInterpState>>(new Map());
   const remoteBubblesRef = useRef<Record<string, { text: string; expiresAt: number }>>({});
+  const wildRespawnSeqRef = useRef(0);
+  const engagedWildRef = useRef<{
+    wildId: string;
+    speciesId: string;
+    slotIndex: number;
+    mapId: MapDef['id'];
+    battlesWon: number;
+    wildCaught: number;
+    stamina: number;
+    engagedAt: number;
+    sawDisabled: boolean;
+  } | null>(null);
   const homeRendererRef = useRef<SceneHooks | null>(null);
   const route11RendererRef = useRef<SceneHooks | null>(null);
   if (!homeRendererRef.current) homeRendererRef.current = createHomeSceneRenderer();
@@ -1546,28 +1601,92 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     time: 0,
   });
 
-  // 同步同图远端在线训练师平滑插值缓冲并预加载其服装帧（每条移动消息都走这里，不触发 React 渲染）
+  // 同步同图远端在线训练师快照插值缓冲，并预加载全部行走帧与跟随精灵立绘（不触发 React 渲染）
   useEffect(() => {
     const map = remoteInterpRef.current;
+
+    const preloadRemoteAssets = (rp: RemotePlayerState) => {
+      const genderKey: 'boy' | 'girl' = rp.avatar.gender === 'F' ? 'girl' : 'boy';
+      const costumeId = rp.avatar.costumeId || 'starter_cap';
+      if (costumeId === 'starter_cap') {
+        for (const dir of ['f', 'b'] as const) {
+          for (const frame of ['idle', 'step1', 'step2'] as const) {
+            getCachedImage(resolveHeroWalkFrame(genderKey, dir, frame));
+          }
+        }
+      } else {
+        getCachedImage(resolveHeroCostumeSprite(genderKey, costumeId));
+      }
+
+      const followerId = rp.avatar.followerSpeciesId || null;
+      const followerShiny = Boolean(rp.avatar.followerShiny);
+      if (followerId) {
+        getCachedImage(getSpriteAssetPath(followerId, followerShiny));
+        if (followerShiny) {
+          getCachedImage(getSpriteAssetPath(followerId, false));
+        }
+      }
+    };
+
     const apply = (incoming: RemotePlayerState[]) => {
+      if (isPrivateSoloMap(propsRef.current.map.id)) {
+        map.clear();
+        return;
+      }
+      const nowMs = performance.now();
       const activeIds = new Set<string>();
       for (const rp of incoming) {
         if (rp.playerId === propsRef.current.selfPlayerId || rp.mapId !== propsRef.current.map.id) continue;
         activeIds.add(rp.playerId);
-        const genderKey: 'boy' | 'girl' = rp.avatar.gender === 'F' ? 'girl' : 'boy';
-        const costumeId = rp.avatar.costumeId || 'starter_cap';
-        if (costumeId === 'starter_cap') {
-          getCachedImage(resolveHeroWalkFrame(genderKey, rp.dirY, 'idle'));
-        } else {
-          getCachedImage(resolveHeroCostumeSprite(genderKey, costumeId));
-        }
+        preloadRemoteAssets(rp);
+        const followerSpeciesId = rp.avatar.followerSpeciesId || null;
+        const followerShiny = Boolean(rp.avatar.followerShiny);
         const existing = map.get(rp.playerId);
         if (existing) {
-          existing.targetX = rp.x;
-          existing.targetY = rp.y;
-          existing.facing = rp.facing;
-          existing.dirY = rp.dirY;
-          existing.moving = rp.moving;
+          const followerChanged =
+            existing.followerSpeciesId !== followerSpeciesId ||
+            existing.followerShiny !== followerShiny;
+          if (followerChanged) {
+            existing.followerSpeciesId = followerSpeciesId;
+            existing.followerShiny = followerShiny;
+            existing.followerImgFailed = false;
+            if (followerSpeciesId && !existing.player.avatar.followerSpeciesId) {
+              existing.followerX = existing.renderX - 42;
+              existing.followerY = existing.renderY + 8;
+              existing.followerFacing = existing.facing;
+            }
+          }
+
+          const isSeqReset = rp.seq === 0 && existing.lastSeq > 0;
+          const isNewMotion =
+            isSeqReset ||
+            rp.seq > existing.lastSeq ||
+            (rp.seq === 0 &&
+              (rp.x !== existing.targetX ||
+                rp.y !== existing.targetY ||
+                rp.facing !== existing.facing ||
+                rp.dirY !== existing.dirY ||
+                rp.moving !== existing.moving));
+          if (isNewMotion) {
+            const snapped = pushRemoteSample(existing.samples, {
+              t: nowMs,
+              x: rp.x,
+              y: rp.y,
+              facing: rp.facing,
+              dirY: rp.dirY,
+              moving: rp.moving,
+              seq: rp.seq,
+            });
+            if (snapped) {
+              existing.justSnapped = true;
+            }
+            existing.lastSeq = rp.seq;
+            existing.targetX = rp.x;
+            existing.targetY = rp.y;
+            existing.facing = rp.facing;
+            existing.dirY = rp.dirY;
+            existing.moving = rp.moving;
+          }
           existing.player = rp;
         } else {
           map.set(rp.playerId, {
@@ -1578,9 +1697,31 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             facing: rp.facing,
             dirY: rp.dirY,
             moving: rp.moving,
+            visualMoving: false,
             walkPhase: 0,
             walkSeqIdx: 0,
             walkTimer: 0,
+            samples: [
+              {
+                t: nowMs,
+                x: rp.x,
+                y: rp.y,
+                facing: rp.facing,
+                dirY: rp.dirY,
+                moving: rp.moving,
+                seq: rp.seq,
+              },
+            ],
+            lastSeq: rp.seq,
+            justSnapped: false,
+            followerX: rp.x - 42,
+            followerY: rp.y + 8,
+            followerFacing: rp.facing,
+            followerBob: 0,
+            followerSpeed: 0,
+            followerSpeciesId,
+            followerShiny,
+            followerImgFailed: false,
             player: rp,
           });
         }
@@ -1591,12 +1732,14 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         }
       }
     };
-    if (!props.remoteFeed || props.map.id === 'home') {
+
+    if (!props.remoteFeed || isPrivateSoloMap(props.map.id)) {
       apply([]);
       remoteBubblesRef.current = {};
       return undefined;
     }
-    return props.remoteFeed.subscribe((snap) => {
+
+    const unsubSnap = props.remoteFeed.subscribe((snap) => {
       apply(snap.remotePlayers);
       if (snap.remoteChatBubbles) {
         remoteBubblesRef.current = { ...snap.remoteChatBubbles };
@@ -1604,6 +1747,47 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         remoteBubblesRef.current = {};
       }
     });
+
+    const unsubMotion = props.remoteFeed.subscribeRemoteMotion?.((evt) => {
+      if (isPrivateSoloMap(propsRef.current.map.id)) return;
+      if (evt.playerId === propsRef.current.selfPlayerId || evt.mapId !== propsRef.current.map.id) {
+        return;
+      }
+      const existing = map.get(evt.playerId);
+      if (!existing || evt.seq <= existing.lastSeq) return;
+      const snapped = pushRemoteSample(existing.samples, {
+        t: evt.receivedAt,
+        x: evt.x,
+        y: evt.y,
+        facing: evt.facing,
+        dirY: evt.dirY,
+        moving: evt.moving,
+        seq: evt.seq,
+      });
+      if (snapped) {
+        existing.justSnapped = true;
+      }
+      existing.lastSeq = evt.seq;
+      existing.targetX = evt.x;
+      existing.targetY = evt.y;
+      existing.facing = evt.facing;
+      existing.dirY = evt.dirY;
+      existing.moving = evt.moving;
+      existing.player = {
+        ...existing.player,
+        x: evt.x,
+        y: evt.y,
+        facing: evt.facing,
+        dirY: evt.dirY,
+        moving: evt.moving,
+        seq: evt.seq,
+      };
+    });
+
+    return () => {
+      unsubSnap();
+      unsubMotion?.();
+    };
   }, [props.remoteFeed, props.selfPlayerId, props.map.id]);
 
   // 地图或服装变更时预加载资源 & 初始化位置/明雷/氛围粒子
@@ -1735,6 +1919,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     st.wilds = createWildEntities(map);
     st.ripple = null;
     st.keys.clear();
+    engagedWildRef.current = null;
     remoteInterpRef.current.clear();
     remoteBubblesRef.current = {};
 
@@ -1744,6 +1929,118 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       else st.particles[i].active = false;
     }
   }, [props.map.id]);
+
+  // 野外战斗结束返回地图后，按权重重抽被击败/收服槽位（优先刷新当前地图上未露面的精灵，保证全物种轮换）
+  useEffect(() => {
+    const rec = engagedWildRef.current;
+    if (!rec) return;
+    if (rec.mapId !== props.map.id) {
+      engagedWildRef.current = null;
+      return;
+    }
+    if (props.disabled) {
+      if (!rec.sawDisabled) {
+        if (Date.now() - rec.engagedAt <= 1500) {
+          rec.sawDisabled = true;
+        } else {
+          engagedWildRef.current = null;
+        }
+      }
+      return;
+    }
+    if (!rec.sawDisabled) return;
+
+    engagedWildRef.current = null;
+    const didWildEncounter =
+      props.save.stats.battlesWon > rec.battlesWon ||
+      props.save.stats.wildCaught > rec.wildCaught ||
+      props.save.stamina < rec.stamina;
+    if (!didWildEncounter) return;
+
+    const map = props.map;
+    if (!map.wildSpawns.length || map.maxVisibleWild <= 0) return;
+    const st = stateRef.current;
+    const idx = st.wilds.findIndex((w) => w.id === rec.wildId);
+    const slotIndex =
+      idx >= 0 ? idx : Math.min(rec.slotIndex, Math.max(0, st.wilds.length - 1));
+    const others = st.wilds.filter((_, i) => i !== slotIndex);
+    const visibleSpecies = new Set(others.map((w) => w.speciesId));
+
+    // 新手第 2 步 11 号公路保底绵绵球不缺席
+    let nextDef: WildSpawnDef | null = null;
+    if (
+      map.id === 'route11' &&
+      (props.tutorialStep ?? 6) === 2 &&
+      !visibleSpecies.has('mianmianqiu')
+    ) {
+      nextDef = map.wildSpawns.find((s) => s.speciesId === 'mianmianqiu') ?? null;
+    }
+    if (!nextDef) {
+      nextDef = pickRespawnWildSpawn(map.wildSpawns, visibleSpecies, rec.speciesId, Math.random);
+    }
+    if (!nextDef) return;
+
+    const zones = buildStaticWildObstacles(map);
+    for (const other of others) {
+      zones.push({ x: other.anchorX, y: other.anchorY, rx: 108, ry: 58 });
+    }
+    wildRespawnSeqRef.current += 1;
+    const isWeekend = getAuthoritativeIslandClock().isWeekend;
+    const count = Math.min(map.maxVisibleWild, map.wildSpawns.length);
+    const replacement = buildWildEntity(
+      map,
+      nextDef,
+      slotIndex,
+      count,
+      zones,
+      isWeekend,
+      wildRespawnSeqRef.current,
+    );
+    getCachedImage(getSpriteAssetPath(replacement.speciesId, replacement.isShiny));
+    if (replacement.isShiny) {
+      getCachedImage(getSpriteAssetPath(replacement.speciesId, false));
+    }
+    if (idx >= 0) {
+      st.wilds[idx] = replacement;
+    } else if (st.wilds.length < count) {
+      st.wilds.push(replacement);
+    } else if (st.wilds.length > 0) {
+      st.wilds[slotIndex] = replacement;
+    }
+    if (st.hover?.kind === 'wild' && st.hover.id === rec.wildId) {
+      st.hover = null;
+    }
+  }, [
+    props.disabled,
+    props.map,
+    props.save.stats.battlesWon,
+    props.save.stats.wildCaught,
+    props.save.stamina,
+    props.tutorialStep,
+  ]);
+
+  const engageWildEntity = (w: WildEntity) => {
+    const p = propsRef.current;
+    const st = stateRef.current;
+    const slotIndex = st.wilds.findIndex((item) => item.id === w.id);
+    engagedWildRef.current = {
+      wildId: w.id,
+      speciesId: w.speciesId,
+      slotIndex: slotIndex >= 0 ? slotIndex : 0,
+      mapId: p.map.id,
+      battlesWon: p.save.stats.battlesWon,
+      wildCaught: p.save.stats.wildCaught,
+      stamina: p.save.stamina,
+      engagedAt: Date.now(),
+      sawDisabled: false,
+    };
+    p.onEngageWild({
+      speciesId: w.speciesId,
+      level: w.level,
+      isShiny: w.isShiny,
+      isDreamCatch: p.map.isTownDreamCatch,
+    });
+  };
 
   // 触发最近可交互对象（供 Space/E 键与外部句柄调用）
   const interactNearest = (): boolean => {
@@ -1790,12 +2087,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       const d = Math.hypot(w.x - st.px, w.y - st.py);
       consider(d, () => {
         audio.playSfx('click');
-        p.onEngageWild({
-          speciesId: w.speciesId,
-          level: w.level,
-          isShiny: w.isShiny,
-          isDreamCatch: p.map.isTownDreamCatch,
-        });
+        engageWildEntity(w);
       });
     }
     const isFtueInteract = (p.tutorialStep ?? 6) < 6;
@@ -1977,12 +2269,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           ? st.wilds.find((w) => w.speciesId === 'mianmianqiu') ?? st.wilds[0]
           : st.wilds[0];
       if (!target) return false;
-      p.onEngageWild({
-        speciesId: target.speciesId,
-        level: target.level,
-        isShiny: target.isShiny,
-        isDreamCatch: p.map.isTownDreamCatch,
-      });
+      engageWildEntity(target);
       return true;
     },
     enterHotSpring: () => {
@@ -2113,11 +2400,13 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             st.moving = false;
             st.walkSeqIdx = 0;
             st.walkTimer = 0;
-            const stopSig = `${Math.round(st.px)},${Math.round(st.py)},${st.facing},${st.dirY},0`;
+            const stopX = Math.round(st.px * 10) / 10;
+            const stopY = Math.round(st.py * 10) / 10;
+            const stopSig = `${stopX.toFixed(1)},${stopY.toFixed(1)},${st.facing},${st.dirY},0`;
             st.lastReportedMotion = stopSig;
             p.onMotionChange?.({
-              x: Math.round(st.px),
-              y: Math.round(st.py),
+              x: stopX,
+              y: stopY,
               facing: st.facing,
               dirY: st.dirY,
               moving: false,
@@ -2321,32 +2610,55 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         }
       }
 
-      const motionSig = `${Math.round(st.px)},${Math.round(st.py)},${st.facing},${st.dirY},${st.moving ? 1 : 0}`;
+      const motionX = Math.round(st.px * 10) / 10;
+      const motionY = Math.round(st.py * 10) / 10;
+      const motionSig = `${motionX.toFixed(1)},${motionY.toFixed(1)},${st.facing},${st.dirY},${st.moving ? 1 : 0}`;
       if (!p.disabled && motionSig !== st.lastReportedMotion) {
         st.lastReportedMotion = motionSig;
         p.onMotionChange?.({
-          x: Math.round(st.px),
-          y: Math.round(st.py),
+          x: motionX,
+          y: motionY,
           facing: st.facing,
           dirY: st.dirY,
           moving: st.moving,
         });
       }
 
-      // 1B. 同图远端在线玩家 60fps 平滑插值推进
-      const remoteLerp = 1 - Math.exp(-14 * dt);
+      // 1B. 同图远端在线玩家 60fps 快照缓冲插值 + 跟随宠平滑追踪
+      const sampleNow = performance.now();
+      const remoteBlend = 1 - Math.exp(-26 * dt);
+      const remoteFollowerLerp = 1 - Math.exp(-5.4 * dt);
       for (const interp of remoteInterpRef.current.values()) {
-        const dx = interp.targetX - interp.renderX;
-        const dy = interp.targetY - interp.renderY;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 0.4) {
-          interp.renderX = interp.targetX;
-          interp.renderY = interp.targetY;
-        } else {
-          interp.renderX += dx * remoteLerp;
-          interp.renderY += dy * remoteLerp;
+        const sampled = sampleRemotePosition(interp.samples, sampleNow);
+        const targetX = sampled ? sampled.x : interp.targetX;
+        const targetY = sampled ? sampled.y : interp.targetY;
+        if (sampled) {
+          interp.facing = sampled.facing;
+          interp.dirY = sampled.dirY;
+          interp.moving = sampled.moving;
         }
-        const visualMoving = interp.moving || dist > 1.8;
+
+        const prevRx = interp.renderX;
+        const prevRy = interp.renderY;
+        const dx = targetX - interp.renderX;
+        const dy = targetY - interp.renderY;
+        const dist = Math.hypot(dx, dy);
+        const snappedNow = interp.justSnapped || dist > REMOTE_TELEPORT_SNAP_PX;
+        if (snappedNow || dist < 0.25) {
+          interp.renderX = targetX;
+          interp.renderY = targetY;
+          interp.justSnapped = false;
+        } else {
+          interp.renderX += dx * remoteBlend;
+          interp.renderY += dy * remoteBlend;
+        }
+
+        const visualSpeed = snappedNow
+          ? 0
+          : Math.hypot(interp.renderX - prevRx, interp.renderY - prevRy) / dt;
+        const visualMoving = visualSpeed > 6;
+        interp.visualMoving = visualMoving;
+
         if (visualMoving) {
           interp.walkTimer += dt;
           interp.walkPhase += dt / (WALK_FRAME_SEC * 4);
@@ -2357,6 +2669,33 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         } else {
           interp.walkSeqIdx = 0;
           interp.walkTimer = 0;
+        }
+
+        if (interp.followerSpeciesId) {
+          const desiredFx = interp.renderX + (interp.facing === 'right' ? -42 : 42);
+          const desiredFy = interp.renderY + (interp.dirY === 'b' ? 12 : 6);
+          const fDist = Math.hypot(desiredFx - interp.followerX, desiredFy - interp.followerY);
+          if (snappedNow || fDist > REMOTE_TELEPORT_SNAP_PX) {
+            interp.followerX = desiredFx;
+            interp.followerY = desiredFy;
+            interp.followerSpeed = 0;
+            interp.followerBob = 0;
+          } else {
+            const prevFx = interp.followerX;
+            const prevFy = interp.followerY;
+            interp.followerX += (desiredFx - interp.followerX) * remoteFollowerLerp;
+            interp.followerY += (desiredFy - interp.followerY) * remoteFollowerLerp;
+            interp.followerSpeed =
+              Math.hypot(interp.followerX - prevFx, interp.followerY - prevFy) / dt;
+            if (interp.followerSpeed > 22) {
+              interp.followerBob = Math.abs(Math.sin(st.time * 12 + interp.walkPhase)) * 6.5;
+            } else {
+              interp.followerBob *= Math.exp(-12 * dt);
+            }
+          }
+          if (Math.abs(interp.renderX - interp.followerX) > 4) {
+            interp.followerFacing = interp.renderX >= interp.followerX ? 'right' : 'left';
+          }
         }
       }
 
@@ -2388,12 +2727,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             st.targetX = null;
             st.targetY = null;
             audio.playSfx('click');
-            p.onEngageWild({
-              speciesId: w.speciesId,
-              level: w.level,
-              isShiny: w.isShiny,
-              isDreamCatch: p.map.isTownDreamCatch,
-            });
+            engageWildEntity(w);
           } else if (st.targetX === null) {
             st.targetX = w.x;
             st.targetY = w.y;
@@ -2896,7 +3230,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               const tagY = dsHd.y - drawSize * 0.92 + hoverY - 12 * s;
               ctx.save();
               ctx.beginPath();
-              ctx.roundRect(dsHd.x - 34, tagY - 11, 68, 22, 6);
+              roundedRectPath(ctx, dsHd.x - 34, tagY - 11, 68, 22, 6);
               ctx.fillStyle = '#FFE14D';
               ctx.strokeStyle = '#1B0904';
               ctx.lineWidth = 2.2;
@@ -2954,12 +3288,71 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         });
       }
 
-      // 同图联机在线训练师
-      if (p.hideMode === 0) {
+      // 同图联机在线训练师与其跟随精灵
+      if (p.hideMode === 0 && !isPrivateSoloMap(p.map.id)) {
         const nowBubbleMs = Date.now();
         for (const interp of remoteInterpRef.current.values()) {
           const rp = interp.player;
           if (rp.playerId === p.selfPlayerId || rp.mapId !== p.map.id) continue;
+
+          // 远端训练师的跟随精灵（独立 Y 轴深度排序）
+          if (interp.followerSpeciesId && !interp.followerImgFailed) {
+            const fSpeciesId = interp.followerSpeciesId;
+            const fShiny = interp.followerShiny;
+            drawables.push({
+              y: interp.followerY,
+              draw: () => {
+                const primaryEntry = getCachedImage(getSpriteAssetPath(fSpeciesId, fShiny));
+                const fallbackEntry = fShiny
+                  ? getCachedImage(getSpriteAssetPath(fSpeciesId, false))
+                  : null;
+                if (
+                  primaryEntry.status === 'error' &&
+                  (!fShiny || fallbackEntry?.status === 'error')
+                ) {
+                  interp.followerImgFailed = true;
+                  return;
+                }
+
+                const rfHd = worldToHd(interp.followerX, interp.followerY);
+                if (fShiny) {
+                  ctx.save();
+                  ctx.globalAlpha = 0.44;
+                  drawRoyalRainbowHalo(ctx, rfHd.x, rfHd.y, 26 * s, 10 * s, st.time);
+                  ctx.restore();
+                }
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.ellipse(rfHd.x, rfHd.y, 21 * s, 8 * s, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(72, 198, 255, 0.14)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(72, 198, 255, 0.56)';
+                ctx.lineWidth = 2 * s;
+                ctx.stroke();
+                ctx.restore();
+                drawContactShadow(ctx, rfHd.x, rfHd.y, 18.5 * s, 6.8 * s, 0.30);
+
+                const { img, filter } = resolveSpriteImage(fSpeciesId, fShiny);
+                if (img) {
+                  const sz = 76 * s;
+                  const runHop = interp.followerBob * s;
+                  const baseFlip = interp.followerFacing === 'right' ? -1 : 1;
+                  const breathe =
+                    interp.followerSpeed <= 22 ? 1 + 0.022 * Math.sin(st.time * 3.1 + 1.1) : 1;
+                  ctx.save();
+                  ctx.translate(rfHd.x, rfHd.y - runHop);
+                  ctx.scale(baseFlip, breathe);
+                  if (filter) {
+                    ctx.filter = filter;
+                  }
+                  ctx.drawImage(img, -sz / 2, -sz * 0.92, sz, sz);
+                  ctx.restore();
+                }
+              },
+            });
+          }
+
           drawables.push({
             y: interp.renderY,
             draw: () => {
@@ -2967,8 +3360,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               const rGenderKey: 'boy' | 'girl' = rp.avatar.gender === 'F' ? 'girl' : 'boy';
               const rCostume = rp.avatar.costumeId || 'starter_cap';
               const isDefault = !rCostume || rCostume === 'starter_cap';
-              const distLeft = Math.hypot(interp.targetX - interp.renderX, interp.targetY - interp.renderY);
-              const isRemoteMoving = interp.moving || distLeft > 1.8;
+              const isRemoteMoving = interp.visualMoving;
               const isHover = st.hover?.kind === 'remote_player' && st.hover.id === rp.playerId;
 
               ctx.save();
@@ -3232,7 +3624,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               const by = wHd.y - size - 10 * s + Math.sin(st.time * 4.6) * 4 * s;
               ctx.save();
               ctx.beginPath();
-              ctx.roundRect(wHd.x - 28, by - 13, 56, 26, 8);
+              roundedRectPath(ctx, wHd.x - 28, by - 13, 56, 26, 8);
               const g = ctx.createLinearGradient(0, by - 13, 0, by + 13);
               g.addColorStop(0, '#9333EA');
               g.addColorStop(1, '#581C87');
@@ -3629,8 +4021,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         return { kind: 'portal', id: portal.id };
       }
     }
-    // 9.5 同图真实在线训练师（仅在显示其他训练师时可点，排在 NPC/传送阵之后避免挡路，排在空地行走之前）
-    if (p.hideMode === 0 && p.map.id !== 'home') {
+    // 9.5 同图真实在线训练师（仅在显示其他训练师且非个人私密地图时可点，排在 NPC/传送阵之后避免挡路，排在空地行走之前）
+    if (p.hideMode === 0 && !isPrivateSoloMap(p.map.id)) {
       let pickedId: string | null = null;
       let pickedY = -Infinity;
       for (const interp of remoteInterpRef.current.values()) {
@@ -3848,12 +4240,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       if (!w) return;
       if (Math.hypot(w.x - st.px, w.y - st.py) <= WALK_TRIGGER_RANGE) {
         audio.playSfx('click');
-        p.onEngageWild({
-          speciesId: w.speciesId,
-          level: w.level,
-          isShiny: w.isShiny,
-          isDreamCatch: p.map.isTownDreamCatch,
-        });
+        engageWildEntity(w);
       } else {
         setWalkDestination(w.x, w.y, { kind: 'wild', wildId: w.id }, true, 0.45);
       }
@@ -4200,58 +4587,63 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               )}
             </div>
 
-            {/* 内联二次确认气泡（绝不使用原生 confirm） */}
+            {/* 内联二次确认气泡（绝不使用原生 confirm；外层定心 + 内层动效避免 keyframe 覆盖 translate） */}
             {confirmLeaveSoak && props.onCancelHotSpringSoak && (
               <div
-                className="parchment-box"
-                role="alertdialog"
-                aria-label="确认提前离开温泉"
                 style={{
                   position: 'absolute',
                   left: soakPosHd.x,
                   top: soakPosHd.y - 46 * ENTITY_SCALE,
                   transform: 'translate(-50%, -50%)',
-                  width: 300,
-                  padding: '12px 14px',
-                  borderRadius: 12,
                   zIndex: 6,
-                  textAlign: 'center',
                   pointerEvents: overlayPointer,
-                  animation: 'modalPop 140ms ease-out',
                 }}
               >
-                <div style={{ fontSize: 13.5, fontWeight: 900, color: '#3B1404', lineHeight: 1.45 }}>
-                  提前退出今日将无法再次泡温泉，确定吗？
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 10 }}>
-                  <button
-                    type="button"
-                    className="flash-btn-green"
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setConfirmLeaveSoak(false);
-                    }}
-                    style={{ padding: '5px 14px', fontSize: 13 }}
-                  >
-                    继续泡汤
-                  </button>
-                  <button
-                    type="button"
-                    className="flash-btn-secondary"
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setConfirmLeaveSoak(false);
-                      props.onCancelHotSpringSoak?.();
-                    }}
-                    style={{
-                      padding: '5px 14px',
-                      fontSize: 13,
-                      background: 'linear-gradient(180deg, #E8593A 0%, #A61E14 100%)',
-                      color: '#FFFDF5',
-                    }}
-                  >
-                    确定离开
-                  </button>
+                <div
+                  className="parchment-box"
+                  role="alertdialog"
+                  aria-label="确认提前离开温泉"
+                  style={{
+                    width: 300,
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    textAlign: 'center',
+                    animation: 'modalPop 140ms ease-out',
+                  }}
+                >
+                  <div style={{ fontSize: 13.5, fontWeight: 900, color: '#3B1404', lineHeight: 1.45 }}>
+                    提前退出今日将无法再次泡温泉，确定吗？
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 10 }}>
+                    <button
+                      type="button"
+                      className="flash-btn-green"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setConfirmLeaveSoak(false);
+                      }}
+                      style={{ padding: '5px 14px', fontSize: 13 }}
+                    >
+                      继续泡汤
+                    </button>
+                    <button
+                      type="button"
+                      className="flash-btn-secondary"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setConfirmLeaveSoak(false);
+                        props.onCancelHotSpringSoak?.();
+                      }}
+                      style={{
+                        padding: '5px 14px',
+                        fontSize: 13,
+                        background: 'linear-gradient(180deg, #E8593A 0%, #A61E14 100%)',
+                        color: '#FFFDF5',
+                      }}
+                    >
+                      确定离开
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -4318,7 +4710,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           </button>
         )}
 
-        {/* 礼物接住庆祝飘字 */}
+        {/* 礼物接住庆祝飘字（外层定心 + 内层动效避免 keyframe 覆盖 translate） */}
         {props.map.id === 'route15' && giftBurst && giftBurstHd && (
           <div
             key={giftBurst.id}
@@ -4327,18 +4719,24 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               left: giftBurstHd.x,
               top: giftBurstHd.y - 16 * ENTITY_SCALE,
               transform: 'translate(-50%, -50%)',
-              fontSize: 17,
-              fontWeight: 900,
-              color: '#FFE85E',
-              WebkitTextStroke: '3.2px #1B0904',
-              paintOrder: 'stroke fill',
-              whiteSpace: 'nowrap',
-              animation: 'statDeltaPop 650ms ease-out forwards',
               pointerEvents: 'none',
               zIndex: 5,
             }}
           >
-            {giftBurst.label}
+            <span
+              style={{
+                display: 'inline-block',
+                fontSize: 17,
+                fontWeight: 900,
+                color: '#FFE85E',
+                WebkitTextStroke: '3.2px #1B0904',
+                paintOrder: 'stroke fill',
+                whiteSpace: 'nowrap',
+                animation: 'statDeltaPop 650ms ease-out forwards',
+              }}
+            >
+              {giftBurst.label}
+            </span>
           </div>
         )}
 
@@ -4346,33 +4744,40 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         {props.map.id === 'manor' && (
           <>
             {props.hasDailySummonReady && (
-              <button
-                type="button"
-                onClick={() => {
-                  audio.playSfx('click');
-                  props.onTriggerManorHotspot?.('summon_altar');
-                }}
+              <div
                 style={{
                   position: 'absolute',
                   left: manorFreeHd.x,
                   top: manorFreeHd.y,
                   transform: 'translate(-50%, -50%)',
-                  padding: '4px 12px',
-                  borderRadius: 999,
-                  background: 'linear-gradient(180deg, #FFF799 0%, #FFB524 56%, #E26206 100%)',
-                  border: '2.5px solid #1B0904',
-                  boxShadow: '0 0 14px rgba(255, 224, 90, 0.92), 0 3px 0 #1B0904',
-                  fontSize: 13.5,
-                  fontWeight: 900,
-                  color: '#2B0D02',
-                  whiteSpace: 'nowrap',
-                  animation: 'gentleFloat 1.2s ease-in-out infinite',
-                  cursor: 'pointer',
-                  pointerEvents: overlayPointer,
+                  pointerEvents: 'none',
                 }}
               >
-                今日免费宠!
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    props.onTriggerManorHotspot?.('summon_altar');
+                  }}
+                  style={{
+                    display: 'inline-block',
+                    padding: '4px 12px',
+                    borderRadius: 999,
+                    background: 'linear-gradient(180deg, #FFF799 0%, #FFB524 56%, #E26206 100%)',
+                    border: '2.5px solid #1B0904',
+                    boxShadow: '0 0 14px rgba(255, 224, 90, 0.92), 0 3px 0 #1B0904',
+                    fontSize: 13.5,
+                    fontWeight: 900,
+                    color: '#2B0D02',
+                    whiteSpace: 'nowrap',
+                    animation: 'gentleFloat 1.4s ease-in-out infinite',
+                    cursor: 'pointer',
+                    pointerEvents: overlayPointer,
+                  }}
+                >
+                  今日免费宠!
+                </button>
+              </div>
             )}
 
             {MANOR_HOTSPOTS.map((hs) => {

@@ -7,6 +7,7 @@ import {
 import { isApiError, submitFeedbackApi } from '../engine/api.ts';
 import { getRecentClientErrors } from '../engine/telemetry.ts';
 import { FlashModal } from './FlashChrome.tsx';
+import { InlineSpinner } from './InlineSpinner.tsx';
 
 interface AttachedImage {
   id: string;
@@ -542,6 +543,38 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               </span>
             </div>
           )}
+          {submitting && (
+            <div
+              role="status"
+              aria-live="polite"
+              aria-label="正在寄出明信片"
+              style={{
+                position: 'absolute',
+                inset: -4,
+                zIndex: 12,
+                borderRadius: 10,
+                background: 'rgba(255, 248, 224, 0.88)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 16,
+              }}
+            >
+              <div className="fux-lazy-card">
+                <div className="fux-lazy-orb">
+                  <InlineSpinner size={24} tone="gold" />
+                </div>
+                <div className="fux-lazy-copy">
+                  <div className="fux-lazy-title">正在寄出明信片</div>
+                  <div className="fux-lazy-sub">
+                    {images.length > 0
+                      ? `正在附带 ${images.length} 张截图，请稍候…`
+                      : '信鸽正在起飞，马上就好哦…'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
           {/* Postcard header banner */}
           <div
             style={{
@@ -618,6 +651,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  disabled={submitting}
                   onClick={() => {
                     setCategory(opt.id);
                     if (notice) setNotice(null);
@@ -826,14 +860,18 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     flexShrink: 0,
                   }}
                 >
-                  <svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true">
-                    <rect x="2.5" y="4" width="15" height="12" rx="2" fill="#FFFDF5" stroke="#4D2407" strokeWidth="2" />
-                    <circle cx="7.2" cy="8.2" r="1.4" fill="#F59E0B" />
-                    <path d="M4.5 14L8.5 10L11.5 12.8L13.8 10.6L16 14Z" fill="#34D399" stroke="#4D2407" strokeWidth="1.2" strokeLinejoin="round" />
-                  </svg>
+                  {processingImg ? (
+                    <InlineSpinner size={13} tone="ink" />
+                  ) : (
+                    <svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true">
+                      <rect x="2.5" y="4" width="15" height="12" rx="2" fill="#FFFDF5" stroke="#4D2407" strokeWidth="2" />
+                      <circle cx="7.2" cy="8.2" r="1.4" fill="#F59E0B" />
+                      <path d="M4.5 14L8.5 10L11.5 12.8L13.8 10.6L16 14Z" fill="#34D399" stroke="#4D2407" strokeWidth="1.2" strokeLinejoin="round" />
+                    </svg>
+                  )}
                   <span>
                     {processingImg
-                      ? '处理中…'
+                      ? '整理截图中…'
                       : `添加截图 (${images.length}/${FEEDBACK_MAX_IMAGES})`}
                   </span>
                 </button>
@@ -911,12 +949,23 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               className="sn-btn-slant"
               disabled={!canSubmit}
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
                 fontSize: 15,
                 minHeight: 38,
                 padding: '6px 28px',
               }}
             >
-              {submitting ? '投递中…' : '投递信件'}
+              {submitting ? (
+                <>
+                  <InlineSpinner size={15} tone="ink" />
+                  <span>正在投递明信片…</span>
+                </>
+              ) : (
+                '投递信件'
+              )}
             </button>
           </div>
         </form>

@@ -10,6 +10,7 @@ import { getDisplaySpeciesId } from '../engine/core.ts';
 import type { SaveStore } from '../engine/save.ts';
 import { assetUrl } from '../utils/assetUrl.ts';
 import { resolveHeroCostumeSprite } from './FlashChrome.tsx';
+import { InlineSpinner } from './InlineSpinner.tsx';
 import { J92Button, J92PokeOrb, J92StageShell } from '../ui/j92/index.tsx';
 import '../styles/char-select-ghibli.css';
 
@@ -711,7 +712,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           disabled={activeSlotBusy}
                           onClick={() => void handleEnterSlot(selectedIdx)}
                         >
-                          <CompassArrowSvg size={20} />
+                          {activeSlotBusy ? (
+                            <InlineSpinner size={14} tone="ink" />
+                          ) : (
+                            <CompassArrowSvg size={20} />
+                          )}
                           <span>{activeSlotBusy ? '正在进入…' : '进入冒险'}</span>
                         </button>
                       </div>
@@ -743,7 +748,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                             onClick={() => void handleDeleteConfirm(selectedIdx)}
                             style={{ padding: '6px 18px', fontSize: 13 }}
                           >
-                            {activeSlotBusy ? '删除中…' : '确认删除'}
+                            {activeSlotBusy && <InlineSpinner size={14} tone="light" />}
+                            <span>{activeSlotBusy ? '删除中…' : '确认删除'}</span>
                           </J92Button>
                         </div>
                       </div>
@@ -1097,17 +1103,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
       {authLoading ? (
         <div
+          role="status"
+          aria-live="polite"
           style={{
             flex: 1,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            gap: 8,
             color: '#FFE8A3',
             fontSize: 15,
             fontWeight: 900,
           }}
         >
-          正在连接趣丸岛…
+          <InlineSpinner size={18} tone="gold" />
+          <span>正在连接趣丸岛…</span>
         </div>
       ) : (
         /* ==================== 1:1 2013 未登录：账号登录 / 注册账号 (7k7k_v1_01) ==================== */
@@ -1265,9 +1275,26 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               onClick={() => void handleAuthSubmit()}
               aria-label={mode === 'login' ? '登录游戏' : '确认注册'}
             >
-              <span style={{ fontSize: submitting ? 15 : 27 }}>
-                {submitting ? (mode === 'login' ? '登录中' : '注册中') : mode === 'login' ? '登录' : '注册'}
-              </span>
+              {submitting ? (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
+                    fontSize: 14,
+                    lineHeight: 1.1,
+                  }}
+                >
+                  <InlineSpinner size={14} tone="ink" />
+                  <span>{mode === 'login' ? '登录中' : '注册中'}</span>
+                </span>
+              ) : (
+                <span style={{ fontSize: 27 }}>
+                  {mode === 'login' ? '登录' : '注册'}
+                </span>
+              )}
             </button>
           </div>
 

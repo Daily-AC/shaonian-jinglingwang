@@ -29,6 +29,7 @@ import {
   StampBadge,
 } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
+import { InlineSpinner } from './InlineSpinner.tsx';
 import type { QuotaActivityKey, QuotaBatchCount } from '../../shared/protocol.ts';
 import { BatchVoucherBar, QuotaStatusBar } from '../features/quota';
 import type { QuotaController } from './V3DailyModals.tsx';
@@ -1128,8 +1129,8 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
   const voucherBalance = quota?.state?.voucherBalance ?? 0;
   const showQuotaStrip = Boolean(quota && quota.status !== 'guest');
   const showVoucherBar = Boolean(quotaAct && isExhausted && quotaAct.allowVoucher);
-  const arenaCircleSize = showVoucherBar ? 96 : showQuotaStrip ? 114 : 136;
-  const arenaSpriteSize = showVoucherBar ? 82 : showQuotaStrip ? 98 : 118;
+  const arenaCircleSize = showVoucherBar ? 108 : showQuotaStrip ? 126 : 148;
+  const arenaSpriteSize = showVoucherBar ? 96 : showQuotaStrip ? 114 : 134;
 
   const def = getSpecies(lead.speciesId);
   const leadName = lead.nickname || def.name;
@@ -1263,7 +1264,11 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       height={showQuotaStrip ? 536 : 504}
       headerRight={
         <div className="flash-currency-pill" style={{ color: '#67E8F9' }}>
-          <HandPaintedIcon name="sparkle" size={15} />
+          {isQuotaUnready && isLoadingQuota ? (
+            <InlineSpinner size={13} tone="gold" />
+          ) : (
+            <HandPaintedIcon name="sparkle" size={15} />
+          )}
           <span>
             {isQuotaUnready
               ? isLoadingQuota
@@ -1314,7 +1319,11 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
               }}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                <HandPaintedIcon name={isLoadingQuota ? 'cloudSync' : 'warningSign'} size={16} />
+                {isLoadingQuota ? (
+                  <InlineSpinner size={13} tone="ink" />
+                ) : (
+                  <HandPaintedIcon name="warningSign" size={16} />
+                )}
                 <span>{blockingMessage}</span>
               </span>
               {!isLoadingQuota && typeof quota?.refresh === 'function' && (
@@ -1323,9 +1332,18 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
                   className="flash-btn-secondary"
                   disabled={retrying}
                   onClick={() => void handleRetryQuota()}
-                  style={{ padding: '2px 10px', fontSize: 12, minHeight: 24, flexShrink: 0 }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '2px 10px',
+                    fontSize: 12,
+                    minHeight: 24,
+                    flexShrink: 0,
+                  }}
                 >
-                  {retrying ? '重试中…' : '重试'}
+                  {retrying && <InlineSpinner size={13} tone="light" />}
+                  <span>{retrying ? '重试中…' : '重试'}</span>
                 </button>
               )}
             </div>
@@ -1357,11 +1375,11 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         style={{
           flex: 1,
           minHeight: 0,
-          padding: showVoucherBar ? '6px 14px' : '8px 16px',
+          padding: showVoucherBar ? '4px 14px' : '5px 16px',
           display: 'grid',
           gridTemplateColumns: '1fr auto 1fr',
           alignItems: 'center',
-          gap: 16,
+          gap: 14,
           background:
             'radial-gradient(ellipse at 76% 50%, rgba(17, 221, 239, 0.28) 0%, #102030 48%, #220D08 100%)',
           borderColor: '#38BDF8',
@@ -1370,7 +1388,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         }}
       >
         {/* Real Lead Sprite */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
           <span className="flash-gold-ribbon">我方首发</span>
           <div
             style={{
@@ -1432,7 +1450,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         </div>
 
         {/* Glowing Cyan Hologram Sprite */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
           <span className="flash-blue-ribbon">全息镜像</span>
           <div
             style={{
@@ -1469,7 +1487,11 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
           onClick={() => void handleLaunch()}
           style={{ padding: '8px 24px', fontSize: 15, flexShrink: 0 }}
         >
-          <HandPaintedIcon name="sparkle" size={17} />
+          {launching || (isQuotaUnready && isLoadingQuota) ? (
+            <InlineSpinner size={13} tone="light" />
+          ) : (
+            <HandPaintedIcon name="sparkle" size={17} />
+          )}
           <span>
             {launching
               ? '启动投影中…'

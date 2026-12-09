@@ -55,25 +55,25 @@ const EFFORT_PRESETS: ReadonlyArray<{
     id: 'atk_fast',
     label: '物攻快攻',
     sub: '攻+速',
-    evs: { hp: 6, atk: 252, def: 0, spatk: 0, spdef: 0, spd: 252 },
+    evs: { hp: 0, atk: 255, def: 0, spatk: 0, spdef: 0, spd: 255 },
   },
   {
     id: 'spa_burst',
     label: '特攻爆发',
     sub: '特攻+速',
-    evs: { hp: 6, atk: 0, def: 0, spatk: 252, spdef: 0, spd: 252 },
+    evs: { hp: 0, atk: 0, def: 0, spatk: 255, spdef: 0, spd: 255 },
   },
   {
     id: 'hp_tank',
     label: '体力肉盾',
     sub: '体+双防',
-    evs: { hp: 252, atk: 0, def: 128, spatk: 0, spdef: 130, spd: 0 },
+    evs: { hp: 255, atk: 0, def: 125, spatk: 0, spdef: 130, spd: 0 },
   },
   {
     id: 'balanced',
     label: '均衡',
     sub: '六维平均',
-    evs: { hp: 86, atk: 84, def: 86, spatk: 84, spdef: 86, spd: 84 },
+    evs: { hp: 85, atk: 85, def: 85, spatk: 85, spdef: 85, spd: 85 },
   },
 ];
 
@@ -98,8 +98,8 @@ function makeFreshEntry(speciesId: string): PvpFairBuildEntry {
     gender: 'M',
     nature,
     evs: isPhys
-      ? { hp: 6, atk: 252, def: 0, spatk: 0, spdef: 0, spd: 252 }
-      : { hp: 6, atk: 0, def: 0, spatk: 252, spdef: 0, spd: 252 },
+      ? { hp: 0, atk: 255, def: 0, spatk: 0, spdef: 0, spd: 255 }
+      : { hp: 0, atk: 0, def: 0, spatk: 255, spdef: 0, spd: 255 },
     skillIds: pool.slice(-4),
     isShiny: false,
   };
@@ -227,17 +227,16 @@ const SpriteThumb: React.FC<{
   size: number;
   alt?: string;
 }> = ({ speciesId, isShiny = false, size, alt = '' }) => {
-  const [fallbackNormal, setFallbackNormal] = useState(false);
+  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const useFallback = failedKey === activeKey;
 
-  useEffect(() => {
-    setFallbackNormal(false);
-  }, [speciesId, isShiny]);
-
-  const rawPath = getSpriteAssetPath(speciesId, isShiny && !fallbackNormal);
-  const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, fallbackNormal);
+  const rawPath = getSpriteAssetPath(speciesId, isShiny && !useFallback);
+  const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, useFallback);
 
   return (
     <img
+      key={`${activeKey}:${useFallback ? 1 : 0}`}
       src={assetUrl(rawPath)}
       alt={alt}
       width={size}
@@ -245,8 +244,8 @@ const SpriteThumb: React.FC<{
       draggable={false}
       onError={(e) => {
         if (applyLocalAssetFallback(e.currentTarget)) return;
-        if (isShiny && !fallbackNormal) {
-          setFallbackNormal(true);
+        if (isShiny && !useFallback) {
+          setFailedKey(activeKey);
         }
       }}
       style={{
@@ -946,7 +945,7 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
                           value={val}
                           min={0}
                           max={PVP_MAX_EV_SINGLE}
-                          step={2}
+                          step={5}
                           ariaLabel={`${st.label}努力分配`}
                           formatValue={(v) => String(Math.round(v))}
                           onChange={(next) => handleSetEv(st.key, next)}

@@ -13,6 +13,7 @@ import { HandPaintedIcon } from './components/Icons.tsx';
 import { HomeHud, type ActiveModal } from './components/HomeHud.tsx';
 import { HD_HEIGHT, HD_WIDTH, computeStageScale } from './engine/stageScale.ts';
 import {
+  PRIVATE_SOLO_MAPS,
   sanitizeChatText,
   type AuthUser,
   type ChatChannel,
@@ -82,6 +83,7 @@ import {
   getStarterCounter,
   healParty,
   MAX_PARTY_SIZE,
+  shouldAutoHealAfterBattle,
 } from './engine/core.ts';
 import {
   clearUserLocalCache,
@@ -199,7 +201,14 @@ import type {
 } from './components/BattleCenterModal.tsx';
 import type { AudioSettingsPatch } from './components/QuizAndMuseumModals.tsx';
 import type { ActivityHubTab, QuotaController, V3PickupToastPayload } from './components/V3DailyModals.tsx';
-import { lazyComponent, prefetchLazyComponents } from './utils/lazyComponent.tsx';
+import { lazyComponent, prefetchLazyComponents, registerPrefetcher } from './utils/lazyComponent.tsx';
+import { LazyModalLoadingOverlay } from './components/InlineSpinner.tsx';
+import {
+  RewardCelebrationModal,
+  parseRewardToastText,
+  type RewardCelebrationEntry,
+  type RewardCelebrationPayload,
+} from './components/RewardCelebrationModal.tsx';
 
 // 首屏（启动页、登录、选服、选宠、大地图）之外的界面按需加载，首屏画出来后空闲时预取
 const loadBattleStage = () => import('./components/BattleStage.tsx');
@@ -215,7 +224,17 @@ const loadV3Daily = () => import('./components/V3DailyModals.tsx');
 const loadFeedback = () => import('./components/FeedbackModal.tsx');
 const loadUpdates = () => import('./components/UpdatesModal.tsx');
 const loadPvpArena = () => import('./features/pvp/PvpArenaModal.tsx');
-const loadStoryFeature = () => import('./features/story/index.ts');
+let storyFeatureModPromise: Promise<typeof import('./features/story/index.ts')> | null = null;
+const loadStoryFeature = () => {
+  if (!storyFeatureModPromise) {
+    storyFeatureModPromise = import('./features/story/index.ts').catch((err) => {
+      storyFeatureModPromise = null;
+      throw err;
+    });
+  }
+  return storyFeatureModPromise;
+};
+registerPrefetcher(loadStoryFeature);
 const loadQuotaUi = () => import('./features/quota/index.ts');
 
 const BattleStage = lazyComponent(() => loadBattleStage().then((m) => m.BattleStage));
@@ -353,6 +372,7 @@ function loadUiPrefs(): {
   timerEnabled: boolean;
   shakeEnabled: boolean;
   retroDateEgg: boolean;
+  autoHealAfterBattle: boolean;
 } {
   try {
     const raw = localStorage.getItem(PREF_STORAGE_KEY);
@@ -362,18 +382,26 @@ function loadUiPrefs(): {
         timerEnabled: boolean;
         shakeEnabled: boolean;
         retroDateEgg: boolean;
+        autoHealAfterBattle: boolean;
       }>;
       return {
         theaterMode: Boolean(p.theaterMode),
         timerEnabled: p.timerEnabled !== false,
         shakeEnabled: p.shakeEnabled !== false,
         retroDateEgg: Boolean(p.retroDateEgg),
+        autoHealAfterBattle: Boolean(p.autoHealAfterBattle),
       };
     }
   } catch {
     // ignore storage read error
   }
-  return { theaterMode: false, timerEnabled: true, shakeEnabled: true, retroDateEgg: false };
+  return {
+    theaterMode: false,
+    timerEnabled: true,
+    shakeEnabled: true,
+    retroDateEgg: false,
+    autoHealAfterBattle: false,
+  };
 }
 
 function addUnique(list: string[], id: string): string[] {
@@ -526,8 +554,6 @@ interface SessionLockState {
   kind: 'account_replaced' | 'tab_superseded';
   message: string;
 }
-
-const PRIVATE_SOLO_MAPS: ReadonlySet<MapId> = new Set<MapId>(['home']);
 
 const QUICK_CHAT_PHRASES: ReadonlyArray<string> = [
   '你好呀！',
@@ -694,7 +720,11 @@ export default function App() {
   const [activeModal, setActiveModal] = useState<AppActiveModal>(null);
   const [dialogue, setDialogue] = useState<PendingDialogue | null>(null);
   const [battle, setBattle] = useState<ActiveBattleWrap | null>(null);
+  const battleRef = useRef<ActiveBattleWrap | null>(null);
+  battleRef.current = battle;
   const [megaCinema, setMegaCinema] = useState<PendingMegaCinema | null>(null);
+  const [rewardQueue, setRewardQueue] = useState<RewardCelebrationPayload[]>([]);
+  const activeReward = rewardQueue[0] ?? null;
   const [loadingState, setLoadingState] = useState<{ progress?: number; message: string } | null>(null);
   const [assetLoading, setAssetLoading] = useState<{
     snap: AssetPreloadSnapshot;
@@ -759,6 +789,11 @@ export default function App() {
   const [timerEnabled, setTimerEnabled] = useState<boolean>(initialPrefs.timerEnabled);
   const [shakeEnabled, setShakeEnabled] = useState<boolean>(initialPrefs.shakeEnabled);
   const [retroDateEgg, setRetroDateEgg] = useState<boolean>(initialPrefs.retroDateEgg);
+  const [autoHealAfterBattle, setAutoHealAfterBattle] = useState<boolean>(
+    initialPrefs.autoHealAfterBattle,
+  );
+  const autoHealAfterBattleRef = useRef<boolean>(autoHealAfterBattle);
+  autoHealAfterBattleRef.current = autoHealAfterBattle;
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [stageScale, setStageScale] = useState<number>(1);
   const [hasOuterRightMargin, setHasOuterRightMargin] = useState<boolean>(false);
@@ -866,12 +901,18 @@ export default function App() {
     try {
       localStorage.setItem(
         PREF_STORAGE_KEY,
-        JSON.stringify({ theaterMode, timerEnabled, shakeEnabled, retroDateEgg }),
+        JSON.stringify({
+          theaterMode,
+          timerEnabled,
+          shakeEnabled,
+          retroDateEgg,
+          autoHealAfterBattle,
+        }),
       );
     } catch {
       // ignore
     }
-  }, [theaterMode, timerEnabled, shakeEnabled, retroDateEgg]);
+  }, [theaterMode, timerEnabled, shakeEnabled, retroDateEgg, autoHealAfterBattle]);
 
   // Responsive full-bleed scaling (native 1280x720 HD stage + mobile safe-area / visualViewport)
   useEffect(() => {
@@ -1245,6 +1286,14 @@ export default function App() {
   }, [screen, save?.mapId, isAssetGateBusy, battle]);
 
   // Sync avatar/costume/follower/name updates to same-map peers (skip private solo maps)
+  const resolvedFollowerPet = save
+    ? (save.party.find((p) => p.uid === save.followUid) ?? save.party[0] ?? null)
+    : null;
+  const resolvedFollowerSpeciesId = resolvedFollowerPet
+    ? getDisplaySpeciesId(resolvedFollowerPet)
+    : null;
+  const resolvedFollowerShiny = Boolean(resolvedFollowerPet?.isShiny);
+
   useEffect(() => {
     const curSave = saveRef.current;
     if (screen === 'world' && curSave && authUser && !PRIVATE_SOLO_MAPS.has(curSave.mapId)) {
@@ -1263,6 +1312,8 @@ export default function App() {
     save?.gender,
     save?.equippedCostumeId,
     save?.followUid,
+    resolvedFollowerSpeciesId,
+    resolvedFollowerShiny,
     mpClient,
   ]);
 
@@ -1289,11 +1340,37 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [screen, activeSlotIdx, sessionLock, saveSync]);
 
-  const showToast = useCallback((msg: string, ms = 2800) => {
-    setToastMsg(msg);
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), ms);
+  const enqueueRewardCelebration = useCallback((payload: RewardCelebrationPayload) => {
+    if (!payload.entries.length) return;
+    setRewardQueue((prev) => [...prev.slice(-3), payload]);
   }, []);
+
+  const dismissRewardCelebration = useCallback(() => {
+    audio.playSfx('click');
+    setRewardQueue((prev) => prev.slice(1));
+  }, []);
+
+  const showToast = useCallback(
+    (msg: string, ms = 2800) => {
+      if (
+        screenRef.current === 'world' &&
+        !battleRef.current &&
+        !soakStateRef.current.active &&
+        computeTutorialStep(saveRef.current) >= 6
+      ) {
+        const parsed = parseRewardToastText(msg);
+        if (parsed) {
+          audio.playSfx('badge');
+          enqueueRewardCelebration(parsed);
+          return;
+        }
+      }
+      setToastMsg(msg);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => setToastMsg(null), ms);
+    },
+    [enqueueRewardCelebration],
+  );
 
   const showLootToast = useCallback((text: string, icon: UiIconKey = 'bag', ms = 3200) => {
     const id = lootSeqRef.current++;
@@ -2350,14 +2427,41 @@ export default function App() {
           if (vouchers > 0) {
             void quotaHook.refresh();
           }
-          const parts: string[] = [];
-          if (pearls > 0) parts.push(`+${pearls.toLocaleString()} 珍珠`);
-          if (stamps > 0) parts.push(`+${stamps} 邮票`);
-          if (vouchers > 0) parts.push(`+${vouchers} 张重置券`);
-          const rewardSummary = parts.length > 0 ? parts.join('、') : '邮件贺礼';
-          const claimPrefix =
-            mail.kind === 'feedback_thanks' ? '已领取感谢回信礼' : '已领取邮件贺礼';
-          showToast(`${claimPrefix}：${rewardSummary}！`, 4200);
+          const rewardEntries: RewardCelebrationEntry[] = [];
+          if (pearls > 0) {
+            rewardEntries.push({
+              kind: 'pearls',
+              label: '珍珠',
+              amount: pearls,
+              rarity: pearls >= 5000 ? 'rare' : 'normal',
+            });
+          }
+          if (stamps > 0) {
+            rewardEntries.push({
+              kind: 'stamps',
+              label: '比尔邮票',
+              amount: stamps,
+              rarity: stamps >= 5 ? 'rare' : 'normal',
+            });
+          }
+          if (vouchers > 0) {
+            rewardEntries.push({
+              kind: 'vouchers',
+              label: '活动重置券',
+              amount: vouchers,
+              rarity: 'rare',
+            });
+          }
+          if (rewardEntries.length > 0) {
+            enqueueRewardCelebration({
+              title: mail.kind === 'feedback_thanks' ? '感谢回信谢礼！' : '收到邮件贺礼！',
+              subtitle: mail.title,
+              entries: rewardEntries,
+              ctaLabel: '开心收下！',
+            });
+          } else {
+            showToast('已领取邮件贺礼！', 3200);
+          }
           return true;
         }
         showToast('这份谢礼已经领取过啦！', 2200);
@@ -2367,21 +2471,32 @@ export default function App() {
         return false;
       }
     },
-    [quotaHook, saveSync, showToast, updateSave],
+    [enqueueRewardCelebration, quotaHook, saveSync, showToast, updateSave],
   );
   const [storyFeatureMod, setStoryFeatureMod] = useState<
     typeof import('./features/story/index.ts') | null
   >(null);
+  const [storyLoadError, setStoryLoadError] = useState<boolean>(false);
+  const [storyLoadRetrySeq, setStoryLoadRetrySeq] = useState<number>(0);
+
   useEffect(() => {
     if (activeModal?.kind !== 'story' || storyFeatureMod) return;
-    let alive = true;
-    void loadStoryFeature().then((mod) => {
-      if (alive) setStoryFeatureMod(mod);
-    });
+    let cancelled = false;
+    setStoryLoadError(false);
+    void loadStoryFeature()
+      .then((mod) => {
+        setStoryFeatureMod(mod);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStoryLoadError(true);
+          showToast('冒险故事画卷加载有点慢，点一下再试试吧！', 3200);
+        }
+      });
     return () => {
-      alive = false;
+      cancelled = true;
     };
-  }, [activeModal?.kind, storyFeatureMod]);
+  }, [activeModal?.kind, storyFeatureMod, storyLoadRetrySeq, showToast]);
 
   const handleTriggerStoryBattle = useCallback(
     (hook: StoryBattleHook, episode: StoryEpisode) => {
@@ -3213,8 +3328,16 @@ export default function App() {
         }
       }
 
-      // Warm kid-friendly recovery on defeat OR right after Xiaowu warmup!
-      if (result.outcome === 'lose' || wrap.tutorialMode === 'xiaowu') {
+      // Warm kid-friendly recovery on defeat, Xiaowu warmup, or opt-in post-battle auto-heal!
+      if (
+        shouldAutoHealAfterBattle({
+          enabled: autoHealAfterBattleRef.current,
+          outcome: result.outcome,
+          tutorialMode: wrap.tutorialMode,
+          centerSubMode:
+            typeof wrap.centerMeta?.subMode === 'string' ? wrap.centerMeta.subMode : undefined,
+        })
+      ) {
         healParty(nextParty, COSTUMES_BY_ID[hydratedPrev.equippedCostumeId]?.bonus);
       }
 
@@ -3673,42 +3796,46 @@ export default function App() {
       if (wrap.storyBattle) {
         const { episodeId, hookId } = wrap.storyBattle;
         if (won) {
-          void loadStoryFeature().then((mod) => {
-            setStoryFeatureMod((prevMod) => prevMod ?? mod);
-            updateSave((prevSave) => {
-              let parsed: unknown = null;
-              const raw = prevSave.flags.story_progress_v1;
-              if (typeof raw === 'string' && raw.length > 0) {
-                try {
-                  parsed = JSON.parse(raw);
-                } catch {
-                  parsed = null;
+          void loadStoryFeature()
+            .then((mod) => {
+              setStoryFeatureMod((prevMod) => prevMod ?? mod);
+              updateSave((prevSave) => {
+                let parsed: unknown = null;
+                const raw = prevSave.flags.story_progress_v1;
+                if (typeof raw === 'string' && raw.length > 0) {
+                  try {
+                    parsed = JSON.parse(raw);
+                  } catch {
+                    parsed = null;
+                  }
                 }
-              }
-              const base = mod.seedStoryProgressFromLegacy(
-                prevSave.completedQuests,
-                parsed ? mod.normalizeStoryProgress(parsed) : undefined,
-              );
-              const nextProg = mod.markStoryBattleWon(
-                base,
+                const base = mod.seedStoryProgressFromLegacy(
+                  prevSave.completedQuests,
+                  parsed ? mod.normalizeStoryProgress(parsed) : undefined,
+                );
+                const nextProg = mod.markStoryBattleWon(
+                  base,
+                  episodeId,
+                  hookId,
+                  new Date().toISOString(),
+                );
+                return {
+                  ...prevSave,
+                  flags: {
+                    ...prevSave.flags,
+                    story_progress_v1: JSON.stringify(nextProg),
+                  },
+                };
+              });
+              setActiveModal({
+                kind: 'story',
                 episodeId,
-                hookId,
-                new Date().toISOString(),
-              );
-              return {
-                ...prevSave,
-                flags: {
-                  ...prevSave.flags,
-                  story_progress_v1: JSON.stringify(nextProg),
-                },
-              };
+                initialPhase: 'post_battle',
+              });
+            })
+            .catch(() => {
+              showToast('剧情画卷加载有点慢，点右下角「冒险故事」即可继续哦！', 3200);
             });
-            setActiveModal({
-              kind: 'story',
-              episodeId,
-              initialPhase: 'post_battle',
-            });
-          });
         } else {
           window.setTimeout(() => {
             setActiveModal({
@@ -6066,11 +6193,11 @@ export default function App() {
                           </button>
                         </div>
 
-                        {/* Discreet satellite buttons beside the map capsule */}
+                        {/* Radiant enamel satellite buttons beside the map capsule */}
                         <div className="h13-pill-sats">
                           <button
                             type="button"
-                            className="h13-pill-sat"
+                            className="h13-pill-sat h13-pill-sat--updates"
                             onClick={() => {
                               audio.playSfx('click');
                               setActiveModal({ kind: 'updates' });
@@ -6078,11 +6205,11 @@ export default function App() {
                             aria-label="更新公告"
                             title="更新公告 · 查看最新冒险资讯"
                           >
-                            <HandPaintedIcon name="megaphone" size={11.5} />
+                            <HandPaintedIcon name="megaphone" size={16} color="#FFFDF2" />
                           </button>
                           <button
                             type="button"
-                            className="h13-pill-sat"
+                            className="h13-pill-sat h13-pill-sat--feedback"
                             onClick={() => {
                               audio.playSfx('click');
                               trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
@@ -6091,7 +6218,7 @@ export default function App() {
                             aria-label="意见信箱"
                             title="意见信箱 · 写建议/报问题"
                           >
-                            <HandPaintedIcon name="mailbox" size={11.5} />
+                            <HandPaintedIcon name="mailbox" size={16} color="#FFFDF2" />
                           </button>
                           {isCozyRoomHud && authUser && tutorialStep >= 6 && (
                             <button
@@ -6936,19 +7063,19 @@ export default function App() {
                               NEW
                             </span>
                           )}
-                          <svg className="h13-compass-arc" viewBox="0 0 86 36" aria-hidden="true">
+                          <svg className="h13-compass-arc" viewBox="0 0 106 42" aria-hidden="true">
                             <defs>
-                              <path id="h13CompassArc" d="M 8,32 A 37,37 0 0,1 78,32" />
+                              <path id="h13CompassArc" d="M 8,38 A 46,46 0 0,1 98,38" />
                             </defs>
                             <text
                               fill="#FFFFFF"
                               stroke="#0D2C56"
-                              strokeWidth="4.2"
+                              strokeWidth="4.6"
                               strokeLinejoin="round"
                               paintOrder="stroke fill"
-                              fontSize="11.5"
+                              fontSize="13.5"
                               fontWeight="900"
-                              letterSpacing="1.2"
+                              letterSpacing="1.4"
                             >
                               <textPath href="#h13CompassArc" startOffset="50%" textAnchor="middle">
                                 世界地图
@@ -7549,6 +7676,7 @@ export default function App() {
                   shakeEnabled={shakeEnabled}
                   guideHintsEnabled={!guidesSkipped}
                   retroDateEgg={retroDateEgg}
+                  autoHealAfterBattle={autoHealAfterBattle}
                   calendarMode={calendarMode}
                   onChangeCalendarMode={(mode) => {
                     updateSave((prev) => {
@@ -7592,6 +7720,18 @@ export default function App() {
                   onToggleShake={() => setShakeEnabled((v) => !v)}
                   onToggleGuideHints={() => (guidesSkipped ? handleRestartGuides() : handleSkipGuides())}
                   onToggleRetroDateEgg={() => setRetroDateEgg((v) => !v)}
+                  onToggleAutoHealAfterBattle={() => {
+                    setAutoHealAfterBattle((prev) => {
+                      const next = !prev;
+                      showToast(
+                        next
+                          ? '已开启「战后自动回复」，冒险后伙伴会自动回满体力与 PP！'
+                          : '已关闭「战后自动回复」，可随时在精灵治疗仪回复状态。',
+                        2400,
+                      );
+                      return next;
+                    });
+                  }}
                   onExportSave={handleExportSave}
                   onReturnLogin={() => {
                     if (soakStateRef.current.active) {
@@ -7762,13 +7902,63 @@ export default function App() {
                         setCatchupStatusMsg(
                           res.alreadyClaimed ? '这份礼物你已经领过啦！' : '太棒啦！补给礼物已放进背包！',
                         );
-                        showToast('S0 冒险补给礼物领取成功！', 2600);
+                        if (!res.alreadyClaimed) {
+                          enqueueRewardCelebration({
+                            title: '冒险补给到手！',
+                            subtitle: '活动重置券已放进背包，快去开启更多冒险吧！',
+                            entries: [
+                              {
+                                kind: 'vouchers',
+                                label: '活动重置券',
+                                amount: '已入账',
+                                rarity: 'rare',
+                              },
+                            ],
+                            ctaLabel: '开心收下！',
+                          });
+                        } else {
+                          showToast('这份礼物你已经领过啦！', 2400);
+                        }
                       }
                     }}
                     onClose={() => setActiveModal(null)}
                   />
                 );
               })()}
+
+              {activeModal?.kind === 'story' && !storyFeatureMod && (
+                storyLoadError ? (
+                  <div className="fux-lazy-backdrop" role="alertdialog" aria-modal="true" aria-label="冒险故事加载重试">
+                    <div className="fux-lazy-card">
+                      <div className="fux-lazy-copy">
+                        <div className="fux-lazy-title">冒险故事画卷刚刚卡住啦</div>
+                        <div className="fux-lazy-sub">点一下重新翻开就能继续阅读哦</div>
+                      </div>
+                      <button
+                        type="button"
+                        className="fux-lazy-cancel"
+                        onClick={() => setStoryLoadRetrySeq((n) => n + 1)}
+                      >
+                        再试一次
+                      </button>
+                      <button
+                        type="button"
+                        className="fux-lazy-cancel"
+                        onClick={() => setActiveModal(null)}
+                      >
+                        先逛逛
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <LazyModalLoadingOverlay
+                    label="正在翻开冒险画卷…"
+                    sublabel="马上展开故事书哦"
+                    delayMs={120}
+                    onCancel={() => setActiveModal(null)}
+                  />
+                )
+              )}
 
               {activeModal?.kind === 'story' && storyFeatureMod && (() => {
                 const mod = storyFeatureMod;
@@ -8190,30 +8380,10 @@ export default function App() {
             </>
           )}
 
-          {/* CELEBRATORY GOLDEN UNLOCK RIBBON BANNER */}
+          {/* CELEBRATORY GOLDEN UNLOCK RIBBON BANNER (2-layer unbroken ink outline) */}
           {unlockBanner && (
-            <div
-              style={{
-                position: 'absolute',
-                top: 98,
-                left: '50%',
-                transform: 'translateX(-50%)',
-                zIndex: 92,
-                padding: '9px 32px',
-                background: 'linear-gradient(180deg, #FFE866 0%, #F48F14 55%, #C94208 100%)',
-                border: '3px solid #1B0904',
-                clipPath: 'polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%)',
-                boxShadow: '0 6px 18px rgba(0,0,0,0.6)',
-                fontSize: 15,
-                fontWeight: 900,
-                color: '#FFFDF5',
-                whiteSpace: 'nowrap',
-                pointerEvents: 'none',
-                animation: 'bannerUnfurl 2.6s ease forwards',
-              }}
-              className="stroke-text"
-            >
-              {unlockBanner}
+            <div className="sn-unlock-banner-wrap" role="status" aria-live="polite">
+              <div className="sn-unlock-banner stroke-text">{unlockBanner}</div>
             </div>
           )}
 
@@ -8431,8 +8601,13 @@ export default function App() {
             </div>
           )}
 
+          {/* CELEBRATORY REWARD ACQUISITION MODAL (Feedback #19) */}
+          {activeReward && (
+            <RewardCelebrationModal reward={activeReward} onClose={dismissRewardCelebration} />
+          )}
+
           {/* SAFE TOAST (clears bottom dock compass, hot-spring soak pill, BagPickupToast, dialogue & battle skill bar!) */}
-          {toastMsg && (
+          {toastMsg && !activeReward && (
             <div
               className="sn-toast"
               role="status"
@@ -8446,10 +8621,10 @@ export default function App() {
                 const isRoomMap = save?.mapId === 'home' || save?.mapId === 'manor';
                 if (screen === 'world') {
                   if (save?.mapId === 'route15' && hotSpringSoak.active) {
-                    return { top: 66, bottom: 'auto' };
+                    return { top: 80, bottom: 'auto' };
                   }
                   if (hasLeftToast && isPostFtue) {
-                    return { top: 66, bottom: 'auto' };
+                    return { top: 80, bottom: 'auto' };
                   }
                 }
                 if (dialogue) {
@@ -8469,7 +8644,7 @@ export default function App() {
           )}
 
           {/* AUTHENTIC 2013–2014 BOTTOM-LEFT ITEM PICKUP TOAST ([物品] >> [红黑背包/仓库]) */}
-          {pickupToast && !battle && activeModal === null && (
+          {pickupToast && !battle && !activeReward && (
             <BagPickupToast
               key={pickupToast.id}
               itemId={pickupToast.itemId}
@@ -8479,11 +8654,13 @@ export default function App() {
               iconSrc={pickupToast.iconSrc}
               message={pickupToast.message}
               style={{
-                bottom: dialogue
-                  ? 186
-                  : save?.mapId === 'home' || save?.mapId === 'manor'
-                    ? 94
-                    : 68,
+                bottom: activeModal
+                  ? 18
+                  : dialogue
+                    ? 186
+                    : save?.mapId === 'home' || save?.mapId === 'manor'
+                      ? 94
+                      : 74,
               }}
             />
           )}

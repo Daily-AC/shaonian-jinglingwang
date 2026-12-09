@@ -364,7 +364,7 @@ const ITEM_LIST: ItemDef[] = [
     iconPath: './assets/items/mega_core.png',
     stackCap: 20,
     bagCategory: 'special',
-    description: 'J 博士与张博士合力解析的古代晶核，令花冠鹿/火爆兔/烈波王/狒狒头领/亚古斯觉醒超进化！请在精灵面板使用。',
+    description: 'J 博士与张博士合力解析的古代晶核，令花冠鹿/火爆兔/烈波王/狒狒头领/磁力巨蟹/亚古斯觉醒超进化！请在精灵面板使用。',
     accentColor: '#06B6D4',
     megaCore: true,
     usableInBattle: false,
@@ -1622,7 +1622,7 @@ const MAP_LIST: MapDef[] = [
     showOnWorldMap: true,
     worldMapCategory: 'town',
     isTownDreamCatch: true,
-    maxVisibleWild: 2,
+    maxVisibleWild: 4,
     arrivalTip: '扇贝镇是精灵训练师协会发源地！点击镇上随机精灵可进入幻梦空间捕捉。',
     portals: [
       {
@@ -1703,10 +1703,10 @@ const MAP_LIST: MapDef[] = [
       },
     ],
     wildSpawns: [
-      { speciesId: 'mianmianqiu', minLevel: 6, maxLevel: 9, weight: 35, shinyChance: 0.06, anchor: { x: 438, y: 434 } },
-      { speciesId: 'nuanyingwu', minLevel: 6, maxLevel: 9, weight: 35, shinyChance: 0.06, anchor: { x: 556, y: 418 } },
-      { speciesId: 'bobo', minLevel: 6, maxLevel: 9, weight: 20, shinyChance: 0.06, anchor: { x: 432, y: 436 } },
-      { speciesId: 'feifeitouling', minLevel: 9, maxLevel: 11, weight: 10, shinyChance: 0.08, anchor: { x: 562, y: 422 } },
+      { speciesId: 'mianmianqiu', minLevel: 6, maxLevel: 9, weight: 35, shinyChance: 0.06, anchor: { x: 430, y: 348 } },
+      { speciesId: 'nuanyingwu', minLevel: 6, maxLevel: 9, weight: 35, shinyChance: 0.06, anchor: { x: 568, y: 424 } },
+      { speciesId: 'bobo', minLevel: 6, maxLevel: 9, weight: 20, shinyChance: 0.06, anchor: { x: 350, y: 434 } },
+      { speciesId: 'feifeitouling', minLevel: 9, maxLevel: 11, weight: 10, shinyChance: 0.08, anchor: { x: 638, y: 368 } },
     ],
     easterEggs: [
       {
@@ -1826,7 +1826,7 @@ const MAP_LIST: MapDef[] = [
     showOnWorldMap: true,
     worldMapCategory: 'town',
     isTownDreamCatch: true,
-    maxVisibleWild: 3,
+    maxVisibleWild: 4,
     arrivalTip: '欢快的蓝星嘉年华！广场驻守烈焰道馆艾米丽与极英团军师尼古拉。',
     portals: [
       {
@@ -1942,7 +1942,7 @@ const MAP_LIST: MapDef[] = [
     showOnWorldMap: true,
     worldMapCategory: 'town',
     isTownDreamCatch: true,
-    maxVisibleWild: 3,
+    maxVisibleWild: 4,
     arrivalTip: '七节镇沙尘微扬（地/钢系威力 ×1.2），广场中央立着金色冠军雕像。',
     portals: [
       {
@@ -2024,7 +2024,7 @@ const MAP_LIST: MapDef[] = [
     showOnWorldMap: true,
     worldMapCategory: 'town',
     isTownDreamCatch: true,
-    maxVisibleWild: 3,
+    maxVisibleWild: 4,
     arrivalTip: '青瓦楼阁与粉色霓虹交织！金龙殿前传送阵直达云端【森林道馆】。',
     portals: [
       {
@@ -2098,7 +2098,7 @@ const MAP_LIST: MapDef[] = [
             speaker: '张博士',
             speakerTitle: '<精灵研究员>',
             npcKey: 'drzhang',
-            text: '当你持有【超进化晶核】，且花冠鹿、火爆兔、烈波王、狒狒头领或亚古斯达到条件时，可以在精灵背包或我这里完成觉醒！',
+            text: '当你持有【超进化晶核】，且花冠鹿、火爆兔、烈波王、狒狒头领、磁力巨蟹或亚古斯达到条件时，可以在精灵背包或我这里完成觉醒！',
             mood: 'excited',
           },
         ],
@@ -2207,7 +2207,7 @@ const MAP_LIST: MapDef[] = [
     worldMapPos: { x: 40, y: 47 },
     showOnWorldMap: true,
     worldMapCategory: 'route',
-    maxVisibleWild: 2,
+    maxVisibleWild: 3,
     hotSpringRect: { x: 218, y: 275, w: 625, h: 175 },
     arrivalTip: '走进热气腾腾的温泉池，头顶会自动冒出小黄鸭，全队持续获得大量经验并回复体力！',
     portals: [
@@ -2568,7 +2568,7 @@ const MAP_LIST: MapDef[] = [
     worldMapPos: { x: 23, y: 54 },
     showOnWorldMap: true,
     worldMapCategory: 'town',
-    maxVisibleWild: 2,
+    maxVisibleWild: 3,
     arrivalTip: '冷蓝培养舱嗡嗡运转——这里既是钢烈道馆，也是 J 博士的「主宠超进化实验室」！',
     portals: [
       {
@@ -2632,7 +2632,7 @@ const MAP_LIST: MapDef[] = [
     worldMapPos: { x: 85, y: 17 },
     showOnWorldMap: true,
     worldMapCategory: 'legend',
-    maxVisibleWild: 3,
+    maxVisibleWild: 4,
     arrivalTip: '金色朝霞映照雪峰祭坛！直接点击山巅法阵上的【夏鲁鲁】与传说精灵即可发起挑战！',
     displaySprites: [
       {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { audio } from '../engine/audio.ts';
 import { FlashModal } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
+import { InlineSpinner } from './InlineSpinner.tsx';
 
 export type ClientChangelogSectionKind = 'added' | 'fixed' | 'improved';
 
@@ -255,17 +256,36 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
       >
         {loading ? (
           <div
+            role="status"
+            aria-live="polite"
             style={{
               height: '100%',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              gap: 10,
               color: '#7B4E2D',
               fontSize: 14,
               fontWeight: 800,
             }}
           >
-            正在翻开趣丸岛公告板…
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: '50%',
+                background: 'linear-gradient(180deg, #8B4A1E 0%, #522309 100%)',
+                border: '1.8px solid #2A1608',
+                boxShadow: 'inset 0 1px 0 rgba(255, 226, 150, 0.45)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <InlineSpinner size={20} tone="gold" />
+            </span>
+            <span>正在翻开趣丸岛公告板…</span>
           </div>
         ) : errorMsg ? (
           <div

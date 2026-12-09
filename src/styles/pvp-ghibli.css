@@ -1965,7 +1965,7 @@
 .pvp-gh-hp-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
 }
 
 .pvp-gh-nameplate {
@@ -2009,25 +2009,28 @@
   box-shadow: inset 0 1px 0 rgba(255, 240, 190, 0.45), 0 2.5px 0 #1E0B03;
 }
 .pvp-gh-wood-rail--left {
-  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  transform: skewX(-18deg);
+  margin-right: 5px;
 }
 .pvp-gh-wood-rail--right {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%);
+  transform: skewX(18deg);
+  margin-left: 5px;
 }
 
 .pvp-gh-hp-track {
   position: relative;
   width: 100%;
   height: 23px;
+  border-radius: 3px;
   background: #1B1410;
   border: 1.5px solid #0E0704;
   overflow: hidden;
 }
-.pvp-gh-hp-track--left {
-  clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 100%, 0 100%);
+.pvp-gh-hp-track--left .pvp-gh-hp-val {
+  transform: skewX(18deg);
 }
-.pvp-gh-hp-track--right {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 11px 100%);
+.pvp-gh-hp-track--right .pvp-gh-hp-val {
+  transform: skewX(-18deg);
 }
 
 .pvp-gh-hp-fill {
@@ -2480,8 +2483,8 @@
   border-radius: 11px;
   border: 2.6px solid #1E0B03;
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.52),
-    inset 0 -3px 0 rgba(24, 9, 3, 0.38),
+    inset 0 2px 0 rgba(255, 255, 255, 0.56),
+    inset 0 -3px 0 rgba(24, 9, 3, 0.36),
     0 4px 0 #1E0B03;
   display: flex;
   align-items: center;
@@ -2491,12 +2494,27 @@
   color: #FFFFFF;
   position: relative;
   overflow: hidden;
-  transition: transform 100ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
+  transition: transform 100ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease, box-shadow 100ms ease;
+}
+
+.pvp-gh-skill-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 38%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.04) 100%);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .pvp-gh-skill-card:hover:not(:disabled) {
   transform: translateY(-3px) scale(1.018);
-  filter: brightness(1.08);
+  filter: brightness(1.08) saturate(1.08);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -3px 0 rgba(24, 9, 3, 0.32),
+    0 0 0 2px #FFE685,
+    0 5px 0 #1E0B03;
 }
 
 .pvp-gh-skill-card:active:not(:disabled) {
@@ -2504,7 +2522,11 @@
 }
 
 .pvp-gh-skill-card:disabled {
-  opacity: 0.56;
+  opacity: 0.58;
+  filter: grayscale(0.68) brightness(0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 2px 0 #1E0B03;
   cursor: not-allowed;
 }
 
@@ -2517,6 +2539,8 @@
 }
 
 .pvp-gh-skill-left {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2534,6 +2558,8 @@
 }
 
 .pvp-gh-skill-body {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -2551,6 +2577,7 @@
   text-overflow: ellipsis;
   -webkit-text-stroke: 3px #1E0B03;
   paint-order: stroke fill;
+  text-shadow: 0 2px 0 #1E0B03;
 }
 
 .pvp-gh-skill-stat {
@@ -2576,11 +2603,12 @@
 
 .pvp-gh-skill-key {
   position: absolute;
+  z-index: 1;
   right: 7px;
   bottom: 4px;
   font-size: 12px;
   font-weight: 900;
-  color: rgba(255, 250, 224, 0.84);
+  color: rgba(255, 250, 224, 0.88);
   -webkit-text-stroke: 1.6px #1E0B03;
   paint-order: stroke fill;
 }

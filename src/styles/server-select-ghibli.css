@@ -1,0 +1,800 @@
+/* ============================================================================
+ * 《少年精灵王》 Server Select — Sunlit Ghibli Harbor & Archipelago Terrace
+ *
+ * STRICT PREFIX EXCLUSIVITY (L0 CSS collision gate):
+ *   - EVERY class selector in this file starts with `.srv-gh-`
+ *     (paired only with shared modifier whitelist like `.is-selected`, `.tabular`).
+ *   - NEVER reference `.j92-*` or any other stylesheet's classes here.
+ *   - ZERO backdrop-filter blur, ZERO border-style: dashed, ZERO clipped borders.
+ * ============================================================================ */
+
+@keyframes srvGhBoardIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes srvGhChevronNudge {
+  0%, 100% {
+    transform: translateX(0);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+}
+
+@keyframes srvGhPulseDot {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55);
+  }
+  50% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 4px rgba(74, 222, 128, 0);
+  }
+}
+
+/* ---------- 1. Sunlit Stage Shell & Harbor Backdrop ---------- */
+.srv-gh-stage.srv-gh-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #3D6B82;
+  color: var(--gh-parch-ink, #2C1506);
+  filter: none !important;
+  border: 2.5px solid var(--gh-brass-rim, #F8D36A);
+  box-shadow:
+    inset 0 0 0 2px var(--gh-ink, #1E0B03),
+    inset 0 0 0 4px rgba(255, 240, 178, 0.32);
+}
+
+.srv-gh-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.srv-gh-bg-sunlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(
+      ellipse 70% 54% at 78% 12%,
+      rgba(255, 250, 212, 0.42) 0%,
+      rgba(255, 232, 158, 0.14) 44%,
+      transparent 74%
+    ),
+    radial-gradient(
+      ellipse 64% 48% at 50% 56%,
+      rgba(255, 247, 214, 0.24) 0%,
+      transparent 76%
+    );
+}
+
+.srv-gh-bg-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(36, 16, 5, 0.28) 0%,
+      rgba(36, 16, 5, 0.04) 18%,
+      rgba(36, 16, 5, 0.08) 72%,
+      rgba(28, 12, 4, 0.5) 100%
+    );
+}
+
+/* ---------- 2. Carved Cedar Top Header Beam & Golden Crest ---------- */
+.srv-gh-header {
+  position: relative;
+  z-index: 5;
+  height: 56px;
+  padding: 0 32px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  background:
+    linear-gradient(180deg, rgba(255, 246, 204, 0.22) 0%, rgba(255, 246, 204, 0) 24%),
+    linear-gradient(180deg, #8B4A1E 0%, #5F2E10 56%, #3D1A07 100%);
+  border-bottom: 2.5px solid var(--gh-brass-rim, #F8D36A);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 250, 224, 0.34),
+    0 3px 0 var(--gh-ink, #1E0B03),
+    0 6px 16px rgba(24, 10, 3, 0.42);
+  flex-shrink: 0;
+}
+
+.srv-gh-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.srv-gh-header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Golden Sunlit Crest Plaque (unbroken 2-layer bevel polygon) */
+.srv-gh-crown {
+  position: relative;
+  isolation: isolate;
+  height: 42px;
+  padding: 0 38px;
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #FFFDF2;
+  -webkit-text-stroke: 3.4px #2B1003;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 3px 4px rgba(22, 8, 2, 0.56));
+  white-space: nowrap;
+}
+
+.srv-gh-crown::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: var(--gh-ink, #1E0B03);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 100%, 15px 100%);
+}
+
+.srv-gh-crown::after {
+  content: "";
+  position: absolute;
+  inset: 0 2.5px 2.5px 2.5px;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(255, 253, 224, 0.52) 0%, rgba(255, 240, 178, 0.08) 48%, transparent 50%),
+    linear-gradient(180deg, #FFD257 0%, #E0821A 66%, #9E4208 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 13.5px) 100%, 13.5px 100%);
+}
+
+.srv-gh-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 15px 0 11px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFFBF0 0%, #F4DA9B 68%, #E1B862 100%);
+  box-shadow:
+    inset 0 1.5px 0 #FFFFFF,
+    0 2.5px 0 var(--gh-ink, #1E0B03);
+  color: #2B1203;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 90ms var(--ease-bounce, ease), filter 80ms ease;
+}
+
+.srv-gh-back-btn:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.05);
+}
+
+.srv-gh-back-btn:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+.srv-gh-online-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #4B220B 0%, #2C1104 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 184, 0.28),
+    0 2px 0 rgba(30, 11, 3, 0.72);
+  color: #FFF4CC;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.srv-gh-online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.4px solid var(--gh-ink, #1E0B03);
+  background: #FACC15;
+  flex-shrink: 0;
+}
+
+.srv-gh-online-dot.is-active {
+  background: #4ADE80;
+  animation: srvGhPulseDot 2.1s ease-in-out infinite;
+}
+
+.srv-gh-chevrons {
+  display: inline-flex;
+  align-items: center;
+  animation: srvGhChevronNudge 1.5s ease-in-out infinite;
+}
+
+.srv-gh-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 2.4px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #98F442 0%, #44B816 56%, #247808 100%);
+  box-shadow:
+    inset 0 2px 0 #E8FFC4,
+    inset 0 -2px 0 rgba(16, 62, 4, 0.45),
+    0 0 0 1.8px #FFE57A,
+    0 3.5px 0 var(--gh-ink, #1E0B03),
+    0 6px 14px rgba(18, 84, 8, 0.42);
+  color: #FFFFFF;
+  font-size: 15.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  -webkit-text-stroke: 2.2px #103A04;
+  paint-order: stroke fill;
+  text-shadow: 0 1.5px 0 #0B2602;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 95ms var(--ease-bounce, ease), filter 80ms ease, box-shadow 100ms ease;
+}
+
+.srv-gh-quick-btn:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.07);
+  box-shadow:
+    inset 0 2px 0 #F2FFD6,
+    0 0 0 2.2px #FFF29C,
+    0 4.5px 0 var(--gh-ink, #1E0B03),
+    0 8px 18px rgba(74, 222, 128, 0.5);
+}
+
+.srv-gh-quick-btn:active {
+  transform: translateY(1.5px) scale(0.97);
+}
+
+/* ---------- 3. Main Sunlit Archipelago Board ---------- */
+.srv-gh-main {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 46px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.srv-gh-board {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 11px;
+  border-radius: 18px;
+  border: 2.8px solid var(--gh-ink, #1E0B03);
+  background:
+    linear-gradient(180deg, rgba(255, 248, 214, 0.24) 0%, transparent 18%),
+    linear-gradient(165deg, #8E4B20 0%, #633012 56%, #411C08 100%);
+  box-shadow:
+    inset 0 0 0 2px var(--gh-brass-rim, #F8D36A),
+    inset 0 0 0 4px rgba(30, 11, 3, 0.42),
+    0 6px 0 var(--gh-ink, #1E0B03),
+    0 18px 34px rgba(24, 10, 3, 0.48);
+  display: flex;
+  flex-direction: column;
+  animation: srvGhBoardIn 200ms var(--ease-out, ease-out);
+}
+
+.srv-gh-rivet {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #FFFCE4 0%, #F5B82E 58%, #B4600C 100%);
+  border: 1.8px solid var(--gh-ink, #1E0B03);
+  box-shadow: 0 1px 0 rgba(30, 11, 3, 0.65);
+  pointer-events: none;
+  z-index: 6;
+}
+.srv-gh-rivet--tl { top: 6px; left: 6px; }
+.srv-gh-rivet--tr { top: 6px; right: 6px; }
+.srv-gh-rivet--bl { bottom: 6px; left: 6px; }
+.srv-gh-rivet--br { bottom: 6px; right: 6px; }
+
+.srv-gh-parchment {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 11px;
+  border: 2.2px solid var(--gh-ink, #1E0B03);
+  background:
+    radial-gradient(ellipse 76% 48% at 50% 0%, rgba(255, 254, 244, 0.94) 0%, rgba(255, 247, 223, 0) 68%),
+    radial-gradient(ellipse 52% 40% at 12% 100%, rgba(168, 224, 148, 0.22) 0%, transparent 70%),
+    radial-gradient(ellipse 52% 40% at 88% 100%, rgba(125, 211, 252, 0.22) 0%, transparent 70%),
+    linear-gradient(180deg, #FFFDF4 0%, #FBF0CE 58%, #F2D89B 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 248, 0.92),
+    inset 0 -3px 10px rgba(142, 74, 32, 0.2);
+  padding: 14px 26px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.srv-gh-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1.8px solid rgba(128, 72, 24, 0.24);
+  flex-shrink: 0;
+}
+
+.srv-gh-subbar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #4A2108;
+  letter-spacing: 0.03em;
+}
+
+.srv-gh-subbar-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2.5px 10px;
+  border-radius: 999px;
+  border: 1.6px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF6C4 0%, #F4C44E 100%);
+  color: #2B1203;
+  font-size: 11.5px;
+  font-weight: 900;
+  box-shadow: inset 0 1px 0 #FFFDF2, 0 1.5px 0 rgba(30, 11, 3, 0.45);
+}
+
+.srv-gh-subbar-tip {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #7A441A;
+  white-space: nowrap;
+}
+
+/* ---------- 4. 2x4 Sunlit Server Card Grid ---------- */
+.srv-gh-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  column-gap: 22px;
+  row-gap: 12px;
+  align-items: stretch;
+}
+
+/* Higher specificity overrides base `.j92-srv-row` cleanly without touching j92.css */
+.srv-gh-card.srv-gh-card {
+  position: relative;
+  width: 100%;
+  height: auto;
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 13px;
+  border: 2.2px solid var(--gh-ink, #1E0B03);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 250, 0.72) 0%, rgba(255, 255, 250, 0) 44%),
+    linear-gradient(180deg, #FFFDF6 0%, #FAF0D0 60%, #EED08E 100%);
+  box-shadow:
+    inset 0 0 0 1.6px rgba(255, 252, 238, 0.85),
+    inset 0 -2.5px 0 rgba(164, 96, 30, 0.22),
+    0 3.5px 0 var(--gh-ink, #1E0B03),
+    0 6px 12px rgba(42, 18, 5, 0.16);
+  color: var(--gh-parch-ink, #2C1506);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 120ms ease,
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.srv-gh-card.srv-gh-card:hover {
+  transform: translateY(-2.5px) scale(1.012);
+  filter: none;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 250, 0.84) 0%, rgba(255, 255, 250, 0) 46%),
+    linear-gradient(180deg, #FFFEEB 0%, #FFEC9E 58%, #F5C34B 100%);
+  box-shadow:
+    inset 0 0 0 2px #FFFDF2,
+    0 5px 0 var(--gh-ink, #1E0B03),
+    0 10px 20px rgba(214, 134, 18, 0.34);
+}
+
+.srv-gh-card.srv-gh-card:active,
+.srv-gh-card.srv-gh-card.is-busy {
+  transform: translateY(1.5px) scale(0.986);
+  filter: none;
+  box-shadow:
+    inset 0 0 0 2px #FFFDF2,
+    0 1.5px 0 var(--gh-ink, #1E0B03);
+}
+
+.srv-gh-card.srv-gh-card.is-selected {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 244, 0.82) 0%, rgba(255, 255, 244, 0) 46%),
+    linear-gradient(180deg, #FFFCE2 0%, #FFE48A 56%, #F3BE42 100%);
+  box-shadow:
+    inset 0 0 0 2px #FFFDF4,
+    0 0 0 2px rgba(255, 224, 96, 0.78),
+    0 3.5px 0 var(--gh-ink, #1E0B03),
+    0 8px 18px rgba(188, 108, 12, 0.28);
+}
+
+.srv-gh-orb-socket {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 38% 30%, #FFFDF2 0%, #E7C070 68%, #9B5C20 100%);
+  border: 2.2px solid var(--gh-ink, #1E0B03);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 248, 0.88),
+    0 2px 0 rgba(30, 11, 3, 0.65);
+  transition: transform 130ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.srv-gh-card:hover .srv-gh-orb-socket {
+  transform: scale(1.07) rotate(-6deg);
+}
+
+.srv-gh-card.is-selected .srv-gh-orb-socket {
+  background: radial-gradient(circle at 38% 30%, #FFFFFF 0%, #FFE57A 62%, #D47E14 100%);
+  box-shadow:
+    inset 0 1.5px 0 #FFFFFF,
+    0 0 10px rgba(255, 218, 72, 0.75),
+    0 2px 0 var(--gh-ink, #1E0B03);
+}
+
+.srv-gh-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.srv-gh-card-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.srv-gh-code {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #5C2B10 0%, #371606 100%);
+  border: 1.5px solid var(--gh-ink, #1E0B03);
+  color: #FFE796;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.srv-gh-name {
+  font-size: 17px;
+  font-weight: 900;
+  color: #2B1203;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.srv-gh-tag {
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  border: 1.4px solid var(--gh-ink, #1E0B03);
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.srv-gh-tag--classic {
+  background: linear-gradient(180deg, #E8563A 0%, #A92612 100%);
+  color: #FFF8E6;
+}
+
+.srv-gh-tag--rec {
+  background: linear-gradient(180deg, #6CE026 0%, #2F8E0C 100%);
+  color: #FFFFFF;
+}
+
+.srv-gh-tag--friend {
+  background: linear-gradient(180deg, #3B82F6 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+}
+
+.srv-gh-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.srv-gh-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+  flex-shrink: 0;
+}
+
+.srv-gh-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1.3px solid rgba(58, 26, 8, 0.42);
+  background: rgba(255, 253, 242, 0.82);
+  color: #5C2E0E;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.srv-gh-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22C55E;
+  border: 1px solid #14532D;
+  flex-shrink: 0;
+}
+
+.srv-gh-status-dot--quiet {
+  background: #38BDF8;
+  border-color: #0369A1;
+}
+
+.srv-gh-enter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1.8px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF7CC 0%, #EFC156 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 0 var(--gh-ink, #1E0B03);
+  color: #361705;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 110ms var(--ease-bounce, ease), background 110ms ease, color 110ms ease;
+}
+
+.srv-gh-card:hover .srv-gh-enter-chip {
+  background: linear-gradient(180deg, #8CE83A 0%, #3EA610 100%);
+  color: #FFFFFF;
+  text-shadow: 0 1px 0 #103604;
+  transform: translateX(2px);
+}
+
+/* ---------- 5. Bottom Jump Dock inside Parchment ---------- */
+.srv-gh-dock {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1.8px solid rgba(128, 72, 24, 0.24);
+  flex-shrink: 0;
+}
+
+.srv-gh-picked-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1.8px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #6A3414 0%, #421D08 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 184, 0.26), 0 2px 0 rgba(30, 11, 3, 0.55);
+  color: #FFEBB0;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.srv-gh-page-pill {
+  padding: 3px 14px;
+  border-radius: 999px;
+  border: 1.8px solid rgba(110, 62, 22, 0.52);
+  background: rgba(255, 253, 242, 0.78);
+  color: #5C2E0E;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.srv-gh-jump-group {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.srv-gh-jump-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: #6B3A14;
+  white-space: nowrap;
+}
+
+.srv-gh-jump-input {
+  width: 96px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 2px solid var(--gh-ink, #1E0B03);
+  background: #FFFDF6;
+  box-shadow: inset 0 2px 4px rgba(84, 42, 12, 0.18);
+  color: #2B1203;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  outline: none;
+  transition: border-color 90ms ease, box-shadow 90ms ease;
+}
+
+.srv-gh-jump-input::placeholder {
+  color: #9A724C;
+  font-weight: 700;
+}
+
+.srv-gh-jump-input:focus {
+  border-color: #C86A08;
+  box-shadow: inset 0 2px 4px rgba(84, 42, 12, 0.14), 0 0 0 2px rgba(245, 184, 46, 0.65);
+}
+
+.srv-gh-jump-input.is-error {
+  border-color: #DC2626;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35);
+}
+
+.srv-gh-go-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 20px;
+  border-radius: 8px;
+  border: 2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF282 0%, #F5AF1C 58%, #C4680A 100%);
+  box-shadow: inset 0 1.5px 0 #FFFDF2, 0 2.5px 0 var(--gh-ink, #1E0B03);
+  color: #2B1002;
+  font-size: 14.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 90ms var(--ease-bounce, ease), filter 80ms ease;
+}
+
+.srv-gh-go-btn:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.06);
+}
+
+.srv-gh-go-btn:active {
+  transform: translateY(1px) scale(0.96);
+}
+
+.srv-gh-jump-error {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  right: 0;
+  padding: 4px 11px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #8F1D14 0%, #560E09 100%);
+  border: 1.8px solid #FCA5A5;
+  color: #FFF2F0;
+  font-size: 11.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(24, 6, 2, 0.55);
+  pointer-events: none;
+  z-index: 8;
+}
+
+/* ---------- 6. Carved Wood Legend Footer ---------- */
+.srv-gh-footer {
+  position: relative;
+  z-index: 4;
+  height: 44px;
+  padding: 0 42px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  background: linear-gradient(180deg, rgba(64, 28, 9, 0.88) 0%, rgba(38, 16, 5, 0.95) 100%);
+  border-top: 2px solid var(--gh-brass-rim, #F8D36A);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 208, 0.22);
+  flex-shrink: 0;
+}
+
+.srv-gh-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #FFF0C4;
+  text-shadow: 0 1.5px 0 #1E0B03;
+  white-space: nowrap;
+}

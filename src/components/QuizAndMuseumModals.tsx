@@ -29,6 +29,7 @@ import {
 } from '../utils/pwaInstall.ts';
 import { FlashModal, PearlDot, UiIcon } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
+import { InlineSpinner } from './InlineSpinner.tsx';
 import { GhibliSlider, J92Button, J92ChoiceGroup, J92Modal, J92Section, J92Toggle } from '../ui/j92/index.tsx';
 import type { QuotaActivityKey, QuotaBatchCount } from '../../shared/protocol.ts';
 import { BatchVoucherBar, QuotaStatusBar } from '../features/quota';
@@ -302,6 +303,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
         <span
           className="tabular"
           style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
             padding: '3px 10px',
             borderRadius: 999,
             background: '#220903',
@@ -312,13 +316,16 @@ export const QuizModal: React.FC<QuizModalProps> = ({
             whiteSpace: 'nowrap',
           }}
         >
-          {isQuotaUnready
-            ? isLoadingQuota
-              ? '读取次数中…'
-              : '网络波动'
-            : isUnlimited
-              ? '今日不限轮次'
-              : `今日余 ${effectiveRemaining}/${effectiveLimit} 轮`}
+          {isQuotaUnready && isLoadingQuota && <InlineSpinner size={13} tone="gold" />}
+          <span>
+            {isQuotaUnready
+              ? isLoadingQuota
+                ? '读取次数中…'
+                : '网络波动'
+              : isUnlimited
+                ? '今日不限轮次'
+                : `今日余 ${effectiveRemaining}/${effectiveLimit} 轮`}
+          </span>
         </span>
       }
       headerRight={
@@ -367,7 +374,11 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               }}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                <HandPaintedIcon name={isLoadingQuota ? 'cloudSync' : 'warningSign'} size={16} />
+                {isLoadingQuota ? (
+                  <InlineSpinner size={13} tone="ink" />
+                ) : (
+                  <HandPaintedIcon name="warningSign" size={16} />
+                )}
                 <span>{blockingMessage}</span>
               </span>
               {!isLoadingQuota && typeof quota?.refresh === 'function' && (
@@ -376,9 +387,18 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                   className="flash-btn-secondary"
                   disabled={retrying}
                   onClick={() => void handleRetryQuota()}
-                  style={{ padding: '2px 10px', fontSize: 12, minHeight: 24, flexShrink: 0 }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '2px 10px',
+                    fontSize: 12,
+                    minHeight: 24,
+                    flexShrink: 0,
+                  }}
                 >
-                  {retrying ? '重试中…' : '重试'}
+                  {retrying && <InlineSpinner size={13} tone="light" />}
+                  <span>{retrying ? '重试中…' : '重试'}</span>
                 </button>
               )}
             </div>
@@ -690,8 +710,18 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                   className="flash-btn-primary"
                   disabled={submitting || (index + 1 >= questions.length && (isQuotaUnready || isExhausted))}
                   onClick={() => void handleNextOrFinish()}
-                  style={{ padding: '8px 18px', fontSize: 13.5, flexShrink: 0 }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '8px 18px',
+                    fontSize: 13.5,
+                    flexShrink: 0,
+                  }}
                 >
+                  {(submitting || (index + 1 >= questions.length && isQuotaUnready && isLoadingQuota)) && (
+                    <InlineSpinner size={13} tone="ink" />
+                  )}
                   <span>
                     {submitting
                       ? '结算奖励中…'
@@ -703,7 +733,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                             ? '今日次数已用完'
                             : '领取本轮奖励'}
                   </span>
-                  <HandPaintedIcon name="chevronDown" size={15} color="#1E0B03" style={{ transform: 'rotate(-90deg)' }} />
+                  {!(submitting || (index + 1 >= questions.length && isQuotaUnready && isLoadingQuota)) && (
+                    <HandPaintedIcon name="chevronDown" size={15} color="#1E0B03" style={{ transform: 'rotate(-90deg)' }} />
+                  )}
                 </button>
               </>
             )}
@@ -1105,6 +1137,7 @@ export interface SettingsModalProps {
   shakeEnabled?: boolean;
   guideHintsEnabled?: boolean;
   retroDateEgg?: boolean;
+  autoHealAfterBattle?: boolean;
   /** V3 optional settings controls (safe local fallbacks) */
   calendarMode?: 'quwan' | 'gregorian';
   onChangeCalendarMode?: (mode: 'quwan' | 'gregorian') => void;
@@ -1127,6 +1160,7 @@ export interface SettingsModalProps {
   onToggleShake?: () => void;
   onToggleGuideHints?: () => void;
   onToggleRetroDateEgg?: () => void;
+  onToggleAutoHealAfterBattle?: () => void;
   onExportSave: () => void;
   onReturnLogin: () => void;
   onOpenMuseum?: () => void;
@@ -1176,6 +1210,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   shakeEnabled: shakeProp,
   guideHintsEnabled: guideProp,
   retroDateEgg: retroProp,
+  autoHealAfterBattle: autoHealProp,
   calendarMode: calendarModeProp,
   onChangeCalendarMode,
   hotSpringSpeedMode: hotSpringSpeedProp,
@@ -1192,6 +1227,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleShake,
   onToggleGuideHints,
   onToggleRetroDateEgg,
+  onToggleAutoHealAfterBattle,
   onReturnLogin,
   onOpenUpdates,
   onOpenFeedback,
@@ -1206,6 +1242,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [localShake, setLocalShake] = useState(shakeProp ?? true);
   const [localGuide, setLocalGuide] = useState(guideProp ?? true);
   const [localRetro, setLocalRetro] = useState(retroProp ?? false);
+  const [localAutoHeal, setLocalAutoHeal] = useState(autoHealProp ?? false);
   const [localCalendarMode, setLocalCalendarMode] = useState<'quwan' | 'gregorian'>(
     calendarModeProp ?? 'quwan',
   );
@@ -1350,6 +1387,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const activeShake = shakeProp ?? localShake;
   const activeGuide = guideProp ?? localGuide;
   const activeRetro = retroProp ?? localRetro;
+  const activeAutoHeal = autoHealProp ?? localAutoHeal;
   const activeCalendarMode = calendarModeProp ?? localCalendarMode;
   const activeHotSpringSpeed = hotSpringSpeedProp ?? localHotSpringSpeed;
   const activeFs = isFullscreenProp ?? localFs;
@@ -1691,6 +1729,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }}
           />
         </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+            <span style={{ fontSize: 13.5, fontWeight: 900, lineHeight: 1.2 }}>战后自动回复</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: '#6E3E16', lineHeight: 1.2 }}>
+              野外与训练师战斗结束后自动回复全队体力与 PP
+            </span>
+          </div>
+          <J92Toggle
+            ariaLabel="战后自动回复"
+            on={activeAutoHeal}
+            onClick={() => {
+              audio.playSfx('click');
+              if (onToggleAutoHealAfterBattle) onToggleAutoHealAfterBattle();
+              else setLocalAutoHeal((v) => !v);
+            }}
+          />
+        </div>
       </J92Section>
 
       {/* Row 2: 历法 / 温泉 / 每日休息（跨双列紧凑排布） */}
@@ -1843,6 +1899,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={handleClearCache}
                 style={{ padding: '2px 8px', fontSize: 12 }}
               >
+                {clearingCache && <InlineSpinner size={13} tone="light" />}
                 <span>{clearingCache ? '清理中…' : '清理本地图'}</span>
               </J92Button>
             )}
@@ -1853,7 +1910,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               aria-label="重新测速"
               style={{ padding: '2px 8px', fontSize: 12 }}
             >
-              <HandPaintedIcon name="refresh" size={11} />
+              {probingNet ? (
+                <InlineSpinner size={13} tone="light" />
+              ) : (
+                <HandPaintedIcon name="refresh" size={11} />
+              )}
               <span>{probingNet ? '检查中…' : '检查线路'}</span>
             </J92Button>
           </div>

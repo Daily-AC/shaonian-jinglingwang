@@ -36,6 +36,13 @@ export const VALID_MAP_IDS: ReadonlySet<MapId> = new Set<MapId>([
   'shenshou',
 ]);
 
+/** Personal solo maps where other players are never shown (home & manor). */
+export const PRIVATE_SOLO_MAPS: ReadonlySet<MapId> = new Set<MapId>(['home', 'manor']);
+
+export function isPrivateSoloMap(mapId: string | null | undefined): boolean {
+  return typeof mapId === 'string' && PRIVATE_SOLO_MAPS.has(mapId as MapId);
+}
+
 // ==================== Auth & Save REST DTOs ====================
 
 export interface AuthUser {
@@ -927,10 +934,10 @@ export type PvpMatchEndReason =
 export const PVP_TURN_TIMEOUT_MS = 20_000;
 export const PVP_RECONNECT_GRACE_MS = 30_000;
 export const PVP_MAX_IV = 31;
-export const PVP_MAX_EV_SINGLE = 252;
+export const PVP_MAX_EV_SINGLE = 255;
 export const PVP_MAX_EV_TOTAL = 510;
 
-/** Fair-build entry for `ranked_fair` (Lv.100, IV 31, EV each 0..252 & total <= 510). */
+/** Fair-build entry for `ranked_fair` (Lv.100, IV 31, EV each 0..255 & total <= 510). */
 export interface PvpFairBuildEntry {
   speciesId: string;
   nickname?: string;
