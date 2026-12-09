@@ -5154,7 +5154,7 @@ export default function App() {
                               onClick={() =>
                                 openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
                               }
-                              title={`${save.playerName} · 趣丸号 ${save.quwanId} · 点击查看名片与换装`}
+                              title={`${save.playerName} · 趣丸号 ${authUser?.quwanId || save.quwanId} · 点击查看名片与换装`}
                               aria-label="训练师头像"
                             >
                               <img
@@ -5864,7 +5864,13 @@ export default function App() {
               )}
 
               {activeModal?.kind === 'shop' && activeModal.tab === 'costume' && (
-                <CostumeRoomModal save={save} onUpdateSave={updateSave} onToast={showToast} onClose={() => setActiveModal(null)} />
+                <CostumeRoomModal
+                  save={save}
+                  quwanId={authUser?.quwanId || save.quwanId}
+                  onUpdateSave={updateSave}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
               )}
               {activeModal?.kind === 'shop' && activeModal.tab === 'shop' && (
                 <ItemShopModal
@@ -6063,6 +6069,7 @@ export default function App() {
               {activeModal?.kind === 'daily_activity' && (
                 <DailyActivityAndVipModal
                   save={save}
+                  quwanId={authUser?.quwanId || save.quwanId}
                   initialTab={activeModal.initialTab}
                   onUpdateSave={updateSave}
                   quota={quotaController}
@@ -6194,7 +6201,7 @@ export default function App() {
                       2200,
                     );
                   }}
-                  quwanId={save.quwanId}
+                  quwanId={authUser?.quwanId || save.quwanId}
                   playerName={save.playerName}
                   accountUsername={authUser?.username ?? null}
                   quotaSummary={{
@@ -6267,7 +6274,7 @@ export default function App() {
                   currentMapId={save.mapId}
                   mapName={currentMap.name}
                   tutorialStep={tutorialStep}
-                  quwanId={save.quwanId}
+                  quwanId={authUser?.quwanId || save.quwanId}
                   nickname={save.playerName}
                   onClose={() => setActiveModal(null)}
                 />

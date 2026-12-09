@@ -1046,18 +1046,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                                 开启一段全新的趣丸岛旅程
                               </span>
                             </div>
-                            <button
-                              type="button"
-                              className="csel-gh-bm-create-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                audio.playSfx('click');
-                                onCreateNew(idx, authUser.quwanId);
-                              }}
-                              onDoubleClick={(e) => e.stopPropagation()}
-                            >
-                              创建新角色
-                            </button>
+                            {isSelected ? (
+                              <span className="csel-gh-bm-status csel-gh-bm-status--active">
+                                当前选中
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="csel-gh-bm-create-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  audio.playSfx('click');
+                                  onCreateNew(idx, authUser.quwanId);
+                                }}
+                                onDoubleClick={(e) => e.stopPropagation()}
+                              >
+                                创建新角色
+                              </button>
+                            )}
                           </>
                         )}
                       </div>

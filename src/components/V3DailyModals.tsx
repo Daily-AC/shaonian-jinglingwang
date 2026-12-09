@@ -6994,6 +6994,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 // ==================== 9. DailyActivityAndVipModal（每日活跃度 & 荣誉 VIP1–9） ====================
 
 export interface DailyActivityAndVipModalProps extends V3ModalBaseProps {
+  quwanId?: string;
   initialTab?: 'activity' | 'vip';
   onNavigateTask?: (taskId: string) => void;
   onPickupToast?: V3PickupToastFn;
@@ -7008,6 +7009,7 @@ const CHEST_BONUS_META: Record<number, { shells: number; honor: number }> = {
 
 export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> = ({
   save,
+  quwanId,
   onUpdateSave,
   onToast,
   onClose,
@@ -7016,6 +7018,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
   onPickupToast,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
+  const effectiveQuwanId = quwanId || hydrated.quwanId;
   const day = getVirtualDayKey(hydrated);
   const act = hydrated.v3.dailyActivity;
   const hv = hydrated.v3.honorVip;
@@ -7037,12 +7040,12 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
 
   const handleCopyQuwanId = () => {
     audio.playSfx('click');
-    void copyQuwanIdToClipboard(hydrated.quwanId).then((ok) => {
+    void copyQuwanIdToClipboard(effectiveQuwanId).then((ok) => {
       if (ok) {
         setCopiedId(true);
-        onToast(`已复制趣丸号：${hydrated.quwanId}`);
+        onToast(`已复制趣丸号：${effectiveQuwanId}`);
       } else {
-        onToast(`请手动记下趣丸号：${hydrated.quwanId}`);
+        onToast(`请手动记下趣丸号：${effectiveQuwanId}`);
       }
     });
   };
@@ -7211,14 +7214,14 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
             训练师 {hydrated.playerName}
           </span>
           <span className="tcard-gh-id-chip tcard-gh-id-chip--sm tcard-gh-tabular">
-            趣丸号 {hydrated.quwanId}
+            趣丸号 {effectiveQuwanId}
           </span>
           <button
             type="button"
             className={`tcard-gh-copy-btn${copiedId ? ' tcard-gh-copy-btn--copied' : ''}`}
             onClick={handleCopyQuwanId}
             aria-label="复制趣丸号"
-            title={`点击复制趣丸号 ${hydrated.quwanId}`}
+            title={`点击复制趣丸号 ${effectiveQuwanId}`}
           >
             {copiedId ? '已复制 ✓' : '复制'}
           </button>
@@ -7303,12 +7306,13 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
                       </div>
                       <div
                         style={{
-                          fontSize: 11.5,
+                          fontSize: 11,
                           fontWeight: 800,
                           color: ready ? '#5A2404' : '#DFC394',
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        {chest.pearls.toLocaleString()}珠 · {extra.shells}贝 · +{extra.honor}荣誉
+                        {chest.pearls.toLocaleString()}珠·{extra.shells}贝·+{extra.honor}荣誉
                       </div>
                     </div>
                   </button>

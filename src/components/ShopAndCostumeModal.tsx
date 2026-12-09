@@ -84,6 +84,7 @@ export type ShopAndCostumeTab = 'costume' | 'shop' | 'stamp' | 'bag';
 
 export interface SingleShopModalProps {
   save: SaveSlot;
+  quwanId?: string;
   onUpdateSave: (updater: (prev: SaveSlot) => SaveSlot) => void;
   onToast: (msg: string) => void;
   onClose: () => void;
@@ -669,10 +670,12 @@ const InlineLevelUpOverlay: React.FC<{
 /** 1. 时尚服装任你拿（2013 原版炫蓝电光 blue_steel 舞台 · 3×2 全身真实换装立绘） */
 export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
   save,
+  quwanId,
   onUpdateSave,
   onToast,
   onClose,
 }) => {
+  const effectiveQuwanId = quwanId || save.quwanId;
   const heroGender: 'boy' | 'girl' = save.gender === 'F' ? 'girl' : 'boy';
   const [copiedId, setCopiedId] = useState(false);
 
@@ -686,12 +689,12 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
 
   const handleCopyQuwanId = () => {
     audio.playSfx('click');
-    void copyQuwanIdToClipboard(save.quwanId).then((ok) => {
+    void copyQuwanIdToClipboard(effectiveQuwanId).then((ok) => {
       if (ok) {
         setCopiedId(true);
-        onToast(`已复制趣丸号：${save.quwanId}`);
+        onToast(`已复制趣丸号：${effectiveQuwanId}`);
       } else {
-        onToast(`请手动记下趣丸号：${save.quwanId}`);
+        onToast(`请手动记下趣丸号：${effectiveQuwanId}`);
       }
     });
   };
@@ -796,14 +799,14 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
             {save.playerName}
           </span>
           <span className="tcard-gh-id-chip tcard-gh-tabular">
-            趣丸号 {save.quwanId}
+            趣丸号 {effectiveQuwanId}
           </span>
           <button
             type="button"
             className={`tcard-gh-copy-btn${copiedId ? ' tcard-gh-copy-btn--copied' : ''}`}
             onClick={handleCopyQuwanId}
             aria-label="复制趣丸号"
-            title={`点击复制趣丸号 ${save.quwanId}`}
+            title={`点击复制趣丸号 ${effectiveQuwanId}`}
           >
             {copiedId ? '已复制 ✓' : '复制'}
           </button>
