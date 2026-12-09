@@ -5451,14 +5451,15 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
         style={{
           borderTop: '3px solid #3B1A08',
           borderBottom: '3px double #3B1A08',
-          padding: '5px 8px',
+          borderRadius: 6,
+          padding: '5px 12px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          background: 'rgba(138, 72, 18, 0.1)',
+          background: '#FBF0D5',
         }}
       >
-        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#6E320C' }}>
+        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#4A1D06' }}>
           趣丸岛官方精灵周刊
         </span>
         <span
@@ -5466,12 +5467,12 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
             fontSize: 22,
             fontWeight: 900,
             letterSpacing: '0.12em',
-            color: '#3B1404',
+            color: '#2B1003',
           }}
         >
           趣丸时报 · 第 {issue.issueNo} 期
         </span>
-        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#6E320C' }}>
+        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#4A1D06' }}>
           {page === 1 ? '头版头条' : '本周关注'} · 下周一 00:00 刷新
         </span>
       </div>
@@ -8303,7 +8304,6 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
           ...h,
           pearls: h.pearls + 1500,
           stamps: h.stamps + extraStamp,
-          daily: { ...h.daily, signedIn: true },
           v3: {
             ...h.v3,
             shells: h.v3.shells + shellBag,

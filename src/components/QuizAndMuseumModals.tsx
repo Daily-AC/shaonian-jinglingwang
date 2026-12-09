@@ -468,11 +468,17 @@ export const QuizModal: React.FC<QuizModalProps> = ({
         >
           <UiIcon name="quiz" size={52} />
           <div style={{ fontSize: 18, fontWeight: 900, color: '#3B1204' }}>
-            {isQuotaUnready ? blockingMessage : '今日博士问答次数已用完啦！'}
+            {isQuotaUnready
+              ? isLoadingQuota
+                ? '正在翻开博士知识卷轴…'
+                : '暂未连上今日问答啦！'
+              : '今日博士问答次数已用完啦！'}
           </div>
           <div style={{ fontSize: 13.5, fontWeight: 800, color: '#6E3208', maxWidth: 520, lineHeight: 1.5 }}>
             {isQuotaUnready
-              ? '等次数读取完成后，就可以开始新一轮 5 题趣味问答赢取珍珠与品质胶囊哦！'
+              ? isLoadingQuota
+                ? '请稍等片刻，马上就能开始新一轮 5 题趣味问答赢取珍珠与品质胶囊哦！'
+                : '点下方「重新读取次数」即可开启新一轮 5 题趣味问答，赢取珍珠与品质胶囊！'
               : QUIZ_EXHAUSTED_MSG}
           </div>
           {!isQuotaUnready && quizAct && quizAct.allowVoucher && (

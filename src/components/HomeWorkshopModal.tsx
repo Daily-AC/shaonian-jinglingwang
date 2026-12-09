@@ -2398,7 +2398,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
             overflowY: 'auto',
             display: 'grid',
             gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: showVoucherBar ? 5 : 6,
+            gap: 5,
             alignContent: 'stretch',
           }}
         >
@@ -2409,7 +2409,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
               <div
                 key={nat.name}
                 style={{
-                  padding: showVoucherBar ? '4px 7px' : '6px 9px',
+                  padding: showVoucherBar ? '3px 7px' : '4px 8px',
                   borderRadius: 7,
                   background: active
                     ? 'linear-gradient(180deg, #FFF2B2 0%, #F2B134 100%)'
@@ -2448,7 +2448,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 800, display: 'flex', gap: 6, marginTop: 4 }}>
+                <div style={{ fontSize: 12, fontWeight: 800, display: 'flex', gap: 6, marginTop: 2 }}>
                   {nat.plus && nat.minus ? (
                     <>
                       <span style={{ color: active ? '#14532D' : '#6EE7B7' }}>
@@ -4185,21 +4185,18 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
 
   const displayDate = quota?.status === 'ready' ? quota.displayDate : guestClock.dateKey;
   const displayResetInMs = quota?.status === 'ready' ? quota.displayResetInMs : guestClock.resetInMs;
-  const isSameLocalDay = !quota || quota.status !== 'ready' || save.daily.dateKey === quota.displayDate;
 
   const claimedDays = Math.max(0, Math.min(7, Number(save.flags.signinStreak ?? 0)));
   const nextDay = claimedDays >= 7 ? 7 : claimedDays + 1;
 
   const thermoClaimed = thermoAct
-    ? (!thermoUnlimited && (thermoAct.remaining ?? 0) <= 0) ||
-      (isSameLocalDay && save.daily.thermometerClaimed)
+    ? !thermoUnlimited && (thermoAct.remaining ?? 0) <= 0
     : isThermoUnready
       ? false
       : save.daily.thermometerClaimed;
 
   const signedToday = signinAct
-    ? (!signinUnlimited && (signinAct.remaining ?? 0) <= 0) ||
-      (isSameLocalDay && save.daily.signedIn)
+    ? !signinUnlimited && (signinAct.remaining ?? 0) <= 0
     : isSigninUnready
       ? false
       : save.daily.signedIn;
