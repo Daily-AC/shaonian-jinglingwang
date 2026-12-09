@@ -16,6 +16,7 @@ import {
   getPeriodKeyForMode,
   getResetInMs,
   getShanghaiDateKey,
+  getShanghaiDateParts,
   getShanghaiWeekKey,
 } from './calendar.ts';
 import {
@@ -421,6 +422,8 @@ export class QuotaStore {
     const wallet = this.readWallet(userId);
     const serverDate = getShanghaiDateKey(nowMs);
     const serverWeek = getShanghaiWeekKey(nowMs);
+    const { isoWeekday } = getShanghaiDateParts(nowMs);
+    const isWeekend = isoWeekday === 6 || isoWeekday === 7;
     const nextResetMs = getNextShanghaiMidnightMs(nowMs);
     const resetInMs = getResetInMs(nowMs);
 
@@ -435,6 +438,7 @@ export class QuotaStore {
     return {
       serverDate,
       serverWeek,
+      isWeekend,
       serverTime: nowMs,
       nextResetAt: new Date(nextResetMs).toISOString(),
       resetInMs,

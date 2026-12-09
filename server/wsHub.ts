@@ -85,21 +85,28 @@ export class WorldPresenceHub {
     return out;
   }
 
+  evictUser(userId: number): boolean {
+    const existingConnId = this.userToConn.get(userId);
+    if (!existingConnId) return false;
+    const oldClient = this.clients.get(existingConnId);
+    this.removeClient(existingConnId);
+    if (oldClient) {
+      try {
+        oldClient.transport.close(
+          WS_CLOSE_REPLACED_BY_NEW_SESSION,
+          'REPLACED_BY_NEW_SESSION',
+        );
+      } catch {
+        // ignore transport close error on already-dead socket
+      }
+    }
+    return true;
+  }
+
   registerClient(connId: string, user: HubUserIdentity, transport: WsTransport): void {
     const existingConnId = this.userToConn.get(user.userId);
     if (existingConnId && existingConnId !== connId) {
-      const oldClient = this.clients.get(existingConnId);
-      this.removeClient(existingConnId);
-      if (oldClient) {
-        try {
-          oldClient.transport.close(
-            WS_CLOSE_REPLACED_BY_NEW_SESSION,
-            'REPLACED_BY_NEW_SESSION',
-          );
-        } catch {
-          // ignore transport close error on already-dead socket
-        }
-      }
+      this.evictUser(user.userId);
     }
 
     // If the same connId is somehow re-registered, clean up any prior presence first

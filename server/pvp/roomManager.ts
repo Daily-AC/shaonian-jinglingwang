@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
-import type { SpriteInstance } from '../../src/data/types.ts';
+import type { SaveSlot, SpriteInstance } from '../../src/data/types.ts';
 import type {
   PvpClientWsMessage,
+  PvpFairBuildEntry,
   PvpMatchEndReason,
   PvpMode,
   PvpServerWsMessage,
@@ -9,6 +10,7 @@ import type {
 import {
   PVP_RECONNECT_GRACE_MS,
   PVP_TURN_TIMEOUT_MS,
+  parseSlotIndex,
   sanitizeNickname,
 } from '../../shared/protocol.ts';
 import {
@@ -31,7 +33,7 @@ import {
   parsePvpClientMessage,
   peekIsPvpRawMessage,
 } from './protocol.ts';
-import { validateSubmissionPayload } from './roster.ts';
+import { validateRoster, validateSubmissionPayload } from './roster.ts';
 import {
   PVP_DEFAULT_RATING,
   PVP_DEFAULT_SEASON,
@@ -73,6 +75,7 @@ export interface PvpRoomManagerOptions {
   seedFactory?: (roomId: string, p1UserId: number, p2UserId: number) => number;
   idFactory?: () => string;
   codeFactory?: () => string;
+  resolveUserSave?: (userId: number, slotIndex?: 0 | 1 | 2) => SaveSlot | null;
   onTelemetry?: (
     event: PvpTelemetryEvent,
     userId: number,
@@ -199,6 +202,30 @@ function defaultGenerateCode(): string {
   return out;
 }
 
+const rawSlotDecoder = new TextDecoder('utf-8', { fatal: false });
+
+function extractRawSlotIndex(raw: string | Uint8Array | PvpClientWsMessage): 0 | 1 | 2 | undefined {
+  let obj: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  } else if (raw instanceof Uint8Array) {
+    try {
+      obj = JSON.parse(rawSlotDecoder.decode(raw));
+    } catch {
+      return undefined;
+    }
+  }
+  if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) {
+    return undefined;
+  }
+  const slot = parseSlotIndex((obj as Record<string, unknown>)['slotIndex']);
+  return slot === null ? undefined : slot;
+}
+
 /**
  * In-memory authoritative PVP matchmaking, friend-code rooms, turn timer, and reconnect manager.
  */
@@ -213,6 +240,7 @@ export class PvpRoomManager {
   private readonly seedFactory: (roomId: string, p1UserId: number, p2UserId: number) => number;
   private readonly idFactory: () => string;
   private readonly codeFactory: () => string;
+  private readonly resolveUserSave?: (userId: number, slotIndex?: 0 | 1 | 2) => SaveSlot | null;
   private readonly onTelemetry?: PvpRoomManagerOptions['onTelemetry'];
 
   private readonly conns = new Map<string, ConnectionRecord>();
@@ -244,6 +272,7 @@ export class PvpRoomManager {
       (() => crypto.randomBytes(4).readUInt32LE(0));
     this.idFactory = options.idFactory ?? (() => `pvp_${crypto.randomUUID()}`);
     this.codeFactory = options.codeFactory ?? defaultGenerateCode;
+    this.resolveUserSave = options.resolveUserSave;
     this.onTelemetry = options.onTelemetry;
   }
 
@@ -384,8 +413,8 @@ export class PvpRoomManager {
     const conn = this.conns.get(connId);
     if (!conn) return false;
 
-    const msg = parsePvpClientMessage(raw);
-    if (!msg) {
+    const parsedMsg = parsePvpClientMessage(raw);
+    if (!parsedMsg) {
       const isPvpLike =
         typeof raw === 'string' || raw instanceof Uint8Array
           ? peekIsPvpRawMessage(raw)
@@ -401,6 +430,18 @@ export class PvpRoomManager {
         return true;
       }
       return false;
+    }
+
+    let msg: PvpClientWsMessage = parsedMsg;
+    if (
+      msg.type === 'pvp_queue_join' ||
+      msg.type === 'pvp_room_create' ||
+      msg.type === 'pvp_room_join'
+    ) {
+      const slotIndex = msg.slotIndex ?? extractRawSlotIndex(raw);
+      if (slotIndex !== undefined) {
+        msg = { ...msg, slotIndex };
+      }
     }
 
     switch (msg.type) {
@@ -479,6 +520,79 @@ export class PvpRoomManager {
     return true;
   }
 
+  private resolveValidatedEntryRoster(
+    conn: ConnectionRecord,
+    mode: PvpMode,
+    msg: {
+      party?: SpriteInstance[];
+      fairBuilds?: PvpFairBuildEntry[];
+      nickname?: string;
+      slotIndex?: 0 | 1 | 2;
+    },
+    roomIdForError?: string,
+  ): { ok: true; party: SpriteInstance[]; nickname: string } | { ok: false } {
+    if (mode === 'casual_free' && this.resolveUserSave) {
+      const save = this.resolveUserSave(conn.userId, msg.slotIndex);
+      if (!save || !Array.isArray(save.party) || save.party.length === 0) {
+        this.sendToUser(conn.userId, {
+          type: 'pvp_error',
+          code: 'NO_SAVE_ROSTER',
+          message: '请先创建角色并准备好出战精灵后再参加自由赛',
+          ...(roomIdForError ? { roomId: roomIdForError } : {}),
+        });
+        return { ok: false };
+      }
+
+      const validation = validateRoster(save.party, 'casual_free');
+      if (!validation.ok) {
+        this.sendToUser(conn.userId, {
+          type: 'pvp_error',
+          code: 'INVALID_ROSTER',
+          message: validation.errors[0]?.message ?? '出战队伍校验未通过',
+          issues: validation.errors,
+          ...(roomIdForError ? { roomId: roomIdForError } : {}),
+        });
+        return { ok: false };
+      }
+
+      return {
+        ok: true,
+        party: validation.normalizedParty,
+        nickname: sanitizeNickname(save.playerName, conn.displayName),
+      };
+    }
+
+    const validation = validateSubmissionPayload(mode, {
+      party: msg.party,
+      fairBuilds: msg.fairBuilds,
+    });
+    if (!validation.ok) {
+      this.sendToUser(conn.userId, {
+        type: 'pvp_error',
+        code: 'INVALID_ROSTER',
+        message: validation.errors[0]?.message ?? '出战队伍校验未通过',
+        issues: validation.errors,
+        ...(roomIdForError ? { roomId: roomIdForError } : {}),
+      });
+      return { ok: false };
+    }
+
+    const resolvedSave = this.resolveUserSave
+      ? this.resolveUserSave(conn.userId, msg.slotIndex)
+      : null;
+    const nickname = resolvedSave?.playerName?.trim()
+      ? sanitizeNickname(resolvedSave.playerName, conn.displayName)
+      : msg.nickname
+        ? sanitizeNickname(msg.nickname)
+        : conn.displayName;
+
+    return {
+      ok: true,
+      party: validation.normalizedParty,
+      nickname,
+    };
+  }
+
   private onQueueJoin(
     conn: ConnectionRecord,
     msg: Extract<PvpClientWsMessage, { type: 'pvp_queue_join' }>,
@@ -490,28 +604,17 @@ export class PvpRoomManager {
       this.removeFromQueue(conn.userId, 'cancelled', false);
     }
 
-    const validation = validateSubmissionPayload(msg.mode, {
-      party: msg.party,
-      fairBuilds: msg.fairBuilds,
-    });
-    if (!validation.ok) {
-      this.sendToUser(conn.userId, {
-        type: 'pvp_error',
-        code: 'INVALID_ROSTER',
-        message: validation.errors[0]?.message ?? '出战队伍校验未通过',
-        issues: validation.errors,
-      });
-      return;
-    }
+    const resolved = this.resolveValidatedEntryRoster(conn, msg.mode, msg);
+    if (!resolved.ok) return;
 
     const nowMs = this.scheduler.now();
     const entry: QueueEntry = {
       userId: conn.userId,
       quwanId: conn.quwanId,
-      nickname: msg.nickname ? sanitizeNickname(msg.nickname) : conn.displayName,
+      nickname: resolved.nickname,
       mode: msg.mode,
       rating: this.lookupRating(conn.userId, msg.mode),
-      party: validation.normalizedParty,
+      party: resolved.party,
       queuedAt: nowMs,
     };
 
@@ -592,19 +695,8 @@ export class PvpRoomManager {
       this.removeFromQueue(conn.userId, 'cancelled', true);
     }
 
-    const validation = validateSubmissionPayload(msg.mode, {
-      party: msg.party,
-      fairBuilds: msg.fairBuilds,
-    });
-    if (!validation.ok) {
-      this.sendToUser(conn.userId, {
-        type: 'pvp_error',
-        code: 'INVALID_ROSTER',
-        message: validation.errors[0]?.message ?? '出战队伍校验未通过',
-        issues: validation.errors,
-      });
-      return;
-    }
+    const resolved = this.resolveValidatedEntryRoster(conn, msg.mode, msg);
+    if (!resolved.ok) return;
 
     const nowMs = this.scheduler.now();
     const roomId = this.idFactory();
@@ -614,10 +706,10 @@ export class PvpRoomManager {
     const host: QueueEntry = {
       userId: conn.userId,
       quwanId: conn.quwanId,
-      nickname: msg.nickname ? sanitizeNickname(msg.nickname) : conn.displayName,
+      nickname: resolved.nickname,
       mode: msg.mode,
       rating: this.lookupRating(conn.userId, msg.mode),
-      party: validation.normalizedParty,
+      party: resolved.party,
       queuedAt: nowMs,
     };
 
@@ -682,20 +774,8 @@ export class PvpRoomManager {
       return;
     }
 
-    const validation = validateSubmissionPayload(waiting.mode, {
-      party: msg.party,
-      fairBuilds: msg.fairBuilds,
-    });
-    if (!validation.ok) {
-      this.sendToUser(conn.userId, {
-        type: 'pvp_error',
-        code: 'INVALID_ROSTER',
-        message: validation.errors[0]?.message ?? '出战队伍校验未通过',
-        issues: validation.errors,
-        roomId: waiting.roomId,
-      });
-      return;
-    }
+    const resolved = this.resolveValidatedEntryRoster(conn, waiting.mode, msg, waiting.roomId);
+    if (!resolved.ok) return;
 
     if (this.userQueuedMode.has(conn.userId)) {
       this.removeFromQueue(conn.userId, 'cancelled', true);
@@ -704,10 +784,10 @@ export class PvpRoomManager {
     const guest: QueueEntry = {
       userId: conn.userId,
       quwanId: conn.quwanId,
-      nickname: msg.nickname ? sanitizeNickname(msg.nickname) : conn.displayName,
+      nickname: resolved.nickname,
       mode: waiting.mode,
       rating: this.lookupRating(conn.userId, waiting.mode),
-      party: validation.normalizedParty,
+      party: resolved.party,
       queuedAt: this.scheduler.now(),
     };
 

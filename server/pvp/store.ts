@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type {
+  PvpFairBuildEntry,
   PvpMatchRecord,
   PvpMode,
   PvpRatingRecord,
@@ -22,6 +23,11 @@ export interface PvpMatchHistoryEntry extends PvpMatchRecord {
   p2Nickname: string;
   p1QuwanId: string;
   p2QuwanId: string;
+}
+
+export interface PvpFairTeamRecord {
+  builds: PvpFairBuildEntry[];
+  updatedAt: string | null;
 }
 
 export interface RecordMatchInput {
@@ -106,6 +112,12 @@ export function initPvpSchema(db: DatabaseSync): void {
     );
     CREATE INDEX IF NOT EXISTS idx_pvp_ratings_rank
       ON pvp_ratings(season, mode, rating DESC, wins DESC, losses ASC);
+
+    CREATE TABLE IF NOT EXISTS pvp_fair_teams (
+      user_id INTEGER PRIMARY KEY,
+      builds_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 }
 
@@ -406,5 +418,47 @@ export class PvpStore {
       p1QuwanId: row.p1_quwan?.trim() || String(row.p1_user_id),
       p2QuwanId: row.p2_quwan?.trim() || String(row.p2_user_id),
     }));
+  }
+
+  getFairTeam(userId: number): PvpFairTeamRecord {
+    const row = this.db
+      .prepare('SELECT builds_json, updated_at FROM pvp_fair_teams WHERE user_id = ? LIMIT 1')
+      .get(userId) as { builds_json: string; updated_at: string } | undefined;
+
+    if (!row) {
+      return { builds: [], updatedAt: null };
+    }
+
+    try {
+      const parsed = JSON.parse(row.builds_json) as unknown;
+      if (Array.isArray(parsed)) {
+        return {
+          builds: parsed as PvpFairBuildEntry[],
+          updatedAt: row.updated_at,
+        };
+      }
+    } catch {
+      // fall through to empty default if JSON is somehow malformed
+    }
+    return { builds: [], updatedAt: null };
+  }
+
+  saveFairTeam(
+    userId: number,
+    builds: PvpFairBuildEntry[],
+    nowIso?: string,
+  ): { builds: PvpFairBuildEntry[]; updatedAt: string } {
+    const updatedAt = nowIso ?? new Date(this.now()).toISOString();
+    const buildsJson = JSON.stringify(builds);
+    this.db
+      .prepare(
+        `INSERT INTO pvp_fair_teams (user_id, builds_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           builds_json = excluded.builds_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(userId, buildsJson, updatedAt);
+    return { builds, updatedAt };
   }
 }

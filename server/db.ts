@@ -64,6 +64,24 @@ export type CreateUserResult =
   | { ok: true; user: AuthUser }
   | { ok: false; status: 400 | 409; error: string; message: string };
 
+export type SessionState =
+  | { status: 'active'; user: AuthUser }
+  | { status: 'replaced' }
+  | { status: 'missing' };
+
+export interface ClaimedMailSaveSlotCredit {
+  slotIndex: 0 | 1 | 2;
+  version: number;
+  pearls: number;
+  stamps: number;
+}
+
+export interface ClaimPlayerMailWithSaveCreditResult {
+  mail: PlayerMailRecord;
+  newlyClaimed: boolean;
+  updatedSlot: ClaimedMailSaveSlotCredit | null;
+}
+
 export type UpsertSaveResult =
   | { ok: true; slotIndex: 0 | 1 | 2; version: number; updatedAt: string }
   | { ok: false; conflict: SaveConflictResponse };
@@ -288,7 +306,8 @@ export class AppDatabase {
         token_hash TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         created_at TEXT NOT NULL,
-        expires_at TEXT NOT NULL
+        expires_at TEXT NOT NULL,
+        replaced_at TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
@@ -375,6 +394,12 @@ export class AppDatabase {
     }
     if (!fbCols.some((c) => c.name === 'resolution_note')) {
       this.db.exec('ALTER TABLE feedback_items ADD COLUMN resolution_note TEXT');
+    }
+
+    // Idempotent online migration for single-active-session tracking
+    const sessionCols = this.db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>;
+    if (!sessionCols.some((c) => c.name === 'replaced_at')) {
+      this.db.exec('ALTER TABLE sessions ADD COLUMN replaced_at TEXT');
     }
 
     // v0.4 feature schemas (idempotent CREATE TABLE IF NOT EXISTS)
@@ -566,24 +591,42 @@ export class AppDatabase {
     const createdAt = new Date(createdMs).toISOString();
     const expiresAt = new Date(createdMs + SESSION_TTL_MS).toISOString();
 
-    this.db
-      .prepare(
-        'INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
-      )
-      .run(tokenHash, userId, createdAt, expiresAt);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db
+        .prepare(
+          'UPDATE sessions SET replaced_at = ? WHERE user_id = ? AND replaced_at IS NULL',
+        )
+        .run(createdAt, userId);
+
+      this.db
+        .prepare(
+          'INSERT INTO sessions (token_hash, user_id, created_at, expires_at, replaced_at) VALUES (?, ?, ?, ?, NULL)',
+        )
+        .run(tokenHash, userId, createdAt, expiresAt);
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
 
     return { token, expiresAt };
   }
 
-  getSessionUser(rawToken: string | null | undefined): AuthUser | null {
+  getSessionState(rawToken: string | null | undefined): SessionState {
     if (!rawToken || rawToken.length < 16 || rawToken.length > 256) {
-      return null;
+      return { status: 'missing' };
     }
     const tokenHash = hashSessionToken(rawToken);
     const row = this.db
       .prepare(
         `
-        SELECT u.id, u.quwan_id, u.username, u.display_name, s.expires_at
+        SELECT u.id, u.quwan_id, u.username, u.display_name, s.expires_at, s.replaced_at
         FROM sessions s
         JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ?
@@ -597,24 +640,37 @@ export class AppDatabase {
           username: string;
           display_name: string;
           expires_at: string;
+          replaced_at: string | null;
         }
       | undefined;
 
     if (!row) {
-      return null;
+      return { status: 'missing' };
     }
 
     if (Date.parse(row.expires_at) <= this.now()) {
       this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
-      return null;
+      return { status: 'missing' };
+    }
+
+    if (row.replaced_at !== null) {
+      return { status: 'replaced' };
     }
 
     return {
-      id: row.id,
-      quwanId: row.quwan_id,
-      username: row.username,
-      displayName: row.display_name,
+      status: 'active',
+      user: {
+        id: row.id,
+        quwanId: row.quwan_id,
+        username: row.username,
+        displayName: row.display_name,
+      },
     };
+  }
+
+  getSessionUser(rawToken: string | null | undefined): AuthUser | null {
+    const state = this.getSessionState(rawToken);
+    return state.status === 'active' ? state.user : null;
   }
 
   deleteSession(rawToken: string | null | undefined): void {
@@ -677,6 +733,37 @@ export class AppDatabase {
     };
   }
 
+  getPreferredOrLatestSaveSlot(
+    userId: number,
+    preferredSlotIndex?: 0 | 1 | 2,
+  ): { slotIndex: 0 | 1 | 2; version: number; updatedAt: string; save: SaveSlot } | null {
+    if (preferredSlotIndex !== undefined) {
+      const preferred = this.getSaveSlot(userId, preferredSlotIndex);
+      if (preferred) {
+        return preferred;
+      }
+    }
+    const row = this.db
+      .prepare(
+        'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? ORDER BY updated_at DESC, slot_index ASC LIMIT 1',
+      )
+      .get(userId) as (SaveFullRow & { slot_index: number }) | undefined;
+
+    if (!row) {
+      return null;
+    }
+    const idx = parseSlotIndex(row.slot_index);
+    if (idx === null) {
+      return null;
+    }
+    return {
+      slotIndex: idx,
+      version: row.version,
+      updatedAt: row.updated_at,
+      save: JSON.parse(row.payload_json) as SaveSlot,
+    };
+  }
+
   upsertSaveSlot(
     userId: number,
     slotIndex: 0 | 1 | 2,
@@ -700,7 +787,7 @@ export class AppDatabase {
         )
         .get(userId, slotIndex) as SaveFullRow | undefined;
 
-      if (existing && expectedVersion !== undefined && existing.version !== expectedVersion) {
+      if (existing && (expectedVersion === undefined || existing.version !== expectedVersion)) {
         this.db.exec('ROLLBACK');
         return {
           ok: false,
@@ -1149,6 +1236,137 @@ export class AppDatabase {
       return {
         mail: this.mapPlayerMailRow(row),
         newlyClaimed: Number(info.changes) > 0,
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  claimPlayerMailWithSaveCredit(
+    mailId: number,
+    userId: number,
+    quwanId: string | null,
+    preferredSlotIndex?: 0 | 1 | 2,
+  ): ClaimPlayerMailWithSaveCreditResult | null {
+    if (!Number.isInteger(mailId) || mailId <= 0 || !Number.isInteger(userId) || userId <= 0) {
+      return null;
+    }
+    const nowIso = new Date(this.now()).toISOString();
+    const cleanQuwanId = quwanId && quwanId.trim().length > 0 ? quwanId.trim() : null;
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const info = this.db
+        .prepare(
+          `
+          UPDATE player_mails
+          SET claimed_at = ?, read_at = COALESCE(read_at, ?)
+          WHERE id = ?
+            AND (user_id = ? OR (? IS NOT NULL AND quwan_id = ?))
+            AND claimed_at IS NULL
+        `,
+        )
+        .run(nowIso, nowIso, mailId, userId, cleanQuwanId, cleanQuwanId);
+
+      const row = this.db
+        .prepare(
+          `
+          SELECT
+            id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+            reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
+          FROM player_mails
+          WHERE id = ? AND (user_id = ? OR (? IS NOT NULL AND quwan_id = ?))
+          LIMIT 1
+        `,
+        )
+        .get(mailId, userId, cleanQuwanId, cleanQuwanId) as PlayerMailRow | undefined;
+
+      if (!row) {
+        this.db.exec('COMMIT');
+        return null;
+      }
+
+      const mail = this.mapPlayerMailRow(row);
+      const newlyClaimed = Number(info.changes) > 0;
+      let updatedSlot: ClaimedMailSaveSlotCredit | null = null;
+
+      if (newlyClaimed && (mail.rewardPearls > 0 || mail.rewardStamps > 0)) {
+        let saveRow: (SaveFullRow & { slot_index: number }) | undefined;
+        if (preferredSlotIndex !== undefined) {
+          saveRow = this.db
+            .prepare(
+              'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1',
+            )
+            .get(userId, preferredSlotIndex) as (SaveFullRow & { slot_index: number }) | undefined;
+        }
+        if (!saveRow) {
+          saveRow = this.db
+            .prepare(
+              'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? ORDER BY updated_at DESC, slot_index ASC LIMIT 1',
+            )
+            .get(userId) as (SaveFullRow & { slot_index: number }) | undefined;
+        }
+
+        if (saveRow) {
+          const targetSlotIndex = parseSlotIndex(saveRow.slot_index);
+          if (targetSlotIndex !== null) {
+            const parsedSave = JSON.parse(saveRow.payload_json) as SaveSlot;
+            const curPearls =
+              typeof parsedSave.pearls === 'number' && Number.isFinite(parsedSave.pearls)
+                ? Math.max(0, Math.floor(parsedSave.pearls))
+                : 0;
+            const curStamps =
+              typeof parsedSave.stamps === 'number' && Number.isFinite(parsedSave.stamps)
+                ? Math.max(0, Math.floor(parsedSave.stamps))
+                : 0;
+            const nextPearls = curPearls + Math.max(0, Math.floor(mail.rewardPearls));
+            const nextStamps = curStamps + Math.max(0, Math.floor(mail.rewardStamps));
+            const nextVersion = saveRow.version + 1;
+
+            parsedSave.pearls = nextPearls;
+            parsedSave.stamps = nextStamps;
+            parsedSave.updatedAt = nowIso;
+
+            this.db
+              .prepare(
+                `
+                UPDATE saves
+                SET version = ?,
+                    pearls = ?,
+                    updated_at = ?,
+                    payload_json = ?
+                WHERE user_id = ? AND slot_index = ?
+              `,
+              )
+              .run(
+                nextVersion,
+                nextPearls,
+                nowIso,
+                JSON.stringify(parsedSave),
+                userId,
+                targetSlotIndex,
+              );
+
+            updatedSlot = {
+              slotIndex: targetSlotIndex,
+              version: nextVersion,
+              pearls: nextPearls,
+              stamps: nextStamps,
+            };
+          }
+        }
+      }
+
+      this.db.exec('COMMIT');
+      return {
+        mail,
+        newlyClaimed,
+        updatedSlot,
       };
     } catch (err) {
       try {

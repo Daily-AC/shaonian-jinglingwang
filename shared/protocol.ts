@@ -105,6 +105,23 @@ export interface PutSaveResponse {
   updatedAt: string;
 }
 
+export type StarterSpeciesId = 'youyalu' | 'huoxintu' | 'boboxiong';
+
+export interface CreateSaveRequest {
+  playerName: string;
+  gender: 'M' | 'F';
+  serverName?: string;
+  starterId: StarterSpeciesId;
+}
+
+export interface CreateSaveResponse {
+  ok: true;
+  slotIndex: 0 | 1 | 2;
+  version: number;
+  updatedAt: string;
+  save: SaveSlot;
+}
+
 export interface SaveConflictResponse {
   error: 'VERSION_CONFLICT';
   serverVersion: number;
@@ -909,6 +926,7 @@ export type PvpClientWsMessage =
       party?: SpriteInstance[];
       fairBuilds?: PvpFairBuildEntry[];
       nickname?: string;
+      slotIndex?: 0 | 1 | 2;
     }
   | {
       type: 'pvp_queue_leave';
@@ -919,6 +937,7 @@ export type PvpClientWsMessage =
       party?: SpriteInstance[];
       fairBuilds?: PvpFairBuildEntry[];
       nickname?: string;
+      slotIndex?: 0 | 1 | 2;
     }
   | {
       type: 'pvp_room_join';
@@ -926,6 +945,7 @@ export type PvpClientWsMessage =
       party?: SpriteInstance[];
       fairBuilds?: PvpFairBuildEntry[];
       nickname?: string;
+      slotIndex?: 0 | 1 | 2;
     }
   | {
       type: 'pvp_room_leave';
@@ -1039,6 +1059,16 @@ export interface PvpRatingRecord {
   updatedAt: string;
 }
 
+export interface PvpFairTeamResponse {
+  ok: true;
+  builds: PvpFairBuildEntry[];
+  updatedAt: string | null;
+}
+
+export interface PvpFairTeamUpdateRequest {
+  builds: PvpFairBuildEntry[];
+}
+
 // ==================== v0.4 Lane B: Economy Quota & Calendar ====================
 
 export type QuotaPolicyMode = 'unlimited' | 'daily_cap' | 'weekly_cap';
@@ -1098,6 +1128,8 @@ export interface QuotaStateResponse {
   serverDate: string;
   /** ISO week key in UTC+8, e.g. `2026-W50`. */
   serverWeek: string;
+  /** Whether the current Asia/Shanghai (UTC+8) calendar date is Saturday or Sunday. */
+  isWeekend?: boolean;
   serverTime: number;
   /** ISO timestamp of next UTC+8 00:00 reset. */
   nextResetAt: string;

@@ -6,6 +6,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import type { RawData } from 'ws';
 import { WebSocket, WebSocketServer } from 'ws';
+import type { SaveSlot, V3SaveExtension } from '../src/data/types.ts';
+import { QUWAN_TIMES_ISSUES } from '../src/data/world.ts';
+import { createSpriteInstance } from '../src/engine/core.ts';
 import {
   FEEDBACK_MAX_IMAGES,
   FEEDBACK_MAX_IMAGE_BYTES,
@@ -13,7 +16,9 @@ import {
   isTelemetryEventName,
   parseSlotIndex,
   validateSaveSlotPayload,
+  type AuthUser,
   type FeedbackAttachmentMeta,
+  type StarterSpeciesId,
 } from '../shared/protocol.ts';
 import {
   AppDatabase,
@@ -34,7 +39,12 @@ import {
   handlePvpHttpRequest,
   peekIsPvpRawMessage,
 } from './pvp/index.ts';
-import { QuotaStore, createQuotaRouteHandler } from './quota/index.ts';
+import {
+  QuotaStore,
+  createQuotaRouteHandler,
+  getShanghaiDateKey,
+  getShanghaiWeekKey,
+} from './quota/index.ts';
 import { WorldPresenceHub, type WsTransport } from './wsHub.ts';
 
 const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
@@ -57,6 +67,227 @@ const FEEDBACK_ERROR_MAX_CHARS = 300;
 const SAFE_SESSION_ID_RE = /^[a-zA-Z0-9_.:-]{1,64}$/;
 const SESSION_COOKIE_NAME = 'snjlw_sid';
 const SESSION_MAX_AGE_SEC = 30 * 24 * 60 * 60;
+const VALID_STARTER_IDS: ReadonlySet<StarterSpeciesId> = new Set<StarterSpeciesId>([
+  'youyalu',
+  'huoxintu',
+  'boboxiong',
+]);
+
+function validateCreatePlayerName(
+  raw: unknown,
+): { ok: true; value: string } | { ok: false; message: string } {
+  if (typeof raw !== 'string') {
+    return { ok: false, message: '角色名称需为 1~12 个字符' };
+  }
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return { ok: false, message: '角色名称包含非法控制字符' };
+    }
+  }
+  const trimmed = raw.replace(/\s+/g, ' ').trim();
+  const charCount = Array.from(trimmed).length;
+  if (charCount < 1 || charCount > 12) {
+    return { ok: false, message: '角色名称需为 1~12 个字符' };
+  }
+  return { ok: true, value: trimmed };
+}
+
+function createAuthoritativeFreshSave(
+  slotIndex: 0 | 1 | 2,
+  playerName: string,
+  gender: 'M' | 'F',
+  serverName: string,
+  starterId: StarterSpeciesId,
+  quwanId: string,
+  nowMs: number,
+): SaveSlot {
+  const nowIso = new Date(nowMs).toISOString();
+  const dayKey = getShanghaiDateKey(nowMs);
+  const monthKey = dayKey.slice(0, 7);
+  const weekKey = getShanghaiWeekKey(nowMs);
+  const firstIssue = QUWAN_TIMES_ISSUES[0];
+
+  const starter = createSpriteInstance(starterId, 5, {
+    crownTarget: 3,
+    nature: '平常',
+    isStarter: true,
+    caughtMap: '源深镇',
+    caughtDate: '214-03-03',
+  });
+
+  const makeHunt = () => ({
+    tier: 1 as const,
+    round: 1,
+    todayTries: 0,
+    lastDay: dayKey,
+    tempBox: [],
+    totalExp: 0,
+    chefPityReady: false,
+  });
+
+  const v3: V3SaveExtension = {
+    simDayOffset: 0,
+    shells: 0,
+    evPool: 0,
+    releasedCount: 0,
+    hunts: {
+      charm: makeHunt(),
+      pick: makeHunt(),
+      train: makeHunt(),
+      feast: makeHunt(),
+    },
+    summonCircle: {
+      level: 1,
+      exp: 0,
+      lastSummonDay: '',
+      todayOffer: null,
+      totalContracted: 0,
+    },
+    hotSpring: {
+      lastSoakDay: '',
+      monthlyRemaining: 30,
+      monthKey,
+      totalSoaks: 0,
+      speedMode: 'fast30s',
+      monkeyCaughtToday: 0,
+    },
+    farmPlots: [0, 1, 2, 3, 4, 5].map((plotId) => ({
+      plotId,
+      cropId: null,
+      plantedAt: 0,
+      readyAt: 0,
+    })),
+    constellation: {
+      signIndex: 0,
+      litStars: [],
+      lastDay: dayKey,
+      todayFreeLeft: 3,
+    },
+    quwanTimes: {
+      weekKey,
+      teasedP1: false,
+      claimedP2: false,
+      featuredSpeciesId: firstIssue?.featuredSpeciesId ?? 'nanguawawa',
+      issueNo: firstIssue?.issueNo ?? 1,
+    },
+    dreamSpace: {
+      lastDay: dayKey,
+      triesLeft: 3,
+      featuredSpeciesId: 'shuiyuehu',
+    },
+    legendPity: {},
+    weatherHall: {
+      wins: 0,
+      claimedMilestones: [],
+      featuredIndex: 0,
+      currentWeather: 'sunny',
+    },
+    flipCard: {
+      lastDay: dayKey,
+      todayLeft: 3,
+      totalLeft: 30,
+      flipped: [],
+      revealedValues: [],
+      earnedExp: 0,
+    },
+    dailyActivity: {
+      day: dayKey,
+      score: 0,
+      completedIds: [],
+      claimedChests: [],
+    },
+    honorVip: {
+      level: 0,
+      points: 0,
+      lastSignDay: '',
+      totalSignDays: 0,
+      weeklyGuaranteedCatchLeft: 5,
+      weekKey,
+    },
+    mailbox: [
+      {
+        id: 'mail_welcome_yuanshen',
+        title: '来自张博士的启程贺信',
+        date: '趣丸历 214-03-03',
+        body: '欢迎成为源深镇的新晋精灵训练师！小屋左下角已为你开通前往「精灵庄园」的木门，记得每天去精灵召唤阵看看新伙伴，也别忘了去 15 号公路泡温泉哦！',
+        read: false,
+        itemIcon: 'donut_mid',
+        rewardPearls: 1500,
+        rewardClaimed: false,
+      },
+    ],
+    gymRanks: {},
+    calendarMode: 'quwan',
+    dragonOrbClaimedCount: 0,
+  };
+
+  return {
+    version: 1,
+    slotIndex,
+    quwanId,
+    playerName,
+    gender,
+    serverName: serverName || '0001 源深镇',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    playSeconds: 0,
+    isDemoMemory: false,
+    mapId: 'home',
+    pos: { x: 470, y: 390 },
+    stamina: 100,
+    maxStamina: 100,
+    pearls: 2000,
+    stamps: 0,
+    honor: 120,
+    reputation: 60,
+    party: [starter],
+    storage: [],
+    followUid: starter.uid,
+    starterId,
+    seenSpecies: [starterId],
+    caughtSpecies: [starterId],
+    items: {
+      ball_normal: 5,
+      potion_small: 3,
+      donut_small: 1,
+    },
+    charmInventory: ['charm_hp_1', 'charm_atk_1'],
+    ownedCostumes: ['starter_cap'],
+    equippedCostumeId: 'starter_cap',
+    badges: [],
+    questIndex: 0,
+    completedQuests: [],
+    flags: {
+      tutorialStep: 0,
+    },
+    foundEasterEggs: [],
+    eggs: [],
+    daily: {
+      dateKey: dayKey,
+      signedIn: false,
+      thermometerClaimed: false,
+      constellationStars: 0,
+      illusionLeft: 3,
+      ivAttemptsLeft: 5,
+      natureAttemptsLeft: 5,
+      guaranteedCatchesLeft: 5,
+      quizAnsweredIds: [],
+    },
+    stats: {
+      battlesWon: 0,
+      wildCaught: 0,
+      bossesDefeated: [],
+      towerBestFloor: 0,
+      tianjiCleared: 0,
+      kingWarTitles: 0,
+      hotSpringTicks: 0,
+      evWheelSpins: 0,
+      megaEvolutions: 0,
+    },
+    v3,
+  };
+}
 
 export interface AppServerOptions {
   dbPath?: string;
@@ -787,6 +1018,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   const pvpStore = new PvpStore(rawDb, { now });
   const pvpRooms = new PvpRoomManager({
     store: pvpStore,
+    resolveUserSave: (userId, slotIndex) =>
+      db.getPreferredOrLatestSaveSlot(userId, slotIndex)?.save ?? null,
     onTelemetry: (event, userId, meta) => {
       if (closed) return;
       try {
@@ -1027,6 +1260,25 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     pipeFile(res, filePath);
   };
 
+  const requireActiveSession = (
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+  ): AuthUser | null => {
+    const state = db.getSessionState(extractAuthToken(req));
+    if (state.status === 'active') {
+      return state.user;
+    }
+    if (state.status === 'replaced') {
+      sendJson(res, 401, {
+        error: 'SESSION_REPLACED',
+        message: '你的账号已在另一处登录，当前连接已断开',
+      });
+      return null;
+    }
+    sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+    return null;
+  };
+
   const handleApi = async (
     req: http.IncomingMessage,
     res: http.ServerResponse,
@@ -1136,6 +1388,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       const session = db.createSession(user.id);
+      hub.evictUser(user.id);
       const slots = db.listSaveSlots(user.id);
       const cookie = formatSessionCookie(session.token, SESSION_MAX_AGE_SEC, isHttpsRequest(req));
       sendJson(
@@ -1161,36 +1414,97 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
 
     if (method === 'GET' && pathname === '/api/auth/me') {
       const token = extractAuthToken(req);
-      const user = db.getSessionUser(token);
-      if (!user) {
-        sendJson(res, 200, { authenticated: false, user: null, slots: [] });
+      const state = db.getSessionState(token);
+      if (state.status !== 'active') {
+        const extraHeaders =
+          state.status === 'replaced' ? { 'X-Session-Replaced': '1' } : undefined;
+        sendJson(res, 200, { authenticated: false, user: null, slots: [] }, extraHeaders);
         return;
       }
       sendJson(res, 200, {
         authenticated: true,
-        user,
-        slots: db.listSaveSlots(user.id),
+        user: state.user,
+        slots: db.listSaveSlots(state.user.id),
       });
       return;
     }
 
     if (method === 'GET' && pathname === '/api/saves') {
-      const user = db.getSessionUser(extractAuthToken(req));
-      if (!user) {
-        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      sendJson(res, 200, { slots: db.listSaveSlots(user.id) });
+      return;
+    }
+
+    const saveCreateMatch = /^\/api\/save\/([^/]+)\/create$/.exec(pathname);
+    if (method === 'POST' && saveCreateMatch?.[1] !== undefined) {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+
+      const slotIndex = parseSlotIndex(saveCreateMatch[1]);
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
         return;
       }
-      sendJson(res, 200, { slots: db.listSaveSlots(user.id) });
+
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const nameCheck = validateCreatePlayerName(body.playerName);
+      if (!nameCheck.ok) {
+        sendJson(res, 400, { error: 'INVALID_PLAYER_NAME', message: nameCheck.message });
+        return;
+      }
+      if (body.gender !== 'M' && body.gender !== 'F') {
+        sendJson(res, 400, { error: 'INVALID_GENDER', message: '角色性别必须为 M 或 F' });
+        return;
+      }
+      if (typeof body.starterId !== 'string' || !VALID_STARTER_IDS.has(body.starterId as StarterSpeciesId)) {
+        sendJson(res, 400, {
+          error: 'INVALID_STARTER',
+          message: '初始主宠必须为 youyalu、huoxintu 或 boboxiong',
+        });
+        return;
+      }
+      if (body.serverName !== undefined && typeof body.serverName !== 'string') {
+        sendJson(res, 400, { error: 'INVALID_SERVER_NAME', message: '服务器名称格式无效' });
+        return;
+      }
+      const serverName = sanitizeSingleLine(body.serverName, 40) ?? '0001 源深镇';
+
+      const freshSave = createAuthoritativeFreshSave(
+        slotIndex,
+        nameCheck.value,
+        body.gender,
+        serverName,
+        body.starterId as StarterSpeciesId,
+        user.quwanId,
+        now(),
+      );
+      const validated = validateSaveSlotPayload(freshSave, slotIndex);
+      if (!validated.ok) {
+        sendJson(res, 500, { error: 'CREATE_SAVE_FAILED', message: validated.error });
+        return;
+      }
+
+      const result = db.upsertSaveSlot(user.id, slotIndex, validated.save, 0);
+      if (!result.ok) {
+        sendJson(res, 409, { error: 'SLOT_OCCUPIED', message: '该存档槽位已有角色' });
+        return;
+      }
+
+      sendJson(res, 201, {
+        ok: true,
+        slotIndex,
+        version: result.version,
+        updatedAt: result.updatedAt,
+        save: validated.save,
+      });
       return;
     }
 
     const saveMatch = /^\/api\/save\/([^/]+)$/.exec(pathname);
     if (saveMatch?.[1] !== undefined) {
-      const user = db.getSessionUser(extractAuthToken(req));
-      if (!user) {
-        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
-        return;
-      }
+      const user = requireActiveSession(req, res);
+      if (!user) return;
 
       const slotIndex = parseSlotIndex(saveMatch[1]);
       if (slotIndex === null) {
@@ -1661,11 +1975,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     }
 
     if (method === 'GET' && pathname === '/api/mails') {
-      const user = db.getSessionUser(extractAuthToken(req));
-      if (!user) {
-        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
-        return;
-      }
+      const user = requireActiveSession(req, res);
+      if (!user) return;
       const limit = parsePositiveIntQuery(req.url, 'limit', 50, 1, 200);
       const mails = measureSql(
         rawDb,
@@ -1680,11 +1991,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
 
     const mailReadMatch = /^\/api\/mails\/(\d+)\/read$/.exec(pathname);
     if (method === 'POST' && mailReadMatch?.[1]) {
-      const user = db.getSessionUser(extractAuthToken(req));
-      if (!user) {
-        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
-        return;
-      }
+      const user = requireActiveSession(req, res);
+      if (!user) return;
       const mailId = Number(mailReadMatch[1]);
       if (!Number.isSafeInteger(mailId) || mailId <= 0) {
         sendJson(res, 400, { error: 'INVALID_MAIL_ID', message: '邮件编号无效' });
@@ -1706,27 +2014,34 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
 
     const mailClaimMatch = /^\/api\/mails\/(\d+)\/claim$/.exec(pathname);
     if (method === 'POST' && mailClaimMatch?.[1]) {
-      const user = db.getSessionUser(extractAuthToken(req));
-      if (!user) {
-        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
-        return;
-      }
+      const user = requireActiveSession(req, res);
+      if (!user) return;
       const mailId = Number(mailClaimMatch[1]);
       if (!Number.isSafeInteger(mailId) || mailId <= 0) {
         sendJson(res, 400, { error: 'INVALID_MAIL_ID', message: '邮件编号无效' });
         return;
       }
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      let preferredSlotIndex: 0 | 1 | 2 | undefined;
+      if (body.slotIndex !== undefined && body.slotIndex !== null) {
+        const parsedSlot = parseSlotIndex(body.slotIndex);
+        if (parsedSlot === null) {
+          sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+          return;
+        }
+        preferredSlotIndex = parsedSlot;
+      }
       const claimRes = measureSql(
         rawDb,
         'mails.claim',
-        () => db.claimPlayerMail(mailId, user.id, user.quwanId),
+        () => db.claimPlayerMailWithSaveCredit(mailId, user.id, user.quwanId, preferredSlotIndex),
         now,
       );
       if (!claimRes) {
         sendJson(res, 404, { error: 'NOT_FOUND', message: '未找到对应邮件' });
         return;
       }
-      const { mail, newlyClaimed } = claimRes;
+      const { mail, newlyClaimed, updatedSlot } = claimRes;
       const voucherBalance =
         newlyClaimed && mail.rewardVouchers > 0
           ? quotaStore.grantVouchers(user.id, mail.rewardVouchers, now())
@@ -1744,6 +2059,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         newlyClaimed,
         granted,
         voucherBalance,
+        updatedSlot,
       });
       return;
     }
@@ -1773,12 +2089,34 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       return;
     }
 
+    if (pathname.startsWith('/api/quota/')) {
+      const state = db.getSessionState(extractAuthToken(req));
+      if (state.status === 'replaced') {
+        sendJson(res, 401, {
+          error: 'SESSION_REPLACED',
+          message: '你的账号已在另一处登录，当前连接已断开',
+        });
+        return;
+      }
+    }
+
     if (await handleQuotaRoute(req, res, pathname)) {
       return;
     }
 
+    if (pathname.startsWith('/api/pvp/')) {
+      const state = db.getSessionState(extractAuthToken(req));
+      if (state.status === 'replaced') {
+        sendJson(res, 401, {
+          error: 'SESSION_REPLACED',
+          message: '你的账号已在另一处登录，当前连接已断开',
+        });
+        return;
+      }
+    }
+
     if (
-      handlePvpHttpRequest(req, res, pathname, pvpStore, {
+      await handlePvpHttpRequest(req, res, pathname, pvpStore, {
         roomManager: pvpRooms,
         resolveCurrentUserId: (r) => db.getSessionUser(extractAuthToken(r))?.id ?? null,
       })
@@ -1862,14 +2200,19 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     }
 
     const token = extractAuthToken(req);
-    const user = db.getSessionUser(token);
-    if (!user) {
+    const sessionState = db.getSessionState(token);
+    if (sessionState.status !== 'active') {
+      const errBody =
+        sessionState.status === 'replaced'
+          ? '{"error":"SESSION_REPLACED"}'
+          : '{"error":"UNAUTHORIZED"}';
       socket.write(
-        'HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"error":"UNAUTHORIZED"}',
+        `HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${errBody}`,
       );
       socket.destroy();
       return;
     }
+    const user = sessionState.user;
 
     wss.handleUpgrade(req, socket, head, (ws) => {
       const connId = crypto.randomUUID();
