@@ -125,10 +125,15 @@ describe('Feedback #24 / #22 / #27 / #3 / #16-17 / #20 — UI 静态回归门禁
     assert.ok(discX && badgeX);
     assert.equal(badgeX, discX, `MANOR_FREE_BADGE_POS.x (${badgeX}) 必须对齐 MANOR_ALTAR_DISC.x (${discX})`);
 
-    // Ensure static wild obstacle avoidance covers map.easterEggs (e.g. shanbei heal machine label)
+    // Ensure static wild obstacle avoidance covers map.easterEggs & bottom-right GO 剧情 HUD
+    const wildSpawnsEngine = readRepoFile('src/engine/wildSpawns.ts');
     assert.ok(
-      /buildStaticWildObstacles[\s\S]*?map\.easterEggs/.test(worldStage),
+      /buildStaticWildObstacles[\s\S]*?map\.easterEggs/.test(wildSpawnsEngine),
       'buildStaticWildObstacles 必须避让 map.easterEggs 热点标签',
+    );
+    assert.ok(
+      wildSpawnsEngine.includes('GO_QUEST_HUD_OBSTACLE'),
+      'buildStaticWildObstacles 必须避让右下 GO 剧情 HUD 区域',
     );
 
     // Ensure no direct ctx.roundRect remains in canvas renderers

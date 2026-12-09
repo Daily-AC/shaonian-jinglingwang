@@ -25,7 +25,12 @@ import {
   shouldAutoHealAfterBattle,
   upgradeIv,
 } from '../../src/engine/core.ts';
-import { pickRespawnWildSpawn, sampleWeightedWildSpawns } from '../../src/engine/wildSpawns.ts';
+import {
+  getGuaranteedWildSpeciesIds,
+  pickRespawnWildSpawn,
+  resolveWildSpawnAnchors,
+  sampleWeightedWildSpawns,
+} from '../../src/engine/wildSpawns.ts';
 import { ALL_SPECIES, SPECIES, STARTER_IDS } from '../../src/data/sprites.ts';
 import { V3_ROUTE_ENCOUNTER_POOLS } from '../../src/data/spritesV3Imported.ts';
 import { ALL_MAPS, BREEDING_RECIPES, ITEMS, MAPS, QUWAN_TIMES_ISSUES } from '../../src/data/world.ts';
@@ -145,17 +150,56 @@ describe('Feedback #15 — PVP 努力值 255 统一与全规则一致性', () =>
 });
 
 describe('Feedback #18 — 扇贝镇狒狒头领、全图野外权重刷新与 166 只精灵可达性', () => {
-  test('扇贝镇包含狒狒头领且 maxVisibleWild 足以同屏展示，不因顺序截断永久消失', () => {
+  test('扇贝镇每次进图必刷狒狒头领，且 30 次随机种子下野生精灵与诊所、GO 剧情区、彼此零重叠', () => {
     const shanbei = MAPS.shanbei;
     assert.ok(shanbei.wildSpawns.some((s) => s.speciesId === 'feifeitouling'));
-    assert.ok(
-      shanbei.maxVisibleWild >= shanbei.wildSpawns.length,
-      `扇贝镇 maxVisibleWild=${shanbei.maxVisibleWild} 小于刷怪池 ${shanbei.wildSpawns.length}`,
-    );
+    const guaranteed = getGuaranteedWildSpeciesIds('shanbei');
+    assert.deepEqual(guaranteed, ['feifeitouling']);
 
-    const rng = mulberry32(20261209);
-    const picked = sampleWeightedWildSpawns(shanbei.wildSpawns, shanbei.maxVisibleWild, rng);
-    assert.ok(picked.some((s) => s.speciesId === 'feifeitouling'));
+    const healEgg = shanbei.easterEggs?.find((e) => e.id === 'egg_sb_heal_machine');
+    assert.ok(healEgg, '扇贝镇应存在精灵治疗仪热点');
+    const shanbeiFellow = { x: 642, y: 422 };
+
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const rng = mulberry32(20261209 + seed * 97);
+      const picked = sampleWeightedWildSpawns(
+        shanbei.wildSpawns,
+        shanbei.maxVisibleWild,
+        rng,
+        guaranteed,
+      );
+      assert.equal(picked[0]?.speciesId, 'feifeitouling', `seed=${seed} 扇贝镇首格应必刷狒狒头领`);
+      const placed = resolveWildSpawnAnchors(shanbei, picked, shanbeiFellow);
+      assert.equal(placed.length, shanbei.maxVisibleWild);
+
+      for (const p of placed) {
+        // Must clear clinic heal_machine label
+        const dxHeal = p.x - (healEgg.x + healEgg.w / 2);
+        const dyHeal = p.y - (healEgg.y + healEgg.h / 2 + 12);
+        assert.ok(
+          Math.hypot(dxHeal / 80, dyHeal / 70) >= 1,
+          `seed=${seed} ${p.speciesId} (${p.x},${p.y}) 压挡精灵治疗仪热点`,
+        );
+        // Must clear bottom-right GO 剧情 HUD
+        assert.equal(
+          p.x > 775 && p.y > 395,
+          false,
+          `seed=${seed} ${p.speciesId} (${p.x},${p.y}) 落入右下 GO 剧情 HUD 遮挡区`,
+        );
+      }
+      // Pairwise spacing: never stack head onto upper Lv.X nameplate
+      for (let i = 0; i < placed.length; i += 1) {
+        for (let j = i + 1; j < placed.length; j += 1) {
+          const a = placed[i];
+          const b = placed[j];
+          assert.equal(
+            Math.abs(a.x - b.x) < 88 && Math.abs(a.y - b.y) < 72,
+            false,
+            `seed=${seed} ${a.speciesId}(${a.x},${a.y}) 与 ${b.speciesId}(${b.x},${b.y}) 名牌重叠`,
+          );
+        }
+      }
+    }
   });
 
   test('sampleWeightedWildSpawns：11 号公路首格必出棉棉球，且全 10 张野外地图所有物种均可刷出', () => {

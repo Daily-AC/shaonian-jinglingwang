@@ -1622,7 +1622,7 @@ const MAP_LIST: MapDef[] = [
     showOnWorldMap: true,
     worldMapCategory: 'town',
     isTownDreamCatch: true,
-    maxVisibleWild: 4,
+    maxVisibleWild: 3,
     arrivalTip: '扇贝镇是精灵训练师协会发源地！点击镇上随机精灵可进入幻梦空间捕捉。',
     portals: [
       {
@@ -1703,10 +1703,10 @@ const MAP_LIST: MapDef[] = [
       },
     ],
     wildSpawns: [
-      { speciesId: 'mianmianqiu', minLevel: 6, maxLevel: 9, weight: 35, shinyChance: 0.06, anchor: { x: 430, y: 348 } },
-      { speciesId: 'nuanyingwu', minLevel: 6, maxLevel: 9, weight: 35, shinyChance: 0.06, anchor: { x: 568, y: 424 } },
-      { speciesId: 'bobo', minLevel: 6, maxLevel: 9, weight: 20, shinyChance: 0.06, anchor: { x: 350, y: 434 } },
-      { speciesId: 'feifeitouling', minLevel: 9, maxLevel: 11, weight: 10, shinyChance: 0.08, anchor: { x: 638, y: 368 } },
+      { speciesId: 'mianmianqiu', minLevel: 6, maxLevel: 9, weight: 35, shinyChance: 0.06, anchor: { x: 436, y: 444 } },
+      { speciesId: 'nuanyingwu', minLevel: 6, maxLevel: 9, weight: 35, shinyChance: 0.06, anchor: { x: 548, y: 444 } },
+      { speciesId: 'bobo', minLevel: 6, maxLevel: 9, weight: 20, shinyChance: 0.06, anchor: { x: 436, y: 444 } },
+      { speciesId: 'feifeitouling', minLevel: 9, maxLevel: 11, weight: 10, shinyChance: 0.08, anchor: { x: 834, y: 352 } },
     ],
     easterEggs: [
       {

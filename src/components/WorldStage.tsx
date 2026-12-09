@@ -47,7 +47,17 @@ import {
 } from './FlashChrome.tsx';
 import { applyLocalAssetFallback, assetUrl, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
 import { roundedRectPath } from '../utils/canvasHelpers.ts';
-import { pickRespawnWildSpawn, sampleWeightedWildSpawns } from '../engine/wildSpawns.ts';
+import {
+  buildStaticWildObstacles as buildBaseStaticWildObstacles,
+  getGuaranteedWildSpeciesIds,
+  minClearanceRatio,
+  pickClearWildAnchor,
+  pickRespawnWildSpawn,
+  sampleWeightedWildSpawns,
+  WILD_PAIR_CLEARANCE_RX,
+  WILD_PAIR_CLEARANCE_RY,
+  type ClearanceZone,
+} from '../engine/wildSpawns.ts';
 export { pickRespawnWildSpawn, sampleWeightedWildSpawns };
 import { getPerfSnapshot } from '../engine/perfProfile.ts';
 import { getAuthoritativeIslandClock } from '../features/quota/quotaMeta.ts';
@@ -833,138 +843,8 @@ type HoverTarget =
   | { kind: 'remote_player'; id: string }
   | null;
 
-interface ClearanceZone {
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-}
-
-function isWalkableWildPoint(
-  x: number,
-  y: number,
-  bounds: WalkBounds,
-  hotSpringRect?: { x: number; y: number; w: number; h: number },
-  hotPad = 20,
-): boolean {
-  if (x < bounds.minX || x > bounds.maxX || y < bounds.minY || y > bounds.maxY) return false;
-  if (bounds.polygon && bounds.polygon.length >= 3 && !pointInPolygon(x, y, bounds.polygon)) {
-    return false;
-  }
-  if (bounds.blocked) {
-    for (const r of bounds.blocked) {
-      if (inRect(x, y, r, 6)) return false;
-    }
-  }
-  if (hotSpringRect && inRect(x, y, hotSpringRect, hotPad)) return false;
-  return true;
-}
-
 function buildStaticWildObstacles(map: MapDef): ClearanceZone[] {
-  const zones: ClearanceZone[] = [];
-  for (const npc of map.npcs) {
-    // Tall humanoid silhouette (feet at y, overhead title around y - 112): bias upward so wilds/labels never sit behind torso or nameplate
-    zones.push({ x: npc.x, y: npc.y - 44, rx: 96, ry: 96 });
-  }
-  for (const ds of map.displaySprites ?? []) {
-    zones.push({ x: ds.x, y: ds.y, rx: 96, ry: 68 });
-  }
-  for (const egg of map.easterEggs ?? []) {
-    zones.push({
-      x: egg.x + egg.w / 2,
-      y: egg.y + egg.h / 2 + 12,
-      rx: Math.max(84, egg.w / 2 + 50),
-      ry: Math.max(74, egg.h / 2 + 40),
-    });
-  }
-  for (const portal of map.portals) {
-    zones.push({
-      x: portal.x,
-      y: portal.y,
-      rx: Math.max(92, portal.radius + 58),
-      ry: Math.max(66, portal.radius + 32),
-    });
-  }
-  // Keep player spawn point (feet at y, nameplate at y - 104) and default follower spot clear on arrival
-  zones.push({ x: map.spawnPoint.x, y: map.spawnPoint.y - 44, rx: 102, ry: 98 });
-  zones.push({ x: map.spawnPoint.x - 46, y: map.spawnPoint.y - 24, rx: 82, ry: 74 });
-  const fellow = FELLOW_TRAINERS[map.id];
-  if (fellow) {
-    zones.push({ x: fellow.x, y: fellow.y - 42, rx: 96, ry: 94 });
-  }
-  return zones;
-}
-
-function minClearanceRatio(x: number, y: number, zones: readonly ClearanceZone[]): number {
-  let minR = Infinity;
-  for (const z of zones) {
-    const r = Math.hypot((x - z.x) / z.rx, (y - z.y) / z.ry);
-    if (r < minR) minR = r;
-  }
-  return minR;
-}
-
-function pickClearWildAnchor(
-  prefX: number,
-  prefY: number,
-  map: MapDef,
-  zones: readonly ClearanceZone[],
-): { x: number; y: number } {
-  const b = map.walkBounds;
-  const safe = clampToWalkBounds(prefX, prefY, b, map.hotSpringRect, 20);
-  if (isWalkableWildPoint(safe.x, safe.y, b, map.hotSpringRect, 20) && minClearanceRatio(safe.x, safe.y, zones) >= 1) {
-    return safe;
-  }
-
-  let bestValid: { x: number; y: number; score: number } | null = null;
-  let bestFallback: { x: number; y: number; ratio: number; dist: number } = {
-    x: safe.x,
-    y: safe.y,
-    ratio: minClearanceRatio(safe.x, safe.y, zones),
-    dist: 0,
-  };
-
-  const evaluate = (cx: number, cy: number) => {
-    if (!isWalkableWildPoint(cx, cy, b, map.hotSpringRect, 20)) return;
-    const ratio = minClearanceRatio(cx, cy, zones);
-    const dist = Math.hypot(cx - prefX, cy - prefY);
-    if (ratio >= 1) {
-      // Stay close to the preferred zone while rewarding comfortable breathing room
-      const score = dist - Math.min(ratio - 1, 0.5) * 28;
-      if (!bestValid || score < bestValid.score) {
-        bestValid = { x: cx, y: cy, score };
-      }
-    } else if (
-      ratio > bestFallback.ratio + 0.005 ||
-      (Math.abs(ratio - bestFallback.ratio) <= 0.005 && dist < bestFallback.dist)
-    ) {
-      bestFallback = { x: cx, y: cy, ratio, dist };
-    }
-  };
-
-  // 1. Concentric spiral search around the preferred anchor
-  const radii = [28, 56, 84, 112, 144, 178, 216];
-  for (const r of radii) {
-    for (let a = 0; a < 16; a += 1) {
-      const ang = (a / 16) * Math.PI * 2;
-      evaluate(safe.x + Math.cos(ang) * r, safe.y + Math.sin(ang) * r * 0.78);
-    }
-  }
-
-  // 2. Deterministic full-bounds grid sweep so crowded spawns always find open ground
-  const padX = b.maxX - b.minX > 120 ? 22 : 6;
-  const padY = b.maxY - b.minY > 80 ? 14 : 4;
-  for (let gx = b.minX + padX; gx <= b.maxX - padX; gx += 24) {
-    for (let gy = b.minY + padY; gy <= b.maxY - padY; gy += 20) {
-      evaluate(gx, gy);
-    }
-  }
-
-  if (bestValid !== null) {
-    const picked = bestValid as { x: number; y: number; score: number };
-    return { x: Math.round(picked.x), y: Math.round(picked.y) };
-  }
-  return { x: Math.round(bestFallback.x), y: Math.round(bestFallback.y) };
+  return buildBaseStaticWildObstacles(map, FELLOW_TRAINERS[map.id]);
 }
 
 const DEFAULT_WILD_Y_FACTORS = [0.28, 0.72, 0.34, 0.76, 0.48] as const;
@@ -993,7 +873,7 @@ function buildWildEntity(
     map.walkBounds.minX + ((slotIndex + 0.5) / Math.max(1, totalSlots)) * spanX;
   const rawY = def.anchor?.y ?? map.walkBounds.minY + spanY * yFactor;
   const safe = pickClearWildAnchor(rawX, rawY, map, zones);
-  zones.push({ x: safe.x, y: safe.y, rx: 108, ry: 58 });
+  zones.push({ x: safe.x, y: safe.y, rx: WILD_PAIR_CLEARANCE_RX, ry: WILD_PAIR_CLEARANCE_RY });
 
   return {
     id:
@@ -1018,8 +898,8 @@ function buildWildEntity(
 function createWildEntities(map: MapDef): WildEntity[] {
   if (!map.wildSpawns.length || map.maxVisibleWild <= 0) return [];
   const count = Math.min(map.maxVisibleWild, map.wildSpawns.length);
-  // 确保 11 号公路绵绵球一定在首屏槽位 0 刷新（便于新手捕捉教学！）
-  const guaranteed = map.id === 'route11' ? ['mianmianqiu'] : undefined;
+  // 确保 11 号公路棉棉球（新手捕捉教学）与扇贝镇狒狒头领（Feedback #18）每次进图必刷
+  const guaranteed = getGuaranteedWildSpeciesIds(map.id);
   const chosen = sampleWeightedWildSpawns(map.wildSpawns, count, Math.random, guaranteed);
 
   const list: WildEntity[] = [];
@@ -2813,7 +2693,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             const patrolZones = buildStaticWildObstacles(p.map);
             for (const other of st.wilds) {
               if (other.id !== w.id) {
-                patrolZones.push({ x: other.anchorX, y: other.anchorY, rx: 98, ry: 52 });
+                patrolZones.push({ x: other.anchorX, y: other.anchorY, rx: 104, ry: 78 });
               }
             }
             const baseRatio = minClearanceRatio(w.anchorX, w.anchorY, patrolZones);
