@@ -58,12 +58,21 @@ import {
   summonCircleExpCap,
 } from '../engine/core.ts';
 import {
-  advanceVirtualDay,
   ensureV3State,
   getVirtualDayKey,
   grantHonorPoints,
   recordDailyTask,
 } from '../engine/save.ts';
+import type {
+  QuotaActivityKey,
+  QuotaBatchCount,
+  QuotaBatchVoucherResponse,
+  QuotaConsumeResponse,
+  QuotaStateResponse,
+} from '../../shared/protocol.ts';
+import type { QuotaHitPayload, QuotaLoadStatus } from '../features/quota/useQuotaState.ts';
+import { BatchVoucherBar, QuotaStatusBar } from '../features/quota/QuotaStatusBar.tsx';
+import { formatCountdown } from '../features/quota/quotaMeta.ts';
 import {
   CrownStrip,
   FlashModal,
@@ -75,8 +84,27 @@ import {
   StampBadge,
 } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
+import '../styles/trainer-card-ghibli.css';
 
 // ==================== Shared Types & Helpers ====================
+
+export interface QuotaController {
+  status: QuotaLoadStatus;
+  state: QuotaStateResponse | null;
+  displayDate: string;
+  displayResetInMs: number;
+  busyActivity: QuotaActivityKey | null;
+  consume: (
+    key: QuotaActivityKey,
+    count?: QuotaBatchCount,
+    useVoucher?: boolean,
+  ) => Promise<QuotaConsumeResponse | null>;
+  useVoucherBatch: (
+    key: QuotaActivityKey,
+    count: QuotaBatchCount,
+  ) => Promise<QuotaBatchVoucherResponse | null>;
+  onQuotaHit?: (payload: QuotaHitPayload) => void;
+}
 
 export interface V3PickupToastPayload {
   itemId?: string;
@@ -94,6 +122,7 @@ export interface V3ModalBaseProps {
   onUpdateSave: (updater: (prev: SaveSlot) => SaveSlot) => void;
   onToast: (msg: string) => void;
   onClose: () => void;
+  quota?: QuotaController;
 }
 
 const STAT_LIST: ReadonlyArray<{
@@ -185,19 +214,93 @@ function buildSummonPoolForLevel(level: number): string[] {
   return unique.length > 0 ? unique : ['xiaoxiaoya', 'dukuoyu', 'akuyao', 'dianmiemie'];
 }
 
-function triggerRestToTomorrow(
-  onUpdateSave: (updater: (prev: SaveSlot) => SaveSlot) => void,
-  onToast: (msg: string) => void,
-  custom?: () => void,
-) {
-  if (custom) {
-    custom();
-    return;
+async function copyQuwanIdToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
   }
-  audio.playSfx('heal');
-  onUpdateSave((prev) => advanceVirtualDay(prev));
-  onToast('美美地睡了一觉！新的一天到来，今日次数与果园作物已全部刷新！');
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'true');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
 }
+
+const DoubleGrowthBadge: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
+  <span className={`tcard-gh-double-pill${compact ? ' tcard-gh-double-pill--compact' : ''}`}>
+    <HandPaintedIcon name="star" size={compact ? 12 : 14} color="#7C2D03" />
+    <span>2× 双倍成长祝福</span>
+  </span>
+);
+
+const ModalQuotaPanel: React.FC<{
+  quota?: QuotaController;
+  activityKey: QuotaActivityKey;
+  onToast: (msg: string) => void;
+  showDoubleGrowth?: boolean;
+  compact?: boolean;
+}> = ({ quota, activityKey, onToast, showDoubleGrowth = false, compact = false }) => {
+  const activity = quota?.status === 'ready' ? (quota.state?.activities[activityKey] ?? null) : null;
+  const voucherBalance = quota?.state?.voucherBalance ?? 0;
+  const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
+  const busy = quota?.busyActivity === activityKey;
+
+  const handleUseBatch = async (key: QuotaActivityKey, count: QuotaBatchCount) => {
+    if (!quota) return;
+    const res = await quota.useVoucherBatch(key, count);
+    if (res) {
+      audio.playSfx('pickupSweep');
+      onToast(
+        `已消耗 ${res.vouchersSpent} 张重置券，成功补充 +${res.grantedPlays} 次！（剩余重置券 ${res.voucherBalance} 张）`,
+      );
+    }
+  };
+
+  return (
+    <div className={`tcard-gh-quota-wrap${compact ? ' tcard-gh-quota-wrap--compact' : ''}`}>
+      <QuotaStatusBar
+        activity={activity}
+        activityKey={activityKey}
+        resetInMs={quota?.displayResetInMs}
+        style={compact ? { padding: '5px 10px', gap: 5 } : { padding: '7px 12px', gap: 6 }}
+      />
+      {activity && (
+        <BatchVoucherBar
+          activity={activity}
+          voucherBalance={voucherBalance}
+          onUseBatch={handleUseBatch}
+          onQuotaHit={quota?.onQuotaHit}
+          onMessage={onToast}
+          busy={busy}
+          style={compact ? { padding: '5px 10px', gap: '5px 10px' } : { padding: '6px 12px', gap: '6px 12px' }}
+        />
+      )}
+      {showDoubleGrowth && doubleGrowthActive && (
+        <div className="tcard-gh-double-row">
+          <DoubleGrowthBadge compact />
+          <span>14 天双倍成长祝福生效中，成长收益自动 ×2！</span>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const ShellDot: React.FC<{ size?: number }> = ({ size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" style={{ flexShrink: 0 }}>
@@ -418,7 +521,6 @@ const DragonOrbSvg: React.FC<{
 // ==================== 1. SummonCircleModal（庄园 · 精灵召唤阵） ====================
 
 export interface SummonCircleModalProps extends V3ModalBaseProps {
-  onRestToTomorrow?: () => void;
   onPickupToast?: V3PickupToastFn;
 }
 
@@ -427,13 +529,25 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
-  onRestToTomorrow,
+  quota,
   onPickupToast,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
-  const day = getVirtualDayKey(hydrated);
+  const day = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
   const circle = hydrated.v3.summonCircle;
   const offer = circle.lastSummonDay === day ? circle.todayOffer : null;
+  const [summonBusy, setSummonBusy] = useState(false);
+
+  const quotaAct = quota?.status === 'ready' ? (quota.state?.activities.summon_free ?? null) : null;
+  const isUnlimited = Boolean(
+    quotaAct && (quotaAct.mode === 'unlimited' || quotaAct.remaining === null),
+  );
+  const serverRemaining = quotaAct
+    ? isUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, quotaAct.remaining ?? 0)
+    : null;
+  const isServerExhausted = Boolean(quotaAct && !isUnlimited && (serverRemaining ?? 0) <= 0);
 
   useEffect(() => {
     if (circle.lastSummonDay !== day || !circle.todayOffer) {
@@ -441,8 +555,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
       const rolled = rollDailySummonOffer(circle.level, pool);
       onUpdateSave((prev) => {
         const h = ensureV3State(prev);
-        const curDay = getVirtualDayKey(h);
-        if (h.v3.summonCircle.lastSummonDay === curDay && h.v3.summonCircle.todayOffer) {
+        if (h.v3.summonCircle.lastSummonDay === day && h.v3.summonCircle.todayOffer) {
           return prev;
         }
         const seen = h.seenSpecies.includes(rolled.speciesId)
@@ -455,7 +568,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             ...h.v3,
             summonCircle: {
               ...h.v3.summonCircle,
-              lastSummonDay: curDay,
+              lastSummonDay: day,
               todayOffer: rolled,
             },
           },
@@ -470,10 +583,57 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
   const shinyRatePct = Math.round(Math.min(28, 4 + (circle.level - 1) * 3));
   const q4RatePct = Math.round(Math.min(42, 16 + (circle.level - 1) * 4));
   const isMaxLevel = circle.level >= 12;
-  const isDoneToday = Boolean(offer && (offer.claimed || offer.abandoned));
+  const offerFinished = Boolean(offer && (offer.claimed || offer.abandoned));
+  const isExhausted = quotaAct ? isServerExhausted : offerFinished;
+  const canRollNext = Boolean(quotaAct && !isServerExhausted && offerFinished);
+  const isCompactStage = isExhausted || canRollNext;
 
-  const handleContract = () => {
-    if (!offer || offer.claimed || offer.abandoned || !sp) return;
+  const handleRollFreshOffer = () => {
+    if (summonBusy || isServerExhausted) return;
+    const pool = buildSummonPoolForLevel(circle.level);
+    const rolled = rollDailySummonOffer(circle.level, pool);
+    const nextSp = getSpecies(rolled.speciesId);
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const seen = h.seenSpecies.includes(rolled.speciesId)
+        ? h.seenSpecies
+        : [...h.seenSpecies, rolled.speciesId];
+      return {
+        ...h,
+        seenSpecies: seen,
+        v3: {
+          ...h.v3,
+          summonCircle: {
+            ...h.v3.summonCircle,
+            lastSummonDay: day,
+            todayOffer: rolled,
+          },
+        },
+      };
+    });
+    audio.playSfx('buff');
+    onToast(`法阵再次亮起！新伙伴【${nextSp.name}】降临召唤阵！`);
+  };
+
+  const handleContract = async () => {
+    if (!offer || offer.claimed || offer.abandoned || !sp || summonBusy) return;
+    if (quotaAct) {
+      if (isServerExhausted) {
+        audio.playSfx('errorBuzz');
+        onToast('今日免费召唤次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+        return;
+      }
+      setSummonBusy(true);
+      try {
+        const qRes = await quota!.consume('summon_free', 1);
+        if (!qRes) {
+          onToast('今日免费召唤次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+      } finally {
+        setSummonBusy(false);
+      }
+    }
     const newbie = createSpriteInstance(offer.speciesId, 10 + Math.min(15, (circle.level - 1) * 2), {
       crownTarget: offer.quality,
       isShiny: offer.isShiny,
@@ -517,20 +677,55 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
     );
   };
 
-  const handleAbandon = () => {
-    if (!offer || offer.claimed || offer.abandoned || !sp) return;
+  const handleAbandon = async () => {
+    if (!offer || offer.claimed || offer.abandoned || !sp || summonBusy) return;
+    let rollNextImmediately = false;
+    if (quotaAct) {
+      if (isServerExhausted) {
+        audio.playSfx('errorBuzz');
+        onToast('今日免费召唤次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+        return;
+      }
+      setSummonBusy(true);
+      try {
+        const qRes = await quota!.consume('summon_free', 1);
+        if (!qRes) {
+          onToast('今日免费召唤次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        const remAfter =
+          qRes.activity.mode === 'unlimited' || qRes.activity.remaining === null
+            ? Number.POSITIVE_INFINITY
+            : qRes.activity.remaining;
+        rollNextImmediately = remAfter > 0;
+      } finally {
+        setSummonBusy(false);
+      }
+    }
     const preview = addSummonCircleExp(circle, SUMMON_ABANDON_EXP_GAIN);
+    const nextOffer = rollNextImmediately
+      ? rollDailySummonOffer(preview.state.level, buildSummonPoolForLevel(preview.state.level))
+      : null;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       const curOffer = h.v3.summonCircle.todayOffer;
       if (!curOffer || curOffer.claimed || curOffer.abandoned) return prev;
       const res = addSummonCircleExp(
-        { ...h.v3.summonCircle, todayOffer: { ...curOffer, abandoned: true } },
+        {
+          ...h.v3.summonCircle,
+          lastSummonDay: day,
+          todayOffer: nextOffer ?? { ...curOffer, abandoned: true },
+        },
         SUMMON_ABANDON_EXP_GAIN,
       );
+      const nextSeen =
+        nextOffer && !h.seenSpecies.includes(nextOffer.speciesId)
+          ? [...h.seenSpecies, nextOffer.speciesId]
+          : h.seenSpecies;
       return recordDailyTask(
         {
           ...h,
+          seenSpecies: nextSeen,
           v3: { ...h.v3, summonCircle: res.state },
         },
         'act_summon',
@@ -543,8 +738,8 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
     audio.playSfx(preview.leveledUp ? 'levelUp' : 'buff');
     onToast(
       preview.leveledUp
-        ? `挥别 ${sp.name}，召唤阵经验 +${SUMMON_ABANDON_EXP_GAIN}，成功升至 Lv.${preview.state.level}！`
-        : `挥别 ${sp.name}，召唤阵获得 +${SUMMON_ABANDON_EXP_GAIN} 经验！`,
+        ? `挥别 ${sp.name}，召唤阵经验 +${SUMMON_ABANDON_EXP_GAIN}，成功升至 Lv.${preview.state.level}！${nextOffer ? `已召唤新伙伴【${getSpecies(nextOffer.speciesId).name}】！` : ''}`
+        : `挥别 ${sp.name}，召唤阵获得 +${SUMMON_ABANDON_EXP_GAIN} 经验！${nextOffer ? `新伙伴【${getSpecies(nextOffer.speciesId).name}】已降临！` : ''}`,
     );
   };
 
@@ -579,8 +774,9 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
   return (
     <FlashModal
       variant="crimson"
-      width={740}
-      height={492}
+      width={780}
+      height={616}
+      maxHeight={648}
       title="精灵召唤阵"
       icon="summon"
       onClose={onClose}
@@ -607,11 +803,11 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
         </div>
       }
       bodyStyle={{
-        padding: '10px 14px 8px',
+        padding: '8px 14px 8px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
-        overflow: 'hidden',
+        gap: 6,
+        overflowY: 'auto',
       }}
       footer={
         <div
@@ -716,7 +912,9 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
         </div>
       }
     >
-      <div style={{ flex: 1, display: 'flex', gap: 14, minHeight: 0, overflow: 'visible' }}>
+      <ModalQuotaPanel quota={quota} activityKey="summon_free" onToast={onToast} compact />
+
+      <div style={{ flex: 1, display: 'flex', gap: 12, minHeight: 300, overflow: 'visible' }}>
         {/* Left Column: 6 Slanted GoldStatRow Bars + Warm Honey Parchment #E6B654 Bio Box */}
         <div
           style={{
@@ -829,7 +1027,12 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                     paddingTop: 4,
                   }}
                 >
-                  推荐性格：{sp.recommendedNature} · 每日免费召唤 1 次
+                  推荐性格：{sp.recommendedNature} ·{' '}
+                  {quotaAct
+                    ? isUnlimited
+                      ? '当前不限次数召唤'
+                      : `每日免费召唤 ${quotaAct.limit ?? 10} 次`
+                    : '每日 00:00 刷新'}
                 </div>
               </div>
             </>
@@ -863,8 +1066,8 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: isDoneToday ? 5 : 6,
-            padding: isDoneToday ? '8px 12px 8px' : '10px 14px 10px',
+            gap: isCompactStage ? 4 : 5,
+            padding: isCompactStage ? '6px 12px 6px' : '8px 14px 8px',
             background:
               offer?.isShiny
                 ? 'radial-gradient(circle at 50% 42%, rgba(255, 118, 212, 0.36) 0%, rgba(76, 232, 255, 0.24) 36%, #2B0D06 78%)'
@@ -909,8 +1112,8 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
           <div
             style={{
               position: 'relative',
-              width: 244,
-              height: isDoneToday ? 146 : 188,
+              width: 224,
+              height: isCompactStage ? 128 : 158,
               flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
@@ -919,14 +1122,14 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             }}
           >
             <svg
-              width={isDoneToday ? 164 : 210}
-              height={isDoneToday ? 164 : 210}
+              width={isCompactStage ? 148 : 182}
+              height={isCompactStage ? 148 : 182}
               viewBox="0 0 240 240"
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                top: isDoneToday ? -9 : -11,
-                left: isDoneToday ? 40 : 17,
+                top: isCompactStage ? -10 : -12,
+                left: isCompactStage ? 38 : 21,
                 pointerEvents: 'none',
                 filter: offer?.isShiny
                   ? 'drop-shadow(0 0 14px rgba(102, 232, 255, 0.72))'
@@ -1000,13 +1203,13 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               <SpriteArt
                 speciesId={offer.speciesId}
                 isShiny={offer.isShiny}
-                size={isDoneToday ? 148 : 192}
-                className={isDoneToday ? undefined : 'sprite-idle'}
+                size={isCompactStage ? 132 : 162}
+                className={isCompactStage ? undefined : 'sprite-idle'}
                 style={{
                   position: 'relative',
                   zIndex: 2,
-                  marginTop: isDoneToday ? -8 : -16,
-                  opacity: isDoneToday ? 0.62 : 1,
+                  marginTop: isCompactStage ? -6 : -12,
+                  opacity: isExhausted ? 0.58 : 1,
                 }}
               />
             )}
@@ -1020,18 +1223,18 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: isDoneToday ? 2 : 3,
-                padding: isDoneToday ? '4px 14px' : '5px 16px',
+                gap: isCompactStage ? 2 : 3,
+                padding: isCompactStage ? '3px 12px' : '4px 14px',
                 borderRadius: 999,
                 background: 'rgba(26, 9, 3, 0.92)',
                 border: offer.isShiny ? '2px solid #7CE8FF' : '2px solid #C87B18',
                 zIndex: 3,
               }}
             >
-              <CrownStrip quality={offer.quality} isShiny={offer.isShiny} size={isDoneToday ? 20 : 23} />
+              <CrownStrip quality={offer.quality} isShiny={offer.isShiny} size={isCompactStage ? 18 : 21} />
               <span
                 style={{
-                  fontSize: 12.5,
+                  fontSize: 12,
                   lineHeight: 1.2,
                   fontWeight: 900,
                   color: offer.isShiny ? '#9AF2FF' : '#FFE88A',
@@ -1043,8 +1246,43 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             </div>
           )}
 
-          {/* Action Buttons or Completed Banner */}
-          {isDoneToday ? (
+          {/* Action Buttons or Completed / Exhausted Banner */}
+          {isExhausted ? (
+            <div
+              style={{
+                flexShrink: 0,
+                width: '100%',
+                padding: '6px 10px',
+                borderRadius: 8,
+                background: 'rgba(34, 14, 5, 0.9)',
+                border: '2px solid #FFD34F',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 3,
+                zIndex: 3,
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 12.5,
+                  lineHeight: 1.35,
+                  fontWeight: 900,
+                  color: '#FFF4C2',
+                  textAlign: 'center',
+                }}
+              >
+                {quotaAct
+                  ? `今日免费召唤次数已用完 · 距离每日 00:00 刷新还有 ${formatCountdown(quota?.displayResetInMs ?? 0)}`
+                  : `今日召唤已完成（${offer?.claimed ? `已契约 ${sp?.name}` : `已放弃 +${SUMMON_ABANDON_EXP_GAIN} 经验`}）· 每日 00:00 刷新`}
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 800, color: '#FFD875', textAlign: 'center' }}>
+                {quotaAct
+                  ? '可使用上方「重置券」立刻补充次数，或明日零点再来邂逅新伙伴！'
+                  : '明天再来召唤阵邂逅新伙伴吧！'}
+              </div>
+            </div>
+          ) : canRollNext ? (
             <div
               style={{
                 flexShrink: 0,
@@ -1052,7 +1290,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 padding: '6px 10px',
                 borderRadius: 8,
                 background: 'rgba(34, 14, 5, 0.88)',
-                border: '2px solid #FFD34F',
+                border: '2px solid #86EFAC',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -1065,20 +1303,27 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                   fontSize: 12.5,
                   lineHeight: 1.3,
                   fontWeight: 900,
-                  color: '#FFF4C2',
+                  color: '#DCFCE7',
                   textAlign: 'center',
                 }}
               >
-                今日召唤已完成（{offer?.claimed ? `已契约 ${sp?.name}` : `已放弃 +${SUMMON_ABANDON_EXP_GAIN} 经验`}）· 明天再来邂逅新伙伴吧
+                {offer?.claimed
+                  ? `已成功契约【${sp?.name}】！法阵魔力充沛，可继续召唤下一位伙伴！`
+                  : `已挥别【${sp?.name}】并收获 +${SUMMON_ABANDON_EXP_GAIN} 经验！`}
               </div>
               <button
                 type="button"
                 className="sn-btn-slant"
-                onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
-                style={{ padding: '5px 16px', fontSize: 13.5, minHeight: 32 }}
+                disabled={summonBusy}
+                onClick={handleRollFreshOffer}
+                style={{ padding: '6px 20px', fontSize: 14, minHeight: 34 }}
               >
-                <HandPaintedIcon name="moon" size={14} />
-                <span>休息到明天（刷新今日）</span>
+                <HandPaintedIcon name="sparkle" size={15} />
+                <span>
+                  {isUnlimited
+                    ? '召唤下一只伙伴'
+                    : `召唤下一只伙伴（今日余 ${serverRemaining} 次）`}
+                </span>
               </button>
             </div>
           ) : (
@@ -1086,21 +1331,25 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               <button
                 type="button"
                 className="sn-btn-slant"
-                disabled={!offer}
-                onClick={handleContract}
-                style={{ padding: '8px 20px', fontSize: 15, minHeight: 38 }}
+                disabled={!offer || summonBusy}
+                onClick={() => void handleContract()}
+                style={{ padding: '7px 18px', fontSize: 14.5, minHeight: 36 }}
               >
                 <HandPaintedIcon name="heart" size={16} color="#FFFFFF" />
-                <span>契约（免费带走）</span>
+                <span>{summonBusy ? '契约中…' : '契约（免费带走）'}</span>
               </button>
               <button
                 type="button"
                 className="sn-btn-slant sn-btn-slant--bronze"
-                disabled={!offer}
-                onClick={handleAbandon}
-                style={{ padding: '8px 16px', fontSize: 14, minHeight: 38 }}
+                disabled={!offer || summonBusy}
+                onClick={() => void handleAbandon()}
+                style={{ padding: '7px 14px', fontSize: 13.5, minHeight: 36 }}
               >
-                <span>放弃（+{SUMMON_ABANDON_EXP_GAIN} 经验）</span>
+                <span>
+                  {quotaAct
+                    ? `放弃并继续（+${SUMMON_ABANDON_EXP_GAIN} 经验）`
+                    : `放弃（+${SUMMON_ABANDON_EXP_GAIN} 经验）`}
+                </span>
               </button>
             </div>
           )}
@@ -1113,8 +1362,10 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
 // ==================== 2. HotSpringSignModal（15 号公路 · 百万经验泡出来） ====================
 
 export interface HotSpringSignModalProps extends V3ModalBaseProps {
-  onEnterHotSpring: (speedMode: 'fast30s' | 'classic10m') => void;
-  onRestToTomorrow?: () => void;
+  onEnterHotSpring: (
+    speedMode: 'fast30s' | 'classic10m',
+    opts?: { quotaConsumed?: boolean },
+  ) => void;
 }
 
 export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
@@ -1122,24 +1373,67 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
+  quota,
   onEnterHotSpring,
-  onRestToTomorrow,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
-  const day = getVirtualDayKey(hydrated);
+  const day = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
   const hs = hydrated.v3.hotSpring;
   const vipLv = hydrated.v3.honorVip.level;
   const vipTier = HONOR_VIP_TIERS.find((t) => t.level === vipLv);
   const expMult = vipTier ? vipTier.hotSpringExpMult : 1.0;
-  const expectedExp = Math.round(60000 * expMult);
+  const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
+  const expectedExp = Math.round(60000 * expMult) * (doubleGrowthActive ? 2 : 1);
   const alreadySoaked = hs.lastSoakDay === day;
   const noMonthlyLeft = hs.monthlyRemaining <= 0;
+  const [entering, setEntering] = useState(false);
+
+  const hotspringAct = quota?.status === 'ready' ? (quota.state?.activities.hotspring ?? null) : null;
+  const isUnlimited = Boolean(
+    hotspringAct && (hotspringAct.mode === 'unlimited' || hotspringAct.remaining === null),
+  );
+  const serverRemaining = hotspringAct
+    ? isUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, hotspringAct.remaining ?? 0)
+    : null;
+  const isQuotaExhausted = hotspringAct
+    ? !isUnlimited && (serverRemaining ?? 0) <= 0
+    : alreadySoaked;
+  const blockedByMonthly = !hotspringAct && noMonthlyLeft;
   const redEggCount = hydrated.items.hotspring_egg_red ?? 0;
   const whiteEggCount = hydrated.items.hotspring_egg_white ?? 0;
   const heroSprite = resolveHeroCostumeSprite(
     hydrated.gender === 'F' ? 'girl' : 'boy',
     hydrated.equippedCostumeId,
   );
+
+  const handleEnterSpring = async () => {
+    if (entering) return;
+    if (blockedByMonthly) {
+      onToast('本月 30 次温泉泡汤额度已全部泡完啦！');
+      return;
+    }
+    if (isQuotaExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日温泉泡汤次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+      return;
+    }
+    if (hotspringAct) {
+      setEntering(true);
+      try {
+        const res = await quota!.consume('hotspring', 1);
+        if (!res) {
+          onToast('今日温泉泡汤次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+      } finally {
+        setEntering(false);
+      }
+    }
+    audio.playSfx('splashDuck');
+    onEnterHotSpring(hs.speedMode, { quotaConsumed: Boolean(hotspringAct) });
+  };
 
   const setSpeedMode = (mode: 'fast30s' | 'classic10m') => {
     audio.playSfx('click');
@@ -1186,8 +1480,9 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
       backdropScrim="rgba(16, 44, 24, 0.42)"
       breakingTitle
       title="百万经验泡出来"
-      width={780}
-      height={488}
+      width={796}
+      height={616}
+      maxHeight={648}
       onClose={onClose}
       headerLeft={
         <div
@@ -1218,13 +1513,16 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
         </div>
       }
       bodyStyle={{
-        padding: '10px 16px 12px',
+        padding: '8px 16px 10px',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        gap: 10,
+        gap: 7,
+        overflowY: 'auto',
       }}
     >
+      <ModalQuotaPanel quota={quota} activityKey="hotspring" onToast={onToast} showDoubleGrowth compact />
+
       {/* Cute Preview Row: Hero + Yellow Duck + Poolside Monkey */}
       <div
         style={{
@@ -1232,7 +1530,7 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
           gridTemplateColumns: '1fr 1.15fr',
           gap: 12,
           alignItems: 'center',
-          padding: '10px 16px',
+          padding: '8px 14px',
           borderRadius: 12,
           background: 'rgba(18, 48, 36, 0.72)',
           border: '2.5px solid #2A1608',
@@ -1245,7 +1543,7 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
             alignItems: 'flex-end',
             justifyContent: 'center',
             gap: 14,
-            height: 142,
+            height: 112,
             position: 'relative',
           }}
         >
@@ -1255,10 +1553,10 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
               alt="温泉小黄鸭"
               draggable={false}
               style={{
-                width: 46,
-                height: 46,
+                width: 40,
+                height: 40,
                 objectFit: 'contain',
-                marginBottom: -44,
+                marginBottom: -38,
                 zIndex: 3,
                 filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.45))',
                 animation: 'gentleFloat 2.2s ease-in-out infinite',
@@ -1270,8 +1568,8 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
                 alt={hydrated.playerName}
                 draggable={false}
                 style={{
-                  width: 96,
-                  height: 112,
+                  width: 82,
+                  height: 94,
                   objectFit: 'contain',
                   filter: 'drop-shadow(0 4px 5px rgba(0,0,0,0.5))',
                 }}
@@ -1355,12 +1653,15 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
             <div style={{ fontSize: 13.5, fontWeight: 900, lineHeight: 1.45 }}>
               池畔小猴彩蛋：偶尔会丢出水果、珍珠或温泉红白蛋！
             </div>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#6E370E', lineHeight: 1.4 }}>
-              累计泡汤 {hs.totalSoaks} 次 · 预计可得{' '}
-              <span style={{ whiteSpace: 'nowrap' }}>
-                <strong style={{ color: '#B83A06' }}>{expectedExp.toLocaleString()}</strong> 经验
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#6E370E', lineHeight: 1.4, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}>
+              <span>
+                累计泡汤 {hs.totalSoaks} 次 · 预计可得{' '}
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  <strong style={{ color: '#B83A06' }}>{expectedExp.toLocaleString()}</strong> 经验
+                </span>
+                {vipLv > 0 ? `（VIP ${vipLv} · ${Math.round(expMult * 100)}%）` : ''}
               </span>
-              {vipLv > 0 ? `（VIP ${vipLv} · ${Math.round(expMult * 100)}%）` : ''}
+              {doubleGrowthActive && <DoubleGrowthBadge compact />}
             </div>
           </div>
         </div>
@@ -1420,30 +1721,22 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {alreadySoaked && (
-            <button
-              type="button"
-              className="flash-btn-secondary"
-              onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
-              style={{ padding: '8px 13px', fontSize: 13.5 }}
-            >
-              <HandPaintedIcon name="moon" size={15} />
-              <span>休息到明天</span>
-            </button>
-          )}
           <button
             type="button"
             className="sn-btn-slant"
-            disabled={alreadySoaked || noMonthlyLeft}
-            onClick={() => {
-              audio.playSfx('splashDuck');
-              onEnterHotSpring(hs.speedMode);
-            }}
-            style={{ padding: '10px 28px', fontSize: 16, minHeight: 42 }}
+            disabled={entering || isQuotaExhausted || blockedByMonthly}
+            onClick={() => void handleEnterSpring()}
+            style={{ padding: '9px 26px', fontSize: 15.5, minHeight: 40 }}
           >
             <HandPaintedIcon name="sparkle" size={17} />
             <span>
-              {noMonthlyLeft ? '本月次数已用完' : alreadySoaked ? '今日已泡过温泉' : '进入温泉'}
+              {entering
+                ? '进入中…'
+                : blockedByMonthly
+                  ? '本月次数已用完'
+                  : isQuotaExhausted
+                    ? '今日次数已用完'
+                    : '进入温泉'}
             </span>
           </button>
         </div>
@@ -1610,6 +1903,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
+  quota,
   initialKind = 'feast',
   kind: propKind,
   onKindChange,
@@ -1619,6 +1913,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
   const [activeKind, setActiveKind] = useState<HuntKind>(propKind ?? initialKind);
   const [ticker, setTicker] = useState<string>('');
   const [hoveredLoot, setHoveredLoot] = useState<HuntTempLoot | null>(null);
+  const [rolling, setRolling] = useState(false);
 
   useEffect(() => {
     if (propKind) setActiveKind(propKind);
@@ -1634,6 +1929,18 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
   const leadPet = hydrated.party[0];
   const leadName = leadPet ? leadPet.nickname || getSpecies(leadPet.speciesId).name : '首宠';
 
+  const huntAct = quota?.status === 'ready' ? (quota.state?.activities.hunt_feast ?? null) : null;
+  const isUnlimited = Boolean(
+    huntAct && (huntAct.mode === 'unlimited' || huntAct.remaining === null),
+  );
+  const serverRemaining = huntAct
+    ? isUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, huntAct.remaining ?? 0)
+    : null;
+  const isExhausted = Boolean(huntAct && !isUnlimited && (serverRemaining ?? 0) <= 0);
+  const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
+
   const switchKind = (next: HuntKind) => {
     audio.playSfx('click');
     setActiveKind(next);
@@ -1642,7 +1949,8 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     onKindChange?.(next);
   };
 
-  const handleRoll = (count = 1) => {
+  const handleRoll = async (count = 1) => {
+    if (rolling) return;
     if (mod.tempBox.length >= HUNT_TEMP_BOX_CAP) {
       audio.playSfx('errorBuzz');
       onToast('暂存箱已满（16/16），请先点击「一键拾取」！');
@@ -1653,6 +1961,11 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
       onToast(`珍珠不足！本轮需要 ${cost.toLocaleString()} 珍珠。`);
       return;
     }
+    if (huntAct && isExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日小屋大餐与探险次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+      return;
+    }
 
     let curState = mod;
     let curPearls = hydrated.pearls;
@@ -1661,17 +1974,37 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     let pityAny = false;
     let lastLootLabel = '';
 
-    for (let i = 0; i < count; i++) {
-      const stepCost = getHuntCostPearls(activeKind, curState);
-      if (curPearls < stepCost || curState.tempBox.length >= HUNT_TEMP_BOX_CAP) break;
-      const res = rollHunt3Tier(activeKind, curState);
-      if (!res.ok) break;
-      curPearls -= res.costPearls;
-      curState = res.nextState;
-      rolledCount += 1;
-      if (res.promoted) promotedAny = true;
-      if (res.triggeredPity) pityAny = true;
-      if (res.loot) lastLootLabel = res.loot.label;
+    const maxByQuota = huntAct
+      ? isUnlimited
+        ? count
+        : Math.min(count, Math.max(0, serverRemaining ?? 0))
+      : count;
+
+    setRolling(true);
+    try {
+      for (let i = 0; i < maxByQuota; i++) {
+        const stepCost = getHuntCostPearls(activeKind, curState);
+        if (curPearls < stepCost || curState.tempBox.length >= HUNT_TEMP_BOX_CAP) break;
+        if (huntAct) {
+          const qRes = await quota!.consume('hunt_feast', 1);
+          if (!qRes) {
+            if (rolledCount === 0) {
+              onToast('今日小屋大餐与探险次数不足，可使用重置券补充次数哦！');
+            }
+            break;
+          }
+        }
+        const res = rollHunt3Tier(activeKind, curState);
+        if (!res.ok) break;
+        curPearls -= res.costPearls;
+        curState = res.nextState;
+        rolledCount += 1;
+        if (res.promoted) promotedAny = true;
+        if (res.triggeredPity) pityAny = true;
+        if (res.loot) lastLootLabel = res.loot.label;
+      }
+    } finally {
+      setRolling(false);
     }
 
     if (rolledCount === 0) return;
@@ -1733,9 +2066,10 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     let sumItemUnits = 0;
     let firstIcon = 'donut_mid';
 
+    const expMult = doubleGrowthActive ? 2 : 1;
     for (const entry of itemsToCollect) {
       const p = entry.payload;
-      if (typeof p.exp === 'number') sumExp += p.exp;
+      if (typeof p.exp === 'number') sumExp += p.exp * expMult;
       if (typeof p.evPool === 'number') sumEv += p.evPool;
       if (typeof p.charmId === 'string') sumCharms += 1;
       if (typeof p.itemId === 'string') {
@@ -1766,7 +2100,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           evGain += p.evPool;
         }
         if (typeof p.exp === 'number') {
-          expGain += p.exp;
+          expGain += p.exp * expMult;
         }
       }
 
@@ -1801,7 +2135,11 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     audio.playSfx('pickupSweep');
     const summaryParts: string[] = [];
     if (sumItemUnits > 0) summaryParts.push(`道具 ×${sumItemUnits}`);
-    if (sumExp > 0) summaryParts.push(`${leadName} 经验 +${sumExp.toLocaleString()}`);
+    if (sumExp > 0) {
+      summaryParts.push(
+        `${leadName} 经验 +${sumExp.toLocaleString()}${doubleGrowthActive ? '（双倍成长 ×2）' : ''}`,
+      );
+    }
     if (sumCharms > 0) summaryParts.push(`护符 ×${sumCharms}`);
     if (sumEv > 0) summaryParts.push(`努力值池 +${sumEv}`);
     const summary = summaryParts.join(' · ') || `战利品 ×${itemsToCollect.length}`;
@@ -1818,31 +2156,35 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
   return (
     <FlashModal
       variant="crimson"
-      width={840}
-      height={514}
+      width={856}
+      height={632}
+      maxHeight={652}
       title={cfg.title}
       icon="feast"
       onClose={onClose}
       headerLeft={
-        <div
-          style={{
-            padding: '3px 10px',
-            borderRadius: 6,
-            background: '#1E0803',
-            border: '1.5px solid #E59822',
-            color: '#FFE577',
-            fontSize: 13,
-            fontWeight: 900,
-            letterSpacing: '0.05em',
-            whiteSpace: 'nowrap',
-          }}
-          className="tabular"
-        >
-          {activeKind === 'feast'
-            ? `累积经验: ${String(mod.totalExp).padStart(7, '0')}`
-            : activeKind === 'train'
-              ? `努力池: ${hydrated.v3.evPool} · 今日 ${mod.todayTries} 次`
-              : `今日次数: ${String(mod.todayTries).padStart(3, '0')}`}
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <div
+            style={{
+              padding: '3px 10px',
+              borderRadius: 6,
+              background: '#1E0803',
+              border: '1.5px solid #E59822',
+              color: '#FFE577',
+              fontSize: 13,
+              fontWeight: 900,
+              letterSpacing: '0.05em',
+              whiteSpace: 'nowrap',
+            }}
+            className="tabular"
+          >
+            {activeKind === 'feast'
+              ? `累积经验: ${String(mod.totalExp).padStart(7, '0')}`
+              : activeKind === 'train'
+                ? `努力池: ${hydrated.v3.evPool} · 今日 ${mod.todayTries} 次`
+                : `今日次数: ${String(mod.todayTries).padStart(3, '0')}`}
+          </div>
+          {doubleGrowthActive && activeKind === 'feast' && <DoubleGrowthBadge compact />}
         </div>
       }
       headerRight={
@@ -1852,11 +2194,11 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
         </div>
       }
       bodyStyle={{
-        padding: '8px 14px 10px',
+        padding: '7px 14px 9px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 6,
-        overflow: 'hidden',
+        gap: 5,
+        overflowY: 'auto',
       }}
     >
       {/* 4-Module Switcher Pills */}
@@ -1912,6 +2254,15 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           </button>
         )}
       </div>
+
+      {/* Server Quota & Batch Voucher Strip */}
+      <ModalQuotaPanel
+        quota={quota}
+        activityKey="hunt_feast"
+        onToast={onToast}
+        showDoubleGrowth={activeKind === 'feast'}
+        compact
+      />
 
       {/* Flavor Ticker */}
       <div
@@ -1980,18 +2331,18 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           </span>
         </div>
 
-        <div className="sn-hunt-grid-16" style={{ gap: 5, maxHeight: 102 }}>
+        <div className="sn-hunt-grid-16" style={{ gap: 4, maxHeight: 82 }}>
           {Array.from({ length: HUNT_TEMP_BOX_CAP }).map((_, idx) => {
             const loot = mod.tempBox[idx];
             if (!loot) {
-              return <div key={idx} className="sn-hunt-slot" style={{ height: 46, aspectRatio: 'auto' }} aria-hidden="true" />;
+              return <div key={idx} className="sn-hunt-slot" style={{ height: 37, aspectRatio: 'auto' }} aria-hidden="true" />;
             }
             const charmDef = loot.kind === 'charm' ? CHARMS_BY_ID[loot.iconId] : undefined;
             return (
               <div
                 key={loot.id}
                 className={`sn-hunt-slot is-filled rarity-${loot.rarity}`}
-                style={{ height: 46, aspectRatio: 'auto', cursor: 'pointer' }}
+                style={{ height: 37, aspectRatio: 'auto', cursor: 'pointer' }}
                 title={`${loot.label} · ${loot.subLabel}`}
                 onMouseEnter={() => setHoveredLoot(loot)}
                 onMouseLeave={() => setHoveredLoot((cur) => (cur?.id === loot.id ? null : cur))}
@@ -2201,12 +2552,12 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
         <button
           type="button"
           className="sn-btn-slant"
-          disabled={hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
-          onClick={() => handleRoll(1)}
-          style={{ padding: '8px 24px', fontSize: 15.5, minHeight: 40 }}
+          disabled={rolling || isExhausted || hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
+          onClick={() => void handleRoll(1)}
+          style={{ padding: '7px 22px', fontSize: 15, minHeight: 38 }}
         >
           <HandPaintedIcon name="flame" size={18} />
-          <span>{cfg.buttonLabel}</span>
+          <span>{rolling ? '进行中…' : isExhausted ? '今日次数已用完' : cfg.buttonLabel}</span>
         </button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
@@ -2230,7 +2581,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
             className="flash-btn-green"
             disabled={mod.tempBox.length === 0}
             onClick={handlePickupAll}
-            style={{ padding: '8px 13px', fontSize: 13.5 }}
+            style={{ padding: '7px 12px', fontSize: 13 }}
           >
             一键拾取 ({mod.tempBox.length})
           </button>
@@ -2238,10 +2589,16 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           <button
             type="button"
             className="flash-btn-blue"
-            disabled={!canQuickBurst || hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
-            onClick={() => handleRoll(5)}
-            title={canQuickBurst ? '连续进行最多 5 轮！' : '荣誉 VIP 2 免费解锁一键速成！'}
-            style={{ padding: '8px 11px', fontSize: 13 }}
+            disabled={rolling || isExhausted || !canQuickBurst || hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
+            onClick={() => void handleRoll(5)}
+            title={
+              isExhausted
+                ? '今日次数已用完，可使用上方重置券补充！'
+                : canQuickBurst
+                  ? '连续进行最多 5 轮！'
+                  : '荣誉 VIP 2 免费解锁一键速成！'
+            }
+            style={{ padding: '7px 11px', fontSize: 13 }}
           >
             {!canQuickBurst && <HandPaintedIcon name="shield" size={14} />}
             <span>一键速成</span>
@@ -2264,6 +2621,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
+  quota,
   initialSpriteUid,
   onOpenTrainHunt,
 }) => {
@@ -2271,6 +2629,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
   const [selectedUid, setSelectedUid] = useState<string>(
     () => initialSpriteUid ?? hydrated.party[0]?.uid ?? '',
   );
+  const [wheelBusy, setWheelBusy] = useState(false);
 
   useEffect(() => {
     if (initialSpriteUid && hydrated.party.some((p) => p.uid === initialSpriteUid)) {
@@ -2288,6 +2647,65 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
   const cp = calcPetCp(sprite, costumeBonus);
   const totalEv = getTotalEvs(sprite.evs);
   const spName = sprite.nickname || getSpecies(sprite.speciesId).name;
+
+  const evWheelAct = quota?.status === 'ready' ? (quota.state?.activities.ev_wheel ?? null) : null;
+  const isWheelUnlimited = Boolean(
+    evWheelAct && (evWheelAct.mode === 'unlimited' || evWheelAct.remaining === null),
+  );
+  const wheelServerRemaining = evWheelAct
+    ? isWheelUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, evWheelAct.remaining ?? 0)
+    : null;
+  const wheelDayKey = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
+  const localWheelFlagKey = `evWheelPool_${wheelDayKey}`;
+  const localWheelUsed = Number(hydrated.flags[localWheelFlagKey] ?? 0);
+  const isWheelExhausted = evWheelAct
+    ? !isWheelUnlimited && (wheelServerRemaining ?? 0) <= 0
+    : localWheelUsed >= 15;
+  const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
+
+  const handleSpinEvWheel = async () => {
+    if (wheelBusy) return;
+    if (isWheelExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日努力值修炼轮盘次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+      return;
+    }
+    if (evWheelAct) {
+      setWheelBusy(true);
+      try {
+        const res = await quota!.consume('ev_wheel', 1);
+        if (!res) {
+          onToast('今日努力值修炼轮盘次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+      } finally {
+        setWheelBusy(false);
+      }
+    }
+    const r = Math.random();
+    const baseGain: 12 | 18 | 24 = r < 0.16 ? 24 : r < 0.5 ? 18 : 12;
+    const finalGain = doubleGrowthActive ? baseGain * 2 : baseGain;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const nextFlags = evWheelAct
+        ? h.flags
+        : { ...h.flags, [localWheelFlagKey]: Number(h.flags[localWheelFlagKey] ?? 0) + 1 };
+      return recordDailyTask(
+        {
+          ...h,
+          flags: nextFlags,
+          v3: { ...h.v3, evPool: h.v3.evPool + finalGain },
+        },
+        'act_hunt',
+      ).save;
+    });
+    audio.playSfx('rouletteWin');
+    onToast(
+      `努力值修炼轮盘转出 +${finalGain} 努力值入池${doubleGrowthActive ? '（双倍成长祝福 ×2！）' : ''}！`,
+    );
+  };
 
   const handleAllocate = (stat: StatKey, amount: number) => {
     if (evPool <= 0) {
@@ -2377,8 +2795,9 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
   return (
     <FlashModal
       variant="crimson"
-      width={840}
-      height={498}
+      width={856}
+      height={632}
+      maxHeight={652}
       title="努力值分配仪"
       icon="wheel"
       onClose={onClose}
@@ -2389,17 +2808,17 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
         </div>
       }
       bodyStyle={{
-        padding: '10px 14px',
+        padding: '7px 14px 9px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 10,
-        overflow: 'hidden',
+        gap: 6,
+        overflowY: 'auto',
       }}
     >
-      {/* Top Big Glowing EV Pool Banner */}
+      {/* Top Big Glowing EV Pool Banner + EV Wheel Spin CTA */}
       <div
         style={{
-          padding: '8px 14px',
+          padding: '6px 12px',
           borderRadius: 9,
           background: 'linear-gradient(90deg, #3A1205 0%, #6A280A 50%, #3A1205 100%)',
           border: '2.5px solid #FFD34F',
@@ -2407,33 +2826,40 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 12,
+          gap: 10,
+          flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <ItemSpriteIcon itemId="ev_fruit" size={34} alt="努力值池" glow />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <ItemSpriteIcon itemId="ev_fruit" size={30} alt="努力值池" glow />
           <span
             className="tabular stroke-text"
-            style={{ fontSize: 19, fontWeight: 900, color: '#FFE866' }}
+            style={{ fontSize: 17.5, fontWeight: 900, color: '#FFE866' }}
           >
             可分配努力值池: {evPool.toLocaleString()}
           </span>
+          {doubleGrowthActive && <DoubleGrowthBadge compact />}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span
-            title="努力值越高，伙伴越强哦！"
-            style={{
-              padding: '3px 10px',
-              borderRadius: 999,
-              background: '#1E0803',
-              border: '1.5px solid #D98A1C',
-              color: '#FFECC2',
-              fontSize: 13,
-              fontWeight: 900,
-            }}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="sn-btn-slant"
+            disabled={wheelBusy || isWheelExhausted}
+            onClick={() => void handleSpinEvWheel()}
+            style={{ padding: '5px 14px', fontSize: 13, minHeight: 32 }}
+            title="转动努力值修炼轮盘，立刻为努力值池补充努力值"
           >
-            自由注入努力值 · 满额成长更强
-          </span>
+            <HandPaintedIcon name="sparkle" size={14} />
+            <span>
+              {wheelBusy
+                ? '转动中…'
+                : isWheelExhausted
+                  ? '轮盘次数已用完'
+                  : doubleGrowthActive
+                    ? '转修炼轮盘 (+24~48)'
+                    : '转修炼轮盘 (+12~24)'}
+            </span>
+          </button>
           {onOpenTrainHunt && (
             <button
               type="button"
@@ -2449,6 +2875,9 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
           )}
         </div>
       </div>
+
+      {/* Server Quota & Batch Voucher Strip for ev_wheel */}
+      <ModalQuotaPanel quota={quota} activityKey="ev_wheel" onToast={onToast} showDoubleGrowth compact />
 
       {/* Main Split: 6-Pet Selector Left + 6 EV Bars Right */}
       <div style={{ flex: 1, display: 'flex', gap: 12, minHeight: 0 }}>
@@ -2564,7 +2993,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
             </span>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: 1, justifyContent: 'center' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, justifyContent: 'center' }}>
             {STAT_LIST.map((st) => {
               const val = sprite.evs[st.key];
               const pct = Math.min(100, (val / MAX_EV_SINGLE) * 100);
@@ -2577,7 +3006,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
-                    padding: '4px 8px',
+                    padding: '3px 8px',
                     borderRadius: 7,
                     background: 'rgba(20, 7, 3, 0.56)',
                     border: val >= MAX_EV_SINGLE ? '1.5px solid #FFD34F' : '1.5px solid #633114',
@@ -2724,7 +3153,6 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
 
 export interface ManorFarmAndCookModalProps extends V3ModalBaseProps {
   initialTab?: 'farm' | 'cook';
-  onRestToTomorrow?: () => void;
   onPickupToast?: V3PickupToastFn;
 }
 
@@ -2844,7 +3272,6 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
   onToast,
   onClose,
   initialTab = 'farm',
-  onRestToTomorrow,
   onPickupToast,
 }) => {
   const [tab, setTab] = useState<'farm' | 'cook'>(initialTab);
@@ -2952,7 +3379,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
             .map((p, idx) => (p.cropId && ts >= p.readyAt ? idx : -1))
             .filter((idx) => idx >= 0);
     if (indices.length === 0) {
-      onToast('还没有成熟的作物哦，稍等几秒或点「休息到明天」一键催熟！');
+      onToast('还没有成熟的作物哦，稍等几秒再来收获吧！');
       return;
     }
 
@@ -3124,15 +3551,21 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
           <span>庄园烹饪 (+1 级菜肴!)</span>
         </button>
         {tab === 'farm' && (
-          <button
-            type="button"
-            className="flash-btn-secondary"
-            onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
-            style={{ marginLeft: 'auto', padding: '5px 11px', fontSize: 13 }}
+          <span
+            style={{
+              marginLeft: 'auto',
+              padding: '4px 11px',
+              borderRadius: 999,
+              background: '#2B1506',
+              border: '1.6px solid #D99B4E',
+              color: '#FFE8A3',
+              fontSize: 12.5,
+              fontWeight: 900,
+              whiteSpace: 'nowrap',
+            }}
           >
-            <HandPaintedIcon name="moon" size={14} />
-            <span>休息到明天（一键催熟）</span>
-          </button>
+            作物 15~40 秒自然成熟
+          </span>
         )}
       </div>
 
@@ -3495,9 +3928,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
 
 // ==================== 6. ConstellationModal（小屋 · 十二星座） ====================
 
-export interface ConstellationModalProps extends V3ModalBaseProps {
-  onRestToTomorrow?: () => void;
-}
+export type ConstellationModalProps = V3ModalBaseProps;
 
 const EXTRA_STAR_COST_PEARLS = 400;
 
@@ -3506,13 +3937,14 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
-  onRestToTomorrow,
+  quota,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
   const cons = hydrated.v3.constellation;
   const [viewIndex, setViewIndex] = useState<number>(() =>
     Math.min(ZODIAC_SIGNS.length - 1, Math.max(0, cons.signIndex)),
   );
+  const [lighting, setLighting] = useState(false);
 
   useEffect(() => {
     setViewIndex(Math.min(ZODIAC_SIGNS.length - 1, Math.max(0, cons.signIndex)));
@@ -3537,6 +3969,16 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
 
   const vipLv = hydrated.v3.honorVip.level;
   const maxFree = 3 + (vipLv >= 5 ? 1 : 0);
+  const constAct = quota?.status === 'ready' ? (quota.state?.activities.constellation ?? null) : null;
+  const isConstUnlimited = Boolean(
+    constAct && (constAct.mode === 'unlimited' || constAct.remaining === null),
+  );
+  const freeLeft = constAct
+    ? isConstUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, constAct.remaining ?? 0)
+    : cons.todayFreeLeft;
+  const hasFreeStar = isConstUnlimited || freeLeft > 0;
   const cpBreakdown = useMemo(() => calcTrainerCpBreakdown(hydrated), [hydrated]);
 
   const totalReducePct = useMemo(() => {
@@ -3549,16 +3991,30 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
     return Number(pct.toFixed(1));
   }, [cons.signIndex, cons.litStars]);
 
-  const handleLightStar = (starIdx?: number) => {
-    if (!isCurrentSign || !nextStar) return;
+  const handleLightStar = async (starIdx?: number) => {
+    if (!isCurrentSign || !nextStar || lighting) return;
     if (starIdx !== undefined && starIdx !== nextStar.index) {
       onToast(`请按星脉顺序点亮下一颗星：【${nextStar.label}】！`);
       return;
     }
-    const useFree = cons.todayFreeLeft > 0;
+    const useFree = hasFreeStar;
     if (!useFree && hydrated.pearls < EXTRA_STAR_COST_PEARLS) {
-      onToast(`今日免费星光已用完，加点需要 ${EXTRA_STAR_COST_PEARLS} 珍珠（或休息到明天）！`);
+      onToast(
+        `今日免费星光已用完，加点需要 ${EXTRA_STAR_COST_PEARLS} 珍珠，也可用重置券补充或等每日 00:00 刷新！`,
+      );
       return;
+    }
+    if (useFree && constAct) {
+      setLighting(true);
+      try {
+        const res = await quota!.consume('constellation', 1);
+        if (!res) {
+          onToast('今日免费星光次数不足，可使用重置券或珍珠继续点亮！');
+          return;
+        }
+      } finally {
+        setLighting(false);
+      }
     }
     const targetIdx = nextStar.index;
     const targetLabel = nextStar.label;
@@ -3569,13 +4025,12 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
       const h = ensureV3State(prev);
       const cur = h.v3.constellation;
       if (cur.litStars.includes(targetIdx)) return prev;
-      const free = cur.todayFreeLeft > 0;
-      if (!free && h.pearls < EXTRA_STAR_COST_PEARLS) return prev;
+      if (!useFree && h.pearls < EXTRA_STAR_COST_PEARLS) return prev;
       const nextLit = [...cur.litStars, targetIdx];
       return recordDailyTask(
         {
           ...h,
-          pearls: free ? h.pearls : h.pearls - EXTRA_STAR_COST_PEARLS,
+          pearls: useFree ? h.pearls : h.pearls - EXTRA_STAR_COST_PEARLS,
           daily: {
             ...h.daily,
             constellationStars: h.daily.constellationStars + 1,
@@ -3585,7 +4040,11 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
             constellation: {
               ...cur,
               litStars: nextLit,
-              todayFreeLeft: free ? cur.todayFreeLeft - 1 : 0,
+              todayFreeLeft: constAct
+                ? cur.todayFreeLeft
+                : useFree
+                  ? Math.max(0, cur.todayFreeLeft - 1)
+                  : 0,
             },
           },
         },
@@ -3626,8 +4085,9 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
       variant="crimson"
       backdropImage="./assets/maps/bg_constellation_sky.jpg"
       backdropScrim="rgba(10, 14, 42, 0.42)"
-      width={828}
-      height={494}
+      width={844}
+      height={624}
+      maxHeight={650}
       title="小屋 · 十二星座"
       icon="goal"
       onClose={onClose}
@@ -3654,11 +4114,11 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
         </div>
       }
       bodyStyle={{
-        padding: '10px 14px',
+        padding: '8px 14px 9px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 10,
-        overflow: 'hidden',
+        gap: 7,
+        overflowY: 'auto',
       }}
     >
       {/* Zodiac Switcher Pills */}
@@ -3704,12 +4164,20 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
             fontWeight: 900,
           }}
         >
-          今日免费激活剩余: {cons.todayFreeLeft} / {maxFree}
+          今日免费激活剩余:{' '}
+          {constAct
+            ? isConstUnlimited
+              ? '不限次'
+              : `${freeLeft} / ${constAct.limit ?? 3}`
+            : `${cons.todayFreeLeft} / ${maxFree}`}
         </span>
       </div>
 
+      {/* Server Quota & Batch Voucher Strip */}
+      <ModalQuotaPanel quota={quota} activityKey="constellation" onToast={onToast} compact />
+
       {/* Main Split: Interactive SVG Star Map + Info Panel */}
-      <div style={{ flex: 1, display: 'flex', gap: 12, minHeight: 0 }}>
+      <div style={{ flex: 1, display: 'flex', gap: 12, minHeight: 280 }}>
         {/* SVG Connected Constellation Map */}
         <div
           style={{
@@ -3765,7 +4233,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
               return (
                 <g
                   key={node.index}
-                  onClick={() => handleLightStar(node.index)}
+                  onClick={() => void handleLightStar(node.index)}
                   style={{ cursor: isNext ? 'pointer' : 'default' }}
                 >
                   {isNext && (
@@ -3960,27 +4428,35 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
                 <button
                   type="button"
                   className="sn-btn-slant"
-                  disabled={cons.todayFreeLeft <= 0 && hydrated.pearls < EXTRA_STAR_COST_PEARLS}
-                  onClick={() => handleLightStar()}
+                  disabled={lighting || (!hasFreeStar && hydrated.pearls < EXTRA_STAR_COST_PEARLS)}
+                  onClick={() => void handleLightStar()}
                   style={{ width: '100%', padding: '10px 14px', fontSize: 15, minHeight: 42 }}
                 >
                   <HandPaintedIcon name="sparkle" size={16} />
                   <span>
-                    {cons.todayFreeLeft > 0
-                      ? '激活星辰（免费）'
-                      : `激活星辰（${EXTRA_STAR_COST_PEARLS} 珍珠）`}
+                    {lighting
+                      ? '点亮中…'
+                      : hasFreeStar
+                        ? '激活星辰（免费）'
+                        : `激活星辰（${EXTRA_STAR_COST_PEARLS} 珍珠）`}
                   </span>
                 </button>
-                {cons.todayFreeLeft <= 0 && (
-                  <button
-                    type="button"
-                    className="flash-btn-secondary"
-                    onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
-                    style={{ width: '100%', padding: '6px 10px', fontSize: 13 }}
+                {!hasFreeStar && (
+                  <div
+                    style={{
+                      padding: '5px 8px',
+                      borderRadius: 7,
+                      background: 'rgba(10, 14, 38, 0.78)',
+                      border: '1.4px solid #5D7CD8',
+                      color: '#CFE3FF',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      textAlign: 'center',
+                      lineHeight: 1.35,
+                    }}
                   >
-                    <HandPaintedIcon name="moon" size={14} />
-                    <span>休息到明天（领免费星光）</span>
-                  </button>
+                    每日 00:00 刷新免费星光，或用上方重置券加次
+                  </div>
                 )}
               </>
             )}
@@ -4562,7 +5038,7 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
 
 // ==================== 8. ActivitiesHubModal（活动与传说挑战大厅） ====================
 
-export type ActivityHubTab = 'meicaolu' | 'dragon' | 'weather' | 'flip' | 'dream';
+export type ActivityHubTab = 'meicaolu' | 'dragon' | 'weather' | 'flip' | 'dream' | 'king_road';
 
 export interface ActivitiesHubModalProps extends V3ModalBaseProps {
   initialTab?: ActivityHubTab;
@@ -4582,7 +5058,7 @@ export interface ActivitiesHubModalProps extends V3ModalBaseProps {
     level: number;
     weakenRatio: number;
   }) => void;
-  onRestToTomorrow?: () => void;
+  onStartKingRoadBattle?: (stageIndex: number) => void;
   onPickupToast?: V3PickupToastFn;
 }
 
@@ -4627,15 +5103,17 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
+  quota,
   initialTab = 'meicaolu',
   onStartLegendBattle,
   onStartWeatherBattle,
   onStartDreamBattle,
-  onRestToTomorrow,
+  onStartKingRoadBattle,
   onPickupToast,
 }) => {
   const [tab, setTab] = useState<ActivityHubTab>(initialTab);
   const [weakenBoss, setWeakenBoss] = useState(false);
+  const [kingRoadBusy, setKingRoadBusy] = useState(false);
 
   // Dream space timing-needle state
   const [needlePos, setNeedlePos] = useState(12);
@@ -4694,6 +5172,88 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const weatherMeta = WEATHER_LABELS[wh.currentWeather] ?? WEATHER_LABELS.sunny;
 
   const flipDailyCap = Math.max(flip.todayLeft + flip.flipped.length, 3 + (vipLv >= 7 ? 1 : 0));
+  const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
+
+  const kingRoadAct =
+    quota?.status === 'ready' ? (quota.state?.activities.king_road_300k ?? null) : null;
+  const isKingUnlimited = Boolean(
+    kingRoadAct && (kingRoadAct.mode === 'unlimited' || kingRoadAct.remaining === null),
+  );
+  const kingServerRemaining = kingRoadAct
+    ? isKingUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, kingRoadAct.remaining ?? 0)
+    : null;
+  const kingWeekKey = quota?.state?.serverWeek ?? hydrated.v3.honorVip.weekKey;
+  const localKingFlagKey = `kingRoadWeek_${kingWeekKey}`;
+  const localKingUsed = Number(hydrated.flags[localKingFlagKey] ?? 0);
+  const kingLeft = kingRoadAct
+    ? (kingServerRemaining ?? 0)
+    : Math.max(0, 3 - localKingUsed);
+  const isKingExhausted = kingRoadAct
+    ? !isKingUnlimited && (kingServerRemaining ?? 0) <= 0
+    : localKingUsed >= 3;
+  const curKingStage = Math.max(0, Math.min(3, Number(hydrated.flags.kingRound ?? 0)));
+
+  const handleStartKingRoad = async () => {
+    if (kingRoadBusy) return;
+    if (onStartKingRoadBattle && !hydrated.party.some((p) => p.hp > 0)) {
+      audio.playSfx('errorBuzz');
+      onToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战精灵王之路吧！');
+      return;
+    }
+    if (isKingExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('本周精灵王之路历练次数已用完，可使用重置券加次或等下周一 00:00 刷新！');
+      return;
+    }
+    if (kingRoadAct) {
+      setKingRoadBusy(true);
+      try {
+        const res = await quota!.consume('king_road_300k', 1);
+        if (!res) {
+          onToast('本周精灵王之路历练次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+      } finally {
+        setKingRoadBusy(false);
+      }
+    } else {
+      onUpdateSave((prev) => ({
+        ...prev,
+        flags: {
+          ...prev.flags,
+          [localKingFlagKey]: Number(prev.flags[localKingFlagKey] ?? 0) + 1,
+        },
+      }));
+    }
+    audio.playSfx('shutterWipe');
+    if (onStartKingRoadBattle) {
+      onStartKingRoadBattle(curKingStage);
+    } else {
+      const pearlBonus = 15000;
+      const expBonus = doubleGrowthActive ? 20000 : 10000;
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        const costumeBonus = COSTUMES_BY_ID[h.equippedCostumeId]?.bonus;
+        const nextParty = h.party.map((sp, idx) => {
+          if (idx !== 0) return sp;
+          const copy = cloneSprite(sp);
+          addExp(copy, expBonus, costumeBonus);
+          return copy;
+        });
+        return {
+          ...h,
+          pearls: h.pearls + pearlBonus,
+          stamps: h.stamps + 2,
+          party: nextParty,
+        };
+      });
+      onToast(
+        `完成精灵王之路历练！获得 ${pearlBonus.toLocaleString()} 珍珠 · 2 邮票 · 首宠 +${expBonus.toLocaleString()} 经验！`,
+      );
+    }
+  };
 
   // ---- Meicaolu Handlers ----
   const handleChallengeMeicaolu = () => {
@@ -4902,10 +5462,11 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const handleFlipOrb = (idx: number) => {
     if (flip.flipped.includes(idx)) return;
     if (flip.todayLeft <= 0) {
-      onToast('今日翻牌次数已用完，点「休息到明天」即可刷新！');
+      onToast('今日翻牌次数已用完，每日 00:00 刷新，明天再来继续吧！');
       return;
     }
-    const reward = FLIP_ORB_REWARDS[Math.floor(Math.random() * FLIP_ORB_REWARDS.length)];
+    const baseReward = FLIP_ORB_REWARDS[Math.floor(Math.random() * FLIP_ORB_REWARDS.length)];
+    const reward = doubleGrowthActive ? baseReward * 2 : baseReward;
     const nextFlippedCount = flip.flipped.length + 1;
     const bonusMid = nextFlippedCount === 3 ? 1 : 0;
     const bonusLarge = nextFlippedCount === 6 ? 1 : 0;
@@ -4952,14 +5513,14 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     });
     audio.playSfx(reward >= 5000 ? 'rouletteWin' : 'coin');
     onToast(
-      `翻开星光球！首宠获得 +${reward.toLocaleString()} 经验${bonusMid ? ' · 额外赠中甜甜圈 ×1！' : bonusLarge ? ' · 额外赠大甜甜圈 ×1！' : '！'}`,
+      `翻开星光球！首宠获得 +${reward.toLocaleString()} 经验${doubleGrowthActive ? '（双倍成长祝福 ×2！）' : ''}${bonusMid ? ' · 额外赠中甜甜圈 ×1！' : bonusLarge ? ' · 额外赠大甜甜圈 ×1！' : '！'}`,
     );
   };
 
   // ---- Dream Space Handlers ----
   const handleStartDreamNeedle = () => {
     if (dream.triesLeft <= 0) {
-      onToast('今日幻梦空间次数已用完，休息到明天再来吧！');
+      onToast('今日幻梦空间次数已用完，每日 00:00 刷新，明天再来继续吧！');
       return;
     }
     setDreamResult('none');
@@ -5119,13 +5680,20 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     { id: 'weather', title: '绝版气象馆', sub: '9 宠轮盘', badge: `${wh.wins}/9胜` },
     { id: 'flip', title: '经验翻翻乐', sub: '4×3 星光球', badge: `余${flip.todayLeft}` },
     { id: 'dream', title: '幻梦空间', sub: '时机捉宠', badge: `余${dream.triesLeft}` },
+    {
+      id: 'king_road',
+      title: '精灵王之路',
+      sub: '30万历练',
+      badge: isKingUnlimited ? '不限' : `余${kingLeft}`,
+    },
   ];
 
   return (
     <FlashModal
       variant="blue_steel"
-      width={880}
-      height={514}
+      width={896}
+      height={620}
+      maxHeight={648}
       title="活动与传说挑战大厅"
       icon="challenge"
       onClose={onClose}
@@ -5142,15 +5710,15 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         </>
       }
       bodyStyle={{
-        padding: '9px 13px 11px',
+        padding: '8px 13px 10px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 9,
-        overflow: 'hidden',
+        gap: 8,
+        overflowY: 'auto',
       }}
     >
-      {/* 5-Card Top Nav */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 7 }}>
+      {/* 6-Card Top Nav */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
         {NAV_CARDS.map((card) => {
           const active = card.id === tab;
           return (
@@ -5890,7 +6458,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 17, fontWeight: 900, color: '#FFE878' }}>
                 经验翻翻乐（4×3 星光琥珀球）
               </span>
@@ -5908,21 +6476,26 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               >
                 今日剩余 {flip.todayLeft} / {flipDailyCap}
               </span>
+              {doubleGrowthActive && <DoubleGrowthBadge compact />}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <span className="tabular" style={{ fontSize: 13.5, fontWeight: 900, color: '#86EFAC' }}>
                 累计获得经验：{flip.earnedExp.toLocaleString()}
               </span>
               {flip.todayLeft <= 0 && (
-                <button
-                  type="button"
-                  className="flash-btn-secondary"
-                  onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
-                  style={{ padding: '4px 10px', fontSize: 12.5 }}
+                <span
+                  style={{
+                    padding: '3px 10px',
+                    borderRadius: 999,
+                    background: '#09152B',
+                    border: '1.5px solid #5D92D8',
+                    color: '#CFE3FF',
+                    fontSize: 12,
+                    fontWeight: 900,
+                  }}
                 >
-                  <HandPaintedIcon name="moon" size={14} />
-                  <span>休息到明天</span>
-                </button>
+                  每日 00:00 刷新，明天再来继续吧！
+                </span>
               )}
             </div>
           </div>
@@ -5986,7 +6559,10 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               color: '#D8EAFF',
             }}
           >
-            <span>单球奖励：+1,500 ~ +8,000 经验（直发首宠）</span>
+            <span>
+              单球奖励：
+              {doubleGrowthActive ? '+3,000 ~ +16,000 经验（双倍成长 ×2，直发首宠）' : '+1,500 ~ +8,000 经验（直发首宠）'}
+            </span>
             <span style={{ color: '#FFE878' }}>
               本板里程碑：翻 3 球赠「中甜甜圈 ×1」· 翻 6 球赠「大甜甜圈 ×1」
             </span>
@@ -6193,15 +6769,19 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 <span>锁定星光！</span>
               </button>
             ) : dream.triesLeft <= 0 ? (
-              <button
-                type="button"
-                className="sn-btn-slant"
-                onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
-                style={{ padding: '10px 22px', fontSize: 14.5 }}
+              <div
+                style={{
+                  padding: '9px 18px',
+                  borderRadius: 999,
+                  background: 'rgba(28, 9, 56, 0.9)',
+                  border: '2px solid #C084FC',
+                  color: '#F5D0FE',
+                  fontSize: 13.5,
+                  fontWeight: 900,
+                }}
               >
-                <HandPaintedIcon name="moon" size={16} />
-                <span>休息到明天（刷新次数）</span>
-              </button>
+                每日 00:00 刷新，明天再来继续吧！
+              </div>
             ) : (
               <button
                 type="button"
@@ -6216,16 +6796,205 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
           </div>
         </div>
       )}
+
+      {tab === 'king_road' && (
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            minHeight: 0,
+          }}
+        >
+          <ModalQuotaPanel
+            quota={quota}
+            activityKey="king_road_300k"
+            onToast={onToast}
+            showDoubleGrowth
+            compact
+          />
+
+          <div
+            style={{
+              flex: 1,
+              display: 'grid',
+              gridTemplateColumns: '1.08fr 1fr',
+              gap: 12,
+              minHeight: 0,
+            }}
+          >
+            {/* Left: 300,000 Pearl Grand Road & 4-Stage Ladder */}
+            <div
+              style={{
+                borderRadius: 11,
+                padding: '12px 14px',
+                background:
+                  'radial-gradient(circle at 50% 24%, rgba(255, 208, 76, 0.28) 0%, #16264B 72%)',
+                border: '2.5px solid #FFD34F',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 18, fontWeight: 900, color: '#FFE878' }} className="stroke-text">
+                  精灵王之路 · 30万历练
+                </span>
+                <span
+                  className="tabular"
+                  style={{
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    background: '#3B1907',
+                    border: '1.5px solid #FFD34F',
+                    color: '#FFF2B2',
+                    fontSize: 12.5,
+                    fontWeight: 900,
+                  }}
+                >
+                  已加冕 {hydrated.stats.kingWarTitles} 次
+                </span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
+                {[
+                  { idx: 0, name: '12 强赛', reward: '15,000 珠' },
+                  { idx: 1, name: '6 强赛', reward: '25,000 珠' },
+                  { idx: 2, name: '半决赛', reward: '45,000 珠' },
+                  { idx: 3, name: '总决赛', reward: '300,000 珠' },
+                ].map((stage) => {
+                  const done = stage.idx < curKingStage;
+                  const active = stage.idx === curKingStage;
+                  return (
+                    <div
+                      key={stage.idx}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: 9,
+                        textAlign: 'center',
+                        background: active
+                          ? 'linear-gradient(180deg, #6E2B0D 0%, #3F1404 100%)'
+                          : done
+                            ? 'rgba(34, 197, 94, 0.2)'
+                            : 'rgba(10, 22, 48, 0.82)',
+                        border: active
+                          ? '2px solid #FFE85E'
+                          : done
+                            ? '1.5px solid #4ADE80'
+                            : '1.5px solid #4A78B8',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      <span style={{ fontSize: 13, fontWeight: 900, color: active ? '#FFE878' : '#EAF4FF' }}>
+                        {stage.name}
+                      </span>
+                      <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: '#FFD36B' }}>
+                        {stage.reward}
+                      </span>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: done ? '#86EFAC' : active ? '#FFF6C8' : '#94A3B8' }}>
+                        {done ? '✓ 已过关' : active ? '当前关' : '待解锁'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div
+                className="parchment-box"
+                style={{
+                  padding: '8px 12px',
+                  fontSize: 13,
+                  fontWeight: 900,
+                  lineHeight: 1.5,
+                  color: '#2B1203',
+                }}
+              >
+                <div>★ 每周精灵王历练：挑战四轮巅峰淘汰赛，登顶总决赛独享 300,000 珍珠与【王者金冠披风】！</div>
+                <div style={{ fontSize: 12.5, color: '#5C2D0C', marginTop: 2 }}>
+                  每场历练额外赠 2 张邮票与大量战斗经验，下周一 00:00 自动刷新次数。
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Challenge CTA */}
+            <div
+              style={{
+                borderRadius: 11,
+                padding: '12px 14px',
+                background: 'rgba(12, 28, 56, 0.92)',
+                border: '2px solid #5D92D8',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <HandPaintedIcon name="trophy" size={20} color="#FFE85E" />
+                  <span style={{ fontSize: 17, fontWeight: 900, color: '#FFFDF0' }}>
+                    第 {curKingStage + 1} 轮 · {['12强淘汰赛', '6强精英赛', '巅峰半决赛', '30万珍珠总决赛'][curKingStage]}
+                  </span>
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#CFE3FF', marginTop: 6, lineHeight: 1.5 }}>
+                  做好准备了吗？出战最强主力阵容迎战精灵王候补强敌！每消耗 1 次每周历练次数即可开启一轮正式淘汰赛。
+                </div>
+              </div>
+
+              <div
+                style={{
+                  padding: '8px 11px',
+                  borderRadius: 8,
+                  background: '#09152B',
+                  border: '1.5px solid #4A78B8',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                  fontSize: 13,
+                  fontWeight: 900,
+                  color: '#FFE88A',
+                }}
+                className="tabular"
+              >
+                <div>本轮胜出奖金：{([15000, 25000, 45000, 300000][curKingStage] ?? 15000).toLocaleString()} 珍珠</div>
+                <div style={{ color: '#9AF2FF' }}>
+                  附赠奖励：精灵邮票 ×{curKingStage === 3 ? 8 : 2} · 经验倍率 {doubleGrowthActive ? '3.0×（含双倍祝福）' : '1.5×'}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="sn-btn-slant"
+                disabled={kingRoadBusy || isKingExhausted}
+                onClick={() => void handleStartKingRoad()}
+                style={{ width: '100%', padding: '11px 18px', fontSize: 16, minHeight: 44 }}
+              >
+                <HandPaintedIcon name="trophy" size={18} />
+                <span>
+                  {kingRoadBusy
+                    ? '匹配强敌中…'
+                    : isKingExhausted
+                      ? '本周历练次数已用完'
+                      : '开启本周精灵王历练'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </FlashModal>
   );
 };
 
-// ==================== 9. DailyActivityAndVipModal（每日活跃度 & 零氪荣誉 VIP1–9） ====================
+// ==================== 9. DailyActivityAndVipModal（每日活跃度 & 荣誉 VIP1–9） ====================
 
 export interface DailyActivityAndVipModalProps extends V3ModalBaseProps {
   initialTab?: 'activity' | 'vip';
   onNavigateTask?: (taskId: string) => void;
-  onRestToTomorrow?: () => void;
   onPickupToast?: V3PickupToastFn;
 }
 
@@ -6243,7 +7012,6 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
   onClose,
   initialTab = 'activity',
   onNavigateTask,
-  onRestToTomorrow,
   onPickupToast,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
@@ -6254,10 +7022,29 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
   const [selectedVipLv, setSelectedVipLv] = useState<number>(() =>
     Math.min(9, Math.max(1, hv.level || 1)),
   );
+  const [copiedId, setCopiedId] = useState(false);
 
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    if (!copiedId) return undefined;
+    const t = window.setTimeout(() => setCopiedId(false), 1800);
+    return () => window.clearTimeout(t);
+  }, [copiedId]);
+
+  const handleCopyQuwanId = () => {
+    audio.playSfx('click');
+    void copyQuwanIdToClipboard(hydrated.quwanId).then((ok) => {
+      if (ok) {
+        setCopiedId(true);
+        onToast(`已复制趣丸号：${hydrated.quwanId}`);
+      } else {
+        onToast(`请手动记下趣丸号：${hydrated.quwanId}`);
+      }
+    });
+  };
 
   const signedHonorToday = hv.lastSignDay === day;
   const nextTier = HONOR_VIP_TIERS.find((t) => t.level === hv.level + 1);
@@ -6414,15 +7201,27 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
         >
           荣誉 VIP
         </button>
-        <button
-          type="button"
-          className="flash-btn-secondary"
-          onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
-          style={{ marginLeft: 'auto', padding: '5px 12px', fontSize: 13 }}
+        <div
+          className="tcard-gh-bar--compact"
+          style={{ marginLeft: 'auto' }}
+          aria-label="训练师名片"
         >
-          <HandPaintedIcon name="moon" size={14} />
-          <span>休息到明天</span>
-        </button>
+          <span className="tcard-gh-name--sm" title={hydrated.playerName}>
+            训练师 {hydrated.playerName}
+          </span>
+          <span className="tcard-gh-id-chip tcard-gh-id-chip--sm tcard-gh-tabular">
+            趣丸号 {hydrated.quwanId}
+          </span>
+          <button
+            type="button"
+            className={`tcard-gh-copy-btn${copiedId ? ' tcard-gh-copy-btn--copied' : ''}`}
+            onClick={handleCopyQuwanId}
+            aria-label="复制趣丸号"
+            title={`点击复制趣丸号 ${hydrated.quwanId}`}
+          >
+            {copiedId ? '已复制 ✓' : '复制'}
+          </button>
+        </div>
       </div>
 
       {tab === 'activity' ? (

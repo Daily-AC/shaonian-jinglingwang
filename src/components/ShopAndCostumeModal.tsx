@@ -49,6 +49,36 @@ import {
   resolveHeroCostumeSprite,
 } from './FlashChrome.tsx';
 import { assetUrl } from '../utils/assetUrl.ts';
+import '../styles/trainer-card-ghibli.css';
+
+async function copyQuwanIdToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'true');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 export type ShopAndCostumeTab = 'costume' | 'shop' | 'stamp' | 'bag';
 
@@ -644,6 +674,27 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
   onClose,
 }) => {
   const heroGender: 'boy' | 'girl' = save.gender === 'F' ? 'girl' : 'boy';
+  const [copiedId, setCopiedId] = useState(false);
+
+  useEffect(() => {
+    if (!copiedId) return undefined;
+    const t = window.setTimeout(() => setCopiedId(false), 1800);
+    return () => window.clearTimeout(t);
+  }, [copiedId]);
+
+  const equippedCostume = COSTUMES_BY_ID[save.equippedCostumeId] ?? COSTUMES[0];
+
+  const handleCopyQuwanId = () => {
+    audio.playSfx('click');
+    void copyQuwanIdToClipboard(save.quwanId).then((ok) => {
+      if (ok) {
+        setCopiedId(true);
+        onToast(`已复制趣丸号：${save.quwanId}`);
+      } else {
+        onToast(`请手动记下趣丸号：${save.quwanId}`);
+      }
+    });
+  };
 
   const { totalCharm, totalCostumeCp } = useMemo(() => {
     const owned = new Set(save.ownedCostumes.length > 0 ? save.ownedCostumes : ['starter_cap']);
@@ -697,7 +748,7 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
       icon="costume"
       variant="blue_steel"
       width={896}
-      height={518}
+      height={568}
       onClose={onClose}
       headerLeft={
         <span
@@ -721,15 +772,55 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
           </span>
         </>
       }
-      bodyStyle={{ padding: '10px 14px', overflow: 'hidden' }}
+      bodyStyle={{
+        padding: '8px 14px 10px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+        overflow: 'hidden',
+      }}
     >
+      {/* Warm-parchment Trainer Identity & Quwan ID Card Strip */}
+      <div className="tcard-gh-bar" aria-label="训练师名片">
+        <div className="tcard-gh-left">
+          <div className="tcard-gh-avatar" aria-hidden="true">
+            <img
+              src={assetUrl(resolveHeroCostumeSprite(heroGender, save.equippedCostumeId))}
+              alt=""
+              draggable={false}
+              className="tcard-gh-avatar-img"
+            />
+          </div>
+          <span className="tcard-gh-tag">训练师名片</span>
+          <span className="tcard-gh-name" title={save.playerName}>
+            {save.playerName}
+          </span>
+          <span className="tcard-gh-id-chip tcard-gh-tabular">
+            趣丸号 {save.quwanId}
+          </span>
+          <button
+            type="button"
+            className={`tcard-gh-copy-btn${copiedId ? ' tcard-gh-copy-btn--copied' : ''}`}
+            onClick={handleCopyQuwanId}
+            aria-label="复制趣丸号"
+            title={`点击复制趣丸号 ${save.quwanId}`}
+          >
+            {copiedId ? '已复制 ✓' : '复制'}
+          </button>
+        </div>
+        <span className="tcard-gh-right-note">
+          当前形象：{equippedCostume?.name ?? '冒险帽'}
+        </span>
+      </div>
+
       <div
         style={{
+          flex: 1,
+          minHeight: 0,
           display: 'grid',
           gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
           gridTemplateRows: 'repeat(2, minmax(0, 1fr))',
-          gap: 11,
-          height: '100%',
+          gap: 10,
         }}
       >
         {COSTUMES.map((c) => {

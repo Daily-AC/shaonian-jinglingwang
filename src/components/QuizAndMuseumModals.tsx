@@ -30,6 +30,37 @@ import {
 import { FlashModal, PearlDot, UiIcon } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
 import { GhibliSlider, J92Button, J92ChoiceGroup, J92Modal, J92Section, J92Toggle } from '../ui/j92/index.tsx';
+import { computeApproxIslandClock, formatCountdown } from '../features/quota/quotaMeta.ts';
+import '../styles/trainer-card-ghibli.css';
+
+async function copyQuwanIdToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'true');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 // ==================== 1. QuizModal（趣味答题） ====================
 
@@ -780,8 +811,15 @@ export interface SettingsModalProps {
   onChangeCalendarMode?: (mode: 'quwan' | 'gregorian') => void;
   hotSpringSpeedMode?: 'fast30s' | 'classic10m';
   onChangeHotSpringSpeedMode?: (mode: 'fast30s' | 'classic10m') => void;
-  onRestToTomorrow?: () => void;
-  simDayOffset?: number;
+  quwanId?: string;
+  playerName?: string;
+  accountUsername?: string | null;
+  quotaSummary?: {
+    displayDate: string;
+    resetInMs: number;
+    voucherBalance: number;
+    doubleGrowthActive: boolean;
+  };
   onChangeAudio?: (next: AudioSettingsPatch) => void;
   onUpdateAudio?: (patch: Partial<AudioSettingsPatch>) => void;
   onToggleTheater: () => void;
@@ -844,8 +882,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeCalendarMode,
   hotSpringSpeedMode: hotSpringSpeedProp,
   onChangeHotSpringSpeedMode,
-  onRestToTomorrow,
-  simDayOffset = 0,
+  quwanId,
+  playerName,
+  accountUsername,
+  quotaSummary,
   onChangeAudio,
   onUpdateAudio,
   onToggleTheater,
@@ -883,6 +923,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [clearingCache, setClearingCache] = useState(false);
   const [pwaState, setPwaState] = useState<PwaInstallState>(() => getPwaInstallState());
   const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const [fallbackResetMs, setFallbackResetMs] = useState<number>(
+    () => computeApproxIslandClock().resetInMs,
+  );
+
+  useEffect(() => {
+    if (quotaSummary) return undefined;
+    const id = window.setInterval(() => {
+      setFallbackResetMs(computeApproxIslandClock().resetInMs);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [quotaSummary]);
+
+  useEffect(() => {
+    if (!copiedId) return undefined;
+    const t = window.setTimeout(() => setCopiedId(false), 1800);
+    return () => window.clearTimeout(t);
+  }, [copiedId]);
+
+  const effectiveResetMs = quotaSummary ? quotaSummary.resetInMs : fallbackResetMs;
+  const handleCopyQuwanId = () => {
+    if (!quwanId) return;
+    audio.playSfx('click');
+    void copyQuwanIdToClipboard(quwanId).then((ok) => {
+      if (ok) {
+        setCopiedId(true);
+        onToast?.(`已复制趣丸号：${quwanId}`);
+      } else {
+        onToast?.(`请手动记下趣丸号：${quwanId}`);
+      }
+    });
+  };
 
   useEffect(() => {
     setPwaState(getPwaInstallState());
@@ -1370,8 +1442,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           gridColumn: '1 / -1',
           padding: '5px 13px',
           display: 'grid',
-          gridTemplateColumns: '1fr 1.15fr 0.9fr',
-          gap: 12,
+          gridTemplateColumns: '0.92fr 1.05fr 1.12fr',
+          gap: 10,
           alignItems: 'center',
         }}
       >
@@ -1394,7 +1466,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={{ fontSize: 14, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <HandPaintedIcon name="flame" size={14} color="#E85A34" /> 温泉泡汤
           </span>
@@ -1413,28 +1485,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <span style={{ fontSize: 14, fontWeight: 900, color: '#5C2D0C', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <HandPaintedIcon name="sunrise" size={14} color="#C26B10" /> 每日休息
-            {simDayOffset > 0 && (
-              <span className="tabular" style={{ fontSize: 12, color: '#15803D' }}>
-                (+{simDayOffset}天)
+        <div className="tcard-gh-refresh-col">
+          <span className="tcard-gh-refresh-head">
+            <HandPaintedIcon name="sun" size={14} color="#C26B10" />
+            <span>趣丸岛刷新</span>
+            {quotaSummary?.doubleGrowthActive && (
+              <span className="tcard-gh-double-pill tcard-gh-double-pill--compact">
+                双倍成长
               </span>
             )}
           </span>
-          <J92Button
-            variant="green"
-            onClick={() => {
-              audio.playSfx('heal');
-              if (onRestToTomorrow) onRestToTomorrow();
-              else onToast?.('新的一天已开启！');
-            }}
-            style={{ padding: '6px 12px', fontSize: 14 }}
-            title="刷新召唤阵、温泉、星座免费星光与每日活跃度任务"
+          <div
+            className="tcard-gh-refresh-box"
+            title="全岛每日活动于 00:00 统一刷新"
           >
-            <HandPaintedIcon name="sunrise" size={15} />
-            <span>休息到明天</span>
-          </J92Button>
+            <span>每天 00:00 刷新 · {formatCountdown(effectiveResetMs)}</span>
+            {quotaSummary && (
+              <span className="tcard-gh-refresh-voucher">
+                重置券 {quotaSummary.voucherBalance} 张
+              </span>
+            )}
+          </div>
         </div>
       </section>
 
@@ -1552,10 +1623,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       </J92Section>
 
       {/* Row 4 Left: 冒险账号 */}
-      <J92Section title="冒险账号" bodyStyle={{ gap: 4, padding: '6px 13px' }}>
-        <div style={{ fontSize: 13.5, color: '#5C2D0C', fontWeight: 800, lineHeight: 1.35 }}>
-          进度会自动保存，随时可以切换角色哦！
-        </div>
+      <J92Section title="冒险账号" bodyStyle={{ gap: 5, padding: '5px 12px' }}>
+        {quwanId ? (
+          <div
+            className="tcard-gh-settings-id-row"
+            title={accountUsername ? `登录账号：${accountUsername} · 趣丸号 ${quwanId}` : `趣丸号 ${quwanId}`}
+          >
+            <div className="tcard-gh-settings-id-meta">
+              <span className="tcard-gh-name--sm">
+                角色：{playerName || '训练师'}
+              </span>
+              <span className="tcard-gh-id-chip tcard-gh-id-chip--sm tcard-gh-tabular">
+                趣丸号 {quwanId}
+              </span>
+            </div>
+            <button
+              type="button"
+              className={`tcard-gh-copy-btn${copiedId ? ' tcard-gh-copy-btn--copied' : ''}`}
+              onClick={handleCopyQuwanId}
+              aria-label="复制趣丸号"
+              title={`点击复制趣丸号 ${quwanId}`}
+            >
+              {copiedId ? '已复制 ✓' : '复制'}
+            </button>
+          </div>
+        ) : (
+          <div style={{ fontSize: 13, color: '#5C2D0C', fontWeight: 800, lineHeight: 1.3 }}>
+            进度会自动保存，随时可以切换角色哦！
+          </div>
+        )}
 
         <div style={{ marginTop: 'auto' }}>
           {!confirmLogout ? (

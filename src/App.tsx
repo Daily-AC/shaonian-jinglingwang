@@ -66,7 +66,6 @@ import {
   MAX_PARTY_SIZE,
 } from './engine/core.ts';
 import {
-  advanceVirtualDay,
   clearUserLocalCache,
   createDemoMemorySave,
   createFreshSave,
@@ -159,7 +158,7 @@ import type {
   TianjiMatchState,
 } from './components/BattleCenterModal.tsx';
 import type { AudioSettingsPatch } from './components/QuizAndMuseumModals.tsx';
-import type { ActivityHubTab, V3PickupToastPayload } from './components/V3DailyModals.tsx';
+import type { ActivityHubTab, QuotaController, V3PickupToastPayload } from './components/V3DailyModals.tsx';
 import { lazyComponent, prefetchLazyComponents } from './utils/lazyComponent.tsx';
 
 // 首屏（启动页、登录、选服、选宠、大地图）之外的界面按需加载，首屏画出来后空闲时预取
@@ -1432,11 +1431,118 @@ export default function App() {
     [sendOpsTelemetry],
   );
 
+  const handleQuotaRollover = useCallback(
+    (_prevDate: string, nextDate: string) => {
+      updateSave((prev) => {
+        const refreshed = ensureV3State(refreshDailyIfNeeded(prev));
+        if (refreshed.daily.dateKey === nextDate) return refreshed;
+        const vipLv = refreshed.v3.honorVip.level;
+        const freeStars = 3 + (vipLv >= 5 ? 1 : 0);
+        const freeFlips = 3 + (vipLv >= 7 ? 1 : 0);
+        return {
+          ...refreshed,
+          stamina: Math.min(refreshed.maxStamina, refreshed.stamina + 50),
+          daily: {
+            ...refreshed.daily,
+            dateKey: nextDate,
+            signedIn: false,
+            thermometerClaimed: false,
+            constellationStars: 0,
+            illusionLeft: 3,
+            ivAttemptsLeft: 5,
+            natureAttemptsLeft: 5,
+          },
+          v3: {
+            ...refreshed.v3,
+            hunts: {
+              charm: { ...refreshed.v3.hunts.charm, todayTries: 0, lastDay: nextDate },
+              pick: { ...refreshed.v3.hunts.pick, todayTries: 0, lastDay: nextDate },
+              train: { ...refreshed.v3.hunts.train, todayTries: 0, lastDay: nextDate },
+              feast: { ...refreshed.v3.hunts.feast, todayTries: 0, lastDay: nextDate },
+            },
+            summonCircle: {
+              ...refreshed.v3.summonCircle,
+              todayOffer: null,
+              lastSummonDay: '',
+            },
+            hotSpring: {
+              ...refreshed.v3.hotSpring,
+              monkeyCaughtToday: 0,
+            },
+            constellation: {
+              ...refreshed.v3.constellation,
+              lastDay: nextDate,
+              todayFreeLeft: freeStars,
+            },
+            dreamSpace: {
+              ...refreshed.v3.dreamSpace,
+              lastDay: nextDate,
+              triesLeft: 3,
+            },
+            flipCard: {
+              ...refreshed.v3.flipCard,
+              lastDay: nextDate,
+              todayLeft: freeFlips,
+              flipped: [],
+              revealedValues: [],
+            },
+            dailyActivity: {
+              day: nextDate,
+              score: 0,
+              completedIds: [],
+              claimedChests: [],
+            },
+          },
+        };
+      });
+      audio.playSfx('heal');
+      showToast('趣丸岛新的一天开启啦！每日活动次数已刷新', 3600);
+    },
+    [showToast, updateSave],
+  );
+
   const quotaHook = useQuotaState({
     enabled: Boolean(authUser) && screen === 'world',
     loadCatchupMail: Boolean(authUser) && screen === 'world',
     onQuotaHit: handleQuotaHitTelemetry,
+    onRollover: handleQuotaRollover,
   });
+
+  const doubleGrowthActive = Boolean(quotaHook.state?.doubleGrowthActive);
+  const doubleGrowthActiveRef = useRef(doubleGrowthActive);
+  doubleGrowthActiveRef.current = doubleGrowthActive;
+
+  const quotaController = useMemo<QuotaController>(
+    () => ({
+      status: quotaHook.status,
+      state: quotaHook.state,
+      displayDate: quotaHook.displayDate,
+      displayResetInMs: quotaHook.displayResetInMs,
+      busyActivity: quotaHook.busyActivity,
+      consume: quotaHook.consume,
+      useVoucherBatch: quotaHook.useVoucherBatch,
+      onQuotaHit: handleQuotaHitTelemetry,
+    }),
+    [
+      quotaHook.status,
+      quotaHook.state,
+      quotaHook.displayDate,
+      quotaHook.displayResetInMs,
+      quotaHook.busyActivity,
+      quotaHook.consume,
+      quotaHook.useVoucherBatch,
+      handleQuotaHitTelemetry,
+    ],
+  );
+
+  const effectiveBattleConfig = useMemo<BattleConfig | null>(() => {
+    if (!battle) return null;
+    if (!doubleGrowthActive) return battle.config;
+    return {
+      ...battle.config,
+      rewardExpMult: (battle.config.rewardExpMult ?? 1) * 2,
+    };
+  }, [battle, doubleGrowthActive]);
 
   const [catchupStatusMsg, setCatchupStatusMsg] = useState<string | null>(null);
   const [storyFeatureMod, setStoryFeatureMod] = useState<
@@ -1598,7 +1704,6 @@ export default function App() {
             const secondStarter = createSpriteInstance(counterId, 12, {
               crownTarget: 4,
               nature: '平常',
-              isStarter: true,
               caughtMap: '蓝星镇·协会嘉奖',
               caughtDate: formatQuwanDate(false),
             });
@@ -2116,6 +2221,104 @@ export default function App() {
     [showToast],
   );
 
+  const handleStartKingRoadBattle = useCallback(
+    (stageIndex: number) => {
+      const cur = saveRef.current;
+      if (!cur) return;
+      if (!cur.party.some((p) => p.hp > 0)) {
+        showToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战精灵王之路吧！');
+        setActiveModal({ kind: 'heal_machine' });
+        return;
+      }
+      const clamped = Math.max(0, Math.min(3, Math.floor(stageIndex)));
+      const stageSpecs: ReadonlyArray<{
+        label: string;
+        trainer: string;
+        level: number;
+        species: readonly string[];
+        pearls: number;
+        stamps: number;
+        isFinal: boolean;
+      }> = [
+        {
+          label: '12 强淘汰赛',
+          trainer: '精英训练师 · 晨风',
+          level: 36,
+          species: ['huoyantu', 'shuiyuehu'],
+          pearls: 15000,
+          stamps: 2,
+          isFinal: false,
+        },
+        {
+          label: '6 强精英赛',
+          trainer: '精英训练师 · 星岚',
+          level: 44,
+          species: ['chongfenglu', 'dukuoyu', 'dianmiemie'],
+          pearls: 25000,
+          stamps: 2,
+          isFinal: false,
+        },
+        {
+          label: '巅峰半决赛',
+          trainer: '精灵王候补 · 凌霄',
+          level: 52,
+          species: ['huobaotu', 'liebowang', 'feifeitouling'],
+          pearls: 45000,
+          stamps: 3,
+          isFinal: false,
+        },
+        {
+          label: '30万珍珠总决赛',
+          trainer: '卫冕精灵王 · 罗克',
+          level: 60,
+          species: ['huaguanlu', 'cilijuxie', 'yagusi'],
+          pearls: 300000,
+          stamps: 8,
+          isFinal: true,
+        },
+      ];
+      const spec = stageSpecs[clamped] ?? stageSpecs[0];
+      const leadLv = cur.party[0]?.level ?? 30;
+      const scaledLv = Math.max(20, Math.min(spec.level, Math.max(spec.level - 8, leadLv + 2)));
+      const enemyTeam = spec.species.map((sid) => {
+        const sp = getSpecies(sid);
+        return createSpriteInstance(sid, scaledLv, {
+          crownTarget: spec.isFinal ? 5 : 4,
+          nature: sp.recommendedNature ?? '平常',
+        });
+      });
+      const m = MAPS.battle_center;
+      const config: BattleConfig = {
+        mode: 'trainer',
+        title: `精灵王之路 · ${spec.label}`,
+        enemyTrainerName: spec.trainer,
+        enemyNpcKey: 'rock',
+        enemyTeam,
+        terrain: m.terrain,
+        weather: m.weather,
+        bgImage: m.bgImage,
+        canCatch: false,
+        canEscape: false,
+        forbidItemsAndRun: true,
+        rewardPearls: spec.pearls,
+        rewardStamps: spec.stamps,
+        rewardExpMult: 1.5,
+        introLine: `欢迎踏上精灵王之路「${spec.label}」！战胜强敌即可赢取 ${spec.pearls.toLocaleString()} 珍珠与荣耀晋级！`,
+      };
+      setActiveModal(null);
+      setDialogue(null);
+      setBattle({
+        config,
+        centerMeta: {
+          subMode: 'king',
+          nextKingRound: spec.isFinal ? 0 : clamped + 1,
+          isKingFinal: spec.isFinal,
+        },
+      });
+    },
+    [showToast],
+  );
+
   // Battle finish handler — pure state computation, ALL side effects outside setSave!
   // Also fixes V2 bug: never unconditionally blasts levelUp SFX on battle exit.
   const handleBattleFinish = useCallback(
@@ -2546,6 +2749,11 @@ export default function App() {
         showUnlockBanner(unlockMsg, 3200);
       } else if (vipLeveledTo !== null) {
         showUnlockBanner(`荣誉特权晋升至 VIP ${vipLeveledTo}！`, 3000);
+      }
+
+      if (won && doubleGrowthActiveRef.current && result.earnedExp > 0) {
+        const dgNote = `双倍成长祝福生效（战斗经验 ×2，共 +${result.earnedExp.toLocaleString()} EXP）！`;
+        extraToast = extraToast ? `${extraToast} · ${dgNote}` : dgNote;
       }
 
       if (extraToast) {
@@ -3122,38 +3330,15 @@ export default function App() {
     }
   }, []);
 
-  // V3 Single-player "休息到明天": advances virtual day, heals party & refreshes all dailies
-  const handleRestToTomorrow = useCallback(() => {
-    const cur = saveRef.current;
-    if (!cur) return;
-    if (soakStateRef.current.active) {
-      const stopped = { active: false, elapsedSec: 0, totalSec: soakStateRef.current.totalSec };
-      soakStateRef.current = stopped;
-      setHotSpringSoak(stopped);
-    }
-    const next = advanceVirtualDay(cur);
-    const healedParty = next.party.map((p) => ({ ...p }));
-    healParty(healedParty, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus);
-    const finalSave: SaveSlot = {
-      ...next,
-      party: healedParty,
-      updatedAt: new Date().toISOString(),
-    };
-    saveRef.current = finalSave;
-    setSave(finalSave);
-    setStore(saveSlot(finalSave, localOwnerId()));
-    flushSaveNow(finalSave);
-    audio.playSfx('heal');
-    showToast('睡了个好觉！新的一天开始啦！', 3200);
-  }, [showToast, flushSaveNow]);
-
   // V3 Route 15 Hot Spring full soak completion reward (60,000 EXP or 120,000 EXP for VIP3+!)
   const completeHotSpringSoak = useCallback(() => {
     const cur = saveRef.current;
     if (!cur) return;
     const h = ensureV3State(cur);
     const day = getVirtualDayKey(h);
-    const totalExp = h.v3.honorVip.level >= 3 ? 120000 : 60000;
+    const dgActive = doubleGrowthActiveRef.current;
+    const baseExp = h.v3.honorVip.level >= 3 ? 120000 : 60000;
+    const totalExp = baseExp * (dgActive ? 2 : 1);
     const eggId = Math.random() < 0.5 ? 'hotspring_egg_red' : 'hotspring_egg_white';
     const eggCount = Math.random() < 0.45 ? 2 : 1;
     const fruitId = Math.random() < 0.5 ? 'ev_fruit' : 'donut_mid';
@@ -3214,7 +3399,7 @@ export default function App() {
       4600,
     );
     showToast(
-      `泡汤圆满完成！全队共获 ${totalExp.toLocaleString()} EXP${h.v3.honorVip.level >= 3 ? '（VIP 双倍！）' : ''} · +1,800 珍珠 · ${eggName}×${eggCount}！`,
+      `泡汤圆满完成！全队共获 ${totalExp.toLocaleString()} EXP${h.v3.honorVip.level >= 3 ? '（VIP 双倍！）' : ''}${dgActive ? '（双倍成长祝福 ×2！）' : ''} · +1,800 珍珠 · ${eggName}×${eggCount}！`,
       4800,
     );
     trackEvent('hotspring_done', {
@@ -3225,18 +3410,20 @@ export default function App() {
   }, [showPickupToast, showToast]);
 
   const startHotSpringSoak = useCallback(
-    (speedMode: 'fast30s' | 'classic10m') => {
+    (speedMode: 'fast30s' | 'classic10m', opts?: { quotaConsumed?: boolean }) => {
       const cur = saveRef.current;
       if (!cur) return;
       const h = ensureV3State(cur);
       const day = getVirtualDayKey(h);
-      if (h.v3.hotSpring.lastSoakDay === day) {
-        showToast('今天已经泡过温泉啦！可在设置或温泉牌点击「休息到明天」刷新。', 3000);
-        return;
-      }
-      if (h.v3.hotSpring.monthlyRemaining <= 0) {
-        showToast('本月 30 次温泉泡汤额度已全部泡完啦！', 2800);
-        return;
+      if (!opts?.quotaConsumed) {
+        if (h.v3.hotSpring.lastSoakDay === day) {
+          showToast('今天已经泡过温泉啦！可在温泉牌用重置券加次，或等每日 00:00 刷新。', 3000);
+          return;
+        }
+        if (h.v3.hotSpring.monthlyRemaining <= 0) {
+          showToast('本月 30 次温泉泡汤额度已全部泡完啦！', 2800);
+          return;
+        }
       }
       updateSave((prev) => {
         const ph = ensureV3State(prev);
@@ -3439,7 +3626,8 @@ export default function App() {
   const handleHotSpringTick = useCallback(() => {
     const cur = saveRef.current;
     if (!cur || cur.party.length === 0 || soakStateRef.current.active) return;
-    const gain = 60 + cur.party[0].level * 8;
+    const dgActive = doubleGrowthActiveRef.current;
+    const gain = (60 + cur.party[0].level * 8) * (dgActive ? 2 : 1);
     updateSave((prev) => {
       const nextParty = prev.party.map((p, idx) => {
         if (idx > 2) return p;
@@ -3454,7 +3642,10 @@ export default function App() {
         stats: { ...prev.stats, hotSpringTicks: prev.stats.hotSpringTicks + 1 },
       };
     }, { lazy: true }); // 站在温泉边每 3.5 秒涨一次，挂机时不必每次都上云
-    showToast(`温泉暖气滋养：出战伙伴经验 +${gain} · 行动力 +3`, 2000);
+    showToast(
+      `温泉暖气滋养：出战伙伴经验 +${gain}${dgActive ? '（双倍成长 ×2）' : ''} · 行动力 +3`,
+      2000,
+    );
   }, [updateSave, showToast]);
 
   const handleToggleMute = useCallback(() => {
@@ -3763,7 +3954,6 @@ export default function App() {
         startHotSpringSoak(speedMode),
       cancelHotSpringSoak: () => cancelHotSpringSoak(),
       catchMonkeyGift: () => handleCatchMonkeyGift(),
-      restToTomorrow: () => handleRestToTomorrow(),
       startLegendBattle: (weakened = false) =>
         handleStartLegendBattle({
           speciesId: 'meicaolu',
@@ -3888,7 +4078,6 @@ export default function App() {
     startHotSpringSoak,
     cancelHotSpringSoak,
     handleCatchMonkeyGift,
-    handleRestToTomorrow,
     handleStartLegendBattle,
     handleStartWeatherBattle,
     handleStartDreamBattle,
@@ -4835,7 +5024,7 @@ export default function App() {
                               onClick={() =>
                                 openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
                               }
-                              title={`${save.playerName} · 点击换装`}
+                              title={`${save.playerName} · 趣丸号 ${save.quwanId} · 点击查看名片与换装`}
                               aria-label="训练师头像"
                             >
                               <img
@@ -5411,9 +5600,9 @@ export default function App() {
               })()}
 
               {/* HIGH-JUICE 2013 BATTLE STAGE */}
-              {battle && (
+              {battle && effectiveBattleConfig && (
                 <BattleStage
-                  config={battle.config}
+                  config={effectiveBattleConfig}
                   party={save.party}
                   inventory={save.items}
                   costumeBonus={activeCostumeBonus}
@@ -5606,7 +5795,7 @@ export default function App() {
                 <SummonCircleModal
                   save={save}
                   onUpdateSave={updateSave}
-                  onRestToTomorrow={handleRestToTomorrow}
+                  quota={quotaController}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -5617,8 +5806,8 @@ export default function App() {
                 <HotSpringSignModal
                   save={save}
                   onUpdateSave={updateSave}
+                  quota={quotaController}
                   onEnterHotSpring={startHotSpringSoak}
-                  onRestToTomorrow={handleRestToTomorrow}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -5629,6 +5818,7 @@ export default function App() {
                   save={save}
                   initialKind={activeModal.initialKind}
                   onUpdateSave={updateSave}
+                  quota={quotaController}
                   onOpenEvAllocator={() => setActiveModal({ kind: 'ev_allocator' })}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
@@ -5641,6 +5831,7 @@ export default function App() {
                   save={save}
                   initialSpriteUid={activeModal.initialSpriteUid}
                   onUpdateSave={updateSave}
+                  quota={quotaController}
                   onOpenTrainHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'train' })}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -5652,7 +5843,7 @@ export default function App() {
                   save={save}
                   initialTab={activeModal.initialTab}
                   onUpdateSave={updateSave}
-                  onRestToTomorrow={handleRestToTomorrow}
+                  quota={quotaController}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -5663,7 +5854,7 @@ export default function App() {
                 <ConstellationModal
                   save={save}
                   onUpdateSave={updateSave}
-                  onRestToTomorrow={handleRestToTomorrow}
+                  quota={quotaController}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -5673,6 +5864,7 @@ export default function App() {
                 <QuwanTimesModal
                   save={save}
                   onUpdateSave={updateSave}
+                  quota={quotaController}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -5684,10 +5876,11 @@ export default function App() {
                   save={save}
                   initialTab={activeModal.initialTab}
                   onUpdateSave={updateSave}
+                  quota={quotaController}
                   onStartLegendBattle={handleStartLegendBattle}
                   onStartWeatherBattle={handleStartWeatherBattle}
                   onStartDreamBattle={handleStartDreamBattle}
-                  onRestToTomorrow={handleRestToTomorrow}
+                  onStartKingRoadBattle={handleStartKingRoadBattle}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -5699,8 +5892,8 @@ export default function App() {
                   save={save}
                   initialTab={activeModal.initialTab}
                   onUpdateSave={updateSave}
+                  quota={quotaController}
                   onNavigateTask={handleNavigateDailyTask}
-                  onRestToTomorrow={handleRestToTomorrow}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -5825,8 +6018,15 @@ export default function App() {
                       2200,
                     );
                   }}
-                  onRestToTomorrow={handleRestToTomorrow}
-                  simDayOffset={simDayOffset}
+                  quwanId={save.quwanId}
+                  playerName={save.playerName}
+                  accountUsername={authUser?.username ?? null}
+                  quotaSummary={{
+                    displayDate: quotaHook.displayDate,
+                    resetInMs: quotaHook.displayResetInMs,
+                    voucherBalance: quotaHook.state?.voucherBalance ?? 0,
+                    doubleGrowthActive,
+                  }}
                   onUpdateAudio={handleUpdateAudio}
                   onToggleTheater={() => setTheaterMode((v) => !v)}
                   onToggleTimer={() => setTimerEnabled((v) => !v)}

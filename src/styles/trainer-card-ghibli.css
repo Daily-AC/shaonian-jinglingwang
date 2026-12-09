@@ -1,0 +1,285 @@
+/* ============================================================================
+ * 《少年精灵王》 Sunny Ghibli Trainer Card & Compact Modal Quota Helpers
+ * Exclusive CSS prefix: EVERY class selector in this file starts with `.tcard-gh-`.
+ * Solid comic-inked materials only (no frosted blur, zero cross-file clashes).
+ * ============================================================================ */
+
+.tcard-gh-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Warm parchment Trainer ID card strip (Costume modal & Daily Activity modal) */
+.tcard-gh-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 2.2px solid #1E0B03;
+  background: linear-gradient(180deg, #FFF9E6 0%, #F7E3AE 68%, #E7C36E 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 254, 245, 0.92),
+    inset 0 -1.5px 0 rgba(142, 74, 32, 0.24),
+    0 2.5px 0 #1E0B03;
+  color: #2B1203;
+  flex-shrink: 0;
+}
+
+.tcard-gh-bar--compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 2px solid #1E0B03;
+  background: linear-gradient(180deg, #FFF9E6 0%, #F5DFA6 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 254, 245, 0.92),
+    0 2px 0 #1E0B03;
+  color: #2B1203;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.tcard-gh-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.tcard-gh-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #1E0B03;
+  background: radial-gradient(circle at 50% 35%, #FFF8D8 0%, #7CC8F8 100%);
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.tcard-gh-avatar-img {
+  width: 118%;
+  height: 118%;
+  object-fit: cover;
+  object-position: 50% 8%;
+}
+
+.tcard-gh-tag {
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  background: #4E2209;
+  border: 1.4px solid #1E0B03;
+  color: #FFF1B8;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.tcard-gh-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #2B1203;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.tcard-gh-name--sm {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #4A1E05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 116px;
+}
+
+.tcard-gh-id-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.8px solid #1E0B03;
+  background: linear-gradient(180deg, #4B210B 0%, #2C1004 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  color: #FFF4B8;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tcard-gh-id-chip--sm {
+  padding: 1.5px 8px;
+  font-size: 12px;
+}
+
+.tcard-gh-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1.8px solid #1E0B03;
+  background: linear-gradient(180deg, #FFF5AD 0%, #F7BC2E 56%, #CE7310 100%);
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 240, 0.9),
+    0 2px 0 #1E0B03;
+  color: #2B1203;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 90ms ease, filter 80ms ease;
+}
+
+.tcard-gh-copy-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.tcard-gh-copy-btn:active {
+  transform: translateY(1px);
+}
+
+.tcard-gh-copy-btn--copied {
+  background: linear-gradient(180deg, #D8FFB2 0%, #58C822 60%, #2F8A0A 100%);
+  color: #103204;
+}
+
+.tcard-gh-right-note {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #5C2D0C;
+  white-space: nowrap;
+}
+
+/* Settings Modal Row 4 Left: compact single-row Quwan ID strip */
+.tcard-gh-settings-id-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1.6px solid #A86B24;
+  background: linear-gradient(180deg, #FFFBF0 0%, #F7E5B4 100%);
+  color: #2B1203;
+  min-width: 0;
+}
+
+.tcard-gh-settings-id-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Settings Modal Row 2 Column 3: compact Island Refresh summary */
+.tcard-gh-refresh-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tcard-gh-refresh-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #5C2D0C;
+  white-space: nowrap;
+}
+
+.tcard-gh-refresh-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1.6px solid #A86B24;
+  background: linear-gradient(180deg, #FFFDF2 0%, #F7E4B2 100%);
+  color: #3D1A06;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tcard-gh-refresh-voucher {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1.4px solid #1E0B03;
+  background: #3B1907;
+  color: #FFE88A;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+/* Double Growth Blessing crisp pill */
+.tcard-gh-double-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.6px solid #1E0B03;
+  background: linear-gradient(180deg, #FFF7B2 0%, #FFD44A 58%, #E89614 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 254, 232, 0.85),
+    0 1.5px 0 #1E0B03;
+  color: #2B1203;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tcard-gh-double-pill--compact {
+  padding: 1px 7px;
+  font-size: 12px;
+}
+
+/* Modal quota panel stack wrapper */
+.tcard-gh-quota-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.tcard-gh-quota-wrap--compact {
+  gap: 4px;
+}
+
+.tcard-gh-double-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1.6px solid #D98A1C;
+  background: #3A1705;
+  color: #FFEFA8;
+  font-size: 12px;
+  font-weight: 900;
+}
