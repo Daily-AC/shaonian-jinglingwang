@@ -7,20 +7,25 @@ import zlib from 'node:zlib';
 import type { RawData } from 'ws';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { SaveSlot, V3SaveExtension } from '../src/data/types.ts';
-import { QUWAN_TIMES_ISSUES } from '../src/data/world.ts';
+import { QUWAN_TIMES_ISSUES, SERVERS } from '../src/data/world.ts';
 import { createSpriteInstance } from '../src/engine/core.ts';
 import {
   FEEDBACK_MAX_IMAGES,
   FEEDBACK_MAX_IMAGE_BYTES,
   isFeedbackCategory,
+  isLeaderboardKind,
   isMilestoneMailRefKey,
   isServerTimerKind,
   isTelemetryEventName,
   parseSlotIndex,
   sanitizeTimerRefKey,
+  validateQuwanId,
   validateSaveSlotPayload,
   type AuthUser,
   type FeedbackAttachmentMeta,
+  type LeaderboardEntry,
+  type LeaderboardKind,
+  type ServerChannelStat,
   type ServerTimerKind,
   type StarterSpeciesId,
 } from '../shared/protocol.ts';
@@ -28,6 +33,7 @@ import {
   AppDatabase,
   type FeedbackStatus,
   type FeedbackStatusFilter,
+  type RankedLeaderboardRow,
   type StartUserTimerInput,
   type TelemetryBatchItem,
 } from './db.ts';
@@ -1002,7 +1008,16 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         : path.resolve(path.dirname(dbPath), 'asset-archive');
   archiveCurrentAssets(distDir, assetArchiveDir);
   const buildId = readBuildId(distDir);
-  const hub = new WorldPresenceHub({ now, buildId });
+  const hub = new WorldPresenceHub({
+    now,
+    buildId,
+    resolveVerifiedProfile: (userId, slotIndex) => db.getVerifiedWsProfile(userId, slotIndex),
+  });
+  const LEADERBOARD_CACHE_TTL_MS = 20_000;
+  const leaderboardCache = new Map<
+    LeaderboardKind,
+    { cachedAt: number; updatedAt: string; rows: RankedLeaderboardRow[] }
+  >();
   const rateLimiter = new SlidingWindowRateLimiter(rateLimitMax, rateLimitWindowMs, now);
   const feedbackRateLimiter = new SlidingWindowRateLimiter(
     feedbackRateLimitMax,
@@ -2389,6 +2404,420 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         now,
       );
       sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    // ==================== v0.4.5 Phase 3A: Channels, Trainer Cards, Friends, Visits & Leaderboards ====================
+
+    if (method === 'GET' && pathname === '/api/channels/stats') {
+      const sessionUser = db.getSessionUser(extractAuthToken(req));
+      const friendIds = sessionUser
+        ? measureSql(rawDb, 'channels.friendIds', () => db.getAcceptedFriendIds(sessionUser.id), now)
+        : new Set<number>();
+      const onlineByChannel = hub.getOnlineUserIdsByChannel();
+      const buckets: Set<number>[] = SERVERS.map(() => new Set<number>());
+
+      for (const [rawChannel, userIds] of onlineByChannel.entries()) {
+        let matchedIdx = 0;
+        for (let i = 0; i < SERVERS.length; i += 1) {
+          const srv = SERVERS[i];
+          if (!srv) continue;
+          const fullName = `${srv.code} ${srv.name}`;
+          if (
+            rawChannel === fullName ||
+            rawChannel === srv.name ||
+            rawChannel === srv.code ||
+            rawChannel.startsWith(`${srv.code} `)
+          ) {
+            matchedIdx = i;
+            break;
+          }
+        }
+        const targetBucket = buckets[matchedIdx];
+        if (targetBucket) {
+          for (const uid of userIds) {
+            targetBucket.add(uid);
+          }
+        }
+      }
+
+      const channels: ServerChannelStat[] = SERVERS.map((srv, idx) => {
+        const bucket = buckets[idx] ?? new Set<number>();
+        let friendOnlineCount = 0;
+        if (friendIds.size > 0) {
+          for (const uid of bucket) {
+            if (friendIds.has(uid)) {
+              friendOnlineCount += 1;
+            }
+          }
+        }
+        return {
+          code: srv.code,
+          name: srv.name,
+          fullName: `${srv.code} ${srv.name}`,
+          onlineCount: bucket.size,
+          friendOnlineCount,
+        };
+      });
+
+      const totalOnline = channels.reduce((sum, ch) => sum + ch.onlineCount, 0);
+      sendJson(res, 200, { ok: true, totalOnline, channels });
+      return;
+    }
+
+    const trainerCardMatch = /^\/api\/trainer\/([^/]+)$/.exec(pathname);
+    if (method === 'GET' && trainerCardMatch?.[1]) {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      let rawQuwanId: string;
+      try {
+        rawQuwanId = decodeURIComponent(trainerCardMatch[1]);
+      } catch {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '请输入正确的 8 位趣丸号哦～' });
+        return;
+      }
+      const qidCheck = validateQuwanId(rawQuwanId);
+      if (!qidCheck.ok) {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '请输入正确的 8 位趣丸号哦～' });
+        return;
+      }
+      const found = measureSql(
+        rawDb,
+        'social.trainerCard',
+        () => db.getTrainerPublicCard(qidCheck.value, user.id, (uid) => hub.getUserPresence(uid)),
+        now,
+      );
+      if (!found) {
+        sendJson(res, 404, { error: 'TRAINER_NOT_FOUND', message: '没找到这位训练师哦～' });
+        return;
+      }
+      sendJson(res, 200, { ok: true, card: found.card });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/friends') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const list = measureSql(
+        rawDb,
+        'friends.list',
+        () => db.listFriends(user.id, (uid) => hub.getUserPresence(uid)),
+        now,
+      );
+      sendJson(res, 200, { ok: true, ...list });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/friends/request') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      if (typeof body.quwanId !== 'string') {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '请输入正确的 8 位趣丸号哦～' });
+        return;
+      }
+      const targetQuwanId = body.quwanId;
+      const result = measureSql(
+        rawDb,
+        'friends.request',
+        () => db.requestFriend(user.id, targetQuwanId),
+        now,
+      );
+      if (!result.ok) {
+        sendJson(res, result.status, { error: result.error, message: result.message });
+        return;
+      }
+      if (result.status === 'accepted') {
+        hub.sendToUser(result.targetUserId, {
+          type: 'social_event',
+          event: {
+            kind: 'request_accepted',
+            fromQuwanId: user.quwanId,
+            fromNickname: result.fromNickname,
+            message: `${result.fromNickname} 也向你发出了好友申请，你们已经成为好朋友啦！`,
+            sentAt: now(),
+          },
+        });
+      } else {
+        hub.sendToUser(result.targetUserId, {
+          type: 'social_event',
+          event: {
+            kind: 'request_received',
+            fromQuwanId: user.quwanId,
+            fromNickname: result.fromNickname,
+            message: `${result.fromNickname} 想和你成为好友，快去好友列表看看吧！`,
+            sentAt: now(),
+          },
+        });
+      }
+      sendJson(res, 200, { ok: true, status: result.status });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/friends/respond') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      if (typeof body.quwanId !== 'string') {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '趣丸号格式不正确哦～' });
+        return;
+      }
+      if (typeof body.accept !== 'boolean') {
+        sendJson(res, 400, { error: 'INVALID_ACCEPT', message: '请选择同意或婉拒好友申请哦～' });
+        return;
+      }
+      const requesterQuwanId = body.quwanId;
+      const accept = body.accept;
+      const result = measureSql(
+        rawDb,
+        'friends.respond',
+        () => db.respondFriendRequest(user.id, requesterQuwanId, accept),
+        now,
+      );
+      if (!result.ok) {
+        sendJson(res, result.status, { error: result.error, message: result.message });
+        return;
+      }
+      if (result.status === 'accepted') {
+        hub.sendToUser(result.requesterUserId, {
+          type: 'social_event',
+          event: {
+            kind: 'request_accepted',
+            fromQuwanId: user.quwanId,
+            fromNickname: result.responderNickname,
+            message: `${result.responderNickname} 通过了你的好友申请，快一起去冒险吧！`,
+            sentAt: now(),
+          },
+        });
+      }
+      sendJson(res, 200, { ok: true, status: result.status });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/friends/duel-invite') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const qidCheck = validateQuwanId(body.quwanId);
+      if (!qidCheck.ok) {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '请输入正确的 8 位趣丸号哦～' });
+        return;
+      }
+      const rawRoomCode = typeof body.roomCode === 'string' ? body.roomCode.trim() : '';
+      if (!/^[A-Za-z0-9_-]{3,24}$/.test(rawRoomCode)) {
+        sendJson(res, 400, { error: 'INVALID_ROOM_CODE', message: '切磋房间号格式不正确哦～' });
+        return;
+      }
+      const target = db.findUserByQuwanId(qidCheck.value);
+      if (!target) {
+        sendJson(res, 404, { error: 'TRAINER_NOT_FOUND', message: '没找到这位训练师哦～' });
+        return;
+      }
+      if (target.id === user.id) {
+        sendJson(res, 400, { error: 'CANNOT_INVITE_SELF', message: '不能向自己发送切磋邀请哦～' });
+        return;
+      }
+      const fromNickname = db.getUserDisplayNickname(user.id, user.displayName);
+      const delivered = hub.sendToUser(target.id, {
+        type: 'social_event',
+        event: {
+          kind: 'duel_invite',
+          fromQuwanId: user.quwanId,
+          fromNickname,
+          roomCode: rawRoomCode,
+          message: `${fromNickname} 邀请你来切磋对战（房间号 ${rawRoomCode}），快去对战中心应战吧！`,
+          sentAt: now(),
+        },
+      });
+      sendJson(res, 200, { ok: true, delivered });
+      return;
+    }
+
+    const friendDeleteMatch = /^\/api\/friends\/([^/]+)$/.exec(pathname);
+    if (method === 'DELETE' && friendDeleteMatch?.[1]) {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      let rawQuwanId: string;
+      try {
+        rawQuwanId = decodeURIComponent(friendDeleteMatch[1]);
+      } catch {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '趣丸号格式不正确哦～' });
+        return;
+      }
+      const result = measureSql(
+        rawDb,
+        'friends.remove',
+        () => db.removeFriend(user.id, rawQuwanId),
+        now,
+      );
+      if (!result.ok) {
+        sendJson(res, result.status, { error: result.error, message: result.message });
+        return;
+      }
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    const visitBlessMatch = /^\/api\/visit\/([^/]+)\/bless$/.exec(pathname);
+    if (method === 'POST' && visitBlessMatch?.[1]) {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      let rawQuwanId: string;
+      try {
+        rawQuwanId = decodeURIComponent(visitBlessMatch[1]);
+      } catch {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '趣丸号格式不正确哦～' });
+        return;
+      }
+      const qidCheck = validateQuwanId(rawQuwanId);
+      if (!qidCheck.ok) {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '趣丸号格式不正确哦～' });
+        return;
+      }
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      if (body.action !== 'water_farm' && body.action !== 'like_home') {
+        sendJson(res, 400, { error: 'INVALID_BLESS_ACTION', message: '请选择浇水或点赞哦～' });
+        return;
+      }
+      let slotIndex: 0 | 1 | 2 | undefined;
+      if (body.slotIndex !== undefined && body.slotIndex !== null) {
+        const parsedSlot = parseSlotIndex(body.slotIndex);
+        if (parsedSlot === null) {
+          sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+          return;
+        }
+        slotIndex = parsedSlot;
+      }
+      const action = body.action;
+      const serverDate = getShanghaiDateKey(now());
+      const result = measureSql(
+        rawDb,
+        'visit.bless',
+        () =>
+          db.blessFriendHome(
+            qidCheck.value,
+            user.id,
+            user.quwanId,
+            slotIndex,
+            action,
+            serverDate,
+          ),
+        now,
+      );
+      if (!result.ok) {
+        sendJson(res, result.status, { error: result.error, message: result.message });
+        return;
+      }
+      if (result.newlyBlessed) {
+        const actionDesc =
+          action === 'water_farm' ? '给你的庄园果园浇了水' : '给你的小屋点了赞';
+        hub.sendToUser(result.hostUserId, {
+          type: 'social_event',
+          event: {
+            kind: 'home_blessed',
+            fromQuwanId: user.quwanId,
+            fromNickname: result.visitorNickname,
+            message: `${result.visitorNickname} 来你家串门并${actionDesc}！`,
+            sentAt: now(),
+          },
+        });
+      }
+      sendJson(res, 200, {
+        ok: true,
+        newlyBlessed: result.newlyBlessed,
+        rewardPearls: result.rewardPearls,
+        log: result.log,
+        updatedSlot: result.updatedSlot,
+      });
+      return;
+    }
+
+    const visitGetMatch = /^\/api\/visit\/([^/]+)$/.exec(pathname);
+    if (method === 'GET' && visitGetMatch?.[1]) {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      let rawQuwanId: string;
+      try {
+        rawQuwanId = decodeURIComponent(visitGetMatch[1]);
+      } catch {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '趣丸号格式不正确哦～' });
+        return;
+      }
+      const qidCheck = validateQuwanId(rawQuwanId);
+      if (!qidCheck.ok) {
+        sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '趣丸号格式不正确哦～' });
+        return;
+      }
+      const serverDate = getShanghaiDateKey(now());
+      const visit = measureSql(
+        rawDb,
+        'visit.get',
+        () =>
+          db.getFriendVisitSnapshot(qidCheck.value, user.id, serverDate, (uid) =>
+            hub.getUserPresence(uid),
+          ),
+        now,
+      );
+      if (!visit) {
+        sendJson(res, 404, { error: 'TRAINER_NOT_FOUND', message: '没找到这位训练师的小屋哦～' });
+        return;
+      }
+      sendJson(res, 200, { ok: true, visit });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/leaderboards') {
+      const rawUrl = req.url ?? '';
+      const qIdx = rawUrl.indexOf('?');
+      const params = qIdx >= 0 ? new URLSearchParams(rawUrl.slice(qIdx + 1)) : new URLSearchParams();
+      const rawKind = params.get('kind') ?? 'power';
+      if (!isLeaderboardKind(rawKind)) {
+        sendJson(res, 400, { error: 'INVALID_LEADERBOARD_KIND', message: '排行榜类型无效哦～' });
+        return;
+      }
+      const kind: LeaderboardKind = rawKind;
+      const limit = parsePositiveIntQuery(req.url, 'limit', 30, 1, 50);
+      const sessionUser = db.getSessionUser(extractAuthToken(req));
+      const nowMs = now();
+
+      let cached = leaderboardCache.get(kind);
+      if (!cached || nowMs - cached.cachedAt >= LEADERBOARD_CACHE_TTL_MS) {
+        const snap = measureSql(
+          rawDb,
+          `leaderboards.${kind}`,
+          () => db.getGlobalLeaderboardSnapshot(kind),
+          now,
+        );
+        cached = {
+          cachedAt: nowMs,
+          updatedAt: snap.updatedAt,
+          rows: snap.rows,
+        };
+        leaderboardCache.set(kind, cached);
+      }
+
+      const entries: LeaderboardEntry[] = cached.rows.slice(0, limit).map((row) => ({
+        ...row.entry,
+        online: hub.getUserPresence(row.userId).online,
+      }));
+      let myRank: LeaderboardEntry | null = null;
+      if (sessionUser) {
+        const mine = cached.rows.find((row) => row.userId === sessionUser.id);
+        if (mine) {
+          myRank = {
+            ...mine.entry,
+            online: hub.getUserPresence(mine.userId).online,
+          };
+        }
+      }
+
+      sendJson(res, 200, {
+        ok: true,
+        kind,
+        updatedAt: cached.updatedAt,
+        entries,
+        myRank,
+      });
       return;
     }
 

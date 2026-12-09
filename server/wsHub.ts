@@ -1,5 +1,6 @@
 import type { MapId } from '../src/data/types.ts';
 import type {
+  ChatMessagePayload,
   ClientWsMessage,
   RemoteAvatar,
   RemotePlayerState,
@@ -7,11 +8,19 @@ import type {
 } from '../shared/protocol.ts';
 import {
   parseClientWsMessage,
+  sanitizeAvatar,
+  sanitizeChatText,
   sanitizeNickname,
+  sanitizeServerName,
 } from '../shared/protocol.ts';
 
 export const WS_CLOSE_HEARTBEAT_TIMEOUT = 4000;
 export const WS_CLOSE_REPLACED_BY_NEW_SESSION = 4001;
+
+const DEFAULT_SERVER_NAME = '0001 源深镇';
+const CHAT_COOLDOWN_MS = 1800;
+const WORLD_CHAT_HISTORY_LIMIT = 40;
+const MAP_CHAT_HISTORY_LIMIT = 25;
 
 export interface WsTransport {
   send(msg: ServerWsMessage): void;
@@ -24,6 +33,12 @@ export interface HubUserIdentity {
   displayName: string;
 }
 
+export interface VerifiedWsProfile {
+  nickname: string;
+  avatar: RemoteAvatar;
+  serverName?: string;
+}
+
 interface ClientRecord {
   connId: string;
   userId: number;
@@ -31,6 +46,9 @@ interface ClientRecord {
   quwanId: string;
   nickname: string;
   avatar: RemoteAvatar;
+  serverName: string | null;
+  slotIndex: 0 | 1 | 2 | undefined;
+  lastChatAt: number;
   mapId: MapId | null;
   state: RemotePlayerState | null;
   lastSeq: number;
@@ -48,13 +66,25 @@ function clonePlayerState(state: RemotePlayerState): RemotePlayerState {
 export class WorldPresenceHub {
   private readonly now: () => number;
   private readonly buildId: string | null;
+  private readonly resolveVerifiedProfile?: (
+    userId: number,
+    slotIndex?: 0 | 1 | 2,
+  ) => VerifiedWsProfile | null;
   private readonly clients = new Map<string, ClientRecord>();
   private readonly userToConn = new Map<number, string>();
   private readonly rooms = new Map<MapId, Set<string>>();
+  private readonly worldChatHistory: ChatMessagePayload[] = [];
+  private readonly mapChatHistory = new Map<MapId, ChatMessagePayload[]>();
+  private chatSeq = 0;
 
-  constructor(options?: { now?: () => number; buildId?: string | null }) {
+  constructor(options?: {
+    now?: () => number;
+    buildId?: string | null;
+    resolveVerifiedProfile?: (userId: number, slotIndex?: 0 | 1 | 2) => VerifiedWsProfile | null;
+  }) {
     this.now = options?.now ?? Date.now;
     this.buildId = options?.buildId ?? null;
+    this.resolveVerifiedProfile = options?.resolveVerifiedProfile;
   }
 
   /** 关机换版本前告诉所有在线玩家 */
@@ -66,6 +96,74 @@ export class WorldPresenceHub {
 
   getOnlineCount(): number {
     return this.clients.size;
+  }
+
+  getChannelOnlineCounts(): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const client of this.clients.values()) {
+      const ch = client.serverName || DEFAULT_SERVER_NAME;
+      counts.set(ch, (counts.get(ch) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  getOnlineUserIdsByChannel(): Map<string, Set<number>> {
+    const byChannel = new Map<string, Set<number>>();
+    for (const client of this.clients.values()) {
+      const ch = client.serverName || DEFAULT_SERVER_NAME;
+      let set = byChannel.get(ch);
+      if (!set) {
+        set = new Set<number>();
+        byChannel.set(ch, set);
+      }
+      set.add(client.userId);
+    }
+    return byChannel;
+  }
+
+  getUserPresence(userId: number): {
+    online: boolean;
+    mapId: MapId | null;
+    serverName: string | null;
+  } {
+    const connId = this.userToConn.get(userId);
+    if (!connId) {
+      return { online: false, mapId: null, serverName: null };
+    }
+    const client = this.clients.get(connId);
+    if (!client) {
+      return { online: false, mapId: null, serverName: null };
+    }
+    return {
+      online: true,
+      mapId: client.mapId,
+      serverName: client.serverName,
+    };
+  }
+
+  sendToUser(userId: number, msg: ServerWsMessage): boolean {
+    const connId = this.userToConn.get(userId);
+    if (!connId) return false;
+    const client = this.clients.get(connId);
+    if (!client) return false;
+    try {
+      client.transport.send(msg);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private lookupVerifiedProfile(
+    userId: number,
+    slotIndex?: 0 | 1 | 2,
+  ): VerifiedWsProfile | null {
+    if (!this.resolveVerifiedProfile) return null;
+    try {
+      return this.resolveVerifiedProfile(userId, slotIndex);
+    } catch {
+      return null;
+    }
   }
 
   getActiveConnIdForUser(userId: number): string | null {
@@ -115,18 +213,32 @@ export class WorldPresenceHub {
     }
 
     const nowMs = this.now();
+    const verified = this.lookupVerifiedProfile(user.userId);
+    const initialNickname = verified
+      ? sanitizeNickname(verified.nickname)
+      : sanitizeNickname(user.displayName);
+    const initialAvatar: RemoteAvatar = verified
+      ? sanitizeAvatar(verified.avatar)
+      : {
+          gender: 'M',
+          costumeId: 'starter_cap',
+          followerSpeciesId: null,
+          followerShiny: false,
+        };
+    const initialServerName = verified?.serverName
+      ? sanitizeServerName(verified.serverName)
+      : null;
+
     const client: ClientRecord = {
       connId,
       userId: user.userId,
       playerId: `u_${user.userId}`,
       quwanId: user.quwanId,
-      nickname: sanitizeNickname(user.displayName),
-      avatar: {
-        gender: 'M',
-        costumeId: 'starter_cap',
-        followerSpeciesId: null,
-        followerShiny: false,
-      },
+      nickname: initialNickname,
+      avatar: initialAvatar,
+      serverName: initialServerName,
+      slotIndex: undefined,
+      lastChatAt: -Infinity,
       mapId: null,
       state: null,
       lastSeq: 0,
@@ -190,22 +302,42 @@ export class WorldPresenceHub {
           this.leaveRoomOnly(client, prevMapId);
         }
 
+        if (msg.slotIndex !== undefined) {
+          client.slotIndex = msg.slotIndex;
+        }
+        const verified = this.lookupVerifiedProfile(client.userId, client.slotIndex);
+        const effectiveNickname = verified
+          ? sanitizeNickname(verified.nickname)
+          : msg.nickname;
+        const effectiveAvatar: RemoteAvatar = verified
+          ? sanitizeAvatar(verified.avatar)
+          : { ...msg.avatar };
+        const verifiedServer = verified?.serverName
+          ? sanitizeServerName(verified.serverName)
+          : null;
+        const msgServer = msg.serverName ? sanitizeServerName(msg.serverName) : null;
+        if (verifiedServer) {
+          client.serverName = verifiedServer;
+        } else if (msgServer) {
+          client.serverName = msgServer;
+        }
+
         client.mapId = msg.mapId;
-        client.nickname = msg.nickname;
-        client.avatar = { ...msg.avatar };
+        client.nickname = effectiveNickname;
+        client.avatar = { ...effectiveAvatar };
         client.lastSeq = 0;
 
         const nextState: RemotePlayerState = {
           playerId: client.playerId,
           quwanId: client.quwanId,
-          nickname: msg.nickname,
+          nickname: effectiveNickname,
           mapId: msg.mapId,
           x: msg.x,
           y: msg.y,
           facing: msg.facing,
           dirY: msg.dirY,
           moving: msg.moving,
-          avatar: { ...msg.avatar },
+          avatar: { ...effectiveAvatar },
           seq: 0,
           updatedAt: nowMs,
         };
@@ -232,6 +364,24 @@ export class WorldPresenceHub {
           mapId: msg.mapId,
           players: peers,
         });
+
+        const mapHistory = this.mapChatHistory.get(msg.mapId);
+        if (mapHistory && mapHistory.length > 0) {
+          this.safeSend(client, {
+            type: 'chat_history',
+            channel: 'map',
+            mapId: msg.mapId,
+            messages: mapHistory.map((m) => ({ ...m })),
+          });
+        }
+        if (this.worldChatHistory.length > 0) {
+          this.safeSend(client, {
+            type: 'chat_history',
+            channel: 'world',
+            mapId: null,
+            messages: this.worldChatHistory.map((m) => ({ ...m })),
+          });
+        }
 
         // Notify peers in the target map
         if (alreadyInTargetMap) {
@@ -290,11 +440,31 @@ export class WorldPresenceHub {
       }
 
       case 'update_avatar': {
-        client.nickname = msg.nickname;
-        client.avatar = { ...msg.avatar };
+        if (msg.slotIndex !== undefined) {
+          client.slotIndex = msg.slotIndex;
+        }
+        const verified = this.lookupVerifiedProfile(client.userId, client.slotIndex);
+        const effectiveNickname = verified
+          ? sanitizeNickname(verified.nickname)
+          : msg.nickname;
+        const effectiveAvatar: RemoteAvatar = verified
+          ? sanitizeAvatar(verified.avatar)
+          : { ...msg.avatar };
+        const verifiedServer = verified?.serverName
+          ? sanitizeServerName(verified.serverName)
+          : null;
+        const msgServer = msg.serverName ? sanitizeServerName(msg.serverName) : null;
+        if (verifiedServer) {
+          client.serverName = verifiedServer;
+        } else if (msgServer) {
+          client.serverName = msgServer;
+        }
+
+        client.nickname = effectiveNickname;
+        client.avatar = { ...effectiveAvatar };
         if (client.mapId && client.state) {
-          client.state.nickname = msg.nickname;
-          client.state.avatar = { ...msg.avatar };
+          client.state.nickname = effectiveNickname;
+          client.state.avatar = { ...effectiveAvatar };
           client.state.updatedAt = nowMs;
           this.broadcastToRoom(client.mapId, connId, {
             type: 'player_updated',
@@ -311,6 +481,108 @@ export class WorldPresenceHub {
           client.mapId = null;
           client.state = null;
           client.lastSeq = 0;
+        }
+        return;
+      }
+
+      case 'set_presence': {
+        if (msg.slotIndex !== undefined) {
+          client.slotIndex = msg.slotIndex;
+        }
+        const verified = this.lookupVerifiedProfile(client.userId, client.slotIndex);
+        if (verified) {
+          client.nickname = sanitizeNickname(verified.nickname);
+          client.avatar = sanitizeAvatar(verified.avatar);
+        }
+        const verifiedServer = verified?.serverName
+          ? sanitizeServerName(verified.serverName)
+          : null;
+        const msgServer = msg.serverName ? sanitizeServerName(msg.serverName) : null;
+        if (verifiedServer) {
+          client.serverName = verifiedServer;
+        } else if (msgServer) {
+          client.serverName = msgServer;
+        }
+        if (this.worldChatHistory.length > 0) {
+          this.safeSend(client, {
+            type: 'chat_history',
+            channel: 'world',
+            mapId: null,
+            messages: this.worldChatHistory.map((m) => ({ ...m })),
+          });
+        }
+        return;
+      }
+
+      case 'chat_send': {
+        const sanitizedText = sanitizeChatText(msg.text);
+        if (!sanitizedText) {
+          this.safeSend(client, {
+            type: 'error',
+            code: 'EMPTY_CHAT',
+            message: '说点什么再发送吧～',
+          });
+          return;
+        }
+        if (nowMs - client.lastChatAt < CHAT_COOLDOWN_MS) {
+          this.safeSend(client, {
+            type: 'error',
+            code: 'CHAT_RATE_LIMITED',
+            message: '发言太快啦，稍等 2 秒再说吧～',
+          });
+          return;
+        }
+        if (msg.channel === 'map' && client.mapId === null) {
+          this.safeSend(client, {
+            type: 'error',
+            code: 'NOT_IN_MAP',
+            message: '进入公共场景后才能在当前地图发言哦～',
+          });
+          return;
+        }
+
+        client.lastChatAt = nowMs;
+        this.chatSeq += 1;
+        const payload: ChatMessagePayload = {
+          id: `chat_${nowMs}_${this.chatSeq}`,
+          channel: msg.channel,
+          mapId: msg.channel === 'map' ? client.mapId : null,
+          senderPlayerId: client.playerId,
+          senderQuwanId: client.quwanId,
+          senderNickname: client.nickname,
+          text: sanitizedText,
+          sentAt: nowMs,
+        };
+
+        if (msg.channel === 'world') {
+          this.worldChatHistory.push(payload);
+          if (this.worldChatHistory.length > WORLD_CHAT_HISTORY_LIMIT) {
+            this.worldChatHistory.shift();
+          }
+          const serverMsg: ServerWsMessage = { type: 'chat_message', message: payload };
+          for (const peer of this.clients.values()) {
+            this.safeSend(peer, serverMsg);
+          }
+        } else if (client.mapId !== null) {
+          let hist = this.mapChatHistory.get(client.mapId);
+          if (!hist) {
+            hist = [];
+            this.mapChatHistory.set(client.mapId, hist);
+          }
+          hist.push(payload);
+          if (hist.length > MAP_CHAT_HISTORY_LIMIT) {
+            hist.shift();
+          }
+          const serverMsg: ServerWsMessage = { type: 'chat_message', message: payload };
+          const room = this.rooms.get(client.mapId);
+          if (room) {
+            for (const peerConnId of room) {
+              const peer = this.clients.get(peerConnId);
+              if (peer) {
+                this.safeSend(peer, serverMsg);
+              }
+            }
+          }
         }
         return;
       }

@@ -2,12 +2,20 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { SaveSlot } from '../src/data/types.ts';
+import type { MapId, SaveSlot, SpriteInstance, Stats } from '../src/data/types.ts';
+import { SPECIES } from '../src/data/sprites.ts';
+import { calcTrainerCp } from '../src/engine/core.ts';
 import type {
   AuthUser,
   FeedbackAttachmentMeta,
   FeedbackCategory,
   FeedbackItemRecord as BaseFeedbackItemRecord,
+  FriendListItem,
+  FriendRequestItem,
+  FriendVisitSnapshot,
+  HomeVisitLogEntry,
+  LeaderboardEntry,
+  LeaderboardKind,
   MilestoneMailRefKey,
   SaveConflictResponse,
   SaveSlotSummary,
@@ -18,15 +26,22 @@ import type {
   TelemetryEventName,
   TelemetryEventStat,
   TelemetrySummaryData,
+  TrainerPartyPreview,
+  TrainerPublicCard,
+  VisitFarmPlotPreview,
 } from '../shared/protocol.ts';
 import {
   TELEMETRY_FUNNEL_STEPS,
   parseSlotIndex,
+  sanitizeAvatar,
+  sanitizeNickname,
+  sanitizeServerName,
   sanitizeTimerRefKey,
   validatePassword,
   validateQuwanId,
   validateUsername,
 } from '../shared/protocol.ts';
+import type { VerifiedWsProfile } from './wsHub.ts';
 import { initOpsSchema } from './ops/schema.ts';
 import { initPvpSchema } from './pvp/store.ts';
 import { initQuotaSchema } from './quota/store.ts';
@@ -176,6 +191,297 @@ export interface UpdateFeedbackStatusResult {
   item: FeedbackItemRecord;
   thankYouMailSent: boolean;
   mail: PlayerMailRecord | null;
+}
+
+export interface UserPresenceInfo {
+  online: boolean;
+  mapId: MapId | null;
+  serverName: string | null;
+}
+
+export type FriendshipStatus = 'self' | 'none' | 'friends' | 'pending_out' | 'pending_in';
+
+export type RequestFriendResult =
+  | {
+      ok: true;
+      status: 'pending' | 'accepted';
+      autoAccepted: boolean;
+      targetUserId: number;
+      fromNickname: string;
+    }
+  | {
+      ok: false;
+      status: 400 | 404 | 409;
+      error: string;
+      message: string;
+    };
+
+export type RespondFriendRequestResult =
+  | {
+      ok: true;
+      status: 'accepted' | 'declined';
+      requesterUserId: number;
+      responderNickname: string;
+    }
+  | {
+      ok: false;
+      status: 400 | 404 | 409;
+      error: string;
+      message: string;
+    };
+
+export type RemoveFriendResult =
+  | { ok: true; removed: boolean }
+  | { ok: false; status: 400 | 404; error: string; message: string };
+
+export type BlessFriendHomeResult =
+  | {
+      ok: true;
+      newlyBlessed: boolean;
+      rewardPearls: number;
+      log: HomeVisitLogEntry;
+      updatedSlot: ClaimedMailSaveSlotCredit | null;
+      hostUserId: number;
+      visitorNickname: string;
+    }
+  | {
+      ok: false;
+      status: 400 | 404;
+      error: string;
+      message: string;
+    };
+
+export interface RankedLeaderboardRow {
+  userId: number;
+  entry: Omit<LeaderboardEntry, 'online'>;
+}
+
+export interface GlobalLeaderboardResult {
+  kind: LeaderboardKind;
+  updatedAt: string;
+  entries: LeaderboardEntry[];
+  myRank: LeaderboardEntry | null;
+}
+
+const MAX_FRIENDS = 50;
+const BLESS_REWARD_PEARLS = 300;
+const DEFAULT_SERVER_NAME = '0001 源深镇';
+
+function safeStats(raw: unknown): Stats {
+  const obj = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0);
+  return {
+    hp: num(obj.hp),
+    atk: num(obj.atk),
+    def: num(obj.def),
+    spatk: num(obj.spatk),
+    spdef: num(obj.spdef),
+    spd: num(obj.spd),
+  };
+}
+
+function computeSaveCombatPower(save: SaveSlot): number {
+  const rawParty = Array.isArray(save.party) ? save.party : [];
+  if (rawParty.length === 0) return 0;
+
+  const normalizedParty: SpriteInstance[] = rawParty
+    .filter((p): p is SpriteInstance => typeof p === 'object' && p !== null)
+    .slice(0, 6)
+    .map((p) => {
+      const level =
+        typeof p.level === 'number' && Number.isFinite(p.level)
+          ? Math.max(1, Math.min(100, Math.floor(p.level)))
+          : 1;
+      const crownRaw =
+        typeof p.crownGrade === 'number' && Number.isFinite(p.crownGrade)
+          ? Math.max(1, Math.min(5, Math.floor(p.crownGrade)))
+          : 3;
+      return {
+        ...p,
+        speciesId: typeof p.speciesId === 'string' && p.speciesId ? p.speciesId : 'youyalu',
+        level,
+        gender: p.gender === 'F' ? 'F' : 'M',
+        nature: typeof p.nature === 'string' && p.nature ? p.nature : '平常',
+        ivs: safeStats(p.ivs),
+        evs: safeStats(p.evs),
+        crownGrade: crownRaw as 1 | 2 | 3 | 4 | 5,
+        isShiny: Boolean(p.isShiny),
+        charms: Array.isArray(p.charms) ? p.charms : [],
+      };
+    });
+
+  if (normalizedParty.length === 0) return 0;
+
+  try {
+    const safeSave: SaveSlot = {
+      ...save,
+      party: normalizedParty,
+      storage: Array.isArray(save.storage) ? save.storage : [],
+      caughtSpecies: Array.isArray(save.caughtSpecies) ? save.caughtSpecies : [],
+      ownedCostumes: Array.isArray(save.ownedCostumes) ? save.ownedCostumes : [],
+      equippedCostumeId:
+        typeof save.equippedCostumeId === 'string' ? save.equippedCostumeId : 'starter_cap',
+    };
+    const cp = calcTrainerCp(safeSave);
+    if (typeof cp === 'number' && Number.isFinite(cp) && cp >= 0) {
+      return Math.floor(cp);
+    }
+  } catch {
+    // Fallback below for malformed legacy saves
+  }
+
+  let fallback = 0;
+  for (const p of normalizedParty) {
+    const evTotal = p.evs.hp + p.evs.atk + p.evs.def + p.evs.spatk + p.evs.spdef + p.evs.spd;
+    fallback += Math.round(
+      p.level * 22 + p.crownGrade * 35 + (p.isShiny ? 60 : 0) + evTotal / 2,
+    );
+  }
+  return Math.max(0, fallback);
+}
+
+interface ExtractedTrainerMetrics {
+  nickname: string;
+  gender: 'M' | 'F';
+  costumeId: string;
+  starterId: string;
+  followerSpeciesId: string | null;
+  followerShiny: boolean;
+  badgeCount: number;
+  caughtCount: number;
+  totalPower: number;
+  highestLevel: number;
+  dreamTowerFloor: number;
+  honorLevel: number;
+  honorPoints: number;
+  serverName: string;
+  partyPreview: TrainerPartyPreview[];
+}
+
+function extractTrainerMetrics(
+  save: SaveSlot | null,
+  fallbackDisplayName: string,
+): ExtractedTrainerMetrics {
+  const safeFallbackName = sanitizeNickname(fallbackDisplayName);
+  if (!save || typeof save !== 'object') {
+    return {
+      nickname: safeFallbackName,
+      gender: 'M',
+      costumeId: 'starter_cap',
+      starterId: 'youyalu',
+      followerSpeciesId: null,
+      followerShiny: false,
+      badgeCount: 0,
+      caughtCount: 0,
+      totalPower: 0,
+      highestLevel: 0,
+      dreamTowerFloor: 0,
+      honorLevel: 0,
+      honorPoints: 0,
+      serverName: DEFAULT_SERVER_NAME,
+      partyPreview: [],
+    };
+  }
+
+  const party = Array.isArray(save.party)
+    ? save.party.filter((p): p is SpriteInstance => typeof p === 'object' && p !== null)
+    : [];
+  const storage = Array.isArray(save.storage)
+    ? save.storage.filter((p): p is SpriteInstance => typeof p === 'object' && p !== null)
+    : [];
+
+  const lead = party.find((p) => p.uid === save.followUid) ?? party[0];
+  const avatar = sanitizeAvatar({
+    gender: save.gender === 'F' ? 'F' : 'M',
+    costumeId: save.equippedCostumeId || 'starter_cap',
+    followerSpeciesId: lead ? lead.displaySpeciesId || lead.speciesId : null,
+    followerShiny: Boolean(lead?.isShiny),
+  });
+
+  const caughtSet = new Set<string>();
+  if (Array.isArray(save.caughtSpecies)) {
+    for (const sid of save.caughtSpecies) {
+      if (typeof sid === 'string' && sid.trim().length > 0) {
+        caughtSet.add(sid);
+      }
+    }
+  }
+
+  let highestLevel = 0;
+  for (const pet of [...party, ...storage]) {
+    if (typeof pet.level === 'number' && Number.isFinite(pet.level)) {
+      const lv = Math.max(1, Math.min(100, Math.floor(pet.level)));
+      if (lv > highestLevel) highestLevel = lv;
+    }
+  }
+
+  const rawStatsTower = Number(save.stats?.towerBestFloor ?? 0);
+  const rawFlagsTower = Number(save.flags?.dreamTowerBest ?? 0);
+  const rawV3Tower = Number(
+    (save.v3 as unknown as Record<string, unknown> | undefined)?.dreamTowerBest ?? 0,
+  );
+  const dreamTowerFloor = Math.max(
+    0,
+    Number.isFinite(rawStatsTower) ? Math.floor(rawStatsTower) : 0,
+    Number.isFinite(rawFlagsTower) ? Math.floor(rawFlagsTower) : 0,
+    Number.isFinite(rawV3Tower) ? Math.floor(rawV3Tower) : 0,
+  );
+
+  const baseHonor =
+    typeof save.honor === 'number' && Number.isFinite(save.honor)
+      ? Math.max(0, Math.floor(save.honor))
+      : 0;
+  const vipPoints =
+    typeof save.v3?.honorVip?.points === 'number' && Number.isFinite(save.v3.honorVip.points)
+      ? Math.max(0, Math.floor(save.v3.honorVip.points))
+      : 0;
+  const honorPoints = baseHonor + vipPoints;
+  const honorLevel =
+    typeof save.v3?.honorVip?.level === 'number' && Number.isFinite(save.v3.honorVip.level)
+      ? Math.max(0, Math.floor(save.v3.honorVip.level))
+      : 0;
+
+  const partyPreview: TrainerPartyPreview[] = party.slice(0, 6).map((pet) => {
+    const speciesId = typeof pet.speciesId === 'string' && pet.speciesId ? pet.speciesId : 'youyalu';
+    const fallbackSpeciesName = SPECIES[speciesId]?.name ?? '精灵';
+    const petNickname =
+      typeof pet.nickname === 'string' && pet.nickname.trim().length > 0
+        ? sanitizeNickname(pet.nickname, fallbackSpeciesName)
+        : fallbackSpeciesName;
+    const level =
+      typeof pet.level === 'number' && Number.isFinite(pet.level)
+        ? Math.max(1, Math.min(100, Math.floor(pet.level)))
+        : 1;
+    const crownGrade =
+      typeof pet.crownGrade === 'number' && Number.isFinite(pet.crownGrade)
+        ? Math.max(1, Math.min(5, Math.floor(pet.crownGrade)))
+        : 3;
+    return {
+      speciesId,
+      nickname: petNickname,
+      level,
+      crownGrade,
+      isShiny: Boolean(pet.isShiny),
+    };
+  });
+
+  return {
+    nickname: sanitizeNickname(save.playerName, safeFallbackName),
+    gender: avatar.gender,
+    costumeId: avatar.costumeId,
+    starterId: typeof save.starterId === 'string' && save.starterId ? save.starterId : 'youyalu',
+    followerSpeciesId: avatar.followerSpeciesId ?? null,
+    followerShiny: Boolean(avatar.followerShiny),
+    badgeCount: Array.isArray(save.badges) ? save.badges.length : 0,
+    caughtCount: caughtSet.size,
+    totalPower: computeSaveCombatPower(save),
+    highestLevel,
+    dreamTowerFloor,
+    honorLevel,
+    honorPoints,
+    serverName: sanitizeServerName(save.serverName) ?? DEFAULT_SERVER_NAME,
+    partyPreview,
+  };
 }
 
 const FEEDBACK_THANKS_SENDER = '冒险协会 · 意见回音箱';
@@ -600,6 +906,32 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_telemetry_created_at ON telemetry_events(created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_telemetry_event_created ON telemetry_events(event_name, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_telemetry_session ON telemetry_events(session_id);
+
+      CREATE TABLE IF NOT EXISTS friendships (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_low_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        user_high_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'accepted')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(user_low_id, user_high_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_friendships_low ON friendships(user_low_id, status);
+      CREATE INDEX IF NOT EXISTS idx_friendships_high ON friendships(user_high_id, status);
+
+      CREATE TABLE IF NOT EXISTS friend_visit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        host_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        visitor_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        visitor_quwan_id TEXT NOT NULL,
+        visitor_nickname TEXT NOT NULL,
+        action TEXT NOT NULL CHECK (action IN ('water_farm', 'like_home')),
+        visit_date TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(host_user_id, visitor_user_id, visit_date)
+      );
+      CREATE INDEX IF NOT EXISTS idx_friend_visit_logs_host ON friend_visit_logs(host_user_id, id DESC);
     `);
 
     // Idempotent online migration for existing databases created before screenshot attachments / status closure metadata
@@ -2281,6 +2613,930 @@ export class AppDatabase {
       byEvent,
       funnel,
       recentClientErrors,
+    };
+  }
+
+  // ==================== v0.4.5 Phase 3A: Social, Friends, Visits & Leaderboards ====================
+
+  getUserDisplayNickname(
+    userId: number,
+    fallbackDisplayName: string,
+    preferredSlotIndex?: 0 | 1 | 2,
+  ): string {
+    const slot = this.getPreferredOrLatestSaveSlot(userId, preferredSlotIndex);
+    if (slot) {
+      return sanitizeNickname(slot.save.playerName, sanitizeNickname(fallbackDisplayName));
+    }
+    return sanitizeNickname(fallbackDisplayName);
+  }
+
+  getVerifiedWsProfile(
+    userId: number,
+    preferredSlotIndex?: 0 | 1 | 2,
+  ): VerifiedWsProfile | null {
+    const slot = this.getPreferredOrLatestSaveSlot(userId, preferredSlotIndex);
+    if (!slot) {
+      return null;
+    }
+    const save = slot.save;
+    const party = Array.isArray(save.party) ? save.party : [];
+    const lead = party.find((p) => p && p.uid === save.followUid) ?? party[0];
+    const avatar = sanitizeAvatar({
+      gender: save.gender === 'F' ? 'F' : 'M',
+      costumeId: save.equippedCostumeId || 'starter_cap',
+      followerSpeciesId: lead ? lead.displaySpeciesId || lead.speciesId : null,
+      followerShiny: Boolean(lead?.isShiny),
+    });
+    return {
+      nickname: sanitizeNickname(save.playerName),
+      avatar,
+      serverName: sanitizeServerName(save.serverName) ?? DEFAULT_SERVER_NAME,
+    };
+  }
+
+  getAcceptedFriendIds(userId: number): Set<number> {
+    const rows = this.db
+      .prepare(
+        `
+        SELECT user_low_id, user_high_id
+        FROM friendships
+        WHERE status = 'accepted' AND (user_low_id = ? OR user_high_id = ?)
+      `,
+      )
+      .all(userId, userId) as Array<{ user_low_id: number; user_high_id: number }>;
+
+    const out = new Set<number>();
+    for (const row of rows) {
+      const peerId = row.user_low_id === userId ? row.user_high_id : row.user_low_id;
+      out.add(peerId);
+    }
+    return out;
+  }
+
+  getFriendshipStatus(viewerUserId: number, targetUserId: number): FriendshipStatus {
+    if (viewerUserId === targetUserId) {
+      return 'self';
+    }
+    const low = Math.min(viewerUserId, targetUserId);
+    const high = Math.max(viewerUserId, targetUserId);
+    const row = this.db
+      .prepare(
+        'SELECT requester_id, status FROM friendships WHERE user_low_id = ? AND user_high_id = ? LIMIT 1',
+      )
+      .get(low, high) as { requester_id: number; status: string } | undefined;
+
+    if (!row) return 'none';
+    if (row.status === 'accepted') return 'friends';
+    return row.requester_id === viewerUserId ? 'pending_out' : 'pending_in';
+  }
+
+  getTrainerPublicCard(
+    quwanId: string,
+    viewerUserId: number | null,
+    presenceLookup: (uid: number) => UserPresenceInfo,
+  ): { userId: number; card: TrainerPublicCard } | null {
+    const user = this.findUserByQuwanId(quwanId);
+    if (!user) return null;
+
+    const latestSlot = this.getPreferredOrLatestSaveSlot(user.id);
+    const metrics = extractTrainerMetrics(latestSlot?.save ?? null, user.displayName);
+    const presence = presenceLookup(user.id);
+    const friendshipStatus: FriendshipStatus =
+      viewerUserId === null ? 'none' : this.getFriendshipStatus(viewerUserId, user.id);
+
+    const card: TrainerPublicCard = {
+      quwanId: user.quwanId,
+      nickname: metrics.nickname,
+      gender: metrics.gender,
+      costumeId: metrics.costumeId,
+      starterId: metrics.starterId,
+      followerSpeciesId: metrics.followerSpeciesId,
+      followerShiny: metrics.followerShiny,
+      badgeCount: metrics.badgeCount,
+      caughtCount: metrics.caughtCount,
+      totalPower: metrics.totalPower,
+      highestLevel: metrics.highestLevel,
+      dreamTowerFloor: metrics.dreamTowerFloor,
+      honorLevel: metrics.honorLevel,
+      honorPoints: metrics.honorPoints,
+      serverName: presence.online && presence.serverName ? presence.serverName : metrics.serverName,
+      online: presence.online,
+      currentMapId: presence.online ? presence.mapId : null,
+      friendshipStatus,
+      partyPreview: metrics.partyPreview,
+    };
+
+    return { userId: user.id, card };
+  }
+
+  listFriends(
+    userId: number,
+    presenceLookup: (uid: number) => UserPresenceInfo,
+  ): {
+    friends: FriendListItem[];
+    incoming: FriendRequestItem[];
+    outgoing: FriendRequestItem[];
+  } {
+    const rows = this.db
+      .prepare(
+        `
+        SELECT
+          f.requester_id,
+          f.status,
+          f.created_at,
+          f.updated_at,
+          u.id AS peer_id,
+          u.quwan_id AS peer_quwan_id,
+          u.display_name AS peer_display_name
+        FROM friendships f
+        JOIN users u ON u.id = CASE WHEN f.user_low_id = ? THEN f.user_high_id ELSE f.user_low_id END
+        WHERE f.user_low_id = ? OR f.user_high_id = ?
+        ORDER BY f.updated_at DESC, f.id DESC
+      `,
+      )
+      .all(userId, userId, userId) as Array<{
+      requester_id: number;
+      status: string;
+      created_at: string;
+      updated_at: string;
+      peer_id: number;
+      peer_quwan_id: string;
+      peer_display_name: string;
+    }>;
+
+    const friends: FriendListItem[] = [];
+    const incoming: FriendRequestItem[] = [];
+    const outgoing: FriendRequestItem[] = [];
+
+    for (const row of rows) {
+      const latestSlot = this.getPreferredOrLatestSaveSlot(row.peer_id);
+      const metrics = extractTrainerMetrics(latestSlot?.save ?? null, row.peer_display_name);
+
+      if (row.status === 'accepted') {
+        const presence = presenceLookup(row.peer_id);
+        friends.push({
+          quwanId: row.peer_quwan_id,
+          nickname: metrics.nickname,
+          gender: metrics.gender,
+          costumeId: metrics.costumeId,
+          followerSpeciesId: metrics.followerSpeciesId,
+          followerShiny: metrics.followerShiny,
+          badgeCount: metrics.badgeCount,
+          caughtCount: metrics.caughtCount,
+          totalPower: metrics.totalPower,
+          serverName:
+            presence.online && presence.serverName ? presence.serverName : metrics.serverName,
+          online: presence.online,
+          currentMapId: presence.online ? presence.mapId : null,
+          since: row.updated_at,
+        });
+      } else {
+        const reqItem: FriendRequestItem = {
+          quwanId: row.peer_quwan_id,
+          nickname: metrics.nickname,
+          gender: metrics.gender,
+          costumeId: metrics.costumeId,
+          badgeCount: metrics.badgeCount,
+          createdAt: row.created_at,
+        };
+        if (row.requester_id === userId) {
+          outgoing.push(reqItem);
+        } else {
+          incoming.push(reqItem);
+        }
+      }
+    }
+
+    friends.sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      if (b.totalPower !== a.totalPower) return b.totalPower - a.totalPower;
+      return b.since.localeCompare(a.since);
+    });
+
+    return { friends, incoming, outgoing };
+  }
+
+  private countAcceptedFriends(userId: number): number {
+    const row = this.db
+      .prepare(
+        `
+        SELECT COUNT(*) AS cnt
+        FROM friendships
+        WHERE status = 'accepted' AND (user_low_id = ? OR user_high_id = ?)
+      `,
+      )
+      .get(userId, userId) as { cnt: number } | undefined;
+    return Number(row?.cnt ?? 0);
+  }
+
+  requestFriend(fromUserId: number, targetQuwanId: string): RequestFriendResult {
+    const qidCheck = validateQuwanId(targetQuwanId);
+    if (!qidCheck.ok) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'INVALID_QUWAN_ID',
+        message: '请输入正确的 8 位趣丸号哦～',
+      };
+    }
+
+    const target = this.findUserByQuwanId(qidCheck.value);
+    if (!target) {
+      return {
+        ok: false,
+        status: 404,
+        error: 'TRAINER_NOT_FOUND',
+        message: '没找到这位训练师，再检查一下趣丸号吧～',
+      };
+    }
+
+    if (target.id === fromUserId) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'CANNOT_ADD_SELF',
+        message: '不能添加自己为好友哦～',
+      };
+    }
+
+    const fromUserRow = this.db
+      .prepare('SELECT display_name FROM users WHERE id = ? LIMIT 1')
+      .get(fromUserId) as { display_name: string } | undefined;
+    const fromNickname = this.getUserDisplayNickname(
+      fromUserId,
+      fromUserRow?.display_name ?? '小精灵师',
+    );
+
+    const low = Math.min(fromUserId, target.id);
+    const high = Math.max(fromUserId, target.id);
+    const nowIso = new Date(this.now()).toISOString();
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = this.db
+        .prepare(
+          'SELECT id, requester_id, status FROM friendships WHERE user_low_id = ? AND user_high_id = ? LIMIT 1',
+        )
+        .get(low, high) as { id: number; requester_id: number; status: string } | undefined;
+
+      if (existing) {
+        if (existing.status === 'accepted') {
+          this.db.exec('ROLLBACK');
+          return {
+            ok: false,
+            status: 409,
+            error: 'ALREADY_FRIENDS',
+            message: '你们已经是好朋友啦～',
+          };
+        }
+        if (existing.requester_id === fromUserId) {
+          this.db.exec('ROLLBACK');
+          return {
+            ok: false,
+            status: 409,
+            error: 'REQUEST_ALREADY_SENT',
+            message: '已经发过好友申请啦，耐心等对方通过哦～',
+          };
+        }
+        // Reciprocal pending request exists: atomically accept!
+        if (
+          this.countAcceptedFriends(fromUserId) >= MAX_FRIENDS ||
+          this.countAcceptedFriends(target.id) >= MAX_FRIENDS
+        ) {
+          this.db.exec('ROLLBACK');
+          return {
+            ok: false,
+            status: 409,
+            error: 'FRIEND_LIMIT_REACHED',
+            message: '好友人数已满（最多 50 位）啦～',
+          };
+        }
+        this.db
+          .prepare("UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?")
+          .run(nowIso, existing.id);
+        this.db.exec('COMMIT');
+        return {
+          ok: true,
+          status: 'accepted',
+          autoAccepted: true,
+          targetUserId: target.id,
+          fromNickname,
+        };
+      }
+
+      if (this.countAcceptedFriends(fromUserId) >= MAX_FRIENDS) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          error: 'FRIEND_LIMIT_REACHED',
+          message: '你的好友人数已满（最多 50 位）啦～',
+        };
+      }
+
+      this.db
+        .prepare(
+          `
+          INSERT INTO friendships (
+            user_low_id, user_high_id, requester_id, status, created_at, updated_at
+          ) VALUES (?, ?, ?, 'pending', ?, ?)
+        `,
+        )
+        .run(low, high, fromUserId, nowIso, nowIso);
+      this.db.exec('COMMIT');
+      return {
+        ok: true,
+        status: 'pending',
+        autoAccepted: false,
+        targetUserId: target.id,
+        fromNickname,
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  respondFriendRequest(
+    userId: number,
+    requesterQuwanId: string,
+    accept: boolean,
+  ): RespondFriendRequestResult {
+    const qidCheck = validateQuwanId(requesterQuwanId);
+    if (!qidCheck.ok) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'INVALID_QUWAN_ID',
+        message: '趣丸号格式不正确哦～',
+      };
+    }
+
+    const requester = this.findUserByQuwanId(qidCheck.value);
+    if (!requester) {
+      return {
+        ok: false,
+        status: 404,
+        error: 'REQUEST_NOT_FOUND',
+        message: '没找到这条好友申请哦～',
+      };
+    }
+
+    const responderRow = this.db
+      .prepare('SELECT display_name FROM users WHERE id = ? LIMIT 1')
+      .get(userId) as { display_name: string } | undefined;
+    const responderNickname = this.getUserDisplayNickname(
+      userId,
+      responderRow?.display_name ?? '小精灵师',
+    );
+
+    const low = Math.min(userId, requester.id);
+    const high = Math.max(userId, requester.id);
+    const nowIso = new Date(this.now()).toISOString();
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = this.db
+        .prepare(
+          `
+          SELECT id, requester_id, status
+          FROM friendships
+          WHERE user_low_id = ? AND user_high_id = ?
+          LIMIT 1
+        `,
+        )
+        .get(low, high) as { id: number; requester_id: number; status: string } | undefined;
+
+      if (!existing || existing.status !== 'pending' || existing.requester_id !== requester.id) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 404,
+          error: 'REQUEST_NOT_FOUND',
+          message: '这条好友申请已经失效或处理过啦～',
+        };
+      }
+
+      if (accept) {
+        if (
+          this.countAcceptedFriends(userId) >= MAX_FRIENDS ||
+          this.countAcceptedFriends(requester.id) >= MAX_FRIENDS
+        ) {
+          this.db.exec('ROLLBACK');
+          return {
+            ok: false,
+            status: 409,
+            error: 'FRIEND_LIMIT_REACHED',
+            message: '好友人数已达上限（最多 50 位）啦～',
+          };
+        }
+        this.db
+          .prepare("UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?")
+          .run(nowIso, existing.id);
+        this.db.exec('COMMIT');
+        return {
+          ok: true,
+          status: 'accepted',
+          requesterUserId: requester.id,
+          responderNickname,
+        };
+      }
+
+      this.db.prepare('DELETE FROM friendships WHERE id = ?').run(existing.id);
+      this.db.exec('COMMIT');
+      return {
+        ok: true,
+        status: 'declined',
+        requesterUserId: requester.id,
+        responderNickname,
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  removeFriend(userId: number, targetQuwanId: string): RemoveFriendResult {
+    const qidCheck = validateQuwanId(targetQuwanId);
+    if (!qidCheck.ok) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'INVALID_QUWAN_ID',
+        message: '趣丸号格式不正确哦～',
+      };
+    }
+
+    const target = this.findUserByQuwanId(qidCheck.value);
+    if (!target) {
+      return {
+        ok: false,
+        status: 404,
+        error: 'TRAINER_NOT_FOUND',
+        message: '没找到这位训练师哦～',
+      };
+    }
+
+    const low = Math.min(userId, target.id);
+    const high = Math.max(userId, target.id);
+    const info = this.db
+      .prepare('DELETE FROM friendships WHERE user_low_id = ? AND user_high_id = ?')
+      .run(low, high);
+    return {
+      ok: true,
+      removed: Number(info.changes) > 0,
+    };
+  }
+
+  getFriendVisitSnapshot(
+    hostQuwanId: string,
+    viewerUserId: number,
+    serverDate: string,
+    presenceLookup: (uid: number) => UserPresenceInfo,
+  ): FriendVisitSnapshot | null {
+    const hostResult = this.getTrainerPublicCard(hostQuwanId, viewerUserId, presenceLookup);
+    if (!hostResult) return null;
+
+    const hostUserId = hostResult.userId;
+    const latestSlot = this.getPreferredOrLatestSaveSlot(hostUserId);
+    const nowMs = this.now();
+
+    const timerReadyByKey = new Map<string, number>();
+    if (latestSlot) {
+      const timers = this.listUserTimers(hostUserId, latestSlot.slotIndex, 'farm_plot');
+      for (const t of timers) {
+        timerReadyByKey.set(t.refKey, t.readyAtMs);
+      }
+    }
+
+    const rawPlots = Array.isArray(latestSlot?.save.v3?.farmPlots)
+      ? latestSlot.save.v3.farmPlots
+      : [];
+    const farmPlots: VisitFarmPlotPreview[] = [];
+    for (let plotId = 0; plotId < 9; plotId += 1) {
+      const plot = rawPlots.find((p) => p && p.plotId === plotId) ?? rawPlots[plotId];
+      const cropId =
+        typeof plot?.cropId === 'string' && plot.cropId.trim().length > 0 ? plot.cropId : null;
+      let mature = false;
+      if (cropId) {
+        const timerReady = timerReadyByKey.get(`plot_${plotId}`);
+        if (timerReady !== undefined) {
+          mature = nowMs >= timerReady;
+        } else if (typeof plot?.readyAt === 'number' && Number.isFinite(plot.readyAt)) {
+          mature = plot.readyAt <= nowMs;
+        }
+      }
+      farmPlots.push({ plotId, cropId, mature });
+    }
+
+    const logRows = this.db
+      .prepare(
+        `
+        SELECT id, visitor_quwan_id, visitor_nickname, action, visit_date, created_at
+        FROM friend_visit_logs
+        WHERE host_user_id = ?
+        ORDER BY id DESC
+        LIMIT 12
+      `,
+      )
+      .all(hostUserId) as Array<{
+      id: number;
+      visitor_quwan_id: string;
+      visitor_nickname: string;
+      action: string;
+      visit_date: string;
+      created_at: string;
+    }>;
+
+    const visitorLogs: HomeVisitLogEntry[] = logRows.map((row) => ({
+      id: Number(row.id),
+      visitorQuwanId: row.visitor_quwan_id,
+      visitorNickname: row.visitor_nickname,
+      action: row.action === 'water_farm' ? 'water_farm' : 'like_home',
+      visitDate: row.visit_date,
+      createdAt: row.created_at,
+    }));
+
+    const blessedToday = this.db
+      .prepare(
+        `
+        SELECT 1
+        FROM friend_visit_logs
+        WHERE host_user_id = ? AND visitor_user_id = ? AND visit_date = ?
+        LIMIT 1
+      `,
+      )
+      .get(hostUserId, viewerUserId, serverDate);
+
+    return {
+      host: hostResult.card,
+      farmPlots,
+      visitorLogs,
+      alreadyBlessedToday: Boolean(blessedToday),
+      blessRewardPearls: BLESS_REWARD_PEARLS,
+    };
+  }
+
+  blessFriendHome(
+    hostQuwanId: string,
+    visitorUserId: number,
+    visitorQuwanId: string,
+    visitorSlotIndex: 0 | 1 | 2 | undefined,
+    action: 'water_farm' | 'like_home',
+    serverDate: string,
+  ): BlessFriendHomeResult {
+    const qidCheck = validateQuwanId(hostQuwanId);
+    if (!qidCheck.ok) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'INVALID_QUWAN_ID',
+        message: '趣丸号格式不正确哦～',
+      };
+    }
+
+    const host = this.findUserByQuwanId(qidCheck.value);
+    if (!host) {
+      return {
+        ok: false,
+        status: 404,
+        error: 'TRAINER_NOT_FOUND',
+        message: '没找到这位训练师的小屋哦～',
+      };
+    }
+
+    if (host.id === visitorUserId) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'CANNOT_BLESS_SELF',
+        message: '不能给自己家浇水点赞哦，去好友家串门吧～',
+      };
+    }
+
+    const visitorUserRow = this.db
+      .prepare('SELECT display_name FROM users WHERE id = ? LIMIT 1')
+      .get(visitorUserId) as { display_name: string } | undefined;
+    const visitorNickname = this.getUserDisplayNickname(
+      visitorUserId,
+      visitorUserRow?.display_name ?? '小精灵师',
+      visitorSlotIndex,
+    );
+
+    const nowIso = new Date(this.now()).toISOString();
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = this.db
+        .prepare(
+          `
+          SELECT id, visitor_quwan_id, visitor_nickname, action, visit_date, created_at
+          FROM friend_visit_logs
+          WHERE host_user_id = ? AND visitor_user_id = ? AND visit_date = ?
+          LIMIT 1
+        `,
+        )
+        .get(host.id, visitorUserId, serverDate) as
+        | {
+            id: number;
+            visitor_quwan_id: string;
+            visitor_nickname: string;
+            action: string;
+            visit_date: string;
+            created_at: string;
+          }
+        | undefined;
+
+      if (existing) {
+        this.db.exec('COMMIT');
+        return {
+          ok: true,
+          newlyBlessed: false,
+          rewardPearls: 0,
+          log: {
+            id: Number(existing.id),
+            visitorQuwanId: existing.visitor_quwan_id,
+            visitorNickname: existing.visitor_nickname,
+            action: existing.action === 'water_farm' ? 'water_farm' : 'like_home',
+            visitDate: existing.visit_date,
+            createdAt: existing.created_at,
+          },
+          updatedSlot: null,
+          hostUserId: host.id,
+          visitorNickname,
+        };
+      }
+
+      const info = this.db
+        .prepare(
+          `
+          INSERT INTO friend_visit_logs (
+            host_user_id, visitor_user_id, visitor_quwan_id, visitor_nickname,
+            action, visit_date, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        `,
+        )
+        .run(
+          host.id,
+          visitorUserId,
+          visitorQuwanId,
+          visitorNickname,
+          action,
+          serverDate,
+          nowIso,
+        );
+
+      const log: HomeVisitLogEntry = {
+        id: Number(info.lastInsertRowid),
+        visitorQuwanId,
+        visitorNickname,
+        action,
+        visitDate: serverDate,
+        createdAt: nowIso,
+      };
+
+      let saveRow: (SaveFullRow & { slot_index: number }) | undefined;
+      if (visitorSlotIndex !== undefined) {
+        saveRow = this.db
+          .prepare(
+            'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1',
+          )
+          .get(visitorUserId, visitorSlotIndex) as (SaveFullRow & { slot_index: number }) | undefined;
+      }
+      if (!saveRow) {
+        saveRow = this.db
+          .prepare(
+            'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? ORDER BY updated_at DESC, slot_index ASC LIMIT 1',
+          )
+          .get(visitorUserId) as (SaveFullRow & { slot_index: number }) | undefined;
+      }
+
+      let updatedSlot: ClaimedMailSaveSlotCredit | null = null;
+      if (saveRow) {
+        const targetSlotIndex = parseSlotIndex(saveRow.slot_index);
+        if (targetSlotIndex !== null) {
+          const parsedSave = JSON.parse(saveRow.payload_json) as SaveSlot;
+          const curPearls =
+            typeof parsedSave.pearls === 'number' && Number.isFinite(parsedSave.pearls)
+              ? Math.max(0, Math.floor(parsedSave.pearls))
+              : 0;
+          const curStamps =
+            typeof parsedSave.stamps === 'number' && Number.isFinite(parsedSave.stamps)
+              ? Math.max(0, Math.floor(parsedSave.stamps))
+              : 0;
+          const nextPearls = curPearls + BLESS_REWARD_PEARLS;
+          const nextVersion = saveRow.version + 1;
+
+          parsedSave.pearls = nextPearls;
+          parsedSave.updatedAt = nowIso;
+
+          this.db
+            .prepare(
+              `
+              UPDATE saves
+              SET version = ?,
+                  pearls = ?,
+                  updated_at = ?,
+                  payload_json = ?
+              WHERE user_id = ? AND slot_index = ?
+            `,
+            )
+            .run(
+              nextVersion,
+              nextPearls,
+              nowIso,
+              JSON.stringify(parsedSave),
+              visitorUserId,
+              targetSlotIndex,
+            );
+
+          updatedSlot = {
+            slotIndex: targetSlotIndex,
+            version: nextVersion,
+            pearls: nextPearls,
+            stamps: curStamps,
+          };
+        }
+      }
+
+      this.db.exec('COMMIT');
+      return {
+        ok: true,
+        newlyBlessed: true,
+        rewardPearls: BLESS_REWARD_PEARLS,
+        log,
+        updatedSlot,
+        hostUserId: host.id,
+        visitorNickname,
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  getGlobalLeaderboardSnapshot(kind: LeaderboardKind): {
+    updatedAt: string;
+    rows: RankedLeaderboardRow[];
+  } {
+    const rawRows = this.db
+      .prepare(
+        `
+        SELECT
+          u.id AS user_id,
+          u.quwan_id,
+          u.display_name,
+          s.slot_index,
+          s.payload_json
+        FROM users u
+        JOIN saves s ON s.user_id = u.id
+        ORDER BY u.id ASC, s.slot_index ASC
+      `,
+      )
+      .all() as Array<{
+      user_id: number;
+      quwan_id: string;
+      display_name: string;
+      slot_index: number;
+      payload_json: string;
+    }>;
+
+    interface Candidate {
+      userId: number;
+      quwanId: string;
+      nickname: string;
+      gender: 'M' | 'F';
+      costumeId: string;
+      starterId: string;
+      score: number;
+      badgeCount: number;
+      caughtCount: number;
+      totalPower: number;
+      dreamTowerFloor: number;
+      honorPoints: number;
+      honorLevel: number;
+    }
+
+    const bestByUser = new Map<number, Candidate>();
+
+    for (const row of rawRows) {
+      let save: SaveSlot;
+      try {
+        save = JSON.parse(row.payload_json) as SaveSlot;
+      } catch {
+        continue;
+      }
+      const metrics = extractTrainerMetrics(save, row.display_name);
+      const score =
+        kind === 'power'
+          ? metrics.totalPower
+          : kind === 'pokedex'
+            ? metrics.caughtCount
+            : kind === 'tower'
+              ? metrics.dreamTowerFloor
+              : metrics.honorPoints;
+
+      const candidate: Candidate = {
+        userId: row.user_id,
+        quwanId: row.quwan_id,
+        nickname: metrics.nickname,
+        gender: metrics.gender,
+        costumeId: metrics.costumeId,
+        starterId: metrics.starterId,
+        score,
+        badgeCount: metrics.badgeCount,
+        caughtCount: metrics.caughtCount,
+        totalPower: metrics.totalPower,
+        dreamTowerFloor: metrics.dreamTowerFloor,
+        honorPoints: metrics.honorPoints,
+        honorLevel: metrics.honorLevel,
+      };
+
+      const prev = bestByUser.get(row.user_id);
+      if (
+        !prev ||
+        candidate.score > prev.score ||
+        (candidate.score === prev.score && candidate.badgeCount > prev.badgeCount) ||
+        (candidate.score === prev.score &&
+          candidate.badgeCount === prev.badgeCount &&
+          candidate.totalPower > prev.totalPower)
+      ) {
+        bestByUser.set(row.user_id, candidate);
+      }
+    }
+
+    const sorted = Array.from(bestByUser.values()).sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.badgeCount !== a.badgeCount) return b.badgeCount - a.badgeCount;
+      return a.userId - b.userId;
+    });
+
+    const ranked: RankedLeaderboardRow[] = sorted.map((item, idx) => ({
+      userId: item.userId,
+      entry: {
+        rank: idx + 1,
+        quwanId: item.quwanId,
+        nickname: item.nickname,
+        gender: item.gender,
+        costumeId: item.costumeId,
+        starterId: item.starterId,
+        score: item.score,
+        badgeCount: item.badgeCount,
+        caughtCount: item.caughtCount,
+        totalPower: item.totalPower,
+        dreamTowerFloor: item.dreamTowerFloor,
+        honorPoints: item.honorPoints,
+        honorLevel: item.honorLevel,
+      },
+    }));
+
+    return {
+      updatedAt: new Date(this.now()).toISOString(),
+      rows: ranked,
+    };
+  }
+
+  getGlobalLeaderboards(
+    kind: LeaderboardKind,
+    limit = 30,
+    viewerUserId: number | null = null,
+    isOnlineLookup: (uid: number) => boolean = () => false,
+  ): GlobalLeaderboardResult {
+    const clampedLimit = Math.max(1, Math.min(50, Math.floor(Number.isFinite(limit) ? limit : 30)));
+    const snap = this.getGlobalLeaderboardSnapshot(kind);
+    const entries: LeaderboardEntry[] = snap.rows.slice(0, clampedLimit).map((r) => ({
+      ...r.entry,
+      online: isOnlineLookup(r.userId),
+    }));
+
+    let myRank: LeaderboardEntry | null = null;
+    if (viewerUserId !== null) {
+      const found = snap.rows.find((r) => r.userId === viewerUserId);
+      if (found) {
+        myRank = {
+          ...found.entry,
+          online: isOnlineLookup(found.userId),
+        };
+      }
+    }
+
+    return {
+      kind,
+      updatedAt: snap.updatedAt,
+      entries,
+      myRank,
     };
   }
 }

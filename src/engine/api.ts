@@ -2,10 +2,16 @@ import type {
   ApiErrorResponse,
   AuthMeResponse,
   AuthResponse,
+  BlessFriendHomeResponse,
+  ChannelStatsResponse,
   FeedbackSubmitRequest,
   FeedbackSubmitResponse,
+  FriendVisitSnapshot,
+  FriendsListResponse,
   GetSaveResponse,
   GetSavesResponse,
+  GlobalLeaderboardResponse,
+  LeaderboardKind,
   LoginRequest,
   MilestoneMailRefKey,
   PutSaveRequest,
@@ -26,6 +32,7 @@ import type {
   TimerStartRequest,
   TimerStartResponse,
   TimersListResponse,
+  TrainerPublicCard,
 } from '../../shared/protocol.ts';
 import type { SaveSlot } from '../data/types.ts';
 import { readClientBuildId } from '../utils/buildId.ts';
@@ -559,5 +566,107 @@ export function cancelServerTimer(req: TimerClaimRequest): Promise<{ ok: true }>
   return requestJson<{ ok: true }>('/api/timers/cancel', {
     method: 'POST',
     body: JSON.stringify(req),
+  });
+}
+
+// ==================== v0.4.5 Phase 3A: Social, Friends, Visits, Channels & Leaderboards ====================
+
+export function fetchChannelStats(): Promise<ChannelStatsResponse> {
+  return requestJson<ChannelStatsResponse>('/api/channels/stats', {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export function fetchTrainerCard(quwanId: string): Promise<{ ok: true; card: TrainerPublicCard }> {
+  return requestJson<{ ok: true; card: TrainerPublicCard }>(
+    `/api/trainer/${encodeURIComponent(quwanId)}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+    },
+  );
+}
+
+export function fetchFriends(): Promise<FriendsListResponse> {
+  return requestJson<FriendsListResponse>('/api/friends', {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export function sendFriendRequestApi(
+  quwanId: string,
+): Promise<{ ok: true; status: 'pending' | 'accepted' }> {
+  return requestJson<{ ok: true; status: 'pending' | 'accepted' }>('/api/friends/request', {
+    method: 'POST',
+    body: JSON.stringify({ quwanId }),
+  });
+}
+
+export function respondFriendRequestApi(
+  quwanId: string,
+  accept: boolean,
+): Promise<{ ok: true; status: 'accepted' | 'declined' }> {
+  return requestJson<{ ok: true; status: 'accepted' | 'declined' }>('/api/friends/respond', {
+    method: 'POST',
+    body: JSON.stringify({ quwanId, accept }),
+  });
+}
+
+export function removeFriendApi(quwanId: string): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>(`/api/friends/${encodeURIComponent(quwanId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function sendDuelInviteApi(
+  quwanId: string,
+  roomCode: string,
+): Promise<{ ok: true; delivered: boolean }> {
+  return requestJson<{ ok: true; delivered: boolean }>('/api/friends/duel-invite', {
+    method: 'POST',
+    body: JSON.stringify({ quwanId, roomCode }),
+  });
+}
+
+export function fetchFriendVisit(quwanId: string): Promise<{ ok: true; visit: FriendVisitSnapshot }> {
+  return requestJson<{ ok: true; visit: FriendVisitSnapshot }>(
+    `/api/visit/${encodeURIComponent(quwanId)}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+    },
+  );
+}
+
+export function blessFriendHomeApi(
+  quwanId: string,
+  action: 'water_farm' | 'like_home',
+  slotIndex?: 0 | 1 | 2,
+): Promise<BlessFriendHomeResponse> {
+  return requestJson<BlessFriendHomeResponse>(
+    `/api/visit/${encodeURIComponent(quwanId)}/bless`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        action,
+        ...(slotIndex !== undefined ? { slotIndex } : {}),
+      }),
+    },
+  );
+}
+
+export function fetchGlobalLeaderboards(
+  kind: LeaderboardKind,
+  limit?: number,
+): Promise<GlobalLeaderboardResponse> {
+  const qs = new URLSearchParams({ kind });
+  if (limit !== undefined && Number.isFinite(limit)) {
+    qs.set('limit', String(Math.max(1, Math.min(50, Math.floor(limit)))));
+  }
+  return requestJson<GlobalLeaderboardResponse>(`/api/leaderboards?${qs.toString()}`, {
+    method: 'GET',
+    cache: 'no-store',
   });
 }

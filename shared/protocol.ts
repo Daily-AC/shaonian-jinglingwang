@@ -337,6 +337,28 @@ export interface RemotePlayerState {
   updatedAt: number;
 }
 
+export type ChatChannel = 'map' | 'world';
+
+export interface ChatMessagePayload {
+  id: string;
+  channel: ChatChannel;
+  mapId: MapId | null;
+  senderPlayerId: string;
+  senderQuwanId: string;
+  senderNickname: string;
+  text: string;
+  sentAt: number;
+}
+
+export interface FriendRealtimeEvent {
+  kind: 'request_received' | 'request_accepted' | 'home_blessed' | 'duel_invite';
+  fromQuwanId: string;
+  fromNickname: string;
+  roomCode?: string;
+  message: string;
+  sentAt: number;
+}
+
 export type ClientWsMessage =
   | {
       type: 'join_map';
@@ -348,6 +370,8 @@ export type ClientWsMessage =
       moving: boolean;
       nickname: string;
       avatar: RemoteAvatar;
+      slotIndex?: 0 | 1 | 2;
+      serverName?: string;
     }
   | {
       type: 'move';
@@ -363,10 +387,22 @@ export type ClientWsMessage =
       type: 'update_avatar';
       nickname: string;
       avatar: RemoteAvatar;
+      slotIndex?: 0 | 1 | 2;
+      serverName?: string;
     }
   | {
       type: 'leave_map';
       mapId: MapId;
+    }
+  | {
+      type: 'chat_send';
+      channel: ChatChannel;
+      text: string;
+    }
+  | {
+      type: 'set_presence';
+      serverName?: string;
+      slotIndex?: 0 | 1 | 2;
     }
   | {
       type: 'ping';
@@ -416,6 +452,20 @@ export type ServerWsMessage =
       type: 'player_left';
       mapId: MapId;
       playerId: string;
+    }
+  | {
+      type: 'chat_message';
+      message: ChatMessagePayload;
+    }
+  | {
+      type: 'chat_history';
+      channel: ChatChannel;
+      mapId: MapId | null;
+      messages: ChatMessagePayload[];
+    }
+  | {
+      type: 'social_event';
+      event: FriendRealtimeEvent;
     }
   | {
       type: 'pong';
@@ -502,6 +552,42 @@ export function sanitizeNickname(raw: unknown, fallback = '小精灵师'): strin
   return Array.from(trimmed).slice(0, 12).join('');
 }
 
+export function sanitizeServerName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  let cleaned = '';
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      cleaned += ' ';
+    } else if (code >= 0x20 && code !== 0x7f) {
+      cleaned += ch;
+    }
+  }
+  const trimmed = cleaned.replace(/\s+/g, ' ').trim();
+  if (!trimmed) return null;
+  return Array.from(trimmed).slice(0, 40).join('');
+}
+
+const CHAT_PROFANITY_RE =
+  /(?<![a-z])sb(?![a-z])|nmsl|fuck|shit|操你|傻逼|他妈|妈的|去死|废物|滚蛋/gi;
+
+export function sanitizeChatText(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  let cleaned = '';
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      cleaned += ' ';
+    } else if (code >= 0x20 && code !== 0x7f) {
+      cleaned += ch;
+    }
+  }
+  const trimmed = cleaned.replace(/\s+/g, ' ').trim();
+  if (!trimmed) return null;
+  const capped = Array.from(trimmed).slice(0, 80).join('');
+  return capped.replace(CHAT_PROFANITY_RE, '***');
+}
+
 export function sanitizeMapId(raw: unknown): MapId | null {
   if (typeof raw !== 'string') return null;
   if (VALID_MAP_IDS.has(raw as MapId)) {
@@ -568,7 +654,7 @@ export function parseClientWsMessage(raw: string | Uint8Array): ClientWsMessage 
     if (!mapId) return null;
     const facing: 'left' | 'right' = msg.facing === 'left' ? 'left' : 'right';
     const dirY: 'f' | 'b' = msg.dirY === 'b' ? 'b' : 'f';
-    return {
+    const out: Extract<ClientWsMessage, { type: 'join_map' }> = {
       type: 'join_map',
       mapId,
       x: clampCoord(msg.x, STAGE_WIDTH),
@@ -579,6 +665,19 @@ export function parseClientWsMessage(raw: string | Uint8Array): ClientWsMessage 
       nickname: sanitizeNickname(msg.nickname),
       avatar: sanitizeAvatar(msg.avatar),
     };
+    if (msg.slotIndex !== undefined && msg.slotIndex !== null) {
+      const parsedSlot = parseSlotIndex(msg.slotIndex);
+      if (parsedSlot !== null) {
+        out.slotIndex = parsedSlot;
+      }
+    }
+    if (msg.serverName !== undefined && msg.serverName !== null) {
+      const cleanServer = sanitizeServerName(msg.serverName);
+      if (cleanServer) {
+        out.serverName = cleanServer;
+      }
+    }
+    return out;
   }
 
   if (type === 'move') {
@@ -602,11 +701,24 @@ export function parseClientWsMessage(raw: string | Uint8Array): ClientWsMessage 
   }
 
   if (type === 'update_avatar') {
-    return {
+    const out: Extract<ClientWsMessage, { type: 'update_avatar' }> = {
       type: 'update_avatar',
       nickname: sanitizeNickname(msg.nickname),
       avatar: sanitizeAvatar(msg.avatar),
     };
+    if (msg.slotIndex !== undefined && msg.slotIndex !== null) {
+      const parsedSlot = parseSlotIndex(msg.slotIndex);
+      if (parsedSlot !== null) {
+        out.slotIndex = parsedSlot;
+      }
+    }
+    if (msg.serverName !== undefined && msg.serverName !== null) {
+      const cleanServer = sanitizeServerName(msg.serverName);
+      if (cleanServer) {
+        out.serverName = cleanServer;
+      }
+    }
+    return out;
   }
 
   if (type === 'leave_map') {
@@ -616,6 +728,38 @@ export function parseClientWsMessage(raw: string | Uint8Array): ClientWsMessage 
       type: 'leave_map',
       mapId,
     };
+  }
+
+  if (type === 'chat_send') {
+    if (msg.channel !== 'map' && msg.channel !== 'world') {
+      return null;
+    }
+    const text = sanitizeChatText(msg.text);
+    if (!text) return null;
+    return {
+      type: 'chat_send',
+      channel: msg.channel,
+      text,
+    };
+  }
+
+  if (type === 'set_presence') {
+    const out: Extract<ClientWsMessage, { type: 'set_presence' }> = {
+      type: 'set_presence',
+    };
+    if (msg.slotIndex !== undefined && msg.slotIndex !== null) {
+      const parsedSlot = parseSlotIndex(msg.slotIndex);
+      if (parsedSlot !== null) {
+        out.slotIndex = parsedSlot;
+      }
+    }
+    if (msg.serverName !== undefined && msg.serverName !== null) {
+      const cleanServer = sanitizeServerName(msg.serverName);
+      if (cleanServer) {
+        out.serverName = cleanServer;
+      }
+    }
+    return out;
   }
 
   if (type === 'ping') {
@@ -1610,4 +1754,151 @@ export const VALID_MILESTONE_MAIL_KEYS: ReadonlySet<MilestoneMailRefKey> =
 
 export function isMilestoneMailRefKey(raw: unknown): raw is MilestoneMailRefKey {
   return typeof raw === 'string' && VALID_MILESTONE_MAIL_KEYS.has(raw as MilestoneMailRefKey);
+}
+
+// ==================== v0.4.5 Phase 3A: Social, Friends, Visit, Channel & Leaderboards ====================
+
+export interface ServerChannelStat {
+  code: string;
+  name: string;
+  fullName: string;
+  onlineCount: number;
+  friendOnlineCount: number;
+}
+
+export interface ChannelStatsResponse {
+  ok: true;
+  totalOnline: number;
+  channels: ServerChannelStat[];
+}
+
+export interface TrainerPartyPreview {
+  speciesId: string;
+  nickname: string;
+  level: number;
+  crownGrade: number;
+  isShiny: boolean;
+}
+
+export interface TrainerPublicCard {
+  quwanId: string;
+  nickname: string;
+  gender: 'M' | 'F';
+  costumeId: string;
+  starterId: string;
+  followerSpeciesId: string | null;
+  followerShiny: boolean;
+  badgeCount: number;
+  caughtCount: number;
+  totalPower: number;
+  highestLevel: number;
+  dreamTowerFloor: number;
+  honorLevel: number;
+  honorPoints: number;
+  serverName: string;
+  online: boolean;
+  currentMapId: MapId | null;
+  friendshipStatus: 'self' | 'none' | 'friends' | 'pending_out' | 'pending_in';
+  partyPreview: TrainerPartyPreview[];
+}
+
+export interface FriendListItem {
+  quwanId: string;
+  nickname: string;
+  gender: 'M' | 'F';
+  costumeId: string;
+  followerSpeciesId: string | null;
+  followerShiny: boolean;
+  badgeCount: number;
+  caughtCount: number;
+  totalPower: number;
+  serverName: string;
+  online: boolean;
+  currentMapId: MapId | null;
+  since: string;
+}
+
+export interface FriendRequestItem {
+  quwanId: string;
+  nickname: string;
+  gender: 'M' | 'F';
+  costumeId: string;
+  badgeCount: number;
+  createdAt: string;
+}
+
+export interface FriendsListResponse {
+  ok: true;
+  friends: FriendListItem[];
+  incoming: FriendRequestItem[];
+  outgoing: FriendRequestItem[];
+}
+
+export interface VisitFarmPlotPreview {
+  plotId: number;
+  cropId: string | null;
+  mature: boolean;
+}
+
+export interface HomeVisitLogEntry {
+  id: number;
+  visitorQuwanId: string;
+  visitorNickname: string;
+  action: 'water_farm' | 'like_home';
+  visitDate: string;
+  createdAt: string;
+}
+
+export interface FriendVisitSnapshot {
+  host: TrainerPublicCard;
+  farmPlots: VisitFarmPlotPreview[];
+  visitorLogs: HomeVisitLogEntry[];
+  alreadyBlessedToday: boolean;
+  blessRewardPearls: number;
+}
+
+export interface BlessFriendHomeResponse {
+  ok: true;
+  newlyBlessed: boolean;
+  rewardPearls: number;
+  log: HomeVisitLogEntry;
+  updatedSlot: { slotIndex: 0 | 1 | 2; version: number; pearls: number; stamps: number } | null;
+}
+
+export type LeaderboardKind = 'power' | 'pokedex' | 'tower' | 'honor';
+
+export const VALID_LEADERBOARD_KINDS: ReadonlySet<LeaderboardKind> = new Set<LeaderboardKind>([
+  'power',
+  'pokedex',
+  'tower',
+  'honor',
+]);
+
+export function isLeaderboardKind(raw: unknown): raw is LeaderboardKind {
+  return typeof raw === 'string' && VALID_LEADERBOARD_KINDS.has(raw as LeaderboardKind);
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  quwanId: string;
+  nickname: string;
+  gender: 'M' | 'F';
+  costumeId: string;
+  starterId: string;
+  score: number;
+  badgeCount: number;
+  caughtCount: number;
+  totalPower: number;
+  dreamTowerFloor: number;
+  honorPoints: number;
+  honorLevel: number;
+  online: boolean;
+}
+
+export interface GlobalLeaderboardResponse {
+  ok: true;
+  kind: LeaderboardKind;
+  updatedAt: string;
+  entries: LeaderboardEntry[];
+  myRank: LeaderboardEntry | null;
 }
