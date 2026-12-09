@@ -7,7 +7,7 @@ import type {
   AuthUser,
   FeedbackAttachmentMeta,
   FeedbackCategory,
-  FeedbackItemRecord,
+  FeedbackItemRecord as BaseFeedbackItemRecord,
   SaveConflictResponse,
   SaveSlotSummary,
   SaveSlotsTuple,
@@ -68,6 +68,49 @@ export type UpsertSaveResult =
   | { ok: true; slotIndex: 0 | 1 | 2; version: number; updatedAt: string }
   | { ok: false; conflict: SaveConflictResponse };
 
+export type FeedbackStatus = 'open' | 'closed';
+
+export type FeedbackStatusFilter = FeedbackStatus | 'all';
+
+export interface FeedbackItemRecord extends BaseFeedbackItemRecord {
+  status: FeedbackStatus;
+  closedAt: string | null;
+  resolutionNote: string | null;
+}
+
+export interface PlayerMailRecord {
+  id: number;
+  userId: number | null;
+  quwanId: string | null;
+  kind: string;
+  refFeedbackId: number | null;
+  sender: string;
+  title: string;
+  body: string;
+  rewardPearls: number;
+  rewardStamps: number;
+  rewardVouchers: number;
+  createdAt: string;
+  readAt: string | null;
+  claimedAt: string | null;
+}
+
+export interface UpdateFeedbackStatusOptions {
+  sendThankYouMail?: boolean;
+}
+
+export interface UpdateFeedbackStatusResult {
+  item: FeedbackItemRecord;
+  thankYouMailSent: boolean;
+  mail: PlayerMailRecord | null;
+}
+
+const FEEDBACK_THANKS_SENDER = '冒险协会 · 意见回音箱';
+const FEEDBACK_THANKS_TITLE = '感谢你的反馈！你的建议已处理';
+const FEEDBACK_THANKS_REWARD_PEARLS = 1000;
+const FEEDBACK_THANKS_REWARD_STAMPS = 5;
+const FEEDBACK_THANKS_REWARD_VOUCHERS = 2;
+
 export interface InsertFeedbackInput {
   userId?: number | null;
   quwanId?: string | null;
@@ -111,6 +154,55 @@ interface FeedbackRow {
   recent_errors: string | null;
   attachments_json?: string | null;
   status: string;
+  closed_at?: string | null;
+  resolution_note?: string | null;
+}
+
+interface PlayerMailRow {
+  id: number;
+  user_id: number | null;
+  quwan_id: string | null;
+  kind: string;
+  ref_feedback_id: number | null;
+  sender: string;
+  title: string;
+  body: string;
+  reward_pearls: number;
+  reward_stamps: number;
+  reward_vouchers: number;
+  created_at: string;
+  read_at: string | null;
+  claimed_at: string | null;
+}
+
+function buildFeedbackSnippet(raw: string, maxChars = 60): string {
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  const chars = Array.from(cleaned);
+  if (chars.length <= maxChars) return cleaned;
+  return `${chars.slice(0, maxChars).join('')}…`;
+}
+
+function buildFeedbackThanksBody(message: string, note: string | null): string {
+  const snippet = buildFeedbackSnippet(message, 60);
+  const noteSentence = note
+    ? `我们的处理说明：${note}。`
+    : '我们已认真核实并完成处理！';
+  return `亲爱的训练师，感谢你此前通过「意见信箱」反馈：「${snippet}」。${noteSentence}为了感谢你帮助趣丸岛变得更好，冒险协会特别奉上一点小小谢礼，祝你冒险愉快！`;
+}
+
+function sanitizeFeedbackResolutionNote(raw: string | null): string | null {
+  if (raw === null) return null;
+  let cleaned = '';
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      cleaned += ' ';
+    } else if (code >= 0x20 && code !== 0x7f) {
+      cleaned += ch;
+    }
+  }
+  const trimmed = cleaned.replace(/\s+/g, ' ').trim().slice(0, 300);
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 interface TelemetryEventStatRow {
@@ -229,10 +321,33 @@ export class AppDatabase {
         user_agent TEXT,
         recent_errors TEXT,
         attachments_json TEXT NOT NULL DEFAULT '[]',
-        status TEXT NOT NULL DEFAULT 'open'
+        status TEXT NOT NULL DEFAULT 'open',
+        closed_at TEXT,
+        resolution_note TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback_items(created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback_items(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS player_mails (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        quwan_id TEXT,
+        kind TEXT NOT NULL DEFAULT 'feedback_thanks',
+        ref_feedback_id INTEGER,
+        sender TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        reward_pearls INTEGER NOT NULL DEFAULT 0,
+        reward_stamps INTEGER NOT NULL DEFAULT 0,
+        reward_vouchers INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        read_at TEXT,
+        claimed_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_player_mails_user ON player_mails(user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_player_mails_quwan ON player_mails(quwan_id, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_player_mails_feedback_unique
+        ON player_mails(ref_feedback_id) WHERE ref_feedback_id IS NOT NULL;
 
       CREATE TABLE IF NOT EXISTS telemetry_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -250,10 +365,16 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_telemetry_session ON telemetry_events(session_id);
     `);
 
-    // Idempotent online migration for existing databases created before screenshot attachments
+    // Idempotent online migration for existing databases created before screenshot attachments / status closure metadata
     const fbCols = this.db.prepare('PRAGMA table_info(feedback_items)').all() as Array<{ name: string }>;
     if (!fbCols.some((c) => c.name === 'attachments_json')) {
       this.db.exec("ALTER TABLE feedback_items ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!fbCols.some((c) => c.name === 'closed_at')) {
+      this.db.exec('ALTER TABLE feedback_items ADD COLUMN closed_at TEXT');
+    }
+    if (!fbCols.some((c) => c.name === 'resolution_note')) {
+      this.db.exec('ALTER TABLE feedback_items ADD COLUMN resolution_note TEXT');
     }
 
     // v0.4 feature schemas (idempotent CREATE TABLE IF NOT EXISTS)
@@ -685,68 +806,329 @@ export class AppDatabase {
     };
   }
 
-  listFeedback(limit = 50): FeedbackItemRecord[] {
-    const clampedLimit = Math.max(1, Math.min(200, Math.floor(Number.isFinite(limit) ? limit : 50)));
-    const rows = this.db
-      .prepare(
-        `
-        SELECT
-          id, created_at, user_id, quwan_id, nickname, category, message,
-          map_id, tutorial_step, viewport, user_agent, recent_errors, attachments_json, status
-        FROM feedback_items
-        ORDER BY id DESC
-        LIMIT ?
-      `,
-      )
-      .all(clampedLimit) as unknown as FeedbackRow[];
-
-    return rows.map((row) => {
-      let recentErrors: string[] = [];
-      if (row.recent_errors) {
-        try {
-          const parsed = JSON.parse(row.recent_errors) as unknown;
-          if (Array.isArray(parsed)) {
-            recentErrors = parsed.filter((v): v is string => typeof v === 'string').slice(0, 5);
-          }
-        } catch {
-          recentErrors = [];
+  private mapFeedbackRow(row: FeedbackRow): FeedbackItemRecord {
+    let recentErrors: string[] = [];
+    if (row.recent_errors) {
+      try {
+        const parsed = JSON.parse(row.recent_errors) as unknown;
+        if (Array.isArray(parsed)) {
+          recentErrors = parsed.filter((v): v is string => typeof v === 'string').slice(0, 5);
         }
+      } catch {
+        recentErrors = [];
       }
-      let attachments: FeedbackAttachmentMeta[] = [];
-      if (row.attachments_json) {
-        try {
-          const parsed = JSON.parse(row.attachments_json) as unknown;
-          if (Array.isArray(parsed)) {
-            attachments = parsed.filter(
+    }
+    let attachments: FeedbackAttachmentMeta[] = [];
+    if (row.attachments_json) {
+      try {
+        const parsed = JSON.parse(row.attachments_json) as unknown;
+        if (Array.isArray(parsed)) {
+          attachments = parsed
+            .filter(
               (v): v is FeedbackAttachmentMeta =>
                 typeof v === 'object' &&
                 v !== null &&
                 typeof (v as FeedbackAttachmentMeta).filename === 'string' &&
                 typeof (v as FeedbackAttachmentMeta).mimeType === 'string' &&
                 typeof (v as FeedbackAttachmentMeta).sizeBytes === 'number',
-            ).slice(0, 3);
-          }
-        } catch {
-          attachments = [];
+            )
+            .slice(0, 3);
+        }
+      } catch {
+        attachments = [];
+      }
+    }
+    const status: FeedbackStatus = row.status === 'closed' ? 'closed' : 'open';
+    return {
+      id: row.id,
+      createdAt: row.created_at,
+      userId: row.user_id,
+      quwanId: row.quwan_id,
+      nickname: row.nickname,
+      category: row.category as FeedbackCategory,
+      message: row.message,
+      mapId: row.map_id,
+      tutorialStep: row.tutorial_step,
+      viewport: row.viewport,
+      userAgent: row.user_agent,
+      recentErrors,
+      attachments,
+      status,
+      closedAt: row.closed_at ?? null,
+      resolutionNote: row.resolution_note ?? null,
+    };
+  }
+
+  listFeedback(limit = 50, status: FeedbackStatusFilter = 'all'): FeedbackItemRecord[] {
+    const clampedLimit = Math.max(1, Math.min(200, Math.floor(Number.isFinite(limit) ? limit : 50)));
+    const baseSelect = `
+      SELECT
+        id, created_at, user_id, quwan_id, nickname, category, message,
+        map_id, tutorial_step, viewport, user_agent, recent_errors,
+        attachments_json, status, closed_at, resolution_note
+      FROM feedback_items
+    `;
+    const rows =
+      status === 'open' || status === 'closed'
+        ? (this.db
+            .prepare(`${baseSelect} WHERE status = ? ORDER BY id DESC LIMIT ?`)
+            .all(status, clampedLimit) as unknown as FeedbackRow[])
+        : (this.db
+            .prepare(`${baseSelect} ORDER BY id DESC LIMIT ?`)
+            .all(clampedLimit) as unknown as FeedbackRow[]);
+
+    return rows.map((row) => this.mapFeedbackRow(row));
+  }
+
+  getFeedbackById(id: number): FeedbackItemRecord | null {
+    if (!Number.isInteger(id) || id <= 0) {
+      return null;
+    }
+    const row = this.db
+      .prepare(
+        `
+        SELECT
+          id, created_at, user_id, quwan_id, nickname, category, message,
+          map_id, tutorial_step, viewport, user_agent, recent_errors,
+          attachments_json, status, closed_at, resolution_note
+        FROM feedback_items
+        WHERE id = ?
+        LIMIT 1
+      `,
+      )
+      .get(id) as FeedbackRow | undefined;
+
+    return row ? this.mapFeedbackRow(row) : null;
+  }
+
+  private mapPlayerMailRow(row: PlayerMailRow): PlayerMailRecord {
+    return {
+      id: Number(row.id),
+      userId: row.user_id === null ? null : Number(row.user_id),
+      quwanId: row.quwan_id ?? null,
+      kind: row.kind,
+      refFeedbackId: row.ref_feedback_id === null ? null : Number(row.ref_feedback_id),
+      sender: row.sender,
+      title: row.title,
+      body: row.body,
+      rewardPearls: Number(row.reward_pearls ?? 0),
+      rewardStamps: Number(row.reward_stamps ?? 0),
+      rewardVouchers: Number(row.reward_vouchers ?? 0),
+      createdAt: row.created_at,
+      readAt: row.read_at ?? null,
+      claimedAt: row.claimed_at ?? null,
+    };
+  }
+
+  updateFeedbackStatus(
+    id: number,
+    status: FeedbackStatus,
+    resolutionNote?: string | null,
+    options?: UpdateFeedbackStatusOptions,
+  ): UpdateFeedbackStatusResult | null {
+    const existing = this.getFeedbackById(id);
+    if (!existing) {
+      return null;
+    }
+    const nowIso = new Date(this.now()).toISOString();
+    const closedAt = status === 'closed' ? nowIso : null;
+    const nextNote =
+      resolutionNote !== undefined
+        ? sanitizeFeedbackResolutionNote(resolutionNote)
+        : status === 'closed'
+          ? existing.resolutionNote
+          : null;
+    const sendThankYouMail = options?.sendThankYouMail ?? true;
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db
+        .prepare(
+          `
+          UPDATE feedback_items
+          SET status = ?, closed_at = ?, resolution_note = ?
+          WHERE id = ?
+        `,
+        )
+        .run(status, closedAt, nextNote, id);
+
+      let thankYouMailSent = false;
+      let mail: PlayerMailRecord | null = null;
+      const cleanQuwanId =
+        typeof existing.quwanId === 'string' && existing.quwanId.trim().length > 0
+          ? existing.quwanId.trim()
+          : null;
+
+      if (status === 'closed' && sendThankYouMail && (existing.userId !== null || cleanQuwanId !== null)) {
+        const body = buildFeedbackThanksBody(existing.message, nextNote);
+        const mailInfo = this.db
+          .prepare(
+            `
+            INSERT OR IGNORE INTO player_mails (
+              user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+              reward_pearls, reward_stamps, reward_vouchers, created_at
+            ) VALUES (?, ?, 'feedback_thanks', ?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+          )
+          .run(
+            existing.userId,
+            cleanQuwanId,
+            existing.id,
+            FEEDBACK_THANKS_SENDER,
+            FEEDBACK_THANKS_TITLE,
+            body,
+            FEEDBACK_THANKS_REWARD_PEARLS,
+            FEEDBACK_THANKS_REWARD_STAMPS,
+            FEEDBACK_THANKS_REWARD_VOUCHERS,
+            nowIso,
+          );
+        thankYouMailSent = Number(mailInfo.changes) > 0;
+        if (thankYouMailSent) {
+          const mailRow = this.db
+            .prepare(
+              `
+              SELECT
+                id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+                reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
+              FROM player_mails
+              WHERE id = ?
+              LIMIT 1
+            `,
+            )
+            .get(Number(mailInfo.lastInsertRowid)) as PlayerMailRow | undefined;
+          mail = mailRow ? this.mapPlayerMailRow(mailRow) : null;
         }
       }
+
+      const item = this.getFeedbackById(id);
+      this.db.exec('COMMIT');
+      if (!item) {
+        return null;
+      }
+      return { item, thankYouMailSent, mail };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  listPlayerMails(userId: number, quwanId: string | null, limit = 50): PlayerMailRecord[] {
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return [];
+    }
+    const clampedLimit = Math.max(1, Math.min(200, Math.floor(Number.isFinite(limit) ? limit : 50)));
+    const cleanQuwanId = quwanId && quwanId.trim().length > 0 ? quwanId.trim() : null;
+    const rows = this.db
+      .prepare(
+        `
+        SELECT
+          id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+          reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
+        FROM player_mails
+        WHERE user_id = ? OR (? IS NOT NULL AND quwan_id = ?)
+        ORDER BY id DESC
+        LIMIT ?
+      `,
+      )
+      .all(userId, cleanQuwanId, cleanQuwanId, clampedLimit) as unknown as PlayerMailRow[];
+
+    return rows.map((row) => this.mapPlayerMailRow(row));
+  }
+
+  markPlayerMailRead(
+    mailId: number,
+    userId: number,
+    quwanId: string | null,
+  ): PlayerMailRecord | null {
+    if (!Number.isInteger(mailId) || mailId <= 0 || !Number.isInteger(userId) || userId <= 0) {
+      return null;
+    }
+    const nowIso = new Date(this.now()).toISOString();
+    const cleanQuwanId = quwanId && quwanId.trim().length > 0 ? quwanId.trim() : null;
+    this.db
+      .prepare(
+        `
+        UPDATE player_mails
+        SET read_at = COALESCE(read_at, ?)
+        WHERE id = ? AND (user_id = ? OR (? IS NOT NULL AND quwan_id = ?))
+      `,
+      )
+      .run(nowIso, mailId, userId, cleanQuwanId, cleanQuwanId);
+
+    const row = this.db
+      .prepare(
+        `
+        SELECT
+          id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+          reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
+        FROM player_mails
+        WHERE id = ? AND (user_id = ? OR (? IS NOT NULL AND quwan_id = ?))
+        LIMIT 1
+      `,
+      )
+      .get(mailId, userId, cleanQuwanId, cleanQuwanId) as PlayerMailRow | undefined;
+
+    return row ? this.mapPlayerMailRow(row) : null;
+  }
+
+  claimPlayerMail(
+    mailId: number,
+    userId: number,
+    quwanId: string | null,
+  ): { mail: PlayerMailRecord; newlyClaimed: boolean } | null {
+    if (!Number.isInteger(mailId) || mailId <= 0 || !Number.isInteger(userId) || userId <= 0) {
+      return null;
+    }
+    const nowIso = new Date(this.now()).toISOString();
+    const cleanQuwanId = quwanId && quwanId.trim().length > 0 ? quwanId.trim() : null;
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const info = this.db
+        .prepare(
+          `
+          UPDATE player_mails
+          SET claimed_at = ?, read_at = COALESCE(read_at, ?)
+          WHERE id = ?
+            AND (user_id = ? OR (? IS NOT NULL AND quwan_id = ?))
+            AND claimed_at IS NULL
+        `,
+        )
+        .run(nowIso, nowIso, mailId, userId, cleanQuwanId, cleanQuwanId);
+
+      const row = this.db
+        .prepare(
+          `
+          SELECT
+            id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+            reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
+          FROM player_mails
+          WHERE id = ? AND (user_id = ? OR (? IS NOT NULL AND quwan_id = ?))
+          LIMIT 1
+        `,
+        )
+        .get(mailId, userId, cleanQuwanId, cleanQuwanId) as PlayerMailRow | undefined;
+
+      this.db.exec('COMMIT');
+      if (!row) {
+        return null;
+      }
       return {
-        id: row.id,
-        createdAt: row.created_at,
-        userId: row.user_id,
-        quwanId: row.quwan_id,
-        nickname: row.nickname,
-        category: row.category as FeedbackCategory,
-        message: row.message,
-        mapId: row.map_id,
-        tutorialStep: row.tutorial_step,
-        viewport: row.viewport,
-        userAgent: row.user_agent,
-        recentErrors,
-        attachments,
-        status: row.status,
+        mail: this.mapPlayerMailRow(row),
+        newlyClaimed: Number(info.changes) > 0,
       };
-    });
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
   }
 
   insertTelemetryBatch(input: InsertTelemetryBatchInput): number {

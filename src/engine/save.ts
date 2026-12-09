@@ -10,9 +10,10 @@ import type {
   HuntKind,
   HuntModuleState,
   SaveSlot,
+  SpriteInstance,
   V3SaveExtension,
 } from '../data/types.ts';
-import type { StarterId } from '../data/sprites.ts';
+import { SPECIES, type StarterId } from '../data/sprites.ts';
 import {
   DAILY_ACTIVITY_TASKS,
   HONOR_VIP_TIERS,
@@ -202,6 +203,73 @@ export function createDefaultV3State(dayKey = todayKey()): V3SaveExtension {
 }
 
 /**
+ * 幂等修复存档内精灵的 `isStarter` 标记：
+ * 1. 仓库 (`storage`) 中任何精灵都不应残留 `isStarter: true`（例如满队时溢出进仓的剧情赠宠）。
+ * 2. 随身队伍 (`party`) 中最多只保留 1 只 `isStarter: true` 精灵：
+ *    优先保留基础形态匹配 `starterId` 的第一只；若无匹配则仅保留第一只带 `isStarter: true` 的精灵。
+ */
+export function sanitizeStarterFlags(
+  party: SpriteInstance[],
+  storage: SpriteInstance[],
+  starterId?: string | null,
+): { party: SpriteInstance[]; storage: SpriteInstance[]; changed: boolean } {
+  let storageChanged = false;
+  const nextStorage = storage.map((pet) => {
+    if (!pet || !pet.isStarter) return pet;
+    storageChanged = true;
+    const { isStarter: _removed, ...rest } = pet;
+    return rest;
+  });
+
+  const flaggedIndices: number[] = [];
+  for (let i = 0; i < party.length; i += 1) {
+    if (party[i]?.isStarter) {
+      flaggedIndices.push(i);
+    }
+  }
+
+  if (flaggedIndices.length <= 1) {
+    return {
+      party,
+      storage: storageChanged ? nextStorage : storage,
+      changed: storageChanged,
+    };
+  }
+
+  const starterBase =
+    typeof starterId === 'string' && starterId.length > 0
+      ? (SPECIES[starterId]?.baseStageId ?? starterId)
+      : '';
+
+  let keepIdx = flaggedIndices[0]!;
+  if (starterBase) {
+    const matched = flaggedIndices.find((idx) => {
+      const pet = party[idx];
+      if (!pet) return false;
+      const baseId = SPECIES[pet.speciesId]?.baseStageId ?? pet.speciesId;
+      return baseId === starterBase;
+    });
+    if (matched !== undefined) {
+      keepIdx = matched;
+    }
+  }
+
+  let partyChanged = false;
+  const nextParty = party.map((pet, idx) => {
+    if (!pet || !pet.isStarter || idx === keepIdx) return pet;
+    partyChanged = true;
+    const { isStarter: _removed, ...rest } = pet;
+    return rest;
+  });
+
+  return {
+    party: partyChanged ? nextParty : party,
+    storage: storageChanged ? nextStorage : storage,
+    changed: partyChanged || storageChanged,
+  };
+}
+
+/**
  * 惰性补全旧版 v1/v2 存档中的 V3 扩展字段，绝不破坏任何既有数据！
  */
 export function ensureV3State(save: SaveSlot): SaveSlot & { v3: V3SaveExtension } {
@@ -324,6 +392,14 @@ export function ensureV3State(save: SaveSlot): SaveSlot & { v3: V3SaveExtension 
     dragonOrbClaimedCount: Math.max(0, Math.floor(raw?.dragonOrbClaimedCount ?? 0)),
   };
 
+  const rawParty = Array.isArray(save.party) ? save.party : [];
+  const rawStorage = Array.isArray(save.storage) ? save.storage : [];
+  const { party: safeParty, storage: safeStorage } = sanitizeStarterFlags(
+    rawParty,
+    rawStorage,
+    save.starterId,
+  );
+
   return {
     ...save,
     maxStamina:
@@ -334,8 +410,8 @@ export function ensureV3State(save: SaveSlot): SaveSlot & { v3: V3SaveExtension 
       typeof save.stamina === 'number' && Number.isFinite(save.stamina)
         ? Math.max(0, save.stamina)
         : 100,
-    party: Array.isArray(save.party) ? save.party : [],
-    storage: Array.isArray(save.storage) ? save.storage : [],
+    party: safeParty,
+    storage: safeStorage,
     seenSpecies: Array.isArray(save.seenSpecies) ? save.seenSpecies : [],
     caughtSpecies: Array.isArray(save.caughtSpecies) ? save.caughtSpecies : [],
     items: save.items && typeof save.items === 'object' ? save.items : {},
@@ -680,8 +756,15 @@ export function loadSaveStore(userId?: number | null): SaveStore {
 export function saveSlot(slot: SaveSlot, userId?: number | null): SaveStore {
   const key = getUserSaveStorageKey(userId);
   const store = parseSaveStoreRaw(readRaw(key));
+  const { party, storage } = sanitizeStarterFlags(
+    Array.isArray(slot.party) ? slot.party : [],
+    Array.isArray(slot.storage) ? slot.storage : [],
+    slot.starterId,
+  );
   const updated: SaveSlot = {
     ...slot,
+    party,
+    storage,
     version: SAVE_VERSION,
     updatedAt: new Date().toISOString(),
   };
@@ -973,7 +1056,6 @@ export function createDemoMemorySave(slotIndex: 0 | 1 | 2): SaveSlot {
   const liebowang = createSpriteInstance('liebowang', 42, {
     gender: 'M',
     nature: '大胆',
-    isStarter: true,
     crownTarget: 4,
     ivs: { hp: 25, atk: 23, def: 25, spatk: 24, spdef: 24, spd: 22 },
     evs: { hp: 180, atk: 40, def: 180, spatk: 80, spdef: 30, spd: 0 },

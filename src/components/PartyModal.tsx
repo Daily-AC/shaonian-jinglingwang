@@ -165,6 +165,8 @@ const ITEM_SUB_TABS: ReadonlyArray<{ key: ItemSubFilter; label: string; title: s
 ];
 
 const QUICK_STORAGE_TYPES: ReadonlyArray<ElementType> = ['火', '水', '草', '电'];
+const STARTER_LOCK_HINT =
+  '仅开局第1只伴生主宠锁定随身（享有61级以上吃经验果实的专属特权）；剧情赠宠与其余精灵均可自由存入仓库。';
 const PET_ITEMS_PAGE_SIZE = 12;
 const STORAGE_PAGE_SIZE = 15;
 
@@ -985,7 +987,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
     }
     if (pPet.isStarter) {
       audio.playSfx('heartPop');
-      onToast(`「${spriteName(pPet)}」是你的初始伙伴，不能换回仓库哦！请点选其他出战位。`);
+      onToast(`「${spriteName(pPet)}」是开局伴生主宠，${STARTER_LOCK_HINT}`);
       return;
     }
     const sName = spriteName(sPet);
@@ -1017,7 +1019,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
     const nm = spriteName(pPet);
     if (pPet.isStarter) {
       audio.playSfx('heartPop');
-      onToast(`「${nm}」是你的初始伙伴，舍不得离开你哦！`);
+      onToast(`「${nm}」是开局伴生主宠，${STARTER_LOCK_HINT}`);
       return;
     }
     const chk = canMoveToStorage(pPet, save.party);
@@ -1585,6 +1587,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                                 type="button"
                                 className="party-hd-btn party-hd-btn--gold"
                                 disabled={anchorPartyPet.isStarter}
+                                title={anchorPartyPet.isStarter ? STARTER_LOCK_HINT : undefined}
                                 onClick={() => swapStorageIntoPartySlot(selectedPet.inst.uid, safePartyIdx)}
                               >
                                 与 {safePartyIdx + 1} 号位互换
@@ -1611,6 +1614,13 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                             className="party-hd-btn party-hd-btn--copper"
                             disabled={selectedPet.inst.isStarter || save.party.length <= 1}
                             onClick={() => handleDeposit(selectedPet.inst.uid)}
+                            title={
+                              selectedPet.inst.isStarter
+                                ? STARTER_LOCK_HINT
+                                : save.party.length <= 1
+                                  ? '随身队伍至少需保留 1 只出战精灵'
+                                  : '将该精灵放入精灵仓库'
+                            }
                           >
                             {selectedPet.inst.isStarter ? '初始伙伴' : '放入仓库'}
                           </button>

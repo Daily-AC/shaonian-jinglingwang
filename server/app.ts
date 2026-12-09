@@ -15,7 +15,12 @@ import {
   validateSaveSlotPayload,
   type FeedbackAttachmentMeta,
 } from '../shared/protocol.ts';
-import { AppDatabase, type TelemetryBatchItem } from './db.ts';
+import {
+  AppDatabase,
+  type FeedbackStatus,
+  type FeedbackStatusFilter,
+  type TelemetryBatchItem,
+} from './db.ts';
 import { loadChangelog, renderUpdatesHtml } from './changelog.ts';
 import {
   OpsMetricsCollector,
@@ -286,6 +291,21 @@ function parsePositiveIntQuery(
   const parsed = Number(raw);
   if (!Number.isFinite(parsed)) return fallback;
   return Math.max(min, Math.min(max, Math.floor(parsed)));
+}
+
+function parseFeedbackStatusQuery(
+  rawUrl: string | undefined,
+): { ok: true; status: FeedbackStatusFilter } | { ok: false } {
+  if (!rawUrl) return { ok: true, status: 'all' };
+  const qIdx = rawUrl.indexOf('?');
+  if (qIdx < 0) return { ok: true, status: 'all' };
+  const params = new URLSearchParams(rawUrl.slice(qIdx + 1));
+  if (!params.has('status')) return { ok: true, status: 'all' };
+  const raw = params.get('status');
+  if (raw === 'open' || raw === 'closed' || raw === 'all') {
+    return { ok: true, status: raw };
+  }
+  return { ok: false };
 }
 
 async function readJsonBody(
@@ -1332,9 +1352,164 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         sendJson(res, 403, { error: 'forbidden' });
         return;
       }
+      const statusRes = parseFeedbackStatusQuery(req.url);
+      if (!statusRes.ok) {
+        sendJson(res, 400, {
+          error: 'INVALID_STATUS',
+          message: 'status 查询参数仅支持 open、closed 或 all',
+        });
+        return;
+      }
       const limit = parsePositiveIntQuery(req.url, 'limit', 50, 1, 200);
-      const items = measureSql(rawDb, 'admin.listFeedback', () => db.listFeedback(limit), now);
+      const items = measureSql(
+        rawDb,
+        'admin.listFeedback',
+        () => db.listFeedback(limit, statusRes.status),
+        now,
+      );
       sendJson(res, 200, { ok: true, items });
+      return;
+    }
+
+    const feedbackPatchMatch = /^\/api\/admin\/feedback\/(\d+)$/.exec(pathname);
+    if (method === 'PATCH' && feedbackPatchMatch?.[1]) {
+      if (!isAuthorizedAdmin(req)) {
+        sendJson(res, 403, { error: 'forbidden' });
+        return;
+      }
+      const feedbackId = Number(feedbackPatchMatch[1]);
+      if (!Number.isSafeInteger(feedbackId) || feedbackId <= 0) {
+        sendJson(res, 400, { error: 'INVALID_FEEDBACK_ID', message: '反馈编号无效' });
+        return;
+      }
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      if (body.status !== 'open' && body.status !== 'closed') {
+        sendJson(res, 400, { error: 'INVALID_STATUS', message: 'status 必须为 open 或 closed' });
+        return;
+      }
+      let note: string | null | undefined;
+      if (body.note !== undefined) {
+        if (body.note === null) {
+          note = null;
+        } else if (typeof body.note === 'string') {
+          note = sanitizeSingleLine(body.note, 300);
+        } else {
+          sendJson(res, 400, { error: 'INVALID_NOTE', message: 'note 必须为字符串或 null' });
+          return;
+        }
+      }
+      let sendThankYouMail = true;
+      if (body.sendMail !== undefined) {
+        if (typeof body.sendMail !== 'boolean') {
+          sendJson(res, 400, { error: 'INVALID_SEND_MAIL', message: 'sendMail 必须为布尔值' });
+          return;
+        }
+        sendThankYouMail = body.sendMail;
+      }
+      const status: FeedbackStatus = body.status;
+      const updated = measureSql(
+        rawDb,
+        'admin.updateFeedbackStatus',
+        () => db.updateFeedbackStatus(feedbackId, status, note, { sendThankYouMail }),
+        now,
+      );
+      if (!updated) {
+        sendJson(res, 404, { error: 'NOT_FOUND', message: '未找到对应反馈记录' });
+        return;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        item: updated.item,
+        thankYouMailSent: updated.thankYouMailSent,
+      });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/mails') {
+      const user = db.getSessionUser(extractAuthToken(req));
+      if (!user) {
+        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+        return;
+      }
+      const limit = parsePositiveIntQuery(req.url, 'limit', 50, 1, 200);
+      const mails = measureSql(
+        rawDb,
+        'mails.list',
+        () => db.listPlayerMails(user.id, user.quwanId, limit),
+        now,
+      );
+      const unreadCount = mails.reduce((acc, m) => acc + (m.readAt === null ? 1 : 0), 0);
+      sendJson(res, 200, { ok: true, mails, unreadCount });
+      return;
+    }
+
+    const mailReadMatch = /^\/api\/mails\/(\d+)\/read$/.exec(pathname);
+    if (method === 'POST' && mailReadMatch?.[1]) {
+      const user = db.getSessionUser(extractAuthToken(req));
+      if (!user) {
+        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+        return;
+      }
+      const mailId = Number(mailReadMatch[1]);
+      if (!Number.isSafeInteger(mailId) || mailId <= 0) {
+        sendJson(res, 400, { error: 'INVALID_MAIL_ID', message: '邮件编号无效' });
+        return;
+      }
+      const mail = measureSql(
+        rawDb,
+        'mails.read',
+        () => db.markPlayerMailRead(mailId, user.id, user.quwanId),
+        now,
+      );
+      if (!mail) {
+        sendJson(res, 404, { error: 'NOT_FOUND', message: '未找到对应邮件' });
+        return;
+      }
+      sendJson(res, 200, { ok: true, mail });
+      return;
+    }
+
+    const mailClaimMatch = /^\/api\/mails\/(\d+)\/claim$/.exec(pathname);
+    if (method === 'POST' && mailClaimMatch?.[1]) {
+      const user = db.getSessionUser(extractAuthToken(req));
+      if (!user) {
+        sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+        return;
+      }
+      const mailId = Number(mailClaimMatch[1]);
+      if (!Number.isSafeInteger(mailId) || mailId <= 0) {
+        sendJson(res, 400, { error: 'INVALID_MAIL_ID', message: '邮件编号无效' });
+        return;
+      }
+      const claimRes = measureSql(
+        rawDb,
+        'mails.claim',
+        () => db.claimPlayerMail(mailId, user.id, user.quwanId),
+        now,
+      );
+      if (!claimRes) {
+        sendJson(res, 404, { error: 'NOT_FOUND', message: '未找到对应邮件' });
+        return;
+      }
+      const { mail, newlyClaimed } = claimRes;
+      const voucherBalance =
+        newlyClaimed && mail.rewardVouchers > 0
+          ? quotaStore.grantVouchers(user.id, mail.rewardVouchers, now())
+          : quotaStore.getQuotaState(user.id, now()).voucherBalance;
+      const granted = newlyClaimed
+        ? {
+            pearls: mail.rewardPearls,
+            stamps: mail.rewardStamps,
+            vouchers: mail.rewardVouchers,
+          }
+        : { pearls: 0, stamps: 0, vouchers: 0 };
+      sendJson(res, 200, {
+        ok: true,
+        mail,
+        newlyClaimed,
+        granted,
+        voucherBalance,
+      });
       return;
     }
 

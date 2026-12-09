@@ -16,6 +16,7 @@
  *   node scripts/loop/collect-inbox.mjs --out report.md        # Write digest to file
  *   node scripts/loop/collect-inbox.mjs --json                 # Output structured JSON
  *   node scripts/loop/collect-inbox.mjs --all                  # Ignore cursor (show full window)
+ *   node scripts/loop/collect-inbox.mjs --open-only            # Filter feedback items to status='open'
  *   node scripts/loop/collect-inbox.mjs --commit-cursor        # Persist new high-water IDs
  *   node scripts/loop/collect-inbox.mjs --skip-qq              # Skip QQ source
  *   node scripts/loop/collect-inbox.mjs --skip-db              # Skip SQLite source
@@ -78,6 +79,7 @@ const opts = {
     (Array.isArray(localCfg.botUserIds) ? localCfg.botUserIds : []).map((x) => String(x)),
   ),
   all: false,
+  openOnly: false,
   commitCursor: false,
   pullImages: false,
   skipQq: false,
@@ -105,6 +107,8 @@ for (let i = 0; i < argv.length; i++) {
     process.exit(0);
   } else if (a === '--all') {
     opts.all = true;
+  } else if (a === '--open-only') {
+    opts.openOnly = true;
   } else if (a === '--commit-cursor') {
     opts.commitCursor = true;
   } else if (a === '--pull-images') {
@@ -219,6 +223,7 @@ const dbPath = process.argv[1];
 const days = Math.max(1, Math.min(90, Number(process.argv[2] || 7)));
 const fbLimit = Math.max(1, Math.min(200, Number(process.argv[3] || 50)));
 const errLimit = Math.max(1, Math.min(200, Number(process.argv[4] || 30)));
+const openOnly = process.argv[5] === '1';
 const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
 function hasTable(name) {
   return Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name));
@@ -232,12 +237,28 @@ let maxFeedbackId = 0;
 if (hasTable('feedback_items')) {
   const cols = db.prepare('PRAGMA table_info(feedback_items)').all();
   const hasAttach = cols.some((c) => c.name === 'attachments_json');
+  const hasStatus = cols.some((c) => c.name === 'status');
+  const hasClosedAt = cols.some((c) => c.name === 'closed_at');
+  const hasResolutionNote = cols.some((c) => c.name === 'resolution_note');
   const mx = db.prepare('SELECT MAX(id) AS m FROM feedback_items').get();
   maxFeedbackId = Number(mx?.m || 0);
+  const selectCols = [
+    'id',
+    'created_at',
+    'category',
+    'quwan_id',
+    'map_id',
+    'tutorial_step',
+    'message',
+    ...(hasAttach ? ['attachments_json'] : []),
+    ...(hasStatus ? ['status'] : []),
+    ...(hasClosedAt ? ['closed_at'] : []),
+    ...(hasResolutionNote ? ['resolution_note'] : []),
+  ];
+  const whereClause = openOnly && hasStatus ? " WHERE status = 'open'" : '';
   const rows = db.prepare(
-    'SELECT id, created_at, category, quwan_id, map_id, tutorial_step, message' +
-    (hasAttach ? ', attachments_json' : '') +
-    ' FROM feedback_items ORDER BY id DESC LIMIT ?'
+    'SELECT ' + selectCols.join(', ') +
+    ' FROM feedback_items' + whereClause + ' ORDER BY id DESC LIMIT ?'
   ).all(fbLimit);
   feedback = rows.reverse().map((r) => {
     let attachments = [];
@@ -256,6 +277,9 @@ if (hasTable('feedback_items')) {
       tutorial_step: r.tutorial_step,
       message: r.message,
       attachments,
+      status: hasStatus && r.status === 'closed' ? 'closed' : 'open',
+      closed_at: hasClosedAt ? (r.closed_at ?? null) : null,
+      resolution_note: hasResolutionNote ? (r.resolution_note ?? null) : null,
     };
   });
 }
@@ -317,6 +341,7 @@ function fetchDbSnapshot() {
         String(opts.days),
         String(opts.feedbackLimit),
         String(opts.errorLimit),
+        opts.openOnly ? '1' : '0',
       ],
       { encoding: 'utf8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
     );
@@ -333,6 +358,7 @@ CONTAINER_OVERRIDE="$4"
 DAYS="$5"
 FB_LIMIT="$6"
 ERR_LIMIT="$7"
+OPEN_ONLY="$8"
 JS_CODE="$(printf '%s' "$SCRIPT_B64" | base64 -d)"
 DATA_DIR="$(dirname "$REMOTE_HOST_DB")"
 CONTAINER="$CONTAINER_OVERRIDE"
@@ -352,7 +378,7 @@ if [[ -z "$CONTAINER" ]]; then
   echo "Error: snjlw container not found on $(hostname)" >&2
   exit 1
 fi
-docker exec "$CONTAINER" node --no-warnings -e "$JS_CODE" "$CONTAINER_DB" "$DAYS" "$FB_LIMIT" "$ERR_LIMIT"
+docker exec "$CONTAINER" node --no-warnings -e "$JS_CODE" "$CONTAINER_DB" "$DAYS" "$FB_LIMIT" "$ERR_LIMIT" "$OPEN_ONLY"
 `;
   const stdout = execFileSync(
     'ssh',
@@ -372,6 +398,7 @@ docker exec "$CONTAINER" node --no-warnings -e "$JS_CODE" "$CONTAINER_DB" "$DAYS
       String(opts.days),
       String(opts.feedbackLimit),
       String(opts.errorLimit),
+      opts.openOnly ? '1' : '0',
     ],
     { input: remoteScript, encoding: 'utf8', timeout: 25000, maxBuffer: 8 * 1024 * 1024 },
   );
@@ -468,6 +495,9 @@ if (!opts.skipDb) {
     feedbackNew = opts.all
       ? snap.feedback
       : snap.feedback.filter((r) => r.id > prevCursor.lastFeedbackId);
+    if (opts.openOnly) {
+      feedbackNew = feedbackNew.filter((r) => r.status === 'open');
+    }
     errorsNew = opts.all
       ? snap.errors
       : snap.errors.filter((r) => r.id > prevCursor.lastErrorId);
@@ -529,6 +559,7 @@ const errorGroups = [...errorGroupsMap.values()].sort((a, b) => b.count - a.coun
 const result = {
   collectedAt,
   mode: opts.all ? 'full-window' : 'incremental',
+  openOnly: opts.openOnly,
   groupId: opts.groupId,
   cursorPath: opts.cursorPath,
   cursorCommitted,
@@ -592,16 +623,17 @@ function renderMarkdown(r) {
   }
 
   lines.push('');
-  lines.push(`## 1. 游戏内意见信箱（${r.feedback.length} 条）`);
+  lines.push(`## 1. 游戏内意见信箱（${r.feedback.length} 条${opts.openOnly ? ' · 仅 open' : ''}）`);
   if (r.feedback.length === 0) {
     lines.push('_（无新增反馈）_');
   } else {
-    lines.push('| ID | 时间 (UTC) | 分类 | 趣丸号 | 地图 / 步数 | 截图 | 内容 |');
-    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    lines.push('| ID | 状态 | 时间 (UTC) | 分类 | 趣丸号 | 地图 / 步数 | 截图 | 内容 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
     for (const fb of r.feedback) {
       const imgs = fb.attachments.length > 0 ? fb.attachments.join(', ') : '-';
+      const noteSuffix = fb.resolution_note ? ` [备注: ${fb.resolution_note}]` : '';
       lines.push(
-        `| ${fb.id} | ${escMd(fb.created_at).slice(0, 19)} | ${escMd(fb.category)} | ${escMd(fb.quwan_id)} | ${escMd(fb.map_id)} / ${fb.tutorial_step ?? '-'} | ${escMd(imgs)} | ${escMd(fb.message)} |`,
+        `| ${fb.id} | ${escMd(fb.status || 'open')} | ${escMd(fb.created_at).slice(0, 19)} | ${escMd(fb.category)} | ${escMd(fb.quwan_id)} | ${escMd(fb.map_id)} / ${fb.tutorial_step ?? '-'} | ${escMd(imgs)} | ${escMd(fb.message + noteSuffix)} |`,
       );
     }
   }
