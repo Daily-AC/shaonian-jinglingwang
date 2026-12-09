@@ -1535,3 +1535,86 @@ export const CrownStrip: React.FC<CrownStripProps> = ({
 export const QualityCrowns: React.FC<{ grade: number; size?: number }> = ({ grade, size = 16 }) => (
   <CrownStrip quality={grade} size={size} showEmpty />
 );
+
+export interface MailAlertEnvelopeButtonProps {
+  unreadCount: number;
+  placement: 'overworld' | 'home' | 'manor';
+  onClick: () => void;
+}
+
+/** 2013 风格浮动火漆奶油信封新信提醒（野外 / 小屋 / 庄园通用） */
+export const MailAlertEnvelopeButton: React.FC<MailAlertEnvelopeButtonProps> = ({
+  unreadCount,
+  placement,
+  onClick,
+}) => {
+  const uid = useId().replace(/:/g, '');
+  const badgeText = unreadCount > 99 ? '99+' : String(unreadCount);
+
+  return (
+    <button
+      type="button"
+      className={`hud-float-icon-btn h13-mail-alert-btn h13-mail-alert-btn--${placement}`}
+      onClick={onClick}
+      aria-label={`精灵信箱，有 ${unreadCount} 封未读新信`}
+      title={`精灵信箱 · 有 ${unreadCount} 封未读新信（点击查看并领取谢礼）`}
+    >
+      <span className="h13-mail-alert-badge tabular" aria-hidden="true">
+        {badgeText}
+      </span>
+      <span className="h13-mail-alert-art" aria-hidden="true">
+        <svg width="42" height="32" viewBox="0 0 56 44" fill="none">
+          <defs>
+            <linearGradient id={`${uid}_paper`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FFFDF4" />
+              <stop offset="62%" stopColor="#FBEAB8" />
+              <stop offset="100%" stopColor="#E9C77B" />
+            </linearGradient>
+            <linearGradient id={`${uid}_flap`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FFF6CE" />
+              <stop offset="55%" stopColor="#F8D26A" />
+              <stop offset="100%" stopColor="#D99824" />
+            </linearGradient>
+            <radialGradient id={`${uid}_wax`} cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#FF7A68" />
+              <stop offset="48%" stopColor="#D92B1B" />
+              <stop offset="100%" stopColor="#851107" />
+            </radialGradient>
+          </defs>
+          {/* Soft sparkle stars */}
+          <path d="M6 7L7.2 4.2L8.4 7L11.2 8.2L8.4 9.4L7.2 12.2L6 9.4L3.2 8.2Z" fill="#FFE866" stroke="#1E0B03" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M47 4.5L47.9 2.4L48.8 4.5L50.9 5.4L48.8 6.3L47.9 8.4L47 6.3L44.9 5.4Z" fill="#FFF4B0" stroke="#1E0B03" strokeWidth="1.1" strokeLinejoin="round" />
+          {/* Cream envelope body */}
+          <rect
+            x="6"
+            y="10"
+            width="44"
+            height="30"
+            rx="5"
+            fill={`url(#${uid}_paper)`}
+            stroke="#1E0B03"
+            strokeWidth="2.5"
+          />
+          {/* Subtle inner folds */}
+          <path d="M8.5 38L22 25.5M47.5 38L34 25.5" stroke="#B67B32" strokeWidth="1.8" strokeLinecap="round" opacity="0.72" />
+          {/* Golden top flap */}
+          <path
+            d="M7.5 11.5L28 27L48.5 11.5"
+            fill={`url(#${uid}_flap)`}
+            stroke="#1E0B03"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          {/* Crimson-gold wax seal */}
+          <circle cx="28" cy="25.5" r="7.2" fill={`url(#${uid}_wax)`} stroke="#1E0B03" strokeWidth="2.1" />
+          <circle cx="28" cy="25.5" r="4.8" fill="none" stroke="#FFD670" strokeWidth="1.1" opacity="0.88" />
+          <path
+            d="M28 21.8L29.1 24.3L31.7 25.5L29.1 26.7L28 29.2L26.9 26.7L24.3 25.5L26.9 24.3Z"
+            fill="#FFF5B8"
+          />
+        </svg>
+      </span>
+      <span className="h13-mail-alert-label">有新信</span>
+    </button>
+  );
+};

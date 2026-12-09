@@ -85,12 +85,17 @@ import {
   type SaveStore,
 } from './engine/save.ts';
 import {
+  claimServerMail,
   fetchMe,
+  fetchPlayerMails,
   fetchSaveSlot,
   fetchSaves,
+  isApiError,
   logoutAccount,
+  markServerMailRead,
+  onServerBuildChanged,
+  type ServerPlayerMail,
 } from './engine/api.ts';
-import { onServerBuildChanged } from './engine/api.ts';
 import { createPendingSyncStore, decideSlotLoad, readPendingSync } from './engine/pendingSync.ts';
 import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
 import { WorldMultiplayerClient, type MultiplayerSnapshot } from './engine/multiplayer.ts';
@@ -119,6 +124,7 @@ import { useQuotaState } from './features/quota/useQuotaState.ts';
 import { audio } from './engine/audio.ts';
 import {
   BagPickupToast,
+  MailAlertEnvelopeButton,
   PearlDot,
   resolveHeroCostumeSprite,
   StampBadge,
@@ -1249,9 +1255,24 @@ export default function App() {
     );
   }, [v3, virtualDay]);
 
+  const [serverMails, setServerMails] = useState<ServerPlayerMail[]>([]);
+  const serverMailsRef = useRef<ServerPlayerMail[]>([]);
+  serverMailsRef.current = serverMails;
+  const serverMailReadInFlightRef = useRef<Set<number>>(new Set());
+
+  const unreadServerMailCount = useMemo(
+    () =>
+      serverMails.filter(
+        (m) =>
+          !m.readAt ||
+          (!m.claimedAt && (m.rewardPearls > 0 || m.rewardStamps > 0 || m.rewardVouchers > 0)),
+      ).length,
+    [serverMails],
+  );
+
   const unreadMailCount = useMemo(
-    () => (v3 ? v3.mailbox.filter((m) => !m.read).length : 0),
-    [v3],
+    () => (v3 ? v3.mailbox.filter((m) => !m.read).length : 0) + unreadServerMailCount,
+    [v3, unreadServerMailCount],
   );
 
   const hasDailySummonReady = useMemo(() => {
@@ -1545,6 +1566,99 @@ export default function App() {
   }, [battle, doubleGrowthActive]);
 
   const [catchupStatusMsg, setCatchupStatusMsg] = useState<string | null>(null);
+
+  const refreshServerMails = useCallback(async () => {
+    const activeAuth = authUserRef.current;
+    if (!activeAuth) {
+      setServerMails([]);
+      return;
+    }
+    const expectedUserId = activeAuth.id;
+    try {
+      const res = await fetchPlayerMails(50);
+      if (authUserRef.current?.id === expectedUserId) {
+        setServerMails(res.mails);
+      }
+    } catch {
+      // Non-fatal: keep existing server mails on transient network errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) {
+      setServerMails([]);
+      return;
+    }
+    if (screen !== 'world') return;
+    void refreshServerMails();
+    const timer = window.setInterval(() => {
+      void refreshServerMails();
+    }, 90_000);
+    return () => window.clearInterval(timer);
+  }, [authUser, screen, refreshServerMails]);
+
+  useEffect(() => {
+    if (activeModal?.kind === 'mailbox' && authUser) {
+      void refreshServerMails();
+    }
+  }, [activeModal?.kind, authUser, refreshServerMails]);
+
+  const handleReadServerMail = useCallback(async (mail: ServerPlayerMail) => {
+    if (mail.readAt || !authUserRef.current) return;
+    if (serverMailReadInFlightRef.current.has(mail.id)) return;
+    serverMailReadInFlightRef.current.add(mail.id);
+    try {
+      const res = await markServerMailRead(mail.id);
+      setServerMails((prev) => prev.map((m) => (m.id === res.mail.id ? res.mail : m)));
+    } catch {
+      // Ignore transient mark-read failure; will retry on next view
+    } finally {
+      serverMailReadInFlightRef.current.delete(mail.id);
+    }
+  }, []);
+
+  const handleClaimServerMail = useCallback(
+    async (mail: ServerPlayerMail): Promise<boolean> => {
+      if (!authUserRef.current) {
+        showToast('请先登录账号后再领取官方回信谢礼哦！', 2600);
+        return false;
+      }
+      try {
+        const res = await claimServerMail(mail.id);
+        setServerMails((prev) => prev.map((m) => (m.id === res.mail.id ? res.mail : m)));
+        if (res.newlyClaimed) {
+          const { pearls, stamps, vouchers } = res.granted;
+          if (pearls > 0 || stamps > 0) {
+            updateSave((prev) => ({
+              ...prev,
+              pearls: prev.pearls + pearls,
+              stamps: prev.stamps + stamps,
+            }));
+            if (saveRef.current) {
+              void saveSync.flushSave(saveRef.current);
+            }
+          }
+          audio.playSfx('badge');
+          if (vouchers > 0) {
+            void quotaHook.refresh();
+          }
+          const parts: string[] = [];
+          if (pearls > 0) parts.push(`+${pearls.toLocaleString()} 珍珠`);
+          if (stamps > 0) parts.push(`+${stamps} 邮票`);
+          if (vouchers > 0) parts.push(`+${vouchers} 张重置券`);
+          const rewardSummary = parts.length > 0 ? parts.join('、') : '回信谢礼';
+          showToast(`已领取感谢回信礼：${rewardSummary}！`, 4200);
+          return true;
+        }
+        showToast('这份谢礼已经领取过啦！', 2200);
+        return false;
+      } catch (err) {
+        showToast(isApiError(err) ? err.message : '领取谢礼失败，请稍后再试', 2800);
+        return false;
+      }
+    },
+    [quotaHook, saveSync, showToast, updateSave],
+  );
   const [storyFeatureMod, setStoryFeatureMod] = useState<
     typeof import('./features/story/index.ts') | null
   >(null);
@@ -3846,9 +3960,15 @@ export default function App() {
           activityScore: saveRef.current
             ? ensureV3State(saveRef.current).v3.dailyActivity.score
             : 0,
-          unreadMail: saveRef.current
-            ? ensureV3State(saveRef.current).v3.mailbox.filter((m) => !m.read).length
-            : 0,
+          unreadMail:
+            (saveRef.current
+              ? ensureV3State(saveRef.current).v3.mailbox.filter((m) => !m.read).length
+              : 0) +
+            serverMailsRef.current.filter(
+              (m) =>
+                !m.readAt ||
+                (!m.claimedAt && (m.rewardPearls > 0 || m.rewardStamps > 0 || m.rewardVouchers > 0)),
+            ).length,
           calendarMode: saveRef.current
             ? ensureV3State(saveRef.current).v3.calendarMode ?? 'quwan'
             : 'quwan',
@@ -4907,6 +5027,16 @@ export default function App() {
                                 <img src={assetUrl(UI_ICONS.times)} alt="时报" draggable={false} />
                                 <span className="flash-icon-label">时报</span>
                               </button>
+                              {tutorialStep >= 6 && unreadMailCount > 0 && (
+                                <MailAlertEnvelopeButton
+                                  unreadCount={unreadMailCount}
+                                  placement="manor"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'mailbox' });
+                                  }}
+                                />
+                              )}
                             </div>
                           )}
 
@@ -5043,15 +5173,20 @@ export default function App() {
                             </button>
                             <button
                               type="button"
-                              className="h13-avatar-friend"
+                              className={`h13-avatar-friend${unreadMailCount > 0 ? ' is-unread' : ''}`}
                               onClick={() => {
                                 audio.playSfx('click');
                                 setActiveModal({ kind: 'mailbox' });
                               }}
-                              aria-label="精灵信箱"
+                              aria-label={unreadMailCount > 0 ? `精灵信箱（${unreadMailCount} 封未读）` : '精灵信箱'}
                               title={unreadMailCount > 0 ? `精灵信箱（${unreadMailCount} 封未读）` : '精灵信箱'}
                             >
                               信
+                              {unreadMailCount > 0 && (
+                                <span className="h13-avatar-mail-badge tabular" aria-hidden="true">
+                                  {unreadMailCount > 99 ? '99+' : unreadMailCount}
+                                </span>
+                              )}
                             </button>
                             <button
                               type="button"
@@ -5144,58 +5279,96 @@ export default function App() {
                               />
                             </button>
                           ) : (
-                            <div className="hud-daily-links" aria-label="每日快捷入口">
-                              <button
-                                type="button"
-                                className="hud-daily-link-btn tabular"
-                                onClick={() => {
-                                  audio.playSfx('click');
-                                  setActiveModal({ kind: 'daily_activity', initialTab: 'activity' });
-                                }}
-                                title="每日活跃度宝箱与荣誉 VIP"
-                              >
-                                <span>活跃 {activityScore}/100</span>
-                                {hasClaimableActivityChest && (
-                                  <span className="h13-dot-green" aria-label="有可领取活跃宝箱" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                className="hud-daily-link-btn"
-                                onClick={() => {
-                                  audio.playSfx('click');
-                                  setActiveModal({ kind: 'quwan_times' });
-                                }}
-                                title="《趣丸时报》每周小明星"
-                              >
-                                <span>趣丸时报</span>
-                                {v3 && !v3.quwanTimes.claimedP2 && <span className="h13-tag-new">NEW</span>}
-                              </button>
-                              <button
-                                type="button"
-                                className="hud-daily-link-btn"
-                                onClick={() => {
-                                  audio.playSfx('click');
-                                  setActiveModal({ kind: 'mailbox' });
-                                }}
-                                title="新消息 · 精灵邮箱"
-                              >
-                                <span>精灵邮箱</span>
-                                {unreadMailCount > 0 && (
-                                  <span className="h13-tag-mail tabular">{unreadMailCount}</span>
-                                )}
-                              </button>
-                              <div className="h13-mini-curr-bar tabular">
-                                <span className="h13-mini-curr" title="珍珠">
-                                  <PearlDot size={10} />
-                                  {save.pearls.toLocaleString()}
-                                </span>
-                                <span className="h13-mini-curr" title="邮票">
-                                  <StampBadge size={10} />
-                                  {save.stamps}
-                                </span>
+                            <>
+                              <div className="hud-daily-links" aria-label="每日快捷入口">
+                                <div className="h13-mini-curr-bar tabular">
+                                  <span className="h13-mini-curr" title="珍珠">
+                                    <PearlDot size={11} />
+                                    {save.pearls.toLocaleString()}
+                                  </span>
+                                  <span className="h13-mini-curr" title="邮票">
+                                    <StampBadge size={11} />
+                                    {save.stamps}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="hud-daily-link-btn tabular"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'daily_activity', initialTab: 'activity' });
+                                  }}
+                                  title="每日活跃度宝箱与荣誉 VIP"
+                                >
+                                  <span className="h13-daily-link-main">
+                                    <img
+                                      src={assetUrl(UI_ICONS.blessingStar)}
+                                      alt=""
+                                      className="h13-daily-icon"
+                                      draggable={false}
+                                    />
+                                    <span>活跃 {activityScore}/100</span>
+                                  </span>
+                                  {hasClaimableActivityChest && (
+                                    <span className="h13-dot-green" aria-label="有可领取活跃宝箱" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="hud-daily-link-btn"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'quwan_times' });
+                                  }}
+                                  title="《趣丸时报》每周小明星"
+                                >
+                                  <span className="h13-daily-link-main">
+                                    <img
+                                      src={assetUrl(UI_ICONS.times)}
+                                      alt=""
+                                      className="h13-daily-icon"
+                                      draggable={false}
+                                    />
+                                    <span>趣丸时报</span>
+                                  </span>
+                                  {v3 && !v3.quwanTimes.claimedP2 && <span className="h13-tag-new">NEW</span>}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`hud-daily-link-btn${unreadMailCount > 0 ? ' is-mail-unread' : ''}`}
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'mailbox' });
+                                  }}
+                                  title="新消息 · 精灵邮箱"
+                                >
+                                  <span className="h13-daily-link-main">
+                                    <img
+                                      src={assetUrl(UI_ICONS.mailbox)}
+                                      alt=""
+                                      className="h13-daily-icon"
+                                      draggable={false}
+                                    />
+                                    <span>精灵邮箱</span>
+                                  </span>
+                                  {unreadMailCount > 0 && (
+                                    <span className="h13-tag-mail tabular">
+                                      {unreadMailCount > 99 ? '99+' : unreadMailCount}
+                                    </span>
+                                  )}
+                                </button>
                               </div>
-                            </div>
+                              {unreadMailCount > 0 && (
+                                <MailAlertEnvelopeButton
+                                  unreadCount={unreadMailCount}
+                                  placement="overworld"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'mailbox' });
+                                  }}
+                                />
+                              )}
+                            </>
                           )
                         )}
 
@@ -5917,6 +6090,9 @@ export default function App() {
                   onUpdateSave={updateSave}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
+                  serverMails={serverMails}
+                  onReadServerMail={handleReadServerMail}
+                  onClaimServerMail={handleClaimServerMail}
                   onClose={() => setActiveModal(null)}
                 />
               )}

@@ -530,6 +530,35 @@ export class AppDatabase {
     };
   }
 
+  findUserByQuwanId(
+    quwanId: string,
+  ): { id: number; quwanId: string; username: string; displayName: string } | null {
+    if (typeof quwanId !== 'string') {
+      return null;
+    }
+    const clean = quwanId.trim();
+    if (!clean) {
+      return null;
+    }
+    const row = this.db
+      .prepare(
+        'SELECT id, quwan_id, username, display_name FROM users WHERE quwan_id = ? LIMIT 1',
+      )
+      .get(clean) as
+      | { id: number; quwan_id: string; username: string; display_name: string }
+      | undefined;
+
+    if (!row) {
+      return null;
+    }
+    return {
+      id: row.id,
+      quwanId: row.quwan_id,
+      username: row.username,
+      displayName: row.display_name,
+    };
+  }
+
   createSession(userId: number): { token: string; expiresAt: string } {
     const token = crypto.randomBytes(32).toString('base64url');
     const tokenHash = hashSessionToken(token);

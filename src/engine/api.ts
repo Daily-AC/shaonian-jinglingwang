@@ -307,3 +307,64 @@ export function sendTelemetryBatchApi(
     keepalive: Boolean(opts?.keepalive),
   });
 }
+
+export interface ServerPlayerMail {
+  id: number;
+  userId?: number | null;
+  quwanId?: string | null;
+  kind: string;
+  refFeedbackId: number | null;
+  sender: string;
+  title: string;
+  body: string;
+  rewardPearls: number;
+  rewardStamps: number;
+  rewardVouchers: number;
+  createdAt: string;
+  readAt: string | null;
+  claimedAt: string | null;
+}
+
+export interface FetchPlayerMailsResponse {
+  ok: true;
+  mails: ServerPlayerMail[];
+  unreadCount: number;
+}
+
+export interface MarkServerMailReadResponse {
+  ok: true;
+  mail: ServerPlayerMail;
+}
+
+export interface ClaimServerMailResponse {
+  ok: true;
+  mail: ServerPlayerMail;
+  newlyClaimed: boolean;
+  granted: {
+    pearls: number;
+    stamps: number;
+    vouchers: number;
+  };
+  voucherBalance: number;
+}
+
+export function fetchPlayerMails(limit = 50): Promise<FetchPlayerMailsResponse> {
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+  const qs = safeLimit !== 50 ? `?limit=${safeLimit}` : '';
+  return requestJson<FetchPlayerMailsResponse>(`/api/mails${qs}`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export function markServerMailRead(id: number): Promise<MarkServerMailReadResponse> {
+  return requestJson<MarkServerMailReadResponse>(`/api/mails/${id}/read`, {
+    method: 'POST',
+  });
+}
+
+export function claimServerMail(id: number): Promise<ClaimServerMailResponse> {
+  return requestJson<ClaimServerMailResponse>(`/api/mails/${id}/claim`, {
+    method: 'POST',
+  });
+}

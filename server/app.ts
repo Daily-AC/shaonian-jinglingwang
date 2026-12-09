@@ -39,9 +39,11 @@ import { WorldPresenceHub, type WsTransport } from './wsHub.ts';
 
 const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
 const SAVE_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
-const FEEDBACK_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
+const FEEDBACK_BODY_LIMIT_BYTES = Math.round(4.5 * 1024 * 1024);
 const SAFE_ATTACHMENT_FILENAME_RE = /^[0-9]{13}_[a-f0-9]{16}\.(jpg|png|webp)$/;
 const DATA_URL_IMAGE_RE = /^data:image\/(?:png|jpe?g|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
+const BOT_QUWAN_ID_RE = /^\d{8}$/;
+const BOT_QQ_USER_ID_RE = /^\d{1,32}$/;
 const TELEMETRY_BODY_LIMIT_BYTES = 64 * 1024;
 // 经家里到香港的隧道很窄：大于这个体积的 JSON 响应和静态文本资源压缩后再发
 const JSON_GZIP_MIN_BYTES = 1024;
@@ -65,6 +67,8 @@ export interface AppServerOptions {
   rateLimitWindowMs?: number;
   feedbackRateLimitMax?: number;
   feedbackRateLimitWindowMs?: number;
+  botFeedbackRateLimitMax?: number;
+  botFeedbackRateLimitWindowMs?: number;
   telemetryRateLimitMax?: number;
   telemetryRateLimitWindowMs?: number;
   heartbeatIntervalMs?: number;
@@ -168,6 +172,12 @@ function getClientIp(req: http.IncomingMessage): string {
   return req.socket.remoteAddress ?? 'unknown';
 }
 
+function timingSafeSecretMatch(expected: string, candidate: string): boolean {
+  const expectedDigest = crypto.createHash('sha256').update(expected, 'utf8').digest();
+  const candidateDigest = crypto.createHash('sha256').update(candidate, 'utf8').digest();
+  return crypto.timingSafeEqual(expectedDigest, candidateDigest);
+}
+
 function isAuthorizedAdmin(req: http.IncomingMessage): boolean {
   const expected = process.env.SNJLW_ADMIN_TOKEN;
   if (typeof expected !== 'string' || expected.trim().length === 0) {
@@ -192,9 +202,48 @@ function isAuthorizedAdmin(req: http.IncomingMessage): boolean {
     return false;
   }
 
-  const expectedDigest = crypto.createHash('sha256').update(expected, 'utf8').digest();
-  const candidateDigest = crypto.createHash('sha256').update(candidate, 'utf8').digest();
-  return crypto.timingSafeEqual(expectedDigest, candidateDigest);
+  return timingSafeSecretMatch(expected, candidate);
+}
+
+function isAuthorizedFeedbackBot(req: http.IncomingMessage): boolean {
+  const botToken = process.env.SNJLW_FEEDBACK_BOT_TOKEN;
+  const adminToken = process.env.SNJLW_ADMIN_TOKEN;
+  const configuredSecrets: string[] = [];
+  if (typeof botToken === 'string' && botToken.trim().length > 0) {
+    configuredSecrets.push(botToken);
+  }
+  if (typeof adminToken === 'string' && adminToken.trim().length > 0) {
+    configuredSecrets.push(adminToken);
+  }
+  if (configuredSecrets.length === 0) {
+    return false;
+  }
+
+  let candidate: string | null = null;
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string') {
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (match?.[1]) {
+      candidate = match[1].trim();
+    }
+  }
+  if (!candidate) {
+    const tokenHeader = req.headers['x-bot-token'];
+    if (typeof tokenHeader === 'string' && tokenHeader.trim().length > 0) {
+      candidate = tokenHeader.trim();
+    }
+  }
+  if (!candidate) {
+    return false;
+  }
+
+  let matched = false;
+  for (const secret of configuredSecrets) {
+    if (timingSafeSecretMatch(secret, candidate)) {
+      matched = true;
+    }
+  }
+  return matched;
 }
 
 function sanitizeSingleLine(raw: unknown, maxLen: number): string | null {
@@ -479,6 +528,48 @@ function parseFeedbackImages(
   return { ok: true, images: out };
 }
 
+function saveFeedbackImagesToDisk(
+  images: DecodedFeedbackImage[],
+  uploadsDir: string | null,
+  nowFn: () => number,
+): { attachments: FeedbackAttachmentMeta[]; writtenPaths: string[] } {
+  const writtenPaths: string[] = [];
+  const attachments: FeedbackAttachmentMeta[] = [];
+  if (images.length === 0) {
+    return { attachments, writtenPaths };
+  }
+  try {
+    const ts = String(nowFn()).padStart(13, '0').slice(-13);
+    if (uploadsDir) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+    for (const img of images) {
+      const filename = `${ts}_${crypto.randomBytes(8).toString('hex')}.${img.ext}`;
+      if (uploadsDir) {
+        const targetPath = path.join(uploadsDir, filename);
+        fs.writeFileSync(targetPath, img.buffer, { mode: 0o640 });
+        writtenPaths.push(targetPath);
+      }
+      attachments.push({
+        filename,
+        mimeType: img.mimeType,
+        sizeBytes: img.buffer.length,
+        originalName: img.originalName,
+      });
+    }
+    return { attachments, writtenPaths };
+  } catch (err) {
+    for (const p of writtenPaths) {
+      try {
+        fs.unlinkSync(p);
+      } catch {
+        // ignore cleanup failure
+      }
+    }
+    throw err;
+  }
+}
+
 function acceptsEncoding(acceptEncoding: string, name: 'br' | 'gzip'): boolean {
   for (const part of acceptEncoding.toLowerCase().split(',')) {
     const [token, ...params] = part.trim().split(';');
@@ -632,6 +723,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   const rateLimitWindowMs = options.rateLimitWindowMs ?? 60_000;
   const feedbackRateLimitMax = options.feedbackRateLimitMax ?? 10;
   const feedbackRateLimitWindowMs = options.feedbackRateLimitWindowMs ?? 10 * 60_000;
+  const botFeedbackRateLimitMax = options.botFeedbackRateLimitMax ?? 30;
+  const botFeedbackRateLimitWindowMs = options.botFeedbackRateLimitWindowMs ?? 5 * 60_000;
   const telemetryRateLimitMax = options.telemetryRateLimitMax ?? 60;
   const telemetryRateLimitWindowMs = options.telemetryRateLimitWindowMs ?? 60_000;
   const heartbeatIntervalMs = options.heartbeatIntervalMs ?? 20_000;
@@ -655,6 +748,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   const feedbackRateLimiter = new SlidingWindowRateLimiter(
     feedbackRateLimitMax,
     feedbackRateLimitWindowMs,
+    now,
+  );
+  const botFeedbackRateLimiter = new SlidingWindowRateLimiter(
+    botFeedbackRateLimitMax,
+    botFeedbackRateLimitWindowMs,
     now,
   );
   const telemetryRateLimiter = new SlidingWindowRateLimiter(
@@ -1183,30 +1281,12 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         }
       }
 
-      const writtenPaths: string[] = [];
-      const attachments: FeedbackAttachmentMeta[] = [];
+      const { attachments, writtenPaths } = saveFeedbackImagesToDisk(
+        parsedImages.images,
+        feedbackUploadsDir,
+        now,
+      );
       try {
-        if (parsedImages.images.length > 0) {
-          const ts = String(now()).padStart(13, '0').slice(-13);
-          if (feedbackUploadsDir) {
-            fs.mkdirSync(feedbackUploadsDir, { recursive: true });
-          }
-          for (const img of parsedImages.images) {
-            const filename = `${ts}_${crypto.randomBytes(8).toString('hex')}.${img.ext}`;
-            if (feedbackUploadsDir) {
-              const targetPath = path.join(feedbackUploadsDir, filename);
-              fs.writeFileSync(targetPath, img.buffer, { mode: 0o640 });
-              writtenPaths.push(targetPath);
-            }
-            attachments.push({
-              filename,
-              mimeType: img.mimeType,
-              sizeBytes: img.buffer.length,
-              originalName: img.originalName,
-            });
-          }
-        }
-
         const sessionUser = db.getSessionUser(extractAuthToken(req));
         const nickname =
           sanitizeSingleLine(body.nickname, 24) ?? sessionUser?.displayName ?? null;
@@ -1241,6 +1321,161 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         }
         throw err;
       }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/bot/feedback') {
+      if (!isAuthorizedFeedbackBot(req)) {
+        sendJson(res, 403, { error: 'forbidden' });
+        return;
+      }
+
+      const botLimit = botFeedbackRateLimiter.consume(`bot-feedback:${getClientIp(req)}`);
+      if (!botLimit.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: 'RATE_LIMITED', message: '机器人投递过于频繁，请稍后再试' },
+          { 'Retry-After': String(botLimit.retryAfterSec) },
+        );
+        return;
+      }
+
+      const body = await readJsonBody(req, FEEDBACK_BODY_LIMIT_BYTES);
+      if (!isFeedbackCategory(body.category)) {
+        sendJson(res, 400, { error: 'INVALID_CATEGORY', message: '请选择有效的反馈分类' });
+        return;
+      }
+
+      const parsedImages = parseFeedbackImages(body.images);
+      if (!parsedImages.ok) {
+        sendJson(res, 400, { error: 'INVALID_IMAGE', message: parsedImages.message });
+        return;
+      }
+
+      const rawText = typeof body.message === 'string' ? body.message.trim() : '';
+      let message = sanitizeFeedbackMessage(body.message);
+      if (!message) {
+        if (parsedImages.images.length > 0 && rawText.length <= 1000) {
+          message = rawText || '（附图反馈）';
+        } else {
+          sendJson(res, 400, { error: 'INVALID_MESSAGE', message: '内容长度需为 2~1000 个字' });
+          return;
+        }
+      }
+
+      let quwanId: string | null = null;
+      if (body.quwanId !== undefined && body.quwanId !== null) {
+        if (typeof body.quwanId !== 'string') {
+          sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '趣丸号应为 8 位数字' });
+          return;
+        }
+        const trimmedQid = body.quwanId.trim();
+        if (trimmedQid.length > 0) {
+          if (!BOT_QUWAN_ID_RE.test(trimmedQid)) {
+            sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '趣丸号应为 8 位数字' });
+            return;
+          }
+          quwanId = trimmedQid;
+        }
+      }
+
+      let qqUserId: string | null = null;
+      if (body.qqUserId !== undefined && body.qqUserId !== null) {
+        if (typeof body.qqUserId !== 'string') {
+          sendJson(res, 400, { error: 'INVALID_QQ_USER_ID', message: 'QQ 号应为 1~32 位数字' });
+          return;
+        }
+        const trimmedQq = body.qqUserId.trim();
+        if (trimmedQq.length > 0) {
+          if (!BOT_QQ_USER_ID_RE.test(trimmedQq)) {
+            sendJson(res, 400, { error: 'INVALID_QQ_USER_ID', message: 'QQ 号应为 1~32 位数字' });
+            return;
+          }
+          qqUserId = trimmedQq;
+        }
+      }
+
+      const nickname = sanitizeSingleLine(body.nickname, 24);
+      const source = sanitizeSingleLine(body.source, 32) ?? 'shenxun_qq';
+      const mapId = sanitizeSingleLine(body.mapId, 40);
+      const matchedUser = quwanId ? db.findUserByQuwanId(quwanId) : null;
+      const sanitizedBotTag = `bot:${source}${qqUserId ? ` qq:${qqUserId}` : ''}`;
+
+      const { attachments, writtenPaths } = saveFeedbackImagesToDisk(
+        parsedImages.images,
+        feedbackUploadsDir,
+        now,
+      );
+      try {
+        const inserted = db.insertFeedback({
+          userId: matchedUser?.id ?? null,
+          quwanId,
+          nickname: nickname ?? matchedUser?.displayName ?? null,
+          category: body.category,
+          message,
+          mapId,
+          tutorialStep: null,
+          viewport: 'bot',
+          userAgent: sanitizedBotTag,
+          recentErrors: [],
+          attachments,
+        });
+
+        sendJson(res, 201, {
+          ok: true,
+          id: inserted.id,
+          status: 'open',
+          quwanId,
+          linkedAccount: Boolean(matchedUser),
+          attachmentCount: attachments.length,
+        });
+      } catch (err) {
+        for (const p of writtenPaths) {
+          try {
+            fs.unlinkSync(p);
+          } catch {
+            // ignore cleanup failure
+          }
+        }
+        throw err;
+      }
+      return;
+    }
+
+    const botFeedbackGetMatch = /^\/api\/bot\/feedback\/(\d+)$/.exec(pathname);
+    if (method === 'GET' && botFeedbackGetMatch?.[1]) {
+      if (!isAuthorizedFeedbackBot(req)) {
+        sendJson(res, 403, { error: 'forbidden' });
+        return;
+      }
+      const feedbackId = Number(botFeedbackGetMatch[1]);
+      if (!Number.isSafeInteger(feedbackId) || feedbackId <= 0) {
+        sendJson(res, 400, { error: 'INVALID_FEEDBACK_ID', message: '反馈编号无效' });
+        return;
+      }
+      const item = measureSql(
+        rawDb,
+        'bot.getFeedbackById',
+        () => db.getFeedbackById(feedbackId),
+        now,
+      );
+      if (!item) {
+        sendJson(res, 404, { error: 'NOT_FOUND', message: '未找到对应反馈记录' });
+        return;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        item: {
+          id: item.id,
+          status: item.status,
+          category: item.category,
+          createdAt: item.createdAt,
+          closedAt: item.closedAt,
+          resolutionNote: item.resolutionNote,
+          hasQuwanId: Boolean(item.quwanId),
+        },
+      });
       return;
     }
 

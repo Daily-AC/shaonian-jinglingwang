@@ -5,7 +5,7 @@ import type { PvpLobbyTab } from '../features/pvp/PvpArenaModal.tsx';
 import type { StoryPlayerPhase } from '../features/story/StoryEpisodePlayer.tsx';
 import { audio } from '../engine/audio.ts';
 import { assetUrl } from '../utils/assetUrl.ts';
-import { UI_ICONS } from './FlashChrome.tsx';
+import { MailAlertEnvelopeButton, UI_ICONS } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
 import type { HomeWorkshopTab } from './HomeWorkshopModal.tsx';
 import type { ShopAndCostumeTab } from './ShopAndCostumeModal.tsx';
@@ -392,6 +392,16 @@ export const HomeHud: React.FC<HomeHudProps> = ({
       ) : (
         <>
           {/* Post-FTUE Consolidated Home HUD: <= 7 visible top-level floating HUD buttons */}
+          {!dialogueOpen && unreadMailCount > 0 && (
+            <MailAlertEnvelopeButton
+              unreadCount={unreadMailCount}
+              placement="home"
+              onClick={() => {
+                audio.playSfx('click');
+                onOpenModal({ kind: 'mailbox' });
+              }}
+            />
+          )}
           {!dialogueOpen && unlockedSet.has('zhuangyuan') && (
             <button
               type="button"

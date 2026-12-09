@@ -32,6 +32,7 @@ import {
   ZODIAC_SIGNS,
 } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
+import type { ServerPlayerMail } from '../engine/api.ts';
 import {
   addExp,
   addSummonCircleExp,
@@ -8029,6 +8030,31 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
 
 export interface MailBoxModalProps extends V3ModalBaseProps {
   onPickupToast?: V3PickupToastFn;
+  serverMails?: ServerPlayerMail[];
+  onReadServerMail?: (mail: ServerPlayerMail) => void | Promise<void>;
+  onClaimServerMail?: (mail: ServerPlayerMail) => Promise<boolean> | boolean;
+}
+
+function hasServerMailReward(mail: ServerPlayerMail): boolean {
+  return mail.rewardPearls > 0 || mail.rewardStamps > 0 || mail.rewardVouchers > 0;
+}
+
+function isServerMailUnclaimed(mail: ServerPlayerMail): boolean {
+  return !mail.claimedAt && hasServerMailReward(mail);
+}
+
+function formatServerMailDate(iso: string): string {
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) {
+    return iso.slice(0, 10);
+  }
+  const d = new Date(parsed);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
 }
 
 export const MailBoxModal: React.FC<MailBoxModalProps> = ({
@@ -8037,21 +8063,82 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
   onToast,
   onClose,
   onPickupToast,
+  serverMails = [],
+  onReadServerMail,
+  onClaimServerMail,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
-  const mails = hydrated.v3.mailbox;
-  const [selectedId, setSelectedId] = useState<string>(() => mails[0]?.id ?? '');
+  const localMails = hydrated.v3.mailbox;
 
-  const current: MailMessage | null =
-    mails.find((m) => m.id === selectedId) ?? mails[0] ?? null;
+  const pickDefaultKey = (srv: ServerPlayerMail[], loc: MailMessage[]): string => {
+    const urgentSrv = srv.find((m) => !m.readAt || isServerMailUnclaimed(m));
+    if (urgentSrv) return `srv:${urgentSrv.id}`;
+    if (srv[0]) return `srv:${srv[0].id}`;
+    const unreadLoc = loc.find((m) => !m.read);
+    if (unreadLoc) return `loc:${unreadLoc.id}`;
+    if (loc[0]) return `loc:${loc[0].id}`;
+    return '';
+  };
 
-  const unreadCount = mails.filter((m) => !m.read).length;
-  const unclaimedCount = mails.filter(
+  const [selectedKey, setSelectedKey] = useState<string>(() => pickDefaultKey(serverMails, localMails));
+  const [claimingServerId, setClaimingServerId] = useState<number | null>(null);
+  const [claimingAll, setClaimingAll] = useState(false);
+  const manualSelectRef = useRef(false);
+
+  // If official server mails hydrate asynchronously after modal open, focus the newest unread/unclaimed one
+  useEffect(() => {
+    if (manualSelectRef.current) return;
+    const urgentSrv = serverMails.find((m) => !m.readAt || isServerMailUnclaimed(m));
+    if (urgentSrv) {
+      setSelectedKey(`srv:${urgentSrv.id}`);
+      return;
+    }
+    if (!selectedKey && (serverMails.length > 0 || localMails.length > 0)) {
+      setSelectedKey(pickDefaultKey(serverMails, localMails));
+    }
+  }, [serverMails, localMails, selectedKey]);
+
+  const currentServerMail: ServerPlayerMail | null = useMemo(() => {
+    if (selectedKey.startsWith('srv:')) {
+      const id = Number(selectedKey.slice(4));
+      const found = serverMails.find((m) => m.id === id);
+      if (found) return found;
+    }
+    if (!selectedKey.startsWith('loc:') && serverMails[0]) {
+      return serverMails[0];
+    }
+    return null;
+  }, [selectedKey, serverMails]);
+
+  const currentLocalMail: MailMessage | null = useMemo(() => {
+    if (currentServerMail) return null;
+    if (selectedKey.startsWith('loc:')) {
+      const id = selectedKey.slice(4);
+      const found = localMails.find((m) => m.id === id);
+      if (found) return found;
+    }
+    return localMails[0] ?? null;
+  }, [currentServerMail, selectedKey, localMails]);
+
+  // Automatically mark an official server mail as read when viewed
+  useEffect(() => {
+    if (!currentServerMail || currentServerMail.readAt) return;
+    void onReadServerMail?.(currentServerMail);
+  }, [currentServerMail, onReadServerMail]);
+
+  const totalMailCount = serverMails.length + localMails.length;
+  const unreadServerCount = serverMails.filter((m) => !m.readAt || isServerMailUnclaimed(m)).length;
+  const unreadLocalCount = localMails.filter((m) => !m.read).length;
+  const unreadCount = unreadServerCount + unreadLocalCount;
+
+  const unclaimedServerMails = serverMails.filter(isServerMailUnclaimed);
+  const unclaimedLocalCount = localMails.filter(
     (m) => !m.rewardClaimed && ((m.rewardPearls ?? 0) > 0 || Boolean(m.itemIcon)),
   ).length;
+  const unclaimedCount = unclaimedServerMails.length + unclaimedLocalCount;
 
-  const markRead = (id: string) => {
-    const target = mails.find((m) => m.id === id);
+  const markLocalRead = (id: string) => {
+    const target = localMails.find((m) => m.id === id);
     if (!target || target.read) return;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
@@ -8065,7 +8152,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
     });
   };
 
-  const handleClaimMail = (mail: MailMessage) => {
+  const handleClaimLocalMail = (mail: MailMessage) => {
     if (mail.rewardClaimed) return;
     const pearls = mail.rewardPearls ?? 0;
     const itemId = mail.itemIcon && ITEMS[mail.itemIcon] ? mail.itemIcon : undefined;
@@ -8099,37 +8186,61 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
     onToast(`领取附件成功！获得 ${parts.join(' + ')}！`);
   };
 
-  const handleClaimAll = () => {
-    if (unclaimedCount === 0) return;
-    let totalPearls = 0;
-    let totalItems = 0;
-    onUpdateSave((prev) => {
-      const h = ensureV3State(prev);
-      const nextItems = { ...h.items };
-      let p = 0;
-      const nextMails = h.v3.mailbox.map((m) => {
-        if (m.rewardClaimed) return { ...m, read: true };
-        const mp = m.rewardPearls ?? 0;
-        const mi = m.itemIcon && ITEMS[m.itemIcon] ? m.itemIcon : undefined;
-        if (mp > 0) p += mp;
-        if (mi) {
-          nextItems[mi] = (nextItems[mi] ?? 0) + 1;
-          totalItems += 1;
+  const handleClaimServerMailClick = async (mail: ServerPlayerMail) => {
+    if (!onClaimServerMail || claimingServerId !== null || !isServerMailUnclaimed(mail)) return;
+    setClaimingServerId(mail.id);
+    try {
+      await onClaimServerMail(mail);
+    } finally {
+      setClaimingServerId((cur) => (cur === mail.id ? null : cur));
+    }
+  };
+
+  const handleClaimAll = async () => {
+    if (unclaimedCount === 0 || claimingAll) return;
+    setClaimingAll(true);
+    try {
+      let totalPearls = 0;
+      let totalItems = 0;
+      if (unclaimedLocalCount > 0) {
+        onUpdateSave((prev) => {
+          const h = ensureV3State(prev);
+          const nextItems = { ...h.items };
+          let p = 0;
+          const nextMails = h.v3.mailbox.map((m) => {
+            if (m.rewardClaimed) return { ...m, read: true };
+            const mp = m.rewardPearls ?? 0;
+            const mi = m.itemIcon && ITEMS[m.itemIcon] ? m.itemIcon : undefined;
+            if (mp > 0) p += mp;
+            if (mi) {
+              nextItems[mi] = (nextItems[mi] ?? 0) + 1;
+              totalItems += 1;
+            }
+            return { ...m, read: true, rewardClaimed: true };
+          });
+          totalPearls = p;
+          return {
+            ...h,
+            pearls: h.pearls + p,
+            items: nextItems,
+            v3: { ...h.v3, mailbox: nextMails },
+          };
+        });
+        audio.playSfx('pickupSweep');
+        if (unclaimedServerMails.length === 0) {
+          onToast(
+            `一键领取完成！${totalPearls > 0 ? `+${totalPearls.toLocaleString()} 珍珠` : ''}${totalItems > 0 ? ` · 道具 ×${totalItems}` : ''}`,
+          );
         }
-        return { ...m, read: true, rewardClaimed: true };
-      });
-      totalPearls = p;
-      return {
-        ...h,
-        pearls: h.pearls + p,
-        items: nextItems,
-        v3: { ...h.v3, mailbox: nextMails },
-      };
-    });
-    audio.playSfx('pickupSweep');
-    onToast(
-      `一键领取完成！${totalPearls > 0 ? `+${totalPearls.toLocaleString()} 珍珠` : ''}${totalItems > 0 ? ` · 道具 ×${totalItems}` : ''}`,
-    );
+      }
+      if (onClaimServerMail && unclaimedServerMails.length > 0) {
+        for (const srvMail of unclaimedServerMails) {
+          await onClaimServerMail(srvMail);
+        }
+      }
+    } finally {
+      setClaimingAll(false);
+    }
   };
 
   return (
@@ -8152,7 +8263,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
             fontWeight: 900,
           }}
         >
-          未读 {unreadCount} / 共 {mails.length} 封
+          未读 {unreadCount} / 共 {totalMailCount} 封
         </span>
       }
       headerRight={
@@ -8160,10 +8271,11 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
           <button
             type="button"
             className="flash-btn-green"
-            onClick={handleClaimAll}
+            disabled={claimingAll || claimingServerId !== null}
+            onClick={() => void handleClaimAll()}
             style={{ padding: '4px 12px', fontSize: 12.5 }}
           >
-            一键领附件 ({unclaimedCount})
+            {claimingAll ? '领取中…' : `一键领附件 (${unclaimedCount})`}
           </button>
         ) : undefined
       }
@@ -8176,7 +8288,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
         overflow: 'hidden',
       }}
     >
-      {/* Left: Letter List */}
+      {/* Left: Letter List (Official Server Mails on Top + Local Adventure Mails Below) */}
       <div
         style={{
           borderRadius: 10,
@@ -8189,79 +8301,199 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
           gap: 6,
         }}
       >
-        {mails.length === 0 ? (
+        {totalMailCount === 0 ? (
           <div style={{ padding: 20, textAlign: 'center', fontSize: 13.5, fontWeight: 800, color: '#6E370E' }}>
             邮箱空空如也，去挑战道馆或传说精灵吧！
           </div>
         ) : (
-          mails.map((mail) => {
-            const active = current?.id === mail.id;
-            const hasGift =
-              !mail.rewardClaimed && ((mail.rewardPearls ?? 0) > 0 || Boolean(mail.itemIcon));
-            return (
-              <button
-                key={mail.id}
-                type="button"
-                onClick={() => {
-                  audio.playSfx('click');
-                  setSelectedId(mail.id);
-                  markRead(mail.id);
-                }}
-                style={{
-                  padding: '9px 10px',
-                  borderRadius: 8,
-                  textAlign: 'left',
-                  background: active ? '#FFF9E2' : 'rgba(255, 248, 224, 0.62)',
-                  border: active ? '2.5px solid #8F2D0A' : '1.5px solid #B67B38',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 8,
-                  position: 'relative',
-                }}
-              >
-                {mail.read ? (
-                  <HandPaintedIcon name="mailbox" size={18} color="#8F5216" style={{ marginTop: 2, flexShrink: 0 }} />
-                ) : (
-                  <HandPaintedIcon name="mailbox" size={18} color="#C93B16" style={{ marginTop: 2, flexShrink: 0 }} />
-                )}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 900, color: '#2B1203', lineHeight: 1.3 }}>
-                    {mail.title}
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      fontSize: 12,
-                      fontWeight: 800,
-                      color: '#6E370E',
-                      marginTop: 3,
-                    }}
-                  >
-                    <span>{mail.date}</span>
-                    {hasGift && (
-                      <span style={{ color: '#B82E06', fontWeight: 900 }}>含附件!</span>
-                    )}
-                  </div>
-                </div>
-                {!mail.read && (
-                  <span
-                    style={{
-                      width: 9,
-                      height: 9,
-                      borderRadius: '50%',
-                      background: '#EF4444',
-                      border: '1.5px solid #1B0904',
-                      position: 'absolute',
-                      top: 6,
-                      right: 6,
-                    }}
+          <>
+            {serverMails.map((mail) => {
+              const active = currentServerMail?.id === mail.id;
+              const unclaimed = isServerMailUnclaimed(mail);
+              const needsAttention = !mail.readAt || unclaimed;
+              const isThanks = mail.kind === 'feedback_thanks';
+              return (
+                <button
+                  key={`srv:${mail.id}`}
+                  type="button"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    manualSelectRef.current = true;
+                    setSelectedKey(`srv:${mail.id}`);
+                    if (!mail.readAt) {
+                      void onReadServerMail?.(mail);
+                    }
+                  }}
+                  style={{
+                    padding: '9px 10px',
+                    borderRadius: 8,
+                    textAlign: 'left',
+                    background: active
+                      ? 'linear-gradient(180deg, #FFFDF0 0%, #FFEEC2 100%)'
+                      : unclaimed
+                        ? 'linear-gradient(180deg, #FFF8E0 0%, #FBE2A8 100%)'
+                        : 'rgba(255, 248, 224, 0.72)',
+                    border: active
+                      ? '2.5px solid #9E1F10'
+                      : unclaimed
+                        ? '2px solid #C85016'
+                        : '1.5px solid #B67B38',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    position: 'relative',
+                    boxShadow: active ? '0 2px 0 rgba(143, 45, 10, 0.28)' : 'none',
+                  }}
+                >
+                  <HandPaintedIcon
+                    name="mailbox"
+                    size={18}
+                    color={needsAttention ? '#C93B16' : '#8F5216'}
+                    style={{ marginTop: 2, flexShrink: 0 }}
                   />
-                )}
-              </button>
-            );
-          })
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 3, flexWrap: 'wrap' }}>
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: 999,
+                          background: 'linear-gradient(180deg, #C93A1D 0%, #8E1B0A 100%)',
+                          border: '1px solid #1E0B03',
+                          color: '#FFF6D4',
+                          fontSize: 10.5,
+                          fontWeight: 900,
+                          lineHeight: 1.25,
+                          letterSpacing: '0.03em',
+                        }}
+                      >
+                        {isThanks ? '反馈谢礼' : '官方回信'}
+                      </span>
+                      {mail.claimedAt && hasServerMailReward(mail) && (
+                        <span
+                          style={{
+                            padding: '1px 5px',
+                            borderRadius: 4,
+                            background: 'rgba(22, 163, 74, 0.16)',
+                            border: '1px solid #15803D',
+                            color: '#166534',
+                            fontSize: 10.5,
+                            fontWeight: 900,
+                            lineHeight: 1.2,
+                          }}
+                        >
+                          已领取 ✓
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 13.5, fontWeight: 900, color: '#2B1203', lineHeight: 1.3 }}>
+                      {mail.title}
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        color: '#6E370E',
+                        marginTop: 3,
+                        gap: 6,
+                      }}
+                    >
+                      <span className="tabular">{formatServerMailDate(mail.createdAt).slice(0, 10)}</span>
+                      {unclaimed && (
+                        <span style={{ color: '#B82E06', fontWeight: 900 }}>含谢礼!</span>
+                      )}
+                    </div>
+                  </div>
+                  {needsAttention && (
+                    <span
+                      style={{
+                        width: 9,
+                        height: 9,
+                        borderRadius: '50%',
+                        background: '#EF4444',
+                        border: '1.5px solid #1B0904',
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                      }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+
+            {localMails.map((mail) => {
+              const active = currentLocalMail?.id === mail.id;
+              const hasGift =
+                !mail.rewardClaimed && ((mail.rewardPearls ?? 0) > 0 || Boolean(mail.itemIcon));
+              return (
+                <button
+                  key={`loc:${mail.id}`}
+                  type="button"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    manualSelectRef.current = true;
+                    setSelectedKey(`loc:${mail.id}`);
+                    markLocalRead(mail.id);
+                  }}
+                  style={{
+                    padding: '9px 10px',
+                    borderRadius: 8,
+                    textAlign: 'left',
+                    background: active ? '#FFF9E2' : 'rgba(255, 248, 224, 0.62)',
+                    border: active ? '2.5px solid #8F2D0A' : '1.5px solid #B67B38',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    position: 'relative',
+                  }}
+                >
+                  {mail.read ? (
+                    <HandPaintedIcon name="mailbox" size={18} color="#8F5216" style={{ marginTop: 2, flexShrink: 0 }} />
+                  ) : (
+                    <HandPaintedIcon name="mailbox" size={18} color="#C93B16" style={{ marginTop: 2, flexShrink: 0 }} />
+                  )}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 900, color: '#2B1203', lineHeight: 1.3 }}>
+                      {mail.title}
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        color: '#6E370E',
+                        marginTop: 3,
+                      }}
+                    >
+                      <span>{mail.date}</span>
+                      {hasGift && (
+                        <span style={{ color: '#B82E06', fontWeight: 900 }}>含附件!</span>
+                      )}
+                    </div>
+                  </div>
+                  {!mail.read && (
+                    <span
+                      style={{
+                        width: 9,
+                        height: 9,
+                        borderRadius: '50%',
+                        background: '#EF4444',
+                        border: '1.5px solid #1B0904',
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                      }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </>
         )}
       </div>
 
@@ -8277,23 +8509,63 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
           flexDirection: 'column',
           justifyContent: 'space-between',
           gap: 12,
+          overflowY: 'auto',
         }}
       >
-        {current ? (
+        {currentServerMail ? (
           <>
             <div>
               <div
                 style={{
                   borderBottom: '2px solid rgba(110, 62, 22, 0.28)',
-                  paddingBottom: 9,
+                  paddingBottom: 10,
                   marginBottom: 12,
                 }}
               >
-                <div style={{ fontSize: 19, fontWeight: 900, color: '#3B1404' }}>
-                  {current.title}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      background: 'linear-gradient(180deg, #D94022 0%, #8E1B0A 100%)',
+                      border: '1.5px solid #1E0B03',
+                      boxShadow: 'inset 0 1px 0 rgba(255, 245, 200, 0.5)',
+                      color: '#FFF6D4',
+                      fontSize: 11.5,
+                      fontWeight: 900,
+                      letterSpacing: '0.04em',
+                    }}
+                  >
+                    <HandPaintedIcon name="star" size={12} color="#FFE484" />
+                    <span>官方回信</span>
+                  </span>
+                  {currentServerMail.kind === 'feedback_thanks' && (
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: 'linear-gradient(180deg, #FFF3B0 0%, #F5B82E 100%)',
+                        border: '1.5px solid #1E0B03',
+                        color: '#3B1404',
+                        fontSize: 11.5,
+                        fontWeight: 900,
+                      }}
+                    >
+                      反馈谢礼
+                    </span>
+                  )}
                 </div>
-                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#7C431C', marginTop: 3 }}>
-                  发件时间：{current.date} · 趣丸岛精灵协会信箱
+                <div style={{ fontSize: 18.5, fontWeight: 900, color: '#3B1404', lineHeight: 1.3 }}>
+                  {currentServerMail.title}
+                </div>
+                <div
+                  className="tabular"
+                  style={{ fontSize: 12.5, fontWeight: 800, color: '#7C431C', marginTop: 4 }}
+                >
+                  发件人：{currentServerMail.sender} · {formatServerMailDate(currentServerMail.createdAt)}
                 </div>
               </div>
               <div
@@ -8305,11 +8577,151 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                   whiteSpace: 'pre-wrap',
                 }}
               >
-                {current.body}
+                {currentServerMail.body}
               </div>
             </div>
 
-            {((current.rewardPearls ?? 0) > 0 || (current.itemIcon && ITEMS[current.itemIcon])) && (
+            {hasServerMailReward(currentServerMail) && (
+              <div
+                style={{
+                  padding: '11px 14px',
+                  borderRadius: 10,
+                  background: 'linear-gradient(180deg, #FCEEC8 0%, #F6D88C 100%)',
+                  border: '2px solid #9E5918',
+                  boxShadow: 'inset 0 1px 0 rgba(255, 253, 240, 0.85)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {currentServerMail.rewardPearls > 0 && (
+                    <span
+                      className="tabular"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        background: '#FFFDF5',
+                        border: '1.5px solid #9E5918',
+                        fontSize: 13.5,
+                        fontWeight: 900,
+                        color: '#7C2D12',
+                      }}
+                    >
+                      <PearlDot size={15} />
+                      <span>{currentServerMail.rewardPearls.toLocaleString()} 珍珠</span>
+                    </span>
+                  )}
+                  {currentServerMail.rewardStamps > 0 && (
+                    <span
+                      className="tabular"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        background: '#FFFDF5',
+                        border: '1.5px solid #9E5918',
+                        fontSize: 13.5,
+                        fontWeight: 900,
+                        color: '#7C2D12',
+                      }}
+                    >
+                      <StampBadge size={15} />
+                      <span>{currentServerMail.rewardStamps} 邮票</span>
+                    </span>
+                  )}
+                  {currentServerMail.rewardVouchers > 0 && (
+                    <span
+                      className="tabular"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        background: '#FFFDF5',
+                        border: '1.5px solid #9E5918',
+                        fontSize: 13.5,
+                        fontWeight: 900,
+                        color: '#7C2D12',
+                      }}
+                    >
+                      <HandPaintedIcon name="sparkle" size={15} color="#D97706" />
+                      <span>{currentServerMail.rewardVouchers} 重置券</span>
+                    </span>
+                  )}
+                </div>
+
+                {currentServerMail.claimedAt ? (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '6px 14px',
+                      borderRadius: 8,
+                      background: 'rgba(22, 163, 74, 0.14)',
+                      border: '2px solid #15803D',
+                      color: '#166534',
+                      fontSize: 13.5,
+                      fontWeight: 900,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    已领取 ✓
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="sn-btn-slant"
+                    disabled={claimingServerId === currentServerMail.id || claimingAll}
+                    onClick={() => void handleClaimServerMailClick(currentServerMail)}
+                    style={{ padding: '8px 18px', fontSize: 14, whiteSpace: 'nowrap' }}
+                  >
+                    {claimingServerId === currentServerMail.id ? '领取中…' : '领取谢礼'}
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        ) : currentLocalMail ? (
+          <>
+            <div>
+              <div
+                style={{
+                  borderBottom: '2px solid rgba(110, 62, 22, 0.28)',
+                  paddingBottom: 9,
+                  marginBottom: 12,
+                }}
+              >
+                <div style={{ fontSize: 19, fontWeight: 900, color: '#3B1404' }}>
+                  {currentLocalMail.title}
+                </div>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#7C431C', marginTop: 3 }}>
+                  发件时间：{currentLocalMail.date} · 趣丸岛精灵协会信箱
+                </div>
+              </div>
+              <div
+                style={{
+                  fontSize: 14.5,
+                  fontWeight: 800,
+                  lineHeight: 1.75,
+                  color: '#2B1406',
+                  whiteSpace: 'pre-wrap',
+                }}
+              >
+                {currentLocalMail.body}
+              </div>
+            </div>
+
+            {((currentLocalMail.rewardPearls ?? 0) > 0 || (currentLocalMail.itemIcon && ITEMS[currentLocalMail.itemIcon])) && (
               <div
                 style={{
                   padding: '10px 14px',
@@ -8323,7 +8735,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  {(current.rewardPearls ?? 0) > 0 && (
+                  {(currentLocalMail.rewardPearls ?? 0) > 0 && (
                     <span
                       className="tabular"
                       style={{
@@ -8336,10 +8748,10 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                       }}
                     >
                       <PearlDot size={18} />
-                      <span>+{current.rewardPearls!.toLocaleString()} 珍珠</span>
+                      <span>+{currentLocalMail.rewardPearls!.toLocaleString()} 珍珠</span>
                     </span>
                   )}
-                  {current.itemIcon && ITEMS[current.itemIcon] && (
+                  {currentLocalMail.itemIcon && ITEMS[currentLocalMail.itemIcon] && (
                     <span
                       style={{
                         display: 'inline-flex',
@@ -8351,23 +8763,23 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                       }}
                     >
                       <ItemSpriteIcon
-                        itemId={current.itemIcon}
+                        itemId={currentLocalMail.itemIcon}
                         size={30}
-                        alt={ITEMS[current.itemIcon].name}
+                        alt={ITEMS[currentLocalMail.itemIcon].name}
                       />
-                      <span>{ITEMS[current.itemIcon].name} ×1</span>
+                      <span>{ITEMS[currentLocalMail.itemIcon].name} ×1</span>
                     </span>
                   )}
                 </div>
 
                 <button
                   type="button"
-                  className={current.rewardClaimed ? 'flash-btn-secondary' : 'sn-btn-slant'}
-                  disabled={Boolean(current.rewardClaimed)}
-                  onClick={() => handleClaimMail(current)}
+                  className={currentLocalMail.rewardClaimed ? 'flash-btn-secondary' : 'sn-btn-slant'}
+                  disabled={Boolean(currentLocalMail.rewardClaimed)}
+                  onClick={() => handleClaimLocalMail(currentLocalMail)}
                   style={{ padding: '8px 18px', fontSize: 14 }}
                 >
-                  {current.rewardClaimed ? '✓ 已领取附件' : '领取附件'}
+                  {currentLocalMail.rewardClaimed ? '✓ 已领取附件' : '领取附件'}
                 </button>
               </div>
             )}
