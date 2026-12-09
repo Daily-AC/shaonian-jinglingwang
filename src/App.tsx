@@ -5779,6 +5779,12 @@ export default function App() {
                         unreadMailCount={unreadMailCount}
                         hasDailySummonReady={hasDailySummonReady}
                         quwanTimesUnread={Boolean(v3 && !v3.quwanTimes.claimedP2)}
+                        incomingFriendCount={incomingFriendCount}
+                        unreadWorldChatCount={unreadWorldChatCount}
+                        onOpenWorldChat={() => {
+                          setChatChannel('world');
+                          setShowChatDrawer((v) => !v);
+                        }}
                         onOpenModal={(modal) => {
                           if (modal?.kind === 'feedback') {
                             trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
@@ -5809,6 +5815,26 @@ export default function App() {
                           message={worldSpotlight.message}
                           allowBackdropPassThrough
                           onSkipGuides={handleSkipGuides}
+                        />
+                      )}
+
+                      {authUser && showChatDrawer && !dialogue && !activeModal && (
+                        <LiveChatDrawer
+                          open={showChatDrawer}
+                          channel="world"
+                          onChangeChannel={(ch) => setChatChannel(ch)}
+                          mapName={currentMap.name}
+                          isPrivateMap
+                          mapMessages={mpSnap.mapChatMessages}
+                          worldMessages={mpSnap.worldChatMessages}
+                          selfQuwanId={authUser.quwanId}
+                          cozyPlacement
+                          onSendMessage={(text) => handleSubmitChat(text)}
+                          onClose={() => setShowChatDrawer(false)}
+                          onClickSender={(quwanId) => {
+                            setShowChatDrawer(false);
+                            setActiveModal({ kind: 'trainer_card', quwanId, nickname: '训练师' });
+                          }}
                         />
                       )}
                     </>
@@ -5928,6 +5954,27 @@ export default function App() {
                           >
                             <HandPaintedIcon name="mailbox" size={11.5} />
                           </button>
+                          {isCozyRoomHud && authUser && tutorialStep >= 6 && (
+                            <button
+                              type="button"
+                              className="h13-pill-sat"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setChatChannel('world');
+                                setShowChatDrawer((v) => !v);
+                              }}
+                              aria-label={showChatDrawer ? '收起世界聊天' : '打开世界聊天'}
+                              title="世界聊天 · 和全岛训练师打招呼"
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 900,
+                                color: '#2B1203',
+                                position: 'relative',
+                              }}
+                            >
+                              聊
+                            </button>
+                          )}
                           {isCozyRoomHud && (
                             <button
                               type="button"
@@ -6737,24 +6784,6 @@ export default function App() {
                           </div>
                         </div>
 
-                        {authUser && showChatDrawer && !dialogue && !activeModal && (
-                          <LiveChatDrawer
-                            open={showChatDrawer}
-                            channel={PRIVATE_SOLO_MAPS.has(save.mapId) ? 'world' : chatChannel}
-                            onChangeChannel={(ch) => setChatChannel(ch)}
-                            mapName={currentMap.name}
-                            isPrivateMap={PRIVATE_SOLO_MAPS.has(save.mapId)}
-                            mapMessages={mpSnap.mapChatMessages}
-                            worldMessages={mpSnap.worldChatMessages}
-                            selfQuwanId={authUser.quwanId}
-                            onClose={() => setShowChatDrawer(false)}
-                            onClickSender={(quwanId) => {
-                              setShowChatDrawer(false);
-                              setActiveModal({ kind: 'trainer_card', quwanId, nickname: '训练师' });
-                            }}
-                          />
-                        )}
-
                         {/* OVERSIZED BREAK-OUT WORLD MAP COMPASS AT x=392px WITH CURVED SVG ARC "世界地图" */}
                         <button
                           type="button"
@@ -6910,6 +6939,28 @@ export default function App() {
                           )}
                         </div>
                       </>
+                    )}
+
+                    {authUser && showChatDrawer && !dialogue && !activeModal && (
+                      <LiveChatDrawer
+                        open={showChatDrawer}
+                        channel={PRIVATE_SOLO_MAPS.has(save.mapId) ? 'world' : chatChannel}
+                        onChangeChannel={(ch) => setChatChannel(ch)}
+                        mapName={currentMap.name}
+                        isPrivateMap={PRIVATE_SOLO_MAPS.has(save.mapId)}
+                        mapMessages={mpSnap.mapChatMessages}
+                        worldMessages={mpSnap.worldChatMessages}
+                        selfQuwanId={authUser.quwanId}
+                        cozyPlacement={isCozyRoomHud}
+                        onSendMessage={
+                          isCozyRoomHud ? (text) => handleSubmitChat(text) : undefined
+                        }
+                        onClose={() => setShowChatDrawer(false)}
+                        onClickSender={(quwanId) => {
+                          setShowChatDrawer(false);
+                          setActiveModal({ kind: 'trainer_card', quwanId, nickname: '训练师' });
+                        }}
+                      />
                     )}
 
                     {/* Non-blocking gentle FTUE guide strip (top-center below slim map bar) */}

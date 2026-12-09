@@ -1835,13 +1835,6 @@ export const GlobalLeaderboardModal: React.FC<GlobalLeaderboardModalProps> = ({
                       small
                     />
                     <span className="soc-gh-lb-name-col">
-                      {entry.online && (
-                        <span
-                          className="soc-gh-dot soc-gh-dot--on"
-                          title="当前在线"
-                          aria-label="当前在线"
-                        />
-                      )}
                       <span className="soc-gh-lb-name">{entry.nickname}</span>
                       <span className="soc-gh-lb-qid soc-gh-tabular">#{entry.quwanId}</span>
                     </span>
@@ -1914,6 +1907,8 @@ export interface LiveChatDrawerProps {
   selfQuwanId: string | null;
   onClose: () => void;
   onClickSender?: (quwanId: string) => void;
+  onSendMessage?: (text: string) => void;
+  cozyPlacement?: boolean;
 }
 
 export const LiveChatDrawer: React.FC<LiveChatDrawerProps> = ({
@@ -1927,8 +1922,11 @@ export const LiveChatDrawer: React.FC<LiveChatDrawerProps> = ({
   selfQuwanId,
   onClose,
   onClickSender,
+  onSendMessage,
+  cozyPlacement = false,
 }) => {
   const listRef = useRef<HTMLDivElement | null>(null);
+  const [draft, setDraft] = useState('');
   const messages = channel === 'world' ? worldMessages : mapMessages;
 
   useEffect(() => {
@@ -1939,39 +1937,49 @@ export const LiveChatDrawer: React.FC<LiveChatDrawerProps> = ({
     }
   }, [open, channel, messages.length]);
 
+  const handleComposeSubmit = () => {
+    if (!onSendMessage) return;
+    const text = draft.trim();
+    if (!text) return;
+    onSendMessage(text);
+    setDraft('');
+  };
+
   if (!open) return null;
 
   return (
     <aside
-      className="soc-gh-chat-drawer"
+      className={`soc-gh-chat-drawer${cozyPlacement ? ' soc-gh-chat-drawer--cozy' : ''}`}
       aria-label="聊天记录抽屉"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="soc-gh-chat-head">
         <div className="soc-gh-chat-tabs" role="tablist" aria-label="聊天频道切换">
+          {!isPrivateMap && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={channel === 'map'}
+              className={`soc-gh-chat-tab${channel === 'map' ? ' soc-gh-chat-tab--active' : ''}`}
+              onClick={() => {
+                audio.playSfx('cardSnap');
+                onChangeChannel('map');
+              }}
+            >
+              同图 ({mapName})
+            </button>
+          )}
           <button
             type="button"
             role="tab"
-            aria-selected={channel === 'map'}
-            className={`soc-gh-chat-tab${channel === 'map' ? ' soc-gh-chat-tab--active' : ''}`}
-            onClick={() => {
-              audio.playSfx('cardSnap');
-              onChangeChannel('map');
-            }}
-          >
-            同图 ({mapName})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={channel === 'world'}
-            className={`soc-gh-chat-tab${channel === 'world' ? ' soc-gh-chat-tab--active' : ''}`}
+            aria-selected={isPrivateMap || channel === 'world'}
+            className={`soc-gh-chat-tab${isPrivateMap || channel === 'world' ? ' soc-gh-chat-tab--active' : ''}`}
             onClick={() => {
               audio.playSfx('cardSnap');
               onChangeChannel('world');
             }}
           >
-            世界频道
+            {isPrivateMap ? '世界频道 · 小屋在线' : '世界频道'}
           </button>
         </div>
 
@@ -2032,6 +2040,43 @@ export const LiveChatDrawer: React.FC<LiveChatDrawerProps> = ({
           })
         )}
       </div>
+
+      {onSendMessage && (
+        <div className="soc-gh-chat-compose">
+          <input
+            type="text"
+            className="soc-gh-chat-input"
+            value={draft}
+            maxLength={80}
+            placeholder={
+              channel === 'world' || isPrivateMap
+                ? '发送世界频道消息，回车发送…'
+                : `在${mapName}说点什么，回车发送…`
+            }
+            aria-label="世界聊天输入框"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') {
+                if (e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                handleComposeSubmit();
+              } else if (e.key === 'Escape') {
+                if (e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                onClose();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="soc-gh-chat-send-btn"
+            onClick={handleComposeSubmit}
+          >
+            发送
+          </button>
+        </div>
+      )}
     </aside>
   );
 };

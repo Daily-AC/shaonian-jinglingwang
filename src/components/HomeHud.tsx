@@ -80,6 +80,9 @@ export interface HomeHudProps {
   unreadMailCount: number;
   hasDailySummonReady: boolean;
   quwanTimesUnread: boolean;
+  incomingFriendCount?: number;
+  unreadWorldChatCount?: number;
+  onOpenWorldChat?: () => void;
   onOpenModal: (modal: ActiveModal) => void;
   onTravelToMap: (mapId: MapId) => void;
   onGoQuest: () => void;
@@ -111,6 +114,9 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   unreadMailCount,
   hasDailySummonReady,
   quwanTimesUnread,
+  incomingFriendCount = 0,
+  unreadWorldChatCount = 0,
+  onOpenWorldChat,
   onOpenModal,
   onTravelToMap,
   onGoQuest,
@@ -153,7 +159,9 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     (hasClaimableActivityChest ? 1 : 0) +
     (claimableGoals > 0 ? 1 : 0) +
     (unreadMailCount > 0 ? 1 : 0) +
-    (quwanTimesUnread ? 1 : 0);
+    (quwanTimesUnread ? 1 : 0) +
+    (incomingFriendCount > 0 ? 1 : 0) +
+    (unreadWorldChatCount > 0 ? 1 : 0);
 
   const openFromToolbox = (fn: () => void) => {
     audio.playSfx('cardSnap');
@@ -673,6 +681,12 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                     <img src={assetUrl(UI_ICONS.signin)} alt="" draggable={false} />
                     <span>岛屿日历</span>
                   </button>
+                </div>
+              </div>
+
+              <div className="home-hd-toolbox-group">
+                <div className="home-hd-toolbox-group-label">社交与图鉴</div>
+                <div className="home-hd-toolbox-grid">
                   <button
                     type="button"
                     className="home-hd-toolbox-item"
@@ -682,6 +696,9 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                   >
                     <img src={assetUrl(UI_ICONS.home)} alt="" draggable={false} />
                     <span>好友串门</span>
+                    {incomingFriendCount > 0 && (
+                      <span className="home-hd-toolbox-badge tabular">{incomingFriendCount}</span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -693,12 +710,23 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                     <img src={assetUrl(UI_ICONS.blessingStar)} alt="" draggable={false} />
                     <span>全服榜单</span>
                   </button>
-                </div>
-              </div>
-
-              <div className="home-hd-toolbox-group">
-                <div className="home-hd-toolbox-group-label">故事与图鉴</div>
-                <div className="home-hd-toolbox-grid">
+                  {authUser && onOpenWorldChat && (
+                    <button
+                      type="button"
+                      className="home-hd-toolbox-item"
+                      data-home-shortcut="world_chat"
+                      onMouseEnter={() => audio.playSfx('uiHover')}
+                      onClick={() => openFromToolbox(onOpenWorldChat)}
+                    >
+                      <img src={assetUrl(UI_ICONS.chatSmile)} alt="" draggable={false} />
+                      <span>世界聊天</span>
+                      {unreadWorldChatCount > 0 && (
+                        <span className="home-hd-toolbox-badge tabular">
+                          {unreadWorldChatCount > 9 ? '9+' : unreadWorldChatCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="home-hd-toolbox-item"

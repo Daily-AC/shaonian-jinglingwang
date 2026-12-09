@@ -546,8 +546,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 4px 5px;
+  gap: 1px;
+  padding: 2px 4px;
   border-radius: 8px;
   border: 1.8px solid #8A4F1C;
   background: linear-gradient(180deg, #FFFDF5 0%, #FBECC2 100%);
@@ -565,8 +565,8 @@
 }
 
 .soc-gh-party-sprite {
-  width: 36px;
-  height: 36px;
+  width: 26px;
+  height: 26px;
   object-fit: contain;
   flex-shrink: 0;
 }
@@ -580,16 +580,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.15;
+  flex-shrink: 0;
 }
 
 .soc-gh-party-meta {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
+  gap: 3px;
+  font-size: 10px;
   font-weight: 900;
   color: #6E3E16;
-  line-height: 1;
+  line-height: 1.05;
+  flex-shrink: 0;
 }
 
 .soc-gh-shiny-mark {
@@ -1205,7 +1207,7 @@
 .soc-gh-chat-drawer {
   position: absolute;
   left: 10px;
-  bottom: 54px;
+  bottom: 70px;
   width: 356px;
   height: 214px;
   z-index: 26;
@@ -1221,6 +1223,58 @@
   color: #2B1203;
   overflow: hidden;
   animation: socGhDrawerIn 140ms ease-out both;
+}
+
+.soc-gh-chat-drawer--cozy {
+  left: 14px;
+  bottom: 20px;
+  height: 244px;
+}
+
+.soc-gh-chat-compose {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1.6px solid rgba(138, 79, 28, 0.35);
+  background: #F7E8C2;
+  flex-shrink: 0;
+}
+
+.soc-gh-chat-input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1.8px solid #5E2B10;
+  background: #FFFDF7;
+  color: #2B1203;
+  font-size: 12px;
+  font-weight: 800;
+  outline: none;
+}
+
+.soc-gh-chat-input:focus {
+  border-color: #C46F15;
+}
+
+.soc-gh-chat-send-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1.8px solid #1E0B03;
+  background: linear-gradient(180deg, #FFE47B 0%, #F2A523 100%);
+  color: #2B1203;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 240, 0.8), 0 1.5px 0 #1E0B03;
+}
+
+.soc-gh-chat-send-btn:active {
+  transform: translateY(1px);
 }
 
 .soc-gh-chat-head {
