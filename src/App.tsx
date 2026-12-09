@@ -6417,12 +6417,20 @@ export default function App() {
                 />
               )}
               {activeModal?.kind === 'shop' && activeModal.tab === 'stamp' && (
-                <BillStampShopModal save={save} onUpdateSave={updateSave} onToast={showToast} onClose={() => setActiveModal(null)} />
+                <BillStampShopModal
+                  save={save}
+                  quota={quotaController}
+                  onUpdateSave={updateSave}
+                  onToast={showToast}
+                  onClose={() => setActiveModal(null)}
+                />
               )}
 
               {activeModal?.kind === 'home' && activeModal.tab === 'wheel' && (
                 <EvWheelModal
                   save={save}
+                  quota={quotaController}
+                  isAuthenticated={Boolean(authUser)}
                   onUpdateSave={updateSave}
                   onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
                   onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
@@ -6433,6 +6441,8 @@ export default function App() {
               {activeModal?.kind === 'home' && activeModal.tab === 'iv' && (
                 <IvUpgradeModal
                   save={save}
+                  quota={quotaController}
+                  isAuthenticated={Boolean(authUser)}
                   onUpdateSave={updateSave}
                   onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
                   onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
@@ -6443,6 +6453,8 @@ export default function App() {
               {activeModal?.kind === 'home' && activeModal.tab === 'nature' && (
                 <NatureModal
                   save={save}
+                  quota={quotaController}
+                  isAuthenticated={Boolean(authUser)}
                   onUpdateSave={updateSave}
                   onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
                   onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
@@ -6463,6 +6475,8 @@ export default function App() {
               {activeModal?.kind === 'home' && activeModal.tab === 'breed' && (
                 <BreedingModal
                   save={save}
+                  quota={quotaController}
+                  isAuthenticated={Boolean(authUser)}
                   onUpdateSave={updateSave}
                   onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
                   onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
@@ -6473,6 +6487,8 @@ export default function App() {
               {activeModal?.kind === 'home' && activeModal.tab === 'daily' && (
                 <DailyRewardModal
                   save={save}
+                  quota={quotaController}
+                  isAuthenticated={Boolean(authUser)}
                   onUpdateSave={updateSave}
                   onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
                   onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
@@ -6631,6 +6647,7 @@ export default function App() {
                 <BattleCenterModal
                   save={save}
                   initialMode={activeModal.mode}
+                  quota={quotaController}
                   onUpdateSave={updateSave}
                   onLaunchMatch={handleLaunchCenterMatch}
                   tianjiMatch={tianjiMatch}
@@ -6643,6 +6660,7 @@ export default function App() {
               {activeModal?.kind === 'quiz' && (
                 <QuizModal
                   save={save}
+                  quota={quotaController}
                   onUpdateSave={updateSave}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
