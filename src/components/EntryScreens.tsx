@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChannelStatsResponse, ServerChannelStat } from '../../shared/protocol.ts';
 import type { StatKey, Stats } from '../data/types.ts';
 import {
   STARTER_IDS,
@@ -9,6 +10,7 @@ import {
 } from '../data/sprites.ts';
 import { TYPE_META } from '../data/typeChart.ts';
 import { SERVERS } from '../data/world.ts';
+import { fetchChannelStats } from '../engine/api.ts';
 import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl, getNextAssetFallback, recordAssetLoadFailure } from '../utils/assetUrl.ts';
 import { GhibliFrame, UiIcon } from './FlashChrome.tsx';
@@ -1782,6 +1784,17 @@ export interface ServerSelectScreenProps {
   onBack: () => void;
 }
 
+function getServerCongestion(onlineCount: number): {
+  stars: 1 | 2 | 3 | 4 | 5;
+  label: string;
+} {
+  if (onlineCount >= 31) return { stars: 5, label: '爆满' };
+  if (onlineCount >= 16) return { stars: 4, label: '火爆' };
+  if (onlineCount >= 6) return { stars: 3, label: '热闹' };
+  if (onlineCount >= 1) return { stars: 2, label: '舒适' };
+  return { stars: 1, label: '顺畅' };
+}
+
 export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
   selectedServer,
   onConfirm,
@@ -1798,6 +1811,35 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
   const [picked, setPicked] = useState(initialFull);
   const [jumpCode, setJumpCode] = useState('');
   const [jumpError, setJumpError] = useState<string | null>(null);
+  const [channelStats, setChannelStats] = useState<ChannelStatsResponse | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetchChannelStats()
+      .then((res) => {
+        if (alive && res?.ok && Array.isArray(res.channels)) {
+          setChannelStats(res);
+        }
+      })
+      .catch(() => {
+        // Offline / static preview fallback: keep clean default display without throwing
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const statsByCode = useMemo(() => {
+    const map = new Map<string, ServerChannelStat>();
+    if (channelStats) {
+      for (const ch of channelStats.channels) {
+        map.set(ch.code, ch);
+      }
+    }
+    return map;
+  }, [channelStats]);
+
+  const totalOnline = channelStats?.totalOnline ?? 0;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1844,17 +1886,49 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
     <J92StageShell
       title="选择服务器"
       leftSlot={
-        <button
-          type="button"
-          className="j92-plaque-btn"
-          onClick={() => {
-            audio.playSfx('click');
-            onBack();
-          }}
-        >
-          <UiIcon name="goal" size={18} />
-          <span>返回登录</span>
-        </button>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <button
+            type="button"
+            className="j92-plaque-btn"
+            onClick={() => {
+              audio.playSfx('click');
+              onBack();
+            }}
+          >
+            <UiIcon name="goal" size={18} />
+            <span>返回登录</span>
+          </button>
+          <span
+            className="tabular"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '3px 11px',
+              borderRadius: 999,
+              border: '1.8px solid #1E0B03',
+              background: 'linear-gradient(180deg, #4B210B 0%, #2C1004 100%)',
+              boxShadow: 'inset 0 1px 0 rgba(255, 240, 184, 0.24), 0 1.5px 0 #1E0B03',
+              color: '#FFF4C2',
+              fontSize: 12.5,
+              fontWeight: 900,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: totalOnline > 0 ? '#4ADE80' : '#FACC15',
+                border: '1.2px solid #1E0B03',
+                flexShrink: 0,
+              }}
+            />
+            全岛当前在线 {totalOnline} 位训练师
+          </span>
+        </div>
       }
       rightSlot={
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -1912,6 +1986,12 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
         {SERVERS.map((srv) => {
           const fullName = `${srv.code} ${srv.name}`;
           const isPicked = picked === fullName;
+          const liveStat = statsByCode.get(srv.code);
+          const onlineCount = liveStat ? liveStat.onlineCount : 0;
+          const friendOnlineCount = liveStat ? liveStat.friendOnlineCount : 0;
+          const hasFriendOnline = friendOnlineCount > 0;
+          const congestion = getServerCongestion(onlineCount);
+          const editorialTag = srv.tag && srv.tag !== '好友在线' ? srv.tag : null;
           return (
             <button
               key={srv.code}
@@ -1926,12 +2006,16 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
               onDoubleClick={() => onConfirm(fullName)}
             >
               <span className="j92-srv-orb">
-                <J92PokeOrb size={40} variant={srv.kind === 'friend' ? 'friend' : 'normal'} />
+                <J92PokeOrb size={40} variant={hasFriendOnline ? 'friend' : 'normal'} />
               </span>
               <span className="j92-srv-bar">
                 <span
                   className="tabular"
                   style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    minWidth: 0,
                     fontSize: 14.5,
                     fontWeight: 900,
                     letterSpacing: '0.03em',
@@ -1941,35 +2025,88 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
                       : '0 1.5px 0 #160402',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
-                    textOverflow: 'ellipsis',
                   }}
                 >
-                  {srv.code} {srv.name}
-                  {srv.kind === 'friend' && (
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {srv.code} {srv.name}
+                  </span>
+                  {editorialTag && (
                     <span
                       style={{
-                        marginLeft: 6,
-                        padding: '0 4px',
-                        borderRadius: 3,
+                        padding: '0.5px 5px',
+                        borderRadius: 4,
+                        fontSize: 10,
+                        fontWeight: 900,
+                        background: isPicked ? '#8E4A20' : '#F5B82E',
+                        color: isPicked ? '#FFF7DF' : '#2B1203',
+                        border: '1px solid #1E0B03',
+                        textShadow: 'none',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {editorialTag}
+                    </span>
+                  )}
+                  {hasFriendOnline && (
+                    <span
+                      className="tabular"
+                      style={{
+                        padding: '0.5px 5px',
+                        borderRadius: 4,
                         fontSize: 10,
                         fontWeight: 900,
                         background: isPicked ? '#4C1D95' : '#2563EB',
                         color: '#FFFFFF',
+                        border: '1px solid #1E0B03',
                         textShadow: 'none',
-                        verticalAlign: 'middle',
+                        flexShrink: 0,
                       }}
                     >
-                      好友
+                      好友在线 ({friendOnlineCount})
                     </span>
                   )}
                 </span>
                 <span
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}
-                  aria-label={`${srv.stars}星人气`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
+                  title={`${congestion.label} · 当前 ${onlineCount} 人在线`}
                 >
-                  {Array.from({ length: srv.stars }, (_, i) => (
-                    <YellowStar key={i} filled size={17} />
-                  ))}
+                  <span
+                    className="tabular"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '1px 7px',
+                      borderRadius: 999,
+                      border: '1.2px solid #1E0B03',
+                      background: isPicked ? '#4A1E05' : 'rgba(28, 10, 4, 0.72)',
+                      color: onlineCount > 0 ? '#A7F3D0' : '#F6DEC0',
+                      fontSize: 11,
+                      fontWeight: 900,
+                      textShadow: 'none',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        background: onlineCount > 0 ? '#4ADE80' : '#D4B591',
+                        flexShrink: 0,
+                      }}
+                    />
+                    {onlineCount} 人在线
+                  </span>
+                  <span
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}
+                    aria-label={`${congestion.stars}星${congestion.label}，当前${onlineCount}人在线`}
+                  >
+                    {Array.from({ length: congestion.stars }, (_, i) => (
+                      <YellowStar key={i} filled size={15} />
+                    ))}
+                  </span>
                 </span>
               </span>
             </button>
