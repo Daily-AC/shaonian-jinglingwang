@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ALL_SPECIES,
   getSpecies,
@@ -175,7 +175,7 @@ function buildSummonPoolForLevel(level: number): string[] {
   const legend = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_legend ?? [];
   const raw =
     level >= 4
-      ? [...lv2, ...lv3, ...legend]
+      ? [...lv1, ...lv2, ...lv3, ...legend]
       : level >= 3
         ? [...lv1, ...lv2, ...lv3, ...legend.slice(0, 4)]
         : level >= 2
@@ -291,6 +291,129 @@ const CharmGemIcon: React.FC<{ color: string; size?: number }> = ({ color, size 
     <circle cx="15" cy="14" r="2.6" fill="#FFFFFF" opacity="0.85" />
   </svg>
 );
+
+const DRAGON_STAR_LAYOUTS: Readonly<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, ReadonlyArray<readonly [number, number]>>> = {
+  1: [[24, 24]],
+  2: [[17.5, 29.5], [30.5, 18.5]],
+  3: [[24, 15.8], [16.4, 29.5], [31.6, 29.5]],
+  4: [[17.2, 17.5], [30.8, 17.5], [17.2, 30.5], [30.8, 30.5]],
+  5: [[24, 13.8], [33.4, 21.2], [29.8, 32.4], [18.2, 32.4], [14.6, 21.2]],
+  6: [[24, 13.2], [33.2, 18.6], [33.2, 29.4], [24, 34.8], [14.8, 29.4], [14.8, 18.6]],
+  7: [[24, 24], [24, 13], [33.4, 18.5], [33.4, 29.5], [24, 35], [14.6, 29.5], [14.6, 18.5]],
+};
+
+const DRAGON_STAR_RADII: Readonly<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, number>> = {
+  1: 6.4,
+  2: 5.0,
+  3: 4.5,
+  4: 4.2,
+  5: 3.8,
+  6: 3.5,
+  7: 3.25,
+};
+
+function starPolygonPoints(cx: number, cy: number, outerR: number, innerR: number): string {
+  const pts: string[] = [];
+  for (let k = 0; k < 10; k += 1) {
+    const r = k % 2 === 0 ? outerR : innerR;
+    const angle = (-Math.PI / 2) + (k * Math.PI) / 5;
+    pts.push(`${(cx + Math.cos(angle) * r).toFixed(2)},${(cy + Math.sin(angle) * r).toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+
+const DragonOrbSvg: React.FC<{
+  stars: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  lit: boolean;
+  size?: number;
+}> = ({ stars, lit, size = 46 }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const orbGradId = `dorb-bg-${uid}`;
+  const sheenGradId = `dorb-sh-${uid}`;
+  const coords = DRAGON_STAR_LAYOUTS[stars];
+  const outerR = DRAGON_STAR_RADII[stars];
+  const innerR = outerR * 0.44;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      role="img"
+      aria-label={`${stars}星龙珠`}
+      style={{
+        display: 'block',
+        flexShrink: 0,
+        filter: lit
+          ? 'drop-shadow(0 0 6px rgba(255, 224, 92, 0.85))'
+          : 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55))',
+      }}
+    >
+      <defs>
+        <radialGradient id={orbGradId} cx="36%" cy="30%" r="68%">
+          {lit ? (
+            <>
+              <stop offset="0%" stopColor="#FFFAD1" />
+              <stop offset="28%" stopColor="#FFD23F" />
+              <stop offset="68%" stopColor="#F97316" />
+              <stop offset="100%" stopColor="#9A2506" />
+            </>
+          ) : (
+            <>
+              <stop offset="0%" stopColor="#64748B" />
+              <stop offset="45%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0F172A" />
+            </>
+          )}
+        </radialGradient>
+        <radialGradient id={sheenGradId} cx="32%" cy="24%" r="48%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity={lit ? 0.72 : 0.24} />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle
+        cx="24"
+        cy="24"
+        r="20.5"
+        fill={`url(#${orbGradId})`}
+        stroke={lit ? '#2B0C02' : '#1E293B'}
+        strokeWidth="2.4"
+      />
+      <circle
+        cx="24"
+        cy="24"
+        r="18"
+        fill="none"
+        stroke={lit ? 'rgba(255, 246, 178, 0.45)' : 'rgba(148, 163, 184, 0.22)'}
+        strokeWidth="1.2"
+      />
+      {coords.map(([sx, sy], idx) => (
+        <polygon
+          key={idx}
+          points={starPolygonPoints(sx, sy, outerR, innerR)}
+          fill={lit ? '#DC2626' : '#1E293B'}
+          stroke={lit ? '#680804' : '#475569'}
+          strokeWidth={stars >= 6 ? 0.85 : 1.05}
+          strokeLinejoin="round"
+        />
+      ))}
+      <ellipse
+        cx="17.5"
+        cy="13.8"
+        rx="7.5"
+        ry="4.2"
+        transform="rotate(-24 17.5 13.8)"
+        fill={`url(#${sheenGradId})`}
+      />
+      <path
+        d="M 14 36.5 A 14.5 14.5 0 0 0 34.5 35"
+        fill="none"
+        stroke={lit ? 'rgba(255, 241, 168, 0.52)' : 'rgba(148, 163, 184, 0.16)'}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+};
 
 // ==================== 1. SummonCircleModal（庄园 · 精灵召唤阵） ====================
 
@@ -484,11 +607,11 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
         </div>
       }
       bodyStyle={{
-        padding: '12px 14px 8px',
+        padding: '10px 14px 8px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 10,
-        overflow: 'visible',
+        gap: 8,
+        overflow: 'hidden',
       }}
       footer={
         <div
@@ -617,8 +740,9 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                     <span>{sp.name}</span>
                     <span
                       style={{
-                        fontSize: 11.5,
-                        padding: '0 5px',
+                        fontSize: 12,
+                        lineHeight: 1.25,
+                        padding: '1px 7px',
                         borderRadius: 4,
                         background:
                           sp.starTier.metal === 'gold'
@@ -627,8 +751,12 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                               ? '#DCE9F7'
                               : '#E6B27C',
                         color: '#2A0E04',
-                        border: '1px solid #1B0904',
+                        border: '1.5px solid #1B0904',
                         fontWeight: 900,
+                        letterSpacing: '0.02em',
+                        textShadow: 'none',
+                        WebkitTextStroke: '0',
+                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.65)',
                       }}
                     >
                       {sp.starTier.label}
@@ -723,18 +851,20 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
           )}
         </div>
 
-        {/* Right Column: Glowing 8-Pointed Star Rune Circle + Break-Out Huge Sprite + CrownStrip */}
+        {/* Right Column: Glowing 8-Pointed Star Rune Circle + Sprite + CrownStrip */}
         <div
           className="flash-subcard"
           style={{
             flex: 1,
+            minHeight: 0,
             position: 'relative',
-            overflow: 'visible',
+            overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '10px 14px 14px',
+            gap: isDoneToday ? 5 : 6,
+            padding: isDoneToday ? '8px 12px 8px' : '10px 14px 10px',
             background:
               offer?.isShiny
                 ? 'radial-gradient(circle at 50% 42%, rgba(255, 118, 212, 0.36) 0%, rgba(76, 232, 255, 0.24) 36%, #2B0D06 78%)'
@@ -742,16 +872,16 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
           }}
         >
           {/* Floating Golden/Rainbow Status Pill */}
-          <div style={{ zIndex: 3, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ zIndex: 3, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
             {offer?.isShiny ? (
               <span
                 style={{
-                  padding: '3px 12px',
+                  padding: '2px 12px',
                   borderRadius: 999,
                   background: 'linear-gradient(90deg, #FF6EC7, #FFE85E, #58E8FF)',
                   border: '2px solid #1B0904',
                   color: '#2A081E',
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: 900,
                   boxShadow: '0 0 12px rgba(255, 210, 96, 0.75)',
                 }}
@@ -766,7 +896,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                   background: '#1E0903',
                   border: '1.5px solid #D99226',
                   color: '#FFE699',
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: 900,
                 }}
               >
@@ -775,12 +905,13 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             )}
           </div>
 
-          {/* 8-Pointed Star Rune Circle + Intentionally Upward-Breaking Huge Sprite */}
+          {/* 8-Pointed Star Rune Circle + Sprite */}
           <div
             style={{
               position: 'relative',
               width: 244,
-              height: 210,
+              height: isDoneToday ? 146 : 188,
+              flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -788,14 +919,14 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             }}
           >
             <svg
-              width="238"
-              height="238"
+              width={isDoneToday ? 164 : 210}
+              height={isDoneToday ? 164 : 210}
               viewBox="0 0 240 240"
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                top: -12,
-                left: 3,
+                top: isDoneToday ? -9 : -11,
+                left: isDoneToday ? 40 : 17,
                 pointerEvents: 'none',
                 filter: offer?.isShiny
                   ? 'drop-shadow(0 0 14px rgba(102, 232, 255, 0.72))'
@@ -869,13 +1000,13 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               <SpriteArt
                 speciesId={offer.speciesId}
                 isShiny={offer.isShiny}
-                size={212}
+                size={isDoneToday ? 148 : 192}
                 className={isDoneToday ? undefined : 'sprite-idle'}
                 style={{
                   position: 'relative',
                   zIndex: 2,
-                  marginTop: -24,
-                  opacity: isDoneToday ? 0.55 : 1,
+                  marginTop: isDoneToday ? -8 : -16,
+                  opacity: isDoneToday ? 0.62 : 1,
                 }}
               />
             )}
@@ -885,23 +1016,26 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
           {offer && (
             <div
               style={{
+                flexShrink: 0,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 4,
-                padding: '6px 18px',
+                gap: isDoneToday ? 2 : 3,
+                padding: isDoneToday ? '4px 14px' : '5px 16px',
                 borderRadius: 999,
-                background: 'rgba(26, 9, 3, 0.9)',
+                background: 'rgba(26, 9, 3, 0.92)',
                 border: offer.isShiny ? '2px solid #7CE8FF' : '2px solid #C87B18',
                 zIndex: 3,
               }}
             >
-              <CrownStrip quality={offer.quality} isShiny={offer.isShiny} size={24} />
+              <CrownStrip quality={offer.quality} isShiny={offer.isShiny} size={isDoneToday ? 20 : 23} />
               <span
                 style={{
-                  fontSize: 13,
+                  fontSize: 12.5,
+                  lineHeight: 1.2,
                   fontWeight: 900,
                   color: offer.isShiny ? '#9AF2FF' : '#FFE88A',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 {offer.quality} 品皇冠{offer.isShiny ? ' · 第 5 冠彩虹异色！' : ''}
@@ -913,38 +1047,48 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
           {isDoneToday ? (
             <div
               style={{
+                flexShrink: 0,
                 width: '100%',
-                padding: '8px 12px',
+                padding: '6px 10px',
                 borderRadius: 8,
-                background: 'rgba(255, 232, 160, 0.16)',
+                background: 'rgba(34, 14, 5, 0.88)',
                 border: '2px solid #FFD34F',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 7,
+                gap: 5,
                 zIndex: 3,
               }}
             >
-              <div style={{ fontSize: 13.5, fontWeight: 900, color: '#FFF4C2', textAlign: 'center' }}>
-                今日召唤已完成！（{offer?.claimed ? `已契约 ${sp?.name}` : `已放弃并获得 +${SUMMON_ABANDON_EXP_GAIN} 经验`}）明天再来邂逅新伙伴吧
+              <div
+                style={{
+                  fontSize: 12.5,
+                  lineHeight: 1.3,
+                  fontWeight: 900,
+                  color: '#FFF4C2',
+                  textAlign: 'center',
+                }}
+              >
+                今日召唤已完成（{offer?.claimed ? `已契约 ${sp?.name}` : `已放弃 +${SUMMON_ABANDON_EXP_GAIN} 经验`}）· 明天再来邂逅新伙伴吧
               </div>
               <button
                 type="button"
                 className="sn-btn-slant"
                 onClick={() => triggerRestToTomorrow(onUpdateSave, onToast, onRestToTomorrow)}
+                style={{ padding: '5px 16px', fontSize: 13.5, minHeight: 32 }}
               >
-                <HandPaintedIcon name="moon" size={15} />
+                <HandPaintedIcon name="moon" size={14} />
                 <span>休息到明天（刷新今日）</span>
               </button>
             </div>
           ) : (
-            <div style={{ display: 'flex', gap: 10, width: '100%', justifyContent: 'center', zIndex: 3 }}>
+            <div style={{ flexShrink: 0, display: 'flex', gap: 10, width: '100%', justifyContent: 'center', zIndex: 3 }}>
               <button
                 type="button"
                 className="sn-btn-slant"
                 disabled={!offer}
                 onClick={handleContract}
-                style={{ padding: '9px 22px', fontSize: 15, minHeight: 40 }}
+                style={{ padding: '8px 20px', fontSize: 15, minHeight: 38 }}
               >
                 <HandPaintedIcon name="heart" size={16} color="#FFFFFF" />
                 <span>契约（免费带走）</span>
@@ -954,7 +1098,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 className="sn-btn-slant sn-btn-slant--bronze"
                 disabled={!offer}
                 onClick={handleAbandon}
-                style={{ padding: '9px 18px', fontSize: 14, minHeight: 40 }}
+                style={{ padding: '8px 16px', fontSize: 14, minHeight: 38 }}
               >
                 <span>放弃（+{SUMMON_ABANDON_EXP_GAIN} 经验）</span>
               </button>
@@ -5416,18 +5560,10 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                       gap: 5,
                     }}
                   >
-                    <img
-                      src={assetUrl('./assets/items/dragon_orb.png')}
-                      alt={`${i + 1}星龙珠`}
-                      draggable={false}
-                      style={{
-                        width: 44,
-                        height: 44,
-                        objectFit: 'contain',
-                        filter: lit
-                          ? 'drop-shadow(0 0 6px #FFE866)'
-                          : 'grayscale(1) brightness(0.35)',
-                      }}
+                    <DragonOrbSvg
+                      stars={(i + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7}
+                      lit={lit}
+                      size={46}
                     />
                     <span
                       style={{
@@ -6727,6 +6863,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
 
 export interface EggHatcheryModalProps extends V3ModalBaseProps {
   onPickupToast?: V3PickupToastFn;
+  onSwitchToBreed?: () => void;
 }
 
 const EGG_SILVER_PRICE = 12000;
@@ -6738,6 +6875,7 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
   onToast,
   onClose,
   onPickupToast,
+  onSwitchToBreed,
 }) => {
   const [selectedTier, setSelectedTier] = useState<'silver' | 'gold'>('silver');
   const [shaking, setShaking] = useState(false);
@@ -6849,7 +6987,7 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
     <FlashModal
       variant="wood_spring"
       width={770}
-      height={488}
+      height={514}
       title="精灵孵蛋室"
       icon="egg"
       onClose={onClose}
@@ -6866,6 +7004,35 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
         gap: 12,
         alignItems: 'stretch',
       }}
+      footer={
+        <div
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '2px 4px',
+          }}
+        >
+          <span style={{ fontSize: 12.5, fontWeight: 800, color: '#FFE8B6', lineHeight: 1.35 }}>
+            想让两只 Lv.20+ 精灵亲自生蛋？前往「双树桩繁殖」，同族或配方搭配可产下稀有宝宝！
+          </span>
+          {onSwitchToBreed && (
+            <button
+              type="button"
+              className="flash-btn-green"
+              onClick={() => {
+                audio.playSfx('click');
+                onSwitchToBreed();
+              }}
+              style={{ padding: '6px 14px', fontSize: 13, whiteSpace: 'nowrap', flexShrink: 0 }}
+            >
+              前往双树桩生蛋 →
+            </button>
+          )}
+        </div>
+      }
     >
       {/* Left: Silver Egg Card */}
       <div

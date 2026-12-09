@@ -4859,10 +4859,10 @@ export default function App() {
                                 audio.playSfx('click');
                                 setActiveModal({ kind: 'mailbox' });
                               }}
-                              aria-label="好友与信箱"
-                              title="好友消息与精灵邮箱"
+                              aria-label="精灵信箱"
+                              title={unreadMailCount > 0 ? `精灵信箱（${unreadMailCount} 封未读）` : '精灵信箱'}
                             >
-                              友
+                              信
                             </button>
                             <button
                               type="button"
@@ -5712,6 +5712,7 @@ export default function App() {
                   save={save}
                   onUpdateSave={updateSave}
                   onPickupToast={showPickupToast}
+                  onSwitchToBreed={() => setActiveModal({ kind: 'home', tab: 'breed' })}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />

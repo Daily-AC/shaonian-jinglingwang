@@ -529,6 +529,208 @@ function clampToWalkBounds(
   };
 }
 
+function isWalkablePoint(x: number, y: number, bounds: WalkBounds): boolean {
+  if (x < bounds.minX - 0.5 || x > bounds.maxX + 0.5 || y < bounds.minY - 0.5 || y > bounds.maxY + 0.5) {
+    return false;
+  }
+  if (bounds.polygon && bounds.polygon.length >= 3 && !pointInPolygon(x, y, bounds.polygon)) {
+    const edge = closestPointOnPolygon(x, y, bounds.polygon);
+    if (Math.hypot(x - edge.x, y - edge.y) > 2.2) return false;
+  }
+  if (bounds.blocked) {
+    for (const r of bounds.blocked) {
+      if (inRect(x, y, r, 1)) return false;
+    }
+  }
+  return true;
+}
+
+function hasDirectWalkLine(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  bounds: WalkBounds,
+): boolean {
+  const dist = Math.hypot(bx - ax, by - ay);
+  if (dist <= 6) return true;
+  const steps = Math.ceil(dist / 6);
+  for (let i = 1; i < steps; i += 1) {
+    const t = i / steps;
+    if (!isWalkablePoint(ax + (bx - ax) * t, ay + (by - ay) * t, bounds)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const PATH_GRID_CELL = 16;
+
+function findWalkPath(
+  startX: number,
+  startY: number,
+  goalX: number,
+  goalY: number,
+  bounds: WalkBounds,
+): Array<{ x: number; y: number }> {
+  const goal = { x: goalX, y: goalY };
+  if (Math.hypot(goalX - startX, goalY - startY) <= 4) return [goal];
+  if (hasDirectWalkLine(startX, startY, goalX, goalY, bounds)) return [goal];
+
+  const cols = Math.max(2, Math.ceil((bounds.maxX - bounds.minX) / PATH_GRID_CELL) + 1);
+  const rows = Math.max(2, Math.ceil((bounds.maxY - bounds.minY) / PATH_GRID_CELL) + 1);
+  const total = cols * rows;
+  if (total > 4096) return [goal];
+
+  const walkable = new Uint8Array(total);
+  const cellX = (c: number) => Math.min(bounds.maxX, bounds.minX + c * PATH_GRID_CELL);
+  const cellY = (r: number) => Math.min(bounds.maxY, bounds.minY + r * PATH_GRID_CELL);
+
+  for (let r = 0; r < rows; r += 1) {
+    const wy = cellY(r);
+    for (let c = 0; c < cols; c += 1) {
+      const wx = cellX(c);
+      if (isWalkablePoint(wx, wy, bounds)) {
+        walkable[r * cols + c] = 1;
+      }
+    }
+  }
+
+  const nearestWalkableCell = (wx: number, wy: number): number => {
+    const c0 = Math.max(0, Math.min(cols - 1, Math.round((wx - bounds.minX) / PATH_GRID_CELL)));
+    const r0 = Math.max(0, Math.min(rows - 1, Math.round((wy - bounds.minY) / PATH_GRID_CELL)));
+    if (walkable[r0 * cols + c0]) return r0 * cols + c0;
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    for (let rad = 1; rad <= 5 && bestIdx === -1; rad += 1) {
+      for (let dr = -rad; dr <= rad; dr += 1) {
+        for (let dc = -rad; dc <= rad; dc += 1) {
+          const rr = r0 + dr;
+          const cc = c0 + dc;
+          if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+          const idx = rr * cols + cc;
+          if (!walkable[idx]) continue;
+          const d = Math.hypot(cellX(cc) - wx, cellY(rr) - wy);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = idx;
+          }
+        }
+      }
+    }
+    return bestIdx;
+  };
+
+  const startIdx = nearestWalkableCell(startX, startY);
+  const goalIdx = nearestWalkableCell(goalX, goalY);
+  if (startIdx < 0 || goalIdx < 0 || startIdx === goalIdx) return [goal];
+
+  const gScore = new Float32Array(total).fill(Infinity);
+  const fScore = new Float32Array(total).fill(Infinity);
+  const cameFrom = new Int32Array(total).fill(-1);
+  const closed = new Uint8Array(total);
+  const inOpen = new Uint8Array(total);
+  const open: number[] = [startIdx];
+
+  const gx = goalIdx % cols;
+  const gy = Math.floor(goalIdx / cols);
+  gScore[startIdx] = 0;
+  fScore[startIdx] = Math.hypot((startIdx % cols) - gx, Math.floor(startIdx / cols) - gy);
+  inOpen[startIdx] = 1;
+
+  const dirs = [
+    [1, 0, 1],
+    [-1, 0, 1],
+    [0, 1, 1],
+    [0, -1, 1],
+    [1, 1, Math.SQRT2],
+    [1, -1, Math.SQRT2],
+    [-1, 1, Math.SQRT2],
+    [-1, -1, Math.SQRT2],
+  ] as const;
+
+  let found = false;
+  while (open.length > 0) {
+    let bestPos = 0;
+    let bestF = fScore[open[0]];
+    for (let i = 1; i < open.length; i += 1) {
+      const f = fScore[open[i]];
+      if (f < bestF) {
+        bestF = f;
+        bestPos = i;
+      }
+    }
+    const cur = open[bestPos];
+    open[bestPos] = open[open.length - 1];
+    open.pop();
+    inOpen[cur] = 0;
+    if (cur === goalIdx) {
+      found = true;
+      break;
+    }
+    closed[cur] = 1;
+    const cx = cur % cols;
+    const cy = Math.floor(cur / cols);
+    for (const [dc, dr, cost] of dirs) {
+      const nc = cx + dc;
+      const nr = cy + dr;
+      if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
+      const nIdx = nr * cols + nc;
+      if (!walkable[nIdx] || closed[nIdx]) continue;
+      if (dc !== 0 && dr !== 0) {
+        if (!walkable[cy * cols + nc] || !walkable[nr * cols + cx]) continue;
+      }
+      const tentative = gScore[cur] + cost;
+      if (tentative < gScore[nIdx]) {
+        cameFrom[nIdx] = cur;
+        gScore[nIdx] = tentative;
+        fScore[nIdx] = tentative + Math.hypot(nc - gx, nr - gy);
+        if (!inOpen[nIdx]) {
+          inOpen[nIdx] = 1;
+          open.push(nIdx);
+        }
+      }
+    }
+  }
+
+  if (!found) return [goal];
+
+  const rawPts: Array<{ x: number; y: number }> = [];
+  let trace = goalIdx;
+  while (trace !== -1 && trace !== startIdx) {
+    rawPts.push({ x: cellX(trace % cols), y: cellY(Math.floor(trace / cols)) });
+    trace = cameFrom[trace];
+  }
+  rawPts.reverse();
+  if (rawPts.length > 0) {
+    rawPts[rawPts.length - 1] = goal;
+  } else {
+    rawPts.push(goal);
+  }
+
+  // String-pulling: collapse collinear / unobstructed waypoints into smooth segments
+  const smooth: Array<{ x: number; y: number }> = [];
+  let anchorX = startX;
+  let anchorY = startY;
+  let i = 0;
+  while (i < rawPts.length) {
+    let farthest = i;
+    for (let j = rawPts.length - 1; j > i; j -= 1) {
+      if (hasDirectWalkLine(anchorX, anchorY, rawPts[j].x, rawPts[j].y, bounds)) {
+        farthest = j;
+        break;
+      }
+    }
+    const nextPt = rawPts[farthest];
+    smooth.push(nextPt);
+    anchorX = nextPt.x;
+    anchorY = nextPt.y;
+    i = farthest + 1;
+  }
+
+  return smooth.length > 0 ? smooth : [goal];
+}
+
 // ==================== 内部实体与固定粒子池 ====================
 
 interface WildEntity {
@@ -1237,6 +1439,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     py: props.save.pos?.y ?? props.map.spawnPoint.y,
     targetX: null as number | null,
     targetY: null as number | null,
+    waypoints: [] as Array<{ x: number; y: number }>,
     facing: 'right' as 'left' | 'right',
     dirY: 'f' as 'f' | 'b',
     moving: false,
@@ -1454,6 +1657,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     st.fy = safe.y;
     st.targetX = null;
     st.targetY = null;
+    st.waypoints = [];
     st.pending = null;
     st.moving = false;
     st.walkSeqIdx = 0;
@@ -1653,16 +1857,29 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
   };
 
-  const commandMoveTo = (rawX: number, rawY: number, showRipple = true) => {
+  const setWalkDestination = (
+    rawX: number,
+    rawY: number,
+    pending: PendingAction = null,
+    showRipple = true,
+    rippleDuration = 0.52,
+  ) => {
     const st = stateRef.current;
     const p = propsRef.current;
     const clamped = clampToWalkBounds(rawX, rawY, p.map.walkBounds);
-    st.targetX = clamped.x;
-    st.targetY = clamped.y;
-    st.pending = null;
+    const path = findWalkPath(st.px, st.py, clamped.x, clamped.y, p.map.walkBounds);
+    const first = path[0] ?? clamped;
+    st.targetX = first.x;
+    st.targetY = first.y;
+    st.waypoints = path.slice(1);
+    st.pending = pending;
     if (showRipple) {
-      st.ripple = { x: clamped.x, y: clamped.y, age: 0, duration: 0.52 };
+      st.ripple = { x: clamped.x, y: clamped.y, age: 0, duration: rippleDuration };
     }
+  };
+
+  const commandMoveTo = (rawX: number, rawY: number, showRipple = true) => {
+    setWalkDestination(rawX, rawY, null, showRipple, 0.52);
   };
 
   useImperativeHandle(props.handleRef, () => ({
@@ -1723,6 +1940,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         stateRef.current.keys.add(k);
         stateRef.current.targetX = null;
         stateRef.current.targetY = null;
+        stateRef.current.waypoints = [];
         stateRef.current.pending = null;
       } else if (k === ' ' || k === 'e') {
         e.preventDefault();
@@ -1821,6 +2039,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           st.wasDisabled = true;
           st.targetX = null;
           st.targetY = null;
+          st.waypoints = [];
           if (st.moving) {
             st.moving = false;
             st.walkSeqIdx = 0;
@@ -1862,6 +2081,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           vy = joy.vy;
           st.targetX = null;
           st.targetY = null;
+          st.waypoints = [];
           st.pending = null;
         }
       }
@@ -1874,6 +2094,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         st.py = HOT_SPRING_SOAK_POS.y;
         st.targetX = null;
         st.targetY = null;
+        st.waypoints = [];
         st.pending = null;
         st.facing = 'right';
         st.dirY = 'f';
@@ -1925,16 +2146,37 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         if (dist <= Math.max(3, step)) {
           st.px = st.targetX;
           st.py = st.targetY;
-          st.targetX = null;
-          st.targetY = null;
+          if (st.waypoints.length > 0) {
+            const nextWp = st.waypoints.shift()!;
+            st.targetX = nextWp.x;
+            st.targetY = nextWp.y;
+            isMoving = true;
+          } else {
+            st.targetX = null;
+            st.targetY = null;
+          }
         } else {
           vx = dx / dist;
           vy = dy / dist;
-          const next = clampToWalkBounds(st.px + vx * step, st.py + vy * step, p.map.walkBounds);
+          let next = clampToWalkBounds(st.px + vx * step, st.py + vy * step, p.map.walkBounds);
+          if (Math.hypot(next.x - st.px, next.y - st.py) <= 0.08) {
+            const slideX = clampToWalkBounds(st.px + vx * step, st.py, p.map.walkBounds);
+            const slideY = clampToWalkBounds(st.px, st.py + vy * step, p.map.walkBounds);
+            const distX = Math.hypot(slideX.x - st.px, slideX.y - st.py);
+            const distY = Math.hypot(slideY.x - st.px, slideY.y - st.py);
+            if (distX > distY && distX > 0.08) next = slideX;
+            else if (distY > 0.08) next = slideY;
+          }
           isMoving = Math.hypot(next.x - st.px, next.y - st.py) > 0.08;
           if (!isMoving) {
-            st.targetX = null;
-            st.targetY = null;
+            if (st.waypoints.length > 0) {
+              const nextWp = st.waypoints.shift()!;
+              st.targetX = nextWp.x;
+              st.targetY = nextWp.y;
+            } else {
+              st.targetX = null;
+              st.targetY = null;
+            }
           } else {
             st.px = next.x;
             st.py = next.y;
@@ -3474,11 +3716,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         audio.playSfx('click');
         p.onTalkNpc(npc);
       } else {
-        const dst = clampToWalkBounds(npc.x, npc.y + 34, p.map.walkBounds);
-        st.targetX = dst.x;
-        st.targetY = dst.y;
-        st.pending = { kind: 'npc', npc };
-        st.ripple = { x: dst.x, y: dst.y, age: 0, duration: 0.45 };
+        setWalkDestination(npc.x, npc.y + 34, { kind: 'npc', npc }, true, 0.45);
       }
       return;
     }
@@ -3495,10 +3733,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           isDreamCatch: p.map.isTownDreamCatch,
         });
       } else {
-        st.targetX = w.x;
-        st.targetY = w.y;
-        st.pending = { kind: 'wild', wildId: w.id };
-        st.ripple = { x: w.x, y: w.y, age: 0, duration: 0.45 };
+        setWalkDestination(w.x, w.y, { kind: 'wild', wildId: w.id }, true, 0.45);
       }
       return;
     }
@@ -3510,11 +3745,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         audio.playSfx('warp');
         p.onPortal(portal);
       } else {
-        const dst = clampToWalkBounds(portal.x, portal.y, p.map.walkBounds);
-        st.targetX = dst.x;
-        st.targetY = dst.y;
-        st.pending = { kind: 'portal', portal };
-        st.ripple = { x: dst.x, y: dst.y, age: 0, duration: 0.45 };
+        setWalkDestination(portal.x, portal.y, { kind: 'portal', portal }, true, 0.45);
       }
     }
   };

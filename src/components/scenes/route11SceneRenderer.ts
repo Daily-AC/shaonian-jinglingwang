@@ -82,10 +82,9 @@ const ALERT_CHIME_COOLDOWN_SEC = 2.4;
 const MAX_FOOTSTEP_PARTICLES = 48;
 
 const ROUTE11_GRASS_BANDS = [
-  { x: 70, y: 250, w: 170, h: 55 },
-  { x: 400, y: 375, w: 125, h: 65 },
-  { x: 590, y: 365, w: 165, h: 75 },
-  { x: 775, y: 375, w: 105, h: 65 },
+  { x: 48, y: 250, w: 190, h: 60 },
+  { x: 48, y: 425, w: 230, h: 45 },
+  { x: 560, y: 410, w: 290, h: 55 },
 ] as const;
 
 function clamp(v: number, lo: number, hi: number): number {
