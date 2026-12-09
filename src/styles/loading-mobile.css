@@ -575,12 +575,23 @@
   }
 }
 
+.mob-gh-portrait-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(calc(100vw - 20px), 440px);
+  margin: 0 auto;
+  z-index: 35;
+  flex-shrink: 0;
+}
+
 .mob-gh-portrait-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  width: min(calc(100vw - 20px), 440px);
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  width: 100%;
   margin: 0 auto;
   padding: 8px 10px 8px 12px;
   border-radius: 12px;
@@ -664,6 +675,140 @@
 
 .mob-gh-portrait-btn:active {
   transform: translateY(1px) scale(0.96);
+}
+
+.mob-gh-portrait-btn--save {
+  background: linear-gradient(180deg, #52BA18 0%, #399E12 62%, #246E09 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 255, 200, 0.72),
+    0 2px 0 var(--gh-ink, #1E0B03);
+  color: #FFFDF2;
+  text-shadow: 0 1px 0 var(--gh-ink, #1E0B03);
+}
+
+/* Compact inline home-screen shortcut guide card (shared by portrait bar & settings) */
+.mob-gh-install-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2.2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF7DF 0%, #F6E2AE 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 254, 246, 0.92),
+    inset 0 0 0 1.4px rgba(248, 211, 106, 0.52),
+    0 3px 0 var(--gh-ink, #1E0B03);
+  color: var(--gh-ink, #1E0B03);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mob-gh-install-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mob-gh-install-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #4A1E05;
+  line-height: 1.25;
+}
+
+.mob-gh-install-close {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1.6px solid #8E4A20;
+  background: #FFF3D4;
+  color: #4A1E05;
+  cursor: pointer;
+  touch-action: manipulation;
+  flex-shrink: 0;
+}
+
+.mob-gh-install-close::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.mob-gh-install-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mob-gh-install-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #2B1203;
+}
+
+.mob-gh-install-num {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1.6px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF3A8 0%, #F5B82E 100%);
+  color: #1E0B03;
+  font-size: 11.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.mob-gh-install-tip {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #1B5E12;
+  padding-top: 4px;
+  border-top: 1.5px solid rgba(110, 62, 22, 0.22);
+}
+
+.mob-gh-settings-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 7px;
+  border: 1.8px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #8CE83A 0%, #4BB015 62%, #2D7A0B 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(242, 255, 220, 0.78),
+    0 1.5px 0 var(--gh-ink, #1E0B03);
+  color: #152E05;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.mob-gh-settings-install-btn:active {
+  transform: translateY(1px) scale(0.97);
 }
 
 .mob-gh-portrait-dismiss {

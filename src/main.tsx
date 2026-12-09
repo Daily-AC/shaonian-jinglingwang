@@ -15,6 +15,7 @@ import { initPerfProfile } from './engine/perfProfile.ts';
 import { opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
 import { trackAssetCdnPick, trackAssetFallback } from './features/ops/trackers.ts';
 import { initAssetRouter, setAssetTelemetryHooks } from './utils/assetUrl.ts';
+import { initPwaInstallCapture } from './utils/pwaInstall.ts';
 
 /**
  * Polyfill CanvasRenderingContext2D.prototype.roundRect for legacy iOS Safari (<15.4)
@@ -95,6 +96,7 @@ function installCanvasRoundRectPolyfill(): void {
 async function bootstrap(): Promise<void> {
   installCanvasRoundRectPolyfill();
   initPerfProfile();
+  initPwaInstallCapture();
   void registerAssetServiceWorker();
   const sendTelemetry = (eventName: Parameters<typeof trackEvent>[0], meta: Record<string, unknown>) =>
     trackEvent(eventName, { meta });

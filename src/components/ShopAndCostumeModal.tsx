@@ -147,7 +147,7 @@ const BILL_STAMP_OFFERS: readonly StampOffer[] = [
     stamps: 12,
     badge: '觉醒秘宝',
     accent: '#06B6D4',
-    desc: '令花冠鹿、火爆兔、烈波王、狒狒头领、亚古斯完成超进化觉醒！',
+    desc: '令花冠鹿、火爆兔、烈波王、狒狒头领、磁力巨蟹、亚古斯完成超进化觉醒！',
   },
   {
     id: 'st_master',

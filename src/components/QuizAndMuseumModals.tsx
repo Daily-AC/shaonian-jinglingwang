@@ -21,6 +21,12 @@ import {
   setPreferredMirror,
   type AssetRouterSnapshot,
 } from '../utils/assetUrl.ts';
+import {
+  getPwaInstallState,
+  subscribePwaInstall,
+  triggerNativeInstallPrompt,
+  type PwaInstallState,
+} from '../utils/pwaInstall.ts';
 import { FlashModal, PearlDot, UiIcon } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
 import { GhibliSlider, J92Button, J92ChoiceGroup, J92Modal, J92Section, J92Toggle } from '../ui/j92/index.tsx';
@@ -875,6 +881,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [perfPref, setPerfPref] = useState<PerfPreference>(() => getPerfPreference());
   const [cacheStats, setCacheStats] = useState<CacheStorageStats | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
+  const [pwaState, setPwaState] = useState<PwaInstallState>(() => getPwaInstallState());
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+
+  useEffect(() => {
+    setPwaState(getPwaInstallState());
+    return subscribePwaInstall((next) => {
+      setPwaState(next);
+      if (next.isStandalone) setShowInstallGuide(false);
+    });
+  }, []);
+
+  const handleSaveToDesktop = () => {
+    audio.playSfx('click');
+    if (pwaState.canNativePrompt) {
+      void triggerNativeInstallPrompt().then((outcome) => {
+        if (outcome === 'accepted') {
+          onToast?.('已添加到桌面，以后点图标就能全屏开玩！');
+        } else if (outcome === 'unavailable') {
+          setShowInstallGuide(true);
+        }
+      });
+      return;
+    }
+    setShowInstallGuide((open) => !open);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -1158,6 +1189,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span>画面与体验</span>
           </>
         }
+        right={
+          !pwaState.isStandalone ? (
+            <button
+              type="button"
+              className="mob-gh-settings-install-btn"
+              onClick={handleSaveToDesktop}
+              aria-expanded={showInstallGuide}
+              title="把少年精灵王存到手机或电脑桌面，打开更大更清晰"
+            >
+              <span>存到桌面</span>
+            </button>
+          ) : undefined
+        }
         bodyStyle={{ gap: 2.5, padding: '4px 13px' }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
@@ -1266,6 +1310,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       </J92Section>
 
       {/* Row 2: 历法 / 温泉 / 每日休息（跨双列紧凑排布） */}
+      {!pwaState.isStandalone && showInstallGuide && (
+        <div
+          className="mob-gh-install-card"
+          role="note"
+          aria-label="存到桌面步骤说明"
+          style={{ gridColumn: '1 / -1' }}
+        >
+          <div className="mob-gh-install-head">
+            <span className="mob-gh-install-title">
+              <HandPaintedIcon name="sparkle" size={15} color="#C26B10" />
+              <span>{pwaState.guideTitle}</span>
+            </span>
+            <button
+              type="button"
+              className="mob-gh-install-close"
+              onClick={() => setShowInstallGuide(false)}
+              aria-label="收起桌面添加提示"
+            >
+              <HandPaintedIcon name="close" size={12} color="#4A1E05" />
+            </button>
+          </div>
+          <ol className="mob-gh-install-steps">
+            {pwaState.guideSteps.map((step, idx) => (
+              <li key={idx} className="mob-gh-install-step">
+                <span className="mob-gh-install-num tabular">{idx + 1}</span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="mob-gh-install-tip">{pwaState.guideTip}</div>
+        </div>
+      )}
+
       <section
         data-modal-section="true"
         className="ghibli-section j92-section"

@@ -158,11 +158,19 @@ export function resolvePerfTier(preference: PerfPreference, isMobile: boolean): 
   return 'balanced';
 }
 
-function getTierSpec(tier: PerfTier, isMobile: boolean): PerfTierSpec {
+function readRawDevicePixelRatio(): number {
+  if (typeof window === 'undefined') return 2;
+  return Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
+    ? window.devicePixelRatio
+    : 2;
+}
+
+function getTierSpec(tier: PerfTier, isMobile: boolean, rawDpr = 2): PerfTierSpec {
+  const isHiDpi = rawDpr >= 2;
   if (tier === 'saver') {
     return {
       targetFps: 30,
-      dprCap: 1.0,
+      dprCap: isHiDpi ? 1.375 : 1.125,
       reduceParticles: true,
       reduceShadows: true,
     };
@@ -170,7 +178,7 @@ function getTierSpec(tier: PerfTier, isMobile: boolean): PerfTierSpec {
   if (tier === 'balanced') {
     return {
       targetFps: 30,
-      dprCap: 1.5,
+      dprCap: isHiDpi ? 1.625 : 1.5,
       reduceParticles: true,
       reduceShadows: isMobile,
     };
@@ -204,8 +212,9 @@ export function setCurrentStageScale(scale: number): void {
  *
  * - Desktop `ultra`: locked to `2` (crisp 2560x1440 regardless of OS DPR 1/1.5/2/3).
  * - Mobile explicit `ultra`: capped at `2.0` (never 3.0).
- * - `saver`: clamped to `[0.85, 1.15]` of `scale * rawDpr` -> `0.875..1.125`.
- * - `balanced`: clamped to `[1.0, 1.5]` of `scale * rawDpr` -> `1.0..1.5`.
+ * - `saver`: `[1.0, 1.375]` on HiDPI screens (`rawDpr >= 2`) so in-canvas nameplates/text
+ *   stay legible while staying cool at 30 fps; `[0.85, 1.15]` on lower-DPR screens.
+ * - `balanced`: `[1.125, 1.625]` on HiDPI screens (`rawDpr >= 2`), `[1.0, 1.5]` otherwise.
  */
 export function computeEffectiveCanvasDpr(stageScaleOverride?: number): number {
   if (typeof window === 'undefined') return 2;
@@ -217,10 +226,7 @@ export function computeEffectiveCanvasDpr(stageScaleOverride?: number): number {
     return 2;
   }
 
-  const rawDpr =
-    Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
-      ? window.devicePixelRatio
-      : 2;
+  const rawDpr = readRawDevicePixelRatio();
   const scale =
     stageScaleOverride !== undefined && Number.isFinite(stageScaleOverride) && stageScaleOverride > 0
       ? stageScaleOverride
@@ -228,9 +234,15 @@ export function computeEffectiveCanvasDpr(stageScaleOverride?: number): number {
   const physicalNeed = scale * rawDpr;
 
   if (tier === 'saver') {
+    if (rawDpr >= 2) {
+      return roundToEighth(Math.min(1.375, Math.max(1.0, physicalNeed)));
+    }
     return roundToEighth(Math.min(1.15, Math.max(0.85, physicalNeed)));
   }
   if (tier === 'balanced') {
+    if (rawDpr >= 2) {
+      return roundToEighth(Math.min(1.625, Math.max(1.125, physicalNeed)));
+    }
     return roundToEighth(Math.min(1.5, Math.max(1.0, physicalNeed)));
   }
   // Explicit `ultra` on mobile: crisp up to 2.0 max (never 3.0).
@@ -252,7 +264,7 @@ export function getPerfSnapshot(): PerfSnapshot {
   const isMobile = detectIsMobileDevice();
   const orientation = detectScreenOrientation();
   const tier = resolvePerfTier(preference, isMobile);
-  const spec = getTierSpec(tier, isMobile);
+  const spec = getTierSpec(tier, isMobile, readRawDevicePixelRatio());
   const stageScale = getCurrentStageScale();
   const effectiveDpr = computeEffectiveCanvasDpr(stageScale);
 

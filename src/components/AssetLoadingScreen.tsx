@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { assetUrl } from '../utils/assetUrl.ts';
+import {
+  getPwaInstallState,
+  subscribePwaInstall,
+  triggerNativeInstallPrompt,
+  type PwaInstallState,
+} from '../utils/pwaInstall.ts';
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 
 export interface AssetLoadingScreenProps {
@@ -319,6 +325,27 @@ const PhoneRotateIcon: React.FC = () => (
   </svg>
 );
 
+const HomeShortcutIcon: React.FC<{ color?: string }> = ({ color = '#FFFDF2' }) => (
+  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <rect
+      x="5"
+      y="2.5"
+      width="14"
+      height="19"
+      rx="3"
+      fill="none"
+      stroke={color}
+      strokeWidth="2.4"
+    />
+    <path
+      d="M12 7.5V15.5M8 11.5H16"
+      stroke={color}
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 export const MobilePortraitBar: React.FC<MobilePortraitBarProps> = ({
   onEnterLandscapeFullscreen,
   onDismiss,
@@ -326,40 +353,104 @@ export const MobilePortraitBar: React.FC<MobilePortraitBarProps> = ({
   buttonLabel = '全屏横屏',
   className,
 }) => {
+  const [pwaState, setPwaState] = useState<PwaInstallState>(() => getPwaInstallState());
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  useEffect(() => {
+    setPwaState(getPwaInstallState());
+    return subscribePwaInstall((next) => {
+      setPwaState(next);
+      if (next.isStandalone) setGuideOpen(false);
+    });
+  }, []);
+
+  const handleSaveToDesktop = () => {
+    if (pwaState.canNativePrompt) {
+      void triggerNativeInstallPrompt().then((outcome) => {
+        if (outcome === 'unavailable') {
+          setGuideOpen(true);
+        }
+      });
+      return;
+    }
+    setGuideOpen((open) => !open);
+  };
+
   return (
     <div
-      className={className ? `mob-gh-portrait-bar ${className}` : 'mob-gh-portrait-bar'}
+      className={className ? `mob-gh-portrait-wrap ${className}` : 'mob-gh-portrait-wrap'}
       role="region"
       aria-label="横屏游玩提示"
     >
-      <div className="mob-gh-portrait-main">
-        <span className="mob-gh-portrait-icon" aria-hidden="true">
-          <PhoneRotateIcon />
-        </span>
-        <span className="mob-gh-portrait-text">{message}</span>
-      </div>
+      <div className="mob-gh-portrait-bar">
+        <div className="mob-gh-portrait-main">
+          <span className="mob-gh-portrait-icon" aria-hidden="true">
+            <PhoneRotateIcon />
+          </span>
+          <span className="mob-gh-portrait-text">{message}</span>
+        </div>
 
-      <div className="mob-gh-portrait-actions">
-        <button
-          type="button"
-          className="mob-gh-portrait-btn"
-          onClick={onEnterLandscapeFullscreen}
-        >
-          <HandPaintedIcon name="fullscreenEnter" size={14} color="#1E0B03" />
-          <span>{buttonLabel}</span>
-        </button>
-        {onDismiss && (
+        <div className="mob-gh-portrait-actions">
           <button
             type="button"
-            className="mob-gh-portrait-dismiss"
-            onClick={onDismiss}
-            aria-label="收起横屏提示"
-            title="收起提示"
+            className="mob-gh-portrait-btn"
+            onClick={onEnterLandscapeFullscreen}
           >
-            <HandPaintedIcon name="close" size={13} color="#FFF3A8" />
+            <HandPaintedIcon name="fullscreenEnter" size={14} color="#1E0B03" />
+            <span>{buttonLabel}</span>
           </button>
-        )}
+          {!pwaState.isStandalone && (
+            <button
+              type="button"
+              className="mob-gh-portrait-btn mob-gh-portrait-btn--save"
+              onClick={handleSaveToDesktop}
+              aria-expanded={guideOpen}
+            >
+              <HomeShortcutIcon color="#FFFDF2" />
+              <span>存到桌面</span>
+            </button>
+          )}
+          {onDismiss && (
+            <button
+              type="button"
+              className="mob-gh-portrait-dismiss"
+              onClick={onDismiss}
+              aria-label="收起横屏提示"
+              title="收起提示"
+            >
+              <HandPaintedIcon name="close" size={13} color="#FFF3A8" />
+            </button>
+          )}
+        </div>
       </div>
+
+      {!pwaState.isStandalone && guideOpen && (
+        <div className="mob-gh-install-card" role="note" aria-label="添加到桌面步骤">
+          <div className="mob-gh-install-head">
+            <span className="mob-gh-install-title">
+              <HandPaintedIcon name="sparkle" size={15} color="#C26B10" />
+              <span>{pwaState.guideTitle}</span>
+            </span>
+            <button
+              type="button"
+              className="mob-gh-install-close"
+              onClick={() => setGuideOpen(false)}
+              aria-label="关闭添加步骤"
+            >
+              <HandPaintedIcon name="close" size={12} color="#4A1E05" />
+            </button>
+          </div>
+          <ol className="mob-gh-install-steps">
+            {pwaState.guideSteps.map((step, idx) => (
+              <li key={idx} className="mob-gh-install-step">
+                <span className="mob-gh-install-num tabular">{idx + 1}</span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="mob-gh-install-tip">{pwaState.guideTip}</div>
+        </div>
+      )}
     </div>
   );
 };
