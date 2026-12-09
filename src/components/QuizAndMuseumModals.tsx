@@ -30,7 +30,10 @@ import {
 import { FlashModal, PearlDot, UiIcon } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
 import { GhibliSlider, J92Button, J92ChoiceGroup, J92Modal, J92Section, J92Toggle } from '../ui/j92/index.tsx';
+import type { QuotaActivityKey, QuotaBatchCount } from '../../shared/protocol.ts';
+import { BatchVoucherBar, QuotaStatusBar } from '../features/quota';
 import { computeApproxIslandClock, formatCountdown } from '../features/quota/quotaMeta.ts';
+import type { QuotaController } from './V3DailyModals.tsx';
 import '../styles/trainer-card-ghibli.css';
 
 async function copyQuwanIdToClipboard(text: string): Promise<boolean> {
@@ -69,11 +72,15 @@ export interface QuizModalProps {
   onUpdateSave: (updater: (prev: SaveSlot) => SaveSlot) => void;
   onToast: (msg: string) => void;
   onClose: () => void;
+  quota?: QuotaController;
 }
 
 const QUIZ_ROUND_SIZE = 5;
+const GUEST_QUIZ_DAILY_LIMIT = 3;
 const PEARLS_PER_CORRECT = 3000;
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
+const QUIZ_EXHAUSTED_MSG =
+  '今日博士问答次数已用完，用重置券补充次数或明日 00:00 再来答题赢奖吧！';
 
 function drawFiveQuestions(answeredIds: readonly string[]): QuizQuestion[] {
   const answeredSet = new Set(answeredIds);
@@ -91,6 +98,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
+  quota,
 }) => {
   const [questions, setQuestions] = useState<QuizQuestion[]>(() =>
     drawFiveQuestions(save.daily.quizAnsweredIds),
@@ -99,12 +107,79 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   const [picked, setPicked] = useState<number | null>(null);
   const [results, setResults] = useState<Array<{ id: string; correct: boolean }>>([]);
   const [finished, setFinished] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [retrying, setRetrying] = useState<boolean>(false);
+
+  const isQuotaBlocking = Boolean(
+    quota &&
+      (quota.status === 'loading' || quota.status === 'offline' || quota.status === 'idle'),
+  );
+  const quizAct = quota?.status === 'ready' ? (quota.state?.activities.quiz_round ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !quizAct);
+  const isLoadingQuota = quota?.status === 'loading' || quota?.status === 'idle';
+  const isUnlimited = Boolean(
+    quizAct && (quizAct.mode === 'unlimited' || quizAct.remaining === null),
+  );
+  const guestDayKey = save.daily.dateKey;
+  const guestRoundsUsed =
+    save.flags.quizRoundsDay === guestDayKey
+      ? Math.max(0, Number(save.flags.quizRoundsUsed ?? 0))
+      : 0;
+  const guestRemaining = Math.max(0, GUEST_QUIZ_DAILY_LIMIT - guestRoundsUsed);
+  const effectiveLimit = quizAct ? (quizAct.limit ?? GUEST_QUIZ_DAILY_LIMIT) : GUEST_QUIZ_DAILY_LIMIT;
+  const effectiveRemaining = quizAct
+    ? isUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, quizAct.remaining ?? 0)
+    : guestRemaining;
+  const isExhausted = !isQuotaUnready && !isUnlimited && effectiveRemaining <= 0;
+  const voucherBalance = quota?.state?.voucherBalance ?? 0;
+  const showQuotaStrip = Boolean(quota && quota.status !== 'guest');
+  const blockedBeforeStart =
+    !finished && results.length === 0 && picked === null && (isQuotaUnready || isExhausted);
+
+  const blockingMessage = isLoadingQuota
+    ? '正在读取趣丸岛今日次数，请稍候…'
+    : '当前网络有点波动，点右边按钮再试一次吧～';
+  const blockingBtnLabel = isLoadingQuota ? '读取次数中…' : '请先点重试';
 
   const currentQ = questions[index];
   const correctCount = results.filter((r) => r.correct).length;
 
+  const handleRetryQuota = async () => {
+    if (!quota?.refresh || retrying) return;
+    audio.playSfx('click');
+    setRetrying(true);
+    try {
+      await quota.refresh();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const handleUseBatch = async (key: QuotaActivityKey, count: QuotaBatchCount) => {
+    if (!quota) return;
+    const res = await quota.useVoucherBatch(key, count);
+    if (res) {
+      audio.playSfx('pickupSweep');
+      onToast(
+        `已消耗 ${res.vouchersSpent} 张重置券，成功补充 +${res.grantedPlays} 次！（剩余重置券 ${res.voucherBalance} 张）`,
+      );
+    }
+  };
+
   const handlePickOption = (optIdx: number) => {
-    if (picked !== null || finished || !currentQ) return;
+    if (picked !== null || finished || !currentQ || submitting) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(blockingMessage);
+      return;
+    }
+    if (results.length === 0 && isExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast(QUIZ_EXHAUSTED_MSG);
+      return;
+    }
     setPicked(optIdx);
     const isCorrect = optIdx === currentQ.answerIndex;
     setResults((prev) => [...prev, { id: currentQ.id, correct: isCorrect }]);
@@ -115,13 +190,37 @@ export const QuizModal: React.FC<QuizModalProps> = ({
     }
   };
 
-  const handleNextOrFinish = () => {
-    if (picked === null) return;
+  const handleNextOrFinish = async () => {
+    if (picked === null || submitting) return;
     audio.playSfx('click');
     if (index + 1 < questions.length) {
       setIndex((i) => i + 1);
       setPicked(null);
       return;
+    }
+
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(blockingMessage);
+      return;
+    }
+    if (isExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast(QUIZ_EXHAUSTED_MSG);
+      return;
+    }
+
+    if (quizAct) {
+      setSubmitting(true);
+      try {
+        const qRes = await quota!.consume('quiz_round', 1);
+        if (!qRes) {
+          onToast(QUIZ_EXHAUSTED_MSG);
+          return;
+        }
+      } finally {
+        setSubmitting(false);
+      }
     }
 
     const totalCorrect = results.filter((r) => r.correct).length;
@@ -133,6 +232,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       const mergedAnswered = Array.from(
         new Set([...prev.daily.quizAnsweredIds, ...answeredRightIds]),
       );
+      const dayKey = prev.daily.dateKey;
+      const prevUsed =
+        prev.flags.quizRoundsDay === dayKey ? Math.max(0, Number(prev.flags.quizRoundsUsed ?? 0)) : 0;
       const baseNext: SaveSlot = {
         ...prev,
         pearls: prev.pearls + earnedPearls,
@@ -143,6 +245,11 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               ball_ultra: (prev.items.ball_ultra ?? 0) + 2,
             }
           : prev.items,
+        flags: {
+          ...prev.flags,
+          quizRoundsDay: dayKey,
+          quizRoundsUsed: prevUsed + 1,
+        },
         daily: {
           ...prev.daily,
           quizAnsweredIds: mergedAnswered,
@@ -166,6 +273,16 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   };
 
   const handleRestart = () => {
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(blockingMessage);
+      return;
+    }
+    if (isExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast(QUIZ_EXHAUSTED_MSG);
+      return;
+    }
     audio.playSfx('click');
     setQuestions(drawFiveQuestions(save.daily.quizAnsweredIds));
     setIndex(0);
@@ -180,7 +297,30 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       icon="quiz"
       onClose={onClose}
       width={792}
-      height={492}
+      height={showQuotaStrip ? 536 : 504}
+      headerLeft={
+        <span
+          className="tabular"
+          style={{
+            padding: '3px 10px',
+            borderRadius: 999,
+            background: '#220903',
+            border: '1.5px solid #D98A1C',
+            color: '#FFE88A',
+            fontSize: 13,
+            fontWeight: 900,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {isQuotaUnready
+            ? isLoadingQuota
+              ? '读取次数中…'
+              : '网络波动'
+            : isUnlimited
+              ? '今日不限轮次'
+              : `今日余 ${effectiveRemaining}/${effectiveLimit} 轮`}
+        </span>
+      }
       headerRight={
         <>
           <div className="flash-currency-pill">
@@ -197,11 +337,62 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       bodyStyle={{
         display: 'flex',
         flexDirection: 'column',
-        gap: 12,
-        padding: 16,
+        gap: showQuotaStrip ? 8 : 11,
+        padding: showQuotaStrip ? '10px 14px' : 16,
         overflow: 'hidden',
       }}
     >
+      {/* Compact Server Quota Status or Blocking Strip */}
+      {showQuotaStrip && (
+        <div style={{ flexShrink: 0 }}>
+          {isQuotaUnready ? (
+            <div
+              role="status"
+              data-quota-blocking={quota?.status}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '5px 10px',
+                borderRadius: 9,
+                background: isLoadingQuota
+                  ? 'linear-gradient(180deg, #FFF7DC 0%, #F4DF9F 100%)'
+                  : 'linear-gradient(180deg, #FFE8D4 0%, #F8C49E 100%)',
+                border: '2px solid #1E0B03',
+                boxShadow: 'inset 0 1.5px 0 rgba(255,255,244,0.85), 0 2px 0 #1E0B03',
+                color: '#2B1203',
+                fontSize: 12.5,
+                fontWeight: 900,
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <HandPaintedIcon name={isLoadingQuota ? 'cloudSync' : 'warningSign'} size={16} />
+                <span>{blockingMessage}</span>
+              </span>
+              {!isLoadingQuota && typeof quota?.refresh === 'function' && (
+                <button
+                  type="button"
+                  className="flash-btn-secondary"
+                  disabled={retrying}
+                  onClick={() => void handleRetryQuota()}
+                  style={{ padding: '2px 10px', fontSize: 12, minHeight: 24, flexShrink: 0 }}
+                >
+                  {retrying ? '重试中…' : '重试'}
+                </button>
+              )}
+            </div>
+          ) : (
+            <QuotaStatusBar
+              activity={quizAct}
+              activityKey="quiz_round"
+              resetInMs={quota?.displayResetInMs}
+              style={{ padding: '4px 10px', gap: 4 }}
+            />
+          )}
+        </div>
+      )}
+
       {/* Top Progress Dots */}
       <div
         style={{
@@ -209,18 +400,19 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 10,
+          flexShrink: 0,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {Array.from({ length: QUIZ_ROUND_SIZE }).map((_, i) => {
             const res = results[i];
-            const isCur = !finished && i === index;
+            const isCur = !finished && !blockedBeforeStart && i === index;
             return (
               <div
                 key={i}
                 style={{
-                  width: 34,
-                  height: 34,
+                  width: 30,
+                  height: 30,
                   borderRadius: '50%',
                   background: res
                     ? res.correct
@@ -234,7 +426,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: 13.5,
+                  fontSize: 13,
                   fontWeight: 900,
                   color: res ? '#FFFFFF' : isCur ? '#2B1002' : '#D5B992',
                 }}
@@ -242,9 +434,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               >
                 {res ? (
                   res.correct ? (
-                    <HandPaintedIcon name="check" size={18} color="#FFFFFF" />
+                    <HandPaintedIcon name="check" size={16} color="#FFFFFF" />
                   ) : (
-                    <HandPaintedIcon name="close" size={18} color="#FFFFFF" />
+                    <HandPaintedIcon name="close" size={16} color="#FFFFFF" />
                   )
                 ) : (
                   i + 1
@@ -254,21 +446,81 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           })}
         </div>
 
-        <div style={{ fontSize: 13, fontWeight: 800, color: '#FFE4A3' }}>
+        <div style={{ fontSize: 12.5, fontWeight: 800, color: '#FFE4A3' }}>
           每答对 1 题奖励 3,000 珍珠 · 全对额外送品质胶囊 ×1！
         </div>
       </div>
 
-      {!finished && currentQ ? (
+      {blockedBeforeStart ? (
+        <div
+          className="parchment-box"
+          style={{
+            flex: 1,
+            minHeight: 0,
+            padding: '16px 20px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            textAlign: 'center',
+          }}
+        >
+          <UiIcon name="quiz" size={52} />
+          <div style={{ fontSize: 18, fontWeight: 900, color: '#3B1204' }}>
+            {isQuotaUnready ? blockingMessage : '今日博士问答次数已用完啦！'}
+          </div>
+          <div style={{ fontSize: 13.5, fontWeight: 800, color: '#6E3208', maxWidth: 520, lineHeight: 1.5 }}>
+            {isQuotaUnready
+              ? '等次数读取完成后，就可以开始新一轮 5 题趣味问答赢取珍珠与品质胶囊哦！'
+              : QUIZ_EXHAUSTED_MSG}
+          </div>
+          {!isQuotaUnready && quizAct && quizAct.allowVoucher && (
+            <div style={{ width: '100%', maxWidth: 620 }}>
+              <BatchVoucherBar
+                activity={quizAct}
+                voucherBalance={voucherBalance}
+                onUseBatch={handleUseBatch}
+                onQuotaHit={quota?.onQuotaHit}
+                onMessage={onToast}
+                busy={quota?.busyActivity === 'quiz_round'}
+                style={{ padding: '5px 12px', gap: '5px 10px' }}
+              />
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: 10 }}>
+            {isQuotaUnready && !isLoadingQuota && typeof quota?.refresh === 'function' && (
+              <button
+                type="button"
+                className="flash-btn-primary"
+                disabled={retrying}
+                onClick={() => void handleRetryQuota()}
+                style={{ padding: '8px 20px', fontSize: 14 }}
+              >
+                <span>{retrying ? '重试中…' : '重新读取次数'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="flash-btn-green"
+              onClick={onClose}
+              style={{ padding: '8px 22px', fontSize: 14 }}
+            >
+              <span>返回冒险</span>
+            </button>
+          </div>
+        </div>
+      ) : !finished && currentQ ? (
         <>
-          {/* Big Readable 16px Question Parchment Card */}
+          {/* Big Readable 15.5px Question Parchment Card */}
           <div
             className="parchment-box"
             style={{
-              padding: '16px 20px',
+              padding: showQuotaStrip ? '11px 16px' : '15px 18px',
               display: 'flex',
               flexDirection: 'column',
-              gap: 10,
+              gap: 7,
+              flexShrink: 0,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -290,10 +542,10 @@ export const QuizModal: React.FC<QuizModalProps> = ({
             </div>
             <div
               style={{
-                fontSize: 16,
+                fontSize: 15.5,
                 fontWeight: 900,
                 color: '#2B1002',
-                lineHeight: 1.55,
+                lineHeight: 1.48,
               }}
             >
               {currentQ.question}
@@ -305,8 +557,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
             style={{
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
-              gap: 11,
+              gap: 9,
               flex: 1,
+              minHeight: 0,
               alignContent: 'center',
             }}
           >
@@ -332,13 +585,13 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 <button
                   key={idx}
                   type="button"
-                  disabled={revealed}
+                  disabled={revealed || submitting}
                   onClick={() => handlePickOption(idx)}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 12,
-                    padding: '13px 16px',
+                    gap: 11,
+                    padding: showQuotaStrip ? '10px 14px' : '12px 15px',
                     borderRadius: 10,
                     background: bg,
                     border,
@@ -346,17 +599,17 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                       'inset 0 2px 0 rgba(255, 250, 224, 0.25), 0 3px 0 #1B0904',
                     color: textColor,
                     textAlign: 'left',
-                    fontSize: 14.5,
+                    fontSize: 14,
                     fontWeight: 900,
-                    lineHeight: 1.35,
+                    lineHeight: 1.32,
                     cursor: revealed ? 'default' : 'pointer',
                     transition: 'transform 70ms ease, filter 70ms ease',
                   }}
                 >
                   <span
                     style={{
-                      width: 30,
-                      height: 30,
+                      width: 28,
+                      height: 28,
                       borderRadius: 7,
                       background:
                         revealed && isAnswer
@@ -369,7 +622,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: 14,
+                      fontSize: 13.5,
                       fontWeight: 900,
                       flexShrink: 0,
                     }}
@@ -377,8 +630,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                     {OPTION_LETTERS[idx]}
                   </span>
                   <span style={{ flex: 1 }}>{opt}</span>
-                  {revealed && isAnswer && <HandPaintedIcon name="check" size={20} color="#FFFDF5" />}
-                  {revealed && isPicked && !isAnswer && <HandPaintedIcon name="close" size={20} color="#FFFDF5" />}
+                  {revealed && isAnswer && <HandPaintedIcon name="check" size={18} color="#FFFDF5" />}
+                  {revealed && isPicked && !isAnswer && <HandPaintedIcon name="close" size={18} color="#FFFDF5" />}
                 </button>
               );
             })}
@@ -388,8 +641,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           <div
             className="flash-subcard"
             style={{
-              padding: '10px 14px',
-              minHeight: 68,
+              padding: '8px 13px',
+              minHeight: 58,
+              flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -412,7 +666,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div
                     style={{
-                      fontSize: 14,
+                      fontSize: 13.5,
                       fontWeight: 900,
                       color: picked === currentQ.answerIndex ? '#86EFAC' : '#FDA4AF',
                     }}
@@ -421,18 +675,29 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                       ? '回答正确！+3,000 珍珠已记入本轮奖励！'
                       : `差一点哦！正确答案是 ${OPTION_LETTERS[currentQ.answerIndex]}`}
                   </div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#FFF4DC', marginTop: 2, lineHeight: 1.4 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#FFF4DC', marginTop: 2, lineHeight: 1.38 }}>
                     {currentQ.explanation}
                   </div>
                 </div>
                 <button
                   type="button"
                   className="flash-btn-primary"
-                  onClick={handleNextOrFinish}
-                  style={{ padding: '9px 20px', fontSize: 14, flexShrink: 0 }}
+                  disabled={submitting || (index + 1 >= questions.length && (isQuotaUnready || isExhausted))}
+                  onClick={() => void handleNextOrFinish()}
+                  style={{ padding: '8px 18px', fontSize: 13.5, flexShrink: 0 }}
                 >
-                  <span>{index + 1 < questions.length ? '下一题' : '领取本轮奖励'}</span>
-                  <HandPaintedIcon name="chevronDown" size={16} color="#1E0B03" style={{ transform: 'rotate(-90deg)' }} />
+                  <span>
+                    {submitting
+                      ? '结算奖励中…'
+                      : index + 1 < questions.length
+                        ? '下一题'
+                        : isQuotaUnready
+                          ? blockingBtnLabel
+                          : isExhausted
+                            ? '今日次数已用完'
+                            : '领取本轮奖励'}
+                  </span>
+                  <HandPaintedIcon name="chevronDown" size={15} color="#1E0B03" style={{ transform: 'rotate(-90deg)' }} />
                 </button>
               </>
             )}
@@ -444,58 +709,86 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           className="parchment-box"
           style={{
             flex: 1,
-            padding: 24,
+            minHeight: 0,
+            padding: isExhausted && quizAct?.allowVoucher ? '12px 18px' : 20,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 14,
+            gap: isExhausted && quizAct?.allowVoucher ? 8 : 12,
             textAlign: 'center',
           }}
         >
-          <UiIcon name="quiz" size={64} />
-          <div style={{ fontSize: 22, fontWeight: 900, color: '#3B1204' }}>
+          <UiIcon name="quiz" size={isExhausted && quizAct?.allowVoucher ? 46 : 58} />
+          <div style={{ fontSize: isExhausted && quizAct?.allowVoucher ? 18 : 21, fontWeight: 900, color: '#3B1204' }}>
             {correctCount === QUIZ_ROUND_SIZE
               ? '满分天才！不愧是博览群书的趣丸岛训练师！'
               : correctCount >= 3
               ? '太棒啦！不愧是博览群书的趣丸岛训练师！'
               : '加油哦！多逛逛趣丸岛就能记住所有小知识啦！'}
           </div>
-          <div style={{ fontSize: 15, fontWeight: 900, color: '#6E3208' }} className="tabular">
+          <div style={{ fontSize: 14.5, fontWeight: 900, color: '#6E3208' }} className="tabular">
             本轮答对 <strong>{correctCount}</strong> / {QUIZ_ROUND_SIZE} 题
           </div>
 
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-            <div className="flash-currency-pill" style={{ padding: '7px 16px', fontSize: 15 }}>
-              <PearlDot size={18} />
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <div className="flash-currency-pill" style={{ padding: '6px 14px', fontSize: 14.5 }}>
+              <PearlDot size={17} />
               <span>+{(correctCount * PEARLS_PER_CORRECT).toLocaleString()} 珍珠</span>
             </div>
             {correctCount === QUIZ_ROUND_SIZE && (
               <div
                 className="flash-currency-pill"
-                style={{ padding: '7px 16px', fontSize: 14.5, color: '#86EFAC' }}
+                style={{ padding: '6px 14px', fontSize: 14, color: '#86EFAC' }}
               >
-                <HandPaintedIcon name="trophy" size={18} />
+                <HandPaintedIcon name="trophy" size={17} />
                 <span>满分额外奖：品质胶囊 ×1 + 超级球 ×2</span>
               </div>
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
+          {isExhausted && (
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#8A3808', maxWidth: 540 }}>
+              {QUIZ_EXHAUSTED_MSG}
+            </div>
+          )}
+
+          {isExhausted && quizAct && quizAct.allowVoucher && (
+            <div style={{ width: '100%', maxWidth: 620 }}>
+              <BatchVoucherBar
+                activity={quizAct}
+                voucherBalance={voucherBalance}
+                onUseBatch={handleUseBatch}
+                onQuotaHit={quota?.onQuotaHit}
+                onMessage={onToast}
+                busy={quota?.busyActivity === 'quiz_round'}
+                style={{ padding: '4px 10px', gap: '4px 8px' }}
+              />
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 12, marginTop: 2 }}>
             <button
               type="button"
               className="flash-btn-primary"
+              disabled={isQuotaUnready || isExhausted}
               onClick={handleRestart}
-              style={{ padding: '10px 24px', fontSize: 15 }}
+              style={{ padding: '8px 22px', fontSize: 14.5 }}
             >
-              <HandPaintedIcon name="refresh" size={17} />
-              <span>再来一轮</span>
+              <HandPaintedIcon name="refresh" size={16} />
+              <span>
+                {isQuotaUnready
+                  ? blockingBtnLabel
+                  : isExhausted
+                    ? '今日次数已用完'
+                    : '再来一轮'}
+              </span>
             </button>
             <button
               type="button"
               className="flash-btn-green"
               onClick={onClose}
-              style={{ padding: '10px 24px', fontSize: 15 }}
+              style={{ padding: '8px 22px', fontSize: 14.5 }}
             >
               <span>返回冒险</span>
             </button>

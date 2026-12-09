@@ -52,6 +52,22 @@ import {
   UiIcon,
 } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
+import type { QuotaActivityKey, QuotaBatchCount } from '../../shared/protocol.ts';
+import {
+  claimServerTimer,
+  fetchServerTimers,
+  isApiError,
+  speedupServerTimer,
+  startServerTimer,
+} from '../engine/api.ts';
+import { BatchVoucherBar, QuotaStatusBar } from '../features/quota';
+import {
+  computeApproxIslandClock,
+  formatCountdown,
+  formatIslandDate,
+  getAuthoritativeIslandClock,
+} from '../features/quota/quotaMeta.ts';
+import type { QuotaController } from './V3DailyModals.tsx';
 
 export type HomeWorkshopTab =
   | 'wheel'
@@ -70,6 +86,8 @@ export interface HomePanelProps {
   initialSpriteUid?: string;
   onSwitchWorkshop?: (target: HomeWorkshopTab) => void;
   onOpenCharmHunt?: () => void;
+  quota?: QuotaController;
+  isAuthenticated?: boolean;
 }
 
 export interface HomeWorkshopModalProps extends HomePanelProps {
@@ -102,12 +120,161 @@ const STAT_LABEL_MAP: Record<StatKey, string> = {
 
 const WHEEL_COST_PEARLS = 1200;
 const DAILY_FREE_WHEEL = 2;
+const GUEST_WHEEL_DAILY_LIMIT = 15;
 const IV_NUDGE_COST = 800;
 const NATURE_ROLL_COST = 400;
 const NATURE_T2_COST = 4500;
 const BREED_FEE_PEARLS = 3000;
 const MAX_INCUBATOR_SLOTS = 3;
 const EGG_HATCH_SECONDS = 12;
+
+function isWorkshopQuotaBlocking(quota?: QuotaController): boolean {
+  return Boolean(
+    quota &&
+      (quota.status === 'loading' || quota.status === 'offline' || quota.status === 'idle'),
+  );
+}
+
+function getWorkshopQuotaBlockingMsg(quota?: QuotaController): string {
+  if (quota?.status === 'loading' || quota?.status === 'idle') {
+    return '正在读取趣丸岛今日次数，请稍候…';
+  }
+  return '当前网络有点波动，点右边按钮再试一次吧～';
+}
+
+function getWorkshopQuotaBlockingBtnLabel(quota?: QuotaController): string {
+  return quota?.status === 'loading' || quota?.status === 'idle' ? '读取次数中…' : '请先点重试';
+}
+
+function readWorkshopMonotonicMs(): number {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
+
+const WorkshopQuotaStrip: React.FC<{
+  quota?: QuotaController;
+  activityKey: QuotaActivityKey;
+  onToast: (msg: string) => void;
+  onVoucherSuccess?: (remaining: number | null) => void;
+  showVoucherOnlyWhenExhausted?: boolean;
+}> = ({
+  quota,
+  activityKey,
+  onToast,
+  onVoucherSuccess,
+  showVoucherOnlyWhenExhausted = true,
+}) => {
+  const [retrying, setRetrying] = useState(false);
+
+  if (!quota || quota.status === 'guest') return null;
+
+  const isBlocking = isWorkshopQuotaBlocking(quota);
+  const activity = quota.status === 'ready' ? (quota.state?.activities[activityKey] ?? null) : null;
+  const isUnready = isBlocking || !activity;
+  const isLoading = quota.status === 'loading' || quota.status === 'idle';
+  const isUnlimited = Boolean(
+    activity && (activity.mode === 'unlimited' || activity.remaining === null),
+  );
+  const remaining = activity
+    ? isUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, activity.remaining ?? 0)
+    : 0;
+  const isExhausted = Boolean(activity && !isUnlimited && remaining <= 0);
+  const showVoucherBar = Boolean(
+    !isUnready &&
+      activity &&
+      activity.allowVoucher &&
+      (!showVoucherOnlyWhenExhausted || isExhausted),
+  );
+  const voucherBalance = quota.state?.voucherBalance ?? 0;
+  const busy = quota.busyActivity === activityKey;
+
+  const handleRetry = async () => {
+    if (!quota.refresh || retrying) return;
+    audio.playSfx('click');
+    setRetrying(true);
+    try {
+      await quota.refresh();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const handleUseBatch = async (key: QuotaActivityKey, count: QuotaBatchCount) => {
+    const res = await quota.useVoucherBatch(key, count);
+    if (res) {
+      onVoucherSuccess?.(res.activity.remaining);
+      audio.playSfx('pickupSweep');
+      onToast(
+        `已消耗 ${res.vouchersSpent} 张重置券，成功补充 +${res.grantedPlays} 次！（剩余重置券 ${res.voucherBalance} 张）`,
+      );
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
+      {isUnready ? (
+        <div
+          role="status"
+          data-quota-blocking={quota.status}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '5px 10px',
+            borderRadius: 9,
+            background: isLoading
+              ? 'linear-gradient(180deg, #FFF7DC 0%, #F4DF9F 100%)'
+              : 'linear-gradient(180deg, #FFE8D4 0%, #F8C49E 100%)',
+            border: '2px solid #1E0B03',
+            boxShadow: 'inset 0 1.5px 0 rgba(255, 255, 244, 0.85), 0 2px 0 #1E0B03',
+            color: '#2B1203',
+            fontSize: 12.5,
+            fontWeight: 900,
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <HandPaintedIcon name={isLoading ? 'cloudSync' : 'warningSign'} size={16} />
+            <span>{getWorkshopQuotaBlockingMsg(quota)}</span>
+          </span>
+          {!isLoading && typeof quota.refresh === 'function' && (
+            <button
+              type="button"
+              className="flash-btn-secondary"
+              disabled={retrying}
+              onClick={() => void handleRetry()}
+              style={{ padding: '2px 10px', fontSize: 12, minHeight: 24, flexShrink: 0 }}
+            >
+              {retrying ? '重试中…' : '重试'}
+            </button>
+          )}
+        </div>
+      ) : (
+        <QuotaStatusBar
+          activity={activity}
+          activityKey={activityKey}
+          resetInMs={quota.displayResetInMs}
+          style={{ padding: '4px 10px', gap: 4 }}
+        />
+      )}
+      {showVoucherBar && activity && (
+        <BatchVoucherBar
+          activity={activity}
+          voucherBalance={voucherBalance}
+          onUseBatch={handleUseBatch}
+          onQuotaHit={quota.onQuotaHit}
+          onMessage={onToast}
+          busy={busy}
+          style={{ padding: '4px 10px', gap: '4px 8px' }}
+        />
+      )}
+    </div>
+  );
+};
 
 interface SigninDayDef {
   day: number;
@@ -548,6 +715,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
   onClose,
   initialSpriteUid,
   onSwitchWorkshop,
+  quota,
 }) => {
   const { sprite, selectedUid, setSelectedUid } = useSelectedPartySprite(
     save.party,
@@ -555,6 +723,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
   );
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
+  const [spinSubmitting, setSpinSubmitting] = useState(false);
   const [lastHit, setLastHit] = useState<{ stat: StatKey; added: number; rolled: number } | null>(
     null,
   );
@@ -569,21 +738,53 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
 
   if (!sprite) return null;
 
-  const freeFlagKey = `evWheelFree_${save.daily.dateKey}`;
+  const isQuotaBlocking = isWorkshopQuotaBlocking(quota);
+  const quotaAct = quota?.status === 'ready' ? (quota.state?.activities.ev_wheel ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !quotaAct);
+  const isUnlimited = Boolean(
+    quotaAct && (quotaAct.mode === 'unlimited' || quotaAct.remaining === null),
+  );
+  const wheelDayKey = quota?.status === 'ready' ? quota.displayDate : save.daily.dateKey;
+  const freeFlagKey = `evWheelFree_${wheelDayKey}`;
   const freeUsed = Number(save.flags[freeFlagKey] ?? 0);
   const freeLeft = Math.max(0, DAILY_FREE_WHEEL - freeUsed);
+  const spinsFlagKey = `evWheelSpins_${wheelDayKey}`;
+  const localSpinsUsed = Math.max(0, Number(save.flags[spinsFlagKey] ?? 0));
+  const localSpinsLeft = Math.max(0, GUEST_WHEEL_DAILY_LIMIT - localSpinsUsed);
+  const effectiveLimit = quotaAct ? (quotaAct.limit ?? GUEST_WHEEL_DAILY_LIMIT) : GUEST_WHEEL_DAILY_LIMIT;
+  const effectiveRemaining = quotaAct
+    ? isUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, quotaAct.remaining ?? 0)
+    : localSpinsLeft;
+  const isExhausted = !isQuotaUnready && !isUnlimited && effectiveRemaining <= 0;
+  const showQuotaStrip = Boolean(quota && quota.status !== 'guest');
+  const showVoucherBar = Boolean(quotaAct && isExhausted && quotaAct.allowVoucher);
+  const wheelSize = showVoucherBar ? 212 : showQuotaStrip ? 242 : 276;
+
   const fruitCount = save.items.ev_fruit ?? 0;
   const totalEv = getTotalEvs(sprite.evs);
   const isTotalMaxed = totalEv >= MAX_EV_TOTAL;
   const costumeBonus = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
   const spName = sprite.nickname || getSpecies(sprite.speciesId).name;
 
-  const handleSpin = (useFruit = false) => {
-    if (spinning || isTotalMaxed) return;
+  const handleSpin = async (useFruit = false) => {
+    if (spinning || spinSubmitting || isTotalMaxed) return;
     const eligibleIndices = STAT_META.map((m, idx) => ({ idx, val: sprite.evs[m.key] }))
       .filter((x) => x.val < MAX_EV_SINGLE)
       .map((x) => x.idx);
     if (eligibleIndices.length === 0) return;
+
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getWorkshopQuotaBlockingMsg(quota));
+      return;
+    }
+    if (isExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日努力值转盘次数已用完，可使用重置券补充次数或明日 00:00 再来哦！');
+      return;
+    }
 
     const isFree = !useFruit && freeLeft > 0;
     if (useFruit && fruitCount <= 0) {
@@ -593,6 +794,21 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
     if (!useFruit && !isFree && save.pearls < WHEEL_COST_PEARLS) {
       onToast(`珍珠不足！转动一次需要 ${WHEEL_COST_PEARLS.toLocaleString()} 珍珠。`);
       return;
+    }
+
+    let nextServerRemaining: number | null = null;
+    if (quotaAct) {
+      setSpinSubmitting(true);
+      try {
+        const qRes = await quota!.consume('ev_wheel', 1);
+        if (!qRes) {
+          onToast('今日努力值转盘次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        nextServerRemaining = qRes.activity.remaining;
+      } finally {
+        setSpinSubmitting(false);
+      }
     }
 
     const sectorIdx = eligibleIndices[Math.floor(Math.random() * eligibleIndices.length)];
@@ -609,15 +825,29 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
     if (deltaMod < 40) deltaMod += 360;
     const endRot = startRot + 360 * 4 + deltaMod;
 
-    // Deduct cost upfront
-    onUpdateSave((prev) => ({
-      ...prev,
-      pearls: !useFruit && !isFree ? prev.pearls - WHEEL_COST_PEARLS : prev.pearls,
-      items: useFruit
-        ? { ...prev.items, ev_fruit: Math.max(0, (prev.items.ev_fruit ?? 0) - 1) }
-        : prev.items,
-      flags: isFree ? { ...prev.flags, [freeFlagKey]: freeUsed + 1 } : prev.flags,
-    }));
+    // Deduct cost upfront & mirror local spin counter
+    onUpdateSave((prev) => {
+      const nextFlags: SaveSlot['flags'] = { ...prev.flags };
+      if (isFree) {
+        nextFlags[freeFlagKey] = Number(prev.flags[freeFlagKey] ?? 0) + 1;
+      }
+      if (quotaAct) {
+        if (nextServerRemaining !== null) {
+          const cap = quotaAct.limit ?? GUEST_WHEEL_DAILY_LIMIT;
+          nextFlags[spinsFlagKey] = Math.max(0, cap - nextServerRemaining);
+        }
+      } else {
+        nextFlags[spinsFlagKey] = Number(prev.flags[spinsFlagKey] ?? 0) + 1;
+      }
+      return {
+        ...prev,
+        pearls: !useFruit && !isFree ? prev.pearls - WHEEL_COST_PEARLS : prev.pearls,
+        items: useFruit
+          ? { ...prev.items, ev_fruit: Math.max(0, (prev.items.ev_fruit ?? 0) - 1) }
+          : prev.items,
+        flags: nextFlags,
+      };
+    });
 
     setSpinning(true);
     setLastHit(null);
@@ -684,16 +914,52 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
       backdropScrim="rgba(16, 28, 12, 0.36)"
       onClose={onClose}
       width={856}
-      height={516}
+      height={showQuotaStrip ? 536 : 516}
+      headerLeft={
+        <span
+          className="tabular"
+          style={{
+            padding: '3px 10px',
+            borderRadius: 999,
+            background: '#220903',
+            border: '1.5px solid #D98A1C',
+            color: '#FFE88A',
+            fontSize: 13,
+            fontWeight: 900,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {isQuotaUnready
+            ? quota?.status === 'offline'
+              ? '网络波动'
+              : '读取次数中…'
+            : isUnlimited
+              ? '今日不限次数'
+              : `${effectiveLimit} 次/日 · 余 ${effectiveRemaining}`}
+        </span>
+      }
       headerRight={
         <div className="flash-currency-pill">
           <PearlDot size={16} />
           <span>{save.pearls.toLocaleString()}</span>
         </div>
       }
-      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '8px 12px 11px', overflow: 'hidden' }}
+      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '7px 12px 10px', overflow: 'hidden' }}
     >
       <WorkshopQuickSwitchStrip active="wheel" onSwitch={onSwitchWorkshop} />
+      <WorkshopQuotaStrip
+        quota={quota}
+        activityKey="ev_wheel"
+        onToast={onToast}
+        onVoucherSuccess={(nextRem) => {
+          if (nextRem !== null) {
+            onUpdateSave((prev) => ({
+              ...prev,
+              flags: { ...prev.flags, [spinsFlagKey]: Math.max(0, effectiveLimit - nextRem) },
+            }));
+          }
+        }}
+      />
       <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 12, overflow: 'hidden' }}>
       <PartyPickerRail
         party={save.party}
@@ -715,22 +981,23 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
         className="flash-subcard"
         style={{
           flex: 1,
+          minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '6px 10px',
+          padding: '5px 10px',
           position: 'relative',
-          gap: 6,
+          gap: 5,
           background: 'rgba(18, 36, 14, 0.44)',
           borderColor: '#A7D86C',
         }}
       >
-        <div style={{ position: 'relative', width: 278, height: 278 }}>
+        <div style={{ position: 'relative', width: wheelSize, height: wheelSize, flexShrink: 0 }}>
           {/* Fixed Red Top Pointer at 12 o'clock */}
           <svg
-            width="42"
-            height="38"
+            width="40"
+            height="36"
             viewBox="0 0 42 38"
             aria-hidden="true"
             style={{
@@ -754,8 +1021,8 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
           </svg>
 
           <svg
-            width="278"
-            height="278"
+            width={wheelSize}
+            height={wheelSize}
             viewBox="0 0 300 300"
             role="img"
             aria-label="六维努力值转盘"
@@ -864,8 +1131,14 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
               fill="url(#evHubGrad)"
               stroke="#1B0904"
               strokeWidth="4"
-              style={{ cursor: spinning || isTotalMaxed ? 'default' : 'pointer' }}
-              onClick={() => handleSpin(false)}
+              style={{
+                cursor:
+                  spinning || spinSubmitting || isTotalMaxed || isQuotaUnready || isExhausted
+                    ? 'default'
+                    : 'pointer',
+                opacity: isQuotaUnready || isExhausted ? 0.65 : 1,
+              }}
+              onClick={() => void handleSpin(false)}
             />
             <circle cx="150" cy="150" r="24" fill="none" stroke="#FFF6C8" strokeWidth="2" opacity="0.7" />
             <text
@@ -878,7 +1151,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
               fill="#3B1204"
               style={{ pointerEvents: 'none' }}
             >
-              {spinning ? '旋转中' : 'GO!'}
+              {spinning || spinSubmitting ? '旋转中' : isExhausted ? '用完' : 'GO!'}
             </text>
           </svg>
         </div>
@@ -888,14 +1161,14 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
           className="parchment-box"
           style={{
             width: '100%',
-            padding: '8px 14px',
+            padding: '6px 12px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 8,
-            fontSize: 13.5,
+            fontSize: 13,
             fontWeight: 900,
-            minHeight: 40,
+            minHeight: 34,
           }}
         >
           {spinning ? (
@@ -926,22 +1199,22 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
           flexShrink: 0,
           minHeight: 0,
           overflow: 'hidden',
-          padding: '8px 10px',
+          padding: '6px 9px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 6,
+          gap: 4,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexShrink: 0 }}>
-          <SpriteArt speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={40} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <SpriteArt speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={36} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 900, color: '#FFF6D8', lineHeight: 1.2 }}>{spName}</div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#FFE08A', marginTop: 1 }} className="tabular">
+            <div style={{ fontSize: 13.5, fontWeight: 900, color: '#FFF6D8', lineHeight: 1.2 }}>{spName}</div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#FFE08A', marginTop: 1 }} className="tabular">
               总努力 {totalEv} / {MAX_EV_TOTAL}
             </div>
             <div
               style={{
-                marginTop: 3,
+                marginTop: 2,
                 height: 6,
                 borderRadius: 99,
                 background: '#170905',
@@ -961,7 +1234,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minHeight: 0, justifyContent: 'center' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, flex: 1, minHeight: 0, justifyContent: 'center' }}>
           {STAT_META.map((st) => {
             const val = sprite.evs[st.key];
             const pct = Math.min(100, (val / MAX_EV_SINGLE) * 100);
@@ -970,7 +1243,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
               <div
                 key={st.key}
                 style={{
-                  padding: '2.5px 7px',
+                  padding: '2px 7px',
                   borderRadius: 6,
                   background: hit ? 'rgba(255, 224, 90, 0.2)' : 'rgba(20, 7, 3, 0.45)',
                   border: hit ? '1.5px solid #FFE85E' : '1.5px solid #5A2D12',
@@ -983,14 +1256,14 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
                     justifyContent: 'space-between',
                     fontSize: 12,
                     fontWeight: 900,
-                    lineHeight: 1.2,
+                    lineHeight: 1.15,
                     marginBottom: 2,
                   }}
                 >
                   <span style={{ color: st.color }}>{st.label}</span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} className="tabular">
                     {hit && (
-                      <span style={{ color: '#FFE85E', fontSize: 11.5, fontWeight: 900 }}>
+                      <span style={{ color: '#FFE85E', fontSize: 12, fontWeight: 900 }}>
                         +{lastHit.added}
                       </span>
                     )}
@@ -1001,7 +1274,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
                 </div>
                 <div
                   style={{
-                    height: 8,
+                    height: 7,
                     borderRadius: 99,
                     background: '#160804',
                     border: '1.5px solid #1B0904',
@@ -1025,16 +1298,20 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
         <button
           type="button"
           className="flash-btn-primary"
-          disabled={spinning || isTotalMaxed}
-          onClick={() => handleSpin(false)}
-          style={{ width: '100%', padding: '7px 12px', fontSize: 13.5, flexShrink: 0 }}
+          disabled={spinning || spinSubmitting || isTotalMaxed || isQuotaUnready || isExhausted}
+          onClick={() => void handleSpin(false)}
+          style={{ width: '100%', padding: '6px 10px', fontSize: 13, flexShrink: 0 }}
         >
-          <HandPaintedIcon name="refresh" size={16} />
+          <HandPaintedIcon name="refresh" size={15} />
           <span>
             {isTotalMaxed
               ? '努力值已全部满额'
-              : spinning
+              : spinning || spinSubmitting
               ? '转动中…'
+              : isQuotaUnready
+              ? getWorkshopQuotaBlockingBtnLabel(quota)
+              : isExhausted
+              ? '今日次数已用完'
               : freeLeft > 0
               ? `转动转盘（今日免费 ${freeLeft}）`
               : `转动转盘（${WHEEL_COST_PEARLS.toLocaleString()} 珍珠）`}
@@ -1045,12 +1322,18 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
           <button
             type="button"
             className="flash-btn-green"
-            disabled={spinning}
-            onClick={() => handleSpin(true)}
-            style={{ width: '100%', padding: '5px 10px', fontSize: 12, flexShrink: 0 }}
+            disabled={spinning || spinSubmitting || isQuotaUnready || isExhausted}
+            onClick={() => void handleSpin(true)}
+            style={{ width: '100%', padding: '4px 10px', fontSize: 12, flexShrink: 0 }}
           >
             <HandPaintedIcon name="sparkle" size={14} />
-            <span>用努力值果实转（余 {fruitCount}）</span>
+            <span>
+              {isQuotaUnready
+                ? getWorkshopQuotaBlockingBtnLabel(quota)
+                : isExhausted
+                ? '今日次数已用完'
+                : `用努力值果实转（余 ${fruitCount}）`}
+            </span>
           </button>
         )}
       </div>
@@ -1068,6 +1351,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
   onClose,
   initialSpriteUid,
   onSwitchWorkshop,
+  quota,
 }) => {
   const { sprite, selectedUid, setSelectedUid } = useSelectedPartySprite(
     save.party,
@@ -1075,8 +1359,27 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
   );
   const [deltas, setDeltas] = useState<Partial<Record<StatKey, number>>>({});
   const [shinyBurst, setShinyBurst] = useState(false);
+  const [washBusy, setWashBusy] = useState(false);
 
   if (!sprite) return null;
+
+  const isQuotaBlocking = isWorkshopQuotaBlocking(quota);
+  const quotaAct = quota?.status === 'ready' ? (quota.state?.activities.iv_upgrade ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !quotaAct);
+  const isUnlimited = Boolean(
+    quotaAct && (quotaAct.mode === 'unlimited' || quotaAct.remaining === null),
+  );
+  const effectiveLimit = quotaAct ? (quotaAct.limit ?? 5) : 5;
+  const effectiveRemaining = quotaAct
+    ? isUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, quotaAct.remaining ?? 0)
+    : Math.max(0, save.daily.ivAttemptsLeft);
+  const isExhausted = !isQuotaUnready && !isUnlimited && effectiveRemaining <= 0;
+  const showQuotaStrip = Boolean(quota && quota.status !== 'guest');
+  const showVoucherBar = Boolean(quotaAct && isExhausted && quotaAct.allowVoucher);
+  const pedestalSize = showVoucherBar ? 146 : showQuotaStrip ? 162 : 186;
+  const showcaseSpriteSize = showVoucherBar ? 122 : showQuotaStrip ? 136 : 154;
 
   const def = getSpecies(sprite.speciesId);
   const spName = sprite.nickname || def.name;
@@ -1096,7 +1399,9 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
   const costumeBonus = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
   const stats = calcStats(sprite, costumeBonus);
 
-  const handleWashBoost = () => {
+  const handleWashBoost = async () => {
+    if (washBusy) return;
+    // Validate pet / item / currency BEFORE consuming any server quota play!
     if (allMax) {
       onToast(`${spName} 已经是全六维 31 满天赋啦！`);
       return;
@@ -1109,6 +1414,31 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
     if (!useStone && save.pearls < IV_NUDGE_COST) {
       onToast(`珍珠不足！需要 ${IV_NUDGE_COST} 珍珠或 1 颗个体修炼石。`);
       return;
+    }
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getWorkshopQuotaBlockingMsg(quota));
+      return;
+    }
+    if (isExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日天赋强化次数已用完，可使用重置券补充次数或明日 00:00 再来强化哦！');
+      return;
+    }
+
+    let nextServerRemaining: number | null = null;
+    if (quotaAct) {
+      setWashBusy(true);
+      try {
+        const qRes = await quota!.consume('iv_upgrade', 1);
+        if (!qRes) {
+          onToast('今日天赋强化次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        nextServerRemaining = qRes.activity.remaining;
+      } finally {
+        setWashBusy(false);
+      }
     }
 
     // Compute exact deterministic gains synchronously before state updater
@@ -1170,8 +1500,10 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
           : prev.items,
         daily: {
           ...prev.daily,
-          ivAttemptsLeft: useStone
-            ? prev.daily.ivAttemptsLeft
+          ivAttemptsLeft: quotaAct
+            ? nextServerRemaining === null
+              ? prev.daily.ivAttemptsLeft
+              : Math.max(0, nextServerRemaining)
             : Math.max(0, prev.daily.ivAttemptsLeft - 1),
         },
         party: nextParty,
@@ -1247,7 +1579,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
       variant="crimson"
       onClose={onClose}
       width={856}
-      height={518}
+      height={showQuotaStrip ? 536 : 518}
       headerLeft={
         <span
           className="tabular"
@@ -1262,7 +1594,13 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             whiteSpace: 'nowrap',
           }}
         >
-          5 次/日 · 余 {save.daily.ivAttemptsLeft}
+          {isQuotaUnready
+            ? quota?.status === 'offline'
+              ? '网络波动'
+              : '读取次数中…'
+            : isUnlimited
+              ? '今日不限次数'
+              : `${effectiveLimit} 次/日 · 余 ${effectiveRemaining}`}
         </span>
       }
       headerRight={
@@ -1277,9 +1615,22 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
           </div>
         </>
       }
-      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '8px 12px 11px', overflow: 'hidden' }}
+      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '7px 12px 10px', overflow: 'hidden' }}
     >
       <WorkshopQuickSwitchStrip active="iv" onSwitch={onSwitchWorkshop} />
+      <WorkshopQuotaStrip
+        quota={quota}
+        activityKey="iv_upgrade"
+        onToast={onToast}
+        onVoucherSuccess={(nextRem) => {
+          if (nextRem !== null) {
+            onUpdateSave((prev) => ({
+              ...prev,
+              daily: { ...prev.daily, ivAttemptsLeft: Math.max(0, nextRem) },
+            }));
+          }
+        }}
+      />
       <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 12, overflow: 'hidden' }}>
       <PartyPickerRail
         party={save.party}
@@ -1297,7 +1648,8 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
         style={{
           width: 256,
           flexShrink: 0,
-          padding: 14,
+          minHeight: 0,
+          padding: showVoucherBar ? 10 : 12,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -1311,10 +1663,10 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
         }}
       >
         <div style={{ textAlign: 'center', width: '100%' }}>
-          <div style={{ fontSize: 18, fontWeight: 900, color: '#FFFDF0' }} className="stroke-text">
+          <div style={{ fontSize: 17, fontWeight: 900, color: '#FFFDF0' }} className="stroke-text">
             {spName}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 5, marginTop: 4 }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 5, marginTop: 3 }}>
             {def.types.map((t) => (
               <TypePill key={t} type={t} />
             ))}
@@ -1339,19 +1691,20 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
         <div
           style={{
             position: 'relative',
-            width: 186,
-            height: 186,
+            width: pedestalSize,
+            height: pedestalSize,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            flexShrink: 0,
           }}
         >
           {(shinyBurst || sprite.isShiny) && (
             <div
               style={{
                 position: 'absolute',
-                width: 172,
-                height: 172,
+                width: Math.max(120, pedestalSize - 14),
+                height: Math.max(120, pedestalSize - 14),
                 borderRadius: '50%',
                 border: '2.5px solid rgba(255, 226, 106, 0.85)',
                 boxShadow: '0 0 24px rgba(255, 118, 212, 0.55), inset 0 0 18px rgba(76, 232, 255, 0.45)',
@@ -1363,9 +1716,9 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
           <div
             style={{
               position: 'absolute',
-              bottom: 14,
-              width: 146,
-              height: 30,
+              bottom: 10,
+              width: Math.max(110, pedestalSize - 40),
+              height: 26,
               borderRadius: '50%',
               background: sprite.isShiny
                 ? 'radial-gradient(ellipse, #FF8DE0 0%, #4CE8FF 55%, transparent 78%)'
@@ -1376,7 +1729,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
           <SpriteArt
             speciesId={getDisplaySpeciesId(sprite)}
             isShiny={sprite.isShiny}
-            size={154}
+            size={showcaseSpriteSize}
             className="sprite-idle"
           />
         </div>
@@ -1388,14 +1741,14 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             style={{
               background: 'linear-gradient(90deg, #FF70C8, #FFE45C, #58E8FF)',
               color: '#2B0B1E',
-              padding: '4px 14px',
+              padding: '3px 12px',
               borderRadius: 99,
               clipPath: 'none',
               border: '2px solid #1B0904',
               animation: 'stampSlam 420ms ease-out',
             }}
           >
-            <HandPaintedIcon name="sparkle" size={15} />
+            <HandPaintedIcon name="sparkle" size={14} />
             <span>异色稀有形态觉醒！</span>
           </div>
         )}
@@ -1403,18 +1756,18 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
         <div
           style={{
             width: '100%',
-            padding: '10px 8px',
+            padding: showVoucherBar ? '6px 8px' : '8px 8px',
             borderRadius: 8,
             background: '#1C0905',
             border: '2px solid #965715',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 5,
+            gap: 4,
           }}
         >
-          <QualityCrowns grade={sprite.crownGrade} size={22} />
-          <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE88A' }} className="tabular">
+          <QualityCrowns grade={sprite.crownGrade} size={20} />
+          <div style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE88A' }} className="tabular">
             {sprite.crownGrade} 品皇冠 · 均天赋 {avgIv} / {MAX_IV}
           </div>
           {allMax && (
@@ -1432,11 +1785,11 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
           flex: 1,
           minHeight: 0,
           overflow: 'hidden',
-          padding: '8px 12px',
+          padding: '6px 11px',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          gap: 5,
+          gap: 4,
         }}
       >
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, flexShrink: 0 }}>
@@ -1453,12 +1806,18 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             isLevel
             value={
               <span style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>
-                余 {save.daily.ivAttemptsLeft}/5 次
+                {isQuotaUnready
+                  ? quota?.status === 'offline'
+                    ? '点重试'
+                    : '读取中…'
+                  : isUnlimited
+                    ? '不限次'
+                    : `余 ${effectiveRemaining}/${effectiveLimit} 次`}
               </span>
             }
           />
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {STAT_META.map((st) => {
             const iv = sprite.ivs[st.key];
             const pct = Math.min(100, (iv / MAX_IV) * 100);
@@ -1471,7 +1830,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   gap: 10,
-                  padding: '3.5px 9px',
+                  padding: showVoucherBar ? '2px 8px' : '3px 9px',
                   borderRadius: 7,
                   background: isPerfect
                     ? 'rgba(255, 224, 90, 0.16)'
@@ -1479,13 +1838,13 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
                   border: isPerfect ? '2px solid #FFD24C' : '1.5px solid #5E3012',
                 }}
               >
-                <div style={{ width: 42, fontSize: 13, fontWeight: 900, color: st.color }}>
+                <div style={{ width: 42, fontSize: 12.5, fontWeight: 900, color: st.color }}>
                   {st.label}
                 </div>
                 <div
                   style={{
                     flex: 1,
-                    height: 13,
+                    height: showVoucherBar ? 11 : 12,
                     borderRadius: 99,
                     background: '#160804',
                     border: '2px solid #1B0904',
@@ -1511,7 +1870,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
                     alignItems: 'center',
                     justifyContent: 'flex-end',
                     gap: 4,
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: 900,
                   }}
                   className="tabular"
@@ -1522,7 +1881,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
                   <span style={{ color: isPerfect ? '#FFE85E' : '#FFF7E4' }}>
                     {iv}/{MAX_IV}
                   </span>
-                  {isPerfect && <GoldStarIcon size={15} />}
+                  {isPerfect && <GoldStarIcon size={14} />}
                 </div>
                 <div
                   style={{
@@ -1544,10 +1903,10 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
         <div
           className="parchment-box"
           style={{
-            padding: '5px 10px',
+            padding: '4px 10px',
             fontSize: 12,
             fontWeight: 800,
-            lineHeight: 1.35,
+            lineHeight: 1.3,
             flexShrink: 0,
           }}
         >
@@ -1563,16 +1922,26 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
           <button
             type="button"
             className="flash-btn-blue"
-            disabled={allMax || (stoneCount === 0 && allAtLeast25)}
-            onClick={handleWashBoost}
-            style={{ padding: '7px 8px', fontSize: 13.5, flexDirection: 'column', gap: 1 }}
+            disabled={
+              allMax ||
+              (stoneCount === 0 && allAtLeast25) ||
+              washBusy ||
+              isQuotaUnready ||
+              isExhausted
+            }
+            onClick={() => void handleWashBoost()}
+            style={{ padding: '6px 8px', fontSize: 13, flexDirection: 'column', gap: 1 }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <HandPaintedIcon name="sparkle" size={15} />
-              洗炼强化天赋
+              <HandPaintedIcon name="sparkle" size={14} />
+              {washBusy ? '强化中…' : '洗炼强化天赋'}
             </span>
-            <span style={{ fontSize: 11.5, fontWeight: 800, opacity: 0.94, whiteSpace: 'nowrap' }}>
-              {stoneCount > 0
+            <span style={{ fontSize: 12, fontWeight: 800, opacity: 0.94, whiteSpace: 'nowrap' }}>
+              {isQuotaUnready
+                ? getWorkshopQuotaBlockingBtnLabel(quota)
+                : isExhausted
+                ? '今日次数已用完'
+                : stoneCount > 0
                 ? '修炼石×1 · 全项+2'
                 : allAtLeast25
                 ? '已达 25 · 请用修炼石'
@@ -1585,13 +1954,13 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
             className="flash-btn-primary"
             disabled={allMax || capsuleCount <= 0}
             onClick={handleUseCapsule}
-            style={{ padding: '7px 8px', fontSize: 13.5, flexDirection: 'column', gap: 1 }}
+            style={{ padding: '6px 8px', fontSize: 13, flexDirection: 'column', gap: 1 }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <HandPaintedIcon name="star" size={15} />
+              <HandPaintedIcon name="star" size={14} />
               品质胶囊升品
             </span>
-            <span style={{ fontSize: 11.5, fontWeight: 800, opacity: 0.95, whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 12, fontWeight: 800, opacity: 0.95, whiteSpace: 'nowrap' }}>
               {allMax
                 ? '已达五品全满 31'
                 : capsuleCount <= 0
@@ -1619,6 +1988,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
   onClose,
   initialSpriteUid,
   onSwitchWorkshop,
+  quota,
 }) => {
   const { sprite, selectedUid, setSelectedUid } = useSelectedPartySprite(
     save.party,
@@ -1626,8 +1996,26 @@ export const NatureModal: React.FC<HomePanelProps> = ({
   );
   const [pulse, setPulse] = useState(false);
   const [showTier3, setShowTier3] = useState(false);
+  const [rollBusy, setRollBusy] = useState(false);
 
   if (!sprite) return null;
+
+  const isQuotaBlocking = isWorkshopQuotaBlocking(quota);
+  const quotaAct = quota?.status === 'ready' ? (quota.state?.activities.nature_roll ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !quotaAct);
+  const isUnlimited = Boolean(
+    quotaAct && (quotaAct.mode === 'unlimited' || quotaAct.remaining === null),
+  );
+  const guestNatureLeft = Math.max(0, save.daily.natureAttemptsLeft);
+  const effectiveLimit = quotaAct ? (quotaAct.limit ?? 3) : Math.max(3, guestNatureLeft);
+  const effectiveRemaining = quotaAct
+    ? isUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, quotaAct.remaining ?? 0)
+    : guestNatureLeft;
+  const isExhausted = !isQuotaUnready && !isUnlimited && effectiveRemaining <= 0;
+  const showQuotaStrip = Boolean(quota && quota.status !== 'guest');
+  const showVoucherBar = Boolean(quotaAct && isExhausted && quotaAct.allowVoucher);
 
   const def = getSpecies(sprite.speciesId);
   const spName = sprite.nickname || def.name;
@@ -1642,11 +2030,39 @@ export const NatureModal: React.FC<HomePanelProps> = ({
     window.setTimeout(() => setPulse(false), 380);
   };
 
-  const handleRollNature = () => {
+  const handleRollNature = async () => {
+    if (rollBusy) return;
+    // Validate pearls BEFORE consuming server quota!
     if (save.pearls < NATURE_ROLL_COST) {
       onToast(`珍珠不足！随机培育性格需要 ${NATURE_ROLL_COST} 珍珠。`);
       return;
     }
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getWorkshopQuotaBlockingMsg(quota));
+      return;
+    }
+    if (isExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日性格随机培育次数已用完，可使用重置券补充次数或明日 00:00 再来哦！');
+      return;
+    }
+
+    let nextServerRemaining: number | null = null;
+    if (quotaAct) {
+      setRollBusy(true);
+      try {
+        const qRes = await quota!.consume('nature_roll', 1);
+        if (!qRes) {
+          onToast('今日性格培育次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        nextServerRemaining = qRes.activity.remaining;
+      } finally {
+        setRollBusy(false);
+      }
+    }
+
     const pool = BASIC_NATURES_12.filter((n) => n.plus !== null && n.name !== baseName);
     const picked = pool[Math.floor(Math.random() * pool.length)];
     const targetUid = sprite.uid;
@@ -1656,7 +2072,11 @@ export const NatureModal: React.FC<HomePanelProps> = ({
       pearls: prev.pearls - NATURE_ROLL_COST,
       daily: {
         ...prev.daily,
-        natureAttemptsLeft: Math.max(0, prev.daily.natureAttemptsLeft - 1),
+        natureAttemptsLeft: quotaAct
+          ? nextServerRemaining === null
+            ? prev.daily.natureAttemptsLeft
+            : Math.max(0, nextServerRemaining)
+          : Math.max(0, prev.daily.natureAttemptsLeft - 1),
       },
       party: prev.party.map((m) =>
         m.uid === targetUid ? { ...cloneSprite(m), nature: picked.name } : m,
@@ -1709,7 +2129,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
       variant="crimson"
       onClose={onClose}
       width={862}
-      height={512}
+      height={showQuotaStrip ? 536 : 512}
       headerLeft={
         <span
           className="tabular"
@@ -1724,7 +2144,13 @@ export const NatureModal: React.FC<HomePanelProps> = ({
             whiteSpace: 'nowrap',
           }}
         >
-          5 次/日 · 余 {save.daily.natureAttemptsLeft}
+          {isQuotaUnready
+            ? quota?.status === 'offline'
+              ? '网络波动'
+              : '读取次数中…'
+            : isUnlimited
+              ? '今日不限次数'
+              : `${effectiveLimit} 次/日 · 余 ${effectiveRemaining}`}
         </span>
       }
       headerRight={
@@ -1739,7 +2165,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
           </div>
         </>
       }
-      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '8px 12px 11px', overflow: 'hidden' }}
+      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '7px 12px 10px', overflow: 'hidden' }}
     >
       <WorkshopQuickSwitchStrip
         active="nature"
@@ -1758,6 +2184,19 @@ export const NatureModal: React.FC<HomePanelProps> = ({
           </button>
         }
       />
+      <WorkshopQuotaStrip
+        quota={quota}
+        activityKey="nature_roll"
+        onToast={onToast}
+        onVoucherSuccess={(nextRem) => {
+          if (nextRem !== null) {
+            onUpdateSave((prev) => ({
+              ...prev,
+              daily: { ...prev.daily, natureAttemptsLeft: Math.max(0, nextRem) },
+            }));
+          }
+        }}
+      />
       <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 12, overflow: 'hidden' }}>
       <PartyPickerRail
         party={save.party}
@@ -1770,21 +2209,22 @@ export const NatureModal: React.FC<HomePanelProps> = ({
         )}
       />
 
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: showVoucherBar ? 5 : 7, minWidth: 0, minHeight: 0 }}>
         {/* Top Current Nature Spotlight */}
         <div
           className="flash-subcard"
           style={{
-            padding: '10px 14px',
+            padding: showVoucherBar ? '6px 11px' : '8px 12px',
             display: 'flex',
             alignItems: 'center',
-            gap: 14,
+            gap: 12,
+            flexShrink: 0,
           }}
         >
           <div
             style={{
-              width: 88,
-              height: 88,
+              width: showVoucherBar ? 66 : 76,
+              height: showVoucherBar ? 66 : 76,
               borderRadius: 10,
               background: 'radial-gradient(circle, rgba(102,220,255,0.22), #1A0804 76%)',
               border: '2px solid #8A5216',
@@ -1797,7 +2237,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
             <SpriteArt
               speciesId={getDisplaySpeciesId(sprite)}
               isShiny={sprite.isShiny}
-              size={78}
+              size={showVoucherBar ? 58 : 68}
               className="sprite-idle"
             />
           </div>
@@ -1954,9 +2394,11 @@ export const NatureModal: React.FC<HomePanelProps> = ({
         <div
           style={{
             flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
             display: 'grid',
             gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: 6,
+            gap: showVoucherBar ? 5 : 6,
             alignContent: 'stretch',
           }}
         >
@@ -1967,7 +2409,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
               <div
                 key={nat.name}
                 style={{
-                  padding: '7px 9px',
+                  padding: showVoucherBar ? '4px 7px' : '6px 9px',
                   borderRadius: 7,
                   background: active
                     ? 'linear-gradient(180deg, #FFF2B2 0%, #F2B134 100%)'
@@ -2060,22 +2502,31 @@ export const NatureModal: React.FC<HomePanelProps> = ({
         </div>
 
         {/* Two Action Buttons */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, flexShrink: 0 }}>
           <button
             type="button"
             className="flash-btn-primary"
-            onClick={handleRollNature}
-            style={{ padding: '8px 14px', fontSize: 14 }}
+            disabled={rollBusy || isQuotaUnready || isExhausted}
+            onClick={() => void handleRollNature()}
+            style={{ padding: '7px 14px', fontSize: 13.5 }}
           >
-            <HandPaintedIcon name="refresh" size={17} />
-            <span>随机培育性格（{NATURE_ROLL_COST} 珍珠）</span>
+            <HandPaintedIcon name="refresh" size={16} />
+            <span>
+              {rollBusy
+                ? '培育中…'
+                : isQuotaUnready
+                  ? getWorkshopQuotaBlockingBtnLabel(quota)
+                  : isExhausted
+                    ? '今日次数已用完'
+                    : `随机培育性格（${NATURE_ROLL_COST} 珍珠）`}
+            </span>
           </button>
           <button
             type="button"
             className="flash-btn-blue"
             disabled={isTier2 || isTier3}
             onClick={handleUpgradeTier2}
-            style={{ padding: '8px 14px', fontSize: 14 }}
+            style={{ padding: '7px 14px', fontSize: 13.5 }}
           >
             <HandPaintedIcon name="sparkle" size={17} />
             <span>
@@ -2688,7 +3139,10 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
   onToast,
   onClose,
   onSwitchWorkshop,
+  quota,
+  isAuthenticated,
 }) => {
+  const useServerTimers = Boolean(isAuthenticated || (quota && quota.status !== 'guest'));
   const allSprites = useMemo(() => [...save.party, ...save.storage], [save.party, save.storage]);
   const [parentAUid, setParentAUid] = useState<string>('');
   const [parentBUid, setParentBUid] = useState<string>('');
@@ -2697,11 +3151,129 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
     sprite: SpriteInstance;
     dest: 'party' | 'storage';
   } | null>(null);
+  const [serverTimers, setServerTimers] = useState<
+    Record<string, { startedAtMs: number; readyAtMs: number }>
+  >({});
+  const [timersLoaded, setTimersLoaded] = useState<boolean>(() => !useServerTimers);
+  const [timersError, setTimersError] = useState<boolean>(false);
+  const [timerRetryNonce, setTimerRetryNonce] = useState<number>(0);
+  const [nowTickMs, setNowTickMs] = useState<number>(() => getAuthoritativeIslandClock().serverTime);
+  const [breedBusy, setBreedBusy] = useState<boolean>(false);
+  const [busyEggUid, setBusyEggUid] = useState<string | null>(null);
 
-  // Gentle 1-second egg incubation ticker while open
+  const eggsRef = useRef(save.eggs);
+  eggsRef.current = save.eggs;
+  const clockAnchorRef = useRef<{ serverTimeMs: number; monoMs: number } | null>(null);
+
+  const getServerNowMs = (): number => {
+    const islandClock = getAuthoritativeIslandClock();
+    if (islandClock.authoritative) {
+      return islandClock.serverTime;
+    }
+    const anchor = clockAnchorRef.current;
+    if (anchor) {
+      const elapsed = Math.max(0, readWorkshopMonotonicMs() - anchor.monoMs);
+      return Math.round(anchor.serverTimeMs + elapsed);
+    }
+    return Date.now();
+  };
+
+  // Hydrate authoritative server egg_hatch timers & auto-register legacy growing eggs
+  useEffect(() => {
+    if (!useServerTimers) {
+      setServerTimers({});
+      setTimersLoaded(true);
+      setTimersError(false);
+      return;
+    }
+
+    let cancelled = false;
+    setTimersError(false);
+
+    const loadTimers = async () => {
+      try {
+        const res = await fetchServerTimers(save.slotIndex, 'egg_hatch');
+        if (cancelled) return;
+        clockAnchorRef.current = {
+          serverTimeMs: res.serverTime,
+          monoMs: readWorkshopMonotonicMs(),
+        };
+        setNowTickMs(res.serverTime);
+
+        const map: Record<string, { startedAtMs: number; readyAtMs: number }> = {};
+        for (const t of res.timers) {
+          if (t.claimedAt === null) {
+            map[t.refKey] = { startedAtMs: t.startedAtMs, readyAtMs: t.readyAtMs };
+          }
+        }
+
+        // Auto-register any existing growing egg from an older save so claimServerTimer succeeds when mature
+        const missingGrowingEggs = eggsRef.current.filter(
+          (egg) => !map[egg.uid] && egg.progress < egg.maxProgress,
+        );
+        for (const egg of missingGrowingEggs) {
+          if (cancelled) return;
+          try {
+            const started = await startServerTimer({
+              slotIndex: save.slotIndex,
+              kind: 'egg_hatch',
+              refKey: egg.uid,
+              durationMs: Math.max(12_000, egg.maxProgress * 1000),
+              meta: { speciesId: egg.speciesId },
+            });
+            if (cancelled) return;
+            clockAnchorRef.current = {
+              serverTimeMs: started.serverTime,
+              monoMs: readWorkshopMonotonicMs(),
+            };
+            setNowTickMs(started.serverTime);
+            map[egg.uid] = {
+              startedAtMs: started.timer.startedAtMs,
+              readyAtMs: started.timer.readyAtMs,
+            };
+          } catch {
+            // Keep loading remaining eggs gracefully
+          }
+        }
+
+        if (!cancelled) {
+          setServerTimers(map);
+          setTimersLoaded(true);
+          setTimersError(false);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (isApiError(err) && err.status === 401) {
+          setTimersLoaded(true);
+          setTimersError(false);
+          return;
+        }
+        setTimersLoaded(true);
+        setTimersError(true);
+      }
+    };
+
+    void loadTimers();
+    return () => {
+      cancelled = true;
+    };
+  }, [useServerTimers, save.slotIndex, save.eggs.length, timerRetryNonce]);
+
+  // Smooth 1-second authoritative server countdown ticker in server mode
+  const hasAnyEgg = save.eggs.length > 0;
+  useEffect(() => {
+    if (!useServerTimers || !hasAnyEgg) return;
+    setNowTickMs(getServerNowMs());
+    const id = window.setInterval(() => {
+      setNowTickMs(getServerNowMs());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [useServerTimers, hasAnyEgg]);
+
+  // Gentle 1-second local egg incubation ticker in guest mode while open
   const hasGrowingEgg = save.eggs.some((e) => e.progress < e.maxProgress);
   useEffect(() => {
-    if (!hasGrowingEgg) return;
+    if (useServerTimers || !hasGrowingEgg) return;
     const id = window.setInterval(() => {
       onUpdateSave((prev) => {
         if (!prev.eggs.some((e) => e.progress < e.maxProgress)) return prev;
@@ -2714,7 +3286,7 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [hasGrowingEgg, onUpdateSave]);
+  }, [useServerTimers, hasGrowingEgg, onUpdateSave]);
 
   const parentA = allSprites.find((s) => s.uid === parentAUid) ?? null;
   const parentB = allSprites.find((s) => s.uid === parentBUid) ?? null;
@@ -2742,8 +3314,10 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
       getSpecies(parentA.speciesId).baseStageId === getSpecies(parentB.speciesId).baseStageId);
 
   const slotsFull = save.eggs.length >= MAX_INCUBATOR_SLOTS;
+  const voucherBalance = quota?.state?.voucherBalance;
 
-  const handleBreed = () => {
+  const handleBreed = async () => {
+    if (breedBusy) return;
     if (!parentA || !parentB) {
       onToast('请先在左右两座树桩上各选一只 Lv.20+ 的精灵！');
       return;
@@ -2787,6 +3361,39 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
       createdAt: new Date().toISOString(),
     };
 
+    if (useServerTimers) {
+      setBreedBusy(true);
+      try {
+        const started = await startServerTimer({
+          slotIndex: save.slotIndex,
+          kind: 'egg_hatch',
+          refKey: newEgg.uid,
+          durationMs: EGG_HATCH_SECONDS * 1000,
+          meta: { speciesId: resultSpeciesId },
+        });
+        clockAnchorRef.current = {
+          serverTimeMs: started.serverTime,
+          monoMs: readWorkshopMonotonicMs(),
+        };
+        setNowTickMs(started.serverTime);
+        setServerTimers((prev) => ({
+          ...prev,
+          [newEgg.uid]: {
+            startedAtMs: started.timer.startedAtMs,
+            readyAtMs: started.timer.readyAtMs,
+          },
+        }));
+      } catch (err) {
+        audio.playSfx('errorBuzz');
+        onToast(
+          isApiError(err) ? err.message : '网络开小差啦，暂时没能开始孵蛋，请稍后再试！',
+        );
+        return;
+      } finally {
+        setBreedBusy(false);
+      }
+    }
+
     onUpdateSave((prev) => ({
       ...prev,
       pearls: prev.pearls - BREED_FEE_PEARLS,
@@ -2796,16 +3403,123 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
     onToast(`树桩共鸣成功！获得了【${label}】，已放入暖巢孵蛋槽！`);
   };
 
-  const handleSpeedUp = (eggUid: string) => {
-    onUpdateSave((prev) => ({
-      ...prev,
-      eggs: prev.eggs.map((e) => (e.uid === eggUid ? { ...e, progress: e.maxProgress } : e)),
-    }));
-    audio.playSfx('buff');
-    onToast('暖风加速完成，精灵蛋正在轻轻晃动，快点击破壳而出吧！');
+  const handleSpeedUp = async (eggUid: string) => {
+    if (!useServerTimers || busyEggUid !== null) return;
+    setBusyEggUid(eggUid);
+    try {
+      const res = await speedupServerTimer({
+        slotIndex: save.slotIndex,
+        kind: 'egg_hatch',
+        refKey: eggUid,
+      });
+      clockAnchorRef.current = {
+        serverTimeMs: res.serverTime,
+        monoMs: readWorkshopMonotonicMs(),
+      };
+      setNowTickMs(res.serverTime);
+      setServerTimers((prev) => ({
+        ...prev,
+        [eggUid]: {
+          startedAtMs: res.timer.startedAtMs,
+          readyAtMs: res.timer.readyAtMs,
+        },
+      }));
+      onUpdateSave((prev) => ({
+        ...prev,
+        eggs: prev.eggs.map((e) => (e.uid === eggUid ? { ...e, progress: e.maxProgress } : e)),
+      }));
+      void quota?.refresh?.();
+      audio.playSfx('buff');
+      onToast('消耗 1 张重置券完成暖风加速！精灵蛋正在轻轻晃动，快点击破壳而出吧！');
+    } catch (err) {
+      if (isApiError(err) && err.code === 'INSUFFICIENT_VOUCHERS') {
+        audio.playSfx('errorBuzz');
+        onToast('活动重置券不足！等待自然孵化完成即可免费破壳哦～');
+        return;
+      }
+      if (isApiError(err) && err.code === 'TIMER_ALREADY_READY') {
+        const nowMs = getServerNowMs();
+        setServerTimers((prev) => ({
+          ...prev,
+          [eggUid]: {
+            startedAtMs: prev[eggUid]?.startedAtMs ?? nowMs,
+            readyAtMs: nowMs,
+          },
+        }));
+        onToast('精灵蛋已经孵化成熟啦，无需消耗重置券，直接点击破壳而出吧！');
+        return;
+      }
+      audio.playSfx('errorBuzz');
+      onToast(
+        isApiError(err) ? err.message : '网络开小差啦，稍后再试或等待自然孵化吧！',
+      );
+    } finally {
+      setBusyEggUid(null);
+    }
   };
 
-  const handleHatch = (egg: EggInstance) => {
+  const handleHatch = async (egg: EggInstance) => {
+    if (busyEggUid !== null) return;
+
+    if (useServerTimers) {
+      setBusyEggUid(egg.uid);
+      try {
+        const claimed = await claimServerTimer({
+          slotIndex: save.slotIndex,
+          kind: 'egg_hatch',
+          refKey: egg.uid,
+        });
+        clockAnchorRef.current = {
+          serverTimeMs: claimed.serverTime,
+          monoMs: readWorkshopMonotonicMs(),
+        };
+        setNowTickMs(claimed.serverTime);
+      } catch (err) {
+        if (isApiError(err) && err.code === 'TIMER_NOT_READY') {
+          const remMs = Math.max(1000, err.remainingMs ?? 1000);
+          const waitSec = Math.ceil(remMs / 1000);
+          const nowMs = getServerNowMs();
+          setServerTimers((prev) => ({
+            ...prev,
+            [egg.uid]: {
+              startedAtMs: prev[egg.uid]?.startedAtMs ?? nowMs - EGG_HATCH_SECONDS * 1000 + remMs,
+              readyAtMs: nowMs + remMs,
+            },
+          }));
+          audio.playSfx('errorBuzz');
+          onToast(`精灵蛋还在温暖孵化中，再等约 ${waitSec} 秒就能破壳啦！`);
+          return;
+        }
+        if (isApiError(err) && err.code === 'TIMER_ALREADY_CLAIMED') {
+          audio.playSfx('errorBuzz');
+          onToast('这颗精灵蛋已经破壳过啦！');
+          return;
+        }
+        const isLegacyReadyFallback =
+          isApiError(err) && err.code === 'TIMER_NOT_FOUND' && egg.progress >= egg.maxProgress;
+        if (!isLegacyReadyFallback) {
+          audio.playSfx('errorBuzz');
+          onToast(
+            isApiError(err) ? err.message : '网络开小差啦，暂时没能打开蛋壳，请稍后再试！',
+          );
+          return;
+        }
+      } finally {
+        setBusyEggUid(null);
+      }
+
+      setServerTimers((prev) => {
+        if (!(egg.uid in prev)) return prev;
+        const next = { ...prev };
+        delete next[egg.uid];
+        return next;
+      });
+    } else if (egg.progress < egg.maxProgress) {
+      audio.playSfx('errorBuzz');
+      onToast(`精灵蛋还在自然孵化中，约 ${Math.max(1, egg.maxProgress - egg.progress)} 秒后破壳！`);
+      return;
+    }
+
     const newborn = createSpriteInstance(egg.speciesId, 5, {
       isShiny: egg.guaranteedShiny,
       minIv: egg.minIvFloor,
@@ -2946,11 +3660,11 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
               <button
                 type="button"
                 className="sn-btn-slant"
-                disabled={!canGenericBreed || slotsFull}
-                onClick={handleBreed}
+                disabled={!canGenericBreed || slotsFull || breedBusy}
+                onClick={() => void handleBreed()}
                 style={{ padding: '6px 14px', fontSize: 13.5 }}
               >
-                共鸣产蛋
+                {breedBusy ? '产蛋中…' : '共鸣产蛋'}
               </button>
               <span
                 style={{
@@ -3155,9 +3869,60 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
           gap: 10,
         }}
       >
-        <div style={{ fontSize: 14, fontWeight: 900, color: '#FFE899' }}>
-          暖巢孵化槽（{save.eggs.length} / {MAX_INCUBATOR_SLOTS}）
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+          <div style={{ fontSize: 14, fontWeight: 900, color: '#FFE899' }}>
+            暖巢孵化槽（{save.eggs.length} / {MAX_INCUBATOR_SLOTS}）
+          </div>
+          {useServerTimers && typeof voucherBalance === 'number' && (
+            <span
+              className="tabular"
+              style={{
+                padding: '2px 8px',
+                borderRadius: 999,
+                background: '#220903',
+                border: '1.5px solid #D98A1C',
+                color: '#FFE88A',
+                fontSize: 12,
+                fontWeight: 900,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              重置券 {voucherBalance} 张
+            </span>
+          )}
         </div>
+
+        {useServerTimers && timersError && (
+          <div
+            role="status"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '5px 9px',
+              borderRadius: 8,
+              background: 'linear-gradient(180deg, #FFE8D4 0%, #F8C49E 100%)',
+              border: '2px solid #1E0B03',
+              color: '#2B1203',
+              fontSize: 12,
+              fontWeight: 900,
+            }}
+          >
+            <span>暖巢计时读取波动，点右边重试</span>
+            <button
+              type="button"
+              className="flash-btn-secondary"
+              onClick={() => {
+                audio.playSfx('click');
+                setTimerRetryNonce((n) => n + 1);
+              }}
+              style={{ padding: '2px 9px', fontSize: 12, minHeight: 24, flexShrink: 0 }}
+            >
+              重试
+            </button>
+          </div>
+        )}
 
         {hatchedBanner && (
           <div
@@ -3210,8 +3975,45 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
                 />
               );
             }
-            const ready = egg.progress >= egg.maxProgress;
-            const pct = Math.min(100, (egg.progress / Math.max(1, egg.maxProgress)) * 100);
+            const timer = useServerTimers ? serverTimers[egg.uid] : undefined;
+            const isEggBusy = busyEggUid === egg.uid;
+            let ready: boolean;
+            let pct: number;
+            let statusLabel: string;
+
+            if (useServerTimers) {
+              if (!timersLoaded) {
+                ready = false;
+                pct = 0;
+                statusLabel = '读取计时中…';
+              } else if (timer) {
+                const totalMs = Math.max(1000, timer.readyAtMs - timer.startedAtMs);
+                const remainingMs = Math.max(0, timer.readyAtMs - nowTickMs);
+                ready = remainingMs <= 0;
+                pct = ready
+                  ? 100
+                  : Math.min(99, Math.max(0, ((totalMs - remainingMs) / totalMs) * 100));
+                statusLabel = ready ? '即将破壳！' : `约 ${Math.ceil(remainingMs / 1000)} 秒`;
+              } else if (timersError) {
+                ready = false;
+                pct = Math.min(100, (egg.progress / Math.max(1, egg.maxProgress)) * 100);
+                statusLabel = '网络波动';
+              } else if (egg.progress >= egg.maxProgress) {
+                // Legacy pre-v0.4.4 egg that was already 100% ready
+                ready = true;
+                pct = 100;
+                statusLabel = '即将破壳！';
+              } else {
+                ready = false;
+                pct = Math.min(99, (egg.progress / Math.max(1, egg.maxProgress)) * 100);
+                statusLabel = `约 ${Math.max(1, egg.maxProgress - egg.progress)} 秒`;
+              }
+            } else {
+              ready = egg.progress >= egg.maxProgress;
+              pct = Math.min(100, (egg.progress / Math.max(1, egg.maxProgress)) * 100);
+              statusLabel = ready ? '即将破壳！' : `约 ${Math.max(1, egg.maxProgress - egg.progress)} 秒`;
+            }
+
             return (
               <div
                 key={egg.uid}
@@ -3287,26 +4089,49 @@ export const BreedingModal: React.FC<HomePanelProps> = ({
                   </div>
                   <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                     <span style={{ fontSize: 12, fontWeight: 800, color: '#FFE4A3' }} className="tabular">
-                      {ready ? '即将破壳！' : `约 ${egg.maxProgress - egg.progress} 秒`}
+                      {statusLabel}
                     </span>
                     {ready ? (
                       <button
                         type="button"
                         className="flash-btn-green"
-                        onClick={() => handleHatch(egg)}
+                        disabled={isEggBusy || busyEggUid !== null}
+                        onClick={() => void handleHatch(egg)}
                         style={{ padding: '4px 11px', fontSize: 12.5 }}
                       >
-                        破壳而出！
+                        {isEggBusy ? '破壳中…' : '破壳而出！'}
                       </button>
-                    ) : (
+                    ) : useServerTimers ? (
                       <button
                         type="button"
                         className="flash-btn-primary"
-                        onClick={() => handleSpeedUp(egg.uid)}
-                        style={{ padding: '4px 10px', fontSize: 12 }}
+                        disabled={!timersLoaded || timersError || !timer || isEggBusy || busyEggUid !== null}
+                        onClick={() => void handleSpeedUp(egg.uid)}
+                        title={
+                          typeof voucherBalance === 'number'
+                            ? `消耗 1 张活动重置券立刻成熟（当前持有 ${voucherBalance} 张）`
+                            : '消耗 1 张活动重置券立刻成熟'
+                        }
+                        style={{ padding: '4px 9px', fontSize: 12 }}
                       >
-                        加速孵化
+                        {isEggBusy ? '加速中…' : '重置券加速 (1券)'}
                       </button>
+                    ) : (
+                      <span
+                        title="登录账号后可用 1 张重置券加速"
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: 6,
+                          background: '#1E0B05',
+                          border: '1.5px solid #754018',
+                          color: '#E3C698',
+                          fontSize: 12,
+                          fontWeight: 800,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        自然孵化中…
+                      </span>
                     )}
                   </div>
                 </div>
@@ -3327,14 +4152,90 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
   onUpdateSave,
   onToast,
   onClose,
+  quota,
 }) => {
+  const [thermoBusy, setThermoBusy] = useState(false);
+  const [signinBusy, setSigninBusy] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [guestClock, setGuestClock] = useState(() => computeApproxIslandClock());
+
+  const hasLiveQuotaClock = Boolean(quota && quota.status === 'ready');
+  useEffect(() => {
+    if (hasLiveQuotaClock) return;
+    setGuestClock(computeApproxIslandClock());
+    const id = window.setInterval(() => {
+      setGuestClock(computeApproxIslandClock());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [hasLiveQuotaClock]);
+
+  const isQuotaBlocking = isWorkshopQuotaBlocking(quota);
+  const signinAct = quota?.status === 'ready' ? (quota.state?.activities.daily_signin ?? null) : null;
+  const thermoAct = quota?.status === 'ready' ? (quota.state?.activities.thermometer ?? null) : null;
+  const isSigninUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !signinAct);
+  const isThermoUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !thermoAct);
+  const isAnyQuotaUnready = isSigninUnready || isThermoUnready;
+  const isLoadingQuota = quota?.status === 'loading' || quota?.status === 'idle';
+  const signinUnlimited = Boolean(
+    signinAct && (signinAct.mode === 'unlimited' || signinAct.remaining === null),
+  );
+  const thermoUnlimited = Boolean(
+    thermoAct && (thermoAct.mode === 'unlimited' || thermoAct.remaining === null),
+  );
+
+  const displayDate = quota?.status === 'ready' ? quota.displayDate : guestClock.dateKey;
+  const displayResetInMs = quota?.status === 'ready' ? quota.displayResetInMs : guestClock.resetInMs;
+  const isSameLocalDay = !quota || quota.status !== 'ready' || save.daily.dateKey === quota.displayDate;
+
   const claimedDays = Math.max(0, Math.min(7, Number(save.flags.signinStreak ?? 0)));
   const nextDay = claimedDays >= 7 ? 7 : claimedDays + 1;
-  const thermoClaimed = save.daily.thermometerClaimed;
-  const signedToday = save.daily.signedIn;
 
-  const handleClaimThermo = () => {
-    if (thermoClaimed) return;
+  const thermoClaimed = thermoAct
+    ? (!thermoUnlimited && (thermoAct.remaining ?? 0) <= 0) ||
+      (isSameLocalDay && save.daily.thermometerClaimed)
+    : isThermoUnready
+      ? false
+      : save.daily.thermometerClaimed;
+
+  const signedToday = signinAct
+    ? (!signinUnlimited && (signinAct.remaining ?? 0) <= 0) ||
+      (isSameLocalDay && save.daily.signedIn)
+    : isSigninUnready
+      ? false
+      : save.daily.signedIn;
+
+  const handleRetryQuota = async () => {
+    if (!quota?.refresh || retrying) return;
+    audio.playSfx('click');
+    setRetrying(true);
+    try {
+      await quota.refresh();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const handleClaimThermo = async () => {
+    if (thermoBusy || thermoClaimed) return;
+    if (isThermoUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getWorkshopQuotaBlockingMsg(quota));
+      return;
+    }
+    let claimedDateKey: string | null = null;
+    if (thermoAct) {
+      setThermoBusy(true);
+      try {
+        const qRes = await quota!.consume('thermometer', 1);
+        if (!qRes) {
+          onToast('今日幸运体温计已经领过啦，明日 00:00 准时刷新哦！');
+          return;
+        }
+        claimedDateKey = qRes.serverDate || quota!.displayDate;
+      } finally {
+        setThermoBusy(false);
+      }
+    }
     onUpdateSave((prev) => {
       const healedParty = prev.party.map((m) => cloneSprite(m));
       healParty(healedParty, COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus);
@@ -3343,7 +4244,11 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
         pearls: prev.pearls + 1500,
         stamina: prev.maxStamina,
         party: healedParty,
-        daily: { ...prev.daily, thermometerClaimed: true },
+        daily: {
+          ...prev.daily,
+          ...(claimedDateKey ? { dateKey: claimedDateKey } : {}),
+          thermometerClaimed: true,
+        },
       };
     });
     audio.playSfx('healMachine');
@@ -3360,8 +4265,27 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
     onToast('在温暖的小屋小憩片刻，全队体力与 PP 已恢复！');
   };
 
-  const handleClaimSignin = () => {
-    if (signedToday) return;
+  const handleClaimSignin = async () => {
+    if (signinBusy || signedToday) return;
+    if (isSigninUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getWorkshopQuotaBlockingMsg(quota));
+      return;
+    }
+    let claimedDateKey: string | null = null;
+    if (signinAct) {
+      setSigninBusy(true);
+      try {
+        const qRes = await quota!.consume('daily_signin', 1);
+        if (!qRes) {
+          onToast('今日签到礼已经领过啦，明日 00:00 准时刷新哦！');
+          return;
+        }
+        claimedDateKey = qRes.serverDate || quota!.displayDate;
+      } finally {
+        setSigninBusy(false);
+      }
+    }
     const reward = SIGNIN_7_DAYS[nextDay - 1];
     onUpdateSave((prev) => {
       const nextItems = { ...prev.items };
@@ -3375,7 +4299,11 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
         pearls: prev.pearls + (reward.pearls ?? 0),
         stamps: prev.stamps + (reward.stamps ?? 0),
         items: nextItems,
-        daily: { ...prev.daily, signedIn: true },
+        daily: {
+          ...prev.daily,
+          ...(claimedDateKey ? { dateKey: claimedDateKey } : {}),
+          signedIn: true,
+        },
         flags: { ...prev.flags, signinStreak: nextDay },
       };
     });
@@ -3389,7 +4317,7 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
       icon="signin"
       onClose={onClose}
       width={836}
-      height={492}
+      height={isAnyQuotaUnready ? 536 : 522}
       headerRight={
         <>
           <div className="flash-currency-pill">
@@ -3402,24 +4330,105 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
           </div>
         </>
       }
-      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 14, overflow: 'hidden' }}
+      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 9, padding: '10px 14px', overflow: 'hidden' }}
     >
+      {/* Compact Island-Date & Daily Reset Countdown Strip */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          padding: '5px 12px',
+          borderRadius: 9,
+          background: 'linear-gradient(180deg, #FFF7DD 0%, #F4DDA3 100%)',
+          border: '2px solid #1E0B03',
+          boxShadow: 'inset 0 1.5px 0 rgba(255,255,244,0.9), 0 2px 0 #1E0B03',
+          color: '#2B1203',
+          fontSize: 12.5,
+          fontWeight: 900,
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <HandPaintedIcon name="calendar" size={15} color="#9A4204" />
+          <span className="tabular">趣丸岛 {formatIslandDate(displayDate, true)}</span>
+          <span style={{ color: '#7C3E0E', fontWeight: 800 }}>· 趣丸岛每日 00:00 准时刷新</span>
+        </span>
+        <span
+          className="tabular"
+          style={{
+            padding: '2px 9px',
+            borderRadius: 999,
+            background: '#2E1305',
+            border: '1.5px solid #1E0B03',
+            color: '#FFF4B8',
+            fontSize: 12.5,
+            fontWeight: 900,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          距离刷新 {formatCountdown(displayResetInMs)}
+        </span>
+      </div>
+
+      {isAnyQuotaUnready && (
+        <div
+          role="status"
+          data-quota-blocking={quota?.status}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '5px 11px',
+            borderRadius: 9,
+            background: isLoadingQuota
+              ? 'linear-gradient(180deg, #FFF7DC 0%, #F4DF9F 100%)'
+              : 'linear-gradient(180deg, #FFE8D4 0%, #F8C49E 100%)',
+            border: '2px solid #1E0B03',
+            boxShadow: 'inset 0 1.5px 0 rgba(255,255,244,0.85), 0 2px 0 #1E0B03',
+            color: '#2B1203',
+            fontSize: 12.5,
+            fontWeight: 900,
+            flexShrink: 0,
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <HandPaintedIcon name={isLoadingQuota ? 'cloudSync' : 'warningSign'} size={16} />
+            <span>{getWorkshopQuotaBlockingMsg(quota)}</span>
+          </span>
+          {!isLoadingQuota && typeof quota?.refresh === 'function' && (
+            <button
+              type="button"
+              className="flash-btn-secondary"
+              disabled={retrying}
+              onClick={() => void handleRetryQuota()}
+              style={{ padding: '2px 10px', fontSize: 12, minHeight: 24, flexShrink: 0 }}
+            >
+              {retrying ? '重试中…' : '重试'}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Top Sunny Card: 小屋晴雨温度计 */}
       <div
         className="parchment-box"
         style={{
-          padding: '12px 16px',
+          padding: '10px 15px',
           display: 'flex',
           alignItems: 'center',
           gap: 14,
+          flexShrink: 0,
           background:
             'linear-gradient(135deg, #FFF7CC 0%, #FFE082 55%, #F6B94D 100%)',
         }}
       >
         <div
           style={{
-            width: 68,
-            height: 68,
+            width: 62,
+            height: 62,
             borderRadius: 12,
             background: 'radial-gradient(circle, #FFFDF0 0%, #FFD56A 100%)',
             border: '2.5px solid #1B0904',
@@ -3430,13 +4439,13 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
             flexShrink: 0,
           }}
         >
-          <UiIcon name="thermo" size={50} />
+          <UiIcon name="thermo" size={46} />
         </div>
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <HandPaintedIcon name="sun" size={18} />
-            <span style={{ fontSize: 17, fontWeight: 900, color: '#3B1402' }}>
+            <span style={{ fontSize: 16.5, fontWeight: 900, color: '#3B1402' }}>
               小屋晴雨温度计
             </span>
             <span
@@ -3445,16 +4454,22 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
                 borderRadius: 99,
                 fontSize: 12,
                 fontWeight: 900,
-                background: thermoClaimed ? '#166534' : '#DC2626',
+                background: isThermoUnready ? '#9A5510' : thermoClaimed ? '#166534' : '#DC2626',
                 color: '#FFFFFF',
                 border: '1.5px solid #1B0904',
               }}
             >
-              {thermoClaimed ? '阳光 100°C · 已领取' : '今日可领'}
+              {isThermoUnready
+                ? isLoadingQuota
+                  ? '读取中…'
+                  : '网络波动'
+                : thermoClaimed
+                  ? '阳光 100°C · 已领取'
+                  : '今日可领'}
             </span>
           </div>
 
-          <div style={{ fontSize: 13, fontWeight: 800, color: '#5A2906', marginTop: 3 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#5A2906', marginTop: 2 }}>
             一键注满今日晴朗阳光：奖励 <strong>+1,500 珍珠</strong>，并让{' '}
             <strong>全队体力 / PP / 行动力全部回满</strong>！
           </div>
@@ -3462,8 +4477,8 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
           {/* Bright red-gold mercury bar */}
           <div
             style={{
-              marginTop: 7,
-              height: 16,
+              marginTop: 6,
+              height: 14,
               borderRadius: 99,
               background: '#2B1105',
               border: '2.5px solid #1B0904',
@@ -3485,23 +4500,31 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexShrink: 0 }}>
           <button
             type="button"
             className={thermoClaimed ? 'flash-btn-secondary' : 'flash-btn-primary'}
-            disabled={thermoClaimed}
-            onClick={handleClaimThermo}
-            style={{ padding: '10px 18px', fontSize: 14, minWidth: 152 }}
+            disabled={thermoClaimed || thermoBusy || isThermoUnready}
+            onClick={() => void handleClaimThermo()}
+            style={{ padding: '8px 16px', fontSize: 13.5, minWidth: 148 }}
           >
-            <HandPaintedIcon name="flame" size={17} />
-            <span>{thermoClaimed ? '今日已领取' : '注满阳光领取'}</span>
+            <HandPaintedIcon name="flame" size={16} />
+            <span>
+              {thermoBusy
+                ? '领取中…'
+                : isThermoUnready
+                  ? getWorkshopQuotaBlockingBtnLabel(quota)
+                  : thermoClaimed
+                    ? '今日已领取'
+                    : '注满阳光领取'}
+            </span>
           </button>
           {thermoClaimed && (
             <button
               type="button"
               className="flash-btn-green"
               onClick={handleQuickRest}
-              style={{ padding: '5px 12px', fontSize: 12.5 }}
+              style={{ padding: '4px 12px', fontSize: 12 }}
             >
               小屋免费回血
             </button>
@@ -3514,10 +4537,11 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
         className="flash-subcard"
         style={{
           flex: 1,
-          padding: '12px 14px',
+          minHeight: 0,
+          padding: '10px 14px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 10,
+          gap: 8,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -3532,37 +4556,46 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
           <button
             type="button"
             className="flash-btn-green"
-            disabled={signedToday}
-            onClick={handleClaimSignin}
-            style={{ padding: '7px 18px', fontSize: 13.5 }}
+            disabled={signedToday || signinBusy || isSigninUnready}
+            onClick={() => void handleClaimSignin()}
+            style={{ padding: '6px 16px', fontSize: 13.5 }}
           >
-            <HandPaintedIcon name="check" size={16} />
-            <span>{signedToday ? '今日已签到' : `领取第 ${nextDay} 天好礼`}</span>
+            <HandPaintedIcon name="check" size={15} />
+            <span>
+              {signinBusy
+                ? '签到中…'
+                : isSigninUnready
+                  ? getWorkshopQuotaBlockingBtnLabel(quota)
+                  : signedToday
+                    ? '今日已签到'
+                    : `领取第 ${nextDay} 天好礼`}
+            </span>
           </button>
         </div>
 
         <div
           style={{
             flex: 1,
+            minHeight: 0,
             display: 'grid',
             gridTemplateColumns: 'repeat(4, 1fr)',
             gridTemplateRows: '1fr 1fr',
-            gap: 9,
+            gap: 8,
           }}
         >
           {SIGNIN_7_DAYS.map((d) => {
             const done = d.day <= claimedDays;
-            const isToday = !signedToday && d.day === nextDay;
+            const isToday = !signedToday && !isSigninUnready && d.day === nextDay;
             const spanTwo = d.day === 7;
             return (
               <button
                 key={d.day}
                 type="button"
-                disabled={!isToday}
-                onClick={isToday ? handleClaimSignin : undefined}
+                disabled={!isToday || signinBusy}
+                onClick={isToday ? () => void handleClaimSignin() : undefined}
                 style={{
                   gridColumn: spanTwo ? 'span 2' : undefined,
-                  padding: '10px 12px',
+                  padding: '8px 11px',
                   borderRadius: 9,
                   textAlign: 'left',
                   position: 'relative',
@@ -3625,15 +4658,15 @@ export const DailyRewardModal: React.FC<HomePanelProps> = ({
                   )}
                 </div>
 
-                <div style={{ marginTop: 6 }}>
-                  <div style={{ fontSize: 15, fontWeight: 900 }}>{d.title}</div>
+                <div style={{ marginTop: 4 }}>
+                  <div style={{ fontSize: 14.5, fontWeight: 900 }}>{d.title}</div>
                   <div
                     style={{
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: 800,
                       color: isToday ? '#5A2604' : '#FFE4A3',
                       marginTop: 2,
-                      lineHeight: 1.3,
+                      lineHeight: 1.28,
                     }}
                   >
                     {d.sub}
@@ -3903,6 +4936,8 @@ export const HomeWorkshopModal: React.FC<HomeWorkshopModalProps> = ({
   initialSpriteUid,
   onSwitchWorkshop,
   onOpenCharmHunt,
+  quota,
+  isAuthenticated,
 }) => {
   const [activeTab, setActiveTab] = useState<HomeWorkshopTab>(initialTab);
 
@@ -3921,6 +4956,8 @@ export const HomeWorkshopModal: React.FC<HomeWorkshopModalProps> = ({
       onSwitchWorkshop?.(target);
     },
     onOpenCharmHunt,
+    quota,
+    isAuthenticated,
   };
 
   switch (activeTab) {

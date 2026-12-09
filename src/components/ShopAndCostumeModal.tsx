@@ -49,6 +49,9 @@ import {
   resolveHeroCostumeSprite,
 } from './FlashChrome.tsx';
 import { assetUrl } from '../utils/assetUrl.ts';
+import { formatCountdown } from '../features/quota/quotaMeta.ts';
+import { HandPaintedIcon } from './Icons.tsx';
+import type { QuotaController } from './V3DailyModals.tsx';
 import '../styles/trainer-card-ghibli.css';
 
 async function copyQuwanIdToClipboard(text: string): Promise<boolean> {
@@ -95,6 +98,7 @@ export interface SingleShopModalProps {
   onExchangeEgg?: (itemId: 'hotspring_egg_red' | 'hotspring_egg_white', qty: number) => void;
   onSellItem?: (itemId: string, qty: number) => void;
   onClaimBlessing?: () => void;
+  quota?: QuotaController;
   onUseItem?: (
     itemId: string,
     petUid: string,
@@ -2955,8 +2959,11 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
   onToast,
   onClose,
   onClaimBlessing,
+  quota,
 }) => {
   const [lastLottery, setLastLottery] = useState<LotteryPrize | null>(null);
+  const [blessingBusy, setBlessingBusy] = useState(false);
+  const [retryingQuota, setRetryingQuota] = useState(false);
 
   const charmCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -2964,11 +2971,36 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
     return map;
   }, [save.charmInventory]);
 
-  const todayKey = getVirtualDayKey(save);
-  const blessingActive = save.v3?.billBlessingDay === todayKey;
+  const isQuotaBlocking = Boolean(
+    quota &&
+      (quota.status === 'loading' || quota.status === 'offline' || quota.status === 'idle'),
+  );
+  const billAct = quota?.status === 'ready' ? (quota.state?.activities.bill_blessing ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !billAct);
+  const isLoadingQuota = quota?.status === 'loading' || quota?.status === 'idle';
+  const isBillUnlimited = Boolean(
+    billAct && (billAct.mode === 'unlimited' || billAct.remaining === null),
+  );
+  const todayKey = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(save);
+  const blessingActive = billAct
+    ? (!isBillUnlimited && (billAct.remaining ?? 0) <= 0) || save.v3?.billBlessingDay === todayKey
+    : isQuotaUnready
+      ? false
+      : save.v3?.billBlessingDay === todayKey;
   const vipLevel = save.v3?.honorVip?.level ?? 0;
   const vipTier = HONOR_VIP_TIERS.find((t) => t.level === vipLevel);
   const blessingStages = vipTier?.billBlessingStages ?? 1;
+
+  const handleRetryQuota = async () => {
+    if (!quota?.refresh || retryingQuota) return;
+    audio.playSfx('click');
+    setRetryingQuota(true);
+    try {
+      await quota.refresh();
+    } finally {
+      setRetryingQuota(false);
+    }
+  };
 
   const handleExchange = (offer: StampOffer) => {
     if (save.stamps < offer.stamps) {
@@ -3030,12 +3062,38 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
     onToast(`比尔幸运抽奖命中【${picked.label}】！已放入背包！`);
   };
 
-  const handleBlessing = () => {
+  const handleBlessing = async () => {
+    if (blessingBusy) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(
+        isLoadingQuota
+          ? '正在读取趣丸岛今日祝福状态，请稍候…'
+          : '当前网络有点波动，请先点重试按钮再领祝福吧～',
+      );
+      return;
+    }
     if (blessingActive) {
       audio.playSfx('click');
       onToast(`今日「大善人祝福」（全队攻/特攻 +${blessingStages} 级）已生效！`);
       return;
     }
+
+    let claimedDateKey = todayKey;
+    if (billAct) {
+      setBlessingBusy(true);
+      try {
+        const qRes = await quota!.consume('bill_blessing', 1);
+        if (!qRes) {
+          onToast('今日大善人祝福已经领过啦，明日 00:00 准时刷新哦！');
+          return;
+        }
+        claimedDateKey = qRes.serverDate || quota!.displayDate || todayKey;
+      } finally {
+        setBlessingBusy(false);
+      }
+    }
+
     if (onClaimBlessing) {
       onClaimBlessing();
       return;
@@ -3044,7 +3102,7 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
       const base = ensureV3State(prev);
       return {
         ...base,
-        v3: { ...base.v3, billBlessingDay: getVirtualDayKey(base) },
+        v3: { ...base.v3, billBlessingDay: claimedDateKey },
       };
     });
     audio.playSfx('badge');
@@ -3112,7 +3170,7 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
             style={{
               position: 'relative',
               zIndex: 2,
-              maxHeight: 152,
+              maxHeight: isQuotaUnready ? 124 : billAct ? 136 : 152,
               width: 'auto',
               objectFit: 'contain',
               filter: 'drop-shadow(0 6px 8px rgba(10,3,1,0.6))',
@@ -3124,7 +3182,7 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
         </span>
         <div
           className="parchment-box"
-          style={{ padding: '7px 10px', fontSize: 13, fontWeight: 800, lineHeight: 1.4, color: '#2B1203' }}
+          style={{ padding: '6px 10px', fontSize: 12.5, fontWeight: 800, lineHeight: 1.38, color: '#2B1203' }}
         >
           「攒够 20 张邮票就能换品质胶囊或抽大奖，别忘了每天免费领祝福哦！」
         </div>
@@ -3132,9 +3190,10 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
         {/* 大善人祝福 card */}
         <div
           className="flash-subcard"
+          data-quota-blocking={isQuotaUnready ? quota?.status : undefined}
           style={{
             width: '100%',
-            padding: '8px 10px',
+            padding: '7px 10px',
             borderColor: blessingActive ? '#6CE830' : '#FFE85E',
             background: blessingActive
               ? 'linear-gradient(180deg, #1E4212 0%, #12280A 100%)'
@@ -3142,36 +3201,103 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
             display: 'flex',
             flexDirection: 'column',
             gap: 5,
+            flexShrink: 0,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <span style={{ fontSize: 13, fontWeight: 900, color: '#FFF6C8' }}>大善人祝福</span>
             <span
               style={{
                 padding: '1px 7px',
                 borderRadius: 99,
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: 900,
-                background: blessingActive ? '#2C7014' : '#7A3A0A',
+                background: isQuotaUnready ? '#7C3E0E' : blessingActive ? '#2C7014' : '#7A3A0A',
                 color: blessingActive ? '#DCFFC8' : '#FFE878',
                 border: `1px solid ${blessingActive ? '#7EF74A' : '#FFD34F'}`,
               }}
             >
-              {blessingActive ? '今日生效中' : '每日免费'}
+              {isQuotaUnready
+                ? isLoadingQuota
+                  ? '读取中…'
+                  : '网络波动'
+                : blessingActive
+                  ? '今日生效中'
+                  : '每日免费'}
             </span>
           </div>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#F2DFC2', lineHeight: 1.3 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: '#F2DFC2', lineHeight: 1.3 }}>
             全队开战攻击/特攻 <strong style={{ color: '#FFE85E' }}>+{blessingStages} 级</strong>
             {vipLevel > 0 ? `（VIP${vipLevel} 强化）` : ''}
           </div>
-          <button
-            type="button"
-            className={blessingActive ? 'flash-btn-green' : 'sn-btn-slant'}
-            onClick={handleBlessing}
-            style={{ width: '100%', padding: '5px 8px', fontSize: 13 }}
-          >
-            {blessingActive ? '✓ 今日已领取祝福' : '免费领取祝福'}
-          </button>
+          {isQuotaUnready ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div
+                role="status"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  fontSize: 12,
+                  fontWeight: 800,
+                  color: '#FFE4A3',
+                  lineHeight: 1.3,
+                }}
+              >
+                <HandPaintedIcon name={isLoadingQuota ? 'cloudSync' : 'warningSign'} size={14} />
+                <span>
+                  {isLoadingQuota
+                    ? '正在读取今日祝福状态…'
+                    : '网络有点波动，点重试后再领吧'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="flash-btn-secondary"
+                  disabled
+                  style={{ flex: 1, padding: '5px 8px', fontSize: 12.5 }}
+                >
+                  {isLoadingQuota ? '读取状态中…' : '请先点重试'}
+                </button>
+                {!isLoadingQuota && typeof quota?.refresh === 'function' && (
+                  <button
+                    type="button"
+                    className="flash-btn-primary"
+                    disabled={retryingQuota}
+                    onClick={() => void handleRetryQuota()}
+                    style={{ padding: '5px 10px', fontSize: 12.5, flexShrink: 0 }}
+                  >
+                    {retryingQuota ? '重试中…' : '重试'}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
+              {billAct && quota?.status === 'ready' && (
+                <div
+                  className="tabular"
+                  style={{ fontSize: 12, fontWeight: 800, color: '#FFE4A3', lineHeight: 1.25 }}
+                >
+                  每日 00:00 刷新 · 余 {formatCountdown(quota.displayResetInMs)}
+                </div>
+              )}
+              <button
+                type="button"
+                className={blessingActive ? 'flash-btn-green' : 'sn-btn-slant'}
+                disabled={blessingBusy}
+                onClick={() => void handleBlessing()}
+                style={{ width: '100%', padding: '5px 8px', fontSize: 13 }}
+              >
+                {blessingBusy
+                  ? '领取祝福中…'
+                  : blessingActive
+                    ? '✓ 今日已领取祝福'
+                    : '免费领取祝福'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 

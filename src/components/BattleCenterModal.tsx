@@ -29,6 +29,9 @@ import {
   StampBadge,
 } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
+import type { QuotaActivityKey, QuotaBatchCount } from '../../shared/protocol.ts';
+import { BatchVoucherBar, QuotaStatusBar } from '../features/quota';
+import type { QuotaController } from './V3DailyModals.tsx';
 
 export type BattleCenterMode = 'tianji' | 'brawl' | 'illusion' | 'tower' | 'king';
 
@@ -72,6 +75,7 @@ export interface BattleCenterPanelProps {
   onClose: () => void;
   tianjiMatch?: TianjiMatchState | null;
   onChangeTianjiMatch?: (next: TianjiMatchState | null) => void;
+  quota?: QuotaController;
 }
 
 export interface BattleCenterModalProps extends BattleCenterPanelProps {
@@ -1096,21 +1100,111 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
   onLaunchMatch,
   onToast,
   onClose,
+  quota,
 }) => {
-  const lead = save.party[0];
-  const left = Math.max(0, save.daily.illusionLeft);
+  const [launching, setLaunching] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
+  const lead = save.party[0];
   if (!lead) return null;
+
+  const isQuotaBlocking = Boolean(
+    quota &&
+      (quota.status === 'loading' || quota.status === 'offline' || quota.status === 'idle'),
+  );
+  const quotaAct = quota?.status === 'ready' ? (quota.state?.activities.illusion ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !quotaAct);
+  const isLoadingQuota = quota?.status === 'loading' || quota?.status === 'idle';
+  const isUnlimited = Boolean(
+    quotaAct && (quotaAct.mode === 'unlimited' || quotaAct.remaining === null),
+  );
+  const limit = quotaAct ? (quotaAct.limit ?? 3) : 3;
+  const left = quotaAct
+    ? isUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, quotaAct.remaining ?? 0)
+    : Math.max(0, save.daily.illusionLeft);
+  const isExhausted = !isQuotaUnready && !isUnlimited && left <= 0;
+  const voucherBalance = quota?.state?.voucherBalance ?? 0;
+  const showQuotaStrip = Boolean(quota && quota.status !== 'guest');
+  const showVoucherBar = Boolean(quotaAct && isExhausted && quotaAct.allowVoucher);
+  const arenaCircleSize = showVoucherBar ? 96 : showQuotaStrip ? 114 : 136;
+  const arenaSpriteSize = showVoucherBar ? 82 : showQuotaStrip ? 98 : 118;
 
   const def = getSpecies(lead.speciesId);
   const leadName = lead.nickname || def.name;
   const dispId = getDisplaySpeciesId(lead);
 
-  const handleLaunch = () => {
-    if (left <= 0) {
-      onToast('今日 3 次幻象大作战已全部完成，明天再来挑战镜像吧！');
+  const blockingMessage = isLoadingQuota
+    ? '正在读取趣丸岛今日次数，请稍候…'
+    : '当前网络有点波动，点右边按钮再试一次吧～';
+  const blockingBtnLabel = isLoadingQuota ? '读取次数中…' : '请先点重试';
+
+  const handleRetryQuota = async () => {
+    if (!quota?.refresh || retrying) return;
+    audio.playSfx('click');
+    setRetrying(true);
+    try {
+      await quota.refresh();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const handleUseBatch = async (key: QuotaActivityKey, count: QuotaBatchCount) => {
+    if (!quota) return;
+    const res = await quota.useVoucherBatch(key, count);
+    if (res) {
+      if (res.activity.remaining !== null) {
+        const nextRem = Math.max(0, res.activity.remaining);
+        onUpdateSave((prev) => ({
+          ...prev,
+          daily: { ...prev.daily, illusionLeft: nextRem },
+        }));
+      }
+      audio.playSfx('pickupSweep');
+      onToast(
+        `已消耗 ${res.vouchersSpent} 张重置券，成功补充 +${res.grantedPlays} 次！（剩余重置券 ${res.voucherBalance} 张）`,
+      );
+    }
+  };
+
+  const handleLaunch = async () => {
+    if (launching) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(blockingMessage);
       return;
     }
+    if (isExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast(`今日 ${limit} 次幻象大作战已全部完成，可用重置券加次或明日 00:00 再来挑战镜像吧！`);
+      return;
+    }
+
+    // Validate party health BEFORE consuming server quota so a knocked-out team never wastes a play!
+    const hasAlive = save.party.some((p) => p.hp > 0);
+    if (!hasAlive) {
+      audio.playSfx('errorBuzz');
+      onToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战吧！');
+      return;
+    }
+
+    let nextServerRemaining: number | null = null;
+    if (quotaAct) {
+      setLaunching(true);
+      try {
+        const qRes = await quota!.consume('illusion', 1);
+        if (!qRes) {
+          onToast('今日幻象大作战次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        nextServerRemaining = qRes.activity.remaining;
+      } finally {
+        setLaunching(false);
+      }
+    }
+
     const clone = createSpriteInstance(lead.speciesId, clampLv(lead.level), {
       isShiny: lead.isShiny,
       crownTarget: lead.crownGrade,
@@ -1130,6 +1224,21 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       hologramEnemy: true,
       meta: { subMode: 'illusion' },
     });
+
+    if (quotaAct) {
+      if (nextServerRemaining !== null) {
+        const syncedLeft = Math.max(0, nextServerRemaining);
+        onUpdateSave((prev) => ({
+          ...prev,
+          daily: { ...prev.daily, illusionLeft: syncedLeft },
+        }));
+      }
+      if (launched !== false) {
+        audio.playSfx('turnBanner');
+      }
+      return;
+    }
+
     if (launched === false) return;
 
     onUpdateSave((prev) => ({
@@ -1149,14 +1258,28 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       variant="blue_steel"
       onClose={onClose}
       width={792}
-      height={504}
+      height={showQuotaStrip ? 536 : 504}
       headerRight={
         <div className="flash-currency-pill" style={{ color: '#67E8F9' }}>
           <HandPaintedIcon name="sparkle" size={15} />
-          <span>今日 {left}/3</span>
+          <span>
+            {isQuotaUnready
+              ? isLoadingQuota
+                ? '读取次数中…'
+                : '网络波动'
+              : isUnlimited
+                ? '今日不限次数'
+                : `今日 ${left}/${limit}`}
+          </span>
         </div>
       }
-      bodyStyle={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '11px 14px', overflow: 'hidden' }}
+      bodyStyle={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: showQuotaStrip ? 7 : 10,
+        padding: showQuotaStrip ? '9px 14px' : '11px 14px',
+        overflow: 'hidden',
+      }}
     >
       <CoachBanner
         npcKey="jenny"
@@ -1165,13 +1288,74 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         quote="「幻象投影仪会复制你的首发精灵！击败镜中的自己，可获得 2.5 倍丰厚经验哦！」"
       />
 
+      {showQuotaStrip && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
+          {isQuotaUnready ? (
+            <div
+              role="status"
+              data-quota-blocking={quota?.status}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '5px 10px',
+                borderRadius: 9,
+                background: isLoadingQuota
+                  ? 'linear-gradient(180deg, #FFF7DC 0%, #F4DF9F 100%)'
+                  : 'linear-gradient(180deg, #FFE8D4 0%, #F8C49E 100%)',
+                border: '2px solid #1E0B03',
+                boxShadow: 'inset 0 1.5px 0 rgba(255,255,244,0.85), 0 2px 0 #1E0B03',
+                color: '#2B1203',
+                fontSize: 12.5,
+                fontWeight: 900,
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <HandPaintedIcon name={isLoadingQuota ? 'cloudSync' : 'warningSign'} size={16} />
+                <span>{blockingMessage}</span>
+              </span>
+              {!isLoadingQuota && typeof quota?.refresh === 'function' && (
+                <button
+                  type="button"
+                  className="flash-btn-secondary"
+                  disabled={retrying}
+                  onClick={() => void handleRetryQuota()}
+                  style={{ padding: '2px 10px', fontSize: 12, minHeight: 24, flexShrink: 0 }}
+                >
+                  {retrying ? '重试中…' : '重试'}
+                </button>
+              )}
+            </div>
+          ) : (
+            <QuotaStatusBar
+              activity={quotaAct}
+              activityKey="illusion"
+              resetInMs={quota?.displayResetInMs}
+              style={{ padding: '4px 10px', gap: 4 }}
+            />
+          )}
+          {showVoucherBar && quotaAct && (
+            <BatchVoucherBar
+              activity={quotaAct}
+              voucherBalance={voucherBalance}
+              onUseBatch={handleUseBatch}
+              onQuotaHit={quota?.onQuotaHit}
+              onMessage={onToast}
+              busy={quota?.busyActivity === 'illusion'}
+              style={{ padding: '4px 10px', gap: '4px 8px' }}
+            />
+          )}
+        </div>
+      )}
+
       {/* Glowing Cyan Hologram Arena Preview */}
       <div
         className="flash-subcard"
         style={{
           flex: 1,
           minHeight: 0,
-          padding: '10px 16px',
+          padding: showVoucherBar ? '6px 14px' : '8px 16px',
           display: 'grid',
           gridTemplateColumns: '1fr auto 1fr',
           alignItems: 'center',
@@ -1184,12 +1368,12 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         }}
       >
         {/* Real Lead Sprite */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
           <span className="flash-gold-ribbon">我方首发</span>
           <div
             style={{
-              width: 136,
-              height: 136,
+              width: arenaCircleSize,
+              height: arenaCircleSize,
               borderRadius: '50%',
               background: 'radial-gradient(circle, rgba(255,216,102,0.22), transparent 72%)',
               display: 'flex',
@@ -1197,23 +1381,23 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
               justifyContent: 'center',
             }}
           >
-            <SpritePreviewImg speciesId={dispId} isShiny={lead.isShiny} size={118} flipX />
+            <SpritePreviewImg speciesId={dispId} isShiny={lead.isShiny} size={arenaSpriteSize} flipX />
           </div>
-          <div style={{ fontSize: 15.5, fontWeight: 900, color: '#FFFDF0', lineHeight: 1.2 }}>{leadName}</div>
+          <div style={{ fontSize: 15, fontWeight: 900, color: '#FFFDF0', lineHeight: 1.2 }}>{leadName}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 13, fontWeight: 900, color: '#FFE499' }} className="tabular">
+            <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE499' }} className="tabular">
               Lv.{lead.level}
             </span>
-            <QualityCrowns grade={lead.crownGrade} size={14} />
+            <QualityCrowns grade={lead.crownGrade} size={13} />
           </div>
         </div>
 
         {/* Center Mirror Crystal */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
           <div
             style={{
-              width: 66,
-              height: 66,
+              width: showVoucherBar ? 54 : 62,
+              height: showVoucherBar ? 54 : 62,
               borderRadius: '50%',
               background: 'radial-gradient(circle at 35% 30%, #E0FCFF, #0EA5E9 55%, #083344)',
               border: '3px solid #1B0904',
@@ -1221,7 +1405,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: 22,
+              fontSize: showVoucherBar ? 19 : 21,
               fontWeight: 900,
               color: '#FFFFFF',
             }}
@@ -1246,13 +1430,13 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         </div>
 
         {/* Glowing Cyan Hologram Sprite */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
           <span className="flash-blue-ribbon">全息镜像</span>
           <div
             style={{
               position: 'relative',
-              width: 136,
-              height: 136,
+              width: arenaCircleSize,
+              height: arenaCircleSize,
               borderRadius: '50%',
               background:
                 'repeating-linear-gradient(to bottom, rgba(103,232,249,0.22) 0px, rgba(103,232,249,0.22) 2px, transparent 2px, transparent 6px), radial-gradient(circle, rgba(34,211,238,0.34), transparent 72%)',
@@ -1263,10 +1447,10 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
               boxShadow: '0 0 24px rgba(34, 211, 238, 0.42)',
             }}
           >
-            <SpritePreviewImg speciesId={dispId} isShiny={lead.isShiny} size={118} hologram />
+            <SpritePreviewImg speciesId={dispId} isShiny={lead.isShiny} size={arenaSpriteSize} hologram />
           </div>
-          <div style={{ fontSize: 15.5, fontWeight: 900, color: '#A5F3FC', lineHeight: 1.2 }}>幻象 · {leadName}</div>
-          <div style={{ fontSize: 13, fontWeight: 900, color: '#67E8F9' }} className="tabular">
+          <div style={{ fontSize: 15, fontWeight: 900, color: '#A5F3FC', lineHeight: 1.2 }}>幻象 · {leadName}</div>
+          <div style={{ fontSize: 12.5, fontWeight: 900, color: '#67E8F9' }} className="tabular">
             Lv.{lead.level} · 2.5× 经验
           </div>
         </div>
@@ -1279,12 +1463,20 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
         <button
           type="button"
           className="flash-btn-blue"
-          disabled={left <= 0}
-          onClick={handleLaunch}
-          style={{ padding: '9px 26px', fontSize: 15.5 }}
+          disabled={launching || isQuotaUnready || isExhausted}
+          onClick={() => void handleLaunch()}
+          style={{ padding: '8px 24px', fontSize: 15, flexShrink: 0 }}
         >
-          <HandPaintedIcon name="sparkle" size={18} />
-          <span>{left > 0 ? '挑战幻象！' : '今日次数已用完'}</span>
+          <HandPaintedIcon name="sparkle" size={17} />
+          <span>
+            {launching
+              ? '启动投影中…'
+              : isQuotaUnready
+                ? blockingBtnLabel
+                : isExhausted
+                  ? '今日次数已用完'
+                  : '挑战幻象！'}
+          </span>
         </button>
       </div>
     </FlashModal>
@@ -2130,6 +2322,7 @@ export const BattleCenterModal: React.FC<BattleCenterModalProps> = ({
   onClose,
   tianjiMatch,
   onChangeTianjiMatch,
+  quota,
 }) => {
   const [mode, setMode] = useState<BattleCenterMode>(initialMode);
 
@@ -2145,6 +2338,7 @@ export const BattleCenterModal: React.FC<BattleCenterModalProps> = ({
     onClose,
     tianjiMatch,
     onChangeTianjiMatch,
+    quota,
   };
 
   switch (mode) {
