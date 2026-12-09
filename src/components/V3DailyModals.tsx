@@ -5579,23 +5579,23 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               })}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.08fr', gap: 10 }}>
               <button
                 type="button"
                 className="flash-btn-blue"
                 disabled={hydrated.pearls < DRAGON_ORB_COST}
                 onClick={handleRollDragonOrb}
-                style={{ padding: '12px 14px', fontSize: 15 }}
+                style={{ padding: '11px 12px', fontSize: 14.5, minHeight: 46, whiteSpace: 'nowrap' }}
               >
                 <PearlDot size={16} />
-                <span>珍珠寻珠 ({DRAGON_ORB_COST.toLocaleString()} 珍珠)</span>
+                <span>珍珠寻珠 ({DRAGON_ORB_COST.toLocaleString()})</span>
               </button>
               <button
                 type="button"
                 className="sn-btn-slant"
                 disabled={dragonOrbs < 7}
                 onClick={handleSummonFairyDragon}
-                style={{ padding: '12px 16px', fontSize: 15.5, minHeight: 46 }}
+                style={{ padding: '11px 14px', fontSize: 15, minHeight: 46, whiteSpace: 'nowrap' }}
               >
                 <HandPaintedIcon name="sparkle" size={18} />
                 <span>集齐 7 龙珠 · 召唤仙女龙</span>

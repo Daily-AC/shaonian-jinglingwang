@@ -1046,6 +1046,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           : `流畅 ${m.rttMs}ms`
         : '流畅';
 
+  useEffect(() => {
+    if (!showInstallGuide) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowInstallGuide(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [showInstallGuide]);
+
   return (
     <J92Modal
       title="游戏设置"
@@ -1054,6 +1067,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       width={960}
       height={656}
       bodyStyle={{
+        position: 'relative',
         padding: '6px 14px',
         display: 'grid',
         gridTemplateColumns: '1fr 1fr',
@@ -1312,34 +1326,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       {/* Row 2: 历法 / 温泉 / 每日休息（跨双列紧凑排布） */}
       {!pwaState.isStandalone && showInstallGuide && (
         <div
-          className="mob-gh-install-card"
-          role="note"
+          className="mob-gh-install-overlay"
+          role="region"
           aria-label="存到桌面步骤说明"
-          style={{ gridColumn: '1 / -1' }}
+          onClick={() => setShowInstallGuide(false)}
         >
-          <div className="mob-gh-install-head">
-            <span className="mob-gh-install-title">
-              <HandPaintedIcon name="sparkle" size={15} color="#C26B10" />
-              <span>{pwaState.guideTitle}</span>
-            </span>
-            <button
-              type="button"
-              className="mob-gh-install-close"
-              onClick={() => setShowInstallGuide(false)}
-              aria-label="收起桌面添加提示"
-            >
-              <HandPaintedIcon name="close" size={12} color="#4A1E05" />
-            </button>
+          <div
+            className="mob-gh-install-card"
+            role="note"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mob-gh-install-head">
+              <span className="mob-gh-install-title">
+                <HandPaintedIcon name="sparkle" size={15} color="#C26B10" />
+                <span>{pwaState.guideTitle}</span>
+              </span>
+              <button
+                type="button"
+                className="mob-gh-install-close"
+                onClick={() => setShowInstallGuide(false)}
+                aria-label="收起桌面添加提示"
+              >
+                <HandPaintedIcon name="close" size={12} color="#4A1E05" />
+              </button>
+            </div>
+            <ol className="mob-gh-install-steps">
+              {pwaState.guideSteps.map((step, idx) => (
+                <li key={idx} className="mob-gh-install-step">
+                  <span className="mob-gh-install-num tabular">{idx + 1}</span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="mob-gh-install-tip">{pwaState.guideTip}</div>
           </div>
-          <ol className="mob-gh-install-steps">
-            {pwaState.guideSteps.map((step, idx) => (
-              <li key={idx} className="mob-gh-install-step">
-                <span className="mob-gh-install-num tabular">{idx + 1}</span>
-                <span>{step}</span>
-              </li>
-            ))}
-          </ol>
-          <div className="mob-gh-install-tip">{pwaState.guideTip}</div>
         </div>
       )}
 
@@ -1444,7 +1464,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 style={{ padding: '2px 9px', fontSize: 12 }}
                 title="把全部精灵、服装和地图提前存到设备里，多人游玩不卡顿"
               >
-                <span>{cacheStats?.allReady ? '✓ 已全量缓存' : '预下全量资源'}</span>
+                <span>{cacheStats?.allReady ? '✓ 已存全量画面' : '预下全量资源'}</span>
               </J92Button>
             )}
             {cachedCount > 0 && (
@@ -1454,7 +1474,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={handleClearCache}
                 style={{ padding: '2px 8px', fontSize: 12 }}
               >
-                <span>{clearingCache ? '清理中…' : '清缓存'}</span>
+                <span>{clearingCache ? '清理中…' : '清理本地图'}</span>
               </J92Button>
             )}
             <J92Button

@@ -376,21 +376,37 @@ export const MobilePortraitBar: React.FC<MobilePortraitBarProps> = ({
     setGuideOpen((open) => !open);
   };
 
+  const hasDualActions = !pwaState.isStandalone;
+
   return (
     <div
       className={className ? `mob-gh-portrait-wrap ${className}` : 'mob-gh-portrait-wrap'}
       role="region"
       aria-label="横屏游玩提示"
     >
-      <div className="mob-gh-portrait-bar">
-        <div className="mob-gh-portrait-main">
-          <span className="mob-gh-portrait-icon" aria-hidden="true">
-            <PhoneRotateIcon />
-          </span>
-          <span className="mob-gh-portrait-text">{message}</span>
+      <div className={hasDualActions ? 'mob-gh-portrait-bar mob-gh-portrait-bar--dual' : 'mob-gh-portrait-bar'}>
+        <div className="mob-gh-portrait-top">
+          <div className="mob-gh-portrait-main">
+            <span className="mob-gh-portrait-icon" aria-hidden="true">
+              <PhoneRotateIcon />
+            </span>
+            <span className="mob-gh-portrait-text">{message}</span>
+          </div>
+
+          {hasDualActions && onDismiss && (
+            <button
+              type="button"
+              className="mob-gh-portrait-dismiss"
+              onClick={onDismiss}
+              aria-label="收起横屏提示"
+              title="收起提示"
+            >
+              <HandPaintedIcon name="close" size={13} color="#FFF3A8" />
+            </button>
+          )}
         </div>
 
-        <div className="mob-gh-portrait-actions">
+        <div className={hasDualActions ? 'mob-gh-portrait-actions mob-gh-portrait-actions--grid' : 'mob-gh-portrait-actions'}>
           <button
             type="button"
             className="mob-gh-portrait-btn"
@@ -399,7 +415,7 @@ export const MobilePortraitBar: React.FC<MobilePortraitBarProps> = ({
             <HandPaintedIcon name="fullscreenEnter" size={14} color="#1E0B03" />
             <span>{buttonLabel}</span>
           </button>
-          {!pwaState.isStandalone && (
+          {hasDualActions && (
             <button
               type="button"
               className="mob-gh-portrait-btn mob-gh-portrait-btn--save"
@@ -410,7 +426,7 @@ export const MobilePortraitBar: React.FC<MobilePortraitBarProps> = ({
               <span>存到桌面</span>
             </button>
           )}
-          {onDismiss && (
+          {!hasDualActions && onDismiss && (
             <button
               type="button"
               className="mob-gh-portrait-dismiss"
