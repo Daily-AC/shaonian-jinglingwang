@@ -12,7 +12,15 @@ declare global {
 import { HandPaintedIcon } from './components/Icons.tsx';
 import { HomeHud, type ActiveModal } from './components/HomeHud.tsx';
 import { HD_HEIGHT, HD_WIDTH, computeStageScale } from './engine/stageScale.ts';
-import type { AuthUser, RemoteAvatar, SaveSlotsTuple } from '../shared/protocol.ts';
+import {
+  sanitizeChatText,
+  type AuthUser,
+  type ChatChannel,
+  type FriendRealtimeEvent,
+  type RemoteAvatar,
+  type RemotePlayerState,
+  type SaveSlotsTuple,
+} from '../shared/protocol.ts';
 import type {
   BgmSource,
   DialogueChoice,
@@ -97,6 +105,7 @@ import {
   claimServerTimer,
   createServerSaveSlot,
   deliverMilestoneMail,
+  fetchFriends,
   fetchMe,
   fetchPlayerMails,
   fetchSaveSlot,
@@ -106,6 +115,7 @@ import {
   markServerMailRead,
   onServerBuildChanged,
   onSessionReplaced,
+  sendDuelInviteApi,
   startServerTimer,
   type ServerPlayerMail,
 } from './engine/api.ts';
@@ -509,7 +519,14 @@ const QUICK_CHAT_PHRASES: ReadonlyArray<string> = [
 
 const WALK_LOCAL_WRITE_MS = 5000;
 
-/** App 只关心联机状态和同图有哪些人；别人走路的位置变化不重渲染整棵树 */
+type SocialActiveModal =
+  | { kind: 'trainer_card'; quwanId: string; nickname: string }
+  | { kind: 'friends'; visitQuwanId?: string; visitNickname?: string }
+  | { kind: 'leaderboard' };
+
+type AppActiveModal = ActiveModal | SocialActiveModal;
+
+/** App 只关心联机状态、同图人数与聊天消息流变化；别人走路的位置变化不重渲染整棵树 */
 function isSameMultiplayerShape(a: MultiplayerSnapshot, b: MultiplayerSnapshot): boolean {
   if (a.status !== b.status || a.selfPlayerId !== b.selfPlayerId || a.evictionMessage !== b.evictionMessage) {
     return false;
@@ -520,6 +537,26 @@ function isSameMultiplayerShape(a: MultiplayerSnapshot, b: MultiplayerSnapshot):
     const pa = a.remotePlayers[i];
     const pb = b.remotePlayers[i];
     if (!pa || !pb || pa.playerId !== pb.playerId || pa.mapId !== pb.mapId) return false;
+  }
+  if (a.mapChatMessages.length !== b.mapChatMessages.length) return false;
+  if (a.mapChatMessages.length > 0) {
+    if (
+      a.mapChatMessages[0]?.id !== b.mapChatMessages[0]?.id ||
+      a.mapChatMessages[a.mapChatMessages.length - 1]?.id !==
+        b.mapChatMessages[b.mapChatMessages.length - 1]?.id
+    ) {
+      return false;
+    }
+  }
+  if (a.worldChatMessages.length !== b.worldChatMessages.length) return false;
+  if (a.worldChatMessages.length > 0) {
+    if (
+      a.worldChatMessages[0]?.id !== b.worldChatMessages[0]?.id ||
+      a.worldChatMessages[a.worldChatMessages.length - 1]?.id !==
+        b.worldChatMessages[b.worldChatMessages.length - 1]?.id
+    ) {
+      return false;
+    }
   }
   return true;
 }
@@ -625,7 +662,7 @@ export default function App() {
     moving: false,
   });
 
-  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [activeModal, setActiveModal] = useState<AppActiveModal>(null);
   const [dialogue, setDialogue] = useState<PendingDialogue | null>(null);
   const [battle, setBattle] = useState<ActiveBattleWrap | null>(null);
   const [megaCinema, setMegaCinema] = useState<PendingMegaCinema | null>(null);
@@ -663,6 +700,26 @@ export default function App() {
   const [chatDraft, setChatDraft] = useState<string>('');
   const [chatBubbleText, setChatBubbleText] = useState<string | null>(null);
   const [showEmoteMenu, setShowEmoteMenu] = useState<boolean>(false);
+  const [chatChannel, setChatChannel] = useState<ChatChannel>('map');
+  const [showChatDrawer, setShowChatDrawer] = useState<boolean>(false);
+  const showChatDrawerRef = useRef<boolean>(false);
+  showChatDrawerRef.current = showChatDrawer;
+  const [unreadWorldChatCount, setUnreadWorldChatCount] = useState<number>(0);
+  const seenWorldChatIdsRef = useRef<Set<string>>(new Set());
+  const worldChatHydratedRef = useRef<boolean>(false);
+  const [incomingFriendCount, setIncomingFriendCount] = useState<number>(0);
+  const [selectedRemoteTrainer, setSelectedRemoteTrainer] = useState<{
+    quwanId: string;
+    nickname: string;
+  } | null>(null);
+  const [pendingDuelInvite, setPendingDuelInvite] = useState<FriendRealtimeEvent | null>(null);
+  const [duelInviteTarget, setDuelInviteTarget] = useState<{
+    quwanId: string;
+    nickname: string;
+  } | null>(null);
+  const duelInviteTargetRef = useRef<{ quwanId: string; nickname: string } | null>(null);
+  duelInviteTargetRef.current = duelInviteTarget;
+  const prevJoinedPublicMapRef = useRef<MapId | null>(null);
   const chatWrapRef = useRef<HTMLDivElement | null>(null);
   const [tianjiMatch, setTianjiMatch] = useState<TianjiMatchState | null>(null);
   const [evolvePromptUid, setEvolvePromptUid] = useState<string | null>(null);
@@ -699,19 +756,63 @@ export default function App() {
   const lootSeqRef = useRef<number>(1);
   const pickupSeqRef = useRef<number>(1);
 
-  const handleSubmitChat = useCallback((overrideText?: string) => {
-    const raw = (overrideText ?? chatDraft).replace(/\s+/g, ' ').trim().slice(0, 32);
-    if (!raw) return;
-    audio.playSfx('click');
-    setChatBubbleText(raw);
-    if (overrideText === undefined) setChatDraft('');
-    setShowEmoteMenu(false);
-    if (chatTimerRef.current !== null) window.clearTimeout(chatTimerRef.current);
-    chatTimerRef.current = window.setTimeout(() => {
-      setChatBubbleText(null);
-      chatTimerRef.current = null;
-    }, 4200);
-  }, [chatDraft]);
+  const handleSubmitChat = useCallback(
+    (overrideText?: string) => {
+      const clean = sanitizeChatText(overrideText ?? chatDraft);
+      if (!clean) return;
+      audio.playSfx('click');
+
+      const curSave = saveRef.current;
+      const isPrivateMap = Boolean(curSave && PRIVATE_SOLO_MAPS.has(curSave.mapId));
+      const effectiveChannel: ChatChannel = isPrivateMap ? 'world' : chatChannel;
+      if (authUserRef.current && mpClient.getSnapshot().status === 'connected') {
+        if (isPrivateMap && chatChannel !== 'world') {
+          setChatChannel('world');
+        }
+        mpClient.sendChat(effectiveChannel, clean);
+      }
+
+      setChatBubbleText(clean);
+      if (overrideText === undefined) setChatDraft('');
+      setShowEmoteMenu(false);
+      if (chatTimerRef.current !== null) window.clearTimeout(chatTimerRef.current);
+      chatTimerRef.current = window.setTimeout(() => {
+        setChatBubbleText(null);
+        chatTimerRef.current = null;
+      }, 4200);
+    },
+    [chatDraft, chatChannel, mpClient],
+  );
+
+  useEffect(() => {
+    if (!showChatDrawer) return;
+    setUnreadWorldChatCount(0);
+    for (const msg of mpClient.getSnapshot().worldChatMessages) {
+      seenWorldChatIdsRef.current.add(msg.id);
+    }
+    worldChatHydratedRef.current = true;
+  }, [showChatDrawer, mpClient]);
+
+  useEffect(() => {
+    if (!authUser || screen !== 'world') {
+      setShowChatDrawer(false);
+      setUnreadWorldChatCount(0);
+      setPendingDuelInvite(null);
+      setDuelInviteTarget(null);
+      if (!authUser) {
+        setIncomingFriendCount(0);
+        setSelectedRemoteTrainer(null);
+        seenWorldChatIdsRef.current.clear();
+        worldChatHydratedRef.current = false;
+      }
+    }
+  }, [authUser, screen]);
+
+  useEffect(() => {
+    if (activeModal?.kind !== 'pvp') {
+      setDuelInviteTarget(null);
+    }
+  }, [activeModal?.kind]);
 
   useEffect(() => {
     return () => {
@@ -931,8 +1032,29 @@ export default function App() {
         saveSync.retryNow();
       }
       prevMpStatus = nextMp.status;
-      // 远端玩家每走一步都会推一次快照；位置由 WorldStage 直接订阅，这里只在人数、状态变化时才重渲染
+      // 远端玩家每走一步都会推一次快照；位置由 WorldStage 直接订阅，这里只在人数、状态或聊天变化时才重渲染
       setMpSnap((prevMp) => (isSameMultiplayerShape(prevMp, nextMp) ? prevMp : nextMp));
+      if (nextMp.worldChatMessages.length > 0) {
+        if (!worldChatHydratedRef.current) {
+          for (const m of nextMp.worldChatMessages) {
+            seenWorldChatIdsRef.current.add(m.id);
+          }
+          worldChatHydratedRef.current = true;
+        } else {
+          let newlyAdded = 0;
+          for (const m of nextMp.worldChatMessages) {
+            if (!seenWorldChatIdsRef.current.has(m.id)) {
+              seenWorldChatIdsRef.current.add(m.id);
+              if (m.senderPlayerId !== nextMp.selfPlayerId && !showChatDrawerRef.current) {
+                newlyAdded += 1;
+              }
+            }
+          }
+          if (newlyAdded > 0) {
+            setUnreadWorldChatCount((c) => c + newlyAdded);
+          }
+        }
+      }
       if (nextMp.status === 'evicted') {
         triggerSessionLock(
           'account_replaced',
@@ -1027,41 +1149,52 @@ export default function App() {
     };
   }, [saveSync, mpClient, triggerSessionLock]);
 
-  // Multiplayer Phase 1 lifecycle: connect / switch room when in public world map with authenticated user
-  // Personal home ('home') is private: disconnect presence so strangers never appear in your bedroom.
+  // Multiplayer lifecycle: keep WS presence alive across public maps and private 'home' (for World Chat & live social notices)
+  // On private solo maps ('home'), leave any public map room and call setPresence so friends see you online without showing strangers in your room.
   // Never connect presence while foreground asset loading is in progress so peers never pull uncached sprites live.
   const isAssetGateBusy = Boolean(assetLoading || loadingState);
   useEffect(() => {
     const curSave = saveRef.current;
-    if (
-      screen === 'world' &&
-      !sessionLock &&
-      !isAssetGateBusy &&
-      curSave &&
-      authUser &&
-      !PRIVATE_SOLO_MAPS.has(curSave.mapId)
-    ) {
-      mpClient.connect({
-        mapId: curSave.mapId,
-        x: curSave.pos?.x ?? MAPS[curSave.mapId].spawnPoint.x,
-        y: curSave.pos?.y ?? MAPS[curSave.mapId].spawnPoint.y,
-        facing: motionRef.current.facing,
-        dirY: motionRef.current.dirY,
-        moving: false,
-        nickname: curSave.playerName,
-        avatar: buildRemoteAvatar(curSave),
-      });
+    if (screen === 'world' && !sessionLock && !isAssetGateBusy && curSave && authUser) {
+      if (!PRIVATE_SOLO_MAPS.has(curSave.mapId)) {
+        prevJoinedPublicMapRef.current = curSave.mapId;
+        mpClient.connect({
+          mapId: curSave.mapId,
+          x: curSave.pos?.x ?? MAPS[curSave.mapId].spawnPoint.x,
+          y: curSave.pos?.y ?? MAPS[curSave.mapId].spawnPoint.y,
+          facing: motionRef.current.facing,
+          dirY: motionRef.current.dirY,
+          moving: false,
+          nickname: curSave.playerName,
+          avatar: buildRemoteAvatar(curSave),
+          slotIndex: curSave.slotIndex,
+          serverName: curSave.serverName,
+        });
+      } else {
+        const prevMap = prevJoinedPublicMapRef.current;
+        if (prevMap && !PRIVATE_SOLO_MAPS.has(prevMap)) {
+          mpClient.leaveMap(prevMap);
+        }
+        prevJoinedPublicMapRef.current = null;
+        mpClient.setPresence({
+          slotIndex: curSave.slotIndex,
+          serverName: curSave.serverName,
+        });
+      }
     } else if (!isAssetGateBusy) {
-      mpClient.disconnect(
-        1000,
-        sessionLock
-          ? 'SESSION_LOCKED'
-          : curSave && PRIVATE_SOLO_MAPS.has(curSave.mapId)
-            ? 'PRIVATE_MAP'
-            : 'EXIT_WORLD',
-      );
+      prevJoinedPublicMapRef.current = null;
+      mpClient.disconnect(1000, sessionLock ? 'SESSION_LOCKED' : 'EXIT_WORLD');
     }
-  }, [screen, sessionLock, isAssetGateBusy, authUser?.id, save?.mapId, mpClient]);
+  }, [
+    screen,
+    sessionLock,
+    isAssetGateBusy,
+    authUser?.id,
+    save?.mapId,
+    save?.slotIndex,
+    save?.serverName,
+    mpClient,
+  ]);
 
   // Gently pre-cache the multiplayer pack in the background while resting inside private 'home'
   useEffect(() => {
@@ -1081,12 +1214,17 @@ export default function App() {
   useEffect(() => {
     const curSave = saveRef.current;
     if (screen === 'world' && curSave && authUser && !PRIVATE_SOLO_MAPS.has(curSave.mapId)) {
-      mpClient.updateAvatar(curSave.playerName, buildRemoteAvatar(curSave));
+      mpClient.updateAvatar(curSave.playerName, buildRemoteAvatar(curSave), {
+        slotIndex: curSave.slotIndex,
+        serverName: curSave.serverName,
+      });
     }
   }, [
     screen,
     authUser?.id,
     save?.mapId,
+    save?.slotIndex,
+    save?.serverName,
     save?.playerName,
     save?.gender,
     save?.equippedCostumeId,
@@ -1206,7 +1344,7 @@ export default function App() {
   }, [sessionLock, showMandatoryUpdateModal]);
 
   // Flush dirty save immediately whenever a modal closes (shop/gacha/egg/costume/EV/etc.)
-  const prevModalRef = useRef<ActiveModal>(null);
+  const prevModalRef = useRef<AppActiveModal>(null);
   useEffect(() => {
     if (prevModalRef.current !== null && activeModal === null) {
       flushSaveNow();
@@ -1643,13 +1781,159 @@ export default function App() {
     const unsubCustom = mpClient.subscribeCustomMessages((msg) => {
       if (isPvpServerMessage(msg)) {
         pvpController.handleServerMessage(msg);
+        if (
+          msg.type === 'pvp_room_created' &&
+          duelInviteTargetRef.current &&
+          authUserRef.current
+        ) {
+          const target = duelInviteTargetRef.current;
+          duelInviteTargetRef.current = null;
+          setDuelInviteTarget(null);
+          void sendDuelInviteApi(target.quwanId, msg.roomCode)
+            .then((res) => {
+              showToast(
+                res.delivered
+                  ? `已把好友房号 ${msg.roomCode} 实时发给「${target.nickname}」啦！`
+                  : `好友房 ${msg.roomCode} 已创建，可以把房号发给「${target.nickname}」一起切磋哦！`,
+                3600,
+              );
+            })
+            .catch(() => {
+              // Ignore transient duel invite delivery failure; room code is still shown in arena
+            });
+        }
       }
     });
     return () => {
       unsubCustom();
       pvpController.attachSender(null);
     };
-  }, [mpClient, pvpController]);
+  }, [mpClient, pvpController, showToast]);
+
+  // Subscribe to live social notifications & chat rate-limit notices
+  useEffect(() => {
+    const unsubChatErr = mpClient.subscribeChatErrors((msg) => {
+      showToast(msg, 2400);
+    });
+    const unsubSocial = mpClient.subscribeSocialEvents((evt) => {
+      if (evt.kind === 'request_received') {
+        audio.playSfx('pickupSweep');
+        setIncomingFriendCount((c) => c + 1);
+        showToast(evt.message || `「${evt.fromNickname}」想加你为好友，快去好友列表看看吧！`, 3600);
+      } else if (evt.kind === 'request_accepted') {
+        audio.playSfx('badge');
+        showToast(evt.message || `你和「${evt.fromNickname}」成为好友啦！`, 3400);
+      } else if (evt.kind === 'home_blessed') {
+        audio.playSfx('heartPop');
+        showToast(evt.message || `「${evt.fromNickname}」来参观你的小屋并送上了祝福！`, 3400);
+      } else if (evt.kind === 'duel_invite') {
+        audio.playSfx('turnBanner');
+        setPendingDuelInvite(evt);
+        const codeHint =
+          evt.roomCode && !(evt.message || '').includes(evt.roomCode)
+            ? `（房间号：${evt.roomCode}）`
+            : '';
+        showToast(
+          `${evt.message || `「${evt.fromNickname}」邀请你来切磋对战！`}${codeHint}`,
+          4800,
+        );
+      }
+    });
+    return () => {
+      unsubChatErr();
+      unsubSocial();
+    };
+  }, [mpClient, showToast]);
+
+  // Initialize incoming friend request badge once when entering world while logged in
+  useEffect(() => {
+    if (screen !== 'world' || !authUser || sessionLock) return undefined;
+    let cancelled = false;
+    void fetchFriends()
+      .then((res) => {
+        if (!cancelled) {
+          setIncomingFriendCount(res.incoming.length);
+        }
+      })
+      .catch(() => {
+        // Ignore transient network errors on initial friend badge load
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [screen, authUser?.id, sessionLock]);
+
+  const handleClickRemotePlayer = useCallback(
+    (player: RemotePlayerState) => {
+      if (!authUserRef.current) {
+        showToast('登录后就能查看小伙伴的训练师名片并互加好友哦！', 2400);
+        return;
+      }
+      setDialogue(null);
+      setSelectedRemoteTrainer({ quwanId: player.quwanId, nickname: player.nickname });
+      setActiveModal({
+        kind: 'trainer_card',
+        quwanId: player.quwanId,
+        nickname: player.nickname,
+      });
+    },
+    [showToast],
+  );
+
+  const handleVisitFriendHome = useCallback((quwanId: string, nickname: string) => {
+    audio.playSfx('click');
+    setSelectedRemoteTrainer({ quwanId, nickname });
+    setActiveModal({ kind: 'friends', visitQuwanId: quwanId, visitNickname: nickname });
+  }, []);
+
+  const handleChallengeFriendDuel = useCallback(
+    (quwanId: string, nickname: string) => {
+      audio.playSfx('click');
+      setDuelInviteTarget({ quwanId, nickname });
+      setDialogue(null);
+      const openArena = () => {
+        setActiveModal({ kind: 'pvp', initialTab: 'friend' });
+        showToast(`已前往对战大厅，创建好友房后即可邀请「${nickname}」切磋！`, 3400);
+      };
+      if (!isPackMarkedReady('multiplayer')) {
+        runRealPreload({
+          pack: 'all',
+          title: '正在准备趣丸竞技场资源…',
+          subtitle: '先把全部 166 只精灵和竞技场画面存到本地，联机对战零卡顿！',
+          extraPaths: ['./assets/maps/battle_pvp_arena_ghibli.jpg'],
+          isMultiplayerGate: true,
+          onReady: openArena,
+        });
+        return;
+      }
+      openArena();
+    },
+    [runRealPreload, showToast],
+  );
+
+  const handleSlotPearlsCredited = useCallback(
+    (
+      updatedSlot: { slotIndex: 0 | 1 | 2; version: number; pearls: number; stamps: number } | null,
+    ) => {
+      if (!updatedSlot) return;
+      const cur = saveRef.current;
+      if (cur && cur.slotIndex === updatedSlot.slotIndex) {
+        const next: SaveSlot = {
+          ...cur,
+          pearls: updatedSlot.pearls,
+          stamps: updatedSlot.stamps,
+          updatedAt: new Date().toISOString(),
+        };
+        saveRef.current = next;
+        setSave(next);
+        setStore(saveSlot(next, localOwnerId()));
+        saveSync.adoptServerVersion(updatedSlot.slotIndex, updatedSlot.version, next);
+      } else {
+        saveSync.adoptServerVersion(updatedSlot.slotIndex, updatedSlot.version);
+      }
+    },
+    [saveSync],
+  );
 
   useEffect(() => {
     if (mpSnap.status === 'connected') pvpController.setConnectionStatus('connected');
@@ -4477,6 +4761,15 @@ export default function App() {
             : null,
           sync: saveSync.getSnapshot(),
           multiplayer: mpClient.getSnapshot(),
+          social: {
+            chatChannel,
+            showChatDrawer,
+            unreadWorldChatCount,
+            incomingFriendCount,
+            selectedRemoteTrainer,
+            pendingDuelInvite,
+            duelInviteTarget,
+          },
         };
       },
       goScreen: (s: ScreenMode) => {
@@ -4525,7 +4818,7 @@ export default function App() {
       walkTo: (x: number, y: number) => worldRef.current?.walkTo?.(x, y),
       interactNearest: () => worldRef.current?.interactNearest?.() ?? false,
       enterHotSpring: () => worldRef.current?.enterHotSpring() ?? false,
-      openModal: (kind: NonNullable<ActiveModal>['kind'] | 'manor_game', sub?: string) => {
+      openModal: (kind: NonNullable<AppActiveModal>['kind'] | 'manor_game', sub?: string) => {
         setDialogue(null);
         if (kind === 'home') setActiveModal({ kind: 'home', tab: (sub as HomeWorkshopTab) || 'wheel' });
         else if (kind === 'shop') setActiveModal({ kind: 'shop', tab: (sub as ShopAndCostumeTab) || 'costume' });
@@ -4543,6 +4836,21 @@ export default function App() {
           setActiveModal({ kind: 'daily_activity', initialTab: sub === 'vip' ? 'vip' : 'activity' });
         else if (kind === 'pvp')
           setActiveModal({ kind: 'pvp', initialTab: (sub as PvpLobbyTab) || 'match' });
+        else if (kind === 'trainer_card') {
+          const qid = sub || selectedRemoteTrainer?.quwanId || authUserRef.current?.quwanId || '';
+          if (qid) {
+            setActiveModal({
+              kind: 'trainer_card',
+              quwanId: qid,
+              nickname: selectedRemoteTrainer?.nickname || '训练师',
+            });
+          }
+        } else if (kind === 'friends')
+          setActiveModal({
+            kind: 'friends',
+            ...(sub ? { visitQuwanId: sub } : {}),
+          });
+        else if (kind === 'leaderboard') setActiveModal({ kind: 'leaderboard' });
         else if (kind === 'story')
           setActiveModal(
             sub && sub.startsWith('ep-')
@@ -4552,8 +4860,9 @@ export default function App() {
                 : { kind: 'story' },
           );
         else if (kind === 'manor_game') setActiveModal({ kind: 'manor' });
-        else setActiveModal({ kind } as ActiveModal);
+        else setActiveModal({ kind } as AppActiveModal);
       },
+      creditSlotPearls: handleSlotPearlsCredited,
       startHotSpringSoak: (speedMode: 'fast30s' | 'classic10m' = 'fast30s') =>
         startHotSpringSoak(speedMode),
       cancelHotSpringSoak: () => cancelHotSpringSoak(),
@@ -4688,6 +4997,14 @@ export default function App() {
     handleStartWeatherBattle,
     handleStartDreamBattle,
     showPickupToast,
+    chatChannel,
+    showChatDrawer,
+    unreadWorldChatCount,
+    incomingFriendCount,
+    selectedRemoteTrainer,
+    pendingDuelInvite,
+    duelInviteTarget,
+    handleSlotPearlsCredited,
   ]);
 
   // Lightweight funnel telemetry (deduped by ref)
@@ -5217,8 +5534,10 @@ export default function App() {
                 activeQuest={activeQuest}
                 hideMode={hideMode}
                 tutorialStep={tutorialStep === 1 && save.stats.wildCaught === 0 ? 2 : tutorialStep}
-                remoteFeed={PRIVATE_SOLO_MAPS.has(save.mapId) ? undefined : mpClient}
+                remoteFeed={authUser && !PRIVATE_SOLO_MAPS.has(save.mapId) ? mpClient : undefined}
                 selfPlayerId={mpSnap.selfPlayerId}
+                onClickRemotePlayer={handleClickRemotePlayer}
+                remoteChatBubbles={mpSnap.remoteChatBubbles}
                 onPortal={(p) => travelToMap(p.targetMap, p.targetX, p.targetY)}
                 onTalkNpc={handleTalkNpc}
                 onEngageWild={handleEngageWild}
@@ -6046,13 +6365,66 @@ export default function App() {
                           </button>
 
                           <div className="h13-chat-wrap" ref={chatWrapRef}>
+                            {authUser && (
+                              <button
+                                type="button"
+                                className="h13-chat-channel-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setChatChannel((prev) => (prev === 'map' ? 'world' : 'map'));
+                                }}
+                                aria-label={
+                                  chatChannel === 'world'
+                                    ? '当前世界频道，点击切换同图频道'
+                                    : '当前同图频道，点击切换世界频道'
+                                }
+                                title={
+                                  chatChannel === 'world'
+                                    ? '当前：世界频道（点击切换同图）'
+                                    : '当前：同图频道（点击切换世界）'
+                                }
+                                style={{
+                                  flexShrink: 0,
+                                  height: 22,
+                                  padding: '2px 5px',
+                                  borderRadius: 9,
+                                  border: '1.8px solid #1E0B03',
+                                  background:
+                                    chatChannel === 'world'
+                                      ? 'linear-gradient(180deg, #FFE887 0%, #F2A827 100%)'
+                                      : 'linear-gradient(180deg, #D9F7FF 0%, #8BD8F8 100%)',
+                                  color: '#2B1203',
+                                  fontSize: 10.5,
+                                  fontWeight: 900,
+                                  lineHeight: 1,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.78)',
+                                }}
+                              >
+                                {chatChannel === 'world' ? '世界' : '同图'}
+                              </button>
+                            )}
                             <input
                               type="text"
                               className="h13-chat-input"
                               value={chatDraft}
-                              maxLength={32}
-                              placeholder="说点什么，回车发气泡..."
+                              maxLength={80}
+                              placeholder={
+                                authUser
+                                  ? chatChannel === 'world'
+                                    ? '世界喊话，回车发送...'
+                                    : '同图聊天，回车发气泡...'
+                                  : '说点什么，回车发气泡...'
+                              }
                               aria-label="聊天输入框"
+                              style={
+                                authUser
+                                  ? { flex: '1 1 0', minWidth: 0, width: 'auto', padding: '0 9px' }
+                                  : undefined
+                              }
                               onChange={(e) => setChatDraft(e.target.value)}
                               onKeyDown={(e) => {
                                 e.stopPropagation();
@@ -6104,6 +6476,72 @@ export default function App() {
                             >
                               <img src={assetUrl(UI_ICONS.chatSmile)} alt="表情" draggable={false} />
                             </button>
+                            {authUser && tutorialStep >= 6 && (
+                              <button
+                                type="button"
+                                className="h13-chat-log-btn"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setShowChatDrawer((v) => !v);
+                                }}
+                                aria-label={
+                                  unreadWorldChatCount > 0 && !showChatDrawer
+                                    ? `展开聊天记录（${unreadWorldChatCount} 条世界新消息）`
+                                    : showChatDrawer
+                                      ? '收起聊天记录'
+                                      : '展开聊天记录'
+                                }
+                                title={showChatDrawer ? '收起聊天记录' : '展开聊天记录'}
+                                style={{
+                                  position: 'relative',
+                                  flexShrink: 0,
+                                  width: 24,
+                                  height: 24,
+                                  padding: 0,
+                                  borderRadius: '50%',
+                                  border: '1.8px solid #1E0B03',
+                                  background: showChatDrawer
+                                    ? 'linear-gradient(180deg, #FFE887 0%, #F2A827 100%)'
+                                    : 'linear-gradient(180deg, #FFFDF4 0%, #F5E1B0 100%)',
+                                  color: '#2B1203',
+                                  fontSize: 11,
+                                  fontWeight: 900,
+                                  lineHeight: 1,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  boxShadow:
+                                    'inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(0, 0, 0, 0.45)',
+                                }}
+                              >
+                                聊
+                                {unreadWorldChatCount > 0 && !showChatDrawer && (
+                                  <span
+                                    aria-hidden="true"
+                                    style={{
+                                      position: 'absolute',
+                                      top: -3,
+                                      right: -3,
+                                      minWidth: 12,
+                                      height: 12,
+                                      padding: '0 2px',
+                                      borderRadius: 6,
+                                      background: '#E53935',
+                                      color: '#FFFFFF',
+                                      fontSize: 8.5,
+                                      fontWeight: 900,
+                                      lineHeight: '12px',
+                                      textAlign: 'center',
+                                      border: '1px solid #FFF8E7',
+                                      pointerEvents: 'none',
+                                    }}
+                                  >
+                                    {unreadWorldChatCount > 9 ? '9+' : unreadWorldChatCount}
+                                  </span>
+                                )}
+                              </button>
+                            )}
 
                             {showEmoteMenu && (
                               <div className="h13-emote-pop" role="menu" aria-label="快捷短语列表">
@@ -7152,6 +7590,147 @@ export default function App() {
                     setScreen('prologue');
                   }}
                 />
+              )}
+
+              {/* Phase 3A Wave 2A integration mount point: TrainerCard / Friends / Leaderboard modals */}
+              {activeModal?.kind === 'trainer_card' && (
+                <UnifiedModal
+                  title={`${activeModal.nickname} 的训练师名片`}
+                  icon="pokedex"
+                  modalId="trainer_card"
+                  variant="wood_parchment"
+                  width={440}
+                  onClose={() => setActiveModal(null)}
+                  bodyStyle={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}
+                >
+                  <div style={{ fontSize: 14, fontWeight: 800, color: '#3E220C' }}>
+                    趣丸号：{activeModal.quwanId}
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn-sunny-secondary"
+                      onClick={() => handleVisitFriendHome(activeModal.quwanId, activeModal.nickname)}
+                    >
+                      参观小屋
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-sunny-primary"
+                      onClick={() => handleChallengeFriendDuel(activeModal.quwanId, activeModal.nickname)}
+                    >
+                      发起切磋
+                    </button>
+                  </div>
+                </UnifiedModal>
+              )}
+
+              {activeModal?.kind === 'friends' && (
+                <UnifiedModal
+                  title="好友与串门小屋"
+                  icon="home"
+                  modalId="friends"
+                  variant="wood_parchment"
+                  width={520}
+                  onClose={() => setActiveModal(null)}
+                  bodyStyle={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}
+                >
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: '#3E220C' }}>
+                    {activeModal.visitNickname
+                      ? `准备前往「${activeModal.visitNickname}」的小屋串门做客`
+                      : incomingFriendCount > 0
+                        ? `你有 ${incomingFriendCount} 条新的好友申请等待查看！`
+                        : '在这里管理你的趣丸岛好友、串门浇水领珍珠吧！'}
+                  </div>
+                </UnifiedModal>
+              )}
+
+              {activeModal?.kind === 'leaderboard' && (
+                <UnifiedModal
+                  title="趣丸岛全服荣誉榜"
+                  icon="goal"
+                  modalId="leaderboard"
+                  variant="wood_parchment"
+                  width={540}
+                  onClose={() => setActiveModal(null)}
+                  bodyStyle={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}
+                >
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: '#3E220C' }}>
+                    全服总战力、图鉴收集、梦幻之塔与精灵王荣誉四大榜单正在汇总中…
+                  </div>
+                </UnifiedModal>
+              )}
+
+              {/* Live duel invite notification banner (only shown when a friend sends a real-time duel invite) */}
+              {pendingDuelInvite && !battle && !megaCinema && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  style={{
+                    position: 'absolute',
+                    top: 66,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    zIndex: 42,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '8px 14px',
+                    borderRadius: 14,
+                    background: 'linear-gradient(180deg, #FFFDF4 0%, #FCECC4 100%)',
+                    border: '2px solid #8A4D18',
+                    boxShadow: '0 6px 18px rgba(42, 18, 4, 0.34)',
+                    color: '#2E1404',
+                    fontSize: 13,
+                    fontWeight: 800,
+                    maxWidth: 520,
+                  }}
+                >
+                  <span>
+                    「{pendingDuelInvite.fromNickname}」邀请你切磋对战
+                    {pendingDuelInvite.roomCode ? `（房号 ${pendingDuelInvite.roomCode}）` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setPendingDuelInvite(null);
+                      setActiveModal({ kind: 'pvp', initialTab: 'friend' });
+                    }}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 9,
+                      border: '1.6px solid #1E0B03',
+                      background: 'linear-gradient(180deg, #FFE887 0%, #F2A827 100%)',
+                      color: '#2B1203',
+                      fontSize: 12,
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    前往对战
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="关闭约战提醒"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setPendingDuelInvite(null);
+                    }}
+                    style={{
+                      padding: '2px 6px',
+                      borderRadius: 8,
+                      border: '1.4px solid rgba(110, 62, 18, 0.45)',
+                      background: '#FFF7E2',
+                      color: '#5C3310',
+                      fontSize: 12,
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
               )}
 
               {/* Post-battle fallback evolution confirm card */}

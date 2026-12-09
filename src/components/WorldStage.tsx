@@ -125,8 +125,23 @@ export interface WorldStageProps {
     moving: boolean;
   }) => void;
   /** 远端玩家位置源：直接写进画布插值缓冲，不经过 React 渲染 */
-  remoteFeed?: { subscribe(listener: (snap: { remotePlayers: RemotePlayerState[] }) => void): () => void };
+  remoteFeed?: {
+    subscribe(
+      listener: (snap: {
+        remotePlayers: RemotePlayerState[];
+        remoteChatBubbles?: Record<string, { text: string; expiresAt: number }>;
+      }) => void,
+    ): () => void;
+    getSnapshot?: () => {
+      remotePlayers: RemotePlayerState[];
+      remoteChatBubbles?: Record<string, { text: string; expiresAt: number }>;
+    };
+  };
   selfPlayerId?: string | null;
+  /** 点击同图真实在线训练师回调（打开训练师名片） */
+  onClickRemotePlayer?: (player: RemotePlayerState) => void;
+  /** 同图远端训练师头顶聊天气泡（按 playerId 索引） */
+  remoteChatBubbles?: Record<string, { text: string; expiresAt: number }>;
   /** 经典底栏白聊天框发出的头顶气泡台词 */
   playerChatBubble?: string | null;
   disabled?: boolean;
@@ -791,6 +806,7 @@ type HoverTarget =
   | { kind: 'hotspring' }
   | { kind: 'monkey' }
   | { kind: 'follower' }
+  | { kind: 'remote_player'; id: string }
   | null;
 
 interface ClearanceZone {
@@ -1243,11 +1259,46 @@ function drawManorSummonCircle(
 }
 
 function drawSpeechBubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string): void {
+  const clean = text.trim();
+  if (!clean) return;
   ctx.save();
   ctx.font = '900 15px "PingFang SC","Microsoft YaHei",sans-serif';
-  const tw = ctx.measureText(text).width;
-  const bw = tw + 24;
-  const bh = 34;
+  const maxTextW = 340;
+  const lines: string[] = [];
+  if (ctx.measureText(clean).width <= maxTextW) {
+    lines.push(clean);
+  } else {
+    let line1 = '';
+    let idx = 0;
+    for (; idx < clean.length; idx += 1) {
+      const next = line1 + clean[idx];
+      if (ctx.measureText(next).width > maxTextW && line1.length > 0) break;
+      line1 = next;
+    }
+    lines.push(line1);
+    const rest = clean.slice(idx);
+    if (rest) {
+      let line2 = '';
+      let truncated = false;
+      for (let j = 0; j < rest.length; j += 1) {
+        const next = line2 + rest[j];
+        if (ctx.measureText(`${next}…`).width > maxTextW && line2.length > 0) {
+          truncated = true;
+          break;
+        }
+        line2 = next;
+      }
+      lines.push(truncated ? `${line2}…` : line2);
+    }
+  }
+  let maxLineW = 0;
+  for (const ln of lines) {
+    const w = ctx.measureText(ln).width;
+    if (w > maxLineW) maxLineW = w;
+  }
+  const bw = maxLineW + 24;
+  const lineH = 20;
+  const bh = lines.length === 1 ? 34 : 14 + lines.length * lineH;
   const bx = Math.max(14, Math.min(HD_WIDTH - 14 - bw, x - bw / 2));
   const by = Math.max(14, y - bh);
 
@@ -1272,7 +1323,14 @@ function drawSpeechBubble(ctx: CanvasRenderingContext2D, x: number, y: number, t
   ctx.fillStyle = '#2B1203';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);
+  if (lines.length === 1) {
+    ctx.fillText(lines[0], bx + bw / 2, by + bh / 2 + 0.5);
+  } else {
+    const firstY = by + 7 + lineH / 2 + 0.5;
+    for (let i = 0; i < lines.length; i += 1) {
+      ctx.fillText(lines[i], bx + bw / 2, firstY + i * lineH);
+    }
+  }
   ctx.restore();
 }
 
@@ -1391,6 +1449,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
   const giftSeqRef = useRef(0);
   const prevSoakActiveRef = useRef(Boolean(props.hotSpringSoak?.active));
   const remoteInterpRef = useRef<Map<string, RemoteInterpState>>(new Map());
+  const remoteBubblesRef = useRef<Record<string, { text: string; expiresAt: number }>>({});
   const homeRendererRef = useRef<SceneHooks | null>(null);
   const route11RendererRef = useRef<SceneHooks | null>(null);
   if (!homeRendererRef.current) homeRendererRef.current = createHomeSceneRenderer();
@@ -1534,9 +1593,17 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     };
     if (!props.remoteFeed || props.map.id === 'home') {
       apply([]);
+      remoteBubblesRef.current = {};
       return undefined;
     }
-    return props.remoteFeed.subscribe((snap) => apply(snap.remotePlayers));
+    return props.remoteFeed.subscribe((snap) => {
+      apply(snap.remotePlayers);
+      if (snap.remoteChatBubbles) {
+        remoteBubblesRef.current = { ...snap.remoteChatBubbles };
+      } else {
+        remoteBubblesRef.current = {};
+      }
+    });
   }, [props.remoteFeed, props.selfPlayerId, props.map.id]);
 
   // 地图或服装变更时预加载资源 & 初始化位置/明雷/氛围粒子
@@ -1669,6 +1736,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     st.ripple = null;
     st.keys.clear();
     remoteInterpRef.current.clear();
+    remoteBubblesRef.current = {};
 
     const ambientCount = map.ambience === 'none' ? 0 : 18;
     for (let i = 0; i < MAX_PARTICLES; i += 1) {
@@ -2855,8 +2923,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         });
       });
 
-      // 友好路人训练师
-      const fellow = p.hideMode === 0 ? FELLOW_TRAINERS[p.map.id] : undefined;
+      // 友好路人训练师（仅访客/离线预览显示；联机在线模式下由真实在线训练师替代）
+      const fellow = p.hideMode === 0 && !p.remoteFeed ? FELLOW_TRAINERS[p.map.id] : undefined;
       if (fellow) {
         drawables.push({
           y: fellow.y,
@@ -2888,6 +2956,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
       // 同图联机在线训练师
       if (p.hideMode === 0) {
+        const nowBubbleMs = Date.now();
         for (const interp of remoteInterpRef.current.values()) {
           const rp = interp.player;
           if (rp.playerId === p.selfPlayerId || rp.mapId !== p.map.id) continue;
@@ -2900,12 +2969,28 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               const isDefault = !rCostume || rCostume === 'starter_cap';
               const distLeft = Math.hypot(interp.targetX - interp.renderX, interp.targetY - interp.renderY);
               const isRemoteMoving = interp.moving || distLeft > 1.8;
+              const isHover = st.hover?.kind === 'remote_player' && st.hover.id === rp.playerId;
 
               ctx.save();
               ctx.beginPath();
-              ctx.ellipse(rHd.x, rHd.y, 24 * s, 9 * s, 0, 0, Math.PI * 2);
-              ctx.strokeStyle = 'rgba(72, 198, 255, 0.55)';
-              ctx.lineWidth = 2.2 * s;
+              ctx.ellipse(
+                rHd.x,
+                rHd.y,
+                (isHover ? 27 : 24) * s,
+                (isHover ? 10.5 : 9) * s,
+                0,
+                0,
+                Math.PI * 2,
+              );
+              if (isHover) {
+                ctx.fillStyle = 'rgba(255, 224, 102, 0.24)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255, 212, 72, 0.94)';
+                ctx.lineWidth = 3 * s;
+              } else {
+                ctx.strokeStyle = 'rgba(72, 198, 255, 0.55)';
+                ctx.lineWidth = 2.2 * s;
+              }
               ctx.stroke();
               ctx.restore();
               drawContactShadow(ctx, rHd.x, rHd.y, 21 * s, 7.8 * s, 0.34);
@@ -2961,15 +3046,30 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 }
               }
 
+              const remoteNameY = rHd.y - (isDefault ? 98 : 104) * s;
               drawOutlinedText(
                 ctx,
                 rp.nickname,
                 rHd.x,
-                rHd.y - (isDefault ? 98 : 104) * s,
-                '#B8F2FF',
+                remoteNameY,
+                isHover ? '#FFE875' : '#B8F2FF',
                 '900 15px "PingFang SC","Microsoft YaHei",sans-serif',
                 4,
               );
+
+              const propBubble = p.remoteChatBubbles?.[rp.playerId];
+              const feedBubble = remoteBubblesRef.current[rp.playerId];
+              const validProp = propBubble && propBubble.expiresAt > nowBubbleMs ? propBubble : null;
+              const validFeed = feedBubble && feedBubble.expiresAt > nowBubbleMs ? feedBubble : null;
+              const activeBubble =
+                validProp && validFeed
+                  ? validProp.expiresAt >= validFeed.expiresAt
+                    ? validProp
+                    : validFeed
+                  : validProp ?? validFeed;
+              if (activeBubble) {
+                drawSpeechBubble(ctx, rHd.x, remoteNameY - 26 * s, activeBubble.text);
+              }
             },
           });
         }
@@ -3529,6 +3629,27 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         return { kind: 'portal', id: portal.id };
       }
     }
+    // 9.5 同图真实在线训练师（仅在显示其他训练师时可点，排在 NPC/传送阵之后避免挡路，排在空地行走之前）
+    if (p.hideMode === 0 && p.map.id !== 'home') {
+      let pickedId: string | null = null;
+      let pickedY = -Infinity;
+      for (const interp of remoteInterpRef.current.values()) {
+        const rp = interp.player;
+        if (rp.playerId === p.selfPlayerId || rp.mapId !== p.map.id) continue;
+        if (
+          Math.abs(x - interp.renderX) <= 26 &&
+          y >= interp.renderY - 68 &&
+          y <= interp.renderY + 12 &&
+          interp.renderY >= pickedY
+        ) {
+          pickedY = interp.renderY;
+          pickedId = rp.playerId;
+        }
+      }
+      if (pickedId) {
+        return { kind: 'remote_player', id: pickedId };
+      }
+    }
     // 10. 15 号公路温泉水池（传入 onOpenHotSpringModal 时弹出温泉面板）
     if (
       p.map.id === 'route15' &&
@@ -3736,6 +3857,14 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       } else {
         setWalkDestination(w.x, w.y, { kind: 'wild', wildId: w.id }, true, 0.45);
       }
+      return;
+    }
+
+    if (hit.kind === 'remote_player') {
+      const interp = remoteInterpRef.current.get(hit.id);
+      if (!interp) return;
+      audio.playSfx('click');
+      p.onClickRemotePlayer?.(interp.player);
       return;
     }
 
