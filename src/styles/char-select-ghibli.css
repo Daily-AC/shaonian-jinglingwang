@@ -1,0 +1,1423 @@
+/* ============================================================================
+ * 《少年精灵王》 Character Select — Sunny Ghibli x 2013 Adventurer's Terrace
+ *
+ * STRICT PREFIX EXCLUSIVITY (L0 CSS collision gate):
+ *   - EVERY class selector in this file starts with `.csel-gh-`.
+ *   - NEVER reference `.csel-gh-slot` (scoped in j92.css) or `.j92-*` here.
+ *   - Solid hand-inked Ghibli materials only (no blur overlays, no broken borders).
+ * ============================================================================ */
+
+@keyframes cselGhHeroBreathe {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scaleY(1.012);
+  }
+}
+
+@keyframes cselGhCompanionBob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes cselGhSealHalo {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.94;
+  }
+}
+
+@keyframes cselGhPassportIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ---------- 1. Stage Wrapper & Sunlit Hand-Painted Backdrop ---------- */
+.csel-gh-stage.csel-gh-stage {
+  background: #4E2710;
+  color: var(--gh-parch-ink, #2C1506);
+}
+
+.csel-gh-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 44%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.csel-gh-bg-sunlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(
+      ellipse 64% 58% at 28% 24%,
+      rgba(255, 250, 214, 0.34) 0%,
+      rgba(255, 232, 162, 0.12) 44%,
+      transparent 74%
+    ),
+    radial-gradient(
+      ellipse 46% 36% at 30% 42%,
+      rgba(255, 252, 230, 0.22) 0%,
+      transparent 70%
+    );
+}
+
+.csel-gh-bg-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(44, 19, 6, 0.14) 0%,
+      rgba(44, 19, 6, 0.03) 44%,
+      rgba(44, 19, 6, 0.32) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(38, 16, 5, 0.24) 0%,
+      rgba(38, 16, 5, 0) 20%,
+      rgba(38, 16, 5, 0.1) 66%,
+      rgba(32, 13, 4, 0.46) 100%
+    );
+}
+
+/* ---------- 2. Topbar Account & Quwan ID Pill ---------- */
+.csel-gh-topbar-right {
+  gap: 9px;
+}
+
+.csel-gh-acct-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 2px 4px 2px 11px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFFBF0 0%, #F7E2AA 72%, #EBC878 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 248, 0.92),
+    0 2px 0 var(--gh-ink, #1E0B03);
+  color: var(--gh-ink, #1E0B03);
+  max-width: 376px;
+  min-width: 0;
+}
+
+.csel-gh-acct-id-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.csel-gh-acct-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--gh-parch-sub, #6E3E16);
+}
+
+.csel-gh-acct-num {
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: var(--gh-ink, #1E0B03);
+  font-variant-numeric: tabular-nums;
+}
+
+.csel-gh-acct-sep {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #A85E1E;
+  flex-shrink: 0;
+}
+
+.csel-gh-acct-user {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #4D2407;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csel-gh-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1.8px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF5AD 0%, #F5B82E 66%, #CE7612 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 244, 0.9),
+    0 1.5px 0 var(--gh-ink, #1E0B03);
+  color: var(--gh-ink, #1E0B03);
+  font-size: 11.5px;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 90ms var(--ease-bounce, ease), filter 80ms ease;
+}
+
+.csel-gh-copy-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.csel-gh-copy-btn:active {
+  transform: translateY(1px) scale(0.96);
+}
+
+.csel-gh-copy-btn.is-active {
+  background: linear-gradient(180deg, #8CE83A 0%, #46AE12 68%, #2E7E08 100%);
+  color: #FFFFFF;
+  text-shadow: 0 1px 0 #123804;
+}
+
+/* ---------- 3. Main Stage Container & Compact Strips ---------- */
+.csel-gh-main {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 28px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.csel-gh-banner {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: 9px;
+  border: 2px solid var(--gh-ink, #1E0B03);
+  box-shadow: 0 3px 0 rgba(30, 11, 3, 0.58);
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.csel-gh-banner--error {
+  background: linear-gradient(180deg, #A8281C 0%, #6E150E 100%);
+  color: #FFF2EE;
+}
+
+.csel-gh-banner--notice {
+  background: linear-gradient(180deg, #FFF7CC 0%, #F5CF6B 100%);
+  color: #2B1203;
+}
+
+.csel-gh-migrate-strip {
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 5px 14px;
+  border-radius: 10px;
+  border: 2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #7A3D18 0%, #4E220B 100%);
+  box-shadow:
+    inset 0 0 0 1.5px var(--gh-brass-rim, #F8D36A),
+    0 3px 0 rgba(30, 11, 3, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.csel-gh-migrate-text {
+  font-size: 13px;
+  font-weight: 900;
+  color: #FFF4CC;
+  text-shadow: 0 1px 0 var(--gh-ink, #1E0B03);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 4. Two-Column Adventurer's Terrace Grid ---------- */
+.csel-gh-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+/* ---------- 5. Left Column: Hero Terrace + Trainer Passport ---------- */
+.csel-gh-terrace-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  gap: 8px;
+}
+
+.csel-gh-terrace {
+  position: relative;
+  flex: 1 1 285px;
+  min-height: 204px;
+  max-height: 326px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 6px 16px 8px;
+}
+
+.csel-gh-terrace--compact {
+  flex: 1 1 224px;
+  min-height: 176px;
+  max-height: 256px;
+}
+
+.csel-gh-terrace-tag {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 7px;
+  border-radius: 999px;
+  border: 2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFFBF0 0%, #F5DDA0 100%);
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 2.5px 0 rgba(30, 11, 3, 0.72);
+  color: #2B1203;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.csel-gh-terrace-sun {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  width: 390px;
+  height: 230px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse 58% 62% at 50% 62%,
+    rgba(255, 251, 214, 0.56) 0%,
+    rgba(255, 232, 148, 0.2) 48%,
+    transparent 76%
+  );
+}
+
+.csel-gh-plinth {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 344px;
+  height: 44px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 74% 58% at 50% 38%, rgba(255, 248, 224, 0.88) 0%, rgba(235, 208, 152, 0.76) 56%, rgba(164, 122, 68, 0.66) 100%);
+  border: 2px solid rgba(54, 24, 8, 0.68);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 245, 0.78),
+    0 5px 0 rgba(42, 18, 5, 0.44),
+    0 10px 18px rgba(24, 10, 3, 0.36);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.csel-gh-plinth-inner {
+  position: absolute;
+  inset: 5px 16px 7px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(154, 102, 42, 0.35);
+  background: radial-gradient(ellipse at 50% 44%, rgba(255, 252, 236, 0.52) 0%, transparent 74%);
+}
+
+.csel-gh-duo {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 14px;
+  min-height: 0;
+}
+
+.csel-gh-hero-figure {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.csel-gh-shadow-hero {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 112px;
+  height: 18px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(36, 16, 5, 0.48) 0%, rgba(36, 16, 5, 0.14) 68%, transparent 100%);
+  pointer-events: none;
+}
+
+.csel-gh-hero-img {
+  position: relative;
+  z-index: 2;
+  height: 186px;
+  width: auto;
+  max-width: 214px;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 6px 6px rgba(30, 11, 3, 0.36));
+  animation: cselGhHeroBreathe 3.4s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.csel-gh-terrace--compact .csel-gh-hero-img {
+  height: 158px;
+}
+
+.csel-gh-companion-figure {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin-left: -26px;
+  margin-bottom: 3px;
+  z-index: 3;
+}
+
+.csel-gh-shadow-pet {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 68px;
+  height: 13px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(36, 16, 5, 0.44) 0%, rgba(36, 16, 5, 0.12) 68%, transparent 100%);
+  pointer-events: none;
+}
+
+.csel-gh-companion-bob {
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 4px 4px rgba(30, 11, 3, 0.34));
+  animation: cselGhCompanionBob 2.8s ease-in-out infinite;
+}
+
+/* Empty slot sunlit seal showcase (symmetrical seal crest above starter trio) */
+.csel-gh-empty-showcase {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 14px;
+}
+
+.csel-gh-seal-crest {
+  position: relative;
+  width: 90px;
+  height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: -10px;
+  z-index: 1;
+}
+
+.csel-gh-terrace--compact .csel-gh-seal-crest {
+  width: 78px;
+  height: 78px;
+  margin-bottom: -12px;
+}
+
+.csel-gh-seal-halo {
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 248, 198, 0.94) 0%,
+    rgba(248, 211, 106, 0.46) 54%,
+    transparent 74%
+  );
+  animation: cselGhSealHalo 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.csel-gh-seal-ring {
+  position: relative;
+  z-index: 2;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 2.5px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFFDF4 0%, #F7DF9C 100%);
+  box-shadow:
+    inset 0 2px 0 #FFFFFF,
+    0 4px 0 var(--gh-ink, #1E0B03),
+    0 8px 18px rgba(30, 11, 3, 0.34);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.csel-gh-terrace--compact .csel-gh-seal-ring {
+  width: 72px;
+  height: 72px;
+}
+
+.csel-gh-starter-trio {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+}
+
+.csel-gh-starter-peek {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  filter: drop-shadow(0 4px 4px rgba(30, 11, 3, 0.34));
+  animation: cselGhCompanionBob 3.1s ease-in-out infinite;
+}
+
+.csel-gh-starter-peek--mid {
+  transform: translateY(3px);
+  animation-delay: -0.9s;
+}
+
+.csel-gh-starter-peek--right {
+  animation-delay: -1.8s;
+}
+
+/* ---------- 6. Lower Warm Cream-Parchment Trainer Passport ---------- */
+.csel-gh-passport {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 14px;
+  border: 2.5px solid var(--gh-ink, #1E0B03);
+  background:
+    radial-gradient(ellipse 70% 40% at 18% 0%, rgba(255, 255, 246, 0.88) 0%, transparent 64%),
+    linear-gradient(180deg, #FFFDF5 0%, var(--gh-parch-hi, #FFF7DF) 40%, var(--gh-parch-mid, #F6E2AD) 88%, #ECCB7F 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 253, 244, 0.84),
+    inset 0 -3px 0 rgba(142, 74, 32, 0.22),
+    0 5px 0 var(--gh-ink, #1E0B03),
+    0 14px 28px rgba(30, 11, 3, 0.44);
+  color: var(--gh-parch-ink, #2C1506);
+  overflow: hidden;
+  animation: cselGhPassportIn 180ms var(--ease-out, ease-out);
+}
+
+.csel-gh-passport-trim {
+  height: 9px;
+  width: 100%;
+  background: linear-gradient(90deg, #8E4A20 0%, #B86526 24%, #F5B82E 50%, #B86526 76%, #8E4A20 100%);
+  border-bottom: 2px solid var(--gh-ink, #1E0B03);
+  box-shadow: inset 0 1.5px 0 rgba(255, 248, 208, 0.56);
+}
+
+.csel-gh-rivet {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 32%, #FFFBE2 0%, var(--gh-brass-mid, #F5B82E) 58%, var(--gh-brass-lo, #C26B10) 100%);
+  border: 1.6px solid var(--gh-ink, #1E0B03);
+  box-shadow: 0 1px 0 rgba(30, 11, 3, 0.55);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.csel-gh-rivet--tl { top: 14px; left: 8px; }
+.csel-gh-rivet--tr { top: 14px; right: 8px; }
+.csel-gh-rivet--bl { bottom: 8px; left: 8px; }
+.csel-gh-rivet--br { bottom: 8px; right: 8px; }
+
+.csel-gh-passport-body {
+  padding: 13px 22px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.csel-gh-pass-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.csel-gh-pass-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.csel-gh-pass-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.csel-gh-pass-name {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: var(--gh-ink, #1E0B03);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csel-gh-loc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.8px solid #2A6E14;
+  background: linear-gradient(180deg, #ECFFD6 0%, #C6F292 100%);
+  color: #164405;
+  font-size: 12.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.csel-gh-pass-tools {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.csel-gh-pass-id-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1.8px solid #8A4F18;
+  background: linear-gradient(180deg, #FFFDF5 0%, #F5DFA6 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 1.5px 0 rgba(52, 21, 6, 0.4);
+  color: #361907;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 90ms ease, filter 80ms ease;
+}
+
+.csel-gh-pass-id-btn:hover {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.csel-gh-pass-id-btn:active {
+  transform: translateY(1px);
+}
+
+.csel-gh-pass-id-btn.is-active {
+  border-color: #216E0A;
+  background: linear-gradient(180deg, #E8FFD0 0%, #B8EE7C 100%);
+  color: #154404;
+}
+
+.csel-gh-pass-id-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(110, 62, 22, 0.14);
+  font-size: 11px;
+  font-weight: 900;
+  color: #6E3E16;
+}
+
+.csel-gh-pass-id-btn.is-active .csel-gh-pass-id-tag {
+  background: #399E12;
+  color: #FFFFFF;
+}
+
+.csel-gh-pass-del-btn {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1.6px solid rgba(124, 72, 40, 0.42);
+  background: rgba(255, 250, 236, 0.68);
+  color: #7A4624;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease, border-color 100ms ease;
+}
+
+.csel-gh-pass-del-btn:hover {
+  background: #FFF0EC;
+  border-color: #B83224;
+  color: #9C1B10;
+}
+
+/* Passport Ledger Well: Stats + Team Preview */
+.csel-gh-ledger {
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1.8px solid rgba(110, 62, 22, 0.52);
+  background: linear-gradient(180deg, rgba(244, 220, 162, 0.56) 0%, rgba(232, 198, 122, 0.48) 100%);
+  box-shadow: inset 0 2px 4px rgba(68, 30, 11, 0.12), inset 0 -1px 0 rgba(255, 253, 242, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.csel-gh-stats-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.csel-gh-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 8px;
+  border: 1.6px solid #8A4F18;
+  background: linear-gradient(180deg, #FFFDF6 0%, #FAF0CF 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 1.5px 0 rgba(52, 21, 6, 0.22);
+  color: #3A1C08;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.csel-gh-stat-val {
+  font-weight: 900;
+  color: var(--gh-ink, #1E0B03);
+  font-variant-numeric: tabular-nums;
+}
+
+.csel-gh-stat-chip--lv {
+  border-color: #1C6EB8;
+  background: linear-gradient(180deg, #EDF9FF 0%, #D2EEFF 100%);
+  color: #0D3C6B;
+}
+
+.csel-gh-stat-chip--lv .csel-gh-stat-val {
+  color: #0A325C;
+}
+
+.csel-gh-team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.csel-gh-team-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+  min-width: 64px;
+}
+
+.csel-gh-team-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #4A2208;
+  line-height: 1.2;
+}
+
+.csel-gh-team-count {
+  font-size: 12px;
+  font-weight: 800;
+  color: #7A461C;
+  font-variant-numeric: tabular-nums;
+}
+
+.csel-gh-team-slots {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
+  flex: 1;
+}
+
+.csel-gh-team-cell {
+  position: relative;
+  height: 52px;
+  padding-bottom: 5px;
+  border-radius: 9px;
+  border: 1.8px solid #8A4F18;
+  background: linear-gradient(180deg, #FFFDF5 0%, #F7E5B4 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 1.5px 0 rgba(42, 18, 5, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.csel-gh-team-cell--empty {
+  padding-bottom: 0;
+  border-color: rgba(110, 62, 22, 0.34);
+  background: linear-gradient(180deg, rgba(224, 192, 126, 0.34) 0%, rgba(186, 142, 76, 0.22) 100%);
+  box-shadow: inset 0 2px 4px rgba(52, 21, 6, 0.14);
+}
+
+.csel-gh-team-lv {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(42, 18, 5, 0.84);
+  color: #FFF3B8;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Primary Emphasized CTA (Single CTA on screen!) */
+.csel-gh-pass-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.csel-gh-cta-btn {
+  width: 100%;
+  height: 50px;
+  padding: 0 24px;
+  border-radius: 12px;
+  border: 2.5px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF7B5 0%, #FFD03B 46%, #EE9614 84%, #CC6B08 100%);
+  box-shadow:
+    inset 0 2px 0 #FFFDF2,
+    inset 0 -3px 0 rgba(138, 54, 4, 0.32),
+    0 4px 0 var(--gh-ink, #1E0B03),
+    0 8px 16px rgba(30, 11, 3, 0.32);
+  color: var(--gh-ink, #1E0B03);
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 0 rgba(255, 253, 232, 0.84);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  transition: transform 110ms var(--ease-bounce, ease), filter 80ms ease, box-shadow 110ms ease;
+}
+
+.csel-gh-cta-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.012);
+  filter: brightness(1.05);
+  box-shadow:
+    inset 0 2px 0 #FFFFFF,
+    inset 0 -3px 0 rgba(138, 54, 4, 0.32),
+    0 6px 0 var(--gh-ink, #1E0B03),
+    0 12px 20px rgba(30, 11, 3, 0.36);
+}
+
+.csel-gh-cta-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.99);
+  box-shadow:
+    inset 0 2px 0 #FFFDF2,
+    0 2px 0 var(--gh-ink, #1E0B03);
+}
+
+.csel-gh-cta-btn:disabled {
+  filter: saturate(0.45) brightness(0.9);
+  cursor: wait;
+}
+
+.csel-gh-cta-btn--create {
+  background: linear-gradient(180deg, #A2F64B 0%, #52C216 54%, #2F8A08 100%);
+  box-shadow:
+    inset 0 2px 0 #EAFFC8,
+    inset 0 -3px 0 rgba(18, 64, 4, 0.36),
+    0 4px 0 var(--gh-ink, #1E0B03),
+    0 8px 16px rgba(30, 11, 3, 0.32);
+  color: #FFFFFF;
+  text-shadow: 0 1.5px 0 #143B04;
+}
+
+/* Invitation Card Copy (Empty Slot Selected) */
+.csel-gh-invite-copy {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  color: #4A2409;
+}
+
+.csel-gh-invite-starters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.csel-gh-invite-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1.6px solid #8A4F18;
+  background: linear-gradient(180deg, #FFFDF5 0%, #F7E5B4 100%);
+  color: #3A1C08;
+  font-size: 12.5px;
+  font-weight: 900;
+}
+
+.csel-gh-invite-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.2px solid var(--gh-ink, #1E0B03);
+  flex-shrink: 0;
+}
+
+.csel-gh-invite-dot--grass { background: #52C414; }
+.csel-gh-invite-dot--fire { background: #EE5224; }
+.csel-gh-invite-dot--water { background: #2D9DF0; }
+
+/* Inline Delete Confirmation Overlay inside Passport (solid opaque parchment) */
+.csel-gh-del-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  background: linear-gradient(180deg, #FFF8E6 0%, #F5DBA0 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  padding: 18px 24px;
+  text-align: center;
+}
+
+.csel-gh-del-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1.8px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #E24830 0%, #A61F12 100%);
+  color: #FFF8F4;
+  font-size: 12.5px;
+  font-weight: 900;
+}
+
+.csel-gh-del-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--gh-ink, #1E0B03);
+}
+
+.csel-gh-del-desc {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #6E3214;
+  line-height: 1.45;
+}
+
+.csel-gh-del-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+/* ---------- 7. Right Column: 3 Tactile Save Slot Bookmarks ---------- */
+.csel-gh-slots-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 11px;
+  min-height: 0;
+}
+
+.csel-gh-slots-head {
+  flex-shrink: 0;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 2.2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, var(--gh-wood-hi, #8E4A20) 0%, var(--gh-wood-mid, #5E2B10) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 246, 206, 0.34),
+    0 3px 0 rgba(30, 11, 3, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.csel-gh-slots-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: var(--gh-parch-hi, #FFF7DF);
+  text-shadow: 0 1.5px 0 var(--gh-ink, #1E0B03);
+}
+
+.csel-gh-slots-count {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1.6px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF7CC 0%, #F4CA68 100%);
+  color: var(--gh-ink, #1E0B03);
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.csel-gh-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.csel-gh-slots-list--compact {
+  gap: 10px;
+}
+
+/* Bookmark Card (Paired on DOM with `j92-role-card csel-gh-slot`) */
+.csel-gh-bookmark {
+  position: relative;
+  height: 144px;
+  width: 100%;
+  border-radius: 13px;
+  border: 2.2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #F5E1B2 0%, #E7C77E 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 253, 244, 0.72),
+    0 3.5px 0 rgba(30, 11, 3, 0.68),
+    0 8px 16px rgba(24, 10, 3, 0.28);
+  color: var(--gh-parch-ink, #2C1506);
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 110ms var(--ease-bounce, ease), box-shadow 110ms ease, background 120ms ease;
+}
+
+.csel-gh-slots-list--compact .csel-gh-bookmark {
+  height: 130px;
+}
+
+.csel-gh-bookmark:hover {
+  transform: translateX(-3px) translateY(-1px);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 253, 244, 0.86),
+    0 5px 0 rgba(30, 11, 3, 0.74),
+    0 10px 18px rgba(24, 10, 3, 0.34);
+}
+
+.csel-gh-bookmark.is-selected {
+  border: 2.5px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFFDF6 0%, #FFF4D4 62%, #F6DC97 100%);
+  box-shadow:
+    inset 0 0 0 2px #F8D36A,
+    0 5px 0 var(--gh-ink, #1E0B03),
+    0 12px 22px rgba(24, 10, 3, 0.38);
+  transform: translateX(-5px);
+}
+
+.csel-gh-bookmark.is-selected:hover {
+  transform: translateX(-5px) translateY(-1px);
+}
+
+/* Empty bookmark surface (recessed cedar-parchment envelope, solid borders only) */
+.csel-gh-bookmark:not(.is-filled) {
+  border-color: #5E3112;
+  background: linear-gradient(180deg, #EAD1A0 0%, #D9B678 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(68, 30, 11, 0.16),
+    inset 0 -1px 0 rgba(255, 250, 232, 0.56),
+    0 3px 0 rgba(30, 11, 3, 0.55);
+}
+
+.csel-gh-bookmark:not(.is-filled).is-selected {
+  border: 2.5px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF8E2 0%, #F4DA9B 100%);
+  box-shadow:
+    inset 0 0 0 2px #F8D36A,
+    0 5px 0 var(--gh-ink, #1E0B03),
+    0 10px 18px rgba(24, 10, 3, 0.34);
+}
+
+/* Left Tactile Bookmark Ribbon */
+.csel-gh-bm-ribbon {
+  width: 12px;
+  flex-shrink: 0;
+  border-right: 2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #B26424 0%, #7A3B12 100%);
+}
+
+.csel-gh-bookmark:not(.is-filled) .csel-gh-bm-ribbon {
+  background: linear-gradient(180deg, #8A5126 0%, #5A2E10 100%);
+}
+
+.csel-gh-bookmark.is-selected .csel-gh-bm-ribbon {
+  width: 14px;
+  background: linear-gradient(180deg, #E8482A 0%, #B82412 62%, #7E1308 100%);
+  box-shadow: inset -3px 0 0 #FFD95A;
+}
+
+.csel-gh-bm-inner {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Mini Hero + Companion Pocket inside Filled Bookmark */
+.csel-gh-bm-art {
+  position: relative;
+  width: 108px;
+  height: 112px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1.8px solid rgba(110, 62, 22, 0.45);
+  background:
+    radial-gradient(ellipse 84% 72% at 50% 66%, rgba(255, 253, 236, 0.96) 0%, rgba(235, 204, 136, 0.56) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 248, 0.85);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 4px 6px;
+  overflow: hidden;
+}
+
+.csel-gh-slots-list--compact .csel-gh-bm-art {
+  height: 98px;
+}
+
+.csel-gh-bm-shadow {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 82px;
+  height: 11px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgba(48, 22, 6, 0.28);
+  pointer-events: none;
+}
+
+.csel-gh-bm-hero {
+  position: relative;
+  z-index: 2;
+  height: 86px;
+  width: auto;
+  max-width: 78px;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 2px 2px rgba(30, 11, 3, 0.34));
+}
+
+.csel-gh-slots-list--compact .csel-gh-bm-hero {
+  height: 76px;
+}
+
+.csel-gh-bm-pet {
+  position: relative;
+  z-index: 3;
+  margin-left: -20px;
+  margin-bottom: 1px;
+  filter: drop-shadow(0 2px 2px rgba(30, 11, 3, 0.32));
+}
+
+/* Middle Info Column inside Bookmark */
+.csel-gh-bm-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.csel-gh-bm-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.csel-gh-bm-slotnum {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(94, 43, 16, 0.14);
+  border: 1.2px solid rgba(94, 43, 16, 0.32);
+  color: #5E2B10;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.csel-gh-bookmark.is-selected .csel-gh-bm-slotnum {
+  background: #FFE58F;
+  border-color: #9C5312;
+  color: #361604;
+}
+
+.csel-gh-bm-name {
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--gh-ink, #1E0B03);
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csel-gh-bm-map {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--gh-parch-sub, #6E3E16);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csel-gh-bm-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.csel-gh-bm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.4px solid rgba(110, 62, 22, 0.45);
+  background: rgba(255, 252, 240, 0.85);
+  color: #361907;
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Right Status Tag inside Filled Bookmark */
+.csel-gh-bm-status {
+  flex-shrink: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1.8px solid #7C4418;
+  background: linear-gradient(180deg, #FFFBF0 0%, #ECD08E 100%);
+  color: #54280B;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 245, 0.8), 0 1.5px 0 rgba(42, 18, 5, 0.34);
+}
+
+.csel-gh-bm-status--active {
+  border-color: var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #E24426 0%, #A92110 100%);
+  color: #FFF9E6;
+  text-shadow: 0 1px 0 #3B0904;
+  box-shadow: inset 0 1px 0 rgba(255, 220, 190, 0.48), 0 2px 0 var(--gh-ink, #1E0B03);
+}
+
+/* Empty Slot Bookmark Internals */
+.csel-gh-bm-orb-well {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1.8px solid rgba(110, 62, 22, 0.36);
+  background: radial-gradient(circle at 46% 38%, rgba(255, 250, 232, 0.65) 0%, rgba(198, 154, 92, 0.34) 100%);
+  box-shadow: inset 0 2px 5px rgba(52, 21, 6, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.csel-gh-bm-empty-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #462108;
+  line-height: 1.25;
+}
+
+.csel-gh-bm-empty-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: #74441E;
+  line-height: 1.3;
+}
+
+.csel-gh-bm-create-btn {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #98F242 0%, #4BB814 58%, #2E8208 100%);
+  box-shadow:
+    inset 0 1.5px 0 #E4FFB8,
+    0 2.5px 0 var(--gh-ink, #1E0B03);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 900;
+  text-shadow: 0 1px 0 #143A04;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 90ms var(--ease-bounce, ease), filter 80ms ease;
+}
+
+.csel-gh-bm-create-btn:hover {
+  transform: translateY(-1.5px) scale(1.03);
+  filter: brightness(1.06);
+}
+
+.csel-gh-bm-create-btn:active {
+  transform: translateY(1px) scale(0.96);
+}
+
+.csel-gh-slots-tip {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1.6px solid rgba(248, 211, 106, 0.52);
+  background: rgba(46, 20, 6, 0.78);
+  color: #FFF2CC;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* ---------- 8. Responsive Layout (Narrow / Mobile Viewports) ---------- */
+@media (max-width: 900px) {
+  .csel-gh-main {
+    padding: 10px 14px 14px;
+    overflow-y: auto;
+  }
+
+  .csel-gh-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .csel-gh-terrace {
+    min-height: 164px;
+    max-height: 204px;
+  }
+
+  .csel-gh-hero-img {
+    height: 146px;
+  }
+
+  .csel-gh-acct-user,
+  .csel-gh-acct-sep {
+    display: none;
+  }
+
+  .csel-gh-passport-body {
+    padding: 12px 14px 14px;
+  }
+
+  .csel-gh-pass-head {
+    flex-wrap: wrap;
+  }
+
+  .csel-gh-pass-name {
+    font-size: 20px;
+  }
+
+  .csel-gh-bookmark {
+    height: auto;
+    min-height: 112px;
+  }
+
+  .csel-gh-bookmark.is-selected {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .csel-gh-hero-img,
+  .csel-gh-companion-bob,
+  .csel-gh-seal-halo,
+  .csel-gh-starter-peek,
+  .csel-gh-passport {
+    animation: none;
+  }
+}

@@ -510,7 +510,7 @@
 }
 
 /* ---------- 6. 2013 Tall Vertical Portrait Role Slot Card (7k7k_v1_01) ---------- */
-.j92-role-card {
+.j92-role-card:not(.csel-gh-slot) {
   position: relative;
   width: 176px;
   height: 224px;
@@ -524,11 +524,11 @@
   background: transparent;
   transition: transform 100ms var(--ease-bounce), filter 100ms ease;
 }
-.j92-role-card:hover {
+.j92-role-card:not(.csel-gh-slot):hover {
   transform: translateY(-3px);
   filter: brightness(1.05);
 }
-.j92-role-card::before {
+.j92-role-card:not(.csel-gh-slot)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -536,7 +536,7 @@
   background: var(--gh-brass-rim);
   clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
 }
-.j92-role-card::after {
+.j92-role-card:not(.csel-gh-slot)::after {
   content: "";
   position: absolute;
   inset: 2px;
@@ -544,17 +544,17 @@
   background: radial-gradient(circle at 50% 42%, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 68%, var(--gh-wood-deep) 100%);
   clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
 }
-.j92-role-card.is-selected {
+.j92-role-card:not(.csel-gh-slot).is-selected {
   filter: drop-shadow(0 0 12px rgba(255, 232, 86, 0.62));
 }
-.j92-role-card.is-selected::before {
+.j92-role-card:not(.csel-gh-slot).is-selected::before {
   background: linear-gradient(180deg, #FFFF8A 0%, #FFE148 50%, #F5B82E 100%);
 }
-.j92-role-card.is-filled.is-selected::after {
+.j92-role-card:not(.csel-gh-slot).is-filled.is-selected::after {
   inset: 4.5px;
   background: linear-gradient(180deg, var(--gh-parch-hi) 0%, var(--gh-parch-mid) 65%, var(--gh-parch-lo) 100%);
 }
-.j92-role-card.is-filled:not(.is-selected)::after {
+.j92-role-card:not(.csel-gh-slot).is-filled:not(.is-selected)::after {
   background: linear-gradient(180deg, #9B5A2A 0%, #6A3716 70%, #442009 100%);
 }
 
@@ -580,7 +580,7 @@
   background: linear-gradient(180deg, #6B2816 0%, #3F1208 100%);
   color: #F6CF98;
 }
-.j92-role-card.is-selected .j92-role-nameplate.is-empty {
+.j92-role-card:not(.csel-gh-slot).is-selected .j92-role-nameplate.is-empty {
   background: linear-gradient(180deg, #74D828 0%, #328808 100%);
   color: #FFFFFF;
 }
