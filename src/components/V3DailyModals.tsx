@@ -33,6 +33,15 @@ import {
 } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import {
+  actionGachaConstellationDraw,
+  actionGachaDragonOrb,
+  actionGachaEggShop,
+  actionGachaFlipCard,
+  actionGachaHuntDraw,
+  actionGachaSummonCatch,
+  actionGachaSummonRoll,
+  actionPetEvAllocate,
+  actionShopBuyItem,
   batchClaimServerTimers,
   batchStartServerTimers,
   claimServerTimer,
@@ -40,6 +49,7 @@ import {
   isApiError,
   speedupServerTimer,
   startServerTimer,
+  type AuthoritativeActionBridge,
   type ServerPlayerMail,
 } from '../engine/api.ts';
 import {
@@ -135,6 +145,7 @@ export interface V3ModalBaseProps {
   onToast: (msg: string) => void;
   onClose: () => void;
   quota?: QuotaController;
+  authoritativeAction?: AuthoritativeActionBridge;
 }
 
 const STAT_LIST: ReadonlyArray<{
@@ -680,18 +691,30 @@ export interface SummonCircleModalProps extends V3ModalBaseProps {
   onPickupToast?: V3PickupToastFn;
 }
 
+const SUMMON_PEARL_ROLL_COST = 1500;
+
 export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
   save,
   onUpdateSave,
   onToast,
   onClose,
   quota,
+  authoritativeAction,
   onPickupToast,
 }) => {
+  const isAuthoritative = Boolean(authoritativeAction?.enabled);
   const hydrated = useMemo(() => ensureV3State(save), [save]);
   const day = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
   const circle = hydrated.v3.summonCircle;
-  const offer = circle.lastSummonDay === day ? circle.todayOffer : null;
+  const offer = isAuthoritative
+    ? circle.todayOffer && !circle.todayOffer.claimed && !circle.todayOffer.abandoned
+      ? circle.todayOffer
+      : circle.lastSummonDay === day
+        ? circle.todayOffer
+        : null
+    : circle.lastSummonDay === day
+      ? circle.todayOffer
+      : null;
   const [summonBusy, setSummonBusy] = useState(false);
 
   const isQuotaBlocking = isQuotaSyncBlocking(quota);
@@ -708,6 +731,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
   const isServerExhausted = Boolean(quotaAct && !isUnlimited && (serverRemaining ?? 0) <= 0);
 
   useEffect(() => {
+    if (isAuthoritative) return;
     if (isQuotaUnready) return;
     // Prevent peek-before-consume: do not auto-roll a preview offer when server quota is exhausted
     if (quotaAct && isServerExhausted) return;
@@ -737,6 +761,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
       });
     }
   }, [
+    isAuthoritative,
     circle.lastSummonDay,
     circle.todayOffer,
     circle.level,
@@ -753,21 +778,62 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
   const shinyRatePct = Math.round(Math.min(28, 4 + (circle.level - 1) * 3));
   const q4RatePct = Math.round(Math.min(42, 16 + (circle.level - 1) * 4));
   const isMaxLevel = circle.level >= 12;
+  const hasActiveOffer = Boolean(offer && !offer.claimed && !offer.abandoned);
   const offerFinished = Boolean(offer && (offer.claimed || offer.abandoned));
-  const isExhausted = quotaAct ? isServerExhausted : isQuotaUnready ? false : offerFinished;
-  const canRollNext = Boolean(!isQuotaUnready && quotaAct && !isServerExhausted && offerFinished);
-  const isCompactStage = isExhausted || canRollNext;
+  const isExhausted = isAuthoritative
+    ? Boolean(!hasActiveOffer && quotaAct && isServerExhausted)
+    : quotaAct
+      ? isServerExhausted
+      : isQuotaUnready
+        ? false
+        : offerFinished;
+  const canRollNext = isAuthoritative
+    ? Boolean(!hasActiveOffer && !isQuotaUnready && !isServerExhausted)
+    : Boolean(!isQuotaUnready && quotaAct && !isServerExhausted && offerFinished);
+  const isCompactStage = isAuthoritative
+    ? Boolean(!hasActiveOffer && (isExhausted || offerFinished))
+    : isExhausted || canRollNext;
 
-  const handleRollFreshOffer = () => {
+  const handleRollFreshOffer = async (tier: 'free' | 'pearl' = 'free') => {
     if (summonBusy) return;
-    if (isQuotaUnready) {
+    if (tier === 'free' && isQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
       return;
     }
-    if (isServerExhausted) {
+    if (tier === 'free' && isServerExhausted) {
       audio.playSfx('errorBuzz');
       onToast('今日免费召唤次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+      return;
+    }
+    if (tier === 'pearl' && hydrated.pearls < SUMMON_PEARL_ROLL_COST) {
+      audio.playSfx('errorBuzz');
+      onToast(`珍珠不太够哦！珍珠召唤需要 ${SUMMON_PEARL_ROLL_COST.toLocaleString()} 珍珠。`);
+      return;
+    }
+    if (isAuthoritative && authoritativeAction) {
+      setSummonBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaSummonRoll({
+            slotIndex,
+            expectedVersion,
+            action: 'roll',
+            tier,
+          }),
+        );
+        if (!res || !res.result.offer) return;
+        const rolledOffer = res.result.offer;
+        const nextName = res.result.speciesName ?? getSpecies(rolledOffer.speciesId).name;
+        audio.playSfx(rolledOffer.isShiny ? 'victoryFanfare' : 'buff');
+        onToast(
+          rolledOffer.isShiny
+            ? `星光绽放！【五品异色 · ${nextName}】降临召唤阵！`
+            : `法阵亮起！新伙伴【${nextName}】降临召唤阵！`,
+        );
+      } finally {
+        setSummonBusy(false);
+      }
       return;
     }
     const pool = buildSummonPoolForLevel(circle.level);
@@ -795,8 +861,46 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
     onToast(`法阵再次亮起！新伙伴【${nextSp.name}】降临召唤阵！`);
   };
 
-  const handleContract = async () => {
+  const handleContract = async (ballId = 'free_heart') => {
     if (!offer || offer.claimed || offer.abandoned || !sp || summonBusy) return;
+    if (isAuthoritative && authoritativeAction) {
+      setSummonBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaSummonCatch({
+            slotIndex,
+            expectedVersion,
+            action: ballId === 'free_heart' ? 'contract' : 'catch',
+            ballId,
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        if (r.caught && r.sprite) {
+          const destIsParty = r.destination === 'party';
+          audio.playSfx('catchSuccess');
+          trackEvent('summon_use', {
+            mapId: 'manor',
+            meta: { action: 'contract', speciesId: r.sprite.speciesId, isShiny: r.isShiny },
+          });
+          onPickupToast?.({
+            itemName: `${r.isShiny ? '异色五品 ' : ''}${r.speciesName}`,
+            destination: destIsParty ? 'bag' : 'warehouse',
+            iconSrc: getSpriteAssetPath(r.sprite.speciesId, r.isShiny),
+            message: `${r.isShiny ? '五品异色 ' : ''}${r.speciesName} 已契约加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
+          });
+          onToast(
+            `契约成功！${r.isShiny ? '【五品异色】' : ''}${r.speciesName} 已免费加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
+          );
+        } else {
+          audio.playSfx('errorBuzz');
+          onToast(`【${r.speciesName}】挣脱光环溜走啦，下次再来试试吧！`);
+        }
+      } finally {
+        setSummonBusy(false);
+      }
+      return;
+    }
     if (isQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
@@ -864,6 +968,33 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
 
   const handleAbandon = async () => {
     if (!offer || offer.claimed || offer.abandoned || !sp || summonBusy) return;
+    if (isAuthoritative && authoritativeAction) {
+      setSummonBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaSummonCatch({
+            slotIndex,
+            expectedVersion,
+            action: 'abandon',
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        trackEvent('summon_use', {
+          mapId: 'manor',
+          meta: { action: 'abandon', speciesId: offer.speciesId },
+        });
+        audio.playSfx(r.circleLeveledUp ? 'levelUp' : 'buff');
+        onToast(
+          r.circleLeveledUp
+            ? `挥别 ${r.speciesName}，召唤阵经验 +${r.expGained ?? SUMMON_ABANDON_EXP_GAIN}，成功升至 Lv.${r.circleLevel ?? circle.level}！`
+            : `挥别 ${r.speciesName}，召唤阵获得 +${r.expGained ?? SUMMON_ABANDON_EXP_GAIN} 经验！`,
+        );
+      } finally {
+        setSummonBusy(false);
+      }
+      return;
+    }
     if (isQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
@@ -933,13 +1064,37 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
     );
   };
 
-  const handleExpand = () => {
+  const handleExpand = async () => {
+    if (summonBusy) return;
     if (isMaxLevel) {
       onToast('召唤阵已达满级 Lv.12！');
       return;
     }
     if (hydrated.pearls < SUMMON_EXPAND_COST_PEARLS) {
       onToast(`珍珠不足！扩建需要 ${SUMMON_EXPAND_COST_PEARLS} 珍珠。`);
+      return;
+    }
+    if (isAuthoritative && authoritativeAction) {
+      setSummonBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaSummonRoll({
+            slotIndex,
+            expectedVersion,
+            action: 'expand',
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        audio.playSfx(r.leveledUp ? 'levelUp' : 'coin');
+        onToast(
+          r.leveledUp
+            ? `扩建成功！召唤阵升至 Lv.${r.level}，高品异色与稀有精灵概率提升！`
+            : `扩建成功！召唤阵经验 +${SUMMON_EXPAND_EXP_GAIN}（${r.exp}/${r.cap}）`,
+        );
+      } finally {
+        setSummonBusy(false);
+      }
       return;
     }
     const preview = addSummonCircleExp(circle, SUMMON_EXPAND_EXP_GAIN);
@@ -1075,11 +1230,11 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
           <button
             type="button"
             className="sn-btn-slant"
-            disabled={isMaxLevel || hydrated.pearls < SUMMON_EXPAND_COST_PEARLS}
-            onClick={handleExpand}
+            disabled={summonBusy || isMaxLevel || hydrated.pearls < SUMMON_EXPAND_COST_PEARLS}
+            onClick={() => void handleExpand()}
             title="花费 200 珍珠扩建召唤阵，增加 15 点经验；升级提高 4品/5品异色与稀有精灵出现率！"
             style={
-              isMaxLevel || hydrated.pearls < SUMMON_EXPAND_COST_PEARLS
+              summonBusy || isMaxLevel || hydrated.pearls < SUMMON_EXPAND_COST_PEARLS
                 ? { padding: '6px 18px', minHeight: 34, fontSize: 13 }
                 : {
                     padding: '6px 18px',
@@ -1226,6 +1381,63 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 </div>
               </div>
             </>
+          ) : isAuthoritative ? (
+            <div
+              className="flash-subcard"
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 10,
+                padding: '14px 16px',
+                textAlign: 'center',
+              }}
+            >
+              <span
+                style={{
+                  padding: '3px 12px',
+                  borderRadius: 999,
+                  background: '#220903',
+                  border: '1.5px solid #FFD34F',
+                  color: '#FFE878',
+                  fontSize: 13,
+                  fontWeight: 900,
+                }}
+              >
+                法阵已就绪 · 召唤阵 Lv.{circle.level}
+              </span>
+              <div style={{ fontSize: 14, fontWeight: 900, color: '#FFF6D6', lineHeight: 1.55 }}>
+                {isQuotaUnready
+                  ? quota?.status === 'loading'
+                    ? '正在为你连接今日召唤法阵，稍等片刻就能见到新伙伴啦！'
+                    : '暂未连上今日法阵，点上方「重试」即可唤醒伙伴～'
+                  : isServerExhausted
+                    ? '今日免费召唤次数已用完，可使用上方重置券加次，或花费 1,500 珍珠立刻召唤！'
+                    : '点击右侧「唤醒今日法阵」开启召唤，伙伴降临后可先预览属性、性格与皇冠品阶！'}
+              </div>
+              <div
+                className="parchment-box"
+                style={{
+                  width: '100%',
+                  padding: '9px 11px',
+                  background: 'linear-gradient(180deg, #F0C76A 0%, #E6B654 58%, #D6A13E 100%)',
+                  color: '#2B1203',
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  lineHeight: 1.5,
+                  textAlign: 'left',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 3,
+                }}
+              >
+                <div>• 满意直接免费契约带走，不满意可放弃转化为 +{SUMMON_ABANDON_EXP_GAIN} 法阵经验</div>
+                <div>• 当前四品概率 {q4RatePct}% · 五品异色概率 {shinyRatePct}%</div>
+                <div>• 扩建法阵升级可解锁更多白银、黄金与传说伙伴！</div>
+              </div>
+            </div>
           ) : (
             <div
               className="flash-subcard"
@@ -1302,7 +1514,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                   fontWeight: 900,
                 }}
               >
-                今日免费邂逅 · 契约前可见皇冠品阶
+                {offer ? '今日免费邂逅 · 契约前可见皇冠品阶' : '星阵蓄能完毕 · 点击下方唤醒精灵伙伴'}
               </span>
             )}
           </div>
@@ -1398,7 +1610,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               })}
             </svg>
 
-            {offer && sp && (
+            {offer && sp ? (
               <SpriteArt
                 speciesId={offer.speciesId}
                 isShiny={offer.isShiny}
@@ -1411,7 +1623,50 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                   opacity: isExhausted ? 0.58 : 1,
                 }}
               />
-            )}
+            ) : isAuthoritative ? (
+              <div
+                style={{
+                  position: 'relative',
+                  zIndex: 2,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+              >
+                <div
+                  className="sprite-idle"
+                  style={{
+                    width: 68,
+                    height: 68,
+                    borderRadius: '50%',
+                    background: 'radial-gradient(circle, rgba(255, 244, 178, 0.42) 0%, rgba(255, 190, 48, 0.14) 70%, transparent 100%)',
+                    border: '2px solid #FFE278',
+                    boxShadow: '0 0 18px rgba(255, 206, 72, 0.58)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <HandPaintedIcon name="sparkle" size={34} color="#FFF7B8" />
+                </div>
+                <span
+                  style={{
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    background: 'rgba(26, 9, 3, 0.88)',
+                    border: '1.5px solid #FFD34F',
+                    color: '#FFE88A',
+                    fontSize: 12,
+                    fontWeight: 900,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {summonBusy ? '星光汇聚中…' : '等待唤醒伙伴'}
+                </span>
+              </div>
+            ) : null}
           </div>
 
           {/* 5-Crown Strip Visible BEFORE Choosing! */}
@@ -1446,7 +1701,137 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
           )}
 
           {/* Action Buttons or Completed / Exhausted Banner */}
-          {isExhausted ? (
+          {isAuthoritative ? (
+            hasActiveOffer ? (
+              <div style={{ flexShrink: 0, display: 'flex', gap: 10, width: '100%', justifyContent: 'center', zIndex: 3 }}>
+                <button
+                  type="button"
+                  className="sn-btn-slant"
+                  disabled={!offer || summonBusy}
+                  onClick={() => void handleContract('free_heart')}
+                  style={{ padding: '7px 18px', fontSize: 14.5, minHeight: 36 }}
+                >
+                  <HandPaintedIcon name="heart" size={16} color="#FFFFFF" />
+                  <span>{summonBusy ? '契约中…' : '契约（免费带走）'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="sn-btn-slant sn-btn-slant--bronze"
+                  disabled={!offer || summonBusy}
+                  onClick={() => void handleAbandon()}
+                  style={{ padding: '7px 14px', fontSize: 13.5, minHeight: 36 }}
+                >
+                  <span>{`放弃（+${SUMMON_ABANDON_EXP_GAIN} 经验）`}</span>
+                </button>
+              </div>
+            ) : isExhausted ? (
+              <div
+                style={{
+                  flexShrink: 0,
+                  width: '100%',
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(34, 14, 5, 0.9)',
+                  border: '2px solid #FFD34F',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 5,
+                  zIndex: 3,
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    lineHeight: 1.3,
+                    fontWeight: 900,
+                    color: '#FFF4C2',
+                    textAlign: 'center',
+                  }}
+                >
+                  {`今日免费召唤已用完 · 距每日 00:00 刷新还有 ${formatCountdown(quota?.displayResetInMs ?? 0)}`}
+                </div>
+                <button
+                  type="button"
+                  className="sn-btn-slant"
+                  disabled={summonBusy || hydrated.pearls < SUMMON_PEARL_ROLL_COST}
+                  onClick={() => void handleRollFreshOffer('pearl')}
+                  style={{ padding: '5px 16px', fontSize: 13.5, minHeight: 32 }}
+                >
+                  <PearlDot size={14} />
+                  <span>
+                    {summonBusy ? '召唤中…' : `珍珠召唤（${SUMMON_PEARL_ROLL_COST.toLocaleString()} 珍珠）`}
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <div
+                style={{
+                  flexShrink: 0,
+                  width: '100%',
+                  padding: offerFinished ? '6px 10px' : '4px 8px',
+                  borderRadius: 8,
+                  background: offerFinished ? 'rgba(34, 14, 5, 0.88)' : 'transparent',
+                  border: offerFinished ? '2px solid #86EFAC' : 'none',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 5,
+                  zIndex: 3,
+                }}
+              >
+                {offerFinished && sp && (
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      lineHeight: 1.3,
+                      fontWeight: 900,
+                      color: '#DCFCE7',
+                      textAlign: 'center',
+                    }}
+                  >
+                    {offer?.claimed
+                      ? `已成功契约【${sp.name}】！法阵魔力充沛，可继续召唤下一位伙伴！`
+                      : `已挥别【${sp.name}】并收获 +${SUMMON_ABANDON_EXP_GAIN} 经验！`}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="sn-btn-slant"
+                    disabled={summonBusy || isQuotaUnready}
+                    onClick={() => void handleRollFreshOffer('free')}
+                    style={{ padding: '6px 18px', fontSize: 14, minHeight: 36 }}
+                  >
+                    <HandPaintedIcon name="sparkle" size={15} />
+                    <span>
+                      {summonBusy
+                        ? '召唤中…'
+                        : isQuotaUnready
+                          ? getQuotaBlockingButtonLabel(quota)
+                          : !offer
+                            ? isUnlimited
+                              ? '唤醒今日法阵（免费）'
+                              : `唤醒今日法阵（余 ${serverRemaining} 次）`
+                            : isUnlimited
+                              ? '召唤下一只伙伴'
+                              : `召唤下一只伙伴（余 ${serverRemaining} 次）`}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="sn-btn-slant sn-btn-slant--bronze"
+                    disabled={summonBusy || hydrated.pearls < SUMMON_PEARL_ROLL_COST}
+                    onClick={() => void handleRollFreshOffer('pearl')}
+                    style={{ padding: '6px 12px', fontSize: 13, minHeight: 36 }}
+                  >
+                    <PearlDot size={13} />
+                    <span>珍珠召唤 ({SUMMON_PEARL_ROLL_COST.toLocaleString()})</span>
+                  </button>
+                </div>
+              </div>
+            )
+          ) : isExhausted ? (
             <div
               style={{
                 flexShrink: 0,
@@ -1514,7 +1899,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 type="button"
                 className="sn-btn-slant"
                 disabled={summonBusy}
-                onClick={handleRollFreshOffer}
+                onClick={() => void handleRollFreshOffer('free')}
                 style={{ padding: '6px 20px', fontSize: 14, minHeight: 34 }}
               >
                 <HandPaintedIcon name="sparkle" size={15} />
@@ -1531,7 +1916,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 type="button"
                 className="sn-btn-slant"
                 disabled={!offer || summonBusy || isQuotaUnready}
-                onClick={() => void handleContract()}
+                onClick={() => void handleContract('free_heart')}
                 style={{ padding: '7px 18px', fontSize: 14.5, minHeight: 36 }}
               >
                 <HandPaintedIcon name="heart" size={16} color="#FFFFFF" />
@@ -2116,6 +2501,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
   onToast,
   onClose,
   quota,
+  authoritativeAction,
   initialKind = 'feast',
   kind: propKind,
   onKindChange,
@@ -2183,6 +2569,52 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     if (huntAct && isExhausted) {
       audio.playSfx('errorBuzz');
       onToast('今日小屋大餐与探险次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+      return;
+    }
+
+    if (authoritativeAction?.enabled) {
+      setRolling(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaHuntDraw({
+            slotIndex,
+            expectedVersion,
+            kind: activeKind,
+            action: 'draw',
+            count,
+            depositToBox: true,
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        const nextBoxLen = ensureV3State(res.save).v3.hunts[r.kind].tempBox.length;
+        const dgTag = r.doubleGrowthApplied ? '（双倍成长 2×！）' : '';
+        trackEvent('hunt_roll', {
+          mapId: 'home',
+          meta: { kind: r.kind, count: r.rolledCount },
+        });
+        if (r.promoted) {
+          audio.playSfx('rouletteWin');
+          const promotedName = navMeta.tierCards[r.nextTier - 1]?.name ?? `第 ${r.nextTier} 阶`;
+          setTicker(
+            r.rolledCount > 1
+              ? `一键速成 ×${r.rolledCount} 完成！当前跃升至【${promotedName}】！${dgTag}`
+              : `收获「${r.rewardLabel}」！好运爆棚，晋升至【${promotedName}】！${dgTag}`,
+          );
+        } else if (r.triggeredPity) {
+          audio.playSfx('levelUp');
+          setTicker(`大厨馈赠触发！必得「${r.rewardLabel}」！${dgTag}`);
+        } else {
+          audio.playSfx('coin');
+          setTicker(
+            r.rolledCount > 1
+              ? `一键速成 ×${r.rolledCount} 完成，消耗 ${r.costPearls.toLocaleString()} 珍珠！${dgTag}`
+              : `获得「${r.rewardLabel}」，已放入上方暂存箱（${nextBoxLen}/16）！${dgTag}`,
+          );
+        }
+      } finally {
+        setRolling(false);
+      }
       return;
     }
 
@@ -2272,9 +2704,57 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     }
   };
 
-  const handlePickupAll = () => {
+  const handlePickupAll = async () => {
+    if (rolling) return;
     if (mod.tempBox.length === 0) {
       onToast('暂存箱还是空的，快先来一轮吧！');
+      return;
+    }
+    if (authoritativeAction?.enabled) {
+      setRolling(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaHuntDraw({
+            slotIndex,
+            expectedVersion,
+            kind: activeKind,
+            action: 'pickup',
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        const sumItemUnits = Object.values(r.rewards.items).reduce((acc, n) => acc + n, 0);
+        const firstIcon = Object.keys(r.rewards.items)[0] ?? 'donut_mid';
+        const sumExp = r.rewards.expGained;
+        const sumEv = r.rewards.evGained;
+        const sumCharms = r.rewards.charms.length;
+        setHoveredLoot(null);
+        audio.playSfx('pickupSweep');
+        const summaryParts: string[] = [];
+        if (sumItemUnits > 0) summaryParts.push(`道具 ×${sumItemUnits}`);
+        if (sumExp > 0) {
+          summaryParts.push(
+            `${leadName} 经验 +${sumExp.toLocaleString()}${r.doubleGrowthApplied ? '（双倍成长 ×2）' : ''}`,
+          );
+        }
+        if (sumCharms > 0) summaryParts.push(`护符 ×${sumCharms}`);
+        if (sumEv > 0) {
+          summaryParts.push(
+            `努力值池 +${sumEv}${r.doubleGrowthApplied ? '（双倍成长 ×2）' : ''}`,
+          );
+        }
+        const summary = summaryParts.join(' · ') || `战利品 ×${r.loots.length}`;
+        setTicker(`一键拾取成功：${summary}！`);
+        onPickupToast?.({
+          itemId: sumEv > 0 ? 'ev_fruit' : firstIcon,
+          itemName: `${cfg.title}战利品`,
+          count: r.loots.length,
+          message: `一键拾取：${summary}！`,
+        });
+        onToast(`一键拾取完成！${summary}`);
+      } finally {
+        setRolling(false);
+      }
       return;
     }
     const itemsToCollect = [...mod.tempBox];
@@ -2403,7 +2883,9 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
                 ? `努力池: ${hydrated.v3.evPool} · 今日 ${mod.todayTries} 次`
                 : `今日次数: ${String(mod.todayTries).padStart(3, '0')}`}
           </div>
-          {doubleGrowthActive && activeKind === 'feast' && <DoubleGrowthBadge compact />}
+          {doubleGrowthActive && (activeKind === 'feast' || activeKind === 'train') && (
+            <DoubleGrowthBadge compact />
+          )}
         </div>
       }
       headerRight={
@@ -2479,7 +2961,7 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
         quota={quota}
         activityKey="hunt_feast"
         onToast={onToast}
-        showDoubleGrowth={activeKind === 'feast'}
+        showDoubleGrowth={activeKind === 'feast' || activeKind === 'train'}
         compact
       />
 
@@ -2806,8 +3288,8 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           <button
             type="button"
             className="flash-btn-green"
-            disabled={mod.tempBox.length === 0}
-            onClick={handlePickupAll}
+            disabled={rolling || mod.tempBox.length === 0}
+            onClick={() => void handlePickupAll()}
             style={{ padding: '7px 12px', fontSize: 13 }}
           >
             一键拾取 ({mod.tempBox.length})
@@ -2851,6 +3333,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
   onToast,
   onClose,
   quota,
+  authoritativeAction,
   initialSpriteUid,
   onOpenTrainHunt,
 }) => {
@@ -2859,6 +3342,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
     () => initialSpriteUid ?? hydrated.party[0]?.uid ?? '',
   );
   const [wheelBusy, setWheelBusy] = useState(false);
+  const [evBusy, setEvBusy] = useState(false);
 
   useEffect(() => {
     if (initialSpriteUid && hydrated.party.some((p) => p.uid === initialSpriteUid)) {
@@ -2945,7 +3429,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
     );
   };
 
-  const handleAllocate = (stat: StatKey, amount: number) => {
+  const handleAllocate = async (stat: StatKey, amount: number) => {
+    if (evBusy) return;
     if (evPool <= 0) {
       audio.playSfx('errorBuzz');
       onToast('努力值池已空！前往「精灵修炼」即可轻松攒满努力值！');
@@ -2963,6 +3448,29 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
       return;
     }
     const targetUid = sprite.uid;
+    if (authoritativeAction?.enabled) {
+      setEvBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionPetEvAllocate({
+            slotIndex,
+            expectedVersion,
+            spriteUid: targetUid,
+            stat,
+            amount: want,
+          }),
+        );
+        if (!res) return;
+        const statLabel = STAT_LIST.find((s) => s.key === stat)?.label ?? '';
+        audio.playSfx('buff');
+        onToast(
+          `${spName} ${statLabel}努力值 +${res.result.allocated}（剩余努力池 ${res.result.remainingEvPool}）！`,
+        );
+      } finally {
+        setEvBusy(false);
+      }
+      return;
+    }
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       let used = 0;
@@ -2982,7 +3490,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
     audio.playSfx('buff');
   };
 
-  const handleResetEv = () => {
+  const handleResetEv = async () => {
+    if (evBusy) return;
     if (totalEv <= 0) {
       onToast(`${spName} 目前还没有可回收的努力值！`);
       return;
@@ -2993,6 +3502,27 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
     }
     const targetUid = sprite.uid;
     const expected = totalEv;
+    if (authoritativeAction?.enabled) {
+      setEvBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionPetEvAllocate({
+            slotIndex,
+            expectedVersion,
+            spriteUid: targetUid,
+            reset: true,
+          }),
+        );
+        if (!res) return;
+        audio.playSfx('heal');
+        onToast(
+          `零浪费回收成功！${spName} 的 ${res.result.refunded ?? expected} 点努力值已全额存入分配池！`,
+        );
+      } finally {
+        setEvBusy(false);
+      }
+      return;
+    }
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       if ((h.items.ev_reset_tonic ?? 0) <= 0) return prev;
@@ -3015,10 +3545,30 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
     onToast(`零浪费回收成功！${spName} 的 ${expected} 点努力值已全额存入分配池！`);
   };
 
-  const handleBuyTonic = () => {
+  const handleBuyTonic = async () => {
+    if (evBusy) return;
     const price = ITEMS.ev_reset_tonic?.pricePearls ?? 3000;
     if (hydrated.pearls < price) {
       onToast(`珍珠不足！需要 ${price.toLocaleString()} 珍珠。`);
+      return;
+    }
+    if (authoritativeAction?.enabled) {
+      setEvBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionShopBuyItem({
+            slotIndex,
+            expectedVersion,
+            itemId: 'ev_reset_tonic',
+            count: 1,
+          }),
+        );
+        if (!res) return;
+        audio.playSfx('coin');
+        onToast('购入「努力值重置药剂 ×1」！');
+      } finally {
+        setEvBusy(false);
+      }
       return;
     }
     onUpdateSave((prev) => ({
@@ -3316,8 +3866,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                     <button
                       type="button"
                       className="flash-btn-secondary"
-                      disabled={!canAdd}
-                      onClick={() => handleAllocate(st.key, 5)}
+                      disabled={!canAdd || evBusy}
+                      onClick={() => void handleAllocate(st.key, 5)}
                       style={{ padding: '4px 8px', fontSize: 12.5, minWidth: 42 }}
                     >
                       +5
@@ -3325,8 +3875,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                     <button
                       type="button"
                       className="flash-btn-blue"
-                      disabled={!canAdd}
-                      onClick={() => handleAllocate(st.key, 15)}
+                      disabled={!canAdd || evBusy}
+                      onClick={() => void handleAllocate(st.key, 15)}
                       style={{ padding: '4px 8px', fontSize: 12.5, minWidth: 46 }}
                     >
                       +15
@@ -3334,8 +3884,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                     <button
                       type="button"
                       className="flash-btn-primary"
-                      disabled={!canAdd}
-                      onClick={() => handleAllocate(st.key, MAX_EV_SINGLE)}
+                      disabled={!canAdd || evBusy}
+                      onClick={() => void handleAllocate(st.key, MAX_EV_SINGLE)}
                       style={{ padding: '4px 9px', fontSize: 12.5 }}
                     >
                       灌满
@@ -3370,8 +3920,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
           <button
             type="button"
             className="flash-btn-secondary"
-            disabled={hydrated.pearls < (ITEMS.ev_reset_tonic?.pricePearls ?? 3000)}
-            onClick={handleBuyTonic}
+            disabled={evBusy || hydrated.pearls < (ITEMS.ev_reset_tonic?.pricePearls ?? 3000)}
+            onClick={() => void handleBuyTonic()}
             style={{ padding: '6px 12px', fontSize: 13 }}
           >
             <PearlDot size={13} />
@@ -3380,8 +3930,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
           <button
             type="button"
             className="sn-btn-slant"
-            disabled={totalEv <= 0 || tonicCount <= 0}
-            onClick={handleResetEv}
+            disabled={evBusy || totalEv <= 0 || tonicCount <= 0}
+            onClick={() => void handleResetEv()}
             style={{ padding: '7px 16px', fontSize: 13.5 }}
           >
             <HandPaintedIcon name="refresh" size={15} />
@@ -4634,6 +5184,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
   onToast,
   onClose,
   quota,
+  authoritativeAction,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
   const cons = hydrated.v3.constellation;
@@ -4709,6 +5260,32 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
       );
       return;
     }
+    if (authoritativeAction?.enabled) {
+      setLighting(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaConstellationDraw({
+            slotIndex,
+            expectedVersion,
+            action: 'light',
+            signIndex: cons.signIndex,
+            starIndex: nextStar.index,
+            usePearls: !useFree,
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        audio.playSfx(r.completedSign ? 'evolve' : 'buff');
+        onToast(
+          r.completedSign
+            ? `星宫圆满！【${r.signName}】全部点亮，全队额外获得 +${r.signCompleteBonusCp} 战力！`
+            : `点亮【${r.starLabel ?? nextStar.label}】！全队战力 +${r.bonusCp}！`,
+        );
+      } finally {
+        setLighting(false);
+      }
+      return;
+    }
     if (useFree && constAct) {
       setLighting(true);
       try {
@@ -4764,8 +5341,26 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
     );
   };
 
-  const handleAdvanceSign = () => {
-    if (!allCurLit || !hasNextZodiac) return;
+  const handleAdvanceSign = async () => {
+    if (!allCurLit || !hasNextZodiac || lighting) return;
+    if (authoritativeAction?.enabled) {
+      setLighting(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaConstellationDraw({
+            slotIndex,
+            expectedVersion,
+            action: 'advance',
+          }),
+        );
+        if (!res) return;
+        audio.playSfx('badge');
+        onToast(`踏入新星宫：【${res.result.signName}】已开启！`);
+      } finally {
+        setLighting(false);
+      }
+      return;
+    }
     const nextDef = ZODIAC_SIGNS[cons.signIndex + 1];
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
@@ -5110,11 +5705,12 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
                 <button
                   type="button"
                   className="sn-btn-slant"
-                  onClick={handleAdvanceSign}
+                  disabled={lighting}
+                  onClick={() => void handleAdvanceSign()}
                   style={{ width: '100%', padding: '10px 14px', fontSize: 15 }}
                 >
                   <HandPaintedIcon name="star" size={16} color="#FFFFFF" />
-                  <span>开启下一星宫 →</span>
+                  <span>{lighting ? '开启中…' : '开启下一星宫 →'}</span>
                 </button>
               ) : (
                 <div
@@ -5954,6 +6550,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   onToast,
   onClose,
   quota,
+  authoritativeAction,
   initialTab = 'meicaolu',
   onStartLegendBattle,
   onStartWeatherBattle,
@@ -5966,6 +6563,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const [kingRoadBusy, setKingRoadBusy] = useState(false);
   const [flipBusy, setFlipBusy] = useState(false);
   const [dreamBusy, setDreamBusy] = useState(false);
+  const [dragonBusy, setDragonBusy] = useState(false);
 
   // Dream space timing-needle state
   const [needlePos, setNeedlePos] = useState(12);
@@ -6232,9 +6830,46 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   };
 
   // ---- Dragon Orb Handlers ----
-  const handleRollDragonOrb = () => {
+  const handleRollDragonOrb = async () => {
+    if (dragonBusy) return;
     if (hydrated.pearls < DRAGON_ORB_COST) {
       onToast(`珍珠不足！寻珠一次需要 ${DRAGON_ORB_COST.toLocaleString()} 珍珠。`);
+      return;
+    }
+    if (authoritativeAction?.enabled) {
+      setDragonBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaDragonOrb({
+            slotIndex,
+            expectedVersion,
+            action: 'collect',
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        if (r.hit) {
+          audio.playSfx('rouletteWin');
+          onPickupToast?.({
+            itemId: 'dragon_orb',
+            itemName: '七星龙珠',
+            count: 1,
+          });
+          onToast(
+            r.guaranteed
+              ? `幸运光芒闪耀！寻得【七星龙珠 ×1】（当前 ${r.dragonOrbs}/7）！`
+              : `好运降临！寻得【七星龙珠 ×1】（当前 ${r.dragonOrbs}/7）！`,
+          );
+        } else {
+          audio.playSfx('coin');
+          const remain = Math.max(1, 3 - (r.missCount ?? 1));
+          onToast(
+            `差一点摸到龙珠！获得安抚礼：${r.consolationPearls ?? 500} 珍珠 + 小甜甜圈 ×${r.bonusDonuts ?? 2}（再寻 ${remain} 次必得龙珠！）`,
+          );
+        }
+      } finally {
+        setDragonBusy(false);
+      }
       return;
     }
     const misses = Number(hydrated.flags.dragonOrbMiss ?? 0);
@@ -6275,8 +6910,37 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     }
   };
 
-  const handleSummonFairyDragon = () => {
-    if (dragonOrbs < 7) return;
+  const handleSummonFairyDragon = async () => {
+    if (dragonBusy || dragonOrbs < 7) return;
+    if (authoritativeAction?.enabled) {
+      setDragonBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaDragonOrb({
+            slotIndex,
+            expectedVersion,
+            action: 'summon',
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        const destIsParty = r.destination === 'party';
+        const isShiny = Boolean(r.isShiny ?? r.sprite?.isShiny);
+        const name = r.speciesName ?? '仙女龙';
+        audio.playSfx('victoryFanfare');
+        onPickupToast?.({
+          itemName: `${isShiny ? '五品异色 ' : ''}${name}`,
+          destination: destIsParty ? 'bag' : 'warehouse',
+          iconSrc: getSpriteAssetPath(r.sprite?.speciesId ?? 'xiannvlong', isShiny),
+        });
+        onToast(
+          `七星连珠！黄金 2 星【${isShiny ? '五品异色·' : ''}${name}】降临并加入${destIsParty ? '随身队伍' : '精灵仓库'}！`,
+        );
+      } finally {
+        setDragonBusy(false);
+      }
+      return;
+    }
     const isShiny = Math.random() < 0.16;
     const pet = createSpriteInstance('xiannvlong', 40, {
       crownTarget: isShiny ? 5 : 4,
@@ -6374,8 +7038,26 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   };
 
   // ---- Flip Card Handlers ----
-  const handleResetFlipBoard = () => {
+  const handleResetFlipBoard = async () => {
     if (flipBusy || isFlipQuotaUnready || isFlipExhausted) return;
+    if (authoritativeAction?.enabled) {
+      setFlipBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaFlipCard({
+            slotIndex,
+            expectedVersion,
+            action: 'reset',
+          }),
+        );
+        if (!res) return;
+        audio.playSfx('buff');
+        onToast('星光板已焕新，继续翻开星光琥珀球吧！');
+      } finally {
+        setFlipBusy(false);
+      }
+      return;
+    }
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       return {
@@ -6408,6 +7090,41 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
           ? '今日翻牌次数已用完，可使用重置券加次或等每日 00:00 刷新！'
           : '今日翻牌次数已用完，每日 00:00 刷新，明天再来继续吧！',
       );
+      return;
+    }
+    if (authoritativeAction?.enabled) {
+      setFlipBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaFlipCard({
+            slotIndex,
+            expectedVersion,
+            action: 'flip',
+            cardIndex: idx,
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        audio.playSfx(r.expReward >= 5000 ? 'rouletteWin' : 'coin');
+        if (r.bonusItems.donut_mid > 0) {
+          onPickupToast?.({
+            itemId: 'donut_mid',
+            itemName: '中甜甜圈',
+            count: r.bonusItems.donut_mid,
+          });
+        } else if (r.bonusItems.donut_large > 0) {
+          onPickupToast?.({
+            itemId: 'donut_large',
+            itemName: '大甜甜圈',
+            count: r.bonusItems.donut_large,
+          });
+        }
+        onToast(
+          `翻开星光球！首宠获得 +${r.expReward.toLocaleString()} 经验${r.doubleGrowthApplied ? '（双倍成长祝福 ×2！）' : ''}${r.bonusItems.donut_mid > 0 ? ' · 额外赠中甜甜圈 ×1！' : r.bonusItems.donut_large > 0 ? ' · 额外赠大甜甜圈 ×1！' : '！'}`,
+        );
+      } finally {
+        setFlipBusy(false);
+      }
       return;
     }
     let mirroredRemaining: number | null = null;
@@ -7293,22 +8010,22 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               <button
                 type="button"
                 className="flash-btn-blue"
-                disabled={hydrated.pearls < DRAGON_ORB_COST}
-                onClick={handleRollDragonOrb}
+                disabled={dragonBusy || hydrated.pearls < DRAGON_ORB_COST}
+                onClick={() => void handleRollDragonOrb()}
                 style={{ padding: '11px 12px', fontSize: 14.5, minHeight: 46, whiteSpace: 'nowrap' }}
               >
                 <PearlDot size={16} />
-                <span>珍珠寻珠 ({DRAGON_ORB_COST.toLocaleString()})</span>
+                <span>{dragonBusy ? '寻珠中…' : `珍珠寻珠 (${DRAGON_ORB_COST.toLocaleString()})`}</span>
               </button>
               <button
                 type="button"
                 className="sn-btn-slant"
-                disabled={dragonOrbs < 7}
-                onClick={handleSummonFairyDragon}
+                disabled={dragonBusy || dragonOrbs < 7}
+                onClick={() => void handleSummonFairyDragon()}
                 style={{ padding: '11px 14px', fontSize: 15, minHeight: 46, whiteSpace: 'nowrap' }}
               >
                 <HandPaintedIcon name="sparkle" size={18} />
-                <span>集齐 7 龙珠 · 召唤仙女龙</span>
+                <span>{dragonBusy ? '召唤中…' : '集齐 7 龙珠 · 召唤仙女龙'}</span>
               </button>
             </div>
           </div>
@@ -7644,7 +8361,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   <button
                     type="button"
                     className="flash-btn-primary"
-                    onClick={handleResetFlipBoard}
+                    disabled={flipBusy}
+                    onClick={() => void handleResetFlipBoard()}
                     style={{ padding: '3px 10px', fontSize: 12 }}
                   >
                     换一板星光球
@@ -8992,15 +9710,25 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
+  authoritativeAction,
   onPickupToast,
   onSwitchToBreed,
 }) => {
   const [selectedTier, setSelectedTier] = useState<'silver' | 'gold'>('silver');
   const [shaking, setShaking] = useState(false);
+  const [buying, setBuying] = useState(false);
   const [hatched, setHatched] = useState<{
     sprite: SpriteInstance;
     destination: 'party' | 'storage';
   } | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const silverCount = save.items.egg_silver ?? 0;
   const goldCount = save.items.egg_gold ?? 0;
@@ -9017,12 +9745,34 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
     return list.length > 0 ? list : ALL_SPECIES.slice(0, 20);
   }, []);
 
-  const handleBuyEgg = (tier: 'silver' | 'gold') => {
+  const handleBuyEgg = async (tier: 'silver' | 'gold') => {
+    if (shaking || buying) return;
     const price = tier === 'silver' ? EGG_SILVER_PRICE : EGG_GOLD_PRICE;
     const key = tier === 'silver' ? 'egg_silver' : 'egg_gold';
     const label = tier === 'silver' ? '白银精灵蛋' : '黄金精灵蛋';
     if (save.pearls < price) {
       onToast(`珍珠不足！购买【${label}】需要 ${price.toLocaleString()} 珍珠。`);
+      return;
+    }
+    if (authoritativeAction?.enabled) {
+      setBuying(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaEggShop({
+            slotIndex,
+            expectedVersion,
+            action: 'buy',
+            tier,
+          }),
+        );
+        if (!res) return;
+        setSelectedTier(tier);
+        audio.playSfx('coin');
+        onPickupToast?.({ itemId: res.result.itemId, itemName: label, count: 1 });
+        onToast(`购入【${label} ×1】！点击「立即孵化」揭晓新伙伴！`);
+      } finally {
+        if (mountedRef.current) setBuying(false);
+      }
       return;
     }
     onUpdateSave((prev) => ({
@@ -9036,8 +9786,8 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
     onToast(`购入【${label} ×1】！点击「立即孵化」揭晓新伙伴！`);
   };
 
-  const handleHatch = (tier: 'silver' | 'gold') => {
-    if (shaking) return;
+  const handleHatch = async (tier: 'silver' | 'gold') => {
+    if (shaking || buying) return;
     const key = tier === 'silver' ? 'egg_silver' : 'egg_gold';
     const owned = save.items[key] ?? 0;
     if (owned <= 0) {
@@ -9048,6 +9798,44 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
     setHatched(null);
     setShaking(true);
     audio.playSfx('ballShake');
+
+    if (authoritativeAction?.enabled) {
+      const minShake = new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 760);
+      });
+      const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+        actionGachaEggShop({
+          slotIndex,
+          expectedVersion,
+          action: 'hatch',
+          tier,
+        }),
+      );
+      if (!res || !res.result.sprite) {
+        if (mountedRef.current) setShaking(false);
+        return;
+      }
+      await minShake;
+      if (!mountedRef.current) return;
+      const r = res.result;
+      const newborn = r.sprite!;
+      const dest = r.destination ?? 'party';
+      const isShiny = Boolean(r.isShiny ?? newborn.isShiny);
+      const crown = r.crownGrade ?? newborn.crownGrade;
+      const speciesName = r.speciesName ?? getSpecies(newborn.speciesId).name;
+      setShaking(false);
+      setHatched({ sprite: newborn, destination: dest });
+      audio.playSfx(isShiny ? 'victoryFanfare' : 'catchSuccess');
+      onPickupToast?.({
+        itemName: `${isShiny ? '五品异色 ' : ''}${speciesName}`,
+        destination: dest === 'party' ? 'bag' : 'warehouse',
+        iconSrc: getSpriteAssetPath(newborn.speciesId, isShiny),
+      });
+      onToast(
+        `咔嚓破壳！${isShiny ? '【五品异色】' : ''}${speciesName}（${crown}品）已加入${dest === 'party' ? '随身队伍' : '精灵仓库'}！`,
+      );
+      return;
+    }
 
     window.setTimeout(() => {
       const pool = tier === 'silver' ? silverPool : goldPool;
@@ -9180,8 +9968,8 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
           <button
             type="button"
             className="flash-btn-blue"
-            disabled={save.pearls < EGG_SILVER_PRICE || shaking}
-            onClick={() => handleBuyEgg('silver')}
+            disabled={save.pearls < EGG_SILVER_PRICE || shaking || buying}
+            onClick={() => void handleBuyEgg('silver')}
             style={{ width: '100%', padding: '7px 8px', fontSize: 13 }}
           >
             <PearlDot size={13} />
@@ -9190,8 +9978,8 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
           <button
             type="button"
             className="sn-btn-slant"
-            disabled={silverCount <= 0 || shaking}
-            onClick={() => handleHatch('silver')}
+            disabled={silverCount <= 0 || shaking || buying}
+            onClick={() => void handleHatch('silver')}
             style={{ width: '100%', padding: '8px 10px', fontSize: 14 }}
           >
             立即孵化
@@ -9322,8 +10110,8 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
           <button
             type="button"
             className="flash-btn-primary"
-            disabled={save.pearls < EGG_GOLD_PRICE || shaking}
-            onClick={() => handleBuyEgg('gold')}
+            disabled={save.pearls < EGG_GOLD_PRICE || shaking || buying}
+            onClick={() => void handleBuyEgg('gold')}
             style={{ width: '100%', padding: '7px 8px', fontSize: 13 }}
           >
             <PearlDot size={13} />
@@ -9332,8 +10120,8 @@ export const EggHatcheryModal: React.FC<EggHatcheryModalProps> = ({
           <button
             type="button"
             className="sn-btn-slant"
-            disabled={goldCount <= 0 || shaking}
-            onClick={() => handleHatch('gold')}
+            disabled={goldCount <= 0 || shaking || buying}
+            onClick={() => void handleHatch('gold')}
             style={{ width: '100%', padding: '8px 10px', fontSize: 14 }}
           >
             立即孵化

@@ -100,6 +100,7 @@ import {
   type SaveStore,
 } from './engine/save.ts';
 import {
+  actionPetMegaEvolve,
   cancelServerTimer,
   claimServerMail,
   claimServerTimer,
@@ -117,6 +118,7 @@ import {
   onSessionReplaced,
   sendDuelInviteApi,
   startServerTimer,
+  type AuthoritativeActionBridge,
   type ServerPlayerMail,
 } from './engine/api.ts';
 import { createPendingSyncStore, readPendingSync } from './engine/pendingSync.ts';
@@ -642,6 +644,7 @@ export default function App() {
     saveSyncRef.current = new SaveSyncManager();
   }
   const saveSync = saveSyncRef.current;
+  const actionInFlightRef = useRef<boolean>(false);
 
   const mpClientRef = useRef<WorldMultiplayerClient | null>(null);
   if (!mpClientRef.current) {
@@ -1267,7 +1270,7 @@ export default function App() {
   useEffect(() => {
     if (screen !== 'world' || sessionLock || !saveRef.current) return;
     const id = window.setInterval(() => {
-      if (sessionLockRef.current || saveSync.hasConflict()) return;
+      if (sessionLockRef.current || saveSync.hasConflict() || actionInFlightRef.current) return;
       const prev = saveRef.current;
       if (!prev) return;
       const next: SaveSlot = {
@@ -2124,6 +2127,111 @@ export default function App() {
       handleQuotaHitTelemetry,
     ],
   );
+
+  const authoritativeAction = useMemo<AuthoritativeActionBridge>(() => {
+    const enabled = Boolean(authUser && !sessionLock);
+    return {
+      enabled,
+      run: async (exec) => {
+        if (!authUserRef.current || sessionLockRef.current || !saveRef.current) {
+          return null;
+        }
+        if (actionInFlightRef.current) {
+          return null;
+        }
+        const beforeSnap = saveSync.getSnapshot();
+        if (beforeSnap.status === 'conflict' || saveSync.hasConflict(saveRef.current.slotIndex)) {
+          audio.playSfx('errorBuzz');
+          showToast('进度正在核对中，请先处理上方提示后再继续操作哦！', 3000);
+          return null;
+        }
+
+        actionInFlightRef.current = true;
+        let actionSlotSave: SaveSlot | null = null;
+        let actionExpectedVersion: number | undefined;
+        try {
+          const flushed = await saveSync.flushIfDirty(saveRef.current);
+          if (sessionLockRef.current || !authUserRef.current || !saveRef.current) {
+            return null;
+          }
+          if (!flushed) {
+            const afterFlushSnap = saveSync.getSnapshot();
+            if (
+              afterFlushSnap.status === 'conflict' ||
+              saveSync.hasConflict(saveRef.current.slotIndex)
+            ) {
+              audio.playSfx('errorBuzz');
+              showToast('进度正在核对中，请先处理上方提示后再继续操作哦！', 3000);
+            } else {
+              audio.playSfx('errorBuzz');
+              showToast('网络开小差啦，当前进度还没保存好，请稍后再试！', 2800);
+            }
+            return null;
+          }
+
+          const cur = saveRef.current;
+          const expectedVersion = saveSync.getSnapshot().versions[cur.slotIndex];
+          actionSlotSave = cur;
+          actionExpectedVersion = expectedVersion;
+
+          const res = await exec({ slotIndex: cur.slotIndex, expectedVersion });
+          if (sessionLockRef.current) {
+            return null;
+          }
+
+          const nextSave = ensureV3State(res.save);
+          saveRef.current = nextSave;
+          setSave(nextSave);
+          setStore(saveSlot(nextSave, localOwnerId()));
+          saveSync.adoptServerVersion(res.slotIndex, res.version, nextSave);
+          if (res.quotaState) {
+            quotaHookRef.current.adoptSnapshot(res.quotaState);
+          }
+          return res;
+        } catch (err) {
+          if (sessionLockRef.current) {
+            return null;
+          }
+          if (isApiError(err)) {
+            if (err.code === 'SESSION_REPLACED') {
+              return null;
+            }
+            if (err.status === 409 && err.conflict) {
+              const conflictLocalSave = actionSlotSave ?? saveRef.current;
+              if (conflictLocalSave) {
+                saveSync.raiseConflict({
+                  slotIndex: conflictLocalSave.slotIndex,
+                  serverVersion: err.conflict.serverVersion,
+                  updatedAt: err.conflict.updatedAt,
+                  serverSave: ensureV3State(err.conflict.save),
+                  localSave: conflictLocalSave,
+                  localBaseVersion: actionExpectedVersion ?? null,
+                });
+              }
+              audio.playSfx('errorBuzz');
+              showToast('冒险进度在别处有更新，已为你拉取最新进度！', 3200);
+              return null;
+            }
+            if (
+              err.code === 'QUOTA_EXCEEDED' ||
+              err.code === 'INSUFFICIENT_VOUCHERS' ||
+              err.code === 'VOUCHER_DISABLED'
+            ) {
+              void quotaHookRef.current.refresh();
+            }
+            audio.playSfx('errorBuzz');
+            showToast(err.message, 2800);
+            return null;
+          }
+          audio.playSfx('errorBuzz');
+          showToast('网络开小差啦，请稍后再试！', 2600);
+          return null;
+        } finally {
+          actionInFlightRef.current = false;
+        }
+      },
+    };
+  }, [authUser, sessionLock, saveSync, showToast]);
 
   const effectiveBattleConfig = useMemo<BattleConfig | null>(() => {
     if (!battle) return null;
@@ -3629,6 +3737,37 @@ export default function App() {
     (inst: SpriteInstance) => {
       const sp = getSpecies(inst.speciesId);
       if (!sp.megaTo) return;
+      if (authoritativeAction.enabled) {
+        void (async () => {
+          const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+            actionPetMegaEvolve({
+              slotIndex,
+              expectedVersion,
+              spriteUid: inst.uid,
+            }),
+          );
+          if (!res) return;
+          const r = res.result;
+          const toDef = getSpecies(r.toSpeciesId);
+          setActiveModal(null);
+          audio.playSfx('evolve');
+          setMegaCinema({
+            uid: r.spriteUid,
+            fromSpeciesId: r.fromSpeciesId,
+            toSpeciesId: r.toSpeciesId,
+            spriteName: inst.nickname || r.toName || toDef.name,
+            isShiny: r.isShiny,
+            statDelta: r.statDelta,
+          });
+          showToast(
+            r.upgradedToShiny
+              ? `超进化觉醒！【${r.fromName}】蜕变为五品异色【${r.toName}】！`
+              : `超进化觉醒！【${r.fromName}】成功进化为【${r.toName}】！`,
+            3600,
+          );
+        })();
+        return;
+      }
       const toDef = getSpecies(sp.megaTo);
       const before = calcStats(inst, activeCostumeBonus);
       const preview = { ...inst };
@@ -3671,7 +3810,7 @@ export default function App() {
         statDelta: delta,
       });
     },
-    [activeCostumeBonus, updateSave],
+    [activeCostumeBonus, authoritativeAction, showToast, updateSave],
   );
 
   // NPC Interaction dispatcher (with deduplicated Shenshou bosses + cancel button + Nicola Ch.8 choice!)
@@ -7197,6 +7336,7 @@ export default function App() {
                   save={save}
                   onUpdateSave={updateSave}
                   quota={quotaController}
+                  authoritativeAction={authoritativeAction}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -7220,6 +7360,7 @@ export default function App() {
                   initialKind={activeModal.initialKind}
                   onUpdateSave={updateSave}
                   quota={quotaController}
+                  authoritativeAction={authoritativeAction}
                   onOpenEvAllocator={() => setActiveModal({ kind: 'ev_allocator' })}
                   onPickupToast={showPickupToast}
                   onToast={showToast}
@@ -7233,6 +7374,7 @@ export default function App() {
                   initialSpriteUid={activeModal.initialSpriteUid}
                   onUpdateSave={updateSave}
                   quota={quotaController}
+                  authoritativeAction={authoritativeAction}
                   onOpenTrainHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'train' })}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -7257,6 +7399,7 @@ export default function App() {
                   save={save}
                   onUpdateSave={updateSave}
                   quota={quotaController}
+                  authoritativeAction={authoritativeAction}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -7279,6 +7422,7 @@ export default function App() {
                   initialTab={activeModal.initialTab}
                   onUpdateSave={updateSave}
                   quota={quotaController}
+                  authoritativeAction={authoritativeAction}
                   onStartLegendBattle={handleStartLegendBattle}
                   onStartWeatherBattle={handleStartWeatherBattle}
                   onStartDreamBattle={handleStartDreamBattle}
@@ -7307,6 +7451,7 @@ export default function App() {
                 <EggHatcheryModal
                   save={save}
                   onUpdateSave={updateSave}
+                  authoritativeAction={authoritativeAction}
                   onPickupToast={showPickupToast}
                   onSwitchToBreed={() => setActiveModal({ kind: 'home', tab: 'breed' })}
                   onToast={showToast}
