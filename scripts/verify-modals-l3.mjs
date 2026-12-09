@@ -593,10 +593,8 @@ async function main() {
   // executes cleanly from Node while the page is unloaded (no SaveSyncManager 409 race).
   const authToken = reg.body?.token || '';
   const demoSnapshot = await evalJs(`(() => {
-    const storeKey = Object.keys(localStorage).find((k) => /^snjlw_save_v/.test(k)) || 'snjlw_save_v1';
-    const store = JSON.parse(localStorage.getItem(storeKey) || '{}');
-    const list = Array.isArray(store.slots) ? store.slots : [];
-    return { storeKey, slot: list[1] || list.find(Boolean) || null };
+    const slot = window.__SNJLW__?.getSave?.() || null;
+    return { slot };
   })()`);
 
   const seedSaveAndReload = async (mutatorFn) => {
@@ -626,19 +624,7 @@ async function main() {
 
     await cdp('Page.navigate', { url: baseUrl });
     await waitFor(evalJs, `document.querySelector('button[aria-label="开始游戏"], .j92-role-card.is-filled, .hud-map-pill')`, 12000);
-    // Sync localStorage mirror so local hydration matches freshly seeded server slot 1
-    await evalJs(`(() => {
-      const k = ${JSON.stringify(demoSnapshot.storeKey)};
-      let store = {};
-      try { store = JSON.parse(localStorage.getItem(k) || '{}'); } catch {}
-      if (!Array.isArray(store.slots)) store.slots = [null, null, null];
-      store.slots[1] = ${JSON.stringify(copy)};
-      localStorage.setItem(k, JSON.stringify(store));
-      for (const lk of Object.keys(localStorage)) {
-        if (/pending|sync/i.test(lk)) localStorage.removeItem(lk);
-      }
-    })()`);
-    // Navigate smoothly into slot 1 world
+    // Navigate smoothly into slot 1 world (server is the sole authoritative save source)
     for (let i = 0; i < 6; i++) {
       const inWorld = await evalJs(`Boolean(document.querySelector('.hud-map-pill'))`);
       if (inWorld) break;
@@ -1028,9 +1014,7 @@ async function main() {
   await sleep(260);
   const ill0 = await evalJs(`(() => {
     const st = window.__SNJLW__.stats();
-    const k = Object.keys(localStorage).find((x) => /^snjlw_save_v/.test(x)) || 'snjlw_save_v1';
-    const store = JSON.parse(localStorage.getItem(k) || '{}');
-    const slot = (store.slots || [])[1];
+    const slot = window.__SNJLW__?.getSave?.() || null;
     return { inBattle: st.inBattle, modal: st.activeModal?.kind, illusionLeft: slot?.daily?.illusionLeft };
   })()`);
   assertCheck(

@@ -319,6 +319,19 @@ export class SaveSyncManager {
     void this.flushSave();
   }
 
+  /** 网络探活确认服务端已恢复且当前没有待传脏快照时，从离线态恢复到已同步态 */
+  markOnlineRecovered(): void {
+    if (!this.enabled || this.frozen || this.conflict) return;
+    if (this.status !== 'offline') return;
+    if (this.dirtySlot !== null) {
+      this.retryNow();
+      return;
+    }
+    this.lastError = null;
+    this.status = this.lastSyncedAt ? 'synced' : 'idle';
+    this.emit();
+  }
+
   private recordSentUpdatedAt(updatedAt: string | undefined): void {
     if (!updatedAt || typeof updatedAt !== 'string') return;
     const idx = this.recentSentUpdatedAts.indexOf(updatedAt);

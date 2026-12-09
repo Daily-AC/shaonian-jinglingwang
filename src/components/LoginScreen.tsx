@@ -6,7 +6,6 @@ import { MAPS } from '../data/world.ts';
 import { isApiError, loginAccount, registerAccount } from '../engine/api.ts';
 import { trackEvent } from '../engine/telemetry.ts';
 import { audio } from '../engine/audio.ts';
-import { getDisplaySpeciesId } from '../engine/core.ts';
 import type { SaveStore } from '../engine/save.ts';
 import { assetUrl } from '../utils/assetUrl.ts';
 import { resolveHeroCostumeSprite } from './FlashChrome.tsx';
@@ -423,24 +422,32 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     const filledCount = serverSlots.filter(Boolean).length;
     const hasTopStrip = Boolean(errorMsg) || Boolean(inlineNotice);
 
-    const activeLead = activeSlotCached
-      ? (activeSlotCached.party.find((p) => p.uid === activeSlotCached.followUid) ?? activeSlotCached.party[0] ?? null)
+    const activePartyPreview = activeSlotSummary?.partyPreview ?? [];
+    const activeParty =
+      activeSlotCached && activeSlotCached.party.length > 0
+        ? activeSlotCached.party.slice(0, 6)
+        : activePartyPreview;
+    const activeFollowUid = activeSlotCached?.followUid ?? activeSlotSummary?.followUid;
+    const activeLead = activeParty.length > 0
+      ? (activeParty.find((p) => p.uid === activeFollowUid) ?? activeParty[0] ?? null)
       : null;
     const activeLeadDisplayId = activeLead
-      ? getDisplaySpeciesId(activeLead)
+      ? (activeLead.displaySpeciesId ?? activeLead.speciesId)
       : activeSlotSummary?.starterId ?? null;
+    const activeGender = activeSlotCached?.gender ?? activeSlotSummary?.gender;
+    const activeCostumeId =
+      activeSlotCached?.equippedCostumeId ?? activeSlotSummary?.equippedCostumeId;
     const activeHeroSprite = activeSlotSummary
       ? assetUrl(
           resolveHeroCostumeSprite(
-            activeSlotCached?.gender === 'F' ? 'girl' : 'boy',
-            activeSlotCached?.equippedCostumeId,
+            activeGender === 'F' ? 'girl' : 'boy',
+            activeCostumeId,
           ),
         )
       : null;
     const activeMapName = activeSlotSummary
       ? (MAPS[activeSlotSummary.mapId as MapId]?.name ?? activeSlotSummary.mapId)
       : '';
-    const activeParty = activeSlotCached?.party.slice(0, 6) ?? [];
     const activeStarterSpecies = activeSlotSummary ? getSpecies(activeSlotSummary.starterId) : null;
     const isConfirmingActiveDelete = Boolean(activeSlotSummary && confirmDeleteIdx === selectedIdx);
 
@@ -618,7 +625,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                             {activeLead ? (
                               <>
                                 <span className="csel-gh-stat-val">Lv.{activeLead.level}</span>
-                                <span>{activeLead.nickname || getSpecies(getDisplaySpeciesId(activeLead)).name}</span>
+                                <span>{activeLead.nickname || getSpecies(activeLead.displaySpeciesId ?? activeLead.speciesId).name}</span>
                               </>
                             ) : (
                               <>
@@ -655,7 +662,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                             {[0, 1, 2, 3, 4, 5].map((partyPos) => {
                               const pet = activeParty[partyPos];
                               if (pet) {
-                                const displayId = getDisplaySpeciesId(pet);
+                                const displayId = pet.displaySpeciesId ?? pet.speciesId;
                                 const petName = pet.nickname || getSpecies(displayId).name;
                                 return (
                                   <div
@@ -881,15 +888,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   const summary: SaveSlotSummary | null = serverSlots[idx];
                   const cached: SaveSlot | null = cachedStore.slots[idx];
                   const isSelected = selectedIdx === idx;
-                  const lead = cached
-                    ? (cached.party.find((p) => p.uid === cached.followUid) ?? cached.party[0] ?? null)
+                  const slotParty =
+                    cached && cached.party.length > 0
+                      ? cached.party
+                      : (summary?.partyPreview ?? []);
+                  const slotFollowUid = cached?.followUid ?? summary?.followUid;
+                  const lead = slotParty.length > 0
+                    ? (slotParty.find((p) => p.uid === slotFollowUid) ?? slotParty[0] ?? null)
                     : null;
-                  const leadDisplayId = lead ? getDisplaySpeciesId(lead) : summary?.starterId ?? null;
+                  const leadDisplayId = lead
+                    ? (lead.displaySpeciesId ?? lead.speciesId)
+                    : summary?.starterId ?? null;
+                  const slotGender = cached?.gender ?? summary?.gender;
+                  const slotCostumeId = cached?.equippedCostumeId ?? summary?.equippedCostumeId;
                   const heroSprite = summary
                     ? assetUrl(
                         resolveHeroCostumeSprite(
-                          cached?.gender === 'F' ? 'girl' : 'boy',
-                          cached?.equippedCostumeId,
+                          slotGender === 'F' ? 'girl' : 'boy',
+                          slotCostumeId,
                         ),
                       )
                     : null;

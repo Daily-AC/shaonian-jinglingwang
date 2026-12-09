@@ -56,6 +56,16 @@
     );
 }
 
+.sguard-gh-scrim--reconnect {
+  z-index: 135;
+  background:
+    radial-gradient(
+      ellipse 72% 62% at 50% 42%,
+      rgba(60, 32, 14, 0.7) 0%,
+      rgba(22, 10, 4, 0.84) 100%
+    );
+}
+
 /* ---------- 2. Cedar-Wood Outer Frame + Brass Corner Rivets ---------- */
 .sguard-gh-frame {
   position: relative;

@@ -89,16 +89,12 @@ import {
   clearUserLocalCache,
   createDemoMemorySave,
   createFreshSave,
-  deleteSlot,
   ensureV3State,
   exportSaveJson,
   getVirtualDayKey,
   grantHonorPoints,
-  loadSaveStore,
   recordDailyTask,
   refreshDailyIfNeeded,
-  SAVE_VERSION,
-  saveSlot,
   type SaveStore,
 } from './engine/save.ts';
 import {
@@ -123,13 +119,18 @@ import {
   type AuthoritativeActionBridge,
   type ServerPlayerMail,
 } from './engine/api.ts';
-import { createPendingSyncStore, readPendingSync } from './engine/pendingSync.ts';
 import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
 import {
+  applyCloudSlotToSync,
   applyConflictResolutionUseServer,
-  applyLoadedSlotToSync,
+  clearLastSlotPref,
+  createEmptyMemoryStore,
   finalizeServerConfirmOnReady,
   prepareServerConfirmSave,
+  putSlotInMemoryStore,
+  readLastSlotPref,
+  removeSlotFromMemoryStore,
+  writeLastSlotPref,
 } from './engine/slotEntryFlow.ts';
 import { WorldMultiplayerClient, type MultiplayerSnapshot } from './engine/multiplayer.ts';
 import { createTabLock, type TabLockController } from './engine/tabLock.ts';
@@ -564,8 +565,6 @@ const QUICK_CHAT_PHRASES: ReadonlyArray<string> = [
   '太帅啦！',
 ];
 
-const WALK_LOCAL_WRITE_MS = 5000;
-
 type SocialActiveModal =
   | { kind: 'trainer_card'; quwanId: string; nickname: string }
   | { kind: 'friends'; visitQuwanId?: string; visitNickname?: string }
@@ -624,20 +623,16 @@ export default function App() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const authUserRef = useRef<AuthUser | null>(null);
   authUserRef.current = authUser;
-  // 本地存档写进哪个账号的缓存：会话过期（401）后账号被清空，仍写回最后登录的那个账号，不碰无账号的旧缓存
-  const lastAuthUserIdRef = useRef<number | null>(null);
-  if (authUser) lastAuthUserIdRef.current = authUser.id;
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [serverSlots, setServerSlots] = useState<SaveSlotsTuple>([null, null, null]);
   const [loginInitialMode, setLoginInitialMode] = useState<'login' | 'register'>('login');
 
-  const [store, setStore] = useState<SaveStore>({
-    version: SAVE_VERSION,
-    lastSlotIndex: null,
-    slots: [null, null, null],
-  });
+  const [store, setStore] = useState<SaveStore>(() => createEmptyMemoryStore());
   const storeRef = useRef<SaveStore>(store);
   storeRef.current = store;
+  const putMemorySlot = useCallback((slot: SaveSlot) => {
+    setStore((prev) => putSlotInMemoryStore(prev, slot));
+  }, []);
   const [screen, setScreen] = useState<ScreenMode>('splash');
   const screenRef = useRef<ScreenMode>('splash');
   screenRef.current = screen;
@@ -663,7 +658,6 @@ export default function App() {
   const [save, setSave] = useState<SaveSlot | null>(null);
   const saveRef = useRef<SaveSlot | null>(null);
   saveRef.current = save;
-  const localOwnerId = (): number | undefined => authUserRef.current?.id ?? lastAuthUserIdRef.current ?? undefined;
 
   const saveSyncRef = useRef<SaveSyncManager | null>(null);
   if (!saveSyncRef.current) {
@@ -688,29 +682,58 @@ export default function App() {
   const tabLockRef = useRef<TabLockController | null>(null);
   const [updateReloading, setUpdateReloading] = useState(false);
   const updateAutoFlushedRef = useRef(false);
+  const [browserOnline, setBrowserOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+  );
   const [connectionLost, setConnectionLost] = useState(false);
-  // 按账号记录没传上去的进度，刷新后选角时对账
-  useEffect(() => {
-    saveSync.setPendingStore(authUser ? createPendingSyncStore(authUser.id) : null);
-  }, [authUser?.id, saveSync]);
-  // 存档传不上去，或在公共地图上联机断开超过 6 秒，告诉玩家在重连（短暂抖动不打扰）
+  const connectionLostRef = useRef<boolean>(false);
+  connectionLostRef.current = connectionLost;
+  const [reconnectingNow, setReconnectingNow] = useState(false);
+  // 纯云端在线守卫：断网、同步失败或公共地图联机持续断开时暂停离线操作并提示重连（短暂抖动与滚动更新不打扰）
   const linkDown =
     screen === 'world' &&
     Boolean(authUser) &&
     !sessionLock &&
-    (syncSnap.status === 'offline' ||
+    !mpSnap.serverUpdating &&
+    (!browserOnline ||
+      syncSnap.status === 'offline' ||
       (mpSnap.status !== 'connected' &&
         mpSnap.status !== 'evicted' &&
         save !== null &&
         !PRIVATE_SOLO_MAPS.has(save.mapId)));
   useEffect(() => {
     if (!linkDown) return undefined;
-    const timer = window.setTimeout(() => setConnectionLost(true), 6000);
+    const delayMs = !browserOnline ? 1200 : 4000;
+    const timer = window.setTimeout(() => setConnectionLost(true), delayMs);
     return () => {
       window.clearTimeout(timer);
       setConnectionLost(false);
     };
-  }, [linkDown]);
+  }, [linkDown, browserOnline]);
+
+  const handleManualReconnect = useCallback(() => {
+    if (reconnectingNow || sessionLockRef.current) return;
+    setReconnectingNow(true);
+    audio.playSfx('click');
+    if (typeof navigator !== 'undefined') {
+      setBrowserOnline(navigator.onLine !== false);
+    }
+    saveSync.retryNow();
+    mpClient.reconnectNow();
+    void fetch('/api/health', { cache: 'no-store' })
+      .then((res) => {
+        if (res.ok && !sessionLockRef.current) {
+          setBrowserOnline(true);
+          saveSync.markOnlineRecovered();
+        }
+      })
+      .catch(() => {
+        // Still offline; automatic retry continues
+      })
+      .finally(() => {
+        window.setTimeout(() => setReconnectingNow(false), 600);
+      });
+  }, [mpClient, reconnectingNow, saveSync]);
   const motionRef = useRef<{ facing: 'left' | 'right'; dirY: 'f' | 'b'; moving: boolean }>({
     facing: 'right',
     dirY: 'f',
@@ -1152,18 +1175,20 @@ export default function App() {
       .then((res) => {
         if (cancelled) return;
         if (res.authenticated && res.user) {
+          // 主动清扫历史单机版本遗留在浏览器的 localStorage 存档与 pendingSync 缓存
+          clearUserLocalCache(res.user.id);
           setAuthUser(res.user);
           setServerSlots(res.slots as SaveSlotsTuple);
           saveSync.setEnabled(true);
           saveSync.seedSlotVersions(res.slots as SaveSlotsTuple);
-          setStore(loadSaveStore(res.user.id));
+          setStore(createEmptyMemoryStore(readLastSlotPref(res.user.id)));
         } else {
           setAuthUser(null);
           setServerSlots([null, null, null]);
           if (!sessionLockRef.current) {
             saveSync.reset();
           }
-          setStore({ version: SAVE_VERSION, lastSlotIndex: null, slots: [null, null, null] });
+          setStore(createEmptyMemoryStore());
         }
       })
       .catch(() => {
@@ -1183,31 +1208,35 @@ export default function App() {
         ),
     );
 
-    // 走路途中本地存档是限频写的：离开页面、切到后台时补写最新一份。
-    // 只写进当前账号自己的缓存；会话过期或页面冻结后不再写本地缓存，避免旧页覆盖新页缓存
-    const persistLocalNow = () => {
-      if (sessionLockRef.current) return;
-      const uid = localOwnerId();
-      if (saveRef.current && screenRef.current === 'world' && uid) {
-        saveSlot(saveRef.current, uid);
-      }
-    };
     const onHidden = () => {
       if (sessionLockRef.current) return;
-      if (document.visibilityState === 'hidden') persistLocalNow();
-      else saveSync.retryNow();
+      if (document.visibilityState !== 'hidden') {
+        saveSync.retryNow();
+        mpClient.reconnectNow();
+      }
     };
     const onOnline = () => {
+      setBrowserOnline(true);
       if (sessionLockRef.current) return;
       saveSync.retryNow();
+      mpClient.reconnectNow();
+      void fetch('/api/health', { cache: 'no-store' })
+        .then((res) => {
+          if (res.ok && !sessionLockRef.current) {
+            saveSync.markOnlineRecovered();
+          }
+        })
+        .catch(() => {});
+    };
+    const onOffline = () => {
+      setBrowserOnline(false);
     };
     const onUnload = () => {
-      persistLocalNow();
       mpClient.disconnect(1000, 'PAGE_UNLOAD');
     };
     window.addEventListener('beforeunload', onUnload);
-    window.addEventListener('pagehide', persistLocalNow);
     window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     document.addEventListener('visibilitychange', onHidden);
 
     return () => {
@@ -1217,8 +1246,8 @@ export default function App() {
       unsubMp();
       detachLifecycle();
       window.removeEventListener('beforeunload', onUnload);
-      window.removeEventListener('pagehide', persistLocalNow);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', onHidden);
       mpClient.disconnect(1000, 'APP_UNMOUNT');
     };
@@ -1319,9 +1348,16 @@ export default function App() {
 
   // Silent 10s playtime persistence (side-effect free outside setSave updater!)
   useEffect(() => {
-    if (screen !== 'world' || sessionLock || !saveRef.current) return;
+    if (screen !== 'world' || sessionLock || connectionLost || !saveRef.current) return;
     const id = window.setInterval(() => {
-      if (sessionLockRef.current || saveSync.hasConflict() || actionInFlightRef.current) return;
+      if (
+        sessionLockRef.current ||
+        connectionLostRef.current ||
+        saveSync.hasConflict() ||
+        actionInFlightRef.current
+      ) {
+        return;
+      }
       const prev = saveRef.current;
       if (!prev) return;
       const next: SaveSlot = {
@@ -1331,14 +1367,14 @@ export default function App() {
       };
       saveRef.current = next;
       setSave(next);
-      setStore(saveSlot(next, localOwnerId()));
+      putMemorySlot(next);
       if (authUserRef.current) {
         // 游玩时长不急着上云：搭下一次真正的进度存档，或最多攒一分钟
         saveSync.scheduleSave(next, { lazy: true });
       }
     }, 10000);
     return () => window.clearInterval(id);
-  }, [screen, activeSlotIdx, sessionLock, saveSync]);
+  }, [screen, activeSlotIdx, sessionLock, connectionLost, saveSync, putMemorySlot]);
 
   const enqueueRewardCelebration = useCallback((payload: RewardCelebrationPayload) => {
     if (!payload.entries.length) return;
@@ -1410,6 +1446,13 @@ export default function App() {
     screen === 'world' && hasNewVersion && !battle && !sessionLock;
   const showBattleDeferredUpdatePill =
     screen === 'world' && hasNewVersion && Boolean(battle) && !sessionLock;
+  const showReconnectOverlay =
+    screen === 'world' &&
+    Boolean(authUser) &&
+    connectionLost &&
+    !sessionLock &&
+    !showMandatoryUpdateModal &&
+    !mpSnap.serverUpdating;
 
   useEffect(() => {
     if (!showMandatoryUpdateModal) {
@@ -1418,10 +1461,6 @@ export default function App() {
     }
     if (updateAutoFlushedRef.current) return;
     updateAutoFlushedRef.current = true;
-    const uid = localOwnerId();
-    if (saveRef.current && uid) {
-      saveSlot(saveRef.current, uid);
-    }
     void flushSaveNow();
   }, [showMandatoryUpdateModal, flushSaveNow]);
 
@@ -1429,10 +1468,6 @@ export default function App() {
     if (updateReloading || sessionLockRef.current) return;
     setUpdateReloading(true);
     audio.playSfx('click');
-    const uid = localOwnerId();
-    if (saveRef.current && uid) {
-      saveSlot(saveRef.current, uid);
-    }
     const flushPromise = flushSaveNow().catch(() => false);
     const timeoutPromise = new Promise<void>((resolve) => {
       window.setTimeout(resolve, 2500);
@@ -1444,7 +1479,7 @@ export default function App() {
 
   // Block Escape dismissal while any mandatory blocking overlay is active
   useEffect(() => {
-    if (!sessionLock && !showMandatoryUpdateModal) return;
+    if (!sessionLock && !showMandatoryUpdateModal && !showReconnectOverlay) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -1453,7 +1488,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [sessionLock, showMandatoryUpdateModal]);
+  }, [sessionLock, showMandatoryUpdateModal, showReconnectOverlay]);
 
   // Flush dirty save immediately whenever a modal closes (shop/gacha/egg/costume/EV/etc.)
   const prevModalRef = useRef<AppActiveModal>(null);
@@ -1466,7 +1501,7 @@ export default function App() {
 
   const updateSave = useCallback(
     (updater: (prev: SaveSlot) => SaveSlot, opts?: { lazy?: boolean }) => {
-      if (sessionLockRef.current) return;
+      if (sessionLockRef.current || connectionLostRef.current) return;
       const prev = saveRef.current;
       if (!prev) return;
       const updated = updater(prev);
@@ -1474,18 +1509,17 @@ export default function App() {
       const next: SaveSlot = { ...updated, updatedAt: new Date().toISOString() };
       saveRef.current = next;
       setSave(next);
-      setStore(saveSlot(next, localOwnerId()));
+      putMemorySlot(next);
       if (authUserRef.current) {
         saveSync.scheduleSave(next, opts);
       }
     },
-    [saveSync],
+    [saveSync, putMemorySlot],
   );
 
-  const lastWalkLocalWriteRef = useRef(0);
   const persistPlayerPosition = useCallback(
     (pos: { x: number; y: number }, syncReactState: boolean) => {
-      if (sessionLockRef.current) return;
+      if (sessionLockRef.current || connectionLostRef.current) return;
       const prev = saveRef.current;
       if (!prev) return;
       const samePos = prev.pos?.x === pos.x && prev.pos?.y === pos.y;
@@ -1499,20 +1533,12 @@ export default function App() {
           saveSync.scheduleSave(next, { lazy: true });
         }
       }
-      // 整份存档序列化很重（大存档几百 KB）：走路途中最多 5 秒写一次本地，停步时一定写
-      const nowMs = Date.now();
-      if (!syncReactState && !samePos && nowMs - lastWalkLocalWriteRef.current >= WALK_LOCAL_WRITE_MS) {
-        lastWalkLocalWriteRef.current = nowMs;
-        saveSlot(next, localOwnerId());
-      }
       if (syncReactState) {
-        lastWalkLocalWriteRef.current = nowMs;
-        saveSlot(next, localOwnerId());
         setSave(next);
-        setStore(loadSaveStore(authUserRef.current?.id));
+        putMemorySlot(next);
       }
     },
-    [saveSync],
+    [saveSync, putMemorySlot],
   );
 
   // Smooth 9-ball quick transition (used ONLY when required assets are already cached locally)
@@ -2059,13 +2085,13 @@ export default function App() {
         };
         saveRef.current = next;
         setSave(next);
-        setStore(saveSlot(next, localOwnerId()));
+        putMemorySlot(next);
         saveSync.adoptServerVersion(updatedSlot.slotIndex, updatedSlot.version, next);
       } else {
         saveSync.adoptServerVersion(updatedSlot.slotIndex, updatedSlot.version);
       }
     },
-    [saveSync],
+    [saveSync, putMemorySlot],
   );
 
   useEffect(() => {
@@ -2210,7 +2236,7 @@ export default function App() {
     return {
       enabled,
       run: async (exec) => {
-        if (!authUserRef.current || sessionLockRef.current || !saveRef.current) {
+        if (!authUserRef.current || sessionLockRef.current || connectionLostRef.current || !saveRef.current) {
           return null;
         }
         if (actionInFlightRef.current) {
@@ -2259,7 +2285,7 @@ export default function App() {
           const nextSave = ensureV3State(res.save);
           saveRef.current = nextSave;
           setSave(nextSave);
-          setStore(saveSlot(nextSave, localOwnerId()));
+          putMemorySlot(nextSave);
           saveSync.adoptServerVersion(res.slotIndex, res.version, nextSave);
           if (res.quotaState) {
             quotaHookRef.current.adoptSnapshot(res.quotaState);
@@ -2377,7 +2403,7 @@ export default function App() {
         showToast('请先登录账号后再领取官方回信谢礼哦！', 2600);
         return false;
       }
-      if (sessionLockRef.current) {
+      if (sessionLockRef.current || connectionLostRef.current) {
         return false;
       }
       if (saveSync.hasConflict()) {
@@ -2404,7 +2430,7 @@ export default function App() {
               };
               saveRef.current = next;
               setSave(next);
-              setStore(saveSlot(next, localOwnerId()));
+              putMemorySlot(next);
               const adopted = saveSync.adoptServerVersion(updated.slotIndex, updated.version, next);
               if (!adopted) {
                 // 服务端版本号存在跨度（别处有未同步更新），立刻触发一次带旧版本号的校验拉回完整云端进度
@@ -2720,7 +2746,7 @@ export default function App() {
       if (!dest) return;
       const prevStep = computeTutorialStep(saveRef.current);
       const applyMove = () => {
-        if (sessionLockRef.current || screenRef.current !== 'world') return;
+        if (sessionLockRef.current || connectionLostRef.current || screenRef.current !== 'world') return;
         setActiveModal(null);
         setDialogue(null);
         const prev = saveRef.current;
@@ -2740,7 +2766,7 @@ export default function App() {
         };
         saveRef.current = updated;
         setSave(updated);
-        setStore(saveSlot(updated, localOwnerId()));
+        putMemorySlot(updated);
         flushSaveNow(updated);
         window.setTimeout(() => {
           if (announced) showUnlockBanner(announced);
@@ -3679,7 +3705,7 @@ export default function App() {
       // Single pure write + immediate server sync (strict-mode safe!)
       saveRef.current = updated;
       setSave(updated);
-      setStore(saveSlot(updated, localOwnerId()));
+      putMemorySlot(updated);
       flushSaveNow(updated);
 
       if (pendingMilestoneMails.length > 0 && authUserRef.current && !sessionLockRef.current) {
@@ -4363,7 +4389,7 @@ export default function App() {
 
   // V3 Route 15 Hot Spring full soak completion reward (60,000 EXP or 120,000 EXP for VIP3+!)
   const completeHotSpringSoak = useCallback(async () => {
-    if (soakClaimInFlightRef.current || sessionLockRef.current) return;
+    if (soakClaimInFlightRef.current || sessionLockRef.current || connectionLostRef.current) return;
     const cur = saveRef.current;
     if (!cur) return;
 
@@ -4472,7 +4498,7 @@ export default function App() {
     const taskRes = recordDailyTask(baseNext, 'act_hotspring');
     saveRef.current = taskRes.save;
     setSave(taskRes.save);
-    setStore(saveSlot(taskRes.save, localOwnerId()));
+    putMemorySlot(taskRes.save);
     flushSaveNow(taskRes.save);
 
     const eggName = ITEMS[eggId]?.name ?? '温泉蛋';
@@ -5106,6 +5132,7 @@ export default function App() {
           },
         };
       },
+      getSave: () => saveRef.current,
       goScreen: (s: ScreenMode) => {
         setActiveModal(null);
         setDialogue(null);
@@ -5118,8 +5145,9 @@ export default function App() {
         demo.flags.tutorialStep = 6;
         demo.flags.xiaowuWarmupDone = true;
         demo.flags.skipGuides = true;
-        setStore(saveSlot(demo, localOwnerId()));
+        putMemorySlot(demo);
         setActiveSlotIdx(1);
+        saveRef.current = demo;
         setSave(demo);
         setActiveModal(null);
         setDialogue(null);
@@ -5137,10 +5165,10 @@ export default function App() {
       },
       clearAllSaves: () => {
         const uid = authUserRef.current?.id;
-        deleteSlot(0, uid);
-        deleteSlot(1, uid);
-        deleteSlot(2, uid);
-        setStore(loadSaveStore(uid));
+        clearUserLocalCache(uid);
+        clearLastSlotPref(uid);
+        setStore(createEmptyMemoryStore());
+        saveRef.current = null;
         setSave(null);
         setActiveModal(null);
         setDialogue(null);
@@ -5572,16 +5600,17 @@ export default function App() {
                 preloadAbortRef.current?.abort();
                 setSessionLock(null);
                 sessionLockRef.current = null;
+                // 主动清扫历史遗留的 localStorage 业务存档与 pendingSync，确立纯云端唯一真源
+                clearUserLocalCache(user.id);
                 setAuthUser(user);
                 setServerSlots(slots);
                 saveSync.reset();
                 saveSync.setEnabled(true);
-                saveSync.setPendingStore(createPendingSyncStore(user.id));
                 saveSync.seedSlotVersions(slots);
                 saveRef.current = null;
                 setSave(null);
                 pendingLoadedSaveRef.current = null;
-                setStore(loadSaveStore(user.id));
+                setStore(createEmptyMemoryStore(readLastSlotPref(user.id)));
               }}
               onLogout={async () => {
                 const uid = authUserRef.current?.id;
@@ -5599,11 +5628,11 @@ export default function App() {
                   // ignore network error on logout
                 }
                 clearUserLocalCache(uid);
-                lastAuthUserIdRef.current = null;
+                clearLastSlotPref(uid);
                 saveSync.reset();
                 setAuthUser(null);
                 setServerSlots([null, null, null]);
-                setStore({ version: SAVE_VERSION, lastSlotIndex: null, slots: [null, null, null] });
+                setStore(createEmptyMemoryStore());
                 saveRef.current = null;
                 setSave(null);
                 pendingLoadedSaveRef.current = null;
@@ -5614,7 +5643,7 @@ export default function App() {
                 audio.playSfx('click');
                 const uidBefore = authUserRef.current?.id;
                 const entryEpoch = ++slotEntryEpochRef.current;
-                // 先把还在路上、还没传上去的进度传完再读云端，免得读到旧档又被旧档借到新版本号
+                // 先把还在路上、还没传上去的进度传完再读云端
                 await saveSync.flushIfDirty();
                 if (
                   sessionLockRef.current ||
@@ -5634,20 +5663,16 @@ export default function App() {
                   return;
                 }
                 tabLockRef.current?.claim(String(uid));
-                // 上次断网时玩到的进度只在这台电脑上：云端没变过就用本地这份并补传，云端在别处变过就让玩家选
-                const localSlot = loadSaveStore(uid).slots[idx];
-                const pending = readPendingSync(uid)[String(idx) as '0' | '1' | '2'];
-                const { hydrated, serverName } = applyLoadedSlotToSync({
+                // 纯云端唯一真源：始终直接载入服务端最新存档，彻底忽略并清理旧浏览器缓存
+                clearUserLocalCache(uid);
+                writeLastSlotPref(idx, uid);
+                const { hydrated, serverName } = applyCloudSlotToSync({
                   slotIndex: idx,
                   cloudVersion: res.version,
-                  cloudUpdatedAt: res.updatedAt,
                   cloudSaveRaw: res.save,
-                  localSlot,
-                  pending,
                   saveSync,
-                  clearPending: (slot) => createPendingSyncStore(uid).clear(slot),
                 });
-                setStore(saveSlot(hydrated, uid));
+                putMemorySlot(hydrated);
                 pendingLoadedSaveRef.current = hydrated;
                 pendingSlotIdxRef.current = idx;
                 pendingIsNewRef.current = false;
@@ -5673,7 +5698,11 @@ export default function App() {
               onDeleteSlot={async (idx) => {
                 await saveSync.syncDeleteSlot(idx);
                 const uid = authUserRef.current?.id;
-                setStore(deleteSlot(idx, uid));
+                setStore((prev) => {
+                  const next = removeSlotFromMemoryStore(prev, idx);
+                  writeLastSlotPref(next.lastSlotIndex, uid);
+                  return next;
+                });
                 setServerSlots((prev) => {
                   const next: SaveSlotsTuple = [...prev] as SaveSlotsTuple;
                   next[idx] = null;
@@ -5734,10 +5763,9 @@ export default function App() {
                     return;
                   }
                   const { updated, shouldPersistLocal, shouldFlushCloud } = prepared;
-                  const uid = authUserRef.current?.id;
                   if (shouldPersistLocal) {
                     pendingLoadedSaveRef.current = updated;
-                    setStore(saveSlot(updated, uid));
+                    putMemorySlot(updated);
                   }
                   if (shouldFlushCloud) {
                     void flushSaveNow(updated);
@@ -5770,9 +5798,8 @@ export default function App() {
                         shouldPersistLocal: persistFinal,
                         shouldFlushCloud: flushFinal,
                       } = finalized;
-                      const curUid = authUserRef.current?.id;
                       if (persistFinal) {
-                        setStore(saveSlot(finalSave, curUid));
+                        putMemorySlot(finalSave);
                       }
                       if (flushFinal) {
                         void flushSaveNow(finalSave);
@@ -5851,7 +5878,8 @@ export default function App() {
                         const serverSave = refreshDailyIfNeeded(ensureV3State(createRes.save));
                         createdSave = serverSave;
                         saveSync.adoptServerVersion(createRes.slotIndex, createRes.version, serverSave);
-                        setStore(saveSlot(serverSave, uid));
+                        putMemorySlot(serverSave);
+                        writeLastSlotPref(createRes.slotIndex, uid);
                         try {
                           const listRes = await fetchSaves();
                           setServerSlots(listRes.slots);
@@ -5866,36 +5894,39 @@ export default function App() {
                           setStarterSubmitting(false);
                           return;
                         }
-                        const canFallbackOffline =
-                          !isApiError(err) ||
-                          err.status === 0 ||
-                          err.status === 404 ||
-                          err.status === 405 ||
-                          err.status >= 500;
-                        if (canFallbackOffline) {
-                          setStore(saveSlot(fresh, uid));
+                        const canFallbackPut =
+                          isApiError(err) && (err.status === 404 || err.status === 405);
+                        if (canFallbackPut) {
                           const syncRes = await saveSync.syncCreateSlot(pendingSlotIdx, fresh);
                           if (!syncRes.ok) {
+                            setStarterSubmitting(false);
                             showToast(
-                              syncRes.error || '网络有点慢，先帮你记好角色信息啦，稍后再试。',
+                              syncRes.error || '网络有点慢，创建角色没成功，请稍后再试哦！',
                               3200,
                             );
-                          } else {
-                            try {
-                              const listRes = await fetchSaves();
-                              setServerSlots(listRes.slots);
-                            } catch {
-                              // ignore summary refresh failure
-                            }
+                            return;
+                          }
+                          putMemorySlot(fresh);
+                          writeLastSlotPref(pendingSlotIdx, uid);
+                          try {
+                            const listRes = await fetchSaves();
+                            setServerSlots(listRes.slots);
+                          } catch {
+                            // ignore summary refresh failure
                           }
                         } else {
                           setStarterSubmitting(false);
-                          showToast(err.message || '创建角色失败，请稍后再试', 3200);
+                          showToast(
+                            isApiError(err)
+                              ? err.message || '创建角色失败，请稍后再试'
+                              : '网络开小差啦，创建角色没成功，请检查网络后再试哦！',
+                            3200,
+                          );
                           return;
                         }
                       }
                     } else {
-                      setStore(saveSlot(fresh, uid));
+                      putMemorySlot(fresh);
                     }
 
                     if (sessionLockRef.current || slotEntryEpochRef.current !== entryEpoch) {
@@ -8446,7 +8477,7 @@ export default function App() {
                     shouldUpdateActiveSave,
                     shouldResetTransientWorldUi,
                   } = resolved;
-                  setStore(saveSlot(hydrated, localOwnerId()));
+                  putMemorySlot(hydrated);
                   if (shouldUpdatePending) {
                     pendingLoadedSaveRef.current = hydrated;
                     setPendingServer(serverName);
@@ -8468,22 +8499,68 @@ export default function App() {
             </div>
           )}
 
-          {/* Compact non-blocking status bar for transient update/reconnect or in-battle deferred update */}
+          {/* Compact non-blocking status bar for rolling server update or in-battle deferred update */}
           {screen === 'world' &&
             !sessionLock &&
             !showMandatoryUpdateModal &&
-            (mpSnap.serverUpdating || connectionLost || showBattleDeferredUpdatePill) && (
+            (mpSnap.serverUpdating || showBattleDeferredUpdatePill) && (
               <div role="status" aria-label="游戏状态提示" className="sguard-gh-pill">
                 <span className="sguard-gh-pill-dot" aria-hidden="true" />
                 <span>
                   {mpSnap.serverUpdating
                     ? '游戏正在更新，马上就好，先别关页面哦'
-                    : connectionLost
-                      ? '网络断开啦，正在重新连接…'
-                      : '新版本已上线，本场战斗结束后将自动提醒你重新进入'}
+                    : '新版本已上线，本场战斗结束后将自动提醒你重新进入'}
                 </span>
               </div>
             )}
+
+          {/* Online Reconnect Guard Overlay (blocks offline mutations to prevent split-brain divergence) */}
+          {showReconnectOverlay && (
+            <div
+              className="sguard-gh-scrim sguard-gh-scrim--reconnect"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="sguard-reconnect-title"
+              aria-describedby="sguard-reconnect-desc"
+            >
+              <div className="sguard-gh-frame">
+                <span className="sguard-gh-rivet sguard-gh-rivet--tl" aria-hidden="true" />
+                <span className="sguard-gh-rivet sguard-gh-rivet--tr" aria-hidden="true" />
+                <span className="sguard-gh-rivet sguard-gh-rivet--bl" aria-hidden="true" />
+                <span className="sguard-gh-rivet sguard-gh-rivet--br" aria-hidden="true" />
+
+                <div className="sguard-gh-header sguard-gh-header--tab">
+                  <span className="sguard-gh-emblem" aria-hidden="true">
+                    <HandPaintedIcon name="cloudSync" size={19} color="#2B1002" />
+                  </span>
+                  <h2 id="sguard-reconnect-title" className="sguard-gh-title">
+                    正在重新连接
+                  </h2>
+                </div>
+
+                <div className="sguard-gh-parchment">
+                  <p id="sguard-reconnect-desc" className="sguard-gh-body">
+                    网络暂时断开了，已暂停冒险操作以保护你的进度不丢失。连接恢复后会自动回到游戏哦！
+                  </p>
+                  <div className="sguard-gh-note">
+                    <span className="sguard-gh-note-dot sguard-gh-note-dot--guard" aria-hidden="true" />
+                    <span>{reconnectingNow ? '正在重新连接趣丸岛…' : '正在自动尝试恢复连接…'}</span>
+                  </div>
+                  <div className="sguard-gh-actions">
+                    <button
+                      type="button"
+                      className="sguard-gh-cta sguard-gh-cta--gold"
+                      disabled={reconnectingNow}
+                      onClick={handleManualReconnect}
+                    >
+                      <HandPaintedIcon name="refresh" size={18} color="#2B1002" />
+                      <span>{reconnectingNow ? '正在连接…' : '立即重新连接'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 4399-Style Mandatory Version Update Full-Stage Blocking Modal (NO dismiss / NO Escape) */}
           {showMandatoryUpdateModal && (

@@ -778,6 +778,18 @@ export class WorldMultiplayerClient {
     }, delayMs);
   }
 
+  /** 网络恢复或玩家手动点击重连时跳过退避计时立刻重连 */
+  reconnectNow(): void {
+    if (this.intentionalClose || this.status === 'evicted' || !this.currentJoin) return;
+    if (this.status === 'connected' || this.status === 'connecting') return;
+    if (this.reconnectTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectAttempt = 0;
+    this.openSocket();
+  }
+
   private handleServerMessage(msg: ServerWsMessage): void {
     switch (msg.type) {
       case 'welcome': {

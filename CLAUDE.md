@@ -31,6 +31,7 @@ last-reviewed: 2026-12-07
 | 功能开发 / Bug 修复 | `.acceptance/notes.md` → 对应 `research/spec/*.json` → 源码 |
 | UI / 布局 / 文案改动 | `.acceptance/notes.md`（5 条铁律）→ `research/bible/09_player_copy_purge_audit.md` |
 | 反馈巡检 / 自动化内循环 | `docs/adr/2026-12-07-inner-outer-loop.md` → `agents/skills/inner-loop/SKILL.md` |
+| 存档 / 同步 / 服务端权威演进 | `docs/adr/2026-12-09-cloud-authoritative-save-architecture.md` → `src/engine/slotEntryFlow.ts` |
 | 独立 UI/UX 审查 | `agents/skills/ui-ux-reviewer/SKILL.md` |
 | 上线与 QQ 群更新公告 | `agents/skills/release-publisher/SKILL.md` |
 

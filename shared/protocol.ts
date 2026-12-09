@@ -52,6 +52,15 @@ export interface AuthUser {
   displayName: string;
 }
 
+export interface SaveSlotPartyPreviewItem {
+  uid: string;
+  speciesId: string;
+  displaySpeciesId?: string;
+  nickname?: string;
+  level: number;
+  isShiny?: boolean;
+}
+
 export interface SaveSlotSummary {
   slotIndex: 0 | 1 | 2;
   version: number;
@@ -62,6 +71,11 @@ export interface SaveSlotSummary {
   pearls: number;
   badgeCount: number;
   updatedAt: string;
+  /** 服务端直出角色外观与随身队伍预览，彻底消除选角页对 localStorage 缓存的依赖 */
+  gender?: 'M' | 'F';
+  equippedCostumeId?: string;
+  followUid?: string;
+  partyPreview?: SaveSlotPartyPreviewItem[];
 }
 
 export type SaveSlotsTuple = [

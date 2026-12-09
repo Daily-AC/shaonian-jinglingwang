@@ -1239,22 +1239,75 @@ export class AppDatabase {
     this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
   }
 
+  /** 将指定账号的全部活跃会话标记为已顶替（供后台运维改库/补发后强制旧页面重登拿最新档） */
+  replaceUserSessions(userId: number): number {
+    const nowIso = new Date(this.now()).toISOString();
+    const res = this.db
+      .prepare('UPDATE sessions SET replaced_at = ? WHERE user_id = ? AND replaced_at IS NULL')
+      .run(nowIso, userId);
+    return Number(res.changes ?? 0);
+  }
+
   listSaveSlots(userId: number): SaveSlotsTuple {
     const rows = this.db
       .prepare(
         `
-        SELECT slot_index, version, player_name, server_name, map_id, starter_id, pearls, badge_count, updated_at
+        SELECT slot_index, version, player_name, server_name, map_id, starter_id, pearls, badge_count, updated_at, payload_json
         FROM saves
         WHERE user_id = ?
         ORDER BY slot_index ASC
       `,
       )
-      .all(userId) as unknown as SaveMetaRow[];
+      .all(userId) as unknown as Array<SaveMetaRow & { payload_json?: string }>;
 
     const tuple: SaveSlotsTuple = [null, null, null];
     for (const row of rows) {
       const idx = parseSlotIndex(row.slot_index);
       if (idx === null) continue;
+      let gender: 'M' | 'F' | undefined;
+      let equippedCostumeId: string | undefined;
+      let followUid: string | undefined;
+      let partyPreview: SaveSlotSummary['partyPreview'];
+      if (typeof row.payload_json === 'string' && row.payload_json) {
+        try {
+          const parsed = JSON.parse(row.payload_json) as Partial<SaveSlot>;
+          if (parsed.gender === 'M' || parsed.gender === 'F') {
+            gender = parsed.gender;
+          }
+          if (typeof parsed.equippedCostumeId === 'string' && parsed.equippedCostumeId) {
+            equippedCostumeId = parsed.equippedCostumeId;
+          }
+          if (typeof parsed.followUid === 'string' && parsed.followUid) {
+            followUid = parsed.followUid;
+          }
+          if (Array.isArray(parsed.party) && parsed.party.length > 0) {
+            partyPreview = parsed.party.slice(0, 6).flatMap((pet) => {
+              if (!pet || typeof pet !== 'object') return [];
+              if (typeof pet.uid !== 'string' || typeof pet.speciesId !== 'string') return [];
+              const lv =
+                typeof pet.level === 'number' && Number.isFinite(pet.level)
+                  ? Math.max(1, Math.floor(pet.level))
+                  : 1;
+              return [
+                {
+                  uid: pet.uid,
+                  speciesId: pet.speciesId,
+                  ...(typeof pet.displaySpeciesId === 'string' && pet.displaySpeciesId
+                    ? { displaySpeciesId: pet.displaySpeciesId }
+                    : {}),
+                  ...(typeof pet.nickname === 'string' && pet.nickname.trim()
+                    ? { nickname: pet.nickname.trim() }
+                    : {}),
+                  level: lv,
+                  ...(pet.isShiny ? { isShiny: true } : {}),
+                },
+              ];
+            });
+          }
+        } catch {
+          // Ignore malformed payload preview; base metadata columns remain authoritative
+        }
+      }
       const summary: SaveSlotSummary = {
         slotIndex: idx,
         version: row.version,
@@ -1265,6 +1318,10 @@ export class AppDatabase {
         pearls: row.pearls,
         badgeCount: row.badge_count,
         updatedAt: row.updated_at,
+        ...(gender ? { gender } : {}),
+        ...(equippedCostumeId ? { equippedCostumeId } : {}),
+        ...(followUid ? { followUid } : {}),
+        ...(partyPreview && partyPreview.length > 0 ? { partyPreview } : {}),
       };
       tuple[idx] = summary;
     }
