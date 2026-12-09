@@ -7212,6 +7212,7 @@ export default function App() {
                 <CostumeRoomModal
                   save={save}
                   quwanId={authUser?.quwanId || save.quwanId}
+                  authoritativeAction={authoritativeAction}
                   onUpdateSave={updateSave}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -7220,6 +7221,7 @@ export default function App() {
               {activeModal?.kind === 'shop' && activeModal.tab === 'shop' && (
                 <ItemShopModal
                   save={save}
+                  authoritativeAction={authoritativeAction}
                   onUpdateSave={updateSave}
                   onOpenParty={(uid) => setActiveModal({ kind: 'party', initialSelectedUid: uid })}
                   onOpenHatchery={() => setActiveModal({ kind: 'egg_hatchery' })}
@@ -7243,6 +7245,7 @@ export default function App() {
                 <BillStampShopModal
                   save={save}
                   quota={quotaController}
+                  authoritativeAction={authoritativeAction}
                   onUpdateSave={updateSave}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
@@ -7266,6 +7269,7 @@ export default function App() {
                   save={save}
                   quota={quotaController}
                   isAuthenticated={Boolean(authUser)}
+                  authoritativeAction={authoritativeAction}
                   onUpdateSave={updateSave}
                   onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
                   onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
@@ -7278,6 +7282,7 @@ export default function App() {
                   save={save}
                   quota={quotaController}
                   isAuthenticated={Boolean(authUser)}
+                  authoritativeAction={authoritativeAction}
                   onUpdateSave={updateSave}
                   onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
                   onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
