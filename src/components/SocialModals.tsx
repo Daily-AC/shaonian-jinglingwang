@@ -221,11 +221,9 @@ const PartySpriteImg: React.FC<{
   alt: string;
   className: string;
 }> = ({ speciesId, isShiny, alt, className }) => {
-  const [fallbackNormal, setFallbackNormal] = useState(false);
-
-  useEffect(() => {
-    setFallbackNormal(false);
-  }, [speciesId, isShiny]);
+  const spriteKey = `${speciesId}:${isShiny ? 's' : 'n'}`;
+  const [fallbackKey, setFallbackKey] = useState<string | null>(null);
+  const fallbackNormal = fallbackKey === spriteKey;
 
   const rawPath = fallbackNormal
     ? getSpriteAssetPath(speciesId, false)
@@ -234,6 +232,7 @@ const PartySpriteImg: React.FC<{
 
   return (
     <img
+      key={`${spriteKey}:${fallbackNormal ? 'f' : 'd'}`}
       src={assetUrl(rawPath)}
       alt={alt}
       draggable={false}
@@ -244,7 +243,7 @@ const PartySpriteImg: React.FC<{
           return;
         }
         if (isShiny && !fallbackNormal) {
-          setFallbackNormal(true);
+          setFallbackKey(spriteKey);
         }
       }}
     />

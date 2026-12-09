@@ -712,9 +712,9 @@ export const StoryEpisodePlayer: React.FC<StoryEpisodePlayerProps> = ({
 
       if (showChoices) {
         let idx = -1;
-        if (e.key >= '1' && e.key <= '4') {
+        if (typeof e.key === 'string' && e.key >= '1' && e.key <= '4') {
           idx = Number(e.key) - 1;
-        } else {
+        } else if (typeof e.key === 'string') {
           const upper = e.key.toUpperCase();
           idx = CHOICE_LETTERS.indexOf(upper as (typeof CHOICE_LETTERS)[number]);
         }

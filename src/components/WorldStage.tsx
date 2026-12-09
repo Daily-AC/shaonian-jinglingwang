@@ -2170,6 +2170,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (propsRef.current.disabled || isTypingTarget(e.target)) return;
+      if (typeof e.key !== 'string') return;
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         e.preventDefault();
@@ -2185,6 +2186,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (typeof e.key !== 'string') return;
       stateRef.current.keys.delete(e.key.toLowerCase());
     };
 

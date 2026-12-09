@@ -178,4 +178,23 @@ describe('Feedback #24 / #22 / #27 / #3 / #16-17 / #20 — UI 静态回归门禁
       assert.equal(/backdrop-filter\s*:/i.test(cssNoComments), false, `${cssRel} 严禁使用 backdrop-filter`);
     }
   });
+
+  test('遥测安全网: 键盘事件 e.key 均已做 typeof string 防护，且名片异色精灵 img 已按 species+shiny 分键', () => {
+    for (const srcRel of [
+      'src/App.tsx',
+      'src/components/WorldStage.tsx',
+      'src/features/story/StoryEpisodePlayer.tsx',
+    ]) {
+      const content = readRepoFile(srcRel);
+      assert.ok(
+        content.includes("typeof e.key !== 'string'") || content.includes("typeof e.key === 'string'"),
+        `${srcRel} 必须在调用 e.key.toLowerCase/toUpperCase 前校验 typeof e.key`,
+      );
+    }
+    const socialTsx = readRepoFile('src/components/SocialModals.tsx');
+    assert.ok(
+      socialTsx.includes("const spriteKey = `${speciesId}:${isShiny ? 's' : 'n'}`;"),
+      'SocialModals PartySpriteImg 必须按 speciesId+isShiny 同步管理 fallback 键',
+    );
+  });
 });

@@ -4995,6 +4995,7 @@ export default function App() {
       }
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       if (screen !== 'world' || battle || dialogue || megaCinema || loadingState || assetLoading) return;
+      if (typeof e.key !== 'string') return;
       const k = e.key.toLowerCase();
       if (k === 'm') {
         setActiveModal((cur) => (cur === null ? { kind: 'world_map' } : cur.kind === 'world_map' ? null : cur));
