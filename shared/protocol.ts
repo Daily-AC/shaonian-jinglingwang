@@ -1085,7 +1085,20 @@ export type QuotaActivityKey =
   | 'ev_wheel'
   | 'hotspring'
   | 'king_road_300k'
-  | 'constellation';
+  | 'constellation'
+  | 'daily_signin'
+  | 'thermometer'
+  | 'illusion'
+  | 'iv_upgrade'
+  | 'nature_roll'
+  | 'quiz_round'
+  | 'bill_blessing'
+  | 'flip_card'
+  | 'dream_space'
+  | 'monkey_gift'
+  | 'daily_activity_chest'
+  | 'honor_vip_sign'
+  | 'quwan_times_star';
 
 export const VALID_QUOTA_ACTIVITY_KEYS: ReadonlySet<QuotaActivityKey> = new Set<QuotaActivityKey>([
   'summon_free',
@@ -1094,6 +1107,19 @@ export const VALID_QUOTA_ACTIVITY_KEYS: ReadonlySet<QuotaActivityKey> = new Set<
   'hotspring',
   'king_road_300k',
   'constellation',
+  'daily_signin',
+  'thermometer',
+  'illusion',
+  'iv_upgrade',
+  'nature_roll',
+  'quiz_round',
+  'bill_blessing',
+  'flip_card',
+  'dream_space',
+  'monkey_gift',
+  'daily_activity_chest',
+  'honor_vip_sign',
+  'quwan_times_star',
 ]);
 
 export type QuotaBatchCount = 1 | 10 | 50;
@@ -1452,4 +1478,136 @@ export interface OpsSummaryResponse {
   slowQueries: SlowQueryRow[];
   errorFingerprints: OpsErrorFingerprintSummary[];
   dailyStats: OpsDailyStats;
+}
+
+// ==================== v0.4.4 Authoritative Timers & Milestone Mails ====================
+
+export type ServerTimerKind = 'farm_plot' | 'egg_hatch' | 'hotspring_soak';
+
+export const VALID_SERVER_TIMER_KINDS: ReadonlySet<ServerTimerKind> = new Set<ServerTimerKind>([
+  'farm_plot',
+  'egg_hatch',
+  'hotspring_soak',
+]);
+
+const TIMER_REF_KEY_RE = /^[a-zA-Z0-9_:-]{1,64}$/;
+
+export function isServerTimerKind(raw: unknown): raw is ServerTimerKind {
+  return typeof raw === 'string' && VALID_SERVER_TIMER_KINDS.has(raw as ServerTimerKind);
+}
+
+export function sanitizeTimerRefKey(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return TIMER_REF_KEY_RE.test(trimmed) ? trimmed : null;
+}
+
+export interface ServerTimerRecord {
+  id: number;
+  slotIndex: 0 | 1 | 2;
+  kind: ServerTimerKind;
+  refKey: string;
+  startedAtMs: number;
+  readyAtMs: number;
+  meta: Record<string, unknown>;
+  claimedAt: string | null;
+}
+
+export interface TimersListResponse {
+  ok: true;
+  serverTime: number;
+  timers: ServerTimerRecord[];
+}
+
+export interface TimerStartRequest {
+  slotIndex: 0 | 1 | 2;
+  kind: ServerTimerKind;
+  refKey: string;
+  durationMs?: number;
+  meta?: Record<string, unknown>;
+}
+
+export interface TimerStartResponse {
+  ok: true;
+  serverTime: number;
+  timer: ServerTimerRecord;
+}
+
+export interface TimerBatchStartRequest {
+  slotIndex: 0 | 1 | 2;
+  items: Array<{
+    kind: ServerTimerKind;
+    refKey: string;
+    durationMs?: number;
+    meta?: Record<string, unknown>;
+  }>;
+}
+
+export interface TimerBatchStartResponse {
+  ok: true;
+  serverTime: number;
+  timers: ServerTimerRecord[];
+}
+
+export interface TimerClaimRequest {
+  slotIndex: 0 | 1 | 2;
+  kind: ServerTimerKind;
+  refKey: string;
+}
+
+export interface TimerClaimResponse {
+  ok: true;
+  serverTime: number;
+  timer: ServerTimerRecord;
+}
+
+export interface TimerBatchClaimRequest {
+  slotIndex: 0 | 1 | 2;
+  items: Array<{ kind: ServerTimerKind; refKey: string }>;
+}
+
+export interface TimerBatchClaimResponse {
+  ok: true;
+  serverTime: number;
+  timers: ServerTimerRecord[];
+  skipped: Array<{
+    kind: ServerTimerKind;
+    refKey: string;
+    reason: 'NOT_FOUND' | 'ALREADY_CLAIMED' | 'NOT_READY';
+    remainingMs?: number;
+  }>;
+}
+
+export interface TimerSpeedupRequest {
+  slotIndex: 0 | 1 | 2;
+  kind: 'farm_plot' | 'egg_hatch';
+  refKey: string;
+}
+
+export interface TimerSpeedupResponse {
+  ok: true;
+  serverTime: number;
+  timer: ServerTimerRecord;
+  voucherBalance: number;
+  vouchersSpent: number;
+}
+
+export type MilestoneMailRefKey =
+  | 'welcome_yuanshen'
+  | 'legend_clear_meicaolu'
+  | 'weather_wins_3'
+  | 'weather_wins_6'
+  | 'weather_wins_9';
+
+export const VALID_MILESTONE_MAIL_KEYS: ReadonlySet<MilestoneMailRefKey> =
+  new Set<MilestoneMailRefKey>([
+    'welcome_yuanshen',
+    'legend_clear_meicaolu',
+    'weather_wins_3',
+    'weather_wins_6',
+    'weather_wins_9',
+  ]);
+
+export function isMilestoneMailRefKey(raw: unknown): raw is MilestoneMailRefKey {
+  return typeof raw === 'string' && VALID_MILESTONE_MAIL_KEYS.has(raw as MilestoneMailRefKey);
 }

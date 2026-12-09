@@ -13,17 +13,22 @@ import {
   FEEDBACK_MAX_IMAGES,
   FEEDBACK_MAX_IMAGE_BYTES,
   isFeedbackCategory,
+  isMilestoneMailRefKey,
+  isServerTimerKind,
   isTelemetryEventName,
   parseSlotIndex,
+  sanitizeTimerRefKey,
   validateSaveSlotPayload,
   type AuthUser,
   type FeedbackAttachmentMeta,
+  type ServerTimerKind,
   type StarterSpeciesId,
 } from '../shared/protocol.ts';
 import {
   AppDatabase,
   type FeedbackStatus,
   type FeedbackStatusFilter,
+  type StartUserTimerInput,
   type TelemetryBatchItem,
 } from './db.ts';
 import { loadChangelog, renderUpdatesHtml } from './changelog.ts';
@@ -205,18 +210,7 @@ function createAuthoritativeFreshSave(
       weeklyGuaranteedCatchLeft: 5,
       weekKey,
     },
-    mailbox: [
-      {
-        id: 'mail_welcome_yuanshen',
-        title: '来自张博士的启程贺信',
-        date: '趣丸历 214-03-03',
-        body: '欢迎成为源深镇的新晋精灵训练师！小屋左下角已为你开通前往「精灵庄园」的木门，记得每天去精灵召唤阵看看新伙伴，也别忘了去 15 号公路泡温泉哦！',
-        read: false,
-        itemIcon: 'donut_mid',
-        rewardPearls: 1500,
-        rewardClaimed: false,
-      },
-    ],
+    mailbox: [],
     gymRanks: {},
     calendarMode: 'quwan',
     dragonOrbClaimedCount: 0,
@@ -586,6 +580,40 @@ function parseFeedbackStatusQuery(
     return { ok: true, status: raw };
   }
   return { ok: false };
+}
+
+function parseTimerStartItem(
+  raw: unknown,
+): { ok: true; item: StartUserTimerInput } | { ok: false; error: string; message: string } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { ok: false, error: 'INVALID_TIMER_ITEM', message: '倒计时条目格式无效' };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (!isServerTimerKind(obj.kind)) {
+    return { ok: false, error: 'INVALID_TIMER_KIND', message: '倒计时类型无效' };
+  }
+  const refKey = sanitizeTimerRefKey(obj.refKey);
+  if (!refKey) {
+    return { ok: false, error: 'INVALID_REF_KEY', message: '倒计时标识无效' };
+  }
+  let durationMs: number | undefined;
+  if (obj.durationMs !== undefined && obj.durationMs !== null) {
+    if (typeof obj.durationMs !== 'number' || !Number.isFinite(obj.durationMs)) {
+      return { ok: false, error: 'INVALID_DURATION', message: '倒计时时长格式无效' };
+    }
+    durationMs = obj.durationMs;
+  }
+  let meta: Record<string, unknown> | undefined;
+  if (obj.meta !== undefined && obj.meta !== null) {
+    if (typeof obj.meta !== 'object' || Array.isArray(obj.meta)) {
+      return { ok: false, error: 'INVALID_META', message: '倒计时附加信息格式无效' };
+    }
+    meta = obj.meta as Record<string, unknown>;
+  }
+  return {
+    ok: true,
+    item: { kind: obj.kind, refKey, durationMs, meta },
+  };
 }
 
 async function readJsonBody(
@@ -1491,6 +1519,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
 
+      db.deliverMilestoneMail(user.id, user.quwanId, 'welcome_yuanshen');
+
       sendJson(res, 201, {
         ok: true,
         slotIndex,
@@ -2061,6 +2091,304 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         voucherBalance,
         updatedSlot,
       });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/mails/milestone') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      if (!isMilestoneMailRefKey(body.refKey)) {
+        sendJson(res, 400, {
+          error: 'INVALID_MILESTONE_KEY',
+          message: '无效的里程碑邮件类型',
+        });
+        return;
+      }
+      if (body.title !== undefined && body.title !== null && typeof body.title !== 'string') {
+        sendJson(res, 400, { error: 'INVALID_MAIL_COPY', message: '邮件文案格式无效' });
+        return;
+      }
+      if (body.body !== undefined && body.body !== null && typeof body.body !== 'string') {
+        sendJson(res, 400, { error: 'INVALID_MAIL_COPY', message: '邮件文案格式无效' });
+        return;
+      }
+      const refKey = body.refKey;
+      const customTitle = typeof body.title === 'string' ? body.title : undefined;
+      const customBody = typeof body.body === 'string' ? body.body : undefined;
+      const delivered = measureSql(
+        rawDb,
+        'mails.milestone',
+        () =>
+          db.deliverMilestoneMail(user.id, user.quwanId, refKey, {
+            title: customTitle,
+            body: customBody,
+          }),
+        now,
+      );
+      sendJson(res, 200, {
+        ok: true,
+        mail: delivered.mail,
+        newlyCreated: delivered.newlyCreated,
+      });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/timers') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const rawUrl = req.url ?? '';
+      const qIdx = rawUrl.indexOf('?');
+      const params = qIdx >= 0 ? new URLSearchParams(rawUrl.slice(qIdx + 1)) : new URLSearchParams();
+      const slotIndex = parseSlotIndex(params.get('slotIndex'));
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+        return;
+      }
+      let kind: ServerTimerKind | undefined;
+      const rawKind = params.get('kind');
+      if (rawKind !== null && rawKind !== '') {
+        if (!isServerTimerKind(rawKind)) {
+          sendJson(res, 400, { error: 'INVALID_TIMER_KIND', message: '倒计时类型无效' });
+          return;
+        }
+        kind = rawKind;
+      }
+      const timers = measureSql(
+        rawDb,
+        'timers.list',
+        () => db.listUserTimers(user.id, slotIndex, kind),
+        now,
+      );
+      sendJson(res, 200, { ok: true, serverTime: now(), timers });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/timers/start') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const slotIndex = parseSlotIndex(body.slotIndex);
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+        return;
+      }
+      const parsed = parseTimerStartItem(body);
+      if (!parsed.ok) {
+        sendJson(res, 400, { error: parsed.error, message: parsed.message });
+        return;
+      }
+      const started = measureSql(
+        rawDb,
+        'timers.start',
+        () => db.startUserTimers(user.id, slotIndex, [parsed.item]),
+        now,
+      );
+      sendJson(res, 200, {
+        ok: true,
+        serverTime: started.serverTime,
+        timer: started.timers[0],
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/timers/batch-start') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const slotIndex = parseSlotIndex(body.slotIndex);
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+        return;
+      }
+      if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 12) {
+        sendJson(res, 400, { error: 'INVALID_ITEMS', message: '倒计时列表数量需为 1~12 条' });
+        return;
+      }
+      const items: StartUserTimerInput[] = [];
+      for (const rawItem of body.items) {
+        const parsed = parseTimerStartItem(rawItem);
+        if (!parsed.ok) {
+          sendJson(res, 400, { error: parsed.error, message: parsed.message });
+          return;
+        }
+        items.push(parsed.item);
+      }
+      const started = measureSql(
+        rawDb,
+        'timers.batchStart',
+        () => db.startUserTimers(user.id, slotIndex, items),
+        now,
+      );
+      sendJson(res, 200, {
+        ok: true,
+        serverTime: started.serverTime,
+        timers: started.timers,
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/timers/claim') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const slotIndex = parseSlotIndex(body.slotIndex);
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+        return;
+      }
+      if (!isServerTimerKind(body.kind)) {
+        sendJson(res, 400, { error: 'INVALID_TIMER_KIND', message: '倒计时类型无效' });
+        return;
+      }
+      const refKey = sanitizeTimerRefKey(body.refKey);
+      if (!refKey) {
+        sendJson(res, 400, { error: 'INVALID_REF_KEY', message: '倒计时标识无效' });
+        return;
+      }
+      const kind = body.kind;
+      const claimed = measureSql(
+        rawDb,
+        'timers.claim',
+        () => db.claimUserTimer(user.id, slotIndex, kind, refKey),
+        now,
+      );
+      if (!claimed.ok) {
+        sendJson(res, claimed.status, {
+          error: claimed.error,
+          message: claimed.message,
+          ...(claimed.remainingMs !== undefined ? { remainingMs: claimed.remainingMs } : {}),
+          serverTime: claimed.serverTime,
+        });
+        return;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        serverTime: claimed.serverTime,
+        timer: claimed.timer,
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/timers/batch-claim') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const slotIndex = parseSlotIndex(body.slotIndex);
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+        return;
+      }
+      if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 12) {
+        sendJson(res, 400, { error: 'INVALID_ITEMS', message: '倒计时列表数量需为 1~12 条' });
+        return;
+      }
+      const items: Array<{ kind: ServerTimerKind; refKey: string }> = [];
+      for (const rawItem of body.items) {
+        if (typeof rawItem !== 'object' || rawItem === null || Array.isArray(rawItem)) {
+          sendJson(res, 400, { error: 'INVALID_TIMER_ITEM', message: '倒计时条目格式无效' });
+          return;
+        }
+        const obj = rawItem as Record<string, unknown>;
+        if (!isServerTimerKind(obj.kind)) {
+          sendJson(res, 400, { error: 'INVALID_TIMER_KIND', message: '倒计时类型无效' });
+          return;
+        }
+        const refKey = sanitizeTimerRefKey(obj.refKey);
+        if (!refKey) {
+          sendJson(res, 400, { error: 'INVALID_REF_KEY', message: '倒计时标识无效' });
+          return;
+        }
+        items.push({ kind: obj.kind, refKey });
+      }
+      const claimed = measureSql(
+        rawDb,
+        'timers.batchClaim',
+        () => db.batchClaimUserTimers(user.id, slotIndex, items),
+        now,
+      );
+      sendJson(res, 200, {
+        ok: true,
+        serverTime: claimed.serverTime,
+        timers: claimed.timers,
+        skipped: claimed.skipped,
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/timers/speedup') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const slotIndex = parseSlotIndex(body.slotIndex);
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+        return;
+      }
+      if (body.kind !== 'farm_plot' && body.kind !== 'egg_hatch') {
+        sendJson(res, 400, {
+          error: 'INVALID_TIMER_KIND',
+          message: '该倒计时暂不支持使用活动重置券加速',
+        });
+        return;
+      }
+      const refKey = sanitizeTimerRefKey(body.refKey);
+      if (!refKey) {
+        sendJson(res, 400, { error: 'INVALID_REF_KEY', message: '倒计时标识无效' });
+        return;
+      }
+      const kind = body.kind;
+      const sped = measureSql(
+        rawDb,
+        'timers.speedup',
+        () => db.speedupUserTimer(user.id, slotIndex, kind, refKey),
+        now,
+      );
+      if (!sped.ok) {
+        sendJson(res, sped.status, {
+          error: sped.error,
+          message: sped.message,
+          ...(sped.voucherBalance !== undefined ? { voucherBalance: sped.voucherBalance } : {}),
+          serverTime: sped.serverTime,
+        });
+        return;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        serverTime: sped.serverTime,
+        timer: sped.timer,
+        voucherBalance: sped.voucherBalance,
+        vouchersSpent: sped.vouchersSpent,
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/timers/cancel') {
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const slotIndex = parseSlotIndex(body.slotIndex);
+      if (slotIndex === null) {
+        sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
+        return;
+      }
+      if (!isServerTimerKind(body.kind)) {
+        sendJson(res, 400, { error: 'INVALID_TIMER_KIND', message: '倒计时类型无效' });
+        return;
+      }
+      const refKey = sanitizeTimerRefKey(body.refKey);
+      if (!refKey) {
+        sendJson(res, 400, { error: 'INVALID_REF_KEY', message: '倒计时标识无效' });
+        return;
+      }
+      const kind = body.kind;
+      measureSql(
+        rawDb,
+        'timers.cancel',
+        () => db.cancelUserTimer(user.id, slotIndex, kind, refKey),
+        now,
+      );
+      sendJson(res, 200, { ok: true });
       return;
     }
 

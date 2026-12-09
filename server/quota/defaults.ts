@@ -17,6 +17,19 @@ export const QUOTA_ACTIVITY_ORDER: readonly QuotaActivityKey[] = [
   'hotspring',
   'king_road_300k',
   'constellation',
+  'daily_signin',
+  'thermometer',
+  'illusion',
+  'iv_upgrade',
+  'nature_roll',
+  'quiz_round',
+  'bill_blessing',
+  'flip_card',
+  'dream_space',
+  'monkey_gift',
+  'daily_activity_chest',
+  'honor_vip_sign',
+  'quwan_times_star',
 ] as const;
 
 export const VALID_QUOTA_BATCH_COUNTS: ReadonlySet<QuotaBatchCount> = new Set<QuotaBatchCount>([
@@ -84,6 +97,97 @@ export const DEFAULT_QUOTA_CONFIG: QuotaConfigMap = {
     allowVoucher: true,
     voucherCost: 1,
   },
+  daily_signin: {
+    mode: 'daily_cap',
+    limit: 1,
+    label: '每日签到礼',
+    allowVoucher: false,
+    voucherCost: 1,
+  },
+  thermometer: {
+    mode: 'daily_cap',
+    limit: 1,
+    label: '今日幸运体温计',
+    allowVoucher: false,
+    voucherCost: 1,
+  },
+  illusion: {
+    mode: 'daily_cap',
+    limit: 3,
+    label: '幻影空间挑战',
+    allowVoucher: true,
+    voucherCost: 1,
+  },
+  iv_upgrade: {
+    mode: 'daily_cap',
+    limit: 5,
+    label: '个体值突破修炼',
+    allowVoucher: true,
+    voucherCost: 1,
+  },
+  nature_roll: {
+    mode: 'daily_cap',
+    limit: 3,
+    label: '精灵性格重塑',
+    allowVoucher: true,
+    voucherCost: 1,
+  },
+  quiz_round: {
+    mode: 'daily_cap',
+    limit: 3,
+    label: '精灵博士知识问答',
+    allowVoucher: true,
+    voucherCost: 1,
+  },
+  bill_blessing: {
+    mode: 'daily_cap',
+    limit: 1,
+    label: '比尔的每日祝福',
+    allowVoucher: false,
+    voucherCost: 1,
+  },
+  flip_card: {
+    mode: 'daily_cap',
+    limit: 4,
+    label: '幸运翻牌抽奖',
+    allowVoucher: true,
+    voucherCost: 1,
+  },
+  dream_space: {
+    mode: 'daily_cap',
+    limit: 3,
+    label: '幻梦空间试炼',
+    allowVoucher: true,
+    voucherCost: 1,
+  },
+  monkey_gift: {
+    mode: 'daily_cap',
+    limit: 10,
+    label: '温泉小猴赠礼',
+    allowVoucher: false,
+    voucherCost: 1,
+  },
+  daily_activity_chest: {
+    mode: 'daily_cap',
+    limit: 4,
+    label: '每日活跃宝箱',
+    allowVoucher: false,
+    voucherCost: 1,
+  },
+  honor_vip_sign: {
+    mode: 'daily_cap',
+    limit: 1,
+    label: '荣耀训练师每日签到',
+    allowVoucher: false,
+    voucherCost: 1,
+  },
+  quwan_times_star: {
+    mode: 'weekly_cap',
+    limit: 1,
+    label: '趣丸时报本周之星',
+    allowVoucher: false,
+    voucherCost: 1,
+  },
 };
 
 // ==================== S0 Catch-up Mail Constants ====================
@@ -126,14 +230,11 @@ export function cloneQuotaRule(rule: QuotaRuleConfig): QuotaRuleConfig {
 }
 
 export function cloneDefaultQuotaConfig(): QuotaConfigMap {
-  return {
-    summon_free: cloneQuotaRule(DEFAULT_QUOTA_CONFIG.summon_free),
-    hunt_feast: cloneQuotaRule(DEFAULT_QUOTA_CONFIG.hunt_feast),
-    ev_wheel: cloneQuotaRule(DEFAULT_QUOTA_CONFIG.ev_wheel),
-    hotspring: cloneQuotaRule(DEFAULT_QUOTA_CONFIG.hotspring),
-    king_road_300k: cloneQuotaRule(DEFAULT_QUOTA_CONFIG.king_road_300k),
-    constellation: cloneQuotaRule(DEFAULT_QUOTA_CONFIG.constellation),
-  };
+  const out = {} as QuotaConfigMap;
+  for (const key of QUOTA_ACTIVITY_ORDER) {
+    out[key] = cloneQuotaRule(DEFAULT_QUOTA_CONFIG[key]);
+  }
+  return out;
 }
 
 export interface NormalizedQuotaRule {

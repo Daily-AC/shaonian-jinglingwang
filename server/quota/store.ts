@@ -176,14 +176,11 @@ function assertValidBatchCount(count: unknown): asserts count is QuotaBatchCount
 }
 
 function cloneConfigMap(config: QuotaConfigMap): QuotaConfigMap {
-  return {
-    summon_free: cloneQuotaRule(config.summon_free),
-    hunt_feast: cloneQuotaRule(config.hunt_feast),
-    ev_wheel: cloneQuotaRule(config.ev_wheel),
-    hotspring: cloneQuotaRule(config.hotspring),
-    king_road_300k: cloneQuotaRule(config.king_road_300k),
-    constellation: cloneQuotaRule(config.constellation),
-  };
+  const out = {} as QuotaConfigMap;
+  for (const key of QUOTA_ACTIVITY_ORDER) {
+    out[key] = cloneQuotaRule(config[key]);
+  }
+  return out;
 }
 
 function isDoubleGrowthActive(untilIso: string | null, nowMs: number): boolean {
@@ -506,11 +503,10 @@ export class QuotaStore {
         if (!useVoucher) {
           const resetHint = rule.mode === 'weekly_cap' ? '下周一零点刷新' : '明日零点刷新';
           const periodLabel = rule.mode === 'weekly_cap' ? '本周' : '今日';
-          throw new QuotaError(
-            409,
-            'QUOTA_EXCEEDED',
-            `${periodLabel}可用次数不足，可使用活动重置券或等待${resetHint}`,
-          );
+          const message = rule.allowVoucher
+            ? `${periodLabel}可用次数不足，可使用活动重置券或等待${resetHint}`
+            : `${periodLabel}次数已用完，请等待${resetHint}`;
+          throw new QuotaError(409, 'QUOTA_EXCEEDED', message);
         }
         if (!rule.allowVoucher) {
           throw new QuotaError(400, 'VOUCHER_DISABLED', '当前活动暂不支持使用活动重置券');
@@ -626,6 +622,30 @@ export class QuotaStore {
     return this.runInImmediateTransaction(() => {
       this.stmtAddWalletVouchers.run(userId, amount, updatedAt);
       return this.readWallet(userId).voucher_balance;
+    });
+  }
+
+  /** Atomically deducts positive integer reset vouchers from a user wallet, throwing 409 if short. */
+  spendVouchers(
+    userId: number,
+    amount: number,
+    nowMs: number = this.now(),
+  ): { voucherBalance: number } {
+    assertValidUserId(userId);
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new QuotaError(400, 'INVALID_AMOUNT', '消耗数量必须为正整数');
+    }
+    const updatedAt = new Date(nowMs).toISOString();
+    return this.runInImmediateTransaction(() => {
+      const deducted = this.stmtDeductWalletVouchers.run(amount, updatedAt, userId, amount);
+      if (Number(deducted.changes) !== 1) {
+        throw new QuotaError(
+          409,
+          'INSUFFICIENT_VOUCHERS',
+          `活动重置券不足（需要 ${amount} 张）`,
+        );
+      }
+      return { voucherBalance: this.readWallet(userId).voucher_balance };
     });
   }
 

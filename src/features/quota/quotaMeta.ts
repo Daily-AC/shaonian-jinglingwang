@@ -13,6 +13,19 @@ export const QUOTA_ACTIVITY_LABELS: Record<QuotaActivityKey, string> = {
   hotspring: '温泉沐浴签到',
   king_road_300k: '精灵王之路历练',
   constellation: '十二星座免费星光',
+  daily_signin: '每日签到礼',
+  thermometer: '今日幸运体温计',
+  illusion: '幻影空间挑战',
+  iv_upgrade: '个体值突破修炼',
+  nature_roll: '精灵性格重塑',
+  quiz_round: '精灵博士知识问答',
+  bill_blessing: '比尔的每日祝福',
+  flip_card: '幸运翻牌抽奖',
+  dream_space: '幻梦空间试炼',
+  monkey_gift: '温泉小猴赠礼',
+  daily_activity_chest: '每日活跃宝箱',
+  honor_vip_sign: '荣耀训练师每日签到',
+  quwan_times_star: '趣丸时报本周之星',
 };
 
 const ISLAND_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -76,22 +89,62 @@ export function formatDoubleGrowthRemaining(
   return `余 ${hours} 小时`;
 }
 
+function computeIsoWeekKeyFromYmd(year: number, month: number, day: number): string {
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  const utcDay = utcDate.getUTCDay();
+  const isoWeekday = utcDay === 0 ? 7 : utcDay;
+  const thursdayUtcMs = Date.UTC(year, month - 1, day + (4 - isoWeekday));
+  const thursday = new Date(thursdayUtcMs);
+  const isoYear = thursday.getUTCFullYear();
+  const jan1UtcMs = Date.UTC(isoYear, 0, 1);
+  const dayOfYear = Math.floor((thursdayUtcMs - jan1UtcMs) / DAY_MS) + 1;
+  const weekNo = Math.ceil(dayOfYear / 7);
+  return `${String(isoYear).padStart(4, '0')}-W${pad2(weekNo)}`;
+}
+
+function computeIslandWeekKeyFromDateKey(dateKey: string, fallbackNowMs: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const utcDate = new Date(Date.UTC(year, month - 1, day));
+    if (
+      utcDate.getUTCFullYear() === year &&
+      utcDate.getUTCMonth() === month - 1 &&
+      utcDate.getUTCDate() === day
+    ) {
+      return computeIsoWeekKeyFromYmd(year, month, day);
+    }
+  }
+  const shifted = new Date(fallbackNowMs + ISLAND_OFFSET_MS);
+  return computeIsoWeekKeyFromYmd(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth() + 1,
+    shifted.getUTCDate(),
+  );
+}
+
 /**
  * Read-only display fallback used only before the authoritative island clock arrives
  * (e.g. unauthenticated preview or temporary disconnect). Never drives real resets.
  */
 export function computeApproxIslandClock(nowMs: number = Date.now()): {
   dateKey: string;
+  weekKey: string;
   resetInMs: number;
 } {
   const shifted = new Date(nowMs + ISLAND_OFFSET_MS);
   const year = shifted.getUTCFullYear();
-  const month = pad2(shifted.getUTCMonth() + 1);
-  const day = pad2(shifted.getUTCDate());
+  const monthNum = shifted.getUTCMonth() + 1;
+  const dayNum = shifted.getUTCDate();
+  const month = pad2(monthNum);
+  const day = pad2(dayNum);
   const dayStartMs = Math.floor((nowMs + ISLAND_OFFSET_MS) / DAY_MS) * DAY_MS - ISLAND_OFFSET_MS;
   const resetInMs = Math.max(1000, dayStartMs + DAY_MS - nowMs);
   return {
     dateKey: `${year}-${month}-${day}`,
+    weekKey: computeIsoWeekKeyFromYmd(year, monthNum, dayNum),
     resetInMs,
   };
 }
@@ -123,6 +176,7 @@ export function isIslandDateWeekend(dateKey: string): boolean {
 
 export interface AuthoritativeIslandClockSnapshot {
   serverDate: string;
+  serverWeek?: string;
   serverTime: number;
   isWeekend?: boolean;
 }
@@ -130,12 +184,14 @@ export interface AuthoritativeIslandClockSnapshot {
 export interface AuthoritativeIslandClock {
   authoritative: boolean;
   serverDate: string;
+  serverWeek: string;
   isWeekend: boolean;
   serverTime: number;
 }
 
 interface StoredAuthoritativeClock {
   serverDate: string;
+  serverWeek: string;
   serverTime: number;
   isWeekend: boolean;
   syncedAtMonotonicMs: number;
@@ -163,12 +219,17 @@ export function setAuthoritativeIslandClock(
   }
   const serverDate = snapshot.serverDate;
   const serverTime = Number.isFinite(snapshot.serverTime) ? snapshot.serverTime : Date.now();
+  const serverWeek =
+    typeof snapshot.serverWeek === 'string' && snapshot.serverWeek.trim().length > 0
+      ? snapshot.serverWeek.trim()
+      : computeIslandWeekKeyFromDateKey(serverDate, serverTime);
   const isWeekend =
     typeof snapshot.isWeekend === 'boolean'
       ? snapshot.isWeekend
       : isIslandDateWeekend(serverDate);
   authoritativeIslandClock = {
     serverDate,
+    serverWeek,
     serverTime,
     isWeekend,
     syncedAtMonotonicMs: readMonotonicClockMs(),
@@ -185,6 +246,7 @@ export function getAuthoritativeIslandClock(): AuthoritativeIslandClock {
     return {
       authoritative: true,
       serverDate: authoritativeIslandClock.serverDate,
+      serverWeek: authoritativeIslandClock.serverWeek,
       isWeekend: authoritativeIslandClock.isWeekend,
       serverTime: Math.round(authoritativeIslandClock.serverTime + elapsed),
     };
@@ -194,6 +256,7 @@ export function getAuthoritativeIslandClock(): AuthoritativeIslandClock {
   return {
     authoritative: false,
     serverDate: approx.dateKey,
+    serverWeek: approx.weekKey,
     isWeekend: isIslandDateWeekend(approx.dateKey),
     serverTime: nowMs,
   };

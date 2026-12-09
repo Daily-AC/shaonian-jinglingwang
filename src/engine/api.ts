@@ -7,12 +7,25 @@ import type {
   GetSaveResponse,
   GetSavesResponse,
   LoginRequest,
+  MilestoneMailRefKey,
   PutSaveRequest,
   PutSaveResponse,
   RegisterRequest,
   SaveConflictResponse,
+  ServerTimerKind,
   TelemetryBatchRequest,
   TelemetryBatchResponse,
+  TimerBatchClaimRequest,
+  TimerBatchClaimResponse,
+  TimerBatchStartRequest,
+  TimerBatchStartResponse,
+  TimerClaimRequest,
+  TimerClaimResponse,
+  TimerSpeedupRequest,
+  TimerSpeedupResponse,
+  TimerStartRequest,
+  TimerStartResponse,
+  TimersListResponse,
 } from '../../shared/protocol.ts';
 import type { SaveSlot } from '../data/types.ts';
 import { readClientBuildId } from '../utils/buildId.ts';
@@ -59,6 +72,8 @@ export class ApiError extends Error {
   readonly code: ApiErrorCode;
   readonly retryAfterSec?: number;
   readonly conflict?: SaveConflictResponse;
+  readonly remainingMs?: number;
+  readonly voucherBalance?: number;
 
   constructor(options: {
     status: number;
@@ -66,6 +81,8 @@ export class ApiError extends Error {
     message: string;
     retryAfterSec?: number;
     conflict?: SaveConflictResponse;
+    remainingMs?: number;
+    voucherBalance?: number;
   }) {
     super(options.message);
     this.name = 'ApiError';
@@ -73,6 +90,8 @@ export class ApiError extends Error {
     this.code = options.code;
     this.retryAfterSec = options.retryAfterSec;
     this.conflict = options.conflict;
+    this.remainingMs = options.remainingMs;
+    this.voucherBalance = options.voucherBalance;
     if (options.status === 401 && options.code === 'SESSION_REPLACED') {
       emitSessionReplaced(options.message);
     }
@@ -223,11 +242,22 @@ async function requestJson<T>(
           ? DEFAULT_SESSION_REPLACED_MESSAGE
           : defaultMessageForStatus(res.status, retryAfterSec);
 
+    const remainingMs =
+      typeof obj?.remainingMs === 'number' && Number.isFinite(obj.remainingMs)
+        ? obj.remainingMs
+        : undefined;
+    const voucherBalance =
+      typeof obj?.voucherBalance === 'number' && Number.isFinite(obj.voucherBalance)
+        ? obj.voucherBalance
+        : undefined;
+
     throw new ApiError({
       status: res.status,
       code,
       message,
       retryAfterSec,
+      remainingMs,
+      voucherBalance,
     });
   }
 
@@ -384,6 +414,7 @@ export interface ServerPlayerMail {
   quwanId?: string | null;
   kind: string;
   refFeedbackId: number | null;
+  refKey?: string | null;
   sender: string;
   title: string;
   body: string;
@@ -448,5 +479,85 @@ export function claimServerMail(
   return requestJson<ClaimServerMailResponse>(`/api/mails/${id}/claim`, {
     method: 'POST',
     body: JSON.stringify(slotIndex !== undefined ? { slotIndex } : {}),
+  });
+}
+
+export interface DeliverMilestoneMailResponse {
+  ok: true;
+  mail: ServerPlayerMail;
+  newlyCreated: boolean;
+}
+
+export function deliverMilestoneMail(
+  refKey: MilestoneMailRefKey,
+  opts?: { title?: string; body?: string },
+): Promise<DeliverMilestoneMailResponse> {
+  return requestJson<DeliverMilestoneMailResponse>('/api/mails/milestone', {
+    method: 'POST',
+    body: JSON.stringify({
+      refKey,
+      ...(opts?.title !== undefined ? { title: opts.title } : {}),
+      ...(opts?.body !== undefined ? { body: opts.body } : {}),
+    }),
+  });
+}
+
+export function fetchServerTimers(
+  slotIndex: 0 | 1 | 2,
+  kind?: ServerTimerKind,
+): Promise<TimersListResponse> {
+  const qs = new URLSearchParams({ slotIndex: String(slotIndex) });
+  if (kind) {
+    qs.set('kind', kind);
+  }
+  return requestJson<TimersListResponse>(`/api/timers?${qs.toString()}`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export function startServerTimer(req: TimerStartRequest): Promise<TimerStartResponse> {
+  return requestJson<TimerStartResponse>('/api/timers/start', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+}
+
+export function batchStartServerTimers(
+  req: TimerBatchStartRequest,
+): Promise<TimerBatchStartResponse> {
+  return requestJson<TimerBatchStartResponse>('/api/timers/batch-start', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+}
+
+export function claimServerTimer(req: TimerClaimRequest): Promise<TimerClaimResponse> {
+  return requestJson<TimerClaimResponse>('/api/timers/claim', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+}
+
+export function batchClaimServerTimers(
+  req: TimerBatchClaimRequest,
+): Promise<TimerBatchClaimResponse> {
+  return requestJson<TimerBatchClaimResponse>('/api/timers/batch-claim', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+}
+
+export function speedupServerTimer(req: TimerSpeedupRequest): Promise<TimerSpeedupResponse> {
+  return requestJson<TimerSpeedupResponse>('/api/timers/speedup', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+}
+
+export function cancelServerTimer(req: TimerClaimRequest): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>('/api/timers/cancel', {
+    method: 'POST',
+    body: JSON.stringify(req),
   });
 }

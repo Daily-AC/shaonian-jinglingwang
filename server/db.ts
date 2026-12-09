@@ -8,9 +8,12 @@ import type {
   FeedbackAttachmentMeta,
   FeedbackCategory,
   FeedbackItemRecord as BaseFeedbackItemRecord,
+  MilestoneMailRefKey,
   SaveConflictResponse,
   SaveSlotSummary,
   SaveSlotsTuple,
+  ServerTimerKind,
+  ServerTimerRecord,
   TelemetryClientErrorSample,
   TelemetryEventName,
   TelemetryEventStat,
@@ -19,6 +22,7 @@ import type {
 import {
   TELEMETRY_FUNNEL_STEPS,
   parseSlotIndex,
+  sanitizeTimerRefKey,
   validatePassword,
   validateQuwanId,
   validateUsername,
@@ -102,6 +106,7 @@ export interface PlayerMailRecord {
   quwanId: string | null;
   kind: string;
   refFeedbackId: number | null;
+  refKey: string | null;
   sender: string;
   title: string;
   body: string;
@@ -112,6 +117,56 @@ export interface PlayerMailRecord {
   readAt: string | null;
   claimedAt: string | null;
 }
+
+export interface StartUserTimerInput {
+  kind: ServerTimerKind;
+  refKey: string;
+  durationMs?: number;
+  meta?: Record<string, unknown>;
+}
+
+export type ClaimUserTimerResult =
+  | { ok: true; serverTime: number; timer: ServerTimerRecord }
+  | {
+      ok: false;
+      status: 404 | 409;
+      error: 'TIMER_NOT_FOUND' | 'TIMER_ALREADY_CLAIMED' | 'TIMER_NOT_READY';
+      message: string;
+      remainingMs?: number;
+      serverTime: number;
+    };
+
+export interface BatchClaimUserTimersResult {
+  serverTime: number;
+  timers: ServerTimerRecord[];
+  skipped: Array<{
+    kind: ServerTimerKind;
+    refKey: string;
+    reason: 'NOT_FOUND' | 'ALREADY_CLAIMED' | 'NOT_READY';
+    remainingMs?: number;
+  }>;
+}
+
+export type SpeedupUserTimerResult =
+  | {
+      ok: true;
+      serverTime: number;
+      timer: ServerTimerRecord;
+      voucherBalance: number;
+      vouchersSpent: number;
+    }
+  | {
+      ok: false;
+      status: 404 | 409;
+      error:
+        | 'TIMER_NOT_FOUND'
+        | 'TIMER_ALREADY_CLAIMED'
+        | 'TIMER_ALREADY_READY'
+        | 'INSUFFICIENT_VOUCHERS';
+      message: string;
+      voucherBalance?: number;
+      serverTime: number;
+    };
 
 export interface UpdateFeedbackStatusOptions {
   sendThankYouMail?: boolean;
@@ -128,6 +183,138 @@ const FEEDBACK_THANKS_TITLE = '感谢你的反馈！你的建议已处理';
 const FEEDBACK_THANKS_REWARD_PEARLS = 1000;
 const FEEDBACK_THANKS_REWARD_STAMPS = 5;
 const FEEDBACK_THANKS_REWARD_VOUCHERS = 2;
+
+const MAX_TIMER_BATCH_ITEMS = 12;
+const MAX_TIMER_META_BYTES = 512;
+
+interface MilestoneMailTemplate {
+  kind: 'welcome' | 'milestone';
+  sender: string;
+  title: string;
+  body: string;
+  rewardPearls: number;
+  rewardStamps: number;
+  rewardVouchers: number;
+  allowCustomCopy?: boolean;
+}
+
+const MILESTONE_MAIL_TEMPLATES: Record<MilestoneMailRefKey, MilestoneMailTemplate> = {
+  welcome_yuanshen: {
+    kind: 'welcome',
+    sender: '张博士 · 精灵研究所',
+    title: '来自张博士的启程贺信',
+    body: '欢迎成为源深镇的新晋精灵训练师！小屋左下角已为你开通前往「精灵庄园」的木门，记得每天去精灵召唤阵看看新伙伴，也别忘了去 15 号公路泡温泉哦！',
+    rewardPearls: 1500,
+    rewardStamps: 0,
+    rewardVouchers: 0,
+  },
+  legend_clear_meicaolu: {
+    kind: 'milestone',
+    sender: '冒险协会 · 传说殿堂',
+    title: 'S 级评价迎回【美草鹿】！',
+    body: '恭喜你在传说挑战中斩获 S 级评价！#339【美草鹿】已被你的实力打动加入队伍，冒险协会特送上 3,000 珍珠贺礼！',
+    rewardPearls: 3000,
+    rewardStamps: 0,
+    rewardVouchers: 0,
+    allowCustomCopy: true,
+  },
+  weather_wins_3: {
+    kind: 'milestone',
+    sender: '冒险协会 · 气象馆',
+    title: '气象馆达成 3 胜里程碑！',
+    body: '太厉害啦！你在绝版精灵气象馆已累计获胜 3 场！快前往「活动大厅 → 气象馆」领取阶段好礼，这里先送上 3,000 珍珠贺礼！',
+    rewardPearls: 3000,
+    rewardStamps: 0,
+    rewardVouchers: 0,
+  },
+  weather_wins_6: {
+    kind: 'milestone',
+    sender: '冒险协会 · 气象馆',
+    title: '气象馆达成 6 胜里程碑！',
+    body: '太厉害啦！你在绝版精灵气象馆已累计获胜 6 场！快前往「活动大厅 → 气象馆」领取阶段好礼，这里先送上 6,000 珍珠贺礼！',
+    rewardPearls: 6000,
+    rewardStamps: 0,
+    rewardVouchers: 0,
+  },
+  weather_wins_9: {
+    kind: 'milestone',
+    sender: '冒险协会 · 气象馆',
+    title: '气象馆达成 9 胜里程碑！',
+    body: '太厉害啦！你在绝版精灵气象馆已累计获胜 9 场！快前往「活动大厅 → 气象馆」领取阶段好礼，这里先送上 9,000 珍珠贺礼！',
+    rewardPearls: 9000,
+    rewardStamps: 0,
+    rewardVouchers: 0,
+  },
+};
+
+function sanitizeMailCopy(raw: unknown, maxChars: number): string | null {
+  if (typeof raw !== 'string') return null;
+  let cleaned = '';
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      cleaned += ' ';
+    } else if (code >= 0x20 && code !== 0x7f) {
+      cleaned += ch;
+    }
+  }
+  const trimmed = cleaned.replace(/\s+/g, ' ').trim();
+  if (!trimmed) return null;
+  return Array.from(trimmed).slice(0, maxChars).join('');
+}
+
+function sanitizeTimerMeta(raw: unknown): { meta: Record<string, unknown>; metaJson: string } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { meta: {}, metaJson: '{}' };
+  }
+  try {
+    const json = JSON.stringify(raw);
+    if (typeof json !== 'string' || Buffer.byteLength(json, 'utf8') > MAX_TIMER_META_BYTES) {
+      return { meta: {}, metaJson: '{}' };
+    }
+    const reparsed = JSON.parse(json) as unknown;
+    if (typeof reparsed !== 'object' || reparsed === null || Array.isArray(reparsed)) {
+      return { meta: {}, metaJson: '{}' };
+    }
+    return { meta: reparsed as Record<string, unknown>, metaJson: json };
+  } catch {
+    return { meta: {}, metaJson: '{}' };
+  }
+}
+
+function clampTimerDuration(
+  raw: number | undefined,
+  minMs: number,
+  maxMs: number,
+  fallbackMs: number,
+): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return fallbackMs;
+  }
+  return Math.max(minMs, Math.min(maxMs, Math.floor(raw)));
+}
+
+function resolveAuthoritativeTimerDurationMs(
+  kind: ServerTimerKind,
+  durationMs: number | undefined,
+  meta: Record<string, unknown>,
+): number {
+  if (kind === 'farm_plot') {
+    const cropId = typeof meta.cropId === 'string' ? meta.cropId : null;
+    if (cropId === 'berry_exp') return 15_000;
+    if (cropId === 'pearl_melon') return 20_000;
+    if (cropId === 'iv_peach') return 30_000;
+    if (cropId === 'shiny_herb') return 40_000;
+    return clampTimerDuration(durationMs, 15_000, 120_000, 30_000);
+  }
+  if (kind === 'egg_hatch') {
+    return clampTimerDuration(durationMs, 12_000, 180_000, 12_000);
+  }
+  const speedMode = typeof meta.speedMode === 'string' ? meta.speedMode : null;
+  if (speedMode === 'classic10m') return 600_000;
+  if (speedMode === 'fast30s') return 30_000;
+  return clampTimerDuration(durationMs, 30_000, 600_000, 30_000);
+}
 
 export interface InsertFeedbackInput {
   userId?: number | null;
@@ -182,6 +369,7 @@ interface PlayerMailRow {
   quwan_id: string | null;
   kind: string;
   ref_feedback_id: number | null;
+  ref_key?: string | null;
   sender: string;
   title: string;
   body: string;
@@ -191,6 +379,19 @@ interface PlayerMailRow {
   created_at: string;
   read_at: string | null;
   claimed_at: string | null;
+}
+
+interface UserTimerRow {
+  id: number;
+  user_id: number;
+  slot_index: number;
+  kind: string;
+  ref_key: string;
+  started_at_ms: number;
+  ready_at_ms: number;
+  meta_json: string;
+  claimed_at: string | null;
+  updated_at: string;
 }
 
 function buildFeedbackSnippet(raw: string, maxChars = 60): string {
@@ -353,6 +554,7 @@ export class AppDatabase {
         quwan_id TEXT,
         kind TEXT NOT NULL DEFAULT 'feedback_thanks',
         ref_feedback_id INTEGER,
+        ref_key TEXT,
         sender TEXT NOT NULL,
         title TEXT NOT NULL,
         body TEXT NOT NULL,
@@ -367,6 +569,22 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_player_mails_quwan ON player_mails(quwan_id, created_at DESC);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_player_mails_feedback_unique
         ON player_mails(ref_feedback_id) WHERE ref_feedback_id IS NOT NULL;
+
+      CREATE TABLE IF NOT EXISTS user_timers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        slot_index INTEGER NOT NULL CHECK (slot_index IN (0, 1, 2)),
+        kind TEXT NOT NULL CHECK (kind IN ('farm_plot', 'egg_hatch', 'hotspring_soak')),
+        ref_key TEXT NOT NULL,
+        started_at_ms INTEGER NOT NULL,
+        ready_at_ms INTEGER NOT NULL,
+        meta_json TEXT NOT NULL DEFAULT '{}',
+        claimed_at TEXT,
+        updated_at TEXT NOT NULL,
+        UNIQUE(user_id, slot_index, kind, ref_key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_timers_lookup
+        ON user_timers(user_id, slot_index, kind);
 
       CREATE TABLE IF NOT EXISTS telemetry_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -401,6 +619,16 @@ export class AppDatabase {
     if (!sessionCols.some((c) => c.name === 'replaced_at')) {
       this.db.exec('ALTER TABLE sessions ADD COLUMN replaced_at TEXT');
     }
+
+    // Idempotent online migration for player_mails.ref_key + per-user milestone uniqueness
+    const mailCols = this.db.prepare('PRAGMA table_info(player_mails)').all() as Array<{ name: string }>;
+    if (!mailCols.some((c) => c.name === 'ref_key')) {
+      this.db.exec('ALTER TABLE player_mails ADD COLUMN ref_key TEXT');
+    }
+    this.db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_player_mails_user_ref_key
+        ON player_mails(user_id, ref_key) WHERE user_id IS NOT NULL AND ref_key IS NOT NULL;
+    `);
 
     // v0.4 feature schemas (idempotent CREATE TABLE IF NOT EXISTS)
     initPvpSchema(this.db);
@@ -875,10 +1103,24 @@ export class AppDatabase {
   }
 
   deleteSaveSlot(userId: number, slotIndex: 0 | 1 | 2): boolean {
-    const info = this.db
-      .prepare('DELETE FROM saves WHERE user_id = ? AND slot_index = ?')
-      .run(userId, slotIndex);
-    return Number(info.changes) > 0;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const info = this.db
+        .prepare('DELETE FROM saves WHERE user_id = ? AND slot_index = ?')
+        .run(userId, slotIndex);
+      this.db
+        .prepare('DELETE FROM user_timers WHERE user_id = ? AND slot_index = ?')
+        .run(userId, slotIndex);
+      this.db.exec('COMMIT');
+      return Number(info.changes) > 0;
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
   }
 
   insertFeedback(input: InsertFeedbackInput): { id: number; createdAt: string } {
@@ -1024,6 +1266,7 @@ export class AppDatabase {
       quwanId: row.quwan_id ?? null,
       kind: row.kind,
       refFeedbackId: row.ref_feedback_id === null ? null : Number(row.ref_feedback_id),
+      refKey: row.ref_key ?? null,
       sender: row.sender,
       title: row.title,
       body: row.body,
@@ -1032,6 +1275,31 @@ export class AppDatabase {
       rewardVouchers: Number(row.reward_vouchers ?? 0),
       createdAt: row.created_at,
       readAt: row.read_at ?? null,
+      claimedAt: row.claimed_at ?? null,
+    };
+  }
+
+  private mapUserTimerRow(row: UserTimerRow): ServerTimerRecord {
+    const parsedSlot = parseSlotIndex(row.slot_index) ?? 0;
+    let meta: Record<string, unknown> = {};
+    if (row.meta_json) {
+      try {
+        const parsed = JSON.parse(row.meta_json) as unknown;
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          meta = parsed as Record<string, unknown>;
+        }
+      } catch {
+        meta = {};
+      }
+    }
+    return {
+      id: Number(row.id),
+      slotIndex: parsedSlot,
+      kind: row.kind as ServerTimerKind,
+      refKey: row.ref_key,
+      startedAtMs: Number(row.started_at_ms),
+      readyAtMs: Number(row.ready_at_ms),
+      meta,
       claimedAt: row.claimed_at ?? null,
     };
   }
@@ -1104,7 +1372,7 @@ export class AppDatabase {
             .prepare(
               `
               SELECT
-                id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+                id, user_id, quwan_id, kind, ref_feedback_id, ref_key, sender, title, body,
                 reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
               FROM player_mails
               WHERE id = ?
@@ -1142,7 +1410,7 @@ export class AppDatabase {
       .prepare(
         `
         SELECT
-          id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+          id, user_id, quwan_id, kind, ref_feedback_id, ref_key, sender, title, body,
           reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
         FROM player_mails
         WHERE user_id = ? OR (? IS NOT NULL AND quwan_id = ?)
@@ -1179,7 +1447,7 @@ export class AppDatabase {
       .prepare(
         `
         SELECT
-          id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+          id, user_id, quwan_id, kind, ref_feedback_id, ref_key, sender, title, body,
           reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
         FROM player_mails
         WHERE id = ? AND (user_id = ? OR (? IS NOT NULL AND quwan_id = ?))
@@ -1220,7 +1488,7 @@ export class AppDatabase {
         .prepare(
           `
           SELECT
-            id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+            id, user_id, quwan_id, kind, ref_feedback_id, ref_key, sender, title, body,
             reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
           FROM player_mails
           WHERE id = ? AND (user_id = ? OR (? IS NOT NULL AND quwan_id = ?))
@@ -1277,7 +1545,7 @@ export class AppDatabase {
         .prepare(
           `
           SELECT
-            id, user_id, quwan_id, kind, ref_feedback_id, sender, title, body,
+            id, user_id, quwan_id, kind, ref_feedback_id, ref_key, sender, title, body,
             reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
           FROM player_mails
           WHERE id = ? AND (user_id = ? OR (? IS NOT NULL AND quwan_id = ?))
@@ -1376,6 +1644,487 @@ export class AppDatabase {
       }
       throw err;
     }
+  }
+
+  deliverMilestoneMail(
+    userId: number,
+    quwanId: string | null,
+    refKey: MilestoneMailRefKey,
+    opts?: { title?: string; body?: string },
+  ): { mail: PlayerMailRecord; newlyCreated: boolean } {
+    const tpl = MILESTONE_MAIL_TEMPLATES[refKey];
+    const nowIso = new Date(this.now()).toISOString();
+    const cleanQuwanId = quwanId && quwanId.trim().length > 0 ? quwanId.trim() : null;
+    const title =
+      tpl.allowCustomCopy && opts?.title !== undefined
+        ? (sanitizeMailCopy(opts.title, 80) ?? tpl.title)
+        : tpl.title;
+    const body =
+      tpl.allowCustomCopy && opts?.body !== undefined
+        ? (sanitizeMailCopy(opts.body, 320) ?? tpl.body)
+        : tpl.body;
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const info = this.db
+        .prepare(
+          `
+          INSERT OR IGNORE INTO player_mails (
+            user_id, quwan_id, kind, ref_feedback_id, ref_key, sender, title, body,
+            reward_pearls, reward_stamps, reward_vouchers, created_at
+          ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+        )
+        .run(
+          userId,
+          cleanQuwanId,
+          tpl.kind,
+          refKey,
+          tpl.sender,
+          title,
+          body,
+          tpl.rewardPearls,
+          tpl.rewardStamps,
+          tpl.rewardVouchers,
+          nowIso,
+        );
+
+      const newlyCreated = Number(info.changes) > 0;
+      const row = this.db
+        .prepare(
+          `
+          SELECT
+            id, user_id, quwan_id, kind, ref_feedback_id, ref_key, sender, title, body,
+            reward_pearls, reward_stamps, reward_vouchers, created_at, read_at, claimed_at
+          FROM player_mails
+          WHERE user_id = ? AND ref_key = ?
+          LIMIT 1
+        `,
+        )
+        .get(userId, refKey) as PlayerMailRow | undefined;
+
+      this.db.exec('COMMIT');
+      if (!row) {
+        throw new Error(`Failed to persist milestone mail: ${refKey}`);
+      }
+      return {
+        mail: this.mapPlayerMailRow(row),
+        newlyCreated,
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  listUserTimers(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    kind?: ServerTimerKind,
+  ): ServerTimerRecord[] {
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return [];
+    }
+    const rows = kind
+      ? (this.db
+          .prepare(
+            `
+            SELECT id, user_id, slot_index, kind, ref_key, started_at_ms, ready_at_ms, meta_json, claimed_at, updated_at
+            FROM user_timers
+            WHERE user_id = ? AND slot_index = ? AND kind = ? AND claimed_at IS NULL
+            ORDER BY id ASC
+          `,
+          )
+          .all(userId, slotIndex, kind) as unknown as UserTimerRow[])
+      : (this.db
+          .prepare(
+            `
+            SELECT id, user_id, slot_index, kind, ref_key, started_at_ms, ready_at_ms, meta_json, claimed_at, updated_at
+            FROM user_timers
+            WHERE user_id = ? AND slot_index = ? AND claimed_at IS NULL
+            ORDER BY id ASC
+          `,
+          )
+          .all(userId, slotIndex) as unknown as UserTimerRow[]);
+    return rows.map((row) => this.mapUserTimerRow(row));
+  }
+
+  startUserTimers(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    items: StartUserTimerInput[],
+  ): { serverTime: number; timers: ServerTimerRecord[] } {
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const capped = items.slice(0, MAX_TIMER_BATCH_ITEMS);
+    if (capped.length === 0) {
+      return { serverTime: nowMs, timers: [] };
+    }
+
+    const upsertStmt = this.db.prepare(`
+      INSERT INTO user_timers (
+        user_id, slot_index, kind, ref_key, started_at_ms, ready_at_ms, meta_json, claimed_at, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
+      ON CONFLICT(user_id, slot_index, kind, ref_key) DO UPDATE SET
+        started_at_ms = excluded.started_at_ms,
+        ready_at_ms = excluded.ready_at_ms,
+        meta_json = excluded.meta_json,
+        claimed_at = NULL,
+        updated_at = excluded.updated_at
+    `);
+    const selectStmt = this.db.prepare(`
+      SELECT id, user_id, slot_index, kind, ref_key, started_at_ms, ready_at_ms, meta_json, claimed_at, updated_at
+      FROM user_timers
+      WHERE user_id = ? AND slot_index = ? AND kind = ? AND ref_key = ?
+      LIMIT 1
+    `);
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const timers: ServerTimerRecord[] = [];
+      for (const item of capped) {
+        const cleanRefKey = sanitizeTimerRefKey(item.refKey);
+        if (!cleanRefKey) {
+          throw new Error(`Invalid timer refKey: ${String(item.refKey)}`);
+        }
+        const { meta, metaJson } = sanitizeTimerMeta(item.meta);
+        const durationMs = resolveAuthoritativeTimerDurationMs(item.kind, item.durationMs, meta);
+        const readyAtMs = nowMs + durationMs;
+        upsertStmt.run(userId, slotIndex, item.kind, cleanRefKey, nowMs, readyAtMs, metaJson, nowIso);
+        const row = selectStmt.get(userId, slotIndex, item.kind, cleanRefKey) as
+          | UserTimerRow
+          | undefined;
+        if (row) {
+          timers.push(this.mapUserTimerRow(row));
+        }
+      }
+      this.db.exec('COMMIT');
+      return { serverTime: nowMs, timers };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  claimUserTimer(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    kind: ServerTimerKind,
+    refKey: string,
+  ): ClaimUserTimerResult {
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const cleanRefKey = sanitizeTimerRefKey(refKey);
+    if (!cleanRefKey) {
+      return {
+        ok: false,
+        status: 404,
+        error: 'TIMER_NOT_FOUND',
+        message: '没有找到对应的成长倒计时哦',
+        serverTime: nowMs,
+      };
+    }
+
+    const selectStmt = this.db.prepare(`
+      SELECT id, user_id, slot_index, kind, ref_key, started_at_ms, ready_at_ms, meta_json, claimed_at, updated_at
+      FROM user_timers
+      WHERE user_id = ? AND slot_index = ? AND kind = ? AND ref_key = ?
+      LIMIT 1
+    `);
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const row = selectStmt.get(userId, slotIndex, kind, cleanRefKey) as UserTimerRow | undefined;
+      if (!row) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 404,
+          error: 'TIMER_NOT_FOUND',
+          message: '没有找到对应的成长倒计时哦',
+          serverTime: nowMs,
+        };
+      }
+      if (row.claimed_at !== null) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          error: 'TIMER_ALREADY_CLAIMED',
+          message: '这份收获已经领取过啦',
+          serverTime: nowMs,
+        };
+      }
+      if (nowMs < Number(row.ready_at_ms)) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          error: 'TIMER_NOT_READY',
+          message: '还在成长中，再耐心等一会儿哦',
+          remainingMs: Number(row.ready_at_ms) - nowMs,
+          serverTime: nowMs,
+        };
+      }
+
+      const updated = this.db
+        .prepare(
+          `
+          UPDATE user_timers
+          SET claimed_at = ?, updated_at = ?
+          WHERE id = ? AND claimed_at IS NULL AND ready_at_ms <= ?
+        `,
+        )
+        .run(nowIso, nowIso, row.id, nowMs);
+
+      if (Number(updated.changes) !== 1) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          error: 'TIMER_ALREADY_CLAIMED',
+          message: '这份收获已经领取过啦',
+          serverTime: nowMs,
+        };
+      }
+
+      const afterRow = selectStmt.get(userId, slotIndex, kind, cleanRefKey) as
+        | UserTimerRow
+        | undefined;
+      this.db.exec('COMMIT');
+      return {
+        ok: true,
+        serverTime: nowMs,
+        timer: this.mapUserTimerRow(afterRow ?? { ...row, claimed_at: nowIso, updated_at: nowIso }),
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  batchClaimUserTimers(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    items: Array<{ kind: ServerTimerKind; refKey: string }>,
+  ): BatchClaimUserTimersResult {
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const capped = items.slice(0, MAX_TIMER_BATCH_ITEMS);
+    const timers: ServerTimerRecord[] = [];
+    const skipped: BatchClaimUserTimersResult['skipped'] = [];
+
+    const selectStmt = this.db.prepare(`
+      SELECT id, user_id, slot_index, kind, ref_key, started_at_ms, ready_at_ms, meta_json, claimed_at, updated_at
+      FROM user_timers
+      WHERE user_id = ? AND slot_index = ? AND kind = ? AND ref_key = ?
+      LIMIT 1
+    `);
+    const updateStmt = this.db.prepare(`
+      UPDATE user_timers
+      SET claimed_at = ?, updated_at = ?
+      WHERE id = ? AND claimed_at IS NULL AND ready_at_ms <= ?
+    `);
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const item of capped) {
+        const cleanRefKey = sanitizeTimerRefKey(item.refKey);
+        if (!cleanRefKey) {
+          skipped.push({ kind: item.kind, refKey: String(item.refKey ?? ''), reason: 'NOT_FOUND' });
+          continue;
+        }
+        const row = selectStmt.get(userId, slotIndex, item.kind, cleanRefKey) as
+          | UserTimerRow
+          | undefined;
+        if (!row) {
+          skipped.push({ kind: item.kind, refKey: cleanRefKey, reason: 'NOT_FOUND' });
+          continue;
+        }
+        if (row.claimed_at !== null) {
+          skipped.push({ kind: item.kind, refKey: cleanRefKey, reason: 'ALREADY_CLAIMED' });
+          continue;
+        }
+        if (nowMs < Number(row.ready_at_ms)) {
+          skipped.push({
+            kind: item.kind,
+            refKey: cleanRefKey,
+            reason: 'NOT_READY',
+            remainingMs: Number(row.ready_at_ms) - nowMs,
+          });
+          continue;
+        }
+        const updated = updateStmt.run(nowIso, nowIso, row.id, nowMs);
+        if (Number(updated.changes) !== 1) {
+          skipped.push({ kind: item.kind, refKey: cleanRefKey, reason: 'ALREADY_CLAIMED' });
+          continue;
+        }
+        const afterRow = selectStmt.get(userId, slotIndex, item.kind, cleanRefKey) as
+          | UserTimerRow
+          | undefined;
+        timers.push(
+          this.mapUserTimerRow(afterRow ?? { ...row, claimed_at: nowIso, updated_at: nowIso }),
+        );
+      }
+      this.db.exec('COMMIT');
+      return { serverTime: nowMs, timers, skipped };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  speedupUserTimer(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    kind: 'farm_plot' | 'egg_hatch',
+    refKey: string,
+  ): SpeedupUserTimerResult {
+    const nowMs = this.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const cleanRefKey = sanitizeTimerRefKey(refKey);
+    if (!cleanRefKey) {
+      return {
+        ok: false,
+        status: 404,
+        error: 'TIMER_NOT_FOUND',
+        message: '没有找到对应的成长倒计时哦',
+        serverTime: nowMs,
+      };
+    }
+
+    const selectTimerStmt = this.db.prepare(`
+      SELECT id, user_id, slot_index, kind, ref_key, started_at_ms, ready_at_ms, meta_json, claimed_at, updated_at
+      FROM user_timers
+      WHERE user_id = ? AND slot_index = ? AND kind = ? AND ref_key = ?
+      LIMIT 1
+    `);
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const row = selectTimerStmt.get(userId, slotIndex, kind, cleanRefKey) as
+        | UserTimerRow
+        | undefined;
+      if (!row) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 404,
+          error: 'TIMER_NOT_FOUND',
+          message: '没有找到对应的成长倒计时哦',
+          serverTime: nowMs,
+        };
+      }
+      if (row.claimed_at !== null) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          error: 'TIMER_ALREADY_CLAIMED',
+          message: '这份收获已经领取过啦',
+          serverTime: nowMs,
+        };
+      }
+      if (Number(row.ready_at_ms) <= nowMs) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          error: 'TIMER_ALREADY_READY',
+          message: '已经成熟可以收获啦，不用消耗重置券哦',
+          serverTime: nowMs,
+        };
+      }
+
+      const deducted = this.db
+        .prepare(
+          `
+          UPDATE user_quota_wallets
+          SET voucher_balance = voucher_balance - 1, updated_at = ?
+          WHERE user_id = ? AND voucher_balance >= 1
+        `,
+        )
+        .run(nowIso, userId);
+
+      if (Number(deducted.changes) !== 1) {
+        const walletRow = this.db
+          .prepare('SELECT voucher_balance FROM user_quota_wallets WHERE user_id = ? LIMIT 1')
+          .get(userId) as { voucher_balance: number } | undefined;
+        const currentBalance = walletRow ? Number(walletRow.voucher_balance) : 0;
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          error: 'INSUFFICIENT_VOUCHERS',
+          message: '活动重置券不足（加速成长需要 1 张）',
+          voucherBalance: currentBalance,
+          serverTime: nowMs,
+        };
+      }
+
+      this.db
+        .prepare('UPDATE user_timers SET ready_at_ms = ?, updated_at = ? WHERE id = ?')
+        .run(nowMs, nowIso, row.id);
+
+      const walletAfter = this.db
+        .prepare('SELECT voucher_balance FROM user_quota_wallets WHERE user_id = ? LIMIT 1')
+        .get(userId) as { voucher_balance: number } | undefined;
+      const voucherBalance = walletAfter ? Number(walletAfter.voucher_balance) : 0;
+      const timerAfter = selectTimerStmt.get(userId, slotIndex, kind, cleanRefKey) as
+        | UserTimerRow
+        | undefined;
+
+      this.db.exec('COMMIT');
+      return {
+        ok: true,
+        serverTime: nowMs,
+        timer: this.mapUserTimerRow(timerAfter ?? { ...row, ready_at_ms: nowMs, updated_at: nowIso }),
+        voucherBalance,
+        vouchersSpent: 1,
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  cancelUserTimer(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    kind: ServerTimerKind,
+    refKey: string,
+  ): void {
+    const cleanRefKey = sanitizeTimerRefKey(refKey);
+    if (!cleanRefKey) return;
+    this.db
+      .prepare(
+        `
+        DELETE FROM user_timers
+        WHERE user_id = ? AND slot_index = ? AND kind = ? AND ref_key = ? AND claimed_at IS NULL
+      `,
+      )
+      .run(userId, slotIndex, kind, cleanRefKey);
   }
 
   insertTelemetryBatch(input: InsertTelemetryBatchInput): number {

@@ -6,19 +6,22 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type {
-  AdminQuotaConfigResponse,
-  AdminQuotaConfigUpdateResponse,
-  QuotaBatchCount,
-  QuotaBatchVoucherResponse,
-  QuotaConsumeResponse,
-  QuotaStateResponse,
-  S0CatchupClaimResponse,
-  S0CatchupMailPayload,
+import {
+  VALID_QUOTA_ACTIVITY_KEYS,
+  type AdminQuotaConfigResponse,
+  type AdminQuotaConfigUpdateResponse,
+  type QuotaActivityKey,
+  type QuotaBatchCount,
+  type QuotaBatchVoucherResponse,
+  type QuotaConsumeResponse,
+  type QuotaStateResponse,
+  type S0CatchupClaimResponse,
+  type S0CatchupMailPayload,
 } from '../../shared/protocol.ts';
 import {
   DAY_MS,
   DEFAULT_QUOTA_CONFIG,
+  QUOTA_ACTIVITY_ORDER,
   QUOTA_RUNTIME_CONFIG_KEY,
   QuotaError,
   QuotaStore,
@@ -665,6 +668,85 @@ check('HTTP routes: 401 auth, fail-closed 403 admin checks, 400 validation, live
     await new Promise<void>((resolve) => server.close(() => resolve()));
     db.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+check('All 19 authoritative quota keys exist and non-voucher activities reject voucher batches', () => {
+  const expected19: readonly QuotaActivityKey[] = [
+    'summon_free',
+    'hunt_feast',
+    'ev_wheel',
+    'hotspring',
+    'king_road_300k',
+    'constellation',
+    'daily_signin',
+    'thermometer',
+    'illusion',
+    'iv_upgrade',
+    'nature_roll',
+    'quiz_round',
+    'bill_blessing',
+    'flip_card',
+    'dream_space',
+    'monkey_gift',
+    'daily_activity_chest',
+    'honor_vip_sign',
+    'quwan_times_star',
+  ];
+
+  assert.equal(QUOTA_ACTIVITY_ORDER.length, 19);
+  assert.equal(VALID_QUOTA_ACTIVITY_KEYS.size, 19);
+  assert.deepEqual([...QUOTA_ACTIVITY_ORDER], [...expected19]);
+
+  const db = new DatabaseSync(':memory:');
+  try {
+    const t = Date.parse('2026-12-09T04:00:00.000Z');
+    const store = new QuotaStore(db, { now: () => t });
+    store.grantVouchers(77, 20, t);
+
+    const state = store.getQuotaState(77, t);
+    assert.equal(Object.keys(DEFAULT_QUOTA_CONFIG).length, 19);
+    assert.equal(Object.keys(state.activities).length, 19);
+
+    for (const key of expected19) {
+      assert.ok(DEFAULT_QUOTA_CONFIG[key], `Missing DEFAULT_QUOTA_CONFIG[${key}]`);
+      assert.ok(state.activities[key], `Missing state.activities[${key}]`);
+      assert.equal(state.activities[key].mode, DEFAULT_QUOTA_CONFIG[key].mode);
+      assert.equal(state.activities[key].limit, DEFAULT_QUOTA_CONFIG[key].limit);
+      assert.equal(state.activities[key].remaining, DEFAULT_QUOTA_CONFIG[key].limit);
+      assert.equal(state.activities[key].allowVoucher, DEFAULT_QUOTA_CONFIG[key].allowVoucher);
+    }
+
+    assert.equal(state.activities.quwan_times_star.mode, 'weekly_cap');
+    assert.equal(state.activities.quwan_times_star.periodKey, state.serverWeek);
+
+    const nonVoucherKeys: readonly QuotaActivityKey[] = [
+      'daily_signin',
+      'thermometer',
+      'bill_blessing',
+      'monkey_gift',
+      'daily_activity_chest',
+      'honor_vip_sign',
+      'quwan_times_star',
+    ];
+    for (const key of nonVoucherKeys) {
+      assert.throws(
+        () => store.consumeVoucherBatch(77, key, 1, t),
+        (err: unknown) => err instanceof QuotaError && err.code === 'VOUCHER_DISABLED' && err.status === 400,
+      );
+    }
+    assert.equal(store.getQuotaState(77, t).voucherBalance, 20);
+
+    // Verify spendVouchers atomic deduction & rejection when short
+    const spent = store.spendVouchers(77, 5, t);
+    assert.equal(spent.voucherBalance, 15);
+    assert.throws(
+      () => store.spendVouchers(77, 16, t),
+      (err: unknown) => err instanceof QuotaError && err.code === 'INSUFFICIENT_VOUCHERS' && err.status === 409,
+    );
+    assert.equal(store.getQuotaState(77, t).voucherBalance, 15);
+  } finally {
+    db.close();
   }
 });
 
