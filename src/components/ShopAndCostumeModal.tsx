@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getSkill } from '../data/skills.ts';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../data/sprites.ts';
 import type {
@@ -17,6 +17,13 @@ import {
   ITEMS,
   NATURES,
 } from '../data/world.ts';
+import {
+  actionShopBuyCostume,
+  actionShopBuyItem,
+  actionShopStampDraw,
+  type AuthoritativeActionBridge,
+} from '../engine/api.ts';
+import type { StampLotteryPrizeResult } from '../../shared/protocol.ts';
 import { audio } from '../engine/audio.ts';
 import {
   MAX_EV_SINGLE,
@@ -99,6 +106,7 @@ export interface SingleShopModalProps {
   onSellItem?: (itemId: string, qty: number) => void;
   onClaimBlessing?: () => void;
   quota?: QuotaController;
+  authoritativeAction?: AuthoritativeActionBridge;
   onUseItem?: (
     itemId: string,
     petUid: string,
@@ -678,10 +686,13 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
+  authoritativeAction,
 }) => {
   const effectiveQuwanId = quwanId || save.quwanId;
   const heroGender: 'boy' | 'girl' = save.gender === 'F' ? 'girl' : 'boy';
   const [copiedId, setCopiedId] = useState(false);
+  const [buyingCostumeId, setBuyingCostumeId] = useState<string | null>(null);
+  const buyingCostumeRef = useRef(false);
 
   useEffect(() => {
     if (!copiedId) return undefined;
@@ -711,8 +722,8 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
     return { totalCharm: charm, totalCostumeCp: Math.floor(charm * 0.2) };
   }, [save.ownedCostumes, save.equippedCostumeId]);
 
-  const handleAction = (c: CostumeDef) => {
-    if (save.equippedCostumeId === c.id) return;
+  const handleAction = async (c: CostumeDef) => {
+    if (save.equippedCostumeId === c.id || buyingCostumeRef.current) return;
     if (save.ownedCostumes.includes(c.id) || c.pricePearls === 0) {
       onUpdateSave((prev) => ({
         ...prev,
@@ -723,7 +734,39 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
       onToast(`已换上【${c.name}】！（${c.bonusLabel}）`);
       return;
     }
-    if (save.pearls >= c.pricePearls) {
+
+    const canBuyWithPearls = save.pearls >= c.pricePearls;
+    const canBuyWithStamps = Boolean(!canBuyWithPearls && c.priceStamps && save.stamps >= c.priceStamps);
+    if (!canBuyWithPearls && !canBuyWithStamps) {
+      audio.playSfx('errorBuzz');
+      onToast(`珍珠不足！购买【${c.name}】需要 ${c.pricePearls.toLocaleString()} 珍珠。`);
+      return;
+    }
+
+    if (authoritativeAction?.enabled) {
+      buyingCostumeRef.current = true;
+      setBuyingCostumeId(c.id);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionShopBuyCostume({ slotIndex, expectedVersion, costumeId: c.id }),
+        );
+        if (!res) return;
+        audio.playSfx('levelUp');
+        if (res.result.currency === 'stamps') {
+          onToast(`用 ${res.result.cost} 张邮票换上【${res.result.costumeName}】！`);
+        } else {
+          onToast(
+            `成功购买并穿上【${res.result.costumeName}】！装扮战力 +${Math.floor(c.charmValue * 0.2)}`,
+          );
+        }
+      } finally {
+        buyingCostumeRef.current = false;
+        setBuyingCostumeId(null);
+      }
+      return;
+    }
+
+    if (canBuyWithPearls) {
       onUpdateSave((prev) => ({
         ...prev,
         pearls: prev.pearls - c.pricePearls,
@@ -734,7 +777,7 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
       onToast(`成功购买并穿上【${c.name}】！装扮战力 +${Math.floor(c.charmValue * 0.2)}`);
       return;
     }
-    if (c.priceStamps && save.stamps >= c.priceStamps) {
+    if (canBuyWithStamps && c.priceStamps) {
       onUpdateSave((prev) => ({
         ...prev,
         stamps: prev.stamps - c.priceStamps!,
@@ -743,10 +786,7 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
       }));
       audio.playSfx('rouletteWin');
       onToast(`用 ${c.priceStamps} 张邮票换上【${c.name}】！`);
-      return;
     }
-    audio.playSfx('errorBuzz');
-    onToast(`珍珠不足！购买【${c.name}】需要 ${c.pricePearls.toLocaleString()} 珍珠。`);
   };
 
   return (
@@ -973,7 +1013,8 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
                   <button
                     type="button"
                     className="sn-btn-slant"
-                    onClick={() => handleAction(c)}
+                    disabled={buyingCostumeId !== null}
+                    onClick={() => void handleAction(c)}
                     style={{ width: '100%', padding: '5px 10px', fontSize: 13 }}
                   >
                     换上这件
@@ -982,11 +1023,13 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
                   <button
                     type="button"
                     className="sn-btn-slant"
-                    disabled={!canAfford}
-                    onClick={() => handleAction(c)}
+                    disabled={!canAfford || buyingCostumeId !== null}
+                    onClick={() => void handleAction(c)}
                     style={{ width: '100%', padding: '5px 10px', fontSize: 13 }}
                   >
-                    {useStampBtn ? (
+                    {buyingCostumeId === c.id ? (
+                      useStampBtn ? '兑换中…' : '购买中…'
+                    ) : useStampBtn ? (
                       <>
                         <StampBadge size={14} /> {c.priceStamps} 邮票兑换
                       </>
@@ -1013,10 +1056,13 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
   onToast,
   onClose,
   onSellItem,
+  authoritativeAction,
 }) => {
   const [cat, setCat] = useState<ShopCategory>('supply');
   const [buyQty, setBuyQty] = useState<1 | 5>(1);
   const [sellQty, setSellQty] = useState<1 | 5>(1);
+  const [buying, setBuying] = useState(false);
+  const buyingRef = useRef(false);
   const [pendingConfirm, setPendingConfirm] = useState<
     | { mode: 'buy'; item: ItemDef; qty: number; total: number }
     | { mode: 'sell'; item: ItemDef; qty: number; total: number }
@@ -1045,13 +1091,35 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
     [save.items],
   );
 
-  const executeBuy = (item: ItemDef, actual: number) => {
+  const executeBuy = async (item: ItemDef, actual: number) => {
+    if (buyingRef.current) return;
     const cost = item.pricePearls * actual;
     if (save.pearls < cost) {
       audio.playSfx('errorBuzz');
       onToast(`珍珠不足！购买 ${actual} 个【${item.name}】需要 ${cost.toLocaleString()} 珍珠。`);
       return;
     }
+
+    if (authoritativeAction?.enabled) {
+      buyingRef.current = true;
+      setBuying(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionShopBuyItem({ slotIndex, expectedVersion, itemId: item.id, count: actual }),
+        );
+        setPendingConfirm(null);
+        if (!res) return;
+        audio.playSfx('coin');
+        onToast(
+          `成功购买【${res.result.itemName}】×${res.result.count}（-${res.result.totalCost.toLocaleString()} 珍珠）！`,
+        );
+      } finally {
+        buyingRef.current = false;
+        setBuying(false);
+      }
+      return;
+    }
+
     onUpdateSave((prev) => {
       const cap = item.stackCap ?? item.stackLimit;
       const cur = prev.items[item.id] ?? 0;
@@ -1070,6 +1138,7 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
   };
 
   const requestBuy = (item: ItemDef, qty: number) => {
+    if (buyingRef.current) return;
     const owned = save.items[item.id] ?? 0;
     const cap = item.stackCap ?? item.stackLimit;
     if (owned >= cap) {
@@ -1089,7 +1158,7 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
       setPendingConfirm({ mode: 'buy', item, qty: actual, total });
       return;
     }
-    executeBuy(item, actual);
+    void executeBuy(item, actual);
   };
 
   const executeSell = (item: ItemDef, actual: number) => {
@@ -1238,18 +1307,22 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
             <button
               type="button"
               className="sn-btn-slant"
-              onClick={() =>
-                pendingConfirm.mode === 'buy'
-                  ? executeBuy(pendingConfirm.item, pendingConfirm.qty)
-                  : executeSell(pendingConfirm.item, pendingConfirm.qty)
-              }
+              disabled={buying}
+              onClick={() => {
+                if (pendingConfirm.mode === 'buy') {
+                  void executeBuy(pendingConfirm.item, pendingConfirm.qty);
+                } else {
+                  executeSell(pendingConfirm.item, pendingConfirm.qty);
+                }
+              }}
               style={{ padding: '4px 18px', fontSize: 13 }}
             >
-              确认
+              {buying && pendingConfirm.mode === 'buy' ? '购买中…' : '确认'}
             </button>
             <button
               type="button"
               className="sn-btn-slant sn-btn-slant--bronze"
+              disabled={buying}
               onClick={() => {
                 audio.playSfx('click');
                 setPendingConfirm(null);
@@ -1304,7 +1377,7 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
                     tag={isHot ? `热 · ${effectTag}` : effectTag}
                     buyLabel={owned >= cap ? '已满' : `买×${buyQty}`}
                     canAfford={canAffordMain}
-                    disabled={owned >= cap}
+                    disabled={owned >= cap || buying}
                     description={item.description}
                     iconSize={56}
                     onBuy={() => requestBuy(item, buyQty)}
@@ -1327,7 +1400,7 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
                     </span>
                     <button
                       type="button"
-                      disabled={!canAffordOther}
+                      disabled={!canAffordOther || buying}
                       onClick={() => requestBuy(item, buyQty === 1 ? 5 : 1)}
                       style={{
                         flexShrink: 0,
@@ -2960,10 +3033,13 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
   onClose,
   onClaimBlessing,
   quota,
+  authoritativeAction,
 }) => {
-  const [lastLottery, setLastLottery] = useState<LotteryPrize | null>(null);
+  const [lastLottery, setLastLottery] = useState<StampLotteryPrizeResult | null>(null);
   const [blessingBusy, setBlessingBusy] = useState(false);
   const [retryingQuota, setRetryingQuota] = useState(false);
+  const [stampBusy, setStampBusy] = useState<'draw' | 'exchange' | null>(null);
+  const stampBusyRef = useRef(false);
 
   const charmCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -3002,12 +3078,38 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
     }
   };
 
-  const handleExchange = (offer: StampOffer) => {
+  const handleExchange = async (offer: StampOffer) => {
+    if (stampBusyRef.current) return;
     if (save.stamps < offer.stamps) {
       audio.playSfx('errorBuzz');
       onToast(`邮票不够哦！兑换【${offer.name}】需要 ${offer.stamps} 张邮票。`);
       return;
     }
+
+    if (authoritativeAction?.enabled) {
+      stampBusyRef.current = true;
+      setStampBusy('exchange');
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionShopStampDraw({
+            slotIndex,
+            expectedVersion,
+            action: 'exchange',
+            offerId: offer.id,
+          }),
+        );
+        if (!res) return;
+        const rewardTargetId = res.result.targetId ?? offer.targetId;
+        const rewardName = res.result.name ?? offer.name;
+        audio.playSfx(rewardTargetId === 'quality_capsule' ? 'badge' : 'coin');
+        onToast(`成功兑换【${rewardName}】！已放入你的背包。`);
+      } finally {
+        stampBusyRef.current = false;
+        setStampBusy(null);
+      }
+      return;
+    }
+
     onUpdateSave((prev) => {
       if (prev.stamps < offer.stamps) return prev;
       return offer.kind === 'charm'
@@ -3029,13 +3131,56 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
     onToast(`成功兑换【${offer.name}】！已放入你的背包。`);
   };
 
-  const handleLottery = () => {
-    const cost = 20;
+  const handleLottery = async (mode: 'single' | 'five' = 'single') => {
+    if (stampBusyRef.current) return;
+    const draws = mode === 'five' ? 5 : 1;
+    const cost = draws * 20;
     if (save.stamps < cost) {
       audio.playSfx('errorBuzz');
       onToast(`幸运抽奖需要 ${cost} 张邮票（当前 ${save.stamps} 张）。`);
       return;
     }
+
+    if (authoritativeAction?.enabled) {
+      stampBusyRef.current = true;
+      setStampBusy('draw');
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionShopStampDraw({
+            slotIndex,
+            expectedVersion,
+            action: 'draw',
+            mode,
+          }),
+        );
+        if (!res) return;
+        const prizes =
+          res.result.prizes && res.result.prizes.length > 0
+            ? res.result.prizes
+            : res.result.prize
+              ? [res.result.prize]
+              : [];
+        const picked = res.result.prize ?? prizes[0] ?? null;
+        if (picked) {
+          setLastLottery(picked);
+        }
+        audio.playSfx('rouletteWin');
+        if (prizes.length > 1) {
+          onToast(
+            `比尔幸运 ${prizes.length} 连抽命中：${prizes.map((p) => `【${p.label}】`).join('、')}！已放入背包！`,
+          );
+        } else if (picked) {
+          onToast(`比尔幸运抽奖命中【${picked.label}】！已放入背包！`);
+        } else {
+          onToast('比尔幸运抽奖成功！奖励已放入背包！');
+        }
+      } finally {
+        stampBusyRef.current = false;
+        setStampBusy(null);
+      }
+      return;
+    }
+
     const totalW = STAMP_LOTTERY_POOL.reduce((acc, p) => acc + p.weight, 0);
     let roll = Math.random() * totalW;
     let picked = STAMP_LOTTERY_POOL[0];
@@ -3345,11 +3490,17 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
           <button
             type="button"
             className="sn-btn-slant"
-            disabled={save.stamps < 20}
-            onClick={handleLottery}
+            disabled={save.stamps < 20 || stampBusy !== null}
+            onClick={() => void handleLottery('single')}
             style={{ padding: '6px 16px', fontSize: 13, flexShrink: 0 }}
           >
-            <StampBadge size={14} /> 抽奖 20
+            {stampBusy === 'draw' ? (
+              '抽奖中…'
+            ) : (
+              <>
+                <StampBadge size={14} /> 抽奖 20
+              </>
+            )}
           </button>
         </div>
 
@@ -3470,8 +3621,8 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
                   <button
                     type="button"
                     className="sn-btn-slant sn-btn-slant--single-left"
-                    disabled={!canAfford}
-                    onClick={() => handleExchange(o)}
+                    disabled={!canAfford || stampBusy !== null}
+                    onClick={() => void handleExchange(o)}
                     style={{ padding: '4px 14px 4px 18px', fontSize: 13 }}
                   >
                     兑换

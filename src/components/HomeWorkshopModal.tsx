@@ -54,11 +54,15 @@ import {
 import { HandPaintedIcon } from './Icons.tsx';
 import type { QuotaActivityKey, QuotaBatchCount } from '../../shared/protocol.ts';
 import {
+  actionPetIvWash,
+  actionPetNatureRoll,
+  actionPetNatureUpgrade,
   claimServerTimer,
   fetchServerTimers,
   isApiError,
   speedupServerTimer,
   startServerTimer,
+  type AuthoritativeActionBridge,
 } from '../engine/api.ts';
 import { BatchVoucherBar, QuotaStatusBar } from '../features/quota';
 import {
@@ -88,6 +92,7 @@ export interface HomePanelProps {
   onOpenCharmHunt?: () => void;
   quota?: QuotaController;
   isAuthenticated?: boolean;
+  authoritativeAction?: AuthoritativeActionBridge;
 }
 
 export interface HomeWorkshopModalProps extends HomePanelProps {
@@ -1352,6 +1357,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
   initialSpriteUid,
   onSwitchWorkshop,
   quota,
+  authoritativeAction,
 }) => {
   const { sprite, selectedUid, setSelectedUid } = useSelectedPartySprite(
     save.party,
@@ -1360,6 +1366,9 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
   const [deltas, setDeltas] = useState<Partial<Record<StatKey, number>>>({});
   const [shinyBurst, setShinyBurst] = useState(false);
   const [washBusy, setWashBusy] = useState(false);
+  const washBusyRef = useRef(false);
+  const selectedUidRef = useRef(selectedUid);
+  selectedUidRef.current = selectedUid;
 
   if (!sprite) return null;
 
@@ -1400,7 +1409,7 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
   const stats = calcStats(sprite, costumeBonus);
 
   const handleWashBoost = async () => {
-    if (washBusy) return;
+    if (washBusy || washBusyRef.current) return;
     // Validate pet / item / currency BEFORE consuming any server quota play!
     if (allMax) {
       onToast(`${spName} 已经是全六维 31 满天赋啦！`);
@@ -1423,6 +1432,43 @@ export const IvUpgradeModal: React.FC<HomePanelProps> = ({
     if (isExhausted) {
       audio.playSfx('errorBuzz');
       onToast('今日天赋强化次数已用完，可使用重置券补充次数或明日 00:00 再来强化哦！');
+      return;
+    }
+
+    if (authoritativeAction?.enabled) {
+      const targetUid = sprite.uid;
+      washBusyRef.current = true;
+      setWashBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionPetIvWash({ slotIndex, expectedVersion, spriteUid: targetUid }),
+        );
+        if (!res) return;
+        const { gains, crownedUp, unlockedShiny, newCrownGrade, usedStone } = res.result;
+        if (selectedUidRef.current === targetUid) {
+          setDeltas(gains);
+          if (unlockedShiny) {
+            setShinyBurst(true);
+          }
+        }
+        if (unlockedShiny) {
+          audio.playSfx('evolve');
+          onToast(`彩虹绽放！${spName} 晋升五品皇冠，觉醒异色稀有形态！`);
+        } else if (crownedUp) {
+          audio.playSfx('levelUp');
+          onToast(`太棒了！${spName} 晋升至 ${newCrownGrade} 品皇冠！`);
+        } else {
+          audio.playSfx('buff');
+          onToast(
+            usedStone
+              ? `消耗个体修炼石，${spName} 全天赋 +2！`
+              : `${spName} 的天赋稳步提升了！`,
+          );
+        }
+      } finally {
+        washBusyRef.current = false;
+        setWashBusy(false);
+      }
       return;
     }
 
@@ -1989,6 +2035,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
   initialSpriteUid,
   onSwitchWorkshop,
   quota,
+  authoritativeAction,
 }) => {
   const { sprite, selectedUid, setSelectedUid } = useSelectedPartySprite(
     save.party,
@@ -1997,6 +2044,8 @@ export const NatureModal: React.FC<HomePanelProps> = ({
   const [pulse, setPulse] = useState(false);
   const [showTier3, setShowTier3] = useState(false);
   const [rollBusy, setRollBusy] = useState(false);
+  const [upgradeBusy, setUpgradeBusy] = useState(false);
+  const actionBusyRef = useRef(false);
 
   if (!sprite) return null;
 
@@ -2031,7 +2080,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
   };
 
   const handleRollNature = async () => {
-    if (rollBusy) return;
+    if (rollBusy || upgradeBusy || actionBusyRef.current) return;
     // Validate pearls BEFORE consuming server quota!
     if (save.pearls < NATURE_ROLL_COST) {
       onToast(`珍珠不足！随机培育性格需要 ${NATURE_ROLL_COST} 珍珠。`);
@@ -2045,6 +2094,29 @@ export const NatureModal: React.FC<HomePanelProps> = ({
     if (isExhausted) {
       audio.playSfx('errorBuzz');
       onToast('今日性格随机培育次数已用完，可使用重置券补充次数或明日 00:00 再来哦！');
+      return;
+    }
+
+    if (authoritativeAction?.enabled) {
+      actionBusyRef.current = true;
+      setRollBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionPetNatureRoll({ slotIndex, expectedVersion, spriteUid: sprite.uid }),
+        );
+        if (!res) return;
+        const rolledNature = getNature(res.result.newNature);
+        const statDetail =
+          rolledNature.plus && rolledNature.minus
+            ? `（↑${STAT_LABEL_MAP[rolledNature.plus]} ↓${STAT_LABEL_MAP[rolledNature.minus]}）`
+            : '';
+        audio.playSfx('buff');
+        triggerPulse();
+        onToast(`${spName} 培育出新性格【${res.result.newNature}】${statDetail}！`);
+      } finally {
+        actionBusyRef.current = false;
+        setRollBusy(false);
+      }
       return;
     }
 
@@ -2089,14 +2161,33 @@ export const NatureModal: React.FC<HomePanelProps> = ({
     );
   };
 
-  const handleUpgradeTier2 = () => {
-    if (isTier2) {
+  const handleUpgradeTier2 = async () => {
+    if (rollBusy || upgradeBusy || actionBusyRef.current) return;
+    if (isTier2 || isTier3) {
       onToast(`${spName} 已经是进阶性格【${curNature.name}】啦！`);
       return;
     }
     const useTonic = tonicCount > 0;
     if (!useTonic && save.pearls < NATURE_T2_COST) {
       onToast(`需要 1 瓶性格培育药剂或 ${NATURE_T2_COST.toLocaleString()} 珍珠！`);
+      return;
+    }
+
+    if (authoritativeAction?.enabled) {
+      actionBusyRef.current = true;
+      setUpgradeBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionPetNatureUpgrade({ slotIndex, expectedVersion, spriteUid: sprite.uid }),
+        );
+        if (!res) return;
+        audio.playSfx('levelUp');
+        triggerPulse();
+        onToast(`进阶成功！${spName} 领悟了高级性格【${res.result.newNature}】（+14% / -8%）！`);
+      } finally {
+        actionBusyRef.current = false;
+        setUpgradeBusy(false);
+      }
       return;
     }
 
@@ -2506,7 +2597,7 @@ export const NatureModal: React.FC<HomePanelProps> = ({
           <button
             type="button"
             className="flash-btn-primary"
-            disabled={rollBusy || isQuotaUnready || isExhausted}
+            disabled={rollBusy || upgradeBusy || isQuotaUnready || isExhausted}
             onClick={() => void handleRollNature()}
             style={{ padding: '7px 14px', fontSize: 13.5 }}
           >
@@ -2524,19 +2615,21 @@ export const NatureModal: React.FC<HomePanelProps> = ({
           <button
             type="button"
             className="flash-btn-blue"
-            disabled={isTier2 || isTier3}
-            onClick={handleUpgradeTier2}
+            disabled={isTier2 || isTier3 || rollBusy || upgradeBusy}
+            onClick={() => void handleUpgradeTier2()}
             style={{ padding: '7px 14px', fontSize: 13.5 }}
           >
             <HandPaintedIcon name="sparkle" size={17} />
             <span>
-              {isTier3
-                ? '已达巅峰性格Ⅲ'
-                : isTier2
-                  ? '已达进阶性格Ⅱ'
-                  : tonicCount > 0
-                    ? `进阶性格Ⅱ（药剂 ×1）`
-                    : `进阶性格Ⅱ（${NATURE_T2_COST.toLocaleString()} 珍珠）`}
+              {upgradeBusy
+                ? '进阶中…'
+                : isTier3
+                  ? '已达巅峰性格Ⅲ'
+                  : isTier2
+                    ? '已达进阶性格Ⅱ'
+                    : tonicCount > 0
+                      ? `进阶性格Ⅱ（药剂 ×1）`
+                      : `进阶性格Ⅱ（${NATURE_T2_COST.toLocaleString()} 珍珠）`}
             </span>
           </button>
         </div>
@@ -4935,6 +5028,7 @@ export const HomeWorkshopModal: React.FC<HomeWorkshopModalProps> = ({
   onOpenCharmHunt,
   quota,
   isAuthenticated,
+  authoritativeAction,
 }) => {
   const [activeTab, setActiveTab] = useState<HomeWorkshopTab>(initialTab);
 
@@ -4955,6 +5049,7 @@ export const HomeWorkshopModal: React.FC<HomeWorkshopModalProps> = ({
     onOpenCharmHunt,
     quota,
     isAuthenticated,
+    authoritativeAction,
   };
 
   switch (activeTab) {
