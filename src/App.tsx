@@ -119,8 +119,14 @@ import {
   startServerTimer,
   type ServerPlayerMail,
 } from './engine/api.ts';
-import { createPendingSyncStore, decideSlotLoad, readPendingSync } from './engine/pendingSync.ts';
+import { createPendingSyncStore, readPendingSync } from './engine/pendingSync.ts';
 import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
+import {
+  applyConflictResolutionUseServer,
+  applyLoadedSlotToSync,
+  finalizeServerConfirmOnReady,
+  prepareServerConfirmSave,
+} from './engine/slotEntryFlow.ts';
 import { WorldMultiplayerClient, type MultiplayerSnapshot } from './engine/multiplayer.ts';
 import { createTabLock, type TabLockController } from './engine/tabLock.ts';
 import type {
@@ -589,14 +595,21 @@ export default function App() {
     lastSlotIndex: null,
     slots: [null, null, null],
   });
+  const storeRef = useRef<SaveStore>(store);
+  storeRef.current = store;
   const [screen, setScreen] = useState<ScreenMode>('splash');
   const screenRef = useRef<ScreenMode>('splash');
   screenRef.current = screen;
   const [pendingSlotIdx, setPendingSlotIdx] = useState<0 | 1 | 2>(0);
+  const pendingSlotIdxRef = useRef<0 | 1 | 2>(0);
+  pendingSlotIdxRef.current = pendingSlotIdx;
   const [pendingQuwanId, setPendingQuwanId] = useState<string>('10082014');
   const [pendingServer, setPendingServer] = useState<string>('0001 源深镇');
   const [pendingIsNew, setPendingIsNew] = useState<boolean>(false);
+  const pendingIsNewRef = useRef<boolean>(false);
+  pendingIsNewRef.current = pendingIsNew;
   const pendingLoadedSaveRef = useRef<SaveSlot | null>(null);
+  const slotEntryEpochRef = useRef<number>(0);
   const [starterSubmitting, setStarterSubmitting] = useState<boolean>(false);
 
   useEffect(() => {
@@ -933,6 +946,8 @@ export default function App() {
 
   const triggerSessionLock = useCallback(
     (kind: SessionLockState['kind'], message: string) => {
+      slotEntryEpochRef.current += 1;
+      preloadAbortRef.current?.abort();
       saveSync.freeze(kind === 'account_replaced' ? 'SESSION_REPLACED' : 'TAB_SUPERSEDED');
       mpClient.disconnect(1000, kind === 'account_replaced' ? 'SESSION_REPLACED' : 'TAB_SUPERSEDED');
       audio.stopBgm(0.15);
@@ -953,12 +968,15 @@ export default function App() {
 
   const handleReloginFromLock = useCallback(() => {
     audio.playSfx('click');
+    slotEntryEpochRef.current += 1;
+    preloadAbortRef.current?.abort();
     tabLockRef.current?.release();
     mpClient.disconnect(1000, 'RELOGIN_FROM_LOCK');
     saveSync.reset();
     saveSync.unfreeze();
     setAuthUser(null);
     setServerSlots([null, null, null]);
+    saveRef.current = null;
     setSave(null);
     pendingLoadedSaveRef.current = null;
     setActiveModal(null);
@@ -975,7 +993,7 @@ export default function App() {
   useEffect(() => {
     const lock = createTabLock({
       onSuperseded: () => {
-        if (screenRef.current === 'world') {
+        if (screenRef.current === 'world' || screenRef.current === 'server') {
           triggerSessionLock(
             'tab_superseded',
             '你已在另一个浏览器标签页打开了《少年精灵王》。为了防止存档冲突，当前页面已暂停保存。',
@@ -1234,8 +1252,9 @@ export default function App() {
 
   // Silent 10s playtime persistence (side-effect free outside setSave updater!)
   useEffect(() => {
-    if (screen !== 'world' || !saveRef.current) return;
+    if (screen !== 'world' || sessionLock || !saveRef.current) return;
     const id = window.setInterval(() => {
+      if (sessionLockRef.current || saveSync.hasConflict()) return;
       const prev = saveRef.current;
       if (!prev) return;
       const next: SaveSlot = {
@@ -1252,7 +1271,7 @@ export default function App() {
       }
     }, 10000);
     return () => window.clearInterval(id);
-  }, [screen, activeSlotIdx, saveSync]);
+  }, [screen, activeSlotIdx, sessionLock, saveSync]);
 
   const showToast = useCallback((msg: string, ms = 2800) => {
     setToastMsg(msg);
@@ -1314,7 +1333,7 @@ export default function App() {
   }, [showMandatoryUpdateModal, flushSaveNow]);
 
   const handleConfirmMandatoryUpdate = useCallback(() => {
-    if (updateReloading) return;
+    if (updateReloading || sessionLockRef.current) return;
     setUpdateReloading(true);
     audio.playSfx('click');
     const uid = localOwnerId();
@@ -1405,18 +1424,39 @@ export default function App() {
 
   // Smooth 9-ball quick transition (used ONLY when required assets are already cached locally)
   const runLoadingTransition = useCallback(
-    (message: string, onReady: () => void, durationMs = 220) => {
+    (message: string, onReady: () => void, durationMs = 220, signal?: AbortSignal) => {
       if (loadingTimerRef.current) window.clearInterval(loadingTimerRef.current);
+      if (signal?.aborted) {
+        setLoadingState(null);
+        return;
+      }
       const start = performance.now();
       setLoadingState({ progress: 12, message });
+      const clearCurrent = () => {
+        if (loadingTimerRef.current) {
+          window.clearInterval(loadingTimerRef.current);
+          loadingTimerRef.current = null;
+        }
+      };
+      const onAbort = () => {
+        clearCurrent();
+        setLoadingState(null);
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
       loadingTimerRef.current = window.setInterval(() => {
+        if (signal?.aborted) {
+          onAbort();
+          return;
+        }
         const elapsed = performance.now() - start;
         const pct = Math.min(100, Math.round(12 + (elapsed / durationMs) * 88));
         setLoadingState({ progress: pct, message });
         if (elapsed >= durationMs) {
-          if (loadingTimerRef.current) window.clearInterval(loadingTimerRef.current);
-          loadingTimerRef.current = null;
-          onReady();
+          clearCurrent();
+          signal?.removeEventListener('abort', onAbort);
+          if (!signal?.aborted) {
+            onReady();
+          }
           window.setTimeout(() => setLoadingState(null), 60);
         }
       }, 32);
@@ -1506,7 +1546,7 @@ export default function App() {
           (pack === 'all' && isPackMarkedReady('boot') && isPackMarkedReady('multiplayer')));
       if (alreadyMarked) {
         void warmWorldImageCache(extraPaths);
-        runLoadingTransition(title, onReady, 180);
+        runLoadingTransition(title, onReady, 180, ctrl.signal);
         return;
       }
 
@@ -2142,8 +2182,15 @@ export default function App() {
       if (sessionLockRef.current) {
         return false;
       }
+      if (saveSync.hasConflict()) {
+        showToast('请先点击上方「加载最新进度」后再领取邮件哦！', 2800);
+        return false;
+      }
       try {
         const res = await claimServerMail(mail.id, saveRef.current?.slotIndex);
+        if (sessionLockRef.current) {
+          return false;
+        }
         setServerMails((prev) => prev.map((m) => (m.id === res.mail.id ? res.mail : m)));
         if (res.newlyClaimed) {
           const { pearls, stamps, vouchers } = res.granted;
@@ -2160,7 +2207,11 @@ export default function App() {
               saveRef.current = next;
               setSave(next);
               setStore(saveSlot(next, localOwnerId()));
-              saveSync.adoptServerVersion(updated.slotIndex, updated.version, next);
+              const adopted = saveSync.adoptServerVersion(updated.slotIndex, updated.version, next);
+              if (!adopted) {
+                // 服务端版本号存在跨度（别处有未同步更新），立刻触发一次带旧版本号的校验拉回完整云端进度
+                void saveSync.flushSave(next);
+              }
             } else {
               saveSync.adoptServerVersion(updated.slotIndex, updated.version);
             }
@@ -2433,6 +2484,7 @@ export default function App() {
       if (!dest) return;
       const prevStep = computeTutorialStep(saveRef.current);
       const applyMove = () => {
+        if (sessionLockRef.current || screenRef.current !== 'world') return;
         setActiveModal(null);
         setDialogue(null);
         const prev = saveRef.current;
@@ -2977,7 +3029,7 @@ export default function App() {
     (result: BattleResult) => {
       const wrap = battle;
       setBattle(null);
-      if (!wrap) return;
+      if (!wrap || sessionLockRef.current) return;
 
       const prev = saveRef.current;
       if (!prev) return;
@@ -4032,7 +4084,7 @@ export default function App() {
 
   // V3 Route 15 Hot Spring full soak completion reward (60,000 EXP or 120,000 EXP for VIP3+!)
   const completeHotSpringSoak = useCallback(async () => {
-    if (soakClaimInFlightRef.current) return;
+    if (soakClaimInFlightRef.current || sessionLockRef.current) return;
     const cur = saveRef.current;
     if (!cur) return;
 
@@ -4090,6 +4142,7 @@ export default function App() {
       }
     }
 
+    if (sessionLockRef.current) return;
     const latest = saveRef.current;
     if (!latest) return;
     const h = ensureV3State(latest);
@@ -4291,8 +4344,9 @@ export default function App() {
 
   // 1s Hot Spring countdown timer (pure — calls completeHotSpringSoak outside setState!)
   useEffect(() => {
-    if (!hotSpringSoak.active) return;
+    if (!hotSpringSoak.active || sessionLock) return;
     const id = window.setInterval(() => {
+      if (sessionLockRef.current) return;
       const cur = soakStateRef.current;
       if (!cur.active) return;
       if (authUserRef.current && soakReadyAtMsRef.current !== null) {
@@ -4326,7 +4380,7 @@ export default function App() {
       }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [hotSpringSoak.active, completeHotSpringSoak, readSoakAuthoritativeNowMs]);
+  }, [hotSpringSoak.active, sessionLock, completeHotSpringSoak, readSoakAuthoritativeNowMs]);
 
   // Auto-stop soak timer cleanly if player warps away from route15 or leaves world screen
   useEffect(() => {
@@ -4334,7 +4388,7 @@ export default function App() {
       soakReadyAtMsRef.current = null;
       soakStartedAtMsRef.current = null;
       soakServerOffsetRef.current = null;
-      if (authUserRef.current && saveRef.current) {
+      if (authUserRef.current && saveRef.current && !sessionLockRef.current) {
         void cancelServerTimer({
           slotIndex: saveRef.current.slotIndex,
           kind: 'hotspring_soak',
@@ -5234,12 +5288,19 @@ export default function App() {
               serverSlots={serverSlots}
               cachedStore={store}
               onAuthSuccess={(user, slots) => {
+                slotEntryEpochRef.current += 1;
+                preloadAbortRef.current?.abort();
                 setSessionLock(null);
                 sessionLockRef.current = null;
                 setAuthUser(user);
                 setServerSlots(slots);
+                saveSync.reset();
                 saveSync.setEnabled(true);
+                saveSync.setPendingStore(createPendingSyncStore(user.id));
                 saveSync.seedSlotVersions(slots);
+                saveRef.current = null;
+                setSave(null);
+                pendingLoadedSaveRef.current = null;
                 setStore(loadSaveStore(user.id));
               }}
               onLogout={async () => {
@@ -5248,6 +5309,8 @@ export default function App() {
                   showToast('网络有点慢，进度还没存好，等一会儿再退出吧', 3200);
                   return;
                 }
+                slotEntryEpochRef.current += 1;
+                preloadAbortRef.current?.abort();
                 tabLockRef.current?.release();
                 mpClient.disconnect(1000, 'USER_LOGOUT');
                 try {
@@ -5261,6 +5324,7 @@ export default function App() {
                 setAuthUser(null);
                 setServerSlots([null, null, null]);
                 setStore({ version: SAVE_VERSION, lastSlotIndex: null, slots: [null, null, null] });
+                saveRef.current = null;
                 setSave(null);
                 pendingLoadedSaveRef.current = null;
                 setLoginInitialMode('login');
@@ -5268,48 +5332,58 @@ export default function App() {
               }}
               onSelectSlot={async (idx) => {
                 audio.playSfx('click');
+                const uidBefore = authUserRef.current?.id;
+                const entryEpoch = ++slotEntryEpochRef.current;
                 // 先把还在路上、还没传上去的进度传完再读云端，免得读到旧档又被旧档借到新版本号
                 await saveSync.flushIfDirty();
+                if (
+                  sessionLockRef.current ||
+                  slotEntryEpochRef.current !== entryEpoch ||
+                  authUserRef.current?.id !== uidBefore
+                ) {
+                  return;
+                }
                 const res = await fetchSaveSlot(idx);
                 const uid = authUserRef.current?.id;
-                if (uid) {
-                  tabLockRef.current?.claim(String(uid));
+                if (
+                  sessionLockRef.current ||
+                  slotEntryEpochRef.current !== entryEpoch ||
+                  !uid ||
+                  uid !== uidBefore
+                ) {
+                  return;
                 }
+                tabLockRef.current?.claim(String(uid));
                 // 上次断网时玩到的进度只在这台电脑上：云端没变过就用本地这份并补传，云端在别处变过就让玩家选
-                const localSlot = uid ? loadSaveStore(uid).slots[idx] : null;
-                const decision = decideSlotLoad({
+                const localSlot = loadSaveStore(uid).slots[idx];
+                const pending = readPendingSync(uid)[String(idx) as '0' | '1' | '2'];
+                const { hydrated, serverName } = applyLoadedSlotToSync({
+                  slotIndex: idx,
                   cloudVersion: res.version,
-                  pending: uid ? readPendingSync(uid)[String(idx) as '0' | '1' | '2'] : undefined,
-                  hasLocal: Boolean(localSlot),
+                  cloudUpdatedAt: res.updatedAt,
+                  cloudSaveRaw: res.save,
+                  localSlot,
+                  pending,
+                  saveSync,
+                  clearPending: (slot) => createPendingSyncStore(uid).clear(slot),
                 });
-                const cloudSave = ensureV3State(res.save);
-                const hydrated = refreshDailyIfNeeded(
-                  decision !== 'cloud' && localSlot ? ensureV3State(localSlot) : cloudSave,
-                );
-                saveSync.setSlotVersion(idx, res.version);
-                if (decision === 'local') {
-                  saveSync.scheduleSave(hydrated);
-                } else if (decision === 'conflict') {
-                  saveSync.raiseConflict({
-                    slotIndex: idx,
-                    serverVersion: res.version,
-                    updatedAt: res.updatedAt,
-                    serverSave: cloudSave,
-                    localSave: hydrated,
-                  });
-                } else if (uid) {
-                  createPendingSyncStore(uid).clear(idx);
-                }
                 setStore(saveSlot(hydrated, uid));
                 pendingLoadedSaveRef.current = hydrated;
+                pendingSlotIdxRef.current = idx;
+                pendingIsNewRef.current = false;
                 setPendingSlotIdx(idx);
-                setPendingServer(hydrated.serverName || '0001 源深镇');
+                setPendingServer(serverName);
                 setPendingIsNew(false);
                 setScreen('server');
               }}
               onCreateNew={(idx, quwanId) => {
                 audio.playSfx('click');
+                slotEntryEpochRef.current += 1;
+                preloadAbortRef.current?.abort();
+                saveSync.dismissConflict();
                 pendingLoadedSaveRef.current = null;
+                pendingSlotIdxRef.current = idx;
+                pendingIsNewRef.current = true;
                 setPendingSlotIdx(idx);
                 setPendingQuwanId(authUserRef.current?.quwanId ?? quwanId);
                 setPendingServer('0001 源深镇');
@@ -5336,10 +5410,19 @@ export default function App() {
           {screen === 'server' && (
             <ServerSelectScreen
               selectedServer={pendingServer}
-              onBack={() => setScreen('login')}
+              onBack={() => {
+                slotEntryEpochRef.current += 1;
+                preloadAbortRef.current?.abort();
+                pendingLoadedSaveRef.current = null;
+                tabLockRef.current?.release();
+                saveSync.dismissConflict(pendingSlotIdx);
+                setScreen('login');
+              }}
               onConfirm={(serverName) => {
+                if (sessionLockRef.current) return;
                 audio.playSfx('click');
                 setPendingServer(serverName);
+                const entryEpoch = ++slotEntryEpochRef.current;
                 if (pendingIsNew) {
                   runRealPreload({
                     pack: 'boot',
@@ -5347,21 +5430,37 @@ export default function App() {
                     subtitle: '第一次进图会先存到本地，以后打开秒进不卡顿哦！',
                     isMultiplayerGate: false,
                     onReady: () => {
+                      if (
+                        sessionLockRef.current ||
+                        screenRef.current !== 'server' ||
+                        slotEntryEpochRef.current !== entryEpoch
+                      ) {
+                        return;
+                      }
                       setIsReplayPrologue(false);
                       setScreen('prologue');
                     },
                   });
                 } else {
-                  const chosen = pendingLoadedSaveRef.current ?? store.slots[pendingSlotIdx];
-                  if (!chosen) {
+                  const targetSlotIdx = pendingSlotIdx;
+                  const prepared = prepareServerConfirmSave({
+                    pendingLoadedSave: pendingLoadedSaveRef.current,
+                    fallbackStoreSlot: storeRef.current.slots[targetSlotIdx],
+                    serverName,
+                    hasConflict: saveSync.hasConflict(targetSlotIdx),
+                  });
+                  if (!prepared) {
                     setScreen('login');
                     return;
                   }
-                  const updated = refreshDailyIfNeeded({ ...chosen, serverName });
+                  const { updated, shouldPersistLocal, shouldFlushCloud } = prepared;
                   const uid = authUserRef.current?.id;
-                  setStore(saveSlot(updated, uid));
-                  if (chosen.serverName !== serverName || updated.daily.dateKey !== chosen.daily.dateKey) {
-                    flushSaveNow(updated);
+                  if (shouldPersistLocal) {
+                    pendingLoadedSaveRef.current = updated;
+                    setStore(saveSlot(updated, uid));
+                  }
+                  if (shouldFlushCloud) {
+                    void flushSaveNow(updated);
                   }
                   const enteringPublic = !PRIVATE_SOLO_MAPS.has(updated.mapId);
                   runRealPreload({
@@ -5375,8 +5474,33 @@ export default function App() {
                     extraPaths: collectSaveWarmPaths(updated),
                     isMultiplayerGate: enteringPublic,
                     onReady: () => {
-                      setActiveSlotIdx(pendingSlotIdx);
-                      setSave(updated);
+                      const finalized = finalizeServerConfirmOnReady({
+                        sessionLocked: Boolean(sessionLockRef.current),
+                        currentScreen: screenRef.current,
+                        currentEpoch: slotEntryEpochRef.current,
+                        expectedEpoch: entryEpoch,
+                        pendingLoadedSave: pendingLoadedSaveRef.current,
+                        fallbackStoreSlot: storeRef.current.slots[targetSlotIdx],
+                        serverName,
+                        hasConflict: saveSync.hasConflict(targetSlotIdx),
+                      });
+                      if (!finalized) return;
+                      const {
+                        finalSave,
+                        shouldPersistLocal: persistFinal,
+                        shouldFlushCloud: flushFinal,
+                      } = finalized;
+                      const curUid = authUserRef.current?.id;
+                      if (persistFinal) {
+                        setStore(saveSlot(finalSave, curUid));
+                      }
+                      if (flushFinal) {
+                        void flushSaveNow(finalSave);
+                      }
+                      pendingLoadedSaveRef.current = finalSave;
+                      saveRef.current = finalSave;
+                      setActiveSlotIdx(targetSlotIdx);
+                      setSave(finalSave);
                       setActiveModal(null);
                       setDialogue(null);
                       setBattle(null);
@@ -5399,8 +5523,9 @@ export default function App() {
                 if (!starterSubmitting) setScreen('server');
               }}
               onConfirm={({ name, gender, starterId }) => {
-                if (starterSubmitting) return;
+                if (starterSubmitting || sessionLockRef.current) return;
                 setStarterSubmitting(true);
+                const entryEpoch = ++slotEntryEpochRef.current;
                 const uid = authUserRef.current?.id;
                 const qid = authUserRef.current?.quwanId ?? pendingQuwanId;
                 const fresh = createFreshSave(
@@ -5493,7 +5618,7 @@ export default function App() {
                       setStore(saveSlot(fresh, uid));
                     }
 
-                    if (sessionLockRef.current) {
+                    if (sessionLockRef.current || slotEntryEpochRef.current !== entryEpoch) {
                       setStarterSubmitting(false);
                       return;
                     }
@@ -5505,6 +5630,14 @@ export default function App() {
                       isMultiplayerGate: false,
                       onReady: () => {
                         setStarterSubmitting(false);
+                        if (
+                          sessionLockRef.current ||
+                          screenRef.current !== 'starter' ||
+                          slotEntryEpochRef.current !== entryEpoch
+                        ) {
+                          return;
+                        }
+                        saveRef.current = createdSave;
                         setSave(createdSave);
                         setActiveModal(null);
                         setBattle(null);
@@ -7222,6 +7355,8 @@ export default function App() {
                         showToast('网络有点慢，进度还没存好，等一会儿再回登录页吧', 3200);
                         return;
                       }
+                      slotEntryEpochRef.current += 1;
+                      preloadAbortRef.current?.abort();
                       tabLockRef.current?.release();
                       mpClient.disconnect(1000, 'RETURN_LOGIN');
                       if (authUserRef.current) {
@@ -7232,6 +7367,9 @@ export default function App() {
                           // ignore summary refresh failure
                         }
                       }
+                      pendingLoadedSaveRef.current = null;
+                      saveRef.current = null;
+                      setSave(null);
                       setActiveModal(null);
                       setDialogue(null);
                       setBattle(null);
@@ -7881,12 +8019,35 @@ export default function App() {
                 type="button"
                 className="sguard-gh-conflict-btn"
                 onClick={() => {
-                  const serverSave = saveSync.resolveConflictUseServer();
-                  if (!serverSave) return;
-                  const hydrated = refreshDailyIfNeeded(ensureV3State(serverSave));
-                  saveRef.current = hydrated;
-                  setSave(hydrated);
+                  const resolved = applyConflictResolutionUseServer({
+                    saveSync,
+                    screen: screenRef.current,
+                    pendingSlotIdx: pendingSlotIdxRef.current,
+                    pendingIsNew: pendingIsNewRef.current,
+                    activeSave: saveRef.current,
+                  });
+                  if (!resolved) return;
+                  const {
+                    hydrated,
+                    serverName,
+                    shouldUpdatePending,
+                    shouldUpdateActiveSave,
+                    shouldResetTransientWorldUi,
+                  } = resolved;
                   setStore(saveSlot(hydrated, localOwnerId()));
+                  if (shouldUpdatePending) {
+                    pendingLoadedSaveRef.current = hydrated;
+                    setPendingServer(serverName);
+                  }
+                  if (shouldUpdateActiveSave) {
+                    saveRef.current = hydrated;
+                    setActiveSlotIdx(hydrated.slotIndex);
+                    setSave(hydrated);
+                  }
+                  if (shouldResetTransientWorldUi) {
+                    setBattle(null);
+                    setDialogue(null);
+                  }
                   showToast('已切换为最新冒险进度！', 2400);
                 }}
               >

@@ -15,7 +15,8 @@ export interface PendingSyncStore {
 
 type PendingMap = Partial<Record<'0' | '1' | '2', PendingSyncInfo>>;
 
-const keyFor = (userId: number) => `snjlw_pending_sync:u_${userId}`;
+const KEY_PREFIX = 'snjlw_pending_sync:u_';
+const keyFor = (userId: number) => `${KEY_PREFIX}${userId}`;
 
 function getStorage(): Storage | null {
   try {
@@ -45,6 +46,26 @@ function writePendingSync(userId: number, map: PendingMap): void {
     else ls.setItem(keyFor(userId), JSON.stringify(map));
   } catch {
     // 存不下就算了：最坏退回到以前的行为（选角用云端）
+  }
+}
+
+/** 登出或清理账号本地缓存时，一并清掉对应的待传标记，避免残留幽灵冲突 */
+export function clearPendingSync(userId?: number | null): void {
+  const ls = getStorage();
+  if (!ls) return;
+  try {
+    if (typeof userId === 'number' && Number.isInteger(userId) && userId > 0) {
+      ls.removeItem(keyFor(userId));
+      return;
+    }
+    const toRemove: string[] = [];
+    for (let i = 0; i < ls.length; i += 1) {
+      const k = ls.key(i);
+      if (k && k.startsWith(KEY_PREFIX)) toRemove.push(k);
+    }
+    for (const k of toRemove) ls.removeItem(k);
+  } catch {
+    // ignore storage error
   }
 }
 

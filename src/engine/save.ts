@@ -20,6 +20,7 @@ import {
   QUWAN_TIMES_ISSUES,
 } from '../data/world.ts';
 import { createSpriteInstance } from './core.ts';
+import { clearPendingSync } from './pendingSync.ts';
 
 export const SAVE_STORAGE_KEY = 'snjlw_save_v1';
 export const SAVE_VERSION = 1;
@@ -789,6 +790,7 @@ export function deleteSlot(slotIndex: 0 | 1 | 2, userId?: number | null): SaveSt
 
 /** 登出或切换账号时清理用户作用域本地缓存（绝不误删旧版 snjlw_save_v1） */
 export function clearUserLocalCache(userId?: number | null): void {
+  clearPendingSync(userId);
   if (typeof userId === 'number' && Number.isInteger(userId) && userId > 0) {
     removeRaw(getUserSaveStorageKey(userId));
     return;

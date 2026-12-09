@@ -16,6 +16,8 @@ export interface SaveConflictInfo {
   updatedAt: string;
   serverSave: SaveSlot;
   localSave: SaveSlot;
+  /** 本地冲突快照所基于的云端版本号（null 表示云端原本为空槽）；防止被误标为 serverVersion */
+  localBaseVersion?: number | null;
 }
 
 export interface SaveSyncSnapshot {
@@ -54,6 +56,7 @@ export class SaveSyncManager {
   /** 每份存档快照第一次交给管理器时编号；编号大的包含编号小的全部进度（都是整份存档） */
   private readonly snapshotSeq = new WeakMap<SaveSlot, number>();
   private snapshotCounter = 0;
+  private resetEpoch = 0;
   private retryAttempt = 0;
   private timerDueAt = 0;
   private lastPutStartedAt = Number.NEGATIVE_INFINITY;
@@ -78,23 +81,78 @@ export class SaveSyncManager {
   private syncPendingStore(slotIndex: 0 | 1 | 2): void {
     if (!this.pendingStore) return;
     const pending = this.dirtySlot;
+    const activeConflict = this.conflict?.slotIndex === slotIndex ? this.conflict : null;
     if (pending && pending.slotIndex === slotIndex && !this.isAcked(pending)) {
-      this.pendingStore.mark(slotIndex, this.expectedVersionFor(pending) ?? null);
-    } else {
+      const base = this.expectedVersionFor(pending) ?? null;
+      // 冲突未解决前绝不能把 pendingSync 的基准版本覆盖成 >= serverVersion，
+      // 否则刷新后 decideSlotLoad 会误判为云端未变，用旧本地存档直接覆写云端
+      if (activeConflict && base !== null && base >= activeConflict.serverVersion) {
+        return;
+      }
+      this.pendingStore.mark(slotIndex, base);
+    } else if (!activeConflict) {
       this.pendingStore.clear(slotIndex);
     }
+  }
+
+  hasConflict(slotIndex?: 0 | 1 | 2): boolean {
+    if (!this.conflict) return false;
+    return slotIndex === undefined ? true : this.conflict.slotIndex === slotIndex;
   }
 
   /** 选角时发现本地有没传上去的进度、云端也在别处变过：进入冲突，等玩家选 */
   raiseConflict(info: SaveConflictInfo): void {
     if (this.frozen) return;
     this.clearTimers();
+    this.bumpSlotGen(info.slotIndex);
+    if (info.localBaseVersion !== undefined) {
+      if (info.localBaseVersion === null) {
+        this.versions.delete(info.slotIndex);
+      } else {
+        this.versions.set(info.slotIndex, info.localBaseVersion);
+      }
+    } else if (this.versions.get(info.slotIndex) === info.serverVersion) {
+      // 防御：调用方先误把版本号设为 serverVersion 再报冲突时，绝不能让旧本地快照借用 serverVersion
+      this.versions.delete(info.slotIndex);
+    }
     this.conflict = info;
     this.dirtySlot = info.localSave;
     this.seqOf(info.localSave);
+    this.snapshotBase.set(info.localSave, {
+      gen: this.slotGen.get(info.slotIndex) ?? 0,
+      version: this.versions.get(info.slotIndex),
+    });
     this.status = 'conflict';
     this.lastError = null;
     this.emit();
+  }
+
+  /** 仅关闭当前冲突展示（如从选服页返回选角页或切换槽位），保留 localStorage 待传记录供下次选回该槽继续对账 */
+  dismissConflict(slotIndex?: 0 | 1 | 2): void {
+    if (!this.conflict) return;
+    if (slotIndex !== undefined && this.conflict.slotIndex !== slotIndex) return;
+    const targetSlot = this.conflict.slotIndex;
+    this.clearTimers();
+    this.bumpSlotGen(targetSlot);
+    this.conflict = null;
+    if (this.dirtySlot?.slotIndex === targetSlot) {
+      this.dirtySlot = null;
+    }
+    if (this.queuedSlot?.slotIndex === targetSlot) {
+      this.queuedSlot = null;
+    }
+    this.lastError = null;
+    this.status = this.lastSyncedAt ? 'synced' : 'idle';
+    this.emit();
+  }
+
+  /** 标记刚从云端载入且未发生改动的存档快照已与云端一致，避免关弹窗/切后台触发无意义重传 */
+  markLoadedClean(slot: SaveSlot): void {
+    if (this.frozen) return;
+    if (this.conflict && this.conflict.slotIndex === slot.slotIndex) return;
+    if (this.dirtySlot && this.dirtySlot.slotIndex === slot.slotIndex) return;
+    this.seqOf(slot);
+    this.markAcked(slot);
   }
 
   /** 被异地顶号或同浏览器新标签页接管后立即冻结：停掉所有计时器并拒绝一切云端写入 */
@@ -218,11 +276,14 @@ export class SaveSyncManager {
     this.scheduleSave(pending);
   }
 
-  /** 会话过期：停掉自动上传，等重新登录再开；否则别的标签页换了账号登录后，会用新账号的 Cookie 把这份传上去 */
+  /** 会话过期：停掉自动上传并清空内存脏快照（保留 localStorage 待传标记），防止切换账号后把旧账号快照传到新账号 */
   private handleUnauthorized(message: string): void {
     if (this.frozen) return;
     this.enabled = false;
     this.clearTimers();
+    this.dirtySlot = null;
+    this.queuedSlot = null;
+    this.conflict = null;
     this.lastError = message;
     this.status = 'offline';
     this.emit();
@@ -273,7 +334,9 @@ export class SaveSyncManager {
   }
 
   reset(): void {
+    this.resetEpoch += 1;
     this.clearTimers();
+    ([0, 1, 2] as const).forEach((idx) => this.bumpSlotGen(idx));
     this.versions.clear();
     this.lastAckedBySlot.clear();
     this.recentSentUpdatedAts.length = 0;
@@ -281,6 +344,9 @@ export class SaveSyncManager {
     this.queuedSlot = null;
     this.inFlight = null;
     this.conflict = null;
+    this.retryAttempt = 0;
+    this.timerDueAt = 0;
+    this.lastPutStartedAt = Number.NEGATIVE_INFINITY;
     this.lastSyncedAt = null;
     this.lastError = null;
     this.status = 'idle';
@@ -319,13 +385,19 @@ export class SaveSyncManager {
   /**
    * 服务端原子更新槽位（如官方邮件领奖直接入账珍珠/邮票、或服务端创建新槽位）后，
    * 立即同步最新云端版本号，避免下一次自动保存带着旧版本号触发误报 409。
-   * 若传入 syncedSave：
-   *   - 当前槽位没有待传改动时直接标记为已确认（不触发多余 PUT /api/save）；
-   *   - 当前槽位已有待传改动时将待传快照升级为包含最新入账数值的 syncedSave，下次补传不丢奖励。
+   * 安全保护：
+   *   - 页面冻结或该槽位已有未解决冲突时拒绝采纳；
+   *   - 若服务端版本跨度 > 1（说明客户端漏掉了中间的外部改动），拒绝跳号采纳，返回 false 让上层通过正常 409 拉取完整云端存档；
+   *   - 若传入 syncedSave：无待传改动则标为已确认，有待传改动则升级待传快照，下次补传不丢奖励。
    */
-  adoptServerVersion(slotIndex: 0 | 1 | 2, version: number, syncedSave?: SaveSlot): void {
-    if (!Number.isFinite(version) || version < 0) return;
+  adoptServerVersion(slotIndex: 0 | 1 | 2, version: number, syncedSave?: SaveSlot): boolean {
+    if (this.frozen) return false;
+    if (!Number.isFinite(version) || version < 0) return false;
+    if (this.conflict && this.conflict.slotIndex === slotIndex) return false;
     const prevVer = this.versions.get(slotIndex);
+    if (prevVer !== undefined && version > prevVer + 1) {
+      return false;
+    }
     if (prevVer === undefined || version >= prevVer) {
       this.versions.set(slotIndex, version);
     }
@@ -342,6 +414,7 @@ export class SaveSyncManager {
       this.status = 'synced';
     }
     this.emit();
+    return true;
   }
 
   /**
@@ -396,6 +469,9 @@ export class SaveSyncManager {
       if (this.dirtySlot === target) this.dirtySlot = null;
       return true;
     }
+    // 直接调用 flushSaveNow(updated)（如战斗结算、切图、泡汤结束）不经过 scheduleSave，
+    // 上传前也必须把待传基准版本写入 pendingSync，防止断网或 401 后刷新丢失刚结算的进度
+    this.syncPendingStore(target.slotIndex);
 
     if (opts?.keepalive) {
       // Avoid racing an already in-flight save with the exact same expectedVersion
@@ -406,7 +482,9 @@ export class SaveSyncManager {
       this.clearTimers();
       const expectedVersion = this.expectedVersionFor(target);
       const sentGen = this.slotGen.get(target.slotIndex) ?? 0;
+      const epoch = this.resetEpoch;
       this.recordSentUpdatedAt(target.updatedAt);
+      let kp: Promise<boolean> | null = null;
       const keepaliveRun = async (): Promise<boolean> => {
         try {
           const res = await putSaveSlot(
@@ -414,11 +492,12 @@ export class SaveSyncManager {
             { save: target, expectedVersion },
             { keepalive: true },
           );
-          if (this.frozen) return false;
-          if ((this.slotGen.get(target.slotIndex) ?? 0) === sentGen) {
-            this.versions.set(target.slotIndex, res.version);
-            this.markAcked(target);
+          if (this.frozen || this.resetEpoch !== epoch) return false;
+          if ((this.slotGen.get(target.slotIndex) ?? 0) !== sentGen) {
+            return false;
           }
+          this.versions.set(target.slotIndex, res.version);
+          this.markAcked(target);
           if (this.dirtySlot && this.isAcked(this.dirtySlot)) {
             this.dirtySlot = null;
           }
@@ -430,19 +509,43 @@ export class SaveSyncManager {
           this.emit();
           return true;
         } catch (err) {
-          this.inFlight = null;
-          if (this.frozen) return false;
-          if (isApiError(err) && err.status === 401) {
-            this.handleUnauthorized(err.message);
-            return false;
+          if (this.frozen || this.resetEpoch !== epoch) return false;
+          if (isApiError(err)) {
+            if (err.status === 401) {
+              this.handleUnauthorized(err.message);
+              return false;
+            }
+            if (
+              err.status === 409 &&
+              err.conflict &&
+              (this.slotGen.get(target.slotIndex) ?? 0) === sentGen
+            ) {
+              const serverSave = ensureV3State(err.conflict.save);
+              if (!(expectedVersion !== 0 && this.wasWrittenByThisTab(serverSave.updatedAt))) {
+                this.conflict = {
+                  slotIndex: target.slotIndex,
+                  serverVersion: err.conflict.serverVersion,
+                  updatedAt: err.conflict.updatedAt,
+                  serverSave,
+                  localSave: target,
+                  localBaseVersion: expectedVersion ?? null,
+                };
+                this.lastError = err.message;
+                this.status = 'conflict';
+                this.emit();
+                return false;
+              }
+            }
           }
           if (SaveSyncManager.isTransient(err)) this.scheduleRetry();
           return false;
         } finally {
-          this.inFlight = null;
+          if (this.inFlight === kp) {
+            this.inFlight = null;
+          }
         }
       };
-      const kp = keepaliveRun();
+      kp = keepaliveRun();
       this.inFlight = kp;
       const ok = await kp;
       this.scheduleFollowUp();
@@ -460,6 +563,8 @@ export class SaveSyncManager {
     }
     this.clearTimers();
 
+    const epoch = this.resetEpoch;
+    let promise: Promise<boolean> | null = null;
     const run = async (allowSelfConflictRetry: boolean): Promise<boolean> => {
       // 断线后的重试期间保持「离线」，直到真的传上去，界面不在离线和同步之间来回跳
       if (this.status !== 'offline') {
@@ -477,11 +582,12 @@ export class SaveSyncManager {
           save: target,
           expectedVersion,
         });
-        if (this.frozen) return false;
-        if ((this.slotGen.get(target.slotIndex) ?? 0) === sentGen) {
-          this.versions.set(target.slotIndex, res.version);
-          this.markAcked(target);
+        if (this.frozen || this.resetEpoch !== epoch) return false;
+        if ((this.slotGen.get(target.slotIndex) ?? 0) !== sentGen) {
+          return false;
         }
+        this.versions.set(target.slotIndex, res.version);
+        this.markAcked(target);
         if (this.dirtySlot === target) {
           this.dirtySlot = null;
         }
@@ -493,9 +599,12 @@ export class SaveSyncManager {
         this.emit();
         return true;
       } catch (err) {
-        if (this.frozen) return false;
+        if (this.frozen || this.resetEpoch !== epoch) return false;
         if (isApiError(err)) {
           if (err.status === 409 && err.conflict) {
+            if ((this.slotGen.get(target.slotIndex) ?? 0) !== sentGen) {
+              return false;
+            }
             const serverSave = ensureV3State(err.conflict.save);
             // If this exact tab authored the server version (e.g. background keepalive or dropped response),
             // silently adopt serverVersion and retry once without interrupting the player.
@@ -514,6 +623,7 @@ export class SaveSyncManager {
               updatedAt: err.conflict.updatedAt,
               serverSave,
               localSave: target,
+              localBaseVersion: expectedVersion ?? null,
             };
             this.lastError = err.message;
             this.status = 'conflict';
@@ -533,11 +643,13 @@ export class SaveSyncManager {
         if (SaveSyncManager.isTransient(err)) this.scheduleRetry();
         return false;
       } finally {
-        this.inFlight = null;
+        if (this.inFlight === promise) {
+          this.inFlight = null;
+        }
       }
     };
 
-    const promise = run(true);
+    promise = run(true);
     this.inFlight = promise;
     const ok = await promise;
     if (ok) this.scheduleFollowUp();
@@ -562,18 +674,29 @@ export class SaveSyncManager {
     this.lastError = null;
     this.emit();
 
+    const epoch = this.resetEpoch;
     try {
       this.recordSentUpdatedAt(save.updatedAt);
       const res = await putSaveSlot(slotIndex, {
         save,
         expectedVersion: 0,
       });
+      if (this.frozen || this.resetEpoch !== epoch) {
+        return { ok: false, error: this.frozenReason ?? '当前页面已暂停保存' };
+      }
+      this.bumpSlotGen(slotIndex);
       this.versions.set(slotIndex, res.version);
+      this.seqOf(save);
+      this.markAcked(save);
+      this.syncPendingStore(slotIndex);
       this.lastSyncedAt = res.updatedAt;
       this.status = 'synced';
       this.emit();
       return { ok: true, version: res.version, updatedAt: res.updatedAt };
     } catch (err) {
+      if (this.frozen || this.resetEpoch !== epoch) {
+        return { ok: false, error: this.frozenReason ?? '当前页面已暂停保存' };
+      }
       if (isApiError(err)) {
         if (err.status === 409 && err.conflict) {
           const conflictInfo: SaveConflictInfo = {
@@ -582,20 +705,26 @@ export class SaveSyncManager {
             updatedAt: err.conflict.updatedAt,
             serverSave: ensureV3State(err.conflict.save),
             localSave: save,
+            localBaseVersion: 0,
           };
+          this.bumpSlotGen(slotIndex);
+          this.versions.set(slotIndex, 0);
           this.conflict = conflictInfo;
+          this.dirtySlot = save;
+          this.seqOf(save);
           this.status = 'conflict';
           this.lastError = err.message;
           this.emit();
           return { ok: false, error: err.message, conflict: conflictInfo };
         }
         if (err.status === 401) {
-          this.onUnauthorized?.();
+          this.handleUnauthorized(err.message);
+          return { ok: false, error: err.message };
         }
         this.status = 'offline';
         this.lastError = err.message;
         this.emit();
-        if (err.status !== 401) this.keepCreatePending(slotIndex, save);
+        this.keepCreatePending(slotIndex, save);
         return { ok: false, error: err.message };
       }
       this.status = 'offline';
@@ -618,8 +747,14 @@ export class SaveSyncManager {
 
   async syncDeleteSlot(slotIndex: 0 | 1 | 2): Promise<void> {
     if (this.frozen) return;
+    const epoch = this.resetEpoch;
     if (this.dirtySlot?.slotIndex === slotIndex) {
       this.clearTimers();
+    }
+    await deleteSaveSlot(slotIndex);
+    if (this.frozen || this.resetEpoch !== epoch) return;
+    this.bumpSlotGen(slotIndex);
+    if (this.dirtySlot?.slotIndex === slotIndex) {
       this.dirtySlot = null;
     }
     if (this.queuedSlot?.slotIndex === slotIndex) {
@@ -627,22 +762,33 @@ export class SaveSyncManager {
     }
     if (this.conflict?.slotIndex === slotIndex) {
       this.conflict = null;
+      if (this.status === 'conflict') {
+        this.status = 'synced';
+      }
     }
     this.versions.delete(slotIndex);
-    await deleteSaveSlot(slotIndex);
-    if (this.status === 'conflict') {
-      this.status = 'synced';
-    }
+    this.lastAckedBySlot.delete(slotIndex);
+    this.pendingStore?.clear(slotIndex);
     this.emit();
   }
 
   resolveConflictUseServer(): SaveSlot | null {
     const active = this.conflict;
     if (!active) return null;
+    this.clearTimers();
+    // 抬高槽位代次并赋予 serverSave 新的最高序号：
+    // 冲突解决前留在内存/闭包里的任何旧快照都会被判定为已过期（直接丢弃），且即使被强传也绝不能借用 serverVersion
+    this.bumpSlotGen(active.slotIndex);
     this.versions.set(active.slotIndex, active.serverVersion);
     this.conflict = null;
     this.dirtySlot = null;
     this.queuedSlot = null;
+    this.snapshotSeq.set(active.serverSave, ++this.snapshotCounter);
+    this.snapshotBase.set(active.serverSave, {
+      gen: this.slotGen.get(active.slotIndex) ?? 0,
+      version: active.serverVersion,
+    });
+    this.markAcked(active.serverSave);
     this.syncPendingStore(active.slotIndex);
     this.lastSyncedAt = active.updatedAt;
     this.lastError = null;
@@ -655,6 +801,7 @@ export class SaveSyncManager {
     if (this.frozen) return null;
     const active = this.conflict;
     if (!active) return null;
+    const epoch = this.resetEpoch;
     const candidate =
       latestSave && latestSave.slotIndex === active.slotIndex
         ? latestSave
@@ -672,6 +819,7 @@ export class SaveSyncManager {
         save: candidate,
         expectedVersion: active.serverVersion,
       });
+      if (this.frozen || this.resetEpoch !== epoch) return null;
       this.versions.set(active.slotIndex, res.version);
       this.markAcked(candidate);
       this.conflict = null;
@@ -686,6 +834,11 @@ export class SaveSyncManager {
       this.scheduleFollowUp();
       return candidate;
     } catch (err) {
+      if (this.frozen || this.resetEpoch !== epoch) return null;
+      if (isApiError(err) && err.status === 401) {
+        this.handleUnauthorized(err.message);
+        return null;
+      }
       if (isApiError(err) && err.status === 409 && err.conflict) {
         this.conflict = {
           slotIndex: active.slotIndex,
@@ -693,6 +846,7 @@ export class SaveSyncManager {
           updatedAt: err.conflict.updatedAt,
           serverSave: ensureV3State(err.conflict.save),
           localSave: candidate,
+          localBaseVersion: active.serverVersion,
         };
         this.status = 'conflict';
         this.lastError = err.message;
