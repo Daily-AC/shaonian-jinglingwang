@@ -56,6 +56,7 @@ import {
   getShanghaiDateKey,
   getShanghaiWeekKey,
 } from './quota/index.ts';
+import { AuthoritativeActionsEngine, createActionsRouteHandler } from './actions/index.ts';
 import { WorldPresenceHub, type WsTransport } from './wsHub.ts';
 
 const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
@@ -1058,6 +1059,12 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     getAuthUserId: (req) => db.getSessionUser(extractAuthToken(req))?.id ?? null,
   });
 
+  const actionsEngine = new AuthoritativeActionsEngine({
+    rawDb,
+    quotaStore,
+    now,
+  });
+
   const pvpStore = new PvpStore(rawDb, { now });
   const pvpRooms = new PvpRoomManager({
     store: pvpStore,
@@ -1321,6 +1328,12 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
     return null;
   };
+
+  const handleActionsRoute = createActionsRouteHandler({
+    engine: actionsEngine,
+    requireAuthUser: requireActiveSession,
+    sendJson,
+  });
 
   const handleApi = async (
     req: http.IncomingMessage,
@@ -2858,6 +2871,10 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     }
 
     if (await handleQuotaRoute(req, res, pathname)) {
+      return;
+    }
+
+    if (await handleActionsRoute(req, res, pathname)) {
       return;
     }
 

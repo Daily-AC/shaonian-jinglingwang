@@ -1,13 +1,17 @@
 import type {
   ElementType,
+  HuntKind,
+  HuntTempLoot,
   MapId,
   NpcKey,
   SaveSlot,
   SkillCategory,
   SpriteInstance,
+  StatKey,
   Stats,
   StatStages,
   StatusEffect,
+  SummonOffer,
   WeatherType,
 } from '../src/data/types.ts';
 
@@ -1901,4 +1905,306 @@ export interface GlobalLeaderboardResponse {
   updatedAt: string;
   entries: LeaderboardEntry[];
   myRank: LeaderboardEntry | null;
+}
+
+// ==================== v0.4.6 Phase 3B: Authoritative Economy, Gacha & Pet Actions ====================
+
+export interface AuthoritativeActionRequestBase {
+  slotIndex: 0 | 1 | 2;
+  expectedVersion?: number;
+}
+
+export interface AuthoritativeActionResponse<TResult = Record<string, unknown>> {
+  ok: true;
+  slotIndex: 0 | 1 | 2;
+  version: number;
+  updatedAt: string;
+  save: SaveSlot;
+  result: TResult;
+  quotaState?: QuotaStateResponse;
+  doubleGrowthActive?: boolean;
+}
+
+// ---- Group A: Shop, Costume & Stamp Lottery ----
+
+export interface ShopBuyItemRequest extends AuthoritativeActionRequestBase {
+  itemId: string;
+  count?: number;
+}
+
+export interface ShopBuyItemResult {
+  itemId: string;
+  itemName: string;
+  count: number;
+  unitPrice: number;
+  totalCost: number;
+  remainingPearls: number;
+  ownedCount: number;
+}
+
+export interface ShopBuyCostumeRequest extends AuthoritativeActionRequestBase {
+  costumeId: string;
+  currency?: 'pearls' | 'stamps';
+}
+
+export interface ShopBuyCostumeResult {
+  costumeId: string;
+  costumeName: string;
+  cost: number;
+  currency: 'pearls' | 'stamps';
+  remainingPearls: number;
+  remainingStamps: number;
+}
+
+export interface StampLotteryPrizeResult {
+  itemId: string;
+  count: number;
+  label: string;
+  rare?: boolean;
+}
+
+export interface ShopStampDrawRequest extends AuthoritativeActionRequestBase {
+  action?: 'draw' | 'exchange';
+  mode?: 'single' | 'five';
+  offerId?: string;
+}
+
+export interface ShopStampDrawResult {
+  action: 'draw' | 'exchange';
+  mode?: 'single' | 'five';
+  offerId?: string;
+  kind?: 'item' | 'charm';
+  targetId?: string;
+  name?: string;
+  count?: number;
+  stampsSpent: number;
+  remainingStamps: number;
+  prize?: StampLotteryPrizeResult;
+  prizes?: StampLotteryPrizeResult[];
+}
+
+// ---- Group B: Gacha & Activity RNG ----
+
+export interface GachaSummonRollRequest extends AuthoritativeActionRequestBase {
+  tier?: 'free' | 'pearl';
+  action?: 'roll' | 'expand';
+  useVoucher?: boolean;
+}
+
+export interface GachaSummonRollResult {
+  mode: 'free' | 'pearl' | 'expand';
+  offer: SummonOffer | null;
+  pearlsSpent: number;
+  speciesName?: string;
+  level: number;
+  exp: number;
+  cap: number;
+  leveledUp?: boolean;
+}
+
+export interface GachaSummonCatchRequest extends AuthoritativeActionRequestBase {
+  ballId?: string;
+  action?: 'catch' | 'contract' | 'abandon';
+}
+
+export interface GachaSummonCatchResult {
+  caught: boolean;
+  abandoned?: boolean;
+  fled?: boolean;
+  sprite?: SpriteInstance;
+  destination?: 'party' | 'storage';
+  speciesName: string;
+  isShiny: boolean;
+  ballUsed?: string;
+  expGained?: number;
+  circleLevel?: number;
+  circleLeveledUp?: boolean;
+}
+
+export interface GachaHuntDrawRequest extends AuthoritativeActionRequestBase {
+  kind: HuntKind;
+  tier?: 1 | 2 | 3;
+  action?: 'draw' | 'pickup';
+  count?: number;
+  depositToBox?: boolean;
+  useVoucher?: boolean;
+}
+
+export interface GachaHuntDrawResult {
+  action: 'draw' | 'pickup';
+  kind: HuntKind;
+  tier: 1 | 2 | 3;
+  nextTier: 1 | 2 | 3;
+  doubleGrowthApplied: boolean;
+  costPearls: number;
+  rolledCount: number;
+  promoted: boolean;
+  triggeredPity: boolean;
+  rewardLabel: string;
+  rewards: {
+    expGained: number;
+    evGained: number;
+    items: Record<string, number>;
+    charms: string[];
+  };
+  loots: HuntTempLoot[];
+}
+
+export interface GachaEggShopRequest extends AuthoritativeActionRequestBase {
+  action: 'buy' | 'hatch';
+  tier: 'silver' | 'gold';
+}
+
+export interface GachaEggShopResult {
+  action: 'buy' | 'hatch';
+  tier: 'silver' | 'gold';
+  itemId: 'egg_silver' | 'egg_gold';
+  costPearls?: number;
+  remainingPearls?: number;
+  eggCount: number;
+  sprite?: SpriteInstance;
+  destination?: 'party' | 'storage';
+  speciesName?: string;
+  isShiny?: boolean;
+  crownGrade?: 1 | 2 | 3 | 4 | 5;
+}
+
+export interface GachaDragonOrbRequest extends AuthoritativeActionRequestBase {
+  action?: 'collect' | 'summon';
+}
+
+export interface GachaDragonOrbResult {
+  action: 'collect' | 'summon';
+  hit?: boolean;
+  guaranteed?: boolean;
+  pearlsSpent?: number;
+  consolationPearls?: number;
+  bonusDonuts?: number;
+  dragonOrbs: number;
+  missCount?: number;
+  claimedCount?: number;
+  sprite?: SpriteInstance;
+  destination?: 'party' | 'storage';
+  speciesName?: string;
+  isShiny?: boolean;
+  crownGrade?: 1 | 2 | 3 | 4 | 5;
+}
+
+export interface GachaConstellationDrawRequest extends AuthoritativeActionRequestBase {
+  action?: 'light' | 'advance';
+  signIndex?: number;
+  starIndex?: number;
+  usePearls?: boolean;
+  useVoucher?: boolean;
+}
+
+export interface GachaConstellationDrawResult {
+  action: 'light' | 'advance';
+  signIndex: number;
+  signName: string;
+  starIndex?: number;
+  starLabel?: string;
+  bonusCp: number;
+  completedSign: boolean;
+  signCompleteBonusCp: number;
+  usedFree: boolean;
+  pearlsSpent: number;
+}
+
+export interface GachaFlipCardRequest extends AuthoritativeActionRequestBase {
+  cardIndex?: number;
+  action?: 'flip' | 'reset';
+  useVoucher?: boolean;
+}
+
+export interface GachaFlipCardResult {
+  action: 'flip' | 'reset';
+  cardIndex?: number;
+  baseExp: number;
+  expReward: number;
+  doubleGrowthApplied: boolean;
+  bonusItems: {
+    donut_mid: number;
+    donut_large: number;
+  };
+  boardReset: boolean;
+  flippedCount: number;
+}
+
+// ---- Group C: Pet Upgrades & Evolution ----
+
+export interface PetIvWashRequest extends AuthoritativeActionRequestBase {
+  spriteUid: string;
+  useVoucher?: boolean;
+}
+
+export interface PetIvWashResult {
+  spriteUid: string;
+  gains: Partial<Record<StatKey, number>>;
+  newCrownGrade: 1 | 2 | 3 | 4 | 5;
+  crownedUp: boolean;
+  unlockedShiny: boolean;
+  usedStone: boolean;
+  pearlsSpent: number;
+}
+
+export interface PetNatureRollRequest extends AuthoritativeActionRequestBase {
+  spriteUid: string;
+  useVoucher?: boolean;
+}
+
+export interface PetNatureRollResult {
+  spriteUid: string;
+  oldNature: string;
+  newNature: string;
+  cost: number;
+  remainingPearls: number;
+}
+
+export interface PetNatureUpgradeRequest extends AuthoritativeActionRequestBase {
+  spriteUid: string;
+}
+
+export interface PetNatureUpgradeResult {
+  spriteUid: string;
+  oldNature: string;
+  newNature: string;
+  usedTonic: boolean;
+  cost: number;
+  remainingPearls: number;
+}
+
+export interface PetEvAllocateRequest extends AuthoritativeActionRequestBase {
+  spriteUid: string;
+  stat?: StatKey;
+  amount?: number;
+  reset?: boolean;
+}
+
+export interface PetEvAllocateResult {
+  spriteUid: string;
+  stat?: StatKey;
+  reset?: boolean;
+  allocated: number;
+  refunded?: number;
+  remainingEvPool: number;
+  newStatEv?: number;
+  totalEv: number;
+}
+
+export interface PetMegaEvolveRequest extends AuthoritativeActionRequestBase {
+  spriteUid: string;
+}
+
+export interface PetMegaEvolveResult {
+  spriteUid: string;
+  fromSpeciesId: string;
+  toSpeciesId: string;
+  fromName: string;
+  toName: string;
+  upgradedToShiny: boolean;
+  isShiny: boolean;
+  newCrownGrade: 1 | 2 | 3 | 4 | 5;
+  statDelta: Stats;
+  newSkills: string[];
 }

@@ -2,23 +2,54 @@ import type {
   ApiErrorResponse,
   AuthMeResponse,
   AuthResponse,
+  AuthoritativeActionResponse,
   BlessFriendHomeResponse,
   ChannelStatsResponse,
   FeedbackSubmitRequest,
   FeedbackSubmitResponse,
   FriendVisitSnapshot,
   FriendsListResponse,
+  GachaConstellationDrawRequest,
+  GachaConstellationDrawResult,
+  GachaDragonOrbRequest,
+  GachaDragonOrbResult,
+  GachaEggShopRequest,
+  GachaEggShopResult,
+  GachaFlipCardRequest,
+  GachaFlipCardResult,
+  GachaHuntDrawRequest,
+  GachaHuntDrawResult,
+  GachaSummonCatchRequest,
+  GachaSummonCatchResult,
+  GachaSummonRollRequest,
+  GachaSummonRollResult,
   GetSaveResponse,
   GetSavesResponse,
   GlobalLeaderboardResponse,
   LeaderboardKind,
   LoginRequest,
   MilestoneMailRefKey,
+  PetEvAllocateRequest,
+  PetEvAllocateResult,
+  PetIvWashRequest,
+  PetIvWashResult,
+  PetMegaEvolveRequest,
+  PetMegaEvolveResult,
+  PetNatureRollRequest,
+  PetNatureRollResult,
+  PetNatureUpgradeRequest,
+  PetNatureUpgradeResult,
   PutSaveRequest,
   PutSaveResponse,
   RegisterRequest,
   SaveConflictResponse,
   ServerTimerKind,
+  ShopBuyCostumeRequest,
+  ShopBuyCostumeResult,
+  ShopBuyItemRequest,
+  ShopBuyItemResult,
+  ShopStampDrawRequest,
+  ShopStampDrawResult,
   TelemetryBatchRequest,
   TelemetryBatchResponse,
   TimerBatchClaimRequest,
@@ -669,4 +700,106 @@ export function fetchGlobalLeaderboards(
     method: 'GET',
     cache: 'no-store',
   });
+}
+
+// ==================== v0.4.6 Phase 3B: Authoritative Economy, Gacha & Pet Actions ====================
+
+function postAuthoritativeAction<TReq, TResult>(
+  path: string,
+  req: TReq,
+): Promise<AuthoritativeActionResponse<TResult>> {
+  return requestJson<AuthoritativeActionResponse<TResult>>(path, {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+}
+
+export function actionShopBuyItem(
+  req: ShopBuyItemRequest,
+): Promise<AuthoritativeActionResponse<ShopBuyItemResult>> {
+  return postAuthoritativeAction('/api/actions/shop/buy-item', req);
+}
+
+export function actionShopBuyCostume(
+  req: ShopBuyCostumeRequest,
+): Promise<AuthoritativeActionResponse<ShopBuyCostumeResult>> {
+  return postAuthoritativeAction('/api/actions/shop/buy-costume', req);
+}
+
+export function actionShopStampDraw(
+  req: ShopStampDrawRequest,
+): Promise<AuthoritativeActionResponse<ShopStampDrawResult>> {
+  return postAuthoritativeAction('/api/actions/shop/stamp-draw', req);
+}
+
+export function actionGachaSummonRoll(
+  req: GachaSummonRollRequest,
+): Promise<AuthoritativeActionResponse<GachaSummonRollResult>> {
+  return postAuthoritativeAction('/api/actions/gacha/summon-roll', req);
+}
+
+export function actionGachaSummonCatch(
+  req: GachaSummonCatchRequest,
+): Promise<AuthoritativeActionResponse<GachaSummonCatchResult>> {
+  return postAuthoritativeAction('/api/actions/gacha/summon-catch', req);
+}
+
+export function actionGachaHuntDraw(
+  req: GachaHuntDrawRequest,
+): Promise<AuthoritativeActionResponse<GachaHuntDrawResult>> {
+  return postAuthoritativeAction('/api/actions/gacha/hunt-draw', req);
+}
+
+export function actionGachaEggShop(
+  req: GachaEggShopRequest,
+): Promise<AuthoritativeActionResponse<GachaEggShopResult>> {
+  return postAuthoritativeAction('/api/actions/gacha/egg-shop', req);
+}
+
+export function actionGachaDragonOrb(
+  req: GachaDragonOrbRequest,
+): Promise<AuthoritativeActionResponse<GachaDragonOrbResult>> {
+  return postAuthoritativeAction('/api/actions/gacha/dragon-orb', req);
+}
+
+export function actionGachaConstellationDraw(
+  req: GachaConstellationDrawRequest,
+): Promise<AuthoritativeActionResponse<GachaConstellationDrawResult>> {
+  return postAuthoritativeAction('/api/actions/gacha/constellation-draw', req);
+}
+
+export function actionGachaFlipCard(
+  req: GachaFlipCardRequest,
+): Promise<AuthoritativeActionResponse<GachaFlipCardResult>> {
+  return postAuthoritativeAction('/api/actions/gacha/flip-card', req);
+}
+
+export function actionPetIvWash(
+  req: PetIvWashRequest,
+): Promise<AuthoritativeActionResponse<PetIvWashResult>> {
+  return postAuthoritativeAction('/api/actions/pet/iv-wash', req);
+}
+
+export function actionPetNatureRoll(
+  req: PetNatureRollRequest,
+): Promise<AuthoritativeActionResponse<PetNatureRollResult>> {
+  return postAuthoritativeAction('/api/actions/pet/nature-roll', req);
+}
+
+export function actionPetNatureUpgrade(
+  req: PetNatureUpgradeRequest,
+): Promise<AuthoritativeActionResponse<PetNatureUpgradeResult>> {
+  return postAuthoritativeAction('/api/actions/pet/nature-upgrade', req);
+}
+
+export function actionPetEvAllocate(
+  req: PetEvAllocateRequest,
+): Promise<AuthoritativeActionResponse<PetEvAllocateResult>> {
+  return postAuthoritativeAction('/api/actions/pet/ev-allocate', req);
+}
+
+export function actionPetMegaEvolve(
+  req: PetMegaEvolveRequest,
+): Promise<AuthoritativeActionResponse<PetMegaEvolveResult>> {
+  return postAuthoritativeAction('/api/actions/pet/mega-evolve', req);
 }
