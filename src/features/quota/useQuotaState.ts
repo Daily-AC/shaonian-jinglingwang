@@ -64,6 +64,7 @@ export interface UseQuotaStateResult {
   /** Friendly Chinese error message from the last failed action, if any. */
   errorMessage: string | null;
   refresh: () => Promise<void>;
+  adoptSnapshot: (next: QuotaStateResponse) => void;
   refreshCatchupMail: () => Promise<void>;
   consume: (
     activityKey: QuotaActivityKey,
@@ -460,6 +461,7 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
     claimingMail,
     errorMessage,
     refresh,
+    adoptSnapshot: applyServerSnapshot,
     refreshCatchupMail,
     consume,
     useVoucherBatch,

@@ -803,3 +803,19 @@ export function actionPetMegaEvolve(
 ): Promise<AuthoritativeActionResponse<PetMegaEvolveResult>> {
   return postAuthoritativeAction('/api/actions/pet/mega-evolve', req);
 }
+
+/**
+ * Shared frontend bridge that flushes any unsaved local state, sends an
+ * authoritative `/api/actions/*` request with current `slotIndex`/`expectedVersion`,
+ * adopts the returned authoritative server `save`/`version`/`quotaState`, and
+ * handles `409 VERSION_CONFLICT` or business errors uniformly.
+ */
+export interface AuthoritativeActionBridge {
+  enabled: boolean;
+  run: <TResult>(
+    exec: (ctx: {
+      slotIndex: 0 | 1 | 2;
+      expectedVersion?: number;
+    }) => Promise<AuthoritativeActionResponse<TResult>>,
+  ) => Promise<AuthoritativeActionResponse<TResult> | null>;
+}
