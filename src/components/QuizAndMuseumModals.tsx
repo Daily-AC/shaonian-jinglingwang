@@ -829,7 +829,6 @@ export interface SettingsModalProps {
   onToggleGuideHints?: () => void;
   onToggleRetroDateEgg?: () => void;
   onExportSave: () => void;
-  onImportSave?: (jsonText: string) => void;
   onReturnLogin: () => void;
   onOpenMuseum?: () => void;
   onOpenUpdates?: () => void;

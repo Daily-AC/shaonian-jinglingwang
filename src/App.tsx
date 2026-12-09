@@ -1,4 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import './styles/session-guards-ghibli.css';
+
+declare global {
+  interface ImportMeta {
+    readonly env: {
+      readonly VITE_PROD_LOCKDOWN?: string;
+      readonly [key: string]: string | boolean | undefined;
+    };
+  }
+}
 import { HandPaintedIcon } from './components/Icons.tsx';
 import { HomeHud, type ActiveModal } from './components/HomeHud.tsx';
 import { HD_HEIGHT, HD_WIDTH, computeStageScale } from './engine/stageScale.ts';
@@ -74,18 +84,16 @@ import {
   exportSaveJson,
   getVirtualDayKey,
   grantHonorPoints,
-  importSaveJson,
-  inspectLegacyLocalSaves,
   loadSaveStore,
   recordDailyTask,
   refreshDailyIfNeeded,
   SAVE_VERSION,
   saveSlot,
-  type LegacySaveCandidate,
   type SaveStore,
 } from './engine/save.ts';
 import {
   claimServerMail,
+  createServerSaveSlot,
   fetchMe,
   fetchPlayerMails,
   fetchSaveSlot,
@@ -94,11 +102,13 @@ import {
   logoutAccount,
   markServerMailRead,
   onServerBuildChanged,
+  onSessionReplaced,
   type ServerPlayerMail,
 } from './engine/api.ts';
 import { createPendingSyncStore, decideSlotLoad, readPendingSync } from './engine/pendingSync.ts';
 import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
 import { WorldMultiplayerClient, type MultiplayerSnapshot } from './engine/multiplayer.ts';
+import { createTabLock, type TabLockController } from './engine/tabLock.ts';
 import type {
   PvpMatchEndReason,
   PvpMode,
@@ -436,11 +446,22 @@ function formatQuwanDate(
   return `趣丸历 ${year}年${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
-/** 本周生态区/趣味答题轻快播报 */
-function getTodayEventText(): string {
-  const day = new Date().getDay();
+/** 本周生态区/趣味答题轻快播报（优先按服务端权威日期 YYYY-MM-DD 计算星期） */
+function getTodayEventText(serverDate?: string): string {
+  let day: number;
+  const match = serverDate?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) {
+    day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay();
+  } else {
+    day = new Date().getDay();
+  }
   if (day === 0 || day === 6) return '周末生态区开放 · 异色概率 3 倍';
   return '趣味答题开放中';
+}
+
+interface SessionLockState {
+  kind: 'account_replaced' | 'tab_superseded';
+  message: string;
 }
 
 const PRIVATE_SOLO_MAPS: ReadonlySet<MapId> = new Set<MapId>(['home']);
@@ -493,7 +514,6 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [serverSlots, setServerSlots] = useState<SaveSlotsTuple>([null, null, null]);
   const [loginInitialMode, setLoginInitialMode] = useState<'login' | 'register'>('login');
-  const [legacySaves, setLegacySaves] = useState<LegacySaveCandidate[]>(() => inspectLegacyLocalSaves());
 
   const [store, setStore] = useState<SaveStore>({
     version: SAVE_VERSION,
@@ -536,9 +556,14 @@ export default function App() {
 
   const [syncSnap, setSyncSnap] = useState<SaveSyncSnapshot>(() => saveSync.getSnapshot());
   const [mpSnap, setMpSnap] = useState<MultiplayerSnapshot>(() => mpClient.getSnapshot());
-  const [updateDismissed, setUpdateDismissed] = useState(false);
   const [serverNewBuild, setServerNewBuild] = useState(false);
   useEffect(() => onServerBuildChanged(() => setServerNewBuild(true)), []);
+  const [sessionLock, setSessionLock] = useState<SessionLockState | null>(null);
+  const sessionLockRef = useRef<SessionLockState | null>(null);
+  sessionLockRef.current = sessionLock;
+  const tabLockRef = useRef<TabLockController | null>(null);
+  const [updateReloading, setUpdateReloading] = useState(false);
+  const updateAutoFlushedRef = useRef(false);
   const [connectionLost, setConnectionLost] = useState(false);
   // 按账号记录没传上去的进度，刷新后选角时对账
   useEffect(() => {
@@ -548,6 +573,7 @@ export default function App() {
   const linkDown =
     screen === 'world' &&
     Boolean(authUser) &&
+    !sessionLock &&
     (syncSnap.status === 'offline' ||
       (mpSnap.status !== 'connected' &&
         mpSnap.status !== 'evicted' &&
@@ -561,7 +587,6 @@ export default function App() {
       setConnectionLost(false);
     };
   }, [linkDown]);
-  const [evictionDismissed, setEvictionDismissed] = useState<boolean>(false);
   const motionRef = useRef<{ facing: 'left' | 'right'; dirY: 'f' | 'b'; moving: boolean }>({
     facing: 'right',
     dirY: 'f',
@@ -738,6 +763,10 @@ export default function App() {
 
   // Sync authentic BGM tracks with screen / map / battle
   useEffect(() => {
+    if (sessionLock) {
+      audio.stopBgm(0.15);
+      return;
+    }
     if (screen === 'prologue' || megaCinema) {
       audio.setBgmVolume(0.06);
       return;
@@ -761,7 +790,78 @@ export default function App() {
       const m = MAPS[save.mapId];
       audio.playBgm(m?.musicTrack ?? 'town');
     }
-  }, [screen, save?.mapId, battle, megaCinema, bgmVol]);
+  }, [screen, save?.mapId, battle, megaCinema, bgmVol, sessionLock]);
+
+  const triggerSessionLock = useCallback(
+    (kind: SessionLockState['kind'], message: string) => {
+      saveSync.freeze(kind === 'account_replaced' ? 'SESSION_REPLACED' : 'TAB_SUPERSEDED');
+      mpClient.disconnect(1000, kind === 'account_replaced' ? 'SESSION_REPLACED' : 'TAB_SUPERSEDED');
+      audio.stopBgm(0.15);
+      if (kind === 'account_replaced') {
+        tabLockRef.current?.release();
+      }
+      setSessionLock((prev) => {
+        if (prev && (prev.kind === 'account_replaced' || prev.kind === kind)) {
+          return prev;
+        }
+        const next: SessionLockState = { kind, message };
+        sessionLockRef.current = next;
+        return next;
+      });
+    },
+    [mpClient, saveSync],
+  );
+
+  const handleReloginFromLock = useCallback(() => {
+    audio.playSfx('click');
+    tabLockRef.current?.release();
+    mpClient.disconnect(1000, 'RELOGIN_FROM_LOCK');
+    saveSync.reset();
+    saveSync.unfreeze();
+    setAuthUser(null);
+    setServerSlots([null, null, null]);
+    setSave(null);
+    pendingLoadedSaveRef.current = null;
+    setActiveModal(null);
+    setDialogue(null);
+    setBattle(null);
+    setMegaCinema(null);
+    setSessionLock(null);
+    sessionLockRef.current = null;
+    setLoginInitialMode('login');
+    setScreen('login');
+  }, [mpClient, saveSync]);
+
+  // Same-browser multi-tab single-active lock (New-Kicks-Old)
+  useEffect(() => {
+    const lock = createTabLock({
+      onSuperseded: () => {
+        if (screenRef.current === 'world') {
+          triggerSessionLock(
+            'tab_superseded',
+            '你已在另一个浏览器标签页打开了《少年精灵王》。为了防止存档冲突，当前页面已暂停保存。',
+          );
+        }
+      },
+    });
+    tabLockRef.current = lock;
+    return () => {
+      lock.dispose();
+      if (tabLockRef.current === lock) {
+        tabLockRef.current = null;
+      }
+    };
+  }, [triggerSessionLock]);
+
+  useEffect(() => {
+    const lock = tabLockRef.current;
+    if (!lock) return;
+    if (authUser && screen === 'world' && !sessionLock) {
+      lock.claim(String(authUser.id));
+    } else if (!authUser || screen === 'splash' || screen === 'login') {
+      lock.release();
+    }
+  }, [authUser?.id, screen, sessionLock]);
 
   const prevBattleOpenRef = useRef<boolean>(false);
   const lastTrackedMapRef = useRef<string | null>(null);
@@ -783,19 +883,29 @@ export default function App() {
   // Subscribe to SaveSyncManager & WorldMultiplayerClient and bootstrap session via GET /api/auth/me
   useEffect(() => {
     const unsubSync = saveSync.subscribe(setSyncSnap);
+    const unsubSessionReplaced = onSessionReplaced((msg) => {
+      triggerSessionLock('account_replaced', msg);
+    });
     let prevMpStatus = mpClient.getSnapshot().status;
     const unsubMp = mpClient.subscribe((nextMp) => {
       // 联机重连上了，说明网络和服务器都回来了：没传上去的进度马上补传
-      if (nextMp.status === 'connected' && prevMpStatus !== 'connected') saveSync.retryNow();
+      if (nextMp.status === 'connected' && prevMpStatus !== 'connected' && !sessionLockRef.current) {
+        saveSync.retryNow();
+      }
       prevMpStatus = nextMp.status;
       // 远端玩家每走一步都会推一次快照；位置由 WorldStage 直接订阅，这里只在人数、状态变化时才重渲染
       setMpSnap((prevMp) => (isSameMultiplayerShape(prevMp, nextMp) ? prevMp : nextMp));
       if (nextMp.status === 'evicted') {
-        setEvictionDismissed(false);
+        triggerSessionLock(
+          'account_replaced',
+          nextMp.evictionMessage ||
+            '你的账号刚刚在另一台设备登录，当前连接已自动断开，以保护你的冒险进度不被覆盖。',
+        );
       }
     });
 
     saveSync.setUnauthorizedHandler(() => {
+      if (sessionLockRef.current) return;
       mpClient.disconnect(1000, 'SESSION_EXPIRED');
       setAuthUser(null);
       setServerSlots([null, null, null]);
@@ -815,10 +925,11 @@ export default function App() {
         } else {
           setAuthUser(null);
           setServerSlots([null, null, null]);
-          saveSync.reset();
+          if (!sessionLockRef.current) {
+            saveSync.reset();
+          }
           setStore({ version: SAVE_VERSION, lastSlotIndex: null, slots: [null, null, null] });
         }
-        setLegacySaves(inspectLegacyLocalSaves());
       })
       .catch(() => {
         if (cancelled) return;
@@ -831,22 +942,30 @@ export default function App() {
 
     const detachLifecycle = saveSync.attachLifecycleFlush(
       () => saveRef.current,
-      () => Boolean(authUserRef.current && screenRef.current === 'world' && saveRef.current),
+      () =>
+        Boolean(
+          !sessionLockRef.current && authUserRef.current && screenRef.current === 'world' && saveRef.current,
+        ),
     );
 
     // 走路途中本地存档是限频写的：离开页面、切到后台时补写最新一份。
-    // 只写进当前账号自己的缓存；会话过期后账号已清空，不能写进无账号的旧缓存键把离线存档盖掉
+    // 只写进当前账号自己的缓存；会话过期或页面冻结后不再写本地缓存，避免旧页覆盖新页缓存
     const persistLocalNow = () => {
+      if (sessionLockRef.current) return;
       const uid = localOwnerId();
       if (saveRef.current && screenRef.current === 'world' && uid) {
         saveSlot(saveRef.current, uid);
       }
     };
     const onHidden = () => {
+      if (sessionLockRef.current) return;
       if (document.visibilityState === 'hidden') persistLocalNow();
       else saveSync.retryNow();
     };
-    const onOnline = () => saveSync.retryNow();
+    const onOnline = () => {
+      if (sessionLockRef.current) return;
+      saveSync.retryNow();
+    };
     const onUnload = () => {
       persistLocalNow();
       mpClient.disconnect(1000, 'PAGE_UNLOAD');
@@ -859,6 +978,7 @@ export default function App() {
     return () => {
       cancelled = true;
       unsubSync();
+      unsubSessionReplaced();
       unsubMp();
       detachLifecycle();
       window.removeEventListener('beforeunload', onUnload);
@@ -867,7 +987,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onHidden);
       mpClient.disconnect(1000, 'APP_UNMOUNT');
     };
-  }, [saveSync, mpClient]);
+  }, [saveSync, mpClient, triggerSessionLock]);
 
   // Multiplayer Phase 1 lifecycle: connect / switch room when in public world map with authenticated user
   // Personal home ('home') is private: disconnect presence so strangers never appear in your bedroom.
@@ -877,6 +997,7 @@ export default function App() {
     const curSave = saveRef.current;
     if (
       screen === 'world' &&
+      !sessionLock &&
       !isAssetGateBusy &&
       curSave &&
       authUser &&
@@ -895,10 +1016,14 @@ export default function App() {
     } else if (!isAssetGateBusy) {
       mpClient.disconnect(
         1000,
-        curSave && PRIVATE_SOLO_MAPS.has(curSave.mapId) ? 'PRIVATE_MAP' : 'EXIT_WORLD',
+        sessionLock
+          ? 'SESSION_LOCKED'
+          : curSave && PRIVATE_SOLO_MAPS.has(curSave.mapId)
+            ? 'PRIVATE_MAP'
+            : 'EXIT_WORLD',
       );
     }
-  }, [screen, isAssetGateBusy, authUser?.id, save?.mapId, mpClient]);
+  }, [screen, sessionLock, isAssetGateBusy, authUser?.id, save?.mapId, mpClient]);
 
   // Gently pre-cache the multiplayer pack in the background while resting inside private 'home'
   useEffect(() => {
@@ -983,13 +1108,64 @@ export default function App() {
 
   const flushSaveNow = useCallback(
     async (explicit?: SaveSlot | null): Promise<boolean> => {
-      if (!authUserRef.current) return false;
+      if (sessionLockRef.current || !authUserRef.current) return false;
       if (explicit) return await saveSync.flushSave(explicit);
       // 只是打开看看再关上的弹窗不重传整份存档
       return await saveSync.flushIfDirty(saveRef.current);
     },
     [saveSync],
   );
+
+  // 4399-style mandatory version update trigger (defers while in battle, auto-flushes save immediately on show)
+  const hasNewVersion = mpSnap.newVersionReady || serverNewBuild;
+  const showMandatoryUpdateModal =
+    screen === 'world' && hasNewVersion && !battle && !sessionLock;
+  const showBattleDeferredUpdatePill =
+    screen === 'world' && hasNewVersion && Boolean(battle) && !sessionLock;
+
+  useEffect(() => {
+    if (!showMandatoryUpdateModal) {
+      updateAutoFlushedRef.current = false;
+      return;
+    }
+    if (updateAutoFlushedRef.current) return;
+    updateAutoFlushedRef.current = true;
+    const uid = localOwnerId();
+    if (saveRef.current && uid) {
+      saveSlot(saveRef.current, uid);
+    }
+    void flushSaveNow();
+  }, [showMandatoryUpdateModal, flushSaveNow]);
+
+  const handleConfirmMandatoryUpdate = useCallback(() => {
+    if (updateReloading) return;
+    setUpdateReloading(true);
+    audio.playSfx('click');
+    const uid = localOwnerId();
+    if (saveRef.current && uid) {
+      saveSlot(saveRef.current, uid);
+    }
+    const flushPromise = flushSaveNow().catch(() => false);
+    const timeoutPromise = new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 2500);
+    });
+    void Promise.race([flushPromise, timeoutPromise]).finally(() => {
+      window.location.reload();
+    });
+  }, [flushSaveNow, updateReloading]);
+
+  // Block Escape dismissal while any mandatory blocking overlay is active
+  useEffect(() => {
+    if (!sessionLock && !showMandatoryUpdateModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [sessionLock, showMandatoryUpdateModal]);
 
   // Flush dirty save immediately whenever a modal closes (shop/gacha/egg/costume/EV/etc.)
   const prevModalRef = useRef<ActiveModal>(null);
@@ -1002,6 +1178,7 @@ export default function App() {
 
   const updateSave = useCallback(
     (updater: (prev: SaveSlot) => SaveSlot, opts?: { lazy?: boolean }) => {
+      if (sessionLockRef.current) return;
       const prev = saveRef.current;
       if (!prev) return;
       const updated = updater(prev);
@@ -1020,6 +1197,7 @@ export default function App() {
   const lastWalkLocalWriteRef = useRef(0);
   const persistPlayerPosition = useCallback(
     (pos: { x: number; y: number }, syncReactState: boolean) => {
+      if (sessionLockRef.current) return;
       const prev = saveRef.current;
       if (!prev) return;
       const samePos = prev.pos?.x === pos.x && prev.pos?.y === pos.y;
@@ -1523,8 +1701,8 @@ export default function App() {
   );
 
   const quotaHook = useQuotaState({
-    enabled: Boolean(authUser) && screen === 'world',
-    loadCatchupMail: Boolean(authUser) && screen === 'world',
+    enabled: Boolean(authUser) && screen === 'world' && !sessionLock,
+    loadCatchupMail: Boolean(authUser) && screen === 'world' && !sessionLock,
     onQuotaHit: handleQuotaHitTelemetry,
     onRollover: handleQuotaRollover,
   });
@@ -1589,22 +1767,22 @@ export default function App() {
       setServerMails([]);
       return;
     }
-    if (screen !== 'world') return;
+    if (screen !== 'world' || sessionLock) return;
     void refreshServerMails();
     const timer = window.setInterval(() => {
       void refreshServerMails();
     }, 90_000);
     return () => window.clearInterval(timer);
-  }, [authUser, screen, refreshServerMails]);
+  }, [authUser, screen, sessionLock, refreshServerMails]);
 
   useEffect(() => {
-    if (activeModal?.kind === 'mailbox' && authUser) {
+    if (activeModal?.kind === 'mailbox' && authUser && !sessionLock) {
       void refreshServerMails();
     }
-  }, [activeModal?.kind, authUser, refreshServerMails]);
+  }, [activeModal?.kind, authUser, sessionLock, refreshServerMails]);
 
   const handleReadServerMail = useCallback(async (mail: ServerPlayerMail) => {
-    if (mail.readAt || !authUserRef.current) return;
+    if (mail.readAt || !authUserRef.current || sessionLockRef.current) return;
     if (serverMailReadInFlightRef.current.has(mail.id)) return;
     serverMailReadInFlightRef.current.add(mail.id);
     try {
@@ -1623,12 +1801,32 @@ export default function App() {
         showToast('请先登录账号后再领取官方回信谢礼哦！', 2600);
         return false;
       }
+      if (sessionLockRef.current) {
+        return false;
+      }
       try {
-        const res = await claimServerMail(mail.id);
+        const res = await claimServerMail(mail.id, saveRef.current?.slotIndex);
         setServerMails((prev) => prev.map((m) => (m.id === res.mail.id ? res.mail : m)));
         if (res.newlyClaimed) {
           const { pearls, stamps, vouchers } = res.granted;
-          if (pearls > 0 || stamps > 0) {
+          if (res.updatedSlot) {
+            const updated = res.updatedSlot;
+            const cur = saveRef.current;
+            if (cur && cur.slotIndex === updated.slotIndex) {
+              const next: SaveSlot = {
+                ...cur,
+                pearls: updated.pearls,
+                stamps: updated.stamps,
+                updatedAt: new Date().toISOString(),
+              };
+              saveRef.current = next;
+              setSave(next);
+              setStore(saveSlot(next, localOwnerId()));
+              saveSync.adoptServerVersion(updated.slotIndex, updated.version, next);
+            } else {
+              saveSync.adoptServerVersion(updated.slotIndex, updated.version);
+            }
+          } else if (pearls > 0 || stamps > 0) {
             updateSave((prev) => ({
               ...prev,
               pearls: prev.pearls + pearls,
@@ -3858,23 +4056,6 @@ export default function App() {
     showToast('存档已导出到本地！');
   }, [showToast]);
 
-  const handleImportSave = useCallback(
-    (jsonText: string) => {
-      const res = importSaveJson(jsonText, activeSlotIdx, authUserRef.current?.id);
-      if (!res.ok) {
-        showToast(res.error || '存档文件格式不正确，请检查后再试。');
-        return;
-      }
-      const refreshed = refreshDailyIfNeeded(res.slot);
-      setStore(saveSlot(refreshed, localOwnerId()));
-      setSave(refreshed);
-      flushSaveNow(refreshed);
-      setActiveModal(null);
-      showToast(`已成功导入角色「${refreshed.playerName}」！`);
-    },
-    [activeSlotIdx, showToast, flushSaveNow],
-  );
-
   // Dismiss quick-emote menu on outside click or Escape
   useEffect(() => {
     if (!showEmoteMenu) return;
@@ -3901,6 +4082,7 @@ export default function App() {
   // Global keyboard shortcuts inside world view
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (sessionLock || showMandatoryUpdateModal) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
@@ -3933,11 +4115,24 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen, activeModal, battle, dialogue, megaCinema, loadingState, assetLoading, travelToMap]);
+  }, [
+    screen,
+    activeModal,
+    battle,
+    dialogue,
+    megaCinema,
+    loadingState,
+    assetLoading,
+    travelToMap,
+    sessionLock,
+    showMandatoryUpdateModal,
+  ]);
 
   // Invisible deterministic instrumentation handle for automated CDP QA (ZERO visible UI!)
+  // Dead-code-eliminated entirely in production builds when VITE_PROD_LOCKDOWN=1
   useEffect(() => {
-    const api = {
+    if (import.meta.env.VITE_PROD_LOCKDOWN !== '1') {
+      const api = {
       stats: () => {
         const imgs = Array.from(document.querySelectorAll('img'));
         const broken = imgs
@@ -4174,16 +4369,18 @@ export default function App() {
         if (target) handleRequestMegaEvo(target);
       },
     };
-    const win = window as unknown as {
-      __SNJLW__?: typeof api;
-      __snjlwDebug?: typeof api;
-    };
-    win.__SNJLW__ = api;
-    win.__snjlwDebug = api;
-    return () => {
-      delete win.__SNJLW__;
-      delete win.__snjlwDebug;
-    };
+      const win = window as unknown as {
+        __SNJLW__?: typeof api;
+        __snjlwDebug?: typeof api;
+      };
+      win.__SNJLW__ = api;
+      win.__snjlwDebug = api;
+      return () => {
+        delete win.__SNJLW__;
+        delete win.__snjlwDebug;
+      };
+    }
+    return undefined;
   }, [
     screen,
     activeModal,
@@ -4430,14 +4627,14 @@ export default function App() {
               initialMode={loginInitialMode}
               serverSlots={serverSlots}
               cachedStore={store}
-              legacySaves={legacySaves}
               onAuthSuccess={(user, slots) => {
+                setSessionLock(null);
+                sessionLockRef.current = null;
                 setAuthUser(user);
                 setServerSlots(slots);
                 saveSync.setEnabled(true);
                 saveSync.seedSlotVersions(slots);
                 setStore(loadSaveStore(user.id));
-                setLegacySaves(inspectLegacyLocalSaves());
               }}
               onLogout={async () => {
                 const uid = authUserRef.current?.id;
@@ -4445,6 +4642,7 @@ export default function App() {
                   showToast('网络有点慢，进度还没存好，等一会儿再退出吧', 3200);
                   return;
                 }
+                tabLockRef.current?.release();
                 mpClient.disconnect(1000, 'USER_LOGOUT');
                 try {
                   await logoutAccount();
@@ -4460,7 +4658,6 @@ export default function App() {
                 setSave(null);
                 pendingLoadedSaveRef.current = null;
                 setLoginInitialMode('login');
-                setLegacySaves(inspectLegacyLocalSaves());
                 showToast('已退出登录。', 1800);
               }}
               onSelectSlot={async (idx) => {
@@ -4469,6 +4666,9 @@ export default function App() {
                 await saveSync.flushIfDirty();
                 const res = await fetchSaveSlot(idx);
                 const uid = authUserRef.current?.id;
+                if (uid) {
+                  tabLockRef.current?.claim(String(uid));
+                }
                 // 上次断网时玩到的进度只在这台电脑上：云端没变过就用本地这份并补传，云端在别处变过就让玩家选
                 const localSlot = uid ? loadSaveStore(uid).slots[idx] : null;
                 const decision = decideSlotLoad({
@@ -4521,31 +4721,6 @@ export default function App() {
                 });
                 audio.playSfx('click');
                 showToast('角色已删除。', 1800);
-              }}
-              onImportLegacySlot={async (targetSlotIdx, legacySave) => {
-                const uid = authUserRef.current?.id;
-                const qid = authUserRef.current?.quwanId ?? legacySave.quwanId;
-                const prepared: SaveSlot = ensureV3State({
-                  ...legacySave,
-                  slotIndex: targetSlotIdx,
-                  quwanId: qid,
-                  updatedAt: new Date().toISOString(),
-                });
-                const res = await saveSync.syncCreateSlot(targetSlotIdx, prepared);
-                if (!res.ok) {
-                  return { ok: false, message: res.error };
-                }
-                setStore(saveSlot(prepared, uid));
-                try {
-                  const listRes = await fetchSaves();
-                  setServerSlots(listRes.slots);
-                } catch {
-                  // keep optimistic state
-                }
-                return {
-                  ok: true,
-                  message: `欢迎回来，「${prepared.playerName}」！`,
-                };
               }}
               onBack={() => setScreen('splash')}
             />
@@ -4639,7 +4814,6 @@ export default function App() {
                   donut_small: Math.max(2, fresh.items.donut_small ?? 0),
                   status_cure: Math.max(2, fresh.items.status_cure ?? 0),
                 };
-                setStore(saveSlot(fresh, uid));
                 setActiveSlotIdx(pendingSlotIdx);
                 const starterName = getSpecies(starterId).name;
                 trackEvent('starter_pick', {
@@ -4650,34 +4824,91 @@ export default function App() {
 
                 void (async () => {
                   try {
+                    let createdSave: SaveSlot = fresh;
                     if (authUserRef.current) {
-                      const syncRes = await saveSync.syncCreateSlot(pendingSlotIdx, fresh);
-                      if (!syncRes.ok) {
-                        showToast(syncRes.error || '网络有点慢，先帮你记好角色信息啦，稍后再试。', 3200);
-                      } else {
+                      try {
+                        const createRes = await createServerSaveSlot(pendingSlotIdx, {
+                          playerName: name,
+                          gender,
+                          serverName: pendingServer,
+                          starterId,
+                        });
+                        if (sessionLockRef.current) {
+                          setStarterSubmitting(false);
+                          return;
+                        }
+                        const serverSave = refreshDailyIfNeeded(ensureV3State(createRes.save));
+                        createdSave = serverSave;
+                        saveSync.adoptServerVersion(createRes.slotIndex, createRes.version, serverSave);
+                        setStore(saveSlot(serverSave, uid));
                         try {
                           const listRes = await fetchSaves();
                           setServerSlots(listRes.slots);
                         } catch {
                           // ignore summary refresh failure
                         }
+                      } catch (err) {
+                        if (
+                          sessionLockRef.current ||
+                          (isApiError(err) && err.status === 401 && err.code === 'SESSION_REPLACED')
+                        ) {
+                          setStarterSubmitting(false);
+                          return;
+                        }
+                        const canFallbackOffline =
+                          !isApiError(err) ||
+                          err.status === 0 ||
+                          err.status === 404 ||
+                          err.status === 405 ||
+                          err.status >= 500;
+                        if (canFallbackOffline) {
+                          setStore(saveSlot(fresh, uid));
+                          const syncRes = await saveSync.syncCreateSlot(pendingSlotIdx, fresh);
+                          if (!syncRes.ok) {
+                            showToast(
+                              syncRes.error || '网络有点慢，先帮你记好角色信息啦，稍后再试。',
+                              3200,
+                            );
+                          } else {
+                            try {
+                              const listRes = await fetchSaves();
+                              setServerSlots(listRes.slots);
+                            } catch {
+                              // ignore summary refresh failure
+                            }
+                          }
+                        } else {
+                          setStarterSubmitting(false);
+                          showToast(err.message || '创建角色失败，请稍后再试', 3200);
+                          return;
+                        }
                       }
+                    } else {
+                      setStore(saveSlot(fresh, uid));
+                    }
+
+                    if (sessionLockRef.current) {
+                      setStarterSubmitting(false);
+                      return;
                     }
                     runRealPreload({
                       pack: 'boot',
-                      title: `欢迎来到源深镇，${fresh.playerName}！`,
+                      title: `欢迎来到源深镇，${createdSave.playerName}！`,
                       subtitle: '正在把小屋和初始伙伴存到本地，马上出发！',
-                      extraPaths: collectSaveWarmPaths(fresh, 'home'),
+                      extraPaths: collectSaveWarmPaths(createdSave, 'home'),
                       isMultiplayerGate: false,
                       onReady: () => {
                         setStarterSubmitting(false);
-                        setSave(fresh);
+                        setSave(createdSave);
                         setActiveModal(null);
                         setBattle(null);
                         setScreen('world');
                         showUnlockBanner(`获得初始伙伴【${starterName}】Lv.5！`, 2800);
                         showLootToast('新手补给：精灵球×10 · 恢复药×5 · 2,000 珍珠！', 'bag', 3800);
-                        window.setTimeout(() => triggerBedroomWelcome(fresh.playerName, starterName), 420);
+                        window.setTimeout(
+                          () => triggerBedroomWelcome(createdSave.playerName, starterName),
+                          420,
+                        );
                       },
                     });
                   } catch {
@@ -4972,7 +5203,7 @@ export default function App() {
                       </div>
 
                       {tutorialStep >= 6 && !isCozyRoomHud && (
-                        <div className="hud-event-ticker">{getTodayEventText()}</div>
+                        <div className="hud-event-ticker">{getTodayEventText(quotaHook.displayDate)}</div>
                       )}
                     </div>
 
@@ -5796,7 +6027,9 @@ export default function App() {
                   battleMode={battle.config.mode}
                   hideItems={battle.config.hideItems}
                   onFinish={handleBattleFinish}
-                  battleDebugRef={battleDebugRef}
+                  battleDebugRef={
+                    import.meta.env.VITE_PROD_LOCKDOWN !== '1' ? battleDebugRef : undefined
+                  }
                 />
               )}
 
@@ -6218,7 +6451,6 @@ export default function App() {
                   onToggleGuideHints={() => (guidesSkipped ? handleRestartGuides() : handleSkipGuides())}
                   onToggleRetroDateEgg={() => setRetroDateEgg((v) => !v)}
                   onExportSave={handleExportSave}
-                  onImportSave={handleImportSave}
                   onReturnLogin={() => {
                     if (soakStateRef.current.active) {
                       const stopped = {
@@ -6234,6 +6466,7 @@ export default function App() {
                         showToast('网络有点慢，进度还没存好，等一会儿再回登录页吧', 3200);
                         return;
                       }
+                      tabLockRef.current?.release();
                       mpClient.disconnect(1000, 'RETURN_LOGIN');
                       if (authUserRef.current) {
                         try {
@@ -6736,179 +6969,170 @@ export default function App() {
             <LoadingBarOverlay progress={loadingState.progress} message={loadingState.message} />
           )}
 
-          {/* Conflict resolution banner */}
-          {syncSnap.conflict && (
+          {/* Safe 409 conflict resolution banner (authoritative server sync only; never overwrite cloud) */}
+          {syncSnap.conflict && !sessionLock && !showMandatoryUpdateModal && (
             <div
               role="alertdialog"
-              aria-label="进度保存提醒"
-              style={{
-                position: 'absolute',
-                bottom: 10,
-                left: '50%',
-                transform: 'translateX(-50%)',
-                zIndex: 120,
-                maxWidth: 'calc(100% - 24px)',
-                padding: '7px 14px',
-                borderRadius: 10,
-                background: 'linear-gradient(180deg, #521A0E 0%, #2D0C06 100%)',
-                border: '2.5px solid #F59E0B',
-                boxShadow: '0 6px 20px rgba(0,0,0,0.72)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                whiteSpace: 'nowrap',
-              }}
+              aria-label="进度同步提醒"
+              className="sguard-gh-conflict"
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+              <div className="sguard-gh-conflict-msg">
                 <HandPaintedIcon name="warningSign" size={16} color="#FCD34D" style={{ flexShrink: 0 }} />
-                <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FEF3C7', lineHeight: 1.25 }}>
-                  你在别处玩过这个角色，继续哪份进度？
+                <span>检测到新的云端冒险进度，请同步后继续游戏哦！</span>
+              </div>
+              <button
+                type="button"
+                className="sguard-gh-conflict-btn"
+                onClick={() => {
+                  const serverSave = saveSync.resolveConflictUseServer();
+                  if (!serverSave) return;
+                  const hydrated = refreshDailyIfNeeded(ensureV3State(serverSave));
+                  saveRef.current = hydrated;
+                  setSave(hydrated);
+                  setStore(saveSlot(hydrated, localOwnerId()));
+                  showToast('已为你同步最新冒险进度！', 2400);
+                }}
+              >
+                同步最新进度
+              </button>
+            </div>
+          )}
+
+          {/* Compact non-blocking status bar for transient update/reconnect or in-battle deferred update */}
+          {screen === 'world' &&
+            !sessionLock &&
+            !showMandatoryUpdateModal &&
+            (mpSnap.serverUpdating || connectionLost || showBattleDeferredUpdatePill) && (
+              <div role="status" aria-label="游戏状态提示" className="sguard-gh-pill">
+                <span className="sguard-gh-pill-dot" aria-hidden="true" />
+                <span>
+                  {mpSnap.serverUpdating
+                    ? '游戏正在更新，马上就好，先别关页面哦'
+                    : connectionLost
+                      ? '网络断开啦，正在重新连接…'
+                      : '新版本已上线，本场战斗结束后将自动提醒你重新进入'}
                 </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <button
-                  type="button"
-                  className="flash-btn-blue"
-                  onClick={() => {
-                    const serverSave = saveSync.resolveConflictUseServer();
-                    if (!serverSave) return;
-                    const hydrated = refreshDailyIfNeeded(ensureV3State(serverSave));
-                    saveRef.current = hydrated;
-                    setSave(hydrated);
-                    setStore(saveSlot(hydrated, localOwnerId()));
-                    showToast('已切换为最新进度！', 2400);
-                  }}
-                  style={{ padding: '4px 10px', fontSize: 12, whiteSpace: 'nowrap' }}
-                >
-                  继续那边的进度
-                </button>
-                <button
-                  type="button"
-                  className="flash-btn-primary"
-                  onClick={() => {
-                    void saveSync.resolveConflictOverwriteServer(saveRef.current).then((okSave) => {
-                      if (okSave) {
-                        showToast('已保留现在的进度！', 2400);
-                      }
-                    });
-                  }}
-                  style={{ padding: '4px 10px', fontSize: 12, whiteSpace: 'nowrap' }}
-                >
-                  保留现在的进度
-                </button>
+            )}
+
+          {/* 4399-Style Mandatory Version Update Full-Stage Blocking Modal (NO dismiss / NO Escape) */}
+          {showMandatoryUpdateModal && (
+            <div
+              className="sguard-gh-scrim"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="sguard-update-title"
+              aria-describedby="sguard-update-desc"
+            >
+              <div className="sguard-gh-frame">
+                <span className="sguard-gh-rivet sguard-gh-rivet--tl" aria-hidden="true" />
+                <span className="sguard-gh-rivet sguard-gh-rivet--tr" aria-hidden="true" />
+                <span className="sguard-gh-rivet sguard-gh-rivet--bl" aria-hidden="true" />
+                <span className="sguard-gh-rivet sguard-gh-rivet--br" aria-hidden="true" />
+
+                <div className="sguard-gh-header sguard-gh-header--update">
+                  <span className="sguard-gh-emblem" aria-hidden="true">
+                    <HandPaintedIcon name="sparkle" size={19} color="#2B1002" />
+                  </span>
+                  <h2 id="sguard-update-title" className="sguard-gh-title">
+                    发现新版本
+                  </h2>
+                </div>
+
+                <div className="sguard-gh-parchment">
+                  <p id="sguard-update-desc" className="sguard-gh-body">
+                    《少年精灵王》已更新到最新版本！你的冒险进度已经保存好啦，点击下方按钮即可重新进入趣丸岛。
+                  </p>
+                  <div className="sguard-gh-note">
+                    <span className="sguard-gh-note-dot sguard-gh-note-dot--safe" aria-hidden="true" />
+                    <span>
+                      {syncSnap.status === 'syncing'
+                        ? '正在保存最新冒险进度…'
+                        : '冒险进度已安全保存'}
+                    </span>
+                  </div>
+                  <div className="sguard-gh-actions">
+                    <button
+                      type="button"
+                      className="sguard-gh-cta sguard-gh-cta--green"
+                      disabled={updateReloading}
+                      onClick={handleConfirmMandatoryUpdate}
+                    >
+                      <HandPaintedIcon name="refresh" size={18} color="#FFFDF5" />
+                      <span>{updateReloading ? '正在重新进入…' : '确定并重新进入'}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
 
-          {/* Duplicate-session / update notice (non-blocking role=status so modal stack depth <= 2) */}
-          {screen === 'world' && (mpSnap.serverUpdating || connectionLost || ((mpSnap.newVersionReady || serverNewBuild) && !updateDismissed)) && (
+          {/* Single-Active Eviction & Multi-Tab Superseded Full-Stage Blocking Modal (NO dismiss / NO re-kick) */}
+          {sessionLock && (
             <div
-              role="status"
-              aria-label="游戏更新"
-              style={{
-                position: 'absolute',
-                top: 64,
-                left: '50%',
-                transform: 'translateX(-50%)',
-                zIndex: 130,
-                padding: '10px 16px',
-                borderRadius: 12,
-                background: 'linear-gradient(180deg, #521A0E 0%, #2D0C06 100%)',
-                border: '2.5px solid #F59E0B',
-                boxShadow: '0 6px 20px rgba(0,0,0,0.72)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                whiteSpace: 'nowrap',
-                color: '#FEF3C7',
-                fontSize: 13,
-                fontWeight: 900,
-              }}
+              className="sguard-gh-scrim sguard-gh-scrim--lock"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="sguard-lock-title"
+              aria-describedby="sguard-lock-desc"
             >
-              {mpSnap.serverUpdating ? (
-                <span>游戏正在更新，马上就好，先别关页面哦</span>
-              ) : connectionLost ? (
-                <span>网络断开啦，正在重新连接…</span>
-              ) : (
-                <>
-                  <span>更新好啦！刷新一下就能玩到新版本</span>
-                  <button
-                    type="button"
-                    className="flash-btn-primary"
-                    onClick={() => {
-                      // 进度确认存好了才刷新；没存上就先别刷，免得丢掉只在这台电脑上的进度
-                      void flushSaveNow().then((ok) => {
-                        if (ok) window.location.reload();
-                        else showToast('网络有点慢，等进度存好再刷新吧', 2800);
-                      });
-                    }}
-                  >
-                    现在刷新
-                  </button>
-                  <button type="button" className="flash-btn-secondary" onClick={() => setUpdateDismissed(true)}>
-                    等会儿
-                  </button>
-                </>
-              )}
-            </div>
-          )}
+              <div className="sguard-gh-frame">
+                <span className="sguard-gh-rivet sguard-gh-rivet--tl" aria-hidden="true" />
+                <span className="sguard-gh-rivet sguard-gh-rivet--tr" aria-hidden="true" />
+                <span className="sguard-gh-rivet sguard-gh-rivet--bl" aria-hidden="true" />
+                <span className="sguard-gh-rivet sguard-gh-rivet--br" aria-hidden="true" />
 
-          {screen === 'world' && mpSnap.status === 'evicted' && !evictionDismissed && (
-            <div
-              role="status"
-              style={{
-                position: 'absolute',
-                top: syncSnap.conflict ? 116 : 56,
-                left: '50%',
-                transform: 'translateX(-50%)',
-                zIndex: 93,
-                padding: '6px 14px',
-                borderRadius: 999,
-                background: 'linear-gradient(180deg, #4A1914 0%, #260A08 100%)',
-                border: '2px solid #F87171',
-                boxShadow: '0 4px 14px rgba(0,0,0,0.55)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                color: '#FEE2E2',
-                fontSize: 12.5,
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <span>{mpSnap.evictionMessage || '你的账号在别的地方登录啦'}</span>
-              <button
-                type="button"
-                className="flash-btn-secondary"
-                onClick={() => {
-                  const cur = saveRef.current;
-                  if (cur && authUserRef.current) {
-                    setEvictionDismissed(false);
-                    mpClient.connect({
-                      mapId: cur.mapId,
-                      x: cur.pos.x,
-                      y: cur.pos.y,
-                      facing: motionRef.current.facing,
-                      dirY: motionRef.current.dirY,
-                      moving: false,
-                      nickname: cur.playerName,
-                      avatar: buildRemoteAvatar(cur),
-                    });
-                  }
-                }}
-                style={{ padding: '2px 9px', fontSize: 11.5 }}
-              >
-                重新进入
-              </button>
-              <button
-                type="button"
-                onClick={() => setEvictionDismissed(true)}
-                aria-label="关闭提醒"
-                style={{ color: '#FECACA', fontSize: 14, fontWeight: 900, padding: '0 4px' }}
-              >
-                ×
-              </button>
+                <div
+                  className={`sguard-gh-header ${
+                    sessionLock.kind === 'account_replaced'
+                      ? 'sguard-gh-header--replaced'
+                      : 'sguard-gh-header--tab'
+                  }`}
+                >
+                  <span className="sguard-gh-emblem" aria-hidden="true">
+                    <HandPaintedIcon name="warningSign" size={19} color="#2B1002" />
+                  </span>
+                  <h2 id="sguard-lock-title" className="sguard-gh-title">
+                    {sessionLock.kind === 'account_replaced' ? '账号已在别处登录' : '已在其他页面打开'}
+                  </h2>
+                </div>
+
+                <div className="sguard-gh-parchment">
+                  <p id="sguard-lock-desc" className="sguard-gh-body">
+                    {sessionLock.kind === 'account_replaced'
+                      ? '你的账号刚刚在另一台设备登录，当前连接已自动断开，以保护你的冒险进度不被覆盖。'
+                      : '你已在另一个浏览器标签页打开了《少年精灵王》。为了防止存档冲突，当前页面已暂停保存。'}
+                  </p>
+                  <div className="sguard-gh-note">
+                    <span className="sguard-gh-note-dot sguard-gh-note-dot--guard" aria-hidden="true" />
+                    <span>当前页面已暂停云端保存，保护你的冒险进度</span>
+                  </div>
+                  <div className="sguard-gh-actions">
+                    {sessionLock.kind === 'account_replaced' ? (
+                      <button
+                        type="button"
+                        className="sguard-gh-cta sguard-gh-cta--gold"
+                        onClick={handleReloginFromLock}
+                      >
+                        <HandPaintedIcon name="exitDoor" size={18} color="#2B1002" />
+                        <span>重新登录</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="sguard-gh-cta sguard-gh-cta--gold"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          window.location.reload();
+                        }}
+                      >
+                        <HandPaintedIcon name="refresh" size={18} color="#2B1002" />
+                        <span>切回此页并重新加载</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

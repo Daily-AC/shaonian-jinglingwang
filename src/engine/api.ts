@@ -14,10 +14,12 @@ import type {
   TelemetryBatchRequest,
   TelemetryBatchResponse,
 } from '../../shared/protocol.ts';
+import type { SaveSlot } from '../data/types.ts';
 import { readClientBuildId } from '../utils/buildId.ts';
 
 export type ApiErrorCode =
   | 'UNAUTHORIZED'
+  | 'SESSION_REPLACED'
   | 'INVALID_CREDENTIALS'
   | 'USERNAME_TAKEN'
   | 'QUWAN_ID_TAKEN'
@@ -28,6 +30,29 @@ export type ApiErrorCode =
   | 'SLOT_EMPTY'
   | 'NETWORK_ERROR'
   | string;
+
+const DEFAULT_SESSION_REPLACED_MESSAGE =
+  '你的账号刚刚在另一台设备登录，当前连接已自动断开，以保护你的冒险进度不被覆盖。';
+const sessionReplacedListeners = new Set<(message: string) => void>();
+
+/** 当服务端判定当前会话已被新登录顶掉（401 SESSION_REPLACED 或 X-Session-Replaced: 1）时立即通知 */
+export function onSessionReplaced(cb: (message: string) => void): () => void {
+  sessionReplacedListeners.add(cb);
+  return () => {
+    sessionReplacedListeners.delete(cb);
+  };
+}
+
+function emitSessionReplaced(message: string): void {
+  const safeMsg = message.trim() || DEFAULT_SESSION_REPLACED_MESSAGE;
+  for (const listener of sessionReplacedListeners) {
+    try {
+      listener(safeMsg);
+    } catch {
+      // Isolate individual listener errors
+    }
+  }
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -48,6 +73,9 @@ export class ApiError extends Error {
     this.code = options.code;
     this.retryAfterSec = options.retryAfterSec;
     this.conflict = options.conflict;
+    if (options.status === 401 && options.code === 'SESSION_REPLACED') {
+      emitSessionReplaced(options.message);
+    }
   }
 }
 
@@ -181,14 +209,19 @@ async function requestJson<T>(
     }
 
     const errBody = obj as Partial<ApiErrorResponse> | null;
-    const code =
+    const headerReplaced = res.headers.get('x-session-replaced') === '1';
+    const rawCode =
       typeof errBody?.error === 'string' && errBody.error
         ? errBody.error
         : defaultCodeForStatus(res.status);
+    const code: ApiErrorCode =
+      res.status === 401 && headerReplaced ? 'SESSION_REPLACED' : rawCode;
     const message =
       typeof errBody?.message === 'string' && errBody.message
         ? errBody.message
-        : defaultMessageForStatus(res.status, retryAfterSec);
+        : code === 'SESSION_REPLACED'
+          ? DEFAULT_SESSION_REPLACED_MESSAGE
+          : defaultMessageForStatus(res.status, retryAfterSec);
 
     throw new ApiError({
       status: res.status,
@@ -196,6 +229,18 @@ async function requestJson<T>(
       message,
       retryAfterSec,
     });
+  }
+
+  if (res.headers.get('x-session-replaced') === '1') {
+    const obj =
+      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    const msg =
+      typeof obj?.message === 'string' && obj.message.trim()
+        ? obj.message
+        : DEFAULT_SESSION_REPLACED_MESSAGE;
+    emitSessionReplaced(msg);
   }
 
   return parsed as T;
@@ -282,6 +327,31 @@ export async function putSaveSlot(
   });
 }
 
+export interface CreateServerSaveSlotRequest {
+  playerName: string;
+  gender: 'M' | 'F';
+  serverName: string;
+  starterId: 'youyalu' | 'huoxintu' | 'boboxiong';
+}
+
+export interface CreateServerSaveSlotResponse {
+  ok: true;
+  slotIndex: 0 | 1 | 2;
+  version: number;
+  updatedAt: string;
+  save: SaveSlot;
+}
+
+export function createServerSaveSlot(
+  slotIndex: 0 | 1 | 2,
+  input: CreateServerSaveSlotRequest,
+): Promise<CreateServerSaveSlotResponse> {
+  return requestJson<CreateServerSaveSlotResponse>(`/api/save/${slotIndex}/create`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export async function deleteSaveSlot(slotIndex: 0 | 1 | 2): Promise<void> {
   await requestJson<{ ok: true }>(`/api/save/${slotIndex}`, {
     method: 'DELETE',
@@ -336,6 +406,13 @@ export interface MarkServerMailReadResponse {
   mail: ServerPlayerMail;
 }
 
+export interface ClaimServerMailUpdatedSlot {
+  slotIndex: 0 | 1 | 2;
+  version: number;
+  pearls: number;
+  stamps: number;
+}
+
 export interface ClaimServerMailResponse {
   ok: true;
   mail: ServerPlayerMail;
@@ -346,6 +423,7 @@ export interface ClaimServerMailResponse {
     vouchers: number;
   };
   voucherBalance: number;
+  updatedSlot?: ClaimServerMailUpdatedSlot | null;
 }
 
 export function fetchPlayerMails(limit = 50): Promise<FetchPlayerMailsResponse> {
@@ -363,8 +441,12 @@ export function markServerMailRead(id: number): Promise<MarkServerMailReadRespon
   });
 }
 
-export function claimServerMail(id: number): Promise<ClaimServerMailResponse> {
+export function claimServerMail(
+  id: number,
+  slotIndex?: 0 | 1 | 2,
+): Promise<ClaimServerMailResponse> {
   return requestJson<ClaimServerMailResponse>(`/api/mails/${id}/claim`, {
     method: 'POST',
+    body: JSON.stringify(slotIndex !== undefined ? { slotIndex } : {}),
   });
 }

@@ -1,0 +1,385 @@
+/* ============================================================================
+ * 《少年精灵王》 Session Guards & 4399 Mandatory Update — Sunny Ghibli × 2013
+ *
+ * STRICT PREFIX EXCLUSIVITY (L0 CSS collision gate):
+ *   - EVERY class selector in this file starts with `.sguard-gh-`.
+ *   - Solid comic-inked cedar & parchment materials only (no frosted blur).
+ * ============================================================================ */
+
+@keyframes sguardGhPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sguardGhDotPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+
+/* ---------- 1. Full-Stage Blocking Scrim (Mandatory Update & Session Lock) ---------- */
+.sguard-gh-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 140;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(
+      ellipse 72% 62% at 50% 42%,
+      rgba(74, 34, 12, 0.72) 0%,
+      rgba(26, 10, 4, 0.86) 100%
+    );
+  pointer-events: auto;
+}
+
+.sguard-gh-scrim--lock {
+  z-index: 150;
+  background:
+    radial-gradient(
+      ellipse 72% 62% at 50% 42%,
+      rgba(68, 22, 10, 0.78) 0%,
+      rgba(20, 8, 3, 0.9) 100%
+    );
+}
+
+/* ---------- 2. Cedar-Wood Outer Frame + Brass Corner Rivets ---------- */
+.sguard-gh-frame {
+  position: relative;
+  width: min(504px, calc(100% - 24px));
+  border-radius: 18px;
+  border: 3.5px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #8E4A20 0%, #632D11 54%, #3B1707 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 186, 0.45),
+    inset 0 -3px 0 rgba(24, 9, 3, 0.6),
+    0 0 0 2px rgba(248, 211, 106, 0.55) inset,
+    0 14px 34px rgba(10, 3, 1, 0.72),
+    0 5px 0 var(--gh-ink, #1E0B03);
+  padding: 12px;
+  animation: sguardGhPopIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sguard-gh-rivet {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.8px solid var(--gh-ink, #1E0B03);
+  background: radial-gradient(circle at 32% 30%, #FFF7BF 0%, #F2B22B 58%, #A4580B 100%);
+  box-shadow: 0 1px 0 rgba(255, 250, 220, 0.3);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.sguard-gh-rivet--tl {
+  top: 7px;
+  left: 7px;
+}
+
+.sguard-gh-rivet--tr {
+  top: 7px;
+  right: 7px;
+}
+
+.sguard-gh-rivet--bl {
+  bottom: 7px;
+  left: 7px;
+}
+
+.sguard-gh-rivet--br {
+  bottom: 7px;
+  right: 7px;
+}
+
+/* ---------- 3. Header Plaque ---------- */
+.sguard-gh-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 9px 18px 10px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 2.5px solid var(--gh-ink, #1E0B03);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 250, 222, 0.4),
+    0 3px 0 var(--gh-ink, #1E0B03);
+}
+
+.sguard-gh-header--update {
+  background: linear-gradient(180deg, #56B828 0%, #2F8610 64%, #1F5E08 100%);
+}
+
+.sguard-gh-header--replaced {
+  background: linear-gradient(180deg, #D9532F 0%, #A12814 62%, #6E1709 100%);
+}
+
+.sguard-gh-header--tab {
+  background: linear-gradient(180deg, #E8961C 0%, #B85D0E 64%, #823A06 100%);
+}
+
+.sguard-gh-emblem {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2.4px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF9D6 0%, #F7C948 68%, #D68116 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 248, 0.92),
+    0 2px 0 var(--gh-ink, #1E0B03);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sguard-gh-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #FFFDF0;
+  text-shadow:
+    0 2px 0 var(--gh-ink, #1E0B03),
+    0 0 8px rgba(30, 11, 3, 0.42);
+  line-height: 1.2;
+}
+
+/* ---------- 4. Warm Cream-Parchment Body Card ---------- */
+.sguard-gh-parchment {
+  border-radius: 12px;
+  border: 2.5px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF8E3 0%, #F7E3B0 68%, #EAC97A 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 248, 0.92),
+    inset 0 -2px 0 rgba(138, 72, 22, 0.24);
+  padding: 20px 22px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.sguard-gh-body {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.65;
+  color: var(--gh-parch-ink, #2C1506);
+  max-width: 404px;
+}
+
+.sguard-gh-note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1.8px solid #8A4F18;
+  background: #FFFDF3;
+  color: var(--gh-parch-sub, #6E3E16);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.sguard-gh-note-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.4px solid var(--gh-ink, #1E0B03);
+  flex-shrink: 0;
+}
+
+.sguard-gh-note-dot--safe {
+  background: #4CD124;
+}
+
+.sguard-gh-note-dot--guard {
+  background: #F59E0B;
+}
+
+.sguard-gh-actions {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+/* ---------- 5. Sole Primary Ghibli CTA Button ---------- */
+.sguard-gh-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 216px;
+  min-height: 46px;
+  padding: 10px 28px;
+  border-radius: 999px;
+  border: 3px solid var(--gh-ink, #1E0B03);
+  font-size: 16.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: transform 90ms ease, filter 90ms ease, box-shadow 90ms ease;
+}
+
+.sguard-gh-cta:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  filter: brightness(1.06);
+}
+
+.sguard-gh-cta:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 240, 0.65),
+    0 2px 0 var(--gh-ink, #1E0B03);
+}
+
+.sguard-gh-cta:disabled {
+  opacity: 0.76;
+  cursor: wait;
+}
+
+.sguard-gh-cta--green {
+  background: linear-gradient(180deg, #9CF042 0%, #4AC014 58%, #2B8406 100%);
+  color: #FFFDF5;
+  text-shadow: 0 1.5px 0 #154504;
+  box-shadow:
+    inset 0 2px 0 rgba(242, 255, 214, 0.85),
+    0 4px 0 var(--gh-ink, #1E0B03);
+}
+
+.sguard-gh-cta--gold {
+  background: linear-gradient(180deg, #FFF29C 0%, #F7B728 58%, #D17310 100%);
+  color: #2B1002;
+  text-shadow: 0 1px 0 rgba(255, 250, 224, 0.72);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 254, 236, 0.9),
+    0 4px 0 var(--gh-ink, #1E0B03);
+}
+
+/* ---------- 6. Compact Top Non-Blocking Status Pill (Updating / Reconnecting / In-Battle) ---------- */
+.sguard-gh-pill {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 130;
+  max-width: calc(100% - 32px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 2.5px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #693012 0%, #3A1607 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 234, 170, 0.45),
+    0 0 0 1.5px #E6A028 inset,
+    0 6px 18px rgba(10, 3, 1, 0.65),
+    0 3px 0 var(--gh-ink, #1E0B03);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #FFF5D4;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.sguard-gh-pill-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--gh-ink, #1E0B03);
+  background: #FFD84D;
+  flex-shrink: 0;
+  animation: sguardGhDotPulse 1.4s ease-in-out infinite;
+}
+
+/* ---------- 7. Safe 409 Cloud-Sync Banner (Single Authoritative Sync CTA) ---------- */
+.sguard-gh-conflict {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  max-width: calc(100% - 28px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 2.5px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #6B2E12 0%, #3A1507 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 234, 170, 0.4),
+    0 0 0 1.5px #F59E0B inset,
+    0 8px 20px rgba(10, 3, 1, 0.72),
+    0 3px 0 var(--gh-ink, #1E0B03);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.sguard-gh-conflict-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 900;
+  color: #FFF4D2;
+  line-height: 1.3;
+}
+
+.sguard-gh-conflict-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 2.2px solid var(--gh-ink, #1E0B03);
+  background: linear-gradient(180deg, #FFF29C 0%, #F7B728 60%, #D17310 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 240, 0.88),
+    0 2.5px 0 var(--gh-ink, #1E0B03);
+  color: #2B1002;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 80ms ease, filter 80ms ease;
+}
+
+.sguard-gh-conflict-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.sguard-gh-conflict-btn:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sguard-gh-frame,
+  .sguard-gh-pill-dot {
+    animation: none;
+  }
+}

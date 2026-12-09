@@ -7,7 +7,7 @@ import { isApiError, loginAccount, registerAccount } from '../engine/api.ts';
 import { trackEvent } from '../engine/telemetry.ts';
 import { audio } from '../engine/audio.ts';
 import { getDisplaySpeciesId } from '../engine/core.ts';
-import type { LegacySaveCandidate, SaveStore } from '../engine/save.ts';
+import type { SaveStore } from '../engine/save.ts';
 import { assetUrl } from '../utils/assetUrl.ts';
 import { resolveHeroCostumeSprite } from './FlashChrome.tsx';
 import { J92Button, J92PokeOrb, J92StageShell } from '../ui/j92/index.tsx';
@@ -19,16 +19,11 @@ export interface LoginScreenProps {
   initialMode?: 'login' | 'register';
   serverSlots: SaveSlotsTuple;
   cachedStore: SaveStore;
-  legacySaves: LegacySaveCandidate[];
   onAuthSuccess: (user: AuthUser, slots: SaveSlotsTuple) => void;
   onLogout: () => Promise<void> | void;
   onSelectSlot: (slotIndex: 0 | 1 | 2) => Promise<void> | void;
   onCreateNew: (slotIndex: 0 | 1 | 2, quwanId: string) => void;
   onDeleteSlot: (slotIndex: 0 | 1 | 2) => Promise<void> | void;
-  onImportLegacySlot?: (
-    targetSlotIndex: 0 | 1 | 2,
-    legacySave: SaveSlot,
-  ) => Promise<{ ok: boolean; message: string }>;
   onBack: () => void;
 }
 
@@ -238,13 +233,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   initialMode = 'login',
   serverSlots,
   cachedStore,
-  legacySaves,
   onAuthSuccess,
   onLogout,
   onSelectSlot,
   onCreateNew,
   onDeleteSlot,
-  onImportLegacySlot,
   onBack,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
@@ -254,7 +247,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [rememberId, setRememberId] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [busySlotIdx, setBusySlotIdx] = useState<0 | 1 | 2 | null>(null);
-  const [migrating, setMigrating] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<0 | 1 | 2 | null>(null);
@@ -325,11 +317,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       audio.playSfx('errorBuzz');
     }
   };
-
-  const hasEmptyServerSlot = serverSlots.some((s) => s === null);
-  const showLegacyMigration = Boolean(
-    authUser && onImportLegacySlot && legacySaves.length > 0 && hasEmptyServerSlot,
-  );
 
   const handleAuthSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -426,32 +413,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
-  const handleMigrateLegacy = async () => {
-    if (!onImportLegacySlot || migrating || legacySaves.length === 0) return;
-    const emptyIdx = (!serverSlots[selectedIdx]
-      ? selectedIdx
-      : serverSlots.findIndex((s) => s === null)) as 0 | 1 | 2 | -1;
-    if (emptyIdx < 0) return;
-    const candidate = legacySaves[0];
-    if (!candidate) return;
-
-    setMigrating(true);
-    setErrorMsg(null);
-    try {
-      const res = await onImportLegacySlot(emptyIdx as 0 | 1 | 2, candidate.save);
-      if (res.ok) {
-        audio.playSfx('badge');
-        setInlineNotice(res.message);
-        setSelectedIdx(emptyIdx as 0 | 1 | 2);
-      } else {
-        audio.playSfx('errorBuzz');
-        setErrorMsg(res.message);
-      }
-    } finally {
-      setMigrating(false);
-    }
-  };
-
   const activeSlotSummary: SaveSlotSummary | null = serverSlots[selectedIdx] ?? null;
   const activeSlotCached: SaveSlot | null = cachedStore.slots[selectedIdx] ?? null;
   const activeSlotBusy = busySlotIdx === selectedIdx;
@@ -459,7 +420,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   // ==================== Logged-In Character Select: Sunny Ghibli Adventurer's Terrace ====================
   if (!authLoading && authUser) {
     const filledCount = serverSlots.filter(Boolean).length;
-    const hasTopStrip = Boolean(showLegacyMigration && legacySaves[0]) || Boolean(errorMsg) || Boolean(inlineNotice);
+    const hasTopStrip = Boolean(errorMsg) || Boolean(inlineNotice);
 
     const activeLead = activeSlotCached
       ? (activeSlotCached.party.find((p) => p.uid === activeSlotCached.followUid) ?? activeSlotCached.party[0] ?? null)
@@ -550,22 +511,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           {inlineNotice && (
             <div role="status" className="csel-gh-banner csel-gh-banner--notice">
               {inlineNotice}
-            </div>
-          )}
-
-          {showLegacyMigration && legacySaves[0] && (
-            <div className="csel-gh-migrate-strip">
-              <span className="csel-gh-migrate-text">
-                发现之前的角色【{legacySaves[0].save.playerName}】（徽章 {legacySaves[0].save.badges.length} 枚），要带进当前账号吗？
-              </span>
-              <J92Button
-                variant="green"
-                disabled={migrating}
-                onClick={() => void handleMigrateLegacy()}
-                style={{ padding: '4px 12px', fontSize: 12 }}
-              >
-                {migrating ? '导入中…' : '带回角色'}
-              </J92Button>
             </div>
           )}
 

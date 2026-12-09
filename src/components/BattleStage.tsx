@@ -2605,87 +2605,90 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [advanceFromSummary, clearDockFeedback, confirmMasterBall, handleUseSkill, pendingTargetItem, resultStep, skipIntro]);
 
-  // Debug handle (supports both battleDebugRef and debugRef)
-  const buildDebugHandle = useCallback((): BattleDebugHandle => {
-    const makeSnap = (): BattleSnapshot => {
-      const p = pTeamRef.current[pIdxRef.current] ?? pTeamRef.current[0];
-      const e = eTeamRef.current[eIdxRef.current] ?? eTeamRef.current[0];
-      const pMax = calcStats(p, costumeBonus).hp;
-      const eMax = calcStats(e).hp;
-      return {
-        phase: phaseRef.current,
-        dockMode: dockRef.current,
-        turnCount: turnRef.current,
-        weather: weatherRef.current,
-        player: {
-          uid: p.uid,
-          speciesId: p.speciesId,
-          name: spriteLabel(p),
-          level: p.level,
-          hp: p.hp,
-          maxHp: pMax,
-          hpRatio: p.hp / Math.max(1, pMax),
-          injured: p.hp > 0 && p.hp / Math.max(1, pMax) <= LOW_HP_RATIO,
-          status: pStatusRef.current,
-          stages: { ...pStagesRef.current },
-          isShiny: p.isShiny,
-        },
-        enemy: {
-          uid: e.uid,
-          speciesId: e.speciesId,
-          name: spriteLabel(e),
-          level: e.level,
-          hp: e.hp,
-          maxHp: eMax,
-          hpRatio: e.hp / Math.max(1, eMax),
-          injured: e.hp > 0 && e.hp / Math.max(1, eMax) <= LOW_HP_RATIO,
-          status: eStatusRef.current,
-          stages: { ...eStagesRef.current },
-          isShiny: e.isShiny,
-        },
-        logText,
-        timerSeconds: timerSec,
-        timerEnabled: effectiveTimerEnabled,
+  // Debug handle (supports both battleDebugRef and debugRef) — dead-code-eliminated when VITE_PROD_LOCKDOWN=1
+  const buildDebugHandle = useCallback((): BattleDebugHandle | null => {
+    if (import.meta.env.VITE_PROD_LOCKDOWN !== '1') {
+      const makeSnap = (): BattleSnapshot => {
+        const p = pTeamRef.current[pIdxRef.current] ?? pTeamRef.current[0];
+        const e = eTeamRef.current[eIdxRef.current] ?? eTeamRef.current[0];
+        const pMax = calcStats(p, costumeBonus).hp;
+        const eMax = calcStats(e).hp;
+        return {
+          phase: phaseRef.current,
+          dockMode: dockRef.current,
+          turnCount: turnRef.current,
+          weather: weatherRef.current,
+          player: {
+            uid: p.uid,
+            speciesId: p.speciesId,
+            name: spriteLabel(p),
+            level: p.level,
+            hp: p.hp,
+            maxHp: pMax,
+            hpRatio: p.hp / Math.max(1, pMax),
+            injured: p.hp > 0 && p.hp / Math.max(1, pMax) <= LOW_HP_RATIO,
+            status: pStatusRef.current,
+            stages: { ...pStagesRef.current },
+            isShiny: p.isShiny,
+          },
+          enemy: {
+            uid: e.uid,
+            speciesId: e.speciesId,
+            name: spriteLabel(e),
+            level: e.level,
+            hp: e.hp,
+            maxHp: eMax,
+            hpRatio: e.hp / Math.max(1, eMax),
+            injured: e.hp > 0 && e.hp / Math.max(1, eMax) <= LOW_HP_RATIO,
+            status: eStatusRef.current,
+            stages: { ...eStagesRef.current },
+            isShiny: e.isShiny,
+          },
+          logText,
+          timerSeconds: timerSec,
+          timerEnabled: effectiveTimerEnabled,
+        };
       };
-    };
-    const forceSide = (side: 'player' | 'enemy', ratio = 0.22) => {
-      const sp = side === 'player' ? pTeamRef.current[pIdxRef.current] : eTeamRef.current[eIdxRef.current];
-      if (!sp) return;
-      const max = calcStats(sp, side === 'player' ? costumeBonus : undefined).hp;
-      sp.hp = Math.max(1, Math.floor(max * Math.max(0.05, Math.min(0.29, ratio))));
-      syncTeams();
-      checkLowHpTransition(side);
-    };
-    return {
-      forcePlayerLowHp: (r = 0.22) => forceSide('player', r),
-      forceEnemyLowHp: (r = 0.22) => forceSide('enemy', r),
-      forceLowHp: (s = 'player', r = 0.22) => forceSide(s, r),
-      skipIntro,
-      triggerCapture: (ballId = 'ball_normal') => {
-        if (phaseRef.current === 'intro') skipIntro();
-        const it = ITEMS[ballId] ?? ITEMS.ball_normal;
-        if (it) void handleThrowBall(it);
-      },
-      triggerVictory: () => {
-        eTeamRef.current.forEach((e) => {
-          if (e.hp > 0) {
-            e.hp = 0;
-            awardExpForEnemy(e, false);
-          }
-        });
+      const forceSide = (side: 'player' | 'enemy', ratio = 0.22) => {
+        const sp = side === 'player' ? pTeamRef.current[pIdxRef.current] : eTeamRef.current[eIdxRef.current];
+        if (!sp) return;
+        const max = calcStats(sp, side === 'player' ? costumeBonus : undefined).hp;
+        sp.hp = Math.max(1, Math.floor(max * Math.max(0.05, Math.min(0.29, ratio))));
         syncTeams();
-        openResultScreen('win');
-      },
-      triggerDefeat: () => {
-        pTeamRef.current.forEach((p) => {
-          p.hp = 0;
-        });
-        syncTeams();
-        openResultScreen('lose');
-      },
-      getSnapshot: makeSnap,
-      getState: makeSnap,
-    };
+        checkLowHpTransition(side);
+      };
+      return {
+        forcePlayerLowHp: (r = 0.22) => forceSide('player', r),
+        forceEnemyLowHp: (r = 0.22) => forceSide('enemy', r),
+        forceLowHp: (s = 'player', r = 0.22) => forceSide(s, r),
+        skipIntro,
+        triggerCapture: (ballId = 'ball_normal') => {
+          if (phaseRef.current === 'intro') skipIntro();
+          const it = ITEMS[ballId] ?? ITEMS.ball_normal;
+          if (it) void handleThrowBall(it);
+        },
+        triggerVictory: () => {
+          eTeamRef.current.forEach((e) => {
+            if (e.hp > 0) {
+              e.hp = 0;
+              awardExpForEnemy(e, false);
+            }
+          });
+          syncTeams();
+          openResultScreen('win');
+        },
+        triggerDefeat: () => {
+          pTeamRef.current.forEach((p) => {
+            p.hp = 0;
+          });
+          syncTeams();
+          openResultScreen('lose');
+        },
+        getSnapshot: makeSnap,
+        getState: makeSnap,
+      };
+    }
+    return null;
   }, [
     awardExpForEnemy,
     checkLowHpTransition,
@@ -2700,13 +2703,23 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   ]);
 
   useEffect(() => {
-    if (!battleDebugRef) return;
-    battleDebugRef.current = buildDebugHandle();
-    return () => {
-      battleDebugRef.current = null;
-    };
+    if (import.meta.env.VITE_PROD_LOCKDOWN !== '1') {
+      if (!battleDebugRef) return;
+      battleDebugRef.current = buildDebugHandle();
+      return () => {
+        battleDebugRef.current = null;
+      };
+    }
+    return undefined;
   }, [battleDebugRef, buildDebugHandle]);
-  useImperativeHandle(debugRef, () => buildDebugHandle(), [buildDebugHandle]);
+  useImperativeHandle(
+    debugRef,
+    () =>
+      import.meta.env.VITE_PROD_LOCKDOWN !== '1'
+        ? (buildDebugHandle() as BattleDebugHandle)
+        : (null as unknown as BattleDebugHandle),
+    [buildDebugHandle],
+  );
 
   const popSkillPrompt = useCallback(
     (replaceIdx: number | null) => {

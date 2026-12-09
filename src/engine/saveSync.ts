@@ -59,6 +59,8 @@ export class SaveSyncManager {
   private lastPutStartedAt = Number.NEGATIVE_INFINITY;
   private readonly recentSentUpdatedAts: string[] = [];
   private enabled = false;
+  private frozen = false;
+  private frozenReason: string | null = null;
   private readonly listeners = new Set<(snap: SaveSyncSnapshot) => void>();
   private onUnauthorized?: () => void;
   private pendingStore: PendingSyncStore | null = null;
@@ -85,6 +87,7 @@ export class SaveSyncManager {
 
   /** 选角时发现本地有没传上去的进度、云端也在别处变过：进入冲突，等玩家选 */
   raiseConflict(info: SaveConflictInfo): void {
+    if (this.frozen) return;
     this.clearTimers();
     this.conflict = info;
     this.dirtySlot = info.localSave;
@@ -94,9 +97,37 @@ export class SaveSyncManager {
     this.emit();
   }
 
+  /** 被异地顶号或同浏览器新标签页接管后立即冻结：停掉所有计时器并拒绝一切云端写入 */
+  freeze(reason?: string): void {
+    this.frozen = true;
+    this.frozenReason = reason?.trim() || 'SESSION_FROZEN';
+    this.clearTimers();
+    this.dirtySlot = null;
+    this.queuedSlot = null;
+    this.conflict = null;
+    if (reason && reason.trim()) {
+      this.lastError = reason.trim();
+    }
+    this.emit();
+  }
+
+  unfreeze(): void {
+    if (!this.frozen) return;
+    this.frozen = false;
+    this.frozenReason = null;
+    this.emit();
+  }
+
+  isFrozen(): boolean {
+    return this.frozen;
+  }
+
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled) {
+    if (enabled) {
+      this.frozen = false;
+      this.frozenReason = null;
+    } else {
       this.clearTimers();
     }
   }
@@ -179,7 +210,7 @@ export class SaveSyncManager {
   /** 一次上传结束后，还有更新的进度没传上去又没有计时，就接着安排 */
   private scheduleFollowUp(): void {
     const pending = this.dirtySlot;
-    if (!pending || this.debounceTimer !== null || this.conflict || !this.enabled) return;
+    if (!pending || this.debounceTimer !== null || this.conflict || !this.enabled || this.frozen) return;
     if (this.isAcked(pending)) {
       this.dirtySlot = null;
       return;
@@ -189,6 +220,7 @@ export class SaveSyncManager {
 
   /** 会话过期：停掉自动上传，等重新登录再开；否则别的标签页换了账号登录后，会用新账号的 Cookie 把这份传上去 */
   private handleUnauthorized(message: string): void {
+    if (this.frozen) return;
     this.enabled = false;
     this.clearTimers();
     this.lastError = message;
@@ -203,9 +235,9 @@ export class SaveSyncManager {
     return err.status === 0 || err.status >= 500 || err.status === 408 || err.status === 429;
   }
 
-  /** 上传失败后退避重试，直到传上去；真冲突、未登录、已退出时不重试 */
+  /** 上传失败后退避重试，直到传上去；真冲突、未登录、已退出或冻结时不重试 */
   private scheduleRetry(): void {
-    if (!this.enabled || this.conflict || this.dirtySlot === null || this.debounceTimer !== null) return;
+    if (!this.enabled || this.frozen || this.conflict || this.dirtySlot === null || this.debounceTimer !== null) return;
     if (typeof window === 'undefined') return;
     const base = Math.min(SAVE_SYNC_RETRY_MAX_MS, SAVE_SYNC_RETRY_BASE_MS * 2 ** this.retryAttempt);
     this.retryAttempt += 1;
@@ -219,7 +251,7 @@ export class SaveSyncManager {
 
   /** 网络恢复、回到前台、联机重连时调用：有没传上去的进度就立刻补传 */
   retryNow(): void {
-    if (!this.enabled || this.conflict) return;
+    if (!this.enabled || this.frozen || this.conflict) return;
     if (this.dirtySlot === null && this.debounceTimer === null) return;
     this.clearTimers();
     this.retryAttempt = 0;
@@ -253,6 +285,8 @@ export class SaveSyncManager {
     this.lastError = null;
     this.status = 'idle';
     this.enabled = false;
+    this.frozen = false;
+    this.frozenReason = null;
     this.emit();
   }
 
@@ -283,11 +317,39 @@ export class SaveSyncManager {
   }
 
   /**
+   * 服务端原子更新槽位（如官方邮件领奖直接入账珍珠/邮票、或服务端创建新槽位）后，
+   * 立即同步最新云端版本号，避免下一次自动保存带着旧版本号触发误报 409。
+   * 若传入 syncedSave：
+   *   - 当前槽位没有待传改动时直接标记为已确认（不触发多余 PUT /api/save）；
+   *   - 当前槽位已有待传改动时将待传快照升级为包含最新入账数值的 syncedSave，下次补传不丢奖励。
+   */
+  adoptServerVersion(slotIndex: 0 | 1 | 2, version: number, syncedSave?: SaveSlot): void {
+    if (!Number.isFinite(version) || version < 0) return;
+    const prevVer = this.versions.get(slotIndex);
+    if (prevVer === undefined || version >= prevVer) {
+      this.versions.set(slotIndex, version);
+    }
+    if (syncedSave && syncedSave.slotIndex === slotIndex) {
+      this.seqOf(syncedSave);
+      if (this.dirtySlot && this.dirtySlot.slotIndex === slotIndex) {
+        this.dirtySlot = syncedSave;
+      } else {
+        this.markAcked(syncedSave);
+      }
+      this.syncPendingStore(slotIndex);
+    }
+    if (this.status === 'idle') {
+      this.status = 'synced';
+    }
+    this.emit();
+  }
+
+  /**
    * 普通改动按 SAVE_SYNC_DEBOUNCE_MS 防抖上传。
    * lazy（只改了走路位置）不另起短计时：已有计时就搭它的车，否则最多等 SAVE_SYNC_LAZY_MS。
    */
   scheduleSave(slot: SaveSlot, opts?: { lazy?: boolean }): void {
-    if (!this.enabled) return;
+    if (!this.enabled || this.frozen) return;
     this.seqOf(slot);
     this.dirtySlot = slot;
     this.syncPendingStore(slot.slotIndex);
@@ -318,7 +380,7 @@ export class SaveSyncManager {
     explicitSlot?: SaveSlot | null,
     opts?: { keepalive?: boolean },
   ): Promise<boolean> {
-    if (!this.enabled) return false;
+    if (!this.enabled || this.frozen) return false;
 
     // 都是整份存档：传编号最大（最新）的那份就包含了更早的所有进度。先给已在排队的编号，再给新来的
     if (this.dirtySlot) this.seqOf(this.dirtySlot);
@@ -352,6 +414,7 @@ export class SaveSyncManager {
             { save: target, expectedVersion },
             { keepalive: true },
           );
+          if (this.frozen) return false;
           if ((this.slotGen.get(target.slotIndex) ?? 0) === sentGen) {
             this.versions.set(target.slotIndex, res.version);
             this.markAcked(target);
@@ -368,6 +431,7 @@ export class SaveSyncManager {
           return true;
         } catch (err) {
           this.inFlight = null;
+          if (this.frozen) return false;
           if (isApiError(err) && err.status === 401) {
             this.handleUnauthorized(err.message);
             return false;
@@ -390,7 +454,7 @@ export class SaveSyncManager {
       while (this.inFlight) {
         await this.inFlight.catch(() => false);
       }
-      if (!this.enabled || this.conflict) return false;
+      if (!this.enabled || this.frozen || this.conflict) return false;
       if (this.isAcked(target)) return true;
       return await this.flushSave(this.newest(target, this.dirtySlot));
     }
@@ -413,6 +477,7 @@ export class SaveSyncManager {
           save: target,
           expectedVersion,
         });
+        if (this.frozen) return false;
         if ((this.slotGen.get(target.slotIndex) ?? 0) === sentGen) {
           this.versions.set(target.slotIndex, res.version);
           this.markAcked(target);
@@ -428,6 +493,7 @@ export class SaveSyncManager {
         this.emit();
         return true;
       } catch (err) {
+        if (this.frozen) return false;
         if (isApiError(err)) {
           if (err.status === 409 && err.conflict) {
             const serverSave = ensureV3State(err.conflict.save);
@@ -485,6 +551,9 @@ export class SaveSyncManager {
     | { ok: true; version: number; updatedAt: string }
     | { ok: false; error: string; conflict?: SaveConflictInfo }
   > {
+    if (this.frozen) {
+      return { ok: false, error: this.frozenReason ?? '当前页面已暂停保存' };
+    }
     this.clearTimers();
     this.dirtySlot = null;
     this.queuedSlot = null;
@@ -539,7 +608,7 @@ export class SaveSyncManager {
 
   /** 建角那一下没传上去：留作待传，之后补传仍要求这个槽是空的（expectedVersion 0），不会盖掉别处建的角色 */
   private keepCreatePending(slotIndex: 0 | 1 | 2, save: SaveSlot): void {
-    if (!this.enabled) return;
+    if (!this.enabled || this.frozen) return;
     this.versions.set(slotIndex, 0);
     this.seqOf(save);
     this.dirtySlot = this.newest(save, this.dirtySlot);
@@ -548,6 +617,7 @@ export class SaveSyncManager {
   }
 
   async syncDeleteSlot(slotIndex: 0 | 1 | 2): Promise<void> {
+    if (this.frozen) return;
     if (this.dirtySlot?.slotIndex === slotIndex) {
       this.clearTimers();
       this.dirtySlot = null;
@@ -582,6 +652,7 @@ export class SaveSyncManager {
   }
 
   async resolveConflictOverwriteServer(latestSave?: SaveSlot | null): Promise<SaveSlot | null> {
+    if (this.frozen) return null;
     const active = this.conflict;
     if (!active) return null;
     const candidate =
@@ -636,6 +707,7 @@ export class SaveSyncManager {
   }
 
   async flushSaveNow(explicitSlot?: SaveSlot | null): Promise<boolean> {
+    if (this.frozen) return false;
     return this.flushSave(explicitSlot);
   }
 
@@ -646,12 +718,13 @@ export class SaveSyncManager {
 
   /** 最新一份还没被服务器确认才立即上传；已经确认过就什么都不发 */
   async flushIfDirty(latestSave?: SaveSlot | null): Promise<boolean> {
+    if (this.frozen) return false;
     if (!this.hasUnackedChanges(latestSave)) return true;
     return this.flushSave(latestSave ?? this.dirtySlot);
   }
 
   flushOnUnload(latestSave?: SaveSlot | null): boolean {
-    if (!this.enabled || this.conflict) return false;
+    if (!this.enabled || this.frozen || this.conflict) return false;
     if (!this.hasUnackedChanges(latestSave)) return false;
     const latest = latestSave ?? this.dirtySlot;
     if (!latest) return false;
