@@ -6975,12 +6975,12 @@ export default function App() {
           {syncSnap.conflict && !sessionLock && !showMandatoryUpdateModal && (
             <div
               role="alertdialog"
-              aria-label="进度同步提醒"
+              aria-label="进度更新提醒"
               className="sguard-gh-conflict"
             >
               <div className="sguard-gh-conflict-msg">
                 <HandPaintedIcon name="warningSign" size={16} color="#FCD34D" style={{ flexShrink: 0 }} />
-                <span>检测到新的云端冒险进度，请同步后继续游戏哦！</span>
+                <span>你在别处有了更新的冒险进度，点一下切换过来继续玩吧！</span>
               </div>
               <button
                 type="button"
@@ -6992,10 +6992,10 @@ export default function App() {
                   saveRef.current = hydrated;
                   setSave(hydrated);
                   setStore(saveSlot(hydrated, localOwnerId()));
-                  showToast('已为你同步最新冒险进度！', 2400);
+                  showToast('已切换为最新冒险进度！', 2400);
                 }}
               >
-                同步最新进度
+                加载最新进度
               </button>
             </div>
           )}
@@ -7103,12 +7103,8 @@ export default function App() {
                   <p id="sguard-lock-desc" className="sguard-gh-body">
                     {sessionLock.kind === 'account_replaced'
                       ? '你的账号刚刚在另一台设备登录，当前连接已自动断开，以保护你的冒险进度不被覆盖。'
-                      : '你已在另一个浏览器标签页打开了《少年精灵王》。为了防止存档冲突，当前页面已暂停保存。'}
+                      : '你已在另一个页面打开了《少年精灵王》。为了防止进度冲突，当前页面已暂停保存。'}
                   </p>
-                  <div className="sguard-gh-note">
-                    <span className="sguard-gh-note-dot sguard-gh-note-dot--guard" aria-hidden="true" />
-                    <span>当前页面已暂停云端保存，保护你的冒险进度</span>
-                  </div>
                   <div className="sguard-gh-actions">
                     {sessionLock.kind === 'account_replaced' ? (
                       <button

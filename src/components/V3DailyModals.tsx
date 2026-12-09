@@ -258,13 +258,13 @@ function isQuotaSyncBlocking(quota?: QuotaController): boolean {
 
 function getQuotaBlockingMessage(quota?: QuotaController): string {
   if (quota?.status === 'loading') {
-    return '正在同步趣丸岛今日次数，请稍候…';
+    return '正在读取趣丸岛今日次数，请稍候…';
   }
-  return '当前网络有点波动，请稍候或点刷新重试哦~';
+  return '当前网络有点波动，点右边按钮再试一次吧～';
 }
 
 function getQuotaBlockingButtonLabel(quota?: QuotaController): string {
-  return quota?.status === 'loading' ? '次数同步中…' : '网络波动·待同步';
+  return quota?.status === 'loading' ? '读取次数中…' : '请先点重试';
 }
 
 const ModalQuotaPanel: React.FC<{
@@ -347,7 +347,7 @@ const ModalQuotaPanel: React.FC<{
                 flexShrink: 0,
               }}
             >
-              {retrying ? '同步中…' : '重新同步'}
+              {retrying ? '重试中…' : '重试'}
             </button>
           )}
         </div>
@@ -1456,11 +1456,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               >
                 <HandPaintedIcon name="heart" size={16} color="#FFFFFF" />
                 <span>
-                  {summonBusy
-                    ? '契约中…'
-                    : isQuotaUnready
-                      ? getQuotaBlockingButtonLabel(quota)
-                      : '契约（免费带走）'}
+                  {summonBusy ? '契约中…' : '契约（免费带走）'}
                 </span>
               </button>
               <button
@@ -1471,11 +1467,9 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 style={{ padding: '7px 14px', fontSize: 13.5, minHeight: 36 }}
               >
                 <span>
-                  {isQuotaUnready
-                    ? getQuotaBlockingButtonLabel(quota)
-                    : quotaAct
-                      ? `放弃并继续（+${SUMMON_ABANDON_EXP_GAIN} 经验）`
-                      : `放弃（+${SUMMON_ABANDON_EXP_GAIN} 经验）`}
+                  {quotaAct
+                    ? `放弃并继续（+${SUMMON_ABANDON_EXP_GAIN} 经验）`
+                    : `放弃（+${SUMMON_ABANDON_EXP_GAIN} 经验）`}
                 </span>
               </button>
             </div>
@@ -4346,8 +4340,8 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
           今日免费激活剩余:{' '}
           {isQuotaUnready
             ? quota?.status === 'loading'
-              ? '同步中…'
-              : '待同步'
+              ? '读取中…'
+              : '暂不可用'
             : constAct
               ? isConstUnlimited
                 ? '不限次'
@@ -5881,8 +5875,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       sub: '30万历练',
       badge: isKingQuotaUnready
         ? quota?.status === 'loading'
-          ? '同步中'
-          : '待同步'
+          ? '读取中'
+          : '待重试'
         : isKingUnlimited
           ? '不限'
           : `余${kingLeft}`,

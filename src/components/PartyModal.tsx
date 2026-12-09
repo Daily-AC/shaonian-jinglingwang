@@ -846,11 +846,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
     const firstNonStarter = save.party.findIndex((p) => !p.isStarter);
     return firstNonStarter >= 0 ? firstNonStarter : 0;
   });
-  const [selectedRef, setSelectedRef] = useState<{ zone: 'party' | 'storage'; uid: string }>(() =>
-    save.storage[0]
-      ? { zone: 'storage', uid: save.storage[0].uid }
-      : { zone: 'party', uid: save.party[0]?.uid ?? '' },
-  );
+  const [selectedRef, setSelectedRef] = useState<{ zone: 'party' | 'storage'; uid: string } | null>(null);
   const [dragItem, setDragItem] = useState<{ zone: 'party' | 'storage'; idx?: number; uid: string } | null>(null);
   const [dropPartyIdx, setDropPartyIdx] = useState<number | null>(null);
   const [swapAnchorIdx, setSwapAnchorIdx] = useState<number | null>(null);
@@ -907,19 +903,24 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
 
   useEffect(() => {
     setPage(1);
+    setSelectedRef((prev) => (prev?.zone === 'storage' ? null : prev));
+    setPendingRelease(null);
   }, [query, typeFilter]);
 
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
+
   const selectedPet = useMemo(() => {
+    if (!selectedRef) return null;
     if (selectedRef.zone === 'storage') {
       const hit = save.storage.find((s) => s.uid === selectedRef.uid);
-      if (hit) return { zone: 'storage' as const, inst: hit };
-    } else {
-      const hit = save.party.find((p) => p.uid === selectedRef.uid);
-      if (hit) return { zone: 'party' as const, inst: hit };
+      return hit ? { zone: 'storage' as const, inst: hit } : null;
     }
-    if (save.storage[0]) return { zone: 'storage' as const, inst: save.storage[0] };
-    if (save.party[0]) return { zone: 'party' as const, inst: save.party[0] };
-    return null;
+    const hit = save.party.find((p) => p.uid === selectedRef.uid);
+    return hit ? { zone: 'party' as const, inst: hit } : null;
   }, [save.party, save.storage, selectedRef]);
 
   const safePartyIdx = Math.max(0, Math.min(Math.max(0, save.party.length - 1), activePartyIdx));
@@ -1086,6 +1087,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
       });
     }
     setPendingRelease(null);
+    setSelectedRef(null);
     audio.playSfx('heartPop');
     onToast(`爱心放生了「${nm}」，全队永久 +1 战力（累计 +${releasedTotal + 1}）！`);
   };
@@ -1353,6 +1355,8 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                       onClick={() => {
                         audio.playSfx('pageTurn');
                         setPage((p) => Math.max(1, p - 1));
+                        setSelectedRef((prev) => (prev?.zone === 'storage' ? null : prev));
+                        setPendingRelease(null);
                       }}
                       style={{ padding: '0 7px' }}
                     >
@@ -1367,6 +1371,8 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                       onClick={() => {
                         audio.playSfx('pageTurn');
                         setPage((p) => Math.min(totalPages, p + 1));
+                        setSelectedRef((prev) => (prev?.zone === 'storage' ? null : prev));
+                        setPendingRelease(null);
                       }}
                       style={{ padding: '0 7px' }}
                     >
@@ -1513,7 +1519,9 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                       <img src={assetUrl(UI_ICON.heart)} alt="" aria-hidden="true" onError={handleImgError} style={{ width: 20, height: 20, flexShrink: 0 }} />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, lineHeight: 1.25 }}>
                         <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FEE2E2', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          确认放生「{spriteName(pendingRelease)} Lv.{pendingRelease.level}」？
+                          {pendingRelease.level >= 50 || pendingRelease.isShiny || pendingRelease.crownGrade >= 5
+                            ? `高阶/稀有伙伴！确认放生「${spriteName(pendingRelease)} Lv.${pendingRelease.level}」？`
+                            : `确认放生「${spriteName(pendingRelease)} Lv.${pendingRelease.level}」？`}
                         </span>
                         <span style={{ fontSize: 11, fontWeight: 700, color: '#FCA5A5', whiteSpace: 'nowrap' }}>
                           全队永久 +1 战力 · 放生后不可找回
