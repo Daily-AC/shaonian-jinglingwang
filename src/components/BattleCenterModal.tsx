@@ -1182,11 +1182,31 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       return;
     }
 
-    // Validate party health BEFORE consuming server quota so a knocked-out team never wastes a play!
+    const clone = createSpriteInstance(lead.speciesId, clampLv(lead.level), {
+      isShiny: lead.isShiny,
+      crownTarget: lead.crownGrade,
+      customSkills: [...lead.skillIds],
+      nickname: `幻象·${leadName}`,
+    });
+
+    const matchPayload: BattleCenterLaunchPayload = {
+      mode: 'illusion',
+      title: `幻象大作战 · 镜像 ${leadName}`,
+      enemyTeam: [clone],
+      enemyTrainerName: '珍妮 <幻象大作战>',
+      enemyNpcKey: 'jenny',
+      rewardPearls: 5500,
+      rewardStamps: 2,
+      rewardExpMult: 2.5,
+      hologramEnemy: true,
+      meta: { subMode: 'illusion' },
+    };
+
+    // Validate party health BEFORE consuming server quota so a knocked-out team never wastes a play,
+    // while still delegating to onLaunchMatch so App opens the heal machine cleanly.
     const hasAlive = save.party.some((p) => p.hp > 0);
     if (!hasAlive) {
-      audio.playSfx('errorBuzz');
-      onToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战吧！');
+      onLaunchMatch(matchPayload);
       return;
     }
 
@@ -1205,25 +1225,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       }
     }
 
-    const clone = createSpriteInstance(lead.speciesId, clampLv(lead.level), {
-      isShiny: lead.isShiny,
-      crownTarget: lead.crownGrade,
-      customSkills: [...lead.skillIds],
-      nickname: `幻象·${leadName}`,
-    });
-
-    const launched = onLaunchMatch({
-      mode: 'illusion',
-      title: `幻象大作战 · 镜像 ${leadName}`,
-      enemyTeam: [clone],
-      enemyTrainerName: '珍妮 <幻象大作战>',
-      enemyNpcKey: 'jenny',
-      rewardPearls: 5500,
-      rewardStamps: 2,
-      rewardExpMult: 2.5,
-      hologramEnemy: true,
-      meta: { subMode: 'illusion' },
-    });
+    const launched = onLaunchMatch(matchPayload);
 
     if (quotaAct) {
       if (nextServerRemaining !== null) {
