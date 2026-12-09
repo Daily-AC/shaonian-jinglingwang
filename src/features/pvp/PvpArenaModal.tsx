@@ -20,9 +20,11 @@ import {
   clampCasualPartyForPvp,
   countCasualEvOverflowPets,
   createStandalonePvpTransport,
+  fetchCloudFairTeam,
   fetchPvpHistory,
   fetchPvpLeaderboard,
   loadSavedFairTeam,
+  saveCloudFairTeam,
   saveFairTeam,
 } from './pvpClient.ts';
 import { formatDurationZh, formatShortTime } from './pvpCopy.ts';
@@ -129,6 +131,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const [highlightFriendBar, setHighlightFriendBar] = useState(initialTab === 'friend');
   const [mode, setMode] = useState<PvpMode>(initialMode);
   const [fairTeam, setFairTeam] = useState<PvpFairBuildEntry[]>(() => loadSavedFairTeam());
+  const fairTeamDirtyRef = useRef(false);
   const [joinCode, setJoinCode] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
   const [queueElapsedSec, setQueueElapsedSec] = useState(0);
@@ -152,6 +155,21 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const [historyNotice, setHistoryNotice] = useState<string | null>(null);
 
   useEffect(() => controller.subscribe(setState), [controller]);
+
+  // Hydrate cloud-synced ranked_fair preset in the background without clobbering local edits
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCloudFairTeam().then((cloudBuilds) => {
+      if (cancelled || fairTeamDirtyRef.current || !cloudBuilds || cloudBuilds.length === 0) {
+        return;
+      }
+      setFairTeam(cloudBuilds);
+      saveFairTeam(cloudBuilds);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (externalController || !autoConnectStandalone) return;
@@ -259,19 +277,36 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   }, [controller, isInBattle, onToast, state.snapshot?.phase]);
 
   const handleUpdateFairTeam = (next: PvpFairBuildEntry[]) => {
+    fairTeamDirtyRef.current = true;
     setFairTeam(next);
     saveFairTeam(next);
+  };
+
+  const persistFairTeamEverywhere = (builds: readonly PvpFairBuildEntry[]) => {
+    saveFairTeam(builds);
+    void saveCloudFairTeam(builds);
+  };
+
+  const handleSaveFairTeam = () => {
+    fairTeamDirtyRef.current = true;
+    persistFairTeamEverywhere(fairTeam);
+    onToast?.('公平排位阵容已保存好啦！');
   };
 
   const casualOverflowCount = useMemo(() => countCasualEvOverflowPets(save.party), [save.party]);
 
   const buildPayload = (targetMode: PvpMode) => {
     if (targetMode === 'ranked_fair') {
-      return { fairBuilds: fairTeam, nickname: save.playerName };
+      return {
+        fairBuilds: fairTeam,
+        nickname: save.playerName,
+        slotIndex: save.slotIndex,
+      };
     }
     return {
       party: clampCasualPartyForPvp(save.party),
       nickname: save.playerName,
+      slotIndex: save.slotIndex,
     };
   };
 
@@ -284,6 +319,9 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       onToast?.('现在是离线状态，登录联网后就能开始在线对战啦！');
       return;
     }
+    if (targetMode === 'ranked_fair') {
+      persistFairTeamEverywhere(fairTeam);
+    }
     audio.playSfx('turnBanner');
     controller.joinQueue({ mode: targetMode, ...buildPayload(targetMode) });
   };
@@ -293,17 +331,22 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       onToast?.('随身背包还没有出战精灵！');
       return;
     }
+    if (mode === 'ranked_fair') {
+      persistFairTeamEverywhere(fairTeam);
+    }
     audio.playSfx('cardSnap');
     controller.createRoom({ mode, ...buildPayload(mode) });
   };
 
   const handleJoinRoom = () => {
     audio.playSfx('cardSnap');
+    persistFairTeamEverywhere(fairTeam);
     controller.joinRoom({
       roomCode: joinCode,
       fairBuilds: fairTeam,
       party: clampCasualPartyForPvp(save.party),
       nickname: save.playerName,
+      slotIndex: save.slotIndex,
     });
   };
 
@@ -824,13 +867,14 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
           <PvpFairTeamBuilder
             team={fairTeam}
             onChangeTeam={handleUpdateFairTeam}
-            onSaveTeam={() => onToast?.('公平排位阵容已保存好啦！')}
+            onSaveTeam={handleSaveFairTeam}
             onStartMatch={() => {
               setMode('ranked_fair');
               setTab('match');
               if (isConnected) {
                 handleStartQueue('ranked_fair');
               } else {
+                persistFairTeamEverywhere(fairTeam);
                 onToast?.('队伍已保存！登录联网后点「开始匹配！」就能开战～');
               }
             }}

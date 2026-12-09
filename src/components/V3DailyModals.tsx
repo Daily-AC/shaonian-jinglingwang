@@ -104,6 +104,7 @@ export interface QuotaController {
     key: QuotaActivityKey,
     count: QuotaBatchCount,
   ) => Promise<QuotaBatchVoucherResponse | null>;
+  refresh?: () => Promise<void>;
   onQuotaHit?: (payload: QuotaHitPayload) => void;
 }
 
@@ -251,6 +252,21 @@ const DoubleGrowthBadge: React.FC<{ compact?: boolean }> = ({ compact = false })
   </span>
 );
 
+function isQuotaSyncBlocking(quota?: QuotaController): boolean {
+  return Boolean(quota && (quota.status === 'loading' || quota.status === 'offline'));
+}
+
+function getQuotaBlockingMessage(quota?: QuotaController): string {
+  if (quota?.status === 'loading') {
+    return '正在同步趣丸岛今日次数，请稍候…';
+  }
+  return '当前网络有点波动，请稍候或点刷新重试哦~';
+}
+
+function getQuotaBlockingButtonLabel(quota?: QuotaController): string {
+  return quota?.status === 'loading' ? '次数同步中…' : '网络波动·待同步';
+}
+
 const ModalQuotaPanel: React.FC<{
   quota?: QuotaController;
   activityKey: QuotaActivityKey;
@@ -259,9 +275,11 @@ const ModalQuotaPanel: React.FC<{
   compact?: boolean;
 }> = ({ quota, activityKey, onToast, showDoubleGrowth = false, compact = false }) => {
   const activity = quota?.status === 'ready' ? (quota.state?.activities[activityKey] ?? null) : null;
+  const isQuotaBlocking = isQuotaSyncBlocking(quota);
   const voucherBalance = quota?.state?.voucherBalance ?? 0;
   const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
   const busy = quota?.busyActivity === activityKey;
+  const [retrying, setRetrying] = useState(false);
 
   const handleUseBatch = async (key: QuotaActivityKey, count: QuotaBatchCount) => {
     if (!quota) return;
@@ -274,15 +292,74 @@ const ModalQuotaPanel: React.FC<{
     }
   };
 
+  const handleRetryRefresh = async () => {
+    if (!quota?.refresh || retrying) return;
+    audio.playSfx('click');
+    setRetrying(true);
+    try {
+      await quota.refresh();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
   return (
     <div className={`tcard-gh-quota-wrap${compact ? ' tcard-gh-quota-wrap--compact' : ''}`}>
-      <QuotaStatusBar
-        activity={activity}
-        activityKey={activityKey}
-        resetInMs={quota?.displayResetInMs}
-        style={compact ? { padding: '5px 10px', gap: 5 } : { padding: '7px 12px', gap: 6 }}
-      />
-      {activity && (
+      {isQuotaBlocking ? (
+        <div
+          role="status"
+          data-quota-blocking={quota?.status}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: compact ? '6px 11px' : '8px 13px',
+            borderRadius: 10,
+            background:
+              quota?.status === 'loading'
+                ? 'linear-gradient(180deg, #FFF7DC 0%, #F4DF9F 100%)'
+                : 'linear-gradient(180deg, #FFE8D4 0%, #F8C49E 100%)',
+            border: '2px solid #1E0B03',
+            boxShadow: 'inset 0 1.5px 0 rgba(255, 255, 244, 0.85), 0 2px 0 #1E0B03',
+            color: '#2B1203',
+            fontSize: 13,
+            fontWeight: 900,
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+            <HandPaintedIcon
+              name={quota?.status === 'loading' ? 'cloudSync' : 'warningSign'}
+              size={17}
+            />
+            <span>{getQuotaBlockingMessage(quota)}</span>
+          </span>
+          {quota?.status === 'offline' && typeof quota.refresh === 'function' && (
+            <button
+              type="button"
+              className="flash-btn-secondary"
+              disabled={retrying}
+              onClick={() => void handleRetryRefresh()}
+              style={{
+                padding: '3px 10px',
+                fontSize: 12.5,
+                minHeight: 26,
+                flexShrink: 0,
+              }}
+            >
+              {retrying ? '同步中…' : '重新同步'}
+            </button>
+          )}
+        </div>
+      ) : (
+        <QuotaStatusBar
+          activity={activity}
+          activityKey={activityKey}
+          resetInMs={quota?.displayResetInMs}
+          style={compact ? { padding: '5px 10px', gap: 5 } : { padding: '7px 12px', gap: 6 }}
+        />
+      )}
+      {!isQuotaBlocking && activity && (
         <BatchVoucherBar
           activity={activity}
           voucherBalance={voucherBalance}
@@ -539,7 +616,9 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
   const offer = circle.lastSummonDay === day ? circle.todayOffer : null;
   const [summonBusy, setSummonBusy] = useState(false);
 
+  const isQuotaBlocking = isQuotaSyncBlocking(quota);
   const quotaAct = quota?.status === 'ready' ? (quota.state?.activities.summon_free ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !quotaAct);
   const isUnlimited = Boolean(
     quotaAct && (quotaAct.mode === 'unlimited' || quotaAct.remaining === null),
   );
@@ -551,6 +630,9 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
   const isServerExhausted = Boolean(quotaAct && !isUnlimited && (serverRemaining ?? 0) <= 0);
 
   useEffect(() => {
+    if (isQuotaUnready) return;
+    // Prevent peek-before-consume: do not auto-roll a preview offer when server quota is exhausted
+    if (quotaAct && isServerExhausted) return;
     if (circle.lastSummonDay !== day || !circle.todayOffer) {
       const pool = buildSummonPoolForLevel(circle.level);
       const rolled = rollDailySummonOffer(circle.level, pool);
@@ -576,7 +658,16 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
         };
       });
     }
-  }, [circle.lastSummonDay, circle.todayOffer, circle.level, day, onUpdateSave]);
+  }, [
+    circle.lastSummonDay,
+    circle.todayOffer,
+    circle.level,
+    day,
+    isQuotaUnready,
+    isServerExhausted,
+    onUpdateSave,
+    quotaAct,
+  ]);
 
   const sp = offer ? getSpecies(offer.speciesId) : null;
   const expCap = summonCircleExpCap(circle.level);
@@ -585,12 +676,22 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
   const q4RatePct = Math.round(Math.min(42, 16 + (circle.level - 1) * 4));
   const isMaxLevel = circle.level >= 12;
   const offerFinished = Boolean(offer && (offer.claimed || offer.abandoned));
-  const isExhausted = quotaAct ? isServerExhausted : offerFinished;
-  const canRollNext = Boolean(quotaAct && !isServerExhausted && offerFinished);
+  const isExhausted = quotaAct ? isServerExhausted : isQuotaUnready ? false : offerFinished;
+  const canRollNext = Boolean(!isQuotaUnready && quotaAct && !isServerExhausted && offerFinished);
   const isCompactStage = isExhausted || canRollNext;
 
   const handleRollFreshOffer = () => {
-    if (summonBusy || isServerExhausted) return;
+    if (summonBusy) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
+    if (isServerExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日免费召唤次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+      return;
+    }
     const pool = buildSummonPoolForLevel(circle.level);
     const rolled = rollDailySummonOffer(circle.level, pool);
     const nextSp = getSpecies(rolled.speciesId);
@@ -618,6 +719,11 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
 
   const handleContract = async () => {
     if (!offer || offer.claimed || offer.abandoned || !sp || summonBusy) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
     if (quotaAct) {
       if (isServerExhausted) {
         audio.playSfx('errorBuzz');
@@ -680,6 +786,11 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
 
   const handleAbandon = async () => {
     if (!offer || offer.claimed || offer.abandoned || !sp || summonBusy) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
     let rollNextImmediately = false;
     if (quotaAct) {
       if (isServerExhausted) {
@@ -1045,12 +1156,19 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                padding: '0 16px',
+                textAlign: 'center',
                 fontSize: 14,
                 fontWeight: 900,
+                lineHeight: 1.5,
                 color: '#FFE8A3',
               }}
             >
-              正在唤醒今日召唤法阵…
+              {isQuotaUnready
+                ? getQuotaBlockingMessage(quota)
+                : isServerExhausted
+                  ? '今日免费召唤次数已用完，使用重置券补充次数或明日 00:00 后再唤醒法阵吧！'
+                  : '正在唤醒今日召唤法阵…'}
             </div>
           )}
         </div>
@@ -1332,24 +1450,32 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               <button
                 type="button"
                 className="sn-btn-slant"
-                disabled={!offer || summonBusy}
+                disabled={!offer || summonBusy || isQuotaUnready}
                 onClick={() => void handleContract()}
                 style={{ padding: '7px 18px', fontSize: 14.5, minHeight: 36 }}
               >
                 <HandPaintedIcon name="heart" size={16} color="#FFFFFF" />
-                <span>{summonBusy ? '契约中…' : '契约（免费带走）'}</span>
+                <span>
+                  {summonBusy
+                    ? '契约中…'
+                    : isQuotaUnready
+                      ? getQuotaBlockingButtonLabel(quota)
+                      : '契约（免费带走）'}
+                </span>
               </button>
               <button
                 type="button"
                 className="sn-btn-slant sn-btn-slant--bronze"
-                disabled={!offer || summonBusy}
+                disabled={!offer || summonBusy || isQuotaUnready}
                 onClick={() => void handleAbandon()}
                 style={{ padding: '7px 14px', fontSize: 13.5, minHeight: 36 }}
               >
                 <span>
-                  {quotaAct
-                    ? `放弃并继续（+${SUMMON_ABANDON_EXP_GAIN} 经验）`
-                    : `放弃（+${SUMMON_ABANDON_EXP_GAIN} 经验）`}
+                  {isQuotaUnready
+                    ? getQuotaBlockingButtonLabel(quota)
+                    : quotaAct
+                      ? `放弃并继续（+${SUMMON_ABANDON_EXP_GAIN} 经验）`
+                      : `放弃（+${SUMMON_ABANDON_EXP_GAIN} 经验）`}
                 </span>
               </button>
             </div>
@@ -1389,7 +1515,9 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
   const noMonthlyLeft = hs.monthlyRemaining <= 0;
   const [entering, setEntering] = useState(false);
 
+  const isQuotaBlocking = isQuotaSyncBlocking(quota);
   const hotspringAct = quota?.status === 'ready' ? (quota.state?.activities.hotspring ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !hotspringAct);
   const isUnlimited = Boolean(
     hotspringAct && (hotspringAct.mode === 'unlimited' || hotspringAct.remaining === null),
   );
@@ -1400,8 +1528,10 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
     : null;
   const isQuotaExhausted = hotspringAct
     ? !isUnlimited && (serverRemaining ?? 0) <= 0
-    : alreadySoaked;
-  const blockedByMonthly = !hotspringAct && noMonthlyLeft;
+    : isQuotaUnready
+      ? false
+      : alreadySoaked;
+  const blockedByMonthly = !hotspringAct && !isQuotaUnready && noMonthlyLeft;
   const redEggCount = hydrated.items.hotspring_egg_red ?? 0;
   const whiteEggCount = hydrated.items.hotspring_egg_white ?? 0;
   const heroSprite = resolveHeroCostumeSprite(
@@ -1411,6 +1541,11 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
 
   const handleEnterSpring = async () => {
     if (entering) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
     if (blockedByMonthly) {
       onToast('本月 30 次温泉泡汤额度已全部泡完啦！');
       return;
@@ -1725,7 +1860,7 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
           <button
             type="button"
             className="sn-btn-slant"
-            disabled={entering || isQuotaExhausted || blockedByMonthly}
+            disabled={entering || isQuotaUnready || isQuotaExhausted || blockedByMonthly}
             onClick={() => void handleEnterSpring()}
             style={{ padding: '9px 26px', fontSize: 15.5, minHeight: 40 }}
           >
@@ -1733,11 +1868,13 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
             <span>
               {entering
                 ? '进入中…'
-                : blockedByMonthly
-                  ? '本月次数已用完'
-                  : isQuotaExhausted
-                    ? '今日次数已用完'
-                    : '进入温泉'}
+                : isQuotaUnready
+                  ? getQuotaBlockingButtonLabel(quota)
+                  : blockedByMonthly
+                    ? '本月次数已用完'
+                    : isQuotaExhausted
+                      ? '今日次数已用完'
+                      : '进入温泉'}
             </span>
           </button>
         </div>
@@ -1930,7 +2067,9 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
   const leadPet = hydrated.party[0];
   const leadName = leadPet ? leadPet.nickname || getSpecies(leadPet.speciesId).name : '首宠';
 
+  const isQuotaBlocking = isQuotaSyncBlocking(quota);
   const huntAct = quota?.status === 'ready' ? (quota.state?.activities.hunt_feast ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !huntAct);
   const isUnlimited = Boolean(
     huntAct && (huntAct.mode === 'unlimited' || huntAct.remaining === null),
   );
@@ -1952,6 +2091,11 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
 
   const handleRoll = async (count = 1) => {
     if (rolling) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
     if (mod.tempBox.length >= HUNT_TEMP_BOX_CAP) {
       audio.playSfx('errorBuzz');
       onToast('暂存箱已满（16/16），请先点击「一键拾取」！');
@@ -2553,12 +2697,20 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
         <button
           type="button"
           className="sn-btn-slant"
-          disabled={rolling || isExhausted || hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
+          disabled={rolling || isQuotaUnready || isExhausted || hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
           onClick={() => void handleRoll(1)}
           style={{ padding: '7px 22px', fontSize: 15, minHeight: 38 }}
         >
           <HandPaintedIcon name="flame" size={18} />
-          <span>{rolling ? '进行中…' : isExhausted ? '今日次数已用完' : cfg.buttonLabel}</span>
+          <span>
+            {rolling
+              ? '进行中…'
+              : isQuotaUnready
+                ? getQuotaBlockingButtonLabel(quota)
+                : isExhausted
+                  ? '今日次数已用完'
+                  : cfg.buttonLabel}
+          </span>
         </button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
@@ -2590,14 +2742,16 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
           <button
             type="button"
             className="flash-btn-blue"
-            disabled={rolling || isExhausted || !canQuickBurst || hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
+            disabled={rolling || isQuotaUnready || isExhausted || !canQuickBurst || hydrated.pearls < cost || mod.tempBox.length >= HUNT_TEMP_BOX_CAP}
             onClick={() => void handleRoll(5)}
             title={
-              isExhausted
-                ? '今日次数已用完，可使用上方重置券补充！'
-                : canQuickBurst
-                  ? '连续进行最多 5 轮！'
-                  : '荣誉 VIP 2 免费解锁一键速成！'
+              isQuotaUnready
+                ? getQuotaBlockingMessage(quota)
+                : isExhausted
+                  ? '今日次数已用完，可使用上方重置券补充！'
+                  : canQuickBurst
+                    ? '连续进行最多 5 轮！'
+                    : '荣誉 VIP 2 免费解锁一键速成！'
             }
             style={{ padding: '7px 11px', fontSize: 13 }}
           >
@@ -2649,7 +2803,9 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
   const totalEv = getTotalEvs(sprite.evs);
   const spName = sprite.nickname || getSpecies(sprite.speciesId).name;
 
+  const isQuotaBlocking = isQuotaSyncBlocking(quota);
   const evWheelAct = quota?.status === 'ready' ? (quota.state?.activities.ev_wheel ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !evWheelAct);
   const isWheelUnlimited = Boolean(
     evWheelAct && (evWheelAct.mode === 'unlimited' || evWheelAct.remaining === null),
   );
@@ -2663,11 +2819,18 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
   const localWheelUsed = Number(hydrated.flags[localWheelFlagKey] ?? 0);
   const isWheelExhausted = evWheelAct
     ? !isWheelUnlimited && (wheelServerRemaining ?? 0) <= 0
-    : localWheelUsed >= 15;
+    : isQuotaUnready
+      ? false
+      : localWheelUsed >= 15;
   const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
 
   const handleSpinEvWheel = async () => {
     if (wheelBusy) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
     if (isWheelExhausted) {
       audio.playSfx('errorBuzz');
       onToast('今日努力值修炼轮盘次数已用完，可使用重置券加次或等每日 00:00 刷新！');
@@ -2845,20 +3008,26 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
           <button
             type="button"
             className="sn-btn-slant"
-            disabled={wheelBusy || isWheelExhausted}
+            disabled={wheelBusy || isQuotaUnready || isWheelExhausted}
             onClick={() => void handleSpinEvWheel()}
             style={{ padding: '5px 14px', fontSize: 13, minHeight: 32 }}
-            title="转动努力值修炼轮盘，立刻为努力值池补充努力值"
+            title={
+              isQuotaUnready
+                ? getQuotaBlockingMessage(quota)
+                : '转动努力值修炼轮盘，立刻为努力值池补充努力值'
+            }
           >
             <HandPaintedIcon name="sparkle" size={14} />
             <span>
               {wheelBusy
                 ? '转动中…'
-                : isWheelExhausted
-                  ? '轮盘次数已用完'
-                  : doubleGrowthActive
-                    ? '转修炼轮盘 (+24~48)'
-                    : '转修炼轮盘 (+12~24)'}
+                : isQuotaUnready
+                  ? getQuotaBlockingButtonLabel(quota)
+                  : isWheelExhausted
+                    ? '轮盘次数已用完'
+                    : doubleGrowthActive
+                      ? '转修炼轮盘 (+24~48)'
+                      : '转修炼轮盘 (+12~24)'}
             </span>
           </button>
           {onOpenTrainHunt && (
@@ -3970,7 +4139,9 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
 
   const vipLv = hydrated.v3.honorVip.level;
   const maxFree = 3 + (vipLv >= 5 ? 1 : 0);
+  const isQuotaBlocking = isQuotaSyncBlocking(quota);
   const constAct = quota?.status === 'ready' ? (quota.state?.activities.constellation ?? null) : null;
+  const isQuotaUnready = isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !constAct);
   const isConstUnlimited = Boolean(
     constAct && (constAct.mode === 'unlimited' || constAct.remaining === null),
   );
@@ -3978,8 +4149,10 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
     ? isConstUnlimited
       ? Number.POSITIVE_INFINITY
       : Math.max(0, constAct.remaining ?? 0)
-    : cons.todayFreeLeft;
-  const hasFreeStar = isConstUnlimited || freeLeft > 0;
+    : isQuotaUnready
+      ? 0
+      : cons.todayFreeLeft;
+  const hasFreeStar = !isQuotaUnready && (isConstUnlimited || freeLeft > 0);
   const cpBreakdown = useMemo(() => calcTrainerCpBreakdown(hydrated), [hydrated]);
 
   const totalReducePct = useMemo(() => {
@@ -3994,6 +4167,11 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
 
   const handleLightStar = async (starIdx?: number) => {
     if (!isCurrentSign || !nextStar || lighting) return;
+    if (isQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
     if (starIdx !== undefined && starIdx !== nextStar.index) {
       onToast(`请按星脉顺序点亮下一颗星：【${nextStar.label}】！`);
       return;
@@ -4166,11 +4344,15 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
           }}
         >
           今日免费激活剩余:{' '}
-          {constAct
-            ? isConstUnlimited
-              ? '不限次'
-              : `${freeLeft} / ${constAct.limit ?? 3}`
-            : `${cons.todayFreeLeft} / ${maxFree}`}
+          {isQuotaUnready
+            ? quota?.status === 'loading'
+              ? '同步中…'
+              : '待同步'
+            : constAct
+              ? isConstUnlimited
+                ? '不限次'
+                : `${freeLeft} / ${constAct.limit ?? 3}`
+              : `${cons.todayFreeLeft} / ${maxFree}`}
         </span>
       </div>
 
@@ -4429,7 +4611,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
                 <button
                   type="button"
                   className="sn-btn-slant"
-                  disabled={lighting || (!hasFreeStar && hydrated.pearls < EXTRA_STAR_COST_PEARLS)}
+                  disabled={lighting || isQuotaUnready || (!hasFreeStar && hydrated.pearls < EXTRA_STAR_COST_PEARLS)}
                   onClick={() => void handleLightStar()}
                   style={{ width: '100%', padding: '10px 14px', fontSize: 15, minHeight: 42 }}
                 >
@@ -4437,12 +4619,14 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
                   <span>
                     {lighting
                       ? '点亮中…'
-                      : hasFreeStar
-                        ? '激活星辰（免费）'
-                        : `激活星辰（${EXTRA_STAR_COST_PEARLS} 珍珠）`}
+                      : isQuotaUnready
+                        ? getQuotaBlockingButtonLabel(quota)
+                        : hasFreeStar
+                          ? '激活星辰（免费）'
+                          : `激活星辰（${EXTRA_STAR_COST_PEARLS} 珍珠）`}
                   </span>
                 </button>
-                {!hasFreeStar && (
+                {!isQuotaUnready && !hasFreeStar && (
                   <div
                     style={{
                       padding: '5px 8px',
@@ -5175,8 +5359,11 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const flipDailyCap = Math.max(flip.todayLeft + flip.flipped.length, 3 + (vipLv >= 7 ? 1 : 0));
   const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
 
+  const isQuotaBlocking = isQuotaSyncBlocking(quota);
   const kingRoadAct =
     quota?.status === 'ready' ? (quota.state?.activities.king_road_300k ?? null) : null;
+  const isKingQuotaUnready =
+    isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !kingRoadAct);
   const isKingUnlimited = Boolean(
     kingRoadAct && (kingRoadAct.mode === 'unlimited' || kingRoadAct.remaining === null),
   );
@@ -5193,11 +5380,18 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     : Math.max(0, 3 - localKingUsed);
   const isKingExhausted = kingRoadAct
     ? !isKingUnlimited && (kingServerRemaining ?? 0) <= 0
-    : localKingUsed >= 3;
+    : isKingQuotaUnready
+      ? false
+      : localKingUsed >= 3;
   const curKingStage = Math.max(0, Math.min(3, Number(hydrated.flags.kingRound ?? 0)));
 
   const handleStartKingRoad = async () => {
     if (kingRoadBusy) return;
+    if (isKingQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
     if (onStartKingRoadBattle && !hydrated.party.some((p) => p.hp > 0)) {
       audio.playSfx('errorBuzz');
       onToast('队伍体力耗尽啦，先打开治疗仪恢复体力再来挑战精灵王之路吧！');
@@ -5685,7 +5879,13 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       id: 'king_road',
       title: '精灵王之路',
       sub: '30万历练',
-      badge: isKingUnlimited ? '不限' : `余${kingLeft}`,
+      badge: isKingQuotaUnready
+        ? quota?.status === 'loading'
+          ? '同步中'
+          : '待同步'
+        : isKingUnlimited
+          ? '不限'
+          : `余${kingLeft}`,
     },
   ];
 
@@ -6970,7 +7170,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               <button
                 type="button"
                 className="sn-btn-slant"
-                disabled={kingRoadBusy || isKingExhausted}
+                disabled={kingRoadBusy || isKingQuotaUnready || isKingExhausted}
                 onClick={() => void handleStartKingRoad()}
                 style={{ width: '100%', padding: '11px 18px', fontSize: 16, minHeight: 44 }}
               >
@@ -6978,9 +7178,11 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 <span>
                   {kingRoadBusy
                     ? '匹配强敌中…'
-                    : isKingExhausted
-                      ? '本周历练次数已用完'
-                      : '开启本周精灵王历练'}
+                    : isKingQuotaUnready
+                      ? getQuotaBlockingButtonLabel(quota)
+                      : isKingExhausted
+                        ? '本周历练次数已用完'
+                        : '开启本周精灵王历练'}
                 </span>
               </button>
             </div>

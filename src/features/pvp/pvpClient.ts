@@ -380,15 +380,20 @@ export class PvpClientController {
     party?: SpriteInstance[];
     fairBuilds?: PvpFairBuildEntry[];
     nickname?: string;
+    slotIndex?: 0 | 1 | 2;
   }): boolean {
     this.clearError();
-    const ok = this.send({
+    const payload: Extract<PvpClientWsMessage, { type: 'pvp_queue_join' }> & {
+      slotIndex?: 0 | 1 | 2;
+    } = {
       type: 'pvp_queue_join',
       mode: params.mode,
       ...(params.party ? { party: params.party } : {}),
       ...(params.fairBuilds ? { fairBuilds: params.fairBuilds } : {}),
       ...(params.nickname ? { nickname: params.nickname } : {}),
-    });
+      ...(params.slotIndex !== undefined ? { slotIndex: params.slotIndex } : {}),
+    };
+    const ok = this.send(payload);
     if (ok) {
       this.onTelemetry?.('pvp_queue', { action: 'join', mode: params.mode });
     }
@@ -406,15 +411,20 @@ export class PvpClientController {
     party?: SpriteInstance[];
     fairBuilds?: PvpFairBuildEntry[];
     nickname?: string;
+    slotIndex?: 0 | 1 | 2;
   }): boolean {
     this.clearError();
-    return this.send({
+    const payload: Extract<PvpClientWsMessage, { type: 'pvp_room_create' }> & {
+      slotIndex?: 0 | 1 | 2;
+    } = {
       type: 'pvp_room_create',
       mode: params.mode,
       ...(params.party ? { party: params.party } : {}),
       ...(params.fairBuilds ? { fairBuilds: params.fairBuilds } : {}),
       ...(params.nickname ? { nickname: params.nickname } : {}),
-    });
+      ...(params.slotIndex !== undefined ? { slotIndex: params.slotIndex } : {}),
+    };
+    return this.send(payload);
   }
 
   joinRoom(params: {
@@ -422,6 +432,7 @@ export class PvpClientController {
     party?: SpriteInstance[];
     fairBuilds?: PvpFairBuildEntry[];
     nickname?: string;
+    slotIndex?: 0 | 1 | 2;
   }): boolean {
     this.clearError();
     const cleaned = params.roomCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -429,13 +440,17 @@ export class PvpClientController {
       this.update({ errorMessage: '请输入完整的 6 位好友房间号' });
       return false;
     }
-    return this.send({
+    const payload: Extract<PvpClientWsMessage, { type: 'pvp_room_join' }> & {
+      slotIndex?: 0 | 1 | 2;
+    } = {
       type: 'pvp_room_join',
       roomCode: cleaned,
       ...(params.party ? { party: params.party } : {}),
       ...(params.fairBuilds ? { fairBuilds: params.fairBuilds } : {}),
       ...(params.nickname ? { nickname: params.nickname } : {}),
-    });
+      ...(params.slotIndex !== undefined ? { slotIndex: params.slotIndex } : {}),
+    };
+    return this.send(payload);
   }
 
   leaveRoom(roomId?: string): boolean {
@@ -816,4 +831,64 @@ export async function fetchPvpHistory(options?: {
     throw new Error('暂时无法读取对战记录');
   }
   return (await res.json()) as PvpHistoryResponse;
+}
+
+/**
+ * Fetches the authenticated player's cloud-synced `ranked_fair` preset.
+ * Returns `null` gracefully when unauthenticated (401), offline, or unset.
+ */
+export async function fetchCloudFairTeam(): Promise<PvpFairBuildEntry[] | null> {
+  if (typeof fetch !== 'function') return null;
+  try {
+    const res = await fetch('/api/pvp/fair-team', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      return null;
+    }
+    const data = (await res.json()) as {
+      ok?: boolean;
+      builds?: unknown;
+      updatedAt?: string | null;
+    } | null;
+    if (!data || !Array.isArray(data.builds)) {
+      return null;
+    }
+    const valid = data.builds
+      .map(sanitizeFairEntry)
+      .filter((entry): entry is PvpFairBuildEntry => entry !== null)
+      .slice(0, 6);
+    return valid.length > 0 ? valid : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persists the player's `ranked_fair` preset to the cloud so it follows them across devices.
+ * Resolves to `false` gracefully on 401/offline without throwing.
+ */
+export async function saveCloudFairTeam(
+  builds: readonly PvpFairBuildEntry[],
+): Promise<boolean> {
+  if (typeof fetch !== 'function') return false;
+  const sanitized = builds
+    .map(sanitizeFairEntry)
+    .filter((entry): entry is PvpFairBuildEntry => entry !== null)
+    .slice(0, 6);
+  if (sanitized.length === 0) return false;
+  try {
+    const res = await fetch('/api/pvp/fair-team', {
+      method: 'PUT',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ builds: sanitized }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }

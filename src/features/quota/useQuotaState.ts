@@ -16,7 +16,13 @@ import {
   fetchQuotaState,
   fetchS0CatchupMail,
 } from './api.ts';
-import { computeApproxIslandClock } from './quotaMeta.ts';
+import { computeApproxIslandClock, setAuthoritativeIslandClock } from './quotaMeta.ts';
+
+type QuotaStateResponseWithClock = QuotaStateResponse & { isWeekend?: boolean };
+type QuotaConsumeResponseWithClock = QuotaConsumeResponse & {
+  serverTime?: number;
+  isWeekend?: boolean;
+};
 
 export type QuotaLoadStatus = 'idle' | 'loading' | 'ready' | 'guest' | 'offline';
 
@@ -113,6 +119,14 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
       serverTimeMs: next.serverTime,
       resetInMs: next.resetInMs,
     };
+    const nextWithClock = next as QuotaStateResponseWithClock;
+    setAuthoritativeIslandClock({
+      serverDate: next.serverDate,
+      serverTime: next.serverTime,
+      ...(typeof nextWithClock.isWeekend === 'boolean'
+        ? { isWeekend: nextWithClock.isWeekend }
+        : {}),
+    });
     const prevDate = lastServerDateRef.current;
     lastServerDateRef.current = next.serverDate;
     setState(next);
@@ -142,6 +156,7 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
     if (!enabled) {
       anchorRef.current = null;
       lastServerDateRef.current = null;
+      setAuthoritativeIslandClock(null);
       setState(null);
       setCatchupMail(null);
       setStatus('guest');
@@ -161,6 +176,8 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
       if (!mountedRef.current) return;
       if (isApiError(err) && err.status === 401) {
         anchorRef.current = null;
+        lastServerDateRef.current = null;
+        setAuthoritativeIslandClock(null);
         setState(null);
         setCatchupMail(null);
         setStatus('guest');
@@ -239,16 +256,28 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
         const estimatedServerNow = prevAnchor
           ? prevAnchor.serverTimeMs + Math.max(0, clientNow - prevAnchor.clientReceivedMs)
           : clientNow;
+        const resWithClock = res as QuotaConsumeResponseWithClock;
+        const authoritativeServerNow =
+          typeof resWithClock.serverTime === 'number' && Number.isFinite(resWithClock.serverTime)
+            ? resWithClock.serverTime
+            : estimatedServerNow;
         anchorRef.current = {
           clientReceivedMs: clientNow,
-          serverTimeMs: estimatedServerNow,
+          serverTimeMs: authoritativeServerNow,
           resetInMs: res.resetInMs,
         };
+        setAuthoritativeIslandClock({
+          serverDate: res.serverDate,
+          serverTime: authoritativeServerNow,
+          ...(typeof resWithClock.isWeekend === 'boolean'
+            ? { isWeekend: resWithClock.isWeekend }
+            : {}),
+        });
         const prevDate = lastServerDateRef.current;
         lastServerDateRef.current = res.serverDate;
         setDisplayDate(res.serverDate);
         setDisplayResetInMs(res.resetInMs);
-        setDisplayNowMs(estimatedServerNow);
+        setDisplayNowMs(authoritativeServerNow);
         if (prevDate && prevDate !== res.serverDate) {
           onRolloverRef.current?.(prevDate, res.serverDate);
         }
@@ -300,6 +329,9 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
             });
           }
           if (err.status === 401) {
+            anchorRef.current = null;
+            lastServerDateRef.current = null;
+            setAuthoritativeIslandClock(null);
             setStatus('guest');
           }
         } else {

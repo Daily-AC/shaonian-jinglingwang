@@ -39,6 +39,7 @@ import {
 } from './FlashChrome.tsx';
 import { applyLocalAssetFallback, assetUrl, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
 import { getPerfSnapshot } from '../engine/perfProfile.ts';
+import { getAuthoritativeIslandClock } from '../features/quota/quotaMeta.ts';
 
 export const STAGE_WIDTH = HD_WIDTH;
 export const STAGE_HEIGHT = HD_HEIGHT;
@@ -932,8 +933,8 @@ function createWildEntities(map: MapDef): WildEntity[] {
 
   const list: WildEntity[] = [];
   const zones = buildStaticWildObstacles(map);
-  const day = new Date().getDay();
-  const isWeekend = day === 0 || day === 6;
+  const islandClock = getAuthoritativeIslandClock();
+  const isWeekend = islandClock.isWeekend;
   const spanX = map.walkBounds.maxX - map.walkBounds.minX;
   const spanY = map.walkBounds.maxY - map.walkBounds.minY;
 

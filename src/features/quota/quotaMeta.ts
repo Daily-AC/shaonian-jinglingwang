@@ -95,3 +95,106 @@ export function computeApproxIslandClock(nowMs: number = Date.now()): {
     resetInMs,
   };
 }
+
+/**
+ * Deterministically determines whether an Asia/Shanghai `YYYY-MM-DD` date key
+ * falls on Saturday or Sunday, completely independent of the client's local timezone.
+ */
+export function isIslandDateWeekend(dateKey: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!Number.isInteger(year) || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utcDate.getUTCFullYear() !== year ||
+    utcDate.getUTCMonth() !== month - 1 ||
+    utcDate.getUTCDate() !== day
+  ) {
+    return false;
+  }
+  const dow = utcDate.getUTCDay();
+  return dow === 0 || dow === 6;
+}
+
+export interface AuthoritativeIslandClockSnapshot {
+  serverDate: string;
+  serverTime: number;
+  isWeekend?: boolean;
+}
+
+export interface AuthoritativeIslandClock {
+  authoritative: boolean;
+  serverDate: string;
+  isWeekend: boolean;
+  serverTime: number;
+}
+
+interface StoredAuthoritativeClock {
+  serverDate: string;
+  serverTime: number;
+  isWeekend: boolean;
+  syncedAtMonotonicMs: number;
+}
+
+let authoritativeIslandClock: StoredAuthoritativeClock | null = null;
+
+function readMonotonicClockMs(): number {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
+
+/**
+ * Updates (or clears on guest reset) the shared module-level authoritative island clock
+ * populated from server quota snapshots.
+ */
+export function setAuthoritativeIslandClock(
+  snapshot: AuthoritativeIslandClockSnapshot | null,
+): void {
+  if (!snapshot) {
+    authoritativeIslandClock = null;
+    return;
+  }
+  const serverDate = snapshot.serverDate;
+  const serverTime = Number.isFinite(snapshot.serverTime) ? snapshot.serverTime : Date.now();
+  const isWeekend =
+    typeof snapshot.isWeekend === 'boolean'
+      ? snapshot.isWeekend
+      : isIslandDateWeekend(serverDate);
+  authoritativeIslandClock = {
+    serverDate,
+    serverTime,
+    isWeekend,
+    syncedAtMonotonicMs: readMonotonicClockMs(),
+  };
+}
+
+/**
+ * Returns the authoritative UTC+8 island calendar clock when synced from the server,
+ * or a safe read-only fallback (`authoritative: false`) before sync / in guest mode.
+ */
+export function getAuthoritativeIslandClock(): AuthoritativeIslandClock {
+  if (authoritativeIslandClock) {
+    const elapsed = Math.max(0, readMonotonicClockMs() - authoritativeIslandClock.syncedAtMonotonicMs);
+    return {
+      authoritative: true,
+      serverDate: authoritativeIslandClock.serverDate,
+      isWeekend: authoritativeIslandClock.isWeekend,
+      serverTime: Math.round(authoritativeIslandClock.serverTime + elapsed),
+    };
+  }
+  const nowMs = Date.now();
+  const approx = computeApproxIslandClock(nowMs);
+  return {
+    authoritative: false,
+    serverDate: approx.dateKey,
+    isWeekend: isIslandDateWeekend(approx.dateKey),
+    serverTime: nowMs,
+  };
+}
