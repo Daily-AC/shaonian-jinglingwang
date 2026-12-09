@@ -916,9 +916,18 @@ async function main() {
     mapAfterGhostClick === 'home' && mapAfterGhostInteract !== 'manor',
     { mapAfterGhostClick, mapAfterGhostInteract },
   );
+  // Wait briefly for any in-flight walk / shutter-wipe toward p_home_to_bc ('battle_center') to land before returning home
+  await waitFor(evalJs, `window.__SNJLW__.stats().mapId === 'battle_center'`, 1800).catch(() => {});
+  await sleep(350);
   await evalJs(`window.__SNJLW__.gotoMap('home')`);
   await waitFor(evalJs, `window.__SNJLW__.stats().mapId === 'home' && document.querySelector('button[aria-label*="精灵庄园"]')`, 5000);
   await sleep(300);
+  const mapSettledHome = await evalJs(`window.__SNJLW__.stats().mapId`);
+  if (mapSettledHome !== 'home') {
+    await evalJs(`window.__SNJLW__.gotoMap('home')`);
+    await waitFor(evalJs, `window.__SNJLW__.stats().mapId === 'home' && document.querySelector('button[aria-label*="精灵庄园"]')`, 5000);
+    await sleep(300);
+  }
 
   // Campfire "庄园" icon still warps to manor
   await sleep(500);

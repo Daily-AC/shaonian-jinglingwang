@@ -122,6 +122,7 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
     const nextWithClock = next as QuotaStateResponseWithClock;
     setAuthoritativeIslandClock({
       serverDate: next.serverDate,
+      serverWeek: next.serverWeek,
       serverTime: next.serverTime,
       ...(typeof nextWithClock.isWeekend === 'boolean'
         ? { isWeekend: nextWithClock.isWeekend }

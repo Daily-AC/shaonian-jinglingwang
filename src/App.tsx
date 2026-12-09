@@ -92,8 +92,11 @@ import {
   type SaveStore,
 } from './engine/save.ts';
 import {
+  cancelServerTimer,
   claimServerMail,
+  claimServerTimer,
   createServerSaveSlot,
+  deliverMilestoneMail,
   fetchMe,
   fetchPlayerMails,
   fetchSaveSlot,
@@ -103,6 +106,7 @@ import {
   markServerMailRead,
   onServerBuildChanged,
   onSessionReplaced,
+  startServerTimer,
   type ServerPlayerMail,
 } from './engine/api.ts';
 import { createPendingSyncStore, decideSlotLoad, readPendingSync } from './engine/pendingSync.ts';
@@ -110,6 +114,7 @@ import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
 import { WorldMultiplayerClient, type MultiplayerSnapshot } from './engine/multiplayer.ts';
 import { createTabLock, type TabLockController } from './engine/tabLock.ts';
 import type {
+  MilestoneMailRefKey,
   PvpMatchEndReason,
   PvpMode,
   PvpRoomPhase,
@@ -131,6 +136,7 @@ import {
 import { PvpClientController, isPvpServerMessage } from './features/pvp/pvpClient.ts';
 import type { PvpLobbyTab } from './features/pvp/PvpArenaModal.tsx';
 import { useQuotaState } from './features/quota/useQuotaState.ts';
+import { getAuthoritativeIslandClock } from './features/quota/quotaMeta.ts';
 import { audio } from './engine/audio.ts';
 import {
   BagPickupToast,
@@ -276,6 +282,32 @@ interface HotSpringTimerState {
 
 const GYM_RANK_ORDER: Record<GymRank, number> = { A: 1, '2A': 2, '3A': 3 };
 const MONKEY_DAILY_CAP = 10;
+
+function isLocalMailSupersededByServer(
+  localMail: MailMessage,
+  serverRefKeys: ReadonlySet<string>,
+): boolean {
+  if (serverRefKeys.size === 0) return false;
+  if (localMail.id === 'mail_welcome_yuanshen' && serverRefKeys.has('welcome_yuanshen')) {
+    return true;
+  }
+  if (
+    localMail.id.startsWith('mail_legend_meicaolu_') &&
+    serverRefKeys.has('legend_clear_meicaolu')
+  ) {
+    return true;
+  }
+  if (localMail.id.startsWith('mail_weather_3_') && serverRefKeys.has('weather_wins_3')) {
+    return true;
+  }
+  if (localMail.id.startsWith('mail_weather_6_') && serverRefKeys.has('weather_wins_6')) {
+    return true;
+  }
+  if (localMail.id.startsWith('mail_weather_9_') && serverRefKeys.has('weather_wins_9')) {
+    return true;
+  }
+  return false;
+}
 
 interface LootToastState {
   id: number;
@@ -621,6 +653,12 @@ export default function App() {
   });
   const soakStateRef = useRef<HotSpringTimerState>(hotSpringSoak);
   soakStateRef.current = hotSpringSoak;
+  const soakReadyAtMsRef = useRef<number | null>(null);
+  const soakStartedAtMsRef = useRef<number | null>(null);
+  const soakServerOffsetRef = useRef<{ serverTime: number; perfNow: number } | null>(null);
+  const soakClaimInFlightRef = useRef(false);
+  const soakStartInFlightRef = useRef(false);
+  const monkeyGiftBusyRef = useRef(false);
   const [hideMode, setHideMode] = useState<0 | 1 | 2>(0);
   const [chatDraft, setChatDraft] = useState<string>('');
   const [chatBubbleText, setChatBubbleText] = useState<string | null>(null);
@@ -1448,9 +1486,21 @@ export default function App() {
     [serverMails],
   );
 
+  const serverMailRefKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const m of serverMails) {
+      if (m.refKey) keys.add(m.refKey);
+    }
+    return keys;
+  }, [serverMails]);
+
   const unreadMailCount = useMemo(
-    () => (v3 ? v3.mailbox.filter((m) => !m.read).length : 0) + unreadServerMailCount,
-    [v3, unreadServerMailCount],
+    () =>
+      (v3
+        ? v3.mailbox.filter((m) => !m.read && !isLocalMailSupersededByServer(m, serverMailRefKeys))
+            .length
+        : 0) + unreadServerMailCount,
+    [v3, serverMailRefKeys, unreadServerMailCount],
   );
 
   const hasDailySummonReady = useMemo(() => {
@@ -1706,6 +1756,8 @@ export default function App() {
     onQuotaHit: handleQuotaHitTelemetry,
     onRollover: handleQuotaRollover,
   });
+  const quotaHookRef = useRef(quotaHook);
+  quotaHookRef.current = quotaHook;
 
   const doubleGrowthActive = Boolean(quotaHook.state?.doubleGrowthActive);
   const doubleGrowthActiveRef = useRef(doubleGrowthActive);
@@ -1846,8 +1898,10 @@ export default function App() {
           if (pearls > 0) parts.push(`+${pearls.toLocaleString()} 珍珠`);
           if (stamps > 0) parts.push(`+${stamps} 邮票`);
           if (vouchers > 0) parts.push(`+${vouchers} 张重置券`);
-          const rewardSummary = parts.length > 0 ? parts.join('、') : '回信谢礼';
-          showToast(`已领取感谢回信礼：${rewardSummary}！`, 4200);
+          const rewardSummary = parts.length > 0 ? parts.join('、') : '邮件贺礼';
+          const claimPrefix =
+            mail.kind === 'feedback_thanks' ? '已领取感谢回信礼' : '已领取邮件贺礼';
+          showToast(`${claimPrefix}：${rewardSummary}！`, 4200);
           return true;
         }
         showToast('这份谢礼已经领取过啦！', 2200);
@@ -2843,6 +2897,12 @@ export default function App() {
       let honorDelta = 0;
       let grantedLegendPet = false;
       const newMails: MailMessage[] = [];
+      const pendingMilestoneMails: Array<{
+        refKey: MilestoneMailRefKey;
+        title?: string;
+        body?: string;
+      }> = [];
+      const isLoggedInUser = Boolean(authUserRef.current);
 
       if (won && wrap.gym) {
         const turns = result.turns ?? result.turnsPlayed;
@@ -2900,18 +2960,28 @@ export default function App() {
             },
           };
 
-          newMails.push({
-            id: `mail_legend_${spId}_${Date.now()}`,
-            title: isShiny
-              ? `新消息：五品异色【${spDef.name}】降临！`
-              : `新消息：S 级评价迎回【${spDef.name}】！`,
-            date: todayDateLabel,
-            body: `恭喜你在传说挑战中斩获 S 级评价（${turns} 回合 / 阵亡 ${deaths} 只）！#339【${displayName}】已被你的实力打动，送入${dest === 'warehouse' ? '精灵仓库' : '随身队伍'}。附赠 3,000 珍珠贺礼！`,
-            read: false,
-            itemIcon: getSpriteAssetPath(spId, isShiny),
-            rewardPearls: 3000,
-            rewardClaimed: false,
-          });
+          const legendMailTitle = isShiny
+            ? `新消息：五品异色【${spDef.name}】降临！`
+            : `新消息：S 级评价迎回【${spDef.name}】！`;
+          const legendMailBody = `恭喜你在传说挑战中斩获 S 级评价（${turns} 回合 / 阵亡 ${deaths} 只）！#339【${displayName}】已被你的实力打动，送入${dest === 'warehouse' ? '精灵仓库' : '随身队伍'}。附赠 3,000 珍珠贺礼！`;
+          if (isLoggedInUser && spId === 'meicaolu') {
+            pendingMilestoneMails.push({
+              refKey: 'legend_clear_meicaolu',
+              title: legendMailTitle,
+              body: legendMailBody,
+            });
+          } else {
+            newMails.push({
+              id: `mail_legend_${spId}_${Date.now()}`,
+              title: legendMailTitle,
+              date: todayDateLabel,
+              body: legendMailBody,
+              read: false,
+              itemIcon: getSpriteAssetPath(spId, isShiny),
+              rewardPearls: 3000,
+              rewardClaimed: false,
+            });
+          }
 
           pendingPickup = {
             itemName: displayName,
@@ -2951,15 +3021,21 @@ export default function App() {
         if (nextWins === 3 || nextWins === 6 || nextWins === 9) {
           playBadgeSfx = true;
           const bonusPearls = nextWins * 1000;
-          newMails.push({
-            id: `mail_weather_${nextWins}_${Date.now()}`,
-            title: `新消息：气象馆达成 ${nextWins} 胜里程碑！`,
-            date: todayDateLabel,
-            body: `太厉害啦！你在绝版精灵气象馆已累计获胜 ${nextWins} 场！快前往「活动大厅 → 气象馆」领取阶段好礼，这里先送上 ${bonusPearls.toLocaleString()} 珍珠贺礼！`,
-            read: false,
-            rewardPearls: bonusPearls,
-            rewardClaimed: false,
-          });
+          if (isLoggedInUser) {
+            pendingMilestoneMails.push({
+              refKey: `weather_wins_${nextWins}` as MilestoneMailRefKey,
+            });
+          } else {
+            newMails.push({
+              id: `mail_weather_${nextWins}_${Date.now()}`,
+              title: `新消息：气象馆达成 ${nextWins} 胜里程碑！`,
+              date: todayDateLabel,
+              body: `太厉害啦！你在绝版精灵气象馆已累计获胜 ${nextWins} 场！快前往「活动大厅 → 气象馆」领取阶段好礼，这里先送上 ${bonusPearls.toLocaleString()} 珍珠贺礼！`,
+              read: false,
+              rewardPearls: bonusPearls,
+              rewardClaimed: false,
+            });
+          }
           pendingPickup = {
             itemId: 'donut_mid',
             itemName: `气象馆 ${nextWins} 胜里程碑`,
@@ -3025,6 +3101,19 @@ export default function App() {
       setSave(updated);
       setStore(saveSlot(updated, localOwnerId()));
       flushSaveNow(updated);
+
+      if (pendingMilestoneMails.length > 0 && authUserRef.current && !sessionLockRef.current) {
+        void Promise.allSettled(
+          pendingMilestoneMails.map((m) =>
+            deliverMilestoneMail(m.refKey, {
+              ...(m.title ? { title: m.title } : {}),
+              ...(m.body ? { body: m.body } : {}),
+            }),
+          ),
+        )
+          .then(() => refreshServerMails())
+          .catch(() => {});
+      }
 
       if (nextTianjiMatch !== undefined) {
         setTianjiMatch(nextTianjiMatch);
@@ -3182,6 +3271,7 @@ export default function App() {
       showPickupToast,
       showUnlockBanner,
       checkAutoQuest,
+      refreshServerMails,
     ],
   );
 
@@ -3644,12 +3734,82 @@ export default function App() {
     }
   }, []);
 
+  const readSoakAuthoritativeNowMs = useCallback((): number => {
+    const anchor = soakServerOffsetRef.current;
+    if (anchor) {
+      const perf =
+        typeof performance !== 'undefined' && typeof performance.now === 'function'
+          ? performance.now()
+          : Date.now();
+      return Math.round(anchor.serverTime + Math.max(0, perf - anchor.perfNow));
+    }
+    return getAuthoritativeIslandClock().serverTime;
+  }, []);
+
   // V3 Route 15 Hot Spring full soak completion reward (60,000 EXP or 120,000 EXP for VIP3+!)
-  const completeHotSpringSoak = useCallback(() => {
+  const completeHotSpringSoak = useCallback(async () => {
+    if (soakClaimInFlightRef.current) return;
     const cur = saveRef.current;
     if (!cur) return;
-    const h = ensureV3State(cur);
-    const day = getVirtualDayKey(h);
+
+    if (authUserRef.current) {
+      soakClaimInFlightRef.current = true;
+      try {
+        const claimRes = await claimServerTimer({
+          slotIndex: cur.slotIndex,
+          kind: 'hotspring_soak',
+          refKey: 'default',
+        });
+        const perf =
+          typeof performance !== 'undefined' && typeof performance.now === 'function'
+            ? performance.now()
+            : Date.now();
+        soakServerOffsetRef.current = { serverTime: claimRes.serverTime, perfNow: perf };
+        soakReadyAtMsRef.current = null;
+        soakStartedAtMsRef.current = null;
+        const done: HotSpringTimerState = {
+          active: false,
+          elapsedSec: 0,
+          totalSec: soakStateRef.current.totalSec,
+        };
+        soakStateRef.current = done;
+        setHotSpringSoak(done);
+      } catch (err) {
+        if (isApiError(err) && err.code === 'TIMER_NOT_READY') {
+          const remainMs = Math.max(1000, err.remainingMs ?? 1000);
+          soakReadyAtMsRef.current = readSoakAuthoritativeNowMs() + remainMs;
+          return;
+        }
+        if (
+          isApiError(err) &&
+          (err.code === 'TIMER_ALREADY_CLAIMED' ||
+            err.code === 'TIMER_NOT_FOUND' ||
+            err.code === 'NOT_FOUND')
+        ) {
+          soakReadyAtMsRef.current = null;
+          soakStartedAtMsRef.current = null;
+          const stopped: HotSpringTimerState = {
+            active: false,
+            elapsedSec: 0,
+            totalSec: soakStateRef.current.totalSec,
+          };
+          soakStateRef.current = stopped;
+          setHotSpringSoak(stopped);
+          return;
+        }
+        // Transient network hiccup: retry in 3s without losing soak or granting unverified EXP
+        soakReadyAtMsRef.current = readSoakAuthoritativeNowMs() + 3000;
+        showToast('正在结算泡汤收益，网络稍慢请稍候片刻…', 2400);
+        return;
+      } finally {
+        soakClaimInFlightRef.current = false;
+      }
+    }
+
+    const latest = saveRef.current;
+    if (!latest) return;
+    const h = ensureV3State(latest);
+    const day = authUserRef.current ? getAuthoritativeIslandClock().serverDate : getVirtualDayKey(h);
     const dgActive = doubleGrowthActiveRef.current;
     const baseExp = h.v3.honorVip.level >= 3 ? 120000 : 60000;
     const totalExp = baseExp * (dgActive ? 2 : 1);
@@ -3721,14 +3881,17 @@ export default function App() {
       tutorialStep: computeTutorialStep(h),
       meta: { totalExp },
     });
-  }, [showPickupToast, showToast]);
+  }, [readSoakAuthoritativeNowMs, showPickupToast, showToast]);
 
   const startHotSpringSoak = useCallback(
-    (speedMode: 'fast30s' | 'classic10m', opts?: { quotaConsumed?: boolean }) => {
+    async (speedMode: 'fast30s' | 'classic10m', opts?: { quotaConsumed?: boolean }) => {
+      if (soakStartInFlightRef.current) return;
       const cur = saveRef.current;
       if (!cur) return;
       const h = ensureV3State(cur);
-      const day = getVirtualDayKey(h);
+      const day = authUserRef.current
+        ? getAuthoritativeIslandClock().serverDate
+        : getVirtualDayKey(h);
       if (!opts?.quotaConsumed) {
         if (h.v3.hotSpring.lastSoakDay === day) {
           showToast('今天已经泡过温泉啦！可在温泉牌用重置券加次，或等每日 00:00 刷新。', 3000);
@@ -3739,6 +3902,44 @@ export default function App() {
           return;
         }
       }
+      let totalSec = speedMode === 'fast30s' ? 30 : 600;
+      if (authUserRef.current) {
+        soakStartInFlightRef.current = true;
+        try {
+          const timerRes = await startServerTimer({
+            slotIndex: cur.slotIndex,
+            kind: 'hotspring_soak',
+            refKey: 'default',
+            durationMs: totalSec * 1000,
+            meta: { speedMode },
+          });
+          const perf =
+            typeof performance !== 'undefined' && typeof performance.now === 'function'
+              ? performance.now()
+              : Date.now();
+          soakServerOffsetRef.current = { serverTime: timerRes.serverTime, perfNow: perf };
+          soakStartedAtMsRef.current = timerRes.timer.startedAtMs;
+          soakReadyAtMsRef.current = timerRes.timer.readyAtMs;
+          totalSec = Math.max(
+            1,
+            Math.round((timerRes.timer.readyAtMs - timerRes.timer.startedAtMs) / 1000),
+          );
+        } catch (err) {
+          audio.playSfx('errorBuzz');
+          showToast(
+            isApiError(err) ? err.message : '温泉计时暂未连通，请稍后再试入池哦！',
+            3000,
+          );
+          return;
+        } finally {
+          soakStartInFlightRef.current = false;
+        }
+      } else {
+        soakServerOffsetRef.current = null;
+        soakStartedAtMsRef.current = null;
+        soakReadyAtMsRef.current = null;
+      }
+
       updateSave((prev) => {
         const ph = ensureV3State(prev);
         return {
@@ -3750,7 +3951,6 @@ export default function App() {
         };
       });
       setActiveModal(null);
-      const totalSec = speedMode === 'fast30s' ? 30 : 600;
       const started: HotSpringTimerState = { active: true, elapsedSec: 0, totalSec };
       soakStateRef.current = started;
       setHotSpringSoak(started);
@@ -3770,6 +3970,16 @@ export default function App() {
   );
 
   const cancelHotSpringSoak = useCallback(() => {
+    soakReadyAtMsRef.current = null;
+    soakStartedAtMsRef.current = null;
+    soakServerOffsetRef.current = null;
+    if (authUserRef.current && saveRef.current) {
+      void cancelServerTimer({
+        slotIndex: saveRef.current.slotIndex,
+        kind: 'hotspring_soak',
+        refKey: 'default',
+      }).catch(() => {});
+    }
     const stopped: HotSpringTimerState = {
       active: false,
       elapsedSec: 0,
@@ -3785,7 +3995,9 @@ export default function App() {
           ...ph.v3,
           hotSpring: {
             ...ph.v3.hotSpring,
-            lastSoakDay: getVirtualDayKey(ph),
+            lastSoakDay: authUserRef.current
+              ? getAuthoritativeIslandClock().serverDate
+              : getVirtualDayKey(ph),
           },
         },
       };
@@ -3799,12 +4011,30 @@ export default function App() {
     const id = window.setInterval(() => {
       const cur = soakStateRef.current;
       if (!cur.active) return;
+      if (authUserRef.current && soakReadyAtMsRef.current !== null) {
+        const nowServer = readSoakAuthoritativeNowMs();
+        const remainingMs = Math.max(0, soakReadyAtMsRef.current - nowServer);
+        if (remainingMs <= 0) {
+          if (!soakClaimInFlightRef.current) {
+            void completeHotSpringSoak();
+          }
+        } else {
+          const remainingSec = Math.ceil(remainingMs / 1000);
+          const nextElapsed = Math.max(0, Math.min(cur.totalSec - 1, cur.totalSec - remainingSec));
+          if (nextElapsed !== cur.elapsedSec) {
+            const ticked: HotSpringTimerState = { ...cur, elapsedSec: nextElapsed };
+            soakStateRef.current = ticked;
+            setHotSpringSoak(ticked);
+          }
+        }
+        return;
+      }
       const nextElapsed = cur.elapsedSec + 1;
       if (nextElapsed >= cur.totalSec) {
         const done: HotSpringTimerState = { active: false, elapsedSec: 0, totalSec: cur.totalSec };
         soakStateRef.current = done;
         setHotSpringSoak(done);
-        completeHotSpringSoak();
+        void completeHotSpringSoak();
       } else {
         const ticked: HotSpringTimerState = { ...cur, elapsedSec: nextElapsed };
         soakStateRef.current = ticked;
@@ -3812,11 +4042,21 @@ export default function App() {
       }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [hotSpringSoak.active, completeHotSpringSoak]);
+  }, [hotSpringSoak.active, completeHotSpringSoak, readSoakAuthoritativeNowMs]);
 
   // Auto-stop soak timer cleanly if player warps away from route15 or leaves world screen
   useEffect(() => {
     if (hotSpringSoak.active && (screen !== 'world' || save?.mapId !== 'route15')) {
+      soakReadyAtMsRef.current = null;
+      soakStartedAtMsRef.current = null;
+      soakServerOffsetRef.current = null;
+      if (authUserRef.current && saveRef.current) {
+        void cancelServerTimer({
+          slotIndex: saveRef.current.slotIndex,
+          kind: 'hotspring_soak',
+          refKey: 'default',
+        }).catch(() => {});
+      }
       const stopped: HotSpringTimerState = {
         active: false,
         elapsedSec: 0,
@@ -3828,14 +4068,54 @@ export default function App() {
   }, [hotSpringSoak.active, hotSpringSoak.totalSec, screen, save?.mapId]);
 
   // Poolside monkey thrown gift catcher (capped at 10/day!)
-  const handleCatchMonkeyGift = useCallback(() => {
+  const handleCatchMonkeyGift = useCallback(async () => {
     const cur = saveRef.current;
-    if (!cur) return;
+    if (!cur || monkeyGiftBusyRef.current) return;
     const h = ensureV3State(cur);
-    if (h.v3.hotSpring.monkeyCaughtToday >= MONKEY_DAILY_CAP) {
+    const isLoggedIn = Boolean(authUserRef.current);
+    const q = quotaHookRef.current;
+    let monkeyCap = MONKEY_DAILY_CAP;
+    let caughtNo = h.v3.hotSpring.monkeyCaughtToday + 1;
+
+    if (isLoggedIn) {
+      if (q.status === 'loading' || q.status === 'offline') {
+        audio.playSfx('errorBuzz');
+        showToast('正在核对今日小猴礼物次数，稍等一下再接礼物吧～', 2600);
+        return;
+      }
+      if (q.status === 'ready') {
+        const monkeyAct = q.state?.activities.monkey_gift ?? null;
+        if (!monkeyAct) {
+          audio.playSfx('errorBuzz');
+          showToast('正在核对今日小猴礼物次数，稍等一下再接礼物吧～', 2600);
+          return;
+        }
+        const isUnlimited = monkeyAct.mode === 'unlimited' || monkeyAct.remaining === null;
+        if (!isUnlimited && (monkeyAct.remaining ?? 0) <= 0) {
+          showToast('温泉小猴今天的 10 份礼物都送完啦，明天再来找它玩吧！', 2600);
+          return;
+        }
+        monkeyGiftBusyRef.current = true;
+        try {
+          const res = await q.consume('monkey_gift', 1);
+          if (!res) {
+            showToast('温泉小猴今天的 10 份礼物都送完啦，明天再来找它玩吧！', 2600);
+            return;
+          }
+          monkeyCap = res.activity.limit ?? MONKEY_DAILY_CAP;
+          caughtNo =
+            res.activity.mode === 'unlimited' || res.activity.remaining === null
+              ? res.activity.usedCount
+              : Math.min(monkeyCap, Math.max(1, monkeyCap - res.activity.remaining));
+        } finally {
+          monkeyGiftBusyRef.current = false;
+        }
+      }
+    } else if (h.v3.hotSpring.monkeyCaughtToday >= MONKEY_DAILY_CAP) {
       showToast(`温泉小猴今天已经扔完 ${MONKEY_DAILY_CAP} 份礼物啦，明天再来找它玩吧！`, 2600);
       return;
     }
+
     const roll = Math.random();
     let pearlBonus = 0;
     let itemId: string | null = null;
@@ -3855,13 +4135,12 @@ export default function App() {
           ...ph.v3,
           hotSpring: {
             ...ph.v3.hotSpring,
-            monkeyCaughtToday: ph.v3.hotSpring.monkeyCaughtToday + 1,
+            monkeyCaughtToday: isLoggedIn ? caughtNo : ph.v3.hotSpring.monkeyCaughtToday + 1,
           },
         },
       };
     });
 
-    const caughtNo = h.v3.hotSpring.monkeyCaughtToday + 1;
     audio.playSfx('coin');
     if (itemId) {
       const nm = ITEMS[itemId]?.name ?? itemId;
@@ -3871,7 +4150,7 @@ export default function App() {
           itemName: nm,
           count: 1,
           destination: 'bag',
-          message: `接住小猴礼物！（今日 ${caughtNo}/${MONKEY_DAILY_CAP}）`,
+          message: `接住小猴礼物！（今日 ${caughtNo}/${monkeyCap}）`,
         },
         3000,
       );
@@ -3881,7 +4160,7 @@ export default function App() {
           itemName: `${pearlBonus.toLocaleString()} 珍珠`,
           destination: 'bag',
           iconSrc: UI_ICONS.signin,
-          message: `接住小猴抛出的珍珠！（今日 ${caughtNo}/${MONKEY_DAILY_CAP}）`,
+          message: `接住小猴抛出的珍珠！（今日 ${caughtNo}/${monkeyCap}）`,
         },
         3000,
       );
@@ -4157,15 +4436,23 @@ export default function App() {
           activityScore: saveRef.current
             ? ensureV3State(saveRef.current).v3.dailyActivity.score
             : 0,
-          unreadMail:
-            (saveRef.current
-              ? ensureV3State(saveRef.current).v3.mailbox.filter((m) => !m.read).length
-              : 0) +
-            serverMailsRef.current.filter(
+          unreadMail: (() => {
+            const srvKeys = new Set<string>();
+            for (const m of serverMailsRef.current) {
+              if (m.refKey) srvKeys.add(m.refKey);
+            }
+            const localUnread = saveRef.current
+              ? ensureV3State(saveRef.current).v3.mailbox.filter(
+                  (m) => !m.read && !isLocalMailSupersededByServer(m, srvKeys),
+                ).length
+              : 0;
+            const srvUnread = serverMailsRef.current.filter(
               (m) =>
                 !m.readAt ||
                 (!m.claimedAt && (m.rewardPearls > 0 || m.rewardStamps > 0 || m.rewardVouchers > 0)),
-            ).length,
+            ).length;
+            return localUnread + srvUnread;
+          })(),
           calendarMode: saveRef.current
             ? ensureV3State(saveRef.current).v3.calendarMode ?? 'quwan'
             : 'quwan',
@@ -6256,6 +6543,7 @@ export default function App() {
                 <ManorFarmAndCookModal
                   save={save}
                   initialTab={activeModal.initialTab}
+                  isAuthenticated={Boolean(authUser)}
                   onUpdateSave={updateSave}
                   quota={quotaController}
                   onPickupToast={showPickupToast}
@@ -6455,6 +6743,16 @@ export default function App() {
                   onExportSave={handleExportSave}
                   onReturnLogin={() => {
                     if (soakStateRef.current.active) {
+                      soakReadyAtMsRef.current = null;
+                      soakStartedAtMsRef.current = null;
+                      soakServerOffsetRef.current = null;
+                      if (authUserRef.current && saveRef.current) {
+                        void cancelServerTimer({
+                          slotIndex: saveRef.current.slotIndex,
+                          kind: 'hotspring_soak',
+                          refKey: 'default',
+                        }).catch(() => {});
+                      }
                       const stopped = {
                         active: false,
                         elapsedSec: 0,

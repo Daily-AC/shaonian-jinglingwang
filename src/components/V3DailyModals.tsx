@@ -32,7 +32,16 @@ import {
   ZODIAC_SIGNS,
 } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
-import type { ServerPlayerMail } from '../engine/api.ts';
+import {
+  batchClaimServerTimers,
+  batchStartServerTimers,
+  claimServerTimer,
+  fetchServerTimers,
+  isApiError,
+  speedupServerTimer,
+  startServerTimer,
+  type ServerPlayerMail,
+} from '../engine/api.ts';
 import {
   addExp,
   addSummonCircleExp,
@@ -70,10 +79,11 @@ import type {
   QuotaBatchVoucherResponse,
   QuotaConsumeResponse,
   QuotaStateResponse,
+  ServerTimerRecord,
 } from '../../shared/protocol.ts';
 import type { QuotaHitPayload, QuotaLoadStatus } from '../features/quota/useQuotaState.ts';
 import { BatchVoucherBar, QuotaStatusBar } from '../features/quota/QuotaStatusBar.tsx';
-import { formatCountdown } from '../features/quota/quotaMeta.ts';
+import { formatCountdown, getAuthoritativeIslandClock } from '../features/quota/quotaMeta.ts';
 import {
   CrownStrip,
   FlashModal,
@@ -266,6 +276,74 @@ function getQuotaBlockingMessage(quota?: QuotaController): string {
 function getQuotaBlockingButtonLabel(quota?: QuotaController): string {
   return quota?.status === 'loading' ? '读取次数中…' : '请先点重试';
 }
+
+const CompactQuotaBlockingPill: React.FC<{
+  quota?: QuotaController;
+  inline?: boolean;
+}> = ({ quota, inline = false }) => {
+  const [retrying, setRetrying] = useState(false);
+  if (!isQuotaSyncBlocking(quota)) return null;
+
+  const handleRetry = async () => {
+    if (!quota?.refresh || retrying) return;
+    audio.playSfx('click');
+    setRetrying(true);
+    try {
+      await quota.refresh();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <div
+      role="status"
+      data-quota-blocking={quota?.status}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        padding: inline ? '3px 9px' : '5px 10px',
+        borderRadius: inline ? 999 : 8,
+        background:
+          quota?.status === 'loading'
+            ? 'linear-gradient(180deg, #FFF7DC 0%, #F4DF9F 100%)'
+            : 'linear-gradient(180deg, #FFE8D4 0%, #F8C49E 100%)',
+        border: '1.5px solid #1E0B03',
+        boxShadow: 'inset 0 1px 0 rgba(255, 255, 244, 0.85)',
+        color: '#2B1203',
+        fontSize: inline ? 12 : 12.5,
+        fontWeight: 900,
+        flexShrink: 0,
+      }}
+    >
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+        <HandPaintedIcon
+          name={quota?.status === 'loading' ? 'cloudSync' : 'warningSign'}
+          size={14}
+        />
+        <span>{getQuotaBlockingMessage(quota)}</span>
+      </span>
+      {quota?.status === 'offline' && typeof quota.refresh === 'function' && (
+        <button
+          type="button"
+          className="flash-btn-secondary"
+          disabled={retrying}
+          onClick={() => void handleRetry()}
+          style={{
+            padding: '2px 8px',
+            fontSize: 11.5,
+            minHeight: 22,
+            flexShrink: 0,
+          }}
+        >
+          {retrying ? '重试中…' : '重试'}
+        </button>
+      )}
+    </div>
+  );
+};
 
 const ModalQuotaPanel: React.FC<{
   quota?: QuotaController;
@@ -1165,7 +1243,9 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               }}
             >
               {isQuotaUnready
-                ? getQuotaBlockingMessage(quota)
+                ? quota?.status === 'loading'
+                  ? '正在为你连接今日召唤法阵，稍等片刻就能见到新伙伴啦！'
+                  : '暂未连上今日法阵，点上方「重试」即可唤醒伙伴～'
                 : isServerExhausted
                   ? '今日免费召唤次数已用完，使用重置券补充次数或明日 00:00 后再唤醒法阵吧！'
                   : '正在唤醒今日召唤法阵…'}
@@ -3317,6 +3397,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
 
 export interface ManorFarmAndCookModalProps extends V3ModalBaseProps {
   initialTab?: 'farm' | 'cook';
+  isAuthenticated?: boolean;
   onPickupToast?: V3PickupToastFn;
 }
 
@@ -3435,22 +3516,143 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
   onUpdateSave,
   onToast,
   onClose,
+  quota,
   initialTab = 'farm',
+  isAuthenticated = false,
   onPickupToast,
 }) => {
   const [tab, setTab] = useState<'farm' | 'cook'>(initialTab);
   const [selectedSeed, setSelectedSeed] = useState<CropId>('berry_exp');
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => getAuthoritativeIslandClock().serverTime);
   const [simmering, setSimmering] = useState(false);
+  const [farmBusy, setFarmBusy] = useState(false);
+  const [speedingPlotIdx, setSpeedingPlotIdx] = useState<number | null>(null);
+
+  const useServerTimers = Boolean(isAuthenticated || (quota && quota.status !== 'guest'));
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const timerAnchorRef = useRef<{ serverTime: number; perfNow: number } | null>(null);
+  const legacyRegisteredRef = useRef(false);
+
+  const readMonotonicMs = () =>
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+
+  const readNowMs = useCallback((): number => {
+    const anchor = timerAnchorRef.current;
+    if (anchor) {
+      return Math.round(anchor.serverTime + Math.max(0, readMonotonicMs() - anchor.perfNow));
+    }
+    return getAuthoritativeIslandClock().serverTime;
+  }, []);
+
+  const syncTimerClock = useCallback((serverTime: number) => {
+    if (!Number.isFinite(serverTime)) return;
+    timerAnchorRef.current = { serverTime, perfNow: readMonotonicMs() };
+    setNowMs(serverTime);
+  }, []);
 
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    setNowMs(readNowMs());
+    const id = window.setInterval(() => setNowMs(readNowMs()), 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [readNowMs]);
+
+  useEffect(() => {
+    if (!useServerTimers) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await fetchServerTimers(saveRef.current.slotIndex, 'farm_plot');
+        if (!alive) return;
+        syncTimerClock(res.serverTime);
+        const byRef = new Map<string, ServerTimerRecord>();
+        for (const t of res.timers) {
+          if (!t.claimedAt) byRef.set(t.refKey, t);
+        }
+        const curPlots = padFarmPlots9(ensureV3State(saveRef.current).v3.farmPlots);
+        const legacyToRegister: Array<{
+          kind: 'farm_plot';
+          refKey: string;
+          durationMs: number;
+          meta: { cropId: CropId };
+        }> = [];
+        let changed = false;
+        const reconciled = curPlots.map((p, idx) => {
+          const refKey = `plot_${idx}`;
+          const srv = byRef.get(refKey);
+          if (srv) {
+            const srvCrop =
+              typeof srv.meta?.cropId === 'string' && srv.meta.cropId in CROP_MAP
+                ? (srv.meta.cropId as CropId)
+                : p.cropId;
+            if (srvCrop) {
+              if (
+                p.cropId !== srvCrop ||
+                p.plantedAt !== srv.startedAtMs ||
+                p.readyAt !== srv.readyAtMs
+              ) {
+                changed = true;
+              }
+              return {
+                plotId: idx,
+                cropId: srvCrop,
+                plantedAt: srv.startedAtMs,
+                readyAt: srv.readyAtMs,
+              };
+            }
+          } else if (p.cropId && p.readyAt > res.serverTime) {
+            const def = CROP_MAP[p.cropId];
+            const remMs = Math.max(1000, Math.min(def.seconds * 1000, p.readyAt - res.serverTime));
+            legacyToRegister.push({
+              kind: 'farm_plot',
+              refKey,
+              durationMs: remMs,
+              meta: { cropId: p.cropId },
+            });
+          }
+          return p;
+        });
+
+        if (changed) {
+          onUpdateSave((prev) => {
+            const h = ensureV3State(prev);
+            return { ...h, v3: { ...h.v3, farmPlots: reconciled } };
+          });
+        }
+
+        if (legacyToRegister.length > 0 && !legacyRegisteredRef.current) {
+          legacyRegisteredRef.current = true;
+          const reg = await batchStartServerTimers({
+            slotIndex: saveRef.current.slotIndex,
+            items: legacyToRegister,
+          });
+          if (!alive) return;
+          syncTimerClock(reg.serverTime);
+          const regMap = new Map(reg.timers.map((t) => [t.refKey, t]));
+          onUpdateSave((prev) => {
+            const h = ensureV3State(prev);
+            const nextPlots = padFarmPlots9(h.v3.farmPlots).map((p, idx) => {
+              const t = regMap.get(`plot_${idx}`);
+              if (!t || !p.cropId) return p;
+              return { ...p, plantedAt: t.startedAtMs, readyAt: t.readyAtMs };
+            });
+            return { ...h, v3: { ...h.v3, farmPlots: nextPlots } };
+          });
+        }
+      } catch {
+        // Non-fatal: server endpoints still validate timers on plant/harvest/speedup
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [useServerTimers, save.slotIndex, onUpdateSave, syncTimerClock]);
 
   const hydrated = useMemo(() => ensureV3State(save), [save]);
   const plots = useMemo(() => padFarmPlots9(hydrated.v3.farmPlots), [hydrated.v3.farmPlots]);
@@ -3462,14 +3664,37 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
   const emptyCount = plots.filter((p) => !p.cropId).length;
   const seedDef = CROP_MAP[selectedSeed];
 
-  const handlePlantOne = (plotIdx: number) => {
+  const handlePlantOne = async (plotIdx: number) => {
+    if (farmBusy) return;
     const target = plots[plotIdx];
     if (target.cropId) return;
     if (hydrated.pearls < seedDef.seedCost) {
       onToast(`珍珠不足！种植【${seedDef.name}】需要 ${seedDef.seedCost} 珍珠。`);
       return;
     }
-    const ts = Date.now();
+    let startedAt = readNowMs();
+    let readyAt = startedAt + seedDef.seconds * 1000;
+    if (useServerTimers) {
+      setFarmBusy(true);
+      try {
+        const res = await startServerTimer({
+          slotIndex: save.slotIndex,
+          kind: 'farm_plot',
+          refKey: `plot_${plotIdx}`,
+          durationMs: seedDef.seconds * 1000,
+          meta: { cropId: selectedSeed },
+        });
+        syncTimerClock(res.serverTime);
+        startedAt = res.timer.startedAtMs;
+        readyAt = res.timer.readyAtMs;
+      } catch (err) {
+        audio.playSfx('errorBuzz');
+        onToast(isApiError(err) ? err.message : '网络开小差啦，请稍后再试播种！');
+        return;
+      } finally {
+        setFarmBusy(false);
+      }
+    }
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       const nextPlots = padFarmPlots9(h.v3.farmPlots);
@@ -3477,8 +3702,8 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
       nextPlots[plotIdx] = {
         plotId: plotIdx,
         cropId: selectedSeed,
-        plantedAt: ts,
-        readyAt: ts + seedDef.seconds * 1000,
+        plantedAt: startedAt,
+        readyAt,
       };
       return recordDailyTask(
         {
@@ -3492,28 +3717,74 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
     audio.playSfx('click');
   };
 
-  const handlePlantAllEmpty = () => {
-    if (emptyCount === 0) {
+  const handlePlantAllEmpty = async () => {
+    if (farmBusy) return;
+    const emptyIndices = plots
+      .map((p, idx) => (!p.cropId ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (emptyIndices.length === 0) {
       onToast('9 块菜地都种满啦！');
       return;
     }
-    const affordable = Math.min(emptyCount, Math.floor(hydrated.pearls / seedDef.seedCost));
+    const affordable = Math.min(emptyIndices.length, Math.floor(hydrated.pearls / seedDef.seedCost));
     if (affordable <= 0) {
       onToast(`珍珠不足！每颗【${seedDef.name}】需要 ${seedDef.seedCost} 珍珠。`);
       return;
     }
-    const ts = Date.now();
+    const targetIndices = emptyIndices.slice(0, affordable);
+    const localNow = readNowMs();
+    const timerByIdx = new Map<number, { startedAt: number; readyAt: number }>();
+
+    if (useServerTimers) {
+      setFarmBusy(true);
+      try {
+        const res = await batchStartServerTimers({
+          slotIndex: save.slotIndex,
+          items: targetIndices.map((idx) => ({
+            kind: 'farm_plot',
+            refKey: `plot_${idx}`,
+            durationMs: seedDef.seconds * 1000,
+            meta: { cropId: selectedSeed },
+          })),
+        });
+        syncTimerClock(res.serverTime);
+        for (const t of res.timers) {
+          const match = /^plot_(\d+)$/.exec(t.refKey);
+          if (match) {
+            timerByIdx.set(Number(match[1]), {
+              startedAt: t.startedAtMs,
+              readyAt: t.readyAtMs,
+            });
+          }
+        }
+      } catch (err) {
+        audio.playSfx('errorBuzz');
+        onToast(isApiError(err) ? err.message : '网络开小差啦，请稍后再试一键播种！');
+        return;
+      } finally {
+        setFarmBusy(false);
+      }
+    } else {
+      for (const idx of targetIndices) {
+        timerByIdx.set(idx, {
+          startedAt: localNow,
+          readyAt: localNow + seedDef.seconds * 1000,
+        });
+      }
+    }
+
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       const nextPlots = padFarmPlots9(h.v3.farmPlots);
       let planted = 0;
-      for (let i = 0; i < 9 && planted < affordable; i++) {
-        if (!nextPlots[i].cropId) {
-          nextPlots[i] = {
-            plotId: i,
+      for (const idx of targetIndices) {
+        const timing = timerByIdx.get(idx);
+        if (!nextPlots[idx].cropId && timing) {
+          nextPlots[idx] = {
+            plotId: idx,
             cropId: selectedSeed,
-            plantedAt: ts,
-            readyAt: ts + seedDef.seconds * 1000,
+            plantedAt: timing.startedAt,
+            readyAt: timing.readyAt,
           };
           planted += 1;
         }
@@ -3529,12 +3800,61 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
       ).save;
     });
     audio.playSfx('buff');
-    onToast(`一键播种 ${affordable} 块【${seedDef.name}】！`);
+    onToast(`一键播种 ${targetIndices.length} 块【${seedDef.name}】！`);
   };
 
-  const handleHarvest = (onlyIdx?: number) => {
-    const ts = Date.now();
-    const indices =
+  const handleSpeedupPlot = async (plotIdx: number) => {
+    if (!useServerTimers || farmBusy || speedingPlotIdx !== null) return;
+    const plot = plots[plotIdx];
+    if (!plot?.cropId || nowMs >= plot.readyAt) return;
+    const def = CROP_MAP[plot.cropId];
+    setSpeedingPlotIdx(plotIdx);
+    try {
+      const res = await speedupServerTimer({
+        slotIndex: save.slotIndex,
+        kind: 'farm_plot',
+        refKey: `plot_${plotIdx}`,
+      });
+      syncTimerClock(res.serverTime);
+      onUpdateSave((prev) => {
+        const h = ensureV3State(prev);
+        const nextPlots = padFarmPlots9(h.v3.farmPlots);
+        if (!nextPlots[plotIdx].cropId) return prev;
+        nextPlots[plotIdx] = { ...nextPlots[plotIdx], readyAt: res.timer.readyAtMs };
+        return { ...h, v3: { ...h.v3, farmPlots: nextPlots } };
+      });
+      void quota?.refresh?.();
+      audio.playSfx('buff');
+      onToast(
+        `催熟成功！【${def.name}】已成熟，快点击收获吧！（剩余重置券 ${res.voucherBalance} 张）`,
+      );
+    } catch (err) {
+      if (isApiError(err) && err.code === 'TIMER_ALREADY_READY') {
+        const curNow = readNowMs();
+        onUpdateSave((prev) => {
+          const h = ensureV3State(prev);
+          const nextPlots = padFarmPlots9(h.v3.farmPlots);
+          if (!nextPlots[plotIdx].cropId) return prev;
+          nextPlots[plotIdx] = { ...nextPlots[plotIdx], readyAt: curNow };
+          return { ...h, v3: { ...h.v3, farmPlots: nextPlots } };
+        });
+        onToast('这块作物已经成熟啦，直接点击收获吧！');
+      } else if (isApiError(err) && err.code === 'INSUFFICIENT_VOUCHERS') {
+        audio.playSfx('errorBuzz');
+        onToast('活动重置券不足，催熟一块作物需要 1 张重置券哦！');
+      } else {
+        audio.playSfx('errorBuzz');
+        onToast(isApiError(err) ? err.message : '催熟未能完成，请稍后再试！');
+      }
+    } finally {
+      setSpeedingPlotIdx(null);
+    }
+  };
+
+  const handleHarvest = async (onlyIdx?: number) => {
+    if (farmBusy) return;
+    const ts = readNowMs();
+    const candidateIndices =
       onlyIdx !== undefined
         ? plots[onlyIdx]?.cropId && ts >= plots[onlyIdx].readyAt
           ? [onlyIdx]
@@ -3542,17 +3862,151 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
         : plots
             .map((p, idx) => (p.cropId && ts >= p.readyAt ? idx : -1))
             .filter((idx) => idx >= 0);
-    if (indices.length === 0) {
+    if (candidateIndices.length === 0) {
       onToast('还没有成熟的作物哦，稍等几秒再来收获吧！');
       return;
     }
+
+    let confirmedIndices = candidateIndices;
+
+    if (useServerTimers) {
+      setFarmBusy(true);
+      try {
+        if (candidateIndices.length === 1) {
+          const idx = candidateIndices[0];
+          try {
+            const res = await claimServerTimer({
+              slotIndex: save.slotIndex,
+              kind: 'farm_plot',
+              refKey: `plot_${idx}`,
+            });
+            syncTimerClock(res.serverTime);
+            confirmedIndices = [idx];
+          } catch (err) {
+            if (isApiError(err) && err.code === 'TIMER_NOT_READY') {
+              const remainMs = Math.max(1000, err.remainingMs ?? 1000);
+              const remainSec = Math.ceil(remainMs / 1000);
+              const correctedReadyAt = readNowMs() + remainMs;
+              onUpdateSave((prev) => {
+                const h = ensureV3State(prev);
+                const nextPlots = padFarmPlots9(h.v3.farmPlots);
+                if (!nextPlots[idx].cropId) return prev;
+                nextPlots[idx] = { ...nextPlots[idx], readyAt: correctedReadyAt };
+                return { ...h, v3: { ...h.v3, farmPlots: nextPlots } };
+              });
+              audio.playSfx('errorBuzz');
+              onToast(`作物还在努力生长中，还需要 ${remainSec} 秒才能收获哦！`);
+              return;
+            }
+            if (isApiError(err) && (err.code === 'TIMER_NOT_FOUND' || err.code === 'NOT_FOUND')) {
+              // Legacy mature plot planted before v0.4.4: allow graceful harvest if already mature
+              if (plots[idx]?.cropId && readNowMs() >= plots[idx].readyAt) {
+                confirmedIndices = [idx];
+              } else {
+                onToast('作物还在努力生长中，稍等片刻再收获吧！');
+                return;
+              }
+            } else if (isApiError(err) && err.code === 'TIMER_ALREADY_CLAIMED') {
+              onUpdateSave((prev) => {
+                const h = ensureV3State(prev);
+                const nextPlots = padFarmPlots9(h.v3.farmPlots);
+                if (!nextPlots[idx].cropId) return prev;
+                nextPlots[idx] = { plotId: idx, cropId: null, plantedAt: 0, readyAt: 0 };
+                return { ...h, v3: { ...h.v3, farmPlots: nextPlots } };
+              });
+              onToast('这块菜地的作物已经收获过啦！');
+              return;
+            } else {
+              audio.playSfx('errorBuzz');
+              onToast(isApiError(err) ? err.message : '网络开小差啦，请稍后再试收获！');
+              return;
+            }
+          }
+        } else {
+          try {
+            const res = await batchClaimServerTimers({
+              slotIndex: save.slotIndex,
+              items: candidateIndices.map((idx) => ({
+                kind: 'farm_plot',
+                refKey: `plot_${idx}`,
+              })),
+            });
+            syncTimerClock(res.serverTime);
+            const claimedRefs = new Set(res.timers.map((t) => t.refKey));
+            const legacyMatureSet = new Set<number>();
+            const notReadyMap = new Map<number, number>();
+            const alreadyClaimedSet = new Set<number>();
+            let minRemainingMs = Number.POSITIVE_INFINITY;
+
+            for (const skip of res.skipped) {
+              const match = /^plot_(\d+)$/.exec(skip.refKey);
+              if (!match) continue;
+              const idx = Number(match[1]);
+              if (skip.reason === 'NOT_FOUND') {
+                if (plots[idx]?.cropId && res.serverTime >= plots[idx].readyAt) {
+                  legacyMatureSet.add(idx);
+                }
+              } else if (skip.reason === 'NOT_READY') {
+                const remMs = Math.max(1000, skip.remainingMs ?? 1000);
+                notReadyMap.set(idx, res.serverTime + remMs);
+                if (remMs < minRemainingMs) minRemainingMs = remMs;
+              } else if (skip.reason === 'ALREADY_CLAIMED') {
+                alreadyClaimedSet.add(idx);
+              }
+            }
+
+            if (notReadyMap.size > 0 || alreadyClaimedSet.size > 0) {
+              onUpdateSave((prev) => {
+                const h = ensureV3State(prev);
+                const nextPlots = padFarmPlots9(h.v3.farmPlots);
+                for (const [idx, nextReady] of notReadyMap.entries()) {
+                  if (nextPlots[idx]?.cropId) {
+                    nextPlots[idx] = { ...nextPlots[idx], readyAt: nextReady };
+                  }
+                }
+                for (const idx of alreadyClaimedSet) {
+                  if (nextPlots[idx]?.cropId) {
+                    nextPlots[idx] = { plotId: idx, cropId: null, plantedAt: 0, readyAt: 0 };
+                  }
+                }
+                return { ...h, v3: { ...h.v3, farmPlots: nextPlots } };
+              });
+            }
+
+            confirmedIndices = candidateIndices.filter(
+              (idx) => claimedRefs.has(`plot_${idx}`) || legacyMatureSet.has(idx),
+            );
+            if (confirmedIndices.length === 0) {
+              if (notReadyMap.size > 0 && Number.isFinite(minRemainingMs)) {
+                const remainSec = Math.ceil(minRemainingMs / 1000);
+                audio.playSfx('errorBuzz');
+                onToast(`作物还在努力生长中，最快还需 ${remainSec} 秒才能收获哦！`);
+              } else {
+                onToast('还没有可收获的成熟作物哦！');
+              }
+              return;
+            }
+          } catch (err) {
+            audio.playSfx('errorBuzz');
+            onToast(isApiError(err) ? err.message : '网络开小差啦，请稍后再试收获！');
+            return;
+          }
+        }
+      } finally {
+        setFarmBusy(false);
+      }
+    }
+
+    const latestPlots = padFarmPlots9(ensureV3State(saveRef.current).v3.farmPlots);
+    const validIndices = confirmedIndices.filter((idx) => Boolean(latestPlots[idx]?.cropId));
+    if (validIndices.length === 0) return;
 
     let gainedPearls = 0;
     let gainedExp = 0;
     let gainedIvStone = 0;
     let gainedMidDonut = 0;
-    for (const idx of indices) {
-      const cid = plots[idx].cropId!;
+    for (const idx of validIndices) {
+      const cid = latestPlots[idx].cropId!;
       const def = CROP_MAP[cid];
       gainedPearls += Math.round(def.pearlYield * pearlMult);
       gainedExp += def.expYield;
@@ -3564,7 +4018,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
       const h = ensureV3State(prev);
       const nextPlots = padFarmPlots9(h.v3.farmPlots);
       let taken = 0;
-      for (const idx of indices) {
+      for (const idx of validIndices) {
         if (nextPlots[idx].cropId) {
           nextPlots[idx] = { plotId: idx, cropId: null, plantedAt: 0, readyAt: 0 };
           taken += 1;
@@ -3602,7 +4056,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
     });
 
     audio.playSfx('pickupSweep');
-    const extras: string[] = [`作物 +${indices.length}`, `珍珠 +${gainedPearls.toLocaleString()}`];
+    const extras: string[] = [`作物 +${validIndices.length}`, `珍珠 +${gainedPearls.toLocaleString()}`];
     if (gainedExp > 0) extras.push(`首宠经验 +${gainedExp.toLocaleString()}`);
     if (gainedIvStone > 0) extras.push(`个体修炼石 ×${gainedIvStone}`);
     if (gainedMidDonut > 0) extras.push(`中甜甜圈 ×${gainedMidDonut}`);
@@ -3716,6 +4170,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
         </button>
         {tab === 'farm' && (
           <span
+            className="tabular"
             style={{
               marginLeft: 'auto',
               padding: '4px 11px',
@@ -3728,7 +4183,11 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
               whiteSpace: 'nowrap',
             }}
           >
-            作物 15~40 秒自然成熟
+            {useServerTimers
+              ? quota?.status === 'ready'
+                ? `15~40 秒成熟 · 重置券余 ${quota.state?.voucherBalance ?? 0} 张可催熟`
+                : '作物 15~40 秒自然成熟 · 重置券可催熟'
+              : '作物 15~40 秒自然成熟'}
           </span>
         )}
       </div>
@@ -3760,32 +4219,106 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                 : hasCrop
                   ? Math.min(99, Math.max(4, Math.round(((nowMs - plot.plantedAt) / totalMs) * 100)))
                   : 0;
+              const tileStyle: React.CSSProperties = {
+                borderRadius: 10,
+                padding: hasCrop && !mature && useServerTimers ? '5px 8px' : '6px 8px',
+                background: mature
+                  ? 'linear-gradient(180deg, #A3682B 0%, #6D3F14 100%)'
+                  : 'linear-gradient(180deg, #8B572A 0%, #5C3616 100%)',
+                border: mature ? '2.5px solid #FFE85E' : '2.5px solid #3B1F0A',
+                boxShadow: mature
+                  ? '0 0 12px rgba(255, 232, 94, 0.7), inset 0 2px 0 #DFB26E'
+                  : 'inset 0 3px 6px rgba(0,0,0,0.42), 0 3px 0 #264F14',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 2,
+                transform: 'perspective(260px) rotateX(6deg)',
+                transition: 'transform 80ms ease, filter 80ms ease',
+              };
+
+              if (hasCrop && def && !mature) {
+                const isSpeeding = speedingPlotIdx === idx;
+                return (
+                  <div key={plot.plotId} style={tileStyle}>
+                    <CropSvg cropId={def.id} mature={false} size={useServerTimers ? 32 : 44} />
+                    <div style={{ fontSize: 12, fontWeight: 900, color: '#FFF9DF', lineHeight: 1.15 }}>
+                      {def.name}
+                    </div>
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 12,
+                        borderRadius: 999,
+                        background: '#1E0E04',
+                        border: '1.5px solid #1B0904',
+                        overflow: 'hidden',
+                        position: 'relative',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${pct}%`,
+                          height: '100%',
+                          background: '#4ADE80',
+                          transition: 'width 300ms linear',
+                        }}
+                      />
+                      <span
+                        className="tabular"
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 10.5,
+                          fontWeight: 900,
+                          color: '#FFFFFF',
+                        }}
+                      >
+                        {remainSec}s
+                      </span>
+                    </div>
+                    {useServerTimers && (
+                      <button
+                        type="button"
+                        disabled={farmBusy || speedingPlotIdx !== null}
+                        onClick={() => void handleSpeedupPlot(idx)}
+                        title="消耗 1 张活动重置券，立即催熟这块作物"
+                        style={{
+                          padding: '1px 8px',
+                          borderRadius: 999,
+                          background: 'linear-gradient(180deg, #FFE878 0%, #E59010 100%)',
+                          border: '1.5px solid #1B0904',
+                          color: '#2A0E04',
+                          fontSize: 10.5,
+                          fontWeight: 900,
+                          lineHeight: 1.35,
+                          whiteSpace: 'nowrap',
+                          boxShadow: 'inset 0 1px 0 #FFFCE0, 0 1.5px 0 #1B0904',
+                          opacity: farmBusy || (speedingPlotIdx !== null && !isSpeeding) ? 0.6 : 1,
+                        }}
+                      >
+                        {isSpeeding ? '催熟中…' : '1券催熟'}
+                      </button>
+                    )}
+                  </div>
+                );
+              }
+
               return (
                 <button
                   key={plot.plotId}
                   type="button"
-                  onClick={() => (mature ? handleHarvest(idx) : !hasCrop ? handlePlantOne(idx) : undefined)}
-                  style={{
-                    borderRadius: 10,
-                    padding: '6px 8px',
-                    background: mature
-                      ? 'linear-gradient(180deg, #A3682B 0%, #6D3F14 100%)'
-                      : 'linear-gradient(180deg, #8B572A 0%, #5C3616 100%)',
-                    border: mature ? '2.5px solid #FFE85E' : '2.5px solid #3B1F0A',
-                    boxShadow: mature
-                      ? '0 0 12px rgba(255, 232, 94, 0.7), inset 0 2px 0 #DFB26E'
-                      : 'inset 0 3px 6px rgba(0,0,0,0.42), 0 3px 0 #264F14',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    transform: 'perspective(260px) rotateX(6deg)',
-                    transition: 'transform 80ms ease, filter 80ms ease',
-                  }}
+                  disabled={farmBusy}
+                  onClick={() => (mature ? void handleHarvest(idx) : !hasCrop ? void handlePlantOne(idx) : undefined)}
+                  style={tileStyle}
                 >
                   {hasCrop && def ? (
                     <>
-                      <CropSvg cropId={def.id} mature={mature} size={44} />
+                      <CropSvg cropId={def.id} mature size={44} />
                       <div style={{ fontSize: 12.5, fontWeight: 900, color: '#FFF9DF' }}>
                         {def.name}
                       </div>
@@ -3802,10 +4335,9 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                       >
                         <div
                           style={{
-                            width: `${pct}%`,
+                            width: '100%',
                             height: '100%',
-                            background: mature ? '#FFE85E' : '#4ADE80',
-                            transition: 'width 300ms linear',
+                            background: '#FFE85E',
                           }}
                         />
                         <span
@@ -3818,10 +4350,10 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                             justifyContent: 'center',
                             fontSize: 10.5,
                             fontWeight: 900,
-                            color: mature ? '#2B1002' : '#FFFFFF',
+                            color: '#2B1002',
                           }}
                         >
-                          {mature ? '可收获!' : `${remainSec}s`}
+                          可收获!
                         </span>
                       </div>
                     </>
@@ -3918,21 +4450,21 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
               <button
                 type="button"
                 className="flash-btn-blue"
-                disabled={emptyCount === 0}
-                onClick={handlePlantAllEmpty}
+                disabled={emptyCount === 0 || farmBusy}
+                onClick={() => void handlePlantAllEmpty()}
                 style={{ width: '100%', padding: '8px 12px', fontSize: 13.5 }}
               >
-                一键播种空地（{emptyCount} 块）
+                {farmBusy ? '处理中…' : `一键播种空地（${emptyCount} 块）`}
               </button>
               <button
                 type="button"
                 className="sn-btn-slant"
-                disabled={readyCount === 0}
-                onClick={() => handleHarvest()}
+                disabled={readyCount === 0 || farmBusy}
+                onClick={() => void handleHarvest()}
                 style={{ width: '100%', padding: '9px 14px', fontSize: 15, minHeight: 40 }}
               >
                 <HandPaintedIcon name="sparkle" size={16} />
-                <span>一键收获（{readyCount}）</span>
+                <span>{farmBusy ? '收获中…' : `一键收获（${readyCount}）`}</span>
               </button>
             </div>
           </div>
@@ -4652,23 +5184,111 @@ export interface QuwanTimesModalProps extends V3ModalBaseProps {
   onPickupToast?: V3PickupToastFn;
 }
 
+function resolveWeeklyIssueByWeekKey(weekKey: string): (typeof QUWAN_TIMES_ISSUES)[number] {
+  const match = /^(\d{4})-W(\d{1,2})$/.exec(weekKey.trim());
+  if (match) {
+    const year = Number(match[1]);
+    const week = Number(match[2]);
+    const serial = year * 53 + week;
+    const idx =
+      ((serial % QUWAN_TIMES_ISSUES.length) + QUWAN_TIMES_ISSUES.length) %
+      QUWAN_TIMES_ISSUES.length;
+    return QUWAN_TIMES_ISSUES[idx] ?? QUWAN_TIMES_ISSUES[0];
+  }
+  let hash = 0;
+  for (let i = 0; i < weekKey.length; i += 1) {
+    hash = (hash * 31 + weekKey.charCodeAt(i)) >>> 0;
+  }
+  return QUWAN_TIMES_ISSUES[hash % QUWAN_TIMES_ISSUES.length] ?? QUWAN_TIMES_ISSUES[0];
+}
+
 export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
   save,
   onUpdateSave,
   onToast,
   onClose,
+  quota,
   onPickupToast,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
   const qt = hydrated.v3.quwanTimes;
+  const isOnlineQuota = Boolean(quota && quota.status !== 'guest');
+  const isQuotaBlocking = isQuotaSyncBlocking(quota);
+  const starAct =
+    quota?.status === 'ready' ? (quota.state?.activities.quwan_times_star ?? null) : null;
+  const isStarQuotaUnready =
+    isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !starAct);
+  const isStarUnlimited = Boolean(
+    starAct && (starAct.mode === 'unlimited' || starAct.remaining === null),
+  );
+
+  const activeWeekKey = quota?.state?.serverWeek || getAuthoritativeIslandClock().serverWeek;
+  const currentIssueDef = useMemo(() => {
+    if (isOnlineQuota) {
+      return resolveWeeklyIssueByWeekKey(activeWeekKey);
+    }
+    return QUWAN_TIMES_ISSUES.find((i) => i.issueNo === qt.issueNo) ?? QUWAN_TIMES_ISSUES[0];
+  }, [isOnlineQuota, activeWeekKey, qt.issueNo]);
+  const currentIssueNo = currentIssueDef.issueNo;
+
   const [page, setPage] = useState<1 | 2>(1);
-  const [viewingIssueNo, setViewingIssueNo] = useState<number>(qt.issueNo);
+  const [viewingIssueNo, setViewingIssueNo] = useState<number>(currentIssueNo);
   const [heartBurst, setHeartBurst] = useState(false);
+  const [catchingStar, setCatchingStar] = useState(false);
+  const manualIssueSelectRef = useRef(false);
+
+  useEffect(() => {
+    if (!manualIssueSelectRef.current) {
+      setViewingIssueNo(currentIssueNo);
+    }
+  }, [currentIssueNo]);
+
+  useEffect(() => {
+    if (!isOnlineQuota || isStarQuotaUnready) return;
+    if (qt.weekKey === activeWeekKey && qt.issueNo === currentIssueNo) return;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      const prevQt = h.v3.quwanTimes;
+      if (prevQt.weekKey === activeWeekKey && prevQt.issueNo === currentIssueNo) return prev;
+      const weekChanged = prevQt.weekKey !== activeWeekKey;
+      return {
+        ...h,
+        v3: {
+          ...h.v3,
+          quwanTimes: {
+            weekKey: activeWeekKey,
+            issueNo: currentIssueNo,
+            featuredSpeciesId: currentIssueDef.featuredSpeciesId,
+            teasedP1: weekChanged ? false : prevQt.teasedP1,
+            claimedP2: weekChanged ? false : prevQt.claimedP2,
+          },
+        },
+      };
+    });
+  }, [
+    isOnlineQuota,
+    isStarQuotaUnready,
+    qt.weekKey,
+    qt.issueNo,
+    activeWeekKey,
+    currentIssueNo,
+    currentIssueDef.featuredSpeciesId,
+    onUpdateSave,
+  ]);
 
   const issue =
     QUWAN_TIMES_ISSUES.find((i) => i.issueNo === viewingIssueNo) ?? QUWAN_TIMES_ISSUES[0];
-  const isCurrentIssue = issue.issueNo === qt.issueNo;
+  const isCurrentIssue = issue.issueNo === currentIssueNo;
   const starSpecies = getSpecies(issue.featuredSpeciesId);
+  const teasedThisWeek = isOnlineQuota ? qt.weekKey === activeWeekKey && qt.teasedP1 : qt.teasedP1;
+  const localClaimedThisWeek = isOnlineQuota
+    ? qt.weekKey === activeWeekKey && qt.claimedP2
+    : qt.claimedP2;
+  const starClaimedThisWeek = starAct
+    ? (!isStarUnlimited && (starAct.remaining ?? 1) <= 0) || localClaimedThisWeek
+    : isStarQuotaUnready
+      ? false
+      : localClaimedThisWeek;
 
   const handleFlip = (nextPage: 1 | 2) => {
     if (nextPage === page) return;
@@ -4681,21 +5301,27 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
     setHeartBurst(true);
     window.setTimeout(() => setHeartBurst(false), 680);
     if (!isCurrentIssue) {
-      onToast(`这是往期第 ${issue.issueNo} 期档案，切回本期第 ${qt.issueNo} 期就能免费扑抓小明星哦！`);
+      onToast(`这是往期第 ${issue.issueNo} 期档案，切回本期第 ${currentIssueNo} 期就能免费扑抓小明星哦！`);
       return;
     }
-    if (qt.claimedP2) {
-      onToast(`你已经把本期的 ${issue.starName} 抱回家啦！`);
+    if (starClaimedThisWeek) {
+      onToast(`你已经把本期的 ${issue.starName} 抱回家啦，下周一 00:00 刷新新一期哦！`);
       return;
     }
-    if (!qt.teasedP1) {
+    if (!teasedThisWeek) {
       onUpdateSave((prev) => {
         const h = ensureV3State(prev);
         return {
           ...h,
           v3: {
             ...h.v3,
-            quwanTimes: { ...h.v3.quwanTimes, teasedP1: true },
+            quwanTimes: {
+              ...h.v3.quwanTimes,
+              weekKey: isOnlineQuota ? activeWeekKey : h.v3.quwanTimes.weekKey,
+              issueNo: currentIssueNo,
+              featuredSpeciesId: currentIssueDef.featuredSpeciesId,
+              teasedP1: true,
+            },
           },
         };
       });
@@ -4703,27 +5329,60 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
     onToast(`${issue.starName} 溜到第 2 页「本周关注」啦，快翻页扑抓！`);
   };
 
-  const handleCatchP2 = () => {
-    if (!isCurrentIssue || qt.claimedP2 || !qt.teasedP1) return;
+  const handleCatchP2 = async () => {
+    if (!isCurrentIssue || !teasedThisWeek || catchingStar) return;
+    if (isStarQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
+    if (starClaimedThisWeek) {
+      onToast('本周小明星已经抱回家啦，下周一 00:00 刷新新一期哦！');
+      return;
+    }
+    if (starAct) {
+      setCatchingStar(true);
+      try {
+        const res = await quota!.consume('quwan_times_star', 1);
+        if (!res) {
+          onToast('本周小明星已经领过啦，下周一 00:00 刷新新一期哦！');
+          return;
+        }
+      } finally {
+        setCatchingStar(false);
+      }
+    }
     const isShiny = Math.random() < 0.08;
     const crown: 1 | 2 | 3 | 4 | 5 = isShiny ? 5 : Math.random() < 0.35 ? 4 : 3;
+    const catchDay =
+      quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
     const newbie = createSpriteInstance(starSpecies.id, 12, {
       crownTarget: crown,
       isShiny,
       caughtMap: `趣丸时报 · 第 ${issue.issueNo} 期`,
-      caughtDate: getVirtualDayKey(hydrated),
+      caughtDate: catchDay,
     });
     const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
-      if (h.v3.quwanTimes.claimedP2) return prev;
+      const prevClaimedSameWeek = isOnlineQuota
+        ? h.v3.quwanTimes.weekKey === activeWeekKey && h.v3.quwanTimes.claimedP2
+        : h.v3.quwanTimes.claimedP2;
+      if (prevClaimedSameWeek && !isStarUnlimited) return prev;
       const added = addSpriteToSave(h, newbie);
       return recordDailyTask(
         {
           ...added.next,
           v3: {
             ...h.v3,
-            quwanTimes: { ...h.v3.quwanTimes, claimedP2: true },
+            quwanTimes: {
+              ...h.v3.quwanTimes,
+              weekKey: isOnlineQuota ? activeWeekKey : h.v3.quwanTimes.weekKey,
+              issueNo: currentIssueNo,
+              featuredSpeciesId: currentIssueDef.featuredSpeciesId,
+              teasedP1: true,
+              claimedP2: true,
+            },
           },
         },
         'act_catch',
@@ -4813,9 +5472,11 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
           趣丸时报 · 第 {issue.issueNo} 期
         </span>
         <span style={{ fontSize: 12.5, fontWeight: 900, color: '#6E320C' }}>
-          {page === 1 ? '头版头条' : '本周关注'}
+          {page === 1 ? '头版头条' : '本周关注'} · 下周一 00:00 刷新
         </span>
       </div>
+
+      <CompactQuotaBlockingPill quota={quota} />
 
       {/* Main Newspaper Spread */}
       {page === 1 ? (
@@ -4909,9 +5570,9 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
                 boxShadow: '0 2px 0 rgba(27,9,4,0.25)',
               }}
             >
-              {isCurrentIssue && qt.claimedP2
+              {isCurrentIssue && starClaimedThisWeek
                 ? '我已经加入你的队伍啦，一起去冒险吧！'
-                : isCurrentIssue && qt.teasedP1
+                : isCurrentIssue && teasedThisWeek
                   ? '它溜到第 2 页啦，快翻页扑抓！'
                   : '点我逗逗它！'}
             </div>
@@ -4947,13 +5608,13 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
                 size={148}
                 className="sprite-idle"
                 style={{
-                  opacity: isCurrentIssue && qt.teasedP1 && !qt.claimedP2 ? 0.35 : 1,
+                  opacity: isCurrentIssue && teasedThisWeek && !starClaimedThisWeek ? 0.35 : 1,
                   transition: 'opacity 200ms ease, transform 120ms ease',
                 }}
               />
             </button>
 
-            {isCurrentIssue && qt.teasedP1 && !qt.claimedP2 ? (
+            {isCurrentIssue && teasedThisWeek && !starClaimedThisWeek ? (
               <button
                 type="button"
                 className="sn-btn-slant"
@@ -5005,7 +5666,7 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
               </span>
             </div>
 
-            {isCurrentIssue && qt.claimedP2 ? (
+            {isCurrentIssue && starClaimedThisWeek ? (
               <>
                 <SpriteArt speciesId={starSpecies.id} size={136} />
                 <div
@@ -5019,10 +5680,10 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
                     fontWeight: 900,
                   }}
                 >
-                  ✓ 本周小明星已免费收服！
+                  ✓ 本周小明星已免费收服！（下周一 00:00 刷新）
                 </div>
               </>
-            ) : isCurrentIssue && qt.teasedP1 ? (
+            ) : isCurrentIssue && teasedThisWeek ? (
               <>
                 <div style={{ fontSize: 13, fontWeight: 900, color: '#9A2B0A', textAlign: 'center' }}>
                   {issue.catchHint}
@@ -5031,11 +5692,18 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
                 <button
                   type="button"
                   className="sn-btn-slant"
-                  onClick={handleCatchP2}
+                  disabled={catchingStar || isStarQuotaUnready}
+                  onClick={() => void handleCatchP2()}
                   style={{ padding: '10px 24px', fontSize: 15.5, minHeight: 42 }}
                 >
                   <HandPaintedIcon name="sparkle" size={17} />
-                  <span>扑抓！免费带走</span>
+                  <span>
+                    {catchingStar
+                      ? '扑抓中…'
+                      : isStarQuotaUnready
+                        ? getQuotaBlockingButtonLabel(quota)
+                        : '扑抓！免费带走'}
+                  </span>
                 </button>
               </>
             ) : isCurrentIssue ? (
@@ -5077,12 +5745,13 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
                   type="button"
                   className="flash-btn-blue"
                   onClick={() => {
-                    setViewingIssueNo(qt.issueNo);
+                    manualIssueSelectRef.current = false;
+                    setViewingIssueNo(currentIssueNo);
                     handleFlip(1);
                   }}
                   style={{ padding: '7px 14px', fontSize: 13 }}
                 >
-                  切换回本期（第 {qt.issueNo} 期）
+                  切换回本期（第 {currentIssueNo} 期）
                 </button>
               </>
             )}
@@ -5172,13 +5841,14 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
         <div style={{ display: 'flex', gap: 4, alignItems: 'center', overflowX: 'auto', padding: '0 4px' }}>
           {QUWAN_TIMES_ISSUES.map((it) => {
             const active = it.issueNo === viewingIssueNo;
-            const isCur = it.issueNo === qt.issueNo;
+            const isCur = it.issueNo === currentIssueNo;
             return (
               <button
                 key={it.issueNo}
                 type="button"
                 onClick={() => {
                   audio.playSfx('pageFlip');
+                  manualIssueSelectRef.current = it.issueNo !== currentIssueNo;
                   setViewingIssueNo(it.issueNo);
                   setPage(1);
                 }}
@@ -5293,6 +5963,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const [tab, setTab] = useState<ActivityHubTab>(initialTab);
   const [weakenBoss, setWeakenBoss] = useState(false);
   const [kingRoadBusy, setKingRoadBusy] = useState(false);
+  const [flipBusy, setFlipBusy] = useState(false);
+  const [dreamBusy, setDreamBusy] = useState(false);
 
   // Dream space timing-needle state
   const [needlePos, setNeedlePos] = useState(12);
@@ -5301,6 +5973,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const needleRef = useRef(12);
   const dirRef = useRef(1);
   const rafRef = useRef<number | null>(null);
+  const dreamAttemptPaidRef = useRef(false);
 
   useEffect(() => {
     setTab(initialTab);
@@ -5378,6 +6051,58 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       ? false
       : localKingUsed >= 3;
   const curKingStage = Math.max(0, Math.min(3, Number(hydrated.flags.kingRound ?? 0)));
+
+  const flipAct =
+    quota?.status === 'ready' ? (quota.state?.activities.flip_card ?? null) : null;
+  const isFlipQuotaUnready =
+    isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !flipAct);
+  const isFlipUnlimited = Boolean(
+    flipAct && (flipAct.mode === 'unlimited' || flipAct.remaining === null),
+  );
+  const flipServerRemaining = flipAct
+    ? isFlipUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, flipAct.remaining ?? 0)
+    : null;
+  const effectiveFlipLeft = flipAct
+    ? (flipServerRemaining ?? 0)
+    : isFlipQuotaUnready
+      ? 0
+      : flip.todayLeft;
+  const effectiveFlipCap = flipAct
+    ? Math.max(flipAct.limit ?? 4, isFlipUnlimited ? 4 : (flipServerRemaining ?? 0))
+    : flipDailyCap;
+  const isFlipExhausted = flipAct
+    ? !isFlipUnlimited && (flipServerRemaining ?? 0) <= 0
+    : isFlipQuotaUnready
+      ? false
+      : flip.todayLeft <= 0;
+
+  const dreamAct =
+    quota?.status === 'ready' ? (quota.state?.activities.dream_space ?? null) : null;
+  const isDreamQuotaUnready =
+    isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !dreamAct);
+  const isDreamUnlimited = Boolean(
+    dreamAct && (dreamAct.mode === 'unlimited' || dreamAct.remaining === null),
+  );
+  const dreamServerRemaining = dreamAct
+    ? isDreamUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, dreamAct.remaining ?? 0)
+    : null;
+  const effectiveDreamLeft = dreamAct
+    ? (dreamServerRemaining ?? 0)
+    : isDreamQuotaUnready
+      ? 0
+      : dream.triesLeft;
+  const effectiveDreamCap = dreamAct
+    ? Math.max(dreamAct.limit ?? 3, isDreamUnlimited ? 3 : (dreamServerRemaining ?? 0))
+    : 3;
+  const isDreamExhausted = dreamAct
+    ? !isDreamUnlimited && (dreamServerRemaining ?? 0) <= 0
+    : isDreamQuotaUnready
+      ? false
+      : dream.triesLeft <= 0;
 
   const handleStartKingRoad = async () => {
     if (kingRoadBusy) return;
@@ -5648,11 +6373,58 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   };
 
   // ---- Flip Card Handlers ----
-  const handleFlipOrb = (idx: number) => {
-    if (flip.flipped.includes(idx)) return;
-    if (flip.todayLeft <= 0) {
-      onToast('今日翻牌次数已用完，每日 00:00 刷新，明天再来继续吧！');
+  const handleResetFlipBoard = () => {
+    if (flipBusy || isFlipQuotaUnready || isFlipExhausted) return;
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      return {
+        ...h,
+        v3: {
+          ...h.v3,
+          flipCard: {
+            ...h.v3.flipCard,
+            flipped: [],
+            revealedValues: [],
+          },
+        },
+      };
+    });
+    audio.playSfx('buff');
+    onToast('星光板已焕新，继续翻开星光琥珀球吧！');
+  };
+
+  const handleFlipOrb = async (idx: number) => {
+    if (flipBusy || flip.flipped.includes(idx)) return;
+    if (isFlipQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
       return;
+    }
+    if (isFlipExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast(
+        flipAct
+          ? '今日翻牌次数已用完，可使用重置券加次或等每日 00:00 刷新！'
+          : '今日翻牌次数已用完，每日 00:00 刷新，明天再来继续吧！',
+      );
+      return;
+    }
+    let mirroredRemaining: number | null = null;
+    if (flipAct) {
+      setFlipBusy(true);
+      try {
+        const qRes = await quota!.consume('flip_card', 1);
+        if (!qRes) {
+          onToast('今日翻牌次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        mirroredRemaining =
+          qRes.activity.mode === 'unlimited' || qRes.activity.remaining === null
+            ? 99
+            : Math.max(0, qRes.activity.remaining);
+      } finally {
+        setFlipBusy(false);
+      }
     }
     const baseReward = FLIP_ORB_REWARDS[Math.floor(Math.random() * FLIP_ORB_REWARDS.length)];
     const reward = doubleGrowthActive ? baseReward * 2 : baseReward;
@@ -5663,7 +6435,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
       const f = h.v3.flipCard;
-      if (f.todayLeft <= 0 || f.flipped.includes(idx)) return prev;
+      if (f.flipped.includes(idx)) return prev;
+      if (!flipAct && f.todayLeft <= 0) return prev;
       const nextRev = Array.from({ length: 12 }, (_, i) => f.revealedValues[i] ?? 0);
       nextRev[idx] = reward;
       const costumeBonus = COSTUMES_BY_ID[h.equippedCostumeId]?.bonus;
@@ -5689,7 +6462,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
             ...h.v3,
             flipCard: {
               ...f,
-              todayLeft: f.todayLeft - 1,
+              lastDay: quota?.status === 'ready' ? quota.displayDate : f.lastDay,
+              todayLeft: mirroredRemaining !== null ? mirroredRemaining : Math.max(0, f.todayLeft - 1),
               totalLeft: Math.max(0, f.totalLeft - 1),
               flipped: [...f.flipped, idx],
               revealedValues: nextRev,
@@ -5707,10 +6481,54 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   };
 
   // ---- Dream Space Handlers ----
-  const handleStartDreamNeedle = () => {
-    if (dream.triesLeft <= 0) {
-      onToast('今日幻梦空间次数已用完，每日 00:00 刷新，明天再来继续吧！');
+  const handleStartDreamNeedle = async () => {
+    if (dreamBusy) return;
+    if (isDreamQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
       return;
+    }
+    if (isDreamExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast(
+        dreamAct
+          ? '今日幻梦空间次数已用完，可使用重置券加次或等每日 00:00 刷新！'
+          : '今日幻梦空间次数已用完，每日 00:00 刷新，明天再来继续吧！',
+      );
+      return;
+    }
+    if (dreamAct) {
+      setDreamBusy(true);
+      try {
+        const qRes = await quota!.consume('dream_space', 1);
+        if (!qRes) {
+          onToast('今日幻梦空间次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        const mirroredRemaining =
+          qRes.activity.mode === 'unlimited' || qRes.activity.remaining === null
+            ? 99
+            : Math.max(0, qRes.activity.remaining);
+        dreamAttemptPaidRef.current = true;
+        onUpdateSave((prev) => {
+          const h = ensureV3State(prev);
+          return {
+            ...h,
+            v3: {
+              ...h.v3,
+              dreamSpace: {
+                ...h.v3.dreamSpace,
+                lastDay: qRes.serverDate,
+                triesLeft: mirroredRemaining,
+              },
+            },
+          };
+        });
+      } finally {
+        setDreamBusy(false);
+      }
+    } else {
+      dreamAttemptPaidRef.current = false;
     }
     setDreamResult('none');
     needleRef.current = 8;
@@ -5726,15 +6544,17 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     const pos = needleRef.current;
     const isBullseye = pos >= 46 && pos <= 54;
     const isGreen = pos >= 38 && pos <= 62;
+    const alreadyPaidServer = dreamAttemptPaidRef.current;
 
     if (isBullseye) {
+      dreamAttemptPaidRef.current = false;
       setDreamResult('bullseye');
       const isShiny = Math.random() < 0.16;
       const pet = createSpriteInstance(dreamSpecies.id, 18, {
         crownTarget: isShiny ? 5 : 4,
         isShiny,
         caughtMap: '幻梦空间 · 完美共鸣',
-        caughtDate: getVirtualDayKey(hydrated),
+        caughtDate: quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated),
       });
       const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
       onUpdateSave((prev) => {
@@ -5749,7 +6569,9 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               ...h.v3,
               dreamSpace: {
                 ...h.v3.dreamSpace,
-                triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+                triesLeft: alreadyPaidServer
+                  ? h.v3.dreamSpace.triesLeft
+                  : Math.max(0, h.v3.dreamSpace.triesLeft - 1),
                 featuredSpeciesId: nextPick,
               },
             },
@@ -5769,6 +6591,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       audio.playSfx('rouletteWin');
       onToast(`命中绿区！【${dreamSpecies.name}】已大幅虚弱，可直接尝试免费捕捉或进入对战！`);
     } else {
+      dreamAttemptPaidRef.current = false;
       setDreamResult('miss');
       const bonusDonut = vipLv >= 2 ? 'donut_mid' : 'donut_small';
       onUpdateSave((prev) => {
@@ -5781,7 +6604,9 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
             ...h.v3,
             dreamSpace: {
               ...h.v3.dreamSpace,
-              triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+              triesLeft: alreadyPaidServer
+                ? h.v3.dreamSpace.triesLeft
+                : Math.max(0, h.v3.dreamSpace.triesLeft - 1),
             },
           },
         };
@@ -5791,7 +6616,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         `差一点点！获得幻梦安抚礼：300 珍珠 + ${vipLv >= 2 ? '中甜甜圈' : '小甜甜圈'} ×1！`,
       );
     }
-  }, [dreamRunning, dreamSpecies, hydrated, onPickupToast, onToast, onUpdateSave, vipLv]);
+  }, [dreamRunning, dreamSpecies, hydrated, onPickupToast, onToast, onUpdateSave, quota, vipLv]);
 
   useEffect(() => {
     if (!dreamRunning || tab !== 'dream') return;
@@ -5805,15 +6630,46 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [dreamRunning, tab, handleStopDreamNeedle]);
 
-  const handleDreamQuickCatch = () => {
-    if (dreamResult !== 'weakened') return;
+  const handleDreamQuickCatch = async () => {
+    if (dreamResult !== 'weakened' || dreamBusy) return;
+    if (isDreamQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
+    let alreadyPaidServer = dreamAttemptPaidRef.current;
+    let mirroredRemaining: number | null = null;
+    if (dreamAct && !alreadyPaidServer) {
+      if (isDreamExhausted) {
+        audio.playSfx('errorBuzz');
+        onToast('今日幻梦空间次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+        return;
+      }
+      setDreamBusy(true);
+      try {
+        const qRes = await quota!.consume('dream_space', 1);
+        if (!qRes) {
+          onToast('今日幻梦空间次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        alreadyPaidServer = true;
+        mirroredRemaining =
+          qRes.activity.mode === 'unlimited' || qRes.activity.remaining === null
+            ? 99
+            : Math.max(0, qRes.activity.remaining);
+      } finally {
+        setDreamBusy(false);
+      }
+    }
+    dreamAttemptPaidRef.current = false;
+
     const ok = Math.random() < 0.78;
     const nextPick = DREAM_SPACE_POOL[Math.floor(Math.random() * DREAM_SPACE_POOL.length)];
     if (ok) {
       const pet = createSpriteInstance(dreamSpecies.id, 18, {
         crownTarget: Math.random() < 0.35 ? 4 : 3,
         caughtMap: '幻梦空间',
-        caughtDate: getVirtualDayKey(hydrated),
+        caughtDate: quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated),
       });
       const destIsParty = hydrated.party.length < MAX_PARTY_SIZE;
       onUpdateSave((prev) => {
@@ -5826,7 +6682,12 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               ...h.v3,
               dreamSpace: {
                 ...h.v3.dreamSpace,
-                triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+                triesLeft:
+                  mirroredRemaining !== null
+                    ? mirroredRemaining
+                    : alreadyPaidServer
+                      ? h.v3.dreamSpace.triesLeft
+                      : Math.max(0, h.v3.dreamSpace.triesLeft - 1),
                 featuredSpeciesId: nextPick,
               },
             },
@@ -5852,7 +6713,12 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
             ...h.v3,
             dreamSpace: {
               ...h.v3.dreamSpace,
-              triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+              triesLeft:
+                mirroredRemaining !== null
+                  ? mirroredRemaining
+                  : alreadyPaidServer
+                    ? h.v3.dreamSpace.triesLeft
+                    : Math.max(0, h.v3.dreamSpace.triesLeft - 1),
             },
           },
         };
@@ -5863,12 +6729,92 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     setDreamResult('none');
   };
 
+  const handleEnterDreamBattle = async () => {
+    if (!onStartDreamBattle || dreamBusy) return;
+    if (isDreamQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
+    let alreadyPaidServer = dreamAttemptPaidRef.current;
+    let mirroredRemaining: number | null = null;
+    if (dreamAct && !alreadyPaidServer) {
+      if (isDreamExhausted) {
+        audio.playSfx('errorBuzz');
+        onToast('今日幻梦空间次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+        return;
+      }
+      setDreamBusy(true);
+      try {
+        const qRes = await quota!.consume('dream_space', 1);
+        if (!qRes) {
+          onToast('今日幻梦空间次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        alreadyPaidServer = true;
+        mirroredRemaining =
+          qRes.activity.mode === 'unlimited' || qRes.activity.remaining === null
+            ? 99
+            : Math.max(0, qRes.activity.remaining);
+      } finally {
+        setDreamBusy(false);
+      }
+    }
+    dreamAttemptPaidRef.current = false;
+    setDreamResult('none');
+    onUpdateSave((prev) => {
+      const h = ensureV3State(prev);
+      return {
+        ...h,
+        v3: {
+          ...h.v3,
+          dreamSpace: {
+            ...h.v3.dreamSpace,
+            triesLeft:
+              mirroredRemaining !== null
+                ? mirroredRemaining
+                : alreadyPaidServer
+                  ? h.v3.dreamSpace.triesLeft
+                  : Math.max(0, h.v3.dreamSpace.triesLeft - 1),
+          },
+        },
+      };
+    });
+    onStartDreamBattle({
+      speciesId: dreamSpecies.id,
+      level: 18,
+      weakenRatio: 0.35,
+    });
+  };
+
   const NAV_CARDS: ReadonlyArray<{ id: ActivityHubTab; title: string; sub: string; badge?: string }> = [
     { id: 'meicaolu', title: '美草鹿传说', sub: '#339 仙女鹿', badge: `${pity.attempts}/20` },
     { id: 'dragon', title: '七星神龙', sub: '#255 仙女龙', badge: `${Math.min(7, dragonOrbs)}/7` },
     { id: 'weather', title: '绝版气象馆', sub: '9 宠轮盘', badge: `${wh.wins}/9胜` },
-    { id: 'flip', title: '经验翻翻乐', sub: '4×3 星光球', badge: `余${flip.todayLeft}` },
-    { id: 'dream', title: '幻梦空间', sub: '时机捉宠', badge: `余${dream.triesLeft}` },
+    {
+      id: 'flip',
+      title: '经验翻翻乐',
+      sub: '4×3 星光球',
+      badge: isFlipQuotaUnready
+        ? quota?.status === 'loading'
+          ? '读取中'
+          : '待重试'
+        : isFlipUnlimited
+          ? '不限'
+          : `余${effectiveFlipLeft}`,
+    },
+    {
+      id: 'dream',
+      title: '幻梦空间',
+      sub: '时机捉宠',
+      badge: isDreamQuotaUnready
+        ? quota?.status === 'loading'
+          ? '读取中'
+          : '待重试'
+        : isDreamUnlimited
+          ? '不限'
+          : `余${effectiveDreamLeft}`,
+    },
     {
       id: 'king_road',
       title: '精灵王之路',
@@ -6644,123 +7590,153 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
             flex: 1,
             display: 'flex',
             flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 10,
-            padding: '10px 14px',
-            borderRadius: 11,
-            background: 'radial-gradient(circle at 50% 25%, #24457E 0%, #0D1E3D 82%)',
-            border: '2px solid #5D92D8',
+            gap: 7,
+            minHeight: 0,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 17, fontWeight: 900, color: '#FFE878' }}>
-                经验翻翻乐（4×3 星光琥珀球）
-              </span>
-              <span
-                className="tabular"
-                style={{
-                  padding: '2px 10px',
-                  borderRadius: 999,
-                  background: '#09152B',
-                  border: '1.5px solid #FFD34F',
-                  color: '#FFE878',
-                  fontSize: 13,
-                  fontWeight: 900,
-                }}
-              >
-                今日剩余 {flip.todayLeft} / {flipDailyCap}
-              </span>
-              {doubleGrowthActive && <DoubleGrowthBadge compact />}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span className="tabular" style={{ fontSize: 13.5, fontWeight: 900, color: '#86EFAC' }}>
-                累计获得经验：{flip.earnedExp.toLocaleString()}
-              </span>
-              {flip.todayLeft <= 0 && (
-                <span
-                  style={{
-                    padding: '3px 10px',
-                    borderRadius: 999,
-                    background: '#09152B',
-                    border: '1.5px solid #5D92D8',
-                    color: '#CFE3FF',
-                    fontSize: 12,
-                    fontWeight: 900,
-                  }}
-                >
-                  每日 00:00 刷新，明天再来继续吧！
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* 4x3 Grid of 12 Glowing Amber Orbs */}
-          <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
-            {Array.from({ length: 12 }).map((_, idx) => {
-              const isOpen = flip.flipped.includes(idx);
-              const val = flip.revealedValues[idx] ?? 0;
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  disabled={isOpen || flip.todayLeft <= 0}
-                  onClick={() => handleFlipOrb(idx)}
-                  style={{
-                    borderRadius: 12,
-                    background: isOpen
-                      ? 'linear-gradient(180deg, #FFF7CC 0%, #F5B82E 100%)'
-                      : 'radial-gradient(circle at 38% 30%, #FFE88A 0%, #F59E0B 48%, #9A3F06 100%)',
-                    border: isOpen ? '2.5px solid #1B0904' : '2.5px solid #FFE878',
-                    boxShadow: isOpen
-                      ? 'inset 0 2px 0 #FFFFFF, 0 2px 0 #1B0904'
-                      : '0 0 14px rgba(255, 194, 48, 0.45), inset 0 4px 8px rgba(255,255,255,0.45), 0 3px 0 #1B0904',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 3,
-                    color: '#2B0F02',
-                    transition: 'transform 90ms ease, filter 90ms ease',
-                  }}
-                >
-                  {isOpen ? (
-                    <>
-                      <span style={{ fontSize: 12.5, fontWeight: 900, color: '#7C2D12' }}>经验爆发</span>
-                      <span className="tabular" style={{ fontSize: 19, fontWeight: 900, color: '#B82E06' }}>
-                        +{val.toLocaleString()}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <HandPaintedIcon name="sparkle" size={26} color="#FFFDF5" />
-                      <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFFDF5' }} className="stroke-text">
-                        点我翻开
-                      </span>
-                    </>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          <ModalQuotaPanel quota={quota} activityKey="flip_card" onToast={onToast} compact />
 
           <div
             style={{
+              flex: 1,
+              minHeight: 0,
               display: 'flex',
-              alignItems: 'center',
+              flexDirection: 'column',
               justifyContent: 'space-between',
-              fontSize: 13,
-              fontWeight: 900,
-              color: '#D8EAFF',
+              gap: 8,
+              padding: '8px 12px',
+              borderRadius: 11,
+              background: 'radial-gradient(circle at 50% 25%, #24457E 0%, #0D1E3D 82%)',
+              border: '2px solid #5D92D8',
             }}
           >
-            <span>
-              单球奖励：
-              {doubleGrowthActive ? '+3,000 ~ +16,000 经验（双倍成长 ×2，直发首宠）' : '+1,500 ~ +8,000 经验（直发首宠）'}
-            </span>
-            <span style={{ color: '#FFE878' }}>
-              本板里程碑：翻 3 球赠「中甜甜圈 ×1」· 翻 6 球赠「大甜甜圈 ×1」
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 16, fontWeight: 900, color: '#FFE878' }}>
+                  经验翻翻乐（4×3 星光琥珀球）
+                </span>
+                <span
+                  className="tabular"
+                  style={{
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    background: '#09152B',
+                    border: '1.5px solid #FFD34F',
+                    color: '#FFE878',
+                    fontSize: 12.5,
+                    fontWeight: 900,
+                  }}
+                >
+                  {isFlipQuotaUnready
+                    ? getQuotaBlockingButtonLabel(quota)
+                    : isFlipUnlimited
+                      ? '不限次数'
+                      : `今日剩余 ${effectiveFlipLeft} / ${effectiveFlipCap}`}
+                </span>
+                {doubleGrowthActive && <DoubleGrowthBadge compact />}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="tabular" style={{ fontSize: 13, fontWeight: 900, color: '#86EFAC' }}>
+                  累计获得经验：{flip.earnedExp.toLocaleString()}
+                </span>
+                {flip.flipped.length >= 12 && !isFlipExhausted && !isFlipQuotaUnready && (
+                  <button
+                    type="button"
+                    className="flash-btn-primary"
+                    onClick={handleResetFlipBoard}
+                    style={{ padding: '3px 10px', fontSize: 12 }}
+                  >
+                    换一板星光球
+                  </button>
+                )}
+                {isFlipExhausted && (
+                  <span
+                    style={{
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      background: '#09152B',
+                      border: '1.5px solid #5D92D8',
+                      color: '#CFE3FF',
+                      fontSize: 12,
+                      fontWeight: 900,
+                    }}
+                  >
+                    {flipAct ? '可用上方重置券加次或明日零点刷新' : '每日 00:00 刷新，明天再来继续吧！'}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* 4x3 Grid of 12 Glowing Amber Orbs */}
+            <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+              {Array.from({ length: 12 }).map((_, idx) => {
+                const isOpen = flip.flipped.includes(idx);
+                const val = flip.revealedValues[idx] ?? 0;
+                const disabled = isOpen || flipBusy || isFlipQuotaUnready || isFlipExhausted;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => void handleFlipOrb(idx)}
+                    style={{
+                      borderRadius: 11,
+                      background: isOpen
+                        ? 'linear-gradient(180deg, #FFF7CC 0%, #F5B82E 100%)'
+                        : 'radial-gradient(circle at 38% 30%, #FFE88A 0%, #F59E0B 48%, #9A3F06 100%)',
+                      border: isOpen ? '2.5px solid #1B0904' : '2.5px solid #FFE878',
+                      boxShadow: isOpen
+                        ? 'inset 0 2px 0 #FFFFFF, 0 2px 0 #1B0904'
+                        : '0 0 12px rgba(255, 194, 48, 0.42), inset 0 4px 8px rgba(255,255,255,0.45), 0 3px 0 #1B0904',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 2,
+                      color: '#2B0F02',
+                      opacity: !isOpen && disabled ? 0.58 : 1,
+                      transition: 'transform 90ms ease, filter 90ms ease',
+                    }}
+                  >
+                    {isOpen ? (
+                      <>
+                        <span style={{ fontSize: 12, fontWeight: 900, color: '#7C2D12' }}>经验爆发</span>
+                        <span className="tabular" style={{ fontSize: 17.5, fontWeight: 900, color: '#B82E06' }}>
+                          +{val.toLocaleString()}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <HandPaintedIcon name="sparkle" size={22} color="#FFFDF5" />
+                        <span style={{ fontSize: 13, fontWeight: 900, color: '#FFFDF5' }} className="stroke-text">
+                          {flipBusy ? '翻开中…' : '点我翻开'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                fontSize: 12.5,
+                fontWeight: 900,
+                color: '#D8EAFF',
+                gap: 8,
+              }}
+            >
+              <span>
+                单球奖励：
+                {doubleGrowthActive ? '+3,000 ~ +16,000 经验（双倍成长 ×2，直发首宠）' : '+1,500 ~ +8,000 经验（直发首宠）'}
+              </span>
+              <span style={{ color: '#FFE878' }}>
+                本板里程碑：翻 3 球赠「中甜甜圈 ×1」· 翻 6 球赠「大甜甜圈 ×1」
+              </span>
+            </div>
           </div>
         </div>
       )}
@@ -6769,225 +7745,233 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         <div
           style={{
             flex: 1,
-            borderRadius: 11,
-            padding: '14px 20px',
-            background:
-              'radial-gradient(circle at 50% 35%, #4C1D95 0%, #24104A 56%, #120826 100%)',
-            border: '2.5px solid #C084FC',
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
+            gap: 7,
+            minHeight: 0,
           }}
         >
-          <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 17, fontWeight: 900, color: '#F5D0FE' }}>
-              ✦ 幻梦空间 · 神秘精灵邂逅
-            </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span
-                className="tabular"
-                style={{
-                  padding: '2px 11px',
-                  borderRadius: 999,
-                  background: '#1C0938',
-                  border: '1.5px solid #E879F9',
-                  color: '#FAE8FF',
-                  fontSize: 13,
-                  fontWeight: 900,
-                }}
-              >
-                今日剩余 {dream.triesLeft} / 3 次
-              </span>
-              <button
-                type="button"
-                className="flash-btn-secondary"
-                disabled={dreamRunning}
-                onClick={() => {
-                  const next =
-                    DREAM_SPACE_POOL[
-                      (DREAM_SPACE_POOL.indexOf(dreamSpecies.id as (typeof DREAM_SPACE_POOL)[number]) + 1) %
-                        DREAM_SPACE_POOL.length
-                    ];
-                  onUpdateSave((prev) => {
-                    const h = ensureV3State(prev);
-                    return {
-                      ...h,
-                      v3: { ...h.v3, dreamSpace: { ...h.v3.dreamSpace, featuredSpeciesId: next } },
-                    };
-                  });
-                  setDreamResult('none');
-                  audio.playSfx('click');
-                }}
-                style={{ padding: '4px 10px', fontSize: 12.5 }}
-              >
-                换一只精灵
-              </button>
-            </div>
-          </div>
+          <ModalQuotaPanel quota={quota} activityKey="dream_space" onToast={onToast} compact />
 
-          {/* Floating Mystery Pet in Nebula Ring */}
           <div
             style={{
-              position: 'relative',
-              width: 196,
-              height: 168,
-              borderRadius: '50%',
-              background: 'radial-gradient(circle, rgba(232,121,249,0.34), transparent 72%)',
-              border: '2.5px solid rgba(245, 208, 254, 0.65)',
+              flex: 1,
+              minHeight: 0,
+              borderRadius: 11,
+              padding: '9px 16px',
+              background:
+                'radial-gradient(circle at 50% 35%, #4C1D95 0%, #24104A 56%, #120826 100%)',
+              border: '2.5px solid #C084FC',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
             }}
           >
-            <SpriteArt speciesId={dreamSpecies.id} size={136} className="sprite-idle" />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: -8 }}>
-              <span style={{ fontSize: 14, fontWeight: 900, color: '#FFFFFF' }} className="stroke-text">
-                {dreamSpecies.name}
+            <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 16, fontWeight: 900, color: '#F5D0FE' }}>
+                ✦ 幻梦空间 · 神秘精灵邂逅
               </span>
-              {dreamSpecies.types.map((t) => (
-                <TypePill key={t} type={t} />
-              ))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span
+                  className="tabular"
+                  style={{
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    background: '#1C0938',
+                    border: '1.5px solid #E879F9',
+                    color: '#FAE8FF',
+                    fontSize: 12.5,
+                    fontWeight: 900,
+                  }}
+                >
+                  {isDreamQuotaUnready
+                    ? getQuotaBlockingButtonLabel(quota)
+                    : isDreamUnlimited
+                      ? '不限次数'
+                      : `今日剩余 ${effectiveDreamLeft} / ${effectiveDreamCap} 次`}
+                </span>
+                <button
+                  type="button"
+                  className="flash-btn-secondary"
+                  disabled={dreamRunning || dreamBusy || dreamResult === 'weakened'}
+                  onClick={() => {
+                    const next =
+                      DREAM_SPACE_POOL[
+                        (DREAM_SPACE_POOL.indexOf(dreamSpecies.id as (typeof DREAM_SPACE_POOL)[number]) + 1) %
+                          DREAM_SPACE_POOL.length
+                      ];
+                    onUpdateSave((prev) => {
+                      const h = ensureV3State(prev);
+                      return {
+                        ...h,
+                        v3: { ...h.v3, dreamSpace: { ...h.v3.dreamSpace, featuredSpeciesId: next } },
+                      };
+                    });
+                    setDreamResult('none');
+                    audio.playSfx('click');
+                  }}
+                  style={{ padding: '4px 10px', fontSize: 12 }}
+                >
+                  换一只精灵
+                </button>
+              </div>
             </div>
-          </div>
 
-          {/* Interactive Oscillating Timing-Needle Bar */}
-          <div style={{ width: '100%', maxWidth: 580, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {/* Floating Mystery Pet in Nebula Ring */}
             <div
               style={{
                 position: 'relative',
-                height: 30,
-                borderRadius: 999,
-                background: '#16082E',
-                border: '3px solid #1B0904',
-                boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.7), 0 0 12px rgba(192,132,252,0.45)',
-                overflow: 'hidden',
+                width: 176,
+                height: 132,
+                borderRadius: '50%',
+                background: 'radial-gradient(circle, rgba(232,121,249,0.34), transparent 72%)',
+                border: '2.5px solid rgba(245, 208, 254, 0.65)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
             >
-              {/* Green sweet-spot zone (38% ~ 62%) */}
-              <div
-                style={{
-                  position: 'absolute',
-                  left: '38%',
-                  width: '24%',
-                  top: 0,
-                  bottom: 0,
-                  background: 'linear-gradient(180deg, #86EFAC 0%, #22C55E 100%)',
-                }}
-              />
-              {/* Gold bullseye zone (46% ~ 54%) */}
-              <div
-                style={{
-                  position: 'absolute',
-                  left: '46%',
-                  width: '8%',
-                  top: 0,
-                  bottom: 0,
-                  background: 'linear-gradient(180deg, #FFF7AE 0%, #F59E0B 100%)',
-                }}
-              />
-              {/* Moving Needle */}
-              <div
-                style={{
-                  position: 'absolute',
-                  left: `calc(${needlePos.toFixed(1)}% - 5px)`,
-                  top: -2,
-                  bottom: -2,
-                  width: 10,
-                  borderRadius: 4,
-                  background: '#FFFFFF',
-                  border: '2px solid #1B0904',
-                  boxShadow: '0 0 10px #FFFFFF',
-                }}
-              />
+              <SpriteArt speciesId={dreamSpecies.id} size={108} className="sprite-idle" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: -8 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFFFFF' }} className="stroke-text">
+                  {dreamSpecies.name}
+                </span>
+                {dreamSpecies.types.map((t) => (
+                  <TypePill key={t} type={t} />
+                ))}
+              </div>
             </div>
-            <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 900, color: '#E9D5FF' }}>
-              指针停在 <span style={{ color: '#86EFAC' }}>绿色区</span> 削弱精灵 · 命中正中{' '}
-              <span style={{ color: '#FFE866' }}>金色心区</span> 直接 100% 免费收服！
-            </div>
-          </div>
 
-          {/* Dream Action Buttons */}
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            {dreamResult === 'weakened' ? (
-              <>
+            {/* Interactive Oscillating Timing-Needle Bar */}
+            <div style={{ width: '100%', maxWidth: 580, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div
+                style={{
+                  position: 'relative',
+                  height: 26,
+                  borderRadius: 999,
+                  background: '#16082E',
+                  border: '3px solid #1B0904',
+                  boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.7), 0 0 12px rgba(192,132,252,0.45)',
+                  overflow: 'hidden',
+                }}
+              >
+                {/* Green sweet-spot zone (38% ~ 62%) */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: '38%',
+                    width: '24%',
+                    top: 0,
+                    bottom: 0,
+                    background: 'linear-gradient(180deg, #86EFAC 0%, #22C55E 100%)',
+                  }}
+                />
+                {/* Gold bullseye zone (46% ~ 54%) */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: '46%',
+                    width: '8%',
+                    top: 0,
+                    bottom: 0,
+                    background: 'linear-gradient(180deg, #FFF7AE 0%, #F59E0B 100%)',
+                  }}
+                />
+                {/* Moving Needle */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `calc(${needlePos.toFixed(1)}% - 5px)`,
+                    top: -2,
+                    bottom: -2,
+                    width: 10,
+                    borderRadius: 4,
+                    background: '#FFFFFF',
+                    border: '2px solid #1B0904',
+                    boxShadow: '0 0 10px #FFFFFF',
+                  }}
+                />
+              </div>
+              <div style={{ textAlign: 'center', fontSize: 12.5, fontWeight: 900, color: '#E9D5FF' }}>
+                指针停在 <span style={{ color: '#86EFAC' }}>绿色区</span> 削弱精灵 · 命中正中{' '}
+                <span style={{ color: '#FFE866' }}>金色心区</span> 直接 100% 免费收服！
+              </div>
+            </div>
+
+            {/* Dream Action Buttons */}
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              {dreamResult === 'weakened' ? (
+                <>
+                  <button
+                    type="button"
+                    className="sn-btn-slant"
+                    disabled={dreamBusy || isDreamQuotaUnready}
+                    onClick={() => void handleDreamQuickCatch()}
+                    style={{ padding: '8px 20px', fontSize: 14.5 }}
+                  >
+                    <HandPaintedIcon name="sparkle" size={16} />
+                    <span>{dreamBusy ? '捕捉中…' : '直接免费捕捉（高成功率！）'}</span>
+                  </button>
+                  {onStartDreamBattle && (
+                    <button
+                      type="button"
+                      className="flash-btn-blue"
+                      disabled={dreamBusy || isDreamQuotaUnready}
+                      onClick={() => void handleEnterDreamBattle()}
+                      style={{ padding: '8px 16px', fontSize: 14 }}
+                    >
+                      {dreamBusy ? '进入中…' : '进入虚弱对战（剩 35% 血）'}
+                    </button>
+                  )}
+                </>
+              ) : dreamRunning ? (
                 <button
                   type="button"
                   className="sn-btn-slant"
-                  onClick={handleDreamQuickCatch}
-                  style={{ padding: '10px 22px', fontSize: 15 }}
+                  onClick={handleStopDreamNeedle}
+                  style={{ padding: '9px 30px', fontSize: 15.5, minHeight: 40 }}
                 >
-                  <HandPaintedIcon name="sparkle" size={16} />
-                  <span>直接免费捕捉（高成功率！）</span>
+                  <HandPaintedIcon name="sparkle" size={17} />
+                  <span>锁定星光！</span>
                 </button>
-                {onStartDreamBattle && (
-                  <button
-                    type="button"
-                    className="flash-btn-blue"
-                    onClick={() => {
-                      setDreamResult('none');
-                      onUpdateSave((prev) => {
-                        const h = ensureV3State(prev);
-                        return {
-                          ...h,
-                          v3: {
-                            ...h.v3,
-                            dreamSpace: {
-                              ...h.v3.dreamSpace,
-                              triesLeft: Math.max(0, h.v3.dreamSpace.triesLeft - 1),
-                            },
-                          },
-                        };
-                      });
-                      onStartDreamBattle({
-                        speciesId: dreamSpecies.id,
-                        level: 18,
-                        weakenRatio: 0.35,
-                      });
-                    }}
-                    style={{ padding: '10px 18px', fontSize: 14.5 }}
-                  >
-                    进入虚弱对战（剩 35% 血）
-                  </button>
-                )}
-              </>
-            ) : dreamRunning ? (
-              <button
-                type="button"
-                className="sn-btn-slant"
-                onClick={handleStopDreamNeedle}
-                style={{ padding: '11px 32px', fontSize: 16.5, minHeight: 44 }}
-              >
-                <HandPaintedIcon name="sparkle" size={18} />
-                <span>锁定星光！</span>
-              </button>
-            ) : dream.triesLeft <= 0 ? (
-              <div
-                style={{
-                  padding: '9px 18px',
-                  borderRadius: 999,
-                  background: 'rgba(28, 9, 56, 0.9)',
-                  border: '2px solid #C084FC',
-                  color: '#F5D0FE',
-                  fontSize: 13.5,
-                  fontWeight: 900,
-                }}
-              >
-                每日 00:00 刷新，明天再来继续吧！
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="sn-btn-slant"
-                onClick={handleStartDreamNeedle}
-                style={{ padding: '11px 30px', fontSize: 16, minHeight: 44 }}
-              >
-                <HandPaintedIcon name="sparkle" size={17} />
-                <span>开始星光共鸣</span>
-              </button>
-            )}
+              ) : isDreamExhausted ? (
+                <div
+                  style={{
+                    padding: '7px 16px',
+                    borderRadius: 999,
+                    background: 'rgba(28, 9, 56, 0.9)',
+                    border: '2px solid #C084FC',
+                    color: '#F5D0FE',
+                    fontSize: 13,
+                    fontWeight: 900,
+                  }}
+                >
+                  {dreamAct
+                    ? '今日幻梦次数已用完，可用上方重置券加次或明日零点刷新！'
+                    : '每日 00:00 刷新，明天再来继续吧！'}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="sn-btn-slant"
+                  disabled={dreamBusy || isDreamQuotaUnready}
+                  onClick={() => void handleStartDreamNeedle()}
+                  style={{ padding: '9px 28px', fontSize: 15.5, minHeight: 40 }}
+                >
+                  <HandPaintedIcon name="sparkle" size={17} />
+                  <span>
+                    {dreamBusy
+                      ? '开启共鸣中…'
+                      : isDreamQuotaUnready
+                        ? getQuotaBlockingButtonLabel(quota)
+                        : '开始星光共鸣'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -7209,13 +8193,14 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
   onUpdateSave,
   onToast,
   onClose,
+  quota,
   initialTab = 'activity',
   onNavigateTask,
   onPickupToast,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
   const effectiveQuwanId = quwanId || hydrated.quwanId;
-  const day = getVirtualDayKey(hydrated);
+  const day = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
   const act = hydrated.v3.dailyActivity;
   const hv = hydrated.v3.honorVip;
   const [tab, setTab] = useState<'activity' | 'vip'>(initialTab);
@@ -7223,6 +8208,33 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
     Math.min(9, Math.max(1, hv.level || 1)),
   );
   const [copiedId, setCopiedId] = useState(false);
+  const [signingHonor, setSigningHonor] = useState(false);
+  const [claimingChestThreshold, setClaimingChestThreshold] = useState<number | null>(null);
+
+  const isQuotaBlocking = isQuotaSyncBlocking(quota);
+  const chestAct =
+    quota?.status === 'ready' ? (quota.state?.activities.daily_activity_chest ?? null) : null;
+  const isChestQuotaUnready =
+    isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !chestAct);
+  const isChestUnlimited = Boolean(
+    chestAct && (chestAct.mode === 'unlimited' || chestAct.remaining === null),
+  );
+  const chestServerRemaining = chestAct
+    ? isChestUnlimited
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, chestAct.remaining ?? 0)
+    : null;
+  const isChestQuotaExhausted = Boolean(
+    chestAct && !isChestUnlimited && (chestServerRemaining ?? 0) <= 0,
+  );
+
+  const vipSignAct =
+    quota?.status === 'ready' ? (quota.state?.activities.honor_vip_sign ?? null) : null;
+  const isVipSignQuotaUnready =
+    isQuotaBlocking || Boolean(quota && quota.status !== 'guest' && !vipSignAct);
+  const isVipSignUnlimited = Boolean(
+    vipSignAct && (vipSignAct.mode === 'unlimited' || vipSignAct.remaining === null),
+  );
 
   useEffect(() => {
     setTab(initialTab);
@@ -7246,23 +8258,46 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
     });
   };
 
-  const signedHonorToday = hv.lastSignDay === day;
+  const localSignedToday = hv.lastSignDay === day;
+  const signedHonorToday = vipSignAct
+    ? (!isVipSignUnlimited && (vipSignAct.remaining ?? 1) <= 0) || localSignedToday
+    : isVipSignQuotaUnready
+      ? false
+      : localSignedToday;
   const nextTier = HONOR_VIP_TIERS.find((t) => t.level === hv.level + 1);
   const viewTier = HONOR_VIP_TIERS.find((t) => t.level === selectedVipLv) ?? HONOR_VIP_TIERS[0];
   const progressPct = Math.min(100, act.score);
 
-  const handleDailyHonorSign = () => {
+  const handleDailyHonorSign = async () => {
+    if (signingHonor) return;
+    if (isVipSignQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
     if (signedHonorToday) {
       onToast('今天已经完成荣誉签到啦，明天再来吧！');
       return;
+    }
+    if (vipSignAct) {
+      setSigningHonor(true);
+      try {
+        const res = await quota!.consume('honor_vip_sign', 1);
+        if (!res) {
+          onToast('今天已经完成荣誉签到啦，明日零点刷新再来吧！');
+          return;
+        }
+      } finally {
+        setSigningHonor(false);
+      }
     }
     const extraStamp = hv.level >= 3 ? 1 : 0;
     const shellBag = 15 + hv.level * 5;
     let promotedTo = 0;
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
-      const curDay = getVirtualDayKey(h);
-      if (h.v3.honorVip.lastSignDay === curDay) return prev;
+      const curDay = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(h);
+      if (h.v3.honorVip.lastSignDay === curDay && !isVipSignUnlimited) return prev;
       const g = grantHonorPoints(
         {
           ...h,
@@ -7290,10 +8325,33 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
     );
   };
 
-  const handleClaimChest = (threshold: number) => {
+  const handleClaimChest = async (threshold: number) => {
+    if (claimingChestThreshold !== null) return;
     const chest = DAILY_ACTIVITY_CHESTS.find((c) => c.threshold === threshold);
     if (!chest) return;
     if (act.score < threshold || act.claimedChests.includes(threshold)) return;
+    if (isChestQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getQuotaBlockingMessage(quota));
+      return;
+    }
+    if (isChestQuotaExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日活跃宝箱领取次数已用完，明日零点刷新再来吧！');
+      return;
+    }
+    if (chestAct) {
+      setClaimingChestThreshold(threshold);
+      try {
+        const res = await quota!.consume('daily_activity_chest', 1);
+        if (!res) {
+          onToast('今日活跃宝箱领取次数已用完，明日零点刷新再来吧！');
+          return;
+        }
+      } finally {
+        setClaimingChestThreshold(null);
+      }
+    }
     const extra = CHEST_BONUS_META[threshold] ?? { shells: 10, honor: 15 };
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
@@ -7436,13 +8494,36 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
               gap: 9,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 14.5, fontWeight: 900, color: '#FFE878' }} className="tabular">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 14.5, fontWeight: 900, color: '#FFE878', whiteSpace: 'nowrap' }} className="tabular">
                 今日活跃度：{act.score} / 100
               </span>
-              <span style={{ fontSize: 13, fontWeight: 800, color: '#F3D6A4' }}>
-                点击达标宝箱领取珍珠、邮票、贝壳、甜甜圈与荣誉 VIP 积分！
-              </span>
+              {isQuotaBlocking ? (
+                <CompactQuotaBlockingPill quota={quota} inline />
+              ) : quota?.status === 'ready' && chestAct ? (
+                <span
+                  className="tabular"
+                  style={{
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    background: '#220903',
+                    border: '1.5px solid #D99226',
+                    color: '#FFE8A3',
+                    fontSize: 12,
+                    fontWeight: 900,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {isChestUnlimited
+                    ? '宝箱不限次'
+                    : `今日可领宝箱 ${chestServerRemaining} / ${chestAct.limit ?? 4}`}
+                  {' · '}距刷新 {formatCountdown(quota.displayResetInMs)}
+                </span>
+              ) : (
+                <span style={{ fontSize: 13, fontWeight: 800, color: '#F3D6A4' }}>
+                  点击达标宝箱领取珍珠、邮票、贝壳、甜甜圈与荣誉 VIP 积分！
+                </span>
+              )}
             </div>
 
             <div
@@ -7467,14 +8548,18 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
               {DAILY_ACTIVITY_CHESTS.map((chest) => {
                 const claimed = act.claimedChests.includes(chest.threshold);
-                const ready = act.score >= chest.threshold && !claimed;
+                const ready =
+                  act.score >= chest.threshold &&
+                  !claimed &&
+                  !isChestQuotaUnready &&
+                  !isChestQuotaExhausted;
                 const extra = CHEST_BONUS_META[chest.threshold] ?? { shells: 10, honor: 15 };
                 return (
                   <button
                     key={chest.threshold}
                     type="button"
-                    disabled={!ready}
-                    onClick={() => handleClaimChest(chest.threshold)}
+                    disabled={!ready || claimingChestThreshold !== null}
+                    onClick={() => void handleClaimChest(chest.threshold)}
                     style={{
                       padding: '6px 9px',
                       borderRadius: 8,
@@ -7595,10 +8680,17 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
                     <button
                       type="button"
                       className="flash-btn-primary"
-                      onClick={handleDailyHonorSign}
+                      disabled={signedHonorToday || signingHonor || isVipSignQuotaUnready}
+                      onClick={() => void handleDailyHonorSign()}
                       style={{ padding: '5px 11px', fontSize: 12.5, whiteSpace: 'nowrap' }}
                     >
-                      立即签到
+                      {signingHonor
+                        ? '签到中…'
+                        : isVipSignQuotaUnready
+                          ? getQuotaBlockingButtonLabel(quota)
+                          : signedHonorToday
+                            ? '今日已签'
+                            : '立即签到'}
                     </button>
                   ) : (
                     <button
@@ -7621,12 +8713,14 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
         </>
       ) : (
         /* Free Honor VIP 1-9 Tab */
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 9, minHeight: 0 }}>
+          <CompactQuotaBlockingPill quota={quota} />
+
           {/* Prominent Zero-Pay Banner + Progress */}
           <div
             className="flash-subcard"
             style={{
-              padding: '11px 14px',
+              padding: '10px 14px',
               background:
                 'linear-gradient(90deg, rgba(96, 28, 12, 0.96) 0%, rgba(132, 48, 12, 0.96) 50%, rgba(96, 28, 12, 0.96) 100%)',
               borderColor: '#FFD34F',
@@ -7655,6 +8749,22 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
                   当前：{hv.level > 0 ? `荣誉 VIP ${hv.level}` : '见习训练师'} · 积分 {hv.points}
                   {nextTier ? ` / ${nextTier.requiredPoints}` : '（已满级！）'}
                 </span>
+                {quota?.status === 'ready' && (
+                  <span
+                    className="tabular"
+                    style={{
+                      padding: '1px 8px',
+                      borderRadius: 999,
+                      background: '#220903',
+                      border: '1px solid #D99226',
+                      color: '#FFE8A3',
+                      fontSize: 11.5,
+                      fontWeight: 900,
+                    }}
+                  >
+                    距刷新 {formatCountdown(quota.displayResetInMs)}
+                  </span>
+                )}
               </div>
               <div
                 style={{
@@ -7683,12 +8793,20 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
             <button
               type="button"
               className="sn-btn-slant"
-              disabled={signedHonorToday}
-              onClick={handleDailyHonorSign}
+              disabled={signedHonorToday || signingHonor || isVipSignQuotaUnready}
+              onClick={() => void handleDailyHonorSign()}
               style={{ padding: '10px 18px', fontSize: 14, flexShrink: 0 }}
             >
               <HandPaintedIcon name="star" size={16} />
-              <span>{signedHonorToday ? '今日已签到' : '每日签到 (+30积分+贝壳包)'}</span>
+              <span>
+                {signingHonor
+                  ? '签到中…'
+                  : isVipSignQuotaUnready
+                    ? getQuotaBlockingButtonLabel(quota)
+                    : signedHonorToday
+                      ? '今日已签到'
+                      : '每日签到 (+30积分+贝壳包)'}
+              </span>
             </button>
           </div>
 
@@ -8257,6 +9375,39 @@ function formatServerMailDate(iso: string): string {
   return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
 }
 
+function isLocalMailSupersededByServer(
+  localMail: MailMessage,
+  serverRefKeys: ReadonlySet<string>,
+): boolean {
+  if (serverRefKeys.size === 0) return false;
+  if (localMail.id === 'mail_welcome_yuanshen' && serverRefKeys.has('welcome_yuanshen')) {
+    return true;
+  }
+  if (
+    localMail.id.startsWith('mail_legend_meicaolu_') &&
+    serverRefKeys.has('legend_clear_meicaolu')
+  ) {
+    return true;
+  }
+  if (localMail.id.startsWith('mail_weather_3_') && serverRefKeys.has('weather_wins_3')) {
+    return true;
+  }
+  if (localMail.id.startsWith('mail_weather_6_') && serverRefKeys.has('weather_wins_6')) {
+    return true;
+  }
+  if (localMail.id.startsWith('mail_weather_9_') && serverRefKeys.has('weather_wins_9')) {
+    return true;
+  }
+  return false;
+}
+
+function getServerMailBadgeLabel(kind: string): string {
+  if (kind === 'feedback_thanks') return '反馈谢礼';
+  if (kind === 'welcome') return '启程贺信';
+  if (kind === 'milestone') return '里程碑贺礼';
+  return '官方回信';
+}
+
 export const MailBoxModal: React.FC<MailBoxModalProps> = ({
   save,
   onUpdateSave,
@@ -8268,7 +9419,17 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
   onClaimServerMail,
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
-  const localMails = hydrated.v3.mailbox;
+  const serverRefKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const m of serverMails) {
+      if (m.refKey) keys.add(m.refKey);
+    }
+    return keys;
+  }, [serverMails]);
+  const localMails = useMemo(
+    () => hydrated.v3.mailbox.filter((m) => !isLocalMailSupersededByServer(m, serverRefKeys)),
+    [hydrated.v3.mailbox, serverRefKeys],
+  );
 
   const pickDefaultKey = (srv: ServerPlayerMail[], loc: MailMessage[]): string => {
     const urgentSrv = srv.find((m) => !m.readAt || isServerMailUnclaimed(m));
@@ -8408,6 +9569,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
           const nextItems = { ...h.items };
           let p = 0;
           const nextMails = h.v3.mailbox.map((m) => {
+            if (isLocalMailSupersededByServer(m, serverRefKeys)) return m;
             if (m.rewardClaimed) return { ...m, read: true };
             const mp = m.rewardPearls ?? 0;
             const mi = m.itemIcon && ITEMS[m.itemIcon] ? m.itemIcon : undefined;
@@ -8566,7 +9728,7 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                           letterSpacing: '0.03em',
                         }}
                       >
-                        {isThanks ? '反馈谢礼' : '官方回信'}
+                        {getServerMailBadgeLabel(mail.kind)}
                       </span>
                       {mail.claimedAt && hasServerMailReward(mail) && (
                         <span
@@ -8602,7 +9764,9 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                     >
                       <span className="tabular">{formatServerMailDate(mail.createdAt).slice(0, 10)}</span>
                       {unclaimed && (
-                        <span style={{ color: '#B82E06', fontWeight: 900 }}>含谢礼!</span>
+                        <span style={{ color: '#B82E06', fontWeight: 900 }}>
+                          {isThanks ? '含谢礼!' : '含贺礼!'}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -8740,7 +9904,13 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                     }}
                   >
                     <HandPaintedIcon name="star" size={12} color="#FFE484" />
-                    <span>官方回信</span>
+                    <span>
+                      {currentServerMail.kind === 'welcome'
+                        ? '启程贺信'
+                        : currentServerMail.kind === 'milestone'
+                          ? '里程碑贺礼'
+                          : '官方回信'}
+                    </span>
                   </span>
                   {currentServerMail.kind === 'feedback_thanks' && (
                     <span
@@ -8885,7 +10055,11 @@ export const MailBoxModal: React.FC<MailBoxModalProps> = ({
                     onClick={() => void handleClaimServerMailClick(currentServerMail)}
                     style={{ padding: '8px 18px', fontSize: 14, whiteSpace: 'nowrap' }}
                   >
-                    {claimingServerId === currentServerMail.id ? '领取中…' : '领取谢礼'}
+                    {claimingServerId === currentServerMail.id
+                      ? '领取中…'
+                      : currentServerMail.kind === 'feedback_thanks'
+                        ? '领取谢礼'
+                        : '领取贺礼'}
                   </button>
                 )}
               </div>
