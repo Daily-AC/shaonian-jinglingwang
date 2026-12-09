@@ -250,6 +250,108 @@ export const StoryGlyph: React.FC<{
   );
 };
 
+/**
+ * Classic storybook mouse click-to-continue indicator with glowing orange-red
+ * left-button pulse (matches the iconic bottom-right dialogue continue prompt).
+ */
+export const StoryMousePrompt: React.FC<{
+  active?: boolean;
+  size?: number;
+}> = ({ active = true, size = 28 }) => {
+  const uid = React.useId().replace(/:/g, '');
+  const bodyGradId = `storyMouseBody_${uid}`;
+  const btnGradId = `storyMouseBtn_${uid}`;
+  return (
+    <svg
+      width={size}
+      height={Math.round(size * 1.18)}
+      viewBox="0 0 28 33"
+      aria-hidden="true"
+      className={`story-gh-mouse-svg${active ? ' story-gh-mouse-svg--active' : ''}`}
+      style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle' }}
+    >
+      <defs>
+        <linearGradient id={bodyGradId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#F5FCFF" />
+          <stop offset="56%" stopColor="#CBE8F7" />
+          <stop offset="100%" stopColor="#8DBEDB" />
+        </linearGradient>
+        <linearGradient id={btnGradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FF9642" />
+          <stop offset="55%" stopColor="#F24B1D" />
+          <stop offset="100%" stopColor="#C4250B" />
+        </linearGradient>
+      </defs>
+      {/* Crisp mouse shell */}
+      <rect
+        x="3.5"
+        y="3"
+        width="21"
+        height="27"
+        rx="10.5"
+        fill={`url(#${bodyGradId})`}
+        stroke="#1E0B03"
+        strokeWidth="2.4"
+      />
+      {/* Animated glowing left click button */}
+      <path
+        d="M14 4.2 H13.5 C8.5 4.2 4.7 8 4.7 13 V14.6 H14 Z"
+        fill={active ? `url(#${btnGradId})` : '#E2B488'}
+        className={active ? 'story-gh-mouse-lmb' : undefined}
+      />
+      {/* Top gloss sheen on right side */}
+      <path
+        d="M16.5 7.4 C19.4 7.8 21.4 10 21.6 12.8"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        opacity="0.82"
+      />
+      {/* Divider lines */}
+      <line x1="14" y1="3.4" x2="14" y2="14.8" stroke="#1E0B03" strokeWidth="2" />
+      <line x1="4.2" y1="14.8" x2="23.8" y2="14.8" stroke="#1E0B03" strokeWidth="2" />
+      {/* Tiny scroll wheel bead */}
+      <rect
+        x="12.6"
+        y="8.2"
+        width="2.8"
+        height="4.8"
+        rx="1.4"
+        fill="#FFF7D4"
+        stroke="#1E0B03"
+        strokeWidth="1.2"
+      />
+      {/* Soft highlight specular on lower body */}
+      <ellipse cx="10.2" cy="22.8" rx="2.6" ry="3.8" fill="#FFFFFF" opacity="0.45" />
+    </svg>
+  );
+};
+
+/** Pure SVG four-point golden sparkle star used in celebration headers & particles. */
+export const StorySparkleStar: React.FC<{
+  size?: number;
+  fill?: string;
+  stroke?: string;
+}> = ({ size = 18, fill = '#FFE97A', stroke = '#6E2A06' }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    style={{ flexShrink: 0, display: 'inline-block', verticalAlign: 'middle' }}
+  >
+    <path
+      d="M12 1.8 L14.7 9.3 L22.2 12 L14.7 14.7 L12 22.2 L9.3 14.7 L1.8 12 L9.3 9.3 Z"
+      fill={fill}
+      stroke={stroke}
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+    <circle cx="12" cy="12" r="2.2" fill="#FFFDF4" />
+  </svg>
+);
+
 /** Pure SVG hand-painted badge ribbon emblem (zero native OS emoji). */
 export const StoryBadgeMedal: React.FC<{
   badgeName: string;

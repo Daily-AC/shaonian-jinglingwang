@@ -61,6 +61,8 @@ export {
   StoryGuestMedallion,
   StoryItemIcon,
   StoryMoodChip,
+  StoryMousePrompt,
+  StorySparkleStar,
   StorySpriteThumb,
   formatEpisodeNumberLabel,
   formatStoryItemName,
