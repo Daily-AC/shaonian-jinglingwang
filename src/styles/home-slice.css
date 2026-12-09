@@ -363,15 +363,15 @@
 
 .home-hd-toolbox-badge {
   position: absolute;
-  top: -7px;
-  right: -6px;
-  padding: 1px 6px;
+  top: -8px;
+  right: -8px;
+  padding: 1px 5px;
   border-radius: 999px;
   background: linear-gradient(180deg, #FF6B5E 0%, #DC2626 100%);
   border: 1.8px solid var(--gh-ink);
   box-shadow: 0 1.5px 0 var(--gh-ink);
   color: #FFFDF5;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 900;
-  line-height: 1.3;
+  line-height: 1.25;
 }
