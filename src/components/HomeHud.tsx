@@ -49,7 +49,10 @@ export type ActiveModal =
       initialPhase?: StoryPlayerPhase;
     }
   | { kind: 'island_calendar' }
-  | { kind: 's0_catchup' };
+  | { kind: 's0_catchup' }
+  | { kind: 'trainer_card'; quwanId: string; nickname: string }
+  | { kind: 'friends'; visitQuwanId?: string; visitNickname?: string }
+  | { kind: 'leaderboard' };
 
 export interface HomeHudProps {
   tutorialStep: number;
@@ -669,6 +672,26 @@ export const HomeHud: React.FC<HomeHudProps> = ({
                   >
                     <img src={assetUrl(UI_ICONS.signin)} alt="" draggable={false} />
                     <span>岛屿日历</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="home-hd-toolbox-item"
+                    data-home-shortcut="friends"
+                    onMouseEnter={() => audio.playSfx('uiHover')}
+                    onClick={() => openFromToolbox(() => onOpenModal({ kind: 'friends' }))}
+                  >
+                    <img src={assetUrl(UI_ICONS.home)} alt="" draggable={false} />
+                    <span>好友串门</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="home-hd-toolbox-item"
+                    data-home-shortcut="leaderboard"
+                    onMouseEnter={() => audio.playSfx('uiHover')}
+                    onClick={() => openFromToolbox(() => onOpenModal({ kind: 'leaderboard' }))}
+                  >
+                    <img src={assetUrl(UI_ICONS.blessingStar)} alt="" draggable={false} />
+                    <span>全服榜单</span>
                   </button>
                 </div>
               </div>

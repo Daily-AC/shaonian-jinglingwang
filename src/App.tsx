@@ -255,6 +255,19 @@ const QuwanTimesModal = lazyComponent(() => loadV3Daily().then((m) => m.QuwanTim
 const SummonCircleModal = lazyComponent(() => loadV3Daily().then((m) => m.SummonCircleModal));
 const FeedbackModal = lazyComponent(() => loadFeedback().then((m) => m.FeedbackModal));
 const UpdatesModal = lazyComponent(() => loadUpdates().then((m) => m.UpdatesModal));
+const loadSocialModals = () => import('./components/SocialModals.tsx');
+const OnlineTrainerCardModal = lazyComponent(() =>
+  loadSocialModals().then((m) => m.OnlineTrainerCardModal),
+);
+const FriendsAndVisitModal = lazyComponent(() =>
+  loadSocialModals().then((m) => m.FriendsAndVisitModal),
+);
+const GlobalLeaderboardModal = lazyComponent(() =>
+  loadSocialModals().then((m) => m.GlobalLeaderboardModal),
+);
+const LiveChatDrawer = lazyComponent(() =>
+  loadSocialModals().then((m) => m.LiveChatDrawer),
+);
 
 type ScreenMode = 'splash' | 'prologue' | 'login' | 'server' | 'starter' | 'world';
 
@@ -6329,6 +6342,37 @@ export default function App() {
                                     </span>
                                   )}
                                 </button>
+                                <div style={{ display: 'flex', gap: 4, width: '100%' }}>
+                                  <button
+                                    type="button"
+                                    className="hud-daily-link-btn"
+                                    style={{ flex: 1, justifyContent: 'center', padding: '3px 4px', position: 'relative' }}
+                                    onClick={() => {
+                                      audio.playSfx('click');
+                                      setActiveModal({ kind: 'friends' });
+                                    }}
+                                    title="好友列表与小屋串门"
+                                  >
+                                    <span>好友</span>
+                                    {incomingFriendCount > 0 && (
+                                      <span className="h13-tag-mail tabular" style={{ marginLeft: 2 }}>
+                                        {incomingFriendCount > 9 ? '9+' : incomingFriendCount}
+                                      </span>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="hud-daily-link-btn"
+                                    style={{ flex: 1, justifyContent: 'center', padding: '3px 4px' }}
+                                    onClick={() => {
+                                      audio.playSfx('click');
+                                      setActiveModal({ kind: 'leaderboard' });
+                                    }}
+                                    title="趣丸岛全服荣誉榜"
+                                  >
+                                    <span>榜单</span>
+                                  </button>
+                                </div>
                               </div>
                               {unreadMailCount > 0 && (
                                 <MailAlertEnvelopeButton
@@ -6692,6 +6736,24 @@ export default function App() {
                             )}
                           </div>
                         </div>
+
+                        {authUser && showChatDrawer && !dialogue && !activeModal && (
+                          <LiveChatDrawer
+                            open={showChatDrawer}
+                            channel={PRIVATE_SOLO_MAPS.has(save.mapId) ? 'world' : chatChannel}
+                            onChangeChannel={(ch) => setChatChannel(ch)}
+                            mapName={currentMap.name}
+                            isPrivateMap={PRIVATE_SOLO_MAPS.has(save.mapId)}
+                            mapMessages={mpSnap.mapChatMessages}
+                            worldMessages={mpSnap.worldChatMessages}
+                            selfQuwanId={authUser.quwanId}
+                            onClose={() => setShowChatDrawer(false)}
+                            onClickSender={(quwanId) => {
+                              setShowChatDrawer(false);
+                              setActiveModal({ kind: 'trainer_card', quwanId, nickname: '训练师' });
+                            }}
+                          />
+                        )}
 
                         {/* OVERSIZED BREAK-OUT WORLD MAP COMPASS AT x=392px WITH CURVED SVG ARC "世界地图" */}
                         <button
@@ -7730,73 +7792,51 @@ export default function App() {
                 />
               )}
 
-              {/* Phase 3A Wave 2A integration mount point: TrainerCard / Friends / Leaderboard modals */}
+              {/* Phase 3A Social Modals: Online Trainer Card / Friends & Visit / Global Leaderboards */}
               {activeModal?.kind === 'trainer_card' && (
-                <UnifiedModal
-                  title={`${activeModal.nickname} 的训练师名片`}
-                  icon="pokedex"
-                  modalId="trainer_card"
-                  variant="wood_parchment"
-                  width={440}
+                <OnlineTrainerCardModal
+                  targetQuwanId={activeModal.quwanId}
+                  fallbackNickname={activeModal.nickname}
+                  isAuthenticated={Boolean(authUser)}
                   onClose={() => setActiveModal(null)}
-                  bodyStyle={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}
-                >
-                  <div style={{ fontSize: 14, fontWeight: 800, color: '#3E220C' }}>
-                    趣丸号：{activeModal.quwanId}
-                  </div>
-                  <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      className="btn-sunny-secondary"
-                      onClick={() => handleVisitFriendHome(activeModal.quwanId, activeModal.nickname)}
-                    >
-                      参观小屋
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-sunny-primary"
-                      onClick={() => handleChallengeFriendDuel(activeModal.quwanId, activeModal.nickname)}
-                    >
-                      发起切磋
-                    </button>
-                  </div>
-                </UnifiedModal>
+                  onToast={showToast}
+                  onVisitHome={(quwanId) => handleVisitFriendHome(quwanId, activeModal.nickname)}
+                  onChallengeDuel={handleChallengeFriendDuel}
+                  onFriendsChanged={() => {
+                    if (!authUser) return;
+                    void fetchFriends()
+                      .then((res) => setIncomingFriendCount(res.incoming.length))
+                      .catch(() => {});
+                  }}
+                />
               )}
 
               {activeModal?.kind === 'friends' && (
-                <UnifiedModal
-                  title="好友与串门小屋"
-                  icon="home"
-                  modalId="friends"
-                  variant="wood_parchment"
-                  width={520}
+                <FriendsAndVisitModal
+                  save={save}
+                  isAuthenticated={Boolean(authUser)}
+                  initialTab={activeModal.visitQuwanId ? 'visit' : incomingFriendCount > 0 ? 'requests' : 'friends'}
+                  initialVisitQuwanId={activeModal.visitQuwanId ?? null}
                   onClose={() => setActiveModal(null)}
-                  bodyStyle={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}
-                >
-                  <div style={{ fontSize: 13.5, fontWeight: 700, color: '#3E220C' }}>
-                    {activeModal.visitNickname
-                      ? `准备前往「${activeModal.visitNickname}」的小屋串门做客`
-                      : incomingFriendCount > 0
-                        ? `你有 ${incomingFriendCount} 条新的好友申请等待查看！`
-                        : '在这里管理你的趣丸岛好友、串门浇水领珍珠吧！'}
-                  </div>
-                </UnifiedModal>
+                  onToast={showToast}
+                  onOpenTrainerCard={(quwanId) =>
+                    setActiveModal({ kind: 'trainer_card', quwanId, nickname: '训练师' })
+                  }
+                  onChallengeDuel={handleChallengeFriendDuel}
+                  onSlotPearlsCredited={handleSlotPearlsCredited}
+                  onPendingCountChange={(count) => setIncomingFriendCount(count)}
+                />
               )}
 
               {activeModal?.kind === 'leaderboard' && (
-                <UnifiedModal
-                  title="趣丸岛全服荣誉榜"
-                  icon="goal"
-                  modalId="leaderboard"
-                  variant="wood_parchment"
-                  width={540}
+                <GlobalLeaderboardModal
+                  isAuthenticated={Boolean(authUser)}
                   onClose={() => setActiveModal(null)}
-                  bodyStyle={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}
-                >
-                  <div style={{ fontSize: 13.5, fontWeight: 700, color: '#3E220C' }}>
-                    全服总战力、图鉴收集、梦幻之塔与精灵王荣誉四大榜单正在汇总中…
-                  </div>
-                </UnifiedModal>
+                  onToast={showToast}
+                  onOpenTrainerCard={(quwanId) =>
+                    setActiveModal({ kind: 'trainer_card', quwanId, nickname: '训练师' })
+                  }
+                />
               )}
 
               {/* Live duel invite notification banner (only shown when a friend sends a real-time duel invite) */}
