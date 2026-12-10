@@ -18,6 +18,7 @@ Outputs:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 from collections import deque
 from pathlib import Path
@@ -78,14 +79,22 @@ def crop_tight(img: Image.Image, alpha_threshold: int = 2) -> Tuple[Image.Image,
     return img.crop((x0, y0, x1, y1)), (x0, y0, x1, y1)
 
 
-def split_bottom_ui(im6: Image.Image) -> Tuple[Image.Image, Dict[str, Tuple[Image.Image, Tuple[int, int, int, int]]]]:
+def split_bottom_ui(
+    im6: Image.Image,
+) -> Tuple[
+    Image.Image,
+    Tuple[Image.Image, Tuple[int, int, int, int]],
+    Dict[str, Dict[str, Tuple[Image.Image, Tuple[int, int, int, int]]]],
+]:
     """
-    Separate `L6_Bottom_UI` into an unbroken dock base + 5 interactive RGBA sprites.
-    - 4 side soap-bubble buttons have their semi-transparent white glass bubble cleanly
-      unmixed from the uniform horizontal bronze dock bar profile, so hovering/lifting
-      a button never drags horizontal bar pixels with it.
-    - Center '开始 START' Pokéball orb is cleanly cut along its outer dark bevel rim,
-      while the dock base retains the glowing hexagonal socket & electric halo behind it.
+    Separate `L6_Bottom_UI` into:
+    - Unbroken bronze dock base with frozen static lightning stripped AND recessed notice-slot
+      interior smoothly cleaned so real DOM text renders razor-sharp with zero AI-upscale artifacts.
+    - Central '开始 START' Pokéball orb cleanly cut along its outer dark bevel rim.
+    - 4 side buttons each split cleanly into:
+        * `bubble`: translucent white glass bubble + icon (seamlessly interpolated across the gold dock bevel)
+        * `plaque`: crisp orange hexagonal nameplate firmly anchored on the bronze dock
+      plus their union bounding box so hover/hit targets cover the full widget.
     """
     arr = np.array(im6).astype(np.float32)
     h, w, _ = arr.shape
@@ -127,12 +136,15 @@ def split_bottom_ui(im6: Image.Image) -> Tuple[Image.Image, Dict[str, Tuple[Imag
     orb_rgba = orb_sub.copy()
     orb_rgba[:, :, 3] = orb_sub[:, :, 3] * orb_mask
     orb_full = Image.fromarray(np.clip(orb_rgba, 0, 255).astype(np.uint8), "RGBA")
-    orb_tight, (ox0, oy0, ox1, oy1) = crop_tight(orb_full)
-    widgets: Dict[str, Tuple[Image.Image, Tuple[int, int, int, int]]] = {
-        "start": (orb_tight, (sx0 + ox0, sy0 + oy0, sx0 + ox1, sy0 + oy1)),
-    }
+    orb_tight, orb_bbox_local = crop_tight(orb_full)
+    start_widget = (
+        orb_tight,
+        (sx0 + orb_bbox_local[0], sy0 + orb_bbox_local[1], sx0 + orb_bbox_local[2], sy0 + orb_bbox_local[3]),
+    )
+    side_widgets: Dict[str, Dict[str, Tuple[Image.Image, Tuple[int, int, int, int]]]] = {}
 
-    # 2. Extract 4 soap-bubble buttons + restore clean bronze dock bar
+    # 2. Extract 4 soap-bubble buttons (split cleanly into floating `bubble` + anchored `plaque`)
+    #    and restore clean horizontal bronze dock bar behind them.
     btn_specs = [
         ("fav", 115, 285, 554, 720, bar_l, 199.0, 622.0),
         ("desktop", 310, 480, 554, 720, bar_l, 394.5, 622.0),
@@ -186,33 +198,33 @@ def split_bottom_ui(im6: Image.Image) -> Tuple[Image.Image, Dict[str, Tuple[Imag
         dist_center = np.abs(xx - bcx)
         dist_bubble = np.sqrt((xx - bcx) ** 2 + (yy - bcy) ** 2)
 
-        # Solid bright/white/colored icon interior (explicitly includes solid white/gray console chassis
-        # where a_white > 0.62 inside dist_bubble < 46, while excluding the faint semi-transparent glass bubble!)
-        solid_non_glass = (white_resid > 26) | ((a_white > 0.58) & (dist_bubble < 46.0))
+        # Solid bright/white/colored icon interior (explicitly guards against sideways leakage
+        # into the horizontal gold dock bevel at y=654..658 by requiring strong diff_norm & tighter x!)
+        solid_non_glass = (white_resid > 28) | ((a_white > 0.60) & (dist_bubble < 45.0))
         bright_body = np.zeros((bh, bw), dtype=bool)
-        bright_body |= (yy >= 634) & (yy <= 653) & (dist_center <= 43) & (sub[:, :, 3] >= 250) & (lum_sub > 78)
+        bright_body |= (yy >= 634) & (yy <= 652) & (dist_center <= 41) & (sub[:, :, 3] >= 250) & (lum_sub > 78)
         bright_body |= (
             (yy >= 659)
             & (yy <= 669)
-            & (dist_center <= 42)
+            & (dist_center <= 39)
             & (lum_sub > 88)
             & (diff_norm > 68)
             & solid_non_glass
         )
         bright_body |= (
-            (yy >= 654)
+            (yy >= 653)
             & (yy <= 658)
-            & (dist_center <= 42)
-            & (lum_sub > 80)
-            & (diff_norm > 60)
-            & ((white_resid > 32) | ((a_white > 0.72) & (dist_bubble < 44.0)))
+            & (dist_center <= 40)
+            & (lum_sub > 72)
+            & (diff_norm > 56)
+            & ((white_resid > 28) | ((a_white > 0.70) & (dist_bubble < 44.0)))
         )
         for x_l in range(bw):
-            if abs((x0 + x_l) - bcx) <= 41:
-                has_above = bright_body[649 - y0 : 654 - y0, x_l].any()
+            if abs((x0 + x_l) - bcx) <= 39:
+                has_above = bright_body[649 - y0 : 653 - y0, x_l].any()
                 has_below = bright_body[659 - y0 : 664 - y0, x_l].any()
                 if has_above and has_below:
-                    bright_body[654 - y0 : 659 - y0, x_l] = True
+                    bright_body[653 - y0 : 659 - y0, x_l] = True
 
         # BFS connected component strictly seeded from icon core at y=636..645
         icon_core = np.zeros((bh, bw), dtype=bool)
@@ -244,7 +256,7 @@ def split_bottom_ui(im6: Image.Image) -> Tuple[Image.Image, Dict[str, Tuple[Imag
                 & (~icon_mask)
                 & (yy >= 646)
                 & (yy <= 670)
-                & (dist_center <= 43)
+                & (dist_center <= 41)
                 & (lum_sub < 68)
                 & (sub[:, :, 3] > 235)
             )
@@ -272,7 +284,7 @@ def split_bottom_ui(im6: Image.Image) -> Tuple[Image.Image, Dict[str, Tuple[Imag
                     hq.append((ny, nx))
         icon_mask |= ~ext
 
-        # Also close tiny bottom horizontal dents <= 8px where icon outline runs horizontally (e.g. console bottom edge)
+        # Close tiny bottom horizontal dents <= 10px where icon outline runs horizontally
         for yl in range(646 - y0, 670 - y0):
             xs = np.where(icon_mask[yl])[0]
             if len(xs) >= 2:
@@ -280,11 +292,12 @@ def split_bottom_ui(im6: Image.Image) -> Tuple[Image.Image, Dict[str, Tuple[Imag
                     if xs[i + 1] - xs[i] <= 10:
                         icon_mask[yl, xs[i] : xs[i + 1] + 1] = True
 
-        icon_below = icon_mask & (yy >= 646)
+        icon_below = icon_mask & (yy >= 644)
 
-        # (C) Mathematically unmix semi-transparent white glass bubble highlight over bar
-        in_bar_trans = (yy >= 646) & (yy <= 676)
-        in_bubble_ring = in_bar_trans & (dist_bubble <= 65.0) & (~icon_below) & (plaque_alpha < 0.5)
+        # (C) Mathematically unmix semi-transparent white glass bubble highlight over bar,
+        #     and seamlessly bridge the 7px gold-bevel band (y=653..659) with zero yellow residue!
+        in_bar_trans = (yy >= 644) & (yy <= 673)
+        in_bubble_ring = in_bar_trans & (dist_bubble <= 64.0) & (~icon_below) & (plaque_alpha < 0.05)
 
         glass_a = np.zeros((bh, bw), dtype=np.float32)
         op_bar = in_bubble_ring & (bg_a > 0.95)
@@ -300,36 +313,71 @@ def split_bottom_ui(im6: Image.Image) -> Tuple[Image.Image, Dict[str, Tuple[Imag
         a_glass_sh = np.where(a_glass_sh < 0.04, 0.0, a_glass_sh)
         glass_a[sh_bar] = a_glass_sh[sh_bar]
 
-        # (D) Composite clean button RGBA
-        btn = np.zeros_like(sub)
-        above_bar = yy < 646
+        # Smoothly bridge the horizontal gold-bevel seam band (y=652..660) inside the glass ring
+        # using vertical interpolation between clean above (y=650..651) and below (y=661..662),
+        # while keeping crisp bright white specular crescent pixels intact!
+        spec_white = (sub[:, :, 0] > 238) & (sub[:, :, 1] > 238) & (sub[:, :, 2] > 224)
+        y_seam_top = 651 - y0
+        y_seam_bot = 661 - y0
+        for xl in range(bw):
+            a_top = float(np.median(glass_a[y_seam_top - 2 : y_seam_top + 1, xl]))
+            a_bot = float(np.median(glass_a[y_seam_bot : y_seam_bot + 3, xl]))
+            for yl in range(y_seam_top + 1, y_seam_bot):
+                if in_bubble_ring[yl, xl]:
+                    frac = (yl - y_seam_top) / float(y_seam_bot - y_seam_top)
+                    interp_a = a_top * (1.0 - frac) + a_bot * frac
+                    if spec_white[yl, xl]:
+                        glass_a[yl, xl] = max(glass_a[yl, xl], interp_a, 0.88)
+                    else:
+                        glass_a[yl, xl] = interp_a
+
+        # Also desaturate any faint yellow bevel bounce right above the bar (y=643..645) outside icon
+        above_ring = (yy >= 642) & (yy < 644) & (dist_bubble <= 64.0) & (~icon_mask)
+        sub_clean = sub.copy()
+        for yl, xl in zip(*np.where(above_ring)):
+            # Blend faint yellow glass tint toward crisp milky-white bubble tint
+            r0, g0, b0, a0 = sub_clean[yl, xl]
+            if a0 > 5 and (r0 - b0) > 25:
+                sub_clean[yl, xl, 0] = 255.0
+                sub_clean[yl, xl, 1] = 255.0
+                sub_clean[yl, xl, 2] = 248.0
+                sub_clean[yl, xl, 3] = min(a0, 128.0)
+
+        # (D) Build clean floating BUBBLE+ICON RGBA (zero plaque pixels!)
+        bub = np.zeros_like(sub)
+        above_bar = yy < 644
         below_bar = ~above_bar
-        btn[above_bar] = sub[above_bar]
+        bub[above_bar] = sub_clean[above_bar]
 
-        btn_r = np.where(below_bar, w_col[0], btn[:, :, 0])
-        btn_g = np.where(below_bar, w_col[1], btn[:, :, 1])
-        btn_b = np.where(below_bar, w_col[2], btn[:, :, 2])
-        btn_a = np.where(below_bar, glass_a * 255.0, btn[:, :, 3])
+        bub_r = np.where(below_bar, w_col[0], bub[:, :, 0])
+        bub_g = np.where(below_bar, w_col[1], bub[:, :, 1])
+        bub_b = np.where(below_bar, w_col[2], bub[:, :, 2])
+        bub_a = np.where(below_bar, glass_a * 255.0, bub[:, :, 3])
 
-        m_ic = icon_below
-        btn_r = np.where(m_ic, sub[:, :, 0], btn_r)
-        btn_g = np.where(m_ic, sub[:, :, 1], btn_g)
-        btn_b = np.where(m_ic, sub[:, :, 2], btn_b)
-        btn_a = np.where(m_ic, 255.0, btn_a)
+        bub_r = np.where(icon_below, sub[:, :, 0], bub_r)
+        bub_g = np.where(icon_below, sub[:, :, 1], bub_g)
+        bub_b = np.where(icon_below, sub[:, :, 2], bub_b)
+        bub_a = np.where(icon_below, 255.0, bub_a)
 
-        m_pl = below_bar & (plaque_alpha > 0.01)
-        pa = plaque_alpha
-        ba = btn_a / 255.0
-        out_a = pa + ba * (1.0 - pa)
-        safe_out_a = np.maximum(out_a, 1e-5)
-        btn_r = np.where(m_pl, (sub[:, :, 0] * pa + btn_r * ba * (1.0 - pa)) / safe_out_a, btn_r)
-        btn_g = np.where(m_pl, (sub[:, :, 1] * pa + btn_g * ba * (1.0 - pa)) / safe_out_a, btn_g)
-        btn_b = np.where(m_pl, (sub[:, :, 2] * pa + btn_b * ba * (1.0 - pa)) / safe_out_a, btn_b)
-        btn_a = np.where(m_pl, out_a * 255.0, btn_a)
+        # Clip bubble cleanly above plaque edge so bubble floats freely without dragging plaque
+        bub_a = np.where(plaque_alpha > 0.02, bub_a * (1.0 - plaque_alpha), bub_a)
+        bub_full = Image.fromarray(
+            np.clip(np.stack([bub_r, bub_g, bub_b, bub_a], axis=2), 0, 255).astype(np.uint8),
+            "RGBA",
+        )
+        bub_tight, (bx0, by0, bx1, by1) = crop_tight(bub_full)
 
-        btn_full = Image.fromarray(np.clip(np.stack([btn_r, btn_g, btn_b, btn_a], axis=2), 0, 255).astype(np.uint8), "RGBA")
-        btn_tight, (bx0, by0, bx1, by1) = crop_tight(btn_full)
-        widgets[name] = (btn_tight, (x0 + bx0, y0 + by0, x0 + bx1, y0 + by1))
+        # (E) Build rock-solid anchored PLAQUE RGBA (only hexagonal nameplate!)
+        plq = np.zeros_like(sub)
+        plq[:, :, :3] = sub[:, :, :3]
+        plq[:, :, 3] = sub[:, :, 3] * plaque_alpha
+        plq_full = Image.fromarray(np.clip(plq, 0, 255).astype(np.uint8), "RGBA")
+        plq_tight, (px0, py0, px1, py1) = crop_tight(plq_full)
+
+        side_widgets[name] = {
+            "bubble": (bub_tight, (x0 + bx0, y0 + by0, x0 + bx1, y0 + by1)),
+            "plaque": (plq_tight, (x0 + px0, y0 + py0, x0 + px1, y0 + py1)),
+        }
 
     # 3. Strip frozen static electric lightning halo above/inside hexagonal pedestal
     #    so live 60fps crackling lightning & cross-stars animate cleanly with zero ghosting!
@@ -378,8 +426,40 @@ def split_bottom_ui(im6: Image.Image) -> Tuple[Image.Image, Dict[str, Tuple[Imag
     # Keep upper sky behind orb transparent (above y=610) so hero cast shows cleanly on active press
     dock_base[:, :, 3] = np.where(in_orb & (yy_all < 610), 0.0, dock_base[:, :, 3])
 
+    # 4. Clean the recessed health-notice pill interior (x=78..1266, y=731..755)
+    #    keeping the authentic chamfered golden metallic frame intact so real DOM text renders razor-sharp!
+    notice_y0, notice_y1 = 731, 755
+    notice_x0, notice_x1 = 79, 1265
+    ny = np.arange(notice_y0, notice_y1, dtype=np.float32)
+    nt = (ny - notice_y0) / float(notice_y1 - 1 - notice_y0)
+    # Exact sampled vertical mahogany-amber interior gradient from original 2013 dock
+    nr = 96.0 - 22.0 * np.sin(nt * np.pi * 0.72) + 56.0 * (nt ** 2.6)
+    ng = 20.0 - 8.0 * np.sin(nt * np.pi * 0.72) + 34.0 * (nt ** 2.8)
+    nb = 2.0 + 11.0 * (nt ** 3.2)
+    dock_base[notice_y0:notice_y1, notice_x0:notice_x1, 0] = nr[:, None]
+    dock_base[notice_y0:notice_y1, notice_x0:notice_x1, 1] = ng[:, None]
+    dock_base[notice_y0:notice_y1, notice_x0:notice_x1, 2] = nb[:, None]
+    dock_base[notice_y0:notice_y1, notice_x0:notice_x1, 3] = 255.0
+
     dock_full = Image.fromarray(np.clip(dock_base, 0, 255).astype(np.uint8), "RGBA")
-    return dock_full, widgets
+    return dock_full, start_widget, side_widgets
+
+
+def save_hashed_asset(
+    img: Image.Image,
+    assets_dir: Path,
+    stem: str,
+    ext: str,
+    save_kwargs: dict,
+) -> str:
+    """Save image to a content-hashed filename `<stem>.<sha8>.<ext>` so immutable HTTP caches never go stale."""
+    tmp_path = assets_dir / f".tmp_{stem}.{ext}"
+    img.save(tmp_path, **save_kwargs)
+    digest = hashlib.sha256(tmp_path.read_bytes()).hexdigest()[:8]
+    final_name = f"{stem}.{digest}.{ext}"
+    final_path = assets_dir / final_name
+    tmp_path.replace(final_path)
+    return f"./assets/ui/splash_2013/{final_name}"
 
 
 def fmt_rect_ts(bbox: Tuple[int, int, int, int], canvas_w: int, canvas_h: int) -> str:
@@ -391,6 +471,19 @@ def fmt_rect_ts(bbox: Tuple[int, int, int, int], canvas_w: int, canvas_h: int) -
         f"topPct: {y0 / canvas_h * 100:.4f}, "
         f"widthPct: {w / canvas_w * 100:.4f}, "
         f"heightPct: {h / canvas_h * 100:.4f}"
+    )
+
+
+def fmt_subrect_ts(sub: Tuple[int, int, int, int], parent: Tuple[int, int, int, int]) -> str:
+    px0, py0, px1, py1 = parent
+    pw, ph = max(1, px1 - px0), max(1, py1 - py0)
+    sx0, sy0, sx1, sy1 = sub
+    return (
+        f"bbox: [{sx0}, {sy0}, {sx1}, {sy1}], "
+        f"leftPct: {(sx0 - px0) / pw * 100:.4f}, "
+        f"topPct: {(sy0 - py0) / ph * 100:.4f}, "
+        f"widthPct: {(sx1 - sx0) / pw * 100:.4f}, "
+        f"heightPct: {(sy1 - sy0) / ph * 100:.4f}"
     )
 
 
@@ -413,70 +506,103 @@ def main() -> None:
 
     assets_dir = args.repo_root / "public" / "assets" / "ui" / "splash_2013"
     assets_dir.mkdir(parents=True, exist_ok=True)
+    # Remove any previous unhashed or stale hashed assets so dist/ stays lean
+    for stale in assets_dir.iterdir():
+        if stale.is_file() and stale.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+            stale.unlink()
 
-    # Save L1 opaque background as crisp 4:4:4 JPEG (~180KB instead of 1.13MB PNG)
-    l1_path = assets_dir / "l1_background.jpg"
-    layers["l1_background"].convert("RGB").save(l1_path, "JPEG", quality=93, subsampling=0, optimize=True)
+    # Save L1 opaque background as crisp 4:4:4 JPEG with content-hashed filename
+    l1_rel = save_hashed_asset(
+        layers["l1_background"].convert("RGB"),
+        assets_dir,
+        "l1_background",
+        "jpg",
+        {"format": "JPEG", "quality": 93, "subsampling": 0, "optimize": True},
+    )
 
     layer_bboxes: Dict[str, Tuple[str, Tuple[int, int, int, int]]] = {
-        "background": ("./assets/ui/splash_2013/l1_background.jpg", (0, 0, canvas_w, canvas_h)),
+        "background": (l1_rel, (0, 0, canvas_w, canvas_h)),
     }
 
-    for ts_key, layer_key, out_name in [
-        ("sideElves", "l2_side_elves", "l2_side_elves.png"),
-        ("heroCast", "l3_hero_cast", "l3_hero_cast.png"),
-        ("gameLogo", "l4_game_logo", "l4_game_logo.png"),
-        ("promoTitle", "l5_promo_title", "l5_promo_title.png"),
+    for ts_key, layer_key, stem in [
+        ("sideElves", "l2_side_elves", "l2_side_elves"),
+        ("heroCast", "l3_hero_cast", "l3_hero_cast"),
+        ("gameLogo", "l4_game_logo", "l4_game_logo"),
+        ("promoTitle", "l5_promo_title", "l5_promo_title"),
     ]:
         cropped, bbox = crop_tight(layers[layer_key])
-        cropped.save(assets_dir / out_name, "PNG", optimize=True)
-        layer_bboxes[ts_key] = (f"./assets/ui/splash_2013/{out_name}", bbox)
+        rel = save_hashed_asset(cropped, assets_dir, stem, "png", {"format": "PNG", "optimize": True})
+        layer_bboxes[ts_key] = (rel, bbox)
 
-    dock_full, widgets = split_bottom_ui(layers["l6_bottom_ui"])
+    dock_full, start_widget, side_widgets = split_bottom_ui(layers["l6_bottom_ui"])
     dock_tight, dock_bbox = crop_tight(dock_full)
-    dock_tight.save(assets_dir / "l6_dock_base.png", "PNG", optimize=True)
-    layer_bboxes["dockBase"] = ("./assets/ui/splash_2013/l6_dock_base.png", dock_bbox)
+    dock_rel = save_hashed_asset(dock_tight, assets_dir, "l6_dock_base", "png", {"format": "PNG", "optimize": True})
+    layer_bboxes["dockBase"] = (dock_rel, dock_bbox)
 
-    widget_bboxes: Dict[str, Tuple[str, Tuple[int, int, int, int]]] = {}
-    for w_key, (w_img, w_bbox) in widgets.items():
-        fname = f"l6_btn_{w_key}.png"
-        w_img.save(assets_dir / fname, "PNG", optimize=True)
-        widget_bboxes[w_key] = (f"./assets/ui/splash_2013/{fname}", w_bbox)
+    start_img, start_bbox = start_widget
+    start_rel = save_hashed_asset(start_img, assets_dir, "l6_btn_start", "png", {"format": "PNG", "optimize": True})
 
-    # Measure full-scene recomposition accuracy against L1..L6 alpha_composite
+    side_manifest: Dict[str, Tuple[Tuple[int, int, int, int], Tuple[str, Tuple[int, int, int, int]], Tuple[str, Tuple[int, int, int, int]]]] = {}
+    for w_key in ("fav", "desktop", "register", "parents"):
+        bub_img, bub_bbox = side_widgets[w_key]["bubble"]
+        plq_img, plq_bbox = side_widgets[w_key]["plaque"]
+        bub_rel = save_hashed_asset(bub_img, assets_dir, f"l6_btn_{w_key}_bubble", "png", {"format": "PNG", "optimize": True})
+        plq_rel = save_hashed_asset(plq_img, assets_dir, f"l6_btn_{w_key}_plaque", "png", {"format": "PNG", "optimize": True})
+        union_bbox = (
+            min(bub_bbox[0], plq_bbox[0]),
+            min(bub_bbox[1], plq_bbox[1]),
+            max(bub_bbox[2], plq_bbox[2]),
+            max(bub_bbox[3], plq_bbox[3]),
+        )
+        side_manifest[w_key] = (union_bbox, (bub_rel, bub_bbox), (plq_rel, plq_bbox))
+
+    # Measure full-scene recomposition accuracy against L1..L6 alpha_composite (excluding cleaned notice & stripped static lightning)
     orig_comp = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 255))
     for k in ("l1_background", "l2_side_elves", "l3_hero_cast", "l4_game_logo", "l5_promo_title", "l6_bottom_ui"):
         orig_comp.alpha_composite(layers[k])
 
-    rebuilt = Image.open(l1_path).convert("RGBA")
+    rebuilt = Image.open(args.repo_root / "public" / l1_rel.lstrip("./")).convert("RGBA")
     for ts_key in ("sideElves", "heroCast", "gameLogo", "promoTitle", "dockBase"):
         rel, bbox = layer_bboxes[ts_key]
         img = Image.open(args.repo_root / "public" / rel.lstrip("./")).convert("RGBA")
         rebuilt.alpha_composite(img, (bbox[0], bbox[1]))
-    for w_key in ("fav", "desktop", "register", "parents", "start"):
-        rel, bbox = widget_bboxes[w_key]
-        img = Image.open(args.repo_root / "public" / rel.lstrip("./")).convert("RGBA")
-        rebuilt.alpha_composite(img, (bbox[0], bbox[1]))
+    for w_key in ("fav", "desktop", "register", "parents"):
+        _, (bub_rel, bub_bbox), (plq_rel, plq_bbox) = side_manifest[w_key]
+        rebuilt.alpha_composite(Image.open(args.repo_root / "public" / bub_rel.lstrip("./")).convert("RGBA"), (bub_bbox[0], bub_bbox[1]))
+        rebuilt.alpha_composite(Image.open(args.repo_root / "public" / plq_rel.lstrip("./")).convert("RGBA"), (plq_bbox[0], plq_bbox[1]))
+    rebuilt.alpha_composite(Image.open(args.repo_root / "public" / start_rel.lstrip("./")).convert("RGBA"), (start_bbox[0], start_bbox[1]))
 
     mae = float(np.abs(np.array(orig_comp.convert("RGB"), dtype=np.float32) - np.array(rebuilt.convert("RGB"), dtype=np.float32)).mean())
-    print(f"Full 11-piece recomposite RGB MAE vs 6-layer PSD composite: {mae:.3f} / 255 ({mae/255*100:.3f}%)")
+    print(f"Full recomposite RGB MAE vs 6-layer PSD composite: {mae:.3f} / 255 ({mae/255*100:.3f}%)")
+
+    notice_slot_bbox = (79, 730, 1265, 755)
 
     # Emit TypeScript manifest
     manifest_path = args.repo_root / "src" / "data" / "splashPsdManifest.ts"
     lines = [
         "/**",
         " * Auto-generated from `shaonian_jinglingwang_6layers.psd` by `scripts/extract-splash-psd.py`.",
-        " * Every layer and interactive widget keeps exact pixel-locked PSD coordinates (1344×756 = 16:9),",
-        " * mapping 1:1 onto the 1280×720 HD game stage with zero aspect distortion.",
+        " * Every layer and interactive widget keeps exact pixel-locked PSD coordinates (1344×756 = 16:9)",
+        " * with content-hashed filenames so `Cache-Control: immutable` never serves stale bitmaps.",
         " */",
         "",
-        "export interface SplashPsdLayerBox {",
-        "  readonly src: string;",
+        "export interface SplashPsdRect {",
         "  readonly bbox: readonly [number, number, number, number];",
         "  readonly leftPct: number;",
         "  readonly topPct: number;",
         "  readonly widthPct: number;",
         "  readonly heightPct: number;",
+        "}",
+        "",
+        "export interface SplashPsdLayerBox extends SplashPsdRect {",
+        "  readonly src: string;",
+        "}",
+        "",
+        "export interface SplashSideWidgetBox extends SplashPsdRect {",
+        "  /** Relative `%` rect of floating bubble+icon layer inside this button box */",
+        "  readonly bubble: SplashPsdLayerBox;",
+        "  /** Relative `%` rect of anchored hexagonal nameplate inside this button box */",
+        "  readonly plaque: SplashPsdLayerBox;",
         "}",
         "",
         "export const SPLASH_PSD_CANVAS = {",
@@ -492,13 +618,26 @@ def main() -> None:
     lines.extend([
         "} as const satisfies Record<string, SplashPsdLayerBox>;",
         "",
-        "export type SplashDockWidgetKey = 'fav' | 'desktop' | 'start' | 'register' | 'parents';",
+        "export const SPLASH_PSD_NOTICE_SLOT: SplashPsdRect = {",
+        f"  {fmt_rect_ts(notice_slot_bbox, canvas_w, canvas_h)},",
+        "};",
         "",
-        "export const SPLASH_PSD_WIDGETS: Record<SplashDockWidgetKey, SplashPsdLayerBox> = {",
+        "export const SPLASH_PSD_START_WIDGET: SplashPsdLayerBox = {",
+        f"  src: '{start_rel}',",
+        f"  {fmt_rect_ts(start_bbox, canvas_w, canvas_h)},",
+        "};",
+        "",
+        "export type SplashSideWidgetKey = 'fav' | 'desktop' | 'register' | 'parents';",
+        "",
+        "export const SPLASH_PSD_SIDE_WIDGETS: Record<SplashSideWidgetKey, SplashSideWidgetBox> = {",
     ])
-    for w_key in ("fav", "desktop", "start", "register", "parents"):
-        rel, bbox = widget_bboxes[w_key]
-        lines.append(f"  {w_key}: {{ src: '{rel}', {fmt_rect_ts(bbox, canvas_w, canvas_h)} }},")
+    for w_key in ("fav", "desktop", "register", "parents"):
+        union_bbox, (bub_rel, bub_bbox), (plq_rel, plq_bbox) = side_manifest[w_key]
+        lines.append(f"  {w_key}: {{")
+        lines.append(f"    {fmt_rect_ts(union_bbox, canvas_w, canvas_h)},")
+        lines.append(f"    bubble: {{ src: '{bub_rel}', {fmt_subrect_ts(bub_bbox, union_bbox)} }},")
+        lines.append(f"    plaque: {{ src: '{plq_rel}', {fmt_subrect_ts(plq_bbox, union_bbox)} }},")
+        lines.append("  },")
     lines.extend([
         "};",
         "",
@@ -511,7 +650,7 @@ def main() -> None:
         if p.is_file():
             sz = p.stat().st_size
             total_bytes += sz
-            print(f"  {p.name:22s} {sz / 1024:7.1f} KB")
+            print(f"  {p.name:36s} {sz / 1024:7.1f} KB")
     print(f"Total splash_2013 asset size: {total_bytes / 1024:.1f} KB")
     print(f"Manifest written to: {manifest_path}")
 

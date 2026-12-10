@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SPLASH_PSD_LAYERS,
-  SPLASH_PSD_WIDGETS,
-  type SplashPsdLayerBox,
+  SPLASH_PSD_NOTICE_SLOT,
+  SPLASH_PSD_SIDE_WIDGETS,
+  SPLASH_PSD_START_WIDGET,
+  type SplashPsdRect,
 } from '../../data/splashPsdManifest.ts';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
@@ -37,7 +39,18 @@ const PARENTS_POINTS: readonly string[] = [
   '文明友善交流：共同维护健康温暖的趣丸岛，遇到问题可随时告诉我们。',
 ];
 
-function boxStyle(box: SplashPsdLayerBox): React.CSSProperties {
+const HEALTH_NOTICE_SEGMENTS: readonly string[] = [
+  '健康上网公告：抵制不良游戏',
+  '拒绝盗版游戏',
+  '注意自我保护',
+  '谨防受骗上当',
+  '适度游戏益脑',
+  '沉迷游戏伤身',
+  '合理安排时间',
+  '享受健康生活',
+];
+
+function boxStyle(box: SplashPsdRect): React.CSSProperties {
   return {
     left: `${box.leftPct}%`,
     top: `${box.topPct}%`,
@@ -309,7 +322,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         </div>
       )}
 
-      {/* L6a: 去静帧闪电后的纯净青铜机甲底栏 + 琥珀六角底座 + 健康上网公告条 */}
+      {/* L6a: 去静帧闪电 + 清理公告槽后的纯净青铜机甲底栏 + 琥珀六角底座 */}
       <div
         className="spsd-layer spsd-layer-dock"
         data-psd-layer="l6_dock_base"
@@ -325,7 +338,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         />
       </div>
 
-      {/* L6b: 5 枚独立透明 RGBA 交互控件（4 泡泡错峰浮动 + 中央球原版双拍心跳与扫光） */}
+      {/* 底部金属凹槽内高清真实矢量文字：彻底消除原位图小字 AI 放大畸变 */}
+      <div
+        className="spsd-notice-bar"
+        role="note"
+        aria-label="健康上网公告"
+        style={boxStyle(SPLASH_PSD_NOTICE_SLOT)}
+      >
+        {HEALTH_NOTICE_SEGMENTS.map((seg) => (
+          <span key={seg} className="spsd-notice-item">
+            {seg}
+          </span>
+        ))}
+      </div>
+
+      {/* L6b: 5 枚独立交互控件（4 枚侧边按钮仅上方气泡舒缓错峰呼吸，下方铭牌稳固铆在青铜底栏上；中央球 4.4s 柔和呼吸） */}
       <button
         type="button"
         className={`spsd-bubble-btn splash-bubble-btn${openInfo === 'fav' ? ' is-active' : ''}`}
@@ -333,7 +360,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         aria-label="收藏游戏"
         aria-pressed={openInfo === 'fav'}
         style={{
-          ...boxStyle(SPLASH_PSD_WIDGETS.fav),
+          ...boxStyle(SPLASH_PSD_SIDE_WIDGETS.fav),
           ['--spsd-delay' as string]: '220ms',
           ['--spsd-bob-delay' as string]: '680ms',
         }}
@@ -343,11 +370,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         }}
       >
         <img
-          src={assetUrl(SPLASH_PSD_WIDGETS.fav.src)}
+          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.fav.bubble.src)}
           alt=""
           aria-hidden="true"
           draggable={false}
-          className="spsd-widget-img"
+          className="spsd-widget-bubble"
+          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.fav.bubble)}
+          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+        />
+        <img
+          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.fav.plaque.src)}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="spsd-widget-plaque"
+          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.fav.plaque)}
           onError={(e) => applyLocalAssetFallback(e.currentTarget)}
         />
         <span className="spsd-a11y-text">收藏游戏</span>
@@ -360,9 +397,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         aria-label="桌面图标"
         aria-pressed={openInfo === 'desktop'}
         style={{
-          ...boxStyle(SPLASH_PSD_WIDGETS.desktop),
+          ...boxStyle(SPLASH_PSD_SIDE_WIDGETS.desktop),
           ['--spsd-delay' as string]: '270ms',
-          ['--spsd-bob-delay' as string]: '1120ms',
+          ['--spsd-bob-delay' as string]: '1830ms',
         }}
         onClick={(e) => {
           e.stopPropagation();
@@ -370,11 +407,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         }}
       >
         <img
-          src={assetUrl(SPLASH_PSD_WIDGETS.desktop.src)}
+          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.desktop.bubble.src)}
           alt=""
           aria-hidden="true"
           draggable={false}
-          className="spsd-widget-img"
+          className="spsd-widget-bubble"
+          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.desktop.bubble)}
+          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+        />
+        <img
+          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.desktop.plaque.src)}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="spsd-widget-plaque"
+          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.desktop.plaque)}
           onError={(e) => applyLocalAssetFallback(e.currentTarget)}
         />
         <span className="spsd-a11y-text">桌面图标</span>
@@ -385,7 +432,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         className="spsd-start-btn start-ball-btn"
         data-psd-widget="start"
         aria-label="开始游戏"
-        style={boxStyle(SPLASH_PSD_WIDGETS.start)}
+        style={boxStyle(SPLASH_PSD_START_WIDGET)}
         onPointerEnter={() => {
           setOrbHovered(true);
           setBurstSeq((n) => n + 1);
@@ -399,7 +446,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         }}
       >
         <img
-          src={assetUrl(SPLASH_PSD_WIDGETS.start.src)}
+          src={assetUrl(SPLASH_PSD_START_WIDGET.src)}
           alt="开始 START"
           draggable={false}
           className="spsd-widget-img"
@@ -425,9 +472,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         data-psd-widget="register"
         aria-label="注册账号"
         style={{
-          ...boxStyle(SPLASH_PSD_WIDGETS.register),
+          ...boxStyle(SPLASH_PSD_SIDE_WIDGETS.register),
           ['--spsd-delay' as string]: '310ms',
-          ['--spsd-bob-delay' as string]: '1560ms',
+          ['--spsd-bob-delay' as string]: '2980ms',
         }}
         onClick={(e) => {
           e.stopPropagation();
@@ -436,11 +483,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         }}
       >
         <img
-          src={assetUrl(SPLASH_PSD_WIDGETS.register.src)}
+          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.register.bubble.src)}
           alt=""
           aria-hidden="true"
           draggable={false}
-          className="spsd-widget-img"
+          className="spsd-widget-bubble"
+          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.register.bubble)}
+          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+        />
+        <img
+          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.register.plaque.src)}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="spsd-widget-plaque"
+          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.register.plaque)}
           onError={(e) => applyLocalAssetFallback(e.currentTarget)}
         />
         <span className="spsd-a11y-text">注册账号</span>
@@ -453,9 +510,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         aria-label="家长须知"
         aria-pressed={openInfo === 'parents'}
         style={{
-          ...boxStyle(SPLASH_PSD_WIDGETS.parents),
+          ...boxStyle(SPLASH_PSD_SIDE_WIDGETS.parents),
           ['--spsd-delay' as string]: '350ms',
-          ['--spsd-bob-delay' as string]: '2000ms',
+          ['--spsd-bob-delay' as string]: '4130ms',
         }}
         onClick={(e) => {
           e.stopPropagation();
@@ -463,11 +520,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         }}
       >
         <img
-          src={assetUrl(SPLASH_PSD_WIDGETS.parents.src)}
+          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.parents.bubble.src)}
           alt=""
           aria-hidden="true"
           draggable={false}
-          className="spsd-widget-img"
+          className="spsd-widget-bubble"
+          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.parents.bubble)}
+          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+        />
+        <img
+          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.parents.plaque.src)}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="spsd-widget-plaque"
+          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.parents.plaque)}
           onError={(e) => applyLocalAssetFallback(e.currentTarget)}
         />
         <span className="spsd-a11y-text">家长须知</span>

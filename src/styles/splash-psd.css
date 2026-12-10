@@ -75,7 +75,7 @@
   height: 100%;
   animation:
     spsdSlideFromLeft 420ms cubic-bezier(0.18, 1.18, 0.34, 1) 40ms both,
-    spsdSideFloat 3.4s ease-in-out 500ms infinite;
+    spsdSideFloat 4.6s ease-in-out 500ms infinite;
 }
 
 .spsd-layer-hero {
@@ -90,7 +90,7 @@
   height: 100%;
   animation:
     spsdHeroRushIn 480ms cubic-bezier(0.18, 1.16, 0.32, 1) 80ms both,
-    spsdHeroBreathe 2.85s ease-in-out 580ms infinite;
+    spsdHeroBreathe 4.4s ease-in-out 580ms infinite;
 }
 
 .spsd-layer-logo {
@@ -105,7 +105,7 @@
   height: 100%;
   animation:
     spsdLogoDrop 460ms cubic-bezier(0.18, 1.24, 0.32, 1) 140ms both,
-    spsdLogoBob 3.6s ease-in-out 660ms infinite;
+    spsdLogoBob 4.8s ease-in-out 660ms infinite;
 }
 
 .spsd-layer-promo {
@@ -120,12 +120,40 @@
   height: 100%;
   animation:
     spsdPromoSlam 460ms cubic-bezier(0.16, 1.25, 0.32, 1) 190ms both,
-    spsdPromoPulse 2.7s ease-in-out 700ms infinite;
+    spsdPromoPulse 4.4s ease-in-out 700ms infinite;
 }
 
 .spsd-layer-dock {
   z-index: 6;
   animation: spsdDockRise 380ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+/* Razor-sharp real DOM health notice centered inside the recessed bronze bevel slot */
+.spsd-notice-bar {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: spsdDockRise 380ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+.spsd-notice-item {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', 'Heiti SC', sans-serif;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: #FFF0BE;
+  text-shadow:
+    0 1px 0 #2A0801,
+    0 -1px 0 #2A0801,
+    1px 0 0 #2A0801,
+    -1px 0 0 #2A0801,
+    0 1.5px 2px rgba(18, 4, 0, 0.9);
 }
 
 /* ---------- 3. Interactive Bottom HUD Buttons (Overrides legacy game.css cleanly) ---------- */
@@ -140,19 +168,19 @@
   background: transparent;
   cursor: pointer;
   overflow: hidden;
-  /* Authentic 2013 Flash double-beat heartbeat throb (verified ~7-8% amplitude across 5 official frames!) */
+  /* Calm 4.4s breathing pulse aligned with background cast & golden aura */
   animation:
     spsdOrbPopIn 480ms cubic-bezier(0.18, 1.28, 0.34, 1) 240ms both,
-    spsdOrbHeartbeat 1.55s ease-in-out 760ms infinite;
+    spsdOrbBreathe 4.4s ease-in-out 760ms infinite;
   transition:
-    transform 150ms cubic-bezier(0.22, 1.25, 0.36, 1),
-    filter 150ms ease;
+    transform 160ms cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 160ms ease;
   will-change: transform, filter;
 }
 
 .spsd-root .spsd-start-btn:hover {
   animation-play-state: paused;
-  transform: scale(1.075);
+  transform: scale(1.07);
   filter:
     brightness(1.08)
     drop-shadow(0 0 18px rgba(255, 238, 108, 0.95));
@@ -169,7 +197,7 @@
   outline-offset: 4px;
 }
 
-/* Diagonal glossy sheen sweeping across the Start Orb red dome & golden text (matches 2013 frames 3/4/5) */
+/* Diagonal glossy sheen sweeping gently across the Start Orb red dome */
 .spsd-orb-sheen {
   position: absolute;
   inset: -12%;
@@ -177,16 +205,16 @@
   background: linear-gradient(
     118deg,
     rgba(255, 255, 255, 0) 36%,
-    rgba(255, 255, 240, 0.56) 49%,
-    rgba(255, 255, 255, 0.82) 52%,
-    rgba(255, 255, 240, 0.25) 56%,
+    rgba(255, 255, 240, 0.54) 49%,
+    rgba(255, 255, 255, 0.8) 52%,
+    rgba(255, 255, 240, 0.24) 56%,
     rgba(255, 255, 255, 0) 64%
   );
   transform: translate3d(-135%, 0, 0);
-  animation: spsdOrbSheenSweep 2.9s ease-in-out 1.1s infinite;
+  animation: spsdOrbSheenSweep 5.2s ease-in-out 1.2s infinite;
 }
 
-/* Crisp 4-point white star glint flashing near the upper-left red glass highlight of Start Orb */
+/* Crisp 4-point white star glint flashing gently near upper-left red glass highlight */
 .spsd-orb-glint {
   position: absolute;
   left: 19%;
@@ -195,7 +223,7 @@
   height: 22%;
   pointer-events: none;
   opacity: 0;
-  animation: spsdOrbGlintFlash 2.9s ease-in-out 1.45s infinite;
+  animation: spsdOrbGlintFlash 5.2s ease-in-out 1.65s infinite;
 }
 
 .spsd-root .spsd-bubble-btn {
@@ -207,39 +235,82 @@
   border: none;
   background: transparent;
   cursor: pointer;
+  overflow: visible;
   transform-origin: 50% 82%;
-  /* Staggered pop-in followed by gentle asynchronous soap-bubble bobbing! */
-  animation:
-    spsdBubblePopIn 400ms cubic-bezier(0.18, 1.24, 0.34, 1) var(--spsd-delay, 220ms) both,
-    spsdBubbleBob 2.6s ease-in-out var(--spsd-bob-delay, 720ms) infinite;
+  animation: spsdBubblePopIn 400ms cubic-bezier(0.18, 1.24, 0.34, 1) var(--spsd-delay, 220ms) both;
+  transition: filter 160ms ease;
+}
+
+.spsd-widget-bubble,
+.spsd-widget-plaque {
+  position: absolute;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+/* Floating soap-bubble icon breathes slowly at the exact calm 4.6s background cadence */
+.spsd-widget-bubble {
+  z-index: 2;
+  transform-origin: 50% 78%;
+  animation: spsdBubbleBob 4.6s ease-in-out var(--spsd-bob-delay, 720ms) infinite;
   transition:
-    transform 150ms cubic-bezier(0.22, 1.25, 0.36, 1),
-    filter 150ms ease;
+    transform 170ms cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 170ms ease;
   will-change: transform, filter;
 }
 
-.spsd-root .spsd-bubble-btn:hover {
-  animation-play-state: paused;
-  transform: translateY(-8px) scale(1.06);
-  filter:
-    brightness(1.09)
-    drop-shadow(0 0 14px rgba(255, 234, 118, 0.85))
-    drop-shadow(0 6px 10px rgba(16, 5, 1, 0.55));
+/* Hexagonal bronze-mounted nameplate stays rock-solid at rest; illuminates cleanly on hover */
+.spsd-widget-plaque {
+  z-index: 1;
+  transform-origin: 50% 50%;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1.2, 0.36, 1),
+    filter 160ms ease;
+  will-change: transform, filter;
 }
 
-.spsd-root .spsd-bubble-btn:active {
+.spsd-root .spsd-bubble-btn:hover .spsd-widget-bubble {
+  animation-play-state: paused;
+  transform: translateY(-7px) scale(1.06);
+  filter:
+    brightness(1.09)
+    drop-shadow(0 0 12px rgba(255, 234, 118, 0.85))
+    drop-shadow(0 5px 8px rgba(16, 5, 1, 0.5));
+}
+
+.spsd-root .spsd-bubble-btn:hover .spsd-widget-plaque {
+  transform: scale(1.03);
+  filter:
+    brightness(1.1)
+    drop-shadow(0 0 8px rgba(255, 224, 96, 0.72));
+}
+
+.spsd-root .spsd-bubble-btn:active .spsd-widget-bubble {
   animation-play-state: paused;
   transform: translateY(1px) scale(0.95);
   filter: brightness(0.97);
 }
 
-.spsd-root .spsd-bubble-btn.is-active {
+.spsd-root .spsd-bubble-btn:active .spsd-widget-plaque {
+  transform: scale(0.97);
+  filter: brightness(0.97);
+}
+
+.spsd-root .spsd-bubble-btn.is-active .spsd-widget-bubble {
   animation-play-state: paused;
   transform: translateY(-6px) scale(1.05);
   filter:
     brightness(1.1)
-    drop-shadow(0 0 15px rgba(255, 238, 122, 0.92))
-    drop-shadow(0 4px 8px rgba(16, 5, 1, 0.55));
+    drop-shadow(0 0 14px rgba(255, 238, 122, 0.92))
+    drop-shadow(0 4px 8px rgba(16, 5, 1, 0.5));
+}
+
+.spsd-root .spsd-bubble-btn.is-active .spsd-widget-plaque {
+  transform: scale(1.03);
+  filter:
+    brightness(1.12)
+    drop-shadow(0 0 10px rgba(255, 234, 112, 0.82));
 }
 
 .spsd-root .spsd-bubble-btn:focus-visible {
@@ -582,46 +653,37 @@
   }
 }
 
-/* Authentic 2013 Flash double-beat Start Orb heartbeat (~7% scale amplitude) */
-@keyframes spsdOrbHeartbeat {
+/* Calm 4.4s breathing pulse aligned with background cast & electric aura */
+@keyframes spsdOrbBreathe {
   0%, 100% {
-    transform: scale(0.982);
-  }
-  18% {
-    transform: scale(1.046);
-  }
-  34% {
     transform: scale(0.992);
   }
-  48% {
-    transform: scale(1.024);
-  }
-  66% {
-    transform: scale(0.985);
+  50% {
+    transform: scale(1.036);
   }
 }
 
 @keyframes spsdOrbSheenSweep {
-  0%, 58% {
+  0%, 70% {
     transform: translate3d(-135%, 0, 0);
   }
-  84%, 100% {
+  90%, 100% {
     transform: translate3d(135%, 0, 0);
   }
 }
 
 @keyframes spsdOrbGlintFlash {
-  0%, 44%, 100% {
+  0%, 58%, 100% {
     opacity: 0;
     transform: scale(0.4) rotate(0deg);
   }
-  56% {
-    opacity: 1;
-    transform: scale(1.12) rotate(32deg);
-  }
   68% {
+    opacity: 0.96;
+    transform: scale(1.08) rotate(28deg);
+  }
+  78% {
     opacity: 0;
-    transform: scale(0.55) rotate(68deg);
+    transform: scale(0.55) rotate(60deg);
   }
 }
 
@@ -641,7 +703,7 @@
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-3.5px);
+    transform: translateY(-3px);
   }
 }
 
@@ -650,7 +712,7 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(0, -4.5px, 0) scale(1.008);
+    transform: translate3d(0, -3.5px, 0) scale(1.006);
   }
 }
 
@@ -659,7 +721,7 @@
     transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
   }
   50% {
-    transform: translate3d(0, -5.5px, 0) scale(1.014) rotate(-0.4deg);
+    transform: translate3d(0, -4.5px, 0) scale(1.012) rotate(-0.3deg);
   }
 }
 
@@ -668,7 +730,7 @@
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(0, -2.5px, 0);
+    transform: translate3d(0, -2px, 0);
   }
 }
 
@@ -677,7 +739,7 @@
     transform: scale(1);
   }
   50% {
-    transform: scale(1.02);
+    transform: scale(1.015);
   }
 }
 
@@ -711,8 +773,10 @@
   .spsd-layer-logo-inner,
   .spsd-layer-promo-inner,
   .spsd-layer-dock,
+  .spsd-notice-bar,
   .spsd-orb-sheen,
   .spsd-orb-glint,
+  .spsd-widget-bubble,
   .spsd-root .spsd-start-btn,
   .spsd-root .spsd-bubble-btn {
     animation: none !important;
@@ -735,6 +799,7 @@
 [data-snjlw-quality='smooth'] .spsd-layer-promo-inner,
 [data-snjlw-quality='smooth'] .spsd-orb-sheen,
 [data-snjlw-quality='smooth'] .spsd-orb-glint,
+[data-snjlw-quality='smooth'] .spsd-widget-bubble,
 [data-snjlw-quality='smooth'] .spsd-root .spsd-start-btn,
 [data-snjlw-quality='smooth'] .spsd-root .spsd-bubble-btn {
   animation: none !important;

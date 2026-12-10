@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { SPLASH_PSD_WIDGETS } from '../../data/splashPsdManifest.ts';
+import { SPLASH_PSD_START_WIDGET } from '../../data/splashPsdManifest.ts';
 import { HD_HEIGHT, HD_WIDTH } from '../../engine/stageScale.ts';
 
 interface SplashLiveFxProps {
@@ -33,10 +33,12 @@ declare global {
   }
 }
 
-const ORB_BOX = SPLASH_PSD_WIDGETS.start;
+const ORB_BOX = SPLASH_PSD_START_WIDGET;
 const ORB_CX = ((ORB_BOX.leftPct + ORB_BOX.widthPct / 2) / 100) * HD_WIDTH;
 const ORB_CY = ((ORB_BOX.topPct + ORB_BOX.heightPct / 2) / 100) * HD_HEIGHT;
 const ORB_R = ((ORB_BOX.widthPct / 100) * HD_WIDTH) / 2;
+// Unified calm breathing period shared with CSS Start Orb & background character cast
+const ORB_BREATHE_PERIOD = 4.4;
 
 // Measured landmarks on 1344x756 canonical master mapped to 1280x720
 const GLOVE_X = 0.9265 * HD_WIDTH;
@@ -85,31 +87,31 @@ function drawFourPointStar(
   ctx.restore();
 }
 
-// Pre-seeded ambient floating sparkle motes (pure function of elapsed time `t`)
-const AMBIENT_MOTES = Array.from({ length: 16 }, (_, i) => ({
+// Pre-seeded ambient floating sparkle motes (calm drift synced to relaxed background cadence)
+const AMBIENT_MOTES = Array.from({ length: 14 }, (_, i) => ({
   baseX: (0.06 + hash01(i * 11 + 3) * 0.88) * HD_WIDTH,
   baseY: (0.12 + hash01(i * 17 + 7) * 0.68) * HD_HEIGHT,
-  driftSpeed: 12 + hash01(i * 23 + 5) * 18,
-  swayAmp: 6 + hash01(i * 29 + 2) * 12,
-  swayFreq: 0.7 + hash01(i * 31 + 9) * 0.9,
+  driftSpeed: 8 + hash01(i * 23 + 5) * 9,
+  swayAmp: 5 + hash01(i * 29 + 2) * 8,
+  swayFreq: 0.45 + hash01(i * 31 + 9) * 0.55,
   phase: hash01(i * 37 + 1) * Math.PI * 2,
-  twinkleFreq: 1.4 + hash01(i * 41 + 4) * 1.8,
-  maxR: 4.5 + hash01(i * 43 + 8) * 6.5,
+  twinkleFreq: 0.85 + hash01(i * 41 + 4) * 0.95,
+  maxR: 4.2 + hash01(i * 43 + 8) * 5.8,
   color: i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? '#FFF48A' : '#CCF2FF',
 }));
 
 const EMBER_MOTES = Array.from({ length: 7 }, (_, i) => ({
-  offsetX: (hash01(i * 19 + 2) - 0.5) * 38,
-  speed: 24 + hash01(i * 13 + 5) * 26,
+  offsetX: (hash01(i * 19 + 2) - 0.5) * 34,
+  speed: 18 + hash01(i * 13 + 5) * 18,
   phase: hash01(i * 7 + 1) * 1.8,
-  size: 2.2 + hash01(i * 29 + 3) * 2.8,
+  size: 2.0 + hash01(i * 29 + 3) * 2.5,
 }));
 
-const ORB_STARS = Array.from({ length: 22 }, (_, i) => ({
-  baseAngle: (i / 22) * Math.PI * 2,
-  radialOffset: 6 + (i % 3) * 7.5 + (i % 2) * 3.5,
-  size: i % 3 === 0 ? 11.5 : i % 2 === 0 ? 8.2 : 5.8,
-  twinkleFreq: 2.6 + (i % 5) * 0.65,
+const ORB_STARS = Array.from({ length: 20 }, (_, i) => ({
+  baseAngle: (i / 20) * Math.PI * 2,
+  radialOffset: 4.5 + (i % 3) * 4.8 + (i % 2) * 2.4,
+  size: i % 3 === 0 ? 10.2 : i % 2 === 0 ? 7.4 : 5.2,
+  twinkleFreq: 1.15 + (i % 5) * 0.34,
   phase: i * 0.73,
   isWhite: i % 2 === 0,
 }));
@@ -204,15 +206,15 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
         sunCtx.clip();
 
         sunCtx.translate(SUNBURST_CX, SUNBURST_CY);
-        const beamAngle = t * 0.14;
+        const beamAngle = t * 0.095;
         const beamCount = 14;
         const maxRad = 780;
         for (let i = 0; i < beamCount; i++) {
           const a0 = beamAngle + (i / beamCount) * Math.PI * 2;
           const halfW = (Math.PI / beamCount) * 0.44;
           const grad = sunCtx.createRadialGradient(0, 0, 20, 0, 0, maxRad);
-          grad.addColorStop(0, 'rgba(255, 254, 232, 0.24)');
-          grad.addColorStop(0.55, 'rgba(255, 240, 146, 0.12)');
+          grad.addColorStop(0, 'rgba(255, 254, 232, 0.22)');
+          grad.addColorStop(0.55, 'rgba(255, 240, 146, 0.11)');
           grad.addColorStop(1, 'rgba(255, 224, 96, 0)');
           sunCtx.beginPath();
           sunCtx.moveTo(0, 0);
@@ -224,36 +226,34 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
         sunCtx.restore();
       }
 
-      // ---------- PASS 2: Central Start Orb Live Crackling Electric Lightning + 22 Cross-Stars (z=7) ----------
+      // ---------- PASS 2: Central Start Orb Live Electric Lightning + Cross-Stars (z=7) ----------
       orbCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       orbCtx.clearRect(0, 0, HD_WIDTH, HD_HEIGHT);
 
-      // Synchronized heartbeat factor matching CSS spsdOrbHeartbeat (1.55s cycle)
-      const beatPhase = (t % 1.55) / 1.55;
-      const beatPulse = reduced
-        ? 0
-        : Math.exp(-Math.pow((beatPhase - 0.18) / 0.12, 2)) * 1.0 +
-          Math.exp(-Math.pow((beatPhase - 0.48) / 0.11, 2)) * 0.45;
+      // Calm breathing wave synchronized 1:1 with CSS spsdOrbBreathe (4.4s cycle) & background cast
+      const breathe = reduced
+        ? 0.35
+        : 0.5 - 0.5 * Math.cos((t / ORB_BREATHE_PERIOD) * Math.PI * 2);
       const hoverBoost = hovered ? 1.0 : 0.0;
-      const auraScale = 1.0 + beatPulse * 0.045 + hoverBoost * 0.07;
+      const auraScale = 0.992 + breathe * 0.044 + hoverBoost * 0.055;
 
-      // 2a. Soft golden energy corona behind the orb
-      const coronaR = (ORB_R + 48) * auraScale;
+      // 2a. Warm golden energy corona seated neatly inside the hexagonal pedestal
+      const coronaR = (ORB_R + 36) * auraScale;
       const coronaGrad = orbCtx.createRadialGradient(ORB_CX, ORB_CY, ORB_R * 0.72, ORB_CX, ORB_CY, coronaR);
-      coronaGrad.addColorStop(0, `rgba(255, 253, 210, ${0.95})`);
-      coronaGrad.addColorStop(0.55, `rgba(255, 232, 74, ${0.78 + hoverBoost * 0.16})`);
-      coronaGrad.addColorStop(0.8, `rgba(255, 192, 18, ${0.34 + beatPulse * 0.14})`);
+      coronaGrad.addColorStop(0, 'rgba(255, 253, 210, 0.95)');
+      coronaGrad.addColorStop(0.56, `rgba(255, 232, 74, ${0.72 + breathe * 0.12 + hoverBoost * 0.14})`);
+      coronaGrad.addColorStop(0.82, `rgba(255, 192, 18, ${0.30 + breathe * 0.12})`);
       coronaGrad.addColorStop(1, 'rgba(255, 152, 0, 0)');
       orbCtx.fillStyle = coronaGrad;
       orbCtx.beginPath();
       orbCtx.arc(ORB_CX, ORB_CY, coronaR, 0, Math.PI * 2);
       orbCtx.fill();
 
-      // 2b. Authentic 2013 Flash crackling golden & white zigzag lightning rings
-      // Stepped at 16fps cel cadence so arcs crackle crisply like classic Flash MovieClips!
-      const celTick = Math.floor(t * (hovered ? 22 : 16));
-      const rotOuter = t * (hovered ? 1.45 : 0.62);
-      const rotInner = -t * (hovered ? 1.85 : 0.85);
+      // 2b. Classic 2013 Flash golden & white zigzag lightning rings
+      // Calm 9fps cel cadence at rest (matches relaxed breathing); charges up to 16fps on hover!
+      const celTick = Math.floor(t * (hovered ? 16 : 9));
+      const rotOuter = t * (hovered ? 0.85 : 0.24);
+      const rotInner = -t * (hovered ? 1.05 : 0.32);
 
       const drawElectricRing = (
         steps: number,
@@ -272,8 +272,10 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
           const idx = i % steps;
           const a = rot + (idx / steps) * Math.PI * 2;
           const rnd = hash01(celTick * 53 + idx * 17 + seedOffset);
-          const jagged = idx % 2 === 0 ? (0.35 + rnd * 0.95) * spikeAmp : -(0.15 + rnd * 0.45) * spikeAmp;
-          const r = (baseR + jagged) * auraScale;
+          const jagged = idx % 2 === 0 ? (0.35 + rnd * 0.9) * spikeAmp : -(0.12 + rnd * 0.4) * spikeAmp;
+          // Gently tuck bottom-most spikes inward by ~2.5px so arcs stay cleanly inside the hexagonal socket
+          const bottomTuck = Math.max(0, Math.sin(a)) * 2.5;
+          const r = (baseR + jagged - bottomTuck) * auraScale;
           const px = ORB_CX + Math.cos(a) * r;
           const py = ORB_CY + Math.sin(a) * r;
           if (i === 0) orbCtx.moveTo(px, py);
@@ -293,50 +295,51 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
       // Outer radiant amber-gold zigzag ring
       drawElectricRing(
         48,
-        ORB_R + 11,
-        11.5 + hoverBoost * 4.5,
+        ORB_R + 7.5,
+        8.2 + hoverBoost * 3.8,
         rotOuter,
         101,
         '#FFF164',
-        3.1,
+        2.8,
         'rgba(255, 208, 24, 0.95)',
-        10,
+        9,
       );
       // Mid bright lemon-white lightning ring
       drawElectricRing(
         42,
-        ORB_R + 7.5,
-        8.5 + hoverBoost * 3.5,
+        ORB_R + 4.8,
+        6.2 + hoverBoost * 2.8,
         rotInner,
         307,
         '#FFFFFF',
-        1.9,
+        1.75,
         'rgba(255, 248, 160, 0.9)',
-        6,
+        5,
       );
-      // Secondary jagged outer sparks halo (matches the crisp zigzag spikes in 2013 official shots)
+      // Secondary jagged outer sparks halo
       drawElectricRing(
         32,
-        ORB_R + 14.5,
-        13.0 + hoverBoost * 5.0,
+        ORB_R + 10.0,
+        9.0 + hoverBoost * 4.0,
         rotOuter * 0.55 + 0.3,
         619,
-        'rgba(255, 244, 128, 0.72)',
-        1.5,
+        'rgba(255, 244, 128, 0.68)',
+        1.4,
         'rgba(255, 212, 48, 0.8)',
-        6,
+        5,
       );
 
-      // 2c. 22 crisp orbiting 4-point white-gold cross-stars along the electric perimeter
-      const starOrbit = t * (hovered ? 0.72 : 0.28);
+      // 2c. 20 crisp orbiting 4-point white-gold cross-stars along the electric perimeter
+      const starOrbit = t * (hovered ? 0.48 : 0.12);
       for (let i = 0; i < ORB_STARS.length; i++) {
         const st = ORB_STARS[i];
         const a = st.baseAngle + starOrbit * (i % 2 === 0 ? 1 : -0.75);
-        const tw = reduced ? 0.85 : 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(t * st.twinkleFreq + st.phase));
-        const r = (ORB_R + st.radialOffset + (tw - 0.5) * 4.5) * auraScale;
+        const tw = reduced ? 0.85 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * st.twinkleFreq + st.phase));
+        const bottomTuck = Math.max(0, Math.sin(a)) * 2.0;
+        const r = (ORB_R + st.radialOffset - bottomTuck + (tw - 0.5) * 3.0) * auraScale;
         const sx = ORB_CX + Math.cos(a) * r;
         const sy = ORB_CY + Math.sin(a) * r;
-        const size = st.size * (0.65 + tw * 0.55 + hoverBoost * 0.18);
+        const size = st.size * (0.68 + tw * 0.48 + hoverBoost * 0.16);
         drawFourPointStar(
           orbCtx,
           sx,
@@ -345,7 +348,7 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
           size * 0.2,
           0,
           st.isWhite ? '#FFFFFF' : '#FFF796',
-          0.55 + tw * 0.45,
+          0.52 + tw * 0.46,
         );
       }
 
@@ -397,55 +400,55 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
       fgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       fgCtx.clearRect(0, 0, HD_WIDTH, HD_HEIGHT);
       if (!reduced) {
-        // 3a. Boy's Pokéball glove sharp 4-point star glint (flares every ~2.4s)
-        const gloveCycle = (t % 2.4) / 2.4;
-        const gloveFlare = Math.exp(-Math.pow((gloveCycle - 0.35) / 0.14, 2));
+        // 3a. Boy's Pokéball glove sharp 4-point star glint (calm 4.4s cycle)
+        const gloveCycle = (t % 4.4) / 4.4;
+        const gloveFlare = Math.exp(-Math.pow((gloveCycle - 0.35) / 0.12, 2));
         if (gloveFlare > 0.04) {
           drawFourPointStar(
             fgCtx,
             GLOVE_X,
             GLOVE_Y,
-            10 + gloveFlare * 15,
-            2.2 + gloveFlare * 2.2,
-            t * 0.65,
+            9 + gloveFlare * 14,
+            2.0 + gloveFlare * 2.0,
+            t * 0.45,
             '#FFFFFF',
-            0.35 + gloveFlare * 0.65,
+            0.3 + gloveFlare * 0.65,
           );
           drawFourPointStar(
             fgCtx,
             GLOVE_X,
             GLOVE_Y,
-            6 + gloveFlare * 8,
-            1.6,
-            Math.PI / 4 + t * 0.65,
+            5.5 + gloveFlare * 7.5,
+            1.5,
+            Math.PI / 4 + t * 0.45,
             '#FFF39A',
-            gloveFlare * 0.85,
+            gloveFlare * 0.8,
           );
         }
 
-        // 3b. Game Logo top Pokéball jewel twinkle
-        const logoCycle = ((t + 1.1) % 3.1) / 3.1;
-        const logoFlare = Math.exp(-Math.pow((logoCycle - 0.4) / 0.13, 2));
+        // 3b. Game Logo top Pokéball jewel twinkle (calm 5.0s cycle)
+        const logoCycle = ((t + 1.6) % 5.0) / 5.0;
+        const logoFlare = Math.exp(-Math.pow((logoCycle - 0.42) / 0.11, 2));
         if (logoFlare > 0.05) {
           drawFourPointStar(
             fgCtx,
             LOGO_JEWEL_X,
             LOGO_JEWEL_Y,
-            5 + logoFlare * 13,
-            1.6 + logoFlare * 1.8,
-            t * 0.5,
+            5 + logoFlare * 12,
+            1.5 + logoFlare * 1.7,
+            t * 0.38,
             '#FFFFFF',
-            logoFlare * 0.95,
+            logoFlare * 0.92,
           );
         }
 
         // 3c. Tiny warm embers rising gently from Fire-fox's head flame crest
         for (let i = 0; i < EMBER_MOTES.length; i++) {
           const em = EMBER_MOTES[i];
-          const prog = ((t * 0.65 + em.phase) % 1.0);
-          const ex = FOX_FLAME_X + em.offsetX + Math.sin(t * 3.2 + i * 1.9) * 5;
-          const ey = FOX_FLAME_Y - prog * 44;
-          const alpha = Math.sin(prog * Math.PI) * 0.85;
+          const prog = (t * 0.42 + em.phase) % 1.0;
+          const ex = FOX_FLAME_X + em.offsetX + Math.sin(t * 2.2 + i * 1.9) * 4.5;
+          const ey = FOX_FLAME_Y - prog * 40;
+          const alpha = Math.sin(prog * Math.PI) * 0.8;
           fgCtx.save();
           fgCtx.globalAlpha = alpha;
           fgCtx.fillStyle = i % 2 === 0 ? '#FFF27A' : '#FF8A2B';
