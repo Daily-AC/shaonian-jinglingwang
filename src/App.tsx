@@ -964,13 +964,15 @@ export default function App() {
       const availH = mobile && portrait && !portraitBarDismissed && vh - (vw * HD_HEIGHT) / HD_WIDTH > 88
         ? vh - 68
         : vh;
-      const pad = fs || mobile || vw <= HD_WIDTH || vh <= HD_HEIGHT ? 0 : 16;
+      const pad = fs || mobile || reviewSandboxActiveRef.current || vw <= HD_WIDTH || vh <= HD_HEIGHT ? 0 : 16;
       const clamped = computeStageScale(vw, availH, pad);
       setCurrentStageScale(clamped);
       setStageScale(clamped);
       setIsMobileDevice(mobile);
       setIsPortrait(portrait);
-      setHasOuterRightMargin(!fs && !mobile && (vw - HD_WIDTH * clamped) / 2 >= 84);
+      setHasOuterRightMargin(
+        !fs && !mobile && !reviewSandboxActiveRef.current && (vw - HD_WIDTH * clamped) / 2 >= 84,
+      );
     };
     compute();
     window.addEventListener('resize', compute);
@@ -990,7 +992,7 @@ export default function App() {
       unsubPerf();
       document.removeEventListener('fullscreenchange', onFs);
     };
-  }, [portraitBarDismissed]);
+  }, [portraitBarDismissed, reviewSandboxActive]);
 
   // Unlock browser Web Audio / HTMLAudio on first user gesture
   useEffect(() => {

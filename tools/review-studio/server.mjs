@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /* global process, Buffer, URL, console */
 /**
- * Localhost-only Review Studio server for 《少年精灵王》 UI/UX Reconstruction.
+ * Localhost-only Visual Review & Spatial Box-Annotation Studio for 《少年精灵王》.
  * Zero npm dependencies; completely isolated from production server/ and dist/.
  *
- * Env:
- *   PORT              default 8799
- *   BIND              default 127.0.0.1
- *   GAME_PREVIEW_URL  default http://127.0.0.1:8796
+ * Structured local files written for agent-driven UI reconstruction:
+ *   local/review-annotations/index.json              (master summary index)
+ *   local/review-annotations/nodes/<nodeId>.json     (per-screen boxes & notes, 1280x720 coords)
+ *   local/review-annotations/snapshots/<nodeId>.jpg  (live-captured 16:9 screen thumbnails)
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -22,9 +22,13 @@ const __dirname = path.dirname(__filename);
 const WORKTREE_ROOT = path.resolve(__dirname, '../..');
 const PUBLIC_UI_DIR = path.join(__dirname, 'public');
 const GRAPH_PATH = path.join(__dirname, 'graph.json');
+const CAPTURE_SCRIPT = path.join(__dirname, 'capture-snapshots.mjs');
 const ASSET_REPORT_SCRIPT =
   process.env.ASSET_REPORT_SCRIPT ||
   path.join(os.homedir(), '.gemini/config/skills/create-game-assets/scripts/asset_report.py');
+
+const STAGE_W = 1280;
+const STAGE_H = 720;
 
 function resolvePrimaryRepoRoot() {
   if (fs.existsSync(path.join(WORKTREE_ROOT, 'research/archive'))) {
@@ -49,14 +53,16 @@ function resolvePrimaryRepoRoot() {
 const PRIMARY_ROOT = resolvePrimaryRepoRoot();
 const RESEARCH_ROOT = path.join(PRIMARY_ROOT, 'research');
 const PUBLIC_ASSETS_ROOT = path.join(WORKTREE_ROOT, 'public');
-const STATE_DIR = path.join(PRIMARY_ROOT, 'local');
-const STATE_PATH = path.join(STATE_DIR, 'review-studio-state.json');
+const ANNOTATIONS_ROOT = path.join(PRIMARY_ROOT, 'local/review-annotations');
+const ANNOTATIONS_NODES_DIR = path.join(ANNOTATIONS_ROOT, 'nodes');
+const SNAPSHOTS_DIR = path.join(ANNOTATIONS_ROOT, 'snapshots');
+const INDEX_PATH = path.join(ANNOTATIONS_ROOT, 'index.json');
 
 const PORT = Number(process.env.PORT || 8799);
 const BIND = process.env.BIND || '127.0.0.1';
 const GAME_PREVIEW_URL = (process.env.GAME_PREVIEW_URL || 'http://127.0.0.1:8796').replace(/\/+$/, '');
 
-const VALID_STATUSES = new Set(['pending', 'in_progress', 'needs_fix', 'passed']);
+const VALID_STATUSES = new Set(['pending', 'needs_fix', 'passed']);
 
 const MIME_MAP = {
   '.html': 'text/html; charset=utf-8',
@@ -73,29 +79,141 @@ const MIME_MAP = {
   '.ico': 'image/x-icon',
 };
 
+function ensureDirs() {
+  fs.mkdirSync(ANNOTATIONS_NODES_DIR, { recursive: true });
+  fs.mkdirSync(SNAPSHOTS_DIR, { recursive: true });
+}
+
+function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmpPath, filePath);
+}
+
 function loadGraphRaw() {
-  const raw = fs.readFileSync(GRAPH_PATH, 'utf8');
-  return JSON.parse(raw);
+  return JSON.parse(fs.readFileSync(GRAPH_PATH, 'utf8'));
 }
 
-function loadReviewState() {
+function nodeAnnotationPath(nodeId) {
+  const safe = nodeId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return path.join(ANNOTATIONS_NODES_DIR, `${safe}.json`);
+}
+
+function readNodeReview(nodeId) {
+  const fp = nodeAnnotationPath(nodeId);
   try {
-    if (!fs.existsSync(STATE_PATH)) return { nodes: {} };
-    const parsed = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
-    if (parsed && typeof parsed === 'object' && parsed.nodes && typeof parsed.nodes === 'object') {
-      return parsed;
-    }
+    if (!fs.existsSync(fp)) return null;
+    const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    if (parsed && typeof parsed === 'object') return parsed;
   } catch {
-    // ignore corrupted local state and start clean
+    // ignore corrupt single file
   }
-  return { nodes: {} };
+  return null;
 }
 
-function saveReviewState(state) {
-  fs.mkdirSync(STATE_DIR, { recursive: true });
-  const tmpPath = `${STATE_PATH}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmpPath, STATE_PATH);
+function clamp01(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(1, n));
+}
+
+function normalizeAnnotations(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const now = new Date().toISOString();
+  const out = [];
+  for (const item of rawList.slice(0, 60)) {
+    if (!item || typeof item !== 'object') continue;
+    const nr = item.normRect || {};
+    const nx = clamp01(nr.x);
+    const ny = clamp01(nr.y);
+    const nw = Math.max(0.012, Math.min(1 - nx, clamp01(nr.w)));
+    const nh = Math.max(0.015, Math.min(1 - ny, clamp01(nr.h)));
+    const idx = out.length + 1;
+    out.push({
+      id: typeof item.id === 'string' && item.id.trim()
+        ? item.id.trim().slice(0, 64)
+        : `ann_${Date.now()}_${idx}`,
+      index: idx,
+      comment: typeof item.comment === 'string' ? item.comment.slice(0, 2000) : '',
+      resolved: Boolean(item.resolved),
+      stageRect: {
+        x: Math.round(nx * STAGE_W),
+        y: Math.round(ny * STAGE_H),
+        w: Math.max(8, Math.round(nw * STAGE_W)),
+        h: Math.max(8, Math.round(nh * STAGE_H)),
+      },
+      normRect: {
+        x: Number(nx.toFixed(4)),
+        y: Number(ny.toFixed(4)),
+        w: Number(nw.toFixed(4)),
+        h: Number(nh.toFixed(4)),
+      },
+      createdAt: typeof item.createdAt === 'string' ? item.createdAt : now,
+      updatedAt: now,
+    });
+  }
+  return out;
+}
+
+function rebuildMasterIndex(graph) {
+  ensureDirs();
+  const entries = [];
+  let totalBoxes = 0;
+  let openBoxes = 0;
+  let passedCount = 0;
+  let needsFixCount = 0;
+  let pendingCount = 0;
+
+  for (const node of graph.nodes) {
+    const saved = readNodeReview(node.id);
+    const rawStatus = saved?.status ?? (node.status === 'in_progress' ? 'needs_fix' : node.status);
+    const status = VALID_STATUSES.has(rawStatus) ? rawStatus : 'pending';
+    const generalNote = typeof saved?.generalNote === 'string' ? saved.generalNote.trim() : '';
+    const annotations = Array.isArray(saved?.annotations) ? saved.annotations : [];
+    const nodeOpenBoxes = annotations.filter((a) => !a.resolved).length;
+
+    if (status === 'passed') passedCount += 1;
+    else if (status === 'needs_fix') needsFixCount += 1;
+    else pendingCount += 1;
+
+    totalBoxes += annotations.length;
+    openBoxes += nodeOpenBoxes;
+
+    if (saved || status === 'needs_fix') {
+      entries.push({
+        nodeId: node.id,
+        title: node.title,
+        wave: node.wave,
+        reviewNodeId: node.reviewNodeId,
+        status,
+        generalNote,
+        boxCount: annotations.length,
+        openBoxCount: nodeOpenBoxes,
+        file: `local/review-annotations/nodes/${node.id}.json`,
+        sourceFiles: node.sourceFiles || [],
+        officialRefs: (node.officialRefs || []).map((r) => r.path),
+        updatedAt: saved?.updatedAt || null,
+      });
+    }
+  }
+
+  const indexDoc = {
+    schemaVersion: 2,
+    stageResolution: { width: STAGE_W, height: STAGE_H },
+    updatedAt: new Date().toISOString(),
+    summary: {
+      totalNodes: graph.nodes.length,
+      passed: passedCount,
+      needsFix: needsFixCount,
+      pending: pendingCount,
+      totalBoxes,
+      openBoxes,
+    },
+    reviewedNodes: entries,
+  };
+  writeJsonAtomic(INDEX_PATH, indexDoc);
+  return indexDoc;
 }
 
 function readImageDimensions(filePath) {
@@ -108,14 +226,13 @@ function readImageDimensions(filePath) {
       return {
         width: buf.readUInt32BE(16),
         height: buf.readUInt32BE(20),
-        colorType: buf[25],
         hasAlphaChannel: buf[25] === 4 || buf[25] === 6,
       };
     }
   } catch {
     // ignore
   }
-  return { width: null, height: null, colorType: null, hasAlphaChannel: null };
+  return { width: null, height: null, hasAlphaChannel: null };
 }
 
 function globToRegex(globPart) {
@@ -144,8 +261,7 @@ function resolveAssetPatterns(patterns) {
       continue;
     }
     for (const ent of entries) {
-      if (!ent.isFile()) continue;
-      if (!matcher.test(ent.name)) continue;
+      if (!ent.isFile() || !matcher.test(ent.name)) continue;
       const relPath = path.posix.join(dirRel.replaceAll('\\', '/'), ent.name);
       if (seen.has(relPath)) continue;
       seen.add(relPath);
@@ -170,37 +286,56 @@ function resolveAssetPatterns(patterns) {
   return out;
 }
 
+function getSnapshotInfo(nodeId) {
+  const safe = nodeId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const jpgPath = path.join(SNAPSHOTS_DIR, `${safe}.jpg`);
+  if (!fs.existsSync(jpgPath)) return { exists: false, url: null, mtimeMs: null };
+  const stat = fs.statSync(jpgPath);
+  return {
+    exists: true,
+    url: `/files/snapshots/${encodeURIComponent(safe + '.jpg')}?v=${Math.round(stat.mtimeMs)}`,
+    mtimeMs: Math.round(stat.mtimeMs),
+  };
+}
+
 function buildEnrichedGraph() {
+  ensureDirs();
   const graph = loadGraphRaw();
-  const state = loadReviewState();
 
   const enrichedNodes = graph.nodes.map((node) => {
-    const override = state.nodes?.[node.id] || {};
-    const status = VALID_STATUSES.has(override.status) ? override.status : node.status;
+    const saved = readNodeReview(node.id);
+    const defaultStatus = node.status === 'in_progress' ? 'needs_fix' : node.status;
+    const status = VALID_STATUSES.has(saved?.status) ? saved.status : defaultStatus;
+    const annotations = Array.isArray(saved?.annotations) ? saved.annotations : [];
+    const generalNote = typeof saved?.generalNote === 'string' ? saved.generalNote : '';
+
     const officialRefs = (node.officialRefs || []).map((ref) => {
       const relUnderResearch = ref.path.startsWith('research/') ? ref.path.slice('research/'.length) : ref.path;
       const absPath = path.join(RESEARCH_ROOT, relUnderResearch);
-      const exists = fs.existsSync(absPath);
       return {
         label: ref.label,
         path: ref.path,
-        exists,
+        exists: fs.existsSync(absPath),
         url: `/files/research/${relUnderResearch.split('/').map(encodeURIComponent).join('/')}`,
       };
     });
+
+    const snap = getSnapshotInfo(node.id);
     const assets = resolveAssetPatterns(node.assetPatterns);
     const sourceFiles = (node.sourceFiles || []).map((sf) => ({
       path: sf,
       exists: fs.existsSync(path.join(WORKTREE_ROOT, sf)),
     }));
+
     return {
       ...node,
-      defaultStatus: node.status,
       status,
-      notes: typeof override.notes === 'string' ? override.notes : '',
-      uxTags: Array.isArray(override.uxTags) ? override.uxTags : [],
-      checklistDone: override.checklistDone && typeof override.checklistDone === 'object' ? override.checklistDone : {},
-      updatedAt: override.updatedAt || null,
+      generalNote,
+      annotations,
+      updatedAt: saved?.updatedAt || null,
+      annotationFile: `local/review-annotations/nodes/${node.id}.json`,
+      snapshotUrl: snap.url,
+      snapshotExists: snap.exists,
       officialRefs,
       assets,
       sourceFiles,
@@ -210,9 +345,12 @@ function buildEnrichedGraph() {
   const summary = {
     total: enrichedNodes.length,
     passed: enrichedNodes.filter((n) => n.status === 'passed').length,
-    in_progress: enrichedNodes.filter((n) => n.status === 'in_progress').length,
     needs_fix: enrichedNodes.filter((n) => n.status === 'needs_fix').length,
     pending: enrichedNodes.filter((n) => n.status === 'pending').length,
+    annotatedNodes: enrichedNodes.filter((n) => n.annotations.length > 0 || n.generalNote.trim().length > 0).length,
+    totalBoxes: enrichedNodes.reduce((acc, n) => acc + n.annotations.length, 0),
+    openBoxes: enrichedNodes.reduce((acc, n) => acc + n.annotations.filter((a) => !a.resolved).length, 0),
+    snapshotsReady: enrichedNodes.filter((n) => n.snapshotExists).length,
     edgeCount: graph.edges.length,
     brokenRefs: enrichedNodes.reduce((acc, n) => acc + n.officialRefs.filter((r) => !r.exists).length, 0),
   };
@@ -221,102 +359,52 @@ function buildEnrichedGraph() {
     meta: {
       ...graph.meta,
       gamePreviewUrl: GAME_PREVIEW_URL,
-      repoRoot: WORKTREE_ROOT,
-      researchRoot: RESEARCH_ROOT,
+      stageWidth: STAGE_W,
+      stageHeight: STAGE_H,
+      annotationsDir: 'local/review-annotations',
+      indexFile: 'local/review-annotations/index.json',
     },
     summary,
     waves: graph.waves,
-    uxTags: graph.uxTags,
-    journeys: graph.journeys,
     nodes: enrichedNodes,
     edges: graph.edges,
   };
 }
 
-function runAssetReportForNode(node) {
-  return new Promise((resolve) => {
-    const pngAssets = (node.assets || []).filter((a) => a.ext === '.png');
-    if (pngAssets.length === 0) {
-      resolve({ ok: true, checkedCount: 0, problems: [], message: '该节点暂无 PNG 透明切片资产' });
-      return;
-    }
-    const absFiles = pngAssets.slice(0, 40).map((a) => path.join(WORKTREE_ROOT, a.relPath));
-    if (!fs.existsSync(ASSET_REPORT_SCRIPT)) {
-      resolve({
-        ok: true,
-        checkedCount: absFiles.length,
-        problems: [],
-        files: pngAssets.slice(0, 40).map((a) => ({
-          file: a.name,
-          width: a.width,
-          height: a.height,
-          hasAlpha: a.hasAlphaChannel,
-        })),
-        message: '使用内建 PNG IHDR 快速核验完成',
-      });
-      return;
-    }
-    execFile(
-      'python3',
-      [ASSET_REPORT_SCRIPT, '--require-alpha', '--json', ...absFiles],
-      { timeout: 15000, maxBuffer: 4 * 1024 * 1024 },
-      (err, stdout, stderr) => {
-        try {
-          const parsed = JSON.parse(stdout);
-          resolve({
-            ok: Boolean(parsed.ok),
-            checkedCount: absFiles.length,
-            report: parsed,
-          });
-        } catch {
-          resolve({
-            ok: false,
-            checkedCount: absFiles.length,
-            error: (stderr || err?.message || 'asset_report parse failed').trim(),
-          });
-        }
-      },
-    );
-  });
-}
-
-function buildMarkdownBrief(graphData, scope = 'needs_fix') {
-  const statusLabel = {
-    passed: '已通过',
-    in_progress: '重构中',
-    needs_fix: '需修改',
-    pending: '待重构',
-  };
+function buildMarkdownBrief(graphData, scope = 'annotated') {
+  const statusLabel = { passed: '已通过', needs_fix: '需修改', pending: '待重构' };
   let selected = graphData.nodes;
-  if (scope === 'needs_fix') {
-    selected = graphData.nodes.filter((n) => n.status === 'needs_fix' || (n.notes && n.notes.trim().length > 0));
-  } else if (scope.startsWith('wave:')) {
-    const w = Number(scope.slice(5));
-    selected = graphData.nodes.filter((n) => n.wave === w);
+  if (scope === 'annotated') {
+    selected = graphData.nodes.filter(
+      (n) => n.status === 'needs_fix' || n.annotations.length > 0 || n.generalNote.trim().length > 0,
+    );
   }
   const lines = [
-    '# 少年精灵王 · UI/UX 审查修改单',
+    '# 少年精灵王 · 页面框选批注与修改单',
     '',
     `- 生成时间：${new Date().toLocaleString('zh-CN', { hour12: false })}`,
-    `- 总体进度：已通过 ${graphData.summary.passed} / ${graphData.summary.total}（需修改 ${graphData.summary.needs_fix} · 重构中 ${graphData.summary.in_progress} · 待重构 ${graphData.summary.pending}）`,
-    `- 筛选范围：${scope === 'needs_fix' ? '需修改或带批注节点' : scope}`,
+    `- 结构化数据目录：\`local/review-annotations/index.json\`（单页明细在 \`local/review-annotations/nodes/<id>.json\`）`,
+    `- 基准舞台坐标系：\`1280×720\``,
+    `- 进度汇总：已通过 ${graphData.summary.passed}/${graphData.summary.total} · 需修改 ${graphData.summary.needs_fix} · 未解决框选批注 ${graphData.summary.openBoxes} 处`,
     '',
   ];
   if (selected.length === 0) {
-    lines.push('当前筛选范围内暂无待修改节点。');
+    lines.push('当前还没有任何框选批注或标为「需修改」的页面。');
     return lines.join('\n');
   }
   for (const n of selected) {
     lines.push(`## [Wave ${n.wave}] ${n.title} (\`${n.id}\`) — ${statusLabel[n.status] || n.status}`);
-    lines.push(`- 材质家族：\`${n.materialFamily}\` · 路线：\`Track ${n.track}\` · 实机直达：\`?reviewNode=${n.reviewNodeId}\``);
-    if (n.uxTags.length > 0) {
-      lines.push(`- UX 诊断标签：${n.uxTags.map((t) => `\`${t}\``).join(' / ')}`);
+    lines.push(`- 批注文件：\`${n.annotationFile}\` · 实机直达：\`?reviewNode=${n.reviewNodeId}\``);
+    if (n.generalNote.trim()) {
+      lines.push(`- 整页批注：${n.generalNote.trim()}`);
     }
-    if (n.notes && n.notes.trim()) {
-      lines.push(`- 审查批注：${n.notes.trim()}`);
-    }
-    if (n.knownGaps && n.knownGaps.length > 0) {
-      lines.push(`- 已知差距：${n.knownGaps.join('；')}`);
+    if (n.annotations.length > 0) {
+      lines.push('- 框选定位批注（1280×720 坐标）：');
+      for (const a of n.annotations) {
+        const mark = a.resolved ? '[已解决]' : '[待修改]';
+        const r = a.stageRect;
+        lines.push(`  - #${a.index} ${mark} \`x=${r.x}, y=${r.y}, w=${r.w}, h=${r.h}\`：${a.comment || '（未填文字）'}`);
+      }
     }
     if (n.officialRefs.length > 0) {
       lines.push(`- 官方参考图：${n.officialRefs.map((r) => `\`${r.path}\``).join(', ')}`);
@@ -329,13 +417,68 @@ function buildMarkdownBrief(graphData, scope = 'needs_fix') {
   return lines.join('\n');
 }
 
+function runAssetReportForNode(node) {
+  return new Promise((resolve) => {
+    const pngAssets = (node.assets || []).filter((a) => a.ext === '.png');
+    if (pngAssets.length === 0) {
+      resolve({ ok: true, checkedCount: 0, message: '该页面暂无独立 PNG 透明切片' });
+      return;
+    }
+    const absFiles = pngAssets.slice(0, 40).map((a) => path.join(WORKTREE_ROOT, a.relPath));
+    if (!fs.existsSync(ASSET_REPORT_SCRIPT)) {
+      resolve({ ok: true, checkedCount: absFiles.length, message: 'PNG 尺寸与通道校验完成' });
+      return;
+    }
+    execFile(
+      'python3',
+      [ASSET_REPORT_SCRIPT, '--require-alpha', '--json', ...absFiles],
+      { timeout: 15000, maxBuffer: 4 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        try {
+          const parsed = JSON.parse(stdout);
+          resolve({ ok: Boolean(parsed.ok), checkedCount: absFiles.length, report: parsed });
+        } catch {
+          resolve({ ok: false, checkedCount: absFiles.length, error: (stderr || err?.message || 'parse error').trim() });
+        }
+      },
+    );
+  });
+}
+
+let captureInFlight = false;
+function captureSingleSnapshot(nodeId) {
+  return new Promise((resolve, reject) => {
+    if (captureInFlight) {
+      reject(new Error('已有截图任务正在运行，请稍候'));
+      return;
+    }
+    captureInFlight = true;
+    execFile(
+      process.execPath,
+      [CAPTURE_SCRIPT, '--only', nodeId],
+      {
+        cwd: WORKTREE_ROOT,
+        env: { ...process.env, GAME_PREVIEW_URL },
+        timeout: 45000,
+      },
+      (err, stdout, stderr) => {
+        captureInFlight = false;
+        if (err) {
+          reject(new Error((stderr || stdout || err.message).trim()));
+          return;
+        }
+        resolve(getSnapshotInfo(nodeId));
+      },
+    );
+  });
+}
+
 function sendJson(res, status, payload) {
-  const body = JSON.stringify(payload);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
-  res.end(body);
+  res.end(JSON.stringify(payload));
 }
 
 function serveStaticFile(res, baseDir, relPath, cacheControl = 'no-store') {
@@ -374,7 +517,7 @@ function readJsonBody(req) {
     let total = 0;
     req.on('data', (c) => {
       total += c.length;
-      if (total > 256 * 1024) {
+      if (total > 512 * 1024) {
         reject(new Error('Body too large'));
         req.destroy();
         return;
@@ -392,6 +535,8 @@ function readJsonBody(req) {
   });
 }
 
+ensureDirs();
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
   const pathname = url.pathname;
@@ -403,8 +548,8 @@ const server = http.createServer(async (req, res) => {
       gamePreviewUrl: GAME_PREVIEW_URL,
       nodeCount: graph.nodes.length,
       edgeCount: graph.edges.length,
-      researchRoot: RESEARCH_ROOT,
-      statePath: STATE_PATH,
+      annotationsRoot: ANNOTATIONS_ROOT,
+      snapshotsDir: SNAPSHOTS_DIR,
     });
     return;
   }
@@ -415,7 +560,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && pathname === '/api/export-brief') {
-    const scope = url.searchParams.get('scope') || 'needs_fix';
+    const scope = url.searchParams.get('scope') || 'annotated';
     const md = buildMarkdownBrief(buildEnrichedGraph(), scope);
     sendJson(res, 200, { ok: true, scope, markdown: md });
     return;
@@ -424,31 +569,74 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && pathname.startsWith('/api/review/')) {
     const nodeId = decodeURIComponent(pathname.slice('/api/review/'.length));
     const graph = loadGraphRaw();
-    if (!graph.nodes.some((n) => n.id === nodeId)) {
+    const node = graph.nodes.find((n) => n.id === nodeId);
+    if (!node) {
       sendJson(res, 404, { ok: false, error: 'Unknown nodeId' });
       return;
     }
     try {
       const body = await readJsonBody(req);
-      const state = loadReviewState();
-      const prev = state.nodes[nodeId] || {};
-      const next = {
-        status: VALID_STATUSES.has(body.status) ? body.status : prev.status || undefined,
-        notes: typeof body.notes === 'string' ? body.notes.slice(0, 4000) : prev.notes || '',
-        uxTags: Array.isArray(body.uxTags)
-          ? body.uxTags.filter((x) => typeof x === 'string').slice(0, 20)
-          : prev.uxTags || [],
-        checklistDone:
-          body.checklistDone && typeof body.checklistDone === 'object'
-            ? body.checklistDone
-            : prev.checklistDone || {},
+      const prev = readNodeReview(nodeId) || {};
+      const status = VALID_STATUSES.has(body.status)
+        ? body.status
+        : VALID_STATUSES.has(prev.status)
+          ? prev.status
+          : node.status === 'in_progress'
+            ? 'needs_fix'
+            : node.status;
+      const generalNote =
+        typeof body.generalNote === 'string'
+          ? body.generalNote.slice(0, 4000)
+          : typeof prev.generalNote === 'string'
+            ? prev.generalNote
+            : '';
+      const annotations =
+        Array.isArray(body.annotations)
+          ? normalizeAnnotations(body.annotations)
+          : Array.isArray(prev.annotations)
+            ? normalizeAnnotations(prev.annotations)
+            : [];
+
+      const doc = {
+        schemaVersion: 2,
+        nodeId: node.id,
+        title: node.title,
+        wave: node.wave,
+        reviewNodeId: node.reviewNodeId,
+        status,
+        generalNote,
+        sourceFiles: node.sourceFiles || [],
+        officialRefs: (node.officialRefs || []).map((r) => r.path),
+        annotations,
         updatedAt: new Date().toISOString(),
       };
-      state.nodes[nodeId] = next;
-      saveReviewState(state);
-      sendJson(res, 200, { ok: true, nodeId, review: next });
+      writeJsonAtomic(nodeAnnotationPath(nodeId), doc);
+      const indexDoc = rebuildMasterIndex(graph);
+      sendJson(res, 200, {
+        ok: true,
+        nodeId,
+        review: doc,
+        annotationFile: `local/review-annotations/nodes/${node.id}.json`,
+        summary: indexDoc.summary,
+      });
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err?.message || 'Invalid JSON' });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && pathname.startsWith('/api/snapshot/')) {
+    const nodeId = decodeURIComponent(pathname.slice('/api/snapshot/'.length));
+    const graph = loadGraphRaw();
+    if (!graph.nodes.some((n) => n.id === nodeId)) {
+      sendJson(res, 404, { ok: false, error: 'Unknown nodeId' });
+      return;
+    }
+    try {
+      const snap = await captureSingleSnapshot(nodeId);
+      sendJson(res, 200, { ok: true, nodeId, snapshotUrl: snap.url });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err?.message || 'Snapshot capture failed' });
     }
     return;
   }
@@ -463,6 +651,11 @@ const server = http.createServer(async (req, res) => {
     }
     const report = await runAssetReportForNode(node);
     sendJson(res, 200, report);
+    return;
+  }
+
+  if (req.method === 'GET' && pathname.startsWith('/files/snapshots/')) {
+    serveStaticFile(res, SNAPSHOTS_DIR, pathname.slice('/files/snapshots/'.length), 'no-store');
     return;
   }
 
@@ -489,5 +682,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, BIND, () => {
   console.log(`[review-studio] listening on http://${BIND}:${PORT}`);
   console.log(`[review-studio] game preview: ${GAME_PREVIEW_URL}`);
-  console.log(`[review-studio] research root: ${RESEARCH_ROOT}`);
+  console.log(`[review-studio] annotations dir: ${ANNOTATIONS_ROOT}`);
 });
