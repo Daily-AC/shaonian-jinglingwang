@@ -1,0 +1,1264 @@
+/**
+ * Clean-Room V2 1.2 Battle Core Stage (`battle_wild`, `battle_gym`, `battle_boss`,
+ * `battle_items`, `battle_switch`, `pvp_battle`).
+ *
+ * Unified PVE & PVP presentation kernel powered by PixiJS v8 + GSAP + real `src/engine/core.ts`
+ * combat math. Strictly isolated from V1 UI/CSS.
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ElementType, SkillDef, SpriteInstance, StatStages, StatusEffect } from '../../data/types.ts';
+import { getSkill } from '../../data/skills.ts';
+import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
+import { getTypeEffectiveness, STATUS_META, TYPE_META, WEATHER_META } from '../../data/typeChart.ts';
+import { ITEMS } from '../../data/world.ts';
+import { audio } from '../../engine/audio.ts';
+import {
+  applyStatStage,
+  calcDamage,
+  calcEndOfTurnStatus,
+  calcStats,
+  checkPreActionStatus,
+  getEffectiveSpeed,
+  isSpriteShiny,
+  pickAiSkill,
+  resolveTurnOrderByTurn,
+} from '../../engine/core.ts';
+import { assetUrl } from '../../utils/assetUrl.ts';
+import {
+  useV2ActionLock,
+  useV2EscapeHatch,
+  useV2FocusTrap,
+} from '../runtime/interactionGuards.ts';
+import {
+  getV2QualityState,
+  subscribeV2Quality,
+  type V2QualityState,
+} from '../runtime/qualityManager.ts';
+import { mountBattleStage, type BattleStageController } from './battleStagePixi.ts';
+import {
+  createBattleFighter,
+  type V2BattleBagSlot,
+  type V2BattleFighter,
+  type V2BattlePreset,
+  type V2BattleTrayTab,
+} from './battleTypes.ts';
+import './BattleV2.css';
+
+export interface BattleV2Props {
+  preset: V2BattlePreset;
+  onExit: () => void;
+  onStageReady?: (info: { backend: string }) => void;
+}
+
+const STAT_LABELS: ReadonlyArray<{ key: keyof StatStages; label: string }> = [
+  { key: 'atk', label: '攻击' },
+  { key: 'def', label: '防御' },
+  { key: 'spatk', label: '特攻' },
+  { key: 'spdef', label: '特防' },
+  { key: 'spd', label: '速度' },
+];
+
+function getHpTier(hp: number, maxHp: number): 'high' | 'mid' | 'low' {
+  const pct = maxHp > 0 ? hp / maxHp : 0;
+  if (pct > 0.5) return 'high';
+  if (pct > 0.25) return 'mid';
+  return 'low';
+}
+
+function getBestPartyCounterTag(
+  pet: SpriteInstance,
+  enemyTypes: readonly ElementType[],
+): 'strong' | 'weak' | null {
+  let bestMult = 1;
+  for (const sid of pet.skillIds) {
+    const sk = getSkill(sid);
+    if (sk.category === '变化') continue;
+    const m = getTypeEffectiveness(sk.type, enemyTypes).mult;
+    if (m > bestMult) bestMult = m;
+  }
+  if (bestMult > 1) return 'strong';
+  const sp = getSpecies(pet.speciesId);
+  let worstDef = 1;
+  for (const et of enemyTypes) {
+    const m = getTypeEffectiveness(et, sp.types).mult;
+    if (m > worstDef) worstDef = m;
+  }
+  if (worstDef > 1) return 'weak';
+  return null;
+}
+
+export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady }) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const pixiHostRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<BattleStageController | null>(null);
+
+  const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
+  const [stageStatus, setStageStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [retrySeq, setRetrySeq] = useState(0);
+
+  // Real combat party & fighter states
+  const [playerParty, setPlayerParty] = useState<SpriteInstance[]>(() => preset.buildPlayerParty());
+  const [enemyParty, setEnemyParty] = useState<SpriteInstance[]>(() => preset.buildEnemyParty());
+  const [playerIdx, setPlayerIdx] = useState(0);
+  const [enemyIdx, setEnemyIdx] = useState(0);
+
+  const [playerFighter, setPlayerFighter] = useState<V2BattleFighter>(() =>
+    createBattleFighter(playerParty[0]!),
+  );
+  const [enemyFighter, setEnemyFighter] = useState<V2BattleFighter>(() =>
+    createBattleFighter(enemyParty[0]!),
+  );
+
+  const [bag, setBag] = useState<V2BattleBagSlot[]>(() => preset.initialBag.map((b) => ({ ...b })));
+  const [turn, setTurn] = useState(1);
+  const [trayTab, setTrayTab] = useState<V2BattleTrayTab>('fight');
+  const [hoveredSkillId, setHoveredSkillId] = useState<string | null>(null);
+  const [narration, setNarration] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<'none' | 'victory' | 'defeat' | 'fled'>('none');
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
+  const [pvpSecondsLeft, setPvpSecondsLeft] = useState<number | null>(preset.turnTimerSec);
+
+  const { busy: animating, runLocked } = useV2ActionLock();
+
+  // Mutable refs for sequential async turn resolution without stale closures
+  const playerPartyRef = useRef(playerParty);
+  playerPartyRef.current = playerParty;
+  const enemyPartyRef = useRef(enemyParty);
+  enemyPartyRef.current = enemyParty;
+  const playerIdxRef = useRef(playerIdx);
+  playerIdxRef.current = playerIdx;
+  const enemyIdxRef = useRef(enemyIdx);
+  enemyIdxRef.current = enemyIdx;
+  const playerFighterRef = useRef(playerFighter);
+  playerFighterRef.current = playerFighter;
+  const enemyFighterRef = useRef(enemyFighter);
+  enemyFighterRef.current = enemyFighter;
+  const turnRef = useRef(turn);
+  turnRef.current = turn;
+
+  useEffect(() => subscribeV2Quality(setQuality), []);
+
+  useEffect(() => {
+    stageRef.current?.applyQuality(quality);
+  }, [quality]);
+
+  // Mount PixiJS v8 battlefield stage
+  useEffect(() => {
+    const host = pixiHostRef.current;
+    if (!host) return undefined;
+
+    let cancelled = false;
+    setStageStatus('loading');
+    setErrorMsg(null);
+
+    const boot = async () => {
+      const ctrl = await mountBattleStage({
+        hostEl: host,
+        bgImage: preset.bgImage,
+        terrain: preset.terrain,
+        weather: preset.weather,
+        player: playerFighterRef.current.instance,
+        enemy: enemyFighterRef.current.instance,
+        onReady: (info) => {
+          if (cancelled) return;
+          setStageStatus('ready');
+          onStageReady?.(info);
+        },
+        onError: (reason) => {
+          if (cancelled) return;
+          setStageStatus('error');
+          setErrorMsg(reason);
+        },
+      });
+      if (cancelled) {
+        ctrl.destroy();
+        return;
+      }
+      stageRef.current = ctrl;
+      ctrl.applyQuality(getV2QualityState());
+      audio.playSfx('turnBanner');
+      ctrl.playTurnBanner('轮到你啦！');
+    };
+
+    void boot();
+
+    return () => {
+      cancelled = true;
+      stageRef.current?.destroy();
+      stageRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset.id, retrySeq]);
+
+  // PVP real-time turn countdown (auto-uses first available skill on 0)
+  const triggerSkillRef = useRef<(skillId: string) => void>(() => {});
+  useEffect(() => {
+    if (
+      preset.turnTimerSec === null ||
+      stageStatus !== 'ready' ||
+      animating ||
+      outcome !== 'none' ||
+      confirmExitOpen
+    ) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      setPvpSecondsLeft((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          const fallbackSkill = playerFighterRef.current.instance.skillIds[0];
+          if (fallbackSkill) {
+            window.setTimeout(() => triggerSkillRef.current(fallbackSkill), 0);
+          }
+          return preset.turnTimerSec;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [preset.turnTimerSec, stageStatus, animating, outcome, confirmExitOpen]);
+
+  // Helper to commit HP changes symmetrically into both active fighter state & party roster
+  const updateFighterHp = useCallback((side: 'player' | 'enemy', nextHp: number) => {
+    if (side === 'player') {
+      const idx = playerIdxRef.current;
+      const cur = playerFighterRef.current;
+      const maxHp = calcStats(cur.instance).hp;
+      const clamped = Math.max(0, Math.min(maxHp, nextHp));
+      const updatedInst: SpriteInstance = { ...cur.instance, hp: clamped };
+      const updatedFighter: V2BattleFighter = { ...cur, instance: updatedInst };
+      playerFighterRef.current = updatedFighter;
+      setPlayerFighter(updatedFighter);
+      setPlayerParty((list) => {
+        const next = list.map((p, i) => (i === idx ? updatedInst : p));
+        playerPartyRef.current = next;
+        return next;
+      });
+      void stageRef.current?.syncFighter('player', updatedInst, false);
+    } else {
+      const idx = enemyIdxRef.current;
+      const cur = enemyFighterRef.current;
+      const maxHp = calcStats(cur.instance).hp;
+      const clamped = Math.max(0, Math.min(maxHp, nextHp));
+      const updatedInst: SpriteInstance = { ...cur.instance, hp: clamped };
+      const updatedFighter: V2BattleFighter = { ...cur, instance: updatedInst };
+      enemyFighterRef.current = updatedFighter;
+      setEnemyFighter(updatedFighter);
+      setEnemyParty((list) => {
+        const next = list.map((p, i) => (i === idx ? updatedInst : p));
+        enemyPartyRef.current = next;
+        return next;
+      });
+      void stageRef.current?.syncFighter('enemy', updatedInst, false);
+    }
+  }, []);
+
+  const executeSingleAction = useCallback(
+    async (attackerSide: 'player' | 'enemy', skill: SkillDef): Promise<'ok' | 'defender_fainted'> => {
+      const defenderSide: 'player' | 'enemy' = attackerSide === 'player' ? 'enemy' : 'player';
+      const atk = attackerSide === 'player' ? playerFighterRef.current : enemyFighterRef.current;
+      const def = defenderSide === 'player' ? playerFighterRef.current : enemyFighterRef.current;
+      if (atk.instance.hp <= 0 || def.instance.hp <= 0) return 'ok';
+
+      const atkSp = getSpecies(atk.instance.speciesId);
+      const atkMaxHp = calcStats(atk.instance).hp;
+
+      // Check pre-action status (freeze / paralyze / sleep / stun / confuse)
+      const preCheck = checkPreActionStatus(atk.status, atkMaxHp);
+      if (preCheck.clearedStatus) {
+        const clearedFighter: V2BattleFighter = { ...atk, status: 'none' };
+        if (attackerSide === 'player') {
+          playerFighterRef.current = clearedFighter;
+          setPlayerFighter(clearedFighter);
+        } else {
+          enemyFighterRef.current = clearedFighter;
+          setEnemyFighter(clearedFighter);
+        }
+      }
+      if (!preCheck.canAct) {
+        setNarration(preCheck.message || `【${atkSp.name}】因异常状态无法行动！`);
+        if (preCheck.selfDamage > 0) {
+          updateFighterHp(attackerSide, Math.max(0, atk.instance.hp - preCheck.selfDamage));
+        }
+        await new Promise((r) => setTimeout(r, 520));
+        return 'ok';
+      }
+
+      // Deduct PP cleanly
+      if (attackerSide === 'player') {
+        const curPp = atk.instance.skillPps[skill.id] ?? skill.pp;
+        const nextInst: SpriteInstance = {
+          ...atk.instance,
+          skillPps: { ...atk.instance.skillPps, [skill.id]: Math.max(0, curPp - 1) },
+        };
+        const nextF: V2BattleFighter = { ...atk, instance: nextInst };
+        playerFighterRef.current = nextF;
+        setPlayerFighter(nextF);
+        setPlayerParty((list) => {
+          const next = list.map((p, i) => (i === playerIdxRef.current ? nextInst : p));
+          playerPartyRef.current = next;
+          return next;
+        });
+      }
+
+      const dmgRes = calcDamage(
+        atk.instance,
+        def.instance,
+        skill,
+        preset.weather,
+        atk.stages,
+        def.stages,
+        {
+          attackerStatus: atk.status,
+          defenderStatus: def.status,
+          defenderShieldReduce: def.shieldReduce,
+          lastTakenDamage: atk.lastTakenDamage,
+          lastTakenCategory: atk.lastTakenCategory,
+        },
+      );
+
+      let healAmt = dmgRes.drainHeal;
+      if (skill.healRatio && skill.healRatio > 0) {
+        healAmt = Math.max(healAmt, Math.round(atkMaxHp * skill.healRatio));
+      }
+
+      // Build concise stat-stage delta summary from SkillDef.statChanges
+      const statParts: string[] = [];
+      const nextAtkStages: StatStages = { ...atk.stages };
+      const nextDefStages: StatStages = { ...def.stages };
+      if (skill.statChanges && skill.statChanges.length > 0) {
+        for (const change of skill.statChanges) {
+          const chance = change.chance ?? 1;
+          if (Math.random() > chance) continue;
+          const targetStages = change.target === 'self' ? nextAtkStages : nextDefStages;
+          const actual = applyStatStage(targetStages, change.stat, change.stages);
+          if (actual !== 0) {
+            const lbl = STAT_LABELS.find((s) => s.key === change.stat)?.label ?? change.stat;
+            statParts.push(`${lbl} ${actual > 0 ? `+${actual}` : actual}`);
+          }
+        }
+      }
+      const statSummary = statParts.join(' · ');
+
+      // Status infliction check
+      let appliedStatus: Exclude<StatusEffect, 'none'> | null = null;
+      if (
+        skill.status &&
+        skill.status.target !== 'self' &&
+        def.status === 'none' &&
+        Math.random() < skill.status.chance
+      ) {
+        appliedStatus = skill.status.effect;
+      }
+
+      const headline =
+        dmgRes.damage > 0
+          ? `【${atkSp.name}】使用了【${skill.name}】${dmgRes.isCrit ? ' · 暴击！' : ''}${dmgRes.effectivenessLabel ? ` ${dmgRes.effectivenessLabel}` : ''}`
+          : healAmt > 0
+            ? `【${atkSp.name}】使用了【${skill.name}】，恢复了 ${healAmt} 点体力！`
+            : `【${atkSp.name}】使用了【${skill.name}】${statSummary ? `（${statSummary}）` : ''}！`;
+      setNarration(headline);
+
+      audio.playSfx('attack');
+
+      const targetHpAfter = Math.max(0, def.instance.hp - dmgRes.damage);
+      const attackerHpAfter = Math.max(
+        0,
+        Math.min(atkMaxHp, atk.instance.hp + healAmt - dmgRes.recoilDamage),
+      );
+
+      await stageRef.current?.playAttack(
+        {
+          attackerSide,
+          defenderSide,
+          skill,
+          damage: dmgRes.damage,
+          healAmount: healAmt,
+          isCrit: dmgRes.isCrit,
+          effectivenessTag: dmgRes.tag,
+          effectivenessLabel: dmgRes.effectivenessLabel,
+          statDeltaSummary: statSummary || undefined,
+          statusApplied: appliedStatus,
+        },
+        () => {
+          if (dmgRes.damage > 0) {
+            if (dmgRes.isCrit) {
+              audio.playSfx('hitstopBoom');
+              audio.playSfx('crit');
+            } else if (dmgRes.tag === 'strong') {
+              audio.playSfx('superEffective');
+            } else if (dmgRes.tag === 'immune') {
+              audio.playSfx('immune');
+            } else {
+              audio.playSfx('hit');
+            }
+            updateFighterHp(defenderSide, targetHpAfter);
+          } else if (healAmt > 0) {
+            audio.playSfx('heal');
+          } else {
+            audio.playSfx('buff');
+          }
+
+          if (attackerHpAfter !== atk.instance.hp) {
+            updateFighterHp(attackerSide, attackerHpAfter);
+          }
+
+          // Commit stat stage & status updates cleanly
+          const nextAtkFighter: V2BattleFighter = {
+            ...(attackerSide === 'player' ? playerFighterRef.current : enemyFighterRef.current),
+            stages: nextAtkStages,
+            status: skill.cleanseSelf ? 'none' : atk.status,
+            shieldReduce: skill.shield ? skill.shield.reduceRatio : 0,
+          };
+          const nextDefFighter: V2BattleFighter = {
+            ...(defenderSide === 'player' ? playerFighterRef.current : enemyFighterRef.current),
+            stages: nextDefStages,
+            status: appliedStatus ?? def.status,
+            lastTakenDamage: dmgRes.damage > 0 ? dmgRes.damage : def.lastTakenDamage,
+            lastTakenCategory: dmgRes.damage > 0 ? skill.category : def.lastTakenCategory,
+          };
+
+          if (attackerSide === 'player') {
+            playerFighterRef.current = nextAtkFighter;
+            enemyFighterRef.current = nextDefFighter;
+            setPlayerFighter(nextAtkFighter);
+            setEnemyFighter(nextDefFighter);
+          } else {
+            enemyFighterRef.current = nextAtkFighter;
+            playerFighterRef.current = nextDefFighter;
+            setEnemyFighter(nextAtkFighter);
+            setPlayerFighter(nextDefFighter);
+          }
+        },
+      );
+
+      if (targetHpAfter <= 0) {
+        await stageRef.current?.playFaint(defenderSide);
+        return 'defender_fainted';
+      }
+      return 'ok';
+    },
+    [preset.weather, updateFighterHp],
+  );
+
+  // Handle faint replacement or battle outcome after any knockout
+  const resolveAfterKnockout = useCallback(async (faintedSide: 'player' | 'enemy'): Promise<boolean> => {
+    if (faintedSide === 'enemy') {
+      const nextIdx = enemyPartyRef.current.findIndex((p, i) => i !== enemyIdxRef.current && p.hp > 0);
+      if (nextIdx < 0) {
+        setNarration('对方精灵全部失去战斗能力，战斗胜利！');
+        setOutcome('victory');
+        return true;
+      }
+      const nextPet = enemyPartyRef.current[nextIdx]!;
+      const nextSp = getSpecies(nextPet.speciesId);
+      setEnemyIdx(nextIdx);
+      enemyIdxRef.current = nextIdx;
+      const nextF = createBattleFighter(nextPet);
+      enemyFighterRef.current = nextF;
+      setEnemyFighter(nextF);
+      setNarration(`对手派出了【${nextSp.name}】！`);
+      await stageRef.current?.syncFighter('enemy', nextPet, true);
+      return false;
+    }
+
+    const nextAlive = playerPartyRef.current.findIndex((p, i) => i !== playerIdxRef.current && p.hp > 0);
+    if (nextAlive < 0) {
+      setNarration('随身精灵全部精疲力竭，请调整阵容再战！');
+      setOutcome('defeat');
+      return true;
+    }
+    const nextPet = playerPartyRef.current[nextAlive]!;
+    const nextSp = getSpecies(nextPet.speciesId);
+    setPlayerIdx(nextAlive);
+    playerIdxRef.current = nextAlive;
+    const nextF = createBattleFighter(nextPet);
+    playerFighterRef.current = nextF;
+    setPlayerFighter(nextF);
+    setNarration(`去吧，【${nextSp.name}】！`);
+    await stageRef.current?.syncFighter('player', nextPet, true);
+    return false;
+  }, []);
+
+  const applyEndOfTurnTick = useCallback(async (): Promise<boolean> => {
+    for (const side of ['player', 'enemy'] as const) {
+      const f = side === 'player' ? playerFighterRef.current : enemyFighterRef.current;
+      if (f.instance.hp <= 0 || f.status === 'none') continue;
+      const maxHp = calcStats(f.instance).hp;
+      const tick = calcEndOfTurnStatus(maxHp, f.status);
+      if (tick.damage > 0) {
+        const sp = getSpecies(f.instance.speciesId);
+        setNarration(`【${sp.name}】${tick.label}，损失 ${tick.damage} 点体力！`);
+        const nextHp = Math.max(0, f.instance.hp - tick.damage);
+        updateFighterHp(side, nextHp);
+        if (tick.healOpponent > 0) {
+          const oppSide = side === 'player' ? 'enemy' : 'player';
+          const opp = oppSide === 'player' ? playerFighterRef.current : enemyFighterRef.current;
+          if (opp.instance.hp > 0) {
+            updateFighterHp(oppSide, opp.instance.hp + tick.healOpponent);
+          }
+        }
+        await new Promise((r) => setTimeout(r, 420));
+        if (nextHp <= 0) {
+          await stageRef.current?.playFaint(side);
+          const ended = await resolveAfterKnockout(side);
+          if (ended) return true;
+        }
+      }
+    }
+    return false;
+  }, [resolveAfterKnockout, updateFighterHp]);
+
+  const handleUseSkill = useCallback(
+    (skillId: string) => {
+      if (outcome !== 'none') return;
+      void runLocked(async () => {
+        const pSkill = getSkill(skillId);
+        const curPp = playerFighterRef.current.instance.skillPps[skillId] ?? pSkill.pp;
+        if (curPp <= 0) {
+          audio.playSfx('errorBuzz');
+          return;
+        }
+        setHoveredSkillId(null);
+
+        const eSkillId = pickAiSkill(
+          enemyFighterRef.current.instance,
+          playerFighterRef.current.instance,
+          preset.weather,
+          {
+            enemyStatus: enemyFighterRef.current.status,
+            playerStatus: playerFighterRef.current.status,
+            enemyStages: enemyFighterRef.current.stages,
+            playerStages: playerFighterRef.current.stages,
+          },
+        );
+        const eSkill = getSkill(eSkillId);
+
+        const pSpd = getEffectiveSpeed(
+          playerFighterRef.current.instance,
+          playerFighterRef.current.stages,
+          playerFighterRef.current.status,
+        );
+        const eSpd = getEffectiveSpeed(
+          enemyFighterRef.current.instance,
+          enemyFighterRef.current.stages,
+          enemyFighterRef.current.status,
+        );
+        const turnOrder = resolveTurnOrderByTurn(
+          pSpd,
+          pSkill.priority ?? 0,
+          eSpd,
+          eSkill.priority ?? 0,
+          turnRef.current,
+        );
+
+        const order: Array<{ side: 'player' | 'enemy'; skill: SkillDef }> =
+          turnOrder.first === 'A'
+            ? [
+                { side: 'player', skill: pSkill },
+                { side: 'enemy', skill: eSkill },
+              ]
+            : [
+                { side: 'enemy', skill: eSkill },
+                { side: 'player', skill: pSkill },
+              ];
+
+        for (const step of order) {
+          const res = await executeSingleAction(step.side, step.skill);
+          if (res === 'defender_fainted') {
+            const fainted: 'player' | 'enemy' = step.side === 'player' ? 'enemy' : 'player';
+            const ended = await resolveAfterKnockout(fainted);
+            if (ended) return;
+            // Fainted side loses remaining action in this turn
+            break;
+          }
+        }
+
+        const endedByStatus = await applyEndOfTurnTick();
+        if (endedByStatus) return;
+
+        setTurn((t) => t + 1);
+        setPvpSecondsLeft(preset.turnTimerSec);
+        setNarration(null);
+      });
+    },
+    [
+      applyEndOfTurnTick,
+      executeSingleAction,
+      outcome,
+      preset.turnTimerSec,
+      preset.weather,
+      resolveAfterKnockout,
+      runLocked,
+    ],
+  );
+  triggerSkillRef.current = handleUseSkill;
+
+  const handleSwitchPet = useCallback(
+    (targetIdx: number) => {
+      if (outcome !== 'none' || targetIdx === playerIdxRef.current) return;
+      const candidate = playerPartyRef.current[targetIdx];
+      if (!candidate || candidate.hp <= 0) return;
+
+      void runLocked(async () => {
+        audio.playSfx('click');
+        setTrayTab('fight');
+        setPlayerIdx(targetIdx);
+        playerIdxRef.current = targetIdx;
+        const nextF = createBattleFighter(candidate);
+        playerFighterRef.current = nextF;
+        setPlayerFighter(nextF);
+        const sp = getSpecies(candidate.speciesId);
+        setNarration(`回来吧！上场吧，【${sp.name}】！`);
+        await stageRef.current?.syncFighter('player', candidate, true);
+
+        // Opponent gets their turn after player switches
+        const eSkillId = pickAiSkill(
+          enemyFighterRef.current.instance,
+          playerFighterRef.current.instance,
+          preset.weather,
+        );
+        const res = await executeSingleAction('enemy', getSkill(eSkillId));
+        if (res === 'defender_fainted') {
+          const ended = await resolveAfterKnockout('player');
+          if (ended) return;
+        }
+        setTurn((t) => t + 1);
+        setPvpSecondsLeft(preset.turnTimerSec);
+        setNarration(null);
+      });
+    },
+    [executeSingleAction, outcome, preset.turnTimerSec, preset.weather, resolveAfterKnockout, runLocked],
+  );
+
+  const handleUseBattleItem = useCallback(
+    (itemId: string) => {
+      if (outcome !== 'none' || preset.forbidItems) return;
+      const item = ITEMS[itemId];
+      const slot = bag.find((b) => b.itemId === itemId);
+      if (!item || !slot || slot.count <= 0) return;
+
+      void runLocked(async () => {
+        setTrayTab('fight');
+
+        // Catch balls reserve handoff hook for Milestone 1.3 (Palworld-paced capture sequence)
+        if (item.category === 'ball') {
+          audio.playSfx('ballThrow');
+          setNarration(`已准备投掷【${item.name}】——完整多段捕捉演出将在下一里程碑 1.3 接入！`);
+          await new Promise((r) => setTimeout(r, 950));
+          setNarration(null);
+          return;
+        }
+
+        // Deduct item count
+        setBag((prev) =>
+          prev.map((b) => (b.itemId === itemId ? { ...b, count: Math.max(0, b.count - 1) } : b)),
+        );
+
+        const cur = playerFighterRef.current;
+        const curMaxHp = calcStats(cur.instance).hp;
+        if (item.healHp || item.healRatio) {
+          const healAmt = item.healRatio
+            ? Math.min(curMaxHp - cur.instance.hp, Math.round(curMaxHp * item.healRatio))
+            : Math.min(curMaxHp - cur.instance.hp, item.healHp ?? 0);
+          audio.playSfx('heal');
+          setNarration(`使用了【${item.name}】，体力恢复 +${healAmt}！`);
+          updateFighterHp('player', cur.instance.hp + healAmt);
+          await new Promise((r) => setTimeout(r, 560));
+        } else if (item.restorePp) {
+          audio.playSfx('buff');
+          const nextPp: Record<string, number> = { ...cur.instance.skillPps };
+          for (const sid of cur.instance.skillIds) {
+            const sk = getSkill(sid);
+            nextPp[sid] = Math.min(sk.pp, (nextPp[sid] ?? sk.pp) + item.restorePp);
+          }
+          const updatedInst: SpriteInstance = { ...cur.instance, skillPps: nextPp };
+          playerFighterRef.current = { ...cur, instance: updatedInst };
+          setPlayerFighter(playerFighterRef.current);
+          setNarration(`使用了【${item.name}】，全技能 PP +${item.restorePp}！`);
+          await new Promise((r) => setTimeout(r, 560));
+        } else if (item.cureStatus) {
+          audio.playSfx('heal');
+          playerFighterRef.current = { ...cur, status: 'none' };
+          setPlayerFighter(playerFighterRef.current);
+          setNarration(`使用了【${item.name}】，异常状态已全部净化！`);
+          await new Promise((r) => setTimeout(r, 560));
+        }
+
+        // Opponent acts after item consumption
+        const eSkillId = pickAiSkill(
+          enemyFighterRef.current.instance,
+          playerFighterRef.current.instance,
+          preset.weather,
+        );
+        const res = await executeSingleAction('enemy', getSkill(eSkillId));
+        if (res === 'defender_fainted') {
+          const ended = await resolveAfterKnockout('player');
+          if (ended) return;
+        }
+        setTurn((t) => t + 1);
+        setPvpSecondsLeft(preset.turnTimerSec);
+        setNarration(null);
+      });
+    },
+    [
+      bag,
+      executeSingleAction,
+      outcome,
+      preset.forbidItems,
+      preset.turnTimerSec,
+      preset.weather,
+      resolveAfterKnockout,
+      runLocked,
+      updateFighterHp,
+    ],
+  );
+
+  // ESC Escape Hatch stack: 1. Close confirm dialog -> 2. Return Bag/Party to Fight -> 3. Open exit confirm
+  useV2EscapeHatch(
+    'v2-battle-confirm',
+    confirmExitOpen,
+    () => setConfirmExitOpen(false),
+    36,
+  );
+  useV2EscapeHatch(
+    'v2-battle-subtray',
+    !confirmExitOpen && trayTab !== 'fight' && !animating && outcome === 'none',
+    () => setTrayTab('fight'),
+    32,
+  );
+  useV2EscapeHatch(
+    'v2-battle-exit-prompt',
+    !confirmExitOpen && trayTab === 'fight' && outcome === 'none',
+    () => setConfirmExitOpen(true),
+    28,
+  );
+  useV2EscapeHatch(
+    'v2-battle-outcome-exit',
+    outcome !== 'none',
+    () => onExit(),
+    34,
+  );
+  useV2FocusTrap(rootRef, stageStatus === 'ready');
+
+  const pSp = getSpecies(playerFighter.instance.speciesId);
+  const eSp = getSpecies(enemyFighter.instance.speciesId);
+
+  const pMaxHp = calcStats(playerFighter.instance).hp;
+  const eMaxHp = calcStats(enemyFighter.instance).hp;
+  const pHpPct = Math.max(0, Math.min(100, (playerFighter.instance.hp / Math.max(1, pMaxHp)) * 100));
+  const eHpPct = Math.max(0, Math.min(100, (enemyFighter.instance.hp / Math.max(1, eMaxHp)) * 100));
+
+  const pStagesList = useMemo(
+    () => STAT_LABELS.filter((s) => playerFighter.stages[s.key] !== 0),
+    [playerFighter.stages],
+  );
+  const eStagesList = useMemo(
+    () => STAT_LABELS.filter((s) => enemyFighter.stages[s.key] !== 0),
+    [enemyFighter.stages],
+  );
+
+  const hexFightSrc = useMemo(() => assetUrl('./assets/v2/battle/hex_fight.png'), []);
+  const hexBagSrc = useMemo(() => assetUrl('./assets/v2/battle/hex_bag.png'), []);
+  const hexPartySrc = useMemo(() => assetUrl('./assets/v2/battle/hex_party.png'), []);
+  const hexRunSrc = useMemo(
+    () => assetUrl(preset.mode === 'pvp' ? './assets/v2/battle/hex_forfeit.png' : './assets/v2/battle/hex_run.png'),
+    [preset.mode],
+  );
+
+  const showNarration = animating || narration !== null;
+  const runBtnLabel = preset.mode === 'pvp' ? '认输' : '逃跑';
+
+  return (
+    <div
+      ref={rootRef}
+      className="v2-bat-root"
+      role="region"
+      aria-label={`战斗舞台：${preset.title}`}
+      data-v2-screen={`battle_${preset.mode}`}
+    >
+      <span className="v2-bat-sr-only" tabIndex={-1} data-v2-autofocus="true" />
+      <div ref={pixiHostRef} className="v2-bat-pixi" />
+
+      {/* Top Symmetric Fighting-Game Dual HP HUD */}
+      <div className="v2-bat-top">
+        {/* Left Wing: Player */}
+        <div className="v2-bat-wing">
+          <div className="v2-bat-bar-row">
+            <div className="v2-bat-id-box">
+              <div className="v2-bat-lv-row">
+                <span className="v2-bat-lv">Lv.{playerFighter.instance.level}</span>
+                <span
+                  className={`v2-bat-gender ${playerFighter.instance.gender === 'F' ? 'v2-bat-gender--f' : 'v2-bat-gender--m'}`}
+                >
+                  {playerFighter.instance.gender === 'F' ? '♀' : '♂'}
+                </span>
+                {pSp.types.map((t) => (
+                  <span
+                    key={t}
+                    className="v2-bat-el-badge"
+                    style={{ background: TYPE_META[t].bg, borderColor: TYPE_META[t].border }}
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+              <div className="v2-bat-nameplate v2-bat-nameplate--player">{pSp.name}</div>
+            </div>
+
+            <div className="v2-bat-hp-col">
+              <div className="v2-bat-hp-meta-row">
+                <span className="v2-bat-types-inline">
+                  {isSpriteShiny(playerFighter.instance) && (
+                    <span className="v2-bat-shiny-tag">异色五品</span>
+                  )}
+                </span>
+                <span className="v2-bat-trainer-tag">第 {turn} 回合</span>
+              </div>
+              <div className="v2-bat-hp-shell v2-bat-hp-shell--player">
+                <div className="v2-bat-hp-track">
+                  <div className="v2-bat-hp-chase" style={{ width: `${pHpPct}%` }} />
+                  <div
+                    className={`v2-bat-hp-fill v2-bat-hp-fill--${getHpTier(playerFighter.instance.hp, pMaxHp)}`}
+                    style={{ width: `${pHpPct}%` }}
+                  />
+                  <div className="v2-bat-hp-num" data-v2-hp="player">
+                    {playerFighter.instance.hp} / {pMaxHp}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="v2-bat-balls-row" aria-label="我方出战阵容">
+            {playerParty.map((pet, idx) => (
+              <span
+                key={pet.uid}
+                className={`v2-bat-ball-dot${idx === playerIdx ? ' v2-bat-ball-dot--active' : ''}${pet.hp <= 0 ? ' v2-bat-ball-dot--fainted' : ''}`}
+              />
+            ))}
+          </div>
+
+          {(playerFighter.status !== 'none' || pStagesList.length > 0) && (
+            <div className="v2-bat-chips-stack">
+              {playerFighter.status !== 'none' && (
+                <span
+                  className="v2-bat-chip"
+                  style={{
+                    background: STATUS_META[playerFighter.status].bg,
+                    borderColor: STATUS_META[playerFighter.status].border,
+                  }}
+                >
+                  {STATUS_META[playerFighter.status].label}
+                </span>
+              )}
+              {pStagesList.map((st) => {
+                const v = playerFighter.stages[st.key];
+                return (
+                  <span
+                    key={st.key}
+                    className={`v2-bat-chip ${v > 0 ? 'v2-bat-chip--up' : 'v2-bat-chip--down'}`}
+                  >
+                    {v > 0 ? '↑' : '↓'} {st.label} {v > 0 ? `+${v}` : v}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Center Crest: Weather (when active) & PVP Turn Timer */}
+        <div className="v2-bat-center-crest">
+          {preset.weather !== 'clear' && (
+            <div className="v2-bat-weather-pill" title={WEATHER_META[preset.weather].effectTip}>
+              {WEATHER_META[preset.weather].label}
+            </div>
+          )}
+          {pvpSecondsLeft !== null && outcome === 'none' && (
+            <div
+              className={`v2-bat-pvp-timer${pvpSecondsLeft <= 5 ? ' v2-bat-pvp-timer--urgent' : ''}`}
+              aria-label={`剩余操作时间 ${pvpSecondsLeft} 秒`}
+            >
+              {pvpSecondsLeft}
+            </div>
+          )}
+        </div>
+
+        {/* Right Wing: Opponent (Mirrored) */}
+        <div className="v2-bat-wing v2-bat-wing--enemy">
+          <div className="v2-bat-bar-row">
+            <div className="v2-bat-id-box">
+              <div className="v2-bat-lv-row">
+                <span className="v2-bat-lv">Lv.{enemyFighter.instance.level}</span>
+                <span
+                  className={`v2-bat-gender ${enemyFighter.instance.gender === 'F' ? 'v2-bat-gender--f' : 'v2-bat-gender--m'}`}
+                >
+                  {enemyFighter.instance.gender === 'F' ? '♀' : '♂'}
+                </span>
+                {eSp.types.map((t) => (
+                  <span
+                    key={t}
+                    className="v2-bat-el-badge"
+                    style={{ background: TYPE_META[t].bg, borderColor: TYPE_META[t].border }}
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+              <div className="v2-bat-nameplate v2-bat-nameplate--enemy">{eSp.name}</div>
+            </div>
+
+            <div className="v2-bat-hp-col">
+              <div className="v2-bat-hp-meta-row">
+                <span className="v2-bat-trainer-tag">
+                  {preset.opponentTrainerName ?? '野生精灵'}
+                </span>
+                <span className="v2-bat-types-inline">
+                  {isSpriteShiny(enemyFighter.instance) && (
+                    <span className="v2-bat-shiny-tag">异色五品</span>
+                  )}
+                </span>
+              </div>
+              <div className="v2-bat-hp-shell v2-bat-hp-shell--enemy">
+                <div className="v2-bat-hp-track">
+                  <div className="v2-bat-hp-chase" style={{ width: `${eHpPct}%` }} />
+                  <div
+                    className={`v2-bat-hp-fill v2-bat-hp-fill--${getHpTier(enemyFighter.instance.hp, eMaxHp)}`}
+                    style={{ width: `${eHpPct}%` }}
+                  />
+                  <div className="v2-bat-hp-num" data-v2-hp="enemy">
+                    {enemyFighter.instance.hp} / {eMaxHp}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="v2-bat-balls-row" aria-label="敌方阵容">
+            {enemyParty.map((pet, idx) => (
+              <span
+                key={pet.uid}
+                className={`v2-bat-ball-dot${idx === enemyIdx ? ' v2-bat-ball-dot--active' : ''}${pet.hp <= 0 ? ' v2-bat-ball-dot--fainted' : ''}`}
+              />
+            ))}
+          </div>
+
+          {(enemyFighter.status !== 'none' || eStagesList.length > 0) && (
+            <div className="v2-bat-chips-stack">
+              {enemyFighter.status !== 'none' && (
+                <span
+                  className="v2-bat-chip"
+                  style={{
+                    background: STATUS_META[enemyFighter.status].bg,
+                    borderColor: STATUS_META[enemyFighter.status].border,
+                  }}
+                >
+                  {STATUS_META[enemyFighter.status].label}
+                </span>
+              )}
+              {eStagesList.map((st) => {
+                const v = enemyFighter.stages[st.key];
+                return (
+                  <span
+                    key={st.key}
+                    className={`v2-bat-chip ${v > 0 ? 'v2-bat-chip--up' : 'v2-bat-chip--down'}`}
+                  >
+                    {v > 0 ? '↑' : '↓'} {st.label} {v > 0 ? `+${v}` : v}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Asymmetric Angled Comic Command Console */}
+      <div className="v2-bat-console">
+        <div className="v2-bat-deck-bg" aria-hidden="true">
+          <div className="v2-bat-deck-bg-inner" />
+        </div>
+        <div className="v2-bat-deck-content">
+          <div className="v2-bat-tray">
+              {showNarration ? (
+                <div className="v2-bat-narration" role="status" aria-live="polite">
+                  {narration ?? '战斗演出进行中…'}
+                </div>
+              ) : trayTab === 'fight' ? (
+                <div className="v2-bat-skills-grid" role="group" aria-label="技能指令">
+                  {playerFighter.instance.skillIds.slice(0, 4).map((sid) => {
+                    const sk = getSkill(sid);
+                    const ppLeft = playerFighter.instance.skillPps[sid] ?? sk.pp;
+                    const eff =
+                      sk.category === '变化'
+                        ? { mult: 1, immune: false, tag: 'normal' as const, label: '' }
+                        : getTypeEffectiveness(sk.type, eSp.types);
+                    const typeMeta = TYPE_META[sk.type];
+                    const isHovered = hoveredSkillId === sid;
+                    return (
+                      <div key={sid} className="v2-bat-skill-wrap">
+                        {eff.tag !== 'normal' && (
+                          <span className={`v2-bat-eff-stamp v2-bat-eff-stamp--${eff.tag}`}>
+                            {eff.tag === 'strong' ? '强' : eff.tag === 'weak' ? '弱' : '无'}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="v2-bat-skill-card"
+                          data-v2-skill={sid}
+                          disabled={animating || ppLeft <= 0 || outcome !== 'none'}
+                          onMouseEnter={() => {
+                            audio.playSfx('hover');
+                            setHoveredSkillId(sid);
+                          }}
+                          onMouseLeave={() => setHoveredSkillId((cur) => (cur === sid ? null : cur))}
+                          onFocus={() => setHoveredSkillId(sid)}
+                          onBlur={() => setHoveredSkillId((cur) => (cur === sid ? null : cur))}
+                          onClick={() => handleUseSkill(sid)}
+                        >
+                          <div
+                            className="v2-bat-skill-face"
+                            style={{
+                              background: `linear-gradient(180deg, ${typeMeta.highlight} 0%, ${typeMeta.cardBg} 32%, ${typeMeta.border} 100%)`,
+                            }}
+                          >
+                            <div className="v2-bat-skill-top">
+                              <span className="v2-bat-skill-name">{sk.name}</span>
+                              <span className="v2-bat-skill-el-pill">
+                                {sk.type}·{sk.category}
+                              </span>
+                            </div>
+                            <div className="v2-bat-skill-bottom">
+                              <span>威力 {sk.power > 0 ? sk.power : '—'}</span>
+                              <span className={ppLeft <= 2 ? 'v2-bat-skill-pp--low' : undefined}>
+                                PP {ppLeft}/{sk.pp}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+
+                        {isHovered && (
+                          <div className="v2-bat-skill-tip" role="tooltip">
+                            <div className="v2-bat-skill-tip-head">
+                              <span className="v2-bat-skill-tip-name">{sk.name}</span>
+                              <span className="v2-bat-skill-tip-cat">
+                                {sk.type}系 · {sk.category}
+                              </span>
+                            </div>
+                            <p className="v2-bat-skill-tip-desc">{sk.description}</p>
+                            {eff.label && <div className="v2-bat-skill-tip-eff">{eff.label}</div>}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : trayTab === 'party' ? (
+                <div className="v2-bat-party-grid" role="group" aria-label="切换出战精灵">
+                  {playerParty.map((pet, idx) => {
+                    const sp = getSpecies(pet.speciesId);
+                    const isActive = idx === playerIdx;
+                    const fainted = pet.hp <= 0;
+                    const counter = !isActive && !fainted ? getBestPartyCounterTag(pet, eSp.types) : null;
+                    const petMaxHp = calcStats(pet).hp;
+                    const hpPct = Math.round((pet.hp / Math.max(1, petMaxHp)) * 100);
+                    return (
+                      <button
+                        key={pet.uid}
+                        type="button"
+                        data-v2-switch-idx={idx}
+                        className={`v2-bat-pet-slot${isActive ? ' v2-bat-pet-slot--active' : ''}${fainted ? ' v2-bat-pet-slot--fainted' : ''}`}
+                        disabled={animating || isActive || fainted || outcome !== 'none'}
+                        onClick={() => handleSwitchPet(idx)}
+                      >
+                        {isActive && <span className="v2-bat-pet-tag">出战</span>}
+                        {counter && (
+                          <span
+                            className={`v2-bat-eff-stamp v2-bat-eff-stamp--${counter}`}
+                            style={{ left: 'auto', right: 4, top: 4 }}
+                          >
+                            {counter === 'strong' ? '强' : '弱'}
+                          </span>
+                        )}
+                        <img
+                          src={assetUrl(getSpriteAssetPath(pet.speciesId, isSpriteShiny(pet)))}
+                          alt={sp.name}
+                          className="v2-bat-pet-img"
+                        />
+                        <span className="v2-bat-pet-name">{sp.name}</span>
+                        <div className="v2-bat-pet-hpbar">
+                          <div className="v2-bat-pet-hpfill" style={{ width: `${hpPct}%` }} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="v2-bat-bag-row" role="group" aria-label="战斗道具栏">
+                  {bag.map((slot) => {
+                    const item = ITEMS[slot.itemId];
+                    if (!item) return null;
+                    return (
+                      <button
+                        key={slot.itemId}
+                        type="button"
+                        data-v2-bag-item={slot.itemId}
+                        className="v2-bat-item-card"
+                        disabled={animating || slot.count <= 0 || outcome !== 'none'}
+                        onClick={() => handleUseBattleItem(slot.itemId)}
+                      >
+                        <span className="v2-bat-item-count">×{slot.count}</span>
+                        {item.iconPath && (
+                          <img src={assetUrl(item.iconPath)} alt={item.name} className="v2-bat-item-img" />
+                        )}
+                        <span className="v2-bat-item-name">{item.name}</span>
+                        <span className="v2-bat-item-eff">{item.shortEffect}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+          </div>
+        </div>
+
+        {/* Right 27%: 4 Staggered Hand-Painted Bronze-Gold Hexagon Action Buttons */}
+        <div className="v2-bat-hex-cluster" role="group" aria-label="战斗主操作">
+          <button
+            type="button"
+            data-v2-hex="fight"
+            className={`v2-bat-hex-btn v2-bat-hex-btn--fight${trayTab === 'fight' ? ' v2-bat-hex-btn--active' : ''}`}
+            disabled={animating || outcome !== 'none'}
+            onClick={() => {
+              audio.playSfx('click');
+              setTrayTab('fight');
+            }}
+          >
+            <img src={hexFightSrc} alt="" className="v2-bat-hex-img" />
+            <span className="v2-bat-hex-label">战斗</span>
+          </button>
+
+          <button
+            type="button"
+            data-v2-hex="bag"
+            className={`v2-bat-hex-btn v2-bat-hex-btn--bag${trayTab === 'bag' ? ' v2-bat-hex-btn--active' : ''}`}
+            disabled={animating || preset.forbidItems || outcome !== 'none'}
+            title={preset.forbidItems ? '当前赛制禁止使用背包道具' : '使用战斗道具与精灵球'}
+            onClick={() => {
+              audio.playSfx('click');
+              setTrayTab('bag');
+            }}
+          >
+            <img src={hexBagSrc} alt="" className="v2-bat-hex-img" />
+            <span className="v2-bat-hex-label">道具</span>
+          </button>
+
+          <button
+            type="button"
+            data-v2-hex="party"
+            className={`v2-bat-hex-btn v2-bat-hex-btn--party${trayTab === 'party' ? ' v2-bat-hex-btn--active' : ''}`}
+            disabled={animating || outcome !== 'none'}
+            onClick={() => {
+              audio.playSfx('click');
+              setTrayTab('party');
+            }}
+          >
+            <img src={hexPartySrc} alt="" className="v2-bat-hex-img" />
+            <span className="v2-bat-hex-label">精灵</span>
+          </button>
+
+          <button
+            type="button"
+            data-v2-hex="run"
+            className="v2-bat-hex-btn v2-bat-hex-btn--run"
+            disabled={animating || preset.forbidRun || outcome !== 'none'}
+            title={preset.forbidRun ? '正式道馆考核中禁止逃跑（按 ESC 可退出预览）' : runBtnLabel}
+            onClick={() => {
+              audio.playSfx('click');
+              setConfirmExitOpen(true);
+            }}
+          >
+            <img src={hexRunSrc} alt="" className="v2-bat-hex-img" />
+            <span className="v2-bat-hex-label">{runBtnLabel}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Safety Confirm Modal (Flee / PVP Forfeit / ESC Exit) */}
+      {confirmExitOpen && outcome === 'none' && (
+        <div className="v2-bat-modal-backdrop" role="dialog" aria-modal="true" aria-label="确认离开战斗">
+          <div className="v2-bat-modal-card">
+            <h3 className="v2-bat-modal-title">
+              {preset.mode === 'pvp' ? '确认认输退出对局？' : '确认撤离当前战斗？'}
+            </h3>
+            <p className="v2-bat-modal-body">
+              {preset.mode === 'pvp'
+                ? '认输将直接判定本局落败并结算竞技积分，确定要放弃对局吗？'
+                : '离开当前战斗舞台将返回 V2 验收台（可随时切换野外/道馆/BOSS/PVP 预设）。'}
+            </p>
+            <div className="v2-bat-modal-actions">
+              <button
+                type="button"
+                className="v2-btn v2-btn--secondary"
+                onClick={() => setConfirmExitOpen(false)}
+              >
+                继续战斗
+              </button>
+              <button
+                type="button"
+                className="v2-btn v2-btn--danger"
+                onClick={() => {
+                  setConfirmExitOpen(false);
+                  onExit();
+                }}
+              >
+                {preset.mode === 'pvp' ? '确认认输' : '确认撤离'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Concise Battle Outcome Banner (full 1.4 victory/defeat plaque comes in next milestone) */}
+      {outcome !== 'none' && (
+        <div className="v2-bat-modal-backdrop" role="dialog" aria-modal="true" aria-label="战斗结束">
+          <div className="v2-bat-modal-card">
+            <h3 className="v2-bat-modal-title">
+              {outcome === 'victory' ? '战斗胜利！' : '队伍精疲力竭'}
+            </h3>
+            <p className="v2-bat-modal-body">
+              {narration ?? (outcome === 'victory' ? '成功击败对手！' : '调整阵容后再来挑战。')}
+            </p>
+            <div className="v2-bat-modal-actions">
+              <button type="button" className="v2-btn v2-btn--primary" onClick={onExit}>
+                返回验收台切换模式
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Stage Error Fallback */}
+      {stageStatus === 'error' && (
+        <div className="v2-bat-modal-backdrop" role="alert">
+          <div className="v2-bat-modal-card">
+            <h3 className="v2-bat-modal-title">战斗舞台载入失败</h3>
+            <p className="v2-bat-modal-body">{errorMsg ?? '渲染资源未能就绪，请重试。'}</p>
+            <div className="v2-bat-modal-actions">
+              <button type="button" className="v2-btn v2-btn--secondary" onClick={onExit}>
+                返回
+              </button>
+              <button
+                type="button"
+                className="v2-btn v2-btn--primary"
+                onClick={() => setRetrySeq((n) => n + 1)}
+              >
+                重新载入
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

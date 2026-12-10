@@ -31,6 +31,12 @@ import {
   getAnchorCatalogCount,
   resolveSpritePlacement,
 } from './runtime/spriteAnchors.ts';
+import { BattleV2 } from './battle/BattleV2.tsx';
+import {
+  V2_BATTLE_PRESETS,
+  V2_BATTLE_PRESET_BY_ID,
+  type V2BattleMode,
+} from './battle/battleTypes.ts';
 import { WorldMapV2 } from './screens/WorldMapV2.tsx';
 import { WORLD_MAP_LANDMARK_BY_ID } from './screens/worldMapData.ts';
 import { V2SystemGuards, type V2SystemGuardState } from './system/V2SystemGuards.tsx';
@@ -39,14 +45,22 @@ import './v2-base.css';
 const STAGE_W = 1280;
 const STAGE_H = 720;
 
-type V2ScreenMode = 'world_map' | 'hub' | 'phase0';
+type V2ScreenMode = 'battle' | 'world_map' | 'hub' | 'phase0';
 
 function readInitialV2Mode(): V2ScreenMode {
-  if (typeof window === 'undefined') return 'world_map';
+  if (typeof window === 'undefined') return 'battle';
   const raw = new URLSearchParams(window.location.search).get('screen');
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
-  return 'world_map';
+  if (raw === 'world_map') return 'world_map';
+  return 'battle';
+}
+
+function readInitialBattlePreset(): V2BattleMode {
+  if (typeof window === 'undefined') return 'wild';
+  const raw = new URLSearchParams(window.location.search).get('mode');
+  if (raw === 'gym' || raw === 'boss' || raw === 'pvp' || raw === 'wild') return raw;
+  return 'wild';
 }
 
 const SHOWCASE_SPRITES: ReadonlyArray<{ id: string; label: string; path: string; flipX?: boolean }> = [
@@ -68,6 +82,10 @@ export const V2Root: React.FC = () => {
   const [offlineMsg, setOfflineMsg] = useState<string | null>(null);
   const [lazyMsg, setLazyMsg] = useState<string | null>(null);
   const [duelVisible, setDuelVisible] = useState(false);
+
+  // 1.2 Battle Core Stage preview state
+  const [battleMode, setBattleMode] = useState<V2BattleMode>(() => readInitialBattlePreset());
+  const [battleRunSeq, setBattleRunSeq] = useState(0);
 
   // 1.1 World Map preview state (driven by real MapIds & gym badge IDs; all 13 islands freely A->B reachable)
   const [currentMapId, setCurrentMapId] = useState<MapId>('shanbei');
@@ -99,8 +117,9 @@ export const V2Root: React.FC = () => {
   // Keep global diagnostics synced across all V2 modes
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
-      phase: screenMode === 'phase0' ? '0' : '1.1',
+      phase: screenMode === 'phase0' ? '0' : screenMode === 'world_map' ? '1.1' : '1.2',
       screen: screenMode,
+      battleMode,
       backend,
       anchorCount,
       loadedLandmarks,
@@ -108,7 +127,7 @@ export const V2Root: React.FC = () => {
       textureCacheSize: getV2TextureCacheSize(),
       quality,
     };
-  }, [screenMode, backend, anchorCount, loadedLandmarks, currentMapId, quality]);
+  }, [screenMode, battleMode, backend, anchorCount, loadedLandmarks, currentMapId, quality]);
 
   // Mount Phase 0 PixiJS optical-anchor workbench ONLY when `screenMode === 'phase0'`
   useEffect(() => {
@@ -247,6 +266,12 @@ export const V2Root: React.FC = () => {
     [],
   );
 
+  const handleBattleReady = useCallback((info: { backend: string }) => {
+    if (info.backend === 'webgpu' || info.backend === 'webgl' || info.backend === 'canvas_fallback') {
+      setBackend(info.backend);
+    }
+  }, []);
+
   const qualityOptions: ReadonlyArray<{ id: V2QualityPreference; label: string }> = [
     { id: 'auto', label: '自动画质' },
     { id: 'high', label: '高配' },
@@ -263,6 +288,15 @@ export const V2Root: React.FC = () => {
         style={{ transform: `scale(${stageScale})` }}
         aria-label="少年精灵王 V2 纯净舞台"
       >
+        {screenMode === 'battle' && (
+          <BattleV2
+            key={`${battleMode}-${battleRunSeq}`}
+            preset={V2_BATTLE_PRESET_BY_ID[battleMode]}
+            onExit={() => setScreenMode('hub')}
+            onStageReady={handleBattleReady}
+          />
+        )}
+
         {screenMode === 'world_map' && (
           <WorldMapV2
             currentMapId={currentMapId}
@@ -284,21 +318,38 @@ export const V2Root: React.FC = () => {
           <div className="v2-hub-shell" data-v2-screen="hub">
             <div className="v2-hub-panel">
               <div className="v2-guard-kicker">V2 Clean-Room 验收台</div>
-              <h1 className="v2-guard-title">当前位置：{currentMapName}</h1>
+              <h1 className="v2-guard-title">已交付模块与预设验收</h1>
               <p className="v2-guard-body">
-                点击下方入口直接验收各阶段 V2 独立画面；在世界地图中按 ESC 或右上角手绘 X 可随时回到这里切换状态与画质档位。
+                点击下方任意场景进入纯净全屏实机验收；按 ESC（或点击退出）可随时返回这里切换模式、画质与动效档位。
               </p>
+
+              <div className="v2-hub-actions">
+                {V2_BATTLE_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`v2-btn ${p.id === battleMode ? 'v2-btn--primary' : 'v2-btn--secondary'}`}
+                    onClick={() => {
+                      setBattleMode(p.id);
+                      setBattleRunSeq((n) => n + 1);
+                      setScreenMode('battle');
+                    }}
+                  >
+                    1.2 战斗 · {p.label}
+                  </button>
+                ))}
+              </div>
 
               <div className="v2-hub-actions">
                 <button
                   type="button"
-                  className="v2-btn v2-btn--primary"
+                  className="v2-btn v2-btn--secondary"
                   onClick={() => {
                     setSimulateMapError(null);
                     setScreenMode('world_map');
                   }}
                 >
-                  打开 1.1 世界大地图
+                  1.1 世界大地图（当前：{currentMapName}）
                 </button>
                 <button
                   type="button"
@@ -308,7 +359,7 @@ export const V2Root: React.FC = () => {
                     setScreenMode('world_map');
                   }}
                 >
-                  测错误重试态
+                  1.1 测错误重试态
                 </button>
                 <button
                   type="button"

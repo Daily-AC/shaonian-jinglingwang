@@ -1,0 +1,522 @@
+/**
+ * PixiJS v8 + GSAP Unified Battle Stage Controller (V2 1.2 — PVE & PVP shared kernel).
+ *
+ * Manages:
+ *   - Atmospheric darkened background scene + subtle cinema vignette
+ *   - Quality-aware weather particle layer (`sunny`, `rain`, `snow`, `sand`, `moon`)
+ *   - Left & right hand-painted terrain pedestals (`pedestal_<terrain>.png`)
+ *   - Optically anchored player & enemy sprites (`spriteAnchors.json`), grounded shadows,
+ *     breathing animations, low-HP hurt sprite swaps, switch-in bursts, and faint drop
+ *   - 9-element WebGL Additive VFX & GSAP impact choreography (`battleVfxPixi.ts`)
+ */
+
+import gsap from 'gsap';
+import { Container, Graphics, Sprite, Text, TextStyle, type Application, type Texture } from 'pixi.js';
+import type { SpriteInstance, WeatherType } from '../../data/types.ts';
+import { getHurtSpriteAssetPath, getSpriteAssetPath } from '../../data/sprites.ts';
+import { calcStats, isSpriteShiny } from '../../engine/core.ts';
+import { createV2PixiStage, loadV2Texture, type V2PixiStageHandle } from '../runtime/pixiApp.ts';
+import { createV2Timeline, getV2QualityState, type V2QualityState } from '../runtime/qualityManager.ts';
+import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
+import {
+  resolveBattleSpriteFlip,
+  type V2BattleAttackCue,
+  type V2BattleTerrain,
+} from './battleTypes.ts';
+import {
+  playBattleAttackChoreography,
+  type FighterVisualRef,
+} from './battleVfxPixi.ts';
+
+const STAGE_W = 1280;
+const STAGE_H = 720;
+
+const PLAYER_BASE_X = 336;
+const ENEMY_BASE_X = 944;
+const FIGHTER_FEET_Y = 486;
+const PEDESTAL_CENTER_Y = 488;
+const PEDESTAL_TARGET_W = 368;
+const FIGHTER_TARGET_H = 248;
+
+export interface BattleStageMountProps {
+  hostEl: HTMLElement;
+  bgImage: string;
+  terrain: V2BattleTerrain;
+  weather: WeatherType;
+  player: SpriteInstance;
+  enemy: SpriteInstance;
+  onReady: (info: { backend: string }) => void;
+  onError: (reason: string) => void;
+}
+
+export interface BattleStageController {
+  syncFighter: (side: 'player' | 'enemy', inst: SpriteInstance, animateSwitchIn?: boolean) => Promise<void>;
+  playFaint: (side: 'player' | 'enemy') => Promise<void>;
+  playTurnBanner: (text: string) => void;
+  playAttack: (cue: V2BattleAttackCue, onImpactApplyHp: () => void) => Promise<void>;
+  applyQuality: (q: V2QualityState) => void;
+  getDiagnostics: () => {
+    backend: string;
+    playerOptical: { x: number; y: number } | null;
+    enemyOptical: { x: number; y: number } | null;
+  };
+  destroy: () => void;
+}
+
+interface ActiveSlotRuntime {
+  side: 'player' | 'enemy';
+  uid: string;
+  assetPath: string;
+  visual: FighterVisualRef;
+  breathTl: gsap.core.Timeline | null;
+}
+
+function resolveBattleAsset(inst: SpriteInstance): string {
+  const shiny = isSpriteShiny(inst);
+  const maxHp = Math.max(1, calcStats(inst).hp);
+  const lowHp = inst.hp > 0 && inst.hp / maxHp <= 0.3;
+  if (lowHp) {
+    const hurtPath = getHurtSpriteAssetPath(inst.speciesId, shiny);
+    if (hurtPath) return hurtPath;
+  }
+  return getSpriteAssetPath(inst.speciesId, shiny);
+}
+
+export async function mountBattleStage(
+  props: BattleStageMountProps,
+): Promise<BattleStageController> {
+  let destroyed = false;
+  let qualityState: V2QualityState = getV2QualityState();
+
+  const stageHandle: V2PixiStageHandle = await createV2PixiStage(props.hostEl, {
+    width: STAGE_W,
+    height: STAGE_H,
+    backgroundColor: 0x0b101d,
+    backgroundAlpha: 1,
+  });
+
+  if (destroyed) {
+    stageHandle.destroy();
+    return createNoopBattleController();
+  }
+
+  const app: Application | null = stageHandle.app;
+  if (!app) {
+    props.onError('战斗画布图形上下文初始化失败，请重试。');
+    return createNoopBattleController();
+  }
+
+  // Camera root receives damped trauma shake during heavy hits
+  const cameraRoot = new Container();
+  app.stage.addChild(cameraRoot);
+
+  const pedestalPath = `./assets/v2/battle/pedestal_${props.terrain}.png`;
+  const [bgTex, pedestalTex, critSplashTex] = await Promise.all([
+    loadV2Texture(props.bgImage),
+    loadV2Texture(pedestalPath),
+    loadV2Texture('./assets/v2/battle/crit_splash.png'),
+  ]);
+
+  if (destroyed) {
+    stageHandle.destroy();
+    return createNoopBattleController();
+  }
+
+  // L0: Atmospheric battle background (cover-fitted with focus darkening & vignette)
+  const bgLayer = new Container();
+  cameraRoot.addChild(bgLayer);
+
+  if (bgTex) {
+    const bgSprite = new Sprite(bgTex);
+    const scale = Math.max(STAGE_W / Math.max(1, bgTex.width), STAGE_H / Math.max(1, bgTex.height));
+    bgSprite.scale.set(scale);
+    bgSprite.position.set(
+      (STAGE_W - bgTex.width * scale) / 2,
+      (STAGE_H - bgTex.height * scale) / 2,
+    );
+    bgLayer.addChild(bgSprite);
+  }
+
+  // Subtle top/bottom/edge focus veil so bright cartoon sprites & elemental VFX pop cleanly
+  const atmosShade = new Graphics();
+  atmosShade.rect(0, 0, STAGE_W, STAGE_H).fill({ color: 0x090f1d, alpha: 0.42 });
+  atmosShade.rect(0, 0, STAGE_W, 118).fill({ color: 0x050811, alpha: 0.42 });
+  atmosShade.rect(0, 560, STAGE_W, 160).fill({ color: 0x050811, alpha: 0.62 });
+  bgLayer.addChild(atmosShade);
+
+  // L1: Subtle weather atmosphere particles
+  const weatherLayer = new Container();
+  cameraRoot.addChild(weatherLayer);
+
+  interface WeatherMote {
+    g: Graphics;
+    vx: number;
+    vy: number;
+  }
+  const weatherMotes: WeatherMote[] = [];
+  const spawnWeatherParticles = () => {
+    weatherLayer.removeChildren();
+    weatherMotes.length = 0;
+    if (props.weather === 'clear') return;
+    const baseCount = props.weather === 'rain' ? 38 : props.weather === 'snow' ? 32 : 20;
+    const count = Math.max(6, Math.round(baseCount * qualityState.particleDensity));
+    for (let i = 0; i < count; i += 1) {
+      const g = new Graphics();
+      let vx: number;
+      let vy: number;
+      if (props.weather === 'snow') {
+        g.circle(0, 0, 2.2 + (i % 3) * 1.1).fill({ color: 0xe6fbff, alpha: 0.72 });
+        vx = -18 - (i % 4) * 6;
+        vy = 36 + (i % 5) * 10;
+      } else if (props.weather === 'rain') {
+        g.moveTo(0, 0).lineTo(-7, 22).stroke({ width: 1.8, color: 0x93c5fd, alpha: 0.48 });
+        vx = -110;
+        vy = 340 + (i % 4) * 40;
+      } else if (props.weather === 'sand') {
+        g.circle(0, 0, 2 + (i % 3)).fill({ color: 0xfde68a, alpha: 0.45 });
+        vx = 135 + (i % 4) * 25;
+        vy = 12 + (i % 3) * 6;
+      } else if (props.weather === 'sunny') {
+        g.circle(0, 0, 3 + (i % 3) * 1.4).fill({ color: 0xfff3b0, alpha: 0.34 });
+        vx = 10;
+        vy = -14 - (i % 3) * 5;
+      } else {
+        g.circle(0, 0, 2.6 + (i % 3)).fill({ color: 0xc4b5fd, alpha: 0.45 });
+        vx = -8;
+        vy = -12 - (i % 3) * 6;
+      }
+      g.position.set(((i * 97) % STAGE_W), ((i * 61) % 540));
+      weatherLayer.addChild(g);
+      weatherMotes.push({ g, vx, vy });
+    }
+  };
+  spawnWeatherParticles();
+
+  // L2: Hand-painted sculpted left & right battle terrain pedestals
+  const pedestalLayer = new Container();
+  cameraRoot.addChild(pedestalLayer);
+
+  const mountPedestal = (cx: number, flip: boolean) => {
+    if (!pedestalTex) return;
+    const sp = new Sprite(pedestalTex);
+    sp.anchor.set(0.5, 0.56);
+    const sc = PEDESTAL_TARGET_W / Math.max(1, pedestalTex.width);
+    sp.scale.set(flip ? -sc : sc, sc);
+    sp.position.set(cx, PEDESTAL_CENTER_Y);
+    pedestalLayer.addChild(sp);
+  };
+  mountPedestal(PLAYER_BASE_X, false);
+  mountPedestal(ENEMY_BASE_X, true);
+
+  // L3: Fighter layer (optically aligned sprites + grounded shadows)
+  const fighterLayer = new Container();
+  cameraRoot.addChild(fighterLayer);
+
+  // L4: Elemental VFX layer + L5: Comic damage popups + Turn callout banner
+  const vfxLayer = new Container();
+  const popupLayer = new Container();
+  const bannerLayer = new Container();
+  cameraRoot.addChild(vfxLayer);
+  cameraRoot.addChild(popupLayer);
+  cameraRoot.addChild(bannerLayer);
+
+  let playerSlot: ActiveSlotRuntime | null = null;
+  let enemySlot: ActiveSlotRuntime | null = null;
+
+  const disposeSlot = (slot: ActiveSlotRuntime | null) => {
+    if (!slot) return;
+    slot.breathTl?.kill();
+    gsap.killTweensOf([
+      slot.visual.root,
+      slot.visual.visualWrap,
+      slot.visual.visualWrap.scale,
+      slot.visual.sprite,
+      slot.visual.sprite.scale,
+      slot.visual.shadow,
+    ]);
+    slot.visual.root.removeFromParent();
+    slot.visual.root.destroy({ children: true });
+  };
+
+  const mountOrUpdateFighter = async (
+    side: 'player' | 'enemy',
+    inst: SpriteInstance,
+    animateSwitchIn = false,
+  ): Promise<void> => {
+    if (destroyed) return;
+    const assetPath = resolveBattleAsset(inst);
+    const prev = side === 'player' ? playerSlot : enemySlot;
+
+    // Skip full rebuild if exact same fighter & asset already mounted
+    if (prev && prev.uid === inst.uid && prev.assetPath === assetPath && !animateSwitchIn) {
+      return;
+    }
+
+    const tex: Texture | null = await loadV2Texture(assetPath);
+    if (destroyed || !tex) return;
+
+    const baseX = side === 'player' ? PLAYER_BASE_X : ENEMY_BASE_X;
+    const baseY = FIGHTER_FEET_Y;
+    const flipX = resolveBattleSpriteFlip(inst.speciesId, side);
+    const placement = resolveSpritePlacement(assetPath, baseX, baseY, FIGHTER_TARGET_H, flipX);
+
+    // In-place texture swap when the SAME fighter swaps normal <-> low-HP hurt sprite
+    // so active GSAP attack/recoil/knockback tweens never target a destroyed Container!
+    const latest = side === 'player' ? playerSlot : enemySlot;
+    if (latest && latest.uid === inst.uid && !animateSwitchIn) {
+      latest.visual.sprite.texture = tex;
+      latest.visual.sprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
+      const nextScaleX = (placement.drawWidth / Math.max(1, tex.width)) * (flipX ? -1 : 1);
+      const nextScaleY = placement.drawHeight / Math.max(1, tex.height);
+      latest.visual.baseScaleX = nextScaleX;
+      latest.visual.baseScaleY = nextScaleY;
+      latest.visual.opticalX = placement.opticalX;
+      latest.visual.opticalY = placement.opticalY;
+      latest.assetPath = assetPath;
+      return;
+    }
+
+    // Tear down old slot cleanly
+    disposeSlot(latest);
+
+    const root = new Container();
+    root.position.set(baseX, baseY);
+    fighterLayer.addChild(root);
+
+    // Contact shadow anchored strictly to real feetAnchor & groundContactWidth
+    const shadow = new Graphics();
+    shadow
+      .ellipse(0, 2, placement.shadowRx, placement.shadowRy)
+      .fill({ color: 0x050912, alpha: 0.46 });
+    root.addChild(shadow);
+
+    const visualWrap = new Container();
+    root.addChild(visualWrap);
+
+    const sprite = new Sprite(tex);
+    sprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
+    const baseScaleX = (placement.drawWidth / Math.max(1, tex.width)) * (flipX ? -1 : 1);
+    const baseScaleY = placement.drawHeight / Math.max(1, tex.height);
+    sprite.scale.set(baseScaleX, baseScaleY);
+    visualWrap.addChild(sprite);
+
+    const visual: FighterVisualRef = {
+      root,
+      visualWrap,
+      sprite,
+      shadow,
+      baseX,
+      baseY,
+      baseScaleX,
+      baseScaleY,
+      opticalX: placement.opticalX,
+      opticalY: placement.opticalY,
+    };
+
+    const breathTl = createV2Timeline({ repeat: -1, yoyo: true });
+    breathTl.to(sprite.scale, {
+      y: baseScaleY * 1.028,
+      x: baseScaleX * 0.985,
+      duration: side === 'player' ? 1.32 : 1.46,
+      ease: 'sine.inOut',
+    });
+    if (qualityState.reducedMotionActive) {
+      breathTl.pause(0);
+    }
+
+    const runtime: ActiveSlotRuntime = {
+      side,
+      uid: inst.uid,
+      assetPath,
+      visual,
+      breathTl,
+    };
+
+    if (side === 'player') playerSlot = runtime;
+    else enemySlot = runtime;
+
+    // Dramatic switch-in / battle-start pop with bright summoning burst
+    if (animateSwitchIn && !qualityState.reducedMotionActive) {
+      visualWrap.scale.set(0.18);
+      visualWrap.alpha = 0;
+      const burst = new Graphics();
+      burst.circle(0, 0, 52).fill({ color: 0xfff8d6, alpha: 0.72 });
+      burst.circle(0, 0, 74).stroke({ width: 5, color: 0x38bdf8, alpha: 0.9 });
+      if (qualityState.tier !== 'low') burst.blendMode = 'add';
+      burst.position.set(placement.opticalX, placement.opticalY);
+      burst.scale.set(0.25);
+      vfxLayer.addChild(burst);
+
+      await new Promise<void>((resolve) => {
+        const tl = createV2Timeline({
+          onComplete: () => {
+            burst.removeFromParent();
+            burst.destroy();
+            resolve();
+          },
+        });
+        tl.to(burst.scale, { x: 1.65, y: 1.65, duration: 0.28, ease: 'power2.out' }, 0);
+        tl.to(burst, { alpha: 0, duration: 0.24, ease: 'power2.out' }, 0.08);
+        tl.to(visualWrap, { alpha: 1, duration: 0.14 }, 0.04);
+        tl.to(visualWrap.scale, { x: 1, y: 1, duration: 0.28, ease: 'back.out(1.75)' }, 0.04);
+      });
+    }
+  };
+
+  // Initial mount of both combatants
+  await Promise.all([
+    mountOrUpdateFighter('player', props.player, true),
+    mountOrUpdateFighter('enemy', props.enemy, true),
+  ]);
+
+  if (destroyed) {
+    stageHandle.destroy();
+    return createNoopBattleController();
+  }
+
+  let turnBannerTl: gsap.core.Timeline | null = null;
+  const playTurnBanner = (label: string) => {
+    if (destroyed) return;
+    turnBannerTl?.kill();
+    bannerLayer.removeChildren();
+
+    const banner = new Text({
+      text: label,
+      style: new TextStyle({
+        fontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
+        fontSize: 48,
+        fontWeight: '900',
+        fontStyle: 'italic',
+        fill: '#FFE55C',
+        stroke: { color: '#7A160C', width: 9, join: 'round' },
+        dropShadow: { color: '#000000', alpha: 0.8, blur: 6, distance: 4, angle: Math.PI / 2 },
+      }),
+    });
+    banner.anchor.set(0.5, 0.5);
+    banner.position.set(STAGE_W / 2, 266);
+    banner.scale.set(qualityState.reducedMotionActive ? 1 : 0.45);
+    banner.alpha = 0;
+    bannerLayer.addChild(banner);
+
+    turnBannerTl = createV2Timeline({
+      onComplete: () => {
+        bannerLayer.removeChildren();
+      },
+    });
+    turnBannerTl.to(banner, { alpha: 1, duration: 0.1 }, 0);
+    if (!qualityState.reducedMotionActive) {
+      turnBannerTl.to(banner.scale, { x: 1.06, y: 1.06, duration: 0.18, ease: 'back.out(2.2)' }, 0);
+      turnBannerTl.to(banner.scale, { x: 1, y: 1, duration: 0.1 }, 0.18);
+    }
+    turnBannerTl.to(banner, { alpha: 0, y: 244, duration: 0.22, ease: 'power2.in' }, 0.62);
+  };
+
+  // Weather ticker loop
+  const onTick = (ticker: { deltaMS: number }) => {
+    if (destroyed) return;
+    const active = !qualityState.reducedMotionActive && qualityState.tier !== 'low';
+    weatherLayer.visible = active && weatherMotes.length > 0;
+    if (!active) return;
+
+    const dt = Math.min(0.05, ticker.deltaMS / 1000);
+    for (const m of weatherMotes) {
+      m.g.x += m.vx * dt;
+      m.g.y += m.vy * dt;
+      if (m.g.x < -20) m.g.x = STAGE_W + 16;
+      if (m.g.x > STAGE_W + 20) m.g.x = -16;
+      if (m.g.y > 560) m.g.y = -12;
+      if (m.g.y < -20) m.g.y = 550;
+    }
+  };
+  app.ticker.add(onTick);
+
+  props.onReady({ backend: stageHandle.backend });
+
+  return {
+    syncFighter: mountOrUpdateFighter,
+    async playFaint(side) {
+      if (destroyed) return;
+      const slot = side === 'player' ? playerSlot : enemySlot;
+      if (!slot) return;
+      slot.breathTl?.pause();
+      if (qualityState.reducedMotionActive) {
+        slot.visual.visualWrap.alpha = 0;
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        const tl = createV2Timeline({ onComplete: resolve });
+        tl.to(slot.visual.visualWrap, { y: 44, alpha: 0, duration: 0.34, ease: 'power2.in' }, 0);
+        tl.to(slot.visual.shadow, { alpha: 0, duration: 0.28 }, 0.04);
+      });
+    },
+    playTurnBanner,
+    async playAttack(cue, onImpactApplyHp) {
+      if (destroyed) {
+        onImpactApplyHp();
+        return;
+      }
+      await playBattleAttackChoreography(
+        {
+          cameraRoot,
+          vfxLayer,
+          popupLayer,
+          critSplashTex,
+          quality: qualityState,
+          getFighter: (s) => (s === 'player' ? playerSlot?.visual ?? null : enemySlot?.visual ?? null),
+          onImpactApplyHp,
+        },
+        cue,
+      );
+    },
+    applyQuality(q) {
+      qualityState = q;
+      if (app) app.ticker.maxFPS = q.targetFps;
+      spawnWeatherParticles();
+      if (q.reducedMotionActive) {
+        playerSlot?.breathTl?.pause(0);
+        enemySlot?.breathTl?.pause(0);
+      } else {
+        playerSlot?.breathTl?.resume();
+        enemySlot?.breathTl?.resume();
+      }
+    },
+    getDiagnostics() {
+      return {
+        backend: stageHandle.backend,
+        playerOptical: playerSlot ? { x: playerSlot.visual.opticalX, y: playerSlot.visual.opticalY } : null,
+        enemyOptical: enemySlot ? { x: enemySlot.visual.opticalX, y: enemySlot.visual.opticalY } : null,
+      };
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      turnBannerTl?.kill();
+      gsap.killTweensOf(cameraRoot);
+      for (const child of [...vfxLayer.children, ...popupLayer.children, ...bannerLayer.children]) {
+        gsap.killTweensOf([child, child.scale]);
+      }
+      disposeSlot(playerSlot);
+      disposeSlot(enemySlot);
+      playerSlot = null;
+      enemySlot = null;
+      try {
+        app.ticker.remove(onTick);
+      } catch {
+        // Ignore teardown race
+      }
+      stageHandle.destroy();
+    },
+  };
+}
+
+function createNoopBattleController(): BattleStageController {
+  return {
+    syncFighter: async () => {},
+    playFaint: async () => {},
+    playTurnBanner: () => {},
+    playAttack: async (_cue, cb) => cb(),
+    applyQuality: () => {},
+    getDiagnostics: () => ({ backend: 'canvas_fallback', playerOptical: null, enemyOptical: null }),
+    destroy: () => {},
+  };
+}
