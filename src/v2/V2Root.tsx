@@ -69,10 +69,9 @@ export const V2Root: React.FC = () => {
   const [lazyMsg, setLazyMsg] = useState<string | null>(null);
   const [duelVisible, setDuelVisible] = useState(false);
 
-  // 1.1 World Map preview state (driven by real MapIds & gym badge IDs)
+  // 1.1 World Map preview state (driven by real MapIds & gym badge IDs; all 13 islands freely A->B reachable)
   const [currentMapId, setCurrentMapId] = useState<MapId>('shanbei');
   const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
-  const [worldMapUnlocked, setWorldMapUnlocked] = useState(true);
   const [simulateMapError, setSimulateMapError] = useState<string | null>(null);
   const [arrivalNotice, setArrivalNotice] = useState<string | null>(null);
   const [loadedLandmarks, setLoadedLandmarks] = useState(0);
@@ -282,7 +281,6 @@ export const V2Root: React.FC = () => {
               ownedBadges={ownedBadges}
               activeQuestTargetMapId={activeQuestTargetMapId}
               playerGender={playerGender}
-              worldMapUnlocked={worldMapUnlocked}
               simulateError={simulateMapError}
               onTravel={handleWorldMapTravel}
               onClose={() => {
@@ -313,23 +311,11 @@ export const V2Root: React.FC = () => {
                   type="button"
                   className="v2-btn v2-btn--primary"
                   onClick={() => {
-                    setWorldMapUnlocked(true);
                     setSimulateMapError(null);
                     setScreenMode('world_map');
                   }}
                 >
                   打开 1.1 世界大地图
-                </button>
-                <button
-                  type="button"
-                  className="v2-btn v2-btn--secondary"
-                  onClick={() => {
-                    setWorldMapUnlocked(false);
-                    setSimulateMapError(null);
-                    setScreenMode('world_map');
-                  }}
-                >
-                  测未解锁传送态
                 </button>
                 <button
                   type="button"

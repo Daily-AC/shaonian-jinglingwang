@@ -5,11 +5,11 @@
  *   L0: Soft parchment drop shadow beneath jagged scroll silhouette
  *   L1: Torn-edge nautical parchment scroll with clean Quwan Archipelago terrain
  *   L2: Ambient sea glints & soft drifting cloud shadows (tier-aware, honors reduced-motion)
- *   L3: Glowing double-stroked sky-blue routes + animated progress pulses
+ *   L3: Dynamic arched golden-ink dotted flight trajectory (ONLY drawn from currentMap -> hoveredMap!)
  *   L4: 13 independent transparent miniature landmark PNGs with base-anchor contact shadows,
  *       GSAP hover lift/pop, warm rim glow, quest beacon, and hand-lettered code-native nameplates
  *   L5: Chibi player avatar pin bobbing gently above current map landmark
- *   L6: GSAP camera zoom-to-landmark + golden travel spark on destination confirm
+ *   L6: GSAP camera zoom-to-landmark + golden flight spark along the arched trajectory
  */
 
 import gsap from 'gsap';
@@ -31,8 +31,6 @@ import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
 import rawLandmarkAnchors from '../data/worldMapLandmarks.json';
 import {
   WORLD_MAP_LANDMARKS,
-  WORLD_MAP_LANDMARK_BY_ID,
-  WORLD_MAP_ROUTES,
   type WorldMapLandmarkSpec,
 } from './worldMapData.ts';
 
@@ -55,14 +53,16 @@ export interface WorldMapStageProps {
   currentMapId: MapId;
   activeQuestTargetMapId: MapId | null;
   playerGender: 'boy' | 'girl';
-  onSelectLandmark: (mapId: MapId) => void;
+  onHoverLandmark: (mapId: MapId | null) => void;
+  onQuickTravelLandmark: (mapId: MapId) => void;
+  onTouchTapLandmark: (mapId: MapId) => void;
   onDismissSelection: () => void;
   onReady: (info: { backend: string; loadedLandmarks: number }) => void;
   onError: (reason: string) => void;
 }
 
 export interface WorldMapStageController {
-  setSelectedLandmark: (mapId: MapId | null) => void;
+  setPreviewLandmark: (mapId: MapId | null) => void;
   setCurrentMap: (mapId: MapId) => void;
   setQuestTarget: (mapId: MapId | null) => void;
   applyQuality: (q: V2QualityState) => void;
@@ -71,7 +71,7 @@ export interface WorldMapStageController {
   getDiagnostics: () => {
     backend: string;
     loadedLandmarks: number;
-    selectedMapId: MapId | null;
+    previewMapId: MapId | null;
     currentMapId: MapId;
   };
   destroy: () => void;
@@ -84,25 +84,12 @@ interface LandmarkRuntimeNode {
   sprite: Sprite;
   shadow: Graphics;
   glowRing: Graphics;
-  selectRing: Graphics;
   questHalo: Graphics;
   label: Text;
   baseScale: number;
   hoverTween: gsap.core.Tween | null;
   shadowTween: gsap.core.Tween | null;
   glowTween: gsap.core.Tween | null;
-}
-
-interface RouteRuntimeEdge {
-  fromX: number;
-  fromY: number;
-  cx: number;
-  cy: number;
-  toX: number;
-  toY: number;
-  bead: Graphics;
-  phase: number;
-  speed: number;
 }
 
 function quadPoint(
@@ -121,16 +108,34 @@ function quadPoint(
   };
 }
 
+function computeFlightArc(
+  from: WorldMapLandmarkSpec,
+  to: WorldMapLandmarkSpec,
+): { x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; dist: number } {
+  const x0 = from.x;
+  const y0 = from.y - 12;
+  const x1 = to.x;
+  const y1 = to.y - 12;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  const lift = Math.max(36, Math.min(110, dist * 0.24));
+  const cx = (x0 + x1) * 0.5;
+  const cy = Math.min(y0, y1) - lift;
+  return { x0, y0, cx, cy, x1, y1, dist };
+}
+
 export async function mountWorldMapStage(
   props: WorldMapStageProps,
 ): Promise<WorldMapStageController> {
   let destroyed = false;
-  let selectedMapId: MapId | null = null;
+  let previewMapId: MapId | null = null;
   let currentMapId: MapId = props.currentMapId;
   let questTargetMapId: MapId | null = props.activeQuestTargetMapId;
   let qualityState: V2QualityState = getV2QualityState();
   let travelTimeline: gsap.core.Timeline | null = null;
   let introTimeline: gsap.core.Timeline | null = null;
+  let arcFadeTween: gsap.core.Tween | null = null;
   const ambientTimelines: gsap.core.Timeline[] = [];
 
   const stageHandle: V2PixiStageHandle = await createV2PixiStage(props.hostEl, {
@@ -150,13 +155,11 @@ export async function mountWorldMapStage(
     return createNoopController(currentMapId);
   }
 
-  // Camera container pivots around stage center by default (shifted cleanly during travel zoom)
   const worldCamera = new Container();
   worldCamera.position.set(STAGE_W / 2, STAGE_H / 2);
   worldCamera.pivot.set(STAGE_W / 2, STAGE_H / 2);
   app.stage.addChild(worldCamera);
 
-  // Load scroll base + all 13 landmark PNGs + player avatar in parallel
   const avatarPath =
     props.playerGender === 'girl' ? './assets/npcs/hero_girl.png' : './assets/npcs/hero_boy.png';
 
@@ -187,14 +190,14 @@ export async function mountWorldMapStage(
   });
   worldCamera.addChild(scrollShadow);
 
-  // L1: Clean torn-edge parchment scroll with empty Quwan Archipelago terrain
+  // L1: Clean torn-edge parchment scroll with natural Quwan Archipelago terrain
   const scrollSprite = new Sprite(scrollTex);
   scrollSprite.position.set(0, 0);
   scrollSprite.width = STAGE_W;
   scrollSprite.height = STAGE_H;
   scrollSprite.eventMode = 'static';
   scrollSprite.on('pointertap', () => {
-    if (selectedMapId !== null) {
+    if (previewMapId !== null) {
       props.onDismissSelection();
     }
   });
@@ -248,60 +251,6 @@ export async function mountWorldMapStage(
     c.position.set(cx, cy);
     ambienceLayer.addChild(c);
     clouds.push({ g: c, speed: spd, baseY: cy, amp: 4, phase: i * 2.1 });
-  }
-
-  // L3: Luminous sea & inland routes connecting all 13 playable destinations
-  const routeLayer = new Container();
-  worldCamera.addChild(routeLayer);
-  const routeGfx = new Graphics();
-  routeLayer.addChild(routeGfx);
-  const routeEdges: RouteRuntimeEdge[] = [];
-
-  for (let i = 0; i < WORLD_MAP_ROUTES.length; i += 1) {
-    const edge = WORLD_MAP_ROUTES[i]!;
-    const a = WORLD_MAP_LANDMARK_BY_ID[edge.from];
-    const b = WORLD_MAP_LANDMARK_BY_ID[edge.to];
-    if (!a || !b) continue;
-    const cx = edge.cx ?? (a.x + b.x) / 2;
-    const cy = edge.cy ?? (a.y + b.y) / 2;
-
-    // Outer dark ink halo for crisp readability over green meadows and blue sea
-    routeGfx
-      .moveTo(a.x, a.y - 2)
-      .quadraticCurveTo(cx, cy, b.x, b.y - 2)
-      .stroke({
-        width: edge.kind === 'main' ? 7.5 : 5.5,
-        color: 0x164c78,
-        alpha: edge.kind === 'main' ? 0.62 : 0.45,
-        cap: 'round',
-      });
-    // Inner glowing sky-cyan nautical lane
-    routeGfx
-      .moveTo(a.x, a.y - 2)
-      .quadraticCurveTo(cx, cy, b.x, b.y - 2)
-      .stroke({
-        width: edge.kind === 'main' ? 3.8 : 2.6,
-        color: 0x9ef0ff,
-        alpha: edge.kind === 'main' ? 0.92 : 0.72,
-        cap: 'round',
-      });
-
-    // Subtle moving pulse bead along the route
-    const bead = new Graphics();
-    bead.circle(0, 0, edge.kind === 'main' ? 4.2 : 3.2).fill({ color: 0xfff8c8, alpha: 0.95 });
-    bead.circle(0, 0, edge.kind === 'main' ? 8 : 6).fill({ color: 0x5eead4, alpha: 0.28 });
-    routeLayer.addChild(bead);
-    routeEdges.push({
-      fromX: a.x,
-      fromY: a.y - 2,
-      cx,
-      cy,
-      toX: b.x,
-      toY: b.y - 2,
-      bead,
-      phase: (i * 0.29) % 1,
-      speed: edge.kind === 'main' ? 0.22 : 0.16,
-    });
   }
 
   // L4: 13 Independent Miniature Landmarks sorted by ground Y (natural painter's overlap)
@@ -362,35 +311,23 @@ export async function mountWorldMapStage(
     root.position.set(spec.x, spec.y);
     root.eventMode = 'static';
     root.cursor = 'pointer';
-    // Generous hit area (>= 80x80 logical px covering building + nameplate)
-    root.hitArea = new Circle(0, -spec.displayWidth * 0.28, Math.max(44, spec.displayWidth * 0.48));
+    root.hitArea = new Circle(0, -spec.displayWidth * 0.28, Math.max(46, spec.displayWidth * 0.48));
     landmarkLayer.addChild(root);
 
-    // Grounded contact shadow centered at building base
     const shadow = new Graphics();
     const shadowRx = Math.round(spec.displayWidth * 0.42);
     const shadowRy = Math.round(spec.displayWidth * 0.14);
     shadow.ellipse(0, 2, shadowRx, shadowRy).fill({ color: 0x1e1105, alpha: 0.34 });
     root.addChild(shadow);
 
-    // Warm golden hover aura underneath base
     const glowRing = new Graphics();
     glowRing
-      .ellipse(0, 2, shadowRx + 10, shadowRy + 5)
-      .fill({ color: 0xffe066, alpha: 0.28 })
-      .stroke({ width: 2.5, color: 0xfff3b0, alpha: 0.92 });
+      .ellipse(0, 2, shadowRx + 11, shadowRy + 5)
+      .fill({ color: 0xffe066, alpha: 0.3 })
+      .stroke({ width: 2.5, color: 0xfff3b0, alpha: 0.95 });
     glowRing.alpha = 0;
     root.addChild(glowRing);
 
-    // Steady selection ring (visible when landmark popover is open)
-    const selectRing = new Graphics();
-    selectRing
-      .ellipse(0, 2, shadowRx + 12, shadowRy + 6)
-      .stroke({ width: 3, color: 0xffe45e, alpha: 0.95 });
-    selectRing.alpha = 0;
-    root.addChild(selectRing);
-
-    // Subtle quest target beacon ring (only visible on active main quest target)
     const questHalo = new Graphics();
     questHalo
       .ellipse(0, 2, shadowRx + 14, shadowRy + 7)
@@ -399,7 +336,6 @@ export async function mountWorldMapStage(
     questHalo.visible = spec.id === questTargetMapId;
     root.addChild(questHalo);
 
-    // Building sprite visual container (lifts/scales cleanly on hover without moving shadow)
     const visualGroup = new Container();
     root.addChild(visualGroup);
 
@@ -409,7 +345,6 @@ export async function mountWorldMapStage(
     sprite.scale.set(baseScale);
     visualGroup.addChild(sprite);
 
-    // Crisp hand-lettered dark-outlined nameplate directly below base (NO rectangular box)
     const label = new Text({
       text: spec.shortName,
       style: labelStyleDefault,
@@ -425,7 +360,6 @@ export async function mountWorldMapStage(
       sprite,
       shadow,
       glowRing,
-      selectRing,
       questHalo,
       label,
       baseScale,
@@ -435,71 +369,163 @@ export async function mountWorldMapStage(
     };
     landmarkNodes.set(spec.id, node);
 
-    const setHovered = (hovered: boolean) => {
-      if (destroyed) return;
+    root.on('pointerover', (e) => {
+      if (e.pointerType === 'touch') return;
+      audio.playSfx('hover');
+      props.onHoverLandmark(spec.id);
+    });
+    root.on('pointerout', (e) => {
+      if (e.pointerType === 'touch') return;
+      props.onHoverLandmark(null);
+    });
+    root.on('pointertap', (e) => {
+      e.stopPropagation();
+      if (e.pointerType === 'touch') {
+        audio.playSfx('click');
+        props.onTouchTapLandmark(spec.id);
+      } else {
+        props.onQuickTravelLandmark(spec.id);
+      }
+    });
+  }
+
+  // L3 (drawn cleanly OVER landmarks so the arched dotted flight path reads clearly from A -> B!)
+  const flightArcLayer = new Container();
+  flightArcLayer.alpha = 0;
+  worldCamera.addChild(flightArcLayer);
+  const flightArcGfx = new Graphics();
+  flightArcLayer.addChild(flightArcGfx);
+  const flightArcBead = new Graphics();
+  flightArcBead.circle(0, 0, 5).fill(0xfff8c8).stroke({ width: 1.8, color: 0x4a2407 });
+  flightArcBead.circle(0, 0, 10).fill({ color: 0xffd54f, alpha: 0.32 });
+  flightArcLayer.addChild(flightArcBead);
+
+  let activeArc: ReturnType<typeof computeFlightArc> | null = null;
+  let arcBeadPhase = 0;
+
+  const redrawFlightArc = (targetId: MapId | null) => {
+    flightArcGfx.clear();
+    arcFadeTween?.kill();
+
+    if (!targetId || targetId === currentMapId) {
+      activeArc = null;
+      flightArcBead.visible = false;
+      arcFadeTween = gsap.to(flightArcLayer, {
+        alpha: 0,
+        duration: qualityState.reducedMotionActive ? 0.01 : 0.14,
+        ease: 'power2.out',
+      });
+      return;
+    }
+
+    const fromNode = landmarkNodes.get(currentMapId);
+    const toNode = landmarkNodes.get(targetId);
+    if (!fromNode || !toNode) {
+      activeArc = null;
+      flightArcLayer.alpha = 0;
+      return;
+    }
+
+    const arc = computeFlightArc(fromNode.spec, toNode.spec);
+    activeArc = arc;
+    arcBeadPhase = 0;
+
+    // Sample evenly spaced nautical dashes along the quadratic flight arc
+    const dotCount = Math.max(9, Math.min(28, Math.round(arc.dist / 22)));
+    for (let i = 1; i < dotCount; i += 1) {
+      const t = i / dotCount;
+      const pt = quadPoint(t, arc.x0, arc.y0, arc.cx, arc.cy, arc.x1, arc.y1);
+      // Warm cream-gold dot ringed in dark antique espresso ink so it reads crisply over both grass and sea
+      flightArcGfx
+        .circle(pt.x, pt.y, 4.2)
+        .fill(0xffe885)
+        .stroke({ width: 2, color: 0x3f1e07, alpha: 0.92 });
+    }
+
+    // Small directional chevron near destination end (t=0.92 -> 0.98)
+    const pPrev = quadPoint(0.9, arc.x0, arc.y0, arc.cx, arc.cy, arc.x1, arc.y1);
+    const pTip = quadPoint(0.97, arc.x0, arc.y0, arc.cx, arc.cy, arc.x1, arc.y1);
+    const ang = Math.atan2(pTip.y - pPrev.y, pTip.x - pPrev.x);
+    const headLen = 11;
+    const leftX = pTip.x - headLen * Math.cos(ang - 0.48);
+    const leftY = pTip.y - headLen * Math.sin(ang - 0.48);
+    const rightX = pTip.x - headLen * Math.cos(ang + 0.48);
+    const rightY = pTip.y - headLen * Math.sin(ang + 0.48);
+    flightArcGfx
+      .moveTo(leftX, leftY)
+      .lineTo(pTip.x, pTip.y)
+      .lineTo(rightX, rightY)
+      .stroke({ width: 5.5, color: 0x3f1e07, cap: 'round', join: 'round' });
+    flightArcGfx
+      .moveTo(leftX, leftY)
+      .lineTo(pTip.x, pTip.y)
+      .lineTo(rightX, rightY)
+      .stroke({ width: 2.6, color: 0xffe885, cap: 'round', join: 'round' });
+
+    flightArcBead.visible = !qualityState.reducedMotionActive && qualityState.tier !== 'low';
+    arcFadeTween = gsap.to(flightArcLayer, {
+      alpha: 1,
+      duration: qualityState.reducedMotionActive ? 0.01 : 0.18,
+      ease: 'power2.out',
+    });
+  };
+
+  // Apply hover/preview highlight smoothly to whichever landmark is active
+  const syncLandmarkHighlight = (nextPreviewId: MapId | null) => {
+    for (const [id, node] of landmarkNodes.entries()) {
+      const highlighted = id === nextPreviewId;
       node.hoverTween?.kill();
       node.shadowTween?.kill();
       node.glowTween?.kill();
-      const dur = qualityState.reducedMotionActive ? 0.01 : hovered ? 0.22 : 0.18;
-      if (hovered) {
-        landmarkLayer.setChildIndex(root, landmarkLayer.children.length - 1);
-        label.style = labelStyleHover;
-        node.hoverTween = gsap.to(visualGroup, {
+      const dur = qualityState.reducedMotionActive ? 0.01 : highlighted ? 0.2 : 0.16;
+
+      if (highlighted) {
+        landmarkLayer.setChildIndex(node.root, landmarkLayer.children.length - 1);
+        node.label.style = labelStyleHover;
+        node.hoverTween = gsap.to(node.visualGroup, {
           y: -7,
           duration: dur,
-          ease: 'back.out(2.2)',
+          ease: 'back.out(2.1)',
         });
-        gsap.to(sprite.scale, {
-          x: baseScale * 1.12,
-          y: baseScale * 1.12,
+        gsap.to(node.sprite.scale, {
+          x: node.baseScale * 1.12,
+          y: node.baseScale * 1.12,
           duration: dur,
-          ease: 'back.out(2.2)',
+          ease: 'back.out(2.1)',
           overwrite: 'auto',
         });
-        node.shadowTween = gsap.to(shadow.scale, {
+        node.shadowTween = gsap.to(node.shadow.scale, {
           x: 1.14,
           y: 1.14,
           duration: dur,
           ease: 'power2.out',
         });
-        node.glowTween = gsap.to(glowRing, { alpha: 1, duration: dur, ease: 'power2.out' });
+        node.glowTween = gsap.to(node.glowRing, { alpha: 1, duration: dur, ease: 'power2.out' });
       } else {
-        label.style = selectedMapId === spec.id ? labelStyleHover : labelStyleDefault;
-        node.hoverTween = gsap.to(visualGroup, {
+        node.label.style = labelStyleDefault;
+        node.hoverTween = gsap.to(node.visualGroup, {
           y: 0,
           duration: dur,
           ease: 'power2.out',
         });
-        gsap.to(sprite.scale, {
-          x: baseScale,
-          y: baseScale,
+        gsap.to(node.sprite.scale, {
+          x: node.baseScale,
+          y: node.baseScale,
           duration: dur,
           ease: 'power2.out',
           overwrite: 'auto',
         });
-        node.shadowTween = gsap.to(shadow.scale, {
+        node.shadowTween = gsap.to(node.shadow.scale, {
           x: 1,
           y: 1,
           duration: dur,
           ease: 'power2.out',
         });
-        node.glowTween = gsap.to(glowRing, { alpha: 0, duration: dur, ease: 'power2.out' });
+        node.glowTween = gsap.to(node.glowRing, { alpha: 0, duration: dur, ease: 'power2.out' });
       }
-    };
-
-    root.on('pointerover', () => {
-      audio.playSfx('hover');
-      setHovered(true);
-    });
-    root.on('pointerout', () => {
-      setHovered(false);
-    });
-    root.on('pointertap', (e) => {
-      e.stopPropagation();
-      audio.playSfx('click');
-      props.onSelectLandmark(spec.id);
-    });
-  }
+    }
+    redrawFlightArc(nextPreviewId);
+  };
 
   // L5: Chibi Player Avatar Marker bobbing over current map landmark
   const playerPin = new Container();
@@ -537,14 +563,13 @@ export async function mountWorldMapStage(
       return;
     }
     playerPin.visible = true;
-    // Place chibi right on the right-front edge of the landmark base so it never covers the roof
     const targetX = node.spec.x + Math.round(node.spec.displayWidth * 0.34);
     const targetY = node.spec.y - 6;
     if (animate && !qualityState.reducedMotionActive) {
       gsap.to(playerPin, {
         x: targetX,
         y: targetY,
-        duration: 0.35,
+        duration: 0.34,
         ease: 'power2.out',
         overwrite: 'auto',
       });
@@ -554,33 +579,22 @@ export async function mountWorldMapStage(
   };
   positionPlayerPin(currentMapId, false);
 
-  // Gentle vertical chibi bob
   const pinBobTl = createV2Timeline({ repeat: -1, yoyo: true });
   pinBobTl.to(pinAvatarWrap, { y: -6, duration: 0.95, ease: 'sine.inOut' });
   ambientTimelines.push(pinBobTl);
 
-  // L6: Travel spark layer (for GSAP departure burst)
+  // L6: Travel spark layer (for GSAP departure burst along the exact flight arc)
   const fxLayer = new Container();
   worldCamera.addChild(fxLayer);
 
-  // Entrance choreography: scroll unfolds + 13 landmarks stagger pop from SW → NE
+  // Entrance choreography: scroll unfolds + 13 landmarks stagger pop from SW -> NE
   if (!qualityState.reducedMotionActive) {
     worldCamera.scale.set(0.955);
     worldCamera.alpha = 0;
     introTimeline = createV2Timeline();
-    introTimeline.to(worldCamera, {
-      alpha: 1,
-      duration: 0.24,
-      ease: 'power2.out',
-    }, 0);
-    introTimeline.to(worldCamera.scale, {
-      x: 1,
-      y: 1,
-      duration: 0.3,
-      ease: 'back.out(1.25)',
-    }, 0);
+    introTimeline.to(worldCamera, { alpha: 1, duration: 0.24, ease: 'power2.out' }, 0);
+    introTimeline.to(worldCamera.scale, { x: 1, y: 1, duration: 0.3, ease: 'back.out(1.25)' }, 0);
 
-    // Order landmarks SW -> NE by (x - y) for a crisp wave across the archipelago
     const waveOrder = [...landmarkNodes.values()].sort(
       (a, b) => (a.spec.x - a.spec.y) - (b.spec.x - b.spec.y),
     );
@@ -600,7 +614,6 @@ export async function mountWorldMapStage(
     });
   }
 
-  // Ticker loop for sea shimmer, cloud drift, route pulses, and quest halo pulse
   let elapsed = 0;
   const onTick = (ticker: { deltaMS: number }) => {
     if (destroyed) return;
@@ -629,18 +642,21 @@ export async function mountWorldMapStage(
       for (const cl of clouds) cl.g.visible = false;
     }
 
-    // Route progress beads
-    const showBeads = !qualityState.reducedMotionActive && qualityState.tier !== 'low';
-    for (const edge of routeEdges) {
-      edge.bead.visible = showBeads;
-      if (showBeads) {
-        edge.phase = (edge.phase + dt * edge.speed) % 1;
-        const pt = quadPoint(edge.phase, edge.fromX, edge.fromY, edge.cx, edge.cy, edge.toX, edge.toY);
-        edge.bead.position.set(pt.x, pt.y);
-      }
+    // Animate golden bead along active hover flight arc (A -> B)
+    if (activeArc && flightArcBead.visible) {
+      arcBeadPhase = (arcBeadPhase + dt * 0.65) % 1;
+      const pt = quadPoint(
+        arcBeadPhase,
+        activeArc.x0,
+        activeArc.y0,
+        activeArc.cx,
+        activeArc.cy,
+        activeArc.x1,
+        activeArc.y1,
+      );
+      flightArcBead.position.set(pt.x, pt.y);
     }
 
-    // Quest target soft breathing halo + player pin locator ring pulse
     const pulse = qualityState.reducedMotionActive ? 0.5 : (Math.sin(elapsed * 3.1) + 1) * 0.5;
     pinLocatorRing.scale.set(0.95 + pulse * 0.14);
     pinLocatorRing.alpha = 0.65 + pulse * 0.35;
@@ -655,24 +671,17 @@ export async function mountWorldMapStage(
   };
   app.ticker.add(onTick);
 
-  const syncSelectionVisuals = () => {
-    for (const [id, node] of landmarkNodes.entries()) {
-      const isSelected = id === selectedMapId;
-      node.selectRing.alpha = isSelected ? 1 : 0;
-      node.label.style = isSelected ? labelStyleHover : labelStyleDefault;
-    }
-  };
-
   props.onReady({ backend: stageHandle.backend, loadedLandmarks });
 
   return {
-    setSelectedLandmark(mapId) {
-      selectedMapId = mapId;
-      syncSelectionVisuals();
+    setPreviewLandmark(mapId) {
+      previewMapId = mapId;
+      syncLandmarkHighlight(mapId);
     },
     setCurrentMap(mapId) {
       currentMapId = mapId;
       positionPlayerPin(mapId, true);
+      redrawFlightArc(previewMapId);
     },
     setQuestTarget(mapId) {
       questTargetMapId = mapId;
@@ -690,6 +699,9 @@ export async function mountWorldMapStage(
       } else {
         pinBobTl.resume();
       }
+      if (activeArc) {
+        flightArcBead.visible = !q.reducedMotionActive && q.tier !== 'low';
+      }
     },
     async playTravelTransition(targetMapId) {
       if (destroyed) return;
@@ -702,31 +714,34 @@ export async function mountWorldMapStage(
       travelTimeline?.kill();
       fxLayer.removeChildren();
 
-      const fromX = origin ? origin.spec.x : STAGE_W / 2;
-      const fromY = origin ? origin.spec.y : STAGE_H / 2;
-      const toX = target.spec.x;
-      const toY = target.spec.y - 14;
-      const midX = (fromX + toX) / 2;
-      const midY = Math.min(fromY, toY) - 48;
+      const arc = origin
+        ? computeFlightArc(origin.spec, target.spec)
+        : {
+            x0: STAGE_W / 2,
+            y0: STAGE_H / 2,
+            cx: (STAGE_W / 2 + target.spec.x) / 2,
+            cy: Math.min(STAGE_H / 2, target.spec.y) - 60,
+            x1: target.spec.x,
+            y1: target.spec.y - 12,
+            dist: 240,
+          };
 
       const spark = new Graphics();
       spark.circle(0, 0, 7).fill(0xfff7c2);
-      spark.circle(0, 0, 14).fill({ color: 0xf59e0b, alpha: 0.42 });
-      spark.position.set(fromX, fromY);
+      spark.circle(0, 0, 15).fill({ color: 0xf59e0b, alpha: 0.45 });
+      spark.position.set(arc.x0, arc.y0);
       fxLayer.addChild(spark);
 
       const arrivalRing = new Graphics();
       arrivalRing.circle(0, 0, 18).stroke({ width: 3.5, color: 0xffe45e, alpha: 0.95 });
-      arrivalRing.position.set(toX, toY);
+      arrivalRing.position.set(arc.x1, arc.y1);
       arrivalRing.scale.set(0.2);
       arrivalRing.alpha = 0;
       fxLayer.addChild(arrivalRing);
 
-      // Compute camera position to zoom cleanly toward the destination landmark without clipping off-center
       const zoom = 1.32;
-      const desiredPivotX = Math.max(STAGE_W * 0.25, Math.min(STAGE_W * 0.75, toX));
-      const desiredPivotY = Math.max(STAGE_H * 0.26, Math.min(STAGE_H * 0.74, toY));
-      // Offset pivot seamlessly without visual jump before tweening
+      const desiredPivotX = Math.max(STAGE_W * 0.25, Math.min(STAGE_W * 0.75, target.spec.x));
+      const desiredPivotY = Math.max(STAGE_H * 0.26, Math.min(STAGE_H * 0.74, target.spec.y));
       worldCamera.pivot.set(desiredPivotX, desiredPivotY);
       worldCamera.position.set(desiredPivotX, desiredPivotY);
 
@@ -735,7 +750,6 @@ export async function mountWorldMapStage(
       await new Promise<void>((resolve) => {
         const tl = createV2Timeline({
           onComplete: () => {
-            // Reset camera cleanly so repeated travels in preview mode start centered
             worldCamera.scale.set(1);
             worldCamera.pivot.set(STAGE_W / 2, STAGE_H / 2);
             worldCamera.position.set(STAGE_W / 2, STAGE_H / 2);
@@ -752,7 +766,7 @@ export async function mountWorldMapStage(
             duration: 0.28,
             ease: 'power2.inOut',
             onUpdate: () => {
-              const p = quadPoint(progress.t, fromX, fromY, midX, midY, toX, toY);
+              const p = quadPoint(progress.t, arc.x0, arc.y0, arc.cx, arc.cy, arc.x1, arc.y1);
               spark.position.set(p.x, p.y);
             },
           },
@@ -783,7 +797,7 @@ export async function mountWorldMapStage(
       return {
         backend: stageHandle.backend,
         loadedLandmarks,
-        selectedMapId,
+        previewMapId,
         currentMapId,
       };
     },
@@ -792,6 +806,7 @@ export async function mountWorldMapStage(
       destroyed = true;
       introTimeline?.kill();
       travelTimeline?.kill();
+      arcFadeTween?.kill();
       for (const tl of ambientTimelines) tl.kill();
       for (const node of landmarkNodes.values()) {
         node.hoverTween?.kill();
@@ -810,7 +825,7 @@ export async function mountWorldMapStage(
 
 function createNoopController(initialMapId: MapId): WorldMapStageController {
   return {
-    setSelectedLandmark: () => {},
+    setPreviewLandmark: () => {},
     setCurrentMap: () => {},
     setQuestTarget: () => {},
     applyQuality: () => {},
@@ -819,7 +834,7 @@ function createNoopController(initialMapId: MapId): WorldMapStageController {
     getDiagnostics: () => ({
       backend: 'canvas_fallback',
       loadedLandmarks: 0,
-      selectedMapId: null,
+      previewMapId: null,
       currentMapId: initialMapId,
     }),
     destroy: () => {},

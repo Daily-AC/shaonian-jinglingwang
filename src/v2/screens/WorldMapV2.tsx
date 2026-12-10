@@ -2,11 +2,14 @@
  * Clean-Room V2 1.1 World Map (`world_map`).
  *
  * Thin React shell mounting the PixiJS v8 + GSAP torn-edge parchment archipelago
- * (`worldMapStage.ts`) and rendering ONLY:
+ * (`worldMapStage.ts`) with:
  *   - Top-right hand-painted brush `X` close button (+ ESC / backdrop escape hatch)
  *   - Bottom-center slim antique server & current-location ribbon
- *   - Progressive-disclosure anchored parchment note popover on landmark click
- *   - Explicit loading / error-retry / locked-travel / disabled states
+ *   - Non-rectangular hand-painted parchment travel-note card with real scenery window,
+ *     gym leader portrait or 3 featured local sprites
+ *   - Desktop: hover to preview + arched flight line (A -> B), single click to fly immediately
+ *   - Touch: first tap previews with explicit button; second tap or button flies immediately
+ *   - All 13 islands freely A -> B reachable once open
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -39,8 +42,6 @@ export interface WorldMapV2Props {
   ownedBadges: readonly string[];
   activeQuestTargetMapId: MapId | null;
   playerGender: 'boy' | 'girl';
-  /** When false, player can inspect the entire map freely while fast-travel shows unlock condition. */
-  worldMapUnlocked: boolean;
   /** Optional simulated error injection for verification of error-retry state. */
   simulateError?: string | null;
   onTravel: (targetMapId: MapId) => void;
@@ -48,24 +49,23 @@ export interface WorldMapV2Props {
   onStageReady?: (info: { backend: string; loadedLandmarks: number }) => void;
 }
 
-const POPOVER_W = 244;
-const POPOVER_H = 166;
-const SAFE_LEFT = 54;
-const SAFE_RIGHT = 1226;
-const SAFE_TOP = 48;
-const SAFE_BOTTOM = 650;
+const NOTE_W = 282;
+const NOTE_H = 336;
+const SAFE_LEFT = 46;
+const SAFE_RIGHT = 1234;
+const SAFE_TOP = 42;
+const SAFE_BOTTOM = 668;
 
-function computePopoverCoords(lm: WorldMapLandmarkSpec): { left: number; top: number } {
-  const gapX = Math.round(lm.displayWidth * 0.56) + 14;
-  // Prefer right side of landmark; flip left if it would touch the right scroll edge
+function computeNoteCoords(lm: WorldMapLandmarkSpec): { left: number; top: number } {
+  const gapX = Math.round(lm.displayWidth * 0.58) + 18;
   let left = lm.x + gapX;
-  if (left + POPOVER_W > SAFE_RIGHT) {
-    left = lm.x - gapX - POPOVER_W;
+  if (left + NOTE_W > SAFE_RIGHT) {
+    left = lm.x - gapX - NOTE_W;
   }
-  left = Math.max(SAFE_LEFT, Math.min(SAFE_RIGHT - POPOVER_W, left));
+  left = Math.max(SAFE_LEFT, Math.min(SAFE_RIGHT - NOTE_W, left));
 
-  let top = lm.y - Math.round(POPOVER_H * 0.62);
-  top = Math.max(SAFE_TOP, Math.min(SAFE_BOTTOM - POPOVER_H, top));
+  let top = lm.y - Math.round(NOTE_H * 0.56);
+  top = Math.max(SAFE_TOP, Math.min(SAFE_BOTTOM - NOTE_H, top));
   return { left, top };
 }
 
@@ -75,7 +75,6 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   ownedBadges,
   activeQuestTargetMapId,
   playerGender,
-  worldMapUnlocked,
   simulateError = null,
   onTravel,
   onClose,
@@ -83,7 +82,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const noteRef = useRef<HTMLDivElement | null>(null);
   const veilRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<WorldMapStageController | null>(null);
 
@@ -91,10 +90,19 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [retrySeq, setRetrySeq] = useState(0);
-  const [selectedMapId, setSelectedMapId] = useState<MapId | null>(null);
+  const [hoveredMapId, setHoveredMapId] = useState<MapId | null>(null);
+  const [touchSelectedMapId, setTouchSelectedMapId] = useState<MapId | null>(null);
   const [closeIconError, setCloseIconError] = useState(false);
+  const [noteFrameError, setNoteFrameError] = useState(false);
 
   const { busy: traveling, runLocked } = useV2ActionLock();
+  const currentMapRef = useRef<MapId>(currentMapId);
+  currentMapRef.current = currentMapId;
+  const touchSelectedRef = useRef<MapId | null>(touchSelectedMapId);
+  touchSelectedRef.current = touchSelectedMapId;
+
+  const activePreviewId = touchSelectedMapId ?? hoveredMapId;
+  const isTouchCardInteractive = touchSelectedMapId !== null;
 
   useEffect(() => subscribeV2Quality(setQuality), []);
 
@@ -111,26 +119,61 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   }, [activeQuestTargetMapId]);
 
   useEffect(() => {
-    stageRef.current?.setSelectedLandmark(selectedMapId);
-  }, [selectedMapId]);
+    stageRef.current?.setPreviewLandmark(activePreviewId);
+  }, [activePreviewId]);
 
-  // Animate anchored parchment popover pop-in when switching selected landmark
+  // Crisp subtle entrance for hand-painted travel-note card
   useEffect(() => {
-    const el = popoverRef.current;
-    if (!el || !selectedMapId) return undefined;
+    const el = noteRef.current;
+    if (!el || !activePreviewId) return undefined;
     if (quality.reducedMotionActive) {
       gsap.set(el, { opacity: 1, scale: 1, y: 0 });
       return undefined;
     }
     const tw = gsap.fromTo(
       el,
-      { opacity: 0, scale: 0.92, y: 8 },
-      { opacity: 1, scale: 1, y: 0, duration: 0.18, ease: 'back.out(1.8)' },
+      { opacity: 0, scale: 0.94, y: 8 },
+      { opacity: 1, scale: 1, y: 0, duration: 0.17, ease: 'back.out(1.7)' },
     );
     return () => {
       tw.kill();
     };
-  }, [selectedMapId, quality.reducedMotionActive]);
+  }, [activePreviewId, quality.reducedMotionActive]);
+
+  const executeTravel = useCallback(
+    (targetId: MapId) => {
+      void runLocked(async () => {
+        if (targetId === currentMapRef.current) {
+          audio.playSfx('click');
+          return;
+        }
+        audio.playSfx('warp');
+        setHoveredMapId(null);
+        setTouchSelectedMapId(null);
+
+        const veil = veilRef.current;
+        if (veil && !quality.reducedMotionActive) {
+          gsap.killTweensOf(veil);
+          gsap.fromTo(
+            veil,
+            { opacity: 0 },
+            { opacity: 0.72, duration: 0.24, delay: 0.2, ease: 'power2.in' },
+          );
+        }
+
+        await stageRef.current?.playTravelTransition(targetId);
+
+        if (veil) {
+          gsap.to(veil, { opacity: 0, duration: 0.2, ease: 'power2.out' });
+        }
+        onTravel(targetId);
+      });
+    },
+    [onTravel, quality.reducedMotionActive, runLocked],
+  );
+
+  const executeTravelRef = useRef(executeTravel);
+  executeTravelRef.current = executeTravel;
 
   // Mount PixiJS v8 archipelago stage
   useEffect(() => {
@@ -149,14 +192,31 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
     const boot = async () => {
       const ctrl = await mountWorldMapStage({
         hostEl: host,
-        currentMapId,
+        currentMapId: currentMapRef.current,
         activeQuestTargetMapId,
         playerGender,
-        onSelectLandmark: (mapId) => {
-          if (!cancelled) setSelectedMapId(mapId);
+        onHoverLandmark: (mapId) => {
+          if (cancelled) return;
+          setTouchSelectedMapId(null);
+          setHoveredMapId(mapId);
+        },
+        onQuickTravelLandmark: (mapId) => {
+          if (cancelled) return;
+          executeTravelRef.current(mapId);
+        },
+        onTouchTapLandmark: (mapId) => {
+          if (cancelled) return;
+          if (touchSelectedRef.current === mapId && mapId !== currentMapRef.current) {
+            executeTravelRef.current(mapId);
+          } else {
+            setTouchSelectedMapId(mapId);
+          }
         },
         onDismissSelection: () => {
-          if (!cancelled) setSelectedMapId(null);
+          if (!cancelled) {
+            setTouchSelectedMapId(null);
+            setHoveredMapId(null);
+          }
         },
         onReady: (info) => {
           if (cancelled) return;
@@ -184,7 +244,6 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
       stageRef.current?.destroy();
       stageRef.current = null;
     };
-    // Intentionally remount only on retry, player gender change, or error simulation toggle
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retrySeq, playerGender, simulateError]);
 
@@ -194,12 +253,11 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
     onClose();
   }, [onClose]);
 
-  // ESC priority: first dismiss open landmark popover; second close entire world map
   useV2EscapeHatch(
-    'v2-world-map-popover',
-    selectedMapId !== null,
+    'v2-world-map-touch-card',
+    touchSelectedMapId !== null,
     () => {
-      setSelectedMapId(null);
+      setTouchSelectedMapId(null);
     },
     32,
   );
@@ -213,58 +271,23 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   );
   useV2FocusTrap(rootRef, status === 'ready');
 
-  const selectedLandmark = selectedMapId ? WORLD_MAP_LANDMARK_BY_ID[selectedMapId] ?? null : null;
+  const previewLandmark = activePreviewId ? WORLD_MAP_LANDMARK_BY_ID[activePreviewId] ?? null : null;
   const currentLandmark = WORLD_MAP_LANDMARK_BY_ID[currentMapId] ?? null;
 
-  const popoverCoords = useMemo(
-    () => (selectedLandmark ? computePopoverCoords(selectedLandmark) : null),
-    [selectedLandmark],
+  const noteCoords = useMemo(
+    () => (previewLandmark ? computeNoteCoords(previewLandmark) : null),
+    [previewLandmark],
   );
 
-  const selectedStatus = useMemo(
-    () => (selectedLandmark ? getLandmarkConciseStatus(selectedLandmark, ownedBadges) : null),
-    [selectedLandmark, ownedBadges],
-  );
-
-  const handleConfirmTravel = useCallback(
-    (targetId: MapId) => {
-      void runLocked(async () => {
-        if (!worldMapUnlocked || targetId === currentMapId) return;
-        audio.playSfx('warp');
-        setSelectedMapId(null);
-
-        const veil = veilRef.current;
-        if (veil && !quality.reducedMotionActive) {
-          gsap.killTweensOf(veil);
-          gsap.fromTo(
-            veil,
-            { opacity: 0 },
-            { opacity: 0.72, duration: 0.24, delay: 0.2, ease: 'power2.in' },
-          );
-        }
-
-        await stageRef.current?.playTravelTransition(targetId);
-
-        if (veil) {
-          gsap.to(veil, { opacity: 0, duration: 0.2, ease: 'power2.out' });
-        }
-        onTravel(targetId);
-      });
-    },
-    [currentMapId, onTravel, quality.reducedMotionActive, runLocked, worldMapUnlocked],
+  const previewStatus = useMemo(
+    () => (previewLandmark ? getLandmarkConciseStatus(previewLandmark, ownedBadges) : null),
+    [previewLandmark, ownedBadges],
   );
 
   const closeImgSrc = useMemo(() => assetUrl('./assets/v2/world-map/ui_close_x.png'), []);
+  const noteFrameSrc = useMemo(() => assetUrl('./assets/v2/world-map/popover_frame.png'), []);
 
-  const isSelectedCurrent = selectedLandmark?.id === currentMapId;
-  const ctaDisabled = traveling || isSelectedCurrent || !worldMapUnlocked;
-  const ctaLabel = traveling
-    ? '正在前往…'
-    : isSelectedCurrent
-      ? '当前在此地'
-      : !worldMapUnlocked
-        ? '击败胜利道馆后解锁传送'
-        : '立刻前往';
+  const isPreviewCurrent = previewLandmark?.id === currentMapId;
 
   return (
     <div
@@ -274,15 +297,13 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
       aria-modal="true"
       aria-label="趣丸岛世界大地图"
       data-v2-screen="world_map"
-      tabIndex={-1}
-      data-v2-autofocus="true"
       onClick={(e) => {
-        // Click outside the scroll backdrop closes the map cleanly
         if (e.target === rootRef.current) {
           handleClose();
         }
       }}
     >
+      <span className="v2-wmap-sr-only" tabIndex={-1} data-v2-autofocus="true" />
       <div ref={pixiHostRef} className="v2-wmap-pixi" />
 
       {/* Top-right hand-painted brush X escape hatch */}
@@ -307,14 +328,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         )}
       </button>
 
-      {/* Locked fast-travel subtle notice strip (browsing still unlocked) */}
-      {!worldMapUnlocked && status === 'ready' && (
-        <div className="v2-wmap-locked-strip" role="status">
-          <span>自由传送未解锁 · 击败扇贝镇胜利道馆后开启</span>
-        </div>
-      )}
-
-      {/* Slim bottom-center server & current location vintage ribbon */}
+      {/* Slim bottom-center vintage server & location ribbon */}
       <div className="v2-wmap-ribbon" aria-live="polite">
         <span>服务器：{serverLabel}</span>
         <span className="v2-wmap-ribbon-sep">·</span>
@@ -323,43 +337,127 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         </span>
       </div>
 
-      {/* Progressive-disclosure anchored parchment popover (only when a landmark is clicked) */}
-      {status === 'ready' && selectedLandmark && popoverCoords && selectedStatus && (
+      {/* Hand-painted parchment travel-note preview card (hover on desktop, tap on touch) */}
+      {status === 'ready' && previewLandmark && noteCoords && previewStatus && (
         <div
-          ref={popoverRef}
-          className="v2-wmap-popover"
-          style={{ left: popoverCoords.left, top: popoverCoords.top }}
+          ref={noteRef}
+          className={`v2-wmap-note${isTouchCardInteractive ? ' v2-wmap-note--interactive' : ''}${noteFrameError ? ' v2-wmap-note--fallback' : ''}`}
+          style={{ left: noteCoords.left, top: noteCoords.top }}
           role="region"
-          aria-label={`${selectedLandmark.shortName} 传送确认`}
-          data-v2-wmap-popover={selectedLandmark.id}
+          aria-label={`${previewLandmark.shortName} 地标预览`}
+          data-v2-wmap-popover={previewLandmark.id}
         >
-          <div className="v2-wmap-pop-head">
-            <h3 className="v2-wmap-pop-title">{selectedLandmark.shortName}</h3>
-            <button
-              type="button"
-              className="v2-wmap-pop-dismiss"
-              aria-label="收起地标卡片"
-              onClick={() => setSelectedMapId(null)}
-            >
-              ×
-            </button>
+          {!noteFrameError && (
+            <img
+              src={noteFrameSrc}
+              alt=""
+              className="v2-wmap-note-bg"
+              onError={() => setNoteFrameError(true)}
+            />
+          )}
+
+          <div className="v2-wmap-note-body">
+            {/* Real miniature map scenery window */}
+            <div className="v2-wmap-scenery-wrap">
+              <img
+                src={assetUrl(previewLandmark.sceneryPath)}
+                alt={previewLandmark.shortName}
+                className="v2-wmap-scenery-img"
+              />
+              {isTouchCardInteractive && (
+                <button
+                  type="button"
+                  className="v2-wmap-note-dismiss"
+                  aria-label="收起地标卡片"
+                  onClick={() => setTouchSelectedMapId(null)}
+                >
+                  ×
+                </button>
+              )}
+              <div className="v2-wmap-scenery-scrim">
+                <h3 className="v2-wmap-note-title">{previewLandmark.shortName}</h3>
+                {isPreviewCurrent && <span className="v2-wmap-here-tag">当前位置</span>}
+              </div>
+            </div>
+
+            <p className="v2-wmap-note-sub">
+              {previewLandmark.subtitle || previewLandmark.fullName}
+            </p>
+
+            {/* Concise status badge */}
+            <div className={`v2-wmap-status-line v2-wmap-status-line--${previewStatus.tone}`}>
+              <span className="v2-wmap-status-dot" aria-hidden="true" />
+              <span>{previewStatus.label}</span>
+            </div>
+
+            {/* Visual showcase strip: Gym leader portrait + signature sprites, OR 3 featured wild/NPCs */}
+            <div className="v2-wmap-showcase">
+              {previewLandmark.gymLeader ? (
+                <>
+                  <div className="v2-wmap-leader-box">
+                    <div className="v2-wmap-leader-avatar">
+                      <img
+                        src={assetUrl(previewLandmark.gymLeader.portraitPath)}
+                        alt={previewLandmark.gymLeader.name}
+                        className="v2-wmap-leader-img"
+                      />
+                    </div>
+                    <div className="v2-wmap-leader-meta">
+                      <span className="v2-wmap-leader-role">道馆馆主</span>
+                      <span className="v2-wmap-leader-name">{previewLandmark.gymLeader.name}</span>
+                    </div>
+                  </div>
+                  <div className="v2-wmap-mini-pair">
+                    {previewLandmark.featuredVisuals.slice(0, 2).map((item) => (
+                      <div
+                        key={item.label}
+                        className="v2-wmap-sprite-well v2-wmap-sprite-well--compact"
+                        title={item.label}
+                      >
+                        <img
+                          src={assetUrl(item.imgPath)}
+                          alt={item.label}
+                          className="v2-wmap-sprite-img"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                previewLandmark.featuredVisuals.slice(0, 3).map((item) => (
+                  <div key={item.label} className="v2-wmap-sprite-chip">
+                    <div className="v2-wmap-sprite-well">
+                      <img
+                        src={assetUrl(item.imgPath)}
+                        alt={item.label}
+                        className="v2-wmap-sprite-img"
+                      />
+                    </div>
+                    <span className="v2-wmap-sprite-name">{item.label}</span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Footer: desktop shows direct click-to-fly hint; touch shows explicit 44px CTA */}
+            {isTouchCardInteractive ? (
+              <button
+                type="button"
+                className="v2-wmap-pop-cta"
+                disabled={traveling || isPreviewCurrent}
+                onClick={() => executeTravel(previewLandmark.id)}
+              >
+                {traveling ? '正在出发…' : isPreviewCurrent ? '当前在此地' : '立刻前往'}
+              </button>
+            ) : (
+              <div
+                className={`v2-wmap-fly-hint${isPreviewCurrent ? ' v2-wmap-fly-hint--current' : ''}`}
+              >
+                {!isPreviewCurrent && <span className="v2-wmap-fly-diamond" aria-hidden="true" />}
+                <span>{isPreviewCurrent ? '当前所在位置' : '单击地标 · 立即出发'}</span>
+              </div>
+            )}
           </div>
-          <p className="v2-wmap-pop-sub">{selectedLandmark.subtitle || selectedLandmark.fullName}</p>
-          <div
-            className={`v2-wmap-pop-status v2-wmap-pop-status--${selectedStatus.tone}`}
-          >
-            <span className="v2-wmap-pop-dot" aria-hidden="true" />
-            <span>{selectedStatus.label}</span>
-          </div>
-          <button
-            type="button"
-            className="v2-wmap-pop-cta"
-            data-v2-autofocus="true"
-            disabled={ctaDisabled}
-            onClick={() => handleConfirmTravel(selectedLandmark.id)}
-          >
-            {ctaLabel}
-          </button>
         </div>
       )}
 
@@ -370,9 +468,11 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
             key={lm.id}
             type="button"
             data-v2-landmark-btn={lm.id}
-            onClick={() => setSelectedMapId(lm.id)}
+            onFocus={() => setHoveredMapId(lm.id)}
+            onBlur={() => setHoveredMapId(null)}
+            onClick={() => executeTravel(lm.id)}
           >
-            {lm.shortName}
+            前往 {lm.shortName}
           </button>
         ))}
       </div>

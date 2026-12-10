@@ -1,7 +1,7 @@
 /* ============================================================================
    V2 1.1 World Map (`world_map`) — Clean-Room Stylesheet
    Strict `.v2-wmap-*` namespace. ZERO `backdrop-filter`, ZERO `transition: all`.
-   Warm antique parchment note tokens aligned to original 2013–2014 scroll UI.
+   Non-rectangular hand-painted parchment travel-note card + scenery & sprite previews.
    ============================================================================ */
 
 .v2-wmap-root {
@@ -70,7 +70,7 @@
   line-height: 1;
 }
 
-/* Slim bottom-center vintage server & location ribbon (matching 2013 original) */
+/* Slim bottom-center vintage server & location ribbon */
 .v2-wmap-ribbon {
   position: absolute;
   left: 50%;
@@ -102,132 +102,313 @@
   color: #ffe283;
 }
 
-/* Subtle top-left locked fast-travel notice (only when map warp is locked) */
-.v2-wmap-locked-strip {
+/* ============================================================================
+   Hand-Painted Non-Rectangular Parchment Travel-Note Card (Hover / Touch)
+   ============================================================================ */
+
+.v2-wmap-note {
   position: absolute;
-  top: 44px;
-  left: 62px;
-  z-index: 10;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #fbf0cf 0%, #ebd29b 100%);
-  border: 2px solid #593315;
-  box-shadow: 0 4px 12px rgba(40, 20, 6, 0.28);
-  color: #3a1d08;
-  font-size: 12.5px;
-  font-weight: 800;
+  z-index: 16;
+  width: 282px;
+  min-height: 326px;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 24px rgba(24, 12, 4, 0.48));
 }
 
-/* Progressive-disclosure anchored parchment popover (shown only on landmark click) */
-.v2-wmap-popover {
+.v2-wmap-note--interactive {
+  pointer-events: auto;
+}
+
+.v2-wmap-note-bg {
   position: absolute;
-  z-index: 15;
-  width: 244px;
-  padding: 14px 16px 14px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fef5dc 0%, #f1d89f 100%);
-  border: 2.5px solid #4d2910;
-  box-shadow:
-    0 12px 28px rgba(28, 14, 4, 0.42),
-    inset 0 0 0 2px rgba(255, 248, 224, 0.72),
-    inset 0 0 0 4px rgba(139, 86, 36, 0.22);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Fallback frame only if popover_frame.png fails to load */
+.v2-wmap-note--fallback {
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fdf3d7 0%, #efd293 100%);
+  border: 2.5px solid #4a260c;
+}
+
+.v2-wmap-note-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 34px 26px 24px;
   color: #2e1708;
 }
 
-.v2-wmap-pop-head {
+/* Miniature framed scenery window at top of travel note */
+.v2-wmap-scenery-wrap {
+  position: relative;
+  width: 100%;
+  height: 108px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 2.5px solid #4d280d;
+  box-shadow: inset 0 0 0 1px rgba(255, 245, 214, 0.45), 0 3px 8px rgba(45, 22, 6, 0.25);
+  background: #2b2118;
+}
+
+.v2-wmap-scenery-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.v2-wmap-scenery-scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 18px 10px 7px;
+  background: linear-gradient(180deg, rgba(22, 11, 4, 0) 0%, rgba(22, 11, 4, 0.84) 100%);
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: 6px;
 }
 
-.v2-wmap-pop-title {
+.v2-wmap-note-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 900;
-  color: #2c1405;
-  line-height: 1.25;
+  color: #fff6d9;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  line-height: 1.2;
 }
 
-.v2-wmap-pop-dismiss {
+.v2-wmap-here-tag {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #3d7f46;
+  border: 1px solid #d4f5d7;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.v2-wmap-note-dismiss {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
   min-width: 28px;
   min-height: 28px;
   padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: rgba(77, 41, 16, 0.1);
-  color: #4d2910;
+  border: 1.5px solid #fff3d1;
+  border-radius: 999px;
+  background: rgba(45, 21, 6, 0.78);
+  color: #fff5d9;
   font-size: 14px;
   font-weight: 900;
   cursor: pointer;
   line-height: 1;
 }
 
-.v2-wmap-pop-dismiss:hover {
-  background: rgba(77, 41, 16, 0.2);
+.v2-wmap-note-sub {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #5d3717;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.v2-wmap-pop-sub {
-  margin: 0 0 10px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #5e3819;
-  line-height: 1.4;
-}
-
-.v2-wmap-pop-status {
+/* Status chip row */
+.v2-wmap-status-line {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
-  margin-bottom: 12px;
-  border-radius: 7px;
-  font-size: 12.5px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 12px;
   font-weight: 800;
   line-height: 1.3;
-  border: 1.5px solid rgba(77, 41, 16, 0.24);
-  background: rgba(255, 250, 236, 0.74);
-  color: #3d210b;
+  border: 1.5px solid rgba(77, 41, 16, 0.25);
+  background: rgba(255, 251, 238, 0.72);
+  color: #3f220b;
 }
 
-.v2-wmap-pop-status--badge-done {
-  background: #e6f6e6;
+.v2-wmap-status-line--badge-done {
+  background: rgba(226, 246, 228, 0.88);
   border-color: #3f8a48;
   color: #195121;
 }
 
-.v2-wmap-pop-status--badge-open {
-  background: #fff1d6;
-  border-color: #c87b18;
+.v2-wmap-status-line--badge-open {
+  background: rgba(255, 240, 208, 0.88);
+  border-color: #c57816;
   color: #6b3804;
 }
 
-.v2-wmap-pop-status--eco {
-  background: #e4f5fc;
+.v2-wmap-status-line--eco {
+  background: rgba(224, 244, 252, 0.88);
   border-color: #2d87a8;
   color: #12485d;
 }
 
-.v2-wmap-pop-dot {
-  width: 8px;
-  height: 8px;
+.v2-wmap-status-dot {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
   background: #c87b18;
 }
 
-.v2-wmap-pop-status--badge-done .v2-wmap-pop-dot {
+.v2-wmap-status-line--badge-done .v2-wmap-status-dot {
   background: #2e8b3c;
 }
 
-.v2-wmap-pop-status--eco .v2-wmap-pop-dot {
+.v2-wmap-status-line--eco .v2-wmap-status-dot {
   background: #1a91bd;
 }
 
+/* Visual Showcase Strip (Gym leader portrait + local sprites, OR 3 wild/hub visuals) */
+.v2-wmap-showcase {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(102, 62, 24, 0.1);
+  border: 1px dashed rgba(77, 41, 16, 0.34);
+}
+
+.v2-wmap-leader-box {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.v2-wmap-leader-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid #593112;
+  background: radial-gradient(circle at 50% 35%, #fff7df 0%, #dfc084 100%);
+  flex-shrink: 0;
+}
+
+.v2-wmap-leader-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+  display: block;
+}
+
+.v2-wmap-leader-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.v2-wmap-leader-role {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #7c4d21;
+}
+
+.v2-wmap-leader-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: #2f1606;
+  white-space: nowrap;
+}
+
+.v2-wmap-mini-pair {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.v2-wmap-sprite-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.v2-wmap-sprite-well {
+  width: 56px;
+  height: 48px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 250, 232, 0.92) 0%, rgba(226, 198, 140, 0.65) 100%);
+  border: 1.5px solid rgba(77, 41, 16, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.v2-wmap-sprite-well--compact {
+  width: 42px;
+  height: 42px;
+}
+
+.v2-wmap-sprite-img {
+  width: 90%;
+  height: 90%;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-wmap-sprite-name {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #4a280e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 64px;
+}
+
+/* Desktop click-to-fly subtle stamp footer */
+.v2-wmap-fly-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(77, 41, 16, 0.22);
+  font-size: 12px;
+  font-weight: 900;
+  color: #6b3609;
+  letter-spacing: 0.03em;
+}
+
+.v2-wmap-fly-hint--current {
+  color: #5c4b34;
+}
+
+.v2-wmap-fly-diamond {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: #d98216;
+  border: 1px solid #4a2407;
+  flex-shrink: 0;
+}
+
+/* Touch / Mobile explicit action button (>= 44px) */
 .v2-wmap-pop-cta {
   width: 100%;
   min-height: 44px;
@@ -262,7 +443,7 @@
   opacity: 1;
 }
 
-/* Loading & Error fallback states (clean parchment card, zero system chrome) */
+/* Loading & Error fallback states */
 .v2-wmap-state-overlay {
   position: absolute;
   inset: 0;
@@ -298,7 +479,6 @@
   line-height: 1.5;
 }
 
-/* Arrival flash veil for GSAP travel zoom transition */
 .v2-wmap-travel-veil {
   position: absolute;
   inset: 0;
@@ -308,7 +488,6 @@
   pointer-events: none;
 }
 
-/* Keyboard accessibility hidden skip/list controls for screen readers */
 .v2-wmap-sr-only {
   position: absolute;
   width: 1px;

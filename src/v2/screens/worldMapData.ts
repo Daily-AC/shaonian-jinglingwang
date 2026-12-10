@@ -4,11 +4,25 @@
  * Reads ONLY from read-only `src/data/world.ts` (zero V1 UI imports).
  * Maps the 13 playable `showOnWorldMap` destinations to crisp short display
  * labels, landmark art keys, calibrated island coordinates (1280×720 stage),
- * progressive-disclosure status summaries, and inter-island route edges.
+ * real scenery preview thumbnails, gym leader portraits, and featured local sprites.
  */
 
 import { ALL_GYMS, MAPS } from '../../data/world.ts';
 import type { MapDef, MapId } from '../../data/types.ts';
+
+export interface WorldMapFeaturedVisual {
+  label: string;
+  imgPath: string;
+}
+
+export interface WorldMapGymLeaderMeta {
+  name: string;
+  portraitPath: string;
+  badgeId: string;
+  badgeName: string;
+  badgeColor: string;
+  recommendedLevel: number;
+}
 
 export interface WorldMapLandmarkSpec {
   id: MapId;
@@ -21,23 +35,17 @@ export interface WorldMapLandmarkSpec {
   y: number;
   /** Target display width in logical pixels (harmonized across the archipelago). */
   displayWidth: number;
-  /** Asset path relative to public root. */
+  /** Landmark cutout PNG relative to public root. */
   assetPath: string;
-  /** Concise single-line status summary for the clicked popover (progressive disclosure). */
+  /** Real illustrated in-game scenery preview image for the destination card header. */
+  sceneryPath: string;
+  /** Concise wild level range if wild sprites spawn here. */
   wildLevelRange: string | null;
   shinyBoost: boolean;
-  gymBadgeId: string | null;
-  gymBadgeName: string | null;
+  gymLeader: WorldMapGymLeaderMeta | null;
   utilityHint: string | null;
-}
-
-export interface WorldMapRouteEdge {
-  from: MapId;
-  to: MapId;
-  /** Optional quadratic bezier control point to follow coastline & valleys gracefully. */
-  cx?: number;
-  cy?: number;
-  kind: 'main' | 'branch';
+  /** Up to 3 iconic local sprites / NPCs showcased visually on the travel-note card. */
+  featuredVisuals: readonly WorldMapFeaturedVisual[];
 }
 
 interface LandmarkLayoutEntry {
@@ -47,42 +55,170 @@ interface LandmarkLayoutEntry {
   y: number;
   displayWidth: number;
   utilityHint?: string;
+  featuredVisuals: readonly WorldMapFeaturedVisual[];
 }
 
 /**
- * Hand-tuned coordinates aligned to the Quwan Archipelago terrain geography
+ * Hand-tuned coordinates aligned to the Quwan Archipelago terrain clearings
  * inside the 1280×720 torn-edge nautical parchment scroll.
  */
 const LANDMARK_LAYOUT: readonly LandmarkLayoutEntry[] = [
-  { id: 'home', shortName: '源深镇', x: 324, y: 626, displayWidth: 104, utilityHint: '我的小屋 · 恢复体力与工坊' },
-  { id: 'manor', shortName: '精灵庄园', x: 218, y: 492, displayWidth: 96, utilityHint: '每日召唤阵 · 果园 · 厨房' },
-  { id: 'route11', shortName: '11号公路', x: 396, y: 506, displayWidth: 78 },
-  { id: 'shanbei', shortName: '扇贝镇', x: 254, y: 378, displayWidth: 118 },
-  { id: 'lanxing', shortName: '蓝星镇', x: 556, y: 486, displayWidth: 120 },
-  { id: 'qijie', shortName: '七节镇', x: 846, y: 444, displayWidth: 120 },
-  { id: 'eco_bamboo', shortName: '生态区一', x: 626, y: 360, displayWidth: 104 },
-  { id: 'chunlei', shortName: '春雷市', x: 756, y: 268, displayWidth: 124 },
-  { id: 'route15', shortName: '15号公路', x: 530, y: 262, displayWidth: 100, utilityHint: '露天温泉 · 泡汤领经验' },
-  { id: 'gym_steel', shortName: '赛番市', x: 316, y: 234, displayWidth: 116 },
-  { id: 'eco_ice', shortName: '生态区二', x: 528, y: 134, displayWidth: 114 },
-  { id: 'shenshou', shortName: '神兽领域', x: 978, y: 174, displayWidth: 134, utilityHint: '天空雪峰 · 传说精灵守望' },
-  { id: 'battle_center', shortName: '对战中心', x: 1038, y: 492, displayWidth: 130, utilityHint: '五大竞技教官 · 零体力消耗' },
-];
-
-export const WORLD_MAP_ROUTES: readonly WorldMapRouteEdge[] = [
-  { from: 'manor', to: 'home', cx: 248, cy: 572, kind: 'branch' },
-  { from: 'home', to: 'route11', cx: 362, cy: 586, kind: 'main' },
-  { from: 'route11', to: 'shanbei', cx: 326, cy: 448, kind: 'main' },
-  { from: 'shanbei', to: 'lanxing', cx: 404, cy: 454, kind: 'main' },
-  { from: 'lanxing', to: 'qijie', cx: 706, cy: 492, kind: 'main' },
-  { from: 'lanxing', to: 'eco_bamboo', cx: 590, cy: 422, kind: 'branch' },
-  { from: 'eco_bamboo', to: 'chunlei', cx: 694, cy: 312, kind: 'branch' },
-  { from: 'qijie', to: 'chunlei', cx: 822, cy: 356, kind: 'main' },
-  { from: 'chunlei', to: 'route15', cx: 644, cy: 256, kind: 'main' },
-  { from: 'route15', to: 'gym_steel', cx: 424, cy: 248, kind: 'main' },
-  { from: 'route15', to: 'eco_ice', cx: 520, cy: 196, kind: 'main' },
-  { from: 'eco_ice', to: 'shenshou', cx: 760, cy: 122, kind: 'main' },
-  { from: 'qijie', to: 'battle_center', cx: 952, cy: 478, kind: 'branch' },
+  {
+    id: 'home',
+    shortName: '源深镇',
+    x: 324,
+    y: 626,
+    displayWidth: 104,
+    utilityHint: '我的小屋 · 恢复体力与养成工坊',
+    featuredVisuals: [
+      { label: '幼芽鹿', imgPath: './assets/sprites/youyalu.png' },
+      { label: '火芯兔', imgPath: './assets/sprites/huoxintu.png' },
+      { label: '波波熊', imgPath: './assets/sprites/boboxiong.png' },
+    ],
+  },
+  {
+    id: 'manor',
+    shortName: '精灵庄园',
+    x: 218,
+    y: 492,
+    displayWidth: 96,
+    utilityHint: '每日免费召唤阵 · 果园 · 厨房',
+    featuredVisuals: [
+      { label: '小武', imgPath: './assets/npcs/xiaowu.png' },
+      { label: '棉棉球', imgPath: './assets/sprites/mianmianqiu.png' },
+      { label: '暖鹦鹉', imgPath: './assets/sprites/nuanyingwu.png' },
+    ],
+  },
+  {
+    id: 'route11',
+    shortName: '11号公路',
+    x: 396,
+    y: 506,
+    displayWidth: 78,
+    featuredVisuals: [
+      { label: '小顺', imgPath: './assets/sprites/xiaoshun.png' },
+      { label: '棉棉球', imgPath: './assets/sprites/mianmianqiu.png' },
+      { label: '波波', imgPath: './assets/sprites/bobo.png' },
+    ],
+  },
+  {
+    id: 'shanbei',
+    shortName: '扇贝镇',
+    x: 254,
+    y: 378,
+    displayWidth: 118,
+    featuredVisuals: [
+      { label: '狒狒头领', imgPath: './assets/sprites/feifeitouling.png' },
+      { label: '暖鹦鹉', imgPath: './assets/sprites/nuanyingwu.png' },
+    ],
+  },
+  {
+    id: 'lanxing',
+    shortName: '蓝星镇',
+    x: 556,
+    y: 486,
+    displayWidth: 120,
+    featuredVisuals: [
+      { label: '卷卷猫', imgPath: './assets/sprites/juanjuanmao.png' },
+      { label: '南瓜娃娃', imgPath: './assets/sprites/nanguawawa.png' },
+    ],
+  },
+  {
+    id: 'qijie',
+    shortName: '七节镇',
+    x: 846,
+    y: 444,
+    displayWidth: 120,
+    featuredVisuals: [
+      { label: '坚甲兽', imgPath: './assets/sprites/jianjiashou.png' },
+      { label: '提丰', imgPath: './assets/sprites/tifeng.png' },
+    ],
+  },
+  {
+    id: 'eco_bamboo',
+    shortName: '生态区一',
+    x: 626,
+    y: 360,
+    displayWidth: 104,
+    featuredVisuals: [
+      { label: '蛮斗熊猫', imgPath: './assets/sprites/mandouxiongmao.png' },
+      { label: '好斗熊', imgPath: './assets/sprites/haodouxiong.png' },
+      { label: '武士螳螂', imgPath: './assets/sprites/wushitanglang.png' },
+    ],
+  },
+  {
+    id: 'chunlei',
+    shortName: '春雷市',
+    x: 756,
+    y: 268,
+    displayWidth: 124,
+    featuredVisuals: [
+      { label: '奈奈花', imgPath: './assets/sprites/nainaihua.png' },
+      { label: '闪电猎犬', imgPath: './assets/sprites/shandianliequan.png' },
+    ],
+  },
+  {
+    id: 'route15',
+    shortName: '15号公路',
+    x: 530,
+    y: 262,
+    displayWidth: 100,
+    utilityHint: '露天温泉 · 泡汤持续领经验',
+    featuredVisuals: [
+      { label: '温泉小黄鸭', imgPath: './assets/npcs/yellow_duck.png' },
+      { label: '顺毛犬', imgPath: './assets/sprites/shunmaoquan.png' },
+      { label: '蜗狸', imgPath: './assets/sprites/woli.png' },
+    ],
+  },
+  {
+    id: 'gym_steel',
+    shortName: '赛番市',
+    x: 316,
+    y: 234,
+    displayWidth: 116,
+    featuredVisuals: [
+      { label: '磁力巨蟹', imgPath: './assets/sprites/cilijuxie.png' },
+      { label: '机巧魔灵', imgPath: './assets/sprites/jiqiaomoling.png' },
+    ],
+  },
+  {
+    id: 'eco_ice',
+    shortName: '生态区二',
+    x: 528,
+    y: 134,
+    displayWidth: 114,
+    featuredVisuals: [
+      { label: '可乐冰', imgPath: './assets/sprites/kelebing.png' },
+      { label: '可乐', imgPath: './assets/sprites/kele.png' },
+      { label: '水月狐', imgPath: './assets/sprites/shuiyuehu.png' },
+    ],
+  },
+  {
+    id: 'shenshou',
+    shortName: '神兽领域',
+    x: 978,
+    y: 174,
+    displayWidth: 134,
+    utilityHint: '雪峰祭坛 · 传说精灵守望',
+    featuredVisuals: [
+      { label: '夏鲁鲁', imgPath: './assets/sprites/xialulu.png' },
+      { label: '裂魂兽', imgPath: './assets/sprites/liehunshou.png' },
+      { label: '火瀑兽', imgPath: './assets/sprites/huopushou.png' },
+    ],
+  },
+  {
+    id: 'battle_center',
+    shortName: '对战中心',
+    x: 1038,
+    y: 492,
+    displayWidth: 130,
+    utilityHint: '五大竞技教官 · 零体力消耗',
+    featuredVisuals: [
+      { label: '罗克', imgPath: './assets/npcs/rock.png' },
+      { label: '马克', imgPath: './assets/npcs/mark.png' },
+      { label: '珍妮', imgPath: './assets/npcs/jenny.png' },
+    ],
+  },
 ];
 
 const TOWN_TO_PRIMARY_GYM_ID: Partial<Record<MapId, string>> = {
@@ -108,7 +244,6 @@ function computeWildRange(map: MapDef): string | null {
 function cleanPopoverSubtitle(shortName: string, rawSubtitle: string): string {
   const trimmed = rawSubtitle.trim();
   if (!trimmed) return '';
-  // Strip redundant leading server-code + city name (e.g. "0005 春雷市 · 东方古风 × 偶像霓虹")
   const stripped = trimmed
     .replace(/^\d{4}\s*/, '')
     .replace(new RegExp(`^${shortName}(?:道馆)?\\s*[·•\\-—:：]\\s*`), '')
@@ -130,11 +265,21 @@ export const WORLD_MAP_LANDMARKS: readonly WorldMapLandmarkSpec[] = LANDMARK_LAY
     y: entry.y,
     displayWidth: entry.displayWidth,
     assetPath: `./assets/v2/world-map/landmarks/${entry.id}.png`,
+    sceneryPath: def?.bgImage ?? './assets/maps/map_shanbei.jpg',
     wildLevelRange: def ? computeWildRange(def) : null,
     shinyBoost: def?.worldMapCategory === 'eco',
-    gymBadgeId: gym?.badgeId ?? null,
-    gymBadgeName: gym?.badgeName ?? null,
+    gymLeader: gym
+      ? {
+          name: gym.leaderName,
+          portraitPath: `./assets/npcs/${gym.npcKey}.png`,
+          badgeId: gym.badgeId,
+          badgeName: gym.badgeName,
+          badgeColor: gym.badgeColor,
+          recommendedLevel: gym.recommendedLevel,
+        }
+      : null,
     utilityHint: entry.utilityHint ?? null,
+    featuredVisuals: entry.featuredVisuals,
   };
 });
 
@@ -142,26 +287,28 @@ export const WORLD_MAP_LANDMARK_BY_ID: Record<string, WorldMapLandmarkSpec> = Ob
   WORLD_MAP_LANDMARKS.map((lm) => [lm.id, lm]),
 );
 
-/** Resolve a single concise progressive-disclosure status line for a clicked landmark. */
+/** Resolve concise visual tag label for a destination card. */
 export function getLandmarkConciseStatus(
   lm: WorldMapLandmarkSpec,
   ownedBadges: readonly string[],
 ): { label: string; tone: 'badge-done' | 'badge-open' | 'eco' | 'wild' | 'utility' } {
-  if (lm.gymBadgeId && lm.gymBadgeName) {
-    const won = ownedBadges.includes(lm.gymBadgeId);
+  if (lm.gymLeader) {
+    const won = ownedBadges.includes(lm.gymLeader.badgeId);
     return {
-      label: won ? `${lm.gymBadgeName} · 已获得` : `${lm.gymBadgeName} · 待挑战`,
+      label: won
+        ? `${lm.gymLeader.badgeName} · 已获得`
+        : `${lm.gymLeader.badgeName} · 推荐 Lv.${lm.gymLeader.recommendedLevel}`,
       tone: won ? 'badge-done' : 'badge-open',
     };
   }
   if (lm.shinyBoost && lm.wildLevelRange) {
-    return { label: `野生 ${lm.wildLevelRange} · 异色概率提升`, tone: 'eco' };
+    return { label: `异色概率 UP · ${lm.wildLevelRange}`, tone: 'eco' };
   }
   if (lm.utilityHint) {
     return { label: lm.utilityHint, tone: 'utility' };
   }
   if (lm.wildLevelRange) {
-    return { label: `野生精灵 ${lm.wildLevelRange}`, tone: 'wild' };
+    return { label: `野生出没 · ${lm.wildLevelRange}`, tone: 'wild' };
   }
   return { label: '趣丸岛探索地标', tone: 'utility' };
 }
