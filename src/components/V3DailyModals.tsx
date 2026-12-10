@@ -1820,10 +1820,10 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                         : isQuotaUnready
                           ? getQuotaBlockingButtonLabel(quota)
                           : !offer
-                            ? isUnlimited
+                            ? isUnlimited || serverRemaining === null
                               ? '唤醒今日法阵（免费）'
                               : `唤醒今日法阵（余 ${serverRemaining} 次）`
-                            : isUnlimited
+                            : isUnlimited || serverRemaining === null
                               ? '召唤下一只伙伴'
                               : `召唤下一只伙伴（余 ${serverRemaining} 次）`}
                     </span>
@@ -1914,7 +1914,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               >
                 <HandPaintedIcon name="sparkle" size={15} />
                 <span>
-                  {isUnlimited
+                  {isUnlimited || serverRemaining === null
                     ? '召唤下一只伙伴'
                     : `召唤下一只伙伴（今日余 ${serverRemaining} 次）`}
                 </span>
@@ -5476,7 +5476,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
                 padding: '5px 13px',
               }}
             >
-              <span>{z.symbol}</span>
+              <HandPaintedIcon name="sparkle" size={14} color={z.accentColor} />
               <span>{z.name}</span>
               {done && <HandPaintedIcon name="check" size={14} color={active ? '#14532D' : '#86EFAC'} />}
               {locked && <HandPaintedIcon name="shield" size={13} />}
@@ -5639,7 +5639,7 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
               fontWeight: 900,
             }}
           >
-            {sign.symbol} {sign.name} · {sign.elementTag}（{litSet.size}/{sign.stars.length}）
+            {sign.name} · {sign.elementTag}（{litSet.size}/{sign.stars.length}）
           </div>
         </div>
 
@@ -5659,8 +5659,9 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
           }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 16, fontWeight: 900, color: '#FFE88A' }}>
-              {sign.symbol} {sign.name}祝福
+            <div style={{ fontSize: 16, fontWeight: 900, color: '#FFE88A', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <HandPaintedIcon name="sparkle" size={16} color={sign.accentColor} />
+              <span>{sign.name}祝福</span>
             </div>
             <div style={{ fontSize: 13, fontWeight: 800, color: '#DCE8FF', lineHeight: 1.5 }}>
               {sign.description}
@@ -6260,7 +6261,7 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
               </button>
             ) : (
               <div style={{ fontSize: 12.5, fontWeight: 800, color: '#6E320C' }}>
-                第 {String(issue.archiveDexId).padStart(3, '0')} 期 · 点击精灵互动
+                第 {String(issue.issueNo).padStart(3, '0')} 期 · 点击精灵互动
               </div>
             )}
           </div>

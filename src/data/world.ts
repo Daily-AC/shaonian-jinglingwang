@@ -3690,8 +3690,8 @@ export const ZODIAC_SIGNS: readonly ZodiacSignDef[] = [
   {
     id: 'aries',
     name: '白羊座',
-    symbol: '♈',
-    elementTag: '火象 · ☀',
+    symbol: '白羊',
+    elementTag: '火象星宫',
     lowGradeReducePerStar: 1.25, // 点亮 4 颗降低 1 品概率 5%！
     bonusCpComplete: 180,
     accentColor: '#F59E0B',
@@ -3716,8 +3716,8 @@ export const ZODIAC_SIGNS: readonly ZodiacSignDef[] = [
   {
     id: 'taurus',
     name: '金牛座',
-    symbol: '♉',
-    elementTag: '土象 · ✦',
+    symbol: '金牛',
+    elementTag: '土象星宫',
     lowGradeReducePerStar: 1.5,
     bonusCpComplete: 220,
     accentColor: '#10B981',
@@ -3739,8 +3739,8 @@ export const ZODIAC_SIGNS: readonly ZodiacSignDef[] = [
   {
     id: 'gemini',
     name: '双子座',
-    symbol: '♊',
-    elementTag: '风象 · ✧',
+    symbol: '双子',
+    elementTag: '风象星宫',
     lowGradeReducePerStar: 1.75,
     bonusCpComplete: 260,
     accentColor: '#38BDF8',
@@ -3762,8 +3762,8 @@ export const ZODIAC_SIGNS: readonly ZodiacSignDef[] = [
   {
     id: 'cancer',
     name: '巨蟹座',
-    symbol: '♋',
-    elementTag: '水象 · ☽',
+    symbol: '巨蟹',
+    elementTag: '水象星宫',
     lowGradeReducePerStar: 2.0,
     bonusCpComplete: 300,
     accentColor: '#8B5CF6',

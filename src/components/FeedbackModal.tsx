@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FEEDBACK_MAX_IMAGES,
   FEEDBACK_MAX_IMAGE_BYTES,
   type FeedbackCategory,
 } from '../../shared/protocol.ts';
 import { isApiError, submitFeedbackApi } from '../engine/api.ts';
+import { audio } from '../engine/audio.ts';
 import { getRecentClientErrors } from '../engine/telemetry.ts';
 import { FlashModal } from './FlashChrome.tsx';
 import { InlineSpinner } from './InlineSpinner.tsx';
@@ -15,6 +16,15 @@ interface AttachedImage {
   name: string;
   sizeBytes: number;
 }
+
+interface FeedbackDraftSnapshot {
+  category: FeedbackCategory;
+  message: string;
+  images: AttachedImage[];
+}
+
+// Module-level draft retention so accidental Esc / close never wipes unsent text or screenshots
+let savedFeedbackDraft: FeedbackDraftSnapshot | null = null;
 
 const MAX_IMAGE_EDGE_PX = 1280;
 const ACCEPTED_IMAGE_MIME = /^image\/(png|jpe?g|webp)$/i;
@@ -42,10 +52,25 @@ function readBlobAsDataUrl(blob: Blob): Promise<string> {
 function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        resolve(img);
+      } else {
+        reject(new Error('empty_image_dimensions'));
+      }
+    };
     img.onerror = () => reject(new Error('img_decode_failed'));
     img.src = src;
   });
+}
+
+function normalizeImageFilename(rawName: string, transcodedToJpeg: boolean): string {
+  const base = rawName.trim().slice(0, 64) || 'screenshot.jpg';
+  if (!transcodedToJpeg) return base;
+  if (/\.(png|webp|jpe?g)$/i.test(base)) {
+    return base.replace(/\.(png|webp|jpe?g)$/i, '.jpg');
+  }
+  return `${base.slice(0, 60)}.jpg`;
 }
 
 async function compressFeedbackImage(file: Blob, rawName: string): Promise<AttachedImage> {
@@ -58,41 +83,48 @@ async function compressFeedbackImage(file: Blob, rawName: string): Promise<Attac
   }
 
   const rawDataUrl = await readBlobAsDataUrl(file);
-  const rawBytes = estimateDataUrlBytes(rawDataUrl);
+  if (!/^data:image\/(png|jpe?g|webp);base64,/i.test(rawDataUrl)) {
+    throw new Error('仅支持 PNG、JPG、WebP 格式的截图哦。');
+  }
 
+  // Strictly decode image before accepting so broken/corrupt payloads are rejected immediately (FB-4)
+  let img: HTMLImageElement;
+  try {
+    img = await loadImageElement(rawDataUrl);
+  } catch {
+    throw new Error('这张图片文件已损坏或无法识别，请换一张有效截图哦。');
+  }
+
+  const rawBytes = estimateDataUrlBytes(rawDataUrl);
   let finalDataUrl = rawDataUrl;
   let finalBytes = rawBytes;
+  let transcodedToJpeg = false;
 
-  // Compress/downscale large screenshots into crisp JPEG to keep upload fast over narrow links
-  try {
-    const img = await loadImageElement(rawDataUrl);
-    const maxDim = Math.max(img.naturalWidth, img.naturalHeight);
-    const shouldResize = maxDim > MAX_IMAGE_EDGE_PX || rawBytes > 260 * 1024;
-    if (shouldResize && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      const scale = maxDim > MAX_IMAGE_EDGE_PX ? MAX_IMAGE_EDGE_PX / maxDim : 1;
-      const w = Math.max(1, Math.round(img.naturalWidth * scale));
-      const h = Math.max(1, Math.round(img.naturalHeight * scale));
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        for (const q of [0.82, 0.72, 0.6, 0.48]) {
-          const candidate = canvas.toDataURL('image/jpeg', q);
-          const cBytes = estimateDataUrlBytes(candidate);
-          if (cBytes < finalBytes || finalBytes > FEEDBACK_MAX_IMAGE_BYTES) {
-            finalDataUrl = candidate;
-            finalBytes = cBytes;
-          }
-          if (cBytes <= 320 * 1024) break;
+  const maxDim = Math.max(img.naturalWidth, img.naturalHeight);
+  const shouldResize = maxDim > MAX_IMAGE_EDGE_PX || rawBytes > 260 * 1024;
+  if (shouldResize) {
+    const scale = maxDim > MAX_IMAGE_EDGE_PX ? MAX_IMAGE_EDGE_PX / maxDim : 1;
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      for (const q of [0.82, 0.72, 0.6, 0.48]) {
+        const candidate = canvas.toDataURL('image/jpeg', q);
+        const cBytes = estimateDataUrlBytes(candidate);
+        if (cBytes < finalBytes || finalBytes > FEEDBACK_MAX_IMAGE_BYTES) {
+          finalDataUrl = candidate;
+          finalBytes = cBytes;
+          transcodedToJpeg = true;
         }
+        if (cBytes <= 320 * 1024) break;
       }
     }
-  } catch {
-    // Fall back to original bytes if canvas decode is restricted
   }
 
   if (finalBytes > FEEDBACK_MAX_IMAGE_BYTES) {
@@ -105,7 +137,7 @@ async function compressFeedbackImage(file: Blob, rawName: string): Promise<Attac
   return {
     id: `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     dataUrl: finalDataUrl,
-    name: rawName.slice(0, 64) || 'screenshot.jpg',
+    name: normalizeImageFilename(rawName, transcodedToJpeg),
     sizeBytes: finalBytes,
   };
 }
@@ -190,38 +222,38 @@ const CategoryChipIcon: React.FC<{ id: FeedbackCategory; active: boolean }> = ({
 };
 
 const PostcardStampSvg: React.FC<{ size?: number; sealed?: boolean }> = ({
-  size = 40,
+  size = 42,
   sealed = false,
 }) => (
   <svg width={size} height={size} viewBox="0 0 56 56" aria-hidden="true" style={{ flexShrink: 0 }}>
     <rect
       x="5"
-      y="11"
+      y="10"
       width="46"
-      height="34"
+      height="36"
       rx="5"
       fill="#FFF8E2"
       stroke="#1B0904"
       strokeWidth="3"
     />
     <path
-      d="M7 14L28 31L49 14"
+      d="M7 13L28 31L49 13"
       fill="#FCE29C"
       stroke="#1B0904"
       strokeWidth="2.8"
       strokeLinejoin="round"
     />
     <path
-      d="M7 42L21 28M49 42L35 28"
+      d="M7 43L21 29M49 43L35 29"
       stroke="#8A4B14"
       strokeWidth="2.2"
       strokeLinecap="round"
     />
     {sealed ? (
       <>
-        <circle cx="28" cy="30" r="10.5" fill="#FFD34F" stroke="#1B0904" strokeWidth="2.6" />
+        <circle cx="28" cy="30" r="11" fill="#FFD34F" stroke="#1B0904" strokeWidth="2.6" />
         <path
-          d="M23.5 30.2L26.8 33.4L33 26.8"
+          d="M23.2 30.2L26.8 33.6L33.4 26.6"
           fill="none"
           stroke="#1B0904"
           strokeWidth="3"
@@ -230,12 +262,12 @@ const PostcardStampSvg: React.FC<{ size?: number; sealed?: boolean }> = ({
         />
       </>
     ) : (
+      <circle cx="28" cy="29" r="8.5" fill="#D9361F" stroke="#1B0904" strokeWidth="2.2" />
+    )}
+    {!sealed && (
       <polygon
-        points="28,22 30.4,27 36,27.6 31.8,31.3 33,36.8 28,34 23,36.8 24.2,31.3 20,27.6 25.6,27"
-        fill="#FF6B4A"
-        stroke="#1B0904"
-        strokeWidth="2.1"
-        strokeLinejoin="round"
+        points="28,23.5 29.6,27.2 33.6,27.6 30.6,30.2 31.5,34 28,32 24.5,34 25.4,30.2 22.4,27.6 26.4,27.2"
+        fill="#FFE873"
       />
     )}
   </svg>
@@ -250,59 +282,120 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   nickname,
   onSubmitted,
 }) => {
-  const [category, setCategory] = useState<FeedbackCategory>('suggestion');
-  const [message, setMessage] = useState('');
-  const [images, setImages] = useState<AttachedImage[]>([]);
+  const [category, setCategory] = useState<FeedbackCategory>(
+    () => savedFeedbackDraft?.category ?? 'suggestion',
+  );
+  const [message, setMessage] = useState<string>(() => savedFeedbackDraft?.message ?? '');
+  const [images, setImages] = useState<AttachedImage[]>(() => savedFeedbackDraft?.images ?? []);
+  const [restoredDraft] = useState<boolean>(() =>
+    Boolean(savedFeedbackDraft && (savedFeedbackDraft.message.trim() || savedFeedbackDraft.images.length > 0)),
+  );
   const [processingImg, setProcessingImg] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [cooldownSec, setCooldownSec] = useState<number>(0);
+
   const dragDepthRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const processingLockRef = useRef(false);
+  const imagesRef = useRef<AttachedImage[]>(images);
+  imagesRef.current = images;
+
+  // Keep draft snapshot synced while editing; cleared immediately on submit or explicit discard (FB-1)
+  useEffect(() => {
+    if (submitted) return;
+    if (message.trim().length > 0 || images.length > 0) {
+      savedFeedbackDraft = { category, message, images };
+    } else {
+      savedFeedbackDraft = null;
+    }
+  }, [category, message, images, submitted]);
+
+  // Live 429 rate-limit countdown (FB-8)
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const t = window.setTimeout(() => {
+      setCooldownSec((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldownSec]);
 
   const trimmedLength = message.trim().length;
   const charCount = message.length;
   const displayLimit = charCount > SOFT_CHAR_LIMIT ? MAX_CHAR_LIMIT : SOFT_CHAR_LIMIT;
-  const canSubmit = !submitting && !processingImg && (trimmedLength > 0 || images.length > 0);
+  const hasDraft = !submitted && (trimmedLength > 0 || images.length > 0);
+  const canSubmit =
+    !submitting &&
+    !processingImg &&
+    cooldownSec <= 0 &&
+    (trimmedLength >= 2 || images.length > 0);
 
-  const addImageFiles = async (incoming: Blob[], names?: string[]) => {
-    if (incoming.length === 0 || submitting) return;
-    const room = FEEDBACK_MAX_IMAGES - images.length;
+  const addImageFiles = async (
+    incoming: Blob[],
+    names?: string[],
+  ): Promise<{ addedCount: number; hadError: boolean }> => {
+    if (incoming.length === 0 || submitting) {
+      return { addedCount: 0, hadError: false };
+    }
+    // Concurrency guard prevents parallel paste/drop race conditions (FB-5)
+    if (processingLockRef.current) {
+      setNotice('上一批截图还在整理中，请稍等一秒再放入哦。');
+      return { addedCount: 0, hadError: true };
+    }
+
+    const currentCount = imagesRef.current.length;
+    const room = FEEDBACK_MAX_IMAGES - currentCount;
     if (room <= 0) {
       setNotice(`最多附带 ${FEEDBACK_MAX_IMAGES} 张截图哦，可以先点 × 删掉一张。`);
-      return;
+      return { addedCount: 0, hadError: true };
     }
 
     const picked = incoming.slice(0, room);
     const clippedCount = incoming.length - picked.length;
+    processingLockRef.current = true;
     setProcessingImg(true);
     setNotice(null);
 
     const added: AttachedImage[] = [];
     let firstErr: string | null = null;
-    for (let i = 0; i < picked.length; i++) {
-      const blob = picked[i];
-      const fname = names?.[i] || (blob instanceof File && blob.name ? blob.name : `截图_${images.length + i + 1}.png`);
-      try {
-        const compressed = await compressFeedbackImage(blob, fname);
-        added.push(compressed);
-      } catch (err) {
-        if (!firstErr) {
-          firstErr = err instanceof Error ? err.message : '读取截图失败，请重试一次哦。';
+    try {
+      for (let i = 0; i < picked.length; i++) {
+        const blob = picked[i];
+        const fname =
+          names?.[i] ||
+          (blob instanceof File && blob.name ? blob.name : `截图_${currentCount + i + 1}.png`);
+        try {
+          const compressed = await compressFeedbackImage(blob, fname);
+          added.push(compressed);
+        } catch (err) {
+          if (!firstErr) {
+            firstErr = err instanceof Error ? err.message : '读取截图失败，请重试一次哦。';
+          }
         }
       }
-    }
 
-    if (added.length > 0) {
-      setImages((prev) => [...prev, ...added].slice(0, FEEDBACK_MAX_IMAGES));
+      if (added.length > 0) {
+        setImages((prev) => {
+          const next = [...prev, ...added].slice(0, FEEDBACK_MAX_IMAGES);
+          imagesRef.current = next;
+          return next;
+        });
+      }
+      if (firstErr) {
+        setNotice(firstErr);
+        return { addedCount: added.length, hadError: true };
+      }
+      if (clippedCount > 0) {
+        setNotice(`最多附带 ${FEEDBACK_MAX_IMAGES} 张截图，已自动放入前 ${added.length} 张。`);
+        return { addedCount: added.length, hadError: true };
+      }
+      return { addedCount: added.length, hadError: false };
+    } finally {
+      processingLockRef.current = false;
+      setProcessingImg(false);
     }
-    if (firstErr) {
-      setNotice(firstErr);
-    } else if (clippedCount > 0) {
-      setNotice(`最多附带 ${FEEDBACK_MAX_IMAGES} 张截图，已自动放入前 ${added.length} 张。`);
-    }
-    setProcessingImg(false);
   };
 
   const handlePasteImages = (e: React.ClipboardEvent) => {
@@ -376,15 +469,16 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     void addImageFiles(
       imageFiles,
       imageFiles.map((f) => f.name),
-    ).then(() => {
-      if (skippedNonImage > 0) {
-        setNotice('已跳过非图片文件，只保留了截图哦。');
+    ).then((res) => {
+      // Never clobber an explicit decode/size/limit error with the non-image hint (FB-5)
+      if (skippedNonImage > 0 && !res.hadError) {
+        setNotice('已跳过非图片文件，只保留了有效截图哦。');
       }
     });
   };
 
   const submitFeedback = async () => {
-    if (submitting || processingImg) return;
+    if (submitting || processingImg || cooldownSec > 0) return;
 
     const trimmed = message.trim();
     if (trimmed.length < 2 && images.length === 0) {
@@ -414,11 +508,19 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
         recentErrors: getRecentClientErrors(),
         images: images.map((im) => ({ dataUrl: im.dataUrl, name: im.name })),
       });
+      savedFeedbackDraft = null;
+      audio.playSfx('coin');
       setSubmitted(true);
       onSubmitted?.();
     } catch (err) {
+      audio.playSfx('errorBuzz');
       if (isApiError(err) && err.status === 429) {
-        setNotice('信鸽刚飞走不久，请稍等一会儿再投递下一封哦。');
+        const waitSec =
+          typeof err.retryAfterSec === 'number' && Number.isFinite(err.retryAfterSec) && err.retryAfterSec > 0
+            ? Math.ceil(err.retryAfterSec)
+            : 15;
+        setCooldownSec(waitSec);
+        setNotice(`信鸽刚飞走不久，请等待 ${waitSec} 秒后再投递下一封哦。`);
       } else if (isApiError(err) && err.status === 413) {
         setNotice('附带的截图总大小太大啦，少放一张再试试哦。');
       } else if (isApiError(err) && err.status === 400) {
@@ -431,17 +533,29 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     }
   };
 
+  const handleClearDraft = () => {
+    audio.playSfx('click');
+    savedFeedbackDraft = null;
+    setMessage('');
+    setImages([]);
+    imagesRef.current = [];
+    setNotice(null);
+  };
+
   return (
     <FlashModal
-      variant="parchment"
-      title="意见信箱"
-      width={540}
+      variant="crimson"
+      title="趣丸岛意见信箱"
+      width={560}
+      closeOnBackdrop={!submitting && !hasDraft}
+      closeOnEsc={!submitting}
+      locked={submitting}
       onClose={onClose}
       bodyStyle={{
-        padding: '14px 18px 18px',
+        padding: '12px 16px 16px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 12,
+        gap: 10,
       }}
     >
       {submitted ? (
@@ -452,18 +566,18 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
-            padding: '28px 16px 20px',
+            padding: '28px 18px 22px',
             gap: 14,
-            background: '#FFF9E6',
-            border: '2.5px solid #4D2407',
+            background: 'linear-gradient(180deg, #FFFBF0 0%, #FBEAC2 100%)',
+            border: '2.5px solid #2A0C02',
             borderRadius: 8,
-            boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.85), 0 3px 0 rgba(77,36,7,0.28)',
+            boxShadow: 'inset 0 0 0 2px #F2BD49, 0 4px 0 rgba(20,5,1,0.55)',
           }}
         >
-          <PostcardStampSvg size={64} sealed />
+          <PostcardStampSvg size={68} sealed />
           <div
             style={{
-              fontSize: 18,
+              fontSize: 19,
               fontWeight: 900,
               color: '#2A1205',
               lineHeight: 1.4,
@@ -473,24 +587,25 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           </div>
           <div
             style={{
-              fontSize: 14,
-              fontWeight: 600,
+              fontSize: 13.5,
+              fontWeight: 700,
               color: '#633410',
-              lineHeight: 1.55,
+              lineHeight: 1.6,
               maxWidth: 380,
             }}
           >
-            岛主已经收好你的小明信片啦，我们会认真看每一条想法。快回去继续和精灵伙伴冒险吧！
+            岛主已经盖戳收好你的航空明信片啦，我们会认真看每一条想法。快回去继续和精灵伙伴冒险吧！
           </div>
-          <div style={{ marginTop: 6 }}>
+          <div style={{ marginTop: 4 }}>
             <button
               type="button"
+              data-autofocus="true"
               className="sn-btn-slant"
               onClick={onClose}
               style={{
                 fontSize: 15,
                 minHeight: 40,
-                padding: '7px 34px',
+                padding: '7px 36px',
               }}
             >
               继续冒险
@@ -513,19 +628,37 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             display: 'flex',
             flexDirection: 'column',
             gap: 10,
+            padding: '12px 14px 13px',
+            borderRadius: 8,
+            background: 'linear-gradient(180deg, #FFFBF0 0%, #F9E5B6 100%)',
+            border: '2.5px solid #1E0802',
+            boxShadow: 'inset 0 0 0 2px #F4C860, 0 4px 0 rgba(16, 4, 1, 0.55)',
           }}
         >
+          {/* Classic 2013 Airmail Red-Gold Top Stripe */}
+          <div
+            aria-hidden="true"
+            style={{
+              height: 5,
+              margin: '-12px -14px 2px',
+              borderRadius: '5px 5px 0 0',
+              background:
+                'repeating-linear-gradient(125deg, #D9361F 0 14px, #FFF8E2 14px 22px, #2563EB 22px 36px, #FFF8E2 36px 44px)',
+              borderBottom: '1.5px solid #4D2407',
+            }}
+          />
+
           {dragActive && (
             <div
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                inset: -4,
+                inset: 2,
                 zIndex: 10,
-                borderRadius: 8,
-                background: 'rgba(255, 246, 210, 0.92)',
-                border: '2.5px solid rgba(217, 119, 6, 0.85)',
-                boxShadow: 'inset 0 0 18px rgba(217, 119, 6, 0.22)',
+                borderRadius: 6,
+                background: 'rgba(255, 246, 210, 0.94)',
+                border: '2.5px solid #D97706',
+                boxShadow: 'inset 0 0 20px rgba(217, 119, 6, 0.24)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -543,6 +676,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               </span>
             </div>
           )}
+
           {submitting && (
             <div
               role="status"
@@ -550,10 +684,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               aria-label="正在寄出明信片"
               style={{
                 position: 'absolute',
-                inset: -4,
+                inset: 2,
                 zIndex: 12,
-                borderRadius: 10,
-                background: 'rgba(255, 248, 224, 0.88)',
+                borderRadius: 6,
+                background: 'rgba(42, 14, 5, 0.84)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -575,6 +709,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               </div>
             </div>
           )}
+
           {/* Postcard header banner */}
           <div
             style={{
@@ -582,11 +717,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 10,
-              padding: '8px 12px',
-              background: '#FFF7DC',
-              border: '2px solid #8A4B14',
+              padding: '7px 11px',
+              background: 'linear-gradient(180deg, #4B1908 0%, #2D0C04 100%)',
+              border: '2px solid #1E0802',
               borderRadius: 6,
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.85)',
+              boxShadow: 'inset 0 1px 0 rgba(255, 232, 160, 0.3)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
@@ -596,39 +731,42 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   style={{
                     fontSize: 14,
                     fontWeight: 900,
-                    color: '#2A1205',
+                    color: '#FFE68A',
                     lineHeight: 1.25,
+                    textShadow: '0 1.5px 0 #1A0602',
                   }}
                 >
                   给趣丸岛岛主寄一封明信片
                 </span>
                 <span
                   style={{
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: '#633410',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#F5D8A8',
                     lineHeight: 1.25,
                   }}
                 >
                   {mapName ? `当前场景：${mapName}` : '选个主题，写下你的想法吧'}
+                  {restoredDraft ? ' · 已恢复未寄出的草稿' : ''}
                 </span>
               </div>
             </div>
-            {nickname && (
+            {(nickname || quwanId) && (
               <div
+                className="tabular"
                 style={{
                   flexShrink: 0,
                   padding: '3px 9px',
-                  background: '#FCE3A6',
-                  border: '1.5px solid rgba(110, 62, 22, 0.45)',
-                  borderRadius: 4,
-                  fontSize: 13,
-                  fontWeight: 800,
-                  color: '#4D2407',
+                  background: 'linear-gradient(180deg, #FFF3B4 0%, #F2B438 100%)',
+                  border: '1.8px solid #1E0802',
+                  borderRadius: 5,
+                  fontSize: 12,
+                  fontWeight: 900,
+                  color: '#2A0D03',
                   whiteSpace: 'nowrap',
                 }}
               >
-                {nickname}
+                {nickname || `趣丸号 ${quwanId}`}
               </div>
             )}
           </div>
@@ -653,6 +791,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   aria-checked={active}
                   disabled={submitting}
                   onClick={() => {
+                    audio.playSfx('click');
                     setCategory(opt.id);
                     if (notice) setNotice(null);
                   }}
@@ -670,13 +809,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     color: active ? '#2A1205' : '#4D2407',
                     background: active
                       ? 'linear-gradient(180deg, #FFE47A 0%, #F9B81E 56%, #E38E12 100%)'
-                      : 'linear-gradient(180deg, #FFFBF0 0%, #FCE8B6 100%)',
-                    border: active ? '2px solid #1B0904' : '2px solid #8A4B14',
+                      : 'linear-gradient(180deg, #FFFDF5 0%, #FCE8B6 100%)',
+                    border: active ? '2.2px solid #1B0904' : '2px solid #8A4B14',
                     boxShadow: active
-                      ? 'inset 0 1.5px 0 rgba(255,255,255,0.88), 0 2.5px 0 #1B0904'
-                      : 'inset 0 1px 0 rgba(255,255,255,0.85), 0 2px 0 rgba(77,36,7,0.35)',
+                      ? 'inset 0 1.5px 0 rgba(255,255,255,0.9), 0 2.5px 0 #1B0904'
+                      : 'inset 0 1px 0 rgba(255,255,255,0.85), 0 2px 0 rgba(77,36,7,0.32)',
                     transform: active ? 'translateY(-1px)' : 'none',
-                    transition: 'transform 80ms ease, filter 80ms ease',
+                    cursor: submitting ? 'not-allowed' : 'pointer',
+                    transition: 'transform 90ms ease, filter 90ms ease',
                   }}
                 >
                   <CategoryChipIcon id={opt.id} active={active} />
@@ -693,13 +833,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               flexDirection: 'column',
               gap: 6,
               padding: '10px 12px 8px',
-              background: '#FFFDF5',
+              background: '#FFFDF6',
               border: '2px solid #6E3810',
               borderRadius: 6,
-              boxShadow: 'inset 0 2px 4px rgba(77,36,7,0.12)',
+              boxShadow: 'inset 0 2px 5px rgba(77,36,7,0.14)',
             }}
           >
             <textarea
+              data-autofocus="true"
               value={message}
               maxLength={MAX_CHAR_LIMIT}
               disabled={submitting}
@@ -714,14 +855,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   return;
                 }
                 e.stopPropagation();
-                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !submitting) {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && canSubmit) {
                   e.preventDefault();
                   void submitFeedback();
                 }
               }}
               style={{
                 width: '100%',
-                minHeight: images.length > 0 ? 84 : 108,
+                minHeight: images.length > 0 ? 86 : 110,
                 border: 'none',
                 outline: 'none',
                 resize: 'none',
@@ -729,13 +870,13 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 color: '#2A1205',
                 caretColor: '#C85E08',
                 fontSize: 14,
-                fontWeight: 500,
+                fontWeight: 600,
                 lineHeight: 1.55,
                 padding: 0,
               }}
             />
 
-            {/* Attached screenshot thumbnails (max 3) */}
+            {/* Attached screenshot thumbnails (max 3) with generous 24x24px delete targets (FB-7) */}
             {images.length > 0 && (
               <div
                 aria-label="已添加的截图"
@@ -743,8 +884,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   flexWrap: 'wrap',
-                  gap: 8,
-                  paddingTop: 4,
+                  gap: 10,
+                  paddingTop: 6,
                 }}
               >
                 {images.map((img, idx) => (
@@ -752,23 +893,23 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     key={img.id}
                     style={{
                       position: 'relative',
-                      width: 74,
-                      height: 46,
-                      borderRadius: 5,
-                      overflow: 'hidden',
+                      width: 82,
+                      height: 52,
+                      borderRadius: 6,
                       border: '2px solid #4D2407',
                       background: '#F5E4B8',
-                      boxShadow: '0 1.5px 0 rgba(77,36,7,0.35)',
+                      boxShadow: '0 2px 0 rgba(77,36,7,0.35)',
                     }}
                   >
                     <img
                       src={img.dataUrl}
-                      alt={`截图 ${idx + 1}`}
+                      alt={`截图 ${idx + 1} (${img.name})`}
                       draggable={false}
                       style={{
                         width: '100%',
                         height: '100%',
                         objectFit: 'cover',
+                        borderRadius: 4,
                         display: 'block',
                       }}
                     />
@@ -778,27 +919,33 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                       aria-label={`移除截图 ${idx + 1}`}
                       title="移除这张截图"
                       onClick={() => {
-                        setImages((prev) => prev.filter((item) => item.id !== img.id));
+                        audio.playSfx('click');
+                        setImages((prev) => {
+                          const next = prev.filter((item) => item.id !== img.id);
+                          imagesRef.current = next;
+                          return next;
+                        });
                         if (notice) setNotice(null);
                       }}
                       style={{
                         position: 'absolute',
-                        top: 1,
-                        right: 1,
-                        width: 17,
-                        height: 17,
+                        top: -8,
+                        right: -8,
+                        width: 24,
+                        height: 24,
                         borderRadius: '50%',
-                        border: '1.5px solid #1B0904',
-                        background: '#DC2626',
+                        border: '2px solid #1B0904',
+                        background: 'linear-gradient(180deg, #EF4444 0%, #B91C1C 100%)',
                         color: '#FFFDF5',
-                        fontSize: 11,
+                        fontSize: 14,
                         fontWeight: 900,
                         lineHeight: 1,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         padding: 0,
-                        cursor: 'pointer',
+                        boxShadow: '0 2px 4px rgba(20, 5, 1, 0.45)',
+                        cursor: submitting ? 'not-allowed' : 'pointer',
                       }}
                     >
                       ×
@@ -814,7 +961,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 8,
-                paddingTop: 6,
+                paddingTop: 7,
                 borderTop: '1px solid rgba(110, 62, 22, 0.28)',
               }}
             >
@@ -845,16 +992,16 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 4,
-                    padding: '2.5px 9px',
+                    padding: '3.5px 10px',
                     borderRadius: 5,
                     background:
                       images.length >= FEEDBACK_MAX_IMAGES
                         ? '#EFE2C2'
                         : 'linear-gradient(180deg, #FFF7DB 0%, #FCE09B 100%)',
-                    border: '1.6px solid #8A4B14',
+                    border: '1.8px solid #8A4B14',
                     color: images.length >= FEEDBACK_MAX_IMAGES ? '#8C6B43' : '#3B1805',
                     fontSize: 12,
-                    fontWeight: 800,
+                    fontWeight: 900,
                     cursor: images.length >= FEEDBACK_MAX_IMAGES ? 'not-allowed' : 'pointer',
                     whiteSpace: 'nowrap',
                     flexShrink: 0,
@@ -866,7 +1013,13 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     <svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true">
                       <rect x="2.5" y="4" width="15" height="12" rx="2" fill="#FFFDF5" stroke="#4D2407" strokeWidth="2" />
                       <circle cx="7.2" cy="8.2" r="1.4" fill="#F59E0B" />
-                      <path d="M4.5 14L8.5 10L11.5 12.8L13.8 10.6L16 14Z" fill="#34D399" stroke="#4D2407" strokeWidth="1.2" strokeLinejoin="round" />
+                      <path
+                        d="M4.5 14L8.5 10L11.5 12.8L13.8 10.6L16 14Z"
+                        fill="#34D399"
+                        stroke="#4D2407"
+                        strokeWidth="1.2"
+                        strokeLinejoin="round"
+                      />
                     </svg>
                   )}
                   <span>
@@ -878,22 +1031,24 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 <span
                   style={{
                     fontSize: 12,
-                    fontWeight: 600,
-                    color: '#633410',
+                    fontWeight: 700,
+                    color: trimmedLength === 1 && images.length === 0 ? '#B45309' : '#633410',
                     lineHeight: 1.25,
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                   }}
                 >
-                  支持粘贴 / 拖入 · 自动附带当前地点
+                  {trimmedLength === 1 && images.length === 0
+                    ? '再写 1 个字或附带截图就能投递啦'
+                    : '支持粘贴 / 拖入 · 自动附带场景'}
                 </span>
               </div>
               <span
                 className="tabular"
                 style={{
                   fontSize: 12.5,
-                  fontWeight: 800,
+                  fontWeight: 900,
                   color: charCount > 900 ? '#B42318' : '#633410',
                   flexShrink: 0,
                 }}
@@ -917,7 +1072,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 lineHeight: 1.4,
               }}
             >
-              {notice}
+              {cooldownSec > 0
+                ? `信鸽刚飞走不久，请等待 ${cooldownSec} 秒后再投递下一封哦。`
+                : notice}
             </div>
           )}
 
@@ -926,47 +1083,72 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'flex-end',
+              justifyContent: 'space-between',
               gap: 10,
               marginTop: 2,
             }}
           >
-            <button
-              type="button"
-              className="sn-btn-slant sn-btn-slant--bronze"
-              disabled={submitting}
-              onClick={onClose}
-              style={{
-                fontSize: 14,
-                minHeight: 36,
-                padding: '5px 20px',
-              }}
-            >
-              先不寄了
-            </button>
-            <button
-              type="submit"
-              className="sn-btn-slant"
-              disabled={!canSubmit}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                fontSize: 15,
-                minHeight: 38,
-                padding: '6px 28px',
-              }}
-            >
-              {submitting ? (
-                <>
-                  <InlineSpinner size={15} tone="ink" />
-                  <span>正在投递明信片…</span>
-                </>
-              ) : (
-                '投递信件'
+            <div>
+              {hasDraft && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleClearDraft}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: 5,
+                    border: '1.5px solid rgba(110, 62, 22, 0.35)',
+                    background: 'rgba(255, 252, 240, 0.7)',
+                    color: '#7A3E12',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: submitting ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  清空草稿
+                </button>
               )}
-            </button>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <button
+                type="button"
+                className="sn-btn-slant sn-btn-slant--bronze"
+                disabled={submitting}
+                onClick={onClose}
+                style={{
+                  fontSize: 14,
+                  minHeight: 36,
+                  padding: '5px 20px',
+                }}
+              >
+                {hasDraft ? '先存草稿' : '先不寄了'}
+              </button>
+              <button
+                type="submit"
+                className="sn-btn-slant"
+                disabled={!canSubmit}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  fontSize: 15,
+                  minHeight: 38,
+                  padding: '6px 28px',
+                }}
+              >
+                {submitting ? (
+                  <>
+                    <InlineSpinner size={15} tone="ink" />
+                    <span>正在投递明信片…</span>
+                  </>
+                ) : cooldownSec > 0 ? (
+                  <span>请稍候 ({cooldownSec}s)</span>
+                ) : (
+                  '投递信件'
+                )}
+              </button>
+            </div>
           </div>
         </form>
       )}

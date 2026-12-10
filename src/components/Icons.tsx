@@ -8,6 +8,7 @@ export type HandPaintedIconName =
   | 'eyeNone'
   | 'megaphone'
   | 'mailbox'
+  | 'feedbackQuill'
   | 'gear'
   | 'fullscreenEnter'
   | 'fullscreenExit'
@@ -114,6 +115,20 @@ export const HandPaintedIcon: React.FC<HandPaintedIconProps> = ({
             <rect x="3" y="5.5" width="18" height="13" rx="3" fill={color ?? '#FFF4C8'} stroke={INK} strokeWidth="2.2" />
             <path d="M3.5 6.5L12 13L20.5 6.5" fill="#F5B82E" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
             <circle cx="18.2" cy="6.2" r="2.5" fill="#FF5A4E" stroke={INK} strokeWidth="1.6" />
+          </>
+        );
+      case 'feedbackQuill':
+        return (
+          <>
+            <path
+              d="M4.2 5.2H19.8C20.9 5.2 21.6 6 21.6 7.1V15.3C21.6 16.4 20.9 17.2 19.8 17.2H10.5L6.2 20.6V17.2H4.2C3.1 17.2 2.4 16.4 2.4 15.3V7.1C2.4 6 3.1 5.2 4.2 5.2Z"
+              fill={color ?? '#FFF6D8'}
+              stroke={INK}
+              strokeWidth="2.1"
+              strokeLinejoin="round"
+            />
+            <path d="M6.8 9.6H15.2M6.8 13H12.2" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+            <path d="M14.5 14.5L19.6 9.4L21.4 11.2L16.3 16.3L14 16.8Z" fill="#FFD34F" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
           </>
         );
       case 'gear':

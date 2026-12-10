@@ -386,63 +386,161 @@
   pointer-events: none;
 }
 
-/* ---------- 4. 2013 Obsidian-Gold Inline Popover (收藏游戏 / 桌面图标) ---------- */
+/* ---------- 4. 2013 Royal Crimson-Gold Anchored Popover (收藏游戏 / 桌面图标) ---------- */
 .spsd-popover {
   position: absolute;
-  bottom: 184px;
+  bottom: 196px;
   z-index: 12;
-  width: 318px;
-  padding: 2.5px;
+  width: 344px;
+  padding: 3px;
   border-radius: 12px;
-  background: linear-gradient(180deg, #FFE074 0%, #D98318 52%, #7D3908 100%);
+  background: linear-gradient(180deg, #FFF09C 0%, #E5921A 48%, #7C3406 100%);
   box-shadow:
-    0 0 0 2.5px #1A0702,
-    0 12px 26px rgba(10, 3, 1, 0.72);
-  animation: spsdPopoverIn 160ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+    0 0 0 2.5px #1A0602,
+    0 14px 30px rgba(8, 2, 1, 0.78);
+  animation: spsdPopoverIn 170ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+
+.spsd-popover--fav {
+  left: 34px;
+  width: 342px;
+}
+
+.spsd-popover--desktop {
+  left: 162px;
+  width: 376px;
+}
+
+.spsd-popover-tail {
+  position: absolute;
+  bottom: -9px;
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(135deg, #2A0C04 0%, #1B0702 100%);
+  border-right: 3px solid #D88416;
+  border-bottom: 3px solid #A44C0A;
+  box-shadow: 2px 2px 0 1px #1A0602;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.spsd-popover-tail--fav {
+  left: 138px;
+}
+
+.spsd-popover-tail--desktop {
+  left: 204px;
 }
 
 .spsd-popover-inner {
   position: relative;
   border-radius: 9.5px;
-  padding: 13px 15px 14px;
-  background: linear-gradient(180deg, #3C1709 0%, #240B04 58%, #160602 100%);
+  padding: 13px 16px 14px;
+  background:
+    radial-gradient(ellipse 85% 48% at 50% 0%, rgba(255, 206, 108, 0.16) 0%, transparent 70%),
+    linear-gradient(180deg, #4B1B0A 0%, #2B0D04 54%, #1A0602 100%);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 232, 158, 0.45),
+    inset 0 1.5px 0 rgba(255, 236, 168, 0.45),
     inset 0 -2px 0 rgba(12, 3, 1, 0.85);
   color: #FFF4D6;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .spsd-popover-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid rgba(244, 195, 76, 0.32);
+}
+
+.spsd-popover-head-left {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  min-width: 0;
+}
+
+.spsd-popover-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #FFF29E 0%, #F4AD22 58%, #C96608 100%);
+  border: 1.8px solid #1C0702;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 240, 0.9), 0 1.5px 0 #1C0702;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .spsd-popover-title {
   font-size: 15.5px;
   font-weight: 900;
-  color: #FFE46B;
+  color: #FFE678;
   letter-spacing: 0.04em;
   text-shadow: 0 2px 0 #1B0702;
 }
 
-.spsd-close-btn {
-  width: 24px;
+.spsd-hotkey-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(16, 5, 2, 0.62);
+  border: 1.5px solid rgba(244, 195, 76, 0.38);
+}
+
+.spsd-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
   height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1.8px solid #1C0702;
+  background: linear-gradient(180deg, #FFF8D8 0%, #F6CC68 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 0 #1C0702;
+  color: #2A0C02;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.spsd-kbd-plus {
+  font-size: 12px;
+  font-weight: 900;
+  color: #F4C44E;
+}
+
+.spsd-hotkey-caption {
+  margin-left: 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #FFE7A6;
+}
+
+.spsd-close-btn {
+  width: 26px;
+  height: 26px;
   border-radius: 6px;
   border: 2px solid #1C0702;
   background: linear-gradient(180deg, #FFF08A 0%, #F2A51F 54%, #C96306 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 0 #1C0702;
   color: #2A0C02;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 900;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
   transition: transform 110ms ease, filter 110ms ease;
 }
 
@@ -464,11 +562,14 @@
 }
 
 .spsd-popover-steps {
-  margin: 8px 0 0;
-  padding-left: 18px;
+  margin: 0;
+  padding: 8px 10px 8px 26px;
+  border-radius: 8px;
+  background: rgba(16, 5, 2, 0.52);
+  border: 1.5px solid rgba(244, 195, 76, 0.28);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   font-size: 12.5px;
   font-weight: 700;
   line-height: 1.5;
@@ -476,11 +577,11 @@
 }
 
 .spsd-popover-actions {
-  margin-top: 11px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  padding-top: 2px;
 }
 
 .spsd-gold-cta {

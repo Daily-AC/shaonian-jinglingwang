@@ -290,13 +290,13 @@
   transform: translateY(1.5px) scale(0.97);
 }
 
-/* ---------- 3. Main Sunlit Archipelago Board ---------- */
+/* ---------- 3. Main 2013 Royal Crimson-Mahogany Server Chamber (7k7k_v1_01b) ---------- */
 .srv-gh-main {
   position: relative;
   z-index: 3;
   flex: 1;
   min-height: 0;
-  padding: 16px 46px 10px;
+  padding: 16px 64px 10px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -306,17 +306,17 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  padding: 11px;
-  border-radius: 18px;
-  border: 2.8px solid var(--gh-ink, #1E0B03);
+  padding: 10px;
+  border-radius: 12px;
+  border: 2.8px solid #1A0602;
   background:
-    linear-gradient(180deg, rgba(255, 248, 214, 0.24) 0%, transparent 18%),
-    linear-gradient(165deg, #8E4B20 0%, #633012 56%, #411C08 100%);
+    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(255, 206, 108, 0.22) 0%, transparent 64%),
+    linear-gradient(172deg, #6A210D 0%, #3E1006 54%, #240702 100%);
   box-shadow:
-    inset 0 0 0 2px var(--gh-brass-rim, #F8D36A),
-    inset 0 0 0 4px rgba(30, 11, 3, 0.42),
-    0 6px 0 var(--gh-ink, #1E0B03),
-    0 18px 34px rgba(24, 10, 3, 0.48);
+    inset 0 0 0 2.5px #F4C44E,
+    inset 0 0 0 5px rgba(24, 6, 2, 0.8),
+    0 6px 0 #1A0602,
+    0 20px 38px rgba(10, 2, 0, 0.72);
   display: flex;
   flex-direction: column;
   animation: srvGhBoardIn 200ms var(--ease-out, ease-out);
@@ -326,10 +326,11 @@
   position: absolute;
   width: 11px;
   height: 11px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, #FFFCE4 0%, #F5B82E 58%, #B4600C 100%);
-  border: 1.8px solid var(--gh-ink, #1E0B03);
-  box-shadow: 0 1px 0 rgba(30, 11, 3, 0.65);
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #FFFCE4 0%, #F5B82E 54%, #A24C0A 100%);
+  border: 1.8px solid #1A0602;
+  box-shadow: 0 1px 0 rgba(20, 6, 2, 0.75);
   pointer-events: none;
   z-index: 6;
 }
@@ -342,21 +343,19 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  border-radius: 11px;
-  border: 2.2px solid var(--gh-ink, #1E0B03);
+  border-radius: 8px;
+  border: 2px solid rgba(244, 196, 78, 0.62);
   background:
-    radial-gradient(ellipse 76% 48% at 50% 0%, rgba(255, 254, 244, 0.94) 0%, rgba(255, 247, 223, 0) 68%),
-    radial-gradient(ellipse 52% 40% at 12% 100%, rgba(168, 224, 148, 0.22) 0%, transparent 70%),
-    radial-gradient(ellipse 52% 40% at 88% 100%, rgba(125, 211, 252, 0.22) 0%, transparent 70%),
-    linear-gradient(180deg, #FFFDF4 0%, #FBF0CE 58%, #F2D89B 100%);
+    radial-gradient(ellipse 72% 46% at 50% 8%, rgba(255, 192, 92, 0.14) 0%, transparent 66%),
+    linear-gradient(180deg, rgba(46, 14, 6, 0.94) 0%, rgba(28, 8, 3, 0.96) 100%);
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 248, 0.92),
-    inset 0 -3px 10px rgba(142, 74, 32, 0.2);
-  padding: 14px 26px 12px;
+    inset 0 2px 12px rgba(8, 2, 0, 0.72),
+    inset 0 1px 0 rgba(255, 232, 166, 0.25);
+  padding: 13px 26px 12px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
+  gap: 11px;
   overflow: hidden;
 }
 
@@ -366,17 +365,17 @@
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 8px;
-  border-bottom: 1.8px solid rgba(128, 72, 24, 0.24);
+  border-bottom: 1.5px solid rgba(244, 196, 78, 0.34);
   flex-shrink: 0;
 }
 
 .srv-gh-subbar-title {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   font-size: 14px;
   font-weight: 900;
-  color: #4A2108;
+  color: #FFF4D2;
   letter-spacing: 0.03em;
 }
 
@@ -384,36 +383,35 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2.5px 10px;
+  padding: 2.5px 11px;
   border-radius: 999px;
-  border: 1.6px solid var(--gh-ink, #1E0B03);
-  background: linear-gradient(180deg, #FFF6C4 0%, #F4C44E 100%);
-  color: #2B1203;
+  border: 1.8px solid #1A0602;
+  background: linear-gradient(180deg, #FFF3A8 0%, #F2B22C 100%);
+  color: #2A0B02;
   font-size: 11.5px;
   font-weight: 900;
-  box-shadow: inset 0 1px 0 #FFFDF2, 0 1.5px 0 rgba(30, 11, 3, 0.45);
+  box-shadow: inset 0 1px 0 #FFFDF2, 0 1.5px 0 rgba(20, 6, 2, 0.65);
 }
 
 .srv-gh-subbar-tip {
   font-size: 12.5px;
   font-weight: 800;
-  color: #7A441A;
+  color: #F4CE84;
   white-space: nowrap;
 }
 
-/* ---------- 4. 2x4 Sunlit Server Card Grid ---------- */
+/* ---------- 4. 2x4 2013 Metallic Crimson-Gold Server Bars ---------- */
 .srv-gh-grid {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(4, minmax(0, 1fr));
-  column-gap: 22px;
+  column-gap: 24px;
   row-gap: 12px;
   align-items: stretch;
 }
 
-/* Higher specificity overrides base `.j92-srv-row` cleanly without touching j92.css */
 .srv-gh-card.srv-gh-card {
   position: relative;
   width: 100%;
@@ -423,17 +421,16 @@
   align-items: center;
   gap: 12px;
   padding: 8px 14px 8px 10px;
-  border-radius: 13px;
-  border: 2.2px solid var(--gh-ink, #1E0B03);
+  border-radius: 10px;
+  border: 2.2px solid #1A0602;
   background:
-    linear-gradient(180deg, rgba(255, 255, 250, 0.72) 0%, rgba(255, 255, 250, 0) 44%),
-    linear-gradient(180deg, #FFFDF6 0%, #FAF0D0 60%, #EED08E 100%);
+    linear-gradient(180deg, rgba(255, 224, 152, 0.16) 0%, transparent 40%),
+    linear-gradient(180deg, #6E230E 0%, #4A1407 58%, #320C04 100%);
   box-shadow:
-    inset 0 0 0 1.6px rgba(255, 252, 238, 0.85),
-    inset 0 -2.5px 0 rgba(164, 96, 30, 0.22),
-    0 3.5px 0 var(--gh-ink, #1E0B03),
-    0 6px 12px rgba(42, 18, 5, 0.16);
-  color: var(--gh-parch-ink, #2C1506);
+    inset 0 0 0 1.8px rgba(244, 196, 78, 0.62),
+    0 3.5px 0 #1A0602,
+    0 6px 14px rgba(10, 2, 0, 0.45);
+  color: #FFF4D6;
   text-align: left;
   cursor: pointer;
   transition:
@@ -444,15 +441,15 @@
 }
 
 .srv-gh-card.srv-gh-card:hover {
-  transform: translateY(-2.5px) scale(1.012);
+  transform: translateY(-2.5px) scale(1.014);
   filter: none;
   background:
-    linear-gradient(180deg, rgba(255, 255, 250, 0.84) 0%, rgba(255, 255, 250, 0) 46%),
-    linear-gradient(180deg, #FFFEEB 0%, #FFEC9E 58%, #F5C34B 100%);
+    linear-gradient(180deg, rgba(255, 244, 210, 0.28) 0%, transparent 45%),
+    linear-gradient(180deg, #8B3112 0%, #611D0A 56%, #411105 100%);
   box-shadow:
-    inset 0 0 0 2px #FFFDF2,
-    0 5px 0 var(--gh-ink, #1E0B03),
-    0 10px 20px rgba(214, 134, 18, 0.34);
+    inset 0 0 0 2px #FFE47A,
+    0 0 18px rgba(255, 212, 82, 0.45),
+    0 5px 0 #1A0602;
 }
 
 .srv-gh-card.srv-gh-card:active,
@@ -460,19 +457,20 @@
   transform: translateY(1.5px) scale(0.986);
   filter: none;
   box-shadow:
-    inset 0 0 0 2px #FFFDF2,
-    0 1.5px 0 var(--gh-ink, #1E0B03);
+    inset 0 0 0 2px #FFE47A,
+    0 1.5px 0 #1A0602;
 }
 
+/* Signature 2013 metallic lavender-gold luminous highlight on selected server bar */
 .srv-gh-card.srv-gh-card.is-selected {
   background:
-    linear-gradient(180deg, rgba(255, 255, 244, 0.82) 0%, rgba(255, 255, 244, 0) 46%),
-    linear-gradient(180deg, #FFFCE2 0%, #FFE48A 56%, #F3BE42 100%);
+    linear-gradient(180deg, rgba(255, 252, 232, 0.34) 0%, transparent 46%),
+    linear-gradient(180deg, #8E4638 0%, #652720 52%, #441614 100%);
   box-shadow:
-    inset 0 0 0 2px #FFFDF4,
-    0 0 0 2px rgba(255, 224, 96, 0.78),
-    0 3.5px 0 var(--gh-ink, #1E0B03),
-    0 8px 18px rgba(188, 108, 12, 0.28);
+    inset 0 0 0 2.2px #FFF0A8,
+    0 0 0 2px rgba(255, 224, 96, 0.62),
+    0 0 22px rgba(255, 210, 96, 0.48),
+    0 3.5px 0 #1A0602;
 }
 
 .srv-gh-orb-socket {
@@ -484,24 +482,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 38% 30%, #FFFDF2 0%, #E7C070 68%, #9B5C20 100%);
-  border: 2.2px solid var(--gh-ink, #1E0B03);
+  background: radial-gradient(circle at 38% 30%, #FFF8D2 0%, #D99024 66%, #6B2E08 100%);
+  border: 2.2px solid #1A0602;
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 248, 0.88),
-    0 2px 0 rgba(30, 11, 3, 0.65);
+    inset 0 1.5px 0 rgba(255, 255, 240, 0.85),
+    0 2px 6px rgba(10, 2, 0, 0.65);
   transition: transform 130ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .srv-gh-card:hover .srv-gh-orb-socket {
-  transform: scale(1.07) rotate(-6deg);
+  transform: scale(1.08) rotate(-6deg);
 }
 
 .srv-gh-card.is-selected .srv-gh-orb-socket {
   background: radial-gradient(circle at 38% 30%, #FFFFFF 0%, #FFE57A 62%, #D47E14 100%);
   box-shadow:
     inset 0 1.5px 0 #FFFFFF,
-    0 0 10px rgba(255, 218, 72, 0.75),
-    0 2px 0 var(--gh-ink, #1E0B03);
+    0 0 14px rgba(255, 224, 88, 0.85),
+    0 2px 0 #1A0602;
 }
 
 .srv-gh-card-body {
@@ -516,16 +514,16 @@
 .srv-gh-card-top {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
 .srv-gh-code {
-  padding: 1px 7px;
-  border-radius: 6px;
-  background: linear-gradient(180deg, #5C2B10 0%, #371606 100%);
-  border: 1.5px solid var(--gh-ink, #1E0B03);
-  color: #FFE796;
+  padding: 1.5px 8px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #FFE47A 0%, #E08D16 100%);
+  border: 1.6px solid #1A0602;
+  color: #2A0B02;
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.05em;
@@ -536,8 +534,9 @@
 .srv-gh-name {
   font-size: 17px;
   font-weight: 900;
-  color: #2B1203;
-  letter-spacing: 0.03em;
+  color: #FFF8E2;
+  text-shadow: 0 2px 0 #1A0602;
+  letter-spacing: 0.04em;
   line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
@@ -547,7 +546,7 @@
 .srv-gh-tag {
   padding: 1.5px 7px;
   border-radius: 999px;
-  border: 1.4px solid var(--gh-ink, #1E0B03);
+  border: 1.4px solid #1A0602;
   font-size: 10.5px;
   font-weight: 900;
   line-height: 1.25;
@@ -557,12 +556,12 @@
 }
 
 .srv-gh-tag--classic {
-  background: linear-gradient(180deg, #E8563A 0%, #A92612 100%);
+  background: linear-gradient(180deg, #FF6B48 0%, #B82610 100%);
   color: #FFF8E6;
 }
 
 .srv-gh-tag--rec {
-  background: linear-gradient(180deg, #6CE026 0%, #2F8E0C 100%);
+  background: linear-gradient(180deg, #74E82C 0%, #2F8E0C 100%);
   color: #FFFFFF;
 }
 
@@ -591,11 +590,11 @@
   gap: 4px;
   padding: 1px 8px;
   border-radius: 999px;
-  border: 1.3px solid rgba(58, 26, 8, 0.42);
-  background: rgba(255, 253, 242, 0.82);
-  color: #5C2E0E;
+  border: 1.3px solid rgba(244, 196, 78, 0.45);
+  background: rgba(20, 6, 2, 0.65);
+  color: #FCE6B0;
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1.3;
   white-space: nowrap;
 }
@@ -604,7 +603,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #22C55E;
+  background: #4ADE80;
   border: 1px solid #14532D;
   flex-shrink: 0;
 }
@@ -620,12 +619,12 @@
   justify-content: center;
   gap: 4px;
   height: 30px;
-  padding: 0 11px;
+  padding: 0 12px;
   border-radius: 999px;
-  border: 1.8px solid var(--gh-ink, #1E0B03);
-  background: linear-gradient(180deg, #FFF7CC 0%, #EFC156 100%);
-  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 0 var(--gh-ink, #1E0B03);
-  color: #361705;
+  border: 1.8px solid #1A0602;
+  background: linear-gradient(180deg, #FFF39A 0%, #EFA924 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 0 #1A0602;
+  color: #2A0B02;
   font-size: 12px;
   font-weight: 900;
   white-space: nowrap;
@@ -640,14 +639,14 @@
   transform: translateX(2px);
 }
 
-/* ---------- 5. Bottom Jump Dock inside Parchment ---------- */
+/* ---------- 5. Bottom Jump Dock inside Chamber ---------- */
 .srv-gh-dock {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 12px;
   padding-top: 10px;
-  border-top: 1.8px solid rgba(128, 72, 24, 0.24);
+  border-top: 1.5px solid rgba(244, 196, 78, 0.34);
   flex-shrink: 0;
 }
 
@@ -658,9 +657,8 @@
   height: 32px;
   padding: 0 13px;
   border-radius: 999px;
-  border: 1.8px solid var(--gh-ink, #1E0B03);
-  background: linear-gradient(180deg, #6A3414 0%, #421D08 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 240, 184, 0.26), 0 2px 0 rgba(30, 11, 3, 0.55);
+  border: 1.8px solid rgba(244, 196, 78, 0.65);
+  background: rgba(20, 6, 2, 0.72);
   color: #FFEBB0;
   font-size: 12.5px;
   font-weight: 900;
@@ -673,9 +671,9 @@
 .srv-gh-page-pill {
   padding: 3px 14px;
   border-radius: 999px;
-  border: 1.8px solid rgba(110, 62, 22, 0.52);
-  background: rgba(255, 253, 242, 0.78);
-  color: #5C2E0E;
+  border: 1.8px solid rgba(244, 196, 78, 0.55);
+  background: rgba(20, 6, 2, 0.72);
+  color: #FFE9A3;
   font-size: 13px;
   font-weight: 900;
   letter-spacing: 0.12em;
@@ -690,9 +688,9 @@
 }
 
 .srv-gh-jump-label {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 900;
-  color: #6B3A14;
+  color: #FCE2A6;
   white-space: nowrap;
 }
 
@@ -700,11 +698,11 @@
   width: 96px;
   height: 32px;
   padding: 0 10px;
-  border-radius: 8px;
-  border: 2px solid var(--gh-ink, #1E0B03);
-  background: #FFFDF6;
-  box-shadow: inset 0 2px 4px rgba(84, 42, 12, 0.18);
-  color: #2B1203;
+  border-radius: 7px;
+  border: 2px solid #C98228;
+  background: #1A0703;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72);
+  color: #FFF7DF;
   font-size: 13px;
   font-weight: 900;
   text-align: center;
@@ -713,17 +711,17 @@
 }
 
 .srv-gh-jump-input::placeholder {
-  color: #9A724C;
+  color: rgba(242, 206, 152, 0.52);
   font-weight: 700;
 }
 
 .srv-gh-jump-input:focus {
-  border-color: #C86A08;
-  box-shadow: inset 0 2px 4px rgba(84, 42, 12, 0.14), 0 0 0 2px rgba(245, 184, 46, 0.65);
+  border-color: #FFE46B;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72), 0 0 0 2px rgba(255, 224, 96, 0.45);
 }
 
 .srv-gh-jump-input.is-error {
-  border-color: #DC2626;
+  border-color: #F87171;
   box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35);
 }
 
@@ -734,9 +732,9 @@
   height: 32px;
   padding: 0 20px;
   border-radius: 8px;
-  border: 2px solid var(--gh-ink, #1E0B03);
+  border: 2px solid #1A0602;
   background: linear-gradient(180deg, #FFF282 0%, #F5AF1C 58%, #C4680A 100%);
-  box-shadow: inset 0 1.5px 0 #FFFDF2, 0 2.5px 0 var(--gh-ink, #1E0B03);
+  box-shadow: inset 0 1.5px 0 #FFFDF2, 0 2.5px 0 #1A0602;
   color: #2B1002;
   font-size: 14.5px;
   font-weight: 900;

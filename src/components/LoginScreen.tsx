@@ -10,8 +10,9 @@ import type { SaveStore } from '../engine/save.ts';
 import { assetUrl } from '../utils/assetUrl.ts';
 import { resolveHeroCostumeSprite } from './FlashChrome.tsx';
 import { InlineSpinner } from './InlineSpinner.tsx';
-import { J92Button, J92PokeOrb, J92StageShell } from '../ui/j92/index.tsx';
+import { J92Button, J92PokeOrb } from '../ui/j92/index.tsx';
 import '../styles/char-select-ghibli.css';
+import '../styles/flash-2013-onboarding.css';
 
 export interface LoginScreenProps {
   authUser: AuthUser | null;
@@ -454,7 +455,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     return (
       <div className="j92-shell csel-gh-stage">
         <img
-          src={assetUrl('./assets/maps/story_prologue_ghibli.jpg')}
+          src={assetUrl('./assets/ui/v2_2013/login_hall_bg.4958899b.jpg')}
           alt=""
           aria-hidden="true"
           draggable={false}
@@ -592,19 +593,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         </div>
 
                         <div className="csel-gh-pass-tools">
-                          <button
-                            type="button"
-                            className={`csel-gh-pass-id-btn tabular${copiedQuwan ? ' is-active' : ''}`}
-                            onClick={() => void handleCopyQuwanId()}
-                            title="点击复制趣丸号"
-                            aria-label={`复制趣丸号 ${authUser.quwanId}`}
-                          >
-                            <span>趣丸号 {authUser.quwanId}</span>
-                            <span className="csel-gh-pass-id-tag">
-                              {copiedQuwan ? '已复制 ✓' : '复制'}
-                            </span>
-                          </button>
-
                           <button
                             type="button"
                             className="csel-gh-pass-del-btn"
@@ -787,8 +775,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         <div className="csel-gh-starter-peek" title="幼芽鹿">
                           <LoginSpriteThumb speciesId="youyalu" alt="幼芽鹿" size={hasTopStrip ? 64 : 74} />
                         </div>
-                        <div className="csel-gh-starter-peek csel-gh-starter-peek--mid" title="火心兔">
-                          <LoginSpriteThumb speciesId="huoxintu" alt="火心兔" size={hasTopStrip ? 70 : 80} />
+                        <div className="csel-gh-starter-peek csel-gh-starter-peek--mid" title="火芯兔">
+                          <LoginSpriteThumb speciesId="huoxintu" alt="火芯兔" size={hasTopStrip ? 70 : 80} />
                         </div>
                         <div className="csel-gh-starter-peek csel-gh-starter-peek--right" title="波波熊">
                           <LoginSpriteThumb speciesId="boboxiong" alt="波波熊" size={hasTopStrip ? 64 : 74} />
@@ -818,18 +806,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         </div>
 
                         <div className="csel-gh-pass-tools">
-                          <button
-                            type="button"
-                            className={`csel-gh-pass-id-btn tabular${copiedQuwan ? ' is-active' : ''}`}
-                            onClick={() => void handleCopyQuwanId()}
-                            title="点击复制趣丸号"
-                            aria-label={`复制趣丸号 ${authUser.quwanId}`}
-                          >
-                            <span>趣丸号 {authUser.quwanId}</span>
-                            <span className="csel-gh-pass-id-tag">
-                              {copiedQuwan ? '已复制 ✓' : '复制'}
-                            </span>
-                          </button>
+                          <span className="csel-gh-loc-badge">3 选 1 启程</span>
                         </div>
                       </div>
 
@@ -844,7 +821,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           </span>
                           <span className="csel-gh-invite-chip">
                             <span className="csel-gh-invite-dot csel-gh-invite-dot--fire" aria-hidden="true" />
-                            <span>火系 · 火心兔</span>
+                            <span>火系 · 火芯兔</span>
                           </span>
                           <span className="csel-gh-invite-chip">
                             <span className="csel-gh-invite-dot csel-gh-invite-dot--water" aria-hidden="true" />
@@ -1050,290 +1027,260 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   }
 
   return (
-    <J92StageShell
-      title={mode === 'register' ? '注册账号' : '账号登录'}
-      leftSlot={
-        <button
-          type="button"
-          className="j92-plaque-btn"
-          onClick={onBack}
-          style={{ padding: '4px 14px', fontSize: 12.5 }}
-        >
-          返回封面
-        </button>
-      }
-      rightSlot={
-        <span
-          style={{
-            fontSize: 12,
-            fontWeight: 800,
-            color: '#F59B56',
-            whiteSpace: 'nowrap',
-            textShadow: '0 1px 0 #140502',
-          }}
-        >
-          温馨提示：请谨记你的账号和密码哦！
-        </span>
-      }
-      innerStyle={{
-        padding: '12px 26px 14px',
-        justifyContent: 'space-between',
-        gap: 8,
-      }}
-    >
-      {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            padding: '5px 12px',
-            borderRadius: 5,
-            background: 'linear-gradient(180deg, #6E1510 0%, #420B08 100%)',
-            border: '1.5px solid #F87171',
-            color: '#FFE4E0',
-            fontSize: 12.5,
-            fontWeight: 900,
-            textAlign: 'center',
-          }}
-        >
-          {errorMsg}
-        </div>
-      )}
+    <div className="f13w-auth-stage">
+      <img
+        src={assetUrl('./assets/ui/v2_2013/login_hall_bg.4958899b.jpg')}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="f13w-auth-bg"
+      />
+      <div className="f13w-auth-scrim" aria-hidden="true" />
 
-      {inlineNotice && (
-        <div
-          role="status"
-          style={{
-            padding: '5px 12px',
-            borderRadius: 5,
-            background: 'linear-gradient(180deg, #6A3D0E 0%, #3E2106 100%)',
-            border: '1.5px solid #FACC15',
-            color: '#FFF4B8',
-            fontSize: 12.5,
-            fontWeight: 900,
-            textAlign: 'center',
-          }}
-        >
-          {inlineNotice}
+      <header className="f13w-auth-header">
+        <div style={{ display: 'flex', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="f13w-auth-plaque-btn"
+            onClick={onBack}
+            style={{ padding: '5px 16px', fontSize: 13 }}
+          >
+            返回封面
+          </button>
         </div>
-      )}
-
-      {authLoading ? (
-        <div
-          role="status"
-          aria-live="polite"
-          style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            color: '#FFE8A3',
-            fontSize: 15,
-            fontWeight: 900,
-          }}
-        >
-          <InlineSpinner size={18} tone="gold" />
-          <span>正在连接趣丸岛…</span>
+        <div className="f13w-auth-crown">
+          {mode === 'register' ? '注册趣丸账号' : '账号登录'}
         </div>
-      ) : (
-        /* ==================== 1:1 2013 未登录：账号登录 / 注册账号 (7k7k_v1_01) ==================== */
-        <>
-          <div
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <span
             style={{
-              display: 'grid',
-              gridTemplateColumns: '146px 1fr 146px',
-              alignItems: 'start',
-              gap: 10,
-              paddingTop: 2,
+              fontSize: 12.5,
+              fontWeight: 800,
+              color: '#FFE6A0',
+              whiteSpace: 'nowrap',
+              textShadow: '0 1.5px 3px #140502',
             }}
           >
-            {/* 左上经典「注册账号」斜切牌 + 漂浮波波吉祥物 */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-              <button
-                type="button"
-                className="j92-plaque-btn"
-                onClick={() => {
-                  audio.playSfx('click');
-                  setMode((m) => (m === 'login' ? 'register' : 'login'));
-                  setErrorMsg(null);
-                }}
+            温馨提示：请谨记你的账号和密码哦！
+          </span>
+        </div>
+      </header>
+
+      <main className="f13w-auth-body">
+        {errorMsg && (
+          <div
+            role="alert"
+            style={{
+              padding: '6px 14px',
+              borderRadius: 7,
+              background: 'linear-gradient(180deg, #7A1710 0%, #480B07 100%)',
+              border: '2px solid #F87171',
+              color: '#FFE4E0',
+              fontSize: 13,
+              fontWeight: 900,
+              textAlign: 'center',
+              boxShadow: '0 4px 12px rgba(10, 2, 0, 0.55)',
+            }}
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        {inlineNotice && (
+          <div
+            role="status"
+            style={{
+              padding: '6px 14px',
+              borderRadius: 7,
+              background: 'linear-gradient(180deg, #72420E 0%, #442306 100%)',
+              border: '2px solid #FACC15',
+              color: '#FFF4B8',
+              fontSize: 13,
+              fontWeight: 900,
+              textAlign: 'center',
+              boxShadow: '0 4px 12px rgba(10, 2, 0, 0.55)',
+            }}
+          >
+            {inlineNotice}
+          </div>
+        )}
+
+        {authLoading ? (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              color: '#FFE8A3',
+              fontSize: 16,
+              fontWeight: 900,
+            }}
+          >
+            <InlineSpinner size={20} tone="gold" />
+            <span>正在连接趣丸岛…</span>
+          </div>
+        ) : (
+          /* ==================== 2013 皇家红金殿堂：账号登录 / 注册账号 (detail_login_to_map.jpg) ==================== */
+          <>
+            <div className="f13w-auth-form-grid">
+              {/* 左：经典「注册账号 / 返回登录」金铜斜切牌 + 漂浮波波吉祥物 */}
+              <div className="f13w-auth-mascot-col">
+                <button
+                  type="button"
+                  className="f13w-auth-plaque-btn"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setMode((m) => (m === 'login' ? 'register' : 'login'));
+                    setErrorMsg(null);
+                  }}
+                >
+                  {mode === 'login' ? '注册账号' : '返回登录'}
+                </button>
+                <img
+                  src={assetUrl('./assets/sprites/bobo.png')}
+                  alt="波波"
+                  draggable={false}
+                  className="sprite-idle"
+                  style={{
+                    width: 68,
+                    height: 68,
+                    objectFit: 'contain',
+                    filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.68))',
+                  }}
+                />
+              </div>
+
+              {/* 中：深红木嵌金表单卡 */}
+              <form
+                onSubmit={(e) => void handleAuthSubmit(e)}
+                className="f13w-auth-panel"
               >
-                {mode === 'login' ? '注册账号' : '返回登录'}
-              </button>
-              <img
-                src={assetUrl('./assets/sprites/bobo.png')}
-                alt="波波"
-                draggable={false}
-                className="sprite-idle"
-                style={{
-                  width: 56,
-                  height: 56,
-                  objectFit: 'contain',
-                  filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.6))',
-                }}
-              />
-            </div>
-
-            {/* 中央原版深棕红暗槽表单 */}
-            <form
-              onSubmit={(e) => void handleAuthSubmit(e)}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: mode === 'register' ? 7 : 10,
-                paddingTop: 4,
-              }}
-            >
-              <label style={{ display: 'grid', gridTemplateColumns: '86px 1fr', alignItems: 'center', gap: 8 }}>
-                <span
-                  style={{
-                    fontSize: 16,
-                    fontWeight: 900,
-                    color: '#FFE6A0',
-                    textAlign: 'right',
-                    letterSpacing: '0.06em',
-                    WebkitTextStroke: '2.4px #5C1A08',
-                    paintOrder: 'stroke fill',
-                  }}
-                >
-                  {mode === 'login' ? '趣丸号' : '账号名'}
-                </span>
-                <input
-                  type="text"
-                  name={mode === 'login' ? 'identifier' : 'username'}
-                  autoComplete={mode === 'login' ? 'username' : 'off'}
-                  maxLength={24}
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={mode === 'login' ? '账号名或 8 位趣丸号' : '3~24 位字母、数字或中文'}
-                  className="j92-field-input"
-                />
-              </label>
-
-              <label style={{ display: 'grid', gridTemplateColumns: '86px 1fr', alignItems: 'center', gap: 8 }}>
-                <span
-                  style={{
-                    fontSize: 16,
-                    fontWeight: 900,
-                    color: '#FFE6A0',
-                    textAlign: 'right',
-                    letterSpacing: '0.16em',
-                    WebkitTextStroke: '2.4px #5C1A08',
-                    paintOrder: 'stroke fill',
-                  }}
-                >
-                  密码
-                </span>
-                <input
-                  type="password"
-                  name="password"
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  maxLength={128}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="请输入密码（至少 6 位）"
-                  className="j92-field-input"
-                />
-              </label>
-
-              {mode === 'register' && (
-                <label style={{ display: 'grid', gridTemplateColumns: '86px 1fr', alignItems: 'center', gap: 8 }}>
-                  <span
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 900,
-                      color: '#FFE6A0',
-                      textAlign: 'right',
-                      WebkitTextStroke: '2px #5C1A08',
-                      paintOrder: 'stroke fill',
-                    }}
-                  >
-                    确认密码
+                <label className="f13w-auth-field">
+                  <span className="f13w-auth-label">
+                    {mode === 'login' ? '趣丸号' : '账号名'}
                   </span>
                   <input
-                    type="password"
-                    name="confirmPassword"
-                    autoComplete="new-password"
-                    maxLength={128}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="请再次输入密码"
-                    className="j92-field-input"
+                    type="text"
+                    name={mode === 'login' ? 'identifier' : 'username'}
+                    autoComplete={mode === 'login' ? 'username' : 'off'}
+                    maxLength={24}
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder={mode === 'login' ? '账号名或 8 位趣丸号' : '3~24 位字母、数字或中文'}
+                    className="f13w-auth-input"
                   />
                 </label>
-              )}
 
-              <button type="submit" style={{ display: 'none' }} aria-hidden="true" />
-            </form>
+                <label className="f13w-auth-field">
+                  <span className="f13w-auth-label">密 码</span>
+                  <input
+                    type="password"
+                    name="password"
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    maxLength={128}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="请输入密码（至少 6 位）"
+                    className="f13w-auth-input"
+                  />
+                </label>
 
-            {/* 右侧经典荧光绿勾选「记住账号」 */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 10 }}>
-              {mode === 'login' ? (
-                <LoginGreenCheckbox
-                  checked={rememberId}
-                  label="记住账号"
-                  onToggle={() => setRememberId((v) => !v)}
-                />
-              ) : (
-                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#D8B288', lineHeight: 1.4 }}>
-                  注册后自动分配专属 8 位趣丸号
-                </span>
-              )}
-            </div>
-          </div>
+                {mode === 'register' && (
+                  <label className="f13w-auth-field">
+                    <span className="f13w-auth-label">确认密码</span>
+                    <input
+                      type="password"
+                      name="confirmPassword"
+                      autoComplete="new-password"
+                      maxLength={128}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="请再次输入密码"
+                      className="f13w-auth-input"
+                    />
+                  </label>
+                )}
 
-          {/* 中央大金色发光圆钮（7k7k_v1_01 标志性锚点！） */}
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', margin: '2px 0' }}>
-            <button
-              type="button"
-              disabled={submitting}
-              className="j92-coin-btn"
-              onClick={() => void handleAuthSubmit()}
-              aria-label={mode === 'login' ? '登录游戏' : '确认注册'}
-            >
-              {submitting ? (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 3,
-                    fontSize: 14,
-                    lineHeight: 1.1,
-                  }}
-                >
-                  <InlineSpinner size={14} tone="ink" />
-                  <span>{mode === 'login' ? '登录中' : '注册中'}</span>
-                </span>
-              ) : (
-                <span style={{ fontSize: 27 }}>
-                  {mode === 'login' ? '登录' : '注册'}
-                </span>
-              )}
-            </button>
-          </div>
+                <button type="submit" style={{ display: 'none' }} aria-hidden="true" />
+              </form>
 
-          {/* 底部 3 张经典竖版暗红球纹角色槽位预览 */}
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 48 }}>
-            {([0, 1, 2] as const).map((slotN) => (
-              <div
-                key={slotN}
-                aria-hidden="true"
-                className="j92-role-card"
-                style={{ width: 150, height: 174, cursor: 'default', opacity: 0.88 }}
-              >
-                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <J92PokeOrb size={96} variant="watermark" />
-                </div>
-                <div className="j92-role-nameplate is-empty" style={{ fontSize: 11, color: '#C7926A' }}>
-                  角色槽位 {slotN + 1}
-                </div>
+              {/* 右：经典荧光绿勾选「记住账号」或专属趣丸号提示 */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {mode === 'login' ? (
+                  <LoginGreenCheckbox
+                    checked={rememberId}
+                    label="记住账号"
+                    onToggle={() => setRememberId((v) => !v)}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      padding: '8px 11px',
+                      borderRadius: 8,
+                      background: 'rgba(26, 8, 3, 0.72)',
+                      border: '1.5px solid rgba(244, 196, 78, 0.45)',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      color: '#FCE4AC',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    注册后自动分配专属 8 位趣丸号，支持 3 个角色存档！
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
-        </>
-      )}
-    </J92StageShell>
+            </div>
+
+            {/* 中央标志性 3D 呼吸大金球主按钮 (detail_login_to_map.jpg) */}
+            <div className="f13w-auth-orb-row">
+              <button
+                type="button"
+                disabled={submitting}
+                className="f13w-gold-orb"
+                onClick={() => void handleAuthSubmit()}
+                aria-label={mode === 'login' ? '登录游戏' : '确认注册'}
+              >
+                {submitting ? (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 4,
+                      fontSize: 14,
+                      lineHeight: 1.1,
+                    }}
+                  >
+                    <InlineSpinner size={15} tone="ink" />
+                    <span>{mode === 'login' ? '登录中' : '注册中'}</span>
+                  </span>
+                ) : (
+                  <span>{mode === 'login' ? '登录' : '注册'}</span>
+                )}
+              </button>
+            </div>
+
+            {/* 底部 3 张经典金拱门角色槽位预览 (detail_login_to_map.jpg) */}
+            <div className="f13w-arch-row" aria-hidden="true">
+              {([0, 1, 2] as const).map((slotN) => (
+                <div key={slotN} className="f13w-arch-card">
+                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <J92PokeOrb size={92} variant="watermark" />
+                  </div>
+                  <div className="f13w-arch-label">
+                    训练师档案 {slotN + 1}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
   );
 };

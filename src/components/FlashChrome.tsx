@@ -559,6 +559,8 @@ export interface UnifiedModalProps {
   footer?: React.ReactNode;
   children: React.ReactNode;
   closeOnBackdrop?: boolean;
+  closeOnEsc?: boolean;
+  locked?: boolean;
   variant?: GhibliFrameVariant | ModalVariant;
   backdropImage?: string;
   backdropScrim?: string;
@@ -572,7 +574,10 @@ export interface UnifiedModalProps {
   silent?: boolean;
 }
 
-/** Unified Sunny Ghibli x Modern Pokemon Modal Shell (replaces FlashModal & J92Modal split) */
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Unified 2013 Four-Material Modal Shell with Focus Trap, Lock Guard & Authentic Framing */
 export const UnifiedModal: React.FC<UnifiedModalProps> = ({
   title,
   icon,
@@ -588,6 +593,8 @@ export const UnifiedModal: React.FC<UnifiedModalProps> = ({
   footer,
   children,
   closeOnBackdrop = true,
+  closeOnEsc = true,
+  locked = false,
   variant = 'wood_parchment',
   backdropImage,
   backdropScrim,
@@ -601,14 +608,16 @@ export const UnifiedModal: React.FC<UnifiedModalProps> = ({
   silent = false,
 }) => {
   const closedByUserRef = useRef(false);
+  const shellRef = useRef<HTMLDivElement | null>(null);
 
   const handleUserClose = React.useCallback(() => {
+    if (locked) return;
     if (!silent && !closedByUserRef.current) {
       closedByUserRef.current = true;
       audio.playSfx('uiClose');
     }
     onClose();
-  }, [onClose, silent]);
+  }, [locked, onClose, silent]);
 
   useEffect(() => {
     closedByUserRef.current = false;
@@ -617,16 +626,74 @@ export const UnifiedModal: React.FC<UnifiedModalProps> = ({
     }
   }, [silent]);
 
+  // Modal Focus Stack: autofocus inside modal on open & restore prior focus on close
+  useEffect(() => {
+    const prevFocus =
+      typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const raf = window.requestAnimationFrame(() => {
+      const shell = shellRef.current;
+      if (!shell) return;
+      if (shell.contains(document.activeElement)) return;
+      const autoTarget = shell.querySelector<HTMLElement>('[data-autofocus="true"]');
+      if (autoTarget && !autoTarget.hasAttribute('disabled')) {
+        autoTarget.focus();
+        return;
+      }
+      shell.focus({ preventScroll: true });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
+        try {
+          prevFocus.focus({ preventScroll: true });
+        } catch {
+          // ignore focus restoration failure on detached/hidden elements
+        }
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      handleUserClose();
+      if (e.isComposing || e.defaultPrevented) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!locked && closeOnEsc) {
+          handleUserClose();
+        }
+        return;
+      }
+      if (e.key === 'Tab') {
+        const shell = shellRef.current;
+        if (!shell) return;
+        const focusables = Array.from(shell.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+          (el) => el.offsetParent !== null || el.getClientRects().length > 0,
+        );
+        if (focusables.length === 0) {
+          e.preventDefault();
+          shell.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (!active || active === first || !shell.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !shell.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [handleUserClose]);
+  }, [closeOnEsc, handleUserClose, locked]);
 
   const resolvedVariant = mapModalVariantToGhibli(variant);
   const renderIcon = () => {
@@ -644,10 +711,12 @@ export const UnifiedModal: React.FC<UnifiedModalProps> = ({
       aria-modal="true"
       aria-label={title}
       onClick={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) handleUserClose();
+        if (!locked && closeOnBackdrop && e.target === e.currentTarget) handleUserClose();
       }}
     >
       <div
+        ref={shellRef}
+        tabIndex={-1}
         data-modal={modalId}
         className={[
           'ghibli-modal-shell',
@@ -662,6 +731,7 @@ export const UnifiedModal: React.FC<UnifiedModalProps> = ({
           width: `min(100%, ${width}px)`,
           height: height ? `min(100%, ${height}px)` : undefined,
           maxHeight: breakingTitle && !compact ? Math.min(maxHeight, 620) : maxHeight,
+          outline: 'none',
           ...shellStyle,
         }}
         onClick={(e) => e.stopPropagation()}
@@ -686,9 +756,10 @@ export const UnifiedModal: React.FC<UnifiedModalProps> = ({
             <button
               type="button"
               className="ghibli-modal-close flash-close-x"
+              disabled={locked}
               onClick={handleUserClose}
               aria-label="关闭"
-              title="关闭 (Esc)"
+              title={locked ? '处理中，请稍候' : '关闭 (Esc)'}
             >
               <HandPaintedIcon name="close" size={14} color="#1E0B03" />
             </button>
@@ -760,6 +831,8 @@ export const FlashModal: React.FC<{
   footer?: React.ReactNode;
   children: React.ReactNode;
   closeOnBackdrop?: boolean;
+  closeOnEsc?: boolean;
+  locked?: boolean;
   variant?: ModalVariant;
   backdropImage?: string;
   backdropScrim?: string;

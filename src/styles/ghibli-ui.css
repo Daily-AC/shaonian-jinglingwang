@@ -60,54 +60,67 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 2.5px solid var(--gh-ink);
   color: var(--gh-parch-hi);
   overflow: visible;
 }
 
+/* Material Family 1: Carved Cedar Wood & Warm Scroll (Trainer Card / Story / Mailbox / Postcard) */
 .ghibli-frame--wood_parchment {
+  border-radius: 11px;
   background:
-    linear-gradient(180deg, rgba(255, 250, 224, 0.24) 0%, rgba(255, 250, 224, 0) 20%),
-    linear-gradient(165deg, var(--gh-wood-hi) 0%, var(--gh-wood-mid) 54%, var(--gh-wood-deep) 100%);
+    radial-gradient(ellipse at 50% 0%, rgba(255, 240, 178, 0.22) 0%, transparent 48%),
+    linear-gradient(168deg, #7C3D18 0%, #52230B 52%, #2F1105 100%);
   box-shadow:
-    inset 0 0 0 2px var(--gh-brass-rim),
-    inset 0 0 0 4px rgba(30, 11, 3, 0.52),
-    inset 0 2px 0 rgba(255, 250, 224, 0.32),
-    0 5px 0 rgba(30, 11, 3, 0.85);
+    inset 0 0 0 2px #E8B54A,
+    inset 0 0 0 4.5px rgba(28, 10, 3, 0.68),
+    inset 0 2px 0 rgba(255, 246, 206, 0.36),
+    0 5px 0 rgba(26, 9, 2, 0.9);
 }
 
+/* Material Family 2: 2013 Royal Crimson-Mahogany Arcade Console (Party / Shop / Arena / Summon / Events) */
 .ghibli-frame--crimson_gold {
+  border-radius: 7px;
   background:
-    linear-gradient(180deg, rgba(255, 240, 210, 0.18) 0%, transparent 20%),
-    linear-gradient(165deg, var(--gh-crimson-hi) 0%, var(--gh-crimson-mid) 56%, var(--gh-crimson-deep) 100%);
+    radial-gradient(ellipse at 50% 6%, rgba(255, 198, 92, 0.22) 0%, rgba(128, 36, 14, 0.14) 36%, transparent 66%),
+    linear-gradient(175deg, #5A1B0B 0%, #360E05 46%, #1D0602 100%);
   box-shadow:
-    inset 0 0 0 2px var(--gh-brass-rim),
-    inset 0 0 0 4px rgba(30, 11, 3, 0.56),
-    inset 0 2px 0 rgba(255, 240, 210, 0.28),
-    0 5px 0 rgba(30, 11, 3, 0.85);
+    inset 0 0 0 2.5px #F4C44E,
+    inset 0 0 0 5px rgba(24, 6, 2, 0.82),
+    inset 0 3px 0 rgba(255, 236, 166, 0.32),
+    0 6px 0 rgba(20, 5, 1, 0.92);
 }
 
+/* Material Family 3: Deep Cobalt Blue-Steel Tech Console (Pokedex / Heal / Dream Tower / EV / PVP) */
 .ghibli-frame--azure_brass {
+  border-radius: 7px;
   background:
-    linear-gradient(180deg, rgba(224, 248, 255, 0.22) 0%, transparent 20%),
-    linear-gradient(165deg, #2788D8 0%, var(--gh-azure-lo) 56%, #0B3A70 100%);
+    radial-gradient(ellipse at 50% 0%, rgba(102, 224, 255, 0.24) 0%, transparent 52%),
+    repeating-linear-gradient(
+      60deg,
+      rgba(120, 220, 255, 0.045) 0 12px,
+      transparent 12px 24px
+    ),
+    linear-gradient(172deg, #13558C 0%, #0A335B 52%, #051A34 100%);
   box-shadow:
-    inset 0 0 0 2px var(--gh-brass-rim),
-    inset 0 0 0 4px rgba(10, 28, 54, 0.56),
-    inset 0 2px 0 rgba(224, 248, 255, 0.34),
-    0 5px 0 rgba(14, 24, 44, 0.85);
+    inset 0 0 0 2.5px #6ED8FF,
+    inset 0 0 0 5px rgba(6, 22, 46, 0.84),
+    inset 0 2px 0 rgba(210, 248, 255, 0.4),
+    0 6px 0 rgba(6, 18, 36, 0.92);
 }
 
+/* Material Family 4: Sunlit Botanical Meadow Timber (Manor / Farm / Hotspring / World Map) */
 .ghibli-frame--meadow_wood {
+  border-radius: 12px;
   background:
-    linear-gradient(180deg, rgba(235, 255, 210, 0.22) 0%, transparent 20%),
-    linear-gradient(165deg, #478E2E 0%, #2B611C 58%, #1C3E12 100%);
+    radial-gradient(ellipse at 50% 0%, rgba(235, 255, 185, 0.26) 0%, transparent 50%),
+    linear-gradient(168deg, #3D7E28 0%, #245218 56%, #15340E 100%);
   box-shadow:
-    inset 0 0 0 2px var(--gh-brass-rim),
-    inset 0 0 0 4px rgba(20, 36, 12, 0.52),
-    inset 0 2px 0 rgba(235, 255, 210, 0.3),
-    0 5px 0 rgba(24, 34, 14, 0.85);
+    inset 0 0 0 2.5px #F2CE63,
+    inset 0 0 0 5px rgba(18, 36, 10, 0.68),
+    inset 0 2px 0 rgba(235, 255, 200, 0.34),
+    0 5px 0 rgba(16, 28, 10, 0.9);
 }
 
 .ghibli-frame-surface {
@@ -124,14 +137,24 @@
 
 .ghibli-frame-rivet {
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 30%, #FFF9D6 0%, var(--gh-brass-mid) 58%, var(--gh-brass-lo) 100%);
+  background: radial-gradient(circle at 32% 30%, #FFFBE0 0%, var(--gh-brass-mid) 56%, #8C470A 100%);
   border: 1.8px solid var(--gh-ink);
-  box-shadow: 0 1px 0 rgba(30, 11, 3, 0.65);
+  box-shadow: 0 1px 0 rgba(30, 11, 3, 0.72);
   pointer-events: none;
   z-index: 6;
+}
+.ghibli-frame--crimson_gold > .ghibli-frame-rivet {
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #FFF7BE 0%, #F2B530 52%, #9B490A 100%);
+}
+.ghibli-frame--azure_brass > .ghibli-frame-rivet {
+  border-radius: 3px;
+  background: radial-gradient(circle at 35% 30%, #E6FBFF 0%, #56CCF2 55%, #0E5E96 100%);
+  border-color: #061A34;
 }
 .ghibli-frame-rivet--tl { top: 6px; left: 6px; }
 .ghibli-frame-rivet--tr { top: 6px; right: 6px; }
@@ -141,7 +164,7 @@
 .ghibli-modal-clip {
   position: absolute;
   inset: 3px;
-  border-radius: 9px;
+  border-radius: 6px;
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
@@ -150,16 +173,30 @@
 .ghibli-modal-head {
   position: relative;
   z-index: 3;
-  min-height: 44px;
-  padding: 6px 46px 6px 18px;
+  min-height: 46px;
+  padding: 6px 46px 6px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 2px solid rgba(248, 211, 106, 0.55);
-  background: linear-gradient(180deg, rgba(255, 246, 208, 0.16) 0%, rgba(30, 11, 3, 0.22) 100%);
-  border-radius: 9px 9px 0 0;
+  border-bottom: 2px solid rgba(248, 211, 106, 0.6);
+  background: linear-gradient(180deg, rgba(255, 244, 198, 0.18) 0%, rgba(28, 9, 2, 0.34) 100%);
+  border-radius: 6px 6px 0 0;
   flex-shrink: 0;
+}
+.ghibli-frame--crimson_gold > .ghibli-modal-head {
+  background: linear-gradient(180deg, #8F2C10 0%, #581707 58%, #3A0E04 100%);
+  border-bottom: 2px solid #F2BE48;
+  box-shadow: inset 0 1.5px 0 rgba(255, 238, 178, 0.32), 0 2px 8px rgba(10, 2, 0, 0.5);
+}
+.ghibli-frame--azure_brass > .ghibli-modal-head {
+  background: linear-gradient(180deg, #1E75B8 0%, #0F4B80 58%, #093059 100%);
+  border-bottom: 2px solid #6ED8FF;
+  box-shadow: inset 0 1.5px 0 rgba(215, 248, 255, 0.42), 0 2px 8px rgba(4, 16, 34, 0.55);
+}
+.ghibli-frame--meadow_wood > .ghibli-modal-head {
+  background: linear-gradient(180deg, #529B34 0%, #316A1D 58%, #214B12 100%);
+  border-bottom: 2px solid #F2CE63;
 }
 
 .ghibli-modal-title {
@@ -169,25 +206,25 @@
   font-size: 19px;
   font-weight: 900;
   letter-spacing: 0.05em;
-  color: var(--gh-parch-hi);
+  color: #FFF4C8;
   -webkit-text-stroke: 3.2px var(--gh-ink);
   paint-order: stroke fill;
-  text-shadow: 0 2px 0 rgba(30, 11, 3, 0.85);
+  text-shadow: 0 2px 0 rgba(26, 8, 2, 0.9);
 }
 
 .ghibli-modal-close {
   position: absolute;
-  top: -8px;
-  right: -8px;
+  top: -9px;
+  right: -9px;
   width: 34px;
   height: 34px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, var(--gh-brass-hi) 0%, var(--gh-brass-mid) 56%, var(--gh-brass-lo) 100%);
+  border-radius: 7px;
+  background: linear-gradient(180deg, #FFF194 0%, #F5B422 52%, #C96A0A 100%);
   border: 2.5px solid var(--gh-ink);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 240, 0.9),
+    inset 0 1.5px 0 rgba(255, 255, 240, 0.92),
     0 3px 0 var(--gh-ink),
-    0 5px 10px rgba(24, 10, 3, 0.45);
+    0 5px 10px rgba(24, 10, 3, 0.48);
   color: var(--gh-ink);
   display: inline-flex;
   align-items: center;
@@ -196,12 +233,16 @@
   z-index: 9;
   transition: transform 110ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 90ms ease;
 }
-.ghibli-modal-close:hover {
+.ghibli-modal-close:hover:not(:disabled) {
   transform: scale(1.09) rotate(4deg);
   filter: brightness(1.08);
 }
-.ghibli-modal-close:active {
+.ghibli-modal-close:active:not(:disabled) {
   transform: scale(0.94);
+}
+.ghibli-modal-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .ghibli-modal-body {
@@ -223,11 +264,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-top: 1.8px solid rgba(248, 211, 106, 0.42);
-  background: rgba(30, 11, 3, 0.24);
-  border-radius: 0 0 9px 9px;
+  border-top: 1.8px solid rgba(248, 211, 106, 0.45);
+  background: rgba(24, 8, 2, 0.38);
+  border-radius: 0 0 6px 6px;
   font-size: 12px;
   flex-shrink: 0;
+}
+.ghibli-frame--azure_brass > .ghibli-modal-foot {
+  border-top-color: rgba(110, 216, 255, 0.42);
+  background: rgba(5, 20, 42, 0.46);
 }
 
 .ghibli-section {

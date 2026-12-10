@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChannelStatsResponse, ServerChannelStat } from '../../shared/protocol.ts';
 import type { StatKey, Stats } from '../data/types.ts';
 import {
-  STARTER_IDS,
   type StarterId,
   getSpecies,
   getSpriteAssetPath,
@@ -13,11 +12,13 @@ import { SERVERS } from '../data/world.ts';
 import { fetchChannelStats } from '../engine/api.ts';
 import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl, getNextAssetFallback, recordAssetLoadFailure } from '../utils/assetUrl.ts';
+import { QuwanLoadingStage } from './AssetLoadingScreen.tsx';
 import { GhibliFrame, UiIcon } from './FlashChrome.tsx';
-import { SpriteBallIcon, StarTierBadge } from './Icons.tsx';
+import { HandPaintedIcon, SpriteBallIcon, StarTierBadge } from './Icons.tsx';
 import { InlineSpinner } from './InlineSpinner.tsx';
 import { J92PokeOrb } from '../ui/j92/index.tsx';
 import '../styles/server-select-ghibli.css';
+import '../styles/flash-2013-onboarding.css';
 export { LoginScreen, type LoginScreenProps } from './LoginScreen.tsx';
 export { SplashScreen, type SplashScreenProps } from './splash/SplashScreenPsd.tsx';
 
@@ -338,16 +339,20 @@ export const PrologueCinema: React.FC<PrologueCinemaProps> = ({ onFinish, muted 
         }}
       />
 
-      {/* 底部暖羊皮纸开场旁白框 */}
+      {/* 底部 2013 皇家红金电影旁白栏（高对比度暖象牙文字） */}
       <div
-        className="parchment-box"
         style={{
           position: 'absolute',
           left: 44,
           right: 44,
           bottom: 24,
-          minHeight: 112,
-          padding: '18px 26px 14px',
+          minHeight: 114,
+          padding: '20px 26px 14px',
+          borderRadius: 12,
+          border: '2.5px solid #1E0702',
+          background: 'linear-gradient(180deg, rgba(64, 20, 9, 0.94) 0%, rgba(28, 8, 3, 0.96) 100%)',
+          boxShadow:
+            'inset 0 0 0 2px #F4C44E, 0 12px 28px rgba(8, 2, 1, 0.78)',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
@@ -359,15 +364,15 @@ export const PrologueCinema: React.FC<PrologueCinemaProps> = ({ onFinish, muted 
             position: 'absolute',
             top: -16,
             left: 22,
-            padding: '2px 16px',
-            background: 'linear-gradient(180deg, #FFE162 0%, #E88212 100%)',
+            padding: '3px 16px',
+            background: 'linear-gradient(180deg, #FFE474 0%, #E08212 100%)',
             border: '2.5px solid #1B0904',
-            borderRadius: 6,
-            boxShadow: '0 2px 0 #1B0904',
+            borderRadius: 999,
+            boxShadow: 'inset 0 1px 0 rgba(255,255,240,0.85), 0 2px 0 #1B0904',
             fontSize: 13,
             fontWeight: 900,
-            color: '#FFFDF5',
-            textShadow: '0 1px 0 #3B1002',
+            color: '#2A0B02',
+            letterSpacing: '0.04em',
           }}
         >
           趣丸岛物语 · {act + 1} / {PROLOGUE_LINES.length}
@@ -376,10 +381,11 @@ export const PrologueCinema: React.FC<PrologueCinemaProps> = ({ onFinish, muted 
         <p
           style={{
             margin: 0,
-            fontSize: 17,
+            fontSize: 17.5,
             fontWeight: 800,
-            lineHeight: 1.6,
-            color: '#2B1203',
+            lineHeight: 1.62,
+            color: '#FFF6DE',
+            textShadow: '0 1.5px 3px rgba(10, 2, 0, 0.85)',
             minHeight: 46,
           }}
         >
@@ -389,22 +395,22 @@ export const PrologueCinema: React.FC<PrologueCinemaProps> = ({ onFinish, muted 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {PROLOGUE_LINES.map((_, i) => (
-              <SpriteBallIcon key={i} size={18} variant={i <= act ? 'normal' : 'dim'} />
+              <SpriteBallIcon key={i} size={19} variant={i <= act ? 'normal' : 'dim'} />
             ))}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <span style={{ fontSize: 12, fontWeight: 800, color: '#6A360D' }}>
+            <span style={{ fontSize: 12.5, fontWeight: 800, color: '#F6D692' }}>
               点击或按空格继续
             </span>
             <button
               type="button"
-              className="flash-btn-secondary"
+              className="f13w-auth-plaque-btn"
               onClick={(e) => {
                 e.stopPropagation();
                 finishOnce();
               }}
-              style={{ padding: '4px 12px', fontSize: 13 }}
+              style={{ padding: '4px 14px', fontSize: 13 }}
             >
               跳过动画 &gt;&gt;
             </button>
@@ -772,9 +778,9 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
 
   return (
     <div className="j92-shell srv-gh-stage">
-      {/* Sunlit Ghibli Harbor & Archipelago Backdrop */}
+      {/* 2013 Royal Crimson-Mahogany Server Chamber Backdrop */}
       <img
-        src={assetUrl('./assets/maps/story_ch1_gymtour_ghibli.jpg')}
+        src={assetUrl('./assets/ui/v2_2013/login_hall_bg.4958899b.jpg')}
         alt=""
         aria-hidden="true"
         draggable={false}
@@ -783,7 +789,7 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
       <div className="srv-gh-bg-sunlight" aria-hidden="true" />
       <div className="srv-gh-bg-vignette" aria-hidden="true" />
 
-      {/* Carved Wood Header Beam */}
+      {/* Winged Copper-Gold Header Beam (7k7k_v1_01b_t010s_server_select.jpg) */}
       <header className="srv-gh-header">
         <div className="srv-gh-header-left">
           <button
@@ -802,7 +808,7 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
               aria-hidden="true"
               className={`srv-gh-online-dot${totalOnline > 0 ? ' is-active' : ''}`}
             />
-            全岛当前在线 {totalOnline} 位训练师
+            {totalOnline > 0 ? `全岛在线 ${totalOnline} 位训练师` : '趣丸群岛航线 · 全线畅通'}
           </span>
         </div>
 
@@ -1009,7 +1015,7 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
   );
 };
 
-// ==================== 6. LoadingBarOverlay (9 球连续水平裁剪遮罩) ====================
+// ==================== 6. LoadingBarOverlay (Unified 2013 Quwan 9-Ball Stage) ====================
 
 export interface LoadingBarOverlayProps {
   /** 受控进度 0~100；省略时自动在 ~900ms 内平滑滑行至 100% */
@@ -1019,10 +1025,6 @@ export interface LoadingBarOverlayProps {
   onComplete?: () => void;
 }
 
-const BALL_COUNT = 9;
-const BALL_SIZE = 48;
-const BALL_GAP = 10;
-
 export const LoadingBarOverlay: React.FC<LoadingBarOverlayProps> = ({
   progress,
   message = '正在前往趣丸岛...',
@@ -1031,10 +1033,6 @@ export const LoadingBarOverlay: React.FC<LoadingBarOverlayProps> = ({
 }) => {
   const [autoPct, setAutoPct] = useState(0);
   const doneRef = useRef(false);
-  const tip = useMemo(
-    () => LOADING_TIPS[Math.floor(Math.random() * LOADING_TIPS.length)],
-    [],
-  );
 
   useEffect(() => {
     if (typeof progress === 'number') return;
@@ -1058,133 +1056,15 @@ export const LoadingBarOverlay: React.FC<LoadingBarOverlayProps> = ({
   }, [progress, durationMs, onComplete]);
 
   const pct = Math.max(0, Math.min(100, typeof progress === 'number' ? progress : autoPct));
-  const rowWidth = BALL_COUNT * BALL_SIZE + (BALL_COUNT - 1) * BALL_GAP;
 
   return (
-    <div
-      role="progressbar"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(pct)}
-      aria-label={message}
-      style={{
-        position: 'absolute',
-        inset: 0,
-        zIndex: 'var(--z-loading, 86)',
-        background:
-          'radial-gradient(ellipse at 50% 44%, #3D1A0E 0%, #1F0A05 62%, #120502 100%)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 18,
-        padding: 24,
-      }}
-    >
-      {/* 标题与百分比 */}
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-        <span
-          className="stroke-text"
-          style={{ fontSize: 16, fontWeight: 900, color: '#FFF6D8' }}
-        >
-          {message}
-        </span>
-        <span
-          className="tabular stroke-text"
-          style={{ fontSize: 22, fontWeight: 900, color: '#FFE45E' }}
-        >
-          {Math.round(pct)}%
-        </span>
-      </div>
-
-      {/* 经典 9 枚红白金三角精灵球连续水平裁剪条 */}
-      <div
-        className="flash-panel"
-        style={{
-          padding: '12px 18px',
-          borderRadius: 999,
-          background: 'linear-gradient(180deg, #2D1109 0%, #180703 100%)',
-        }}
-      >
-        <div
-          style={{
-            position: 'relative',
-            width: rowWidth,
-            height: BALL_SIZE + 8,
-            display: 'flex',
-            alignItems: 'center',
-          }}
-        >
-          {/* 底层：9 枚暗态精灵球 + 柔和金色外环 */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: BALL_GAP }}>
-            {Array.from({ length: BALL_COUNT }).map((_, i) => (
-              <div
-                key={`dim_${i}`}
-                style={{
-                  width: BALL_SIZE,
-                  height: BALL_SIZE,
-                  borderRadius: '50%',
-                  boxShadow: '0 0 0 2px rgba(230, 147, 27, 0.35)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <SpriteBallIcon size={BALL_SIZE} variant="dim" />
-              </div>
-            ))}
-          </div>
-
-          {/* 顶层：9 枚亮态红白金三角精灵球，通过 clipPath inset 连续平滑填充 */}
-          <div
-            data-progress={Math.round(pct)}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: BALL_GAP,
-              clipPath: `inset(0 ${100 - pct}% 0 0)`,
-              pointerEvents: 'none',
-            }}
-          >
-            {Array.from({ length: BALL_COUNT }).map((_, i) => (
-              <div
-                key={`lit_${i}`}
-                style={{
-                  width: BALL_SIZE,
-                  height: BALL_SIZE,
-                  borderRadius: '50%',
-                  boxShadow: '0 0 10px rgba(255, 224, 90, 0.55)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <SpriteBallIcon size={BALL_SIZE} variant="normal" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* 趣丸岛纯世界内小贴士 */}
-      <div
-        className="parchment-box"
-        style={{
-          padding: '8px 20px',
-          fontSize: 13,
-          fontWeight: 800,
-          color: '#3A1905',
-          maxWidth: 580,
-          textAlign: 'center',
-        }}
-      >
-        {tip}
-      </div>
-    </div>
+    <QuwanLoadingStage
+      title={message}
+      badgeLabel="趣丸岛冒险启程"
+      percent={pct}
+      tips={LOADING_TIPS}
+      zIndex={86}
+    />
   );
 };
 
@@ -1216,6 +1096,10 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
   const stampTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    setStep(initialStep);
+  }, [initialStep]);
+
+  useEffect(() => {
     return () => {
       if (stampTimerRef.current !== null) window.clearTimeout(stampTimerRef.current);
     };
@@ -1242,6 +1126,298 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
 
   const activeStarterSpec = getSpecies(starterId);
 
+  // Align each starter directly on its matching elemental marble pedestal in starter_pedestal_bg
+  const pedestalOrder: ReadonlyArray<{
+    id: StarterId;
+    leftPct: number;
+    auraCss: string;
+    evoChain: readonly string[];
+  }> = [
+    {
+      id: 'huoxintu',
+      leftPct: 23.2,
+      auraCss: 'radial-gradient(circle, rgba(255, 138, 52, 0.52) 0%, rgba(255, 76, 36, 0.14) 55%, transparent 74%)',
+      evoChain: ['huoxintu', 'huoweitu', 'huobaotu'],
+    },
+    {
+      id: 'boboxiong',
+      leftPct: 50.0,
+      auraCss: 'radial-gradient(circle, rgba(72, 198, 255, 0.52) 0%, rgba(28, 128, 232, 0.14) 55%, transparent 74%)',
+      evoChain: ['boboxiong', 'bonaxiong', 'liebowang'],
+    },
+    {
+      id: 'youyalu',
+      leftPct: 76.8,
+      auraCss: 'radial-gradient(circle, rgba(96, 232, 86, 0.52) 0%, rgba(36, 168, 42, 0.14) 55%, transparent 74%)',
+      evoChain: ['youyalu', 'nenyelu', 'huaguanlu'],
+    },
+  ];
+
+  const activePedestal = pedestalOrder.find((p) => p.id === starterId) ?? pedestalOrder[0];
+  const activeCopy = STARTER_COPY[starterId];
+  const activeBars = [
+    { label: '体力', val: activeStarterSpec.baseStats.hp, color: '#5AE848' },
+    { label: '攻击', val: activeStarterSpec.baseStats.atk, color: '#FF9436' },
+    { label: '速度', val: activeStarterSpec.baseStats.spd, color: '#38D9F5' },
+  ];
+
+  if (step === 'starter') {
+    return (
+      <div className="f13w-starter-root">
+        <img
+          src={assetUrl('./assets/ui/v2_2013/starter_pedestal_bg.b1d5409d.jpg')}
+          alt="精灵培育殿堂"
+          draggable={false}
+          className="f13w-starter-bg"
+        />
+        <div className="f13w-starter-scrim" aria-hidden="true" />
+
+        {/* Top Bar */}
+        <header className="f13w-starter-top">
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="f13w-auth-plaque-btn"
+              onClick={() => {
+                audio.playSfx('click');
+                setStep('register');
+              }}
+              style={{ padding: '5px 15px', fontSize: 13 }}
+            >
+              修改登记表
+            </button>
+          </div>
+
+          <div className="f13w-starter-banner">选择你的第一位精灵伙伴</div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <span
+              style={{
+                padding: '5px 14px',
+                fontSize: 12.5,
+                fontWeight: 900,
+                color: '#FFE9A3',
+                background: 'rgba(34, 11, 4, 0.85)',
+                border: '2px solid #F4C44E',
+                borderRadius: 999,
+                whiteSpace: 'nowrap',
+                boxShadow: '0 3px 8px rgba(10,2,0,0.45)',
+              }}
+            >
+              {name} · {gender === 'F' ? '女训练师' : '男训练师'}
+            </span>
+          </div>
+        </header>
+
+        {/* Center Observatory Stage: 3 Living Starters Standing Directly on Their Painted Elemental Pedestals */}
+        <div className="f13w-starter-arena" aria-label="三系初始精灵圣台">
+          {pedestalOrder.map((ped) => {
+            const spec = getSpecies(ped.id);
+            const elMeta = TYPE_META[spec.types[0]];
+            const isSelected = starterId === ped.id;
+            const isHovered = hoveredStarter === ped.id;
+            return (
+              <button
+                key={ped.id}
+                type="button"
+                className={`f13w-pedestal-btn${isSelected ? ' is-selected' : ''}`}
+                style={{ left: `${ped.leftPct}%` }}
+                aria-pressed={isSelected}
+                onMouseEnter={() => setHoveredStarter(ped.id)}
+                onMouseLeave={() => setHoveredStarter(null)}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setStarterId(ped.id);
+                }}
+              >
+                <span className="f13w-pedestal-crest">
+                  <span
+                    style={{
+                      padding: '1.5px 8px',
+                      borderRadius: 999,
+                      fontSize: 11.5,
+                      fontWeight: 900,
+                      color: '#FFFFFF',
+                      background: elMeta.bg,
+                      border: '1.5px solid #1E0702',
+                    }}
+                  >
+                    {elMeta.fullName}
+                  </span>
+                  <span>{spec.name}</span>
+                  {isSelected && <HandPaintedIcon name="star" size={14} color="#FFE46B" />}
+                </span>
+
+                <div
+                  className="f13w-pedestal-aura"
+                  aria-hidden="true"
+                  style={{ background: ped.auraCss }}
+                />
+
+                {(isSelected || isHovered) && (
+                  <>
+                    <SparkleStar
+                      size={20}
+                      style={{
+                        position: 'absolute',
+                        top: 56,
+                        left: 34,
+                        zIndex: 3,
+                        animation: 'gentleFloat 1.1s ease-in-out infinite',
+                      }}
+                    />
+                    <SparkleStar
+                      size={16}
+                      color="#FFFDF0"
+                      style={{
+                        position: 'absolute',
+                        top: 74,
+                        right: 32,
+                        zIndex: 3,
+                        animation: 'gentleFloat 1.4s ease-in-out infinite',
+                      }}
+                    />
+                  </>
+                )}
+
+                <div className="f13w-pedestal-shadow" aria-hidden="true" />
+                <div className="f13w-pedestal-sprite-wrap">
+                  <SafeSpriteThumb
+                    speciesId={ped.id}
+                    alt={spec.name}
+                    size={isSelected ? 174 : 156}
+                    className="sprite-idle"
+                    style={{
+                      filter: isSelected
+                        ? 'drop-shadow(0 8px 14px rgba(16, 5, 1, 0.52)) brightness(1.06)'
+                        : 'drop-shadow(0 6px 10px rgba(16, 5, 1, 0.44))',
+                    }}
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Bottom Dark-Crimson Detail & 3-Stage Evolution Preview Dock */}
+        <footer className="f13w-starter-dock">
+          {/* Col 1: Identity & Mood */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="tabular" style={{ fontSize: 13, fontWeight: 900, color: '#FFE48A' }}>
+                #{String(activeStarterSpec.dexId).padStart(3, '0')}
+              </span>
+              <span style={{ fontSize: 19, fontWeight: 900, color: '#FFFDF2' }}>
+                {activeStarterSpec.name}
+              </span>
+              <StarTierBadge metal="gold" stars={1} label="黄金1星" />
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE866' }}>
+              {activeCopy.role}
+            </div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#F5DFB6', lineHeight: 1.35 }}>
+              {activeCopy.mood}
+            </div>
+          </div>
+
+          {/* Col 2: Compact Elemental Stat Bars */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {activeBars.map((b) => {
+              const w = Math.max(24, Math.min(100, Math.round((b.val / 100) * 100)));
+              return (
+                <div
+                  key={b.label}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '32px 1fr 28px',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 800, color: '#FFF2CC' }}>{b.label}</span>
+                  <div
+                    style={{
+                      height: 10,
+                      borderRadius: 999,
+                      background: '#160703',
+                      border: '1.5px solid #1E0702',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${w}%`,
+                        height: '100%',
+                        background: b.color,
+                        borderRadius: 999,
+                        transition: 'width 200ms ease',
+                      }}
+                    />
+                  </div>
+                  <span
+                    className="tabular"
+                    style={{ fontSize: 12, fontWeight: 900, color: '#FFE89E', textAlign: 'right' }}
+                  >
+                    {b.val}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Col 3: 3-Stage Evolution Preview Ribbon */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 900, color: '#F6CF78', letterSpacing: '0.04em' }}>
+              三阶成长进化路线
+            </span>
+            <div className="f13w-starter-evo-row">
+              {activePedestal.evoChain.map((evoId, idx) => {
+                const evoSpec = getSpecies(evoId);
+                return (
+                  <React.Fragment key={evoId}>
+                    {idx > 0 && (
+                      <span aria-hidden="true" style={{ color: '#F4C44E', fontWeight: 900, fontSize: 13 }}>
+                        ›
+                      </span>
+                    )}
+                    <div className="f13w-starter-evo-chip" title={evoSpec.name}>
+                      <SafeSpriteThumb speciesId={evoId} alt={evoSpec.name} size={36} />
+                      <span className="f13w-starter-evo-name">{evoSpec.name}</span>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Col 4: Confirm CTA */}
+          <button
+            type="button"
+            className="f13w-starter-cta"
+            disabled={submitting}
+            onClick={() => {
+              if (submitting) return;
+              onConfirm({
+                name: name.trim() || RANDOM_TRAINER_NAMES[0],
+                gender,
+                starterId,
+              });
+            }}
+          >
+            {submitting ? (
+              <>
+                <InlineSpinner size={15} tone="light" />
+                <span>正在出发...</span>
+              </>
+            ) : (
+              '就决定是你了！'
+            )}
+          </button>
+        </footer>
+      </div>
+    );
+  }
+
   return (
     <div
       style={{
@@ -1255,8 +1431,8 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
       }}
     >
       <img
-        src={assetUrl('./assets/maps/map_home_ghibli.jpg')}
-        alt="源深镇小屋"
+        src={assetUrl('./assets/ui/v2_2013/starter_pedestal_bg.b1d5409d.jpg')}
+        alt="精灵培育殿堂"
         draggable={false}
         style={{
           position: 'absolute',
@@ -1271,23 +1447,22 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
         style={{
           position: 'absolute',
           inset: 0,
-          background: 'rgba(22, 9, 4, 0.44)',
+          background: 'rgba(22, 9, 4, 0.46)',
         }}
       />
 
-      {step === 'register' ? (
-        /* ---------- Step A: 训练师登记表 ---------- */
-        <GhibliFrame
-          variant="wood_parchment"
-          style={{
-            position: 'relative',
-            zIndex: 2,
-            flex: '0 1 auto',
-            width: 786,
-            maxWidth: '100%',
-            animation: 'ghibliSpringIn 210ms cubic-bezier(0.34, 1.56, 0.64, 1)',
-          }}
-        >
+      {/* ---------- Step A: 训练师登记表 ---------- */}
+      <GhibliFrame
+        variant="crimson_gold"
+        style={{
+          position: 'relative',
+          zIndex: 2,
+          flex: '0 1 auto',
+          width: 786,
+          maxWidth: '100%',
+          animation: 'ghibliSpringIn 210ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+        }}
+      >
           <div className="ghibli-modal-head" style={{ padding: '6px 18px' }}>
             <div style={{ flex: '1 1 0' }}>
               <button
@@ -1539,333 +1714,6 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
             </div>
           </div>
         </GhibliFrame>
-      ) : (
-        /* ---------- Step B: 三选一主宠（严格控制高度 <= 490px，底部绝不裁切！） ---------- */
-        <GhibliFrame
-          variant="wood_parchment"
-          style={{
-            position: 'relative',
-            zIndex: 2,
-            flex: '0 1 auto',
-            width: 896,
-            maxWidth: '100%',
-            animation: 'ghibliSpringIn 210ms cubic-bezier(0.34, 1.56, 0.64, 1)',
-          }}
-        >
-          <div className="ghibli-modal-head" style={{ minHeight: 44, padding: '4px 16px' }}>
-            <div style={{ flex: '1 1 0' }}>
-              <button
-                type="button"
-                className="ghibli-btn ghibli-btn--wood"
-                onClick={() => {
-                  audio.playSfx('click');
-                  setStep('register');
-                }}
-                style={{ padding: '4px 12px', fontSize: 13 }}
-              >
-                修改登记表
-              </button>
-            </div>
-            <div className="ghibli-modal-title" style={{ fontSize: 17 }}>
-              <UiIcon name="party" size={22} />
-              <span>选择你的第一位伙伴</span>
-            </div>
-            <div style={{ flex: '1 1 0', display: 'flex', justifyContent: 'flex-end' }}>
-              <span
-                style={{
-                  padding: '3px 10px',
-                  fontSize: 12,
-                  fontWeight: 900,
-                  color: 'var(--gh-brass-hi)',
-                  background: 'var(--gh-wood-deep)',
-                  border: '2px solid var(--gh-brass-rim)',
-                  borderRadius: 999,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {name} · {gender === 'F' ? '女' : '男'}
-              </span>
-            </div>
-          </div>
-
-          {/* 3 张并排主宠卡片（固定高度 322px <= 330px） */}
-          <div style={{ padding: '12px 16px 10px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: 14,
-              }}
-            >
-              {STARTER_IDS.map((sid) => {
-                const spec = getSpecies(sid);
-                const copy = STARTER_COPY[sid];
-                const elMeta = TYPE_META[spec.types[0]];
-                const isSelected = starterId === sid;
-                const isHovered = hoveredStarter === sid;
-                const dexText = `#${String(spec.dexId).padStart(3, '0')}`;
-
-                const bars = [
-                  { label: '体力', val: spec.baseStats.hp, color: '#5AE848' },
-                  { label: '攻击', val: spec.baseStats.atk, color: '#FF9436' },
-                  { label: '速度', val: spec.baseStats.spd, color: '#38D9F5' },
-                ];
-
-                return (
-                  <button
-                    key={sid}
-                    type="button"
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setStarterId(sid);
-                    }}
-                    onMouseEnter={() => setHoveredStarter(sid)}
-                    onMouseLeave={() => setHoveredStarter(null)}
-                    aria-pressed={isSelected}
-                    style={{
-                      position: 'relative',
-                      height: 322,
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      textAlign: 'left',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      background: `linear-gradient(180deg, ${copy.bgTop} 0%, ${copy.bgBot} 100%)`,
-                      border: '3px solid #1B0904',
-                      boxShadow: isSelected
-                        ? 'inset 0 0 0 3px #FFE85E, 0 0 20px rgba(255, 224, 90, 0.65), 0 4px 0 #1B0904'
-                        : isHovered
-                          ? 'inset 0 0 0 2.5px #FFD24C, 0 0 12px rgba(255, 210, 76, 0.4), 0 4px 0 #1B0904'
-                          : `inset 0 0 0 2px ${copy.accent}88, 0 3px 0 #1B0904`,
-                      transform: isSelected ? 'translateY(-2px)' : isHovered ? 'translateY(-1px)' : 'none',
-                      transition: 'transform 100ms ease, box-shadow 100ms ease',
-                    }}
-                  >
-                    {/* 顶行：属性胶囊 + 黄金1星 */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                      <span
-                        style={{
-                          padding: '2px 9px',
-                          borderRadius: 999,
-                          fontSize: 12,
-                          fontWeight: 900,
-                          color: '#FFFFFF',
-                          background: elMeta.bg,
-                          border: '2px solid #1B0904',
-                        }}
-                      >
-                        {elMeta.fullName}
-                      </span>
-                      <StarTierBadge metal="gold" stars={1} label="黄金1星" />
-                    </div>
-
-                    {/* 编号与名称 */}
-                    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 6 }}>
-                      <span className="tabular" style={{ fontSize: 13, fontWeight: 900, color: '#FFE48A' }}>
-                        {dexText}
-                      </span>
-                      <span
-                        className="stroke-text"
-                        style={{ fontSize: 19, fontWeight: 900, color: '#FFFDF5' }}
-                      >
-                        {spec.name}
-                      </span>
-                    </div>
-
-                    {/* 大号精灵展示台 + 贴地椭圆阴影 */}
-                    <div
-                      style={{
-                        position: 'relative',
-                        height: 136,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {(isSelected || isHovered) && (
-                        <>
-                          <SparkleStar
-                            size={18}
-                            style={{ position: 'absolute', top: 6, left: 18, animation: 'gentleFloat 1s ease-in-out infinite' }}
-                          />
-                          <SparkleStar
-                            size={15}
-                            color="#FFFDF0"
-                            style={{ position: 'absolute', top: 18, right: 20, animation: 'gentleFloat 1.3s ease-in-out infinite' }}
-                          />
-                        </>
-                      )}
-                      <div
-                        aria-hidden="true"
-                        style={{
-                          position: 'absolute',
-                          bottom: 6,
-                          width: 98,
-                          height: 18,
-                          borderRadius: '50%',
-                          background: 'rgba(12, 4, 2, 0.48)',
-                        }}
-                      />
-                      <SafeSpriteThumb
-                        speciesId={sid}
-                        alt={spec.name}
-                        size={132}
-                        className="sprite-idle"
-                        style={{
-                          position: 'relative',
-                          zIndex: 1,
-                          filter: 'drop-shadow(0 4px 5px rgba(0,0,0,0.45))',
-                        }}
-                      />
-                    </div>
-
-                    {/* 3 条彩色迷你属性条：体力 / 攻击 / 速度 */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {bars.map((b) => {
-                        const w = Math.max(24, Math.min(100, Math.round((b.val / 85) * 100)));
-                        return (
-                          <div
-                            key={b.label}
-                            style={{
-                              display: 'grid',
-                              gridTemplateColumns: '32px 1fr 28px',
-                              alignItems: 'center',
-                              gap: 6,
-                            }}
-                          >
-                            <span style={{ fontSize: 12, fontWeight: 800, color: '#FFF2CC' }}>
-                              {b.label}
-                            </span>
-                            <div
-                              style={{
-                                height: 9,
-                                borderRadius: 999,
-                                background: '#160804',
-                                border: '1.5px solid #1B0904',
-                                overflow: 'hidden',
-                              }}
-                            >
-                              <div
-                                style={{
-                                  width: `${w}%`,
-                                  height: '100%',
-                                  background: b.color,
-                                  borderRadius: 999,
-                                }}
-                              />
-                            </div>
-                            <span
-                              className="tabular"
-                              style={{ fontSize: 12, fontWeight: 900, color: '#FFE89E', textAlign: 'right' }}
-                            >
-                              {b.val}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* 一行定位标语 + 可爱动作描写 */}
-                    <div style={{ textAlign: 'center', marginTop: 2 }}>
-                      <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE866', lineHeight: 1.25 }}>
-                        {copy.role}
-                      </div>
-                      <div
-                        style={{
-                          marginTop: 2,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          color: '#F5E7CC',
-                          lineHeight: 1.25,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {copy.mood}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* 底部紧凑确认栏 */}
-            <div
-              className="ghibli-section"
-              style={{
-                padding: '9px 16px',
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                <div
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 8,
-                    background: 'var(--gh-wood-deep)',
-                    border: '2px solid var(--gh-brass-rim)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <SafeSpriteThumb speciesId={starterId} alt={activeStarterSpec.name} size={38} />
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
-                    已选择：{activeStarterSpec.name}（{STARTER_COPY[starterId].role}）
-                  </div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gh-parch-sub)' }}>
-                    选定后它将一直陪伴你，不能放回仓库哦！
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="ghibli-btn ghibli-btn--meadow"
-                disabled={submitting}
-                onClick={() => {
-                  if (submitting) return;
-                  onConfirm({
-                    name: name.trim() || RANDOM_TRAINER_NAMES[0],
-                    gender,
-                    starterId,
-                  });
-                }}
-                style={{
-                  padding: '10px 32px',
-                  fontSize: 16,
-                  flexShrink: 0,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  opacity: submitting ? 0.8 : 1,
-                  cursor: submitting ? 'not-allowed' : 'pointer',
-                }}
-              >
-                {submitting ? (
-                  <>
-                    <InlineSpinner size={15} tone="ink" />
-                    <span>正在出发...</span>
-                  </>
-                ) : (
-                  '就决定是你了！'
-                )}
-              </button>
-            </div>
-          </div>
-        </GhibliFrame>
-      )}
     </div>
   );
 };

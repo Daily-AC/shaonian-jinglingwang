@@ -494,8 +494,8 @@ function sanitizeSingleLine(raw: unknown, maxLen: number): string | null {
   return normalized.slice(0, maxLen);
 }
 
-function sanitizeFeedbackMessage(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
+function stripFeedbackControlChars(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
   const unified = raw.replace(/\r\n?/g, '\n');
   let cleaned = '';
   for (const ch of unified) {
@@ -504,7 +504,11 @@ function sanitizeFeedbackMessage(raw: unknown): string | null {
       cleaned += ch;
     }
   }
-  const trimmed = cleaned.trim();
+  return cleaned.trim();
+}
+
+function sanitizeFeedbackMessage(raw: unknown): string | null {
+  const trimmed = stripFeedbackControlChars(raw);
   if (trimmed.length < 2 || trimmed.length > 1000) {
     return null;
   }
@@ -1642,11 +1646,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
 
-      const rawText = typeof body.message === 'string' ? body.message.trim() : '';
+      const cleanedRaw = stripFeedbackControlChars(body.message);
       let message = sanitizeFeedbackMessage(body.message);
       if (!message) {
-        if (parsedImages.images.length > 0 && rawText.length <= 1000) {
-          message = rawText || '（附图反馈）';
+        if (parsedImages.images.length > 0 && cleanedRaw.length <= 1000) {
+          message = cleanedRaw || '（附图反馈）';
         } else {
           sendJson(res, 400, { error: 'INVALID_MESSAGE', message: '内容长度需为 2~1000 个字' });
           return;
@@ -1660,6 +1664,10 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       );
       try {
         const sessionUser = db.getSessionUser(extractAuthToken(req));
+        const bodyQuwanId =
+          typeof body.quwanId === 'string' && /^\d{6,10}$/.test(body.quwanId.trim())
+            ? body.quwanId.trim()
+            : null;
         const nickname =
           sanitizeSingleLine(body.nickname, 24) ?? sessionUser?.displayName ?? null;
         const mapId = sanitizeSingleLine(body.mapId, 40);
@@ -1670,7 +1678,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
 
         const inserted = db.insertFeedback({
           userId: sessionUser?.id ?? null,
-          quwanId: sessionUser?.quwanId ?? null,
+          quwanId: sessionUser?.quwanId ?? bodyQuwanId,
           nickname,
           category: body.category,
           message,
@@ -1725,11 +1733,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
 
-      const rawText = typeof body.message === 'string' ? body.message.trim() : '';
+      const cleanedRaw = stripFeedbackControlChars(body.message);
       let message = sanitizeFeedbackMessage(body.message);
       if (!message) {
-        if (parsedImages.images.length > 0 && rawText.length <= 1000) {
-          message = rawText || '（附图反馈）';
+        if (parsedImages.images.length > 0 && cleanedRaw.length <= 1000) {
+          message = cleanedRaw || '（附图反馈）';
         } else {
           sendJson(res, 400, { error: 'INVALID_MESSAGE', message: '内容长度需为 2~1000 个字' });
           return;

@@ -573,18 +573,22 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         <span className="spsd-a11y-text">家长须知</span>
       </button>
 
-      {/* 「收藏游戏」2013 黑曜金边气泡卡 */}
+      {/* 「收藏游戏」2013 黑曜红金书签卡（锚定在收藏气泡正上方） */}
       {openInfo === 'fav' && (
         <div
-          className="spsd-popover"
+          className="spsd-popover spsd-popover--fav"
           role="dialog"
           aria-label="收藏游戏"
-          style={{ left: 32 }}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="spsd-popover-inner">
             <div className="spsd-popover-head">
-              <span className="spsd-popover-title">收藏《少年精灵王》</span>
+              <div className="spsd-popover-head-left">
+                <span className="spsd-popover-badge" aria-hidden="true">
+                  <HandPaintedIcon name="star" size={14} color="#2A0C02" />
+                </span>
+                <span className="spsd-popover-title">收藏《少年精灵王》</span>
+              </div>
               <button
                 type="button"
                 className="spsd-close-btn"
@@ -594,8 +598,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                 ×
               </button>
             </div>
+            <div className="spsd-hotkey-strip" aria-label="快捷收藏键位">
+              <kbd className="spsd-kbd">{macShortcut ? '⌘ Cmd' : 'Ctrl'}</kbd>
+              <span className="spsd-kbd-plus">+</span>
+              <kbd className="spsd-kbd">D</kbd>
+              <span className="spsd-hotkey-caption">一键加入浏览器书签栏</span>
+            </div>
             <p className="spsd-popover-body">
-              按下键盘 {macShortcut ? '⌘ + D' : 'Ctrl + D'} 即可把趣丸岛收藏到书签栏，下次点一下就能马上回来和精灵玩耍！
+              收藏后每次打开浏览器点一下即可直达趣丸岛，不用再费心找入口啦。
             </p>
             <div className="spsd-popover-actions">
               <button
@@ -607,21 +617,26 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               </button>
             </div>
           </div>
+          <span className="spsd-popover-tail spsd-popover-tail--fav" aria-hidden="true" />
         </div>
       )}
 
-      {/* 「桌面图标」2013 黑曜金边气泡卡（支持一键安装或下载快捷方式） */}
+      {/* 「桌面图标」2013 黑曜红金快捷卡（锚定在桌面图标气泡正上方） */}
       {openInfo === 'desktop' && (
         <div
-          className="spsd-popover"
+          className="spsd-popover spsd-popover--desktop"
           role="dialog"
           aria-label="桌面图标"
-          style={{ left: 124, width: 364 }}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="spsd-popover-inner">
             <div className="spsd-popover-head">
-              <span className="spsd-popover-title">{pwaState.guideTitle}</span>
+              <div className="spsd-popover-head-left">
+                <span className="spsd-popover-badge" aria-hidden="true">
+                  <HandPaintedIcon name="drawerHome" size={14} color="#2A0C02" />
+                </span>
+                <span className="spsd-popover-title">{pwaState.guideTitle}</span>
+              </div>
               <button
                 type="button"
                 className="spsd-close-btn"
@@ -651,10 +666,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               </button>
             </div>
           </div>
+          <span className="spsd-popover-tail spsd-popover-tail--desktop" aria-hidden="true" />
         </div>
       )}
 
-      {/* 「家长须知」2013 黑曜金边健康公约弹窗 */}
+      {/* 「家长须知」2013 皇家红金健康公约弹窗 */}
       {openInfo === 'parents' && (
         <div
           className="spsd-modal-scrim"
@@ -669,7 +685,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           >
             <div className="spsd-modal-panel">
               <div className="spsd-popover-head">
-                <span className="spsd-popover-title">家长须知 · 绿色健康精灵世界</span>
+                <div className="spsd-popover-head-left">
+                  <span className="spsd-popover-badge" aria-hidden="true">
+                    <HandPaintedIcon name="shield" size={14} color="#2A0C02" />
+                  </span>
+                  <span className="spsd-popover-title">家长须知 · 绿色健康精灵世界</span>
+                </div>
                 <button
                   type="button"
                   className="spsd-close-btn"

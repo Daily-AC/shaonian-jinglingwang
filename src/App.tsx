@@ -654,6 +654,8 @@ export default function App() {
   const pendingLoadedSaveRef = useRef<SaveSlot | null>(null);
   const slotEntryEpochRef = useRef<number>(0);
   const [starterSubmitting, setStarterSubmitting] = useState<boolean>(false);
+  const [starterInitialStep, setStarterInitialStep] = useState<'register' | 'starter'>('register');
+  const [globalFeedbackOpen, setGlobalFeedbackOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (screen !== 'starter') {
@@ -5048,16 +5050,36 @@ export default function App() {
       if (screen !== 'world' || battle || dialogue || megaCinema || loadingState || assetLoading) return;
       if (typeof e.key !== 'string') return;
       const k = e.key.toLowerCase();
+      const tryShortcut = (gate: FeatureGateKey, toggleFn: () => void) => {
+        if (!unlockedSet.has(gate)) {
+          const meta = FEATURE_UNLOCK_META[gate];
+          audio.playSfx('errorBuzz');
+          showToast(
+            meta ? `${meta.unlockCondition}即可开启「${meta.name}」哦！` : '继续新手引导即可解锁该功能！',
+            2400,
+          );
+          return;
+        }
+        toggleFn();
+      };
       if (k === 'm') {
-        setActiveModal((cur) => (cur === null ? { kind: 'world_map' } : cur.kind === 'world_map' ? null : cur));
+        tryShortcut('world_map', () =>
+          setActiveModal((cur) => (cur === null ? { kind: 'world_map' } : cur.kind === 'world_map' ? null : cur)),
+        );
       } else if (k === 'p') {
-        setActiveModal((cur) => (cur === null ? { kind: 'party' } : cur.kind === 'party' ? null : cur));
+        tryShortcut('bag_sprite', () =>
+          setActiveModal((cur) => (cur === null ? { kind: 'party' } : cur.kind === 'party' ? null : cur)),
+        );
       } else if (k === 'b') {
-        setActiveModal((cur) =>
-          cur === null ? { kind: 'shop', tab: 'bag' } : cur.kind === 'shop' && cur.tab === 'bag' ? null : cur,
+        tryShortcut('bag_sprite', () =>
+          setActiveModal((cur) =>
+            cur === null ? { kind: 'shop', tab: 'bag' } : cur.kind === 'shop' && cur.tab === 'bag' ? null : cur,
+          ),
         );
       } else if (k === 'k') {
-        setActiveModal((cur) => (cur === null ? { kind: 'pokedex' } : cur.kind === 'pokedex' ? null : cur));
+        tryShortcut('pokedex', () =>
+          setActiveModal((cur) => (cur === null ? { kind: 'pokedex' } : cur.kind === 'pokedex' ? null : cur)),
+        );
       } else if (k === 'h') {
         if (activeModal !== null || dialogue !== null || battle !== null || megaCinema !== null) return;
         travelToMap('home');
@@ -5076,6 +5098,8 @@ export default function App() {
     travelToMap,
     sessionLock,
     showMandatoryUpdateModal,
+    unlockedSet,
+    showToast,
   ]);
 
   // Invisible deterministic instrumentation handle for automated CDP QA (ZERO visible UI!)
@@ -5556,6 +5580,7 @@ export default function App() {
           setAuthUser(createReviewDemoAuthUser());
           setPendingQuwanId(demo.quwanId);
           setPendingServer('0001 源深镇');
+          setStarterInitialStep('starter');
           setScreen('starter');
           break;
         }
@@ -5653,7 +5678,30 @@ export default function App() {
         case 'mega_evo': {
           const demo = ensureWorldDemo('shanbei');
           const target = demo.party.find((p) => Boolean(getSpecies(p.speciesId).megaTo)) ?? demo.party[0];
-          if (target) handleRequestMegaEvo(target);
+          if (target) {
+            const sp = getSpecies(target.speciesId);
+            if (sp.megaTo) {
+              const before = calcStats(target, activeCostumeBonus);
+              const preview = { ...target };
+              evolveSprite(preview, sp.megaTo);
+              const after = calcStats(preview, activeCostumeBonus);
+              setMegaCinema({
+                uid: target.uid,
+                fromSpeciesId: target.speciesId,
+                toSpeciesId: sp.megaTo,
+                spriteName: target.nickname || getSpecies(sp.megaTo).name,
+                isShiny: Boolean(target.isShiny),
+                statDelta: {
+                  hp: Math.max(8, after.hp - before.hp),
+                  atk: Math.max(10, after.atk - before.atk),
+                  def: Math.max(8, after.def - before.def),
+                  spatk: Math.max(12, after.spatk - before.spatk),
+                  spdef: Math.max(8, after.spdef - before.spdef),
+                  spd: Math.max(10, after.spd - before.spd),
+                },
+              });
+            }
+          }
           break;
         }
 
@@ -6188,6 +6236,7 @@ export default function App() {
                 pendingLoadedSaveRef.current = null;
                 pendingSlotIdxRef.current = idx;
                 pendingIsNewRef.current = true;
+                setStarterInitialStep('register');
                 setPendingSlotIdx(idx);
                 setPendingQuwanId(authUserRef.current?.quwanId ?? quwanId);
                 setPendingServer('0001 源深镇');
@@ -6323,10 +6372,13 @@ export default function App() {
             <StarterSelectScreen
               serverName={pendingServer}
               quwanId={authUserRef.current?.quwanId ?? pendingQuwanId}
-              initialStep="register"
+              initialStep={starterInitialStep}
               submitting={starterSubmitting}
               onBack={() => {
-                if (!starterSubmitting) setScreen('server');
+                if (!starterSubmitting) {
+                  setStarterInitialStep('register');
+                  setScreen('server');
+                }
               }}
               onConfirm={({ name, gender, starterId }) => {
                 if (starterSubmitting || sessionLockRef.current) return;
@@ -6453,7 +6505,11 @@ export default function App() {
                         setBattle(null);
                         setScreen('world');
                         showUnlockBanner(`获得初始伙伴【${starterName}】Lv.5！`, 2800);
-                        showLootToast('新手补给：精灵球×10 · 恢复药×5 · 2,000 珍珠！', 'bag', 3800);
+                        showLootToast(
+                          `新手补给：精灵球×${createdSave.items.ball_normal ?? 5} · 恢复药×${createdSave.items.potion_small ?? 3} · 2,000 珍珠！`,
+                          'bag',
+                          3800,
+                        );
                         window.setTimeout(
                           () => triggerBedroomWelcome(createdSave.playerName, starterName),
                           420,
@@ -6749,7 +6805,7 @@ export default function App() {
                             aria-label="意见信箱"
                             title="意见信箱 · 写建议/报问题"
                           >
-                            <HandPaintedIcon name="mailbox" size={16} color="#FFFDF2" />
+                            <HandPaintedIcon name="feedbackQuill" size={16} color="#FFFDF2" />
                           </button>
                           {isCozyRoomHud && authUser && tutorialStep >= 6 && (
                             <button
@@ -6980,10 +7036,15 @@ export default function App() {
                             <button
                               type="button"
                               className="hud-avatar-ring"
-                              onClick={() =>
-                                openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
-                              }
-                              title={`${save.playerName} · 趣丸号 ${authUser?.quwanId || save.quwanId} · 点击查看名片与换装`}
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setActiveModal({
+                                  kind: 'trainer_card',
+                                  quwanId: authUser?.quwanId || save.quwanId,
+                                  nickname: save.playerName,
+                                });
+                              }}
+                              title={`${save.playerName} · 趣丸号 ${authUser?.quwanId || save.quwanId} · 点击查看训练师名片`}
                               aria-label="训练师头像"
                             >
                               <img
@@ -8332,17 +8393,6 @@ export default function App() {
                 />
               )}
 
-              {activeModal?.kind === 'feedback' && (
-                <FeedbackModal
-                  currentMapId={save.mapId}
-                  mapName={currentMap.name}
-                  tutorialStep={tutorialStep}
-                  quwanId={authUser?.quwanId || save.quwanId}
-                  nickname={save.playerName}
-                  onClose={() => setActiveModal(null)}
-                />
-              )}
-
               {activeModal?.kind === 'updates' && (
                 <UpdatesModal
                   onOpenFeedback={() => {
@@ -8722,6 +8772,10 @@ export default function App() {
                   targetQuwanId={activeModal.quwanId}
                   fallbackNickname={activeModal.nickname}
                   isAuthenticated={Boolean(authUser)}
+                  localSaveFallback={save}
+                  onOpenCostume={() =>
+                    openLockedOrModal('costume_person', () => setActiveModal({ kind: 'shop', tab: 'costume' }))
+                  }
                   onClose={() => setActiveModal(null)}
                   onToast={showToast}
                   onVisitHome={(quwanId) => handleVisitFriendHome(quwanId, activeModal.nickname)}
@@ -9178,6 +9232,77 @@ export default function App() {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* GLOBAL FEEDBACK ACCESS ON NON-WORLD SCREENS (FB-9: Login / Server / Starter / Battle) */}
+          {(screen === 'login' || screen === 'server' || screen === 'starter' || Boolean(battle)) &&
+            !loadingState &&
+            !assetLoading &&
+            !globalFeedbackOpen &&
+            activeModal?.kind !== 'feedback' && (
+              <button
+                type="button"
+                aria-label="意见信箱"
+                title="意见信箱 · 遇到问题随时反馈"
+                onClick={() => {
+                  audio.playSfx('click');
+                  trackEvent('feedback_open', {
+                    mapId: save?.mapId ?? screen,
+                    tutorialStep,
+                  });
+                  setGlobalFeedbackOpen(true);
+                }}
+                style={{
+                  position: 'absolute',
+                  right: screen === 'starter' ? 28 : 12,
+                  top: screen === 'starter' ? 62 : 'auto',
+                  bottom: screen === 'starter' ? 'auto' : battle ? 10 : 12,
+                  zIndex: 72,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  height: 30,
+                  padding: '0 11px',
+                  borderRadius: 999,
+                  border: '2px solid #1E0802',
+                  background: 'linear-gradient(180deg, #FFE47A 0%, #E7961A 100%)',
+                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.85), 0 2px 6px rgba(14,4,1,0.55)',
+                  color: '#2A0D03',
+                  fontSize: 12,
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                <HandPaintedIcon name="feedbackQuill" size={14} color="#2A0D03" />
+                <span>意见反馈</span>
+              </button>
+            )}
+
+          {/* GLOBAL FEEDBACK MODAL (Works across Login / Server / Starter / World / Battle — FB-9) */}
+          {(globalFeedbackOpen || activeModal?.kind === 'feedback') && (
+            <FeedbackModal
+              currentMapId={battle ? `battle:${save?.mapId ?? 'wild'}` : save?.mapId ?? screen}
+              mapName={
+                battle
+                  ? `对战中 · ${currentMap.name}`
+                  : screen === 'world' && save
+                    ? currentMap.name
+                    : screen === 'login'
+                      ? '账号登录 / 选择角色'
+                      : screen === 'server'
+                        ? '选择服务器'
+                        : screen === 'starter'
+                          ? '选择初始伙伴'
+                          : '趣丸岛'
+              }
+              tutorialStep={tutorialStep}
+              quwanId={authUser?.quwanId || save?.quwanId || pendingQuwanId}
+              nickname={save?.playerName || authUser?.displayName || authUser?.username}
+              onClose={() => {
+                setGlobalFeedbackOpen(false);
+                if (activeModal?.kind === 'feedback') setActiveModal(null);
+              }}
+            />
           )}
 
           {/* CELEBRATORY REWARD ACQUISITION MODAL (Feedback #19) */}

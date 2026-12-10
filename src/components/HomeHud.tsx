@@ -256,7 +256,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
               aria-label="意见信箱"
               title="意见信箱 · 写建议/报问题"
             >
-              <HandPaintedIcon name="mailbox" size={16} color="#FFFDF2" />
+              <HandPaintedIcon name="feedbackQuill" size={16} color="#FFFDF2" />
             </button>
             <button
               type="button"

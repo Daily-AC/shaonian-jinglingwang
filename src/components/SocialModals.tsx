@@ -256,6 +256,8 @@ export interface OnlineTrainerCardModalProps {
   targetQuwanId: string;
   fallbackNickname?: string;
   isAuthenticated: boolean;
+  localSaveFallback?: SaveSlot | null;
+  onOpenCostume?: () => void;
   onClose: () => void;
   onToast: (msg: string) => void;
   onVisitHome: (quwanId: string) => void;
@@ -263,17 +265,59 @@ export interface OnlineTrainerCardModalProps {
   onFriendsChanged?: () => void;
 }
 
+function buildLocalSelfTrainerCard(save: SaveSlot): TrainerPublicCard {
+  const lead = save.party.find((p) => p.uid === save.followUid) ?? save.party[0] ?? null;
+  const highestLevel = save.party.reduce((mx, p) => Math.max(mx, p.level), 1);
+  const totalPower = save.party.reduce((sum, p) => sum + p.level * 18 + (p.crownGrade ?? 1) * 24, 0);
+  return {
+    quwanId: save.quwanId,
+    nickname: save.playerName,
+    gender: save.gender,
+    costumeId: save.equippedCostumeId || 'starter_cap',
+    starterId: save.starterId,
+    followerSpeciesId: lead ? (lead.displaySpeciesId ?? lead.speciesId) : save.starterId,
+    followerShiny: Boolean(lead?.isShiny),
+    badgeCount: save.badges.length,
+    caughtCount: save.caughtSpecies.length,
+    totalPower,
+    highestLevel,
+    dreamTowerFloor: save.stats?.towerBestFloor ?? 0,
+    honorLevel: save.v3?.honorVip.level ?? 0,
+    honorPoints: save.honor ?? 0,
+    serverName: save.serverName || '0001 源深镇',
+    online: true,
+    currentMapId: save.mapId,
+    friendshipStatus: 'self',
+    partyPreview: save.party.slice(0, 6).map((p) => ({
+      speciesId: p.displaySpeciesId ?? p.speciesId,
+      nickname: p.nickname || getSpecies(p.displaySpeciesId ?? p.speciesId).name,
+      level: p.level,
+      crownGrade: p.crownGrade ?? 1,
+      isShiny: Boolean(p.isShiny),
+    })),
+  };
+}
+
 export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
   targetQuwanId,
   fallbackNickname,
   isAuthenticated,
+  localSaveFallback = null,
+  onOpenCostume,
   onClose,
   onToast,
   onVisitHome,
   onChallengeDuel,
   onFriendsChanged,
 }) => {
-  const [card, setCard] = useState<TrainerPublicCard | null>(null);
+  const isSelfLocalFallback = Boolean(
+    localSaveFallback && localSaveFallback.quwanId === targetQuwanId,
+  );
+  const [card, setCard] = useState<TrainerPublicCard | null>(() =>
+    !isAuthenticated && isSelfLocalFallback && localSaveFallback
+      ? buildLocalSelfTrainerCard(localSaveFallback)
+      : null,
+  );
   const [loading, setLoading] = useState<boolean>(isAuthenticated);
   const [error, setError] = useState<string | null>(null);
   const [friendBusy, setFriendBusy] = useState(false);
@@ -283,7 +327,7 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
   const loadCard = useCallback(async () => {
     if (!isAuthenticated) {
       setLoading(false);
-      setCard(null);
+      setCard(isSelfLocalFallback && localSaveFallback ? buildLocalSelfTrainerCard(localSaveFallback) : null);
       setError(null);
       return;
     }
@@ -293,18 +337,23 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
       const res = await fetchTrainerCard(targetQuwanId);
       setCard(res.card);
     } catch (err) {
-      setError(getFriendlyError(err, '暂时无法读取这位训练师的名片，请稍后再试～'));
-      setCard(null);
+      if (isSelfLocalFallback && localSaveFallback) {
+        setCard(buildLocalSelfTrainerCard(localSaveFallback));
+        setError(null);
+      } else {
+        setError(getFriendlyError(err, '暂时无法读取这位训练师的名片，请稍后再试～'));
+        setCard(null);
+      }
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, targetQuwanId]);
+  }, [isAuthenticated, isSelfLocalFallback, localSaveFallback, targetQuwanId]);
 
   useEffect(() => {
     let cancelled = false;
     if (!isAuthenticated) {
       setLoading(false);
-      setCard(null);
+      setCard(isSelfLocalFallback && localSaveFallback ? buildLocalSelfTrainerCard(localSaveFallback) : null);
       setError(null);
       return;
     }
@@ -318,8 +367,13 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(getFriendlyError(err, '暂时无法读取这位训练师的名片，请稍后再试～'));
-          setCard(null);
+          if (isSelfLocalFallback && localSaveFallback) {
+            setCard(buildLocalSelfTrainerCard(localSaveFallback));
+            setError(null);
+          } else {
+            setError(getFriendlyError(err, '暂时无法读取这位训练师的名片，请稍后再试～'));
+            setCard(null);
+          }
         }
       })
       .finally(() => {
@@ -330,7 +384,7 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, targetQuwanId]);
+  }, [isAuthenticated, isSelfLocalFallback, localSaveFallback, targetQuwanId]);
 
   useEffect(() => {
     return () => {
@@ -419,7 +473,7 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
         overflow: 'hidden',
       }}
     >
-      {!isAuthenticated ? (
+      {!isAuthenticated && !card ? (
         <div className="soc-gh-empty-box">
           <HandPaintedIcon name="eyeAll" size={34} />
           <div className="soc-gh-empty-title">
@@ -592,8 +646,21 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
           {/* Bottom Action Bar */}
           <div className="soc-gh-card-actions">
             {card.friendshipStatus === 'self' ? (
-              <div style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
+              <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                 <span className="soc-gh-pill soc-gh-pill--gold">这是你自己的训练师名片</span>
+                {onOpenCostume && (
+                  <button
+                    type="button"
+                    className="soc-gh-btn soc-gh-btn--gold"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      onOpenCostume();
+                    }}
+                  >
+                    <HandPaintedIcon name="sparkle" size={14} color="#2B1203" />
+                    人物换装
+                  </button>
+                )}
               </div>
             ) : (
               <>
