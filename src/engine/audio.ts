@@ -414,8 +414,44 @@ export class AudioEngine {
     timer: ReturnType<typeof setInterval> | null;
   }>();
   private failedUrls = new Set<string>();
+  private warmHtmlAudioByUrl = new Map<string, HTMLAudioElement>();
+  private warmedBgmRequested = false;
   private htmlPlayToken = 0;
   private recentSfxLog: AnySfxId[] = [];
+
+  /**
+   * Pre-buffer high-priority BGM MP3 elements (battle / boss / town) silently in memory
+   * after the first user gesture so wild & PVP battle music starts instantaneously (Feedback #37-1).
+   */
+  public prewarmBgmTracks(tracks: readonly MusicTrackId[] = ['battle', 'boss', 'town']): void {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    if (this.bgmSource !== 'original') return;
+    for (const track of tracks) {
+      const rawUrl = ORIGINAL_BGM_URLS[track];
+      if (!rawUrl) continue;
+      const targetUrl = getAssetCandidates(rawUrl).find((u) => !this.failedUrls.has(u));
+      if (!targetUrl || this.warmHtmlAudioByUrl.has(targetUrl) || this.activeHtmlUrl === targetUrl) {
+        continue;
+      }
+      try {
+        const el = new Audio(targetUrl);
+        el.loop = true;
+        el.preload = 'auto';
+        el.volume = 0;
+        el.addEventListener(
+          'error',
+          () => {
+            this.warmHtmlAudioByUrl.delete(targetUrl);
+          },
+          { once: true },
+        );
+        el.load();
+        this.warmHtmlAudioByUrl.set(targetUrl, el);
+      } catch {
+        // Ignore prewarm failures gracefully
+      }
+    }
+  }
 
   /** 在用户首次手势交互时解锁音频上下文与受限播放 */
   public unlock(): boolean {
@@ -494,6 +530,11 @@ export class AudioEngine {
       } catch {
         // 忽略旧版 Safari/WebView play 同步异常
       }
+    }
+
+    if (!this.warmedBgmRequested) {
+      this.warmedBgmRequested = true;
+      this.prewarmBgmTracks(['battle', 'boss', 'town']);
     }
 
     return Boolean(this.ctx);
@@ -825,16 +866,34 @@ export class AudioEngine {
       this.fadeOutActiveHtmlAudio(fadeSec);
 
       let el: HTMLAudioElement;
-      try {
-        el = new Audio(targetUrl);
+      const warmedEl = this.warmHtmlAudioByUrl.get(targetUrl);
+      const isWarmReady = Boolean(warmedEl && !warmedEl.error && warmedEl.readyState >= 1);
+      if (isWarmReady && warmedEl) {
+        this.warmHtmlAudioByUrl.delete(targetUrl);
+        el = warmedEl;
         el.loop = true;
-        el.preload = 'auto';
         el.volume = 0;
-      } catch {
-        this.failedUrls.add(targetUrl);
-        this.startSynthBgm(track, fadeSec);
-        return;
+        try {
+          el.currentTime = 0;
+        } catch {
+          // Ignore seek errors on streaming sources
+        }
+      } else {
+        try {
+          el = new Audio(targetUrl);
+          el.loop = true;
+          el.preload = 'auto';
+          el.volume = 0;
+        } catch {
+          this.failedUrls.add(targetUrl);
+          this.startSynthBgm(track, fadeSec);
+          return;
+        }
       }
+      const effectiveFadeSec =
+        isWarmReady && (track === 'battle' || track === 'boss')
+          ? Math.min(fadeSec, 0.14)
+          : fadeSec;
 
       this.activeHtmlAudio = el;
       this.activeHtmlUrl = targetUrl;
@@ -874,13 +933,13 @@ export class AudioEngine {
                 return;
               }
               recordAssetLoadSuccess(targetUrl);
-              this.startHtmlFadeIn(el, fadeSec, token);
+              this.startHtmlFadeIn(el, effectiveFadeSec, token);
             })
             .catch((err: unknown) => {
               this.handleHtmlPlayError(err, targetUrl, track, fadeSec, token, el);
             });
         } else {
-          this.startHtmlFadeIn(el, fadeSec, token);
+          this.startHtmlFadeIn(el, effectiveFadeSec, token);
         }
       } catch (err: unknown) {
         this.handleHtmlPlayError(err, targetUrl, track, fadeSec, token, el);

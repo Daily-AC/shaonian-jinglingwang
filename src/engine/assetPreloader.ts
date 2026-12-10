@@ -7,6 +7,7 @@
  */
 
 import { SPECIES, getSpriteAssetPath } from '../data/sprites.ts';
+import { predecodeImage } from './assetCache.ts';
 import {
   ASSET_VERSION,
   extractCanonicalAssetPath,
@@ -455,19 +456,7 @@ function warmDecodedImage(url: string): Promise<void> {
   if (typeof Image === 'undefined' || !IMAGE_EXT_RE.test(url.split(/[?#]/)[0] ?? '')) {
     return Promise.resolve();
   }
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      if (typeof img.decode === 'function') {
-        img.decode().catch(() => {}).finally(resolve);
-      } else {
-        resolve();
-      }
-    };
-    img.onerror = () => resolve();
-    img.src = url;
-  });
+  return predecodeImage(url).then(() => undefined);
 }
 
 async function fetchAndCacheAsset(

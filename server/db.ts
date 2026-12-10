@@ -305,7 +305,7 @@ function computeSaveCombatPower(save: SaveSlot): number {
         ivs: safeStats(p.ivs),
         evs: safeStats(p.evs),
         crownGrade: crownRaw as 1 | 2 | 3 | 4 | 5,
-        isShiny: Boolean(p.isShiny),
+        isShiny: Boolean(p.isShiny || crownRaw >= 5),
         charms: Array.isArray(p.charms) ? p.charms : [],
       };
     });

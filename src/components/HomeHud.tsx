@@ -40,7 +40,13 @@ export type ActiveModal =
   | { kind: 'mailbox' }
   | { kind: 'feedback' }
   | { kind: 'updates' }
-  | { kind: 'pvp'; initialMode?: PvpMode; initialTab?: PvpLobbyTab }
+  | {
+      kind: 'pvp';
+      initialMode?: PvpMode;
+      initialTab?: PvpLobbyTab;
+      autoJoinRoomCode?: string;
+      autoCreateFriendTarget?: { quwanId: string; nickname: string };
+    }
   | {
       kind: 'story';
       chapter?: number;
@@ -402,7 +408,91 @@ export const HomeHud: React.FC<HomeHudProps> = ({
         </>
       ) : (
         <>
-          {/* Post-FTUE Consolidated Home HUD: <= 7 visible top-level floating HUD buttons */}
+          {/* Post-FTUE Top-Right High-Frequency Quick Dock (Feedback #37-4: surface daily/social/PVP out of deep toolbox!) */}
+          {!dialogueOpen && (
+            <div className="home-hd-tr-quick" aria-label="小屋常用入口">
+              <button
+                type="button"
+                className="hud-float-icon-btn home-hd-quick-btn"
+                onMouseEnter={() => audio.playSfx('uiHover')}
+                onClick={() => {
+                  audio.playSfx('click');
+                  onOpenModal({ kind: 'daily_activity', initialTab: 'activity' });
+                }}
+                title={`每日活跃度（当前 ${activityScore}/100）与荣誉 VIP`}
+              >
+                {hasClaimableActivityChest && (
+                  <span className="flash-new-sticker tabular">{activityScore}</span>
+                )}
+                <img src={assetUrl(UI_ICONS.blessingStar)} alt="活跃" draggable={false} />
+                <span className="flash-icon-label">活跃</span>
+              </button>
+              <button
+                type="button"
+                className="hud-float-icon-btn home-hd-quick-btn"
+                onMouseEnter={() => audio.playSfx('uiHover')}
+                onClick={() => {
+                  audio.playSfx('click');
+                  onOpenModal({ kind: 'home', tab: 'daily' });
+                }}
+                title="温度计每日签到与福利"
+              >
+                <img src={assetUrl(UI_ICONS.signin)} alt="签到" draggable={false} />
+                <span className="flash-icon-label">签到</span>
+              </button>
+              <button
+                type="button"
+                className="hud-float-icon-btn home-hd-quick-btn"
+                onMouseEnter={() => audio.playSfx('uiHover')}
+                onClick={() => {
+                  audio.playSfx('click');
+                  onOpenModal({ kind: 'pvp' });
+                }}
+                title="趣丸竞技场 · 在线对战"
+              >
+                <img src={assetUrl(UI_ICONS.challenge)} alt="竞技" draggable={false} />
+                <span className="flash-icon-label">竞技</span>
+              </button>
+              <button
+                type="button"
+                className="hud-float-icon-btn home-hd-quick-btn"
+                onMouseEnter={() => audio.playSfx('uiHover')}
+                onClick={() => {
+                  audio.playSfx('click');
+                  onOpenModal({ kind: 'friends' });
+                }}
+                title="好友列表与小屋串门"
+              >
+                {incomingFriendCount > 0 && (
+                  <span className="flash-new-sticker tabular">
+                    {incomingFriendCount > 9 ? '9+' : incomingFriendCount}
+                  </span>
+                )}
+                <img src={assetUrl(UI_ICONS.home)} alt="好友" draggable={false} />
+                <span className="flash-icon-label">好友</span>
+              </button>
+              <button
+                type="button"
+                className="hud-float-icon-btn home-hd-quick-btn"
+                onMouseEnter={() => audio.playSfx('uiHover')}
+                onClick={() => {
+                  audio.playSfx('click');
+                  onOpenModal({ kind: 'mailbox' });
+                }}
+                title={unreadMailCount > 0 ? `精灵邮箱（${unreadMailCount} 封未读）` : '精灵邮箱'}
+              >
+                {unreadMailCount > 0 && (
+                  <span className="flash-new-sticker tabular">
+                    {unreadMailCount > 99 ? '99+' : unreadMailCount}
+                  </span>
+                )}
+                <img src={assetUrl(UI_ICONS.mailbox)} alt="邮箱" draggable={false} />
+                <span className="flash-icon-label">邮箱</span>
+              </button>
+            </div>
+          )}
+
+          {/* Post-FTUE Consolidated Home HUD */}
           {!dialogueOpen && unreadMailCount > 0 && (
             <MailAlertEnvelopeButton
               unreadCount={unreadMailCount}

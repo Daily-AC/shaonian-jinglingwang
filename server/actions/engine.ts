@@ -518,12 +518,22 @@ function recordDailyTaskInPlace(
   if (!task) return;
 
   if (save.v3.dailyActivity.day !== serverDate) {
-    save.v3.dailyActivity = {
-      day: serverDate,
-      score: 0,
-      completedIds: [],
-      claimedChests: [],
-    };
+    if (save.v3.dailyActivity.day && save.v3.dailyActivity.day > serverDate) {
+      // Migrate legacy future virtual-day progress (from offline simDayOffset) onto serverDate instead of wiping!
+      save.v3.dailyActivity = {
+        day: serverDate,
+        score: save.v3.dailyActivity.score,
+        completedIds: [...save.v3.dailyActivity.completedIds],
+        claimedChests: [...save.v3.dailyActivity.claimedChests],
+      };
+    } else {
+      save.v3.dailyActivity = {
+        day: serverDate,
+        score: 0,
+        completedIds: [],
+        claimedChests: [],
+      };
+    }
   }
   if (save.v3.dailyActivity.completedIds.includes(taskId)) {
     return;

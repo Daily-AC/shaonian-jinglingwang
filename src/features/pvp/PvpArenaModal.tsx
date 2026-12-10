@@ -42,6 +42,12 @@ export interface PvpArenaModalProps {
   autoConnectStandalone?: boolean;
   initialMode?: PvpMode;
   initialTab?: PvpLobbyTab;
+  /** Optional 6-char room code to auto-fill and join immediately (e.g. from friend duel invite). */
+  autoJoinRoomCode?: string;
+  /** Optional friend target to auto-create a friend room and dispatch duel invite. */
+  autoCreateFriendTarget?: { quwanId: string; nickname: string } | null;
+  /** Flush pending local save to cloud before starting casual_free PVP so server reads latest EVs/party. */
+  onFlushSaveBeforePvp?: () => Promise<void>;
   onToast?: (msg: string) => void;
   onClose: () => void;
 }

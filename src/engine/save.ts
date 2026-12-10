@@ -47,10 +47,46 @@ function todayKey(offsetDays = 0): string {
   return formatDateKey(now);
 }
 
+/** 获取真实自然日键（YYYY-MM-DD，不受单机 simDayOffset 影响，避免与服务端每日活跃度冲突） */
+export function getRealTodayKey(): string {
+  return todayKey(0);
+}
+
 /** 获取当前存档对应的虚拟日期键（YYYY-MM-DD，支持「休息到明天」simDayOffset） */
 export function getVirtualDayKey(save?: Pick<SaveSlot, 'v3'> | null): string {
   const offset = Math.max(0, Math.floor(save?.v3?.simDayOffset ?? 0));
   return todayKey(offset);
+}
+
+/**
+ * 归一化读取每日活跃度状态：
+ * - 统一以真实自然日（在线优先服务端日期，否则本机真实日期）为真源，彻底消除 `simDayOffset` 漂移清零 Bug (#43)。
+ * - 对历史存档中因 `simDayOffset` 写入未来日期的当日活跃进度做无损迁移，绝不清空玩家已完成任务。
+ */
+export function resolveDailyActivityState(
+  save: Pick<SaveSlot, 'v3'>,
+  canonicalDay?: string | null,
+): V3SaveExtension['dailyActivity'] {
+  const targetDay = (canonicalDay && /^\d{4}-\d{2}-\d{2}$/.test(canonicalDay))
+    ? canonicalDay
+    : getRealTodayKey();
+  const raw = save.v3?.dailyActivity;
+  if (!raw) {
+    return { day: targetDay, score: 0, completedIds: [], claimedChests: [] };
+  }
+  if (raw.day === targetDay) {
+    return raw;
+  }
+  // 历史虚拟超前日期（例如 simDayOffset > 0 造成的未来 YYYY-MM-DD）：保留已完成任务与分数并对齐至真实当日
+  if (raw.day && raw.day > targetDay) {
+    return {
+      day: targetDay,
+      score: raw.score,
+      completedIds: [...raw.completedIds],
+      claimedChests: [...raw.claimedChests],
+    };
+  }
+  return { day: targetDay, score: 0, completedIds: [], claimedChests: [] };
 }
 
 function monthKeyFromDay(dayKey: string): string {
@@ -395,11 +431,16 @@ export function ensureV3State(save: SaveSlot): SaveSlot & { v3: V3SaveExtension 
 
   const rawParty = Array.isArray(save.party) ? save.party : [];
   const rawStorage = Array.isArray(save.storage) ? save.storage : [];
-  const { party: safeParty, storage: safeStorage } = sanitizeStarterFlags(
+  const { party: starterSafeParty, storage: starterSafeStorage } = sanitizeStarterFlags(
     rawParty,
     rawStorage,
     save.starterId,
   );
+  // Guarantee 5-crown sprites always carry isShiny=true (heals legacy saves for Feedback #51)
+  const syncCrownShiny = (p: SpriteInstance): SpriteInstance =>
+    p.crownGrade >= 5 && !p.isShiny ? { ...p, isShiny: true } : p;
+  const safeParty = starterSafeParty.map(syncCrownShiny);
+  const safeStorage = starterSafeStorage.map(syncCrownShiny);
 
   return {
     ...save,
@@ -622,6 +663,7 @@ export function grantHonorPoints(
 export function recordDailyTask(
   save: SaveSlot,
   taskId: string,
+  canonicalDay?: string | null,
 ): {
   save: SaveSlot & { v3: V3SaveExtension };
   addedPoints: number;
@@ -629,18 +671,21 @@ export function recordDailyTask(
   honorLeveledUp: boolean;
 } {
   const hydrated = ensureV3State(save);
-  const day = getVirtualDayKey(hydrated);
-  const curAct =
-    hydrated.v3.dailyActivity.day === day
-      ? hydrated.v3.dailyActivity
-      : { day, score: 0, completedIds: [], claimedChests: [] };
+  const curAct = resolveDailyActivityState(hydrated, canonicalDay);
 
   const task = DAILY_ACTIVITY_TASKS.find((t) => t.id === taskId);
   if (!task) {
     return { save: hydrated, addedPoints: 0, alreadyCompleted: false, honorLeveledUp: false };
   }
   if (curAct.completedIds.includes(taskId)) {
-    return { save: hydrated, addedPoints: 0, alreadyCompleted: true, honorLeveledUp: false };
+    const normalizedSave: SaveSlot & { v3: V3SaveExtension } =
+      hydrated.v3.dailyActivity.day === curAct.day
+        ? hydrated
+        : {
+            ...hydrated,
+            v3: { ...hydrated.v3, dailyActivity: curAct },
+          };
+    return { save: normalizedSave, addedPoints: 0, alreadyCompleted: true, honorLeveledUp: false };
   }
 
   const withActivity: SaveSlot & { v3: V3SaveExtension } = {

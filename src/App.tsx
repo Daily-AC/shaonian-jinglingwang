@@ -98,12 +98,20 @@ import {
   createFreshSave,
   ensureV3State,
   exportSaveJson,
+  getRealTodayKey,
   getVirtualDayKey,
   grantHonorPoints,
   recordDailyTask,
   refreshDailyIfNeeded,
+  resolveDailyActivityState,
   type SaveStore,
 } from './engine/save.ts';
+import {
+  getAssetCacheStats,
+  getPerfSnapshot,
+  predecodeBatch,
+  startPerfMonitor,
+} from './engine/assetCache.ts';
 import {
   actionPetMegaEvolve,
   cancelServerTimer,
@@ -1779,21 +1787,19 @@ export default function App() {
   const calendarMode: 'quwan' | 'gregorian' = v3?.calendarMode ?? 'quwan';
   const simDayOffset = v3?.simDayOffset ?? 0;
 
-  const activityScore = useMemo(() => {
-    if (!v3) return 0;
-    return v3.dailyActivity.day === virtualDay ? v3.dailyActivity.score : 0;
-  }, [v3, virtualDay]);
+  // Start lightweight 60-frame FPS/jank telemetry once on mount
+  useEffect(() => {
+    startPerfMonitor();
+  }, []);
 
-  const hasClaimableActivityChest = useMemo(() => {
-    if (!v3) return false;
-    const act =
-      v3.dailyActivity.day === virtualDay
-        ? v3.dailyActivity
-        : { day: virtualDay, score: 0, completedIds: [], claimedChests: [] };
-    return DAILY_ACTIVITY_CHESTS.some(
-      (c) => act.score >= c.threshold && !act.claimedChests.includes(c.threshold),
-    );
-  }, [v3, virtualDay]);
+  // Background pre-decode active map + party sprites into LRU memory cache (Feedback #37-2)
+  useEffect(() => {
+    if (screen !== 'world' || !save) return;
+    const warmPaths = collectSaveWarmPaths(save, save.mapId);
+    if (warmPaths.length > 0) {
+      void predecodeBatch(warmPaths, 4);
+    }
+  }, [screen, save?.mapId, save?.equippedCostumeId, save?.party.length, collectSaveWarmPaths]);
 
   const [serverMails, setServerMails] = useState<ServerPlayerMail[]>([]);
   const serverMailsRef = useRef<ServerPlayerMail[]>([]);
@@ -2078,8 +2084,12 @@ export default function App() {
       setDuelInviteTarget({ quwanId, nickname });
       setDialogue(null);
       const openArena = () => {
-        setActiveModal({ kind: 'pvp', initialTab: 'friend' });
-        showToast(`已前往对战大厅，创建好友房后即可邀请「${nickname}」切磋！`, 3400);
+        setActiveModal({
+          kind: 'pvp',
+          initialTab: 'friend',
+          autoCreateFriendTarget: { quwanId, nickname },
+        });
+        showToast(`正在为「${nickname}」创建好友约战房并发送邀请…`, 3000);
       };
       if (!isPackMarkedReady('multiplayer')) {
         runRealPreload({
@@ -2232,6 +2242,27 @@ export default function App() {
   const doubleGrowthActive = Boolean(quotaHook.state?.doubleGrowthActive);
   const doubleGrowthActiveRef = useRef(doubleGrowthActive);
   doubleGrowthActiveRef.current = doubleGrowthActive;
+
+  // Canonical real calendar day for Daily Activity (never drifts with offline simDayOffset — fixes #43)
+  const canonicalActivityDay = quotaHook.displayDate || getRealTodayKey();
+  const canonicalActivityDayRef = useRef(canonicalActivityDay);
+  canonicalActivityDayRef.current = canonicalActivityDay;
+
+  const resolvedDailyActivity = useMemo(
+    () => (hydratedSave ? resolveDailyActivityState(hydratedSave, canonicalActivityDay) : null),
+    [hydratedSave, canonicalActivityDay],
+  );
+
+  const activityScore = resolvedDailyActivity?.score ?? 0;
+
+  const hasClaimableActivityChest = useMemo(() => {
+    if (!resolvedDailyActivity) return false;
+    return DAILY_ACTIVITY_CHESTS.some(
+      (c) =>
+        resolvedDailyActivity.score >= c.threshold &&
+        !resolvedDailyActivity.claimedChests.includes(c.threshold),
+    );
+  }, [resolvedDailyActivity]);
 
   const quotaController = useMemo<QuotaController>(
     () => ({
@@ -3713,13 +3744,14 @@ export default function App() {
       };
 
       let vipLeveledTo: number | null = null;
+      const actDay = canonicalActivityDayRef.current;
       if (won) {
-        const resBattle = recordDailyTask(updated, 'act_battle');
+        const resBattle = recordDailyTask(updated, 'act_battle', actDay);
         updated = resBattle.save;
         if (resBattle.honorLeveledUp) vipLeveledTo = resBattle.save.v3.honorVip.level;
       }
       if (result.caughtSprite || grantedLegendPet) {
-        const resCatch = recordDailyTask(updated, 'act_catch');
+        const resCatch = recordDailyTask(updated, 'act_catch', actDay);
         updated = resCatch.save;
         if (resCatch.honorLeveledUp) vipLeveledTo = resCatch.save.v3.honorVip.level;
       }
@@ -4522,7 +4554,7 @@ export default function App() {
       updatedAt: new Date().toISOString(),
     };
 
-    const taskRes = recordDailyTask(baseNext, 'act_hotspring');
+    const taskRes = recordDailyTask(baseNext, 'act_hotspring', canonicalActivityDayRef.current);
     saveRef.current = taskRes.save;
     setSave(taskRes.save);
     putMemorySlot(taskRes.save);
@@ -5378,6 +5410,8 @@ export default function App() {
         if (target) handleRequestMegaEvo(target);
       },
       gotoReviewNode: (nodeId: string) => applyReviewNodeRef.current(nodeId),
+      perf: () => getPerfSnapshot(),
+      assetCache: () => getAssetCacheStats(),
     };
       const win = window as unknown as {
         __SNJLW__?: typeof api;
@@ -7170,114 +7204,92 @@ export default function App() {
                             </button>
                           ) : (
                             <>
-                              <div className="hud-daily-links" aria-label="每日快捷入口">
-                                <div className="h13-mini-curr-bar tabular">
-                                  <span className="h13-mini-curr" title="珍珠">
-                                    <PearlDot size={11} />
-                                    {save.pearls.toLocaleString()}
-                                  </span>
-                                  <span className="h13-mini-curr" title="邮票">
-                                    <StampBadge size={11} />
-                                    {save.stamps}
-                                  </span>
-                                </div>
+                              {/* TOP-LEFT CURRENCY ONLY (Feedback #37-7: cleanly separated from daily/social tools!) */}
+                              <div className="h13-curr-only-pill tabular" aria-label="持有货币">
+                                <span className="h13-mini-curr" title="珍珠">
+                                  <PearlDot size={12} />
+                                  {save.pearls.toLocaleString()}
+                                </span>
+                                <span className="h13-curr-sep" aria-hidden="true" />
+                                <span className="h13-mini-curr" title="邮票">
+                                  <StampBadge size={12} />
+                                  {save.stamps}
+                                </span>
+                              </div>
+                              {/* TOP-RIGHT SECONDARY UTILITY STRIP: Daily Activity, Times, Mail, Friends, Leaderboard */}
+                              <div className="h13-tr-util-strip" aria-label="日常与社交快捷栏">
                                 <button
                                   type="button"
-                                  className="hud-daily-link-btn tabular"
+                                  className="h13-tr-util-pill tabular"
                                   onClick={() => {
                                     audio.playSfx('click');
                                     setActiveModal({ kind: 'daily_activity', initialTab: 'activity' });
                                   }}
                                   title="每日活跃度宝箱与荣誉 VIP"
                                 >
-                                  <span className="h13-daily-link-main">
-                                    <img
-                                      src={assetUrl(UI_ICONS.blessingStar)}
-                                      alt=""
-                                      className="h13-daily-icon"
-                                      draggable={false}
-                                    />
-                                    <span>活跃 {activityScore}/100</span>
-                                  </span>
+                                  <img src={assetUrl(UI_ICONS.blessingStar)} alt="" draggable={false} />
+                                  <span>活跃 {activityScore}</span>
                                   {hasClaimableActivityChest && (
                                     <span className="h13-dot-green" aria-label="有可领取活跃宝箱" />
                                   )}
                                 </button>
                                 <button
                                   type="button"
-                                  className="hud-daily-link-btn"
+                                  className="h13-tr-util-pill"
                                   onClick={() => {
                                     audio.playSfx('click');
                                     setActiveModal({ kind: 'quwan_times' });
                                   }}
                                   title="《趣丸时报》每周小明星"
                                 >
-                                  <span className="h13-daily-link-main">
-                                    <img
-                                      src={assetUrl(UI_ICONS.times)}
-                                      alt=""
-                                      className="h13-daily-icon"
-                                      draggable={false}
-                                    />
-                                    <span>趣丸时报</span>
-                                  </span>
+                                  <img src={assetUrl(UI_ICONS.times)} alt="" draggable={false} />
+                                  <span>时报</span>
                                   {v3 && !v3.quwanTimes.claimedP2 && <span className="h13-tag-new">NEW</span>}
                                 </button>
                                 <button
                                   type="button"
-                                  className={`hud-daily-link-btn${unreadMailCount > 0 ? ' is-mail-unread' : ''}`}
+                                  className={`h13-tr-util-pill${unreadMailCount > 0 ? ' is-mail-unread' : ''}`}
                                   onClick={() => {
                                     audio.playSfx('click');
                                     setActiveModal({ kind: 'mailbox' });
                                   }}
                                   title="新消息 · 精灵邮箱"
                                 >
-                                  <span className="h13-daily-link-main">
-                                    <img
-                                      src={assetUrl(UI_ICONS.mailbox)}
-                                      alt=""
-                                      className="h13-daily-icon"
-                                      draggable={false}
-                                    />
-                                    <span>精灵邮箱</span>
-                                  </span>
+                                  <img src={assetUrl(UI_ICONS.mailbox)} alt="" draggable={false} />
+                                  <span>邮箱</span>
                                   {unreadMailCount > 0 && (
                                     <span className="h13-tag-mail tabular">
                                       {unreadMailCount > 99 ? '99+' : unreadMailCount}
                                     </span>
                                   )}
                                 </button>
-                                <div style={{ display: 'flex', gap: 4, width: '100%' }}>
-                                  <button
-                                    type="button"
-                                    className="hud-daily-link-btn"
-                                    style={{ flex: 1, justifyContent: 'center', padding: '3px 4px', position: 'relative' }}
-                                    onClick={() => {
-                                      audio.playSfx('click');
-                                      setActiveModal({ kind: 'friends' });
-                                    }}
-                                    title="好友列表与小屋串门"
-                                  >
-                                    <span>好友</span>
-                                    {incomingFriendCount > 0 && (
-                                      <span className="h13-tag-mail tabular" style={{ marginLeft: 2 }}>
-                                        {incomingFriendCount > 9 ? '9+' : incomingFriendCount}
-                                      </span>
-                                    )}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="hud-daily-link-btn"
-                                    style={{ flex: 1, justifyContent: 'center', padding: '3px 4px' }}
-                                    onClick={() => {
-                                      audio.playSfx('click');
-                                      setActiveModal({ kind: 'leaderboard' });
-                                    }}
-                                    title="趣丸岛全服荣誉榜"
-                                  >
-                                    <span>榜单</span>
-                                  </button>
-                                </div>
+                                <button
+                                  type="button"
+                                  className="h13-tr-util-pill"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'friends' });
+                                  }}
+                                  title="好友列表与小屋串门"
+                                >
+                                  <span>好友</span>
+                                  {incomingFriendCount > 0 && (
+                                    <span className="h13-tag-mail tabular">
+                                      {incomingFriendCount > 9 ? '9+' : incomingFriendCount}
+                                    </span>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="h13-tr-util-pill"
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setActiveModal({ kind: 'leaderboard' });
+                                  }}
+                                  title="趣丸岛全服荣誉榜"
+                                >
+                                  <span>榜单</span>
+                                </button>
                               </div>
                               {unreadMailCount > 0 && (
                                 <MailAlertEnvelopeButton
@@ -8413,8 +8425,18 @@ export default function App() {
                   autoConnectStandalone={Boolean(authUser) && mpSnap.status !== 'connected'}
                   initialMode={activeModal.initialMode}
                   initialTab={activeModal.initialTab}
+                  autoJoinRoomCode={activeModal.autoJoinRoomCode}
+                  autoCreateFriendTarget={activeModal.autoCreateFriendTarget ?? duelInviteTarget}
+                  onFlushSaveBeforePvp={async () => {
+                    if (authUser && saveRef.current) {
+                      await saveSync.flushSave(saveRef.current).catch(() => false);
+                    }
+                  }}
                   onToast={showToast}
-                  onClose={() => setActiveModal(null)}
+                  onClose={() => {
+                    setDuelInviteTarget(null);
+                    setActiveModal(null);
+                  }}
                 />
               )}
 
@@ -8850,8 +8872,13 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       audio.playSfx('click');
+                      const code = pendingDuelInvite.roomCode;
                       setPendingDuelInvite(null);
-                      setActiveModal({ kind: 'pvp', initialTab: 'friend' });
+                      setActiveModal({
+                        kind: 'pvp',
+                        initialTab: 'friend',
+                        ...(code ? { autoJoinRoomCode: code } : {}),
+                      });
                     }}
                     style={{
                       padding: '4px 10px',

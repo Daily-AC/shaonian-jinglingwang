@@ -116,6 +116,11 @@ export function calcCrownGrade(ivs: Stats): 1 | 2 | 3 | 4 | 5 {
   return 1;
 }
 
+/** 判断精灵是否处于五品异色（显式异色标记或五品皇冠一律生效，防止历史存档异色不同步） */
+export function isSpriteShiny(inst: Pick<SpriteInstance, 'isShiny' | 'crownGrade'>): boolean {
+  return Boolean(inst.isShiny || inst.crownGrade >= 5);
+}
+
 /** 是否全六项满个体（31/31/31/31/31/31）——跟随时脚底亮起彩虹光圈！ */
 export function isMaxIvs(ivs: Stats): boolean {
   return ALL_STAT_KEYS.every((k) => ivs[k] >= MAX_IV);
@@ -432,7 +437,7 @@ export function createSpriteInstance(
     : { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 };
 
   const crownGrade = calcCrownGrade(ivs);
-  const isShiny = opts.isShiny ?? crownGrade === 5;
+  const isShiny = Boolean(opts.isShiny) || crownGrade >= 5;
   const gender: 'M' | 'F' = opts.gender ?? (rng() < 0.5 ? 'M' : 'F');
   const nature = opts.nature ?? '平常';
 
@@ -782,16 +787,16 @@ export function useQualityCapsule(
   costumeBonus?: CostumeBonus,
 ): { ok: boolean; newCrown: 1 | 2 | 3 | 4 | 5; unlockedShiny: boolean; message: string } {
   const prev = inst.crownGrade;
-  if (prev >= 5 && isMaxIvs(inst.ivs)) {
+  if (prev >= 5 && inst.isShiny && isMaxIvs(inst.ivs)) {
     return {
       ok: false,
       newCrown: 5,
       unlockedShiny: false,
-      message: '这只精灵已经是五品全满 31 个体极品啦！',
+      message: '这只精灵已经是五品全满 31 个体异色极品啦！',
     };
   }
   const target: 1 | 2 | 3 | 4 | 5 = prev >= 5 ? 5 : ((prev + 1) as 1 | 2 | 3 | 4 | 5);
-  const floor = prev >= 5 ? 31 : target === 5 ? 28 : getCrownIvRange(target)[0] + 1;
+  const floor = prev >= 5 ? (inst.isShiny ? 31 : 28) : target === 5 ? 28 : getCrownIvRange(target)[0] + 1;
   const beforeHp = calcStats(inst, costumeBonus).hp;
   for (const k of ALL_STAT_KEYS) {
     inst.ivs[k] = Math.max(inst.ivs[k], Math.min(MAX_IV, floor));
@@ -1004,7 +1009,7 @@ export function canUseItemOnPet(
 
   // 品质胶囊
   if (item.qualityUpgrade) {
-    if (pet.crownGrade >= 5) {
+    if (pet.crownGrade >= 5 && pet.isShiny) {
       return { ok: false, reason: '已达五品异色上限' };
     }
     return { ok: true };
