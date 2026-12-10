@@ -3,14 +3,22 @@
  * `battle_items`, `battle_switch`, `pvp_battle`).
  *
  * Unified PVE & PVP presentation kernel powered by PixiJS v8 + GSAP + real `src/engine/core.ts`
- * combat math. Strictly isolated from V1 UI/CSS.
+ * combat math + 100% bespoke hand-painted layered PNG HUD art (zero pure-CSS boxes/cards/bars
+ * and zero native browser `title` tooltips).
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ElementType, SkillDef, SpriteInstance, StatStages, StatusEffect } from '../../data/types.ts';
+import type {
+  ElementType,
+  SkillDef,
+  SpriteInstance,
+  StatStages,
+  StatusEffect,
+  WeatherType,
+} from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
-import { getTypeEffectiveness, STATUS_META, TYPE_META, WEATHER_META } from '../../data/typeChart.ts';
+import { getTypeEffectiveness, STATUS_META, WEATHER_META } from '../../data/typeChart.ts';
 import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import {
@@ -58,6 +66,73 @@ const STAT_LABELS: ReadonlyArray<{ key: keyof StatStages; label: string }> = [
   { key: 'spdef', label: '特防' },
   { key: 'spd', label: '速度' },
 ];
+
+type PlateFamily = 'fire' | 'water' | 'grass' | 'gold' | 'arcane' | 'earth';
+
+function resolvePlateFamily(el: ElementType): PlateFamily {
+  switch (el) {
+    case '火':
+    case '斗':
+    case '龙':
+      return 'fire';
+    case '水':
+      return 'water';
+    case '草':
+    case '虫':
+    case '毒':
+      return 'grass';
+    case '电':
+    case '圣':
+      return 'gold';
+    case '冰':
+    case '超':
+    case '鬼':
+    case '恶':
+    case '飞':
+      return 'arcane';
+    default:
+      return 'earth';
+  }
+}
+
+function resolveStatusPlatePath(status: Exclude<StatusEffect, 'none'>): string {
+  switch (status) {
+    case 'burn':
+      return './assets/v2/battle/status_burn.png';
+    case 'freeze':
+      return './assets/v2/battle/status_freeze.png';
+    case 'poison':
+    case 'leech':
+    case 'bruise':
+    case 'bind':
+      return './assets/v2/battle/status_poison.png';
+    case 'paralyze':
+    case 'stun':
+    case 'delay':
+      return './assets/v2/battle/status_paralyze.png';
+    default:
+      return './assets/v2/battle/status_sleep.png';
+  }
+}
+
+function resolveWeatherMedallionPath(weather: WeatherType): string | null {
+  switch (weather) {
+    case 'sunny':
+    case 'sand':
+      return './assets/v2/battle/weather_sunny.png';
+    case 'snow':
+    case 'rain':
+    case 'moon':
+      return './assets/v2/battle/weather_snow.png';
+    default:
+      return null;
+  }
+}
+
+function resolveElementShortLabel(el: ElementType): string {
+  if (el.length <= 1) return el;
+  return el.slice(0, 1);
+}
 
 function getHpTier(hp: number, maxHp: number): 'high' | 'mid' | 'low' {
   const pct = maxHp > 0 ? hp / maxHp : 0;
@@ -115,6 +190,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
   const [turn, setTurn] = useState(1);
   const [trayTab, setTrayTab] = useState<V2BattleTrayTab>('fight');
   const [hoveredSkillId, setHoveredSkillId] = useState<string | null>(null);
+  const [hoveredBagId, setHoveredBagId] = useState<string | null>(null);
+  const [hoveredWeather, setHoveredWeather] = useState(false);
   const [narration, setNarration] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<'none' | 'victory' | 'defeat' | 'fled'>('none');
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
@@ -265,7 +342,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
       const atkSp = getSpecies(atk.instance.speciesId);
       const atkMaxHp = calcStats(atk.instance).hp;
 
-      // Check pre-action status (freeze / paralyze / sleep / stun / confuse)
       const preCheck = checkPreActionStatus(atk.status, atkMaxHp);
       if (preCheck.clearedStatus) {
         const clearedFighter: V2BattleFighter = { ...atk, status: 'none' };
@@ -286,7 +362,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
         return 'ok';
       }
 
-      // Deduct PP cleanly
       if (attackerSide === 'player') {
         const curPp = atk.instance.skillPps[skill.id] ?? skill.pp;
         const nextInst: SpriteInstance = {
@@ -324,7 +399,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
         healAmt = Math.max(healAmt, Math.round(atkMaxHp * skill.healRatio));
       }
 
-      // Build concise stat-stage delta summary from SkillDef.statChanges
       const statParts: string[] = [];
       const nextAtkStages: StatStages = { ...atk.stages };
       const nextDefStages: StatStages = { ...def.stages };
@@ -342,7 +416,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
       }
       const statSummary = statParts.join(' · ');
 
-      // Status infliction check
       let appliedStatus: Exclude<StatusEffect, 'none'> | null = null;
       if (
         skill.status &&
@@ -405,7 +478,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
             updateFighterHp(attackerSide, attackerHpAfter);
           }
 
-          // Commit stat stage & status updates cleanly
           const nextAtkFighter: V2BattleFighter = {
             ...(attackerSide === 'player' ? playerFighterRef.current : enemyFighterRef.current),
             stages: nextAtkStages,
@@ -443,7 +515,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
     [preset.weather, updateFighterHp],
   );
 
-  // Handle faint replacement or battle outcome after any knockout
   const resolveAfterKnockout = useCallback(async (faintedSide: 'player' | 'enemy'): Promise<boolean> => {
     if (faintedSide === 'enemy') {
       const nextIdx = enemyPartyRef.current.findIndex((p, i) => i !== enemyIdxRef.current && p.hp > 0);
@@ -571,7 +642,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
             const fainted: 'player' | 'enemy' = step.side === 'player' ? 'enemy' : 'player';
             const ended = await resolveAfterKnockout(fainted);
             if (ended) return;
-            // Fainted side loses remaining action in this turn
             break;
           }
         }
@@ -614,7 +684,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
         setNarration(`回来吧！上场吧，【${sp.name}】！`);
         await stageRef.current?.syncFighter('player', candidate, true);
 
-        // Opponent gets their turn after player switches
         const eSkillId = pickAiSkill(
           enemyFighterRef.current.instance,
           playerFighterRef.current.instance,
@@ -641,9 +710,9 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
       if (!item || !slot || slot.count <= 0) return;
 
       void runLocked(async () => {
+        setHoveredBagId(null);
         setTrayTab('fight');
 
-        // Catch balls reserve handoff hook for Milestone 1.3 (Palworld-paced capture sequence)
         if (item.category === 'ball') {
           audio.playSfx('ballThrow');
           setNarration(`已准备投掷【${item.name}】——完整多段捕捉演出将在下一里程碑 1.3 接入！`);
@@ -652,7 +721,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
           return;
         }
 
-        // Deduct item count
         setBag((prev) =>
           prev.map((b) => (b.itemId === itemId ? { ...b, count: Math.max(0, b.count - 1) } : b)),
         );
@@ -687,7 +755,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
           await new Promise((r) => setTimeout(r, 560));
         }
 
-        // Opponent acts after item consumption
         const eSkillId = pickAiSkill(
           enemyFighterRef.current.instance,
           playerFighterRef.current.instance,
@@ -717,12 +784,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
   );
 
   // ESC Escape Hatch stack: 1. Close confirm dialog -> 2. Return Bag/Party to Fight -> 3. Open exit confirm
-  useV2EscapeHatch(
-    'v2-battle-confirm',
-    confirmExitOpen,
-    () => setConfirmExitOpen(false),
-    36,
-  );
+  useV2EscapeHatch('v2-battle-confirm', confirmExitOpen, () => setConfirmExitOpen(false), 36);
   useV2EscapeHatch(
     'v2-battle-subtray',
     !confirmExitOpen && trayTab !== 'fight' && !animating && outcome === 'none',
@@ -735,12 +797,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
     () => setConfirmExitOpen(true),
     28,
   );
-  useV2EscapeHatch(
-    'v2-battle-outcome-exit',
-    outcome !== 'none',
-    () => onExit(),
-    34,
-  );
+  useV2EscapeHatch('v2-battle-outcome-exit', outcome !== 'none', () => onExit(), 34);
   useV2FocusTrap(rootRef, stageStatus === 'ready');
 
   const pSp = getSpecies(playerFighter.instance.speciesId);
@@ -760,16 +817,128 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
     [enemyFighter.stages],
   );
 
-  const hexFightSrc = useMemo(() => assetUrl('./assets/v2/battle/hex_fight.png'), []);
-  const hexBagSrc = useMemo(() => assetUrl('./assets/v2/battle/hex_bag.png'), []);
-  const hexPartySrc = useMemo(() => assetUrl('./assets/v2/battle/hex_party.png'), []);
-  const hexRunSrc = useMemo(
-    () => assetUrl(preset.mode === 'pvp' ? './assets/v2/battle/hex_forfeit.png' : './assets/v2/battle/hex_run.png'),
+  // Pre-resolved hand-painted asset URLs
+  const art = useMemo(
+    () => ({
+      wingPlayer: assetUrl('./assets/v2/battle/hud_wing_player.png'),
+      wingEnemy: assetUrl('./assets/v2/battle/hud_wing_enemy.png'),
+      ballAlive: assetUrl('./assets/v2/battle/hud_ball_alive.png'),
+      ballActive: assetUrl('./assets/v2/battle/hud_ball_active.png'),
+      ballFainted: assetUrl('./assets/v2/battle/hud_ball_fainted.png'),
+      starGold: assetUrl('./assets/v2/battle/hud_star_gold.png'),
+      starRainbow: assetUrl('./assets/v2/battle/hud_star_rainbow.png'),
+      badgeStrong: assetUrl('./assets/v2/battle/badge_strong.png'),
+      badgeWeak: assetUrl('./assets/v2/battle/badge_weak.png'),
+      badgeImmune: assetUrl('./assets/v2/battle/badge_immune.png'),
+      statUp: assetUrl('./assets/v2/battle/stat_up.png'),
+      statDown: assetUrl('./assets/v2/battle/stat_down.png'),
+      partySlot: assetUrl('./assets/v2/battle/party_slot_frame.png'),
+      partySlotActive: assetUrl('./assets/v2/battle/party_slot_active.png'),
+      bagSlot: assetUrl('./assets/v2/battle/bag_slot_frame.png'),
+      narrationBanner: assetUrl('./assets/v2/battle/narration_banner.png'),
+      tooltipPlaque: assetUrl('./assets/v2/battle/tooltip_plaque.png'),
+      hexFight: assetUrl('./assets/v2/battle/hex_fight.png'),
+      hexBag: assetUrl('./assets/v2/battle/hex_bag.png'),
+      hexParty: assetUrl('./assets/v2/battle/hex_party.png'),
+      hexRun: assetUrl(
+        preset.mode === 'pvp'
+          ? './assets/v2/battle/hex_forfeit.png'
+          : './assets/v2/battle/hex_run.png',
+      ),
+      skillGold: assetUrl('./assets/v2/battle/skill_plate_gold.png'),
+    }),
     [preset.mode],
+  );
+
+  const weatherMedallionPath = resolveWeatherMedallionPath(preset.weather);
+  const weatherMedallionSrc = useMemo(
+    () => (weatherMedallionPath ? assetUrl(weatherMedallionPath) : null),
+    [weatherMedallionPath],
   );
 
   const showNarration = animating || narration !== null;
   const runBtnLabel = preset.mode === 'pvp' ? '认输' : '逃跑';
+
+  const renderCrownStars = (inst: SpriteInstance) => {
+    const grade = inst.crownGrade ?? 3;
+    const shiny = isSpriteShiny(inst);
+    return (
+      <div className="v2-bat-stars-row" aria-label={`${grade} 品品阶`}>
+        {Array.from({ length: grade }, (_, i) => {
+          const isRainbow = shiny && i === grade - 1;
+          return (
+            <img
+              key={i}
+              src={isRainbow ? art.starRainbow : art.starGold}
+              alt=""
+              className="v2-bat-star-icon"
+            />
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderBalls = (party: SpriteInstance[], activeIndex: number, label: string) => (
+    <div className="v2-bat-balls-row" aria-label={label}>
+      {party.map((pet, idx) => {
+        const fainted = pet.hp <= 0;
+        const active = idx === activeIndex && !fainted;
+        const src = fainted ? art.ballFainted : active ? art.ballActive : art.ballAlive;
+        return (
+          <img
+            key={pet.uid}
+            src={src}
+            alt=""
+            className={`v2-bat-ball-img${active ? ' v2-bat-ball-img--active' : ''}`}
+          />
+        );
+      })}
+    </div>
+  );
+
+  const renderStatusAndStages = (fighter: V2BattleFighter, stagesList: typeof STAT_LABELS, isEnemy: boolean) => {
+    if (fighter.status === 'none' && stagesList.length === 0) return null;
+    return (
+      <div className={`v2-bat-status-cluster${isEnemy ? ' v2-bat-status-cluster--enemy' : ''}`}>
+        {fighter.status !== 'none' && (
+          <div className="v2-bat-status-plaque" role="status">
+            <img
+              src={assetUrl(resolveStatusPlatePath(fighter.status))}
+              alt=""
+              className="v2-bat-status-plaque-img"
+            />
+            <span className="v2-bat-status-plaque-text">{STATUS_META[fighter.status].label}</span>
+          </div>
+        )}
+        {stagesList.map((st) => {
+          const v = fighter.stages[st.key];
+          const up = v > 0;
+          return (
+            <div key={st.key} className="v2-bat-stat-badge">
+              <img src={up ? art.statUp : art.statDown} alt="" className="v2-bat-stat-icon" />
+              <span className={`v2-bat-stat-text ${up ? 'v2-bat-stat-text--up' : 'v2-bat-stat-text--down'}`}>
+                {st.label}
+                {up ? `+${v}` : v}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderEffShield = (tag: 'strong' | 'weak' | 'immune', compact = false) => {
+    const src =
+      tag === 'strong' ? art.badgeStrong : tag === 'weak' ? art.badgeWeak : art.badgeImmune;
+    const glyph = tag === 'strong' ? '强' : tag === 'weak' ? '弱' : '无';
+    return (
+      <span className={`v2-bat-eff-crest${compact ? ' v2-bat-eff-crest--compact' : ''}`}>
+        <img src={src} alt="" className="v2-bat-eff-crest-img" />
+        <span className="v2-bat-eff-crest-text">{glyph}</span>
+      </span>
+    );
+  };
 
   return (
     <div
@@ -778,107 +947,93 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
       role="region"
       aria-label={`战斗舞台：${preset.title}`}
       data-v2-screen={`battle_${preset.mode}`}
+      data-v2-turn={turn}
     >
       <span className="v2-bat-sr-only" tabIndex={-1} data-v2-autofocus="true" />
       <div ref={pixiHostRef} className="v2-bat-pixi" />
 
-      {/* Top Symmetric Fighting-Game Dual HP HUD */}
+      {/* Top Symmetric Hand-Painted Metallic Dual HP HUD */}
       <div className="v2-bat-top">
         {/* Left Wing: Player */}
-        <div className="v2-bat-wing">
-          <div className="v2-bat-bar-row">
-            <div className="v2-bat-id-box">
-              <div className="v2-bat-lv-row">
-                <span className="v2-bat-lv">Lv.{playerFighter.instance.level}</span>
-                <span
-                  className={`v2-bat-gender ${playerFighter.instance.gender === 'F' ? 'v2-bat-gender--f' : 'v2-bat-gender--m'}`}
-                >
-                  {playerFighter.instance.gender === 'F' ? '♀' : '♂'}
-                </span>
-                {pSp.types.map((t) => (
-                  <span
-                    key={t}
-                    className="v2-bat-el-badge"
-                    style={{ background: TYPE_META[t].bg, borderColor: TYPE_META[t].border }}
-                  >
-                    {t}
-                  </span>
-                ))}
-              </div>
-              <div className="v2-bat-nameplate v2-bat-nameplate--player">{pSp.name}</div>
-            </div>
-
-            <div className="v2-bat-hp-col">
-              <div className="v2-bat-hp-meta-row">
-                <span className="v2-bat-types-inline">
-                  {isSpriteShiny(playerFighter.instance) && (
-                    <span className="v2-bat-shiny-tag">异色五品</span>
-                  )}
-                </span>
-                <span className="v2-bat-trainer-tag">第 {turn} 回合</span>
-              </div>
-              <div className="v2-bat-hp-shell v2-bat-hp-shell--player">
-                <div className="v2-bat-hp-track">
-                  <div className="v2-bat-hp-chase" style={{ width: `${pHpPct}%` }} />
-                  <div
-                    className={`v2-bat-hp-fill v2-bat-hp-fill--${getHpTier(playerFighter.instance.hp, pMaxHp)}`}
-                    style={{ width: `${pHpPct}%` }}
-                  />
-                  <div className="v2-bat-hp-num" data-v2-hp="player">
-                    {playerFighter.instance.hp} / {pMaxHp}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="v2-bat-balls-row" aria-label="我方出战阵容">
-            {playerParty.map((pet, idx) => (
-              <span
-                key={pet.uid}
-                className={`v2-bat-ball-dot${idx === playerIdx ? ' v2-bat-ball-dot--active' : ''}${pet.hp <= 0 ? ' v2-bat-ball-dot--fainted' : ''}`}
+        <div className="v2-bat-wing-wrap v2-bat-wing-wrap--player">
+          <div className="v2-bat-wing-frame">
+            {/* Layer 1: Live Animated HP Track behind punched-out metallic bezel */}
+            <div className="v2-bat-hp-window v2-bat-hp-window--player">
+              <div className="v2-bat-hp-chase" style={{ width: `${pHpPct}%` }} />
+              <div
+                className={`v2-bat-hp-fill v2-bat-hp-fill--${getHpTier(playerFighter.instance.hp, pMaxHp)}`}
+                style={{ width: `${pHpPct}%` }}
               />
-            ))}
+            </div>
+
+            {/* Layer 2: Hand-Painted Sculpted Metallic Armor Frame */}
+            <img src={art.wingPlayer} alt="" className="v2-bat-wing-img" />
+
+            {/* Layer 3: Socketed Dynamic Overlays */}
+            <div className="v2-bat-tab-socket v2-bat-tab-socket--player">
+              <span className="v2-bat-lv">Lv.{playerFighter.instance.level}</span>
+              <span
+                className={`v2-bat-gender ${playerFighter.instance.gender === 'F' ? 'v2-bat-gender--f' : 'v2-bat-gender--m'}`}
+              >
+                {playerFighter.instance.gender === 'F' ? '♀' : '♂'}
+              </span>
+            </div>
+
+            <div className="v2-bat-el-orbs v2-bat-el-orbs--player">
+              {pSp.types.map((t) => (
+                <span key={t} className="v2-bat-el-orb">
+                  <img
+                    src={assetUrl(`./assets/v2/battle/el_orb_${resolvePlateFamily(t)}.png`)}
+                    alt=""
+                    className="v2-bat-el-orb-img"
+                  />
+                  <span className="v2-bat-el-orb-char">{resolveElementShortLabel(t)}</span>
+                </span>
+              ))}
+            </div>
+
+            <div className="v2-bat-stars-anchor v2-bat-stars-anchor--player">
+              {renderCrownStars(playerFighter.instance)}
+            </div>
+
+            <div className="v2-bat-name-socket v2-bat-name-socket--player">{pSp.name}</div>
+
+            <div className="v2-bat-hp-num v2-bat-hp-num--player" data-v2-hp="player">
+              {playerFighter.instance.hp} / {pMaxHp}
+            </div>
           </div>
 
-          {(playerFighter.status !== 'none' || pStagesList.length > 0) && (
-            <div className="v2-bat-chips-stack">
-              {playerFighter.status !== 'none' && (
-                <span
-                  className="v2-bat-chip"
-                  style={{
-                    background: STATUS_META[playerFighter.status].bg,
-                    borderColor: STATUS_META[playerFighter.status].border,
-                  }}
-                >
-                  {STATUS_META[playerFighter.status].label}
-                </span>
-              )}
-              {pStagesList.map((st) => {
-                const v = playerFighter.stages[st.key];
-                return (
-                  <span
-                    key={st.key}
-                    className={`v2-bat-chip ${v > 0 ? 'v2-bat-chip--up' : 'v2-bat-chip--down'}`}
-                  >
-                    {v > 0 ? '↑' : '↓'} {st.label} {v > 0 ? `+${v}` : v}
-                  </span>
-                );
-              })}
-            </div>
-          )}
+          <div className="v2-bat-sub-row v2-bat-sub-row--player">
+            {renderBalls(playerParty, playerIdx, '我方出战阵容')}
+            {renderStatusAndStages(playerFighter, pStagesList, false)}
+          </div>
         </div>
 
-        {/* Center Crest: Weather (when active) & PVP Turn Timer */}
+        {/* Center Crest: Hand-Painted Weather Medallion + Dramatic Comic PVP Countdown */}
         <div className="v2-bat-center-crest">
-          {preset.weather !== 'clear' && (
-            <div className="v2-bat-weather-pill" title={WEATHER_META[preset.weather].effectTip}>
-              {WEATHER_META[preset.weather].label}
+          {weatherMedallionSrc && preset.weather !== 'clear' && (
+            <div
+              className="v2-bat-weather-crest"
+              onMouseEnter={() => setHoveredWeather(true)}
+              onMouseLeave={() => setHoveredWeather(false)}
+            >
+              <img src={weatherMedallionSrc} alt="" className="v2-bat-weather-img" />
+              <span className="v2-bat-weather-name">{WEATHER_META[preset.weather].label}</span>
+              {hoveredWeather && (
+                <div className="v2-bat-weather-tip" role="tooltip">
+                  <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
+                  <div className="v2-bat-weather-tip-body">
+                    <strong>{WEATHER_META[preset.weather].label}</strong>
+                    <span>{WEATHER_META[preset.weather].effectTip}</span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
+
           {pvpSecondsLeft !== null && outcome === 'none' && (
             <div
-              className={`v2-bat-pvp-timer${pvpSecondsLeft <= 5 ? ' v2-bat-pvp-timer--urgent' : ''}`}
+              className={`v2-bat-pvp-numeral${pvpSecondsLeft <= 5 ? ' v2-bat-pvp-numeral--urgent' : ''}`}
               aria-label={`剩余操作时间 ${pvpSecondsLeft} 秒`}
             >
               {pvpSecondsLeft}
@@ -886,160 +1041,136 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
           )}
         </div>
 
-        {/* Right Wing: Opponent (Mirrored) */}
-        <div className="v2-bat-wing v2-bat-wing--enemy">
-          <div className="v2-bat-bar-row">
-            <div className="v2-bat-id-box">
-              <div className="v2-bat-lv-row">
-                <span className="v2-bat-lv">Lv.{enemyFighter.instance.level}</span>
-                <span
-                  className={`v2-bat-gender ${enemyFighter.instance.gender === 'F' ? 'v2-bat-gender--f' : 'v2-bat-gender--m'}`}
-                >
-                  {enemyFighter.instance.gender === 'F' ? '♀' : '♂'}
-                </span>
-                {eSp.types.map((t) => (
-                  <span
-                    key={t}
-                    className="v2-bat-el-badge"
-                    style={{ background: TYPE_META[t].bg, borderColor: TYPE_META[t].border }}
-                  >
-                    {t}
-                  </span>
-                ))}
-              </div>
-              <div className="v2-bat-nameplate v2-bat-nameplate--enemy">{eSp.name}</div>
-            </div>
-
-            <div className="v2-bat-hp-col">
-              <div className="v2-bat-hp-meta-row">
-                <span className="v2-bat-trainer-tag">
-                  {preset.opponentTrainerName ?? '野生精灵'}
-                </span>
-                <span className="v2-bat-types-inline">
-                  {isSpriteShiny(enemyFighter.instance) && (
-                    <span className="v2-bat-shiny-tag">异色五品</span>
-                  )}
-                </span>
-              </div>
-              <div className="v2-bat-hp-shell v2-bat-hp-shell--enemy">
-                <div className="v2-bat-hp-track">
-                  <div className="v2-bat-hp-chase" style={{ width: `${eHpPct}%` }} />
-                  <div
-                    className={`v2-bat-hp-fill v2-bat-hp-fill--${getHpTier(enemyFighter.instance.hp, eMaxHp)}`}
-                    style={{ width: `${eHpPct}%` }}
-                  />
-                  <div className="v2-bat-hp-num" data-v2-hp="enemy">
-                    {enemyFighter.instance.hp} / {eMaxHp}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="v2-bat-balls-row" aria-label="敌方阵容">
-            {enemyParty.map((pet, idx) => (
-              <span
-                key={pet.uid}
-                className={`v2-bat-ball-dot${idx === enemyIdx ? ' v2-bat-ball-dot--active' : ''}${pet.hp <= 0 ? ' v2-bat-ball-dot--fainted' : ''}`}
+        {/* Right Wing: Opponent (Exact Mirrored Metallic Armor) */}
+        <div className="v2-bat-wing-wrap v2-bat-wing-wrap--enemy">
+          <div className="v2-bat-wing-frame">
+            <div className="v2-bat-hp-window v2-bat-hp-window--enemy">
+              <div className="v2-bat-hp-chase" style={{ width: `${eHpPct}%` }} />
+              <div
+                className={`v2-bat-hp-fill v2-bat-hp-fill--${getHpTier(enemyFighter.instance.hp, eMaxHp)}`}
+                style={{ width: `${eHpPct}%` }}
               />
-            ))}
+            </div>
+
+            <img src={art.wingEnemy} alt="" className="v2-bat-wing-img" />
+
+            <div className="v2-bat-tab-socket v2-bat-tab-socket--enemy">
+              <span
+                className={`v2-bat-gender ${enemyFighter.instance.gender === 'F' ? 'v2-bat-gender--f' : 'v2-bat-gender--m'}`}
+              >
+                {enemyFighter.instance.gender === 'F' ? '♀' : '♂'}
+              </span>
+              <span className="v2-bat-lv">Lv.{enemyFighter.instance.level}</span>
+            </div>
+
+            <div className="v2-bat-el-orbs v2-bat-el-orbs--enemy">
+              {eSp.types.map((t) => (
+                <span key={t} className="v2-bat-el-orb">
+                  <img
+                    src={assetUrl(`./assets/v2/battle/el_orb_${resolvePlateFamily(t)}.png`)}
+                    alt=""
+                    className="v2-bat-el-orb-img"
+                  />
+                  <span className="v2-bat-el-orb-char">{resolveElementShortLabel(t)}</span>
+                </span>
+              ))}
+            </div>
+
+            <div className="v2-bat-stars-anchor v2-bat-stars-anchor--enemy">
+              {renderCrownStars(enemyFighter.instance)}
+            </div>
+
+            <div className="v2-bat-name-socket v2-bat-name-socket--enemy">{eSp.name}</div>
+
+            <div className="v2-bat-hp-num v2-bat-hp-num--enemy" data-v2-hp="enemy">
+              {enemyFighter.instance.hp} / {eMaxHp}
+            </div>
           </div>
 
-          {(enemyFighter.status !== 'none' || eStagesList.length > 0) && (
-            <div className="v2-bat-chips-stack">
-              {enemyFighter.status !== 'none' && (
-                <span
-                  className="v2-bat-chip"
-                  style={{
-                    background: STATUS_META[enemyFighter.status].bg,
-                    borderColor: STATUS_META[enemyFighter.status].border,
-                  }}
-                >
-                  {STATUS_META[enemyFighter.status].label}
-                </span>
-              )}
-              {eStagesList.map((st) => {
-                const v = enemyFighter.stages[st.key];
-                return (
-                  <span
-                    key={st.key}
-                    className={`v2-bat-chip ${v > 0 ? 'v2-bat-chip--up' : 'v2-bat-chip--down'}`}
-                  >
-                    {v > 0 ? '↑' : '↓'} {st.label} {v > 0 ? `+${v}` : v}
-                  </span>
-                );
-              })}
-            </div>
-          )}
+          <div className="v2-bat-sub-row v2-bat-sub-row--enemy">
+            {renderBalls(enemyParty, enemyIdx, '敌方阵容')}
+            {renderStatusAndStages(enemyFighter, eStagesList, true)}
+          </div>
         </div>
       </div>
 
-      {/* Bottom Asymmetric Angled Comic Command Console */}
+      {/* Bottom Asymmetric Comic Command Console */}
       <div className="v2-bat-console">
         <div className="v2-bat-deck-bg" aria-hidden="true">
           <div className="v2-bat-deck-bg-inner" />
         </div>
+
         <div className="v2-bat-deck-content">
           <div className="v2-bat-tray">
-              {showNarration ? (
-                <div className="v2-bat-narration" role="status" aria-live="polite">
-                  {narration ?? '战斗演出进行中…'}
-                </div>
-              ) : trayTab === 'fight' ? (
-                <div className="v2-bat-skills-grid" role="group" aria-label="技能指令">
-                  {playerFighter.instance.skillIds.slice(0, 4).map((sid) => {
-                    const sk = getSkill(sid);
-                    const ppLeft = playerFighter.instance.skillPps[sid] ?? sk.pp;
-                    const eff =
-                      sk.category === '变化'
-                        ? { mult: 1, immune: false, tag: 'normal' as const, label: '' }
-                        : getTypeEffectiveness(sk.type, eSp.types);
-                    const typeMeta = TYPE_META[sk.type];
-                    const isHovered = hoveredSkillId === sid;
-                    return (
-                      <div key={sid} className="v2-bat-skill-wrap">
-                        {eff.tag !== 'normal' && (
-                          <span className={`v2-bat-eff-stamp v2-bat-eff-stamp--${eff.tag}`}>
-                            {eff.tag === 'strong' ? '强' : eff.tag === 'weak' ? '弱' : '无'}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          className="v2-bat-skill-card"
-                          data-v2-skill={sid}
-                          disabled={animating || ppLeft <= 0 || outcome !== 'none'}
-                          onMouseEnter={() => {
-                            audio.playSfx('hover');
-                            setHoveredSkillId(sid);
-                          }}
-                          onMouseLeave={() => setHoveredSkillId((cur) => (cur === sid ? null : cur))}
-                          onFocus={() => setHoveredSkillId(sid)}
-                          onBlur={() => setHoveredSkillId((cur) => (cur === sid ? null : cur))}
-                          onClick={() => handleUseSkill(sid)}
-                        >
-                          <div
-                            className="v2-bat-skill-face"
-                            style={{
-                              background: `linear-gradient(180deg, ${typeMeta.highlight} 0%, ${typeMeta.cardBg} 32%, ${typeMeta.border} 100%)`,
-                            }}
-                          >
-                            <div className="v2-bat-skill-top">
-                              <span className="v2-bat-skill-name">{sk.name}</span>
-                              <span className="v2-bat-skill-el-pill">
-                                {sk.type}·{sk.category}
-                              </span>
-                            </div>
-                            <div className="v2-bat-skill-bottom">
-                              <span>威力 {sk.power > 0 ? sk.power : '—'}</span>
-                              <span className={ppLeft <= 2 ? 'v2-bat-skill-pp--low' : undefined}>
-                                PP {ppLeft}/{sk.pp}
-                              </span>
-                            </div>
-                          </div>
-                        </button>
+            {showNarration ? (
+              <div className="v2-bat-narration-wrap" role="status" aria-live="polite">
+                <img src={art.narrationBanner} alt="" className="v2-bat-narration-img" />
+                <div className="v2-bat-narration-text">{narration ?? '战斗演出进行中…'}</div>
+              </div>
+            ) : trayTab === 'fight' ? (
+              <div className="v2-bat-skills-grid" role="group" aria-label="技能指令">
+                {playerFighter.instance.skillIds.slice(0, 4).map((sid) => {
+                  const sk = getSkill(sid);
+                  const ppLeft = playerFighter.instance.skillPps[sid] ?? sk.pp;
+                  const eff =
+                    sk.category === '变化'
+                      ? { mult: 1, immune: false, tag: 'normal' as const, label: '' }
+                      : getTypeEffectiveness(sk.type, eSp.types);
+                  const fam = resolvePlateFamily(sk.type);
+                  const plateSrc = assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`);
+                  const isHovered = hoveredSkillId === sid;
+                  const disabled = animating || ppLeft <= 0 || outcome !== 'none';
 
-                        {isHovered && (
-                          <div className="v2-bat-skill-tip" role="tooltip">
+                  return (
+                    <div key={sid} className="v2-bat-skill-wrap">
+                      {eff.tag !== 'normal' && renderEffShield(eff.tag)}
+
+                      <button
+                        type="button"
+                        className={`v2-bat-skill-btn${isHovered && !disabled ? ' v2-bat-skill-btn--lit' : ''}`}
+                        data-v2-skill={sid}
+                        disabled={disabled}
+                        onMouseEnter={() => {
+                          audio.playSfx('hover');
+                          setHoveredSkillId(sid);
+                        }}
+                        onMouseLeave={() => setHoveredSkillId((cur) => (cur === sid ? null : cur))}
+                        onFocus={() => setHoveredSkillId(sid)}
+                        onBlur={() => setHoveredSkillId((cur) => (cur === sid ? null : cur))}
+                        onClick={() => handleUseSkill(sid)}
+                      >
+                        <img
+                          src={isHovered && !disabled ? art.skillGold : plateSrc}
+                          alt=""
+                          className="v2-bat-skill-plate-img"
+                        />
+
+                        {/* Left Medallion Socket: Bold Element Kanji + Category */}
+                        <div className="v2-bat-skill-orb-col">
+                          <span className="v2-bat-skill-el-char">{resolveElementShortLabel(sk.type)}</span>
+                          <span className="v2-bat-skill-cat">{sk.category}</span>
+                        </div>
+
+                        {/* Right Enamel Column: Name, Power, PP */}
+                        <div className="v2-bat-skill-info-col">
+                          <span className="v2-bat-skill-name">{sk.name}</span>
+                          <div className="v2-bat-skill-stat-row">
+                            <span className="v2-bat-skill-k">威力</span>
+                            <span className="v2-bat-skill-v">{sk.power > 0 ? sk.power : '—'}</span>
+                          </div>
+                          <div className="v2-bat-skill-stat-row">
+                            <span className="v2-bat-skill-k">PP</span>
+                            <span className={`v2-bat-skill-v${ppLeft <= 2 ? ' v2-bat-skill-pp--low' : ''}`}>
+                              {ppLeft}/{sk.pp}
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+
+                      {isHovered && (
+                        <div className="v2-bat-skill-tip" role="tooltip">
+                          <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
+                          <div className="v2-bat-skill-tip-inner">
                             <div className="v2-bat-skill-tip-head">
                               <span className="v2-bat-skill-tip-name">{sk.name}</span>
                               <span className="v2-bat-skill-tip-cat">
@@ -1049,212 +1180,285 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
                             <p className="v2-bat-skill-tip-desc">{sk.description}</p>
                             {eff.label && <div className="v2-bat-skill-tip-eff">{eff.label}</div>}
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : trayTab === 'party' ? (
-                <div className="v2-bat-party-grid" role="group" aria-label="切换出战精灵">
-                  {playerParty.map((pet, idx) => {
-                    const sp = getSpecies(pet.speciesId);
-                    const isActive = idx === playerIdx;
-                    const fainted = pet.hp <= 0;
-                    const counter = !isActive && !fainted ? getBestPartyCounterTag(pet, eSp.types) : null;
-                    const petMaxHp = calcStats(pet).hp;
-                    const hpPct = Math.round((pet.hp / Math.max(1, petMaxHp)) * 100);
-                    return (
-                      <button
-                        key={pet.uid}
-                        type="button"
-                        data-v2-switch-idx={idx}
-                        className={`v2-bat-pet-slot${isActive ? ' v2-bat-pet-slot--active' : ''}${fainted ? ' v2-bat-pet-slot--fainted' : ''}`}
-                        disabled={animating || isActive || fainted || outcome !== 'none'}
-                        onClick={() => handleSwitchPet(idx)}
-                      >
-                        {isActive && <span className="v2-bat-pet-tag">出战</span>}
-                        {counter && (
-                          <span
-                            className={`v2-bat-eff-stamp v2-bat-eff-stamp--${counter}`}
-                            style={{ left: 'auto', right: 4, top: 4 }}
-                          >
-                            {counter === 'strong' ? '强' : '弱'}
-                          </span>
-                        )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : trayTab === 'party' ? (
+              <div className="v2-bat-party-grid" role="group" aria-label="切换出战精灵">
+                {playerParty.map((pet, idx) => {
+                  const sp = getSpecies(pet.speciesId);
+                  const isActive = idx === playerIdx;
+                  const fainted = pet.hp <= 0;
+                  const counter = !isActive && !fainted ? getBestPartyCounterTag(pet, eSp.types) : null;
+                  const petMaxHp = calcStats(pet).hp;
+                  const hpPct = Math.round((pet.hp / Math.max(1, petMaxHp)) * 100);
+                  const hpTier = getHpTier(pet.hp, petMaxHp);
+
+                  return (
+                    <button
+                      key={pet.uid}
+                      type="button"
+                      data-v2-switch-idx={idx}
+                      className={`v2-bat-pet-slot${isActive ? ' v2-bat-pet-slot--active' : ''}${fainted ? ' v2-bat-pet-slot--fainted' : ''}`}
+                      disabled={animating || isActive || fainted || outcome !== 'none'}
+                      onClick={() => handleSwitchPet(idx)}
+                    >
+                      <img
+                        src={isActive ? art.partySlotActive : art.partySlot}
+                        alt=""
+                        className="v2-bat-slot-frame-img"
+                      />
+
+                      {/* Upper Zoomed Portrait Window */}
+                      <div className="v2-bat-pet-portrait-well">
                         <img
                           src={assetUrl(getSpriteAssetPath(pet.speciesId, isSpriteShiny(pet)))}
                           alt={sp.name}
-                          className="v2-bat-pet-img"
+                          className="v2-bat-pet-portrait-img"
                         />
-                        <span className="v2-bat-pet-name">{sp.name}</span>
-                        <div className="v2-bat-pet-hpbar">
-                          <div className="v2-bat-pet-hpfill" style={{ width: `${hpPct}%` }} />
+                        <div className="v2-bat-pet-meta-strip">
+                          <span className="v2-bat-pet-lv">Lv.{pet.level}</span>
+                          <span className="v2-bat-pet-hpnum">
+                            {pet.hp}/{petMaxHp}
+                          </span>
                         </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="v2-bat-bag-row" role="group" aria-label="战斗道具栏">
-                  {bag.map((slot) => {
-                    const item = ITEMS[slot.itemId];
-                    if (!item) return null;
-                    return (
+                        <div className="v2-bat-pet-hpbar">
+                          <div
+                            className={`v2-bat-pet-hpfill v2-bat-hp-fill--${hpTier}`}
+                            style={{ width: `${hpPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Lower Riveted Nameplate Bar */}
+                      <span className="v2-bat-pet-name">{sp.name}</span>
+
+                      {isActive && <span className="v2-bat-pet-active-stamp">出战</span>}
+                      {counter && (
+                        <span className="v2-bat-pet-counter-pos">{renderEffShield(counter, true)}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="v2-bat-bag-row" role="group" aria-label="战斗道具栏">
+                {bag.map((slot) => {
+                  const item = ITEMS[slot.itemId];
+                  if (!item) return null;
+                  const isHovered = hoveredBagId === slot.itemId;
+                  return (
+                    <div key={slot.itemId} className="v2-bat-bag-wrap">
                       <button
-                        key={slot.itemId}
                         type="button"
                         data-v2-bag-item={slot.itemId}
                         className="v2-bat-item-card"
                         disabled={animating || slot.count <= 0 || outcome !== 'none'}
+                        onMouseEnter={() => {
+                          audio.playSfx('hover');
+                          setHoveredBagId(slot.itemId);
+                        }}
+                        onMouseLeave={() =>
+                          setHoveredBagId((cur) => (cur === slot.itemId ? null : cur))
+                        }
+                        onFocus={() => setHoveredBagId(slot.itemId)}
+                        onBlur={() => setHoveredBagId((cur) => (cur === slot.itemId ? null : cur))}
                         onClick={() => handleUseBattleItem(slot.itemId)}
                       >
+                        <img src={art.bagSlot} alt="" className="v2-bat-slot-frame-img" />
                         <span className="v2-bat-item-count">×{slot.count}</span>
-                        {item.iconPath && (
-                          <img src={assetUrl(item.iconPath)} alt={item.name} className="v2-bat-item-img" />
-                        )}
+                        <div className="v2-bat-item-pedestal-zone">
+                          {item.iconPath && (
+                            <img
+                              src={assetUrl(item.iconPath)}
+                              alt={item.name}
+                              className="v2-bat-item-img"
+                            />
+                          )}
+                        </div>
                         <span className="v2-bat-item-name">{item.name}</span>
-                        <span className="v2-bat-item-eff">{item.shortEffect}</span>
                       </button>
-                    );
-                  })}
-                </div>
-              )}
+
+                      {isHovered && (
+                        <div className="v2-bat-bag-tip" role="tooltip">
+                          <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
+                          <div className="v2-bat-skill-tip-inner">
+                            <div className="v2-bat-skill-tip-head">
+                              <span className="v2-bat-skill-tip-name">{item.name}</span>
+                              <span className="v2-bat-skill-tip-cat">{item.shortEffect}</span>
+                            </div>
+                            <p className="v2-bat-skill-tip-desc">{item.description}</p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Right 27%: 4 Staggered Hand-Painted Bronze-Gold Hexagon Action Buttons */}
+        {/* Right 27%: 4 Staggered Hand-Painted Bronze-Gold Hexagon Action Buttons (ZERO native title tooltips) */}
         <div className="v2-bat-hex-cluster" role="group" aria-label="战斗主操作">
           <button
             type="button"
             data-v2-hex="fight"
+            aria-label="战斗技能"
             className={`v2-bat-hex-btn v2-bat-hex-btn--fight${trayTab === 'fight' ? ' v2-bat-hex-btn--active' : ''}`}
             disabled={animating || outcome !== 'none'}
             onClick={() => {
               audio.playSfx('click');
+              setHoveredBagId(null);
               setTrayTab('fight');
             }}
           >
-            <img src={hexFightSrc} alt="" className="v2-bat-hex-img" />
+            <img src={art.hexFight} alt="" className="v2-bat-hex-img" />
             <span className="v2-bat-hex-label">战斗</span>
           </button>
 
           <button
             type="button"
             data-v2-hex="bag"
+            aria-label={preset.forbidItems ? '当前赛制禁止使用道具' : '战斗道具与精灵球'}
             className={`v2-bat-hex-btn v2-bat-hex-btn--bag${trayTab === 'bag' ? ' v2-bat-hex-btn--active' : ''}`}
             disabled={animating || preset.forbidItems || outcome !== 'none'}
-            title={preset.forbidItems ? '当前赛制禁止使用背包道具' : '使用战斗道具与精灵球'}
             onClick={() => {
               audio.playSfx('click');
+              setHoveredSkillId(null);
               setTrayTab('bag');
             }}
           >
-            <img src={hexBagSrc} alt="" className="v2-bat-hex-img" />
+            <img src={art.hexBag} alt="" className="v2-bat-hex-img" />
             <span className="v2-bat-hex-label">道具</span>
           </button>
 
           <button
             type="button"
             data-v2-hex="party"
+            aria-label="切换出战精灵"
             className={`v2-bat-hex-btn v2-bat-hex-btn--party${trayTab === 'party' ? ' v2-bat-hex-btn--active' : ''}`}
             disabled={animating || outcome !== 'none'}
             onClick={() => {
               audio.playSfx('click');
+              setHoveredSkillId(null);
+              setHoveredBagId(null);
               setTrayTab('party');
             }}
           >
-            <img src={hexPartySrc} alt="" className="v2-bat-hex-img" />
+            <img src={art.hexParty} alt="" className="v2-bat-hex-img" />
             <span className="v2-bat-hex-label">精灵</span>
           </button>
 
           <button
             type="button"
             data-v2-hex="run"
+            aria-label={runBtnLabel}
             className="v2-bat-hex-btn v2-bat-hex-btn--run"
             disabled={animating || preset.forbidRun || outcome !== 'none'}
-            title={preset.forbidRun ? '正式道馆考核中禁止逃跑（按 ESC 可退出预览）' : runBtnLabel}
             onClick={() => {
               audio.playSfx('click');
               setConfirmExitOpen(true);
             }}
           >
-            <img src={hexRunSrc} alt="" className="v2-bat-hex-img" />
+            <img src={art.hexRun} alt="" className="v2-bat-hex-img" />
             <span className="v2-bat-hex-label">{runBtnLabel}</span>
           </button>
         </div>
       </div>
 
-      {/* Safety Confirm Modal (Flee / PVP Forfeit / ESC Exit) */}
+      {/* Safety Confirm Modal (Hand-Painted Filigree Bronze-Walnut Plaque) */}
       {confirmExitOpen && outcome === 'none' && (
         <div className="v2-bat-modal-backdrop" role="dialog" aria-modal="true" aria-label="确认离开战斗">
           <div className="v2-bat-modal-card">
-            <h3 className="v2-bat-modal-title">
-              {preset.mode === 'pvp' ? '确认认输退出对局？' : '确认撤离当前战斗？'}
-            </h3>
-            <p className="v2-bat-modal-body">
-              {preset.mode === 'pvp'
-                ? '认输将直接判定本局落败并结算竞技积分，确定要放弃对局吗？'
-                : '离开当前战斗舞台将返回 V2 验收台（可随时切换野外/道馆/BOSS/PVP 预设）。'}
-            </p>
-            <div className="v2-bat-modal-actions">
-              <button
-                type="button"
-                className="v2-btn v2-btn--secondary"
-                onClick={() => setConfirmExitOpen(false)}
-              >
-                继续战斗
-              </button>
-              <button
-                type="button"
-                className="v2-btn v2-btn--danger"
-                onClick={() => {
-                  setConfirmExitOpen(false);
-                  onExit();
-                }}
-              >
-                {preset.mode === 'pvp' ? '确认认输' : '确认撤离'}
-              </button>
+            <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
+            <div className="v2-bat-modal-inner">
+              <h3 className="v2-bat-modal-title">
+                {preset.mode === 'pvp' ? '确认认输退出对局？' : '确认撤离当前战斗？'}
+              </h3>
+              <p className="v2-bat-modal-body">
+                {preset.mode === 'pvp'
+                  ? '认输将直接判定本局落败并结算竞技积分，确定要放弃对局吗？'
+                  : '离开当前战斗后将返回验收台或原地图，进度不会丢失。'}
+              </p>
+              <div className="v2-bat-modal-actions">
+                <button
+                  type="button"
+                  className="v2-bat-dialog-btn v2-bat-dialog-btn--cancel"
+                  onClick={() => setConfirmExitOpen(false)}
+                >
+                  继续战斗
+                </button>
+                <button
+                  type="button"
+                  className="v2-bat-dialog-btn v2-bat-dialog-btn--danger"
+                  onClick={() => {
+                    setConfirmExitOpen(false);
+                    setOutcome('fled');
+                    onExit();
+                  }}
+                >
+                  {preset.mode === 'pvp' ? '确认认输' : '确认离开'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Concise Battle Outcome Banner (full 1.4 victory/defeat plaque comes in next milestone) */}
-      {outcome !== 'none' && (
-        <div className="v2-bat-modal-backdrop" role="dialog" aria-modal="true" aria-label="战斗结束">
+      {/* Battle Outcome Modal (Hand-Painted Plaque) */}
+      {outcome !== 'none' && outcome !== 'fled' && (
+        <div className="v2-bat-modal-backdrop" role="dialog" aria-modal="true" aria-label="战斗结算">
           <div className="v2-bat-modal-card">
-            <h3 className="v2-bat-modal-title">
-              {outcome === 'victory' ? '战斗胜利！' : '队伍精疲力竭'}
-            </h3>
-            <p className="v2-bat-modal-body">
-              {narration ?? (outcome === 'victory' ? '成功击败对手！' : '调整阵容后再来挑战。')}
-            </p>
-            <div className="v2-bat-modal-actions">
-              <button type="button" className="v2-btn v2-btn--primary" onClick={onExit}>
-                返回验收台切换模式
-              </button>
+            <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
+            <div className="v2-bat-modal-inner">
+              <h3 className="v2-bat-modal-title">
+                {outcome === 'victory' ? '战斗胜利！' : '战斗惜败'}
+              </h3>
+              <p className="v2-bat-modal-body">
+                {narration ?? (outcome === 'victory' ? '成功击败对手！' : '请调整出战顺序再战。')}
+              </p>
+              <div className="v2-bat-modal-actions">
+                <button
+                  type="button"
+                  className="v2-bat-dialog-btn v2-bat-dialog-btn--primary"
+                  onClick={onExit}
+                >
+                  返回验收台切换模式
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Stage Error Fallback */}
-      {stageStatus === 'error' && (
-        <div className="v2-bat-modal-backdrop" role="alert">
+      {/* Graceful Degradation & Recovery Overlay */}
+      {stageStatus === 'error' && errorMsg && (
+        <div className="v2-bat-modal-backdrop" role="alertdialog" aria-modal="true">
           <div className="v2-bat-modal-card">
-            <h3 className="v2-bat-modal-title">战斗舞台载入失败</h3>
-            <p className="v2-bat-modal-body">{errorMsg ?? '渲染资源未能就绪，请重试。'}</p>
-            <div className="v2-bat-modal-actions">
-              <button type="button" className="v2-btn v2-btn--secondary" onClick={onExit}>
-                返回
-              </button>
-              <button
-                type="button"
-                className="v2-btn v2-btn--primary"
-                onClick={() => setRetrySeq((n) => n + 1)}
-              >
-                重新载入
-              </button>
+            <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
+            <div className="v2-bat-modal-inner">
+              <h3 className="v2-bat-modal-title">战斗画布异常</h3>
+              <p className="v2-bat-modal-body">{errorMsg}</p>
+              <div className="v2-bat-modal-actions">
+                <button
+                  type="button"
+                  className="v2-bat-dialog-btn v2-bat-dialog-btn--cancel"
+                  onClick={onExit}
+                >
+                  退出战斗
+                </button>
+                <button
+                  type="button"
+                  className="v2-bat-dialog-btn v2-bat-dialog-btn--primary"
+                  onClick={() => setRetrySeq((s) => s + 1)}
+                >
+                  重试渲染
+                </button>
+              </div>
             </div>
           </div>
         </div>

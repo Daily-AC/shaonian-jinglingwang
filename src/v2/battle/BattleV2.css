@@ -1,8 +1,9 @@
 /* ============================================================================
-   V2 1.2 Battle Core Stage (`battle_*` + `pvp_battle`) — Clean-Room Stylesheet
+   V2 1.2 Battle Core Stage (`battle_*` + `pvp_battle`) — Bespoke Hand-Painted HUD
    Strict `.v2-bat-*` namespace. ZERO `backdrop-filter`, ZERO `transition: all`.
-   Modeled after 2013–2014 《少年精灵王》 fighting-game angled HP bars, slanted
-   comic command deck, beveled element skill cards & interlocking 4-hex cluster.
+   ZERO pure-CSS card/bar/badge shells — all visible HUD surfaces are sliced
+   hand-painted true-alpha PNG cutouts; DOM holds crisp text, live HP fill clip,
+   and accessible hitboxes only.
    ============================================================================ */
 
 .v2-bat-root,
@@ -33,203 +34,65 @@
 }
 
 /* ============================================================================
-   Top Symmetric Fighting-Game Dual HP HUD
+   Top Symmetric Hand-Painted Metallic Dual HP HUD (`hud_wing_player/enemy.png`)
+   Native wing art: 640×128 (5:1) -> rendered at 560×112 (exact 5:1, zero stretch)
    ============================================================================ */
 
 .v2-bat-top {
   position: absolute;
-  top: 12px;
-  left: 16px;
-  right: 16px;
-  z-index: 12;
+  top: 6px;
+  left: 14px;
+  right: 14px;
+  z-index: 14;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   pointer-events: none;
 }
 
-.v2-bat-wing {
-  width: 536px;
+.v2-bat-wing-wrap {
+  width: 560px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
 }
 
-.v2-bat-wing--enemy {
-  align-items: flex-end;
-}
-
-.v2-bat-bar-row {
-  width: 100%;
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-}
-
-.v2-bat-wing--enemy .v2-bat-bar-row {
-  flex-direction: row-reverse;
-}
-
-/* Fighter identity block (Lv + gender + nameplate) */
-.v2-bat-id-box {
-  width: 148px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.v2-bat-lv-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.v2-bat-wing--enemy .v2-bat-lv-row {
-  flex-direction: row-reverse;
-}
-
-.v2-bat-lv {
-  padding: 1px 7px;
-  background: #140c07;
-  border: 1.5px solid #f2e4c4;
-  font-size: 12.5px;
-  font-weight: 900;
-  font-style: italic;
-  color: #ffe57a;
-  line-height: 1.3;
-  letter-spacing: 0.02em;
-}
-
-.v2-bat-gender {
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #140c07;
-  border: 1.5px solid #e6d6b4;
-  font-size: 13px;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.v2-bat-gender--m {
-  color: #60a5fa;
-}
-
-.v2-bat-gender--f {
-  color: #f472b6;
-}
-
-.v2-bat-el-badge {
-  padding: 1px 6px;
-  border-radius: 4px;
-  border: 1.5px solid #1e0f05;
-  font-size: 11.5px;
-  font-weight: 900;
-  color: #ffffff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
-  line-height: 1.35;
-}
-
-.v2-bat-nameplate {
-  padding: 4px 10px;
-  border: 2px solid #160a03;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.4), 0 3px 6px rgba(0, 0, 0, 0.5);
-  font-size: 14.5px;
-  font-weight: 900;
-  color: #fffaf0;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.v2-bat-nameplate--player {
-  background: linear-gradient(180deg, #9a3420 0%, #5e180c 100%);
-  border-color: #f3d285;
-}
-
-.v2-bat-nameplate--enemy {
-  background: linear-gradient(180deg, #256cc4 0%, #113a75 100%);
-  border-color: #93c5fd;
-}
-
-/* Angled Parallelogram Fighting-Game HP Gauge */
-.v2-bat-hp-col {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.v2-bat-hp-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 20px;
-  padding: 0 4px;
-}
-
-.v2-bat-wing--enemy .v2-bat-hp-meta-row {
-  flex-direction: row-reverse;
-}
-
-.v2-bat-types-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.v2-bat-shiny-tag {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: linear-gradient(90deg, #9333ea 0%, #ec4899 100%);
-  border: 1px solid #fde68a;
-  color: #ffffff;
-  font-size: 10.5px;
-  font-weight: 900;
-}
-
-.v2-bat-trainer-tag {
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #dbeafe;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-}
-
-.v2-bat-hp-shell {
+.v2-bat-wing-frame {
   position: relative;
-  height: 28px;
-  padding: 3px;
-  background: #f5ebd4;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.58);
+  width: 560px;
+  height: 112px;
 }
 
-.v2-bat-hp-shell--player {
-  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
-}
-
-.v2-bat-hp-shell--enemy {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 16px 100%);
-}
-
-.v2-bat-hp-track {
-  position: relative;
+.v2-bat-wing-img {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
   width: 100%;
   height: 100%;
-  background: linear-gradient(180deg, #1b1614 0%, #0d0a09 100%);
+  object-fit: fill;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.55));
+}
+
+/* Live HP bar trough sitting strictly BEHIND the punched-out chrome bezel */
+.v2-bat-hp-window {
+  position: absolute;
+  z-index: 1;
+  top: 43%;
+  bottom: 22.2%;
+  background: linear-gradient(180deg, #1b1512 0%, #0d0a09 100%);
   overflow: hidden;
 }
 
-.v2-bat-hp-shell--player .v2-bat-hp-track {
-  clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+.v2-bat-hp-window--player {
+  left: 35.2%;
+  right: 6.7%;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
 }
 
-.v2-bat-hp-shell--enemy .v2-bat-hp-track {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 13px 100%);
+.v2-bat-hp-window--enemy {
+  left: 6.7%;
+  right: 35.2%;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%);
 }
 
 .v2-bat-hp-chase {
@@ -247,13 +110,13 @@
   transition: width 180ms ease-out;
 }
 
-.v2-bat-hp-shell--player .v2-bat-hp-chase,
-.v2-bat-hp-shell--player .v2-bat-hp-fill {
+.v2-bat-hp-window--player .v2-bat-hp-chase,
+.v2-bat-hp-window--player .v2-bat-hp-fill {
   left: 0;
 }
 
-.v2-bat-hp-shell--enemy .v2-bat-hp-chase,
-.v2-bat-hp-shell--enemy .v2-bat-hp-fill {
+.v2-bat-hp-window--enemy .v2-bat-hp-chase,
+.v2-bat-hp-window--enemy .v2-bat-hp-fill {
   right: 0;
 }
 
@@ -269,131 +132,384 @@
   background: linear-gradient(180deg, #fca5a5 0%, #ef4444 48%, #991b1b 100%);
 }
 
-.v2-bat-hp-num {
+/* Top metallic corner ear socket: Lv.38 + Gender */
+.v2-bat-tab-socket {
   position: absolute;
-  inset: 0;
+  z-index: 3;
+  top: 7px;
+  width: 112px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 7px;
+}
+
+.v2-bat-tab-socket--player {
+  left: 22px;
+}
+
+.v2-bat-tab-socket--enemy {
+  right: 22px;
+}
+
+.v2-bat-lv {
+  font-size: 13.5px;
+  font-weight: 900;
+  font-style: italic;
+  color: #ffe885;
+  -webkit-text-stroke: 2.5px #1a0b03;
+  paint-order: stroke fill;
+  letter-spacing: 0.02em;
+}
+
+.v2-bat-gender {
   font-size: 14px;
+  font-weight: 900;
+  -webkit-text-stroke: 2px #140802;
+  paint-order: stroke fill;
+  line-height: 1;
+}
+
+.v2-bat-gender--m {
+  color: #60c8ff;
+}
+
+.v2-bat-gender--f {
+  color: #ff80c2;
+}
+
+/* Hand-painted circular metallic Element Jewel Orbs seated right beside top corner tab */
+.v2-bat-el-orbs {
+  position: absolute;
+  z-index: 4;
+  top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.v2-bat-el-orbs--player {
+  left: 158px;
+}
+
+.v2-bat-el-orbs--enemy {
+  right: 158px;
+  flex-direction: row-reverse;
+}
+
+.v2-bat-el-orb {
+  position: relative;
+  width: 31px;
+  height: 31px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-bat-el-orb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+}
+
+.v2-bat-el-orb-char {
+  position: relative;
+  z-index: 2;
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 2.5px #1a0a03;
+  paint-order: stroke fill;
+  line-height: 1;
+}
+
+/* 5-Star Rarity Crown row resting cleanly on top metallic HP ledge (matching battle_32) */
+.v2-bat-stars-anchor {
+  position: absolute;
+  z-index: 4;
+  top: 15px;
+}
+
+.v2-bat-stars-anchor--player {
+  left: 222px;
+}
+
+.v2-bat-stars-anchor--enemy {
+  right: 222px;
+}
+
+.v2-bat-stars-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.v2-bat-wing-wrap--enemy .v2-bat-stars-row {
+  flex-direction: row-reverse;
+}
+
+.v2-bat-star-icon {
+  width: 21px;
+  height: 21px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72));
+}
+
+/* Nameplate text centered inside crimson / sapphire sculpted metallic plaque */
+.v2-bat-name-socket {
+  position: absolute;
+  z-index: 3;
+  top: 49px;
+  width: 172px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 900;
+  color: #fffaf0;
+  -webkit-text-stroke: 3px #1c0b04;
+  paint-order: stroke fill;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-bat-name-socket--player {
+  left: 26px;
+}
+
+.v2-bat-name-socket--enemy {
+  right: 26px;
+}
+
+/* Numeric HP centered inside HP track window */
+.v2-bat-hp-num {
+  position: absolute;
+  z-index: 4;
+  top: 43%;
+  bottom: 22.2%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
   font-weight: 900;
   font-style: italic;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
-  -webkit-text-stroke: 3px #1a0c04;
+  -webkit-text-stroke: 3.2px #160903;
   paint-order: stroke fill;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-  letter-spacing: 0.03em;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.85);
+  letter-spacing: 0.04em;
 }
 
-/* 6 Pokéball alive dots directly below nameplate */
-.v2-bat-balls-row {
+.v2-bat-hp-num--player {
+  left: 35.2%;
+  right: 8.5%;
+}
+
+.v2-bat-hp-num--enemy {
+  left: 8.5%;
+  right: 35.2%;
+}
+
+/* Sub-row below wing: 3D Pokéballs on outer side + Status/Stat Emblems tucked below HP bar */
+.v2-bat-sub-row {
   display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 2px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: -1px;
+  padding: 0 20px;
 }
 
-.v2-bat-wing--enemy .v2-bat-balls-row {
+.v2-bat-sub-row--enemy {
   flex-direction: row-reverse;
 }
 
-.v2-bat-ball-dot {
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: 1.5px solid #160a03;
-  background: linear-gradient(180deg, #ef4444 0%, #dc2626 48%, #1e120c 48%, #1e120c 56%, #f8fafc 56%, #cbd5e1 100%);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
-}
-
-.v2-bat-ball-dot--active {
-  box-shadow: 0 0 0 2px #fde047, 0 2px 5px rgba(0, 0, 0, 0.75);
-}
-
-.v2-bat-ball-dot--fainted {
-  background: linear-gradient(180deg, #52525b 0%, #3f3f46 50%, #27272a 50%, #27272a 100%);
-  opacity: 0.72;
-}
-
-/* Dynamic Vertical Stat-Stage & Status Chips (rendered ONLY when non-zero/active) */
-.v2-bat-chips-stack {
+.v2-bat-balls-row {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 6px;
-}
-
-.v2-bat-wing--enemy .v2-bat-chips-stack {
-  align-items: flex-end;
-}
-
-.v2-bat-chip {
-  display: inline-flex;
   align-items: center;
   gap: 4px;
-  width: fit-content;
-  padding: 2px 9px;
-  border-radius: 4px;
-  border: 1.5px solid #1a0c04;
-  font-size: 11.5px;
+}
+
+.v2-bat-wing-wrap--enemy .v2-bat-balls-row {
+  flex-direction: row-reverse;
+}
+
+.v2-bat-ball-img {
+  width: 19px;
+  height: 19px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72));
+}
+
+.v2-bat-ball-img--active {
+  width: 24px;
+  height: 24px;
+  margin: -2px -1px;
+}
+
+/* Status Condition & Stat Stage Emblems (100% hand-painted PNG plaques & arrow medallions) */
+.v2-bat-status-cluster {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 340px;
+}
+
+.v2-bat-status-cluster--enemy {
+  justify-content: flex-end;
+}
+
+.v2-bat-status-plaque {
+  position: relative;
+  width: 102px;
+  height: 35px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 16px;
+}
+
+.v2-bat-status-plaque-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+}
+
+.v2-bat-status-plaque-text {
+  position: relative;
+  z-index: 2;
+  font-size: 13px;
   font-weight: 900;
   color: #ffffff;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55);
+  -webkit-text-stroke: 2.5px #1c0b03;
+  paint-order: stroke fill;
+  letter-spacing: 0.04em;
 }
 
-.v2-bat-chip--up {
-  background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
-  border-color: #bbf7d0;
+.v2-bat-stat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
-.v2-bat-chip--down {
-  background: linear-gradient(180deg, #ef4444 0%, #991b1b 100%);
-  border-color: #fecaca;
+.v2-bat-stat-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72));
 }
 
-/* Center Weather / PVP Timer Crest */
+.v2-bat-stat-text {
+  font-size: 12.5px;
+  font-weight: 900;
+  -webkit-text-stroke: 2.8px #140802;
+  paint-order: stroke fill;
+}
+
+.v2-bat-stat-text--up {
+  color: #86efac;
+}
+
+.v2-bat-stat-text--down {
+  color: #fca5a5;
+}
+
+/* Center Crest: Hand-Painted Weather Medallion + Dramatic Comic PVP Countdown */
 .v2-bat-center-crest {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  margin-top: 2px;
-  min-width: 140px;
+  padding-top: 8px;
+  min-width: 104px;
 }
 
-.v2-bat-weather-pill {
-  padding: 4px 12px;
-  background: linear-gradient(180deg, #2b1d12 0%, #180f09 100%);
-  border: 2px solid #e2b14a;
-  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%);
-  color: #fff3c4;
+.v2-bat-weather-crest {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.v2-bat-weather-img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72));
+}
+
+.v2-bat-weather-name {
   font-size: 12px;
   font-weight: 900;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+  color: #fff3c4;
+  -webkit-text-stroke: 2.8px #1a0c04;
+  paint-order: stroke fill;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 
-.v2-bat-pvp-timer {
-  padding: 2px 14px;
-  background: #1b0f08;
-  border: 2px solid #facc15;
-  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
-  font-size: 24px;
+.v2-bat-weather-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 236px;
+  min-height: 92px;
+  z-index: 36;
+  pointer-events: none;
+}
+
+.v2-bat-weather-tip-body {
+  position: relative;
+  z-index: 2;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #f4e6ca;
+}
+
+.v2-bat-weather-tip-body strong {
+  font-size: 13.5px;
+  color: #ffe37d;
+}
+
+/* Dramatic 2014 Flash Comic PVP Turn Timer Numeral (matching battle_04a / 06 / 32) */
+.v2-bat-pvp-numeral {
+  font-size: 46px;
   font-weight: 900;
   font-style: italic;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
   color: #ffe45e;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
-  line-height: 1.15;
+  -webkit-text-stroke: 6px #7c1c0c;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.85));
 }
 
-.v2-bat-pvp-timer--urgent {
-  border-color: #f87171;
-  color: #fca5a5;
+.v2-bat-pvp-numeral--urgent {
+  color: #ff9f8e;
+  -webkit-text-stroke: 6px #7f0a0a;
 }
 
 /* ============================================================================
-   Bottom Asymmetric Slanted Comic Command Console (matching battle_31 / 32)
+   Bottom Asymmetric Slanted Comic Command Console (Sleeker 126px hull)
    ============================================================================ */
 
 .v2-bat-console {
@@ -407,19 +523,18 @@
   overflow: visible;
 }
 
-/* Pure visual beveled dark-obsidian angled comic hull (separated so tooltips never clip) */
 .v2-bat-deck-bg {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 146px;
-  background: #f2e4c4;
+  height: 128px;
+  background: linear-gradient(90deg, #f5e6c4 0%, #c89d4e 55%, #f5e6c4 100%);
   clip-path: polygon(
     0 18px,
     24px 0,
-    936px 0,
-    962px 18px,
+    934px 0,
+    960px 18px,
     100% 18px,
     100% 100%,
     0 100%
@@ -430,207 +545,275 @@
 .v2-bat-deck-bg-inner {
   position: absolute;
   inset: 3px 0 0 0;
-  background: linear-gradient(180deg, #32231a 0%, #1c130e 52%, #130c08 100%);
+  background: linear-gradient(180deg, #2e2016 0%, #19100b 54%, #100a07 100%);
   clip-path: polygon(
     0 17px,
     23px 0,
-    935px 0,
-    961px 18px,
+    933px 0,
+    959px 18px,
     100% 18px,
     100% 100%,
     0 100%
   );
 }
 
-/* Unclipped interactive tray layer above the slanted hull */
 .v2-bat-deck-content {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 146px;
-  padding: 20px 338px 18px 28px;
+  height: 128px;
+  padding: 12px 334px 10px 22px;
   display: flex;
   align-items: center;
   overflow: visible;
   pointer-events: none;
 }
 
-/* Left 73% Dynamic Single-Focus Tray */
 .v2-bat-tray {
   width: 100%;
   height: 104px;
   display: flex;
   align-items: center;
-  gap: 12px;
   position: relative;
   overflow: visible;
   pointer-events: auto;
 }
 
-/* Mode A: 4 Beveled Element-Colored Angled Skill Cards (battle_31 / 32) */
+/* ============================================================================
+   Mode A: 4 Hand-Painted Parallelogram Skill Cards (`skill_plate_*.png`)
+   Native 460×164 (2.80:1) -> rendered cleanly inside 234×86 slots
+   ============================================================================ */
+
 .v2-bat-skills-grid {
   width: 100%;
   height: 100%;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  gap: 2px;
+  align-items: center;
 }
 
 .v2-bat-skill-wrap {
   position: relative;
-  height: 100%;
+  width: 100%;
+  height: 88px;
 }
 
-.v2-bat-skill-card {
+.v2-bat-skill-btn {
   position: relative;
   width: 100%;
   height: 100%;
-  padding: 3px;
+  padding: 0;
   border: none;
-  background: #f5ecd6;
-  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
+  background: transparent;
   cursor: pointer;
   text-align: left;
   transition: transform 120ms ease, filter 120ms ease;
 }
 
-.v2-bat-skill-card:hover:not(:disabled) {
+.v2-bat-skill-btn:hover:not(:disabled),
+.v2-bat-skill-btn--lit {
   transform: translateY(-4px);
-  filter: brightness(1.08);
+  filter: drop-shadow(0 6px 12px rgba(255, 210, 68, 0.55));
 }
 
-.v2-bat-skill-card:active:not(:disabled) {
+.v2-bat-skill-btn:active:not(:disabled) {
   transform: translateY(1px);
 }
 
-.v2-bat-skill-card:disabled {
-  background: #8a8275;
+.v2-bat-skill-btn:disabled {
+  filter: grayscale(0.85) brightness(0.68);
   cursor: not-allowed;
 }
 
-.v2-bat-skill-face {
+.v2-bat-skill-plate-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  padding: 12px 16px 10px 16px;
-  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 100%, 0 100%);
+  object-fit: fill;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.65));
+}
+
+/* Left circular metallic medallion socket inside parallelogram skill plate */
+.v2-bat-skill-orb-col {
+  position: absolute;
+  z-index: 2;
+  left: 14.2%;
+  top: 10%;
+  width: 21.6%;
+  height: 80%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.v2-bat-skill-el-char {
+  font-size: 23px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 3px #1c0b03;
+  paint-order: stroke fill;
+  line-height: 1;
+  margin-top: 2px;
+}
+
+.v2-bat-skill-cat {
+  margin-top: 3px;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #fff6d6;
+  -webkit-text-stroke: 2.2px #1a0b03;
+  paint-order: stroke fill;
+  line-height: 1;
+}
+
+/* Right glossy enamel column: Skill Name, Power, PP */
+.v2-bat-skill-info-col {
+  position: absolute;
+  z-index: 2;
+  left: 38.5%;
+  right: 11.5%;
+  top: 12%;
+  bottom: 12%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  position: relative;
-  overflow: hidden;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -14px 20px rgba(0, 0, 0, 0.28);
-}
-
-.v2-bat-skill-card:disabled .v2-bat-skill-face {
-  background: #46423c !important;
-  color: #d6cec0;
-}
-
-.v2-bat-skill-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  pointer-events: none;
 }
 
 .v2-bat-skill-name {
-  font-size: 16.5px;
+  font-size: 16px;
   font-weight: 900;
   color: #ffffff;
-  text-shadow:
-    -1px -1px 0 #1f0d04,
-    1px -1px 0 #1f0d04,
-    -1px 1px 0 #1f0d04,
-    1px 1px 0 #1f0d04;
+  -webkit-text-stroke: 3px #1f0c03;
+  paint-order: stroke fill;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.15;
 }
 
-.v2-bat-skill-el-pill {
-  flex-shrink: 0;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(18, 8, 2, 0.55);
-  border: 1px solid rgba(255, 248, 224, 0.65);
-  color: #fff6d9;
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.v2-bat-skill-bottom {
+.v2-bat-skill-stat-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  padding-right: 4px;
+  line-height: 1.15;
+}
+
+.v2-bat-skill-k {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #fff1c9;
+  -webkit-text-stroke: 2.4px #1f0c03;
+  paint-order: stroke fill;
+}
+
+.v2-bat-skill-v {
   font-size: 12.5px;
   font-weight: 900;
-  color: #fff9e6;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  -webkit-text-stroke: 2.5px #1f0c03;
+  paint-order: stroke fill;
 }
 
 .v2-bat-skill-pp--low {
   color: #fde047;
 }
 
-/* Effectiveness stamp floating cleanly at top-left corner of skill card */
-.v2-bat-eff-stamp {
+/* Hand-painted heraldic effectiveness shield (`badge_strong/weak/immune.png`) */
+.v2-bat-eff-crest {
   position: absolute;
-  top: -8px;
-  left: 6px;
-  z-index: 4;
-  padding: 1px 7px;
-  border-radius: 4px;
-  border: 2px solid #261003;
-  font-size: 12px;
-  font-weight: 900;
-  line-height: 1.25;
+  top: -12px;
+  left: 2px;
+  z-index: 5;
+  width: 34px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   pointer-events: none;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
 }
 
-.v2-bat-eff-stamp--strong {
-  background: linear-gradient(180deg, #ff7b1c 0%, #c82412 100%);
-  color: #fff6cc;
+.v2-bat-eff-crest--compact {
+  position: relative;
+  top: 0;
+  left: 0;
+  width: 28px;
+  height: 30px;
 }
 
-.v2-bat-eff-stamp--weak {
-  background: linear-gradient(180deg, #64748b 0%, #334155 100%);
-  color: #e2e8f0;
+.v2-bat-eff-crest-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.72));
 }
 
-.v2-bat-eff-stamp--immune {
-  background: #1e1b24;
-  color: #fda4af;
-  border-color: #f43f5e;
+.v2-bat-eff-crest-text {
+  position: relative;
+  z-index: 2;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fffdf2;
+  -webkit-text-stroke: 2.6px #210a02;
+  paint-order: stroke fill;
+  line-height: 1;
 }
 
-/* Progressive-disclosure skill tooltip (floats cleanly above hovered card) */
-.v2-bat-skill-tip {
+.v2-bat-eff-crest--compact .v2-bat-eff-crest-text {
+  font-size: 11px;
+}
+
+/* Shared hand-painted dark walnut & filigree bronze plaque backdrop */
+.v2-bat-plaque-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.75));
+}
+
+/* Progressive-disclosure skill & bag hover tooltip on `tooltip_plaque.png` */
+.v2-bat-skill-tip,
+.v2-bat-bag-tip {
   position: absolute;
   left: 50%;
   bottom: calc(100% + 14px);
   transform: translateX(-50%);
-  z-index: 35;
-  width: 252px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #2d1c10 0%, #1a0f08 100%);
-  border: 2px solid #e2b14a;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.72);
-  color: #fff6df;
+  z-index: 38;
+  width: 294px;
+  min-height: 132px;
   pointer-events: none;
 }
 
-.v2-bat-skill-wrap:first-child .v2-bat-skill-tip {
+.v2-bat-skill-wrap:first-child .v2-bat-skill-tip,
+.v2-bat-bag-wrap:first-child .v2-bat-bag-tip {
   left: 0;
   transform: none;
 }
 
-.v2-bat-skill-wrap:last-child .v2-bat-skill-tip {
+.v2-bat-skill-wrap:last-child .v2-bat-skill-tip,
+.v2-bat-bag-wrap:last-child .v2-bat-bag-tip {
   left: auto;
   right: 0;
   transform: none;
+}
+
+.v2-bat-skill-tip-inner {
+  position: relative;
+  z-index: 2;
+  padding: 20px 24px 18px;
 }
 
 .v2-bat-skill-tip-head {
@@ -638,11 +821,11 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .v2-bat-skill-tip-name {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 900;
   color: #ffe27a;
 }
@@ -650,193 +833,310 @@
 .v2-bat-skill-tip-cat {
   font-size: 11.5px;
   font-weight: 800;
-  color: #cbd5e1;
+  color: #d6c8ad;
 }
 
 .v2-bat-skill-tip-desc {
   margin: 0;
   font-size: 12px;
-  line-height: 1.45;
-  color: #f2e5cb;
+  line-height: 1.48;
+  color: #f4e6ca;
 }
 
 .v2-bat-skill-tip-eff {
-  margin-top: 5px;
+  margin-top: 6px;
   padding-top: 4px;
-  border-top: 1px solid rgba(226, 177, 74, 0.25);
-  font-size: 11.5px;
+  border-top: 1px solid rgba(226, 177, 74, 0.28);
+  font-size: 12px;
   font-weight: 900;
   color: #fde047;
 }
 
-/* Mode B: 6-Slot Party Switch Strip (matching battle_05) */
+/* ============================================================================
+   Mode B: 6-Slot Hand-Painted Party Portrait Strip (`party_slot_frame/active.png`)
+   Matching original `battle_05`: zoomed hero face portrait + Lv/HP + nameplate
+   ============================================================================ */
+
 .v2-bat-party-grid {
   width: 100%;
   height: 100%;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 10px;
+  gap: 8px;
+  align-items: center;
 }
 
 .v2-bat-pet-slot {
   position: relative;
-  height: 100%;
-  padding: 6px 8px;
-  border-radius: 8px;
-  border: 2px solid #b5843c;
-  background: linear-gradient(180deg, #3c2a1d 0%, #22160f 100%);
-  color: #fff6df;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
+  width: 100%;
+  height: 104px;
+  padding: 0;
+  border: none;
+  background: transparent;
   cursor: pointer;
-  transition: transform 110ms ease, filter 110ms ease;
+  transition: transform 120ms ease, filter 120ms ease;
 }
 
 .v2-bat-pet-slot:hover:not(:disabled) {
-  transform: translateY(-3px);
-  border-color: #ffe27a;
-  filter: brightness(1.1);
+  transform: translateY(-4px);
+  filter: drop-shadow(0 6px 12px rgba(255, 214, 70, 0.55));
 }
 
-.v2-bat-pet-slot--active {
-  border-color: #ffe27a;
-  background: linear-gradient(180deg, #52391c 0%, #2e1e0f 100%);
-}
-
-.v2-bat-pet-slot:disabled {
-  border-color: #575049;
-  background: #2b2826;
-  color: #c2b8aa;
+.v2-bat-pet-slot:disabled:not(.v2-bat-pet-slot--active) {
+  filter: grayscale(0.9) brightness(0.65);
   cursor: not-allowed;
 }
 
-.v2-bat-pet-img {
-  width: 54px;
-  height: 50px;
-  object-fit: contain;
+.v2-bat-pet-slot--active {
+  cursor: default;
 }
 
-.v2-bat-pet-slot--fainted .v2-bat-pet-img {
-  filter: grayscale(1) brightness(0.65);
+.v2-bat-slot-frame-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.62));
 }
 
-.v2-bat-pet-name {
-  font-size: 12px;
-  font-weight: 900;
-  white-space: nowrap;
+.v2-bat-pet-portrait-well {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  height: 61px;
+  border-radius: 5px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+  pointer-events: none;
+}
+
+.v2-bat-pet-portrait-img {
+  position: absolute;
+  left: 50%;
+  top: -5px;
+  transform: translateX(-50%);
+  width: 86px;
+  height: 76px;
+  object-fit: contain;
+  object-position: center center;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+}
+
+.v2-bat-pet-slot--fainted .v2-bat-pet-portrait-img {
+  filter: grayscale(1) brightness(0.6);
+}
+
+.v2-bat-pet-meta-strip {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 6px;
+  z-index: 3;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.v2-bat-pet-lv {
+  color: #ffe578;
+  -webkit-text-stroke: 2.2px #160902;
+  paint-order: stroke fill;
+}
+
+.v2-bat-pet-hpnum {
+  color: #ffffff;
+  -webkit-text-stroke: 2.2px #160902;
+  paint-order: stroke fill;
 }
 
 .v2-bat-pet-hpbar {
-  width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  background: #140c08;
-  border: 1px solid rgba(255, 240, 200, 0.35);
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0;
+  z-index: 3;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(16, 10, 6, 0.85);
   overflow: hidden;
 }
 
 .v2-bat-pet-hpfill {
   height: 100%;
-  background: #22c55e;
 }
 
-.v2-bat-pet-tag {
+.v2-bat-pet-name {
   position: absolute;
+  z-index: 3;
+  left: 14px;
+  right: 14px;
+  bottom: 9px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff6dc;
+  -webkit-text-stroke: 2.4px #1d0c04;
+  paint-order: stroke fill;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.v2-bat-pet-active-stamp {
+  position: absolute;
+  z-index: 5;
   top: 4px;
   left: 4px;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: #d97706;
-  border: 1px solid #fef08a;
-  color: #1f0d04;
-  font-size: 10px;
+  transform: rotate(-10deg);
+  font-size: 15px;
   font-weight: 900;
+  font-style: italic;
+  color: #ffe45e;
+  -webkit-text-stroke: 3.5px #421904;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+  pointer-events: none;
 }
 
-/* Mode C: Battle Bag Strip (Real Item Icons) */
+.v2-bat-pet-counter-pos {
+  position: absolute;
+  z-index: 5;
+  top: -8px;
+  right: -2px;
+  pointer-events: none;
+}
+
+/* ============================================================================
+   Mode C: 7-Slot Hand-Painted Battle Bag Pedestal Strip (`bag_slot_frame.png`)
+   ============================================================================ */
+
 .v2-bat-bag-row {
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.v2-bat-bag-wrap {
+  position: relative;
+  width: 100%;
+  height: 104px;
 }
 
 .v2-bat-item-card {
-  flex: 1 1 0;
-  min-width: 112px;
-  padding: 8px 8px 6px;
-  border-radius: 8px;
-  border: 2px solid #b5843c;
-  background: linear-gradient(180deg, #3b2a1d 0%, #21160f 100%);
-  color: #fff6df;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
   position: relative;
-  transition: transform 110ms ease, filter 110ms ease;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
 }
 
 .v2-bat-item-card:hover:not(:disabled) {
-  transform: translateY(-3px);
-  border-color: #ffe27a;
-  filter: brightness(1.1);
+  transform: translateY(-4px);
+  filter: drop-shadow(0 6px 12px rgba(255, 214, 70, 0.55));
 }
 
 .v2-bat-item-card:disabled {
-  border-color: #575049;
-  background: #2a2725;
-  color: #bfb5a6;
+  filter: grayscale(0.9) brightness(0.65);
   cursor: not-allowed;
-}
-
-.v2-bat-item-img {
-  width: 42px;
-  height: 42px;
-  object-fit: contain;
 }
 
 .v2-bat-item-count {
   position: absolute;
-  top: 4px;
-  right: 6px;
-  font-size: 11px;
+  z-index: 4;
+  top: 7px;
+  right: 11px;
+  font-size: 12px;
   font-weight: 900;
-  color: #ffe27a;
+  color: #ffe46e;
+  -webkit-text-stroke: 2.5px #1a0b03;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+
+.v2-bat-item-pedestal-zone {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  top: 16px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.v2-bat-item-img {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.72));
 }
 
 .v2-bat-item-name {
-  font-size: 12px;
-  font-weight: 900;
-  white-space: nowrap;
-}
-
-.v2-bat-item-eff {
-  font-size: 10.5px;
-  font-weight: 800;
-  color: #d6c3a1;
-  white-space: nowrap;
-}
-
-/* Mode D: Warm Golden-Parchment Angled Narration Plate during animation (battle_04 / 07) */
-.v2-bat-narration {
-  width: 100%;
-  height: 92px;
-  padding: 16px 26px;
-  background: linear-gradient(180deg, #fae094 0%, #e5b755 100%);
-  border: 3px solid #3a1d07;
-  box-shadow: inset 0 0 0 2px rgba(255, 250, 224, 0.65), 0 4px 12px rgba(0, 0, 0, 0.45);
-  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+  position: absolute;
+  z-index: 3;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  height: 20px;
   display: flex;
   align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #fff6dc;
+  -webkit-text-stroke: 2.4px #1c0b04;
+  paint-order: stroke fill;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* ============================================================================
+   Mode D: Hand-Painted Parchment Narration Scroll (`narration_banner.png`)
+   ============================================================================ */
+
+.v2-bat-narration-wrap {
+  position: relative;
+  width: 100%;
+  height: 98px;
+  display: flex;
+  align-items: center;
+}
+
+.v2-bat-narration-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.58));
+}
+
+.v2-bat-narration-text {
+  position: relative;
+  z-index: 2;
+  padding: 0 56px;
   color: #2b1304;
   font-size: 18px;
   font-weight: 900;
@@ -872,7 +1172,6 @@
   transition: transform 130ms ease, filter 130ms ease;
 }
 
-/* Exact non-overlapping honeycomb stagger matching battle_31 & battle_32 */
 .v2-bat-hex-btn--fight {
   left: 20px;
   top: 45px;
@@ -941,7 +1240,7 @@
 }
 
 /* ============================================================================
-   Flee / PVP Forfeit Safety Confirm & Battle Outcome Banner
+   Flee / PVP Forfeit Safety Confirm & Outcome Modal (`tooltip_plaque.png`)
    ============================================================================ */
 
 .v2-bat-modal-backdrop {
@@ -955,33 +1254,81 @@
 }
 
 .v2-bat-modal-card {
-  width: 420px;
-  padding: 22px 24px 20px;
-  background: linear-gradient(180deg, #2d1e14 0%, #1a110b 100%);
-  border: 2.5px solid #e2b14a;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 240, 198, 0.28);
-  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+  position: relative;
+  width: 456px;
+  min-height: 232px;
+  display: flex;
+  align-items: center;
+}
+
+.v2-bat-modal-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 36px 44px 32px;
   color: #fff6e2;
 }
 
 .v2-bat-modal-title {
-  margin: 0 0 8px;
-  font-size: 19px;
+  margin: 0 0 10px;
+  font-size: 20px;
   font-weight: 900;
   color: #ffe37d;
 }
 
 .v2-bat-modal-body {
-  margin: 0 0 18px;
+  margin: 0 0 22px;
   font-size: 14px;
   line-height: 1.55;
-  color: #e9dbc2;
+  color: #efe1c6;
 }
 
 .v2-bat-modal-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 12px;
+}
+
+.v2-bat-dialog-btn {
+  min-height: 44px;
+  min-width: 112px;
+  padding: 8px 20px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: transform 110ms ease, filter 110ms ease;
+}
+
+.v2-bat-dialog-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+}
+
+.v2-bat-dialog-btn:active {
+  transform: translateY(1px);
+}
+
+.v2-bat-dialog-btn--cancel {
+  border: 2px solid #c99a4a;
+  background: linear-gradient(180deg, #4b3422 0%, #2a1a10 100%);
+  color: #fff3d2;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.28), 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.v2-bat-dialog-btn--danger {
+  border: 2px solid #f7c779;
+  background: linear-gradient(180deg, #d83b24 0%, #8f160c 100%);
+  color: #fffaf0;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 205, 0.4), 0 4px 10px rgba(0, 0, 0, 0.5);
+}
+
+.v2-bat-dialog-btn--primary {
+  border: 2px solid #fff0b3;
+  background: linear-gradient(180deg, #f5b93b 0%, #b76f12 100%);
+  color: #240e02;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 224, 0.55), 0 4px 10px rgba(0, 0, 0, 0.48);
 }
 
 .v2-bat-sr-only {
