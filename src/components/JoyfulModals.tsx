@@ -15,6 +15,7 @@ import {
 } from './FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 import '../styles/heal-machine-ghibli.css';
+import '../styles/wave56-2013.css';
 
 // ==================== 1. HealMachineModal（精灵治疗仪） ====================
 
@@ -193,13 +194,13 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
     <FlashModal
       title="精灵治疗仪"
       icon="heal"
-      variant="wood_spring"
+      variant="blue_steel"
       onClose={onClose}
       width={664}
       height={448}
       bodyClassName="heal-gh-body"
     >
-      {/* Sunlit Conservatory Canopy Header + 5-Note Chime Gems */}
+      {/* Cobalt Azure-Brass Station Canopy Header + 5-Note Chime Gems */}
       <div className="heal-gh-canopy">
         <div className="heal-gh-canopy-left">
           <div className={`heal-gh-crest-orb${phase === 'healing' ? ' is-active' : ''}`} aria-hidden="true">
@@ -207,7 +208,7 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
               <path
                 d="M8 2.5 H12 V8 H17.5 V12 H12 V17.5 H8 V12 H2.5 V8 H8 Z"
                 fill="#FFFFFF"
-                stroke="#0B4A28"
+                stroke="#0B2D52"
                 strokeWidth="1.6"
                 strokeLinejoin="round"
               />
@@ -215,9 +216,9 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
           </div>
           <span className={`heal-gh-status-text${phase === 'done' ? ' is-ready' : ''}`}>
             {phase === 'dropping'
-              ? '正在安放精灵进入阳光治疗舱……'
+              ? '正在将精灵球安放入蔚蓝玻璃治疗舱……'
               : phase === 'healing'
-                ? '叮咚～翠绿生命光波回复中！'
+                ? '叮咚～青蓝扫描光波充能回复中！'
                 : '全队体力与 PP 已完全回复！'}
           </span>
         </div>
@@ -315,7 +316,7 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
                       style={{ top: 10, left: 26, animationDelay: `${idx * 60}ms` }}
                       aria-hidden="true"
                     >
-                      <HandPaintedIcon name="sparkle" size={13} color="#22C55E" />
+                      <HandPaintedIcon name="sparkle" size={13} color="#38E8FF" />
                     </span>
                     <span
                       key={`${runId}-sp2-${idx}`}
@@ -323,7 +324,7 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
                       style={{ top: 14, right: 24, animationDelay: `${idx * 60 + 140}ms` }}
                       aria-hidden="true"
                     >
-                      <HandPaintedIcon name="heart" size={12} color="#FF5C8A" />
+                      <HandPaintedIcon name="heart" size={12} color="#FF72A6" />
                     </span>
                   </>
                 )}
@@ -376,7 +377,7 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
       {/* Bottom Summary & Action Buttons */}
       <div className="heal-gh-footer">
         <div className="heal-gh-tip-pill tabular">
-          <HandPaintedIcon name="sparkle" size={15} color={phase === 'done' ? '#16A34A' : '#D97706'} />
+          <HandPaintedIcon name="sparkle" size={15} color={phase === 'done' ? '#38E8FF' : '#F8D36A'} />
           <span>
             {phase === 'done'
               ? `已悉心照料 ${partyCount} 位伙伴${curedCount > 0 ? ` · 清除 ${curedCount} 项异常` : ''}${revivedCount > 0 ? ` · ${revivedCount} 位重振精神` : ''}`

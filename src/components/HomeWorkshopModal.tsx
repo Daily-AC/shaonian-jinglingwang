@@ -73,6 +73,7 @@ import {
   getAuthoritativeIslandClock,
 } from '../features/quota/quotaMeta.ts';
 import type { QuotaController } from './V3DailyModals.tsx';
+import '../styles/wave56-2013.css';
 
 export type HomeWorkshopTab =
   | 'wheel'
@@ -842,7 +843,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
     const curMod = ((startRot % 360) + 360) % 360;
     let deltaMod = (baseMod + jitter - curMod + 720) % 360;
     if (deltaMod < 40) deltaMod += 360;
-    const endRot = startRot + 360 * 4 + deltaMod;
+    const endRot = startRot + 360 * 5 + deltaMod;
 
     // Deduct cost upfront & mirror local spin counter
     onUpdateSave((prev) => {
@@ -873,14 +874,14 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
     audio.playSfx('click');
 
     const startTime = performance.now();
-    const duration = 1600;
+    const duration = 1850;
     let lastSectorTick = Math.floor(startRot / 60);
     const targetUid = sprite.uid;
 
     const step = (now: number) => {
       const t = Math.min(1, (now - startTime) / duration);
-      // Smooth cubic-out inertia
-      const eased = 1 - Math.pow(1 - t, 3);
+      // Smooth quartic ease-out physical deceleration
+      const eased = 1 - Math.pow(1 - t, 4);
       const cur = startRot + (endRot - startRot) * eased;
       rotationRef.current = cur;
       setRotation(cur);
@@ -1094,54 +1095,57 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
                 const startDeg = -120 + idx * 60;
                 const endDeg = startDeg + 60;
                 const midDeg = startDeg + 30;
-                const labelPos = polarToCartesian(150, 150, 84, midDeg);
-                const subPos = polarToCartesian(150, 150, 56, midDeg);
+                const centerPos = polarToCartesian(150, 150, 82, midDeg);
                 const maxed = sprite.evs[st.key] >= MAX_EV_SINGLE;
+                const isLanded = !spinning && lastHit?.stat === st.key;
                 return (
                   <g key={st.key}>
                     <path
                       d={describeSectorPath(150, 150, 125, startDeg, endDeg)}
                       fill={maxed ? '#5B4338' : st.color}
-                      stroke="#1B0904"
-                      strokeWidth="3.2"
+                      stroke={isLanded ? '#FFF394' : '#1B0904'}
+                      strokeWidth={isLanded ? '4.4' : '3.2'}
                       strokeLinejoin="round"
                     />
                     {/* Glossy inner highlight arc */}
                     <path
                       d={describeSectorPath(150, 150, 117, startDeg + 3, endDeg - 3)}
                       fill="#FFFFFF"
-                      opacity={maxed ? 0.05 : 0.16}
+                      opacity={isLanded ? 0.28 : maxed ? 0.05 : 0.16}
                     />
-                    <text
-                      x={labelPos.x}
-                      y={labelPos.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      transform={`rotate(${midDeg + 90} ${labelPos.x} ${labelPos.y})`}
-                      fontSize="16"
-                      fontWeight="900"
-                      fill="#FFFDF5"
-                      stroke="#1B0904"
-                      strokeWidth="4"
-                      style={{ paintOrder: 'stroke fill' }}
+                    {/* Always-upright counter-rotated sector label badge */}
+                    <g
+                      transform={`rotate(${(-rotation).toFixed(2)} ${centerPos.x.toFixed(2)} ${centerPos.y.toFixed(2)})`}
                     >
-                      {st.label}
-                    </text>
-                    <text
-                      x={subPos.x}
-                      y={subPos.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      transform={`rotate(${midDeg + 90} ${subPos.x} ${subPos.y})`}
-                      fontSize="12"
-                      fontWeight="900"
-                      fill={maxed ? '#D6C2B2' : '#FFF7C2'}
-                      stroke="#1B0904"
-                      strokeWidth="2.6"
-                      style={{ paintOrder: 'stroke fill' }}
-                    >
-                      {maxed ? '已满' : '+12~24'}
-                    </text>
+                      <text
+                        x={centerPos.x}
+                        y={centerPos.y - 8}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize="16"
+                        fontWeight="900"
+                        fill="#FFFDF5"
+                        stroke="#1B0904"
+                        strokeWidth="4.2"
+                        style={{ paintOrder: 'stroke fill' }}
+                      >
+                        {st.label}
+                      </text>
+                      <text
+                        x={centerPos.x}
+                        y={centerPos.y + 10}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize="11.5"
+                        fontWeight="900"
+                        fill={maxed ? '#D6C2B2' : '#FFF7C2'}
+                        stroke="#1B0904"
+                        strokeWidth="2.8"
+                        style={{ paintOrder: 'stroke fill' }}
+                      >
+                        {maxed ? '已满' : '+12~24'}
+                      </text>
+                    </g>
                   </g>
                 );
               })}
@@ -1216,34 +1220,67 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
         </div>
       </div>
 
-      {/* Right Column: 6 Crisp EV Bars + Spin Action */}
+      {/* Right Column: Cobalt-Steel EV Showcase & 6 Crisp EV Bars */}
       <div
-        className="flash-subcard"
+        className="w56-evc-console"
         style={{
-          width: 248,
+          width: 256,
+          flex: 'none',
           flexShrink: 0,
           minHeight: 0,
           overflow: 'hidden',
-          padding: '6px 9px',
-          display: 'flex',
-          flexDirection: 'column',
+          padding: '7px 9px',
           gap: 4,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <SpriteArt speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={36} />
+        <div className="w56-evc-showcase" style={{ padding: '5px 8px', gap: 9, flexShrink: 0 }}>
+          <div
+            className={`w56-evc-pedestal${sprite.isShiny ? ' w56-evc-pedestal--shiny' : ''}`}
+            style={{ width: 56, height: 56 }}
+          >
+            <SpriteArt speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={48} />
+          </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 900, color: '#FFF6D8', lineHeight: 1.2 }}>{spName}</div>
-            <div style={{ fontSize: 12, fontWeight: 800, color: '#FFE08A', marginTop: 1 }} className="tabular">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <span
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: 900,
+                  color: '#FFF6D8',
+                  lineHeight: 1.2,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {spName}
+              </span>
+              {sprite.isShiny && (
+                <span
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 900,
+                    padding: '0 5px',
+                    borderRadius: 999,
+                    background: '#FFE85E',
+                    color: '#2B1002',
+                    flexShrink: 0,
+                  }}
+                >
+                  异色
+                </span>
+              )}
+            </div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#8AE4FF', marginTop: 1 }} className="tabular">
               总努力 {totalEv} / {MAX_EV_TOTAL}
             </div>
             <div
               style={{
-                marginTop: 2,
+                marginTop: 3,
                 height: 6,
                 borderRadius: 99,
-                background: '#170905',
-                border: '1.5px solid #1B0904',
+                background: '#081226',
+                border: '1.4px solid #3567A8',
                 overflow: 'hidden',
               }}
             >
@@ -1251,7 +1288,7 @@ export const EvWheelModal: React.FC<HomePanelProps> = ({
                 style={{
                   width: `${Math.min(100, (totalEv / MAX_EV_TOTAL) * 100)}%`,
                   height: '100%',
-                  background: 'linear-gradient(90deg, #FFE24D, #F97316)',
+                  background: 'linear-gradient(90deg, #58D8FF, #FFE24D)',
                   transition: 'width 260ms ease',
                 }}
               />

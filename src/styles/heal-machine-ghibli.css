@@ -1,11 +1,11 @@
 /* ============================================================================
- * 《少年精灵王》 HealMachineModal — Sunlit Ghibli Conservatory Healing Bay
+ * 《少年精灵王》 HealMachineModal — 2013 Cobalt-Glass Azure-Brass Healing Bay
  *
  * STRICT PREFIX EXCLUSIVITY (L0 CSS collision gate):
  *   - EVERY class selector in this file starts with `.heal-gh-`
  *     (paired only with shared modifier whitelist: `.is-filled`, `.is-empty`,
  *     `.is-active`, `.is-ready`, `.is-shiny`, `.tabular`).
- *   - ZERO backdrop-filter blur, ZERO border-style: dashed, ZERO broken borders.
+ *   - Solid crisp layered gradients only; ZERO frosted-blur filters, ZERO dashed borders.
  * ============================================================================ */
 
 @keyframes healGhPodEnter {
@@ -37,11 +37,11 @@
     transform: translateX(-115%);
     opacity: 0;
   }
-  20% {
-    opacity: 0.95;
+  18% {
+    opacity: 0.98;
   }
-  80% {
-    opacity: 0.85;
+  82% {
+    opacity: 0.92;
   }
   100% {
     transform: translateX(115%);
@@ -71,7 +71,7 @@
   }
   50% {
     transform: scale(1.12);
-    filter: brightness(1.22);
+    filter: brightness(1.24);
   }
 }
 
@@ -82,7 +82,7 @@
   }
   55% {
     transform: scale(1.28);
-    filter: brightness(1.32);
+    filter: brightness(1.34);
   }
   100% {
     transform: scale(1);
@@ -90,7 +90,7 @@
   }
 }
 
-/* ---------- 1. Sunlit Botanical Conservatory Body ---------- */
+/* ---------- 1. Azure-Brass Cobalt Console Body ---------- */
 .heal-gh-body {
   padding: 10px 14px 12px !important;
   display: flex;
@@ -99,11 +99,11 @@
   gap: 9px;
   overflow: hidden !important;
   background:
-    radial-gradient(ellipse 76% 42% at 50% 0%, rgba(255, 253, 232, 0.92) 0%, transparent 66%),
-    radial-gradient(ellipse 56% 44% at 14% 92%, rgba(167, 243, 208, 0.34) 0%, transparent 70%),
-    radial-gradient(ellipse 56% 44% at 86% 92%, rgba(254, 240, 138, 0.28) 0%, transparent 70%),
-    linear-gradient(180deg, #FFFDF4 0%, #F7F1D8 54%, #E8E7C9 100%);
-  color: var(--gh-parch-ink, #2C1506);
+    radial-gradient(ellipse 76% 42% at 50% 0%, rgba(104, 224, 255, 0.24) 0%, transparent 66%),
+    radial-gradient(ellipse 56% 44% at 14% 92%, rgba(56, 189, 248, 0.2) 0%, transparent 70%),
+    radial-gradient(ellipse 56% 44% at 86% 92%, rgba(248, 211, 106, 0.16) 0%, transparent 70%),
+    linear-gradient(180deg, #16305E 0%, #0F2348 54%, #0A1732 100%);
+  color: #EAF7FF;
 }
 
 /* ---------- 2. Station Canopy Header & 5-Note Chime Bar ---------- */
@@ -113,13 +113,13 @@
   flex-shrink: 0;
   padding: 0 14px;
   border-radius: 11px;
-  border: 2px solid var(--gh-ink, #1E0B03);
+  border: 2.2px solid #081226;
   background:
-    linear-gradient(180deg, rgba(255, 252, 224, 0.24) 0%, transparent 32%),
-    linear-gradient(180deg, #7A431B 0%, #52290E 64%, #391A07 100%);
+    linear-gradient(180deg, rgba(160, 232, 255, 0.18) 0%, transparent 34%),
+    linear-gradient(180deg, #1E4480 0%, #132C58 64%, #0B1B3B 100%);
   box-shadow:
-    inset 0 0 0 1.5px var(--gh-brass-rim, #F8D36A),
-    0 2.5px 0 rgba(30, 11, 3, 0.72);
+    inset 0 0 0 1.6px var(--gh-brass-rim, #F8D36A),
+    0 2.5px 0 rgba(5, 11, 24, 0.85);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -138,35 +138,35 @@
   height: 28px;
   border-radius: 50%;
   flex-shrink: 0;
-  border: 2px solid var(--gh-ink, #1E0B03);
-  background: radial-gradient(circle at 35% 30%, #E6FFFA 0%, #34D399 54%, #059669 100%);
+  border: 2px solid #071429;
+  background: radial-gradient(circle at 35% 30%, #ECFEFF 0%, #38E8FF 52%, #0284C7 100%);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
-    0 0 10px rgba(74, 222, 128, 0.65);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.9),
+    0 0 12px rgba(56, 232, 255, 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .heal-gh-crest-orb.is-active {
-  animation: healGhCorePulse 0.65s ease-in-out infinite;
+  animation: healGhCorePulse 0.62s ease-in-out infinite;
   box-shadow:
     inset 0 1.5px 0 #FFFFFF,
-    0 0 16px rgba(110, 255, 180, 0.92);
+    0 0 18px rgba(104, 245, 255, 0.96);
 }
 
 .heal-gh-status-text {
   font-size: 13.5px;
   font-weight: 900;
-  color: #FFF7D6;
-  text-shadow: 0 1.5px 0 #1E0B03;
+  color: #F2FAFF;
+  text-shadow: 0 1.5px 0 #071226;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .heal-gh-status-text.is-ready {
-  color: #B7FFCA;
+  color: #78F8FF;
 }
 
 .heal-gh-chimes {
@@ -176,39 +176,39 @@
   flex-shrink: 0;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(24, 10, 3, 0.54);
-  border: 1.5px solid rgba(248, 211, 106, 0.58);
+  background: rgba(6, 16, 36, 0.74);
+  border: 1.5px solid rgba(248, 211, 106, 0.7);
 }
 
 .heal-gh-chime-gem {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  border: 1.4px solid var(--gh-ink, #1E0B03);
-  background: radial-gradient(circle at 35% 30%, #6A4932 0%, #351E10 100%);
+  border: 1.4px solid #071226;
+  background: radial-gradient(circle at 35% 30%, #3A5884 0%, #182946 100%);
   transition: background 180ms ease, box-shadow 180ms ease;
 }
 
 .heal-gh-chime-gem.is-active {
-  background: radial-gradient(circle at 35% 30%, #FFFDE4 0%, #56F098 54%, #159A4B 100%);
-  box-shadow: 0 0 8px rgba(86, 240, 152, 0.92);
+  background: radial-gradient(circle at 35% 30%, #FFFFFF 0%, #58F0FF 50%, #0EA5E9 100%);
+  box-shadow: 0 0 9px rgba(88, 240, 255, 0.96);
   animation: healGhChimePop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-/* ---------- 3. Sunlit 6-Pod Glass Recovery Bay ---------- */
+/* ---------- 3. 6-Pod Cobalt-Glass Recovery Bay ---------- */
 .heal-gh-bay {
   position: relative;
   flex: 1;
   min-height: 0;
   padding: 10px 12px;
   border-radius: 14px;
-  border: 2.4px solid var(--gh-ink, #1E0B03);
+  border: 2.4px solid #071224;
   background:
-    radial-gradient(ellipse 74% 52% at 50% 42%, rgba(255, 254, 244, 0.88) 0%, rgba(226, 248, 232, 0.72) 56%, rgba(196, 234, 208, 0.84) 100%);
+    radial-gradient(ellipse 74% 52% at 50% 42%, rgba(44, 114, 198, 0.45) 0%, rgba(16, 44, 92, 0.9) 56%, #0B1D40 100%);
   box-shadow:
-    inset 0 0 0 2px rgba(255, 253, 242, 0.9),
-    inset 0 -3px 8px rgba(20, 102, 66, 0.16),
-    0 3px 0 rgba(30, 11, 3, 0.45);
+    inset 0 0 0 2px rgba(102, 218, 255, 0.44),
+    inset 0 -4px 14px rgba(4, 14, 34, 0.56),
+    0 3px 0 rgba(5, 11, 24, 0.72);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -219,9 +219,9 @@
 
 .heal-gh-bay.is-active {
   box-shadow:
-    inset 0 0 24px rgba(82, 236, 148, 0.52),
-    inset 0 0 0 2px #D9FFE7,
-    0 0 18px rgba(74, 222, 128, 0.45);
+    inset 0 0 28px rgba(56, 232, 255, 0.6),
+    inset 0 0 0 2px #9BF6FF,
+    0 0 20px rgba(56, 232, 255, 0.52);
 }
 
 .heal-gh-wave {
@@ -231,16 +231,17 @@
   z-index: 6;
   background: linear-gradient(
     102deg,
-    transparent 15%,
-    rgba(255, 252, 210, 0.48) 42%,
-    rgba(110, 255, 178, 0.68) 52%,
-    rgba(255, 252, 210, 0.42) 62%,
-    transparent 85%
+    transparent 12%,
+    rgba(130, 242, 255, 0.34) 36%,
+    rgba(56, 232, 255, 0.78) 50%,
+    rgba(255, 255, 255, 0.72) 53%,
+    rgba(56, 232, 255, 0.44) 62%,
+    transparent 86%
   );
   animation: healGhWaveSweep 760ms ease-out both;
 }
 
-/* ---------- 4. Individual Sunlit Glass Recovery Pod ---------- */
+/* ---------- 4. Individual Cobalt-Glass Pokéball Recovery Pod ---------- */
 .heal-gh-pod {
   position: relative;
   min-width: 0;
@@ -257,40 +258,41 @@
 }
 
 .heal-gh-pod.is-filled {
-  border: 2px solid var(--gh-ink, #1E0B03);
+  border: 2px solid #081428;
   background:
-    linear-gradient(180deg, rgba(255, 255, 252, 0.92) 0%, rgba(255, 249, 232, 0.95) 56%, #F3E5BA 100%);
+    linear-gradient(180deg, #1E447C 0%, #15315E 56%, #0E2244 100%);
   box-shadow:
-    inset 0 1.5px 0 #FFFFFF,
-    inset 0 -2px 0 rgba(142, 74, 32, 0.2),
-    0 2.5px 0 rgba(30, 11, 3, 0.58);
+    inset 0 1.5px 0 rgba(162, 234, 255, 0.48),
+    inset 0 -2px 0 rgba(5, 14, 34, 0.64),
+    0 2.5px 0 rgba(4, 10, 22, 0.8);
 }
 
 .heal-gh-pod.is-filled.is-ready {
-  border-color: #15803D;
+  border-color: #4EE8FF;
   background:
-    linear-gradient(180deg, #FFFFFF 0%, #F2FFF5 48%, #DDF8E4 100%);
+    linear-gradient(180deg, #21528E 0%, #163C70 48%, #0E284E 100%);
   box-shadow:
-    inset 0 0 0 1.5px rgba(134, 239, 172, 0.85),
-    0 0 10px rgba(74, 222, 128, 0.34),
-    0 2.5px 0 #14532D;
+    inset 0 0 0 1.5px rgba(128, 245, 255, 0.82),
+    0 0 12px rgba(56, 232, 255, 0.46),
+    0 2.5px 0 #07223F;
 }
 
 .heal-gh-pod.is-empty {
-  border: 1.8px solid rgba(52, 114, 78, 0.36);
-  background: linear-gradient(180deg, rgba(246, 252, 244, 0.72) 0%, rgba(214, 238, 220, 0.76) 100%);
-  box-shadow: inset 0 2px 5px rgba(20, 76, 48, 0.14);
+  border: 1.8px solid rgba(92, 168, 235, 0.38);
+  background: linear-gradient(180deg, rgba(16, 38, 76, 0.72) 0%, rgba(10, 24, 52, 0.86) 100%);
+  box-shadow: inset 0 2px 6px rgba(4, 12, 28, 0.56);
   justify-content: center;
   gap: 5px;
 }
 
 .heal-gh-empty-cradle {
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
-  border: 2px solid rgba(52, 114, 78, 0.34);
-  background: radial-gradient(circle at 42% 38%, rgba(255, 255, 248, 0.75) 0%, rgba(182, 220, 194, 0.52) 100%);
-  box-shadow: inset 0 2px 4px rgba(20, 76, 48, 0.16);
+  border: 2px solid rgba(88, 194, 255, 0.42);
+  background:
+    radial-gradient(circle at 42% 36%, rgba(120, 228, 255, 0.22) 0%, rgba(12, 30, 64, 0.85) 100%);
+  box-shadow: inset 0 2px 6px rgba(4, 12, 28, 0.65);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -299,20 +301,22 @@
 .heal-gh-empty-label {
   font-size: 11px;
   font-weight: 800;
-  color: #4A7A5E;
+  color: #8FC4EC;
 }
 
-/* Sunlit Glass Dome Niche for Pet Sprite */
+/* Cobalt-Glass Pokéball Dome Cradle for Pet Sprite */
 .heal-gh-dome {
   position: relative;
   width: 100%;
   height: 60px;
   border-radius: 9px;
-  border: 1.5px solid rgba(30, 116, 72, 0.34);
+  border: 1.6px solid rgba(92, 218, 255, 0.52);
   background:
-    linear-gradient(140deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 42%),
-    radial-gradient(ellipse 76% 72% at 50% 66%, rgba(167, 243, 208, 0.62) 0%, rgba(236, 253, 245, 0.9) 56%, rgba(214, 246, 226, 0.94) 100%);
-  box-shadow: inset 0 -4px 8px rgba(22, 134, 78, 0.18), inset 0 1px 0 #FFFFFF;
+    linear-gradient(138deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 40%),
+    radial-gradient(ellipse 78% 72% at 50% 68%, rgba(56, 232, 255, 0.48) 0%, rgba(24, 92, 168, 0.84) 56%, rgba(10, 34, 76, 0.96) 100%);
+  box-shadow:
+    inset 0 -5px 10px rgba(4, 18, 46, 0.52),
+    inset 0 1px 0 rgba(210, 248, 255, 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -325,11 +329,12 @@
   bottom: 3px;
   left: 50%;
   transform: translateX(-50%);
-  width: 66px;
-  height: 11px;
+  width: 68px;
+  height: 12px;
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(52, 211, 153, 0.42) 0%, rgba(16, 185, 129, 0.12) 68%, transparent 100%);
-  border: 1.2px solid rgba(34, 197, 94, 0.45);
+  background: radial-gradient(ellipse at center, rgba(96, 246, 255, 0.7) 0%, rgba(14, 165, 233, 0.24) 68%, transparent 100%);
+  border: 1.3px solid rgba(128, 244, 255, 0.72);
+  box-shadow: 0 0 8px rgba(56, 232, 255, 0.6);
   pointer-events: none;
 }
 
@@ -362,8 +367,8 @@
   z-index: 4;
   padding: 0.5px 5px;
   border-radius: 5px;
-  background: var(--gh-wood-deep, #3D1A07);
-  border: 1.2px solid var(--gh-ink, #1E0B03);
+  background: #081833;
+  border: 1.2px solid #F8D36A;
   color: #FFF4C8;
   font-size: 9.5px;
   font-weight: 900;
@@ -379,11 +384,11 @@
   height: 17px;
   border-radius: 50%;
   background: linear-gradient(180deg, #FFF7A8 0%, #F59E0B 100%);
-  border: 1.3px solid var(--gh-ink, #1E0B03);
+  border: 1.3px solid #081428;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 1px 3px rgba(30, 11, 3, 0.35);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
 .heal-gh-cured-tag {
@@ -393,8 +398,8 @@
   z-index: 4;
   padding: 0.5px 5px;
   border-radius: 4px;
-  background: linear-gradient(180deg, #22C55E 0%, #15803D 100%);
-  border: 1.2px solid #0B3A1C;
+  background: linear-gradient(180deg, #38E8FF 0%, #0284C7 100%);
+  border: 1.2px solid #07203A;
   color: #FFFFFF;
   font-size: 9px;
   font-weight: 900;
@@ -421,7 +426,8 @@
 .heal-gh-pet-name {
   font-size: 12.5px;
   font-weight: 900;
-  color: #2B1203;
+  color: #F4FAFF;
+  text-shadow: 0 1px 0 #071226;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -431,7 +437,7 @@
 .heal-gh-state-tag {
   font-size: 9.5px;
   font-weight: 900;
-  color: #15803D;
+  color: #6EF4FF;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -454,7 +460,7 @@
   width: 18px;
   font-size: 9.5px;
   font-weight: 900;
-  color: #5C2E0E;
+  color: #BCE6FF;
   flex-shrink: 0;
   line-height: 1;
 }
@@ -462,17 +468,17 @@
 .heal-gh-bar-track {
   position: relative;
   flex: 1;
-  height: 11px;
+  height: 11.5px;
   border-radius: 999px;
-  background: #2C1608;
-  border: 1.3px solid var(--gh-ink, #1E0B03);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+  background: #081226;
+  border: 1.3px solid #3567A8;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.72);
   overflow: hidden;
 }
 
 .heal-gh-bar-track--pp {
   height: 9.5px;
-  background: #172434;
+  background: #08162C;
 }
 
 .heal-gh-bar-fill {
@@ -494,7 +500,7 @@
 }
 
 .heal-gh-bar-fill--pp {
-  background: linear-gradient(180deg, #93C5FD 0%, #38BDF8 55%, #0284C7 100%);
+  background: linear-gradient(180deg, #9BF6FF 0%, #38BDF8 55%, #0284C7 100%);
 }
 
 .heal-gh-bar-val {
@@ -506,7 +512,7 @@
   font-size: 8.5px;
   font-weight: 900;
   color: #FFFFFF;
-  -webkit-text-stroke: 1.8px #1E0B03;
+  -webkit-text-stroke: 1.8px #071426;
   paint-order: stroke fill;
   line-height: 1;
 }
@@ -527,9 +533,9 @@
   gap: 6px;
   padding: 4px 12px;
   border-radius: 999px;
-  border: 1.6px solid rgba(52, 114, 78, 0.42);
-  background: rgba(255, 253, 242, 0.86);
-  color: #26593B;
+  border: 1.6px solid rgba(104, 224, 255, 0.56);
+  background: rgba(8, 22, 48, 0.86);
+  color: #DCF6FF;
   font-size: 12px;
   font-weight: 900;
   white-space: nowrap;

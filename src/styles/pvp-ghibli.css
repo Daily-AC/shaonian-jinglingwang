@@ -405,42 +405,52 @@
   gap: 8px;
   padding: 14px 18px;
   border-radius: 14px;
-  border: 2.8px solid #4A2409;
-  background: linear-gradient(180deg, #FFF9E7 0%, #F7E5B4 66%, #EBC878 100%);
+  border: 2.8px solid #1E0B03;
+  background:
+    radial-gradient(ellipse 84% 58% at 18% 8%, rgba(255, 224, 118, 0.34) 0%, transparent 62%),
+    linear-gradient(155deg, #8F1E10 0%, #64140B 52%, #3D0B06 100%);
   box-shadow:
-    inset 0 2px 0 rgba(255, 254, 245, 0.9),
+    inset 0 0 0 2px rgba(255, 211, 79, 0.52),
+    inset 0 2px 0 rgba(255, 248, 200, 0.34),
     0 4px 0 #1E0B03;
   text-align: left;
-  color: #2C1506;
+  color: #FFF9E6;
   cursor: pointer;
   overflow: hidden;
   transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 80ms ease;
 }
 
 .pvp-gh-mode-card--casual {
-  background: linear-gradient(180deg, #F6FCFF 0%, #E6F4FC 55%, #CDE7F5 100%);
+  background:
+    radial-gradient(ellipse 84% 58% at 82% 8%, rgba(125, 232, 255, 0.38) 0%, transparent 62%),
+    linear-gradient(155deg, #1659B4 0%, #0E3C82 54%, #082352 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(125, 224, 255, 0.56),
+    inset 0 2px 0 rgba(214, 246, 255, 0.36),
+    0 4px 0 #1E0B03;
+  color: #F2FAFF;
 }
 
 .pvp-gh-mode-card:hover {
   transform: translateY(-2px);
-  filter: brightness(1.02);
+  filter: brightness(1.06);
 }
 
 .pvp-gh-mode-card--selected {
   border-color: #1E0B03;
   box-shadow:
-    inset 0 0 0 3px #F5B82E,
-    inset 0 2px 0 #FFFDF2,
+    inset 0 0 0 3px #FFE45E,
+    inset 0 2px 0 rgba(255, 254, 230, 0.65),
     0 5px 0 #1E0B03,
-    0 10px 20px rgba(245, 184, 46, 0.28);
+    0 10px 22px rgba(255, 198, 48, 0.42);
 }
 
 .pvp-gh-mode-card--casual.pvp-gh-mode-card--selected {
   box-shadow:
-    inset 0 0 0 3px #2E9DF2,
-    inset 0 2px 0 #FFFFFF,
+    inset 0 0 0 3px #67E8F9,
+    inset 0 2px 0 rgba(232, 252, 255, 0.72),
     0 5px 0 #1E0B03,
-    0 10px 20px rgba(46, 157, 242, 0.26);
+    0 10px 22px rgba(56, 189, 248, 0.42);
 }
 
 .pvp-gh-mode-head {
@@ -460,24 +470,27 @@
 .pvp-gh-mode-title {
   font-size: 21px;
   font-weight: 900;
-  color: #2C1506;
+  color: #FFFDF0;
   line-height: 1.15;
+  -webkit-text-stroke: 2.6px #1E0B03;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 rgba(20, 6, 2, 0.72);
 }
 
 .pvp-gh-mode-pill {
   padding: 3px 10px;
   border-radius: 999px;
   border: 1.8px solid #1E0B03;
-  background: linear-gradient(180deg, #FFE87A 0%, #F5B82E 100%);
-  color: #2C1506;
+  background: linear-gradient(180deg, #FFF29A 0%, #F5B82E 100%);
+  color: #2B1003;
   font-size: 12.5px;
   font-weight: 900;
   white-space: nowrap;
 }
 
 .pvp-gh-mode-pill--sky {
-  background: linear-gradient(180deg, #9BE4FF 0%, #38A8F2 100%);
-  color: #082742;
+  background: linear-gradient(180deg, #B8F2FF 0%, #38BDF8 100%);
+  color: #06213B;
 }
 
 .pvp-gh-mode-check {
@@ -486,7 +499,7 @@
   gap: 4px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: #3E8E14;
+  background: linear-gradient(180deg, #56D422 0%, #2B840C 100%);
   border: 1.8px solid #1E0B03;
   color: #FFFFFF;
   font-size: 12.5px;
@@ -496,10 +509,14 @@
 }
 
 .pvp-gh-mode-desc {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 800;
-  color: #5C3110;
+  color: #FFECC2;
   line-height: 1.35;
+}
+
+.pvp-gh-mode-card--casual .pvp-gh-mode-desc {
+  color: #D9F2FF;
 }
 
 .pvp-gh-mode-sprites {
@@ -508,17 +525,22 @@
   gap: 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(255, 253, 245, 0.72);
-  border: 1.8px solid rgba(110, 62, 22, 0.34);
+  background: rgba(20, 7, 4, 0.56);
+  border: 1.8px solid rgba(255, 214, 110, 0.44);
   min-height: 60px;
+}
+
+.pvp-gh-mode-card--casual .pvp-gh-mode-sprites {
+  background: rgba(6, 20, 48, 0.56);
+  border-color: rgba(125, 224, 255, 0.44);
 }
 
 .pvp-gh-mode-sprite-orb {
   width: 48px;
   height: 48px;
   border-radius: 10px;
-  background: radial-gradient(circle at 50% 42%, #FFFDF4 0%, #F4DCA0 100%);
-  border: 1.8px solid rgba(94, 43, 16, 0.45);
+  background: radial-gradient(circle at 50% 42%, #FFFDF4 0%, #F8DC92 100%);
+  border: 1.8px solid #1E0B03;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -527,14 +549,14 @@
 }
 
 .pvp-gh-mode-sprite-orb--sky {
-  background: radial-gradient(circle at 50% 42%, #FFFFFF 0%, #CFEBFB 100%);
-  border-color: rgba(18, 110, 196, 0.38);
+  background: radial-gradient(circle at 50% 42%, #FFFFFF 0%, #BEEBFF 100%);
+  border-color: #082742;
 }
 
 .pvp-gh-mode-sprite-more {
   font-size: 13px;
   font-weight: 900;
-  color: #6E3E16;
+  color: #FFE4A8;
   padding: 0 4px;
 }
 
@@ -545,7 +567,11 @@
   gap: 8px;
   font-size: 13.5px;
   font-weight: 900;
-  color: #5E3210;
+  color: #FFE8A8;
+}
+
+.pvp-gh-mode-card--casual .pvp-gh-mode-foot {
+  color: #CBEFFF;
 }
 
 .pvp-gh-mode-link {
@@ -555,14 +581,14 @@
   padding: 3px 11px;
   border-radius: 8px;
   border: 1.8px solid #1E0B03;
-  background: linear-gradient(180deg, #8E4A20 0%, #5E2B10 100%);
-  color: #FFF7DF;
+  background: linear-gradient(180deg, #FFF3A8 0%, #F5B82E 100%);
+  color: #261003;
   font-size: 13px;
   font-weight: 900;
   cursor: pointer;
 }
 .pvp-gh-mode-link:hover {
-  filter: brightness(1.1);
+  filter: brightness(1.08);
 }
 
 /* Primary Golden Match CTA Row */
@@ -666,6 +692,12 @@
     inset 0 0 0 2.5px #F5B82E,
     inset 0 1.5px 0 #FFFDF4,
     0 3px 0 #1E0B03;
+}
+
+.pvp-gh-friend-bar--inviting {
+  background: linear-gradient(180deg, #FFFCE4 0%, #FDE084 100%);
+  border-color: #1E0B03;
+  animation: pvpGhCtaGlow 2.1s ease-in-out infinite;
 }
 
 .pvp-gh-friend-label {
@@ -1773,30 +1805,101 @@
 }
 
 .pvp-gh-tweak-box {
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: 10px;
-  border: 1.8px solid rgba(94, 43, 16, 0.42);
-  background: rgba(255, 253, 245, 0.78);
+  border: 1.8px solid rgba(94, 43, 16, 0.48);
+  background: rgba(255, 253, 245, 0.86);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+}
+
+.pvp-gh-ev-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 1px;
+}
+
+.pvp-gh-ev-meter-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #3D1C07;
+  white-space: nowrap;
+}
+
+.pvp-gh-ev-meter-tip {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #7C4415;
+}
+
+.pvp-gh-ev-meter-track {
+  flex: 1;
+  min-width: 54px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1.5px solid #1E0B03;
+  background: #2C1506;
+  overflow: hidden;
+}
+
+.pvp-gh-ev-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38BDF8 0%, #4ADE80 56%, #FACC15 100%);
+  transition: width 160ms ease;
 }
 
 .pvp-gh-ev-line {
   display: grid;
-  grid-template-columns: 38px 1fr 24px 24px 44px;
+  grid-template-columns: 36px 1fr 48px 24px 24px 72px;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 5px;
+  font-size: 12.5px;
   font-weight: 900;
   color: #2C1506;
 }
 
+.pvp-gh-ev-input {
+  width: 48px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 6px;
+  border: 1.6px solid #7C4415;
+  background: #FFFDF8;
+  color: #2C1506;
+  font-size: 12.5px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.pvp-gh-ev-input:focus {
+  outline: none;
+  border-color: #C26B10;
+  box-shadow: 0 0 0 2px #F8D36A;
+}
+
 .pvp-gh-ev-final {
   text-align: right;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 900;
-  color: #8A4008;
+  color: #2C1506;
+  white-space: nowrap;
+}
+
+.pvp-gh-ev-delta {
+  margin-left: 2px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #8A6238;
+}
+
+.pvp-gh-ev-delta--pos {
+  color: #15803D;
 }
 
 .pvp-gh-stats-strip {
@@ -2302,7 +2405,7 @@
   opacity: 0.28;
   transform: translateY(22px) scale(0.86);
   filter: grayscale(0.9);
-  transition: all 420ms ease;
+  transition: opacity 420ms ease, transform 420ms ease, filter 420ms ease;
 }
 
 .pvp-gh-fighter-img {

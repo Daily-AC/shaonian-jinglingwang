@@ -1,0 +1,794 @@
+/* ============================================================================
+ * 《少年精灵王》 Wave 5–6 Bespoke Chambers & Social 2013 Comic Overhaul
+ *
+ * STRICT PREFIX EXCLUSIVITY (L0 CSS collision gate):
+ *   - EVERY class selector in this file MUST begin with `.w56-`
+ *     (paired ONLY with whitelisted shared modifiers if needed).
+ *   - NEVER reference classes from game.css, social-ghibli.css, etc.
+ *   - Solid crisp layered gradients and targeted property transitions only.
+ * ============================================================================ */
+
+@keyframes w56RuneSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes w56RuneSpinRev {
+  0% { transform: rotate(360deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes w56SteamRise {
+  0% {
+    transform: translateY(14px) scale(0.85);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.62;
+  }
+  72% {
+    opacity: 0.36;
+  }
+  100% {
+    transform: translateY(-38px) scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes w56StarTwinkle {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes w56EmberPulse {
+  0%, 100% {
+    box-shadow: inset 0 -10px 24px rgba(255, 118, 28, 0.34), 0 3px 0 #1B0904;
+  }
+  50% {
+    box-shadow: inset 0 -16px 34px rgba(255, 166, 48, 0.56), 0 3px 0 #1B0904;
+  }
+}
+
+@keyframes w56GoldBreath {
+  0%, 100% {
+    box-shadow:
+      inset 0 2px 0 #FFFDF2,
+      inset 0 -3px 0 rgba(154, 62, 6, 0.52),
+      0 3px 0 #1B0904,
+      0 0 12px rgba(255, 214, 72, 0.42);
+  }
+  50% {
+    box-shadow:
+      inset 0 2px 0 #FFFDF2,
+      inset 0 -3px 0 rgba(154, 62, 6, 0.52),
+      0 3px 0 #1B0904,
+      0 0 22px rgba(255, 224, 96, 0.78);
+  }
+}
+
+@keyframes w56RingOrbit {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.045);
+    filter: brightness(1.14);
+  }
+}
+
+@keyframes w56HarvestGlow {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(255, 232, 94, 0.55), inset 0 2px 0 #FFE69C;
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(255, 232, 94, 0.92), inset 0 2px 0 #FFF8D4;
+  }
+}
+
+/* ==================== 1. Social Champion 3-Step Podium & Empty States ==================== */
+
+.w56-podium-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+  padding: 12px 14px 0;
+  border-bottom: 2.5px solid #1E0B03;
+  background:
+    radial-gradient(ellipse 68% 72% at 50% 18%, rgba(255, 226, 112, 0.36) 0%, rgba(168, 52, 20, 0.2) 56%, transparent 78%),
+    linear-gradient(180deg, #54170B 0%, #380E06 62%, #240804 100%);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.w56-podium-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: center;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #FFFDF2;
+  transition: transform 110ms ease, filter 90ms ease;
+}
+
+.w56-podium-slot:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+.w56-podium-card {
+  width: 100%;
+  padding: 7px 8px 6px;
+  border-radius: 10px 10px 4px 4px;
+  border: 2px solid #1E0B03;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  position: relative;
+  z-index: 2;
+}
+
+.w56-podium-card--gold {
+  background: linear-gradient(180deg, #FFFCE2 0%, #FFE482 54%, #F2B226 100%);
+  color: #2B1203;
+  box-shadow:
+    inset 0 1.5px 0 #FFFFFF,
+    0 0 16px rgba(255, 214, 72, 0.55);
+}
+
+.w56-podium-card--silver {
+  background: linear-gradient(180deg, #FAFDFF 0%, #E1ECF8 58%, #BDD0E6 100%);
+  color: #1A2736;
+  box-shadow: inset 0 1.5px 0 #FFFFFF;
+}
+
+.w56-podium-card--bronze {
+  background: linear-gradient(180deg, #FFF5EA 0%, #F4CA9C 58%, #DC9656 100%);
+  color: #2B1203;
+  box-shadow: inset 0 1.5px 0 #FFFDF6;
+}
+
+.w56-podium-crown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #1E0B03;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.w56-podium-crown--gold {
+  background: linear-gradient(180deg, #8F1D0A 0%, #520D04 100%);
+  color: #FFE866;
+}
+
+.w56-podium-crown--silver {
+  background: linear-gradient(180deg, #334E6E 0%, #1C2E45 100%);
+  color: #F0F7FF;
+}
+
+.w56-podium-crown--bronze {
+  background: linear-gradient(180deg, #6E3310 0%, #441C05 100%);
+  color: #FFE4BE;
+}
+
+.w56-podium-name {
+  font-size: 13.5px;
+  font-weight: 900;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
+.w56-podium-score {
+  font-size: 12.5px;
+  font-weight: 900;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(30, 11, 3, 0.84);
+  color: #FFE878;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.w56-podium-step {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 2px solid #1E0B03;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  margin-top: -2px;
+}
+
+.w56-podium-step--gold {
+  height: 36px;
+  background: linear-gradient(180deg, #FFD954 0%, #E59412 64%, #A85B06 100%);
+  color: #2B1002;
+  box-shadow: inset 0 2px 0 rgba(255, 253, 224, 0.85);
+}
+
+.w56-podium-step--silver {
+  height: 26px;
+  background: linear-gradient(180deg, #E2ECF7 0%, #9EB5CF 68%, #6D84A0 100%);
+  color: #132234;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.82);
+}
+
+.w56-podium-step--bronze {
+  height: 20px;
+  background: linear-gradient(180deg, #F0B67D 0%, #C67330 68%, #8F4914 100%);
+  color: #2B1002;
+  box-shadow: inset 0 1.5px 0 rgba(255, 240, 220, 0.72);
+}
+
+.w56-empty-crest {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 2.5px solid #1E0B03;
+  background:
+    radial-gradient(circle at 36% 30%, #FFFDF4 0%, #FFE89A 54%, #E6A438 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    0 3px 0 #1E0B03;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ==================== 2. Dream Tower (Vertical 7-Floor Ladder + EXP UP Ring) ==================== */
+
+.w56-tower-ladder {
+  position: relative;
+  width: 234px;
+  flex-shrink: 0;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 2.5px solid #1B0904;
+  background:
+    linear-gradient(180deg, #1E2E5E 0%, #121E42 54%, #0B122A 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(124, 196, 255, 0.36),
+    0 3px 0 #1B0904;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  justify-content: space-between;
+}
+
+.w56-tower-ladder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 3px 2px;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #FFE88A;
+  letter-spacing: 0.03em;
+}
+
+.w56-tower-spire-rail {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding-left: 14px;
+}
+
+.w56-tower-spire-line {
+  position: absolute;
+  left: 5px;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #FFE85E 0%, #38BDF8 52%, #22C55E 100%);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
+}
+
+.w56-tower-floor {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #18294F 0%, #0F1A36 100%);
+  border: 1.8px solid #35548F;
+  color: #E6F0FF;
+  transition: transform 100ms ease, border-color 120ms ease;
+}
+
+.w56-tower-floor::before {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #273D6E;
+  border: 2px solid #0B122A;
+}
+
+.w56-tower-floor--done {
+  background: linear-gradient(180deg, #133A2E 0%, #0C261E 100%);
+  border-color: #4ADE80;
+}
+
+.w56-tower-floor--done::before {
+  background: #4ADE80;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.85);
+}
+
+.w56-tower-floor--cur {
+  background: linear-gradient(90deg, #FFF098 0%, #F5A61C 100%);
+  border: 2px solid #1B0904;
+  color: #2B1002;
+  box-shadow: 0 0 12px rgba(255, 220, 90, 0.6), 0 2px 0 #1B0904;
+  transform: translateX(2px);
+}
+
+.w56-tower-floor--cur::before {
+  background: #FFE85E;
+  border-color: #1B0904;
+  box-shadow: 0 0 10px #FFE85E;
+}
+
+.w56-tower-floor--top:not(.w56-tower-floor--cur) {
+  border-color: #F5B82E;
+}
+
+.w56-tower-board {
+  position: relative;
+  flex: 1;
+  padding: 11px;
+  border-radius: 13px;
+  border: 2.5px solid #1B0904;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(124, 58, 237, 0.45) 0%, rgba(28, 22, 74, 0.94) 58%, #0E1028 100%);
+  box-shadow:
+    inset 0 0 0 2px #F5C33E,
+    inset 0 0 28px rgba(56, 189, 248, 0.24),
+    0 4px 0 #1B0904;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 9px;
+}
+
+.w56-tower-exp-ring {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 2px solid #1B0904;
+  background: linear-gradient(180deg, #67E8F9 0%, #0284C7 62%, #075985 100%);
+  color: #FFFDF5;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1.5px 0 #082F49;
+  box-shadow: inset 0 1px 0 #E0F9FF, 0 0 10px rgba(56, 189, 248, 0.65);
+  animation: w56RingOrbit 2.4s ease-in-out infinite;
+  white-space: nowrap;
+}
+
+/* ==================== 3. Cobalt-Steel EV Allocator Console & EV Wheel ==================== */
+
+.w56-evc-banner {
+  padding: 7px 14px;
+  border-radius: 11px;
+  background: linear-gradient(90deg, #0D1E3A 0%, #183B73 50%, #0D1E3A 100%);
+  border: 2.4px solid #1B0904;
+  box-shadow:
+    inset 0 0 0 1.6px #58D8FF,
+    0 3px 0 #1B0904;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.w56-evc-console {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 2.4px solid #1B0904;
+  background:
+    radial-gradient(ellipse 80% 44% at 50% 0%, rgba(56, 189, 248, 0.16) 0%, transparent 68%),
+    linear-gradient(180deg, #13284D 0%, #0B1830 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(102, 208, 255, 0.42),
+    0 3px 0 #1B0904;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.w56-evc-showcase {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(14, 42, 82, 0.92) 0%, rgba(19, 52, 98, 0.86) 100%);
+  border: 1.8px solid #3E78B8;
+}
+
+.w56-evc-pedestal {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid #58D8FF;
+  background: radial-gradient(circle at 50% 56%, rgba(102, 232, 255, 0.42) 0%, rgba(15, 36, 72, 0.9) 72%);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.w56-evc-pedestal--shiny {
+  border-color: #FFE85E;
+  background: radial-gradient(circle at 50% 54%, rgba(255, 118, 212, 0.45) 0%, rgba(88, 232, 255, 0.34) 48%, rgba(28, 16, 56, 0.92) 82%);
+  box-shadow: 0 0 18px rgba(255, 224, 96, 0.72);
+}
+
+.w56-evc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(7, 16, 34, 0.78);
+  border: 1.5px solid #2C4E82;
+}
+
+.w56-evc-row--max {
+  border-color: #FFE85E;
+  background: rgba(34, 30, 14, 0.78);
+}
+
+.w56-evc-btn {
+  min-width: 44px;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1.8px solid #0A1428;
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 80ms ease, filter 80ms ease;
+}
+
+.w56-evc-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.w56-evc-btn:disabled {
+  background: #1B2942;
+  border-color: #2B3D5E;
+  color: #6B7E9E;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.w56-evc-btn--step {
+  background: linear-gradient(180deg, #4CC9FF 0%, #1A7AD6 64%, #0F529E 100%);
+  color: #FFFFFF;
+  text-shadow: 0 1px 0 #072244;
+  box-shadow: inset 0 1px 0 #C8F0FF, 0 2px 0 #091426;
+}
+
+.w56-evc-btn--max {
+  background: linear-gradient(180deg, #FFF29C 0%, #F5B024 62%, #C96E0B 100%);
+  color: #240D02;
+  box-shadow: inset 0 1px 0 #FFFDF2, 0 2px 0 #091426;
+}
+
+/* ==================== 4. Summon Circle (Rotating Rune Circle + Golden Ceremony CTA) ==================== */
+
+.w56-summon-altar {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 2.5px solid #1B0904;
+  box-shadow:
+    inset 0 0 0 1.8px rgba(255, 211, 79, 0.56),
+    inset 0 0 32px rgba(255, 184, 46, 0.2),
+    0 3px 0 #1B0904;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.w56-summon-rune-outer {
+  position: absolute;
+  pointer-events: none;
+  animation: w56RuneSpin 24s linear infinite;
+  transform-origin: center center;
+}
+
+.w56-summon-rune-inner {
+  position: absolute;
+  pointer-events: none;
+  animation: w56RuneSpinRev 18s linear infinite;
+  transform-origin: center center;
+}
+
+.w56-summon-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 22px;
+  min-height: 38px;
+  border-radius: 11px;
+  border: 2.4px solid #1B0904;
+  background: linear-gradient(180deg, #FFF7B2 0%, #FFCA38 48%, #E5840E 100%);
+  color: #260E02;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 0 rgba(255, 253, 232, 0.85);
+  cursor: pointer;
+  animation: w56GoldBreath 2.3s ease-in-out infinite;
+  transition: transform 90ms ease, filter 80ms ease;
+}
+
+.w56-summon-cta:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.02);
+  filter: brightness(1.05);
+}
+
+.w56-summon-cta:disabled {
+  opacity: 0.55;
+  animation: none;
+  cursor: not-allowed;
+}
+
+/* ==================== 5. Hotspring Cedar Bathhouse Signboard + Rising Steam ==================== */
+
+.w56-spring-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 13px;
+  border: 3px solid #2A1205;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 178, 0.04) 0px,
+      rgba(255, 224, 178, 0.04) 16px,
+      rgba(36, 16, 4, 0.08) 16px,
+      rgba(36, 16, 4, 0.08) 32px
+    ),
+    linear-gradient(180deg, #6E3916 0%, #4E250C 56%, #361706 100%);
+  box-shadow:
+    inset 0 0 0 2px #D99B4E,
+    0 4px 0 #1E0B03;
+  overflow: hidden;
+}
+
+.w56-spring-pool {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+  height: 118px;
+  border-radius: 10px;
+  border: 2px solid #241005;
+  background:
+    radial-gradient(ellipse 84% 46% at 50% 88%, rgba(125, 232, 255, 0.72) 0%, rgba(28, 146, 178, 0.62) 56%, rgba(14, 62, 74, 0.88) 100%),
+    linear-gradient(180deg, #1E5456 0%, #10323A 100%);
+  box-shadow: inset 0 2px 10px rgba(176, 248, 255, 0.35);
+  overflow: hidden;
+}
+
+.w56-spring-steam {
+  position: absolute;
+  bottom: 18px;
+  width: 24px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.64) 0%, rgba(224, 248, 255, 0) 74%);
+  pointer-events: none;
+  animation: w56SteamRise 3.2s ease-in-out infinite;
+}
+
+.w56-spring-steam--1 { left: 16%; animation-delay: 0s; }
+.w56-spring-steam--2 { left: 46%; animation-delay: 1.05s; width: 30px; }
+.w56-spring-steam--3 { left: 74%; animation-delay: 2.1s; }
+
+/* ==================== 6. Manor Farm Tilled Plots & Kitchen Hearth ==================== */
+
+.w56-farm-garden {
+  flex: 1;
+  border-radius: 13px;
+  padding: 13px;
+  background:
+    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(188, 245, 118, 0.42) 0%, transparent 62%),
+    linear-gradient(180deg, #54B438 0%, #3A8E24 58%, #286A16 100%);
+  border: 3px solid #1B0904;
+  box-shadow:
+    inset 0 0 0 2.5px #A5EB6E,
+    0 4px 0 #1B0904;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.w56-farm-plot {
+  border-radius: 10px;
+  padding: 6px 8px;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(44, 20, 6, 0.24) 0px,
+      rgba(44, 20, 6, 0.24) 5px,
+      rgba(168, 108, 48, 0.16) 5px,
+      rgba(168, 108, 48, 0.16) 11px
+    ),
+    linear-gradient(180deg, #7C4B20 0%, #532E10 100%);
+  border: 2.4px solid #2E1607;
+  box-shadow:
+    inset 0 3px 6px rgba(18, 7, 2, 0.46),
+    0 3px 0 #1D4B10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+
+.w56-farm-plot:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  filter: brightness(1.06);
+}
+
+.w56-farm-plot--growing {
+  border-color: #3F8F28;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(34, 18, 6, 0.26) 0px,
+      rgba(34, 18, 6, 0.26) 5px,
+      rgba(128, 78, 32, 0.2) 5px,
+      rgba(128, 78, 32, 0.2) 11px
+    ),
+    linear-gradient(180deg, #6E411A 0%, #48270D 100%);
+}
+
+.w56-farm-plot--mature {
+  border: 2.6px solid #FFE85E;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(82, 42, 10, 0.2) 0px,
+      rgba(82, 42, 10, 0.2) 5px,
+      rgba(220, 158, 56, 0.2) 5px,
+      rgba(220, 158, 56, 0.2) 11px
+    ),
+    linear-gradient(180deg, #A36826 0%, #6D3D10 100%);
+  animation: w56HarvestGlow 2.2s ease-in-out infinite;
+}
+
+.w56-hearth-stage {
+  width: 280px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: 2.5px solid #1B0904;
+  background:
+    radial-gradient(circle at 50% 66%, rgba(255, 138, 38, 0.44) 0%, rgba(92, 34, 12, 0.9) 56%, #261006 100%);
+  animation: w56EmberPulse 2.4s ease-in-out infinite;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+}
+
+/* ==================== 7. Constellation Midnight Nebula Sky ==================== */
+
+.w56-astro-sky {
+  flex: 1;
+  position: relative;
+  border-radius: 13px;
+  background:
+    radial-gradient(ellipse 64% 52% at 24% 26%, rgba(99, 102, 241, 0.34) 0%, transparent 66%),
+    radial-gradient(ellipse 58% 48% at 78% 72%, rgba(168, 85, 247, 0.28) 0%, transparent 68%),
+    radial-gradient(ellipse 74% 62% at 50% 48%, rgba(28, 46, 114, 0.72) 0%, #070B22 86%);
+  box-shadow:
+    inset 0 0 36px rgba(102, 212, 255, 0.22),
+    0 4px 0 #1B0904;
+  overflow: hidden;
+}
+
+.w56-astro-twinkle {
+  animation: w56StarTwinkle 2.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* ==================== 8. Quwan Times & Updates Magazine Contrast ==================== */
+
+.w56-news-masthead {
+  border-top: 3.5px solid #2A1104;
+  border-bottom: 3.5px double #2A1104;
+  border-radius: 7px;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, #FFF9E2 0%, #F4DC9A 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 0 rgba(42, 17, 4, 0.25);
+}
+
+.w56-upd-sheet {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, #FFFDF4 0%, #FBF0D2 100%);
+  border: 2.5px solid #5E2B10;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 2.5px 0 rgba(30, 11, 3, 0.36);
+  color: #261004;
+}
+
+.w56-upd-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: 2px solid rgba(94, 43, 16, 0.34);
+}

@@ -42,6 +42,8 @@ export interface PvpFairTeamBuilderProps {
 }
 
 const MAX_TEAM_SLOTS = 6;
+const ZERO_EVS: Stats = { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 };
+const EV_STAT_ORDER: readonly StatKey[] = ['hp', 'atk', 'def', 'spatk', 'spdef', 'spd'];
 const QUICK_TYPES: readonly ElementType[] = ['火', '水', '草', '电', '冰', '龙'];
 const MORE_TYPES: readonly ElementType[] = ALL_TYPES.filter((t) => !QUICK_TYPES.includes(t));
 
@@ -269,7 +271,7 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | ElementType>('all');
   const [swapSkillIndex, setSwapSkillIndex] = useState<number | null>(null);
-  const [showTweak, setShowTweak] = useState(false);
+  const [showTweak, setShowTweak] = useState(true);
   const [savedFlash, setSavedFlash] = useState(false);
 
   const safeIdx = Math.min(Math.max(0, selectedSlot), Math.max(0, team.length - 1));
@@ -319,6 +321,14 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
     [activeEntry],
   );
 
+  const baseZeroEvStats = useMemo(
+    () =>
+      activeEntry
+        ? calcStats(buildPreviewInstance({ ...activeEntry, evs: ZERO_EVS }))
+        : null,
+    [activeEntry],
+  );
+
   const moreTypeOptions = useMemo<ReadonlyArray<GhibliSelectOption<'more' | ElementType>>>(
     () => [
       { value: 'more', label: '更多属性' },
@@ -338,7 +348,7 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
     }));
   }, [activeSpecies?.recommendedNature]);
 
-  if (!activeEntry || !computedStats || !activeSpecies) return null;
+  if (!activeEntry || !computedStats || !baseZeroEvStats || !activeSpecies) return null;
 
   const usedEvTotal = getTotalEvs(activeEntry.evs);
   const remainEv = Math.max(0, PVP_MAX_EV_TOTAL - usedEvTotal);
@@ -416,13 +426,40 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
   };
 
   const handleSetEv = (stat: StatKey, rawValue: number) => {
+    if (!Number.isFinite(rawValue)) return;
     const clampedTarget = Math.max(0, Math.min(PVP_MAX_EV_SINGLE, Math.floor(rawValue)));
     patchActive((cur) => {
-      const otherTotal = getTotalEvs(cur.evs) - cur.evs[stat];
-      const maxAllowed = Math.min(PVP_MAX_EV_SINGLE, Math.max(0, PVP_MAX_EV_TOTAL - otherTotal));
+      const nextEvs: Stats = { ...cur.evs, [stat]: clampedTarget };
+      let overflow = getTotalEvs(nextEvs) - PVP_MAX_EV_TOTAL;
+      if (overflow > 0) {
+        // Smoothly borrow deficit from highest other EV stats so dragging any slider ALWAYS responds at 510/510!
+        while (overflow > 0) {
+          const activeOthers = EV_STAT_ORDER.filter((k) => k !== stat && nextEvs[k] > 0);
+          if (activeOthers.length === 0) break;
+          activeOthers.sort((a, b) => nextEvs[b] - nextEvs[a]);
+          const topVal = nextEvs[activeOthers[0]];
+          const tied = activeOthers.filter((k) => nextEvs[k] === topVal);
+          const nextLowerKey = activeOthers.find((k) => nextEvs[k] < topVal);
+          const gap = nextLowerKey !== undefined ? topVal - nextEvs[nextLowerKey] : topVal;
+          const maxBatch = gap * tied.length;
+          if (overflow >= maxBatch && nextLowerKey !== undefined) {
+            for (const k of tied) nextEvs[k] -= gap;
+            overflow -= maxBatch;
+          } else {
+            const baseCut = Math.floor(overflow / tied.length);
+            let remCut = overflow % tied.length;
+            for (const k of tied) {
+              const cut = Math.min(nextEvs[k], baseCut + (remCut > 0 ? 1 : 0));
+              if (remCut > 0) remCut -= 1;
+              nextEvs[k] -= cut;
+              overflow -= cut;
+            }
+          }
+        }
+      }
       return {
         ...cur,
-        evs: { ...cur.evs, [stat]: Math.min(clampedTarget, maxAllowed) },
+        evs: nextEvs,
       };
     });
   };
@@ -916,10 +953,21 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
 
               {showTweak && (
                 <div className="pvp-gh-tweak-box" role="region" aria-label="努力分配微调">
-                  <div className="pvp-gh-row" style={{ marginBottom: 2 }}>
-                    <span className="pvp-gh-sub-hint pvp-gh-num">
-                      还能分配：{remainEv} 点（单项最多 {PVP_MAX_EV_SINGLE}）
-                    </span>
+                  <div className="pvp-gh-ev-meter-row">
+                    <div className="pvp-gh-ev-meter-head pvp-gh-num">
+                      <span>
+                        总努力 {usedEvTotal}/{PVP_MAX_EV_TOTAL} · 余 {remainEv}
+                      </span>
+                      <span className="pvp-gh-ev-meter-tip">满额拖动自动从高项匀出</span>
+                    </div>
+                    <div className="pvp-gh-ev-meter-track" aria-hidden="true">
+                      <div
+                        className="pvp-gh-ev-meter-fill"
+                        style={{
+                          width: `${Math.min(100, (usedEvTotal / PVP_MAX_EV_TOTAL) * 100)}%`,
+                        }}
+                      />
+                    </div>
                     <button
                       type="button"
                       className="pvp-gh-icon-sq"
@@ -928,7 +976,7 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
                         audio.playSfx('click');
                         patchActive((c) => ({
                           ...c,
-                          evs: { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 },
+                          evs: { ...ZERO_EVS },
                         }));
                       }}
                     >
@@ -938,6 +986,7 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
                   {PVP_STAT_META.map((st) => {
                     const val = activeEntry.evs[st.key];
                     const finalVal = computedStats[st.key];
+                    const evDelta = Math.max(0, finalVal - baseZeroEvStats[st.key]);
                     return (
                       <div key={st.key} className="pvp-gh-ev-line">
                         <span>{st.label}</span>
@@ -945,17 +994,37 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
                           value={val}
                           min={0}
                           max={PVP_MAX_EV_SINGLE}
-                          step={5}
+                          step={1}
                           ariaLabel={`${st.label}努力分配`}
                           formatValue={(v) => String(Math.round(v))}
                           onChange={(next) => handleSetEv(st.key, next)}
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={PVP_MAX_EV_SINGLE}
+                          step={1}
+                          value={val}
+                          aria-label={`${st.label}努力值数字输入`}
+                          className="pvp-gh-ev-input pvp-gh-num"
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '') {
+                              handleSetEv(st.key, 0);
+                              return;
+                            }
+                            const parsed = Number(raw);
+                            if (Number.isFinite(parsed)) {
+                              handleSetEv(st.key, parsed);
+                            }
+                          }}
                         />
                         <button
                           type="button"
                           className="pvp-gh-icon-sq"
                           style={{ width: 24, height: 24, fontSize: 13 }}
                           disabled={val <= 0}
-                          onClick={() => handleSetEv(st.key, val - 20)}
+                          onClick={() => handleSetEv(st.key, val - 10)}
                           aria-label={`减少${st.label}`}
                         >
                           -
@@ -964,14 +1033,17 @@ export const PvpFairTeamBuilder: React.FC<PvpFairTeamBuilderProps> = ({
                           type="button"
                           className="pvp-gh-icon-sq"
                           style={{ width: 24, height: 24, fontSize: 13 }}
-                          disabled={val >= PVP_MAX_EV_SINGLE || remainEv <= 0}
-                          onClick={() => handleSetEv(st.key, val + 20)}
+                          disabled={val >= PVP_MAX_EV_SINGLE}
+                          onClick={() => handleSetEv(st.key, val + 10)}
                           aria-label={`增加${st.label}`}
                         >
                           +
                         </button>
-                        <span className="pvp-gh-ev-final pvp-gh-num" title="100级实际能力值">
+                        <span className="pvp-gh-ev-final pvp-gh-num" title="100级实际能力值（括号内为努力值加成）">
                           {finalVal}
+                          <span className={`pvp-gh-ev-delta${evDelta > 0 ? ' pvp-gh-ev-delta--pos' : ''}`}>
+                            (+{evDelta})
+                          </span>
                         </span>
                       </div>
                     );

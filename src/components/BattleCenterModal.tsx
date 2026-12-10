@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { COSTUMES_BY_ID } from '../data/world.ts';
 import {
   getSpecies,
@@ -33,6 +33,7 @@ import { InlineSpinner } from './InlineSpinner.tsx';
 import type { QuotaActivityKey, QuotaBatchCount } from '../../shared/protocol.ts';
 import { BatchVoucherBar, QuotaStatusBar } from '../features/quota';
 import type { QuotaController } from './V3DailyModals.tsx';
+import '../styles/wave56-2013.css';
 
 export type BattleCenterMode = 'tianji' | 'brawl' | 'illusion' | 'tower' | 'king';
 
@@ -1728,6 +1729,10 @@ export const DreamTowerModal: React.FC<BattleCenterPanelProps> = ({
       height={506}
       headerRight={
         <>
+          <span className="w56-tower-exp-ring tabular" title="梦幻之塔通关可获得高额经验加成">
+            <HandPaintedIcon name="sparkle" size={13} color="#FFFDF5" />
+            <span>EXP UP ×{pendingBattle && landedSlot?.kind === 'elite' ? '1.5' : '1.25'}</span>
+          </span>
           <div className="flash-currency-pill">
             <span>第 {towerFloor} / 7 层</span>
           </div>
@@ -1760,94 +1765,79 @@ export const DreamTowerModal: React.FC<BattleCenterPanelProps> = ({
       />
 
       <div style={{ flex: 1, display: 'flex', gap: 12, minHeight: 0 }}>
-        {/* Left: Clean 7-Floor Progress Ladder */}
-        <div
-          className="flash-subcard"
-          style={{
-            width: 222,
-            flexShrink: 0,
-            padding: 9,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 5,
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE499', paddingLeft: 4 }}>
-            7 层闯塔进度
+        {/* Left: Glowing Vertical 7-Floor Tower Spire Ladder */}
+        <div className="w56-tower-ladder">
+          <div className="w56-tower-ladder-head">
+            <span>7 层梦幻塔阶</span>
+            <span className="tabular" style={{ fontSize: 11.5, color: '#7DD3FC' }}>
+              {towerFloor}F / 7F
+            </span>
           </div>
-          {[...TOWER_FLOORS].reverse().map((fl) => {
-            const isCur = fl.floor === towerFloor;
-            const passed = fl.floor < towerFloor;
-            return (
-              <div
-                key={fl.floor}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '5px 8px',
-                  borderRadius: 6,
-                  background: isCur
-                    ? 'linear-gradient(90deg, #FFE47A 0%, #E8961C 100%)'
-                    : passed
-                    ? 'rgba(34, 197, 94, 0.16)'
-                    : '#1F0B06',
-                  border: isCur
-                    ? '2px solid #1B0904'
-                    : passed
-                    ? '1.5px solid #4ADE80'
-                    : '1.5px solid #5B2E12',
-                  color: isCur ? '#2B1002' : '#FFF4DC',
-                }}
-              >
-                <span
-                  style={{
-                    width: 24,
-                    height: 22,
-                    borderRadius: 4,
-                    background: isCur ? '#2B1002' : passed ? '#15803D' : '#3C1B0E',
-                    color: isCur ? '#FFE85E' : '#FFFFFF',
-                    fontSize: 12,
-                    fontWeight: 900,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                  className="tabular"
-                >
-                  {fl.floor}F
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 900, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {fl.title}
+          <div className="w56-tower-spire-rail">
+            <div className="w56-tower-spire-line" aria-hidden="true" />
+            {[...TOWER_FLOORS].reverse().map((fl) => {
+              const isCur = fl.floor === towerFloor;
+              const passed = fl.floor < towerFloor;
+              const isTop = fl.floor === 7;
+              const floorClass = [
+                'w56-tower-floor',
+                isCur ? 'w56-tower-floor--cur' : passed ? 'w56-tower-floor--done' : '',
+                isTop ? 'w56-tower-floor--top' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+              return (
+                <div key={fl.floor} className={floorClass}>
+                  <span
+                    style={{
+                      width: 24,
+                      height: 22,
+                      borderRadius: 5,
+                      background: isCur ? '#2B1002' : passed ? '#15803D' : isTop ? '#9A3412' : '#263B6E',
+                      color: isCur ? '#FFE85E' : '#FFFFFF',
+                      fontSize: 12,
+                      fontWeight: 900,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                    className="tabular"
+                  >
+                    {fl.floor}F
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 900,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {fl.title}
+                    </div>
                   </div>
+                  <span
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 900,
+                      color: isCur ? '#5A2604' : passed ? '#86EFAC' : isTop ? '#FDE68A' : '#A5C4EB',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {isCur ? '当前' : passed ? '已过' : `+${fl.rewardStamps}票`}
+                  </span>
                 </div>
-                <span style={{ fontSize: 12, fontWeight: 800, color: isCur ? '#5A2604' : passed ? '#86EFAC' : '#D5B992' }}>
-                  {isCur ? '当前' : passed ? '已过' : `+${fl.rewardStamps}票`}
-                </span>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
 
         {/* Right: 8-Slot Lighted Roulette Ring + Tactile Clickable Red Lever */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 9, minWidth: 0 }}>
-          <div
-            className="flash-subcard"
-            style={{
-              flex: 1,
-              padding: 10,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gridTemplateRows: 'repeat(3, 1fr)',
-              gap: 9,
-              background:
-                'radial-gradient(circle at 50% 50%, #3E1B54 0%, #240D2C 62%, #1B0906 100%)',
-              borderColor: '#C084FC',
-            }}
-          >
+          <div className="w56-tower-board">
             {TOWER_SLOTS.map((slot) => {
               const lit = highlightIdx === slot.idx;
               const selected = !spinning && landedSlot?.idx === slot.idx;

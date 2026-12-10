@@ -262,7 +262,9 @@
   padding: 22px 26px;
   border-radius: 10px;
   border: 2px solid #1E0B03;
-  background: linear-gradient(180deg, #FFFDF4 0%, #F9E9BE 100%);
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 24%, rgba(255, 250, 212, 0.96) 0%, rgba(252, 236, 184, 0.72) 56%, rgba(244, 216, 146, 0.92) 100%),
+    linear-gradient(180deg, #FFFDF4 0%, #F9E9BE 100%);
   box-shadow: inset 0 1.5px 0 #FFFFFF, 0 2.5px 0 rgba(30, 11, 3, 0.4);
   color: #2B1203;
 }

@@ -82,6 +82,7 @@ import {
   getVirtualDayKey,
   grantHonorPoints,
   recordDailyTask,
+  resolveDailyActivityState,
 } from '../engine/save.ts';
 import type {
   QuotaActivityKey,
@@ -107,6 +108,7 @@ import {
 import { HandPaintedIcon } from './Icons.tsx';
 import { InlineSpinner } from './InlineSpinner.tsx';
 import '../styles/trainer-card-ghibli.css';
+import '../styles/wave56-2013.css';
 
 // ==================== Shared Types & Helpers ====================
 
@@ -1475,24 +1477,16 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
           )}
         </div>
 
-        {/* Right Column: Glowing 8-Pointed Star Rune Circle + Sprite + CrownStrip */}
+        {/* Right Column: Glowing 8-Pointed Star Rune Altar + Sprite + CrownStrip */}
         <div
-          className="flash-subcard"
+          className="w56-summon-altar"
           style={{
-            flex: 1,
-            minHeight: 0,
-            position: 'relative',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'space-between',
             gap: isCompactStage ? 4 : 5,
             padding: isCompactStage ? '6px 12px 6px' : '8px 14px 8px',
             background:
               offer?.isShiny
-                ? 'radial-gradient(circle at 50% 42%, rgba(255, 118, 212, 0.36) 0%, rgba(76, 232, 255, 0.24) 36%, #2B0D06 78%)'
-                : 'radial-gradient(circle at 50% 44%, rgba(255, 206, 76, 0.28) 0%, #2C0E05 74%)',
+                ? 'radial-gradient(circle at 50% 42%, rgba(255, 118, 212, 0.38) 0%, rgba(76, 232, 255, 0.26) 36%, #260B06 78%)'
+                : 'radial-gradient(circle at 50% 44%, rgba(255, 206, 76, 0.3) 0%, #270C05 74%)',
           }}
         >
           {/* Floating Golden/Rainbow Status Pill */}
@@ -1543,24 +1537,23 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             }}
           >
             <svg
-              width={isCompactStage ? 148 : 182}
-              height={isCompactStage ? 148 : 182}
+              width={isCompactStage ? 152 : 186}
+              height={isCompactStage ? 152 : 186}
               viewBox="0 0 240 240"
               aria-hidden="true"
+              className="w56-summon-rune-outer"
               style={{
-                position: 'absolute',
-                top: isCompactStage ? -10 : -12,
-                left: isCompactStage ? 38 : 21,
-                pointerEvents: 'none',
+                top: isCompactStage ? -12 : -14,
+                left: isCompactStage ? 36 : 19,
                 filter: offer?.isShiny
-                  ? 'drop-shadow(0 0 14px rgba(102, 232, 255, 0.72))'
-                  : 'drop-shadow(0 0 12px rgba(255, 200, 56, 0.65))',
+                  ? 'drop-shadow(0 0 14px rgba(102, 232, 255, 0.78))'
+                  : 'drop-shadow(0 0 12px rgba(255, 200, 56, 0.72))',
               }}
             >
               <circle
                 cx="120"
                 cy="120"
-                r="104"
+                r="106"
                 fill="rgba(255, 208, 72, 0.08)"
                 stroke="#FFD34F"
                 strokeWidth="3"
@@ -1574,21 +1567,52 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 strokeWidth="1.8"
                 strokeDasharray="7 5"
               />
+              {Array.from({ length: 8 }).map((_, i) => {
+                const rad = (i * 45 * Math.PI) / 180;
+                const x = 120 + Math.cos(rad) * 99;
+                const y = 120 + Math.sin(rad) * 99;
+                return (
+                  <circle
+                    key={i}
+                    cx={x}
+                    cy={y}
+                    r="4.5"
+                    fill={offer?.isShiny && i % 2 === 0 ? '#FF8DE0' : '#FFF7BD'}
+                    stroke="#1B0904"
+                    strokeWidth="1.5"
+                  />
+                );
+              })}
+            </svg>
+            <svg
+              width={isCompactStage ? 152 : 186}
+              height={isCompactStage ? 152 : 186}
+              viewBox="0 0 240 240"
+              aria-hidden="true"
+              className="w56-summon-rune-inner"
+              style={{
+                top: isCompactStage ? -12 : -14,
+                left: isCompactStage ? 36 : 19,
+                filter: offer?.isShiny
+                  ? 'drop-shadow(0 0 12px rgba(102, 232, 255, 0.68))'
+                  : 'drop-shadow(0 0 10px rgba(255, 184, 46, 0.65))',
+              }}
+            >
               {/* 8-pointed golden star (two overlapping squares rotated 45°) */}
               <rect
-                x="54"
-                y="54"
-                width="132"
-                height="132"
+                x="56"
+                y="56"
+                width="128"
+                height="128"
                 fill="rgba(255, 211, 79, 0.1)"
                 stroke="#FFD34F"
                 strokeWidth="3.2"
               />
               <rect
-                x="54"
-                y="54"
-                width="132"
-                height="132"
+                x="56"
+                y="56"
+                width="128"
+                height="128"
                 transform="rotate(45 120 120)"
                 fill="rgba(255, 232, 132, 0.08)"
                 stroke={offer?.isShiny ? '#7CE8FF' : '#FFB82E'}
@@ -1597,27 +1621,11 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               <circle
                 cx="120"
                 cy="120"
-                r="56"
+                r="54"
                 fill="rgba(255, 240, 178, 0.14)"
                 stroke="#FFF3B0"
                 strokeWidth="2"
               />
-              {Array.from({ length: 8 }).map((_, i) => {
-                const rad = (i * 45 * Math.PI) / 180;
-                const x = 120 + Math.cos(rad) * 98;
-                const y = 120 + Math.sin(rad) * 98;
-                return (
-                  <circle
-                    key={i}
-                    cx={x}
-                    cy={y}
-                    r="4.2"
-                    fill={offer?.isShiny && i % 2 === 0 ? '#FF8DE0' : '#FFF7BD'}
-                    stroke="#1B0904"
-                    strokeWidth="1.5"
-                  />
-                );
-              })}
             </svg>
 
             {offer && sp ? (
@@ -1716,13 +1724,12 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
               <div style={{ flexShrink: 0, display: 'flex', gap: 10, width: '100%', justifyContent: 'center', zIndex: 3 }}>
                 <button
                   type="button"
-                  className="sn-btn-slant"
+                  className="w56-summon-cta"
                   disabled={!offer || summonBusy}
                   onClick={() => void handleContract('free_heart')}
-                  style={{ padding: '7px 18px', fontSize: 14.5, minHeight: 36 }}
                 >
-                  <HandPaintedIcon name="heart" size={16} color="#FFFFFF" />
-                  <span>{summonBusy ? '契约中…' : '契约（免费带走）'}</span>
+                  <HandPaintedIcon name="sparkle" size={16} color="#7C2D12" />
+                  <span>{summonBusy ? '契约缔结中…' : '缔结契约（免费带走）'}</span>
                 </button>
                 <button
                   type="button"
@@ -1924,14 +1931,13 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             <div style={{ flexShrink: 0, display: 'flex', gap: 10, width: '100%', justifyContent: 'center', zIndex: 3 }}>
               <button
                 type="button"
-                className="sn-btn-slant"
+                className="w56-summon-cta"
                 disabled={!offer || summonBusy || isQuotaUnready}
                 onClick={() => void handleContract('free_heart')}
-                style={{ padding: '7px 18px', fontSize: 14.5, minHeight: 36 }}
               >
-                <HandPaintedIcon name="heart" size={16} color="#FFFFFF" />
+                <HandPaintedIcon name="sparkle" size={16} color="#7C2D12" />
                 <span>
-                  {summonBusy ? '契约中…' : '契约（免费带走）'}
+                  {summonBusy ? '契约缔结中…' : '缔结契约（免费带走）'}
                 </span>
               </button>
               <button
@@ -2080,9 +2086,9 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
 
   return (
     <FlashModal
-      variant="wood_spring"
+      variant="parchment"
       backdropImage="./assets/maps/bg_hotspring_wood.jpg"
-      backdropScrim="rgba(16, 44, 24, 0.42)"
+      backdropScrim="rgba(34, 18, 6, 0.44)"
       breakingTitle
       title="百万经验泡出来"
       width={796}
@@ -2128,30 +2134,12 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
     >
       <ModalQuotaPanel quota={quota} activityKey="hotspring" onToast={onToast} showDoubleGrowth compact />
 
-      {/* Cute Preview Row: Hero + Yellow Duck + Poolside Monkey */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1.15fr',
-          gap: 12,
-          alignItems: 'center',
-          padding: '8px 14px',
-          borderRadius: 12,
-          background: 'rgba(18, 48, 36, 0.72)',
-          border: '2.5px solid #2A1608',
-          boxShadow: 'inset 0 0 0 1.5px rgba(255, 224, 150, 0.35)',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            gap: 14,
-            height: 112,
-            position: 'relative',
-          }}
-        >
+      {/* Carved Cedar Bathhouse Signboard: Steam Pool + Poolside Monkey */}
+      <div className="w56-spring-board">
+        <div className="w56-spring-pool">
+          <span className="w56-spring-steam w56-spring-steam--1" aria-hidden="true" />
+          <span className="w56-spring-steam w56-spring-steam--2" aria-hidden="true" />
+          <span className="w56-spring-steam w56-spring-steam--3" aria-hidden="true" />
           <div style={{ position: 'relative', display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
             <img
               src={assetUrl('./assets/npcs/yellow_duck.png')}
@@ -3592,7 +3580,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
 
   return (
     <FlashModal
-      variant="crimson"
+      variant="blue_steel"
       width={856}
       height={632}
       maxHeight={652}
@@ -3613,21 +3601,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
         overflowY: 'auto',
       }}
     >
-      {/* Top Big Glowing EV Pool Banner + EV Wheel Spin CTA */}
-      <div
-        style={{
-          padding: '6px 12px',
-          borderRadius: 9,
-          background: 'linear-gradient(90deg, #3A1205 0%, #6A280A 50%, #3A1205 100%)',
-          border: '2.5px solid #FFD34F',
-          boxShadow: '0 0 14px rgba(255, 200, 56, 0.35), inset 0 1.5px 0 rgba(255,248,196,0.4)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 10,
-          flexWrap: 'wrap',
-        }}
-      >
+      {/* Top Cobalt-Steel Glowing EV Pool Banner + EV Wheel Spin CTA */}
+      <div className="w56-evc-banner">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <ItemSpriteIcon itemId="ev_fruit" size={30} alt="努力值池" glow />
           <span
@@ -3717,14 +3692,14 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                   borderRadius: 7,
                   textAlign: 'left',
                   background: active
-                    ? 'linear-gradient(180deg, #FFE48A 0%, #E79B22 100%)'
-                    : 'linear-gradient(180deg, #431B10 0%, #2D1008 100%)',
-                  border: active ? '2.5px solid #1B0904' : '2px solid #754018',
-                  color: active ? '#2B1002' : '#FFF6E4',
+                    ? 'linear-gradient(180deg, #FFE88A 0%, #E79B22 100%)'
+                    : 'linear-gradient(180deg, #16305D 0%, #0D1E3D 100%)',
+                  border: active ? '2.5px solid #1B0904' : '2px solid #356099',
+                  color: active ? '#2B1002' : '#EEF6FF',
                   transition: 'transform 70ms ease, border-color 70ms ease',
                 }}
               >
-                <SpriteArt speciesId={getDisplaySpeciesId(sp)} isShiny={sp.isShiny} size={40} />
+                <SpriteArt speciesId={getDisplaySpeciesId(sp)} isShiny={sp.isShiny} size={42} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 900 }}>
                     {sp.nickname || getSpecies(sp.speciesId).name}
@@ -3734,7 +3709,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                     style={{
                       fontSize: 12.5,
                       fontWeight: 800,
-                      color: active ? '#5A2604' : '#E8CCA0',
+                      color: active ? '#5A2604' : '#9ED8FF',
                     }}
                   >
                     总努力 {sum} / {MAX_EV_TOTAL}
@@ -3745,52 +3720,55 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
           })}
         </div>
 
-        {/* Right: 6 Stat Allocator Rows */}
-        <div
-          className="flash-subcard"
-          style={{
-            flex: 1,
-            padding: '10px 14px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 7,
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingBottom: 4,
-              borderBottom: '1.5px solid rgba(255, 210, 110, 0.28)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 16, fontWeight: 900, color: '#FFFDF0' }}>
-                {spName}（Lv.{sprite.level}）
-              </span>
-              <span
+        {/* Right: Cobalt-Steel EV Console with Large Showcase & High-Contrast Controls */}
+        <div className="w56-evc-console">
+          <div className="w56-evc-showcase">
+            <div className={`w56-evc-pedestal${sprite.isShiny ? ' w56-evc-pedestal--shiny' : ''}`}>
+              <SpriteArt speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={58} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 16.5, fontWeight: 900, color: '#FFFDF0' }}>
+                  {spName}（Lv.{sprite.level}）
+                </span>
+                {sprite.isShiny && (
+                  <span
+                    style={{
+                      padding: '1px 8px',
+                      borderRadius: 999,
+                      background: 'linear-gradient(90deg, #FF74CC, #FFE85E, #58E8FF)',
+                      color: '#220919',
+                      fontSize: 11,
+                      fontWeight: 900,
+                    }}
+                  >
+                    异色伙伴
+                  </span>
+                )}
+              </div>
+              <div
                 className="tabular"
                 style={{
                   fontSize: 13,
                   fontWeight: 900,
-                  color: totalEv >= MAX_EV_TOTAL ? '#86EFAC' : '#FFE88A',
+                  color: totalEv >= MAX_EV_TOTAL ? '#86EFAC' : '#8AE4FF',
+                  marginTop: 3,
                 }}
               >
-                总努力 {totalEv} / {MAX_EV_TOTAL}
-              </span>
+                总努力 {totalEv} / {MAX_EV_TOTAL} · 剩余可分配 {Math.max(0, MAX_EV_TOTAL - totalEv)}
+              </div>
             </div>
             <span
               className="tabular"
               style={{
-                padding: '2px 10px',
+                padding: '3px 11px',
                 borderRadius: 999,
-                background: '#220903',
-                border: '1.5px solid #FF9E1B',
+                background: '#08142A',
+                border: '1.8px solid #FFE866',
                 color: '#FFE866',
                 fontSize: 13.5,
                 fontWeight: 900,
+                flexShrink: 0,
               }}
             >
               战力 {cp.toLocaleString()}
@@ -3806,15 +3784,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
               return (
                 <div
                   key={st.key}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '3px 8px',
-                    borderRadius: 7,
-                    background: 'rgba(20, 7, 3, 0.56)',
-                    border: val >= MAX_EV_SINGLE ? '1.5px solid #FFD34F' : '1.5px solid #633114',
-                  }}
+                  className={`w56-evc-row${val >= MAX_EV_SINGLE ? ' w56-evc-row--max' : ''}`}
                 >
                   <span style={{ width: 42, fontSize: 13.5, fontWeight: 900, color: st.color }}>
                     {st.label}
@@ -3825,8 +3795,8 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                       flex: 1,
                       height: 18,
                       borderRadius: 999,
-                      background: '#160703',
-                      border: '2px solid #1B0904',
+                      background: '#071124',
+                      border: '1.8px solid #2A4B7C',
                       overflow: 'hidden',
                       position: 'relative',
                     }}
@@ -3850,7 +3820,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                         fontSize: 12,
                         fontWeight: 900,
                         color: '#FFFDF5',
-                        textShadow: '0 1px 2px #1B0904',
+                        textShadow: '0 1px 2px #071124',
                       }}
                     >
                       {val} / {MAX_EV_SINGLE}
@@ -3864,7 +3834,7 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                       textAlign: 'right',
                       fontSize: 13,
                       fontWeight: 900,
-                      color: '#FFF5DB',
+                      color: '#F2FAFF',
                       whiteSpace: 'nowrap',
                     }}
                   >
@@ -3872,31 +3842,28 @@ export const EvAllocatorModal: React.FC<EvAllocatorModalProps> = ({
                     <span style={{ color: '#86EFAC', fontSize: 12 }}>(+{bonusStat})</span>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                  <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                     <button
                       type="button"
-                      className="flash-btn-secondary"
+                      className="w56-evc-btn w56-evc-btn--step"
                       disabled={!canAdd || evBusy}
                       onClick={() => void handleAllocate(st.key, 5)}
-                      style={{ padding: '4px 8px', fontSize: 12.5, minWidth: 42 }}
                     >
                       +5
                     </button>
                     <button
                       type="button"
-                      className="flash-btn-blue"
+                      className="w56-evc-btn w56-evc-btn--step"
                       disabled={!canAdd || evBusy}
                       onClick={() => void handleAllocate(st.key, 15)}
-                      style={{ padding: '4px 8px', fontSize: 12.5, minWidth: 46 }}
                     >
                       +15
                     </button>
                     <button
                       type="button"
-                      className="flash-btn-primary"
+                      className="w56-evc-btn w56-evc-btn--max"
                       disabled={!canAdd || evBusy}
                       onClick={() => void handleAllocate(st.key, MAX_EV_SINGLE)}
-                      style={{ padding: '4px 9px', fontSize: 12.5 }}
                     >
                       灌满
                     </button>
@@ -4754,20 +4721,8 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
 
       {tab === 'farm' ? (
         <div style={{ flex: 1, display: 'flex', gap: 14, minHeight: 0 }}>
-          {/* 3x3 Sunny Green Isometric-Feel Soil Grid */}
-          <div
-            style={{
-              flex: 1,
-              borderRadius: 12,
-              padding: 14,
-              background: 'linear-gradient(180deg, #56B83C 0%, #3E9628 55%, #2D751B 100%)',
-              border: '3px solid #1B0904',
-              boxShadow: 'inset 0 0 0 2px #9BE564, 0 4px 0 #1B0904',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: 10,
-            }}
-          >
+          {/* 3x3 Rich Furrowed Tilled Garden Soil Plots */}
+          <div className="w56-farm-garden">
             {plots.map((plot, idx) => {
               const hasCrop = Boolean(plot.cropId);
               const def = plot.cropId ? CROP_MAP[plot.cropId] : null;
@@ -4779,29 +4734,31 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                 : hasCrop
                   ? Math.min(99, Math.max(4, Math.round(((nowMs - plot.plantedAt) / totalMs) * 100)))
                   : 0;
-              const tileStyle: React.CSSProperties = {
-                borderRadius: 10,
-                padding: hasCrop && !mature && useServerTimers ? '5px 8px' : '6px 8px',
-                background: mature
-                  ? 'linear-gradient(180deg, #A3682B 0%, #6D3F14 100%)'
-                  : 'linear-gradient(180deg, #8B572A 0%, #5C3616 100%)',
-                border: mature ? '2.5px solid #FFE85E' : '2.5px solid #3B1F0A',
-                boxShadow: mature
-                  ? '0 0 12px rgba(255, 232, 94, 0.7), inset 0 2px 0 #DFB26E'
-                  : 'inset 0 3px 6px rgba(0,0,0,0.42), 0 3px 0 #264F14',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 2,
-                transform: 'perspective(260px) rotateX(6deg)',
-                transition: 'transform 80ms ease, filter 80ms ease',
-              };
+              const plotClass = mature
+                ? 'w56-farm-plot w56-farm-plot--mature'
+                : hasCrop
+                  ? 'w56-farm-plot w56-farm-plot--growing'
+                  : 'w56-farm-plot';
 
               if (hasCrop && def && !mature) {
                 const isSpeeding = speedingPlotIdx === idx;
                 return (
-                  <div key={plot.plotId} style={tileStyle}>
+                  <div key={plot.plotId} className={plotClass}>
+                    <span
+                      style={{
+                        alignSelf: 'flex-end',
+                        padding: '0 6px',
+                        borderRadius: 999,
+                        background: 'rgba(14, 48, 22, 0.9)',
+                        border: '1px solid #4ADE80',
+                        color: '#BBF7D0',
+                        fontSize: 9.5,
+                        fontWeight: 900,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {pct >= 60 ? '抽穗期' : '幼苗期'}
+                    </span>
                     <CropSvg cropId={def.id} mature={false} size={useServerTimers ? 32 : 44} />
                     <div style={{ fontSize: 12, fontWeight: 900, color: '#FFF9DF', lineHeight: 1.15 }}>
                       {def.name}
@@ -4872,13 +4829,28 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                 <button
                   key={plot.plotId}
                   type="button"
+                  className={plotClass}
                   disabled={farmBusy}
                   onClick={() => (mature ? void handleHarvest(idx) : !hasCrop ? void handlePlantOne(idx) : undefined)}
-                  style={tileStyle}
                 >
                   {hasCrop && def ? (
                     <>
-                      <CropSvg cropId={def.id} mature size={44} />
+                      <span
+                        style={{
+                          alignSelf: 'flex-end',
+                          padding: '0 6px',
+                          borderRadius: 999,
+                          background: '#FFE85E',
+                          border: '1px solid #2B1002',
+                          color: '#2B1002',
+                          fontSize: 9.5,
+                          fontWeight: 900,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        成熟待收
+                      </span>
+                      <CropSvg cropId={def.id} mature size={42} />
                       <div style={{ fontSize: 12.5, fontWeight: 900, color: '#FFF9DF' }}>
                         {def.name}
                       </div>
@@ -4913,7 +4885,7 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                             color: '#2B1002',
                           }}
                         >
-                          可收获!
+                          点击收获!
                         </span>
                       </div>
                     </>
@@ -4926,11 +4898,11 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: 3,
-                        color: '#EBD3AA',
+                        color: '#F2DCBA',
                       }}
                     >
                       <HandPaintedIcon name="clearBreeze" size={24} />
-                      <span style={{ fontSize: 13, fontWeight: 900 }}>点击播种</span>
+                      <span style={{ fontSize: 13, fontWeight: 900 }}>待播种</span>
                     </div>
                   )}
                 </button>
@@ -5054,21 +5026,8 @@ export const ManorFarmAndCookModal: React.FC<ManorFarmAndCookModalProps> = ({
       ) : (
         /* Cooking Tab */
         <div style={{ flex: 1, display: 'flex', gap: 16, alignItems: 'stretch', minHeight: 0 }}>
-          {/* Rustic Simmering Pot Visual */}
-          <div
-            className="flash-subcard"
-            style={{
-              width: 280,
-              flexShrink: 0,
-              background: 'radial-gradient(circle at 50% 62%, rgba(255, 160, 48, 0.35), #2E1608 74%)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 12,
-              padding: 16,
-            }}
-          >
+          {/* Warm Glowing Kitchen Hearth Cauldron */}
+          <div className="w56-hearth-stage">
             <svg
               width="176"
               height="156"
@@ -5453,12 +5412,13 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
         overflowY: 'auto',
       }}
     >
-      {/* Zodiac Switcher Pills */}
+      {/* Zodiac Switcher Pills with Bespoke SVG Constellation Emblems */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {ZODIAC_SIGNS.map((z, idx) => {
           const active = idx === viewIndex;
           const done = idx < cons.signIndex || (idx === cons.signIndex && cons.litStars.length >= z.stars.length);
           const locked = idx > cons.signIndex;
+          const emblemColor = active ? '#2B1002' : z.accentColor;
           return (
             <button
               key={z.id}
@@ -5476,7 +5436,48 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
                 padding: '5px 13px',
               }}
             >
-              <HandPaintedIcon name="sparkle" size={14} color={z.accentColor} />
+              <svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true">
+                {z.id === 'aries' ? (
+                  <path
+                    d="M3.5 8.5C3.5 5 6.5 3.5 8.5 5.5C9.5 6.5 10 8.5 10 16.5M16.5 8.5C16.5 5 13.5 3.5 11.5 5.5C10.5 6.5 10 8.5 10 16.5"
+                    fill="none"
+                    stroke={emblemColor}
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                  />
+                ) : z.id === 'taurus' ? (
+                  <>
+                    <path
+                      d="M4.5 3.8C4.5 7 7 8.8 10 8.8C13 8.8 15.5 7 15.5 3.8"
+                      fill="none"
+                      stroke={emblemColor}
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                    />
+                    <circle cx="10" cy="13.2" r="4.3" fill="none" stroke={emblemColor} strokeWidth="2.1" />
+                  </>
+                ) : z.id === 'gemini' ? (
+                  <path
+                    d="M4.5 4.2Q10 6.5 15.5 4.2M4.5 15.8Q10 13.5 15.5 15.8M7.6 5.4V14.6M12.4 5.4V14.6"
+                    fill="none"
+                    stroke={emblemColor}
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                ) : z.id === 'cancer' ? (
+                  <>
+                    <circle cx="6.2" cy="7.2" r="2.5" fill="none" stroke={emblemColor} strokeWidth="1.9" />
+                    <path d="M8.5 5.6C12 4.4 15.2 5.8 16.5 8.6" fill="none" stroke={emblemColor} strokeWidth="1.9" strokeLinecap="round" />
+                    <circle cx="13.8" cy="12.8" r="2.5" fill="none" stroke={emblemColor} strokeWidth="1.9" />
+                    <path d="M11.5 14.4C8 15.6 4.8 14.2 3.5 11.4" fill="none" stroke={emblemColor} strokeWidth="1.9" strokeLinecap="round" />
+                  </>
+                ) : (
+                  <polygon
+                    points="10,2 12.4,7.4 18,8 13.8,12 15,17.6 10,14.6 5,17.6 6.2,12 2,8 7.6,7.4"
+                    fill={emblemColor}
+                  />
+                )}
+              </svg>
               <span>{z.name}</span>
               {done && <HandPaintedIcon name="check" size={14} color={active ? '#14532D' : '#86EFAC'} />}
               {locked && <HandPaintedIcon name="shield" size={13} />}
@@ -5520,16 +5521,11 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
 
       {/* Main Split: Interactive SVG Star Map + Info Panel */}
       <div style={{ flex: 1, display: 'flex', gap: 12, minHeight: 280 }}>
-        {/* SVG Connected Constellation Map */}
+        {/* Midnight Nebula Star Map */}
         <div
+          className="w56-astro-sky"
           style={{
-            flex: 1,
-            position: 'relative',
-            borderRadius: 12,
-            background: 'radial-gradient(ellipse at 50% 45%, rgba(44, 62, 138, 0.56) 0%, rgba(10, 14, 38, 0.82) 85%)',
             border: `2.5px solid ${sign.accentColor}`,
-            boxShadow: `inset 0 0 28px rgba(124, 232, 255, 0.16), 0 4px 0 #1B0904`,
-            overflow: 'hidden',
           }}
         >
           <svg
@@ -5539,12 +5535,21 @@ export const ConstellationModal: React.FC<ConstellationModalProps> = ({
             role="img"
             aria-label={`${sign.name}星图`}
           >
-            {/* Subtle decorative sky dots */}
+            {/* Twinkling midnight nebula background stars */}
             {[
               [8, 14], [19, 82], [31, 12], [45, 88], [58, 14],
               [72, 18], [86, 78], [92, 52], [11, 44], [66, 86],
+              [24, 34], [80, 32], [52, 26], [36, 74], [88, 16],
             ].map(([bx, by], i) => (
-              <circle key={i} cx={bx} cy={by} r={i % 2 === 0 ? 0.55 : 0.4} fill="#E0F2FE" opacity="0.55" />
+              <circle
+                key={i}
+                cx={bx}
+                cy={by}
+                r={i % 3 === 0 ? 0.72 : 0.45}
+                fill={i % 4 === 0 ? '#FFE89C' : '#E0F2FE'}
+                className="w56-astro-twinkle"
+                style={{ animationDelay: `${(i % 5) * 0.45}s` }}
+              />
             ))}
 
             {/* Connected edges */}
@@ -6081,19 +6086,8 @@ export const QuwanTimesModal: React.FC<QuwanTimesModalProps> = ({
         overflow: 'hidden',
       }}
     >
-      {/* Classic Comic Newspaper Masthead */}
-      <div
-        style={{
-          borderTop: '3px solid #3B1A08',
-          borderBottom: '3px double #3B1A08',
-          borderRadius: 6,
-          padding: '5px 12px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: '#FBF0D5',
-        }}
-      >
+      {/* Classic 2013 Comic Newspaper Masthead */}
+      <div className="w56-news-masthead">
         <span style={{ fontSize: 12.5, fontWeight: 900, color: '#4A1D06' }}>
           趣丸岛官方精灵周刊
         </span>
@@ -7725,6 +7719,9 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               </span>
               <span
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
                   padding: '2px 10px',
                   borderRadius: 999,
                   background: '#7C4A03',
@@ -7734,7 +7731,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   fontWeight: 900,
                 }}
               >
-                ☀ 晴朗天气
+                <HandPaintedIcon name="sun" size={14} color="#FFE866" />
+                <span>晴朗天气</span>
               </span>
             </div>
 
@@ -8985,8 +8983,9 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
 }) => {
   const hydrated = useMemo(() => ensureV3State(save), [save]);
   const effectiveQuwanId = quwanId || hydrated.quwanId;
-  const day = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(hydrated);
-  const act = hydrated.v3.dailyActivity;
+  const canonicalActivityDay = quota?.status === 'ready' ? quota.displayDate : undefined;
+  const day = canonicalActivityDay ?? getVirtualDayKey(hydrated);
+  const act = resolveDailyActivityState(hydrated, canonicalActivityDay);
   const hv = hydrated.v3.honorVip;
   const [tab, setTab] = useState<'activity' | 'vip'>(initialTab);
   const [selectedVipLv, setSelectedVipLv] = useState<number>(() =>
@@ -9101,7 +9100,7 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
         30,
       );
       if (g.leveledUp) promotedTo = g.newLevel;
-      return recordDailyTask(g.save, 'act_signin').save;
+      return recordDailyTask(g.save, 'act_signin', canonicalActivityDay).save;
     });
     audio.playSfx(promotedTo > 0 ? 'victoryFanfare' : 'badge');
     onToast(
@@ -9139,7 +9138,8 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
     const extra = CHEST_BONUS_META[threshold] ?? { shells: 10, honor: 15 };
     onUpdateSave((prev) => {
       const h = ensureV3State(prev);
-      if (h.v3.dailyActivity.claimedChests.includes(threshold)) return prev;
+      const curAct = resolveDailyActivityState(h, canonicalActivityDay);
+      if (curAct.claimedChests.includes(threshold)) return prev;
       const nextItems = { ...h.items };
       for (const it of chest.items ?? []) {
         nextItems[it.itemId] = (nextItems[it.itemId] ?? 0) + it.count;
@@ -9154,8 +9154,8 @@ export const DailyActivityAndVipModal: React.FC<DailyActivityAndVipModalProps> =
           ...h.v3,
           shells: h.v3.shells + extra.shells,
           dailyActivity: {
-            ...h.v3.dailyActivity,
-            claimedChests: [...h.v3.dailyActivity.claimedChests, threshold],
+            ...curAct,
+            claimedChests: [...curAct.claimedChests, threshold],
           },
         },
       };

@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { audio } from '../engine/audio.ts';
 import { FlashModal } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
 import { InlineSpinner } from './InlineSpinner.tsx';
+import '../styles/wave56-2013.css';
 
 export type ClientChangelogSectionKind = 'added' | 'fixed' | 'improved';
 
@@ -55,9 +56,9 @@ const SECTION_STYLE: Record<
   ClientChangelogSectionKind,
   { bg: string; border: string; text: string }
 > = {
-  added: { bg: '#DCFCE7', border: '#4ADE80', text: '#14532D' },
-  fixed: { bg: '#FFEDD5', border: '#FB923C', text: '#9A3412' },
-  improved: { bg: '#E0F2FE', border: '#38BDF8', text: '#0C4A6E' },
+  added: { bg: '#D1FAE5', border: '#16A34A', text: '#0B3D1F' },
+  fixed: { bg: '#FFEDD5', border: '#EA580C', text: '#7C2D12' },
+  improved: { bg: '#DBEAFE', border: '#2563EB', text: '#1E3A8A' },
 };
 
 export const UpdatesModal: React.FC<UpdatesModalProps> = ({
@@ -70,6 +71,8 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const onSeenVersionRef = useRef(onSeenVersion);
+  onSeenVersionRef.current = onSeenVersion;
 
   useEffect(() => {
     let cancelled = false;
@@ -88,7 +91,7 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
         if (list.length > 0) {
           setSelectedVersion((prev) => (list.some((r) => r.version === prev) ? prev : list[0].version));
           markSeenReleaseVersion(list[0].version);
-          onSeenVersion?.(list[0].version);
+          onSeenVersionRef.current?.(list[0].version);
         }
         setLoading(false);
       })
@@ -101,7 +104,7 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [reloadTick, onSeenVersion]);
+  }, [reloadTick]);
 
   const active = releases.find((r) => r.version === selectedVersion) ?? releases[0] ?? null;
   const webHref = active ? `/updates#${encodeURIComponent(active.version)}` : '/updates';
@@ -240,20 +243,8 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
         </div>
       )}
 
-      {/* Main warm parchment content box */}
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          borderRadius: 12,
-          padding: '13px 16px',
-          background: 'linear-gradient(180deg, #FFFBF0 0%, #FBF0D5 100%)',
-          border: '2px solid #D3A456',
-          boxShadow: 'inset 0 1px 0 #FFFFFF',
-          color: '#3B1B0B',
-        }}
-      >
+      {/* Main warm parchment 2013 magazine bulletin sheet */}
+      <div className="w56-upd-sheet">
         {loading ? (
           <div
             role="status"
@@ -332,27 +323,32 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-            <div style={{ borderBottom: '1.5px solid rgba(110, 62, 22, 0.28)', paddingBottom: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <div style={{ fontSize: 17, fontWeight: 900, color: '#53200A', lineHeight: 1.3 }}>
+            <div className="w56-upd-titlebar">
+              <div>
+                <div style={{ fontSize: 17.5, fontWeight: 900, color: '#3E1405', lineHeight: 1.25 }}>
                   {active.title}
                 </div>
-                <span
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 800,
-                    color: '#7A5130',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {active.version} · {active.date}
-                </span>
+                {active.intro && (
+                  <p style={{ margin: '5px 0 0', fontSize: 13, color: '#4B2814', lineHeight: 1.5, fontWeight: 700 }}>
+                    {active.intro}
+                  </p>
+                )}
               </div>
-              {active.intro && (
-                <p style={{ margin: '5px 0 0', fontSize: 13, color: '#6E492D', lineHeight: 1.5, fontWeight: 600 }}>
-                  {active.intro}
-                </p>
-              )}
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 900,
+                  color: '#FFF9DF',
+                  background: '#53200A',
+                  border: '1.5px solid #1E0B03',
+                  borderRadius: 999,
+                  padding: '2px 10px',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {active.version} · {active.date}
+              </span>
             </div>
 
             {active.sections.map((sec) => {
@@ -360,7 +356,7 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
               const iconName = sec.kind === 'fixed' ? 'gear' : 'sparkle';
               return (
                 <div key={`${active.version}-${sec.kind}-${sec.label}`}>
-                  <div style={{ marginBottom: 4 }}>
+                  <div style={{ marginBottom: 5 }}>
                     <span
                       style={{
                         display: 'inline-flex',
@@ -368,10 +364,10 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
                         gap: 4,
                         fontSize: 11.5,
                         fontWeight: 900,
-                        padding: '1px 9px',
+                        padding: '2px 10px',
                         borderRadius: 999,
                         background: palette.bg,
-                        border: `1px solid ${palette.border}`,
+                        border: `1.5px solid ${palette.border}`,
                         color: palette.text,
                       }}
                     >
@@ -386,10 +382,10 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 4,
-                      fontSize: 13.2,
+                      fontSize: 13.4,
                       lineHeight: 1.55,
-                      fontWeight: 600,
-                      color: '#3F2010',
+                      fontWeight: 700,
+                      color: '#2B1306',
                     }}
                   >
                     {sec.items.map((item, idx) => (

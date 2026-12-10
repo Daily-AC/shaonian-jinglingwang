@@ -39,6 +39,7 @@ import {
 } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
 import '../styles/social-ghibli.css';
+import '../styles/wave56-2013.css';
 
 // ==================== Shared Helpers ====================
 
@@ -215,6 +216,81 @@ const TrainerAvatarBadge: React.FC<{
   );
 };
 
+const SocialEmptyCrest: React.FC<{ kind: 'friends' | 'home' | 'trophy' | 'card' }> = ({ kind }) => (
+  <div className="w56-empty-crest" aria-hidden="true">
+    {kind === 'trophy' ? (
+      <svg width="44" height="44" viewBox="0 0 48 48">
+        <path
+          d="M14 9H34V20C34 26.5 29.5 31 24 31C18.5 31 14 26.5 14 20V9Z"
+          fill="#FFE46B"
+          stroke="#1E0B03"
+          strokeWidth="2.8"
+          strokeLinejoin="round"
+        />
+        <path d="M14 13H8C8 19 10.5 22.5 14.5 23" fill="none" stroke="#1E0B03" strokeWidth="2.8" strokeLinecap="round" />
+        <path d="M34 13H40C40 19 37.5 22.5 33.5 23" fill="none" stroke="#1E0B03" strokeWidth="2.8" strokeLinecap="round" />
+        <rect x="21" y="31" width="6" height="6" fill="#D97706" stroke="#1E0B03" strokeWidth="2.4" />
+        <rect x="14" y="37" width="20" height="5" rx="2" fill="#8E4A20" stroke="#1E0B03" strokeWidth="2.4" />
+        <polygon points="24,13 25.9,17.3 30.5,17.8 27,20.9 28,25.4 24,23 20,25.4 21,20.9 17.5,17.8 22.1,17.3" fill="#FFFDF4" stroke="#9A3412" strokeWidth="1.2" />
+      </svg>
+    ) : kind === 'home' ? (
+      <svg width="44" height="44" viewBox="0 0 48 48">
+        <path d="M7 23L24 9L41 23" fill="#E84C2B" stroke="#1E0B03" strokeWidth="2.8" strokeLinejoin="round" />
+        <rect x="12" y="22" width="24" height="18" rx="2.5" fill="#FFF6DC" stroke="#1E0B03" strokeWidth="2.6" />
+        <rect x="20" y="29" width="8" height="11" rx="1.5" fill="#8E4A20" stroke="#1E0B03" strokeWidth="2.2" />
+        <circle cx="24" cy="17" r="2.8" fill="#FFE866" stroke="#1E0B03" strokeWidth="1.8" />
+        <path d="M33 34C36 31 40 31 41 34C38 37 35 37 33 34Z" fill="#4ADE80" stroke="#1E0B03" strokeWidth="1.8" />
+      </svg>
+    ) : kind === 'card' ? (
+      <svg width="44" height="44" viewBox="0 0 48 48">
+        <rect x="7" y="11" width="34" height="26" rx="5" fill="#FFF8E2" stroke="#1E0B03" strokeWidth="2.6" />
+        <circle cx="17" cy="22" r="5" fill="#67D4FF" stroke="#1E0B03" strokeWidth="2.2" />
+        <path d="M11.5 32C12.5 28.5 14.5 27 17 27C19.5 27 21.5 28.5 22.5 32" fill="#F59E0B" stroke="#1E0B03" strokeWidth="2.1" strokeLinecap="round" />
+        <line x1="26" y1="19" x2="36" y2="19" stroke="#5E2B10" strokeWidth="2.6" strokeLinecap="round" />
+        <line x1="26" y1="25" x2="34" y2="25" stroke="#8E4A20" strokeWidth="2.4" strokeLinecap="round" />
+        <line x1="26" y1="30" x2="32" y2="30" stroke="#B8721E" strokeWidth="2.2" strokeLinecap="round" />
+      </svg>
+    ) : (
+      <svg width="44" height="44" viewBox="0 0 48 48">
+        <circle cx="18" cy="18" r="6" fill="#7AD8FF" stroke="#1E0B03" strokeWidth="2.4" />
+        <circle cx="31" cy="20" r="5.5" fill="#FF9EC2" stroke="#1E0B03" strokeWidth="2.4" />
+        <path d="M8 36C9.5 29.5 13 26.5 18 26.5C23 26.5 26.5 29.5 28 36" fill="#4ADE80" stroke="#1E0B03" strokeWidth="2.5" strokeLinecap="round" />
+        <path d="M24 36C25.2 31 27.8 28.5 31.5 28.5C35.2 28.5 37.8 31 39 36" fill="#FACC15" stroke="#1E0B03" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    )}
+  </div>
+);
+
+const PodiumMedalIcon: React.FC<{ rank: 1 | 2 | 3 }> = ({ rank }) => {
+  const fill = rank === 1 ? '#FFE44D' : rank === 2 ? '#E2ECF7' : '#F2A863';
+  const stroke = '#1E0B03';
+  if (rank === 1) {
+    return (
+      <svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true">
+        <path
+          d="M2.5 14.5L4.5 6.5L8.2 10L10 4.5L11.8 10L15.5 6.5L17.5 14.5Z"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <rect x="3.5" y="14.5" width="13" height="2.4" rx="1" fill="#F59E0B" stroke={stroke} strokeWidth="1.4" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true">
+      <polygon
+        points="10,2 12.4,7.2 18,7.9 13.8,11.8 14.9,17.4 10,14.6 5.1,17.4 6.2,11.8 2,7.9 7.6,7.2"
+        fill={fill}
+        stroke={stroke}
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+};
+
 const PartySpriteImg: React.FC<{
   speciesId: string;
   isShiny: boolean;
@@ -310,6 +386,8 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
   onChallengeDuel,
   onFriendsChanged,
 }) => {
+  const localSaveFallbackRef = useRef(localSaveFallback);
+  localSaveFallbackRef.current = localSaveFallback;
   const isSelfLocalFallback = Boolean(
     localSaveFallback && localSaveFallback.quwanId === targetQuwanId,
   );
@@ -325,9 +403,11 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
   const copyTimerRef = useRef<number | null>(null);
 
   const loadCard = useCallback(async () => {
+    const fallbackSave = localSaveFallbackRef.current;
+    const canLocalFallback = Boolean(fallbackSave && fallbackSave.quwanId === targetQuwanId);
     if (!isAuthenticated) {
       setLoading(false);
-      setCard(isSelfLocalFallback && localSaveFallback ? buildLocalSelfTrainerCard(localSaveFallback) : null);
+      setCard(canLocalFallback && fallbackSave ? buildLocalSelfTrainerCard(fallbackSave) : null);
       setError(null);
       return;
     }
@@ -337,8 +417,8 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
       const res = await fetchTrainerCard(targetQuwanId);
       setCard(res.card);
     } catch (err) {
-      if (isSelfLocalFallback && localSaveFallback) {
-        setCard(buildLocalSelfTrainerCard(localSaveFallback));
+      if (canLocalFallback && fallbackSave) {
+        setCard(buildLocalSelfTrainerCard(fallbackSave));
         setError(null);
       } else {
         setError(getFriendlyError(err, '暂时无法读取这位训练师的名片，请稍后再试～'));
@@ -347,13 +427,15 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, isSelfLocalFallback, localSaveFallback, targetQuwanId]);
+  }, [isAuthenticated, targetQuwanId]);
 
   useEffect(() => {
     let cancelled = false;
+    const fallbackSave = localSaveFallbackRef.current;
+    const canLocalFallback = Boolean(fallbackSave && fallbackSave.quwanId === targetQuwanId);
     if (!isAuthenticated) {
       setLoading(false);
-      setCard(isSelfLocalFallback && localSaveFallback ? buildLocalSelfTrainerCard(localSaveFallback) : null);
+      setCard(canLocalFallback && fallbackSave ? buildLocalSelfTrainerCard(fallbackSave) : null);
       setError(null);
       return;
     }
@@ -367,8 +449,9 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
       })
       .catch((err) => {
         if (!cancelled) {
-          if (isSelfLocalFallback && localSaveFallback) {
-            setCard(buildLocalSelfTrainerCard(localSaveFallback));
+          const latestFallback = localSaveFallbackRef.current;
+          if (latestFallback && latestFallback.quwanId === targetQuwanId) {
+            setCard(buildLocalSelfTrainerCard(latestFallback));
             setError(null);
           } else {
             setError(getFriendlyError(err, '暂时无法读取这位训练师的名片，请稍后再试～'));
@@ -384,7 +467,7 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, isSelfLocalFallback, localSaveFallback, targetQuwanId]);
+  }, [isAuthenticated, targetQuwanId]);
 
   useEffect(() => {
     return () => {
@@ -475,7 +558,7 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
     >
       {!isAuthenticated && !card ? (
         <div className="soc-gh-empty-box">
-          <HandPaintedIcon name="eyeAll" size={34} />
+          <SocialEmptyCrest kind="card" />
           <div className="soc-gh-empty-title">
             {fallbackNickname ? `想认识 ${fallbackNickname} 吗？` : '登录后解锁训练师名片'}
           </div>
@@ -801,30 +884,42 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
     }
   }, [initialVisitQuwanId]);
 
-  const loadFriendsList = useCallback(async () => {
-    if (!isAuthenticated) {
-      setListLoading(false);
-      return;
-    }
-    setListLoading(true);
-    setListError(null);
-    try {
-      const res = await fetchFriends();
-      const sorted = [...res.friends].sort((a, b) => {
-        if (a.online !== b.online) return a.online ? -1 : 1;
-        if (b.totalPower !== a.totalPower) return b.totalPower - a.totalPower;
-        return a.nickname.localeCompare(b.nickname, 'zh-CN');
-      });
-      setFriends(sorted);
-      setIncoming(res.incoming);
-      setOutgoing(res.outgoing);
-      onPendingCountChange?.(res.incoming.length);
-    } catch (err) {
-      setListError(getFriendlyError(err, '读取好友列表失败，请稍后再试～'));
-    } finally {
-      setListLoading(false);
-    }
-  }, [isAuthenticated, onPendingCountChange]);
+  const onPendingCountChangeRef = useRef(onPendingCountChange);
+  onPendingCountChangeRef.current = onPendingCountChange;
+  const friendsFetchInFlightRef = useRef(false);
+
+  const loadFriendsList = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!isAuthenticated) {
+        setListLoading(false);
+        return;
+      }
+      if (friendsFetchInFlightRef.current) return;
+      friendsFetchInFlightRef.current = true;
+      if (!opts?.silent) {
+        setListLoading(true);
+      }
+      setListError(null);
+      try {
+        const res = await fetchFriends();
+        const sorted = [...res.friends].sort((a, b) => {
+          if (a.online !== b.online) return a.online ? -1 : 1;
+          if (b.totalPower !== a.totalPower) return b.totalPower - a.totalPower;
+          return a.nickname.localeCompare(b.nickname, 'zh-CN');
+        });
+        setFriends(sorted);
+        setIncoming(res.incoming);
+        setOutgoing(res.outgoing);
+        onPendingCountChangeRef.current?.(res.incoming.length);
+      } catch (err) {
+        setListError(getFriendlyError(err, '读取好友列表失败，请稍后再试～'));
+      } finally {
+        friendsFetchInFlightRef.current = false;
+        setListLoading(false);
+      }
+    },
+    [isAuthenticated],
+  );
 
   const loadVisitHome = useCallback(
     async (targetId: string) => {
@@ -894,7 +989,7 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
           ? '你们互相发出了申请，已经成为好朋友啦！'
           : `已向趣丸号 ${check.value} 发送好友申请！`,
       );
-      await loadFriendsList();
+      await loadFriendsList({ silent: true });
     } catch (err) {
       audio.playSfx('errorBuzz');
       const msg = getFriendlyError(err, '发送申请失败，请检查趣丸号后再试～');
@@ -916,7 +1011,7 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
           ? `已同意 ${reqItem.nickname} 的好友申请！`
           : `已婉拒 ${reqItem.nickname} 的好友申请`,
       );
-      await loadFriendsList();
+      await loadFriendsList({ silent: true });
     } catch (err) {
       audio.playSfx('errorBuzz');
       onToast(getFriendlyError(err, '处理好友申请失败，请稍后再试～'));
@@ -1017,7 +1112,7 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
     >
       {!isAuthenticated ? (
         <div className="soc-gh-empty-box">
-          <HandPaintedIcon name="drawerHome" size={38} />
+          <SocialEmptyCrest kind="home" />
           <div className="soc-gh-empty-title">开启好友串门之旅</div>
           <div className="soc-gh-empty-text">
             登录趣丸账号后就能添加好友、互相串门给菜地浇水领珍珠啦！
@@ -1149,7 +1244,7 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
                 </div>
               ) : friends.length === 0 ? (
                 <div className="soc-gh-empty-box">
-                  <HandPaintedIcon name="eyeAll" size={34} />
+                  <SocialEmptyCrest kind="friends" />
                   <div className="soc-gh-empty-title">好友列表还是空的呢</div>
                   <div className="soc-gh-empty-text">
                     在城镇里点击身边的在线训练师打开名片，或在上方输入小伙伴的 8 位趣丸号，就能互加好友一起串门啦！
@@ -1376,7 +1471,7 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
             <div className="soc-gh-visit-wrap">
               {!visitQuwanId ? (
                 <div className="soc-gh-empty-box">
-                  <HandPaintedIcon name="drawerHome" size={34} />
+                  <SocialEmptyCrest kind="home" />
                   <div className="soc-gh-empty-title">去哪位好朋友的小屋串门？</div>
                   {friends.length > 0 ? (
                     <>
@@ -1781,8 +1876,8 @@ export const GlobalLeaderboardModal: React.FC<GlobalLeaderboardModalProps> = ({
       title="趣丸岛全服荣誉榜"
       icon="trophy"
       variant="crimson"
-      width={820}
-      height={516}
+      width={828}
+      height={556}
       maxHeight={620}
       onClose={onClose}
       bodyStyle={{
@@ -1827,21 +1922,22 @@ export const GlobalLeaderboardModal: React.FC<GlobalLeaderboardModalProps> = ({
         </button>
       </div>
 
-      {/* Ranked Table */}
+      {/* Ranked Showcase: 2013 Gold / Silver / Bronze Champion Podium + Rank #4+ List */}
       <div className="soc-gh-parch-card soc-gh-lb-table">
-        <div className="soc-gh-lb-head">
-          <span>排名</span>
-          <span>训练师</span>
-          <span>徽章</span>
-          <span className="soc-gh-lb-head-right">{activeMeta.colTitle}</span>
-        </div>
-
         {loading ? (
-          <div className="soc-gh-lb-rows">
-            {[0, 1, 2, 3, 4, 5].map((k) => (
-              <div key={k} className="soc-gh-skel" style={{ height: 46 }} />
-            ))}
-          </div>
+          <>
+            <div className="soc-gh-lb-head">
+              <span>排名</span>
+              <span>训练师</span>
+              <span>徽章</span>
+              <span className="soc-gh-lb-head-right">{activeMeta.colTitle}</span>
+            </div>
+            <div className="soc-gh-lb-rows">
+              {[0, 1, 2, 3, 4, 5].map((k) => (
+                <div key={k} className="soc-gh-skel" style={{ height: 46 }} />
+              ))}
+            </div>
+          </>
         ) : error ? (
           <div className="soc-gh-empty-box" style={{ border: 'none', borderRadius: 0 }}>
             <HandPaintedIcon name="warningSign" size={30} />
@@ -1856,67 +1952,144 @@ export const GlobalLeaderboardModal: React.FC<GlobalLeaderboardModalProps> = ({
           </div>
         ) : !data || data.entries.length === 0 ? (
           <div className="soc-gh-empty-box" style={{ border: 'none', borderRadius: 0 }}>
-            <HandPaintedIcon name="trophy" size={34} />
-            <div className="soc-gh-empty-title">虚位以待！</div>
+            <SocialEmptyCrest kind="trophy" />
+            <div className="soc-gh-empty-title">荣誉榜虚位以待！</div>
             <div className="soc-gh-empty-text">
-              快去培养伙伴、收集图鉴和挑战梦幻之塔，抢占趣丸岛全服榜首吧！
+              快去培养伙伴、收集图鉴和挑战梦幻之塔，登上趣丸岛全服荣耀领奖台吧！
             </div>
           </div>
         ) : (
-          <div className="soc-gh-lb-rows">
-            {data.entries.map((entry) => {
-              const rowClass =
-                entry.rank === 1
-                  ? 'soc-gh-lb-row soc-gh-lb-row--top1'
-                  : entry.rank === 2
-                    ? 'soc-gh-lb-row soc-gh-lb-row--top2'
-                    : entry.rank === 3
-                      ? 'soc-gh-lb-row soc-gh-lb-row--top3'
-                      : 'soc-gh-lb-row';
-              const rankClass =
-                entry.rank === 1
-                  ? 'soc-gh-rank-badge soc-gh-rank-badge--1'
-                  : entry.rank === 2
-                    ? 'soc-gh-rank-badge soc-gh-rank-badge--2'
-                    : entry.rank === 3
-                      ? 'soc-gh-rank-badge soc-gh-rank-badge--3'
-                      : 'soc-gh-rank-badge';
-              return (
-                <button
-                  key={`${kind}-${entry.quwanId}`}
-                  type="button"
-                  className={rowClass}
-                  onClick={() => handleRowClick(entry)}
-                  title={isAuthenticated ? `点击查看 ${entry.nickname} 的训练师名片` : '登录后可查看训练师名片'}
-                >
-                  <span className={`${rankClass} soc-gh-tabular`}>#{entry.rank}</span>
+          <>
+            {/* Gleaming 2013 Gold / Silver / Bronze 3-Step Champion Podium */}
+            <div className="w56-podium-stage" aria-label="前三甲荣耀领奖台">
+              {([1, 0, 2] as const).map((entryIdx) => {
+                const entry = data.entries[entryIdx];
+                const medalRank = (entryIdx + 1) as 1 | 2 | 3;
+                const tier = medalRank === 1 ? 'gold' : medalRank === 2 ? 'silver' : 'bronze';
+                const stepTitle =
+                  medalRank === 1 ? '冠军 · 第 1 名' : medalRank === 2 ? '亚军 · 第 2 名' : '季军 · 第 3 名';
+                if (!entry) {
+                  return (
+                    <div
+                      key={`podium-empty-${medalRank}`}
+                      className="w56-podium-slot"
+                      style={{ cursor: 'default', opacity: 0.7 }}
+                    >
+                      <div className={`w56-podium-card w56-podium-card--${tier}`} style={{ minHeight: 92, justifyContent: 'center' }}>
+                        <span className={`w56-podium-crown w56-podium-crown--${tier}`}>
+                          <PodiumMedalIcon rank={medalRank} />
+                          <span>虚位以待</span>
+                        </span>
+                        <span style={{ fontSize: 12, fontWeight: 800, opacity: 0.78 }}>等待强者登榜</span>
+                      </div>
+                      <div className={`w56-podium-step w56-podium-step--${tier}`}>{stepTitle}</div>
+                    </div>
+                  );
+                }
+                return (
+                  <button
+                    key={`${kind}-podium-${entry.quwanId}`}
+                    type="button"
+                    className="w56-podium-slot"
+                    onClick={() => handleRowClick(entry)}
+                    title={
+                      isAuthenticated
+                        ? `点击查看 ${entry.nickname} 的训练师名片`
+                        : '登录后可查看训练师名片'
+                    }
+                  >
+                    <div className={`w56-podium-card w56-podium-card--${tier}`}>
+                      <span className={`w56-podium-crown w56-podium-crown--${tier}`}>
+                        <PodiumMedalIcon rank={medalRank} />
+                        <span>{medalRank === 1 ? '全服冠军' : medalRank === 2 ? '荣耀亚军' : '荣耀季军'}</span>
+                      </span>
+                      <TrainerAvatarBadge
+                        gender={entry.gender}
+                        costumeId={entry.costumeId}
+                        nickname={entry.nickname}
+                        online={entry.online}
+                        showStatus={entry.online}
+                        small={medalRank !== 1}
+                      />
+                      <span className="w56-podium-name">{entry.nickname}</span>
+                      <span className="w56-podium-score">{formatLeaderboardScore(kind, entry)}</span>
+                    </div>
+                    <div className={`w56-podium-step w56-podium-step--${tier}`}>
+                      <span>{stepTitle}</span>
+                      <span>· {entry.badgeCount}徽章</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
 
-                  <span className="soc-gh-lb-trainer">
-                    <TrainerAvatarBadge
-                      gender={entry.gender}
-                      costumeId={entry.costumeId}
-                      nickname={entry.nickname}
-                      online={entry.online}
-                      showStatus={entry.online}
-                      small
-                    />
-                    <span className="soc-gh-lb-name-col">
-                      <span className="soc-gh-lb-name">{entry.nickname}</span>
-                      <span className="soc-gh-lb-qid soc-gh-tabular">#{entry.quwanId}</span>
-                    </span>
-                  </span>
+            {data.entries.length > 3 ? (
+              <>
+                <div className="soc-gh-lb-head" style={{ borderRadius: 0 }}>
+                  <span>排名</span>
+                  <span>训练师</span>
+                  <span>徽章</span>
+                  <span className="soc-gh-lb-head-right">{activeMeta.colTitle}</span>
+                </div>
+                <div className="soc-gh-lb-rows">
+                  {data.entries.slice(3).map((entry) => (
+                    <button
+                      key={`${kind}-${entry.quwanId}`}
+                      type="button"
+                      className="soc-gh-lb-row"
+                      onClick={() => handleRowClick(entry)}
+                      title={
+                        isAuthenticated
+                          ? `点击查看 ${entry.nickname} 的训练师名片`
+                          : '登录后可查看训练师名片'
+                      }
+                    >
+                      <span className="soc-gh-rank-badge soc-gh-tabular">#{entry.rank}</span>
 
-                  <span className="soc-gh-pill soc-gh-pill--wood soc-gh-tabular">
-                    {entry.badgeCount} 徽章
-                  </span>
+                      <span className="soc-gh-lb-trainer">
+                        <TrainerAvatarBadge
+                          gender={entry.gender}
+                          costumeId={entry.costumeId}
+                          nickname={entry.nickname}
+                          online={entry.online}
+                          showStatus={entry.online}
+                          small
+                        />
+                        <span className="soc-gh-lb-name-col">
+                          <span className="soc-gh-lb-name">{entry.nickname}</span>
+                          <span className="soc-gh-lb-qid soc-gh-tabular">#{entry.quwanId}</span>
+                        </span>
+                      </span>
 
-                  <span className="soc-gh-lb-score soc-gh-tabular">
-                    {formatLeaderboardScore(kind, entry)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                      <span className="soc-gh-pill soc-gh-pill--wood soc-gh-tabular">
+                        {entry.badgeCount} 徽章
+                      </span>
+
+                      <span className="soc-gh-lb-score soc-gh-tabular">
+                        {formatLeaderboardScore(kind, entry)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '10px 16px',
+                  fontSize: 13,
+                  fontWeight: 900,
+                  color: '#6E3E16',
+                  textAlign: 'center',
+                }}
+              >
+                点击上方领奖台训练师可查看 TA 的随身阵容名片 · 继续冒险冲击更高名次吧！
+              </div>
+            )}
+          </>
         )}
       </div>
 
