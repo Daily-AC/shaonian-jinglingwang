@@ -300,3 +300,37 @@
   font-size: 12.5px;
   font-weight: 800;
 }
+
+/* ---------- V2 Clean-Room Milestone Launcher (revealed when closing active screen) ---------- */
+
+.v2-hub-shell {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: radial-gradient(circle at 50% 40%, #1c2740 0%, #0d1322 100%);
+}
+
+.v2-hub-panel {
+  width: 680px;
+  max-width: calc(100% - 48px);
+  padding: 28px 30px 26px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #241913 0%, #17100c 100%);
+  border: 2px solid #d4a64a;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 240, 198, 0.2);
+}
+
+.v2-hub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.v2-hub-controls {
+  padding-top: 14px;
+  border-top: 1px solid rgba(212, 166, 74, 0.25);
+}

@@ -2,12 +2,14 @@
  * Clean-Room V2 Application Root (`?v2=1`).
  *
  * Strictly isolated from V1 UI components and V1 CSS (enforced by ESLint).
- * Phase 0 mounts the PixiJS v8 + GSAP optical-alignment & degradation workbench;
- * Phases 1..7 will mount each completed screen inside this root sequentially.
+ * Default entry opens the current active V2 milestone cleanly with zero dev chrome
+ * overlaid on the game screen; closing via ESC / close button reveals the V2
+ * milestone launcher & QA state controls (quality tiers, reduced motion, locked/error states).
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Graphics, Sprite } from 'pixi.js';
+import type { MapId } from '../data/types.ts';
 import {
   createV2PixiStage,
   getV2TextureCacheSize,
@@ -29,11 +31,23 @@ import {
   getAnchorCatalogCount,
   resolveSpritePlacement,
 } from './runtime/spriteAnchors.ts';
+import { WorldMapV2 } from './screens/WorldMapV2.tsx';
+import { WORLD_MAP_LANDMARK_BY_ID } from './screens/worldMapData.ts';
 import { V2SystemGuards, type V2SystemGuardState } from './system/V2SystemGuards.tsx';
 import './v2-base.css';
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
+
+type V2ScreenMode = 'world_map' | 'hub' | 'phase0';
+
+function readInitialV2Mode(): V2ScreenMode {
+  if (typeof window === 'undefined') return 'world_map';
+  const raw = new URLSearchParams(window.location.search).get('screen');
+  if (raw === 'phase0') return 'phase0';
+  if (raw === 'hub') return 'hub';
+  return 'world_map';
+}
 
 const SHOWCASE_SPRITES: ReadonlyArray<{ id: string; label: string; path: string; flipX?: boolean }> = [
   { id: 'huobaotu_shiny', label: '火爆兔（异色）', path: './assets/sprites/huobaotu_shiny.png' },
@@ -45,6 +59,7 @@ const SHOWCASE_SPRITES: ReadonlyArray<{ id: string; label: string; path: string;
 export const V2Root: React.FC = () => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [stageScale, setStageScale] = useState(1);
+  const [screenMode, setScreenMode] = useState<V2ScreenMode>(() => readInitialV2Mode());
   const [backend, setBackend] = useState<V2RendererBackend>('webgl');
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
   const [showOverlayGuides, setShowOverlayGuides] = useState(true);
@@ -54,6 +69,16 @@ export const V2Root: React.FC = () => {
   const [lazyMsg, setLazyMsg] = useState<string | null>(null);
   const [duelVisible, setDuelVisible] = useState(false);
 
+  // 1.1 World Map preview state (driven by real MapIds & gym badge IDs)
+  const [currentMapId, setCurrentMapId] = useState<MapId>('shanbei');
+  const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
+  const [worldMapUnlocked, setWorldMapUnlocked] = useState(true);
+  const [simulateMapError, setSimulateMapError] = useState<string | null>(null);
+  const [arrivalNotice, setArrivalNotice] = useState<string | null>(null);
+  const [loadedLandmarks, setLoadedLandmarks] = useState(0);
+
+  const ownedBadges = useMemo(() => ['badge_victory', 'badge_flame'], []);
+  const activeQuestTargetMapId: MapId = 'qijie';
   const anchorCount = useMemo(() => getAnchorCatalogCount(), []);
 
   useEffect(() => {
@@ -73,8 +98,30 @@ export const V2Root: React.FC = () => {
     return () => window.removeEventListener('resize', updateScale);
   }, []);
 
-  // Mount live PixiJS v8 stage + GSAP optical-anchor verification demo
+  // Auto-dismiss transient arrival notice
   useEffect(() => {
+    if (!arrivalNotice) return undefined;
+    const timer = window.setTimeout(() => setArrivalNotice(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [arrivalNotice]);
+
+  // Keep global diagnostics synced across all V2 modes
+  useEffect(() => {
+    (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
+      phase: screenMode === 'phase0' ? '0' : '1.1',
+      screen: screenMode,
+      backend,
+      anchorCount,
+      loadedLandmarks,
+      currentMapId,
+      textureCacheSize: getV2TextureCacheSize(),
+      quality,
+    };
+  }, [screenMode, backend, anchorCount, loadedLandmarks, currentMapId, quality]);
+
+  // Mount Phase 0 PixiJS optical-anchor workbench ONLY when `screenMode === 'phase0'`
+  useEffect(() => {
+    if (screenMode !== 'phase0') return undefined;
     const host = hostRef.current;
     if (!host) return undefined;
 
@@ -102,7 +149,6 @@ export const V2Root: React.FC = () => {
       const root = new Container();
       app.stage.addChild(root);
 
-      // Clean ground baseline grid for optical verification
       const bg = new Graphics();
       const groundY = 472;
       bg.rect(0, 0, STAGE_W, STAGE_H).fill(0x0f1626);
@@ -120,7 +166,6 @@ export const V2Root: React.FC = () => {
 
         const placement = resolveSpritePlacement(spec.path, gx, groundY, 210, Boolean(spec.flipX));
 
-        // 1. Ground contact shadow aligned precisely to feetAnchor & groundContactWidth
         const shadow = new Graphics();
         shadow.ellipse(gx, groundY, placement.shadowRx, placement.shadowRy).fill({
           color: 0x03060c,
@@ -135,7 +180,6 @@ export const V2Root: React.FC = () => {
         }
         root.addChild(shadow);
 
-        // 2. Sprite pivoted on exact feetAnchor
         const sprite = new Sprite(tex);
         sprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
         sprite.position.set(gx, groundY);
@@ -144,7 +188,6 @@ export const V2Root: React.FC = () => {
         sprite.scale.set(scaleX, scaleY);
         root.addChild(sprite);
 
-        // Gentle GSAP breathing anchored at the feet (feet stay glued to ground!)
         const breathTl = createV2Timeline({ repeat: -1, yoyo: true });
         breathTl.to(sprite.scale, {
           y: scaleY * 1.028,
@@ -154,7 +197,6 @@ export const V2Root: React.FC = () => {
         });
         timelines.push(breathTl);
 
-        // 3. Optical core crosshair (red/gold) + feet dot (lime) + optional GSAP impact pulse
         if (showOverlayGuides) {
           const guide = new Graphics();
           guide.circle(gx, groundY, 4.5).fill(0x4ade80).stroke({ width: 1.5, color: 0x051a0d });
@@ -189,15 +231,6 @@ export const V2Root: React.FC = () => {
           }
         }
       }
-
-      // Expose clean diagnostics on window for automated Phase 0 checks
-      (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
-        phase: '0',
-        backend: handle.backend,
-        anchorCount,
-        textureCacheSize: getV2TextureCacheSize(),
-        quality: getV2QualityState(),
-      };
     };
 
     void boot();
@@ -207,7 +240,23 @@ export const V2Root: React.FC = () => {
       for (const tl of timelines) tl.kill();
       stageHandle?.destroy();
     };
-  }, [anchorCount, quality.tier, quality.reducedMotionActive, showOverlayGuides, pulseSeq]);
+  }, [screenMode, quality.tier, quality.reducedMotionActive, showOverlayGuides, pulseSeq]);
+
+  const handleWorldMapTravel = useCallback((targetMapId: MapId) => {
+    setCurrentMapId(targetMapId);
+    const name = WORLD_MAP_LANDMARK_BY_ID[targetMapId]?.shortName ?? targetMapId;
+    setArrivalNotice(`已抵达 ${name}`);
+  }, []);
+
+  const handleWorldMapReady = useCallback(
+    (info: { backend: string; loadedLandmarks: number }) => {
+      if (info.backend === 'webgpu' || info.backend === 'webgl' || info.backend === 'canvas_fallback') {
+        setBackend(info.backend);
+      }
+      setLoadedLandmarks(info.loadedLandmarks);
+    },
+    [],
+  );
 
   const qualityOptions: ReadonlyArray<{ id: V2QualityPreference; label: string }> = [
     { id: 'auto', label: '自动画质' },
@@ -216,6 +265,8 @@ export const V2Root: React.FC = () => {
     { id: 'low', label: '低配省电' },
   ];
 
+  const currentMapName = WORLD_MAP_LANDMARK_BY_ID[currentMapId]?.shortName ?? currentMapId;
+
   return (
     <div className="v2-viewport" data-v2-root="1">
       <div
@@ -223,112 +274,232 @@ export const V2Root: React.FC = () => {
         style={{ transform: `scale(${stageScale})` }}
         aria-label="少年精灵王 V2 纯净舞台"
       >
-        <div ref={hostRef} className="v2-pixi-host" />
+        {screenMode === 'world_map' && (
+          <>
+            <WorldMapV2
+              currentMapId={currentMapId}
+              serverLabel="0001 源深镇"
+              ownedBadges={ownedBadges}
+              activeQuestTargetMapId={activeQuestTargetMapId}
+              playerGender={playerGender}
+              worldMapUnlocked={worldMapUnlocked}
+              simulateError={simulateMapError}
+              onTravel={handleWorldMapTravel}
+              onClose={() => {
+                setSimulateMapError(null);
+                setScreenMode('hub');
+              }}
+              onStageReady={handleWorldMapReady}
+            />
+            {arrivalNotice && (
+              <div className="v2-top-banner" role="status" aria-live="polite">
+                <span>{arrivalNotice}</span>
+              </div>
+            )}
+          </>
+        )}
 
-        <div className="v2-bench-bar">
-          <div className="v2-bench-chip">
-            <span>V2 Clean-Room 底座（Phase 0）</span>
-            <span className="v2-bench-metrics">
-              渲染: {backend.toUpperCase()} · 光学锚点: {anchorCount} 张 · 档位: {quality.tier.toUpperCase()}
-            </span>
-          </div>
-          <div className="v2-bench-chip">
-            <button
-              type="button"
-              className={`v2-bench-pill${showOverlayGuides ? ' v2-bench-pill--active' : ''}`}
-              onClick={() => setShowOverlayGuides((v) => !v)}
-            >
-              {showOverlayGuides ? '隐藏光学标线' : '显示光学标线'}
-            </button>
-            <button
-              type="button"
-              className="v2-bench-pill"
-              onClick={() => setPulseSeq((n) => n + 1)}
-            >
-              测试光学受击波
-            </button>
-          </div>
-        </div>
+        {screenMode === 'hub' && (
+          <div className="v2-hub-shell" data-v2-screen="hub">
+            <div className="v2-hub-panel">
+              <div className="v2-guard-kicker">V2 Clean-Room 验收台</div>
+              <h1 className="v2-guard-title">当前位置：{currentMapName}</h1>
+              <p className="v2-guard-body">
+                点击下方入口直接验收各阶段 V2 独立画面；在世界地图中按 ESC 或右上角手绘 X 可随时回到这里切换状态与画质档位。
+              </p>
 
-        <div className="v2-bench-dock">
-          <div className="v2-bench-group" role="group" aria-label="画质与降级切换">
-            {qualityOptions.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={`v2-bench-pill${quality.preference === opt.id ? ' v2-bench-pill--active' : ''}`}
-                onClick={() => setV2QualityPreference(opt.id)}
-              >
-                {opt.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              className={`v2-bench-pill${quality.reducedMotionActive ? ' v2-bench-pill--active' : ''}`}
-              onClick={() =>
-                setV2ReducedMotionPref(quality.reducedMotionActive ? 'off' : 'on')
-              }
-            >
-              减少动效: {quality.reducedMotionActive ? '开' : '关'}
-            </button>
-          </div>
+              <div className="v2-hub-actions">
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => {
+                    setWorldMapUnlocked(true);
+                    setSimulateMapError(null);
+                    setScreenMode('world_map');
+                  }}
+                >
+                  打开 1.1 世界大地图
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
+                  onClick={() => {
+                    setWorldMapUnlocked(false);
+                    setSimulateMapError(null);
+                    setScreenMode('world_map');
+                  }}
+                >
+                  测未解锁传送态
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
+                  onClick={() => {
+                    setSimulateMapError('模拟网络中断：世界地图纹理载入失败');
+                    setScreenMode('world_map');
+                  }}
+                >
+                  测错误重试态
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
+                  onClick={() => setScreenMode('phase0')}
+                >
+                  Phase 0 光学锚点底座
+                </button>
+              </div>
 
-          <div className="v2-bench-group" role="group" aria-label="系统守卫抽检">
-            <button
-              type="button"
-              className="v2-bench-pill"
-              onClick={() =>
-                setGuard({
-                  kind: 'sync_conflict',
-                  serverUpdatedAt: '刚刚',
-                  onUseServer: () => setGuard({ kind: 'none' }),
-                  onKeepLocal: () => setGuard({ kind: 'none' }),
-                  onExportBackup: () => setGuard({ kind: 'none' }),
-                })
-              }
-            >
-              测冲突窗
-            </button>
-            <button
-              type="button"
-              className="v2-bench-pill"
-              onClick={() =>
-                setGuard({
-                  kind: 'reward_celebration',
-                  title: '测试奖励（ESC 可关）',
-                  items: [
-                    { label: '超级精灵球', count: 5 },
-                    { label: '珍珠', count: 2000 },
-                  ],
-                  onDismiss: () => setGuard({ kind: 'none' }),
-                })
-              }
-            >
-              测奖励/ESC
-            </button>
-            <button
-              type="button"
-              className="v2-bench-pill"
-              onClick={() => setOfflineMsg((m) => (m ? null : '网络连接暂时中断，已切为本地暂存模式'))}
-            >
-              测断网条
-            </button>
-            <button
-              type="button"
-              className="v2-bench-pill"
-              onClick={() => setDuelVisible((v) => !v)}
-            >
-              测约战条
-            </button>
-            <button
-              type="button"
-              className="v2-bench-pill"
-              onClick={() => setLazyMsg((m) => (m ? null : '正在载入场景纹理…'))}
-            >
-              测加载态
-            </button>
+              <div className="v2-hub-controls">
+                <div className="v2-bench-group" role="group" aria-label="画质与降级切换">
+                  {qualityOptions.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`v2-bench-pill${quality.preference === opt.id ? ' v2-bench-pill--active' : ''}`}
+                      onClick={() => setV2QualityPreference(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`v2-bench-pill${quality.reducedMotionActive ? ' v2-bench-pill--active' : ''}`}
+                    onClick={() =>
+                      setV2ReducedMotionPref(quality.reducedMotionActive ? 'off' : 'on')
+                    }
+                  >
+                    减少动效: {quality.reducedMotionActive ? '开' : '关'}
+                  </button>
+                  <button
+                    type="button"
+                    className="v2-bench-pill"
+                    onClick={() => setPlayerGender((g) => (g === 'boy' ? 'girl' : 'boy'))}
+                  >
+                    主角形象: {playerGender === 'boy' ? '男主角' : '女主角'}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
+
+        {screenMode === 'phase0' && (
+          <>
+            <div ref={hostRef} className="v2-pixi-host" />
+            <div className="v2-bench-bar">
+              <div className="v2-bench-chip">
+                <span>V2 Clean-Room 底座（Phase 0）</span>
+                <span className="v2-bench-metrics">
+                  渲染: {backend.toUpperCase()} · 光学锚点: {anchorCount} 张 · 档位: {quality.tier.toUpperCase()}
+                </span>
+              </div>
+              <div className="v2-bench-chip">
+                <button
+                  type="button"
+                  className="v2-bench-pill"
+                  onClick={() => setScreenMode('world_map')}
+                >
+                  切到 1.1 世界大地图
+                </button>
+                <button
+                  type="button"
+                  className={`v2-bench-pill${showOverlayGuides ? ' v2-bench-pill--active' : ''}`}
+                  onClick={() => setShowOverlayGuides((v) => !v)}
+                >
+                  {showOverlayGuides ? '隐藏光学标线' : '显示光学标线'}
+                </button>
+                <button
+                  type="button"
+                  className="v2-bench-pill"
+                  onClick={() => setPulseSeq((n) => n + 1)}
+                >
+                  测试光学受击波
+                </button>
+              </div>
+            </div>
+
+            <div className="v2-bench-dock">
+              <div className="v2-bench-group" role="group" aria-label="画质与降级切换">
+                {qualityOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`v2-bench-pill${quality.preference === opt.id ? ' v2-bench-pill--active' : ''}`}
+                    onClick={() => setV2QualityPreference(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`v2-bench-pill${quality.reducedMotionActive ? ' v2-bench-pill--active' : ''}`}
+                  onClick={() =>
+                    setV2ReducedMotionPref(quality.reducedMotionActive ? 'off' : 'on')
+                  }
+                >
+                  减少动效: {quality.reducedMotionActive ? '开' : '关'}
+                </button>
+              </div>
+
+              <div className="v2-bench-group" role="group" aria-label="系统守卫抽检">
+                <button
+                  type="button"
+                  className="v2-bench-pill"
+                  onClick={() =>
+                    setGuard({
+                      kind: 'sync_conflict',
+                      serverUpdatedAt: '刚刚',
+                      onUseServer: () => setGuard({ kind: 'none' }),
+                      onKeepLocal: () => setGuard({ kind: 'none' }),
+                      onExportBackup: () => setGuard({ kind: 'none' }),
+                    })
+                  }
+                >
+                  测冲突窗
+                </button>
+                <button
+                  type="button"
+                  className="v2-bench-pill"
+                  onClick={() =>
+                    setGuard({
+                      kind: 'reward_celebration',
+                      title: '测试奖励（ESC 可关）',
+                      items: [
+                        { label: '超级精灵球', count: 5 },
+                        { label: '珍珠', count: 2000 },
+                      ],
+                      onDismiss: () => setGuard({ kind: 'none' }),
+                    })
+                  }
+                >
+                  测奖励/ESC
+                </button>
+                <button
+                  type="button"
+                  className="v2-bench-pill"
+                  onClick={() => setOfflineMsg((m) => (m ? null : '网络连接暂时中断，已切为本地暂存模式'))}
+                >
+                  测断网条
+                </button>
+                <button
+                  type="button"
+                  className="v2-bench-pill"
+                  onClick={() => setDuelVisible((v) => !v)}
+                >
+                  测约战条
+                </button>
+                <button
+                  type="button"
+                  className="v2-bench-pill"
+                  onClick={() => setLazyMsg((m) => (m ? null : '正在载入场景纹理…'))}
+                >
+                  测加载态
+                </button>
+              </div>
+            </div>
+          </>
+        )}
 
         <V2SystemGuards
           offlineMessage={offlineMsg}
