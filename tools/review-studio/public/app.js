@@ -498,6 +498,13 @@ function updateGraphHighlight() {
 
 /* ==================== FOCUS STAGE & SPATIAL BOX ANNOTATOR ==================== */
 
+function setBoxesVisible(visible) {
+  state.showBoxes = Boolean(visible);
+  el.annotOverlay.classList.toggle('boxes-hidden', !state.showBoxes);
+  el.btnToggleBoxes.textContent = state.showBoxes ? '隐藏框' : '已隐藏框（显示）';
+  el.btnToggleBoxes.classList.toggle('is-boxes-off', !state.showBoxes);
+}
+
 function setInteractionMode(mode) {
   state.mode = mode === 'annotate' ? 'annotate' : 'interact';
   const isAnnot = state.mode === 'annotate';
@@ -507,9 +514,7 @@ function setInteractionMode(mode) {
   el.btnModeAnnotate.setAttribute('aria-selected', isAnnot ? 'true' : 'false');
   el.annotOverlay.classList.toggle('is-drawing-mode', isAnnot);
   if (isAnnot && !state.showBoxes) {
-    state.showBoxes = true;
-    el.annotOverlay.classList.remove('boxes-hidden');
-    el.btnToggleBoxes.textContent = '隐藏框';
+    setBoxesVisible(true);
   }
   el.stageModeHint.textContent = isAnnot
     ? '框选批注模式：直接在画面上拖拽画框，点击已有框可拖动或拉右下角调整大小。'
@@ -610,7 +615,7 @@ function renderOverlayBoxes(node) {
           data-box-id="${escapeHtml(a.id)}"
           style="left:${(r.x * 100).toFixed(3)}%;top:${(r.y * 100).toFixed(3)}%;width:${(r.w * 100).toFixed(3)}%;height:${(r.h * 100).toFixed(3)}%"
         >
-          <span class="annot-pin" title="${escapeHtml(a.comment || '#' + a.index)}">#${a.index}</span>
+          <span class="annot-pin${r.y < 0.05 ? ' is-inside' : ''}" title="${escapeHtml(a.comment || '#' + a.index)}">#${a.index}</span>
           <span class="annot-resize-handle" data-resize-id="${escapeHtml(a.id)}"></span>
         </div>
       `;
@@ -834,6 +839,7 @@ function commitDraftBox() {
     renderStatusPills(node);
   }
   state.selectedBoxId = newBox.id;
+  setBoxesVisible(true);
   hideInlineComposer();
   renderOverlayBoxes(node);
   renderBoxList(node);
@@ -853,6 +859,8 @@ async function persistNodeNow(node, announce = false) {
     clearTimeout(state.saveTimer);
     state.saveTimer = null;
   }
+  const reqSeq = (node._saveSeq || 0) + 1;
+  node._saveSeq = reqSeq;
   el.saveStateText.textContent = '保存中…';
   const res = await fetch(`/api/review/${encodeURIComponent(node.id)}`, {
     method: 'POST',
@@ -864,17 +872,22 @@ async function persistNodeNow(node, announce = false) {
     }),
   });
   if (!res.ok) {
-    el.saveStateText.textContent = '保存失败';
+    if (node._saveSeq === reqSeq) el.saveStateText.textContent = '保存失败';
     showToast('保存批注失败，请检查本地服务');
     return;
   }
   const data = await res.json();
+  // Drop stale responses if a newer mutation already occurred locally
+  if (node._saveSeq !== reqSeq) return;
   node.status = data.review.status;
   node.generalNote = data.review.generalNote;
   node.annotations = data.review.annotations;
   node.updatedAt = data.review.updatedAt;
 
-  el.saveStateText.textContent = `已保存 ${new Date(node.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`;
+  if (state.focusNodeId === node.id) {
+    el.saveStateText.textContent = `已保存 ${new Date(node.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`;
+    renderOverlayBoxes(node);
+  }
   refreshSingleCanvasCard(node);
   renderSummary();
   updateGraphHighlight();
@@ -963,7 +976,15 @@ function setupDrawingOverlay() {
     if (state.mode !== 'annotate' || ev.button !== 0) return;
     if (ev.target.closest('.annot-box') || ev.target.closest('.inline-composer')) return;
 
-    hideInlineComposer();
+    // Auto-commit an open draft box if the user already typed a comment and starts drawing the next box
+    if (state.draftBox) {
+      if (el.composerInput.value.trim()) {
+        commitDraftBox();
+      } else {
+        hideInlineComposer();
+      }
+    }
+    setBoxesVisible(true);
     const rect = el.annotOverlay.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
@@ -1170,12 +1191,13 @@ function wireEvents() {
 
   el.btnModeInteract.addEventListener('click', () => setInteractionMode('interact'));
   el.btnModeAnnotate.addEventListener('click', () => setInteractionMode('annotate'));
-  el.btnStartBox.addEventListener('click', () => setInteractionMode('annotate'));
+  el.btnStartBox.addEventListener('click', () => {
+    setBoxesVisible(true);
+    setInteractionMode('annotate');
+  });
 
   el.btnToggleBoxes.addEventListener('click', () => {
-    state.showBoxes = !state.showBoxes;
-    el.annotOverlay.classList.toggle('boxes-hidden', !state.showBoxes);
-    el.btnToggleBoxes.textContent = state.showBoxes ? '隐藏框' : '显示框';
+    setBoxesVisible(!state.showBoxes);
   });
 
   el.btnToggleRef.addEventListener('click', () => {
@@ -1205,7 +1227,8 @@ function wireEvents() {
   el.btnComposerCancel.addEventListener('click', hideInlineComposer);
   el.btnComposerSave.addEventListener('click', commitDraftBox);
   el.composerInput.addEventListener('keydown', (ev) => {
-    if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') {
+    if (ev.isComposing || ev.keyCode === 229) return;
+    if (ev.key === 'Enter' && !ev.shiftKey) {
       ev.preventDefault();
       commitDraftBox();
     } else if (ev.key === 'Escape') {
@@ -1341,6 +1364,7 @@ async function init() {
 
   renderSummary();
   renderGraphDom();
+  setBoxesVisible(true);
 
   // Start comfortably framed on Wave 0–3 at legible visual thumbnail scale
   state.scale = 0.66;

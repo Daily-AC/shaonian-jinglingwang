@@ -331,6 +331,12 @@ textarea::placeholder {
   color: var(--text-primary);
 }
 
+.ghost-btn.is-boxes-off {
+  border-color: var(--status-needs-fix);
+  color: var(--status-needs-fix);
+  background-color: var(--box-open-fill);
+}
+
 .mini-btn {
   height: 25px;
   padding: 0 8px;
@@ -864,6 +870,7 @@ textarea::placeholder {
   border-radius: 4px;
   pointer-events: auto;
   cursor: move;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.88), 0 2px 8px rgba(0, 0, 0, 0.35);
   transition: box-shadow 120ms ease;
 }
 
@@ -904,6 +911,11 @@ textarea::placeholder {
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+.annot-pin.is-inside {
+  left: 4px;
+  top: 4px;
 }
 
 .annot-box.is-resolved .annot-pin {
