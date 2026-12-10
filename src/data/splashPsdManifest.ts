@@ -24,7 +24,7 @@ export const SPLASH_PSD_LAYERS = {
   heroCast: { src: './assets/ui/splash_2013/l3_hero_cast.png', bbox: [684, 0, 1343, 744], leftPct: 50.8929, topPct: 0.0000, widthPct: 49.0327, heightPct: 98.4127 },
   gameLogo: { src: './assets/ui/splash_2013/l4_game_logo.png', bbox: [533, 10, 806, 151], leftPct: 39.6577, topPct: 1.3228, widthPct: 20.3125, heightPct: 18.6508 },
   promoTitle: { src: './assets/ui/splash_2013/l5_promo_title.png', bbox: [31, 130, 580, 357], leftPct: 2.3065, topPct: 17.1958, widthPct: 40.8482, heightPct: 30.0265 },
-  dockBase: { src: './assets/ui/splash_2013/l6_dock_base.png', bbox: [0, 420, 1344, 756], leftPct: 0.0000, topPct: 55.5556, widthPct: 100.0000, heightPct: 44.4444 },
+  dockBase: { src: './assets/ui/splash_2013/l6_dock_base.png', bbox: [0, 591, 1344, 756], leftPct: 0.0000, topPct: 78.1746, widthPct: 100.0000, heightPct: 21.8254 },
 } as const satisfies Record<string, SplashPsdLayerBox>;
 
 export type SplashDockWidgetKey = 'fav' | 'desktop' | 'start' | 'register' | 'parents';

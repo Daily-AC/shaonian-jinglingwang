@@ -8,6 +8,7 @@ import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { getPwaInstallState, triggerNativeInstallPrompt } from '../../utils/pwaInstall.ts';
 import { HandPaintedIcon } from '../Icons.tsx';
+import { SplashLiveFx } from './SplashLiveFx.tsx';
 import '../../styles/splash-psd.css';
 
 export interface SplashScreenProps {
@@ -96,6 +97,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [openInfo, setOpenInfo] = useState<CoverInfoKey | null>(null);
   const [desktopFeedback, setDesktopFeedback] = useState<string | null>(null);
+  const [orbHovered, setOrbHovered] = useState(false);
+  const [burstSeq, setBurstSeq] = useState(0);
   const handlePrologue = onReplayPrologue ?? onOpenPrologue;
   const showTopTools = useMemo(() => shouldShowTopUtilityBar(), []);
   const pwaState = useMemo(() => getPwaInstallState(), []);
@@ -154,27 +157,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     setDesktopFeedback('已为你下载桌面快捷方式「少年精灵王.url」，拖到桌面就能双击开玩！');
   };
 
-  const startBox = SPLASH_PSD_WIDGETS.start;
-  // Slightly wider concentric halo centered strictly behind the Start Orb
-  const pulseStyle: React.CSSProperties = {
-    left: `${startBox.leftPct - 2.3}%`,
-    top: `${startBox.topPct - 4.1}%`,
-    width: `${startBox.widthPct + 4.6}%`,
-    height: `${startBox.heightPct + 8.2}%`,
-  };
-
   return (
     <div
       ref={rootRef}
       className="spsd-root"
-      data-splash-mode="psd-6layer-2013"
+      data-splash-mode="psd-6layer-2013-live"
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       onClick={() => {
         if (openInfo) setOpenInfo(null);
       }}
     >
-      {/* L1: 纯漫画分格波普底板 + 顶深蓝条 + 向上大箭头 */}
+      {/* 开屏一瞬的 2013 Flash 漫画亮闪幕帘 */}
+      <div aria-hidden="true" className="spsd-open-flash" />
+
+      {/* L1: 1:1 复原的漫画分格 + 右侧黄白放射芒线与原始蓝色箭头背景 */}
       <div
         className="spsd-layer spsd-layer-bg"
         data-psd-layer="l1_background"
@@ -182,14 +179,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       >
         <img
           src={assetUrl(SPLASH_PSD_LAYERS.background.src)}
-          alt="少年精灵王漫画分格背景"
+          alt="少年精灵王漫画分格与放射背景"
           draggable={false}
           className="spsd-layer-img"
           onError={(e) => applyLocalAssetFallback(e.currentTarget)}
         />
       </div>
 
-      {/* L2: 左/中景 5 个配角与精灵（独立透明层，含微浮与视差） */}
+      {/* 60fps Canvas 实景动效系统：右侧放射光束 + 中央开始球高频电弧闪电与 22 颗十字星芒 + 手套/Logo 闪光与漂浮星芒 */}
+      <SplashLiveFx orbHovered={orbHovered} burstSeq={burstSeq} />
+
+      {/* L2: 左/中景 5 个配角与精灵（独立透明层，含元气浮跃与视差） */}
       <div
         className="spsd-layer spsd-layer-side"
         data-psd-layer="l2_side_elves"
@@ -207,7 +207,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         </div>
       </div>
 
-      {/* L3: 右侧前景主角团与核心精灵（独立透明层，含呼吸动效与视差） */}
+      {/* L3: 右侧前景主角团与核心精灵（独立透明层，含元气呼吸微倾与视差） */}
       <div
         className="spsd-layer spsd-layer-hero"
         data-psd-layer="l3_hero_cast"
@@ -309,7 +309,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         </div>
       )}
 
-      {/* L6a: 底部无损复原青铜机甲底栏 + 六角底座 + 金色电光环 + 健康上网公告条 */}
+      {/* L6a: 去静帧闪电后的纯净青铜机甲底栏 + 琥珀六角底座 + 健康上网公告条 */}
       <div
         className="spsd-layer spsd-layer-dock"
         data-psd-layer="l6_dock_base"
@@ -325,10 +325,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         />
       </div>
 
-      {/* 中央「开始 START」球背后脉动金光柔晕 */}
-      <div aria-hidden="true" className="spsd-start-pulse" style={pulseStyle} />
-
-      {/* L6b: 5 枚独立透明 RGBA 交互控件（精确对齐 PSD 坐标，悬停抬升零底栏撕裂） */}
+      {/* L6b: 5 枚独立透明 RGBA 交互控件（4 泡泡错峰浮动 + 中央球原版双拍心跳与扫光） */}
       <button
         type="button"
         className={`spsd-bubble-btn splash-bubble-btn${openInfo === 'fav' ? ' is-active' : ''}`}
@@ -337,7 +334,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         aria-pressed={openInfo === 'fav'}
         style={{
           ...boxStyle(SPLASH_PSD_WIDGETS.fav),
-          ['--spsd-delay' as string]: '200ms',
+          ['--spsd-delay' as string]: '220ms',
+          ['--spsd-bob-delay' as string]: '680ms',
         }}
         onClick={(e) => {
           e.stopPropagation();
@@ -363,7 +361,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         aria-pressed={openInfo === 'desktop'}
         style={{
           ...boxStyle(SPLASH_PSD_WIDGETS.desktop),
-          ['--spsd-delay' as string]: '250ms',
+          ['--spsd-delay' as string]: '270ms',
+          ['--spsd-bob-delay' as string]: '1120ms',
         }}
         onClick={(e) => {
           e.stopPropagation();
@@ -387,8 +386,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         data-psd-widget="start"
         aria-label="开始游戏"
         style={boxStyle(SPLASH_PSD_WIDGETS.start)}
+        onPointerEnter={() => {
+          setOrbHovered(true);
+          setBurstSeq((n) => n + 1);
+        }}
+        onPointerLeave={() => setOrbHovered(false)}
         onClick={(e) => {
           e.stopPropagation();
+          setBurstSeq((n) => n + 1);
           setOpenInfo(null);
           onStart();
         }}
@@ -400,6 +405,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           className="spsd-widget-img"
           onError={(e) => applyLocalAssetFallback(e.currentTarget)}
         />
+        <span aria-hidden="true" className="spsd-orb-sheen" />
+        <svg
+          aria-hidden="true"
+          className="spsd-orb-glint"
+          viewBox="0 0 40 40"
+        >
+          <path
+            d="M20 2 L24 16 L38 20 L24 24 L20 38 L16 24 L2 20 L16 16 Z"
+            fill="#FFFFFF"
+          />
+        </svg>
         <span className="spsd-a11y-text">开始 START</span>
       </button>
 
@@ -410,7 +426,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         aria-label="注册账号"
         style={{
           ...boxStyle(SPLASH_PSD_WIDGETS.register),
-          ['--spsd-delay' as string]: '280ms',
+          ['--spsd-delay' as string]: '310ms',
+          ['--spsd-bob-delay' as string]: '1560ms',
         }}
         onClick={(e) => {
           e.stopPropagation();
@@ -437,7 +454,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         aria-pressed={openInfo === 'parents'}
         style={{
           ...boxStyle(SPLASH_PSD_WIDGETS.parents),
-          ['--spsd-delay' as string]: '320ms',
+          ['--spsd-delay' as string]: '350ms',
+          ['--spsd-bob-delay' as string]: '2000ms',
         }}
         onClick={(e) => {
           e.stopPropagation();

@@ -331,17 +331,52 @@ def split_bottom_ui(im6: Image.Image) -> Tuple[Image.Image, Dict[str, Tuple[Imag
         btn_tight, (bx0, by0, bx1, by1) = crop_tight(btn_full)
         widgets[name] = (btn_tight, (x0 + bx0, y0 + by0, x0 + bx1, y0 + by1))
 
-    # 3. Clean dock base behind Start Orb socket
+    # 3. Strip frozen static electric lightning halo above/inside hexagonal pedestal
+    #    so live 60fps crackling lightning & cross-stars animate cleanly with zero ghosting!
     yy_all, xx_all = np.mgrid[0:h, 0:w]
     dist_all = np.sqrt((xx_all - cx) ** 2 + (yy_all - cy) ** 2)
     in_orb = dist_all < (r_orb + 0.5)
-    t_ped = np.clip((yy_all - 596.0) / 96.0, 0.0, 1.0)
-    ped_r = 62.0 + 78.0 * t_ped
-    ped_g = 22.0 + 38.0 * t_ped
-    ped_b = 5.0 + 9.0 * t_ped
+
+    # Mask off frozen electric spikes protruding above the bronze dock & hexagonal pedestal bevel
+    y_top = np.full((h, w), 645.0, dtype=np.float32)
+    m_l = (xx_all >= 508) & (xx_all < 556)
+    m_c = (xx_all >= 556) & (xx_all <= 790)
+    m_r = (xx_all > 790) & (xx_all <= 838)
+    y_top = np.where(m_l, 650.0 - 1.22 * (xx_all - 508.0), y_top)
+    y_top = np.where(m_c, 608.0, y_top)
+    y_top = np.where(m_r, 650.0 - 1.22 * (838.0 - xx_all), y_top)
+    keep_alpha = np.clip((yy_all - (y_top - 3.0)) / 2.5, 0.0, 1.0)
+    in_center_x = (xx_all >= 505) & (xx_all <= 842)
+    dock_base[:, :, 3] = np.where(in_center_x, dock_base[:, :, 3] * keep_alpha, dock_base[:, :, 3])
+
+    # Smoothly restore inner hexagonal bronze face (removing baked white zigzag scratches)
+    inner_poly = [
+        (560, 610),
+        (786, 610),
+        (823, 655),
+        (773, 706),
+        (573, 706),
+        (523, 655),
+    ]
+    ss = 4
+    pm_hex = Image.new("L", (w * ss, h * ss), 0)
+    ImageDraw.Draw(pm_hex).polygon([(p[0] * ss, p[1] * ss) for p in inner_poly], fill=255)
+    inner_hex_mask = np.array(pm_hex.resize((w, h), Image.Resampling.LANCZOS)).astype(np.float32) / 255.0
+
+    t_v = np.clip((yy_all - 608.0) / 98.0, 0.0, 1.0)
+    ped_r = 78.0 + 70.0 * t_v + 95.0 * (t_v ** 2.6)
+    ped_g = 24.0 + 26.0 * t_v + 78.0 * (t_v ** 2.8)
+    ped_b = 6.0 + 6.0 * t_v + 12.0 * (t_v ** 3.0)
+    r_glow = np.exp(-(((xx_all - 672.0) / 115.0) ** 2 + ((yy_all - 688.0) / 48.0) ** 2))
+    ped_r = np.clip(ped_r + 48.0 * r_glow, 0, 255)
+    ped_g = np.clip(ped_g + 42.0 * r_glow, 0, 255)
+    ped_b = np.clip(ped_b + 10.0 * r_glow, 0, 255)
+
     for c, val in enumerate([ped_r, ped_g, ped_b]):
-        dock_base[:, :, c] = np.where(in_orb & (yy_all >= 596), val, np.where(in_orb, 0.0, dock_base[:, :, c]))
-    dock_base[:, :, 3] = np.where(in_orb & (yy_all >= 596), 255.0, np.where(in_orb, 0.0, dock_base[:, :, 3]))
+        dock_base[:, :, c] = dock_base[:, :, c] * (1.0 - inner_hex_mask) + val * inner_hex_mask
+    dock_base[:, :, 3] = np.maximum(dock_base[:, :, 3], inner_hex_mask * 255.0)
+    # Keep upper sky behind orb transparent (above y=610) so hero cast shows cleanly on active press
+    dock_base[:, :, 3] = np.where(in_orb & (yy_all < 610), 0.0, dock_base[:, :, 3])
 
     dock_full = Image.fromarray(np.clip(dock_base, 0, 255).astype(np.uint8), "RGBA")
     return dock_full, widgets
@@ -364,11 +399,17 @@ def main() -> None:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--layers-dir", type=Path, help="Directory with layer_01..layer_06 RGBA PNGs")
     group.add_argument("--psd", type=Path, help="Source .psd file (requires psd-tools)")
+    parser.add_argument("--l1-override", type=Path, default=None, help="Optional high-fidelity L1 background override image")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent.parent)
     args = parser.parse_args()
 
     layers = load_layers(args.layers_dir, args.psd)
     canvas_w, canvas_h = layers["l1_background"].size
+    if args.l1_override is not None:
+        override_im = Image.open(args.l1_override).convert("RGBA")
+        if override_im.size != (canvas_w, canvas_h):
+            override_im = override_im.resize((canvas_w, canvas_h), Image.Resampling.LANCZOS)
+        layers["l1_background"] = override_im
 
     assets_dir = args.repo_root / "public" / "assets" / "ui" / "splash_2013"
     assets_dir.mkdir(parents=True, exist_ok=True)
