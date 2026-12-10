@@ -73,7 +73,6 @@ export const V2Root: React.FC = () => {
   const [currentMapId, setCurrentMapId] = useState<MapId>('shanbei');
   const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
   const [simulateMapError, setSimulateMapError] = useState<string | null>(null);
-  const [arrivalNotice, setArrivalNotice] = useState<string | null>(null);
   const [loadedLandmarks, setLoadedLandmarks] = useState(0);
 
   const ownedBadges = useMemo(() => ['badge_victory', 'badge_flame'], []);
@@ -96,13 +95,6 @@ export const V2Root: React.FC = () => {
     window.addEventListener('resize', updateScale);
     return () => window.removeEventListener('resize', updateScale);
   }, []);
-
-  // Auto-dismiss transient arrival notice
-  useEffect(() => {
-    if (!arrivalNotice) return undefined;
-    const timer = window.setTimeout(() => setArrivalNotice(null), 2600);
-    return () => window.clearTimeout(timer);
-  }, [arrivalNotice]);
 
   // Keep global diagnostics synced across all V2 modes
   useEffect(() => {
@@ -243,8 +235,6 @@ export const V2Root: React.FC = () => {
 
   const handleWorldMapTravel = useCallback((targetMapId: MapId) => {
     setCurrentMapId(targetMapId);
-    const name = WORLD_MAP_LANDMARK_BY_ID[targetMapId]?.shortName ?? targetMapId;
-    setArrivalNotice(`已抵达 ${name}`);
   }, []);
 
   const handleWorldMapReady = useCallback(
@@ -274,27 +264,20 @@ export const V2Root: React.FC = () => {
         aria-label="少年精灵王 V2 纯净舞台"
       >
         {screenMode === 'world_map' && (
-          <>
-            <WorldMapV2
-              currentMapId={currentMapId}
-              serverLabel="0001 源深镇"
-              ownedBadges={ownedBadges}
-              activeQuestTargetMapId={activeQuestTargetMapId}
-              playerGender={playerGender}
-              simulateError={simulateMapError}
-              onTravel={handleWorldMapTravel}
-              onClose={() => {
-                setSimulateMapError(null);
-                setScreenMode('hub');
-              }}
-              onStageReady={handleWorldMapReady}
-            />
-            {arrivalNotice && (
-              <div className="v2-top-banner" role="status" aria-live="polite">
-                <span>{arrivalNotice}</span>
-              </div>
-            )}
-          </>
+          <WorldMapV2
+            currentMapId={currentMapId}
+            serverLabel="0001 源深镇"
+            ownedBadges={ownedBadges}
+            activeQuestTargetMapId={activeQuestTargetMapId}
+            playerGender={playerGender}
+            simulateError={simulateMapError}
+            onTravel={handleWorldMapTravel}
+            onClose={() => {
+              setSimulateMapError(null);
+              setScreenMode('hub');
+            }}
+            onStageReady={handleWorldMapReady}
+          />
         )}
 
         {screenMode === 'hub' && (

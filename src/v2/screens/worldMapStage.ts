@@ -713,74 +713,128 @@ export async function mountWorldMapStage(
 
       travelTimeline?.kill();
       fxLayer.removeChildren();
+      // Keep the entire scroll 100% razor-sharp at native 1:1 scale (NO blurry raster zoom!)
+      worldCamera.scale.set(1);
 
-      const arc = origin
-        ? computeFlightArc(origin.spec, target.spec)
-        : {
-            x0: STAGE_W / 2,
-            y0: STAGE_H / 2,
-            cx: (STAGE_W / 2 + target.spec.x) / 2,
-            cy: Math.min(STAGE_H / 2, target.spec.y) - 60,
-            x1: target.spec.x,
-            y1: target.spec.y - 12,
-            dist: 240,
-          };
+      const startX = playerPin.x;
+      const startY = playerPin.y;
+      const endX = target.spec.x + Math.round(target.spec.displayWidth * 0.34);
+      const endY = target.spec.y - 6;
+      const dist = Math.hypot(endX - startX, endY - startY);
+      const arcLift = Math.max(46, Math.min(130, dist * 0.28));
+      const midX = (startX + endX) * 0.5;
+      const midY = Math.min(startY, endY) - arcLift;
 
-      const spark = new Graphics();
-      spark.circle(0, 0, 7).fill(0xfff7c2);
-      spark.circle(0, 0, 15).fill({ color: 0xf59e0b, alpha: 0.45 });
-      spark.position.set(arc.x0, arc.y0);
-      fxLayer.addChild(spark);
+      // Subtle glowing trail particles shed behind the hopping chibi hero
+      const trailDots: Graphics[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        const dot = new Graphics();
+        const r = Math.max(2.2, 5.2 - i * 0.55);
+        dot.circle(0, 0, r).fill({ color: 0xffe885, alpha: 0.9 - i * 0.12 });
+        dot.position.set(startX, startY - 14);
+        dot.alpha = 0;
+        fxLayer.addChild(dot);
+        trailDots.push(dot);
+      }
 
+      // Crisp golden arrival ripple centered at the destination landmark base
       const arrivalRing = new Graphics();
-      arrivalRing.circle(0, 0, 18).stroke({ width: 3.5, color: 0xffe45e, alpha: 0.95 });
-      arrivalRing.position.set(arc.x1, arc.y1);
-      arrivalRing.scale.set(0.2);
+      arrivalRing
+        .ellipse(0, 2, Math.round(target.spec.displayWidth * 0.44), Math.round(target.spec.displayWidth * 0.15))
+        .stroke({ width: 3.5, color: 0xffe45e, alpha: 0.96 });
+      arrivalRing.position.set(target.spec.x, target.spec.y);
+      arrivalRing.scale.set(0.35);
       arrivalRing.alpha = 0;
       fxLayer.addChild(arrivalRing);
 
-      const zoom = 1.32;
-      const desiredPivotX = Math.max(STAGE_W * 0.25, Math.min(STAGE_W * 0.75, target.spec.x));
-      const desiredPivotY = Math.max(STAGE_H * 0.26, Math.min(STAGE_H * 0.74, target.spec.y));
-      worldCamera.pivot.set(desiredPivotX, desiredPivotY);
-      worldCamera.position.set(desiredPivotX, desiredPivotY);
+      // Departure ring at origin
+      const departRing = new Graphics();
+      departRing
+        .ellipse(0, 0, 24, 9)
+        .stroke({ width: 2.5, color: 0xfff3b0, alpha: 0.85 });
+      departRing.position.set(startX, startY);
+      departRing.scale.set(0.6);
+      fxLayer.addChild(departRing);
 
       const progress = { t: 0 };
+      const flyDur = Math.max(0.28, Math.min(0.44, 0.24 + dist / 1800));
+      pinBobTl.pause();
 
       await new Promise<void>((resolve) => {
         const tl = createV2Timeline({
           onComplete: () => {
-            worldCamera.scale.set(1);
-            worldCamera.pivot.set(STAGE_W / 2, STAGE_H / 2);
-            worldCamera.position.set(STAGE_W / 2, STAGE_H / 2);
+            playerPin.position.set(endX, endY);
+            pinAvatarWrap.scale.set(1, 1);
+            pinAvatarWrap.y = 0;
+            pinLocatorRing.alpha = 1;
             fxLayer.removeChildren();
+            if (!qualityState.reducedMotionActive) pinBobTl.resume();
             resolve();
           },
         });
         travelTimeline = tl;
 
+        // 1. Crisp anticipation crouch at takeoff (55ms)
+        tl.to(pinAvatarWrap.scale, { x: 1.16, y: 0.84, duration: 0.055, ease: 'power2.out' }, 0);
+        tl.to(departRing.scale, { x: 1.9, y: 1.9, duration: 0.2, ease: 'power2.out' }, 0.04);
+        tl.to(departRing, { alpha: 0, duration: 0.2, ease: 'power2.out' }, 0.04);
+        tl.to(pinLocatorRing, { alpha: 0.2, duration: 0.06 }, 0.04);
+
+        // 2. Crisp parabolic leap along the exact flight arc (no blur, no fog veil!)
+        tl.to(pinAvatarWrap.scale, { x: 0.92, y: 1.12, duration: 0.08, ease: 'power2.out' }, 0.055);
         tl.to(
           progress,
           {
             t: 1,
-            duration: 0.28,
+            duration: flyDur,
             ease: 'power2.inOut',
             onUpdate: () => {
-              const p = quadPoint(progress.t, arc.x0, arc.y0, arc.cx, arc.cy, arc.x1, arc.y1);
-              spark.position.set(p.x, p.y);
+              const pt = quadPoint(progress.t, startX, startY, midX, midY, endX, endY);
+              playerPin.position.set(pt.x, pt.y);
+              for (let i = 0; i < trailDots.length; i += 1) {
+                const lagT = Math.max(0, progress.t - (i + 1) * 0.045);
+                const tp = quadPoint(lagT, startX, startY, midX, midY, endX, endY);
+                const dot = trailDots[i]!;
+                dot.position.set(tp.x, tp.y - 16);
+                dot.alpha = progress.t > 0.04 && progress.t < 0.96 ? 0.85 - i * 0.12 : 0;
+              }
             },
           },
-          0,
+          0.055,
         );
-        tl.to(spark, { alpha: 0, duration: 0.12, ease: 'power1.out' }, 0.24);
-        tl.to(arrivalRing, { alpha: 1, duration: 0.08 }, 0.22);
-        tl.to(arrivalRing.scale, { x: 2.3, y: 2.3, duration: 0.24, ease: 'power2.out' }, 0.22);
-        tl.to(arrivalRing, { alpha: 0, duration: 0.2, ease: 'power2.out' }, 0.28);
+
+        // 3. Bouncy landing squash + destination landmark celebratory pop + golden ring
+        const landAt = 0.055 + flyDur;
+        tl.to(pinLocatorRing, { alpha: 1, duration: 0.1 }, landAt);
+        tl.to(pinAvatarWrap.scale, { x: 1.18, y: 0.84, duration: 0.065, ease: 'power2.out' }, landAt);
+        tl.to(pinAvatarWrap.scale, { x: 1, y: 1, duration: 0.16, ease: 'back.out(2.2)' }, landAt + 0.065);
+
+        tl.to(arrivalRing, { alpha: 1, duration: 0.05 }, landAt);
+        tl.to(arrivalRing.scale, { x: 1.55, y: 1.55, duration: 0.24, ease: 'power2.out' }, landAt);
+        tl.to(arrivalRing, { alpha: 0, duration: 0.22, ease: 'power2.out' }, landAt + 0.06);
+
+        // Destination miniature building gives a crisp celebratory pop on arrival
         tl.to(
-          worldCamera.scale,
-          { x: zoom, y: zoom, duration: 0.42, ease: 'power2.inOut' },
-          0.04,
+          target.visualGroup,
+          { y: -8, duration: 0.09, ease: 'power2.out', yoyo: true, repeat: 1 },
+          landAt,
         );
+        tl.to(
+          target.sprite.scale,
+          {
+            x: target.baseScale * 1.1,
+            y: target.baseScale * 1.1,
+            duration: 0.09,
+            ease: 'power2.out',
+            yoyo: true,
+            repeat: 1,
+          },
+          landAt,
+        );
+        // Hide leftover origin shadow fade neatly
+        if (origin) {
+          tl.to(origin.glowRing, { alpha: 0, duration: 0.12 }, 0);
+        }
       });
     },
     cancelTravelTransition() {
@@ -788,9 +842,11 @@ export async function mountWorldMapStage(
         travelTimeline.kill();
         travelTimeline = null;
         fxLayer.removeChildren();
-        worldCamera.scale.set(1);
-        worldCamera.pivot.set(STAGE_W / 2, STAGE_H / 2);
-        worldCamera.position.set(STAGE_W / 2, STAGE_H / 2);
+        pinAvatarWrap.scale.set(1, 1);
+        pinAvatarWrap.y = 0;
+        pinLocatorRing.alpha = 1;
+        positionPlayerPin(currentMapId, false);
+        if (!qualityState.reducedMotionActive) pinBobTl.resume();
       }
     },
     getDiagnostics() {

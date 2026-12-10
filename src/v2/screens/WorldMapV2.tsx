@@ -83,7 +83,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const noteRef = useRef<HTMLDivElement | null>(null);
-  const veilRef = useRef<HTMLDivElement | null>(null);
+  const ribbonRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<WorldMapStageController | null>(null);
 
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
@@ -94,6 +94,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   const [touchSelectedMapId, setTouchSelectedMapId] = useState<MapId | null>(null);
   const [closeIconError, setCloseIconError] = useState(false);
   const [noteFrameError, setNoteFrameError] = useState(false);
+  const [ribbonFrameError, setRibbonFrameError] = useState(false);
 
   const { busy: traveling, runLocked } = useV2ActionLock();
   const currentMapRef = useRef<MapId>(currentMapId);
@@ -151,22 +152,20 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         setHoveredMapId(null);
         setTouchSelectedMapId(null);
 
-        const veil = veilRef.current;
-        if (veil && !quality.reducedMotionActive) {
-          gsap.killTweensOf(veil);
-          gsap.fromTo(
-            veil,
-            { opacity: 0 },
-            { opacity: 0.72, duration: 0.24, delay: 0.2, ease: 'power2.in' },
-          );
-        }
-
+        // Razor-sharp 1:1 chibi parabolic flight across the archipelago (zero blur / zero milky veil)
         await stageRef.current?.playTravelTransition(targetId);
 
-        if (veil) {
-          gsap.to(veil, { opacity: 0, duration: 0.2, ease: 'power2.out' });
-        }
         onTravel(targetId);
+
+        // Subtle tactile gold pulse on the bottom vintage scroll ribbon upon arrival
+        const rib = ribbonRef.current;
+        if (rib && !quality.reducedMotionActive) {
+          gsap.fromTo(
+            rib,
+            { scale: 1 },
+            { scale: 1.06, duration: 0.14, yoyo: true, repeat: 1, ease: 'power2.out' },
+          );
+        }
       });
     },
     [onTravel, quality.reducedMotionActive, runLocked],
@@ -286,6 +285,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
 
   const closeImgSrc = useMemo(() => assetUrl('./assets/v2/world-map/ui_close_x.png'), []);
   const noteFrameSrc = useMemo(() => assetUrl('./assets/v2/world-map/popover_frame.png'), []);
+  const ribbonFrameSrc = useMemo(() => assetUrl('./assets/v2/world-map/ribbon_banner.png'), []);
 
   const isPreviewCurrent = previewLandmark?.id === currentMapId;
 
@@ -328,12 +328,26 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         )}
       </button>
 
-      {/* Slim bottom-center vintage server & location ribbon */}
-      <div className="v2-wmap-ribbon" aria-live="polite">
-        <span>服务器：{serverLabel}</span>
-        <span className="v2-wmap-ribbon-sep">·</span>
-        <span className="v2-wmap-ribbon-loc">
-          当前位置：{currentLandmark?.shortName ?? currentMapId}
+      {/* Bottom-center hand-painted antique scroll ribbon (server & current location) */}
+      <div
+        ref={ribbonRef}
+        className={`v2-wmap-ribbon${ribbonFrameError ? ' v2-wmap-ribbon--fallback' : ''}`}
+        aria-live="polite"
+      >
+        {!ribbonFrameError && (
+          <img
+            src={ribbonFrameSrc}
+            alt=""
+            className="v2-wmap-ribbon-bg"
+            onError={() => setRibbonFrameError(true)}
+          />
+        )}
+        <span className="v2-wmap-ribbon-content">
+          <span>服务器：{serverLabel}</span>
+          <span className="v2-wmap-ribbon-sep">·</span>
+          <span className="v2-wmap-ribbon-loc">
+            当前位置：{currentLandmark?.shortName ?? currentMapId}
+          </span>
         </span>
       </div>
 
@@ -504,7 +518,6 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         </div>
       )}
 
-      <div ref={veilRef} className="v2-wmap-travel-veil" aria-hidden="true" />
     </div>
   );
 };
