@@ -107,6 +107,7 @@ body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 button,
@@ -381,6 +382,8 @@ textarea::placeholder {
   overflow: hidden;
   cursor: grab;
   user-select: none;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
 .graph-viewport.is-panning {

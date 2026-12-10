@@ -1051,33 +1051,83 @@ function setupPanZoom() {
   el.graphViewport.addEventListener('pointerup', endPan);
   el.graphViewport.addEventListener('pointercancel', endPan);
 
+  const zoomAtPoint = (mx, my, nextScale) => {
+    const prev = state.scale;
+    const clamped = Math.max(0.22, Math.min(2.2, nextScale));
+    const wx = (mx - state.panX) / prev;
+    const wy = (my - state.panY) / prev;
+    state.scale = clamped;
+    state.panX = mx - wx * clamped;
+    state.panY = my - wy * clamped;
+    applyStageTransform();
+  };
+
+  // macOS trackpad native ergonomics (matches Figma / Apple Freeform):
+  // - Two-finger scroll (ctrlKey=false, metaKey=false) => smooth 2D pan
+  // - Two-finger pinch (Chrome/Firefox sets ctrlKey=true) or Cmd/Ctrl + wheel => cursor-anchored zoom
   el.graphViewport.addEventListener(
     'wheel',
     (ev) => {
       ev.preventDefault();
-      const rect = el.graphViewport.getBoundingClientRect();
-      const mx = ev.clientX - rect.left;
-      const my = ev.clientY - rect.top;
-      const prev = state.scale;
-      const next = Math.max(0.22, Math.min(1.8, prev * (ev.deltaY < 0 ? 1.1 : 0.91)));
-      const wx = (mx - state.panX) / prev;
-      const wy = (my - state.panY) / prev;
-      state.scale = next;
-      state.panX = mx - wx * next;
-      state.panY = my - wy * next;
-      applyStageTransform();
+      const mult = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1;
+      const dx = ev.deltaX * mult;
+      const dy = ev.deltaY * mult;
+
+      if (ev.ctrlKey || ev.metaKey) {
+        const rect = el.graphViewport.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const my = ev.clientY - rect.top;
+        // Clamp extreme single-tick deltaY while preserving fine trackpad pinch precision
+        const clampedDy = Math.max(-120, Math.min(120, dy));
+        const factor = Math.exp(-clampedDy * 0.01);
+        zoomAtPoint(mx, my, state.scale * factor);
+      } else {
+        state.panX -= dx;
+        state.panY -= dy;
+        applyStageTransform();
+      }
     },
     { passive: false },
   );
 
-  el.btnZoomIn.addEventListener('click', () => {
-    state.scale = Math.min(1.8, Number((state.scale + 0.14).toFixed(2)));
-    applyStageTransform();
-  });
-  el.btnZoomOut.addEventListener('click', () => {
-    state.scale = Math.max(0.22, Number((state.scale - 0.14).toFixed(2)));
-    applyStageTransform();
-  });
+  // Safari native trackpad pinch support
+  let safariGestureBaseScale = 1;
+  el.graphViewport.addEventListener(
+    'gesturestart',
+    (ev) => {
+      ev.preventDefault();
+      safariGestureBaseScale = state.scale;
+    },
+    { passive: false },
+  );
+  el.graphViewport.addEventListener(
+    'gesturechange',
+    (ev) => {
+      ev.preventDefault();
+      const rect = el.graphViewport.getBoundingClientRect();
+      const mx = (ev.clientX ?? rect.left + rect.width / 2) - rect.left;
+      const my = (ev.clientY ?? rect.top + rect.height / 2) - rect.top;
+      if (typeof ev.scale === 'number' && Number.isFinite(ev.scale)) {
+        zoomAtPoint(mx, my, safariGestureBaseScale * ev.scale);
+      }
+    },
+    { passive: false },
+  );
+  el.graphViewport.addEventListener(
+    'gestureend',
+    (ev) => {
+      ev.preventDefault();
+    },
+    { passive: false },
+  );
+
+  const zoomCenter = (deltaFactor) => {
+    const rect = el.graphViewport.getBoundingClientRect();
+    zoomAtPoint(rect.width / 2, rect.height / 2, state.scale * deltaFactor);
+  };
+
+  el.btnZoomIn.addEventListener('click', () => zoomCenter(1.18));
+  el.btnZoomOut.addEventListener('click', () => zoomCenter(1 / 1.18));
   el.btnFitAll.addEventListener('click', () => fitGraphToViewport());
 }
 
