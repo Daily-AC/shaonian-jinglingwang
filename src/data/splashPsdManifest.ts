@@ -51,22 +51,22 @@ export type SplashSideWidgetKey = 'fav' | 'desktop' | 'register' | 'parents';
 export const SPLASH_PSD_SIDE_WIDGETS: Record<SplashSideWidgetKey, SplashSideWidgetBox> = {
   fav: {
     bbox: [119, 571, 278, 718], leftPct: 8.8542, topPct: 75.5291, widthPct: 11.8304, heightPct: 19.4444,
-    bubble: { src: './assets/ui/splash_2013/l6_btn_fav_bubble.e8853301.png', bbox: [135, 571, 262, 673], leftPct: 10.0629, topPct: 0.0000, widthPct: 79.8742, heightPct: 69.3878 },
+    bubble: { src: './assets/ui/splash_2013/l6_btn_fav_bubble.aa8de075.png', bbox: [135, 571, 262, 674], leftPct: 10.0629, topPct: 0.0000, widthPct: 79.8742, heightPct: 70.0680 },
     plaque: { src: './assets/ui/splash_2013/l6_btn_fav_plaque.65c07127.png', bbox: [119, 671, 278, 718], leftPct: 0.0000, topPct: 68.0272, widthPct: 100.0000, heightPct: 31.9728 },
   },
   desktop: {
     bbox: [315, 571, 475, 718], leftPct: 23.4375, topPct: 75.5291, widthPct: 11.9048, heightPct: 19.4444,
-    bubble: { src: './assets/ui/splash_2013/l6_btn_desktop_bubble.8b95b801.png', bbox: [332, 571, 459, 673], leftPct: 10.6250, topPct: 0.0000, widthPct: 79.3750, heightPct: 69.3878 },
+    bubble: { src: './assets/ui/splash_2013/l6_btn_desktop_bubble.029c7ad8.png', bbox: [332, 571, 459, 674], leftPct: 10.6250, topPct: 0.0000, widthPct: 79.3750, heightPct: 70.0680 },
     plaque: { src: './assets/ui/splash_2013/l6_btn_desktop_plaque.47a17a39.png', bbox: [315, 671, 475, 718], leftPct: 0.0000, topPct: 68.0272, widthPct: 100.0000, heightPct: 31.9728 },
   },
   register: {
     bbox: [876, 571, 1036, 718], leftPct: 65.1786, topPct: 75.5291, widthPct: 11.9048, heightPct: 19.4444,
-    bubble: { src: './assets/ui/splash_2013/l6_btn_register_bubble.55d3e3d6.png', bbox: [893, 571, 1020, 673], leftPct: 10.6250, topPct: 0.0000, widthPct: 79.3750, heightPct: 69.3878 },
+    bubble: { src: './assets/ui/splash_2013/l6_btn_register_bubble.dfba6cd4.png', bbox: [893, 571, 1020, 674], leftPct: 10.6250, topPct: 0.0000, widthPct: 79.3750, heightPct: 70.0680 },
     plaque: { src: './assets/ui/splash_2013/l6_btn_register_plaque.ef00f880.png', bbox: [876, 671, 1036, 718], leftPct: 0.0000, topPct: 68.0272, widthPct: 100.0000, heightPct: 31.9728 },
   },
   parents: {
     bbox: [1073, 571, 1232, 718], leftPct: 79.8363, topPct: 75.5291, widthPct: 11.8304, heightPct: 19.4444,
-    bubble: { src: './assets/ui/splash_2013/l6_btn_parents_bubble.23cb4751.png', bbox: [1089, 571, 1216, 673], leftPct: 10.0629, topPct: 0.0000, widthPct: 79.8742, heightPct: 69.3878 },
+    bubble: { src: './assets/ui/splash_2013/l6_btn_parents_bubble.26bc387e.png', bbox: [1089, 571, 1216, 674], leftPct: 10.0629, topPct: 0.0000, widthPct: 79.8742, heightPct: 70.0680 },
     plaque: { src: './assets/ui/splash_2013/l6_btn_parents_plaque.b2aca8a5.png', bbox: [1073, 671, 1232, 718], leftPct: 0.0000, topPct: 68.0272, widthPct: 100.0000, heightPct: 31.9728 },
   },
 };

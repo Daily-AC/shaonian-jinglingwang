@@ -146,10 +146,10 @@ def split_bottom_ui(
     # 2. Extract 4 soap-bubble buttons (split cleanly into floating `bubble` + anchored `plaque`)
     #    and restore clean horizontal bronze dock bar behind them.
     btn_specs = [
-        ("fav", 115, 285, 554, 720, bar_l, 199.0, 622.0),
-        ("desktop", 310, 480, 554, 720, bar_l, 394.5, 622.0),
-        ("register", 872, 1042, 554, 720, bar_r, 956.5, 622.0),
-        ("parents", 1068, 1238, 554, 720, bar_r, 1152.5, 622.0),
+        ("fav", 115, 285, 554, 720, bar_l, 198.0, 632.5),
+        ("desktop", 310, 480, 554, 720, bar_l, 394.5, 632.5),
+        ("register", 872, 1042, 554, 720, bar_r, 956.0, 632.5),
+        ("parents", 1068, 1238, 554, 720, bar_r, 1152.0, 632.5),
     ]
 
     dock_base = arr.copy()
@@ -185,179 +185,115 @@ def split_bottom_ui(
         ImageDraw.Draw(pm).polygon([(p[0] * ss, p[1] * ss) for p in poly], fill=255)
         plaque_alpha = np.array(pm.resize((bw, bh), Image.Resampling.LANCZOS)).astype(np.float32) / 255.0
 
-        # (B) Bright-core icon BFS + interior hole fill + tight 2px dark outline rim
-        sub_a = sub[:, :, 3] / 255.0
-        bg_a = bg[:, :, 3] / 255.0
-        denom = np.maximum(25.0, w_col - bg[:, :, :3])
-        a_ch = (sub[:, :, :3] - bg[:, :, :3]) / denom
-        diff_norm = np.linalg.norm(sub[:, :, :3] - bg[:, :, :3], axis=2)
-        a_white = np.clip(np.median(a_ch, axis=2), 0.0, 1.0)
-        c_pred = a_white[:, :, None] * w_col + (1.0 - a_white[:, :, None]) * bg[:, :, :3]
-        white_resid = np.linalg.norm(sub[:, :, :3] - c_pred, axis=2)
-        lum_sub = 0.299 * sub[:, :, 0] + 0.587 * sub[:, :, 1] + 0.114 * sub[:, :, 2]
-        dist_center = np.abs(xx - bcx)
+        # (B) Exact 4x-supersampled icon silhouette mask below y=636 (eliminates both
+        #     horizontal tears through dark screens/borders and dark-dock debris at bottom)
+        icon_polys = {
+            "fav": [
+                (160.0, 634.0),
+                (164.0, 649.0),
+                (170.0, 657.0),
+                (174.0, 667.5),
+                (185.0, 668.5),
+                (199.0, 662.0),
+                (214.0, 668.5),
+                (225.5, 667.5),
+                (229.0, 656.5),
+                (235.5, 647.5),
+                (238.0, 634.0),
+            ],
+            "desktop": [
+                (352.0, 634.0),
+                (352.0, 654.5),
+                (356.0, 659.5),
+                (361.5, 662.0),
+                (427.5, 662.0),
+                (433.5, 659.5),
+                (437.0, 654.5),
+                (437.0, 634.0),
+            ],
+            "register": [
+                (915.0, 634.0),
+                (924.0, 645.0),
+                (935.0, 655.0),
+                (949.0, 665.5),
+                (960.5, 670.5),
+                (967.5, 669.0),
+                (976.0, 659.0),
+                (984.5, 647.5),
+                (994.0, 634.0),
+            ],
+            "parents": [
+                (1111.0, 634.0),
+                (1112.5, 651.5),
+                (1122.0, 657.5),
+                (1148.0, 667.0),
+                (1163.0, 668.5),
+                (1172.0, 664.5),
+                (1181.5, 651.5),
+                (1193.0, 634.0),
+            ],
+        }
+        pm_ic = Image.new("L", (bw * ss, bh * ss), 0)
+        ImageDraw.Draw(pm_ic).polygon(
+            [((px - x0) * ss, (py - y0) * ss) for px, py in icon_polys[name]],
+            fill=255,
+        )
+        icon_poly_alpha = np.array(pm_ic.resize((bw, bh), Image.Resampling.LANCZOS)).astype(np.float32) / 255.0
+
         dist_bubble = np.sqrt((xx - bcx) ** 2 + (yy - bcy) ** 2)
+        angle_bubble = np.arctan2(yy - bcy, xx - bcx)
 
-        # Solid bright/white/colored icon interior (explicitly guards against sideways leakage
-        # into the horizontal gold dock bevel at y=654..658 by requiring strong diff_norm & tighter x!)
-        solid_non_glass = (white_resid > 28) | ((a_white > 0.60) & (dist_bubble < 45.0))
-        bright_body = np.zeros((bh, bw), dtype=bool)
-        bright_body |= (yy >= 634) & (yy <= 652) & (dist_center <= 41) & (sub[:, :, 3] >= 250) & (lum_sub > 78)
-        bright_body |= (
-            (yy >= 659)
-            & (yy <= 669)
-            & (dist_center <= 39)
-            & (lum_sub > 88)
-            & (diff_norm > 68)
-            & solid_non_glass
+        # (C) Pure translucent white glass bubble shell below y=639:
+        #     exact circle match to PSD upper bubble (cx, cy=632.5, r=62.5, edge alpha ~0.23)
+        #     + exact pure-white lower-right specular crescent arc.
+        r_norm = np.clip(dist_bubble / 62.5, 0.0, 1.0)
+        sphere_alpha = np.where(
+            dist_bubble <= 62.8,
+            np.clip((62.8 - dist_bubble) / 1.8, 0.0, 1.0) * (0.07 + 0.16 * (r_norm ** 2.2)),
+            0.0,
         )
-        bright_body |= (
-            (yy >= 653)
-            & (yy <= 658)
-            & (dist_center <= 40)
-            & (lum_sub > 72)
-            & (diff_norm > 56)
-            & ((white_resid > 28) | ((a_white > 0.70) & (dist_bubble < 44.0)))
+        # Detect pure-white lower-right specular highlight crescent from original PSD pixels
+        lum_sub = 0.299 * sub[:, :, 0] + 0.587 * sub[:, :, 1] + 0.114 * sub[:, :, 2]
+        sat_sub = np.maximum(np.maximum(sub[:, :, 0], sub[:, :, 1]), sub[:, :, 2]) - np.minimum(
+            np.minimum(sub[:, :, 0], sub[:, :, 1]), sub[:, :, 2]
         )
-        for x_l in range(bw):
-            if abs((x0 + x_l) - bcx) <= 39:
-                has_above = bright_body[649 - y0 : 653 - y0, x_l].any()
-                has_below = bright_body[659 - y0 : 664 - y0, x_l].any()
-                if has_above and has_below:
-                    bright_body[653 - y0 : 659 - y0, x_l] = True
+        in_crescent_zone = (
+            (dist_bubble >= 40.0)
+            & (dist_bubble <= 61.0)
+            & (angle_bubble >= -0.05)
+            & (angle_bubble <= 1.48)
+            & (icon_poly_alpha < 0.05)
+        )
+        spec_alpha = np.where(
+            in_crescent_zone & (sat_sub < 52.0),
+            np.clip((lum_sub - 145.0) / 95.0, 0.0, 1.0),
+            0.0,
+        )
+        glass_a = np.maximum(sphere_alpha, spec_alpha)
+        glass_a = np.where(yy <= 673, glass_a, 0.0)
 
-        # BFS connected component strictly seeded from icon core at y=636..645
-        icon_core = np.zeros((bh, bw), dtype=bool)
-        q: deque[Tuple[int, int]] = deque()
-        for y_abs in range(636, 646):
-            yl = y_abs - y0
-            for xl in range(bw):
-                if bright_body[yl, xl]:
-                    icon_core[yl, xl] = True
-                    q.append((yl, xl))
-        while q:
-            cy_l, cx_l = q.popleft()
-            for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                ny, nx = cy_l + dy, cx_l + dx
-                if 0 <= ny < bh and 0 <= nx < bw and not icon_core[ny, nx] and bright_body[ny, nx]:
-                    icon_core[ny, nx] = True
-                    q.append((ny, nx))
+        # Smooth transition zone y=637..642 between original upper PSD pixels and clean lower glass+icon
+        blend_t = np.clip((yy - 637.0) / 5.0, 0.0, 1.0)
 
-        # Tight 2px dark outline rim grown strictly from bright icon_core pixels
-        icon_mask = icon_core.copy()
-        for _ in range(2):
-            nxt = icon_mask.copy()
-            nxt[1:, :] |= icon_mask[:-1, :]
-            nxt[:-1, :] |= icon_mask[1:, :]
-            nxt[:, 1:] |= icon_mask[:, :-1]
-            nxt[:, :-1] |= icon_mask[:, 1:]
-            cand_rim = (
-                nxt
-                & (~icon_mask)
-                & (yy >= 646)
-                & (yy <= 670)
-                & (dist_center <= 41)
-                & (lum_sub < 68)
-                & (sub[:, :, 3] > 235)
-            )
-            icon_mask |= cand_rim
+        # Clean lower layer: pure white glass shell composited under solid icon silhouette
+        ic_a = icon_poly_alpha
+        # Premultiplied over: icon OVER glass
+        low_a = ic_a + glass_a * (1.0 - ic_a)
+        safe_low_a = np.maximum(low_a, 1e-5)
+        low_r = (sub[:, :, 0] * ic_a + w_col[0] * glass_a * (1.0 - ic_a)) / safe_low_a
+        low_g = (sub[:, :, 1] * ic_a + w_col[1] * glass_a * (1.0 - ic_a)) / safe_low_a
+        low_b = (sub[:, :, 2] * ic_a + w_col[2] * glass_a * (1.0 - ic_a)) / safe_low_a
 
-        # Fill any enclosed interior holes inside icon_mask (e.g. dark recess / bottom button on console)
-        ext = np.zeros((bh, bw), dtype=bool)
-        hq: deque[Tuple[int, int]] = deque()
-        for yl in range(bh):
-            for xl in (0, bw - 1):
-                if not icon_mask[yl, xl] and not ext[yl, xl]:
-                    ext[yl, xl] = True
-                    hq.append((yl, xl))
-        for xl in range(bw):
-            for yl in (0, bh - 1):
-                if not icon_mask[yl, xl] and not ext[yl, xl]:
-                    ext[yl, xl] = True
-                    hq.append((yl, xl))
-        while hq:
-            cy_l, cx_l = hq.popleft()
-            for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                ny, nx = cy_l + dy, cx_l + dx
-                if 0 <= ny < bh and 0 <= nx < bw and not ext[ny, nx] and not icon_mask[ny, nx]:
-                    ext[ny, nx] = True
-                    hq.append((ny, nx))
-        icon_mask |= ~ext
-
-        # Close tiny bottom horizontal dents <= 10px where icon outline runs horizontally
-        for yl in range(646 - y0, 670 - y0):
-            xs = np.where(icon_mask[yl])[0]
-            if len(xs) >= 2:
-                for i in range(len(xs) - 1):
-                    if xs[i + 1] - xs[i] <= 10:
-                        icon_mask[yl, xs[i] : xs[i + 1] + 1] = True
-
-        icon_below = icon_mask & (yy >= 644)
-
-        # (C) Mathematically unmix semi-transparent white glass bubble highlight over bar,
-        #     and seamlessly bridge the 7px gold-bevel band (y=653..659) with zero yellow residue!
-        in_bar_trans = (yy >= 644) & (yy <= 673)
-        in_bubble_ring = in_bar_trans & (dist_bubble <= 64.0) & (~icon_below) & (plaque_alpha < 0.05)
-
-        glass_a = np.zeros((bh, bw), dtype=np.float32)
-        op_bar = in_bubble_ring & (bg_a > 0.95)
-        a_blue = np.clip((sub[:, :, 2] - bg[:, :, 2]) / np.maximum(30.0, w_col[2] - bg[:, :, 2]), 0.0, 1.0)
-        is_gold_row = bg[:, :, 0] > 130
-        a_glass_op = np.where(is_gold_row, a_blue, a_white)
-        a_glass_op = np.where((a_glass_op < 0.07) | (white_resid > 48), 0.0, a_glass_op)
-        glass_a[op_bar] = a_glass_op[op_bar]
-
-        sh_bar = in_bubble_ring & (bg_a <= 0.95)
-        lum_bg = 0.299 * bg[:, :, 0] + 0.587 * bg[:, :, 1] + 0.114 * bg[:, :, 2]
-        a_glass_sh = np.clip((sub_a * lum_sub - bg_a * lum_bg) / 248.0, 0.0, 1.0)
-        a_glass_sh = np.where(a_glass_sh < 0.04, 0.0, a_glass_sh)
-        glass_a[sh_bar] = a_glass_sh[sh_bar]
-
-        # Smoothly bridge the horizontal gold-bevel seam band (y=652..660) inside the glass ring
-        # using vertical interpolation between clean above (y=650..651) and below (y=661..662),
-        # while keeping crisp bright white specular crescent pixels intact!
-        spec_white = (sub[:, :, 0] > 238) & (sub[:, :, 1] > 238) & (sub[:, :, 2] > 224)
-        y_seam_top = 651 - y0
-        y_seam_bot = 661 - y0
-        for xl in range(bw):
-            a_top = float(np.median(glass_a[y_seam_top - 2 : y_seam_top + 1, xl]))
-            a_bot = float(np.median(glass_a[y_seam_bot : y_seam_bot + 3, xl]))
-            for yl in range(y_seam_top + 1, y_seam_bot):
-                if in_bubble_ring[yl, xl]:
-                    frac = (yl - y_seam_top) / float(y_seam_bot - y_seam_top)
-                    interp_a = a_top * (1.0 - frac) + a_bot * frac
-                    if spec_white[yl, xl]:
-                        glass_a[yl, xl] = max(glass_a[yl, xl], interp_a, 0.88)
-                    else:
-                        glass_a[yl, xl] = interp_a
-
-        # Also desaturate any faint yellow bevel bounce right above the bar (y=643..645) outside icon
-        above_ring = (yy >= 642) & (yy < 644) & (dist_bubble <= 64.0) & (~icon_mask)
-        sub_clean = sub.copy()
-        for yl, xl in zip(*np.where(above_ring)):
-            # Blend faint yellow glass tint toward crisp milky-white bubble tint
-            r0, g0, b0, a0 = sub_clean[yl, xl]
-            if a0 > 5 and (r0 - b0) > 25:
-                sub_clean[yl, xl, 0] = 255.0
-                sub_clean[yl, xl, 1] = 255.0
-                sub_clean[yl, xl, 2] = 248.0
-                sub_clean[yl, xl, 3] = min(a0, 128.0)
-
-        # (D) Build clean floating BUBBLE+ICON RGBA (zero plaque pixels!)
-        bub = np.zeros_like(sub)
-        above_bar = yy < 644
-        below_bar = ~above_bar
-        bub[above_bar] = sub_clean[above_bar]
-
-        bub_r = np.where(below_bar, w_col[0], bub[:, :, 0])
-        bub_g = np.where(below_bar, w_col[1], bub[:, :, 1])
-        bub_b = np.where(below_bar, w_col[2], bub[:, :, 2])
-        bub_a = np.where(below_bar, glass_a * 255.0, bub[:, :, 3])
-
-        bub_r = np.where(icon_below, sub[:, :, 0], bub_r)
-        bub_g = np.where(icon_below, sub[:, :, 1], bub_g)
-        bub_b = np.where(icon_below, sub[:, :, 2], bub_b)
-        bub_a = np.where(icon_below, 255.0, bub_a)
+        # Blend seamlessly from original PSD upper bubble (y <= 639) to clean lower bubble+icon (y >= 644)
+        up_a = sub[:, :, 3] / 255.0
+        bub_a = (up_a * (1.0 - blend_t) + low_a * blend_t) * 255.0
+        # Avoid yellow dock bounce right in the blend band outside icon
+        up_r = np.where((yy >= 639) & (ic_a < 0.1) & ((sub[:, :, 0] - sub[:, :, 2]) > 25), w_col[0], sub[:, :, 0])
+        up_g = np.where((yy >= 639) & (ic_a < 0.1) & ((sub[:, :, 0] - sub[:, :, 2]) > 25), w_col[1], sub[:, :, 1])
+        up_b = np.where((yy >= 639) & (ic_a < 0.1) & ((sub[:, :, 0] - sub[:, :, 2]) > 25), w_col[2], sub[:, :, 2])
+        bub_r = up_r * (1.0 - blend_t) + low_r * blend_t
+        bub_g = up_g * (1.0 - blend_t) + low_g * blend_t
+        bub_b = up_b * (1.0 - blend_t) + low_b * blend_t
 
         # Clip bubble cleanly above plaque edge so bubble floats freely without dragging plaque
         bub_a = np.where(plaque_alpha > 0.02, bub_a * (1.0 - plaque_alpha), bub_a)

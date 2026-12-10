@@ -157,6 +157,7 @@
 }
 
 /* ---------- 3. Interactive Bottom HUD Buttons (Overrides legacy game.css cleanly) ---------- */
+/* Outer buttons NEVER carry @keyframes transform, so :hover/:active/.is-active transforms always win! */
 .spsd-root .spsd-start-btn {
   position: absolute;
   z-index: 9;
@@ -167,29 +168,47 @@
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
-  overflow: hidden;
-  /* Calm 4.4s breathing pulse aligned with background cast & golden aura */
-  animation:
-    spsdOrbPopIn 480ms cubic-bezier(0.18, 1.28, 0.34, 1) 240ms both,
-    spsdOrbBreathe 4.4s ease-in-out 760ms infinite;
+  overflow: visible;
+  animation: none;
   transition:
     transform 160ms cubic-bezier(0.22, 1.25, 0.36, 1),
     filter 160ms ease;
   will-change: transform, filter;
 }
 
+.spsd-orb-stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  /* Calm 4.4s breathing pulse aligned with background cast & golden aura */
+  animation:
+    spsdOrbPopIn 480ms cubic-bezier(0.18, 1.28, 0.34, 1) 240ms both,
+    spsdOrbBreathe 4.4s ease-in-out 760ms infinite;
+  will-change: transform;
+}
+
 .spsd-root .spsd-start-btn:hover {
-  animation-play-state: paused;
   transform: scale(1.07);
   filter:
     brightness(1.08)
     drop-shadow(0 0 18px rgba(255, 238, 108, 0.95));
 }
 
-.spsd-root .spsd-start-btn:active {
+.spsd-root .spsd-start-btn:hover .spsd-orb-stage {
   animation-play-state: paused;
+}
+
+.spsd-root .spsd-start-btn:active {
   transform: scale(0.945);
   filter: brightness(0.98);
+}
+
+.spsd-root .spsd-start-btn:active .spsd-orb-stage {
+  animation-play-state: paused;
 }
 
 .spsd-root .spsd-start-btn:focus-visible {
@@ -236,33 +255,49 @@
   background: transparent;
   cursor: pointer;
   overflow: visible;
+  animation: none;
+}
+
+.spsd-bubble-enter {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
   transform-origin: 50% 82%;
   animation: spsdBubblePopIn 400ms cubic-bezier(0.18, 1.24, 0.34, 1) var(--spsd-delay, 220ms) both;
-  transition: filter 160ms ease;
 }
 
-.spsd-widget-bubble,
-.spsd-widget-plaque {
+/* Dedicated interactive hover/active layer (ZERO @keyframes transform -> always responds crisply!) */
+.spsd-bubble-hover-wrap {
   position: absolute;
-  display: block;
-  object-fit: fill;
-  pointer-events: none;
-}
-
-/* Floating soap-bubble icon breathes slowly at the exact calm 4.6s background cadence */
-.spsd-widget-bubble {
   z-index: 2;
+  display: block;
+  pointer-events: none;
   transform-origin: 50% 78%;
-  animation: spsdBubbleBob 4.6s ease-in-out var(--spsd-bob-delay, 720ms) infinite;
   transition:
     transform 170ms cubic-bezier(0.22, 1.25, 0.36, 1),
     filter 170ms ease;
   will-change: transform, filter;
 }
 
+/* Inner floating soap-bubble image runs ONLY the calm 4.6s breathing bob */
+.spsd-widget-bubble {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+  animation: spsdBubbleBob 4.6s ease-in-out var(--spsd-bob-delay, 720ms) infinite;
+  will-change: transform;
+}
+
 /* Hexagonal bronze-mounted nameplate stays rock-solid at rest; illuminates cleanly on hover */
 .spsd-widget-plaque {
+  position: absolute;
   z-index: 1;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
   transform-origin: 50% 50%;
   transition:
     transform 160ms cubic-bezier(0.22, 1.2, 0.36, 1),
@@ -270,13 +305,16 @@
   will-change: transform, filter;
 }
 
-.spsd-root .spsd-bubble-btn:hover .spsd-widget-bubble {
-  animation-play-state: paused;
+.spsd-root .spsd-bubble-btn:hover .spsd-bubble-hover-wrap {
   transform: translateY(-7px) scale(1.06);
   filter:
     brightness(1.09)
     drop-shadow(0 0 12px rgba(255, 234, 118, 0.85))
     drop-shadow(0 5px 8px rgba(16, 5, 1, 0.5));
+}
+
+.spsd-root .spsd-bubble-btn:hover .spsd-widget-bubble {
+  animation-play-state: paused;
 }
 
 .spsd-root .spsd-bubble-btn:hover .spsd-widget-plaque {
@@ -286,10 +324,13 @@
     drop-shadow(0 0 8px rgba(255, 224, 96, 0.72));
 }
 
-.spsd-root .spsd-bubble-btn:active .spsd-widget-bubble {
-  animation-play-state: paused;
+.spsd-root .spsd-bubble-btn:active .spsd-bubble-hover-wrap {
   transform: translateY(1px) scale(0.95);
   filter: brightness(0.97);
+}
+
+.spsd-root .spsd-bubble-btn:active .spsd-widget-bubble {
+  animation-play-state: paused;
 }
 
 .spsd-root .spsd-bubble-btn:active .spsd-widget-plaque {
@@ -297,13 +338,16 @@
   filter: brightness(0.97);
 }
 
-.spsd-root .spsd-bubble-btn.is-active .spsd-widget-bubble {
-  animation-play-state: paused;
+.spsd-root .spsd-bubble-btn.is-active .spsd-bubble-hover-wrap {
   transform: translateY(-6px) scale(1.05);
   filter:
     brightness(1.1)
     drop-shadow(0 0 14px rgba(255, 238, 122, 0.92))
     drop-shadow(0 4px 8px rgba(16, 5, 1, 0.5));
+}
+
+.spsd-root .spsd-bubble-btn.is-active .spsd-widget-bubble {
+  animation-play-state: paused;
 }
 
 .spsd-root .spsd-bubble-btn.is-active .spsd-widget-plaque {
@@ -774,8 +818,10 @@
   .spsd-layer-promo-inner,
   .spsd-layer-dock,
   .spsd-notice-bar,
+  .spsd-orb-stage,
   .spsd-orb-sheen,
   .spsd-orb-glint,
+  .spsd-bubble-enter,
   .spsd-widget-bubble,
   .spsd-root .spsd-start-btn,
   .spsd-root .spsd-bubble-btn {
@@ -797,8 +843,10 @@
 [data-snjlw-quality='smooth'] .spsd-layer-hero-inner,
 [data-snjlw-quality='smooth'] .spsd-layer-logo-inner,
 [data-snjlw-quality='smooth'] .spsd-layer-promo-inner,
+[data-snjlw-quality='smooth'] .spsd-orb-stage,
 [data-snjlw-quality='smooth'] .spsd-orb-sheen,
 [data-snjlw-quality='smooth'] .spsd-orb-glint,
+[data-snjlw-quality='smooth'] .spsd-bubble-enter,
 [data-snjlw-quality='smooth'] .spsd-widget-bubble,
 [data-snjlw-quality='smooth'] .spsd-root .spsd-start-btn,
 [data-snjlw-quality='smooth'] .spsd-root .spsd-bubble-btn {

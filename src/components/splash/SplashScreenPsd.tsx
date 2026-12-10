@@ -30,7 +30,7 @@ export interface SplashScreenProps {
 type CoverInfoKey = 'fav' | 'desktop' | 'parents';
 
 const PARENTS_INTRO =
-  '《少年精灵王》是专为少年打造的绿色健康精灵养成世界。在这里你可以扮演精灵训练师，收服并培育可爱的精灵伙伴，与大家一起探索趣丸岛、快乐成长。';
+  '《少年精灵王》是专为少年打造的绿色健康精灵养成世界。你可以扮演训练师收服并培育精灵伙伴，与大家一起探索趣丸岛、快乐成长。';
 
 const PARENTS_POINTS: readonly string[] = [
   '绿色健康体验：游戏内无充值扣费项目，专注精灵养成、策略对战与趣味解谜。',
@@ -161,13 +161,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           setDesktopFeedback('已添加到桌面，下次点图标就能直接开始冒险啦！');
         } else if (outcome === 'unavailable') {
           downloadDesktopShortcutUrl();
-          setDesktopFeedback('已为你下载桌面快捷方式「少年精灵王.url」，拖到桌面就能双击开玩！');
+          setDesktopFeedback('已为你保存桌面快捷方式「少年精灵王」，拖到桌面就能双击开玩！');
         }
       });
       return;
     }
     downloadDesktopShortcutUrl();
-    setDesktopFeedback('已为你下载桌面快捷方式「少年精灵王.url」，拖到桌面就能双击开玩！');
+    setDesktopFeedback('已为你保存桌面快捷方式「少年精灵王」，拖到桌面就能双击开玩！');
   };
 
   return (
@@ -352,7 +352,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         ))}
       </div>
 
-      {/* L6b: 5 枚独立交互控件（4 枚侧边按钮仅上方气泡舒缓错峰呼吸，下方铭牌稳固铆在青铜底栏上；中央球 4.4s 柔和呼吸） */}
+      {/* L6b: 5 枚独立交互控件（外层响应悬停/按压形变，内层承载进场与柔和呼吸，零 CSS 动画级联冲突） */}
       <button
         type="button"
         className={`spsd-bubble-btn splash-bubble-btn${openInfo === 'fav' ? ' is-active' : ''}`}
@@ -369,24 +369,30 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           toggleInfo('fav');
         }}
       >
-        <img
-          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.fav.bubble.src)}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="spsd-widget-bubble"
-          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.fav.bubble)}
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
-        <img
-          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.fav.plaque.src)}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="spsd-widget-plaque"
-          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.fav.plaque)}
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
+        <span className="spsd-bubble-enter">
+          <span
+            className="spsd-bubble-hover-wrap"
+            style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.fav.bubble)}
+          >
+            <img
+              src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.fav.bubble.src)}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="spsd-widget-bubble"
+              onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+            />
+          </span>
+          <img
+            src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.fav.plaque.src)}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="spsd-widget-plaque"
+            style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.fav.plaque)}
+            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+          />
+        </span>
         <span className="spsd-a11y-text">收藏游戏</span>
       </button>
 
@@ -406,24 +412,30 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           toggleInfo('desktop');
         }}
       >
-        <img
-          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.desktop.bubble.src)}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="spsd-widget-bubble"
-          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.desktop.bubble)}
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
-        <img
-          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.desktop.plaque.src)}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="spsd-widget-plaque"
-          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.desktop.plaque)}
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
+        <span className="spsd-bubble-enter">
+          <span
+            className="spsd-bubble-hover-wrap"
+            style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.desktop.bubble)}
+          >
+            <img
+              src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.desktop.bubble.src)}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="spsd-widget-bubble"
+              onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+            />
+          </span>
+          <img
+            src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.desktop.plaque.src)}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="spsd-widget-plaque"
+            style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.desktop.plaque)}
+            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+          />
+        </span>
         <span className="spsd-a11y-text">桌面图标</span>
       </button>
 
@@ -445,24 +457,26 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           onStart();
         }}
       >
-        <img
-          src={assetUrl(SPLASH_PSD_START_WIDGET.src)}
-          alt="开始 START"
-          draggable={false}
-          className="spsd-widget-img"
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
-        <span aria-hidden="true" className="spsd-orb-sheen" />
-        <svg
-          aria-hidden="true"
-          className="spsd-orb-glint"
-          viewBox="0 0 40 40"
-        >
-          <path
-            d="M20 2 L24 16 L38 20 L24 24 L20 38 L16 24 L2 20 L16 16 Z"
-            fill="#FFFFFF"
+        <span className="spsd-orb-stage">
+          <img
+            src={assetUrl(SPLASH_PSD_START_WIDGET.src)}
+            alt="开始 START"
+            draggable={false}
+            className="spsd-widget-img"
+            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
           />
-        </svg>
+          <span aria-hidden="true" className="spsd-orb-sheen" />
+          <svg
+            aria-hidden="true"
+            className="spsd-orb-glint"
+            viewBox="0 0 40 40"
+          >
+            <path
+              d="M20 2 L24 16 L38 20 L24 24 L20 38 L16 24 L2 20 L16 16 Z"
+              fill="#FFFFFF"
+            />
+          </svg>
+        </span>
         <span className="spsd-a11y-text">开始 START</span>
       </button>
 
@@ -482,24 +496,30 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           (onRegister ?? onStart)();
         }}
       >
-        <img
-          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.register.bubble.src)}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="spsd-widget-bubble"
-          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.register.bubble)}
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
-        <img
-          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.register.plaque.src)}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="spsd-widget-plaque"
-          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.register.plaque)}
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
+        <span className="spsd-bubble-enter">
+          <span
+            className="spsd-bubble-hover-wrap"
+            style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.register.bubble)}
+          >
+            <img
+              src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.register.bubble.src)}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="spsd-widget-bubble"
+              onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+            />
+          </span>
+          <img
+            src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.register.plaque.src)}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="spsd-widget-plaque"
+            style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.register.plaque)}
+            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+          />
+        </span>
         <span className="spsd-a11y-text">注册账号</span>
       </button>
 
@@ -519,24 +539,30 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           toggleInfo('parents');
         }}
       >
-        <img
-          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.parents.bubble.src)}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="spsd-widget-bubble"
-          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.parents.bubble)}
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
-        <img
-          src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.parents.plaque.src)}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="spsd-widget-plaque"
-          style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.parents.plaque)}
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
+        <span className="spsd-bubble-enter">
+          <span
+            className="spsd-bubble-hover-wrap"
+            style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.parents.bubble)}
+          >
+            <img
+              src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.parents.bubble.src)}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="spsd-widget-bubble"
+              onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+            />
+          </span>
+          <img
+            src={assetUrl(SPLASH_PSD_SIDE_WIDGETS.parents.plaque.src)}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="spsd-widget-plaque"
+            style={boxStyle(SPLASH_PSD_SIDE_WIDGETS.parents.plaque)}
+            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+          />
+        </span>
         <span className="spsd-a11y-text">家长须知</span>
       </button>
 
@@ -583,7 +609,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           className="spsd-popover"
           role="dialog"
           aria-label="桌面图标"
-          style={{ left: 220, width: 356 }}
+          style={{ left: 124, width: 364 }}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="spsd-popover-inner">
