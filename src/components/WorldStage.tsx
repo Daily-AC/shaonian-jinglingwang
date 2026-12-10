@@ -19,7 +19,8 @@ import {
 } from '../data/sprites.ts';
 import { ALL_GYMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
-import { getDisplaySpeciesId, isMaxIvs } from '../engine/core.ts';
+import { getDecodedImage, rememberDecodedImage } from '../engine/assetCache.ts';
+import { getDisplaySpeciesId, isMaxIvs, isSpriteShiny } from '../engine/core.ts';
 import {
   pushRemoteSample,
   REMOTE_TELEPORT_SNAP_PX,
@@ -392,13 +393,29 @@ const IMAGE_CACHE = new Map<string, CachedImg>();
 
 function getCachedImage(src: string): CachedImg {
   const existing = IMAGE_CACHE.get(src);
-  if (existing) return existing;
+  if (existing) {
+    if (existing.status === 'loading') {
+      const predecoded = getDecodedImage(src);
+      if (predecoded) {
+        existing.img = predecoded;
+        existing.status = 'loaded';
+      }
+    }
+    return existing;
+  }
+  const predecoded = getDecodedImage(src);
+  if (predecoded) {
+    const entry: CachedImg = { img: predecoded, status: 'loaded' };
+    IMAGE_CACHE.set(src, entry);
+    return entry;
+  }
   const img = new Image();
   const entry: CachedImg = { img, status: 'loading' };
   const resolved = assetUrl(src);
   img.decoding = 'async';
   img.onload = () => {
     recordAssetLoadSuccess(img.src);
+    rememberDecodedImage(src, img);
     entry.status = 'loaded';
   };
   img.onerror = () => {
@@ -1478,6 +1495,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     lastReportedMotion: '',
     lastPosSyncAt: 0,
     wasDisabled: Boolean(props.disabled),
+    mapFadeTimer: 0,
     time: 0,
   });
 
@@ -1679,7 +1697,12 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     for (const npc of map.npcs) getCachedImage(`./assets/npcs/${npc.npcKey}.png`);
     const lead = save.party.find((s) => s.uid === save.followUid) ?? save.party[0];
     if (lead) {
-      getCachedImage(getSpriteAssetPath(getDisplaySpeciesId(lead), lead.isShiny));
+      const leadDisp = getDisplaySpeciesId(lead);
+      const leadShiny = isSpriteShiny(lead);
+      getCachedImage(getSpriteAssetPath(leadDisp, leadShiny));
+      if (leadShiny) {
+        getCachedImage(getSpriteAssetPath(leadDisp, false));
+      }
     }
     const timer = window.setTimeout(() => {
       preloadAllWalkFrames();
@@ -1782,7 +1805,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       useSaved ? save.pos.y : map.spawnPoint.y,
       map.walkBounds,
     );
+    const prevMapId = st.mapId;
     st.mapId = map.id;
+    if (prevMapId && prevMapId !== map.id) {
+      st.mapFadeTimer = 0.18;
+    }
     st.px = safe.x;
     st.py = safe.y;
     st.fx = safe.x - 44;
@@ -2260,6 +2287,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
 
       st.time += dt;
+      if (st.mapFadeTimer > 0) {
+        st.mapFadeTimer = Math.max(0, st.mapFadeTimer - dt);
+      }
       st.fpsFrames += 1;
       st.fpsAcc += dt;
       if (st.fpsAcc >= 0.5) {
@@ -3200,24 +3230,24 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
                 if (fShiny) {
                   ctx.save();
                   ctx.globalAlpha = 0.44;
-                  drawRoyalRainbowHalo(ctx, rfHd.x, rfHd.y, 26 * s, 10 * s, st.time);
+                  drawRoyalRainbowHalo(ctx, rfHd.x, rfHd.y, 32 * s, 12 * s, st.time);
                   ctx.restore();
                 }
 
                 ctx.save();
                 ctx.beginPath();
-                ctx.ellipse(rfHd.x, rfHd.y, 21 * s, 8 * s, 0, 0, Math.PI * 2);
+                ctx.ellipse(rfHd.x, rfHd.y, 26 * s, 9.8 * s, 0, 0, Math.PI * 2);
                 ctx.fillStyle = 'rgba(72, 198, 255, 0.14)';
                 ctx.fill();
                 ctx.strokeStyle = 'rgba(72, 198, 255, 0.56)';
                 ctx.lineWidth = 2 * s;
                 ctx.stroke();
                 ctx.restore();
-                drawContactShadow(ctx, rfHd.x, rfHd.y, 18.5 * s, 6.8 * s, 0.30);
+                drawContactShadow(ctx, rfHd.x, rfHd.y, 23 * s, 8.2 * s, 0.30);
 
                 const { img, filter } = resolveSpriteImage(fSpeciesId, fShiny);
                 if (img) {
-                  const sz = 76 * s;
+                  const sz = 98 * s;
                   const runHop = interp.followerBob * s;
                   const baseFlip = interp.followerFacing === 'right' ? -1 : 1;
                   const breathe =
@@ -3467,24 +3497,24 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             activeRenderer?.drawWildUnderlay?.(sceneCtx, w, distToPlayer);
 
             if (w.isShiny) {
-              drawRainbowRing(ctx, wHd.x, wHd.y, 26 * s, 10 * s, st.time);
-              const sx = wHd.x + Math.cos(st.time * 2.8 + w.phase) * 26 * s;
-              const sy = wHd.y - 34 * s + Math.sin(st.time * 3.4 + w.phase) * 8 * s;
-              drawStarSparkle(ctx, sx, sy, 6 * s, '#FFF59D');
+              drawRainbowRing(ctx, wHd.x, wHd.y, 32 * s, 12 * s, st.time);
+              const sx = wHd.x + Math.cos(st.time * 2.8 + w.phase) * 32 * s;
+              const sy = wHd.y - 44 * s + Math.sin(st.time * 3.4 + w.phase) * 10 * s;
+              drawStarSparkle(ctx, sx, sy, 7 * s, '#FFF59D');
             } else if (!activeRenderer?.drawWildUnderlay) {
               ctx.save();
               ctx.beginPath();
-              ctx.ellipse(wHd.x, wHd.y, (isHover ? 26 : 22) * s, (isHover ? 10 : 8.5) * s, 0, 0, Math.PI * 2);
+              ctx.ellipse(wHd.x, wHd.y, (isHover ? 31 : 27) * s, (isHover ? 12 : 10) * s, 0, 0, Math.PI * 2);
               ctx.strokeStyle = isHover ? '#FFE85E' : '#F03E3E';
-              ctx.lineWidth = (isHover ? 3 : 2.2) * s;
+              ctx.lineWidth = (isHover ? 3.2 : 2.4) * s;
               ctx.stroke();
               ctx.restore();
             }
 
-            drawContactShadow(ctx, wHd.x, wHd.y, 20 * s, 7.5 * s, 0.34);
+            drawContactShadow(ctx, wHd.x, wHd.y, 25 * s, 9 * s, 0.34);
 
             const { img, filter } = resolveSpriteImage(w.speciesId, w.isShiny);
-            const size = 68 * s;
+            const size = 88 * s;
             const hop = Math.abs(Math.sin(st.time * 3.2 + w.phase)) * 3 * s;
             if (img) {
               ctx.save();
@@ -3551,19 +3581,20 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             const fHd = worldToHd(st.fx, st.fy);
             const dispId = getDisplaySpeciesId(lead);
             const isHover = st.hover?.kind === 'follower';
+            const leadShiny = isSpriteShiny(lead);
             const hasRainbow =
-              lead.crownGrade === 5 || isMaxIvs(lead.ivs) || lead.isShiny;
+              lead.crownGrade >= 5 || isMaxIvs(lead.ivs) || leadShiny;
             if (hasRainbow) {
               ctx.save();
               ctx.globalAlpha = 0.48;
-              drawRoyalRainbowHalo(ctx, fHd.x, fHd.y, 29 * s, 11 * s, st.time);
+              drawRoyalRainbowHalo(ctx, fHd.x, fHd.y, 35 * s, 13 * s, st.time);
               ctx.restore();
             }
-            drawClassicGreenFootRing(ctx, fHd.x, fHd.y, 23 * s, 8.8 * s);
-            drawContactShadow(ctx, fHd.x, fHd.y, 20 * s, 7.2 * s, 0.30);
+            drawClassicGreenFootRing(ctx, fHd.x, fHd.y, 28 * s, 10.5 * s);
+            drawContactShadow(ctx, fHd.x, fHd.y, 25 * s, 8.8 * s, 0.30);
 
-            const { img, filter } = resolveSpriteImage(dispId, lead.isShiny);
-            const sz = 80 * s;
+            const { img, filter } = resolveSpriteImage(dispId, leadShiny);
+            const sz = 104 * s;
             const runHop = (followerSpeed > 22 ? Math.abs(Math.sin(st.time * 12)) * 7 : 0) * s;
             const petK = st.petAnimTimer > 0 ? 1 - st.petAnimTimer / 0.65 : 0;
             const petHop = (st.petAnimTimer > 0 ? Math.sin(petK * Math.PI) * 16 : 0) * s;
@@ -3768,6 +3799,14 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         activeRenderer.drawForegroundAtmosphere(sceneCtx);
       }
 
+      if (st.mapFadeTimer > 0) {
+        const k = Math.min(1, st.mapFadeTimer / 0.18);
+        ctx.save();
+        ctx.fillStyle = `rgba(18, 7, 3, ${(k * k * 0.56).toFixed(3)})`;
+        ctx.fillRect(0, 0, HD_WIDTH, HD_HEIGHT);
+        ctx.restore();
+      }
+
       scheduleNext();
     };
 
@@ -3849,13 +3888,13 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     // 3. 野外明雷
     for (const w of st.wilds) {
-      if (Math.hypot(x - w.x, y - (w.y - 28)) <= 34) {
+      if (Math.hypot(x - w.x, y - (w.y - 36)) <= 42) {
         return { kind: 'wild', id: w.id };
       }
     }
     // 4. 跟随首宠（点击摸头冒爱心！）
     const lead = p.save.party.find((s) => s.uid === p.save.followUid) ?? p.save.party[0];
-    if (lead && Math.hypot(x - st.fx, y - (st.fy - 26)) <= 30) {
+    if (lead && Math.hypot(x - st.fx, y - (st.fy - 34)) <= 38) {
       return { kind: 'follower' };
     }
     const isFtueHit = (p.tutorialStep ?? 6) < 6;

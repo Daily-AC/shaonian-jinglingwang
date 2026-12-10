@@ -36,6 +36,7 @@ import {
   expForLevel,
   getDisplaySpeciesId,
   getTotalEvs,
+  isSpriteShiny,
   resetEvsToPool,
   toggleDisplayStage,
   upgradeIv,
@@ -51,7 +52,6 @@ import {
   GoldStatRow,
   ItemSpriteIcon,
   PearlDot,
-  ShopDotCard,
   StampBadge,
   resolveHeroCostumeSprite,
 } from './FlashChrome.tsx';
@@ -60,36 +60,7 @@ import { formatCountdown } from '../features/quota/quotaMeta.ts';
 import { HandPaintedIcon } from './Icons.tsx';
 import { InlineSpinner } from './InlineSpinner.tsx';
 import type { QuotaController } from './V3DailyModals.tsx';
-import '../styles/trainer-card-ghibli.css';
-
-async function copyQuwanIdToClipboard(text: string): Promise<boolean> {
-  if (!text) return false;
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below
-  }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', 'true');
-    ta.style.position = 'fixed';
-    ta.style.top = '-9999px';
-    ta.style.left = '-9999px';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(ta);
-    return ok;
-  } catch {
-    return false;
-  }
-}
+import '../styles/wave24-2013.css';
 
 export type ShopAndCostumeTab = 'costume' | 'shop' | 'stamp' | 'bag';
 
@@ -122,7 +93,8 @@ export interface ShopAndCostumeModalProps extends SingleShopModalProps {
 
 type ShopCategory = 'supply' | 'growth' | 'sell';
 type BagTabKey = 'all' | 'heal' | 'growth' | 'ball' | 'special';
-type BatchQtyMode = 1 | 5 | 'fill';
+type BatchQtyMode = number | 'fill';
+const MAX_BATCH_QTY = 99;
 
 const BAG_PAGE_SIZE = 12; // Exact 4 cols × 3 rows
 const HIGH_SPEND_CONFIRM_THRESHOLD = 10000;
@@ -349,11 +321,12 @@ function getItemSellPrice(item: ItemDef): number {
   return Math.floor(item.pricePearls * 0.5);
 }
 
-/** 道具是否支持背包内批量步进 [×1 | ×5 | 补满] */
+/** 道具是否支持背包内批量使用（支持 1..99 自定义输入 + 秘制升级大餐批量！） */
 function supportsBatchStepper(item: ItemDef): boolean {
   return Boolean(
     item.id.startsWith('potion_') ||
       item.id.startsWith('donut_') ||
+      item.levelUpOne ||
       item.id === 'ev_fruit',
   );
 }
@@ -388,7 +361,7 @@ function getUpgradedNatureName(currentNature: string): string | null {
   return NATURES[t2] ? t2 : null;
 }
 
-/** 计算实际消耗数量（防止溢出浪费） */
+/** 计算实际消耗数量（防止溢出浪费，突破 10 个上限至 99！） */
 function computeBatchCount(
   item: ItemDef,
   pet: SpriteInstance,
@@ -399,27 +372,33 @@ function computeBatchCount(
 ): number {
   if (owned <= 0) return 0;
   const maxHp = calcStats(pet, costumeBonus).hp;
+  const cappedOwned = Math.min(owned, MAX_BATCH_QTY);
+  const req = mode === 'fill' ? cappedOwned : Math.max(1, Math.min(MAX_BATCH_QTY, Math.floor(mode)));
 
   if (item.healRatio) return pet.hp > 0 && pet.hp < maxHp ? 1 : 0;
   if (item.healHp) {
     if (pet.hp <= 0 || pet.hp >= maxHp) return 0;
     const needed = Math.ceil((maxHp - pet.hp) / item.healHp);
-    if (mode === 'fill') return Math.max(1, Math.min(owned, needed));
-    return Math.max(1, Math.min(owned, mode, needed));
+    if (mode === 'fill') return Math.max(1, Math.min(cappedOwned, needed));
+    return Math.max(1, Math.min(cappedOwned, req, needed));
+  }
+  if (item.levelUpOne) {
+    const remain = MAX_LEVEL - pet.level;
+    if (remain <= 0) return 0;
+    if (mode === 'fill') return Math.max(1, Math.min(cappedOwned, remain));
+    return Math.max(1, Math.min(cappedOwned, req, remain));
   }
   if (item.expAmount && item.id.startsWith('donut_')) {
     if (pet.level >= MAX_LEVEL) return 0;
     if (pet.level >= 61 && !pet.isStarter) return 0;
     if (mode === 'fill') {
-      // 喂到升 1 级所需数量
       const remain = Math.max(1, expForLevel(pet.level) - pet.exp);
       const needed = Math.ceil(remain / item.expAmount);
-      return Math.max(1, Math.min(owned, needed));
+      return Math.max(1, Math.min(cappedOwned, needed));
     }
-    // 模拟最多 mode 个，达到 100 级或非主宠 61 级立刻停止
     const sim = cloneSprite(pet);
     let used = 0;
-    const cap = Math.min(owned, mode);
+    const cap = Math.min(cappedOwned, req);
     for (let i = 0; i < cap; i++) {
       if (sim.level >= MAX_LEVEL) break;
       if (sim.level >= 61 && !sim.isStarter) break;
@@ -432,10 +411,55 @@ function computeBatchCount(
     const room = Math.min(MAX_EV_TOTAL - getTotalEvs(pet.evs), MAX_EV_SINGLE - pet.evs[evStat]);
     if (room <= 0) return 0;
     const needed = Math.ceil(room / item.evBoost);
-    if (mode === 'fill') return Math.max(1, Math.min(owned, needed));
-    return Math.max(1, Math.min(owned, mode, needed));
+    if (mode === 'fill') return Math.max(1, Math.min(cappedOwned, needed));
+    return Math.max(1, Math.min(cappedOwned, req, needed));
   }
   return 1;
+}
+
+/** 批量连续使用秘制升级大餐，合并为一次成长结算并绝不浪费满级后的份数 */
+function applyBatchLevelUpDishesBag(
+  pet: SpriteInstance,
+  count: number,
+  costumeBonus: CostumeDef['bonus'] | undefined,
+): { used: number; gain: LevelUpGain | null } {
+  const fromLevel = pet.level;
+  const before = calcStats(pet, costumeBonus);
+  let used = 0;
+  let canEvolveTo: string | undefined;
+  const newlyLearnedSkillIds: string[] = [];
+
+  for (let i = 0; i < count; i++) {
+    if (pet.level >= MAX_LEVEL) break;
+    const step = useLevelUpDish(pet, costumeBonus);
+    if (!step) break;
+    used += 1;
+    if (step.canEvolveTo) canEvolveTo = step.canEvolveTo;
+    for (const sk of step.newlyLearnedSkillIds) {
+      if (!newlyLearnedSkillIds.includes(sk)) newlyLearnedSkillIds.push(sk);
+    }
+  }
+  if (used <= 0) return { used: 0, gain: null };
+  const after = calcStats(pet, costumeBonus);
+  return {
+    used,
+    gain: {
+      fromLevel,
+      toLevel: pet.level,
+      before,
+      after,
+      delta: {
+        hp: after.hp - before.hp,
+        atk: after.atk - before.atk,
+        def: after.def - before.def,
+        spatk: after.spatk - before.spatk,
+        spdef: after.spdef - before.spdef,
+        spd: after.spd - before.spd,
+      },
+      newlyLearnedSkillIds,
+      canEvolveTo,
+    },
+  };
 }
 
 /** 优秀护符手绘厚描边徽章 SVG（替代 lucide 线框，零 404） */
@@ -723,40 +747,19 @@ const InlineLevelUpOverlay: React.FC<{
   );
 };
 
-/** 1. 时尚服装任你拿（2013 原版炫蓝电光 blue_steel 舞台 · 3×2 全身真实换装立绘） */
+/** 1. 时尚服装任你拿（2013 炫蓝聚光灯换装台 · 3×2 全身真实换装立绘，移除无关趣丸号栏） */
 export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
   save,
-  quwanId,
   onUpdateSave,
   onToast,
   onClose,
   authoritativeAction,
 }) => {
-  const effectiveQuwanId = quwanId || save.quwanId;
   const heroGender: 'boy' | 'girl' = save.gender === 'F' ? 'girl' : 'boy';
-  const [copiedId, setCopiedId] = useState(false);
   const [buyingCostumeId, setBuyingCostumeId] = useState<string | null>(null);
   const buyingCostumeRef = useRef(false);
 
-  useEffect(() => {
-    if (!copiedId) return undefined;
-    const t = window.setTimeout(() => setCopiedId(false), 1800);
-    return () => window.clearTimeout(t);
-  }, [copiedId]);
-
   const equippedCostume = COSTUMES_BY_ID[save.equippedCostumeId] ?? COSTUMES[0];
-
-  const handleCopyQuwanId = () => {
-    audio.playSfx('click');
-    void copyQuwanIdToClipboard(effectiveQuwanId).then((ok) => {
-      if (ok) {
-        setCopiedId(true);
-        onToast(`已复制趣丸号：${effectiveQuwanId}`);
-      } else {
-        onToast(`请手动记下趣丸号：${effectiveQuwanId}`);
-      }
-    });
-  };
 
   const { totalCharm, totalCostumeCp } = useMemo(() => {
     const owned = new Set(save.ownedCostumes.length > 0 ? save.ownedCostumes : ['starter_cap']);
@@ -864,56 +867,37 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
         </>
       }
       bodyStyle={{
-        padding: '8px 14px 10px',
+        padding: '10px 14px 12px',
         display: 'flex',
         flexDirection: 'column',
         gap: 8,
         overflow: 'hidden',
       }}
     >
-      {/* Warm-parchment Trainer Identity & Quwan ID Card Strip */}
-      <div className="tcard-gh-bar" aria-label="训练师名片">
-        <div className="tcard-gh-left">
-          <div className="tcard-gh-avatar" aria-hidden="true">
-            <img
-              src={assetUrl(resolveHeroCostumeSprite(heroGender, save.equippedCostumeId))}
-              alt=""
-              draggable={false}
-              className="tcard-gh-avatar-img"
-            />
-          </div>
-          <span className="tcard-gh-tag">训练师名片</span>
-          <span className="tcard-gh-name" title={save.playerName}>
-            {save.playerName}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '4px 10px',
+          borderRadius: 8,
+          background: 'rgba(6, 26, 52, 0.72)',
+          border: '1.6px solid #3AA8F0',
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#C8F4FF' }}>
+          当前穿戴：<strong style={{ color: '#FFE866' }}>{equippedCostume?.name ?? '冒险帽'}</strong>
+          <span style={{ marginLeft: 8, color: '#9BE0FF', fontWeight: 800 }}>
+            {equippedCostume?.bonusLabel ?? ''}
           </span>
-          <span className="tcard-gh-id-chip tcard-gh-tabular">
-            趣丸号 {effectiveQuwanId}
-          </span>
-          <button
-            type="button"
-            className={`tcard-gh-copy-btn${copiedId ? ' tcard-gh-copy-btn--copied' : ''}`}
-            onClick={handleCopyQuwanId}
-            aria-label="复制趣丸号"
-            title={`点击复制趣丸号 ${effectiveQuwanId}`}
-          >
-            {copiedId ? '已复制 ✓' : '复制'}
-          </button>
-        </div>
-        <span className="tcard-gh-right-note">
-          当前形象：{equippedCostume?.name ?? '冒险帽'}
+        </span>
+        <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: '#FFE499' }}>
+          已收集 {Math.max(1, save.ownedCostumes.length)} / {COSTUMES.length} 套
         </span>
       </div>
 
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-          gridTemplateRows: 'repeat(2, minmax(0, 1fr))',
-          gap: 10,
-        }}
-      >
+      <div className="w24-costume-stage">
         {COSTUMES.map((c) => {
           const equipped = save.equippedCostumeId === c.id;
           const owned = save.ownedCostumes.includes(c.id) || c.pricePearls === 0;
@@ -926,20 +910,9 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
           return (
             <div
               key={c.id}
-              className="stage-spotlight-card"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                padding: '4px 10px 7px',
-                background: equipped
-                  ? 'radial-gradient(ellipse at 50% 24%, #1A8BE8 0%, #0D4B8C 56%, #072242 100%)'
-                  : 'radial-gradient(ellipse at 50% 24%, #1469BA 0%, #0A376B 58%, #051A36 100%)',
-                borderColor: equipped ? '#FFE85E' : '#1B0904',
-                boxShadow: equipped
-                  ? 'inset 0 0 0 2.5px #FFE85E, 0 0 16px rgba(108,232,255,0.65), 0 4px 0 #1B0904'
-                  : 'inset 0 0 0 2px #58CCFF, 0 4px 0 #1B0904',
-              }}
+              className={`w24-costume-card ${equipped ? 'is-active' : ''}`}
             >
+              <div className="w24-costume-beam" aria-hidden="true" />
               <StarburstTag tag={c.tag} />
               <span
                 className="tabular"
@@ -953,7 +926,7 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
                   background: '#06203E',
                   border: '1.6px solid #72EAFF',
                   color: '#C8F7FF',
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: 900,
                 }}
               >
@@ -968,25 +941,11 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  paddingBottom: 2,
+                  paddingBottom: 4,
+                  zIndex: 2,
                 }}
               >
-                <div
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    bottom: 2,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    width: 140,
-                    height: 22,
-                    borderRadius: '50%',
-                    background:
-                      'radial-gradient(ellipse at center, #D8FBFF 0%, #44C8FF 56%, #0A3A70 100%)',
-                    border: '2px solid #041A33',
-                    boxShadow: '0 0 20px rgba(96,226,255,0.75)',
-                  }}
-                />
+                <div className="w24-costume-plinth" aria-hidden="true" />
                 <img
                   src={assetUrl(resolveHeroCostumeSprite(heroGender, c.id))}
                   alt={c.name}
@@ -994,10 +953,10 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
                   style={{
                     position: 'relative',
                     zIndex: 2,
-                    maxHeight: 'min(132px, 100%)',
+                    maxHeight: 'min(156px, 100%)',
                     width: 'auto',
                     objectFit: 'contain',
-                    filter: 'drop-shadow(0 4px 7px rgba(4,16,38,0.7))',
+                    filter: 'drop-shadow(0 6px 8px rgba(4,16,38,0.75))',
                   }}
                 />
                 <span
@@ -1010,9 +969,9 @@ export const CostumeRoomModal: React.FC<SingleShopModalProps> = ({
                     padding: '2px 8px',
                     borderRadius: 99,
                     background: 'linear-gradient(180deg, #FFF394 0%, #E89614 100%)',
-                    border: '1.8px solid #1B0904',
+                    border: '1.8px solid #160502',
                     color: '#2B0F02',
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: 900,
                   }}
                 >
@@ -1246,6 +1205,7 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
     <FlashModal
       title="道具商城"
       icon="shop"
+      variant="crimson"
       width={888}
       height={514}
       onClose={onClose}
@@ -1404,62 +1364,47 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
               const activeCost = unitCost * buyQty;
               const isHot = HOT_SHOP_IDS.has(item.id);
               const canAffordMain = owned < cap && save.pearls >= activeCost;
-              const canAffordOther =
-                owned < cap && save.pearls >= unitCost * (buyQty === 1 ? 5 : 1);
               const effectTag = item.shortEffect ?? getSlotMicroBadge(item);
 
               return (
-                <div key={item.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-                  <ShopDotCard
-                    itemId={item.id}
-                    name={item.name}
-                    price={activeCost}
-                    currency="pearls"
-                    priceLabel={buyQty === 5 ? '5个总价' : '珍珠'}
-                    stock={`${owned}/${cap}`}
-                    stockLabel="已有"
-                    tag={isHot ? `热 · ${effectTag}` : effectTag}
-                    buyLabel={owned >= cap ? '已满' : `买×${buyQty}`}
-                    canAfford={canAffordMain}
-                    disabled={owned >= cap || buying}
-                    description={item.description}
-                    iconSize={56}
-                    onBuy={() => requestBuy(item, buyQty)}
-                  />
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 6,
-                      padding: '2px 6px',
-                      borderRadius: 5,
-                      background: '#260C05',
-                      border: '1px solid #6E3912',
-                    }}
-                  >
-                    <span style={{ fontSize: 13, fontWeight: 700, color: '#F2D7AE', lineHeight: 1.3 }}>
-                      {effectTag}
-                      {item.minMaxLevelNote ? ` · ${item.minMaxLevelNote}` : ''}
+                <div key={item.id} className="w24-shop-card">
+                  <div className="w24-shop-card-head">
+                    <span className="w24-shop-card-name" title={item.name}>
+                      {item.name}
+                    </span>
+                    <span className={`w24-shop-card-tag ${isHot ? 'w24-shop-card-tag--hot' : ''}`}>
+                      {isHot ? `热 · ${effectTag}` : effectTag}
+                    </span>
+                  </div>
+
+                  <div className="w24-shop-card-body">
+                    <div className="w24-shop-card-pedestal">
+                      <ItemSpriteIcon itemId={item.id} size={52} />
+                    </div>
+                    <div className="w24-shop-card-info">
+                      <div className="w24-shop-card-desc" title={item.description}>
+                        {item.description}
+                      </div>
+                      <div className="w24-shop-stock-text tabular">
+                        持有 {owned}/{cap}
+                        {item.minMaxLevelNote ? ` · ${item.minMaxLevelNote}` : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="w24-shop-card-foot">
+                    <span className="w24-shop-price-tag tabular" title={buyQty === 5 ? `单价 ${unitCost.toLocaleString()} × 5` : undefined}>
+                      <PearlDot size={14} />
+                      <span>{activeCost.toLocaleString()}</span>
                     </span>
                     <button
                       type="button"
-                      disabled={!canAffordOther || buying}
-                      onClick={() => requestBuy(item, buyQty === 1 ? 5 : 1)}
-                      style={{
-                        flexShrink: 0,
-                        padding: '2px 8px',
-                        borderRadius: 4,
-                        fontSize: 12,
-                        fontWeight: 900,
-                        background: canAffordOther ? '#5C2C0C' : '#6A635E',
-                        border: `1.4px solid ${canAffordOther ? '#FFD34F' : '#4A4440'}`,
-                        color: canAffordOther ? '#FFE98A' : '#CFC8C3',
-                        cursor: canAffordOther ? 'pointer' : 'not-allowed',
-                        whiteSpace: 'nowrap',
-                      }}
+                      className="sn-btn-slant"
+                      disabled={!canAffordMain || owned >= cap || buying}
+                      onClick={() => requestBuy(item, buyQty)}
+                      style={{ padding: '4px 15px', minHeight: 28, fontSize: 12.5, flexShrink: 0 }}
                     >
-                      {buyQty === 1 ? '×5' : '×1'}
+                      {owned >= cap ? '已满' : `买×${buyQty}`}
                     </button>
                   </div>
                 </div>
@@ -1498,56 +1443,65 @@ export const ItemShopModal: React.FC<SingleShopModalProps> = ({
                 item.id === 'hotspring_egg_red' || item.id === 'hotspring_egg_white';
 
               return (
-                <div key={item.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-                  <ShopDotCard
-                    itemId={item.id}
-                    name={item.name}
-                    price={unit * actualQty}
-                    currency="pearls"
-                    priceLabel={actualQty > 1 ? `回收×${actualQty}` : '回收价'}
-                    stock={owned}
-                    stockLabel="持有"
-                    tag={isOnsenEgg ? '全额兑换' : '50% 回收'}
-                    buyLabel={`卖×${actualQty}`}
-                    canAfford={owned > 0}
-                    description={item.description}
-                    iconSize={56}
-                    onBuy={() => requestSell(item, actualQty)}
-                  />
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 6,
-                      padding: '2px 6px',
-                      borderRadius: 5,
-                      background: '#260C05',
-                      border: '1px solid #6E3912',
-                    }}
-                  >
-                    <span className="tabular" style={{ fontSize: 13, fontWeight: 700, color: '#FFE4A3' }}>
-                      单价 +{unit.toLocaleString()} 珍珠
+                <div key={item.id} className="w24-shop-card">
+                  <div className="w24-shop-card-head">
+                    <span className="w24-shop-card-name" title={item.name}>
+                      {item.name}
                     </span>
-                    {owned > 1 && (
+                    <span className={`w24-shop-card-tag ${isOnsenEgg ? 'w24-shop-card-tag--hot' : ''}`}>
+                      {isOnsenEgg ? '全额兑换' : '50% 回收'}
+                    </span>
+                  </div>
+
+                  <div className="w24-shop-card-body">
+                    <div className="w24-shop-card-pedestal">
+                      <ItemSpriteIcon itemId={item.id} size={52} />
+                    </div>
+                    <div className="w24-shop-card-info">
+                      <div className="w24-shop-card-desc" title={item.description}>
+                        {item.description}
+                      </div>
+                      <div className="w24-shop-stock-text tabular">
+                        持有 {owned} · 单价 +{unit.toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="w24-shop-card-foot">
+                    <span className="w24-shop-price-tag tabular">
+                      <PearlDot size={14} />
+                      <span>+{(unit * actualQty).toLocaleString()}</span>
+                    </span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      {owned > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => requestSell(item, owned)}
+                          style={{
+                            padding: '4px 8px',
+                            borderRadius: 6,
+                            fontSize: 11.5,
+                            fontWeight: 900,
+                            background: '#5C240E',
+                            border: '1.5px solid #F4C453',
+                            color: '#FFE88A',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          全卖
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => requestSell(item, owned)}
-                        style={{
-                          flexShrink: 0,
-                          padding: '2px 8px',
-                          borderRadius: 4,
-                          fontSize: 12,
-                          fontWeight: 900,
-                          background: '#5C240E',
-                          border: '1.4px solid #F9B212',
-                          color: '#FFE88A',
-                          whiteSpace: 'nowrap',
-                        }}
+                        className="sn-btn-slant"
+                        disabled={owned <= 0}
+                        onClick={() => requestSell(item, actualQty)}
+                        style={{ padding: '4px 13px', minHeight: 28, fontSize: 12.5, flexShrink: 0 }}
                       >
-                        全卖
+                        卖×{actualQty}
                       </button>
-                    )}
+                    </div>
                   </div>
                 </div>
               );
@@ -1787,7 +1741,7 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
         setLevelUpData({
           petName: nm,
           displaySpeciesId: getDisplaySpeciesId(pet),
-          isShiny: pet.isShiny,
+          isShiny: isSpriteShiny(pet),
           expGained: totalExp,
           gain,
         });
@@ -1797,35 +1751,41 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
       return;
     }
 
-    // 4. 秘制升级大餐（无视 Lv.61 门槛直接 +1 级！）
+    // 4. 秘制升级大餐（支持批量连续升级，自动在 Lv.100 停止不浪费！）
     if (activeItem.levelUpOne) {
       const preview = cloneSprite(pet);
-      const gain = useLevelUpDish(preview, costumeBonus);
-      if (!gain) {
+      const { used, gain } = applyBatchLevelUpDishesBag(preview, useCount, costumeBonus);
+      if (used <= 0 || !gain) {
         audio.playSfx('errorBuzz');
         onToast(`「${nm}」已达到满级 Lv.${MAX_LEVEL}！`);
         return;
       }
       onUpdateSave((prev) => {
         const curQty = prev.items[activeItem.id] ?? 0;
-        if (curQty <= 0) return prev;
+        const cap = Math.min(used, curQty);
+        if (cap <= 0) return prev;
         const party = prev.party.map(cloneSprite);
         const t = party.find((p) => p.uid === pet.uid);
         if (!t) return prev;
-        const res = useLevelUpDish(t, COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus);
-        if (!res) return prev;
-        t.friendship = Math.min(5, (t.friendship ?? 3) + 0.6);
-        return { ...prev, party, items: { ...prev.items, [activeItem.id]: curQty - 1 } };
+        const batch = applyBatchLevelUpDishesBag(
+          t,
+          cap,
+          COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus,
+        );
+        if (batch.used <= 0) return prev;
+        t.friendship = Math.min(5, (t.friendship ?? 3) + 0.6 * batch.used);
+        return { ...prev, party, items: { ...prev.items, [activeItem.id]: curQty - batch.used } };
       });
       audio.playSfx('levelUp');
       showPetPop(pet.uid, `Lv.${gain.toLevel}!`, 'gold');
       setLevelUpData({
         petName: nm,
         displaySpeciesId: getDisplaySpeciesId(pet),
-        isShiny: pet.isShiny,
+        isShiny: isSpriteShiny(pet),
         expGained: 0,
         gain,
       });
+      onToast(`「${nm}」享用 ${activeItem.name} ×${used}，直升 Lv.${gain.fromLevel} → Lv.${gain.toLevel}！`);
       return;
     }
 
@@ -2360,56 +2320,98 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                   </div>
                 </div>
 
-                {/* Batch Stepper [×1 | ×5 | 补满] for stackable items */}
-                {supportsBatchStepper(activeItem) && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      paddingTop: 5,
-                      borderTop: '1px solid rgba(255,210,112,0.22)',
-                    }}
-                  >
-                    <span style={{ fontSize: 13, fontWeight: 800, color: '#FFE4A3' }}>
-                      单次使用数量：
-                    </span>
-                    <div style={{ display: 'inline-flex', gap: 5 }}>
-                      {(
-                        [
-                          [1, '×1'],
-                          [5, '×5'],
-                          ['fill', activeItem.expAmount ? '补满(升1级)' : '补满'],
-                        ] as const
-                      ).map(([mode, label]) => (
+                {/* Editable Batch Stepper (1..99 + quick chips ×1 / ×10 / ×50 / 补满) */}
+                {supportsBatchStepper(activeItem) && (() => {
+                  const maxAllowed = Math.max(1, Math.min(activeOwned, MAX_BATCH_QTY));
+                  const numericVal = qtyMode === 'fill' ? maxAllowed : Math.min(maxAllowed, Math.max(1, qtyMode));
+                  return (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        paddingTop: 5,
+                        borderTop: '1px solid rgba(255,210,112,0.22)',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div className="w24-item-qty-box">
                         <button
-                          key={String(mode)}
                           type="button"
+                          className="w24-item-step-btn"
+                          disabled={numericVal <= 1}
                           onClick={() => {
                             audio.playSfx('click');
-                            setQtyMode(mode);
+                            setQtyMode(Math.max(1, numericVal - 1));
                           }}
-                          style={{
-                            padding: '2px 10px',
-                            borderRadius: 5,
-                            fontSize: 13,
-                            fontWeight: 900,
-                            background:
-                              qtyMode === mode
-                                ? 'linear-gradient(180deg, #FFE878 0%, #E89614 100%)'
-                                : '#240C05',
-                            color: qtyMode === mode ? '#2A0E04' : '#FFE4A3',
-                            border:
-                              qtyMode === mode ? '1.8px solid #FFF5C0' : '1.5px solid #8A5218',
+                          aria-label="减少数量"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          className="w24-item-qty-input tabular"
+                          aria-label="使用数量"
+                          min={1}
+                          max={maxAllowed}
+                          value={numericVal}
+                          onChange={(e) => {
+                            const raw = Number.parseInt(e.target.value, 10);
+                            if (Number.isNaN(raw)) {
+                              setQtyMode(1);
+                            } else {
+                              setQtyMode(Math.max(1, Math.min(maxAllowed, raw)));
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="w24-item-step-btn"
+                          disabled={numericVal >= maxAllowed}
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setQtyMode(Math.min(maxAllowed, numericVal + 1));
+                          }}
+                          aria-label="增加数量"
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
+                        {([1, 10, 50] as const).map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            className={`w24-item-chip ${qtyMode === q ? 'is-active' : ''}`}
+                            disabled={q > 1 && maxAllowed < 2}
+                            onClick={() => {
+                              audio.playSfx('click');
+                              setQtyMode(Math.min(maxAllowed, q));
+                            }}
+                          >
+                            ×{q}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className={`w24-item-chip ${qtyMode === 'fill' ? 'is-active' : ''}`}
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setQtyMode('fill');
                           }}
                         >
-                          {label}
+                          {activeItem.levelUpOne
+                            ? 'MAX'
+                            : activeItem.expAmount
+                              ? '升1级'
+                              : '补满'}
                         </button>
-                      ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* EV 6-stat pill selector ONLY when ev_fruit is selected */}
                 {activeItem.evBoost && (
@@ -2724,8 +2726,13 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                         : '点选下方伙伴立即使用'}
                   </span>
                   {supportsBatchStepper(activeItem) && (
-                    <span style={{ fontSize: 12, fontWeight: 800, color: '#A5F0FF' }}>
-                      每次使用：{qtyMode === 'fill' ? '一键补满' : `${qtyMode} 个`}
+                    <span className="tabular" style={{ fontSize: 12, fontWeight: 800, color: '#A5F0FF' }}>
+                      每次使用：
+                      {qtyMode === 'fill'
+                        ? activeItem.levelUpOne
+                          ? '直升满级(MAX)'
+                          : '一键补满'
+                        : `${Math.min(activeOwned, qtyMode)} 个`}
                     </span>
                   )}
                 </div>
@@ -2848,7 +2855,7 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                         >
                           <ShopPetSpriteImg
                             speciesId={disp}
-                            isShiny={pet.isShiny}
+                            isShiny={isSpriteShiny(pet)}
                             alt={nm}
                             maxWidth={38}
                             maxHeight={38}
@@ -2890,7 +2897,7 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                             </span>
                             <CrownStrip
                               quality={pet.crownGrade}
-                              isShiny={pet.isShiny}
+                              isShiny={isSpriteShiny(pet)}
                               size={10}
                               showEmpty={false}
                               style={{ marginLeft: 'auto', flexShrink: 0 }}

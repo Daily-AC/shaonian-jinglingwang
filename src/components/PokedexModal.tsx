@@ -17,6 +17,7 @@ import {
 } from './FlashChrome.tsx';
 import { StarTierBadge, StatRadarChart } from './Icons.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import '../styles/wave24-2013.css';
 
 export interface PokedexMilestone {
   count: number;
@@ -35,7 +36,8 @@ export const POKEDEX_MILESTONES: readonly PokedexMilestone[] = [
 ] as const;
 
 export type DexTab = 'wiki' | 'archive' | 'helper';
-type WikiFilterChip = 'all' | 'owned' | 'legend' | 'sanguo' | 'shiny' | 'hurt';
+type OwnershipFilter = 'all' | 'owned' | 'unowned';
+type WikiFilterChip = 'all' | 'legend' | 'sanguo' | 'shiny' | 'hurt';
 type MetalFilter = 'all' | 'bronze' | 'silver' | 'gold';
 
 export interface PokedexModalProps {
@@ -201,6 +203,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   onClaimShinyBonus,
 }) => {
   const [tab, setTab] = useState<DexTab>(initialTab);
+  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('all');
   const [wikiQuery, setWikiQuery] = useState('');
   const [chip, setChip] = useState<WikiFilterChip>('all');
   const [metalFilter, setMetalFilter] = useState<MetalFilter>('all');
@@ -243,23 +246,35 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
   const playableLookup = useMemo(() => {
     const byDex = new Map<number, string>();
-    const byName = new Map<string, string>();
     for (const sp of ALL_SPECIES) {
       if (!byDex.has(sp.dexId)) byDex.set(sp.dexId, sp.id);
-      if (!byName.has(sp.name)) byName.set(sp.name, sp.id);
     }
-    return { byDex, byName };
+    return { byDex };
   }, []);
 
   const resolvePlayable = (e: (typeof FULL_DEX_ARCHIVE)[number]) =>
     (e.playableKey && SPECIES[e.playableKey] ? e.playableKey : undefined) ??
-    playableLookup.byName.get(e.name) ??
     playableLookup.byDex.get(e.id);
 
   const archivePlayableCount = useMemo(
-    () => FULL_DEX_ARCHIVE.filter((e) => Boolean(resolvePlayable(e))).length,
+    () =>
+      new Set(
+        FULL_DEX_ARCHIVE.map((e) => resolvePlayable(e)).filter((k): k is string => Boolean(k)),
+      ).size,
     [playableLookup],
   );
+
+  const archiveOwnCounts = useMemo(() => {
+    const pool = archivePlayableOnly
+      ? FULL_DEX_ARCHIVE.filter((e) => Boolean(resolvePlayable(e)))
+      : FULL_DEX_ARCHIVE;
+    let owned = 0;
+    for (const e of pool) {
+      const pid = resolvePlayable(e);
+      if (pid && caughtSet.has(pid)) owned += 1;
+    }
+    return { all: pool.length, owned, unowned: pool.length - owned };
+  }, [archivePlayableOnly, caughtSet, playableLookup]);
 
   const selected = getSpecies(selectedId);
   const selectedHasHurt = hasRealHurtArt(selected);
@@ -291,13 +306,22 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       if (hasRealShinyArt(sp)) shiny += 1;
       if (hasRealHurtArt(sp)) hurt += 1;
     }
-    return { all: sortedPlayable.length, owned, legend, sanguo, shiny, hurt };
+    return {
+      all: sortedPlayable.length,
+      owned,
+      unowned: sortedPlayable.length - owned,
+      legend,
+      sanguo,
+      shiny,
+      hurt,
+    };
   }, [sortedPlayable, caughtSet]);
 
   const filteredWiki = useMemo(() => {
     const q = wikiQuery.trim().toLowerCase();
     return sortedPlayable.filter((sp) => {
-      if (chip === 'owned' && !caughtSet.has(sp.id)) return false;
+      if (ownershipFilter === 'owned' && !caughtSet.has(sp.id)) return false;
+      if (ownershipFilter === 'unowned' && caughtSet.has(sp.id)) return false;
       if (chip === 'legend' && !sp.isLegendary) return false;
       if (chip === 'sanguo' && !isThreeKingdomsSpecies(sp)) return false;
       if (chip === 'shiny' && !hasRealShinyArt(sp)) return false;
@@ -311,11 +335,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         fmtDex(sp.dexId).includes(q)
       );
     });
-  }, [sortedPlayable, wikiQuery, chip, metalFilter, typeFilter, caughtSet]);
+  }, [sortedPlayable, wikiQuery, ownershipFilter, chip, metalFilter, typeFilter, caughtSet]);
 
   useEffect(() => {
     setWikiPage(1);
-  }, [wikiQuery, chip, metalFilter, typeFilter]);
+  }, [wikiQuery, ownershipFilter, chip, metalFilter, typeFilter]);
 
   const wikiTotalPages = Math.max(1, Math.ceil(filteredWiki.length / WIKI_PAGE_SIZE));
   const safeWikiPage = Math.min(wikiPage, wikiTotalPages);
@@ -330,6 +354,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
     setShowHurt(false);
     if (resetFilters) {
       setWikiQuery('');
+      setOwnershipFilter('all');
       setChip('all');
       setMetalFilter('all');
       setTypeFilter('ALL');
@@ -345,7 +370,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   const filteredArchive = useMemo(() => {
     const q = archiveQuery.trim().toLowerCase();
     return FULL_DEX_ARCHIVE.filter((e) => {
-      if (archivePlayableOnly && !resolvePlayable(e)) return false;
+      const pid = resolvePlayable(e);
+      const isOwned = Boolean(pid && caughtSet.has(pid));
+      if (archivePlayableOnly && !pid) return false;
+      if (ownershipFilter === 'owned' && !isOwned) return false;
+      if (ownershipFilter === 'unowned' && isOwned) return false;
       if (archiveType !== 'ALL' && !e.types.includes(archiveType)) return false;
       return (
         !q ||
@@ -355,11 +384,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         e.note.toLowerCase().includes(q)
       );
     });
-  }, [archiveQuery, archiveType, archivePlayableOnly, playableLookup]);
+  }, [archiveQuery, archiveType, archivePlayableOnly, ownershipFilter, caughtSet, playableLookup]);
 
   useEffect(() => {
     setArchivePage(1);
-  }, [archiveQuery, archiveType, archivePlayableOnly]);
+  }, [archiveQuery, archiveType, archivePlayableOnly, ownershipFilter]);
 
   const totalArchivePages = Math.max(1, Math.ceil(filteredArchive.length / ARCHIVE_PAGE_SIZE));
   const safeArchivePage = Math.min(archivePage, totalArchivePages);
@@ -406,6 +435,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
     <FlashModal
       title="精灵图鉴"
       icon="pokedex"
+      variant="blue_steel"
+      bodyClassName="w24-dex-body"
       width={912}
       height={522}
       headerLeft={
@@ -422,9 +453,9 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             gap: 5,
             padding: '3px 10px',
             borderRadius: 999,
-            background: 'linear-gradient(90deg, #4E1850 0%, #1F3C66 100%)',
+            background: 'linear-gradient(90deg, #1E1A58 0%, #114A82 100%)',
             border: '2px solid #72EAFF',
-            boxShadow: '0 0 8px rgba(108,232,255,0.42)',
+            boxShadow: '0 0 8px rgba(108,232,255,0.45)',
             color: '#FFF6D6',
             fontSize: 12,
             fontWeight: 900,
@@ -452,21 +483,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         padding: '8px 12px 9px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
+        gap: 7,
         overflow: 'hidden',
         position: 'relative',
       }}
     >
-      {/* Top 3 tabs + contextual action */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 10,
-          flexShrink: 0,
-        }}
-      >
+      {/* Top 3 tabs + 1-click [全部 | 已拥有 | 未拥有] segmented filter + contextual action */}
+      <div className="w24-dex-topbar">
         <div className="sn-tabs">
           <button
             type="button"
@@ -500,18 +523,58 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
           </button>
         </div>
 
-        {tab === 'wiki' && (
-          <button
-            type="button"
-            className={totalPendingRewards > 0 ? 'sn-btn-slant' : 'flash-btn-secondary'}
-            onClick={() => {
-              audio.playSfx('click');
-              setShowRewards((v) => !v);
-            }}
-            style={{ padding: '5px 15px', minHeight: 29, fontSize: 13 }}
-          >
-            收集奖励{totalPendingRewards > 0 ? ` (${totalPendingRewards}可领!)` : ''}
-          </button>
+        {(tab === 'wiki' || tab === 'archive') && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <div className="w24-dex-own-seg" role="tablist" aria-label="按拥有状态筛选">
+              {(
+                [
+                  [
+                    'all',
+                    '全部',
+                    tab === 'wiki' ? chipCounts.all : archiveOwnCounts.all,
+                  ],
+                  [
+                    'owned',
+                    '已拥有',
+                    tab === 'wiki' ? chipCounts.owned : archiveOwnCounts.owned,
+                  ],
+                  [
+                    'unowned',
+                    '未拥有',
+                    tab === 'wiki' ? chipCounts.unowned : archiveOwnCounts.unowned,
+                  ],
+                ] as const
+              ).map(([id, label, count]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={ownershipFilter === id}
+                  className={`w24-dex-own-btn ${ownershipFilter === id ? 'is-active' : ''}`}
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setOwnershipFilter(id);
+                  }}
+                >
+                  {label} <span className="tabular">({count})</span>
+                </button>
+              ))}
+            </div>
+
+            {tab === 'wiki' && (
+              <button
+                type="button"
+                className={totalPendingRewards > 0 ? 'sn-btn-slant' : 'flash-btn-blue'}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setShowRewards((v) => !v);
+                }}
+                style={{ padding: '4px 13px', minHeight: 29, fontSize: 12.5, whiteSpace: 'nowrap' }}
+              >
+                收集奖励{totalPendingRewards > 0 ? ` (${totalPendingRewards}可领!)` : ''}
+              </button>
+            )}
+          </div>
         )}
 
         {tab === 'helper' && (
@@ -523,7 +586,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 gap: 6,
                 fontSize: 13,
                 fontWeight: 800,
-                color: '#FFE4A3',
+                color: '#B8ECFF',
                 cursor: 'pointer',
               }}
             >
@@ -555,12 +618,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
       {/* TAB 1: 可玩图鉴 (ALL_SPECIES.length = 166) — PAGINATED 18/page */}
       {tab === 'wiki' && (
-        <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 11, overflow: 'hidden' }}>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 10, overflow: 'hidden' }}>
           {/* Left filter + paginated 3-col sprite grid */}
           <div
-            className="flash-inset"
+            className="w24-dex-panel"
             style={{
-              width: 348,
+              width: 364,
               flexShrink: 0,
               padding: '7px 8px',
               display: 'flex',
@@ -569,25 +632,15 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               overflow: 'visible',
             }}
           >
-            {/* Search + Type + Metal */}
+            {/* Unified single-row Search + Type + Metal bar */}
             <div style={{ display: 'flex', gap: 5, flexShrink: 0, alignItems: 'center' }}>
               <input
                 type="text"
+                className="w24-dex-input"
                 value={wikiQuery}
                 onChange={(e) => setWikiQuery(e.target.value)}
                 placeholder="搜名字 / 编号..."
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  height: 30,
-                  padding: '0 8px',
-                  borderRadius: 6,
-                  background: '#120603',
-                  border: '1.8px solid #7A4316',
-                  color: '#FFF9EE',
-                  fontSize: 13,
-                  fontWeight: 700,
-                }}
+                style={{ flex: 1, minWidth: 0 }}
               />
               <GhibliSelect
                 value={typeFilter}
@@ -603,7 +656,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 value={metalFilter}
                 onChange={(val) => setMetalFilter(val as MetalFilter)}
                 ariaLabel="按星级筛选"
-                style={{ minWidth: 74, width: 74 }}
+                style={{ minWidth: 72, width: 72 }}
                 options={[
                   { value: 'all', label: '全星' },
                   { value: 'bronze', label: '青铜' },
@@ -613,23 +666,22 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               />
             </div>
 
-            {/* 6 crisp filter chips: 全部 / 已拥有 / 传说 / 三国 / 五品异色 / 残血姿态 */}
+            {/* 5 category filter chips in 1 clean strip */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                 gap: 4,
                 flexShrink: 0,
               }}
             >
               {(
                 [
-                  ['all', '全部', chipCounts.all],
-                  ['owned', '已拥有', chipCounts.owned],
+                  ['all', '全类', chipCounts.all],
                   ['legend', '传说', chipCounts.legend],
                   ['sanguo', '三国', chipCounts.sanguo],
-                  ['shiny', '五品异色', chipCounts.shiny],
-                  ['hurt', '残血姿态', chipCounts.hurt],
+                  ['shiny', '异色', chipCounts.shiny],
+                  ['hurt', '残血', chipCounts.hurt],
                 ] as const
               ).map(([id, label, count]) => {
                 const active = chip === id;
@@ -644,27 +696,31 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       setShowHurt(id === 'hurt');
                     }}
                     style={{
-                      padding: '3px 4px',
-                      borderRadius: 5,
-                      fontSize: 12,
+                      padding: '3px 2px',
+                      borderRadius: 6,
+                      fontSize: 11,
                       fontWeight: 900,
                       background: active
                         ? id === 'shiny'
                           ? 'linear-gradient(90deg, #FF74C7 0%, #FFE45E 50%, #4CE8FF 100%)'
-                          : 'linear-gradient(180deg, #FFF085 0%, #E89A16 100%)'
-                        : '#32140B',
-                      color: active ? '#260C03' : '#FFE4A3',
-                      border: active ? '1.6px solid #1B0904' : '1.4px solid #6E3B16',
+                          : 'linear-gradient(180deg, #FFE878 0%, #E89614 100%)'
+                        : '#082242',
+                      color: active ? '#1F0B02' : '#B8E8FF',
+                      border: active ? '1.6px solid #160502' : '1.4px solid #2A74B4',
                       whiteSpace: 'nowrap',
+                      cursor: 'pointer',
                     }}
                   >
-                    {label} <span className="tabular">({count})</span>
+                    {label}
+                    <span className="tabular" style={{ opacity: active ? 0.85 : 0.72, marginLeft: 1 }}>
+                      {count}
+                    </span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Paginated 3-col sprite grid (max 18 cards/page -> ultra-light DOM!) */}
+            {/* Paginated 3-col sprite grid (larger +35% sprite thumbnails!) */}
             <div
               style={{
                 flex: 1,
@@ -692,31 +748,20 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   <button
                     key={sp.id}
                     type="button"
+                    className={`w24-dex-card ${isSel ? 'is-selected' : ''}`}
                     onClick={() => {
                       audio.playSfx('click');
                       setSelectedId(sp.id);
                       setShowHurt(chip === 'hurt' && hasRealHurtArt(sp));
                       setShowShiny(chip === 'shiny');
                     }}
-                    style={{
-                      padding: '4px 3px',
-                      borderRadius: 7,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: 1.5,
-                      background: isSel
-                        ? 'linear-gradient(180deg, #753816 0%, #4A1E0A 100%)'
-                        : isCaught
-                          ? 'linear-gradient(180deg, #421E11 0%, #2B1109 100%)'
-                          : '#210D07',
-                      border: isSel
-                        ? '2.2px solid #FFE85E'
-                        : isCaught
-                          ? '1.6px solid #B9721D'
-                          : '1.4px solid #522A14',
-                      transition: 'border-color 70ms ease',
-                    }}
+                    style={
+                      !isSel && isCaught
+                        ? { borderColor: '#E8A830' }
+                        : !isSel && !isSeen
+                          ? { background: '#051529', borderColor: '#17436B' }
+                          : undefined
+                    }
                   >
                     <div
                       style={{
@@ -727,10 +772,10 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         padding: '0 2px',
                       }}
                     >
-                      <span className="tabular" style={{ fontSize: 11, fontWeight: 800, color: '#D8BD95' }}>
+                      <span className="tabular" style={{ fontSize: 10.5, fontWeight: 800, color: '#8CCEF4' }}>
                         #{sp.dexId}
                       </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                         {hasRealShinyArt(sp) && (
                           <span
                             title="五品异色形态"
@@ -739,26 +784,27 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                               height: 7,
                               borderRadius: '50%',
                               background: '#4CE8FF',
+                              boxShadow: '0 0 5px #4CE8FF',
                               display: 'inline-block',
                             }}
                           />
                         )}
                         {isCaught && (
                           <svg width="10" height="9" viewBox="0 0 12 11" aria-label="已收服">
-                            <polygon points="6,0.8 11.2,10 0.8,10" fill="#FFD24C" stroke="#1B0904" strokeWidth="1.4" />
+                            <polygon points="6,0.8 11.2,10 0.8,10" fill="#FFD24C" stroke="#160502" strokeWidth="1.4" />
                           </svg>
                         )}
                       </span>
                     </div>
                     <div
                       style={{
-                        width: 50,
-                        height: 44,
+                        width: 68,
+                        height: 58,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        opacity: isSeen ? 1 : 0.62,
-                        filter: isSeen ? undefined : 'saturate(0.5) brightness(0.86)',
+                        opacity: isSeen ? 1 : 0.68,
+                        filter: isSeen ? undefined : 'saturate(0.52) brightness(0.86)',
                       }}
                     >
                       <img
@@ -770,17 +816,20 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         onError={(e) => {
                           applyLocalAssetFallback(e.currentTarget);
                         }}
-                        style={{ maxWidth: 46, maxHeight: 42, objectFit: 'contain' }}
+                        style={{ maxWidth: 62, maxHeight: 56, objectFit: 'contain' }}
                       />
                     </div>
                     <span
                       style={{
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: 900,
-                        color: isSel ? '#FFF8CC' : isSeen ? '#FFF4E2' : '#C5AA88',
+                        color: isSel ? '#FFF8CC' : isSeen ? '#EDF8FF' : '#8EB5D6',
                         lineHeight: 1.15,
                         textAlign: 'center',
-                        whiteSpace: 'normal',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        maxWidth: '100%',
                       }}
                     >
                       {sp.name}
@@ -800,14 +849,15 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   }}
                   style={{
                     gridColumn: '1 / -1',
-                    marginTop: 6,
+                    marginTop: 4,
                     padding: '6px 8px',
                     borderRadius: 6,
-                    background: '#381B0B',
-                    border: '1.5px solid rgba(230, 147, 27, 0.72)',
+                    background: '#0D3664',
+                    border: '1.5px solid #48B6FF',
                     color: '#FFE88A',
                     fontSize: 12,
                     fontWeight: 800,
+                    cursor: 'pointer',
                   }}
                 >
                   查看 {FULL_DEX_TOTAL} 全档案中的赵子龙等三国名将 →
@@ -815,8 +865,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               )}
 
               {pagedWiki.length === 0 && (
-                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 26, color: '#D5B992', fontSize: 13 }}>
-                  没有找到匹配的精灵
+                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 26, color: '#9BD4F6', fontSize: 13, fontWeight: 700 }}>
+                  {ownershipFilter === 'unowned'
+                    ? '当前筛选下没有未拥有的精灵！'
+                    : ownershipFilter === 'owned'
+                      ? '当前筛选下还没有已收服的精灵'
+                      : '没有找到匹配的精灵'}
                 </div>
               )}
             </div>
@@ -829,13 +883,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 justifyContent: 'space-between',
                 gap: 6,
                 paddingTop: 4,
-                borderTop: '1px solid rgba(255,211,79,0.2)',
+                borderTop: '1px solid rgba(72, 182, 255, 0.25)',
                 flexShrink: 0,
               }}
             >
               <button
                 type="button"
-                className="flash-btn-secondary"
+                className="flash-btn-blue"
                 disabled={safeWikiPage <= 1}
                 onClick={() => {
                   audio.playSfx('pageFlip');
@@ -845,12 +899,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               >
                 ‹ 上页
               </button>
-              <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: '#FFE499' }}>
+              <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: '#BCEEFF' }}>
                 {safeWikiPage}/{wikiTotalPages} 页 · 共 {filteredWiki.length} 只
               </span>
               <button
                 type="button"
-                className="flash-btn-secondary"
+                className="flash-btn-blue"
                 disabled={safeWikiPage >= wikiTotalPages}
                 onClick={() => {
                   audio.playSfx('pageFlip');
@@ -863,24 +917,24 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             </div>
           </div>
 
-          {/* Right hero spotlight card + <StatRadarChart> */}
+          {/* Right cobalt blue-steel hero spotlight card + <StatRadarChart> */}
           <div
-            className="flash-subcard"
+            className="w24-dex-panel"
             style={{
               flex: 1,
               minWidth: 0,
-              padding: '9px 13px',
+              padding: '8px 11px',
               display: 'flex',
               flexDirection: 'column',
-              gap: 7,
+              gap: 6,
               overflow: 'hidden',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', flexShrink: 0 }}>
-              <span className="tabular" style={{ fontSize: 14, fontWeight: 900, color: '#FFD24C' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
+              <span className="tabular" style={{ fontSize: 14, fontWeight: 900, color: '#7CEEFF' }}>
                 {fmtDex(selected.dexId)}
               </span>
-              <span className="stroke-text" style={{ fontSize: 20, fontWeight: 900, color: '#FFFDF4' }}>
+              <span className="stroke-text" style={{ fontSize: 19, fontWeight: 900, color: '#FFFDF4' }}>
                 {selected.name}
               </span>
               {selected.types.map((t) => (
@@ -911,42 +965,40 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   marginLeft: 'auto',
                   padding: '2px 9px',
                   borderRadius: 99,
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: 900,
                   background: caughtSet.has(selected.id)
-                    ? '#4E3105'
+                    ? '#523406'
                     : seenSet.has(selected.id)
-                      ? '#123A5C'
-                      : '#2A140D',
+                      ? '#104476'
+                      : '#061A34',
                   border: `1.5px solid ${
                     caughtSet.has(selected.id)
                       ? '#FFD24C'
                       : seenSet.has(selected.id)
                         ? '#60C5FF'
-                        : '#704528'
+                        : '#2C6A9E'
                   }`,
                   color: caughtSet.has(selected.id)
                     ? '#FFE97D'
                     : seenSet.has(selected.id)
-                      ? '#B8EBFF'
-                      : '#CFAF89',
+                      ? '#C2EEFF'
+                      : '#9AC2E4',
                 }}
               >
-                {caughtSet.has(selected.id) ? '已收服' : seenSet.has(selected.id) ? '已遇见' : '未遇见'}
+                {caughtSet.has(selected.id) ? '已收服' : seenSet.has(selected.id) ? '已遇见' : '未拥有'}
               </span>
             </div>
 
-            <div style={{ display: 'flex', gap: 10, alignItems: 'stretch', flex: 1, minHeight: 0 }}>
-              {/* Spotlight sprite preview w/ 普通 / 异色形态 / 残血姿态 toggles */}
+            <div style={{ display: 'flex', gap: 9, alignItems: 'stretch', flex: 1, minHeight: 0 }}>
+              {/* Cobalt scanline spotlight sprite showcase (+28% larger showcase!) */}
               <div
-                className="flash-inset"
+                className="w24-dex-showcase"
                 style={{
-                  width: 244,
+                  width: 266,
                   flexShrink: 0,
                   padding: '5px 8px 5px',
-                  background:
-                    'radial-gradient(ellipse at 50% 52%, #6B3614 0%, #341509 58%, #1A0804 100%)',
-                  borderColor: showShiny ? '#4CE8FF' : showHurt ? '#FF7566' : '#9E5E18',
+                  borderColor: showShiny ? '#6CEEFF' : showHurt ? '#FF7566' : '#3AA8F0',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
@@ -954,7 +1006,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   gap: 2,
                 }}
               >
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center', flexShrink: 0, zIndex: 2 }}>
                   <button
                     type="button"
                     onClick={() => {
@@ -965,11 +1017,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     style={{
                       padding: '2px 9px',
                       borderRadius: 99,
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: 900,
-                      background: !showShiny && !showHurt ? '#FFD24C' : '#2C1209',
-                      color: !showShiny && !showHurt ? '#2B0F02' : '#FFE4A3',
-                      border: '1.5px solid #1B0904',
+                      background: !showShiny && !showHurt ? '#FFD24C' : '#082344',
+                      color: !showShiny && !showHurt ? '#1F0B02' : '#B8E8FF',
+                      border: '1.5px solid #041020',
+                      cursor: 'pointer',
                     }}
                   >
                     普通
@@ -987,13 +1040,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     style={{
                       padding: '2px 9px',
                       borderRadius: 99,
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: 900,
                       background: showShiny
                         ? 'linear-gradient(90deg, #FF74C7, #4CE8FF)'
-                        : '#2C1209',
-                      color: showShiny ? '#1B0904' : '#B5F3FF',
-                      border: '1.5px solid #1B0904',
+                        : '#082344',
+                      color: showShiny ? '#160502' : '#94EEFF',
+                      border: '1.5px solid #041020',
+                      cursor: 'pointer',
                     }}
                   >
                     ★ 异色形态
@@ -1012,11 +1066,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       style={{
                         padding: '2px 9px',
                         borderRadius: 99,
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: 900,
-                        background: showHurt ? '#FF6B57' : '#2C1209',
+                        background: showHurt ? '#FF6B57' : '#082344',
                         color: showHurt ? '#FFFDF6' : '#FFC2BA',
-                        border: '1.5px solid #1B0904',
+                        border: '1.5px solid #041020',
+                        cursor: 'pointer',
                       }}
                     >
                       残血姿态
@@ -1032,23 +1087,25 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     justifyContent: 'center',
                     minHeight: 0,
                     width: '100%',
+                    zIndex: 2,
                   }}
                 >
                   <DexSpriteStageImg
                     species={selected}
                     isShiny={showShiny}
                     isHurt={showHurt}
-                    maxSize={184}
+                    maxSize={216}
                   />
                 </div>
 
                 <div
                   style={{
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: 800,
-                    color: showShiny ? '#9AF2FF' : showHurt ? '#FFC2B8' : '#E8CFA8',
+                    color: showShiny ? '#9AF2FF' : showHurt ? '#FFC2B8' : '#BCE6FF',
                     textAlign: 'center',
                     lineHeight: 1.25,
+                    zIndex: 2,
                   }}
                 >
                   {showHurt
@@ -1059,7 +1116,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 </div>
               </div>
 
-              {/* Official shared <StatRadarChart> from Icons.tsx */}
+              {/* Official shared <StatRadarChart> */}
               <div
                 style={{
                   flex: 1,
@@ -1071,8 +1128,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   minWidth: 0,
                 }}
               >
-                <div style={{ width: 204, height: 184, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                  <div style={{ transform: 'scale(0.86)', transformOrigin: 'center center' }}>
+                <div style={{ width: 196, height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                  <div style={{ transform: 'scale(0.84)', transformOrigin: 'center center' }}>
                     <StatRadarChart
                       ratios={selected.radarRatios}
                       values={selected.baseStats}
@@ -1080,7 +1137,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     />
                   </div>
                 </div>
-                <span className="flash-gold-ribbon tabular" style={{ fontSize: 13, padding: '2px 16px 2px 12px' }}>
+                <span className="flash-gold-ribbon tabular" style={{ fontSize: 12.5, padding: '2px 15px 2px 11px' }}>
                   种族总和：{bst}
                 </span>
               </div>
@@ -1088,9 +1145,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
             {/* Evolution Chain */}
             <div
-              className="flash-inset"
               style={{
-                padding: '5px 9px',
+                padding: '4px 9px',
+                borderRadius: 8,
+                background: 'rgba(4, 18, 36, 0.72)',
+                border: '1.5px solid #2A74B4',
                 display: 'flex',
                 alignItems: 'center',
                 gap: evoChain.length >= 4 ? 3 : 6,
@@ -1098,7 +1157,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 flexShrink: 0,
               }}
             >
-              <span style={{ fontSize: 11.5, fontWeight: 900, color: '#FFD24C', flexShrink: 0 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 900, color: '#7CEEFF', flexShrink: 0 }}>
                 进化链
               </span>
               {evoChain.map((node, i) => {
@@ -1124,7 +1183,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       >
                         <span style={{ fontSize: dense ? 11 : 13, fontWeight: 900, lineHeight: 1 }}>→</span>
                         {evoLabel && (
-                          <span style={{ fontSize: dense ? 9.5 : 11, fontWeight: 800, color: '#FFE4A3', lineHeight: 1.05 }}>
+                          <span style={{ fontSize: dense ? 9.5 : 10.5, fontWeight: 800, color: '#B8ECFF', lineHeight: 1.05 }}>
                             {evoLabel}
                           </span>
                         )}
@@ -1142,21 +1201,22 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         gap: dense ? 3 : 5,
                         padding: dense ? '2px 5px' : '2px 8px',
                         borderRadius: 7,
-                        background: node.id === selected.id ? '#683114' : '#2C1209',
+                        background: node.id === selected.id ? '#15508E' : '#082242',
                         border:
-                          node.id === selected.id ? '2px solid #FFE85E' : '1.5px solid #7A4316',
+                          node.id === selected.id ? '2px solid #FFE85E' : '1.5px solid #2A74B4',
                         color: '#FFFDF4',
                         fontSize: dense ? 11 : 12,
                         fontWeight: 900,
                         whiteSpace: 'nowrap',
                         flexShrink: 0,
+                        cursor: 'pointer',
                       }}
                     >
                       <img
                         src={assetUrl(getSpriteAssetPath(node.id, false))}
                         alt={node.name}
                         draggable={false}
-                        style={{ width: 26, height: 26, objectFit: 'contain' }}
+                        style={{ width: 28, height: 28, objectFit: 'contain' }}
                       />
                       <span>{node.name}</span>
                     </button>
@@ -1165,21 +1225,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               })}
             </div>
 
-            {/* Bio & Obtain Tip */}
-            <div
-              className="parchment-box"
-              style={{
-                padding: '6px 11px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 2,
-                flexShrink: 0,
-              }}
-            >
-              <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.38, color: '#2B1203' }}>
+            {/* Deep Cobalt Bio & Obtain Tip Plate */}
+            <div className="w24-dex-bio-plate">
+              <div style={{ fontSize: 12.5, fontWeight: 700, lineHeight: 1.38, color: '#E8F6FF' }}>
                 {selected.bio}
               </div>
-              <div style={{ fontSize: 13, fontWeight: 900, color: '#6B2F06' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE478' }}>
                 栖息获取：{selected.obtainTip}
               </div>
             </div>
@@ -1194,14 +1245,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             position: 'absolute',
             inset: 8,
             zIndex: 14,
-            background: 'linear-gradient(180deg, #3A1408 0%, #1C0803 100%)',
-            border: '3px solid #FFD24C',
+            background: 'linear-gradient(180deg, #0C325E 0%, #05172E 100%)',
+            border: '3px solid #6EE4FF',
             borderRadius: 10,
             padding: '12px 16px',
             display: 'flex',
             flexDirection: 'column',
             gap: 9,
-            boxShadow: '0 10px 28px rgba(0,0,0,0.8)',
+            boxShadow: '0 10px 28px rgba(0,0,0,0.82)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -1209,13 +1260,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               <span className="flash-gold-ribbon" style={{ fontSize: 15 }}>
                 图鉴收集奖励
               </span>
-              <span className="tabular" style={{ fontSize: 13, fontWeight: 800, color: '#FFE4A3' }}>
+              <span className="tabular" style={{ fontSize: 13, fontWeight: 800, color: '#BCEEFF' }}>
                 已收服 {caughtCount} / {ALL_SPECIES.length} 种精灵
               </span>
             </div>
             <button
               type="button"
-              className="flash-btn-secondary"
+              className="flash-btn-blue"
               onClick={() => setShowRewards(false)}
               style={{ padding: '4px 12px', fontSize: 13 }}
             >
@@ -1225,11 +1276,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
           {/* 极品收集奖励 featured card: 每收服 1 只 5 品异色 +5,000 珍珠 */}
           <div
-            className="flash-subcard"
+            className="w24-dex-panel"
             style={{
               padding: '10px 14px',
               borderColor: '#4CE8FF',
-              background: 'linear-gradient(90deg, #3A154A 0%, #15365E 52%, #2B1740 100%)',
+              background: 'linear-gradient(90deg, #321552 0%, #114378 52%, #24194A 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -1275,7 +1326,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   gap: 5,
                   padding: '5px 12px',
                   borderRadius: 99,
-                  background: '#0F223D',
+                  background: '#081B34',
                   border: '1.5px solid #6FE6FF',
                   color: '#D4F8FF',
                   fontSize: 13,
@@ -1295,14 +1346,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               return (
                 <div
                   key={m.count}
-                  className="flash-subcard"
+                  className="w24-dex-panel"
                   style={{
                     padding: '9px 14px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 12,
-                    borderColor: ready ? '#FFE85E' : claimed ? '#4E9A2A' : '#7A4316',
+                    borderColor: ready ? '#FFE85E' : claimed ? '#4E9A2A' : '#2A74B4',
                   }}
                 >
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -1328,11 +1379,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                             gap: 4,
                             padding: '1px 7px',
                             borderRadius: 6,
-                            background: '#220B05',
-                            border: '1px solid #8A5218',
+                            background: '#051529',
+                            border: '1px solid #3088CE',
                             fontSize: 13,
                             fontWeight: 800,
-                            color: '#F5E0C0',
+                            color: '#D6F2FF',
                           }}
                         >
                           <ItemSpriteIcon itemId={it.itemId} size={20} />
@@ -1348,7 +1399,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         alignItems: 'center',
                         padding: '6px 14px',
                         borderRadius: 7,
-                        background: '#1E460E',
+                        background: '#164616',
                         border: '1.8px solid #6CE830',
                         color: '#DCFFC8',
                         fontSize: 13,
@@ -1371,7 +1422,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       领取奖励
                     </button>
                   ) : (
-                    <span className="tabular" style={{ fontSize: 13, fontWeight: 800, color: '#CFAF89', flexShrink: 0 }}>
+                    <span className="tabular" style={{ fontSize: 13, fontWeight: 800, color: '#9BC8EA', flexShrink: 0 }}>
                       还差 {m.count - caughtCount} 种
                     </span>
                   )}
@@ -1382,34 +1433,23 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         </div>
       )}
 
-      {/* TAB 2: 462 全图鉴档案 — PAGINATED 30 rows/page, playable species highlighted in warm gold */}
+      {/* TAB 2: 462 全图鉴档案 — PAGINATED 30 rows/page, deep cobalt blue-steel table */}
       {tab === 'archive' && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'nowrap' }}>
             <input
               type="text"
+              className="w24-dex-input"
               value={archiveQuery}
               onChange={(e) => setArchiveQuery(e.target.value)}
               placeholder="搜精灵名 / 编号 / 备注（如：三国）..."
-              style={{
-                flex: 1,
-                minWidth: 180,
-                maxWidth: 270,
-                height: 33,
-                padding: '0 10px',
-                borderRadius: 6,
-                background: '#160703',
-                border: '2px solid #8A5218',
-                color: '#FFF9EE',
-                fontSize: 13,
-                fontWeight: 700,
-              }}
+              style={{ flex: 1, minWidth: 180, maxWidth: 280, height: 32 }}
             />
             <GhibliSelect
               value={archiveType}
               onChange={(val) => setArchiveType(val as ElementType | 'ALL')}
               ariaLabel="按属性筛选全图鉴"
-              style={{ minWidth: 112, width: 112 }}
+              style={{ minWidth: 110, width: 110 }}
               options={[
                 { value: 'ALL', label: '全部属性' },
                 ...ALL_TYPES.map((t) => ({ value: t, label: TYPE_META[t].fullName })),
@@ -1417,31 +1457,32 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             />
             <button
               type="button"
-              className={archivePlayableOnly ? 'flash-btn-primary' : 'flash-btn-secondary'}
+              className={archivePlayableOnly ? 'flash-btn-primary' : 'flash-btn-blue'}
               onClick={() => {
                 audio.playSfx('click');
                 setArchivePlayableOnly((v) => !v);
               }}
-              style={{ height: 33, padding: '0 12px', fontSize: 13 }}
+              title={`462 全图鉴档案中有 ${archivePlayableCount} 种岛上已实装精灵（另含 2 只特别编号名将，总计 ${ALL_SPECIES.length} 种）`}
+              style={{ height: 32, padding: '0 12px', fontSize: 12.5, whiteSpace: 'nowrap' }}
             >
               {archivePlayableOnly
-                ? `仅看已开放 (${archivePlayableCount})`
+                ? `仅看岛上现身 (${archivePlayableCount})`
                 : `岛上现身 (${archivePlayableCount}/${FULL_DEX_TOTAL})`}
             </button>
-            <span className="tabular" style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 800, color: '#FFE4A3' }}>
+            <span className="tabular" style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 800, color: '#BCEEFF', whiteSpace: 'nowrap' }}>
               共 {filteredArchive.length} 条
             </span>
           </div>
 
-          <div className="flash-inset" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+          <div className="w24-dex-panel" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr
                   style={{
                     position: 'sticky',
                     top: 0,
-                    background: '#38160C',
-                    borderBottom: '2px solid #B56E1A',
+                    background: '#0D3664',
+                    borderBottom: '2px solid #3AA8F0',
                     color: '#FFE48A',
                     fontSize: 13,
                     fontWeight: 900,
@@ -1473,19 +1514,19 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                           : undefined
                       }
                       style={{
-                        borderBottom: '1px solid #3C1B0F',
+                        borderBottom: '1px solid rgba(56, 152, 220, 0.24)',
                         cursor: pid ? 'pointer' : 'default',
                         background: pid
                           ? caught
-                            ? 'rgba(255, 210, 76, 0.16)'
-                            : 'rgba(232, 152, 24, 0.12)'
+                            ? 'rgba(255, 210, 76, 0.14)'
+                            : 'rgba(56, 189, 248, 0.11)'
                           : 'transparent',
                       }}
                     >
-                      <td className="tabular" style={{ padding: '6px 10px', fontWeight: 800, color: pid ? '#FFD970' : '#DFC399' }}>
+                      <td className="tabular" style={{ padding: '6px 10px', fontWeight: 800, color: pid ? '#7CEEFF' : '#85B3DA' }}>
                         {fmtDex(e.id)}
                       </td>
-                      <td style={{ padding: '6px 10px', fontWeight: 900, color: pid ? '#FFF5B8' : '#E3CEB0' }}>
+                      <td style={{ padding: '6px 10px', fontWeight: 900, color: pid ? '#FFF7CC' : '#CFE6FA' }}>
                         {e.name}
                       </td>
                       <td style={{ padding: '6px 10px' }}>
@@ -1510,7 +1551,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       >
                         {e.star}
                       </td>
-                      <td style={{ padding: '6px 10px', color: pid ? '#F2DDB8' : '#CFAF89' }}>
+                      <td style={{ padding: '6px 10px', color: pid ? '#E2F3FF' : '#95BADB' }}>
                         {e.note === '-' ? '趣丸岛精灵档案' : e.note}
                       </td>
                       <td style={{ padding: '6px 10px', textAlign: 'right' }}>
@@ -1522,15 +1563,15 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                               borderRadius: 99,
                               fontSize: 12,
                               fontWeight: 900,
-                              background: caught ? '#664006' : '#522C08',
-                              border: `1.5px solid ${caught ? '#FFE85E' : '#F0A324'}`,
-                              color: caught ? '#FFF7B8' : '#FFE499',
+                              background: caught ? '#5E3B06' : '#0E4378',
+                              border: `1.5px solid ${caught ? '#FFE85E' : '#58C4FF'}`,
+                              color: caught ? '#FFF7B8' : '#D2F2FF',
                             }}
                           >
                             {caught ? '已收服 →' : '查看百科 →'}
                           </span>
                         ) : (
-                          <span style={{ fontSize: 12, fontWeight: 700, color: '#9E8262' }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: '#6E95B8' }}>
                             档案收录
                           </span>
                         )}
@@ -1540,7 +1581,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 })}
                 {pagedArchive.length === 0 && (
                   <tr>
-                    <td colSpan={6} style={{ padding: 32, textAlign: 'center', color: '#D5B992', fontSize: 14 }}>
+                    <td colSpan={6} style={{ padding: 32, textAlign: 'center', color: '#9BD4F6', fontSize: 14 }}>
                       没有找到符合条件的图鉴记录
                     </td>
                   </tr>
@@ -1552,7 +1593,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, flexShrink: 0 }}>
             <button
               type="button"
-              className="flash-btn-secondary"
+              className="flash-btn-blue"
               disabled={safeArchivePage <= 1}
               onClick={() => {
                 audio.playSfx('pageFlip');
@@ -1562,12 +1603,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             >
               ‹ 上一页
             </button>
-            <span className="tabular" style={{ fontSize: 13, fontWeight: 900, color: '#FFE89E', minWidth: 136, textAlign: 'center' }}>
+            <span className="tabular" style={{ fontSize: 13, fontWeight: 900, color: '#BCEEFF', minWidth: 136, textAlign: 'center' }}>
               第 {safeArchivePage} / {totalArchivePages} 页
             </span>
             <button
               type="button"
-              className="flash-btn-secondary"
+              className="flash-btn-blue"
               disabled={safeArchivePage >= totalArchivePages}
               onClick={() => {
                 audio.playSfx('pageFlip');
@@ -1584,8 +1625,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       {/* TAB 3: 交互式属性小助手 */}
       {tab === 'helper' && !showFullMatrix && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10, overflow: 'hidden' }}>
-          <div className="flash-inset" style={{ padding: '10px 12px', flexShrink: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: '#FFE89E', marginBottom: 8 }}>
+          <div className="w24-dex-panel" style={{ padding: '10px 12px', flexShrink: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 900, color: '#BCEEFF', marginBottom: 8 }}>
               点选任意一个属性，马上看它克谁、怕谁！
             </div>
             <div
@@ -1615,13 +1656,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       fontSize: 14,
                       fontWeight: 900,
                       background: `linear-gradient(180deg, ${m.highlight} 0%, ${m.bg} 55%, ${m.border} 100%)`,
-                      border: active ? '3px solid #FFF275' : '2px solid #1B0904',
+                      border: active ? '3px solid #FFF275' : '2px solid #041020',
                       boxShadow: active
-                        ? '0 0 0 2px #1B0904, 0 0 14px rgba(255,232,94,0.72)'
-                        : 'inset 0 1px 0 rgba(255,255,255,0.4), 0 2px 0 #1B0904',
+                        ? '0 0 0 2px #041020, 0 0 14px rgba(255,232,94,0.72)'
+                        : 'inset 0 1px 0 rgba(255,255,255,0.4), 0 2px 0 #041020',
                       textShadow: '0 1.5px 1px rgba(0,0,0,0.75)',
                       transform: active ? 'translateY(-2px) scale(1.04)' : 'none',
                       transition: 'transform 80ms ease',
+                      cursor: 'pointer',
                     }}
                   >
                     {m.fullName.replace('系', '')}
@@ -1641,8 +1683,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     marginLeft: 'auto',
                     padding: '3px 10px',
                     borderRadius: 99,
-                    background: '#381B0C',
-                    border: '1.5px solid #D98A1A',
+                    background: '#0D3664',
+                    border: '1.5px solid #48B6FF',
                     color: '#FFE499',
                     fontSize: 13,
                     fontWeight: 800,
@@ -1658,7 +1700,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   title: '打谁超痛 (2×)',
                   list: helperGroups.strong,
                   empty: '对所有属性均为普通或微弱伤害',
-                  bg: 'linear-gradient(90deg, rgba(224,72,24,0.42) 0%, rgba(74,22,10,0.85) 100%)',
+                  bg: 'linear-gradient(90deg, rgba(224,72,24,0.42) 0%, rgba(12,42,78,0.88) 100%)',
                   border: '#FF6B3D',
                   color: '#FFD6C4',
                 },
@@ -1666,7 +1708,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   title: '打谁微弱 (0.5×)',
                   list: helperGroups.weak,
                   empty: '没有打不动（0.5×）的属性',
-                  bg: 'linear-gradient(90deg, rgba(64,114,158,0.42) 0%, rgba(28,36,48,0.88) 100%)',
+                  bg: 'linear-gradient(90deg, rgba(64,132,198,0.42) 0%, rgba(10,34,64,0.88) 100%)',
                   border: '#6AA7D8',
                   color: '#D4EEFF',
                 },
@@ -1674,7 +1716,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   title: '固定 1 点伤害',
                   list: helperGroups.oneDmg,
                   empty: '没有攻击无效（固定 1 伤）的对手',
-                  bg: 'linear-gradient(90deg, rgba(126,74,186,0.44) 0%, rgba(42,22,62,0.88) 100%)',
+                  bg: 'linear-gradient(90deg, rgba(126,74,186,0.44) 0%, rgba(18,32,66,0.88) 100%)',
                   border: '#B985FF',
                   color: '#EBD6FF',
                 },
@@ -1682,7 +1724,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   title: '害怕什么系 (被 2×)',
                   list: helperGroups.afraidOf,
                   empty: '目前没有双倍克制它的属性！',
-                  bg: 'linear-gradient(90deg, rgba(214,146,20,0.42) 0%, rgba(62,34,10,0.88) 100%)',
+                  bg: 'linear-gradient(90deg, rgba(214,146,20,0.42) 0%, rgba(14,38,68,0.88) 100%)',
                   border: '#FFD24C',
                   color: '#FFF0B8',
                 },
@@ -1696,7 +1738,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   borderRadius: 9,
                   background: row.bg,
                   border: `2px solid ${row.border}`,
-                  boxShadow: '0 2px 0 #1B0904',
+                  boxShadow: '0 2px 0 #041020',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 14,
@@ -1709,7 +1751,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   {row.list.length > 0 ? (
                     row.list.map((t) => <ElementBadge key={t} type={t} size="lg" showFull />)
                   ) : (
-                    <span style={{ fontSize: 13, fontWeight: 700, color: '#DEC9AA' }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: '#B4D8F2' }}>
                       {row.empty}
                     </span>
                   )}
@@ -1730,7 +1772,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               justifyContent: 'space-between',
               fontSize: 13,
               fontWeight: 800,
-              color: '#FFE4A3',
+              color: '#BCEEFF',
               flexShrink: 0,
             }}
           >
@@ -1749,11 +1791,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 : '悬停格子可看详细倍率'}
             </span>
           </div>
-          <div className="flash-inset" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 6 }}>
+          <div className="w24-dex-panel" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 6 }}>
             <table style={{ borderCollapse: 'collapse', margin: '0 auto', fontSize: 12 }}>
               <thead>
                 <tr>
-                  <th style={{ padding: '2px 4px', color: '#FFE4A3', fontWeight: 900 }}>攻\防</th>
+                  <th style={{ padding: '2px 4px', color: '#BCEEFF', fontWeight: 900 }}>攻\防</th>
                   {activeTypes.map((d) => (
                     <th key={d} style={{ padding: 2 }}>
                       <ElementBadge type={d} size="sm" />
@@ -1784,14 +1826,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                               mult === 2
                                 ? '#C83B12'
                                 : mult === 0.5
-                                  ? '#2B4E6E'
+                                  ? '#255685'
                                   : mult === 0
                                     ? '#653C96'
                                     : hi
-                                      ? '#3A1C11'
-                                      : '#1B0B06',
-                            color: mult === 1 ? '#6A4C3A' : '#FFFFFF',
-                            border: hi ? '1px solid #FFD24C' : '1px solid #361A0E',
+                                      ? '#154476'
+                                      : '#061B36',
+                            color: mult === 1 ? '#5280AC' : '#FFFFFF',
+                            border: hi ? '1px solid #FFD24C' : '1px solid #153A63',
                           }}
                         >
                           {mult === 2 ? '2' : mult === 0.5 ? '½' : mult === 0 ? '1伤' : '·'}

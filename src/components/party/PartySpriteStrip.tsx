@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import { TYPE_META } from '../../data/typeChart.ts';
 import type { SpriteInstance } from '../../data/types.ts';
-import { getDisplaySpeciesId } from '../../engine/core.ts';
+import { getDisplaySpeciesId, isSpriteShiny } from '../../engine/core.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { ElementalCrestGlyph } from './ElementalPedestal.tsx';
 import { GhibliEmptySlot, UI_ICONS } from '../FlashChrome.tsx';
@@ -39,11 +39,11 @@ const StripThumb: React.FC<{
         if (isShiny && failedKey !== activeKey) setFailedKey(activeKey);
       }}
       style={{
-        width: 58,
-        height: 58,
+        width: 50,
+        height: 50,
         objectFit: 'contain',
         display: 'block',
-        filter: [shinyCss, faintedCss, 'drop-shadow(0 2px 3px rgba(30, 11, 3, 0.45))']
+        filter: [shinyCss, faintedCss, 'drop-shadow(0 2px 3px rgba(16, 5, 2, 0.58))']
           .filter(Boolean)
           .join(' '),
       }}
@@ -108,6 +108,7 @@ export const PartySpriteStrip: React.FC<PartySpriteStripProps> = ({
     return (
       <div className="party-hd-strip-slot is-empty" aria-label={`空出战位 ${idx + 1}`}>
         <GhibliEmptySlot
+          dark
           className="party-hd-strip-empty"
           style={{
             width: '100%',
@@ -122,9 +123,9 @@ export const PartySpriteStrip: React.FC<PartySpriteStripProps> = ({
             alt=""
             aria-hidden="true"
             onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-            style={{ width: 24, height: 24, opacity: 0.35, filter: 'grayscale(0.9)' }}
+            style={{ width: 22, height: 22, opacity: 0.35, filter: 'grayscale(0.9)' }}
           />
-          <span style={{ fontSize: 12, fontWeight: 900, color: '#8A562E' }}>
+          <span style={{ fontSize: 12, fontWeight: 900, color: '#BFA07E' }}>
             空出战位 {idx + 1}
           </span>
         </GhibliEmptySlot>
@@ -136,6 +137,7 @@ export const PartySpriteStrip: React.FC<PartySpriteStripProps> = ({
   const primaryType = sp.types[0];
   const typeMeta = TYPE_META[primaryType] ?? TYPE_META['火'];
   const dispId = getDisplaySpeciesId(inst);
+  const effectiveShiny = isSpriteShiny(inst);
   const name = inst.nickname?.trim() || sp.name;
   const fainted = inst.hp <= 0;
   const hpPct = Math.max(0, Math.min(100, Math.round((inst.hp / Math.max(1, maxHp)) * 100)));
@@ -185,7 +187,7 @@ export const PartySpriteStrip: React.FC<PartySpriteStripProps> = ({
             <span
               aria-label={inst.gender === 'M' ? '雄性' : '雌性'}
               className="party-hd-strip-gender"
-              style={{ color: inst.gender === 'M' ? '#0284C7' : '#E11D74' }}
+              style={{ color: inst.gender === 'M' ? '#60C8FF' : '#FF7EB6' }}
             >
               {inst.gender === 'M' ? '♂' : '♀'}
             </span>
@@ -195,8 +197,8 @@ export const PartySpriteStrip: React.FC<PartySpriteStripProps> = ({
             {isLead && <span className="party-hd-lead-pill">首发</span>}
             <ElementalCrestGlyph
               type={primaryType}
-              isPrismatic={inst.crownGrade >= 5 || inst.isShiny}
-              size={20}
+              isPrismatic={effectiveShiny}
+              size={19}
             />
           </div>
         </div>
@@ -221,9 +223,9 @@ export const PartySpriteStrip: React.FC<PartySpriteStripProps> = ({
         </div>
       </div>
 
-      {/* Breaking-out portrait */}
+      {/* Portrait medallion */}
       <div className="party-hd-strip-portrait">
-        <StripThumb speciesId={dispId} isShiny={inst.isShiny} fainted={fainted} alt={name} />
+        <StripThumb speciesId={dispId} isShiny={effectiveShiny} fainted={fainted} alt={name} />
       </div>
 
       {/* Level pill anchored bottom-left */}

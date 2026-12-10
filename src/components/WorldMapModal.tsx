@@ -5,6 +5,7 @@ import { ALL_GYMS, ALL_MAPS, MAPS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { FlashModal } from './FlashChrome.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import '../styles/wave24-2013.css';
 
 export interface WorldMapModalProps {
   currentMapId: MapId;
@@ -320,6 +321,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     <FlashModal
       title="世界地图"
       icon="compass"
+      variant="crimson"
       width={886}
       height={514}
       onClose={onClose}
@@ -397,18 +399,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
         </>
       }
     >
-      <div
-        style={{
-          position: 'relative',
-          flex: 1,
-          minHeight: 0,
-          borderRadius: 7,
-          overflow: 'hidden',
-          border: '3px solid #1B0904',
-          boxShadow: 'inset 0 0 0 2px #A86416',
-          background: '#1E5278',
-        }}
-      >
+      <div className="w24-map-frame">
         <img
           src={assetUrl('./assets/maps/world_map.jpg')}
           alt="趣丸岛世界地图"
@@ -423,7 +414,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           }}
         />
 
-        {/* 柔和岛屿航路虚线 */}
+        {/* 柔和描金岛屿航路虚线 */}
         <svg
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
@@ -440,23 +431,35 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             const a = MAPS[aId];
             const b = MAPS[bId];
             if (!a || !b) return null;
+            const linkUnlocked = !lockedSet.has(aId) && !lockedSet.has(bId);
             return (
-              <line
-                key={`${aId}_${bId}`}
-                x1={a.worldMapPos.x}
-                y1={a.worldMapPos.y}
-                x2={b.worldMapPos.x}
-                y2={b.worldMapPos.y}
-                stroke="#FFF7D0"
-                strokeWidth="0.55"
-                strokeDasharray="1.4 1.2"
-                strokeOpacity="0.82"
-              />
+              <g key={`${aId}_${bId}`}>
+                <line
+                  x1={a.worldMapPos.x}
+                  y1={a.worldMapPos.y}
+                  x2={b.worldMapPos.x}
+                  y2={b.worldMapPos.y}
+                  stroke="#1B0904"
+                  strokeWidth="1.05"
+                  strokeDasharray="1.5 1.1"
+                  strokeOpacity={linkUnlocked ? '0.45' : '0.22'}
+                />
+                <line
+                  x1={a.worldMapPos.x}
+                  y1={a.worldMapPos.y}
+                  x2={b.worldMapPos.x}
+                  y2={b.worldMapPos.y}
+                  stroke={linkUnlocked ? '#FFE888' : '#94A3B8'}
+                  strokeWidth="0.62"
+                  strokeDasharray="1.5 1.1"
+                  strokeOpacity={linkUnlocked ? '0.92' : '0.48'}
+                />
+              </g>
             );
           })}
         </svg>
 
-        {/* 地标图钉 */}
+        {/* 闪耀鎏金地标信标 */}
         {visibleMaps.map((m) => {
           const layout = PIN_LAYOUT[m.id] ?? { shortName: m.name, side: 'bottom' as LabelSide, pillSide: 'top' as PillPlacement };
           const isCurrent = m.id === currentMapId;
@@ -466,7 +469,11 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           const style = getCategoryStyle(m);
           const gyms = getMapGyms(m.id);
           const clearedCount = gyms.filter((g) => badgeSet.has(g.badgeId)).length;
-          const pinSize = isCurrent || m.worldMapCategory === 'legend' ? 31 : 26;
+          const pinSize = isCurrent || m.worldMapCategory === 'legend' ? 32 : 27;
+          const showGoldBeacon =
+            !isLocked &&
+            !isCurrent &&
+            (isQuest || isInspected || m.worldMapCategory === 'gym' || m.worldMapCategory === 'legend');
 
           return (
             <button
@@ -484,7 +491,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 position: 'absolute',
                 left: `${m.worldMapPos.x}%`,
                 top: `${m.worldMapPos.y}%`,
-                transform: `translate(-50%, -50%) scale(${isInspected ? 1.12 : 1})`,
+                transform: `translate(-50%, -50%) scale(${isInspected ? 1.14 : 1})`,
                 zIndex: isCurrent ? 9 : isQuest ? 8 : isInspected ? 7 : 4,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -492,11 +499,15 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 width: pinSize,
                 height: pinSize,
                 borderRadius: '50%',
-                background: isLocked ? '#475569' : style.bg,
-                border: '2.5px solid #1B0904',
+                background: isLocked
+                  ? 'linear-gradient(180deg, #64748B 0%, #334155 100%)'
+                  : style.bg,
+                border: '2.5px solid #160502',
+                opacity: isLocked ? 0.78 : 1,
+                filter: isLocked ? 'saturate(0.35)' : undefined,
                 boxShadow: isInspected
-                  ? '0 0 0 3px #FFE85E, 0 4px 8px rgba(0,0,0,0.65)'
-                  : `0 0 0 2px ${isLocked ? '#94A3B8' : style.rim}, 0 3px 5px rgba(0,0,0,0.55)`,
+                  ? '0 0 0 3px #FFE85E, 0 0 14px rgba(255, 226, 94, 0.78), 0 4px 8px rgba(0,0,0,0.68)'
+                  : `0 0 0 2px ${isLocked ? '#94A3B8' : style.rim}, 0 3px 6px rgba(0,0,0,0.58)`,
                 transition: 'transform 100ms ease, box-shadow 100ms ease',
                 cursor: isLocked ? 'not-allowed' : 'pointer',
               }}
@@ -530,20 +541,11 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 <PinGlyph map={m} locked={isLocked} />
               )}
 
-              {/* 当前位置脉冲环 */}
-              {isCurrent && (
-                <span
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    inset: -6,
-                    borderRadius: '50%',
-                    border: '2.5px solid #6BFF3B',
-                    animation: 'pulseRing 1.3s ease-in-out infinite',
-                    pointerEvents: 'none',
-                  }}
-                />
-              )}
+              {/* 鎏金发光航标脉冲环（主线目标 / 选中节点 / 道馆 / 神兽山） */}
+              {showGoldBeacon && <span className="w24-map-beacon-ring" aria-hidden="true" />}
+
+              {/* 当前位置鲜绿雷达脉冲环 */}
+              {isCurrent && <span className="w24-map-current-pulse" aria-hidden="true" />}
 
               {/* 防遮挡定位容器：你在这里 / 主线目标按节点空旷方向停靠，绝不遮挡相邻路名 */}
               {(isCurrent || isQuest) && (
@@ -657,30 +659,22 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           );
         })}
 
-        {/* 智能防遮挡紧凑羊皮纸预览卡（右半区停左下，左半区停右下） */}
+        {/* 智能防遮挡红木描金地标预览卡（右半区停左下，左半区停右下） */}
         <div
-          className="parchment-box"
+          className="w24-map-card"
           style={{
-            position: 'absolute',
-            bottom: 10,
             left: cardOnLeft ? 10 : undefined,
             right: cardOnLeft ? undefined : 10,
-            width: 326,
-            padding: '8px 11px',
-            zIndex: 12,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 5,
-            transition: 'opacity 100ms ease',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
               <span
+                className="stroke-text"
                 style={{
-                  fontSize: 15,
+                  fontSize: 15.5,
                   fontWeight: 900,
-                  color: '#2B1203',
+                  color: '#FFF9E8',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -690,13 +684,13 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               </span>
               <span
                 style={{
-                  padding: '1px 6px',
-                  fontSize: 12,
+                  padding: '1px 7px',
+                  fontSize: 11.5,
                   fontWeight: 900,
                   color: '#FFFDF5',
                   background: catStyle.bg,
-                  border: '1.5px solid #1B0904',
-                  borderRadius: 4,
+                  border: '1.5px solid #160502',
+                  borderRadius: 5,
                   flexShrink: 0,
                 }}
               >
@@ -704,20 +698,46 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               </span>
             </div>
             {activeGyms.length > 0 && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 12, fontWeight: 900, color: '#7A3E06', flexShrink: 0 }}>
+              <span
+                className="tabular"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  padding: '1px 7px',
+                  borderRadius: 999,
+                  background: 'rgba(18, 6, 2, 0.72)',
+                  border: '1.4px solid #F4C453',
+                  fontSize: 11.5,
+                  fontWeight: 900,
+                  color: '#FFE878',
+                  flexShrink: 0,
+                }}
+              >
                 <GoldStarIcon size={12} />
-                {activeGyms.filter((g) => badgeSet.has(g.badgeId)).length}/{activeGyms.length}
+                徽章 {activeGyms.filter((g) => badgeSet.has(g.badgeId)).length}/{activeGyms.length}
               </span>
             )}
           </div>
 
-          <div style={{ fontSize: 12, fontWeight: 800, color: '#633410', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 800,
+              color: '#F0D5A8',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+              flexWrap: 'wrap',
+            }}
+          >
             <span>{getLevelRangeText(activeMap, activeGyms)}</span>
             {activeMap.worldMapCategory === 'eco' && (
               <span
                 style={{
-                  padding: '0px 6px',
-                  fontSize: 12,
+                  padding: '1px 7px',
+                  fontSize: 11.5,
                   fontWeight: 900,
                   color: '#064E3B',
                   background: '#A7F3D0',
@@ -731,6 +751,35 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             )}
           </div>
 
+          {activeGyms.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+              {activeGyms.map((g) => {
+                const earned = badgeSet.has(g.badgeId);
+                return (
+                  <span
+                    key={g.id}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
+                      padding: '1px 7px',
+                      borderRadius: 5,
+                      fontSize: 11,
+                      fontWeight: 900,
+                      background: earned ? '#3B2805' : '#260B04',
+                      border: `1.3px solid ${earned ? '#FFE85E' : '#7C4418'}`,
+                      color: earned ? '#FFF2A6' : '#D8BD96',
+                    }}
+                  >
+                    <GoldStarIcon size={10} />
+                    {g.badgeName}
+                    {earned ? ' · 已获' : ''}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
               {previewSprites.length > 0 ? (
@@ -740,31 +789,20 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     <div
                       key={sp.speciesId}
                       title={`${spec.name} ${sp.lv}`}
-                      style={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: 6,
-                        background: sp.isBoss ? '#3C160C' : '#FFF8DC',
-                        border: `2px solid ${sp.isBoss ? '#E6931B' : '#7A4316'}`,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        overflow: 'hidden',
-                        flexShrink: 0,
-                      }}
+                      className={`w24-map-sprite-chip ${sp.isBoss ? 'w24-map-sprite-chip--boss' : ''}`}
                     >
                       <img
                         src={assetUrl(getSpriteAssetPath(sp.speciesId, false))}
                         alt={spec.name}
                         draggable={false}
                         onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-                        style={{ width: 30, height: 30, objectFit: 'contain' }}
+                        style={{ width: 34, height: 34, objectFit: 'contain' }}
                       />
                     </div>
                   );
                 })
               ) : (
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#6B3A12' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#DEC298' }}>
                   {activeMap.regionTag}
                 </span>
               )}
@@ -777,8 +815,8 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   fontSize: 12,
                   fontWeight: 900,
                   color: '#FFF6E0',
-                  background: '#57534E',
-                  border: '2px solid #1B0904',
+                  background: '#475569',
+                  border: '2px solid #160502',
                   borderRadius: 6,
                   whiteSpace: 'nowrap',
                   flexShrink: 0,
@@ -794,7 +832,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   fontWeight: 900,
                   color: '#2B1203',
                   background: '#FFE478',
-                  border: '2px solid #1B0904',
+                  border: '2px solid #160502',
                   borderRadius: 6,
                   whiteSpace: 'nowrap',
                   flexShrink: 0,

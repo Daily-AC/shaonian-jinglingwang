@@ -33,6 +33,7 @@ import {
   getTotalEvs,
   getUnlockedSkillsAtLevel,
   isMaxIvs,
+  isSpriteShiny,
   resetEvsToPool,
   toggleDisplayStage,
   upgradeIv,
@@ -47,9 +48,10 @@ import {
   ItemSpriteIcon,
   type GhibliSelectOption,
 } from './FlashChrome.tsx';
-import { HandPaintedIcon, StatRadarChart } from './Icons.tsx';
+import { HandPaintedIcon } from './Icons.tsx';
 import { ElementalCrestGlyph, ElementalPedestal } from './party/ElementalPedestal.tsx';
 import { PartySpriteStrip } from './party/PartySpriteStrip.tsx';
+import '../styles/wave24-2013.css';
 
 export type PartyDetailTab = 'info' | 'stats' | 'skills' | 'items' | 'feed';
 
@@ -283,6 +285,7 @@ function supportsBatchQty(item: ItemDef): boolean {
   if (item.healRatio && item.healRatio >= 1) return false;
   return Boolean(
     item.id.startsWith('donut_') ||
+      item.levelUpOne ||
       item.id.startsWith('potion_') ||
       item.id === 'ev_fruit',
   );
@@ -300,8 +303,12 @@ function computeActualQty(
   evStat: StatKey,
   costumeBonus?: CostumeDef['bonus'],
 ): number {
-  const cap = Math.max(1, Math.min(requested, owned));
+  const cap = Math.max(1, Math.min(Math.floor(requested) || 1, owned, 99));
   if (!supportsBatchQty(item)) return 1;
+  if (item.levelUpOne) {
+    const levelsNeeded = Math.max(0, MAX_LEVEL - pet.level);
+    return Math.max(0, Math.min(cap, levelsNeeded));
+  }
   if (item.evBoost) {
     const remTotal = Math.max(0, MAX_EV_TOTAL - getTotalEvs(pet.evs));
     const remStat = Math.max(0, MAX_EV_SINGLE - pet.evs[evStat]);
@@ -321,6 +328,7 @@ function computeActualQty(
     let exp = pet.exp;
     let used = 0;
     while (used < cap && lv < MAX_LEVEL) {
+      if (item.id.startsWith('donut_') && lv >= 61 && !pet.isStarter) break;
       used += 1;
       exp += item.expAmount;
       while (lv < MAX_LEVEL && exp >= expForLevel(lv)) {
@@ -331,6 +339,49 @@ function computeActualQty(
     return used;
   }
   return 1;
+}
+
+function applyBatchLevelUpDishes(
+  pet: SpriteInstance,
+  count: number,
+  costumeBonus?: CostumeDef['bonus'],
+): { used: number; gain: LevelUpGain | null } {
+  const maxRuns = Math.max(0, Math.min(count, MAX_LEVEL - pet.level, 99));
+  if (maxRuns <= 0) return { used: 0, gain: null };
+  let used = 0;
+  let firstGain: LevelUpGain | null = null;
+  let lastGain: LevelUpGain | null = null;
+  const learnedSet = new Set<string>();
+  let latestEvo: string | undefined;
+
+  for (let i = 0; i < maxRuns; i += 1) {
+    const g = useLevelUpDish(pet, costumeBonus);
+    if (!g) break;
+    used += 1;
+    if (!firstGain) firstGain = g;
+    lastGain = g;
+    for (const sid of g.newlyLearnedSkillIds) learnedSet.add(sid);
+    if (g.canEvolveTo) latestEvo = g.canEvolveTo;
+  }
+  if (!firstGain || !lastGain || used <= 0) return { used: 0, gain: null };
+
+  const merged: LevelUpGain = {
+    fromLevel: firstGain.fromLevel,
+    toLevel: lastGain.toLevel,
+    before: firstGain.before,
+    after: lastGain.after,
+    delta: {
+      hp: lastGain.after.hp - firstGain.before.hp,
+      atk: lastGain.after.atk - firstGain.before.atk,
+      def: lastGain.after.def - firstGain.before.def,
+      spatk: lastGain.after.spatk - firstGain.before.spatk,
+      spdef: lastGain.after.spdef - firstGain.before.spdef,
+      spd: lastGain.after.spd - firstGain.before.spd,
+    },
+    newlyLearnedSkillIds: Array.from(learnedSet),
+    canEvolveTo: latestEvo,
+  };
+  return { used, gain: merged };
 }
 
 function useLayerEscape(onEscape: () => void): void {
@@ -414,45 +465,189 @@ const StageBallWatermark: React.FC<{ size?: number; opacity?: number }> = ({
   </svg>
 );
 
-const PennantRibbon: React.FC<{ side: 'left' | 'right' }> = ({ side }) => {
+const ShieldLockGlyph: React.FC<{ size?: number; locked?: boolean }> = ({ size = 12, locked = true }) => (
+  <svg width={size} height={size} viewBox="0 0 18 18" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <path
+      d="M9 1.5L15.2 4.2V9.2C15.2 12.8 12.5 15.4 9 16.6C5.5 15.4 2.8 12.8 2.8 9.2V4.2L9 1.5Z"
+      fill={locked ? '#FFE878' : '#7F1D1D'}
+      stroke="#160502"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    {locked ? (
+      <>
+        <rect x="6.2" y="8.2" width="5.6" height="4.4" rx="1" fill="#160502" />
+        <path d="M7.2 8.2V6.8a1.8 1.8 0 0 1 3.6 0v1.4" fill="none" stroke="#160502" strokeWidth="1.5" />
+      </>
+    ) : (
+      <path d="M6.4 6.4L11.6 11.6M11.6 6.4L6.4 11.6" stroke="#FEE2E2" strokeWidth="1.8" strokeLinecap="round" />
+    )}
+  </svg>
+);
+
+/** 2013 Glowing Cyan Energy Hex Radar with Crimson + / Sky-Blue - Nature Badges */
+const PartyHexRadar: React.FC<{
+  ratios: Record<StatKey, number>;
+  values: Record<StatKey, number>;
+  naturePlus?: BattleStatKey | null;
+  natureMinus?: BattleStatKey | null;
+  activeKey: StatKey | null;
+  onSelectAxis: (k: StatKey | null) => void;
+  size?: number;
+}> = ({ ratios, values, naturePlus, natureMinus, activeKey, onSelectAxis, size = 286 }) => {
   const uid = useId();
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.285;
+  const axes: ReadonlyArray<{ key: StatKey; label: string; angle: number }> = [
+    { key: 'hp', label: '体力', angle: -90 },
+    { key: 'spatk', label: '特攻', angle: -30 },
+    { key: 'spdef', label: '特防', angle: 30 },
+    { key: 'spd', label: '速度', angle: 90 },
+    { key: 'def', label: '防御', angle: 150 },
+    { key: 'atk', label: '攻击', angle: 210 },
+  ];
+  const pt = (deg: number, scale: number) => {
+    const rad = (deg * Math.PI) / 180;
+    return [cx + Math.cos(rad) * r * scale, cy + Math.sin(rad) * r * scale] as const;
+  };
+  const hexPath = (scale: number) => axes.map((a) => pt(a.angle, scale).join(',')).join(' ');
+  const dataPath = axes
+    .map((a) => pt(a.angle, Math.max(0.18, Math.min(1, ratios[a.key] ?? 0.5))).join(','))
+    .join(' ');
+
   return (
     <svg
-      className={`party-hd-pennant party-hd-pennant--${side}`}
-      viewBox="0 0 24 38"
-      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      style={{ display: 'block', margin: '0 auto', overflow: 'visible' }}
     >
       <defs>
-        <linearGradient id={`pennant-${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#E65236" />
-          <stop offset="56%" stopColor="#B82B16" />
-          <stop offset="100%" stopColor="#7C160A" />
-        </linearGradient>
+        <radialGradient id={`w24CyanFill-${uid}`} cx="50%" cy="48%" r="58%">
+          <stop offset="0%" stopColor="#94FAFF" stopOpacity="0.88" />
+          <stop offset="52%" stopColor="#2CC5FF" stopOpacity="0.68" />
+          <stop offset="100%" stopColor="#0C62C4" stopOpacity="0.54" />
+        </radialGradient>
+        <radialGradient id={`w24CyanHalo-${uid}`} cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stopColor="#38E8FF" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#38E8FF" stopOpacity="0" />
+        </radialGradient>
       </defs>
+      <circle cx={cx} cy={cy} r={r * 1.18} fill={`url(#w24CyanHalo-${uid})`} />
+      {[0.33, 0.66, 1].map((sc, idx) => (
+        <polygon
+          key={sc}
+          points={hexPath(sc)}
+          fill={idx === 2 ? 'rgba(20, 7, 3, 0.7)' : 'none'}
+          stroke={idx === 2 ? '#F4C453' : 'rgba(244, 196, 83, 0.34)'}
+          strokeWidth={idx === 2 ? 2.4 : 1.2}
+        />
+      ))}
+      {axes.map((a) => {
+        const [x, y] = pt(a.angle, 1);
+        return (
+          <line
+            key={a.key}
+            x1={cx}
+            y1={cy}
+            x2={x}
+            y2={y}
+            stroke="rgba(244, 196, 83, 0.4)"
+            strokeWidth="1.2"
+          />
+        );
+      })}
       <polygon
-        points="2,1.5 22,1.5 22,35.5 12,27.5 2,35.5"
-        fill={`url(#pennant-${uid})`}
-        stroke="#2A1608"
-        strokeWidth="2.2"
+        points={dataPath}
+        fill={`url(#w24CyanFill-${uid})`}
+        stroke="#7EF6FF"
+        strokeWidth="3"
         strokeLinejoin="round"
+        style={{ filter: 'drop-shadow(0 0 8px rgba(56, 224, 255, 0.68))' }}
       />
-      <polyline
-        points="5,4.5 19,4.5"
-        fill="none"
-        stroke="#FFE0A3"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        opacity="0.72"
-      />
-      <polyline
-        points="5.5,31 12,25.2 18.5,31"
-        fill="none"
-        stroke="#F8D36A"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity="0.78"
-      />
+      {axes.map((a) => {
+        const [dx, dy] = pt(a.angle, Math.max(0.18, Math.min(1, ratios[a.key] ?? 0.5)));
+        const [lx, ly] = pt(a.angle, 1.38);
+        const val = values[a.key];
+        const isAct = activeKey === a.key;
+        const isBoost = naturePlus === a.key;
+        const isNerf = natureMinus === a.key;
+        const boxW = 62;
+        const boxH = 38;
+        return (
+          <g
+            key={a.key}
+            style={{ cursor: 'pointer' }}
+            onMouseEnter={() => onSelectAxis(a.key)}
+            onMouseLeave={() => onSelectAxis(null)}
+            onClick={() => onSelectAxis(isAct ? null : a.key)}
+          >
+            <circle
+              cx={dx}
+              cy={dy}
+              r={isAct ? 5.6 : 4.2}
+              fill="#E0FCFF"
+              stroke="#0A4C8A"
+              strokeWidth="2"
+            />
+            <rect
+              x={lx - boxW / 2}
+              y={ly - boxH / 2}
+              width={boxW}
+              height={boxH}
+              rx={8}
+              fill={isAct ? '#FFE878' : '#2C0E06'}
+              stroke={isAct ? '#FFFDF2' : isBoost ? '#F87171' : isNerf ? '#38BDF8' : '#D48A24'}
+              strokeWidth={isAct ? 2.4 : 1.8}
+            />
+            <text
+              x={lx - (isBoost || isNerf ? 6 : 0)}
+              y={ly - 3}
+              textAnchor="middle"
+              fontSize="12.5"
+              fontWeight="900"
+              fill={isAct ? '#1E0802' : '#FFE4A3'}
+            >
+              {a.label}
+            </text>
+            {(isBoost || isNerf) && (
+              <>
+                <rect
+                  x={lx + 11}
+                  y={ly - 14}
+                  width={15}
+                  height={14}
+                  rx={4}
+                  fill={isBoost ? '#DC2626' : '#0284C7'}
+                  stroke="#160502"
+                  strokeWidth="1.2"
+                />
+                <text
+                  x={lx + 18.5}
+                  y={ly - 3.5}
+                  textAnchor="middle"
+                  fontSize="11.5"
+                  fontWeight="900"
+                  fill="#FFFFFF"
+                >
+                  {isBoost ? '+' : '-'}
+                </text>
+              </>
+            )}
+            <text
+              x={lx}
+              y={ly + 14}
+              textAnchor="middle"
+              fontSize="14.5"
+              fontWeight="900"
+              fill={isAct ? '#7C2D12' : '#7CEEFF'}
+            >
+              {val}
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 };
@@ -729,6 +924,7 @@ interface PartyLevelUpData {
   displaySpeciesId: string;
   isShiny: boolean;
   expGained: number;
+  dishesUsed?: number;
   gain: LevelUpGain;
 }
 
@@ -737,7 +933,7 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
   data,
   onClose,
 }) => {
-  const { petName, displaySpeciesId, isShiny, expGained, gain } = data;
+  const { petName, displaySpeciesId, isShiny, expGained, dishesUsed, gain } = data;
   const lvDiff = Math.max(1, gain.toLevel - gain.fromLevel);
 
   return (
@@ -765,23 +961,27 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
               color: '#E0F2FE',
             }}
           >
-            {expGained > 0 ? `经验 +${expGained.toLocaleString()}` : `大餐 +${lvDiff} 级`}
+            {expGained > 0
+              ? `经验 +${expGained.toLocaleString()}`
+              : dishesUsed && dishesUsed > 1
+                ? `大餐 ×${dishesUsed} · +${lvDiff} 级`
+                : `大餐 +${lvDiff} 级`}
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '168px 1fr', gap: 14, alignItems: 'stretch' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '176px 1fr', gap: 14, alignItems: 'stretch' }}>
           <div
             style={{
               position: 'relative',
-              height: 186,
+              height: 192,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               borderRadius: 11,
               background:
-                'radial-gradient(circle at 50% 48%, rgba(255, 248, 198, 0.96) 0%, rgba(255, 224, 128, 0.62) 48%, var(--gh-parch-mid) 100%)',
-              border: '2.2px solid var(--gh-ink)',
-              boxShadow: 'inset 0 0 0 2px rgba(255, 253, 240, 0.85), inset 0 -4px 12px rgba(180, 108, 24, 0.24)',
+                'radial-gradient(circle at 50% 48%, rgba(160, 74, 24, 0.92) 0%, #3E1508 58%, #1E0703 100%)',
+              border: '2.2px solid #160502',
+              boxShadow: 'inset 0 0 0 1.8px #F4C453, inset 0 -4px 12px rgba(10, 3, 1, 0.55)',
               overflow: 'hidden',
             }}
           >
@@ -789,18 +989,18 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                width: 136,
-                height: 136,
+                width: 144,
+                height: 144,
                 borderRadius: '50%',
-                border: '2px solid rgba(245, 184, 46, 0.52)',
-                background: 'radial-gradient(circle, rgba(255, 252, 224, 0.72) 0%, transparent 72%)',
+                border: '2px solid rgba(255, 224, 96, 0.52)',
+                background: 'radial-gradient(circle, rgba(255, 232, 130, 0.36) 0%, transparent 72%)',
                 pointerEvents: 'none',
               }}
             />
             <SpriteArt
               speciesId={displaySpeciesId}
               isShiny={isShiny}
-              maxSize={156}
+              maxSize={164}
               alt={petName}
               style={{ position: 'relative', zIndex: 1 }}
             />
@@ -811,13 +1011,13 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
               const after = gain.after[sm.key];
               const delta = gain.delta[sm.key];
               return (
-                <div key={sm.key} className="party-hd-ribbon-row tabular" style={{ height: 26 }}>
+                <div key={sm.key} className="party-hd-ribbon-row tabular" style={{ height: 27 }}>
                   <span className="party-hd-ribbon-tag" style={{ width: 64, fontSize: 11.5 }}>
                     {sm.label}
                   </span>
                   <span className="party-hd-ribbon-val" style={{ fontSize: 13 }}>
                     {after}
-                    {delta > 0 && <span style={{ color: '#15803D', marginLeft: 8 }}>+{delta}</span>}
+                    {delta > 0 && <span style={{ color: '#4ADE80', marginLeft: 8 }}>+{delta}</span>}
                   </span>
                 </div>
               );
@@ -857,8 +1057,21 @@ const PartyLevelUpOverlay: React.FC<{ data: PartyLevelUpData; onClose: () => voi
   );
 };
 
+type StorageSortKey = 'lv100_first' | 'cp' | 'grade' | 'dex';
+
+const STORAGE_SORT_OPTIONS: ReadonlyArray<{ key: StorageSortKey; label: string }> = [
+  { key: 'lv100_first', label: '满级优先' },
+  { key: 'cp', label: '战力' },
+  { key: 'grade', label: '品阶' },
+  { key: 'dex', label: '图鉴号' },
+];
+
+function isHighValueProtected(inst: SpriteInstance): boolean {
+  return inst.level >= MAX_LEVEL || isSpriteShiny(inst);
+}
+
 /* ============================================================================
- * Sunny Ghibli HD 「精灵仓库」浮窗（左 6 宠条 + 右 5×3 卡册 + GhibliSelect）
+ * 2013 Royal Crimson-Mahogany 「精灵仓库」浮窗（满级优先排序 + 满级/异色放生保护锁）
  * ============================================================================ */
 export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
   save,
@@ -869,6 +1082,11 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<ElementType | 'ALL'>('ALL');
+  const [sortBy, setSortBy] = useState<StorageSortKey>('lv100_first');
+  const [protectHighValue, setProtectHighValue] = useState(true);
+  const [releaseMode, setReleaseMode] = useState(false);
+  const [bulkReleaseUids, setBulkReleaseUids] = useState<string[]>([]);
+  const [pendingBulkRelease, setPendingBulkRelease] = useState(false);
   const [page, setPage] = useState(1);
   const [activePartyIdx, setActivePartyIdx] = useState(() => {
     const firstNonStarter = save.party.findIndex((p) => !p.isStarter);
@@ -885,8 +1103,13 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
   }, []);
 
   useLayerEscape(() => {
-    if (pendingRelease) {
+    if (pendingBulkRelease) {
+      setPendingBulkRelease(false);
+    } else if (pendingRelease) {
       setPendingRelease(null);
+    } else if (releaseMode) {
+      setReleaseMode(false);
+      setBulkReleaseUids([]);
     } else if (swapAnchorIdx !== null) {
       setSwapAnchorIdx(null);
     } else {
@@ -910,7 +1133,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
 
   const filteredStorage = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return save.storage.filter((inst) => {
+    const list = save.storage.filter((inst) => {
       const sp = getSpecies(inst.speciesId);
       if (typeFilter !== 'ALL' && !sp.types.includes(typeFilter)) return false;
       if (!q) return true;
@@ -920,7 +1143,33 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
         String(sp.dexId).includes(q)
       );
     });
-  }, [save.storage, query, typeFilter]);
+    return [...list].sort((a, b) => {
+      const spA = getSpecies(a.speciesId);
+      const spB = getSpecies(b.speciesId);
+      if (sortBy === 'lv100_first') {
+        const aMax = a.level >= MAX_LEVEL ? 1 : 0;
+        const bMax = b.level >= MAX_LEVEL ? 1 : 0;
+        if (bMax !== aMax) return bMax - aMax;
+        if (b.level !== a.level) return b.level - a.level;
+        if (b.crownGrade !== a.crownGrade) return b.crownGrade - a.crownGrade;
+        return spA.dexId - spB.dexId;
+      }
+      if (sortBy === 'cp') {
+        const diff = calcPetCp(b, costumeBonus) - calcPetCp(a, costumeBonus);
+        if (diff !== 0) return diff;
+        return b.level - a.level;
+      }
+      if (sortBy === 'grade') {
+        const bShiny = isSpriteShiny(b) ? 1 : 0;
+        const aShiny = isSpriteShiny(a) ? 1 : 0;
+        if (bShiny !== aShiny) return bShiny - aShiny;
+        if (b.crownGrade !== a.crownGrade) return b.crownGrade - a.crownGrade;
+        return b.level - a.level;
+      }
+      if (spA.dexId !== spB.dexId) return spA.dexId - spB.dexId;
+      return b.level - a.level;
+    });
+  }, [save.storage, query, typeFilter, sortBy, costumeBonus]);
 
   const totalPages = Math.max(1, Math.ceil(filteredStorage.length / STORAGE_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -933,7 +1182,18 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
     setPage(1);
     setSelectedRef((prev) => (prev?.zone === 'storage' ? null : prev));
     setPendingRelease(null);
-  }, [query, typeFilter]);
+  }, [query, typeFilter, sortBy]);
+
+  useEffect(() => {
+    if (protectHighValue) {
+      setBulkReleaseUids((prev) =>
+        prev.filter((uid) => {
+          const hit = save.storage.find((s) => s.uid === uid);
+          return Boolean(hit && !hit.isStarter && !isHighValueProtected(hit));
+        }),
+      );
+    }
+  }, [protectHighValue, save.storage]);
 
   useEffect(() => {
     if (page > totalPages) {
@@ -1074,10 +1334,65 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
     onToast(`「${nm}」已放回精灵仓库。`);
   };
 
+  const isLockedFromRelease = (inst: SpriteInstance): boolean =>
+    Boolean(inst.isStarter || (protectHighValue && isHighValueProtected(inst)));
+
+  const toggleBulkReleaseUid = (inst: SpriteInstance) => {
+    if (inst.isStarter) {
+      audio.playSfx('heartPop');
+      onToast(`「${spriteName(inst)}」是你的初始伙伴，受永久保护！`);
+      return;
+    }
+    if (protectHighValue && isHighValueProtected(inst)) {
+      audio.playSfx('errorBuzz');
+      onToast(`「${spriteName(inst)}」受满级/异色保护锁保护！如需放生请先关闭「满级/异色保护」。`);
+      return;
+    }
+    audio.playSfx('cardSnap');
+    setBulkReleaseUids((prev) =>
+      prev.includes(inst.uid) ? prev.filter((u) => u !== inst.uid) : [...prev, inst.uid],
+    );
+  };
+
+  const confirmBulkRelease = () => {
+    const validTargets = bulkReleaseUids
+      .map((uid) => save.storage.find((s) => s.uid === uid))
+      .filter((inst): inst is SpriteInstance => Boolean(inst && !isLockedFromRelease(inst)));
+    if (validTargets.length === 0) {
+      setPendingBulkRelease(false);
+      return;
+    }
+    if (onReleasePet) {
+      for (const t of validTargets) onReleasePet(t.uid);
+    } else {
+      const uidSet = new Set(validTargets.map((t) => t.uid));
+      onUpdateSave((prev) => {
+        const next = ensureV3State(cloneSave(prev));
+        const before = next.storage.length;
+        next.storage = next.storage.filter((s) => !uidSet.has(s.uid) || s.isStarter);
+        const removed = before - next.storage.length;
+        if (removed <= 0) return prev;
+        next.v3.releasedCount = (next.v3.releasedCount ?? 0) + removed;
+        return next;
+      });
+    }
+    setPendingBulkRelease(false);
+    setBulkReleaseUids([]);
+    setReleaseMode(false);
+    setSelectedRef(null);
+    audio.playSfx('heartPop');
+    onToast(`批量爱心放生 ${validTargets.length} 只精灵，全队永久 +${validTargets.length} 战力！`);
+  };
+
   const requestRelease = (inst: SpriteInstance) => {
     if (inst.isStarter) {
       audio.playSfx('heartPop');
       onToast(`「${spriteName(inst)}」是你的初始伙伴，受永久保护！`);
+      return;
+    }
+    if (protectHighValue && isHighValueProtected(inst)) {
+      audio.playSfx('errorBuzz');
+      onToast(`「${spriteName(inst)}」受满级/异色保护锁保护！如需放生请先关闭上方「满级/异色保护」。`);
       return;
     }
     if (save.party.some((p) => p.uid === inst.uid) && save.party.length <= 1) {
@@ -1224,8 +1539,8 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
             {/* Left column: 6 slanted party strips */}
             <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 4, minHeight: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 6px' }}>
-                <span style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>随身出战队伍</span>
-                <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--gh-parch-sub)' }}>
+                <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFF7DF' }}>随身出战队伍</span>
+                <span style={{ fontSize: 11, fontWeight: 800, color: '#F4C453' }}>
                   {swapAnchorIdx !== null ? '点目标位互换' : '拖拽调序 / 互换'}
                 </span>
               </div>
@@ -1321,16 +1636,16 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
               </div>
             </div>
 
-            {/* Right column: Filter bar (with GhibliSelect) + 5x3 grid + Inline bottom action bar */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, overflow: 'hidden' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            {/* Right column: Filter bar + Sort & Protection Bar + 5x3 grid + Inline bottom action bar */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minHeight: 0, overflow: 'hidden' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="搜名称或编号…"
                   className="party-hd-input"
-                  style={{ flex: '1 1 110px', minWidth: 90 }}
+                  style={{ flex: '1 1 100px', minWidth: 84 }}
                 />
                 <button
                   type="button"
@@ -1358,7 +1673,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                         height: 8,
                         borderRadius: '50%',
                         background: TYPE_META[t].bg,
-                        border: '1px solid var(--gh-ink)',
+                        border: '1px solid #160502',
                       }}
                     />
                     {t}
@@ -1370,11 +1685,11 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                   options={extraTypeOptions}
                   placeholder="更多属性…"
                   onChange={(val) => setTypeFilter((val || 'ALL') as ElementType | 'ALL')}
-                  style={{ minWidth: 112 }}
+                  style={{ minWidth: 102 }}
                 />
 
                 {totalPages > 1 && (
-                  <div className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                  <div className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 900, color: '#FFE49E' }}>
                     <button
                       type="button"
                       className="party-hd-pill"
@@ -1410,12 +1725,68 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                 )}
               </div>
 
+              {/* Sort Pills (Lv.100 First default) + Max-Level/Shiny Release Protection Lock + Batch Release Mode */}
+              <div className="w24-store-sort-bar">
+                <div className="w24-store-sort-group" role="group" aria-label="仓库排序">
+                  {STORAGE_SORT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      className={`w24-store-sort-pill ${sortBy === opt.key ? 'is-active' : ''}`}
+                      onClick={() => {
+                        audio.playSfx('cardSnap');
+                        setSortBy(opt.key);
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="w24-store-sort-group">
+                  <button
+                    type="button"
+                    className={`w24-store-lock-toggle ${protectHighValue ? 'is-locked' : ''}`}
+                    aria-pressed={protectHighValue}
+                    title={
+                      protectHighValue
+                        ? '已开启保护：满级 (Lv.100) / 五品 / 异色精灵不可放生'
+                        : '保护已关闭：请谨慎放生高阶精灵'
+                    }
+                    onClick={() => {
+                      audio.playSfx('cardSnap');
+                      setProtectHighValue((v) => !v);
+                    }}
+                  >
+                    <ShieldLockGlyph size={12} locked={protectHighValue} />
+                    <span>满级/异色保护</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`w24-store-sort-pill ${releaseMode ? 'is-active' : ''}`}
+                    onClick={() => {
+                      audio.playSfx('cardSnap');
+                      setReleaseMode((v) => {
+                        if (v) {
+                          setBulkReleaseUids([]);
+                          setPendingBulkRelease(false);
+                        }
+                        return !v;
+                      });
+                    }}
+                  >
+                    {releaseMode ? '退出放生' : '批量放生'}
+                  </button>
+                </div>
+              </div>
+
               {isFilteredEmpty ? (
                 <GhibliEmptySlot
+                  dark
                   label="未找到符合条件的仓库精灵"
                   style={{ flex: 1, gap: 10 }}
                 >
-                  <span style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 900, color: '#FFF7DF' }}>
                     未找到符合条件的仓库精灵
                   </span>
                   <button
@@ -1438,7 +1809,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                     display: 'grid',
                     gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                     gridTemplateRows: 'repeat(3, minmax(0, 1fr))',
-                    gap: 8,
+                    gap: 6,
                   }}
                 >
                   {Array.from({ length: STORAGE_PAGE_SIZE }).map((_, idx) => {
@@ -1449,13 +1820,19 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                     const sSp = getSpecies(inst.speciesId);
                     const tm = TYPE_META[sSp.types[0]];
                     const nm = spriteName(inst);
-                    const isSel = selectedPet?.zone === 'storage' && selectedPet.inst.uid === inst.uid;
+                    const effShiny = isSpriteShiny(inst);
+                    const isProtected = isLockedFromRelease(inst);
+                    const isBulkPicked = bulkReleaseUids.includes(inst.uid);
+                    const isSel = releaseMode
+                      ? isBulkPicked
+                      : selectedPet?.zone === 'storage' && selectedPet.inst.uid === inst.uid;
                     return (
                       <button
                         key={inst.uid}
                         type="button"
-                        draggable
+                        draggable={!releaseMode}
                         onDragStart={(e) => {
+                          if (releaseMode) return;
                           e.dataTransfer.effectAllowed = 'move';
                           e.dataTransfer.setData('text/plain', `storage:${inst.uid}`);
                           setDragItem({ zone: 'storage', uid: inst.uid });
@@ -1465,22 +1842,33 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                           setDropPartyIdx(null);
                         }}
                         onClick={() => {
+                          if (releaseMode) {
+                            toggleBulkReleaseUid(inst);
+                            return;
+                          }
                           audio.playSfx('cardSnap');
                           setSelectedRef({ zone: 'storage', uid: inst.uid });
                           setPendingRelease(null);
                         }}
                         onDoubleClick={() => {
+                          if (releaseMode) return;
                           if (save.party.length < MAX_PARTY_SIZE) handleWithdraw(inst.uid);
                           else swapStorageIntoPartySlot(inst.uid, safePartyIdx);
                         }}
-                        title={`${nm} Lv.${inst.level} · 可拖到左侧出战位互换`}
+                        title={
+                          releaseMode
+                            ? isProtected
+                              ? `${nm} Lv.${inst.level} · 受保护锁保护，无法放生`
+                              : `${nm} Lv.${inst.level} · 点击勾选批量放生`
+                            : `${nm} Lv.${inst.level} · 可拖到左侧出战位互换`
+                        }
                         className={`party-hd-store-card ${isSel ? 'is-selected' : ''}`}
                       >
                         <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
                           <span
                             className="party-hd-stroke-sm"
                             style={{
-                              fontSize: 11,
+                              fontSize: 10.5,
                               fontWeight: 900,
                               color: '#FFF6DF',
                               whiteSpace: 'nowrap',
@@ -1492,7 +1880,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                           </span>
                           <span
                             style={{
-                              fontSize: 9.5,
+                              fontSize: 9,
                               fontWeight: 900,
                               padding: '1px 4px',
                               borderRadius: 4,
@@ -1507,14 +1895,28 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                           </span>
                         </div>
                         <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                          <SpriteArt speciesId={getDisplaySpeciesId(inst)} isShiny={inst.isShiny} maxSize={64} alt={nm} />
+                          <SpriteArt speciesId={getDisplaySpeciesId(inst)} isShiny={effShiny} maxSize={58} alt={nm} />
                         </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-                          <span className="tabular party-hd-stroke-sm" style={{ fontSize: 10.5, fontWeight: 900, color: '#FFE49E', lineHeight: 1 }}>
-                            Lv.{inst.level}
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+                          {inst.level >= MAX_LEVEL ? (
+                            <span className="w24-store-lv100-badge tabular">Lv.100</span>
+                          ) : (
+                            <span className="tabular party-hd-stroke-sm" style={{ fontSize: 10, fontWeight: 900, color: '#FFE49E', lineHeight: 1 }}>
+                              Lv.{inst.level}
+                            </span>
+                          )}
+                          <CrownStrip quality={inst.crownGrade} isShiny={effShiny} size={8} />
+                        </div>
+                        {isProtected && (
+                          <span className="w24-store-lock-badge" title="受满级/异色保护锁保护">
+                            <ShieldLockGlyph size={11} locked />
                           </span>
-                          <CrownStrip quality={inst.crownGrade} isShiny={inst.isShiny} size={9} />
-                        </div>
+                        )}
+                        {releaseMode && !isProtected && (
+                          <span className={`w24-store-card-check ${isBulkPicked ? 'is-selected' : ''}`}>
+                            {isBulkPicked ? '✓' : ''}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1524,21 +1926,70 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
               {/* Fixed-height bottom action bar — inline release confirmation (NO role="dialog") */}
               <div
                 style={{
-                  height: 52,
+                  height: 50,
                   flexShrink: 0,
                   padding: '0 12px',
                   borderRadius: 9,
-                  background: pendingRelease
-                    ? 'linear-gradient(180deg, #7F1D1D 0%, #450A0A 100%)'
-                    : 'linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-deep) 100%)',
-                  border: `2px solid ${pendingRelease ? '#FCA5A5' : 'var(--gh-ink)'}`,
+                  background:
+                    pendingRelease || pendingBulkRelease
+                      ? 'linear-gradient(180deg, #7F1D1D 0%, #450A0A 100%)'
+                      : 'linear-gradient(180deg, #4B1B0C 0%, #240903 100%)',
+                  border: `2px solid ${pendingRelease || pendingBulkRelease ? '#FCA5A5' : '#C47522'}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 10,
                 }}
               >
-                {pendingRelease ? (
+                {pendingBulkRelease ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                      <img src={assetUrl(UI_ICON.heart)} alt="" aria-hidden="true" onError={handleImgError} style={{ width: 20, height: 20, flexShrink: 0 }} />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, lineHeight: 1.25 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FEE2E2' }}>
+                          确认批量放生已选 {bulkReleaseUids.length} 只精灵？
+                        </span>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: '#FCA5A5' }}>
+                          全队永久 +{bulkReleaseUids.length} 战力 · 放生后不可找回
+                        </span>
+                      </div>
+                    </div>
+                    <div style={{ display: 'inline-flex', gap: 8, flexShrink: 0 }}>
+                      <button type="button" className="party-hd-btn party-hd-btn--copper" onClick={() => setPendingBulkRelease(false)}>
+                        取消
+                      </button>
+                      <button type="button" className="party-hd-btn party-hd-btn--danger" onClick={confirmBulkRelease}>
+                        确认批量放生
+                      </button>
+                    </div>
+                  </>
+                ) : releaseMode ? (
+                  <>
+                    <span className="tabular" style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE8A3' }}>
+                      批量放生模式 · 已选 {bulkReleaseUids.length} 只（{protectHighValue ? '满级/异色已锁定保护' : '保护锁已关'}）
+                    </span>
+                    <div style={{ display: 'inline-flex', gap: 8, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="party-hd-btn party-hd-btn--copper"
+                        onClick={() => {
+                          setReleaseMode(false);
+                          setBulkReleaseUids([]);
+                        }}
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        className="party-hd-btn party-hd-btn--danger"
+                        disabled={bulkReleaseUids.length === 0}
+                        onClick={() => setPendingBulkRelease(true)}
+                      >
+                        放生所选 ({bulkReleaseUids.length})
+                      </button>
+                    </div>
+                  </>
+                ) : pendingRelease ? (
                   <>
                     <div
                       data-role="release-confirm-text"
@@ -1547,7 +1998,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                       <img src={assetUrl(UI_ICON.heart)} alt="" aria-hidden="true" onError={handleImgError} style={{ width: 20, height: 20, flexShrink: 0 }} />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, lineHeight: 1.25 }}>
                         <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FEE2E2', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {pendingRelease.level >= 50 || pendingRelease.isShiny || pendingRelease.crownGrade >= 5
+                          {pendingRelease.level >= 50 || isSpriteShiny(pendingRelease)
                             ? `高阶/稀有伙伴！确认放生「${spriteName(pendingRelease)} Lv.${pendingRelease.level}」？`
                             : `确认放生「${spriteName(pendingRelease)} Lv.${pendingRelease.level}」？`}
                         </span>
@@ -1570,11 +2021,11 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                       <div
                         style={{
-                          width: 38,
-                          height: 38,
+                          width: 36,
+                          height: 36,
                           borderRadius: 7,
-                          background: 'var(--gh-parch-hi)',
-                          border: '1.8px solid var(--gh-ink)',
+                          background: '#220904',
+                          border: '1.8px solid #F4C453',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -1583,8 +2034,8 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                       >
                         <SpriteArt
                           speciesId={getDisplaySpeciesId(selectedPet.inst)}
-                          isShiny={selectedPet.inst.isShiny}
-                          maxSize={34}
+                          isShiny={isSpriteShiny(selectedPet.inst)}
+                          maxSize={32}
                           alt={spriteName(selectedPet.inst)}
                         />
                       </div>
@@ -1597,7 +2048,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                             Lv.{selectedPet.inst.level}
                           </span>
                         </div>
-                        <CrownStrip quality={selectedPet.inst.crownGrade} isShiny={selectedPet.inst.isShiny} size={10} />
+                        <CrownStrip quality={selectedPet.inst.crownGrade} isShiny={isSpriteShiny(selectedPet.inst)} size={10} />
                       </div>
                     </div>
 
@@ -1666,21 +2117,27 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                       <button
                         type="button"
                         className="party-hd-btn party-hd-btn--danger"
-                        disabled={selectedPet.inst.isStarter}
+                        disabled={isLockedFromRelease(selectedPet.inst)}
                         onClick={() => requestRelease(selectedPet.inst)}
                         title={
                           selectedPet.inst.isStarter
                             ? '初始伙伴受永久保护，不可放生'
-                            : '爱心放生：全队永久 +1 战力'
+                            : protectHighValue && isHighValueProtected(selectedPet.inst)
+                              ? '受满级/异色保护锁保护，关闭保护后可放生'
+                              : '爱心放生：全队永久 +1 战力'
                         }
                       >
-                        {selectedPet.inst.isStarter ? '受保护' : '爱心放生'}
+                        {selectedPet.inst.isStarter
+                          ? '受保护'
+                          : protectHighValue && isHighValueProtected(selectedPet.inst)
+                            ? '保护中'
+                            : '爱心放生'}
                       </button>
                     </div>
                   </>
                 ) : (
                   <span style={{ fontSize: 12.5, color: '#FFF3D4', fontWeight: 800 }}>
-                    点选左侧出战精灵或右侧仓库卡册即可编队互换。
+                    满级伙伴默认置顶 · 点选左侧出战精灵或右侧仓库卡册即可编队互换。
                   </span>
                 )}
               </div>
@@ -1839,9 +2296,9 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
                     speciesId={dispId}
                     petName={nm}
                     primaryType={sp.types[0]}
-                    isShiny={sprite.isShiny}
+                    isShiny={isSpriteShiny(sprite)}
                     crownGrade={sprite.crownGrade}
-                    maxSpriteSize={140}
+                    maxSpriteSize={146}
                     compact
                     centered
                   />
@@ -1868,11 +2325,11 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ flex: 1, height: 2, background: 'linear-gradient(90deg, transparent, #8E4A20)' }} />
-                <span style={{ fontSize: 13, fontWeight: 900, color: 'var(--gh-parch-ink)', letterSpacing: '0.08em' }}>
+                <span style={{ flex: 1, height: 2, background: 'linear-gradient(90deg, transparent, #F4C453)' }} />
+                <span style={{ fontSize: 13, fontWeight: 900, color: '#FFE8A3', letterSpacing: '0.08em' }}>
                   已有出战招式
                 </span>
-                <span style={{ flex: 1, height: 2, background: 'linear-gradient(90deg, #8E4A20, transparent)' }} />
+                <span style={{ flex: 1, height: 2, background: 'linear-gradient(90deg, #F4C453, transparent)' }} />
               </div>
 
               {/* 2x2 equipped octagonal element cards */}
@@ -1900,6 +2357,7 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
                         }}
                       >
                         <GhibliEmptySlot
+                          dark
                           label={`空招式槽 ${slotIdx + 1}`}
                           style={{ height: 64, width: '100%', padding: '4px 8px' }}
                         />
@@ -1933,15 +2391,15 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
                       fontSize: 12,
                       fontWeight: 700,
                       lineHeight: 1.35,
-                      color: 'var(--gh-parch-ink)',
-                      background: 'rgba(255, 252, 240, 0.85)',
-                      border: '1.6px solid rgba(110, 62, 22, 0.5)',
+                      color: '#FFF6E0',
+                      background: 'rgba(20, 7, 3, 0.72)',
+                      border: '1.6px solid rgba(244, 196, 83, 0.45)',
                       borderRadius: 8,
                       padding: '6px 10px',
                       minHeight: 40,
                     }}
                   >
-                    <strong style={{ color: '#9A3412' }}>{previewSkill.name}</strong>
+                    <strong style={{ color: '#FFE878' }}>{previewSkill.name}</strong>
                     {' · '}
                     {previewSkill.power > 0 ? `威力 ${previewSkill.power}` : '辅助强化'}
                     {' · 命中 '}
@@ -2022,15 +2480,15 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
                 gap: 8,
                 minHeight: 0,
                 overflow: 'hidden',
-                borderLeft: '2px solid rgba(110, 62, 22, 0.28)',
+                borderLeft: '2px solid rgba(244, 196, 83, 0.28)',
                 paddingLeft: 14,
               }}
             >
               <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--gh-parch-ink)', letterSpacing: '0.08em' }}>
+                <div style={{ fontSize: 16, fontWeight: 900, color: '#FFF3A8', letterSpacing: '0.08em' }}>
                   可替换技能
                 </div>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gh-parch-sub)', marginTop: 2 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#E3C7A1', marginTop: 2 }}>
                   点选招式后点「替换招式」（双击直换）
                 </div>
               </div>
@@ -2075,7 +2533,7 @@ export const SkillAwakenModal: React.FC<SkillAwakenModalProps> = ({
                 })}
               </div>
 
-              <div style={{ textAlign: 'center', fontSize: 11.5, fontWeight: 800, color: 'var(--gh-parch-sub)', flexShrink: 0 }}>
+              <div style={{ textAlign: 'center', fontSize: 11.5, fontWeight: 800, color: '#E3C7A1', flexShrink: 0 }}>
                 已领悟 {poolIds.length} 招 · 当前目标第 {activeSlot + 1} 槽
               </div>
             </div>
@@ -2140,12 +2598,15 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   const [itemSub, setItemSub] = useState<ItemSubFilter>('all');
   const [itemPage, setItemPage] = useState(1);
   const [selectedItemId, setSelectedItemId] = useState<string>('donut_small');
+  const [itemPopSlot, setItemPopSlot] = useState<number | null>(null);
   const [itemQty, setItemQty] = useState<number>(1);
+  const [itemQtyInput, setItemQtyInput] = useState<string>('1');
   const [evStat, setEvStat] = useState<StatKey>('atk');
   const [targetNature, setTargetNature] = useState<string>('固执Ⅱ');
   const [natureMode, setNatureMode] = useState<'preset' | 'upgrade'>('upgrade');
 
   const [feedPop, setFeedPop] = useState<{ id: number; text: string } | null>(null);
+  const [shinyBurstMsg, setShinyBurstMsg] = useState<{ id: number; text: string } | null>(null);
   const [levelUpData, setLevelUpData] = useState<PartyLevelUpData | null>(null);
 
   useEffect(() => {
@@ -2161,6 +2622,8 @@ export const PartyModal: React.FC<PartyModalProps> = ({
       e.stopImmediatePropagation();
       if (levelUpData) {
         setLevelUpData(null);
+      } else if (itemPopSlot !== null) {
+        setItemPopSlot(null);
       } else if (showSixStarDrawer) {
         setShowSixStarDrawer(false);
       } else if (swapSourceIdx !== null) {
@@ -2171,7 +2634,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [showStorage, skillModalSlot, levelUpData, showSixStarDrawer, swapSourceIdx, onClose]);
+  }, [showStorage, skillModalSlot, levelUpData, itemPopSlot, showSixStarDrawer, swapSourceIdx, onClose]);
 
   useEffect(() => {
     if (initialTab) setTab(normalizeTab(initialTab));
@@ -2204,17 +2667,22 @@ export const PartyModal: React.FC<PartyModalProps> = ({
 
   useEffect(() => {
     setItemPage(1);
+    setItemPopSlot(null);
     setSelectedItemId((cur) => {
       if (visiblePetItems.some((i) => i.id === cur)) return cur;
       const ownedHit = visiblePetItems.find((i) => (save.items[i.id] ?? 0) > 0);
       return (ownedHit ?? visiblePetItems[0])?.id ?? cur;
     });
     setItemQty(1);
+    setItemQtyInput('1');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemSub]);
 
   useEffect(() => {
-    if (tab !== 'items') return;
+    if (tab !== 'items') {
+      setItemPopSlot(null);
+      return;
+    }
     setSelectedItemId((cur) => {
       if (visiblePetItems.some((i) => i.id === cur) && (save.items[cur] ?? 0) > 0) return cur;
       const ownedHit = visiblePetItems.find((i) => (save.items[i.id] ?? 0) > 0);
@@ -2275,7 +2743,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
               className="party-hd-parchment"
               style={{ alignItems: 'center', justifyContent: 'center', gap: 12 }}
             >
-              <span style={{ fontSize: 15, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+              <span style={{ fontSize: 15, fontWeight: 900, color: '#FFF7DF' }}>
                 随身队伍还没有精灵哦！
               </span>
               {save.storage.length > 0 && (
@@ -2325,7 +2793,8 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   const canRegularEvolve = Boolean(sp.evolvesTo && sp.evolveLevel && selected.level >= sp.evolveLevel);
   const canMegaEvolve = Boolean(!canRegularEvolve && sp.megaTo && selected.level >= 40);
   const isFollowing = selectedIndex === 0 && save.followUid === selected.uid;
-  const isPrismatic = selected.crownGrade >= 5 || selected.isShiny;
+  const effectiveShiny = isSpriteShiny(selected);
+  const isPrismatic = effectiveShiny;
 
   const sixStars = evaluateSixStars(selected);
   const litStarCount = sixStars.filter((s) => s.lit).length;
@@ -2355,8 +2824,17 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   const activeItem = ITEMS[selectedItemId] ?? visiblePetItems[0] ?? allPetItems[0];
   const activeItemOwned = activeItem ? (save.items[activeItem.id] ?? 0) : 0;
   const activePill = activeItem ? getItemEffectPill(activeItem) : null;
-  const maxStepQty = activeItem && supportsBatchQty(activeItem) ? Math.max(1, Math.min(activeItemOwned || 1, 10)) : 1;
+  const maxStepQty = activeItem && supportsBatchQty(activeItem)
+    ? activeItem.levelUpOne
+      ? Math.max(1, Math.min(activeItemOwned || 1, Math.max(1, MAX_LEVEL - selected.level), 99))
+      : Math.max(1, Math.min(activeItemOwned || 1, 99))
+    : 1;
   const clampedQty = Math.max(1, Math.min(itemQty, maxStepQty));
+  const setBoundedQty = (nextVal: number) => {
+    const clean = Math.max(1, Math.min(maxStepQty, Math.floor(nextVal) || 1));
+    setItemQty(clean);
+    setItemQtyInput(String(clean));
+  };
   const upgradedNature = getUpgradedNatureName(selected.nature);
   const resolvedNextNature = natureMode === 'upgrade' ? upgradedNature : targetNature;
 
@@ -2381,10 +2859,48 @@ export const PartyModal: React.FC<PartyModalProps> = ({
           })
     : { ok: false, reason: '请选择道具' };
 
+  const liveItemPreview = (() => {
+    if (!activeItem || !activeItemCheck.ok) return null;
+    const actualUsed = computeActualQty(activeItem, selected, clampedQty, activeItemOwned, evStat, costumeBonus);
+    if (actualUsed <= 0) return '当前已满，无需再消耗';
+    if (activeItem.levelUpOne) {
+      const targetLv = Math.min(MAX_LEVEL, selected.level + actualUsed);
+      return `消耗 ×${actualUsed} → 预计直升 Lv.${selected.level} → Lv.${targetLv}`;
+    }
+    if (activeItem.expAmount) {
+      const totalExp = activeItem.expAmount * actualUsed;
+      const sim = cloneSprite(selected);
+      addExp(sim, totalExp, costumeBonus);
+      return `消耗 ×${actualUsed} · 经验 +${totalExp.toLocaleString()} → 预计 Lv.${sim.level}`;
+    }
+    if (activeItem.healHp) {
+      const healed = Math.min(stats.hp - selected.hp, activeItem.healHp * actualUsed);
+      return `消耗 ×${actualUsed} → 预计恢复 +${healed} 体力（${selected.hp}→${selected.hp + healed}）`;
+    }
+    if (activeItem.evBoost) {
+      const statLbl = STAT_META.find((s) => s.key === evStat)?.label ?? '能力';
+      const room = Math.min(MAX_EV_TOTAL - totalEv, MAX_EV_SINGLE - selected.evs[evStat]);
+      const added = Math.min(room, activeItem.evBoost * actualUsed);
+      return `消耗 ×${actualUsed} → ${statLbl}努力 +${added}（${selected.evs[evStat]}→${selected.evs[evStat] + added}）`;
+    }
+    if (activeItem.natureTonic) {
+      return natureMode === 'upgrade' && upgradedNature
+        ? `将升阶为【${upgradedNature}】性格（强化原有增幅）`
+        : `目标【${targetNature}】：${formatNatureTip(targetNature)}`;
+    }
+    return activeItem.description;
+  })();
+
   const popFeedback = (text: string) => {
     const id = Date.now();
     setFeedPop({ id, text });
     window.setTimeout(() => setFeedPop((cur) => (cur?.id === id ? null : cur)), 1120);
+  };
+
+  const triggerShinyBurst = (text: string) => {
+    const id = Date.now();
+    setShinyBurstMsg({ id, text });
+    window.setTimeout(() => setShinyBurstMsg((cur) => (cur?.id === id ? null : cur)), 2650);
   };
 
   const swapPartyOrder = (fromIdx: number, toIdx: number) => {
@@ -2529,31 +3045,51 @@ export const PartyModal: React.FC<PartyModalProps> = ({
       audio.playSfx(gain ? 'levelUp' : 'heartPop');
       popFeedback(gain ? `升到 Lv.${gain.toLevel}！` : `经验 +${totalExp.toLocaleString()}`);
       if (gain) {
-        setLevelUpData({ petName: displayName, displaySpeciesId, isShiny: selected.isShiny, expGained: totalExp, gain });
+        setLevelUpData({ petName: displayName, displaySpeciesId, isShiny: effectiveShiny, expGained: totalExp, gain });
       } else {
         onToast(`${displayName} 吃下 ${activeItem.name} ×${useCount}，经验 +${totalExp.toLocaleString()}！`);
       }
+      setBoundedQty(1);
       return;
     }
 
     if (activeItem.levelUpOne) {
-      const gain = useLevelUpDish(cloneSprite(selected), costumeBonus);
-      if (!gain) {
+      const previewRes = applyBatchLevelUpDishes(cloneSprite(selected), useCount, costumeBonus);
+      if (!previewRes.gain || previewRes.used <= 0) {
         audio.playSfx('errorBuzz');
         onToast(`「${displayName}」已经满级啦！`);
         return;
       }
+      const actualUsed = previewRes.used;
+      const gain = previewRes.gain;
       onUpdateSave((prev) => {
         const next = cloneSave(prev);
         const t = next.party.find((p) => p.uid === selected.uid);
         if (!t || (next.items[activeItem.id] ?? 0) <= 0) return prev;
-        next.items[activeItem.id] -= 1;
-        useLevelUpDish(t, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus);
+        const canSpend = Math.min(actualUsed, next.items[activeItem.id] ?? 0);
+        const applied = applyBatchLevelUpDishes(
+          t,
+          canSpend,
+          COSTUMES_BY_ID[next.equippedCostumeId]?.bonus,
+        );
+        if (applied.used <= 0) return prev;
+        next.items[activeItem.id] -= applied.used;
         return next;
       });
       audio.playSfx('levelUp');
       popFeedback(`直升 Lv.${gain.toLevel}！`);
-      setLevelUpData({ petName: displayName, displaySpeciesId, isShiny: selected.isShiny, expGained: 0, gain });
+      setLevelUpData({
+        petName: displayName,
+        displaySpeciesId,
+        isShiny: effectiveShiny,
+        expGained: 0,
+        dishesUsed: actualUsed,
+        gain,
+      });
+      onToast(
+        `${displayName} 直升 Lv.${gain.fromLevel} → Lv.${gain.toLevel}（消耗 ×${actualUsed}）！`,
+      );
+      setBoundedQty(1);
       return;
     }
 
@@ -2666,17 +3202,27 @@ export const PartyModal: React.FC<PartyModalProps> = ({
     }
 
     if (activeItem.qualityUpgrade) {
+      const res = useQualityCapsule(cloneSprite(selected), costumeBonus);
+      if (!res.ok) {
+        audio.playSfx('errorBuzz');
+        onToast(res.message);
+        return;
+      }
       onUpdateSave((prev) => {
         const next = cloneSave(prev);
         const t = next.party.find((p) => p.uid === selected.uid);
         if (!t || (next.items[activeItem.id] ?? 0) <= 0) return prev;
-        useQualityCapsule(t, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus);
+        const applied = useQualityCapsule(t, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus);
+        if (!applied.ok) return prev;
         next.items[activeItem.id] -= 1;
         return next;
       });
-      audio.playSfx('evolve');
-      popFeedback('品阶提升！');
-      onToast(`「${displayName}」皇冠品阶成功提升！`);
+      audio.playSfx(res.unlockedShiny ? 'evolve' : 'badge');
+      popFeedback(res.unlockedShiny ? '五品异色觉醒！' : `${res.newCrown}品皇冠！`);
+      if (res.unlockedShiny) {
+        triggerShinyBurst(res.message);
+      }
+      onToast(res.message);
       return;
     }
 
@@ -2714,8 +3260,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   ];
 
   const isItemsTab = tab === 'items';
-  const hasExtraItemPicker = Boolean(isItemsTab && (activeItem?.evBoost || (activeItem?.natureTonic && natureMode === 'preset')));
-  const stageSpriteMax = isItemsTab ? (hasExtraItemPicker ? 110 : 148) : 224;
+  const stageSpriteMax = isItemsTab ? 186 : 218;
 
   return (
     <div
@@ -2757,6 +3302,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                     audio.playSfx('cardSnap');
                     setSelectedUid(p.uid);
                     setShowSixStarDrawer(false);
+                    setItemPopSlot(null);
                   }}
                   onStartSwap={() => {
                     if (!p) return;
@@ -2815,29 +3361,33 @@ export const PartyModal: React.FC<PartyModalProps> = ({
           {/* RIGHT MAIN SHOWCASE STAGE + BOTTOM 4 FOLDER TABS */}
           <div className="party-hd-right-wrap">
             <div className="party-hd-wood-frame">
-              {/* Top Arch Elemental Crest Medallion */}
+              {/* Top Arch Elemental Crest Medallion — sits strictly in top bezel (0px overlap with header) */}
               <div className="party-hd-arch-crest" aria-hidden="true">
-                <ElementalCrestGlyph type={primaryType} isPrismatic={isPrismatic} size={36} />
+                <ElementalCrestGlyph type={primaryType} isPrismatic={isPrismatic} size={22} />
               </div>
 
-              {/* Brass Corner Rivets & Pennant Ribbons */}
+              {/* Brass Corner Rivets */}
               <span className="party-hd-rivet party-hd-rivet--tl" aria-hidden="true" />
               <span className="party-hd-rivet party-hd-rivet--tr" aria-hidden="true" />
               <span className="party-hd-rivet party-hd-rivet--bl" aria-hidden="true" />
               <span className="party-hd-rivet party-hd-rivet--br" aria-hidden="true" />
-              <PennantRibbon side="left" />
-              <PennantRibbon side="right" />
 
-              {/* Inner Warm Cream Parchment Canvas */}
+              {/* Inner Royal Crimson-Mahogany Stage */}
               <div className="party-hd-parchment">
-                <StageBallWatermark size={220} opacity={0.055} />
+                <StageBallWatermark size={220} opacity={0.07} />
+
+                {shinyBurstMsg && (
+                  <div key={shinyBurstMsg.id} className="w24-shiny-burst" role="status">
+                    {shinyBurstMsg.text}
+                  </div>
+                )}
 
                 {/* Top Header Bar */}
                 <div className="party-hd-header-bar" style={{ zIndex: showSixStarDrawer ? 26 : 6 }}>
                   {isItemsTab ? (
                     <>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: 274 }}>
-                        <span style={{ fontSize: 12, fontWeight: 900, color: 'var(--gh-parch-ink)', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: 288 }}>
+                        <span style={{ fontSize: 12, fontWeight: 900, color: '#FFE49E', whiteSpace: 'nowrap' }}>
                           升级经验
                         </span>
                         <div
@@ -2845,8 +3395,8 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             flex: 1,
                             height: 15,
                             borderRadius: 999,
-                            background: '#2C1506',
-                            border: '1.6px solid var(--gh-ink)',
+                            background: '#190602',
+                            border: '1.6px solid #160502',
                             overflow: 'hidden',
                             position: 'relative',
                           }}
@@ -2876,8 +3426,8 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                           </span>
                         </div>
                       </div>
-                      <span style={{ fontSize: 13, fontWeight: 900, color: 'var(--gh-parch-sub)' }}>
-                        点选右侧道具培育「{displayName}」
+                      <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE49E' }}>
+                        点击右侧道具弹出数量标签使用
                       </span>
                     </>
                   ) : (
@@ -2970,7 +3520,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                       </div>
 
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--gh-parch-sub)' }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE49E' }}>
                           亲密：{intimacyWord}
                         </span>
                         <div title={`亲密度 ${friendship}/5（${intimacyWord}）`} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
@@ -2999,14 +3549,14 @@ export const PartyModal: React.FC<PartyModalProps> = ({
 
                 {/* Main Showcase Split: Center Pedestal + Right Tab Content */}
                 <div className="party-hd-stage-grid">
-                  {/* CENTER HERO PEDESTAL COLUMN */}
+                  {/* CENTER HERO PEDESTAL COLUMN (non-overlapping rail + centered pedestal) */}
                   <div className="party-hd-hero-col">
                     {isItemsTab && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 4px', marginBottom: 2 }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 900, color: 'var(--gh-parch-ink)', width: 28 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 2px' }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 900, color: '#FFE49E', width: 28 }}>
                           体力
                         </span>
-                        <div className="party-hd-hp-track" style={{ height: 13 }}>
+                        <div className="party-hd-hp-track" style={{ height: 14 }}>
                           <div
                             className="party-hd-hp-fill"
                             style={{
@@ -3021,32 +3571,30 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                       </div>
                     )}
 
-                    {/* Orbiting Hand-Painted Medallions */}
-                    <div className="party-hd-medallions" style={{ top: isItemsTab ? 20 : 4 }}>
-                      <button
-                        type="button"
-                        className={`party-hd-medallion ${isShowingBase ? 'party-hd-medallion--lit' : ''}`}
-                        disabled={!isEvolved}
-                        onClick={() => handleToggleStage(false)}
-                        title={isEvolved ? '切换最高形态 / 幼体萌态（不影响实力）' : '当前已是初始形态'}
-                        style={isItemsTab ? { width: 50, height: 46 } : undefined}
-                      >
-                        <img src={assetUrl(UI_ICON.stage)} alt="最高形态" onError={handleImgError} />
-                        <span className="party-hd-medallion-label">{isShowingBase ? '幼体萌态' : '最高形态'}</span>
-                      </button>
+                    <div className="party-hd-hero-body">
+                      {/* Dedicated Non-Overlapping Action Medallions Rail */}
+                      <div className="party-hd-medallions">
+                        <button
+                          type="button"
+                          className={`party-hd-medallion ${isShowingBase ? 'party-hd-medallion--lit' : ''}`}
+                          disabled={!isEvolved}
+                          onClick={() => handleToggleStage(false)}
+                          title={isEvolved ? '切换最高形态 / 幼体萌态（不影响实力）' : '当前已是初始形态'}
+                        >
+                          <img src={assetUrl(UI_ICON.stage)} alt="最高形态" onError={handleImgError} />
+                          <span className="party-hd-medallion-label">{isShowingBase ? '幼体萌态' : '最高形态'}</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        className={`party-hd-medallion ${isFollowing ? 'party-hd-medallion--lit' : ''}`}
-                        onClick={handleSetFollow}
-                        title={isFollowing ? '当前正在跟随并首发' : '设为跟随伙伴并排至首位出战'}
-                        style={isItemsTab ? { width: 50, height: 46 } : undefined}
-                      >
-                        <img src={assetUrl(UI_ICON.follow)} alt="跟随" onError={handleImgError} />
-                        <span className="party-hd-medallion-label">{isFollowing ? '跟随中' : '跟随'}</span>
-                      </button>
+                        <button
+                          type="button"
+                          className={`party-hd-medallion ${isFollowing ? 'party-hd-medallion--lit' : ''}`}
+                          onClick={handleSetFollow}
+                          title={isFollowing ? '当前正在跟随并首发' : '设为跟随伙伴并排至首位出战'}
+                        >
+                          <img src={assetUrl(UI_ICON.follow)} alt="跟随" onError={handleImgError} />
+                          <span className="party-hd-medallion-label">{isFollowing ? '跟随中' : '跟随'}</span>
+                        </button>
 
-                      {!isItemsTab && (
                         <button
                           type="button"
                           className="party-hd-medallion"
@@ -3059,39 +3607,40 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                           <img src={assetUrl(UI_ICON.storage)} alt="仓库" onError={handleImgError} />
                           <span className="party-hd-medallion-label">仓库</span>
                         </button>
-                      )}
 
-                      {!isItemsTab && (canRegularEvolve || canMegaEvolve) && (
-                        <button
-                          type="button"
-                          className="party-hd-medallion party-hd-medallion--mega"
-                          onClick={() => {
-                            if (canRegularEvolve) handleEvolve();
-                            else {
-                              audio.playSfx('cardSnap');
-                              onRequestMegaEvo(selected);
-                            }
-                          }}
-                          title={canRegularEvolve ? '点击立即进化！' : '点击觉醒超进化！'}
-                        >
-                          <img src={assetUrl(UI_ICON.mega)} alt={canRegularEvolve ? '进化' : '超进化'} onError={handleImgError} />
-                          <span className="party-hd-medallion-label">{canRegularEvolve ? '进化' : '超进化'}</span>
-                        </button>
-                      )}
+                        {(canRegularEvolve || canMegaEvolve) && (
+                          <button
+                            type="button"
+                            className="party-hd-medallion party-hd-medallion--mega"
+                            onClick={() => {
+                              if (canRegularEvolve) handleEvolve();
+                              else {
+                                audio.playSfx('cardSnap');
+                                onRequestMegaEvo(selected);
+                              }
+                            }}
+                            title={canRegularEvolve ? '点击立即进化！' : '点击觉醒超进化！'}
+                          >
+                            <img src={assetUrl(UI_ICON.mega)} alt={canRegularEvolve ? '进化' : '超进化'} onError={handleImgError} />
+                            <span className="party-hd-medallion-label">{canRegularEvolve ? '进化' : '超进化'}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Animated Hero-Sized Elemental Aura Pedestal */}
+                      <ElementalPedestal
+                        speciesId={displaySpeciesId}
+                        petName={displayName}
+                        primaryType={primaryType}
+                        isShiny={effectiveShiny}
+                        fainted={selected.hp <= 0}
+                        crownGrade={selected.crownGrade}
+                        maxSpriteSize={stageSpriteMax}
+                        compact={isItemsTab}
+                        centered
+                        motionKey={`${selected.uid}:${displaySpeciesId}:${effectiveShiny ? 1 : 0}`}
+                      />
                     </div>
-
-                    {/* Animated Elemental Aura Pedestal */}
-                    <ElementalPedestal
-                      speciesId={displaySpeciesId}
-                      petName={displayName}
-                      primaryType={primaryType}
-                      isShiny={selected.isShiny}
-                      fainted={selected.hp <= 0}
-                      crownGrade={selected.crownGrade}
-                      maxSpriteSize={stageSpriteMax}
-                      compact={isItemsTab}
-                      motionKey={`${selected.uid}:${displaySpeciesId}:${selected.isShiny ? 1 : 0}`}
-                    />
 
                     {/* Floating action pop */}
                     {feedPop && (
@@ -3100,218 +3649,35 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                       </div>
                     )}
 
-                    {/* Bottom of Hero Column: Item Action Card (Items tab) OR Star Tier + 5 Crowns */}
-                    {isItemsTab && activeItem && activePill ? (
-                      <div
-                        style={{
-                          position: 'relative',
-                          zIndex: 9,
-                          padding: '7px 9px',
-                          borderRadius: 9,
-                          background: 'linear-gradient(180deg, var(--gh-wood-hi) 0%, var(--gh-wood-deep) 100%)',
-                          border: '2px solid var(--gh-ink)',
-                          boxShadow: 'inset 0 0 0 1.2px var(--gh-brass-rim)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 5,
-                          flexShrink: 0,
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                            <span style={{ fontSize: 12.5, fontWeight: 900, color: '#FFF7DF', whiteSpace: 'nowrap' }}>
-                              {activeItem.name}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: 10,
-                                fontWeight: 900,
-                                padding: '1px 6px',
-                                borderRadius: 4,
-                                background: activePill.bg,
-                                color: activePill.color,
-                                border: `1px solid ${activePill.border}`,
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {activePill.label}
-                            </span>
-                          </div>
-                          <span className="tabular" style={{ fontSize: 11.5, fontWeight: 900, color: activeItemOwned > 0 ? '#FFE484' : '#FCA5A5', flexShrink: 0 }}>
-                            ×{activeItemOwned}
-                          </span>
-                        </div>
-
-                        {activeItem.evBoost && (
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 3 }}>
-                            {STAT_META.map((sm) => (
-                              <button
-                                key={sm.key}
-                                type="button"
-                                className={`party-hd-pill ${evStat === sm.key ? 'is-active' : ''}`}
-                                onClick={() => {
-                                  audio.playSfx('cardSnap');
-                                  setEvStat(sm.key);
-                                }}
-                                title={`${sm.label} 当前努力值 ${selected.evs[sm.key]}/${MAX_EV_SINGLE}`}
-                                style={{ height: 21, padding: 0, justifyContent: 'center', fontSize: 10.5 }}
-                              >
-                                {sm.label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
-                        {activeItem.natureTonic && (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                              <div className="party-hd-seg" role="group" aria-label="性格培育方式">
-                                <button
-                                  type="button"
-                                  disabled={!upgradedNature}
-                                  className={natureMode === 'upgrade' ? 'is-active' : ''}
-                                  onClick={() => {
-                                    audio.playSfx('cardSnap');
-                                    setNatureMode('upgrade');
-                                  }}
-                                >
-                                  {upgradedNature ? `升→${upgradedNature}` : '已满Ⅲ阶'}
-                                </button>
-                                <button
-                                  type="button"
-                                  className={natureMode === 'preset' ? 'is-active' : ''}
-                                  onClick={() => {
-                                    audio.playSfx('cardSnap');
-                                    setNatureMode('preset');
-                                  }}
-                                >
-                                  定向Ⅱ阶
-                                </button>
-                              </div>
-                              <span style={{ fontSize: 10.5, color: '#FFE49E', fontWeight: 800, whiteSpace: 'nowrap' }}>
-                                现:{selected.nature}
-                              </span>
-                            </div>
-                            {natureMode === 'preset' && (
-                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 3 }}>
-                                {POPULAR_T2_NATURE_NAMES.map((natName) => {
-                                  const isCur = selected.nature === natName;
-                                  const tip = formatNatureTip(natName);
-                                  return (
-                                    <button
-                                      key={natName}
-                                      type="button"
-                                      disabled={isCur}
-                                      title={isCur ? `${natName}（当前性格）` : tip}
-                                      className={`party-hd-pill ${targetNature === natName && !isCur ? 'is-active' : ''}`}
-                                      onClick={() => {
-                                        audio.playSfx('cardSnap');
-                                        setTargetNature(natName);
-                                      }}
-                                      style={{ height: 20, padding: 0, justifyContent: 'center', fontSize: 10 }}
-                                    >
-                                      {natName}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        <div
-                          style={{
-                            fontSize: 10.5,
-                            fontWeight: 700,
-                            lineHeight: 1.28,
-                            color: activeItemCheck.ok ? (activeItem.natureTonic ? '#BAE6FD' : '#FFF3D4') : '#FCA5A5',
-                          }}
-                        >
-                          {!activeItemCheck.ok
-                            ? activeItemCheck.reason
-                            : activeItem.natureTonic
-                              ? natureMode === 'upgrade' && upgradedNature
-                                ? `将升阶为【${upgradedNature}】性格（强化原有增幅）`
-                                : `目标【${targetNature}】：${formatNatureTip(targetNature)}`
-                              : activeItem.evBoost
-                                ? `${STAT_META.find((s) => s.key === evStat)?.label}努力值 ${selected.evs[evStat]}/${MAX_EV_SINGLE}，总计 ${totalEv}/${MAX_EV_TOTAL}`
-                                : activeItem.description}
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                          {supportsBatchQty(activeItem) && activeItemOwned > 0 ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              <button
-                                type="button"
-                                className="party-hd-pill"
-                                aria-label="减少数量"
-                                disabled={!activeItemCheck.ok || clampedQty <= 1}
-                                onClick={() => setItemQty((q) => Math.max(1, q - 1))}
-                                style={{ width: 22, height: 22, padding: 0, justifyContent: 'center', fontSize: 13 }}
-                              >
-                                −
-                              </button>
-                              <span className="tabular" style={{ minWidth: 20, textAlign: 'center', fontSize: 12, fontWeight: 900, color: '#FFF7DF' }}>
-                                {clampedQty}
-                              </span>
-                              <button
-                                type="button"
-                                className="party-hd-pill"
-                                aria-label="增加数量"
-                                disabled={!activeItemCheck.ok || clampedQty >= maxStepQty}
-                                onClick={() => setItemQty((q) => Math.min(maxStepQty, q + 1))}
-                                style={{ width: 22, height: 22, padding: 0, justifyContent: 'center', fontSize: 13 }}
-                              >
-                                +
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="tabular" style={{ fontSize: 10.5, fontWeight: 800, color: '#F8D36A' }}>
-                              努力值 {totalEv}/{MAX_EV_TOTAL} · {allMaxIv ? '满天赋' : '可升天赋'}
-                            </span>
-                          )}
-
-                          <button
-                            type="button"
-                            className="party-hd-btn party-hd-btn--gold"
-                            disabled={!activeItemCheck.ok}
-                            onClick={handleUseItem}
-                            style={{ height: 26, padding: '0 14px', fontSize: 12 }}
-                          >
-                            {getActionVerb(activeItem)}
-                          </button>
-                        </div>
+                    {/* Unified Bottom of Hero Column: Royal Gold Star Tier + 5 Crowns (Items use anchored tag popover!) */}
+                    <div
+                      style={{
+                        height: 42,
+                        flexShrink: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '0 10px 0 8px',
+                        borderRadius: 10,
+                        background: 'linear-gradient(180deg, #4E1D0C 0%, #2B0D05 64%, #1E0703 100%)',
+                        border: '2px solid #160502',
+                        boxShadow: 'inset 0 0 0 1.5px #F4C453, 0 2px 0 rgba(14, 4, 1, 0.72)',
+                      }}
+                    >
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                        <HexStarTierCrest
+                          metal={sp.starTier.metal}
+                          stars={sp.starTier.stars}
+                          label={sp.starTier.label}
+                          size={34}
+                        />
+                        <CrownStrip quality={selected.crownGrade} isShiny={effectiveShiny} size={18} />
                       </div>
-                    ) : (
-                      <div
-                        style={{
-                          height: 42,
-                          flexShrink: 0,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 10,
-                          padding: '0 10px 0 8px',
-                          borderRadius: 10,
-                          background: 'linear-gradient(180deg, #FFFDF4 0%, #F6DF9F 64%, #E8C16E 100%)',
-                          border: '2px solid var(--gh-ink)',
-                          boxShadow: 'inset 0 1.5px 0 rgba(255, 255, 248, 0.9), 0 2px 0 rgba(30, 11, 3, 0.55)',
-                        }}
-                      >
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                          <HexStarTierCrest
-                            metal={sp.starTier.metal}
-                            stars={sp.starTier.stars}
-                            label={sp.starTier.label}
-                            size={36}
-                          />
-                          <CrownStrip quality={selected.crownGrade} isShiny={selected.isShiny} size={19} />
-                        </div>
-                        <span className="tabular" style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--gh-parch-ink)', whiteSpace: 'nowrap' }}>
-                          {selected.crownGrade}品{isPrismatic ? ' · 珍稀闪光' : ''}
-                        </span>
-                      </div>
-                    )}
+                      <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: isPrismatic ? '#8CF2FF' : '#FFE88E', whiteSpace: 'nowrap' }}>
+                        {selected.crownGrade}品{isPrismatic ? ' · 珍稀异色' : ''}
+                      </span>
+                    </div>
                   </div>
 
                   {/* RIGHT DETAIL PANE (spring transitions on tab switch) */}
@@ -3340,21 +3706,34 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             <span className="party-hd-ribbon-tag">性 格</span>
                             <span className="party-hd-ribbon-val">{formatNatureDisplay(selected.nature)}</span>
                           </div>
-                          <div style={{ fontSize: 11.5, fontWeight: 800, color: '#0369A1', paddingLeft: 94, marginTop: 3 }}>
-                            {natureSummary}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 90, marginTop: 4, flexWrap: 'wrap' }}>
+                            {nature.plus && nature.minus ? (
+                              <>
+                                <span className="w24-nat-plus">
+                                  {BATTLE_STAT_LABEL[nature.plus]} +{Math.round((nature.plusMult - 1) * 100)}%
+                                </span>
+                                <span className="w24-nat-minus">
+                                  {BATTLE_STAT_LABEL[nature.minus]} -{Math.round((1 - nature.minusMult) * 100)}%
+                                </span>
+                              </>
+                            ) : (
+                              <span style={{ fontSize: 11.5, fontWeight: 800, color: '#8CF0FF' }}>
+                                {natureSummary}
+                              </span>
+                            )}
                           </div>
                         </div>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
-                            <span className="tabular" style={{ fontWeight: 900, color: '#9A3412' }}>
+                            <span className="tabular" style={{ fontWeight: 900, color: '#FFE878' }}>
                               战力 {petCp.toLocaleString()}
                             </span>
-                            <span className="tabular" style={{ fontWeight: 800, color: '#0369A1' }}>
+                            <span className="tabular" style={{ fontWeight: 800, color: '#7CEEFF' }}>
                               {selected.level >= MAX_LEVEL ? '已满级' : `差 ${remainExp.toLocaleString()} 经验升级`}
                             </span>
                           </div>
-                          <div style={{ height: 8, borderRadius: 999, background: '#2C1506', border: '1.5px solid var(--gh-ink)', overflow: 'hidden' }}>
+                          <div style={{ height: 8, borderRadius: 999, background: '#170602', border: '1.5px solid #160502', overflow: 'hidden' }}>
                             <div style={{ width: `${expPct}%`, height: '100%', background: 'linear-gradient(90deg, #64D8FF, #126EC4)' }} />
                           </div>
                         </div>
@@ -3364,9 +3743,9 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             style={{
                               padding: '5px 10px',
                               borderRadius: 8,
-                              background: canRegularEvolve || canMegaEvolve ? '#FEF08A' : 'rgba(110, 62, 22, 0.12)',
-                              border: `1.6px solid ${canRegularEvolve || canMegaEvolve ? '#CA8A04' : 'rgba(110, 62, 22, 0.35)'}`,
-                              color: canRegularEvolve || canMegaEvolve ? '#713F12' : 'var(--gh-parch-ink)',
+                              background: canRegularEvolve || canMegaEvolve ? 'linear-gradient(90deg, #7A4008 0%, #522505 100%)' : 'rgba(20, 7, 3, 0.56)',
+                              border: `1.6px solid ${canRegularEvolve || canMegaEvolve ? '#FFE85E' : 'rgba(244, 196, 83, 0.35)'}`,
+                              color: canRegularEvolve || canMegaEvolve ? '#FFF3A8' : '#EED4AE',
                               fontSize: 12,
                               fontWeight: 900,
                               whiteSpace: 'nowrap',
@@ -3389,9 +3768,9 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                         <div
                           style={{
                             fontSize: 12,
-                            lineHeight: 1.42,
-                            color: 'var(--gh-parch-sub)',
-                            borderTop: '1.5px solid rgba(110, 62, 22, 0.24)',
+                            lineHeight: 1.44,
+                            color: '#EBD3AF',
+                            borderTop: '1.5px solid rgba(244, 196, 83, 0.28)',
                             paddingTop: 6,
                             display: '-webkit-box',
                             WebkitLineClamp: 3,
@@ -3409,30 +3788,32 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                       <div key="tab-stats" className="party-hd-tab-panel" style={{ gap: 8 }}>
                         {!showStatBars ? (
                           <div className="party-hd-radar-stage">
-                            <StatRadarChart
+                            <PartyHexRadar
                               ratios={radarRatios}
                               values={stats}
-                              size={296}
+                              naturePlus={nature.plus}
+                              natureMinus={nature.minus}
+                              size={284}
                               activeKey={hoveredStat}
                               onSelectAxis={setHoveredStat}
-                              variant="ghibli"
                             />
                             <div
                               className="tabular"
                               style={{
-                                fontSize: 13.5,
+                                fontSize: 12.5,
                                 fontWeight: 900,
-                                color: hoveredStat ? '#9A3412' : '#6E3E16',
+                                color: hoveredStat ? '#FFE878' : '#D9BE98',
                                 textAlign: 'center',
-                                marginTop: 4,
+                                marginTop: 2,
                                 padding: '3px 12px',
                                 borderRadius: 999,
-                                background: hoveredStat ? 'rgba(253, 224, 71, 0.45)' : 'rgba(142, 74, 32, 0.08)',
+                                background: hoveredStat ? 'rgba(244, 196, 83, 0.22)' : 'rgba(255, 240, 196, 0.06)',
+                                border: '1px solid rgba(244, 196, 83, 0.26)',
                               }}
                             >
                               {hoveredStat
                                 ? `${STAT_META.find((m) => m.key === hoveredStat)?.label} · 天赋 ${selected.ivs[hoveredStat]}/${MAX_IV} · 努力值 ${selected.evs[hoveredStat]}/${MAX_EV_SINGLE}`
-                                : '点一下任意能力看天赋与努力值'}
+                                : '点一下任意能力看天赋与努力值（红+ 蓝- 为性格修正）'}
                             </div>
                           </div>
                         ) : (
@@ -3442,11 +3823,11 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                               display: 'flex',
                               flexDirection: 'column',
                               justifyContent: 'center',
-                              gap: 10,
+                              gap: 9,
                               padding: '8px 10px',
                               borderRadius: 10,
-                              background: 'rgba(255, 252, 240, 0.72)',
-                              border: '1.8px solid rgba(110, 62, 22, 0.45)',
+                              background: 'rgba(20, 7, 3, 0.72)',
+                              border: '1.8px solid rgba(244, 196, 83, 0.42)',
                             }}
                           >
                             {STAT_META.map((sm) => {
@@ -3457,47 +3838,52 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                               const isBoost = nature.plus === sm.key;
                               const isNerf = nature.minus === sm.key;
                               return (
-                                <div key={sm.key} className="tabular" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <div key={sm.key} className="tabular" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                   <span
                                     style={{
-                                      width: 34,
-                                      fontSize: 12.5,
+                                      width: 52,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 3,
+                                      fontSize: 12,
                                       fontWeight: 900,
-                                      color: isBoost ? '#15803D' : isNerf ? '#B91C1C' : 'var(--gh-parch-ink)',
+                                      color: isBoost ? '#FCA5A5' : isNerf ? '#7DD3FC' : '#FFF7DF',
                                       flexShrink: 0,
                                     }}
                                   >
-                                    {sm.label}
+                                    <span>{sm.label}</span>
+                                    {isBoost && <span className="w24-nat-plus">+</span>}
+                                    {isNerf && <span className="w24-nat-minus">-</span>}
                                   </span>
                                   <span
                                     style={{
-                                      width: 48,
+                                      width: 46,
                                       textAlign: 'center',
-                                      fontSize: 11,
+                                      fontSize: 10.5,
                                       fontWeight: 900,
                                       padding: '1px 4px',
                                       borderRadius: 5,
-                                      background: iv >= MAX_IV ? '#FEF08A' : 'var(--gh-wood-deep)',
-                                      border: '1.2px solid var(--gh-ink)',
-                                      color: iv >= MAX_IV ? '#713F12' : '#FFF7DF',
+                                      background: iv >= MAX_IV ? '#FFE878' : '#3A1508',
+                                      border: '1.2px solid #160502',
+                                      color: iv >= MAX_IV ? '#220902' : '#FFE4B0',
                                       flexShrink: 0,
                                     }}
                                   >
                                     天赋{iv}
                                   </span>
-                                  <div style={{ flex: 1, height: 11, borderRadius: 999, background: '#2C1506', border: '1.4px solid var(--gh-ink)', overflow: 'hidden' }}>
+                                  <div style={{ flex: 1, height: 11, borderRadius: 999, background: '#160502', border: '1.4px solid #6E3914', overflow: 'hidden' }}>
                                     <div style={{ width: `${pct}%`, height: '100%', background: sm.color }} />
                                   </div>
-                                  <span style={{ width: 66, textAlign: 'right', fontSize: 11, fontWeight: 800, color: 'var(--gh-parch-sub)', flexShrink: 0 }}>
+                                  <span style={{ width: 58, textAlign: 'right', fontSize: 11, fontWeight: 800, color: '#DEC19A', flexShrink: 0 }}>
                                     努力 {ev}
                                   </span>
-                                  <span style={{ width: 34, textAlign: 'right', fontSize: 13.5, fontWeight: 900, color: 'var(--gh-parch-ink)', flexShrink: 0 }}>
+                                  <span style={{ width: 34, textAlign: 'right', fontSize: 13.5, fontWeight: 900, color: '#7CEEFF', flexShrink: 0 }}>
                                     {val}
                                   </span>
                                 </div>
                               );
                             })}
-                            <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--gh-parch-sub)', textAlign: 'center', marginTop: 2 }}>
+                            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#E3C7A1', textAlign: 'center', marginTop: 2 }}>
                               天赋最高 {MAX_IV} · 努力值越高，伙伴战斗力越强哦！
                             </div>
                           </div>
@@ -3511,11 +3897,11 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             alignItems: 'center',
                             justifyContent: 'space-between',
                             gap: 8,
-                            borderTop: '1.6px solid rgba(110, 62, 22, 0.24)',
+                            borderTop: '1.6px solid rgba(244, 196, 83, 0.3)',
                             paddingTop: 4,
                           }}
                         >
-                          <span className="tabular" style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                          <span className="tabular" style={{ fontSize: 13, fontWeight: 900, color: '#FFE8A3' }}>
                             努力值 {totalEv}/{MAX_EV_TOTAL}
                           </span>
                           <div style={{ display: 'inline-flex', gap: 6 }}>
@@ -3572,6 +3958,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                                   style={{ padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }}
                                 >
                                   <GhibliEmptySlot
+                                    dark
                                     label={`空招式槽 ${slotIdx + 1} · 点击装入`}
                                     style={{ height: 68, width: '100%', flexDirection: 'row', gap: 8 }}
                                   />
@@ -3602,11 +3989,11 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            borderTop: '1.6px solid rgba(110, 62, 22, 0.24)',
+                            borderTop: '1.6px solid rgba(244, 196, 83, 0.3)',
                             paddingTop: 4,
                           }}
                         >
-                          <span className="tabular" style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
+                          <span className="tabular" style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE8A3' }}>
                             已领悟 {unlockedPoolCount} 招
                           </span>
                           <button
@@ -3624,7 +4011,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                     )}
 
                     {tab === 'items' && (
-                      <div key="tab-items" className="party-hd-tab-panel" style={{ gap: 7 }}>
+                      <div key="tab-items" className="party-hd-tab-panel w24-item-grid-host">
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5, flexShrink: 0 }}>
                           {ITEM_SUB_TABS.map((st) => (
                             <button
@@ -3656,10 +4043,10 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                           {Array.from({ length: PET_ITEMS_PAGE_SIZE }).map((_, slotIdx) => {
                             const it = pagedPetItems[slotIdx];
                             if (!it) {
-                              return <GhibliEmptySlot key={`it-em-${slotIdx}`} data-slot-idx={slotIdx} style={{ padding: 4 }} />;
+                              return <GhibliEmptySlot key={`it-em-${slotIdx}`} dark data-slot-idx={slotIdx} style={{ padding: 4 }} />;
                             }
                             const owned = save.items[it.id] ?? 0;
-                            const isSel = activeItem?.id === it.id;
+                            const isSel = itemPopSlot === slotIdx && activeItem?.id === it.id;
                             const eff = getItemEffectPill(it);
                             return (
                               <button
@@ -3670,8 +4057,14 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                                 title={`${it.name} · ${eff.label}（拥有 ${owned}）`}
                                 onClick={() => {
                                   audio.playSfx('cardSnap');
+                                  if (itemPopSlot === slotIdx && selectedItemId === it.id) {
+                                    setItemPopSlot(null);
+                                    return;
+                                  }
                                   setSelectedItemId(it.id);
                                   setItemQty(1);
+                                  setItemQtyInput('1');
+                                  setItemPopSlot(slotIdx);
                                 }}
                                 className={[
                                   'party-hd-item-tile',
@@ -3688,6 +4081,236 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                           })}
                         </div>
 
+                        {/* Anchored Floating Item Tag Popover (LIVE-#37-5 & LIVE-#35/#36) */}
+                        {itemPopSlot !== null && activeItem && activePill && (() => {
+                          const row = Math.floor(itemPopSlot / 3);
+                          const col = itemPopSlot % 3;
+                          const placeBelow = row <= 1;
+                          const arrowLeftPct = col === 0 ? 16 : col === 1 ? 50 : 84;
+                          const isBatch = supportsBatchQty(activeItem);
+                          const popPos: React.CSSProperties = placeBelow
+                            ? { top: row === 0 ? 104 : 178, left: 0, right: 0, width: '100%' }
+                            : { bottom: row === 3 ? 104 : 178, left: 0, right: 0, width: '100%' };
+                          return (
+                            <div
+                              role="region"
+                              aria-label={`${activeItem.name} 使用窗口`}
+                              className="w24-item-pop"
+                              style={popPos}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`w24-item-pop-arrow${placeBelow ? '' : ' w24-item-pop-arrow--bottom'}`}
+                                style={
+                                  placeBelow
+                                    ? { top: -7, left: `calc(${arrowLeftPct}% - 6px)` }
+                                    : { bottom: -7, left: `calc(${arrowLeftPct}% - 6px)` }
+                                }
+                              />
+                              <div className="w24-item-pop-head">
+                                <div className="w24-item-pop-title">
+                                  <ItemSpriteIcon itemId={activeItem.id} size={22} />
+                                  <span className="w24-item-pop-name">{activeItem.name}</span>
+                                  <span
+                                    className="w24-item-pop-badge"
+                                    style={{
+                                      background: activePill.bg,
+                                      color: activePill.color,
+                                      border: `1px solid ${activePill.border}`,
+                                    }}
+                                  >
+                                    {activePill.label}
+                                  </span>
+                                </div>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                  <span
+                                    className="tabular"
+                                    style={{
+                                      fontSize: 11.5,
+                                      fontWeight: 900,
+                                      color: activeItemOwned > 0 ? '#FFE878' : '#FCA5A5',
+                                    }}
+                                  >
+                                    持有 ×{activeItemOwned}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="w24-item-pop-close"
+                                    aria-label="收起道具窗口"
+                                    onClick={() => setItemPopSlot(null)}
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              </div>
+
+                              {activeItem.evBoost && (
+                                <div className="w24-item-ev-grid">
+                                  {STAT_META.map((sm) => (
+                                    <button
+                                      key={sm.key}
+                                      type="button"
+                                      className={`party-hd-pill ${evStat === sm.key ? 'is-active' : ''}`}
+                                      onClick={() => {
+                                        audio.playSfx('cardSnap');
+                                        setEvStat(sm.key);
+                                      }}
+                                      title={`${sm.label} 当前努力值 ${selected.evs[sm.key]}/${MAX_EV_SINGLE}`}
+                                      style={{ height: 22, padding: 0, justifyContent: 'center', fontSize: 10.5 }}
+                                    >
+                                      {sm.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {activeItem.natureTonic && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                                    <div className="party-hd-seg" role="group" aria-label="性格培育方式">
+                                      <button
+                                        type="button"
+                                        disabled={!upgradedNature}
+                                        className={natureMode === 'upgrade' ? 'is-active' : ''}
+                                        onClick={() => {
+                                          audio.playSfx('cardSnap');
+                                          setNatureMode('upgrade');
+                                        }}
+                                      >
+                                        {upgradedNature ? `升→${upgradedNature}` : '已满Ⅲ阶'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={natureMode === 'preset' ? 'is-active' : ''}
+                                        onClick={() => {
+                                          audio.playSfx('cardSnap');
+                                          setNatureMode('preset');
+                                        }}
+                                      >
+                                        定向Ⅱ阶
+                                      </button>
+                                    </div>
+                                    <span style={{ fontSize: 10.5, color: '#FFE49E', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                                      现:{selected.nature}
+                                    </span>
+                                  </div>
+                                  {natureMode === 'preset' && (
+                                    <div className="w24-item-nature-grid">
+                                      {POPULAR_T2_NATURE_NAMES.map((natName) => {
+                                        const isCur = selected.nature === natName;
+                                        return (
+                                          <button
+                                            key={natName}
+                                            type="button"
+                                            disabled={isCur}
+                                            title={isCur ? `${natName}（当前性格）` : formatNatureTip(natName)}
+                                            className={`party-hd-pill ${targetNature === natName && !isCur ? 'is-active' : ''}`}
+                                            onClick={() => {
+                                              audio.playSfx('cardSnap');
+                                              setTargetNature(natName);
+                                            }}
+                                            style={{ height: 21, padding: 0, justifyContent: 'center', fontSize: 10 }}
+                                          >
+                                            {natName}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {isBatch && activeItemOwned > 0 && (
+                                <div className="w24-item-qty-row">
+                                  <button
+                                    type="button"
+                                    className="w24-item-step-btn"
+                                    aria-label="减少数量"
+                                    disabled={!activeItemCheck.ok || clampedQty <= 1}
+                                    onClick={() => setBoundedQty(clampedQty - 1)}
+                                  >
+                                    −
+                                  </button>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={maxStepQty}
+                                    aria-label="使用数量"
+                                    disabled={!activeItemCheck.ok}
+                                    className="w24-item-qty-input tabular"
+                                    value={itemQtyInput}
+                                    onChange={(e) => {
+                                      const raw = e.target.value;
+                                      setItemQtyInput(raw);
+                                      const parsed = Number.parseInt(raw, 10);
+                                      if (Number.isFinite(parsed) && parsed >= 1) {
+                                        setItemQty(Math.min(maxStepQty, parsed));
+                                      }
+                                    }}
+                                    onBlur={() => setBoundedQty(Number.parseInt(itemQtyInput, 10) || 1)}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="w24-item-step-btn"
+                                    aria-label="增加数量"
+                                    disabled={!activeItemCheck.ok || clampedQty >= maxStepQty}
+                                    onClick={() => setBoundedQty(clampedQty + 1)}
+                                  >
+                                    +
+                                  </button>
+                                  <div className="w24-item-chips">
+                                    {(
+                                      [
+                                        { label: '×1', val: 1 },
+                                        { label: '×10', val: 10 },
+                                        { label: '×50', val: 50 },
+                                        { label: 'MAX', val: maxStepQty },
+                                      ] as const
+                                    ).map((chip) => (
+                                      <button
+                                        key={chip.label}
+                                        type="button"
+                                        disabled={!activeItemCheck.ok || (chip.label !== 'MAX' && chip.val > maxStepQty)}
+                                        className={`w24-item-chip tabular ${clampedQty === chip.val ? 'is-active' : ''}`}
+                                        onClick={() => {
+                                          audio.playSfx('cardSnap');
+                                          setBoundedQty(chip.val);
+                                        }}
+                                      >
+                                        {chip.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              <div className={`w24-item-preview tabular ${activeItemCheck.ok ? '' : 'w24-item-preview--err'}`}>
+                                {!activeItemCheck.ok
+                                  ? activeItemCheck.reason
+                                  : liveItemPreview ?? activeItem.description}
+                              </div>
+
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <span className="tabular" style={{ fontSize: 10.5, fontWeight: 800, color: '#E3C7A1' }}>
+                                  努力 {totalEv}/{MAX_EV_TOTAL} · {allMaxIv ? '满天赋' : '可升天赋'}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="party-hd-btn party-hd-btn--gold"
+                                  disabled={!activeItemCheck.ok}
+                                  onClick={handleUseItem}
+                                  style={{ height: 27, padding: '0 16px', fontSize: 12 }}
+                                >
+                                  {isBatch && clampedQty > 1
+                                    ? `${getActionVerb(activeItem)} ×${clampedQty}`
+                                    : getActionVerb(activeItem)}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
                         <div
                           className="tabular"
                           style={{
@@ -3699,7 +4322,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             gap: 12,
                             fontSize: 12,
                             fontWeight: 900,
-                            color: 'var(--gh-parch-ink)',
+                            color: '#FFE49E',
                           }}
                         >
                           <button
@@ -3709,6 +4332,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             disabled={safeItemPage <= 1}
                             onClick={() => {
                               audio.playSfx('pageTurn');
+                              setItemPopSlot(null);
                               setItemPage((p) => Math.max(1, p - 1));
                             }}
                             style={{ padding: '0 8px' }}
@@ -3723,6 +4347,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                             disabled={safeItemPage >= totalItemPages}
                             onClick={() => {
                               audio.playSfx('pageTurn');
+                              setItemPopSlot(null);
                               setItemPage((p) => Math.min(totalItemPages, p + 1));
                             }}
                             style={{ padding: '0 8px' }}
@@ -3786,6 +4411,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                       setTab(t.key);
                       setHoveredSkillSlot(null);
                       setShowSixStarDrawer(false);
+                      setItemPopSlot(null);
                     }}
                   >
                     <HandPaintedIcon name={t.icon} size={15} color={isAct ? '#1E0B03' : '#FFF3A8'} />

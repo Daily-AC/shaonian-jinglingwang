@@ -163,7 +163,7 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
   isShiny = false,
   fainted = false,
   crownGrade = 1,
-  maxSpriteSize = 224,
+  maxSpriteSize = 220,
   compact = false,
   centered = false,
   motionKey,
@@ -171,11 +171,12 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
   const uid = useId();
   const [failedShinyKey, setFailedShinyKey] = React.useState<string | null>(null);
   const typeMeta = TYPE_META[primaryType] ?? TYPE_META['火'];
-  const isPrismatic = crownGrade >= 5 || isShiny;
-  const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
-  const useTintFallback = isShiny && failedShinyKey === activeKey;
-  const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !useTintFallback));
-  const shinyCss = getSpriteShinyFilter(speciesId, isShiny, useTintFallback);
+  const effectiveShiny = Boolean(isShiny || crownGrade >= 5);
+  const isPrismatic = effectiveShiny;
+  const activeKey = `${speciesId}:${effectiveShiny ? 1 : 0}`;
+  const useTintFallback = effectiveShiny && failedShinyKey === activeKey;
+  const src = assetUrl(getSpriteAssetPath(speciesId, effectiveShiny && !useTintFallback));
+  const shinyCss = getSpriteShinyFilter(speciesId, effectiveShiny, useTintFallback);
 
   // Register 3 continuous ambient motions under window.__SNJLW_AMBIENT__['party']
   useEffect(() => {
@@ -389,10 +390,10 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
           className={fainted ? undefined : 'party-hd-sprite-breathe'}
           onError={(e) => {
             if (applyLocalAssetFallback(e.currentTarget)) return;
-            if (isShiny && failedShinyKey !== activeKey) setFailedShinyKey(activeKey);
+            if (effectiveShiny && failedShinyKey !== activeKey) setFailedShinyKey(activeKey);
           }}
           style={{
-            maxWidth: maxSpriteSize,
+            maxWidth: `min(${maxSpriteSize}px, 100%)`,
             maxHeight: maxSpriteSize,
             width: 'auto',
             height: 'auto',
@@ -401,7 +402,7 @@ export const ElementalPedestal: React.FC<ElementalPedestalProps> = ({
             filter: [
               shinyCss,
               fainted ? 'grayscale(0.8) brightness(0.78)' : '',
-              'drop-shadow(0 6px 10px rgba(30, 11, 3, 0.42))',
+              'drop-shadow(0 6px 10px rgba(16, 5, 2, 0.56))',
             ]
               .filter(Boolean)
               .join(' '),

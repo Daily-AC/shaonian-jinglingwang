@@ -4,6 +4,7 @@ import { audio } from '../engine/audio.ts';
 import { resolveHeroCostumeSprite } from './FlashChrome.tsx';
 import { assetUrl } from '../utils/assetUrl.ts';
 import { SpriteBallIcon } from './Icons.tsx';
+import '../styles/wave24-2013.css';
 
 export type DialogueSpeakerOverride =
   | string
@@ -65,7 +66,7 @@ function renderSlicedSegments(segments: TextSegment[], visibleChars: number): Re
     remaining -= slice.length;
     if (seg.bold) {
       nodes.push(
-        <strong key={i} style={{ color: '#8C2505', fontWeight: 900 }}>
+        <strong key={i} style={{ color: '#FFE066', fontWeight: 900 }}>
           {slice}
         </strong>,
       );
@@ -236,35 +237,27 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
       aria-modal="false"
       aria-label={`${speakerName}的对话`}
       onClick={advance}
+      className="w24-dlg-scrim"
       style={{
-        position: 'absolute',
-        inset: 0,
-        zIndex: 'var(--z-dialogue, 42)',
-        background: 'linear-gradient(180deg, transparent 52%, rgba(16, 6, 2, 0.48) 100%)',
         cursor: hasChoices && !isTyping ? 'default' : 'pointer',
       }}
     >
       <div
-        className="parchment-box"
+        className="w24-dlg-box"
         onClick={(e) => {
           e.stopPropagation();
           advance();
         }}
         style={{
-          position: 'absolute',
-          left: 28,
-          right: 28,
-          bottom: 16,
-          minHeight: 138,
-          padding: hasPortrait ? '18px 22px 16px 168px' : '18px 24px 16px 24px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          overflow: 'visible',
-          animation: 'fadeIn 140ms ease-out',
+          padding: hasPortrait ? '20px 24px 16px 184px' : '20px 24px 16px 24px',
         }}
       >
-        {/* 破框而出的角色全身/半身立绘 */}
+        <span className="w24-dlg-rivet w24-dlg-rivet--tl" aria-hidden="true" />
+        <span className="w24-dlg-rivet w24-dlg-rivet--tr" aria-hidden="true" />
+        <span className="w24-dlg-rivet w24-dlg-rivet--bl" aria-hidden="true" />
+        <span className="w24-dlg-rivet w24-dlg-rivet--br" aria-hidden="true" />
+
+        {/* 破框而出的角色大尺寸半身/全身立绘 */}
         {hasPortrait && portraitSrc ? (
           <img
             src={portraitSrc}
@@ -273,14 +266,14 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
             onError={() => setPortraitFailed(true)}
             style={{
               position: 'absolute',
-              left: 6,
+              left: 8,
               bottom: 0,
-              height: 176,
-              width: 156,
+              height: 194,
+              width: 170,
               objectFit: 'contain',
               objectPosition: 'center bottom',
               pointerEvents: 'none',
-              filter: 'drop-shadow(0 4px 5px rgba(27, 9, 4, 0.56))',
+              filter: 'drop-shadow(0 6px 8px rgba(12, 4, 2, 0.72))',
               transform: isHero && playerGender === 'M' && heroCostumeId && heroCostumeId !== 'starter_cap'
                 ? 'scaleX(-1)'
                 : undefined,
@@ -297,11 +290,11 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
                 height: 60,
                 borderRadius: '50%',
                 background: '#2C1108',
-                border: '3px solid #1B0904',
+                border: '3px solid #F4C453',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 3px 0 #1B0904',
+                boxShadow: '0 3px 0 #160502',
               }}
             >
               <SpriteBallIcon size={42} />
@@ -309,40 +302,29 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
           )
         )}
 
-        {/* 左上斜切橙金说话人铭牌缎带 */}
+        {/* 左上斜切描金说话人铭牌缎带 */}
         <div
           style={{
             position: 'absolute',
-            top: -19,
-            left: hasPortrait ? 158 : 22,
+            top: -20,
+            left: hasPortrait ? 174 : 22,
             display: 'flex',
             alignItems: 'center',
             gap: 8,
             pointerEvents: 'none',
+            zIndex: 7,
           }}
         >
-          <div
-            style={{
-              padding: '4px 20px',
-              background: isNarrator
-                ? 'linear-gradient(180deg, #6B3D1F 0%, #3A1B0B 100%)'
-                : 'linear-gradient(180deg, #FFE26A 0%, #F48C14 54%, #C64407 100%)',
-              border: '2.5px solid #1B0904',
-              borderRadius: 6,
-              transform: 'skewX(-12deg)',
-              boxShadow:
-                'inset 0 2px 0 rgba(255, 253, 224, 0.72), 0 3px 0 #1B0904',
-            }}
-          >
+          <div className={`w24-dlg-nameplate ${isNarrator ? 'w24-dlg-nameplate--narrator' : ''}`}>
             <span
               className="stroke-text"
               style={{
                 display: 'inline-block',
                 transform: 'skewX(12deg)',
-                fontSize: 15,
+                fontSize: 15.5,
                 fontWeight: 900,
                 color: '#FFFDF5',
-                letterSpacing: '0.03em',
+                letterSpacing: '0.04em',
                 whiteSpace: 'nowrap',
               }}
             >
@@ -353,14 +335,14 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
           {speakerTitle && (
             <span
               style={{
-                padding: '2px 9px',
+                padding: '3px 10px',
                 fontSize: 12,
                 fontWeight: 900,
                 color: '#FFE89E',
-                background: '#2D1007',
-                border: '2px solid #1B0904',
-                borderRadius: 5,
-                boxShadow: '0 2px 0 #1B0904',
+                background: '#280D05',
+                border: '1.8px solid #F4C453',
+                borderRadius: 6,
+                boxShadow: '0 2px 0 #160502',
                 whiteSpace: 'nowrap',
               }}
             >
@@ -373,25 +355,26 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
         <div
           style={{
             position: 'absolute',
-            top: -15,
-            right: 14,
+            top: -16,
+            right: 16,
             display: 'flex',
             alignItems: 'center',
             gap: 6,
+            zIndex: 7,
           }}
         >
           {queue.length > 1 && (
             <span
               className="tabular"
               style={{
-                padding: '2px 9px',
+                padding: '2px 10px',
                 fontSize: 12,
                 fontWeight: 900,
                 color: '#FFE4A3',
-                background: '#2A0F07',
-                border: '2px solid #1B0904',
+                background: '#240B04',
+                border: '1.8px solid #F4C453',
                 borderRadius: 999,
-                boxShadow: '0 2px 0 #1B0904',
+                boxShadow: '0 2px 0 #160502',
               }}
             >
               {index + 1} / {queue.length}
@@ -402,24 +385,15 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
               type="button"
               onClick={skipDialogue}
               className="flash-btn-secondary"
-              style={{ padding: '2px 10px', fontSize: 12, borderRadius: 999 }}
+              style={{ padding: '2px 11px', fontSize: 12, borderRadius: 999 }}
             >
               跳过 &gt;&gt;
             </button>
           )}
         </div>
 
-        {/* 对话正文（15px 暖深可可色，打字机逐字出现） */}
-        <div
-          style={{
-            fontSize: 15,
-            fontWeight: 700,
-            lineHeight: 1.65,
-            color: '#2B1203',
-            minHeight: 54,
-            wordBreak: 'break-word',
-          }}
-        >
+        {/* 对话正文（高对比暖象牙白 + 鎏金重点词，打字机逐字出现） */}
+        <div className="w24-dlg-text">
           {renderSlicedSegments(segments, charCount)}
           {isTyping && (
             <span
@@ -430,7 +404,7 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
                 height: 15,
                 marginLeft: 3,
                 verticalAlign: 'middle',
-                background: '#B44B0A',
+                background: '#FFE066',
                 borderRadius: 2,
               }}
             />
@@ -487,10 +461,10 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'flex-end',
-              gap: 6,
+              gap: 7,
               fontSize: 12,
-              fontWeight: 800,
-              color: '#6B360C',
+              fontWeight: 900,
+              color: '#FFE499',
               pointerEvents: 'none',
             }}
           >
@@ -500,14 +474,12 @@ export const DialogueOverlay: React.FC<DialogueOverlayProps> = ({
               height={13}
               viewBox="0 0 16 13"
               aria-hidden="true"
-              style={{
-                animation: isTyping ? undefined : 'gentleFloat 0.85s ease-in-out infinite',
-              }}
+              className={isTyping ? undefined : 'w24-dlg-chevron'}
             >
               <polygon
                 points="8,12 1,2 15,2"
-                fill="#F59E0B"
-                stroke="#2B1203"
+                fill="#FFE066"
+                stroke="#160502"
                 strokeWidth="2"
                 strokeLinejoin="round"
               />

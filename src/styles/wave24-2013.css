@@ -1,0 +1,949 @@
+/* ============================================================================
+ * 《少年精灵王》 2013 HD Flash RPG — Wave 2 & Wave 4 Overhaul Stylesheet (.w24-*)
+ * Covers: Party anchored item popover, radar & nature pills, storage sorting &
+ *         protection lock, Pokedex azure-brass encyclopedia, Shop mahogany
+ *         shelves, Costume spotlight stage, Dialogue theater box, World Map beacons.
+ * STRICT PREFIX EXCLUSIVITY: EVERY class selector MUST start with `.w24-`
+ * (or use allowed generic state modifiers like `.is-active`, `.is-selected`,
+ * `.is-locked`, `.is-disabled`, `.is-shiny`, `.tabular`).
+ * Uses solid/gradient surfaces, explicit transition properties, and clean borders.
+ * ============================================================================ */
+
+@keyframes w24PopIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes w24BurstFlash {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+  }
+  84% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+@keyframes w24BeaconPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.26);
+    opacity: 0.28;
+  }
+}
+
+@keyframes w24ChevronBob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+@keyframes w24SpotlightSway {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translateX(-50%) scaleX(1);
+  }
+  50% {
+    opacity: 0.96;
+    transform: translateX(-50%) scaleX(1.05);
+  }
+}
+
+/* ============================================================================
+ * 1. PARTY MODAL — ANCHORED ITEM TAG POPOVER, RADAR & NATURE BADGES, STORAGE
+ * ============================================================================ */
+
+.w24-item-grid-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.w24-item-pop {
+  position: absolute;
+  z-index: 32;
+  width: 292px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #4B190B 0%, #2D0D05 64%, #1E0703 100%);
+  border: 2.4px solid #160502;
+  box-shadow:
+    inset 0 0 0 1.8px #F4C453,
+    inset 0 2px 0 rgba(255, 245, 200, 0.25),
+    0 12px 26px rgba(10, 3, 1, 0.82);
+  color: #FFF7E4;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  animation: w24PopIn 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.w24-item-pop-arrow {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: #4B190B;
+  border-left: 2px solid #F4C453;
+  border-top: 2px solid #F4C453;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.w24-item-pop-arrow--bottom {
+  background: #1E0703;
+  border-left: none;
+  border-top: none;
+  border-right: 2px solid #F4C453;
+  border-bottom: 2px solid #F4C453;
+}
+
+.w24-item-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid rgba(244, 196, 83, 0.32);
+}
+
+.w24-item-pop-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.w24-item-pop-name {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #FFF8E6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w24-item-pop-badge {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.w24-item-pop-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #3B1308;
+  border: 1.5px solid #B56E1A;
+  color: #FFE49E;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 90ms ease, transform 90ms ease;
+}
+
+.w24-item-pop-close:hover {
+  background: #5E210F;
+  transform: scale(1.06);
+}
+
+.w24-item-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.w24-item-step-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #6B2810 0%, #3E1409 100%);
+  border: 1.8px solid #160502;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 150, 0.35), 0 1.5px 0 #160502;
+  color: #FFE88E;
+  font-size: 15px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: filter 90ms ease, transform 90ms ease;
+}
+
+.w24-item-step-btn:hover:not(:disabled) {
+  filter: brightness(1.16);
+  transform: translateY(-1px);
+}
+
+.w24-item-step-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.w24-item-qty-input {
+  width: 58px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #170602;
+  border: 1.8px solid #F4C453;
+  color: #FFF7DF;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  outline: none;
+}
+
+.w24-item-qty-input:focus {
+  border-color: #FFE85E;
+  box-shadow: 0 0 0 2px rgba(255, 232, 94, 0.35);
+}
+
+.w24-item-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+}
+
+.w24-item-chip {
+  flex: 1;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: #2C0E06;
+  border: 1.5px solid #96541C;
+  color: #FFE4A3;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+.w24-item-chip:hover:not(:disabled) {
+  background: #4C1B0D;
+  border-color: #F4C453;
+}
+
+.w24-item-chip.is-active {
+  background: linear-gradient(180deg, #FFE878 0%, #E89614 100%);
+  border-color: #160502;
+  color: #240902;
+}
+
+.w24-item-chip:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.w24-item-preview {
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(16, 6, 3, 0.72);
+  border: 1.4px solid rgba(244, 196, 83, 0.38);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #8CF0FF;
+  line-height: 1.35;
+}
+
+.w24-item-preview--err {
+  border-color: rgba(248, 113, 113, 0.56);
+  color: #FCA5A5;
+}
+
+.w24-item-ev-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.w24-item-nature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.w24-shiny-burst {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 44px;
+  z-index: 28;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5C185E 0%, #164874 52%, #743108 100%);
+  border: 2px solid #FFE866;
+  box-shadow: 0 0 18px rgba(100, 232, 255, 0.7), 0 4px 10px rgba(10, 3, 1, 0.75);
+  color: #FFFDF2;
+  font-size: 12.5px;
+  font-weight: 900;
+  text-align: center;
+  pointer-events: none;
+  animation: w24BurstFlash 2.6s ease-out forwards;
+}
+
+/* Nature boost (+) and nerf (-) crisp high-contrast badges */
+.w24-nat-plus {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #EF4444 0%, #991B1B 100%);
+  border: 1.2px solid #160502;
+  color: #FFF5F5;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.35;
+}
+
+.w24-nat-minus {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #38BDF8 0%, #0369A1 100%);
+  border: 1.2px solid #160502;
+  color: #F0F9FF;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.35;
+}
+
+/* Storage Toolbar: Sort Pills + Max-Level/Shiny Release Protection Lock */
+.w24-store-sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(24, 8, 3, 0.65);
+  border: 1.5px solid rgba(244, 196, 83, 0.34);
+}
+
+.w24-store-sort-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.w24-store-sort-pill {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #301007;
+  border: 1.4px solid #7C4418;
+  color: #EAD2AC;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+.w24-store-sort-pill:hover {
+  border-color: #F4C453;
+  color: #FFF7DF;
+}
+
+.w24-store-sort-pill.is-active {
+  background: linear-gradient(180deg, #FFE878 0%, #E89614 100%);
+  border-color: #160502;
+  color: #240902;
+}
+
+.w24-store-lock-toggle {
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1.5px solid #160502;
+  transition: filter 90ms ease, background-color 90ms ease;
+}
+
+.w24-store-lock-toggle.is-locked {
+  background: linear-gradient(180deg, #FFE478 0%, #C77A10 100%);
+  color: #220902;
+  box-shadow: 0 0 8px rgba(255, 212, 74, 0.42);
+}
+
+.w24-store-lock-toggle:not(.is-locked) {
+  background: #4B1712;
+  border-color: #F87171;
+  color: #FECACA;
+}
+
+.w24-store-lock-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  z-index: 4;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #FFF099 0%, #D9820B 100%);
+  border: 1.4px solid #160502;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(12, 4, 1, 0.72);
+  pointer-events: none;
+}
+
+.w24-store-lv100-badge {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #FFE878 0%, #D97706 100%);
+  border: 1px solid #160502;
+  color: #220902;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.w24-store-card-check {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 4;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  background: #1B0703;
+  border: 1.6px solid #F4C453;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFDF2;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.w24-store-card-check.is-selected {
+  background: #DC2626;
+  border-color: #FEF08A;
+}
+
+/* ============================================================================
+ * 2. POKEDEX MODAL — 2013 DEEP COBALT BLUE-STEEL ENCYCLOPEDIA (.w24-dex-*)
+ * ============================================================================ */
+
+.w24-dex-body {
+  background:
+    radial-gradient(ellipse 74% 58% at 62% 28%, rgba(56, 189, 248, 0.14) 0%, rgba(7, 30, 58, 0) 70%),
+    linear-gradient(180deg, #092647 0%, #071D38 56%, #051428 100%);
+}
+
+.w24-dex-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+.w24-dex-own-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: #041326;
+  border: 2px solid #2D8AD4;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.65), 0 2px 0 #041020;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.w24-dex-own-btn {
+  height: 25px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: transparent;
+  color: #A9DCF9;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 90ms ease, color 90ms ease;
+}
+
+.w24-dex-own-btn:hover:not(.is-active) {
+  background: rgba(56, 189, 248, 0.16);
+  color: #FFFFFF;
+}
+
+.w24-dex-own-btn.is-active {
+  background: linear-gradient(180deg, #FFE878 0%, #E89614 100%);
+  color: #1F0B02;
+  box-shadow: inset 0 1px 0 #FFFDF2, 0 1px 0 #160502;
+}
+
+.w24-dex-panel {
+  border-radius: 10px;
+  background: linear-gradient(180deg, #0A2E57 0%, #061D39 100%);
+  border: 2px solid #2C88CE;
+  box-shadow:
+    inset 0 1px 0 rgba(124, 232, 255, 0.28),
+    inset 0 -3px 10px rgba(2, 10, 22, 0.65);
+}
+
+.w24-dex-input {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: #041428;
+  border: 1.8px solid #308AD1;
+  color: #EBF8FF;
+  font-size: 12.5px;
+  font-weight: 700;
+  outline: none;
+}
+
+.w24-dex-input:focus {
+  border-color: #7CEEFF;
+  box-shadow: 0 0 0 2px rgba(72, 206, 255, 0.3);
+}
+
+.w24-dex-card {
+  padding: 5px 4px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: linear-gradient(180deg, #0E3766 0%, #071E3A 100%);
+  border: 1.6px solid #22669F;
+  cursor: pointer;
+  transition: transform 110ms ease, border-color 90ms ease, box-shadow 110ms ease;
+}
+
+.w24-dex-card:hover {
+  border-color: #6CE4FF;
+  transform: translateY(-1px);
+}
+
+.w24-dex-card.is-selected {
+  background: linear-gradient(180deg, #165594 0%, #0A2D54 100%);
+  border: 2.2px solid #FFE85E;
+  box-shadow: 0 0 12px rgba(100, 224, 255, 0.45), inset 0 1px 0 rgba(255, 252, 220, 0.45);
+}
+
+.w24-dex-showcase {
+  position: relative;
+  border-radius: 10px;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(96, 218, 255, 0.045) 0px,
+      rgba(96, 218, 255, 0.045) 2px,
+      transparent 2px,
+      transparent 6px
+    ),
+    radial-gradient(ellipse 68% 60% at 50% 50%, #155694 0%, #0A2C54 58%, #04152B 100%);
+  border: 2px solid #3AA8F0;
+  box-shadow:
+    inset 0 0 22px rgba(56, 204, 255, 0.24),
+    0 3px 0 #041020;
+  overflow: hidden;
+}
+
+.w24-dex-bio-plate {
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #0D3561 0%, #07203F 100%);
+  border: 1.8px solid #3898DC;
+  box-shadow: inset 0 1px 0 rgba(164, 236, 255, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+ * 3. SHOP & COSTUME MODAL — ROYAL MAHOGANY SHELVES & SPOTLIGHT PEDESTAL STAGE
+ * ============================================================================ */
+
+.w24-shop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 2px 2px, rgba(255, 208, 120, 0.09) 1.2px, transparent 1.3px),
+    linear-gradient(180deg, #4F1D0C 0%, #331006 62%, #220904 100%);
+  background-size: 8px 8px, 100% 100%;
+  border: 2.2px solid #160502;
+  box-shadow:
+    inset 0 0 0 1.6px #C47522,
+    inset 0 2px 0 rgba(255, 238, 186, 0.24),
+    0 3px 0 #160502;
+  overflow: hidden;
+  transition: transform 110ms ease, box-shadow 110ms ease;
+}
+
+.w24-shop-card:hover {
+  transform: translateY(-1.5px);
+  box-shadow:
+    inset 0 0 0 1.8px #FFD34F,
+    0 0 12px rgba(255, 211, 79, 0.28),
+    0 4px 0 #160502;
+}
+
+.w24-shop-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px 5px;
+  background: linear-gradient(180deg, #68280F 0%, #441608 100%);
+  border-bottom: 1.6px solid #160502;
+}
+
+.w24-shop-card-name {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #FFF8E6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w24-shop-card-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #230A04;
+  border: 1.3px solid #F4C453;
+  color: #FFE484;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.w24-shop-card-tag--hot {
+  background: linear-gradient(180deg, #DC2626 0%, #8A140E 100%);
+  border-color: #FFE878;
+  color: #FFFDF2;
+}
+
+.w24-shop-card-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 8px;
+}
+
+.w24-shop-card-pedestal {
+  width: 66px;
+  height: 66px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: radial-gradient(circle at 50% 42%, #FFF3C4 0%, #ECC168 58%, #A26018 100%);
+  border: 2px solid #160502;
+  box-shadow: inset 0 1.5px 0 rgba(255, 254, 240, 0.85), 0 2px 0 #160502;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.w24-shop-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.w24-shop-card-desc {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #F0D9B5;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.w24-shop-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px 7px;
+  background: rgba(18, 6, 2, 0.62);
+  border-top: 1.4px solid rgba(244, 196, 83, 0.25);
+}
+
+.w24-shop-price-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #3A1508 0%, #1F0803 100%);
+  border: 1.6px solid #F4C453;
+  color: #FFE878;
+  font-size: 13.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.w24-shop-stock-text {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #E4C99E;
+  white-space: nowrap;
+}
+
+/* Costume Spotlight Pedestal Stage */
+.w24-costume-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.w24-costume-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px 8px;
+  border-radius: 11px;
+  background: radial-gradient(ellipse 80% 60% at 50% 18%, #1567B8 0%, #0A3466 56%, #051833 100%);
+  border: 2.2px solid #160502;
+  box-shadow: inset 0 0 0 1.8px #4CC4FF, 0 4px 0 #160502;
+  overflow: hidden;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.w24-costume-card:hover {
+  transform: translateY(-2px);
+}
+
+.w24-costume-card.is-active {
+  background: radial-gradient(ellipse 80% 60% at 50% 18%, #1D82DE 0%, #0E4580 56%, #062142 100%);
+  box-shadow:
+    inset 0 0 0 2.4px #FFE85E,
+    0 0 18px rgba(108, 232, 255, 0.56),
+    0 4px 0 #160502;
+}
+
+.w24-costume-beam {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 146px;
+  height: 158px;
+  background: linear-gradient(180deg, rgba(168, 240, 255, 0.34) 0%, rgba(92, 206, 255, 0.1) 58%, transparent 100%);
+  clip-path: polygon(24% 0, 76% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+  z-index: 1;
+  animation: w24SpotlightSway 3.8s ease-in-out infinite;
+}
+
+.w24-costume-plinth {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 150px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #E2FCFF 0%, #48C8FF 52%, #0B3A70 100%);
+  border: 2px solid #04162C;
+  box-shadow: 0 0 18px rgba(96, 226, 255, 0.72), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* ============================================================================
+ * 4. DIALOGUE OVERLAY — 2013 ROYAL MAHOGANY & BURNISHED GOLD COMIC THEATER
+ * ============================================================================ */
+
+.w24-dlg-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-dialogue, 42);
+  background: linear-gradient(180deg, transparent 48%, rgba(14, 5, 2, 0.62) 100%);
+}
+
+.w24-dlg-box {
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  bottom: 16px;
+  min-height: 146px;
+  border-radius: 12px;
+  background: linear-gradient(168deg, #4B190B 0%, #310E05 56%, #1D0702 100%);
+  border: 3px solid #160502;
+  box-shadow:
+    inset 0 0 0 2.2px #F4C453,
+    inset 0 0 0 4.5px rgba(22, 5, 2, 0.65),
+    0 10px 26px rgba(8, 2, 1, 0.78),
+    0 4px 0 #160502;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: visible;
+  animation: w24PopIn 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.w24-dlg-rivet {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #FFF7CC 0%, #F4B933 60%, #9E540B 100%);
+  border: 1.5px solid #160502;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.w24-dlg-rivet--tl { top: 6px; left: 6px; }
+.w24-dlg-rivet--tr { top: 6px; right: 6px; }
+.w24-dlg-rivet--bl { bottom: 6px; left: 6px; }
+.w24-dlg-rivet--br { bottom: 6px; right: 6px; }
+
+.w24-dlg-nameplate {
+  padding: 5px 22px;
+  background: linear-gradient(180deg, #FFE878 0%, #F49E18 52%, #C24C08 100%);
+  border: 2.5px solid #160502;
+  border-radius: 7px;
+  transform: skewX(-12deg);
+  box-shadow: inset 0 2px 0 rgba(255, 254, 224, 0.8), 0 3px 0 #160502;
+}
+
+.w24-dlg-nameplate--narrator {
+  background: linear-gradient(180deg, #6B3618 0%, #3A1608 100%);
+}
+
+.w24-dlg-text {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.65;
+  color: #FFF6E2;
+  text-shadow: 0 1.5px 1px rgba(16, 5, 2, 0.85);
+  min-height: 56px;
+  word-break: break-word;
+}
+
+.w24-dlg-chevron {
+  animation: w24ChevronBob 0.82s ease-in-out infinite;
+}
+
+/* ============================================================================
+ * 5. WORLD MAP MODAL — GLOWING GOLDEN BEACONS & PULSING LOCATION RING
+ * ============================================================================ */
+
+.w24-map-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 3px solid #160502;
+  box-shadow: inset 0 0 0 2.2px #F4C453, 0 4px 10px rgba(10, 3, 1, 0.55);
+  background: #143C5C;
+}
+
+.w24-map-beacon-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2.2px solid #FFE466;
+  box-shadow: 0 0 10px rgba(255, 224, 96, 0.78);
+  pointer-events: none;
+  animation: w24BeaconPulse 1.8s ease-in-out infinite;
+}
+
+.w24-map-current-pulse {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 2.8px solid #6BFF3B;
+  box-shadow: 0 0 14px rgba(107, 255, 59, 0.88);
+  pointer-events: none;
+  animation: w24BeaconPulse 1.3s ease-in-out infinite;
+}
+
+.w24-map-card {
+  position: absolute;
+  bottom: 10px;
+  width: 344px;
+  padding: 9px 12px;
+  z-index: 12;
+  border-radius: 10px;
+  background: linear-gradient(168deg, #47180A 0%, #2D0D05 60%, #1C0702 100%);
+  border: 2.4px solid #160502;
+  box-shadow:
+    inset 0 0 0 1.6px #F4C453,
+    0 8px 20px rgba(10, 3, 1, 0.72);
+  color: #FFF7E4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: opacity 110ms ease;
+}
+
+.w24-map-sprite-chip {
+  width: 38px;
+  height: 38px;
+  border-radius: 7px;
+  background: radial-gradient(circle at 50% 45%, #5A2410 0%, #260B04 100%);
+  border: 1.8px solid #C47522;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.w24-map-sprite-chip--boss {
+  background: radial-gradient(circle at 50% 45%, #7C1D14 0%, #2C0806 100%);
+  border-color: #FFE85E;
+  box-shadow: 0 0 8px rgba(255, 224, 96, 0.42);
+}
