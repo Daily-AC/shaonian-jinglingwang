@@ -468,16 +468,16 @@
 .heal-gh-bar-track {
   position: relative;
   flex: 1;
-  height: 11.5px;
+  height: 15px;
   border-radius: 999px;
   background: #081226;
-  border: 1.3px solid #3567A8;
+  border: 1.4px solid #3567A8;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.72);
   overflow: hidden;
 }
 
 .heal-gh-bar-track--pp {
-  height: 9.5px;
+  height: 14px;
   background: #08162C;
 }
 
@@ -509,12 +509,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 900;
   color: #FFFFFF;
-  -webkit-text-stroke: 1.8px #071426;
+  text-shadow: 0 1px 2px rgba(4, 12, 24, 0.95);
+  -webkit-text-stroke: 1.6px #071426;
   paint-order: stroke fill;
-  line-height: 1;
+  line-height: 14px;
 }
 
 /* ---------- 5. Footer Action Bar ---------- */

@@ -391,7 +391,19 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
             className="flash-btn-secondary"
             disabled={phase !== 'done'}
             onClick={handleHealAgain}
-            style={{ padding: '7px 14px', fontSize: 13 }}
+            style={{
+              padding: '7px 14px',
+              fontSize: 13,
+              ...(phase !== 'done'
+                ? {
+                    opacity: 1,
+                    background: 'linear-gradient(180deg, #3A4B66 0%, #253349 100%)',
+                    color: '#D5E5F8',
+                    borderColor: '#5B7499',
+                    textShadow: 'none',
+                  }
+                : {}),
+            }}
           >
             再次治疗
           </button>

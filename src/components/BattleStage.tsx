@@ -4111,7 +4111,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       </div>
                       <div className="bf13-defeat-step">
                         <span className="bf13-defeat-step-num">2</span>
-                        出战优先点带橙红「强」标技能
+                        优先点带橙红「强」标技能
                       </div>
                       <div className="bf13-defeat-step">
                         <span className="bf13-defeat-step-num">3</span>

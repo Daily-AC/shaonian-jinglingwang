@@ -7443,6 +7443,9 @@ export default function App() {
                           </div>
                         )}
 
+                        {/* BOTTOM OVERWORLD DOCK (hidden cleanly during active dialogue — zero clipped sliver below dialogue frame) */}
+                        {!dialogue && (
+                          <>
                         {/* BOTTOM-LEFT DOCK: 2013 Cool Charcoal-Silver Bar + VIP Tag + Pure White Chat Input */}
                         <div className="hud-dock-left" aria-hidden="true" />
                         <div className="hud-dock-left-content">
@@ -7808,6 +7811,8 @@ export default function App() {
                             </button>
                           )}
                         </div>
+                          </>
+                        )}
                       </>
                     )}
 
@@ -9261,8 +9266,9 @@ export default function App() {
             </div>
           )}
 
-          {/* GLOBAL FEEDBACK ACCESS ON NON-WORLD SCREENS (FB-9: Login / Server / Starter / Battle) */}
-          {(screen === 'login' || screen === 'server' || screen === 'starter' || Boolean(battle)) &&
+          {/* GLOBAL FEEDBACK ACCESS ON NON-WORLD SCREENS (FB-9: Login / Server / Starter; hidden in live battle so corners stay 100% clear) */}
+          {(screen === 'login' || screen === 'server' || screen === 'starter') &&
+            !battle &&
             !loadingState &&
             !assetLoading &&
             !globalFeedbackOpen &&

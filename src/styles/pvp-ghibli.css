@@ -801,7 +801,12 @@
   transform: translateY(1px) scale(0.97);
 }
 .pvp-gh-btn:disabled {
-  opacity: 0.55;
+  background: linear-gradient(180deg, #D8D1C4 0%, #BCB3A2 100%);
+  color: #4A3E2D;
+  border-color: #7D7262;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 250, 0.45), 0 1.5px 0 #5C5244;
+  text-shadow: none;
+  opacity: 1;
   cursor: not-allowed;
 }
 

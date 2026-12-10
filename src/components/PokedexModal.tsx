@@ -569,7 +569,15 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   audio.playSfx('click');
                   setShowRewards((v) => !v);
                 }}
-                style={{ padding: '4px 13px', minHeight: 29, fontSize: 12.5, whiteSpace: 'nowrap' }}
+                style={{
+                  padding: '4px 15px',
+                  minHeight: 30,
+                  fontSize: 12.5,
+                  whiteSpace: 'nowrap',
+                  color: '#2E1403',
+                  textShadow: 'none',
+                  WebkitTextStroke: '0',
+                }}
               >
                 收集奖励{totalPendingRewards > 0 ? ` (${totalPendingRewards}可领!)` : ''}
               </button>

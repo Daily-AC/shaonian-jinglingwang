@@ -1205,24 +1205,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </label>
                 )}
 
+                {mode === 'login' && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 2 }}>
+                    <LoginGreenCheckbox
+                      checked={rememberId}
+                      label="记住账号"
+                      onToggle={() => setRememberId((v) => !v)}
+                    />
+                  </div>
+                )}
+
                 <button type="submit" style={{ display: 'none' }} aria-hidden="true" />
               </form>
 
-              {/* 右：经典荧光绿勾选「记住账号」或专属趣丸号提示 */}
+              {/* 右：注册模式下展示趣丸号说明卡，登录模式保持大厅画面通透不压金框 */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {mode === 'login' ? (
-                  <LoginGreenCheckbox
-                    checked={rememberId}
-                    label="记住账号"
-                    onToggle={() => setRememberId((v) => !v)}
-                  />
-                ) : (
+                {mode === 'register' ? (
                   <div
                     style={{
                       padding: '8px 11px',
                       borderRadius: 8,
-                      background: 'rgba(26, 8, 3, 0.72)',
-                      border: '1.5px solid rgba(244, 196, 78, 0.45)',
+                      background: 'rgba(26, 8, 3, 0.84)',
+                      border: '1.5px solid rgba(244, 196, 78, 0.52)',
                       fontSize: 12,
                       fontWeight: 800,
                       color: '#FCE4AC',
@@ -1231,7 +1235,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   >
                     注册后自动分配专属 8 位趣丸号，支持 3 个角色存档！
                   </div>
-                )}
+                ) : null}
               </div>
             </div>
 
