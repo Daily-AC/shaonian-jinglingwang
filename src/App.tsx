@@ -44,6 +44,13 @@ import type {
 } from './data/types.ts';
 import { assetUrl, getMirrorHealthSummary } from './utils/assetUrl.ts';
 import {
+  createReviewDemoAuthUser,
+  createReviewDemoSave,
+  createReviewDemoSlots,
+  isLocalReviewHost,
+  readReviewNodeParam,
+} from './utils/reviewSandbox.ts';
+import {
   getMapAssetPaths,
   isPackMarkedReady,
   loadAssetManifest,
@@ -689,8 +696,15 @@ export default function App() {
   const connectionLostRef = useRef<boolean>(false);
   connectionLostRef.current = connectionLost;
   const [reconnectingNow, setReconnectingNow] = useState(false);
+  const [reviewSandboxActive, setReviewSandboxActive] = useState<boolean>(() => Boolean(readReviewNodeParam()));
+  const reviewSandboxActiveRef = useRef<boolean>(reviewSandboxActive);
+  reviewSandboxActiveRef.current = reviewSandboxActive;
+  const [reviewSplashInfo, setReviewSplashInfo] = useState<'fav' | 'desktop' | 'parents' | null>(null);
+  const reviewBattleTimerRef = useRef<number | null>(null);
+
   // 纯云端在线守卫：断网、同步失败或公共地图联机持续断开时暂停离线操作并提示重连（短暂抖动与滚动更新不打扰）
   const linkDown =
+    !reviewSandboxActive &&
     screen === 'world' &&
     Boolean(authUser) &&
     !sessionLock &&
@@ -1073,6 +1087,7 @@ export default function App() {
   useEffect(() => {
     const lock = createTabLock({
       onSuperseded: () => {
+        if (reviewSandboxActiveRef.current) return;
         if (screenRef.current === 'world' || screenRef.current === 'server') {
           triggerSessionLock(
             'tab_superseded',
@@ -1093,12 +1108,16 @@ export default function App() {
   useEffect(() => {
     const lock = tabLockRef.current;
     if (!lock) return;
+    if (reviewSandboxActive) {
+      lock.release();
+      return;
+    }
     if (authUser && screen === 'world' && !sessionLock) {
       lock.claim(String(authUser.id));
     } else if (!authUser || screen === 'splash' || screen === 'login') {
       lock.release();
     }
-  }, [authUser?.id, screen, sessionLock]);
+  }, [authUser?.id, screen, sessionLock, reviewSandboxActive]);
 
   const prevBattleOpenRef = useRef<boolean>(false);
   const lastTrackedMapRef = useRef<string | null>(null);
@@ -1171,34 +1190,38 @@ export default function App() {
     });
 
     let cancelled = false;
-    void fetchMe()
-      .then((res) => {
-        if (cancelled) return;
-        if (res.authenticated && res.user) {
-          // 主动清扫历史单机版本遗留在浏览器的 localStorage 存档与 pendingSync 缓存
-          clearUserLocalCache(res.user.id);
-          setAuthUser(res.user);
-          setServerSlots(res.slots as SaveSlotsTuple);
-          saveSync.setEnabled(true);
-          saveSync.seedSlotVersions(res.slots as SaveSlotsTuple);
-          setStore(createEmptyMemoryStore(readLastSlotPref(res.user.id)));
-        } else {
+    if (reviewSandboxActiveRef.current) {
+      setAuthLoading(false);
+    } else {
+      void fetchMe()
+        .then((res) => {
+          if (cancelled || reviewSandboxActiveRef.current) return;
+          if (res.authenticated && res.user) {
+            // 主动清扫历史单机版本遗留在浏览器的 localStorage 存档与 pendingSync 缓存
+            clearUserLocalCache(res.user.id);
+            setAuthUser(res.user);
+            setServerSlots(res.slots as SaveSlotsTuple);
+            saveSync.setEnabled(true);
+            saveSync.seedSlotVersions(res.slots as SaveSlotsTuple);
+            setStore(createEmptyMemoryStore(readLastSlotPref(res.user.id)));
+          } else {
+            setAuthUser(null);
+            setServerSlots([null, null, null]);
+            if (!sessionLockRef.current) {
+              saveSync.reset();
+            }
+            setStore(createEmptyMemoryStore());
+          }
+        })
+        .catch(() => {
+          if (cancelled || reviewSandboxActiveRef.current) return;
           setAuthUser(null);
           setServerSlots([null, null, null]);
-          if (!sessionLockRef.current) {
-            saveSync.reset();
-          }
-          setStore(createEmptyMemoryStore());
-        }
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setAuthUser(null);
-        setServerSlots([null, null, null]);
-      })
-      .finally(() => {
-        if (!cancelled) setAuthLoading(false);
-      });
+        })
+        .finally(() => {
+          if (!cancelled) setAuthLoading(false);
+        });
+    }
 
     const detachLifecycle = saveSync.attachLifecycleFlush(
       () => saveRef.current,
@@ -1259,7 +1282,7 @@ export default function App() {
   const isAssetGateBusy = Boolean(assetLoading || loadingState);
   useEffect(() => {
     const curSave = saveRef.current;
-    if (screen === 'world' && !sessionLock && !isAssetGateBusy && curSave && authUser) {
+    if (screen === 'world' && !sessionLock && !isAssetGateBusy && !reviewSandboxActive && curSave && authUser) {
       if (!PRIVATE_SOLO_MAPS.has(curSave.mapId)) {
         prevJoinedPublicMapRef.current = curSave.mapId;
         mpClient.connect({
@@ -5328,6 +5351,7 @@ export default function App() {
         const target = cur.party.find((p) => Boolean(getSpecies(p.speciesId).megaTo));
         if (target) handleRequestMegaEvo(target);
       },
+      gotoReviewNode: (nodeId: string) => applyReviewNodeRef.current(nodeId),
     };
       const win = window as unknown as {
         __SNJLW__?: typeof api;
@@ -5368,6 +5392,478 @@ export default function App() {
     duelInviteTarget,
     handleSlotPearlsCredited,
   ]);
+
+  // Localhost-only Review Studio deep-link router (never active on production hosts)
+  const applyReviewNode = useCallback(
+    (nodeId: string) => {
+      if (!isLocalReviewHost()) return false;
+      if (reviewBattleTimerRef.current !== null) {
+        window.clearInterval(reviewBattleTimerRef.current);
+        reviewBattleTimerRef.current = null;
+      }
+
+      setReviewSandboxActive(true);
+      reviewSandboxActiveRef.current = true;
+      setSessionLock(null);
+      sessionLockRef.current = null;
+      setConnectionLost(false);
+      setAuthLoading(false);
+      saveSync.setEnabled(false);
+      mpClient.disconnect(1000, 'REVIEW_SANDBOX');
+
+      // Reset transient overlays before routing to target node
+      setLoadingState(null);
+      setAssetLoading(null);
+      setActiveModal(null);
+      setDialogue(null);
+      setBattle(null);
+      setMegaCinema(null);
+      setShowChatDrawer(false);
+      setShowEmoteMenu(false);
+      setReviewSplashInfo(null);
+
+      const ensureWorldDemo = (mapId: MapId = 'shanbei'): SaveSlot => {
+        const demo = createReviewDemoSave();
+        demo.mapId = mapId;
+        demo.pos = {
+          x: MAPS[mapId]?.spawnPoint.x ?? 430,
+          y: MAPS[mapId]?.spawnPoint.y ?? 405,
+        };
+        const demoUser = createReviewDemoAuthUser();
+        putMemorySlot(demo);
+        setActiveSlotIdx(1);
+        setAuthUser(demoUser);
+        setServerSlots(createReviewDemoSlots(demo));
+        saveRef.current = demo;
+        setSave(demo);
+        setScreen('world');
+        return demo;
+      };
+
+      const scheduleBattleAction = (action: (h: BattleDebugHandle) => void) => {
+        let attempts = 0;
+        reviewBattleTimerRef.current = window.setInterval(() => {
+          attempts += 1;
+          const handle = battleDebugRef.current;
+          if (handle) {
+            if (reviewBattleTimerRef.current !== null) {
+              window.clearInterval(reviewBattleTimerRef.current);
+              reviewBattleTimerRef.current = null;
+            }
+            action(handle);
+          } else if (attempts >= 50) {
+            if (reviewBattleTimerRef.current !== null) {
+              window.clearInterval(reviewBattleTimerRef.current);
+              reviewBattleTimerRef.current = null;
+            }
+          }
+        }, 60);
+      };
+
+      switch (nodeId) {
+        // Wave 0 — Cover & popovers
+        case 'splash':
+          setAuthUser(null);
+          setScreen('splash');
+          break;
+        case 'splash_fav':
+          setAuthUser(null);
+          setScreen('splash');
+          setReviewSplashInfo('fav');
+          break;
+        case 'splash_desktop':
+          setAuthUser(null);
+          setScreen('splash');
+          setReviewSplashInfo('desktop');
+          break;
+        case 'splash_parents':
+          setAuthUser(null);
+          setScreen('splash');
+          setReviewSplashInfo('parents');
+          break;
+
+        // Wave 1 — Onboarding funnel
+        case 'loading_9balls':
+          setAuthUser(null);
+          setScreen('splash');
+          setLoadingState({ progress: 64, message: '正在连接 0001 源深镇...' });
+          break;
+        case 'loading_assets':
+          setAuthUser(null);
+          setScreen('splash');
+          setAssetLoading({
+            snap: {
+              active: true,
+              pack: 'all',
+              title: '正在下载多人世界资源…',
+              totalFiles: 412,
+              doneFiles: 268,
+              cachedHits: 137,
+              failedFiles: 0,
+              totalBytes: 45_871_890,
+              downloadedBytes: 29_800_000,
+              networkBytes: 17_700_000,
+              speedBps: 2_450_000,
+              percent: 65,
+              mirrorLabel: '直连源',
+              originOnly: true,
+              currentFile: './assets/sprites/huoxintu.png',
+              failedPaths: [],
+            },
+            subtitle: '先把全部精灵、服装和地图存到本地，遇到小伙伴零卡顿！',
+            isMultiplayerGate: true,
+            awaitingAction: false,
+          });
+          break;
+        case 'login':
+          setAuthUser(null);
+          setServerSlots([null, null, null]);
+          setLoginInitialMode('login');
+          setScreen('login');
+          break;
+        case 'register':
+          setAuthUser(null);
+          setServerSlots([null, null, null]);
+          setLoginInitialMode('register');
+          setScreen('login');
+          break;
+        case 'char_select': {
+          const demo = createReviewDemoSave();
+          putMemorySlot(demo);
+          setAuthUser(createReviewDemoAuthUser());
+          setServerSlots(createReviewDemoSlots(demo));
+          setLoginInitialMode('login');
+          setScreen('login');
+          break;
+        }
+        case 'server_select': {
+          const demo = createReviewDemoSave();
+          setAuthUser(createReviewDemoAuthUser());
+          setServerSlots(createReviewDemoSlots(demo));
+          setPendingQuwanId(demo.quwanId);
+          setPendingServer(demo.serverName);
+          setScreen('server');
+          break;
+        }
+        case 'prologue':
+          setIsReplayPrologue(false);
+          setScreen('prologue');
+          break;
+        case 'starter_select': {
+          const demo = createReviewDemoSave();
+          setAuthUser(createReviewDemoAuthUser());
+          setPendingQuwanId(demo.quwanId);
+          setPendingServer('0001 源深镇');
+          setScreen('starter');
+          break;
+        }
+
+        // Wave 2 — World HUD & Core Exploration
+        case 'world_hud':
+          ensureWorldDemo('shanbei');
+          break;
+        case 'world_map':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'world_map' });
+          break;
+        case 'dialogue':
+          ensureWorldDemo('shanbei');
+          setDialogue({ lines: MAIN_QUESTS[0].introDialogue });
+          break;
+        case 'heal_machine':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'heal_machine' });
+          break;
+        case 'chat_emotes':
+          ensureWorldDemo('shanbei');
+          setShowChatDrawer(true);
+          break;
+        case 'pickup_toast':
+          ensureWorldDemo('route15');
+          showPickupToast({
+            itemId: 'hotspring_egg_red',
+            itemName: '红心温泉蛋',
+            count: 2,
+            destination: 'bag',
+          });
+          break;
+
+        // Wave 3 — Battle & Progression
+        case 'battle_wild':
+        case 'battle_items':
+        case 'battle_switch':
+        case 'battle_victory':
+        case 'battle_defeat': {
+          const demo = ensureWorldDemo('route11');
+          const m = MAPS[demo.mapId];
+          const enemy = createSpriteInstance('xialulu', 42, { crownTarget: 4 });
+          setBattle({
+            config: {
+              mode: 'wild',
+              title: `野生遭遇 · ${getSpecies('xialulu').name}`,
+              enemyTeam: [enemy],
+              terrain: m.terrain,
+              weather: m.weather,
+              bgImage: m.bgImage,
+              canCatch: true,
+              canEscape: true,
+            },
+          });
+          scheduleBattleAction((h) => {
+            h.skipIntro?.();
+            if (nodeId === 'battle_items') {
+              window.setTimeout(() => h.setDockMode?.('items'), 80);
+            } else if (nodeId === 'battle_switch') {
+              window.setTimeout(() => h.setDockMode?.('party'), 80);
+            } else if (nodeId === 'battle_victory') {
+              window.setTimeout(() => h.triggerVictory?.(), 100);
+            } else if (nodeId === 'battle_defeat') {
+              window.setTimeout(() => h.triggerDefeat?.(), 100);
+            }
+          });
+          break;
+        }
+        case 'battle_gym': {
+          ensureWorldDemo('gym_victory');
+          const g = GYMS.gym_victory ?? Object.values(GYMS)[0];
+          if (g) {
+            launchGymBattle(g);
+            scheduleBattleAction((h) => h.skipIntro?.());
+          }
+          break;
+        }
+        case 'battle_boss': {
+          ensureWorldDemo('shenshou');
+          handleStartLegendBattle({
+            speciesId: 'meicaolu',
+            level: 60,
+            weakened: false,
+            weather: 'sunny',
+          });
+          scheduleBattleAction((h) => h.skipIntro?.());
+          break;
+        }
+        case 'ev_allocator': {
+          const demo = ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'ev_allocator', initialSpriteUid: demo.party[0]?.uid });
+          break;
+        }
+        case 'mega_evo': {
+          const demo = ensureWorldDemo('shanbei');
+          const target = demo.party.find((p) => Boolean(getSpecies(p.speciesId).megaTo)) ?? demo.party[0];
+          if (target) handleRequestMegaEvo(target);
+          break;
+        }
+
+        // Wave 4 — Party, Pokedex & Economy
+        case 'party_info':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'party', initialTab: 'info' });
+          break;
+        case 'party_stats':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'party', initialTab: 'stats' });
+          break;
+        case 'party_skills':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'party', initialTab: 'skills' });
+          break;
+        case 'party_items':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'party', initialTab: 'items' });
+          break;
+        case 'pokedex':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'pokedex', tab: 'wiki' });
+          break;
+        case 'shop_items':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'shop', tab: 'shop' });
+          break;
+        case 'shop_costume':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'shop', tab: 'costume' });
+          break;
+        case 'shop_bag':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'shop', tab: 'bag' });
+          break;
+        case 'shop_stamp':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'shop', tab: 'stamp' });
+          break;
+
+        // Wave 5 — Challenges, Home, Manor & Daily Activities
+        case 'battle_center_tianji':
+          ensureWorldDemo('battle_center');
+          setActiveModal({ kind: 'battle_center', mode: 'tianji' });
+          break;
+        case 'battle_center_tower':
+          ensureWorldDemo('battle_center');
+          setActiveModal({ kind: 'battle_center', mode: 'tower' });
+          break;
+        case 'pvp_lobby':
+          ensureWorldDemo('battle_center');
+          setActiveModal({ kind: 'pvp', initialTab: 'match' });
+          break;
+        case 'home_workshop':
+          ensureWorldDemo('home');
+          setActiveModal({ kind: 'home', tab: 'wheel' });
+          break;
+        case 'home_iv':
+          ensureWorldDemo('home');
+          setActiveModal({ kind: 'home', tab: 'iv' });
+          break;
+        case 'home_charm':
+          ensureWorldDemo('home');
+          setActiveModal({ kind: 'home', tab: 'charm' });
+          break;
+        case 'home_breed':
+          ensureWorldDemo('home');
+          setActiveModal({ kind: 'home', tab: 'breed' });
+          break;
+        case 'hunt_3tier':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'hunt_3tier', initialKind: 'feast' });
+          break;
+        case 'manor_games':
+          ensureWorldDemo('manor');
+          setActiveModal({ kind: 'manor' });
+          break;
+        case 'manor_farm_cook':
+          ensureWorldDemo('manor');
+          setActiveModal({ kind: 'manor_farm_cook', initialTab: 'farm' });
+          break;
+        case 'summon_circle':
+          ensureWorldDemo('manor');
+          setActiveModal({ kind: 'summon_circle' });
+          break;
+        case 'hotspring':
+          ensureWorldDemo('route15');
+          setActiveModal({ kind: 'hotspring_sign' });
+          break;
+        case 'constellation':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'constellation' });
+          break;
+        case 'egg_hatchery':
+          ensureWorldDemo('home');
+          setActiveModal({ kind: 'egg_hatchery' });
+          break;
+        case 'activities_hub':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'activities_hub', initialTab: 'meicaolu' });
+          break;
+        case 'daily_activity':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'daily_activity', initialTab: 'activity' });
+          break;
+        case 'quwan_times':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'quwan_times' });
+          break;
+        case 'quiz':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'quiz' });
+          break;
+        case 'museum':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'museum' });
+          break;
+        case 'goals':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'goals' });
+          break;
+        case 'guide':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'guide' });
+          break;
+
+        // Wave 6 — Social, System & Feedback
+        case 'trainer_card': {
+          const demo = ensureWorldDemo('shanbei');
+          setActiveModal({
+            kind: 'trainer_card',
+            quwanId: demo.quwanId,
+            nickname: demo.playerName,
+          });
+          break;
+        }
+        case 'friends':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'friends' });
+          break;
+        case 'leaderboard':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'leaderboard' });
+          break;
+        case 'mailbox':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'mailbox' });
+          break;
+        case 'story':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'story' });
+          break;
+        case 'feedback':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'feedback' });
+          break;
+        case 'updates':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'updates' });
+          break;
+        case 'settings':
+          ensureWorldDemo('shanbei');
+          setActiveModal({ kind: 'settings' });
+          break;
+        default:
+          return false;
+      }
+
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage({ type: 'snjlw-review-ready', nodeId }, '*');
+        } catch {
+          // ignore cross-origin postMessage restrictions
+        }
+      }
+      return true;
+    },
+    [
+      handleRequestMegaEvo,
+      handleStartLegendBattle,
+      launchGymBattle,
+      mpClient,
+      putMemorySlot,
+      saveSync,
+      showPickupToast,
+    ],
+  );
+
+  const applyReviewNodeRef = useRef(applyReviewNode);
+  applyReviewNodeRef.current = applyReviewNode;
+
+  useEffect(() => {
+    if (!isLocalReviewHost()) return undefined;
+    const initialNode = readReviewNodeParam();
+    if (initialNode) {
+      applyReviewNodeRef.current(initialNode);
+    }
+    const onMsg = (ev: MessageEvent) => {
+      const data = ev.data as { type?: string; nodeId?: string } | null;
+      if (!data || data.type !== 'snjlw-review-goto' || typeof data.nodeId !== 'string') return;
+      applyReviewNodeRef.current(data.nodeId);
+    };
+    window.addEventListener('message', onMsg);
+    return () => {
+      window.removeEventListener('message', onMsg);
+      if (reviewBattleTimerRef.current !== null) {
+        window.clearInterval(reviewBattleTimerRef.current);
+        reviewBattleTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Lightweight funnel telemetry (deduped by ref)
   useEffect(() => {
@@ -5565,6 +6061,7 @@ export default function App() {
               onToggleMute={handleToggleMute}
               isFullscreen={isFullscreen}
               onToggleFullscreen={handleToggleFullscreen}
+              initialInfoOpen={reviewSplashInfo}
             />
           )}
 
@@ -7341,7 +7838,9 @@ export default function App() {
 
               {activeModal?.kind === 'party' && (
                 <PartyModal
+                  key={activeModal.initialTab ?? 'info'}
                   save={save}
+                  initialTab={activeModal.initialTab}
                   initialSelectedUid={activeModal.initialSelectedUid}
                   onUpdateSave={updateSave}
                   onRequestMegaEvo={handleRequestMegaEvo}

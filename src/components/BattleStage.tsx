@@ -2701,6 +2701,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         forceEnemyLowHp: (r = 0.22) => forceSide('enemy', r),
         forceLowHp: (s = 'player', r = 0.22) => forceSide(s, r),
         skipIntro,
+        setDockMode: (mode: DockMode) => {
+          if (phaseRef.current === 'intro') skipIntro();
+          setDockMode(mode);
+          dockRef.current = mode;
+        },
         triggerCapture: (ballId = 'ball_normal') => {
           if (phaseRef.current === 'intro') skipIntro();
           const it = ITEMS[ballId] ?? ITEMS.ball_normal;

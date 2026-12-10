@@ -25,6 +25,8 @@ export interface SplashScreenProps {
   onToggleMute: () => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  /** Localhost-only Review Studio hook to preview popovers/modals cleanly */
+  initialInfoOpen?: 'fav' | 'desktop' | 'parents' | null;
 }
 
 type CoverInfoKey = 'fav' | 'desktop' | 'parents';
@@ -106,9 +108,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   onToggleMute,
   isFullscreen,
   onToggleFullscreen,
+  initialInfoOpen = null,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [openInfo, setOpenInfo] = useState<CoverInfoKey | null>(null);
+  const [openInfo, setOpenInfo] = useState<CoverInfoKey | null>(initialInfoOpen);
+
+  useEffect(() => {
+    setOpenInfo(initialInfoOpen ?? null);
+  }, [initialInfoOpen]);
   const [desktopFeedback, setDesktopFeedback] = useState<string | null>(null);
   const [orbHovered, setOrbHovered] = useState(false);
   const [burstSeq, setBurstSeq] = useState(0);

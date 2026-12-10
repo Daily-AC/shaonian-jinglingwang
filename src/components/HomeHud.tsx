@@ -15,7 +15,7 @@ import type { ActivityHubTab } from './V3DailyModals.tsx';
 export type ActiveModal =
   | null
   | { kind: 'world_map' }
-  | { kind: 'party'; initialSelectedUid?: string }
+  | { kind: 'party'; initialSelectedUid?: string; initialTab?: 'info' | 'stats' | 'skills' | 'items' }
   | { kind: 'pokedex'; tab?: 'wiki' | 'archive' | 'helper' }
   | { kind: 'home'; tab: HomeWorkshopTab }
   | { kind: 'shop'; tab: ShopAndCostumeTab }

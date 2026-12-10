@@ -1,0 +1,1766 @@
+{
+  "meta": {
+    "title": "少年精灵王 · 全路径 UI/UX 与资源审查图谱",
+    "subtitle": "2013–2014 官方原版对照 · 全可达操作路径有向图 · 实机交互沙盒",
+    "targetResolution": "1280x720",
+    "baselineResolution": "960x560",
+    "methodologyDoc": "docs/adr/2026-12-10-2013-ui-ux-reconstruction-methodology.md"
+  },
+  "waves": [
+    { "id": 0, "name": "Wave 0", "title": "封面入口", "desc": "开始游戏页与底栏浮层（Track A 标杆）" },
+    { "id": 1, "name": "Wave 1", "title": "登录进岛", "desc": "9 球加载、注册登录、3 角色档、选服、序章与三主宠" },
+    { "id": 2, "name": "Wave 2", "title": "大世界 HUD", "desc": "常驻梯形底栏、世界大地图、对话、治疗仪与聊天" },
+    { "id": 3, "name": "Wave 3", "title": "战斗结算", "desc": "野战/道馆/神兽、技能卡、道具捕捉、换宠、胜负与超进化" },
+    { "id": 4, "name": "Wave 4", "title": "精灵与经济", "desc": "精灵背包四页签、图鉴宝典、商城、制衣间与包裹" },
+    { "id": 5, "name": "Wave 5", "title": "玩法与工坊", "desc": "对战中心、PVP、小屋工坊、庄园、召唤阵、温泉与活动" },
+    { "id": 6, "name": "Wave 6", "title": "社交与系统", "desc": "名片、好友、排行、信箱、剧情本、反馈箱修 Bug 与设置" }
+  ],
+  "uxTags": [
+    "视觉层级",
+    "邻近分组",
+    "表面层级",
+    "信息密度",
+    "光学对齐",
+    "空间连续性",
+    "信息气味",
+    "渐进式披露",
+    "呼吸频率",
+    "零遮挡",
+    "顿帧打击感",
+    "透明边缘污染",
+    "10岁文案",
+    "交互缺陷"
+  ],
+  "journeys": [
+    {
+      "id": "cold_start",
+      "name": "冷启动到首战",
+      "desc": "首次打开封面 -> 注册/选档 -> 选服 -> 序章 -> 三主宠 -> 大世界 -> 野外首战",
+      "nodeIds": ["splash", "loading_9balls", "login", "char_select", "server_select", "prologue", "starter_select", "world_hud", "dialogue", "battle_wild", "battle_victory"]
+    },
+    {
+      "id": "world_explore",
+      "name": "大世界探索循环",
+      "desc": "主场景 HUD -> 世界地图传送 -> NPC 对话 -> 精灵治疗仪 -> 聊天表情 -> 掉落入包",
+      "nodeIds": ["world_hud", "world_map", "dialogue", "heal_machine", "chat_emotes", "pickup_toast"]
+    },
+    {
+      "id": "battle_loop",
+      "name": "完整回合制战斗流",
+      "desc": "野外/道馆/神兽开战 -> 道具捕捉 / 6 槽换宠 -> 胜利升级 / 战败分析 / 努力值 / 超进化",
+      "nodeIds": ["world_hud", "battle_wild", "battle_gym", "battle_boss", "battle_items", "battle_switch", "battle_victory", "battle_defeat", "ev_allocator", "mega_evo"]
+    },
+    {
+      "id": "pet_economy",
+      "name": "精灵养成与经济闭环",
+      "desc": "精灵背包四页签 -> 图鉴收集 -> 道具商城 / 制衣间 / 包裹 -> 小屋工坊（转盘/个体/护符/繁殖）",
+      "nodeIds": ["world_hud", "party_info", "party_stats", "party_skills", "party_items", "pokedex", "shop_items", "shop_costume", "shop_bag", "shop_stamp", "home_workshop", "home_iv", "home_charm", "home_breed"]
+    },
+    {
+      "id": "social_feedback",
+      "name": "社交、日常与反馈闭环",
+      "desc": "对战中心/PVP -> 活动/活跃/时报 -> 训练师名片/好友/排行/信箱 -> 反馈箱与系统设置",
+      "nodeIds": ["world_hud", "battle_center_tianji", "pvp_lobby", "activities_hub", "daily_activity", "trainer_card", "friends", "leaderboard", "mailbox", "feedback", "updates", "settings"]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "splash",
+      "title": "开始游戏页（封面）",
+      "wave": 0,
+      "group": "入口",
+      "materialFamily": "comic_cover",
+      "track": "A",
+      "status": "passed",
+      "reviewNodeId": "splash",
+      "sourceFiles": [
+        "src/components/splash/SplashScreenPsd.tsx",
+        "src/components/splash/SplashLiveFx.tsx",
+        "src/styles/splash-psd.css",
+        "src/data/splashPsdManifest.ts"
+      ],
+      "officialRefs": [
+        { "label": "2013 公测封面原图", "path": "research/archive/onboarding_ui/7k7k_623561_7k7k少年精灵王1月1日公测开_1_25108b.png" },
+        { "label": "早期内测封面参考", "path": "research/archive/ego_v2/images/01_2218694302_beta_cover.jpg" },
+        { "label": "700 天封面构图参考", "path": "research/archive/ego_v2/images/22_3183122832_700day_cover.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/splash_2013/*.png", "public/assets/ui/splash_2013/*.jpg"],
+      "checklist": [
+        "开始 START 精灵球 4.4s 慢呼吸节奏与悬浮光晕同步",
+        "4 枚侧边悬浮气泡与六边形底座分体悬停无死锁",
+        "底部健康公告栏 DOM 矢量小字清晰无残影",
+        "3 种衬底（品红/纯白/深灰）透明通道零白边碎屑"
+      ],
+      "knownGaps": [
+        "Wave 0 标杆已通过独立视觉复核（commit 06b7f96，FTUE 23/23 PASS）"
+      ]
+    },
+    {
+      "id": "splash_fav",
+      "title": "收藏游戏浮层",
+      "wave": 0,
+      "group": "入口",
+      "materialFamily": "crimson_mahogany",
+      "track": "A",
+      "status": "passed",
+      "reviewNodeId": "splash_fav",
+      "sourceFiles": [
+        "src/components/splash/SplashScreenPsd.tsx",
+        "src/styles/splash-psd.css"
+      ],
+      "officialRefs": [
+        { "label": "封面底栏锚点位置", "path": "research/archive/onboarding_ui/7k7k_623561_7k7k少年精灵王1月1日公测开_1_25108b.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/splash_2013/l6_btn_fav_*.png"],
+      "checklist": [
+        "浮层与中央开始球保持 >=30px 安全间距，无遮挡",
+        "Esc 键与点击关闭按钮均可立即收起"
+      ],
+      "knownGaps": []
+    },
+    {
+      "id": "splash_desktop",
+      "title": "桌面图标浮层",
+      "wave": 0,
+      "group": "入口",
+      "materialFamily": "crimson_mahogany",
+      "track": "A",
+      "status": "passed",
+      "reviewNodeId": "splash_desktop",
+      "sourceFiles": [
+        "src/components/splash/SplashScreenPsd.tsx",
+        "src/styles/splash-psd.css"
+      ],
+      "officialRefs": [
+        { "label": "封面底栏锚点位置", "path": "research/archive/onboarding_ui/7k7k_623561_7k7k少年精灵王1月1日公测开_1_25108b.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/splash_2013/l6_btn_desktop_*.png"],
+      "checklist": [
+        "浮层位于 left:124 width:364，与开始球零重叠",
+        "下载快捷方式 / PWA 安装引导按钮可点击"
+      ],
+      "knownGaps": []
+    },
+    {
+      "id": "splash_parents",
+      "title": "家长须知弹窗",
+      "wave": 0,
+      "group": "入口",
+      "materialFamily": "crimson_mahogany",
+      "track": "A",
+      "status": "passed",
+      "reviewNodeId": "splash_parents",
+      "sourceFiles": [
+        "src/components/splash/SplashScreenPsd.tsx",
+        "src/styles/splash-psd.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 深棕红确认弹窗材质", "path": "research/archive/ui_refs_2014/modal_05_confirm_dialog_243021.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/splash_2013/l6_btn_parents_*.png"],
+      "checklist": [
+        "居中深棕红金边面板与 4 条健康指引清晰易读",
+        "Esc / 遮罩 / 按钮均可稳定关闭"
+      ],
+      "knownGaps": []
+    },
+    {
+      "id": "loading_9balls",
+      "title": "9 球过渡加载屏",
+      "wave": 1,
+      "group": "新手漏斗",
+      "materialFamily": "themed_illustrated",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "loading_9balls",
+      "sourceFiles": [
+        "src/components/EntryScreens.tsx",
+        "src/styles/loading-mobile.css",
+        "src/styles/game.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 原版 9 球 100% 满载屏", "path": "research/archive/ui_refs_2014/loading_01_9balls_100pct_248600.png" },
+        { "label": "原版 9 球进度条裁剪参考", "path": "research/frames/v2/native/ui_loading_9balls.png" },
+        { "label": "进度条缩放细节", "path": "research/frames/v2/zoom_loading_bars.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/splash_logo.png"],
+      "checklist": [
+        "9 颗精灵球随百分比逐颗点亮并弹跳",
+        "深海蓝斜纹背景 + 底部绿色胶囊条 + 小贴士轮播"
+      ],
+      "knownGaps": [
+        "待对照 loading_01_9balls_100pct 校准球间距、底部提示栏比例与 100% 收尾闪光"
+      ]
+    },
+    {
+      "id": "loading_assets",
+      "title": "资源分包预下载屏",
+      "wave": 1,
+      "group": "新手漏斗",
+      "materialFamily": "blue_steel",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "loading_assets",
+      "sourceFiles": [
+        "src/components/AssetLoadingScreen.tsx"
+      ],
+      "officialRefs": [
+        { "label": "原版 9 球加载视觉语言", "path": "research/archive/ui_refs_2014/loading_01_9balls_100pct_248600.png" },
+        { "label": "原版 9 球进度条细节", "path": "research/frames/v2/native/ui_loading_9balls.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/splash_logo.png"],
+      "checklist": [
+        "下载速度、百分比、缓存命中数使用等宽数字无抖动",
+        "整体视觉与 9 球加载屏统一为 2013 漫画风，无现代 Web 卡片违和感"
+      ],
+      "knownGaps": [
+        "当前进度卡片偏现代 Web 扁平风，需统一为 2013 Flash 深蓝钢边/9 球体系"
+      ]
+    },
+    {
+      "id": "login",
+      "title": "账号登录页",
+      "wave": 1,
+      "group": "新手漏斗",
+      "materialFamily": "crimson_mahogany",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "login",
+      "sourceFiles": [
+        "src/components/LoginScreen.tsx",
+        "src/styles/char-select-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 登录到选服连拍", "path": "research/frames/v2/detail_login_to_map.jpg" },
+        { "label": "2013 经典深棕红面板规范", "path": "research/archive/ui_refs_2014/modal_05_confirm_dialog_243021.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/splash_2013/l1_background.*.jpg", "public/assets/ui/splash_logo.png"],
+      "checklist": [
+        "深棕红金边 2013 登录面板，去除吉卜力米色卡片",
+        "输入框聚焦态、记住账号复选框与主按钮层次清晰",
+        "报错提示位于表单内联，无原生 alert"
+      ],
+      "knownGaps": [
+        "当前加载了 char-select-ghibli.css；登录卡与封面漫画风脱节，需迁移至 2013 四材质家族"
+      ]
+    },
+    {
+      "id": "register",
+      "title": "注册新账号页",
+      "wave": 1,
+      "group": "新手漏斗",
+      "materialFamily": "crimson_mahogany",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "register",
+      "sourceFiles": [
+        "src/components/LoginScreen.tsx",
+        "src/styles/char-select-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 登录注册流程参考", "path": "research/frames/v2/detail_login_to_map.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/splash_2013/l6_btn_register_*.png"],
+      "checklist": [
+        "密码二次校验与趣丸号生成反馈清晰直观",
+        "与登录页共享同一深棕红金边框架，切换无跳动"
+      ],
+      "knownGaps": [
+        "需随登录页同步重构为 2013 经典棕红金边表单"
+      ]
+    },
+    {
+      "id": "char_select",
+      "title": "3 角色档案选择页",
+      "wave": 1,
+      "group": "新手漏斗",
+      "materialFamily": "parchment",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "char_select",
+      "sourceFiles": [
+        "src/components/LoginScreen.tsx",
+        "src/styles/char-select-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 羊皮纸名片与卡槽风格", "path": "research/archive/ui_refs_2014/modal_03_player_card_parchment_243021.png" },
+        { "label": "登录进岛原版流程", "path": "research/frames/v2/detail_login_to_map.jpg" }
+      ],
+      "assetPatterns": ["public/assets/npcs/costumes/*.png"],
+      "checklist": [
+        "3 个槽位清楚区分已建档与空槽，随身精灵预览不裁切",
+        "修正错别字：火心兔 -> 火芯兔",
+        "删除存档二次确认采用内联面板，绝不调用原生 confirm"
+      ],
+      "knownGaps": [
+        "存在 char-select-ghibli.css 米色漂移；文案里存在「火心兔」错别字需修正为官方「火芯兔」"
+      ]
+    },
+    {
+      "id": "server_select",
+      "title": "选服页（0001 源深镇）",
+      "wave": 1,
+      "group": "新手漏斗",
+      "materialFamily": "blue_steel",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "server_select",
+      "sourceFiles": [
+        "src/components/EntryScreens.tsx",
+        "src/styles/server-select-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "7k7k 原版选服界面实拍", "path": "research/frames/7k7k_v1/7k7k_v1_01b_t010s_server_select.jpg" },
+        { "label": "登录至选服过渡截图", "path": "research/frames/v2/detail_login_to_map.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/splash_logo.png"],
+      "checklist": [
+        "还原原版服务器频道双列牌匾 + 人气状态信号灯（顺畅/火爆/满员）",
+        "点击任意服务器可直接进入，快速推荐服高亮明确"
+      ],
+      "knownGaps": [
+        "当前仍使用 server-select-ghibli.css，与 7k7k_v1_01b 原版深红/蓝钢频道板差异较大"
+      ]
+    },
+    {
+      "id": "prologue",
+      "title": "开场世界观剧情动画",
+      "wave": 1,
+      "group": "新手漏斗",
+      "materialFamily": "comic_cover",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "prologue",
+      "sourceFiles": [
+        "src/components/EntryScreens.tsx"
+      ],
+      "officialRefs": [
+        { "label": "原版背景故事介绍 1", "path": "research/archive/onboarding_ui/7k7k_574206_少年精灵王新手指南基础篇_游戏背_1_c0ac05.jpg" },
+        { "label": "原版剧情过场字幕风格", "path": "research/archive/ui_refs_2014/story_01_cutscene_240989.png" }
+      ],
+      "assetPatterns": ["public/assets/maps/home.png"],
+      "checklist": [
+        "3 幕旁白打字机节奏舒适，点击可跳过当前幕或整段",
+        "底栏字幕条可读性高，无黑边裁切"
+      ],
+      "knownGaps": [
+        "字幕栏装饰与跳过按钮待对齐 2013 漫画剧场风"
+      ]
+    },
+    {
+      "id": "starter_select",
+      "title": "三主宠选择与起名页",
+      "wave": 1,
+      "group": "新手漏斗",
+      "materialFamily": "themed_illustrated",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "starter_select",
+      "sourceFiles": [
+        "src/components/EntryScreens.tsx"
+      ],
+      "officialRefs": [
+        { "label": "原版三主宠选择 1（幼芽鹿）", "path": "research/archive/onboarding_ui/7k7k_574254_少年精灵王新手指南进阶篇_选择主_1_4d111a.jpg" },
+        { "label": "原版三主宠选择 2（火芯兔）", "path": "research/archive/onboarding_ui/7k7k_574254_少年精灵王新手指南进阶篇_选择主_2_25847c.jpg" },
+        { "label": "原版三主宠选择 3（波波熊）", "path": "research/archive/onboarding_ui/7k7k_574254_少年精灵王新手指南进阶篇_选择主_3_859e1e.jpg" }
+      ],
+      "assetPatterns": ["public/assets/sprites/youyalu.png", "public/assets/sprites/huoxintu.png", "public/assets/sprites/boboxiong.png"],
+      "checklist": [
+        "幼芽鹿 / 火芯兔 / 波波熊三系底座光效与进化路线预览完整",
+        "随机起名骰子 + 性别切换 + 开启冒险主按钮层次分明"
+      ],
+      "knownGaps": [
+        "三主宠台座、属性卡与性别外观切换需进一步对齐 2013 官方进阶篇画面"
+      ]
+    },
+    {
+      "id": "world_hud",
+      "title": "大世界与 2013 常驻 HUD",
+      "wave": 2,
+      "group": "世界探索",
+      "materialFamily": "blue_steel",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "world_hud",
+      "sourceFiles": [
+        "src/components/HomeHud.tsx",
+        "src/components/WorldStage.tsx",
+        "src/App.tsx",
+        "src/styles/game.css",
+        "src/styles/home-slice.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 城镇多人常驻 HUD", "path": "research/archive/ui_refs_2014/world_02_hud_2014_crowd_243021.png" },
+        { "label": "2014 扇贝镇 HUD 原貌", "path": "research/archive/ui_refs_2014/world_03_town_hud_201402_234780.png" },
+        { "label": "2013 奇街原生 HUD", "path": "research/frames/v2/native/ui_2013_qijie_hud.png" },
+        { "label": "11 号公路野外 HUD", "path": "research/frames/v2/native/ui_201403_route11_hud.png" },
+        { "label": "小屋卧室 1120p 原版场景", "path": "research/archive/ui_refs_2014/world_10_home_bedroom_clean_1120p_234774.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_*.png", "public/assets/ui/hud_*.png"],
+      "checklist": [
+        "底部左右不对称梯形银灰槽 + 中央圆形大地图罗盘球",
+        "顶部右侧图标组与左下聊天输入条零互撞，无挡角色走路",
+        "H/M/P 快捷键与底栏 6 破框图标可正常打开对应界面"
+      ],
+      "knownGaps": [
+        "底栏梯形金属槽高光与原版世界 HUD 图标比例、右上角活动按钮群排布仍需精细校准"
+      ]
+    },
+    {
+      "id": "world_map",
+      "title": "趣丸岛世界大地图",
+      "wave": 2,
+      "group": "世界探索",
+      "materialFamily": "themed_illustrated",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "world_map",
+      "sourceFiles": [
+        "src/components/WorldMapModal.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 高清世界大地图", "path": "research/archive/ui_refs_2014/world_01_world_map_hd_243021.png" },
+        { "label": "2013 世界地图全貌", "path": "research/refs/ui/01_world_map_201304.jpg" }
+      ],
+      "assetPatterns": ["public/assets/maps/*.png", "public/assets/ui/icon_compass.png"],
+      "checklist": [
+        "15 个区域地标点位与当前角色头像气泡准确不重叠",
+        "未解锁区域清楚标示所需道馆徽章，已解锁区域一键传送"
+      ],
+      "knownGaps": [
+        "地图外框与岛屿标牌需对齐 world_01_world_map_hd_243021 的木质/蓝海卷轴视觉"
+      ]
+    },
+    {
+      "id": "dialogue",
+      "title": "NPC 对话与分支选项框",
+      "wave": 2,
+      "group": "世界探索",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "dialogue",
+      "sourceFiles": [
+        "src/components/DialogueOverlay.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 Boss/NPC 剧情对话框", "path": "research/archive/ui_refs_2014/victory_04_fukongyi_boss_dialog_234908.png" },
+        { "label": "对话弹出连拍参考", "path": "research/frames/v2/burst_dialogue_open_p2.jpg" },
+        { "label": "战后 NPC 对话参考", "path": "research/archive/ui_refs_2014/victory_07_baoyanhou_dialog_243603.png" }
+      ],
+      "assetPatterns": ["public/assets/npcs/*.png"],
+      "checklist": [
+        "NPC 立绘半身像破框站在对话框左上/右侧，名字铭牌醒目",
+        "分支选项按钮可键盘/鼠标直接点击，长文案自动换行不溢出"
+      ],
+      "knownGaps": [
+        "对话框底纹、铭牌丝带与继续三角箭头的 2013 漫画边框待统一"
+      ]
+    },
+    {
+      "id": "heal_machine",
+      "title": "精灵中心治疗仪",
+      "wave": 2,
+      "group": "世界探索",
+      "materialFamily": "blue_steel",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "heal_machine",
+      "sourceFiles": [
+        "src/components/JoyfulModals.tsx",
+        "src/styles/heal-machine-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 精灵中心原版场景", "path": "research/archive/ego_v2/images/07_2224502737_sprite_center.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_heal.png", "public/assets/ui/party_ball_92jlw.png"],
+      "checklist": [
+        "展示 6 只随身精灵真实体力条（示例 2 号宠半血），一键治疗后绿条平滑回满",
+        "治疗仪舱位动画与成功提示反馈顺畅"
+      ],
+      "knownGaps": [
+        "需统一为蓝钢科技治疗仪外观，去除遗留米色卡片样式"
+      ]
+    },
+    {
+      "id": "chat_emotes",
+      "title": "聊天抽屉与表情面板",
+      "wave": 2,
+      "group": "世界探索",
+      "materialFamily": "blue_steel",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "chat_emotes",
+      "sourceFiles": [
+        "src/components/SocialModals.tsx",
+        "src/styles/social-ghibli.css",
+        "src/App.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 聊天表情网格原图", "path": "research/archive/ui_refs_2014/modal_06_chat_emoji_grid_243021.png" },
+        { "label": "2014 世界聊天与广播条", "path": "research/archive/ui_refs_2014/modal_04_goodnews_broadcast_243021.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/hud_chat_smile.png"],
+      "checklist": [
+        "当前地图 / 世界频道清晰切换，消息不遮挡角色主视野",
+        "快捷短语与表情发送顺手，点击发言者可查看训练师名片"
+      ],
+      "knownGaps": [
+        "表情面板网格与聊天窗口边框待对齐 modal_06_chat_emoji_grid 原版半透蓝钢盒"
+      ]
+    },
+    {
+      "id": "pickup_toast",
+      "title": "掉落入包与奖励浮窗",
+      "wave": 2,
+      "group": "世界探索",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "pickup_toast",
+      "sourceFiles": [
+        "src/components/FlashChrome.tsx",
+        "src/components/RewardCelebrationModal.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 道具入包横幅 1", "path": "research/archive/ui_refs_2014/reward_01_bag_toast_240989.png" },
+        { "label": "2014 道具入包横幅 2", "path": "research/archive/ui_refs_2014/reward_02_item_toast_243021.png" },
+        { "label": "奖励弹窗连拍参考", "path": "research/frames/v2/burst_popup_reward_p2.jpg" }
+      ],
+      "assetPatterns": ["public/assets/items/*.png"],
+      "checklist": [
+        "非阻塞式入包横幅展示真实道具图标、数量与落点（包裹/仓库）",
+        "停留时间合适且自动优雅淡出，不抢用户当前交互焦点"
+      ],
+      "knownGaps": [
+        "横幅材质与图标框线需对齐 reward_01/02 的金边卷带风格"
+      ]
+    },
+    {
+      "id": "battle_wild",
+      "title": "野外战斗与技能指令区",
+      "wave": 3,
+      "group": "回合战斗",
+      "materialFamily": "blue_steel",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "battle_wild",
+      "sourceFiles": [
+        "src/components/BattleStage.tsx",
+        "src/components/battle/BattleHudDeck.tsx",
+        "src/components/battle/BattleArenaCanvas.tsx",
+        "src/styles/battle-slice.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 技能卡与 20 秒倒计时", "path": "research/archive/ui_refs_2014/battle_04_skill_cards_20s_234780.png" },
+        { "label": "2014 技能悬浮详情浮卡", "path": "research/archive/ui_refs_2014/battle_06_skill_hover_tooltip_234780.png" },
+        { "label": "2014 四六边形指令按键", "path": "research/archive/ui_refs_2014/battle_32_4hex_with_item_btn_pk.png" },
+        { "label": "2014 暴击黄闪与伤害数字", "path": "research/archive/ui_refs_2014/battle_07_crit_6246_249035.png" },
+        { "label": "2014 低血量受伤表情状态", "path": "research/archive/ui_refs_2014/battle_13_lowhp_hurt_panda_249036.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/battle_shutter.jpg", "public/assets/ui/icon_battle_potion.png"],
+      "checklist": [
+        "顶部双侧血条（头像+等级+属性徽章+血量刻度）与 20 秒沙漏居中对称",
+        "底部 4 张属性色技能卡带克制「强/弱」标记 + 右侧四六边形动作区",
+        "释放技能含受击顿帧、相机微震与抛物线伤害跳字"
+      ],
+      "knownGaps": [
+        "待对比 battle_04/06/32 精修底部技能卡倾角斜切边、悬浮详情框与右下角四按钮金属质感"
+      ]
+    },
+    {
+      "id": "battle_gym",
+      "title": "道馆馆主战",
+      "wave": 3,
+      "group": "回合战斗",
+      "materialFamily": "blue_steel",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "battle_gym",
+      "sourceFiles": [
+        "src/components/BattleStage.tsx",
+        "src/components/battle/BattleHudDeck.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 训练师/馆主 VS 横幅", "path": "research/archive/ui_refs_2014/battle_02_vs_banner_234780.png" },
+        { "label": "2014 馆主开场挑衅气泡", "path": "research/archive/ui_refs_2014/battle_03_trainer_taunt_234780.png" },
+        { "label": "2013 森林道馆战斗实拍", "path": "research/refs/ui/62_forest_gym_201309.png" }
+      ],
+      "assetPatterns": ["public/assets/maps/gym_victory.png", "public/assets/maps/gym_forest.png"],
+      "checklist": [
+        "顶部敌方 6 球队列状态点清晰区分存活与战败",
+        "道馆禁用捕捉球/逃跑规则在界面上给出温和清晰说明"
+      ],
+      "knownGaps": [
+        "馆主开场 VS 碰撞斜切条与战前挑衅台词泡需进一步贴近 battle_02/03"
+      ]
+    },
+    {
+      "id": "battle_boss",
+      "title": "神兽 / 传说 Boss 战",
+      "wave": 3,
+      "group": "回合战斗",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "battle_boss",
+      "sourceFiles": [
+        "src/components/BattleStage.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 Boss 1120p 压迫挑衅", "path": "research/archive/ui_refs_2014/battle_23_boss_taunt_1120p_235055.png" },
+        { "label": "2014 夏鲁鲁 4 六边形战斗", "path": "research/archive/ui_refs_2014/battle_17_xialulu_19s_4hex_249036.png" },
+        { "label": "2014 神兽 Boss 入口面板", "path": "research/archive/ui_refs_2014/modal_07_legendary_boss_panel_235055.png" }
+      ],
+      "assetPatterns": ["public/assets/sprites/meicaolu.png", "public/assets/sprites/xialulu.png"],
+      "checklist": [
+        "Boss 专属高血条、天气图标与压迫感出场动画到位",
+        "克制提示与状态叠层芯片不遮挡双方精灵立绘"
+      ],
+      "knownGaps": [
+        "Boss 血条霸体装饰框与专属天气横幅待对齐 battle_17/23"
+      ]
+    },
+    {
+      "id": "battle_items",
+      "title": "战中道具与捕捉球盘",
+      "wave": 3,
+      "group": "回合战斗",
+      "materialFamily": "blue_steel",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "battle_items",
+      "sourceFiles": [
+        "src/components/BattleStage.tsx",
+        "src/components/battle/BattleHudDeck.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 精灵球抛投爆裂帧", "path": "research/archive/ui_refs_2014/battle_24_ball_burst_spawn_235055.png" },
+        { "label": "2014 道具按钮与托盘参考", "path": "research/archive/ui_refs_2014/battle_32_4hex_with_item_btn_pk.png" }
+      ],
+      "assetPatterns": ["public/assets/items/*.png"],
+      "checklist": [
+        "精灵球 / 回复药 / 异常PP 三分类切换流畅，库存数量用等宽数字对齐",
+        "使用精灵球触发抛物线与三摇捕捉演出；Esc 返回技能面板"
+      ],
+      "knownGaps": [
+        "底栏道具托盘槽位样式待对齐 2013 蓝钢深嵌格"
+      ]
+    },
+    {
+      "id": "battle_switch",
+      "title": "战中 6 槽换宠条",
+      "wave": 3,
+      "group": "回合战斗",
+      "materialFamily": "blue_steel",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "battle_switch",
+      "sourceFiles": [
+        "src/components/BattleStage.tsx",
+        "src/components/battle/BattleHudDeck.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 战中 6 槽换宠条 1", "path": "research/archive/ui_refs_2014/battle_05_switch_6slots_turn_234780.png" },
+        { "label": "2014 战中 6 槽换宠条 1120p", "path": "research/archive/ui_refs_2014/battle_30_switch_turn_1120p_233152.png" },
+        { "label": "原生换宠条裁剪参考", "path": "research/frames/v2/native/ui_battle_switchbar_turn.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/party_ball_92jlw.png"],
+      "checklist": [
+        "6 只随身精灵横排清晰展示属性克制建议、剩余血条与当前在场标识",
+        "频死/在场精灵置灰不可误点，点击待命精灵立刻换场"
+      ],
+      "knownGaps": [
+        "需对比 battle_05/30 优化 6 槽单卡宽度、血条粗细与在场高亮描边"
+      ]
+    },
+    {
+      "id": "battle_victory",
+      "title": "战斗胜利与升级结算",
+      "wave": 3,
+      "group": "回合战斗",
+      "materialFamily": "crimson_mahogany",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "battle_victory",
+      "sourceFiles": [
+        "src/components/BattleStage.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 胜利升级六维箭头面板", "path": "research/archive/ui_refs_2014/victory_02_shanhu_lvlup_panel_234780.png" },
+        { "label": "2014 升级绿色增幅箭头细节", "path": "research/archive/ui_refs_2014/victory_02a_shanhu_lvlup_arrows_234780.png" },
+        { "label": "2014 夏鲁鲁结算面板", "path": "research/archive/ui_refs_2014/victory_09_xialulu_lvlup_panel_239210.png" },
+        { "label": "2014 学会新技能横幅", "path": "research/archive/ui_refs_2014/victory_12_new_skill_banner_p3.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/party_badge_stage.png"],
+      "checklist": [
+        "经验条顺畅增长，升级时 6 项属性绿色 +N 增幅箭头醒目",
+        "战利品珍珠/邮票/道具汇总清晰，按 Enter 或点击确定干脆退出"
+      ],
+      "knownGaps": [
+        "结算主面板框架与胜利艺术字待对齐 victory_02/09 经典红金/紫金样式"
+      ]
+    },
+    {
+      "id": "battle_defeat",
+      "title": "战败与战况分析面板",
+      "wave": 3,
+      "group": "回合战斗",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "battle_defeat",
+      "sourceFiles": [
+        "src/components/BattleStage.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 战败提示文字帧", "path": "research/archive/ui_refs_2014/defeat_01_battle_lose_text_240989.png" },
+        { "label": "2014 战败战术推荐克制宠面板", "path": "research/archive/ui_refs_2014/defeat_02b_tactical_analysis_loaded_248600.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_heal.png"],
+      "checklist": [
+        "温和鼓励文案 + 推荐克制精灵卡片（区分队内/仓库/野外可抓）",
+        "不惩罚进度，提供回城治疗与立即强化直达路径"
+      ],
+      "knownGaps": [
+        "需对齐 defeat_02b_tactical_analysis 的双栏克制分析面板布局"
+      ]
+    },
+    {
+      "id": "ev_allocator",
+      "title": "战后努力值分配面板",
+      "wave": 3,
+      "group": "回合战斗",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "ev_allocator",
+      "sourceFiles": [
+        "src/components/V3DailyModals.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 战后努力值分配原图 1", "path": "research/archive/ui_refs_2014/victory_10_ev_assign_239210.png" },
+        { "label": "2014 攻击努力值加点细节", "path": "research/archive/ui_refs_2014/victory_10b_ev_assign_atk_238787.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_wheel.png"],
+      "checklist": [
+        "6 项努力值条（单项 255 / 总计 510 上限）加减实时生效且数字等宽对齐",
+        "支持一键重置与剩余努力池可视化"
+      ],
+      "knownGaps": [
+        "需对齐 victory_10_ev_assign 原版六项横条加号钮排布"
+      ]
+    },
+    {
+      "id": "mega_evo",
+      "title": "超进化演出动画",
+      "wave": 3,
+      "group": "回合战斗",
+      "materialFamily": "themed_illustrated",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "mega_evo",
+      "sourceFiles": [
+        "src/components/EntryScreens.tsx"
+      ],
+      "officialRefs": [
+        { "label": "原版进化序列连拍", "path": "research/frames/v2/detail_evolution_seq.jpg" },
+        { "label": "贴吧原版超进化实拍 1", "path": "research/archive/ego_v2/images/15_2463991660_baboon_mega.jpg" },
+        { "label": "贴吧原版超进化实拍 2", "path": "research/archive/ego_v2/images/16_2463991660_baboon_mega2.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/party_badge_mega.png"],
+      "checklist": [
+        "能量汇聚 -> 白光蜕变 -> 新形态亮相节奏完整有爆发力",
+        "支持点击跳过并在收尾展示种族值跃升对比"
+      ],
+      "knownGaps": [
+        "光柱色彩层次与收尾亮相定格感待增强"
+      ]
+    },
+    {
+      "id": "party_info",
+      "title": "精灵背包 · 信息总览",
+      "wave": 4,
+      "group": "养成经济",
+      "materialFamily": "crimson_mahogany",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "party_info",
+      "sourceFiles": [
+        "src/components/PartyModal.tsx",
+        "src/components/party/PartySpriteStrip.tsx",
+        "src/components/party/ElementalPedestal.tsx",
+        "src/styles/party-slice.css",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 高清精灵背包总览", "path": "research/archive/ui_refs_2014/modal_01_pet_bag_hd_243021.png" },
+        { "label": "2014 精灵背包 1120p 详情", "path": "research/archive/ui_refs_2014/modal_02_pet_bag_1120p_234908.png" },
+        { "label": "2014 信息卡细节（无阳）", "path": "research/archive/ui_refs_2014/modal_14_pet_bag_info_wuyang.png" },
+        { "label": "原生精灵背包全图", "path": "research/frames/v2/native/ui_pet_bag_full.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/party_*.png"],
+      "checklist": [
+        "底部 6 精灵球槽位切换瞬时响应，主宠不可放仓有明确提示",
+        "品阶皇冠、亲密红心、跟随/外观切换与仓库入口布局均衡"
+      ],
+      "knownGaps": [
+        "当前加载 ghibli-ui.css / party-slice.css 偏暖米色卡片，需彻底重构为 modal_01/02 的 2013 深棕红金边+深蓝台座体系"
+      ]
+    },
+    {
+      "id": "party_stats",
+      "title": "精灵背包 · 能力与雷达",
+      "wave": 4,
+      "group": "养成经济",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "party_stats",
+      "sourceFiles": [
+        "src/components/PartyModal.tsx",
+        "src/styles/party-slice.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 六维雷达图与性格增减标", "path": "research/archive/ui_refs_2014/modal_13_pet_bag_radar_wuyang.png" },
+        { "label": "2013 精灵天赋指南参考", "path": "research/refs/ui/61_talent_guide_201304.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/party_heart_ruby.png"],
+      "checklist": [
+        "六维能力雷达图 + 个体值(0-31) + 努力值(0-255) 同屏可读不拥挤",
+        "性格增益(+)红标与减益(-)蓝标一眼可辨"
+      ],
+      "knownGaps": [
+        "雷达图配色与数值行底色待对齐 modal_13_pet_bag_radar_wuyang"
+      ]
+    },
+    {
+      "id": "party_skills",
+      "title": "精灵背包 · 技能与唤醒",
+      "wave": 4,
+      "group": "养成经济",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "party_skills",
+      "sourceFiles": [
+        "src/components/PartyModal.tsx",
+        "src/styles/party-slice.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 精灵背包技能页签", "path": "research/archive/ui_refs_2014/modal_10_pet_bag_skills_tab_245247.png" },
+        { "label": "2014 草系技能卡片细节", "path": "research/archive/ui_refs_2014/modal_10a_pet_bag_skills_grass_245247.png" },
+        { "label": "2013 技能唤醒仪原版界面", "path": "research/refs/ui/19_skill_awaken_ui.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/party_badge_stage.png"],
+      "checklist": [
+        "4 个装备技能槽位 + 已学技能池自由替换操作顺滑",
+        "技能威力、PP、物/特/属分类图标与效果说明信息层次清晰"
+      ],
+      "knownGaps": [
+        "技能槽卡片样式待对齐 modal_10 与 19_skill_awaken_ui 的斜纹属性卡"
+      ]
+    },
+    {
+      "id": "party_items",
+      "title": "精灵背包 · 喂养与道具 3×3",
+      "wave": 4,
+      "group": "养成经济",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "party_items",
+      "sourceFiles": [
+        "src/components/PartyModal.tsx",
+        "src/styles/party-slice.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 背包道具 3×3 宫格 1", "path": "research/archive/ui_refs_2014/item_01_petbag_items_3x3_yt2013.png" },
+        { "label": "2013 背包道具 3×3 宫格 2", "path": "research/archive/ui_refs_2014/item_02_petbag_items_3x3_b_yt2013.png" },
+        { "label": "2013 喂经验甜甜圈升级反馈", "path": "research/archive/ui_refs_2014/item_04_feed_exp_lvlup_yt2013.png" }
+      ],
+      "assetPatterns": ["public/assets/items/*.png"],
+      "checklist": [
+        "3×3 道具格清晰分类（回复/经验/努力/养成），喂药喂甜甜圈即时看到血条/经验涨动",
+        "无库存道具状态清晰，绝无静默点击无反馈"
+      ],
+      "knownGaps": [
+        "宫格底槽与喂养升级飘字需对齐 item_01~04 原版样式"
+      ]
+    },
+    {
+      "id": "pokedex",
+      "title": "精灵宝典 / 全图鉴",
+      "wave": 4,
+      "group": "养成经济",
+      "materialFamily": "parchment",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "pokedex",
+      "sourceFiles": [
+        "src/components/PokedexModal.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 精灵图鉴原版界面", "path": "research/refs/ui/29_pokedex_ui.jpg" },
+        { "label": "原版精灵宝典原生截图", "path": "research/frames/v2/native/ui_baodian_codex.png" },
+        { "label": "7k7k 精灵图鉴入口截图", "path": "research/archive/onboarding_ui/7k7k_670579_少年精灵王精灵图鉴在哪_1_787a79.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_pokedex.png"],
+      "checklist": [
+        "属性筛选、已收服/已遇见进度条与里程碑领奖清晰直观",
+        "异色图鉴切替、种族值与出没地图信息完整"
+      ],
+      "knownGaps": [
+        "当前使用 ghibli-ui.css 暖卡片，需迁移到 2013 书册/宝典羊皮纸与深棕框体"
+      ]
+    },
+    {
+      "id": "shop_items",
+      "title": "道具商城",
+      "wave": 4,
+      "group": "养成经济",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "shop_items",
+      "sourceFiles": [
+        "src/components/ShopAndCostumeModal.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 荣誉/道具商店参考", "path": "research/refs/ui/41_honor_shop_ui.jpg" },
+        { "label": "活动中心兑换师面板", "path": "research/archive/ui_panels/huodong_活动中心兑换师攻略_1_3db455.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_shop.png", "public/assets/items/*.png"],
+      "checklist": [
+        "商品货架分区明确，价格珍珠数字等宽，余额不足状态一眼识别",
+        "批量购买与余额扣减即时同步且有清脆反馈"
+      ],
+      "knownGaps": [
+        "当前沿用 ghibli-ui.css 暖米卡片风，需改为 2013 经典红木金边货架"
+      ]
+    },
+    {
+      "id": "shop_costume",
+      "title": "时尚制衣间（人物换装）",
+      "wave": 4,
+      "group": "养成经济",
+      "materialFamily": "themed_illustrated",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "shop_costume",
+      "sourceFiles": [
+        "src/components/ShopAndCostumeModal.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 人物换装界面原图", "path": "research/refs/ui/28_costume_ui.jpg" },
+        { "label": "7k7k 制衣间入口实拍", "path": "research/archive/onboarding_ui/7k7k_670916_少年精灵王制衣间在哪_1_303a52.png" },
+        { "label": "7k7k 衣服购买界面", "path": "research/archive/onboarding_ui/7k7k_670914_少年精灵王衣服怎么购买_1_76cfcc.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_costume.png", "public/assets/npcs/costumes/*.png"],
+      "checklist": [
+        "左侧角色试衣舞台实时切换服装，右侧套装加成属性清晰",
+        "男女体型与已拥有/未解锁套装状态准确"
+      ],
+      "knownGaps": [
+        "试衣间聚光灯舞台与右侧衣橱卡片需对齐 28_costume_ui"
+      ]
+    },
+    {
+      "id": "shop_bag",
+      "title": "随身道具包裹",
+      "wave": 4,
+      "group": "养成经济",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "shop_bag",
+      "sourceFiles": [
+        "src/components/ShopAndCostumeModal.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 道具宫格与详情区", "path": "research/archive/ui_refs_2014/item_03_petbag_items_3x3_c_yt2013.png" },
+        { "label": "精灵仓库与包裹界面", "path": "research/refs/ui/70_pet_warehouse_ui.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_bag.png", "public/assets/items/*.png"],
+      "checklist": [
+        "分类标签（全部/球类/回复/养成/特殊）与空状态提示友好",
+        "点击可使用道具可直达精灵背包或孵蛋室"
+      ],
+      "knownGaps": [
+        "需随 ghibli-ui.css 剥离一并切换至 2013 深棕红宫格样式"
+      ]
+    },
+    {
+      "id": "shop_stamp",
+      "title": "比尔邮票兑换店",
+      "wave": 4,
+      "group": "养成经济",
+      "materialFamily": "parchment",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "shop_stamp",
+      "sourceFiles": [
+        "src/components/ShopAndCostumeModal.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2013 邮票总动员界面", "path": "research/archive/ui_panels/huodong_邮票总动员_1_57a444.jpg" },
+        { "label": "原版邮票抢购道具面板", "path": "research/archive/ui_panels/vip_邮票抢购道具_1_eccdc3.png" }
+      ],
+      "assetPatterns": ["public/assets/items/*.png"],
+      "checklist": [
+        "邮票余额徽章醒目，限量兑换配额与剩余次数清晰",
+        "NPC 比尔立绘与台词风格贴合 2013 趣丸岛氛围"
+      ],
+      "knownGaps": [
+        "需统一为邮票集邮册质感，移除吉卜力暖卡片"
+      ]
+    },
+    {
+      "id": "battle_center_tianji",
+      "title": "对战中心 · 田忌赛马",
+      "wave": 5,
+      "group": "竞技挑战",
+      "materialFamily": "blue_steel",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "battle_center_tianji",
+      "sourceFiles": [
+        "src/components/BattleCenterModal.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 田忌赛马界面 1", "path": "research/refs/ui/63_tianji_saima_1.jpg" },
+        { "label": "2013 田忌赛马界面 2", "path": "research/refs/ui/64_tianji_saima_2.jpg" },
+        { "label": "贴吧无水印田忌赛马全图", "path": "research/archive/ego_v2/images/06_2218704550_tianji_full.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_challenge.png"],
+      "checklist": [
+        "三局两胜布阵拖拽/点选排兵逻辑直观",
+        "切换幻象/乱斗/爬塔/王者模式导航条紧凑无溢出"
+      ],
+      "knownGaps": [
+        "当前沿用 ghibli-ui.css，需迁至 2013 蓝钢竞技馆风格"
+      ]
+    },
+    {
+      "id": "battle_center_tower",
+      "title": "对战中心 · 幻梦之塔",
+      "wave": 5,
+      "group": "竞技挑战",
+      "materialFamily": "blue_steel",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "battle_center_tower",
+      "sourceFiles": [
+        "src/components/BattleCenterModal.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 幻梦之塔原版界面", "path": "research/refs/ui/69_dream_tower.jpg" },
+        { "label": "贴吧无水印高塔全图", "path": "research/archive/ego_v2/images/04_2218699074_tower_full.jpg" },
+        { "label": "2014 幻梦空间入口图", "path": "research/archive/ui_refs_2014/modal_09_dream_space_240989.png" }
+      ],
+      "assetPatterns": ["public/assets/maps/battle_center.png"],
+      "checklist": [
+        "层数阶梯进度、最高层记录与奖励预告一目了然",
+        "发起本层挑战可顺利进入对应战斗"
+      ],
+      "knownGaps": [
+        "塔层视觉节点与奖励宝箱图标待对照 04_tower_full 重构"
+      ]
+    },
+    {
+      "id": "pvp_lobby",
+      "title": "竞技大厅（王者 / 巅峰 PVP）",
+      "wave": 5,
+      "group": "竞技挑战",
+      "materialFamily": "blue_steel",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "pvp_lobby",
+      "sourceFiles": [
+        "src/features/pvp/PvpArenaModal.tsx",
+        "src/styles/pvp-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 PVP 竞技大厅原图", "path": "research/archive/ui_refs_2014/modal_12_pvp_arena_lobby_248600.png" },
+        { "label": "2014 王者对战入口", "path": "research/archive/ui_refs_2014/modal_12a_pvp_king_battle_entry_248600.png" },
+        { "label": "2014 巅峰对决入口", "path": "research/archive/ui_refs_2014/modal_12c_peak_battle_entry_248600.png" },
+        { "label": "2014 匹配读秒态", "path": "research/archive/ui_refs_2014/modal_12b_pvp_matching_004_248600.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_challenge.png"],
+      "checklist": [
+        "匹配 / 房间 / 战绩页签清晰，段位徽章与 6 宠阵容预览醒目",
+        "联机离线或沙盒态下状态说明温和准确，无报错崩溃"
+      ],
+      "knownGaps": [
+        "主入口卡片与匹配倒计时球需对齐 modal_12 系列高清参考"
+      ]
+    },
+    {
+      "id": "home_workshop",
+      "title": "小屋工坊 · 努力转盘",
+      "wave": 5,
+      "group": "小屋庄园",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "home_workshop",
+      "sourceFiles": [
+        "src/components/HomeWorkshopModal.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 小屋努力转盘原图", "path": "research/refs/ui/25_ev_wheel_ui.jpg" },
+        { "label": "小屋努力转攻略截图 1", "path": "research/archive/ui_panels/xiaowu_小屋努力转攻略_1_4c6350.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_wheel.png", "public/assets/ui/icon_home.png"],
+      "checklist": [
+        "轮盘扇区清晰、转动指针减速自然，顶部可顺畅切往个体/性格/护符/繁殖",
+        "每日免费次数与目标精灵选择准确"
+      ],
+      "knownGaps": [
+        "当前沿用 ghibli-ui.css，需迁至 2013 深棕红+明亮轮盘体系"
+      ]
+    },
+    {
+      "id": "home_iv",
+      "title": "小屋 · 个体强化与性格",
+      "wave": 5,
+      "group": "小屋庄园",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "home_iv",
+      "sourceFiles": [
+        "src/components/HomeWorkshopModal.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 个体修炼原版界面", "path": "research/refs/ui/37_iv_xiulian_ui.jpg" },
+        { "label": "贴吧无水印个体面板 1", "path": "research/archive/ego_v2/images/12_2287485766_iv_panel1.jpg" },
+        { "label": "2013 性格收集面板", "path": "research/refs/ui/38_nature_collector_ui.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/hud_iv_heart.png", "public/assets/ui/hud_nature_heart.png"],
+      "checklist": [
+        "6 项个体值（0~31）进度条与消耗道具一目了然",
+        "满个体（31）高亮金标，切往性格/护符子页零卡顿"
+      ],
+      "knownGaps": [
+        "需对齐 12_iv_panel1 与 37_iv_xiulian_ui 的 2013 培养舱风格"
+      ]
+    },
+    {
+      "id": "home_charm",
+      "title": "小屋 · 六芒星护符盘",
+      "wave": 5,
+      "group": "小屋庄园",
+      "materialFamily": "themed_illustrated",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "home_charm",
+      "sourceFiles": [
+        "src/components/HomeWorkshopModal.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 护符六芒星界面", "path": "research/refs/ui/27_charm_hufu_ui.jpg" },
+        { "label": "贴吧护符词条实拍", "path": "research/archive/ego_v2/images/24_3241517265_hufu_trait.jpg" },
+        { "label": "小屋护符攻略截图 1", "path": "research/archive/ui_panels/xiaowu_小屋护符攻略_1_6433c4.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/hud_blessing_star.png"],
+      "checklist": [
+        "六芒星 6 个镶嵌槽位空间对称，可点选装卸并直达护符寻宝",
+        "已装备护符属性总加成汇总清晰"
+      ],
+      "knownGaps": [
+        "六芒星法阵发光质感与词条悬浮卡待对齐 27_charm_hufu_ui"
+      ]
+    },
+    {
+      "id": "home_breed",
+      "title": "小屋 · 精灵繁殖与孵蛋",
+      "wave": 5,
+      "group": "小屋庄园",
+      "materialFamily": "parchment",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "home_breed",
+      "sourceFiles": [
+        "src/components/HomeWorkshopModal.tsx",
+        "src/components/V3DailyModals.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2013 繁殖界面 1", "path": "research/refs/ui/21_breeding_fanzhi_1.jpg" },
+        { "label": "2014 孵蛋室原版界面", "path": "research/refs/ui/59_hatch_room_201409.jpg" },
+        { "label": "7k7k 孵蛋室截图", "path": "research/archive/onboarding_ui/7k7k_672745_少年精灵王孵蛋室在哪_1_70c0a6.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_egg.png"],
+      "checklist": [
+        "亲本配对筛选与遗传规则通俗易懂（10 岁玩家秒懂）",
+        "孵蛋槽倒计时与破壳惊喜反馈完整"
+      ],
+      "knownGaps": [
+        "亲本槽与孵蛋舱图形需对齐 21_breeding 与 59_hatch_room"
+      ]
+    },
+    {
+      "id": "manor_games",
+      "title": "精灵庄园 · 排排看小游戏",
+      "wave": 5,
+      "group": "小屋庄园",
+      "materialFamily": "themed_illustrated",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "manor_games",
+      "sourceFiles": [
+        "src/components/JoyfulModals.tsx",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 庄园三消排排看原图", "path": "research/refs/ui/46_zhuangyuan_minigame_match3.jpg" },
+        { "label": "2013 庄园名侦探小游戏", "path": "research/refs/ui/47_zhuangyuan_detective_ui.jpg" },
+        { "label": "7k7k 庄园小游戏入口", "path": "research/archive/onboarding_ui/7k7k_672915_少年精灵王小游戏在哪_1_8c9a4e.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_manor.png"],
+      "checklist": [
+        "棋盘格子点击/消除连击手感脆爽，行动力恢复与珍珠奖励即时可见",
+        "去除 manor-modals-ghibli.css 漂移，保持清朗庄园风"
+      ],
+      "knownGaps": [
+        "当前沿用 ghibli-ui.css，需迁至 2013 庄园木牌主题"
+      ]
+    },
+    {
+      "id": "manor_farm_cook",
+      "title": "精灵庄园 · 种植与烹饪",
+      "wave": 5,
+      "group": "小屋庄园",
+      "materialFamily": "themed_illustrated",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "manor_farm_cook",
+      "sourceFiles": [
+        "src/components/V3DailyModals.tsx",
+        "src/styles/quota-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 小屋果园种植原图", "path": "research/refs/ui/49_home_farm_ui.jpg" },
+        { "label": "小屋种植攻略截图 1", "path": "research/archive/ui_panels/xiaowu_小屋种植攻略_1_702f6b.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_manor.png", "public/assets/items/*.png"],
+      "checklist": [
+        "种植地块状态（空地/生长/成熟）清晰，一键浇水收获反馈明确",
+        "烹饪页签配方与产物（甜甜圈/升级料理）消耗清楚"
+      ],
+      "knownGaps": [
+        "种植地块田垄样式与烹饪锅视觉待对照 49_home_farm_ui 优化"
+      ]
+    },
+    {
+      "id": "summon_circle",
+      "title": "精灵召唤阵（五品十连）",
+      "wave": 5,
+      "group": "小屋庄园",
+      "materialFamily": "themed_illustrated",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "summon_circle",
+      "sourceFiles": [
+        "src/components/V3DailyModals.tsx",
+        "src/styles/quota-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 庄园召唤阵原图", "path": "research/refs/ui/45_zhuangyuan_summon_ui.jpg" },
+        { "label": "贴吧 5 品召唤阵高光实拍", "path": "research/archive/ego_v2/images/19_2538510885_summon_5p.jpg" },
+        { "label": "庄园召唤阵攻略图 1", "path": "research/archive/ui_panels/zhuangyuan_庄园召唤阵攻略_1_cd1ada.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_summon.png"],
+      "checklist": [
+        "魔法阵光环与召唤倒计时/每日免费机会明确",
+        "抽中 5 品异色/高品阶精灵有强烈欢庆层次感"
+      ],
+      "knownGaps": [
+        "需强化魔法阵几何纹样与 19_summon_5p 的金紫星辉仪式感"
+      ]
+    },
+    {
+      "id": "hotspring",
+      "title": "15 号公路温泉泡汤",
+      "wave": 5,
+      "group": "日常活动",
+      "materialFamily": "themed_illustrated",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "hotspring",
+      "sourceFiles": [
+        "src/components/V3DailyModals.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2013 15 号公路温泉原图", "path": "research/refs/ui/32_route15_hotspring.jpg" },
+        { "label": "7k7k 温泉界面截图 1", "path": "research/archive/ui_refs_2014/7k7k_ui/hotspring_r15_1.jpg" },
+        { "label": "7k7k 温泉界面截图 2", "path": "research/archive/ui_refs_2014/7k7k_ui/hotspring_r15_2.jpg" }
+      ],
+      "assetPatterns": ["public/assets/maps/route15.png"],
+      "checklist": [
+        "快泡 30 秒 / 经典 10 分钟双模式直观切换，经验温度计清晰",
+        "泡汤结束领奖与温泉蛋掉落联动顺畅"
+      ],
+      "knownGaps": [
+        "木牌招牌与温泉雾气视觉需对齐 hotspring_r15_1/2"
+      ]
+    },
+    {
+      "id": "constellation",
+      "title": "十二星座许愿盘",
+      "wave": 5,
+      "group": "日常活动",
+      "materialFamily": "themed_illustrated",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "constellation",
+      "sourceFiles": [
+        "src/components/V3DailyModals.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2013 小屋星座盘原图", "path": "research/refs/ui/48_home_constellation_ui.jpg" },
+        { "label": "小屋星座攻略截图 1", "path": "research/archive/ui_panels/xiaowu_小屋星座攻略_1_f58412.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/hud_constellation.png"],
+      "checklist": [
+        "星点连线可点击点亮，今日免费次数与星座祝福奖励明确",
+        "深空星图背景对比度高，文字清晰易读"
+      ],
+      "knownGaps": [
+        "星盘边框与星轨连线光效待对齐 48_home_constellation_ui"
+      ]
+    },
+    {
+      "id": "activities_hub",
+      "title": "活动中心（神兽 / 翻牌 / 寻宝）",
+      "wave": 5,
+      "group": "日常活动",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "activities_hub",
+      "sourceFiles": [
+        "src/components/V3DailyModals.tsx",
+        "src/styles/quota-ghibli.css",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 经验翻牌活动原图", "path": "research/archive/ui_refs_2014/modal_08_exp_cardflip_event_234780.png" },
+        { "label": "2014 神兽活动面板", "path": "research/archive/ui_refs_2014/modal_07b_legendary_boss_panel_245247.png" },
+        { "label": "活动中心礼盒面板", "path": "research/archive/ui_panels/huodong_活动中心礼盒攻略_1_6dc888.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_feast.png", "public/assets/ui/icon_thermo.png"],
+      "checklist": [
+        "左侧/顶部活动页签切换顺畅，每项活动奖励与入口按钮一目了然",
+        "移除 daily-v3-ghibli.css 漂移，统一为 2013 嘉年华红金风格"
+      ],
+      "knownGaps": [
+        "当前沿用 quota-ghibli.css / ghibli-ui.css；页签视觉密度偏高，需用渐进式披露瘦身"
+      ]
+    },
+    {
+      "id": "daily_activity",
+      "title": "每日活跃与荣誉 VIP",
+      "wave": 5,
+      "group": "日常活动",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "daily_activity",
+      "sourceFiles": [
+        "src/components/V3DailyModals.tsx",
+        "src/styles/quota-ghibli.css",
+        "src/styles/ghibli-ui.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 VIP 荣誉特权原图", "path": "research/refs/ui/31_vip_privileges.png" },
+        { "label": "7k7k VIP 特权清单图", "path": "research/archive/onboarding_ui/7k7k_626008_VIP玩家有哪些特权_1_eb49ee.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_signin.png", "public/assets/ui/icon_goal.png"],
+      "checklist": [
+        "活跃度进度条与宝箱节点精准对齐，可领状态脉冲醒目",
+        "荣誉 VIP 页签坚持免费签到升级设定，零氪金付费入口"
+      ],
+      "knownGaps": [
+        "需对齐 31_vip_privileges 的紫金皇冠头栏与任务行规范"
+      ]
+    },
+    {
+      "id": "quwan_times",
+      "title": "趣丸时报 / 答题 / 博物馆",
+      "wave": 5,
+      "group": "日常活动",
+      "materialFamily": "parchment",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "quwan_times",
+      "sourceFiles": [
+        "src/components/V3DailyModals.tsx",
+        "src/components/QuizAndMuseumModals.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2013 每周心情与趣丸快报", "path": "research/refs/ui/20_weekly_mood_ui.jpg" },
+        { "label": "2013 小屋目标书册参考", "path": "research/archive/ui_panels/xiaowu_小屋目标攻略_1_b12eb2.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_times.png", "public/assets/ui/icon_quiz.png"],
+      "checklist": [
+        "双页报刊版式清晰，刊号/精选精灵/互动彩蛋可点击领奖",
+        "字号清晰舒适，翻页无裁切溢出"
+      ],
+      "knownGaps": [
+        "报刊纸张纹路与标题报头待进一步还原 2013 漫画周报风格"
+      ]
+    },
+    {
+      "id": "quiz",
+      "title": "趣味百科答题",
+      "wave": 5,
+      "group": "日常活动",
+      "materialFamily": "parchment",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "quiz",
+      "sourceFiles": [
+        "src/components/QuizAndMuseumModals.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2013 知识考核面板参考", "path": "research/refs/ui/42_team_exam_ui.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_quiz.png"],
+      "checklist": [
+        "题干与 4 个选项一目了然，作答后即时展示正确解析与奖励",
+        "每日额度与连胜进度清晰"
+      ],
+      "knownGaps": [
+        "选项按钮反馈与黑板/卷轴材质待对齐 2013 风格"
+      ]
+    },
+    {
+      "id": "guide",
+      "title": "新手指引与冒险目标",
+      "wave": 5,
+      "group": "日常活动",
+      "materialFamily": "parchment",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "guide",
+      "sourceFiles": [
+        "src/components/JoyfulModals.tsx",
+        "src/styles/heal-machine-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "7k7k 新手指南界面 1", "path": "research/archive/onboarding_ui/7k7k_574195_少年精灵王新手指南基础篇_游戏介_1_e7be80.jpg" },
+        { "label": "7k7k 场景指南界面 1", "path": "research/archive/onboarding_ui/7k7k_574239_少年精灵王新手指南基础篇_场景介_1_2d6265.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_guide.png", "public/assets/ui/icon_goal.png"],
+      "checklist": [
+        "面向 10 岁玩家的分步图文说明通俗简短",
+        "可一键重新开启/关闭大世界引导聚光灯"
+      ],
+      "knownGaps": [
+        "卷轴式分栏与步骤配图待统一至羊皮纸材质家族"
+      ]
+    },
+    {
+      "id": "trainer_card",
+      "title": "训练师名片（羊皮纸）",
+      "wave": 6,
+      "group": "社交系统",
+      "materialFamily": "parchment",
+      "track": "A+B",
+      "status": "pending",
+      "reviewNodeId": "trainer_card",
+      "sourceFiles": [
+        "src/components/SocialModals.tsx",
+        "src/styles/trainer-card-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 训练师羊皮纸名片原图", "path": "research/archive/ui_refs_2014/modal_03_player_card_parchment_243021.png" },
+        { "label": "2014 玩家脚底环形互动菜单", "path": "research/archive/ui_refs_2014/world_07_player_radial_243021.png" }
+      ],
+      "assetPatterns": ["public/assets/npcs/costumes/*.png"],
+      "checklist": [
+        "还原羊皮纸卷轴质感、趣丸号、道馆徽章墙与 6 宠展示栏",
+        "加好友 / 发起切磋 / 拜访小屋按钮位置清晰"
+      ],
+      "knownGaps": [
+        "名片外框卷边、印章徽章槽与信息排版需对照 modal_03_player_card_parchment 重构"
+      ]
+    },
+    {
+      "id": "friends",
+      "title": "好友列表与小屋互访",
+      "wave": 6,
+      "group": "社交系统",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "friends",
+      "sourceFiles": [
+        "src/components/SocialModals.tsx",
+        "src/styles/trainer-card-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 玩家互动与社交面板", "path": "research/archive/ui_refs_2014/modal_03_player_card_parchment_243021.png" },
+        { "label": "2014 城镇多人在线参考", "path": "research/archive/ui_refs_2014/world_02_hud_2014_crowd_243021.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/hud_chat_smile.png"],
+      "checklist": [
+        "在线/离线状态点、趣丸号搜索加好友与待审核申请区清晰分开",
+        "空列表与单机沙盒态有友好占位引导"
+      ],
+      "knownGaps": [
+        "列表行高、搜索栏与操作按钮需对齐 2013 深棕红社交面板"
+      ]
+    },
+    {
+      "id": "leaderboard",
+      "title": "战力与图鉴排行榜",
+      "wave": 6,
+      "group": "社交系统",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "leaderboard",
+      "sourceFiles": [
+        "src/components/SocialModals.tsx",
+        "src/styles/trainer-card-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2013 王者之战榜参考", "path": "research/refs/ui/14_wangzhe_zhizhan_1.jpg" },
+        { "label": "2013 竞技榜页参考", "path": "research/refs/ui/17_arena_ui_1.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_challenge.png"],
+      "checklist": [
+        "金银铜前三名奖牌视觉突出，战力/图鉴数值全部右对齐等宽字体",
+        "底部固定显示我的当前排名，点击上榜者可看名片"
+      ],
+      "knownGaps": [
+        "榜单表头与前三名丝带装饰待对照 2013 王者榜升级"
+      ]
+    },
+    {
+      "id": "mailbox",
+      "title": "精灵信箱",
+      "wave": 6,
+      "group": "社交系统",
+      "materialFamily": "parchment",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "mailbox",
+      "sourceFiles": [
+        "src/components/V3DailyModals.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 系统好消息与信函面板", "path": "research/archive/ui_refs_2014/modal_04_goodnews_broadcast_243021.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/hud_mailbox.png"],
+      "checklist": [
+        "未读红点、正文区与附件领奖按钮分栏明确，领奖后状态立即变为已领取",
+        "包含张博士启程贺信等示例信件可点击浏览"
+      ],
+      "knownGaps": [
+        "信纸底纹与火漆邮戳装饰待统一为 2013 羊皮纸家族"
+      ]
+    },
+    {
+      "id": "story",
+      "title": "主线剧情章节与回放",
+      "wave": 6,
+      "group": "社交系统",
+      "materialFamily": "parchment",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "story",
+      "sourceFiles": [
+        "src/features/story/StoryLogModal.tsx",
+        "src/features/story/StoryEpisodePlayer.tsx",
+        "src/styles/story-ghibli.css"
+      ],
+      "officialRefs": [
+        { "label": "2014 剧情演出画面", "path": "research/archive/ui_refs_2014/story_01_cutscene_240989.png" },
+        { "label": "2014 极英团主线界面", "path": "research/refs/ui/51_elite_group_ui.jpg" },
+        { "label": "2014 光照会主线界面", "path": "research/refs/ui/52_illuminati_ui.jpg" }
+      ],
+      "assetPatterns": ["public/assets/npcs/*.png"],
+      "checklist": [
+        "章节列表清楚显示完成进度、可重播徽章与首通奖励",
+        "进入单幕回放时对话/立绘/选项衔接自然"
+      ],
+      "knownGaps": [
+        "章节书册边框与未解锁态需对齐 2013 羊皮纸冒险手账风格"
+      ]
+    },
+    {
+      "id": "feedback",
+      "title": "意见反馈箱（优先修 Bug）",
+      "wave": 6,
+      "group": "系统工具",
+      "materialFamily": "crimson_mahogany",
+      "track": "B",
+      "status": "needs_fix",
+      "reviewNodeId": "feedback",
+      "sourceFiles": [
+        "src/components/FeedbackModal.tsx",
+        "src/styles/feedback-ux.css",
+        "server/app.ts"
+      ],
+      "officialRefs": [
+        { "label": "2014 标准弹窗框体参考", "path": "research/archive/ui_refs_2014/modal_05_confirm_dialog_243021.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/hud_mailbox.png"],
+      "checklist": [
+        "逐项排查并修复反馈箱现存已知 Bug（分类、截图上传压缩、提交态、报错回显、关闭重置）",
+        "重构为 2013 深棕红金边统一框架，表单间距与提交反馈清晰可靠"
+      ],
+      "knownGaps": [
+        "用户重点点名优先修复反馈箱 Bug，并在修复同时对齐 2013 经典弹窗规范"
+      ]
+    },
+    {
+      "id": "updates",
+      "title": "版本更新日志弹窗",
+      "wave": 6,
+      "group": "系统工具",
+      "materialFamily": "parchment",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "updates",
+      "sourceFiles": [
+        "src/components/UpdatesModal.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2013 公告变更单参考", "path": "research/archive/onboarding_ui/7k7k_639207_少年精灵王精灵仓库变更公告_1_fb20b1.jpg" }
+      ],
+      "assetPatterns": ["public/assets/ui/icon_times.png"],
+      "checklist": [
+        "版本时间线清晰分栏，滚动条流畅且首屏即可读最新亮点",
+        "封面与大世界内打开体验一致"
+      ],
+      "knownGaps": [
+        "公告框需统一至 2013 羊皮纸/木纹公告牌体系"
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "系统设置面板",
+      "wave": 6,
+      "group": "系统工具",
+      "materialFamily": "blue_steel",
+      "track": "B",
+      "status": "pending",
+      "reviewNodeId": "settings",
+      "sourceFiles": [
+        "src/components/QuizAndMuseumModals.tsx"
+      ],
+      "officialRefs": [
+        { "label": "2014 确认与系统框参考", "path": "research/archive/ui_refs_2014/modal_05_confirm_dialog_243021.png" }
+      ],
+      "assetPatterns": ["public/assets/ui/hud_gear_bronze.png"],
+      "checklist": [
+        "BGM/音效滑块、剧场模式、自动回复、趣丸历/公历、温泉快泡开关分组清晰",
+        "音频滑块拖拽平滑，改动实时生效并持久化"
+      ],
+      "knownGaps": [
+        "设置项信息密度偏高，需按「声音 / 画面 / 冒险偏好 / 账号」邻近分组并迁移至 2013 蓝钢框"
+      ]
+    }
+  ],
+  "edges": [
+    { "from": "splash", "to": "splash_fav", "label": "点「收藏游戏」" },
+    { "from": "splash", "to": "splash_desktop", "label": "点「桌面图标」" },
+    { "from": "splash", "to": "splash_parents", "label": "点「家长须知」" },
+    { "from": "splash", "to": "login", "label": "点「开始 START」" },
+    { "from": "splash", "to": "register", "label": "点「注册账号」" },
+    { "from": "splash", "to": "prologue", "label": "点重看序章" },
+    { "from": "splash", "to": "updates", "label": "点版本公告" },
+
+    { "from": "login", "to": "register", "label": "切至注册" },
+    { "from": "register", "to": "login", "label": "切回登录" },
+    { "from": "login", "to": "char_select", "label": "登录成功" },
+    { "from": "register", "to": "char_select", "label": "注册成功" },
+    { "from": "char_select", "to": "server_select", "label": "选择/新建角色档" },
+    { "from": "server_select", "to": "loading_9balls", "label": "选定频道进入" },
+    { "from": "server_select", "to": "prologue", "label": "新角色首进序章" },
+    { "from": "loading_9balls", "to": "loading_assets", "label": "首次分包预加载" },
+    { "from": "loading_9balls", "to": "world_hud", "label": "老存档进主场景" },
+    { "from": "loading_assets", "to": "world_hud", "label": "资源校验完毕" },
+    { "from": "prologue", "to": "starter_select", "label": "播完或跳过序章" },
+    { "from": "starter_select", "to": "loading_9balls", "label": "选定主宠起名" },
+
+    { "from": "world_hud", "to": "world_map", "label": "点中央罗盘球 (M)" },
+    { "from": "world_map", "to": "world_hud", "label": "传送目标地图" },
+    { "from": "world_hud", "to": "dialogue", "label": "点击 NPC / 主线 GO" },
+    { "from": "world_hud", "to": "heal_machine", "label": "精灵中心治疗仪" },
+    { "from": "world_hud", "to": "chat_emotes", "label": "左下聊天 / 表情" },
+    { "from": "world_hud", "to": "pickup_toast", "label": "拾取掉落 / 领奖" },
+    { "from": "dialogue", "to": "battle_wild", "label": "触发剧情/热身战" },
+    { "from": "dialogue", "to": "battle_gym", "label": "挑战道馆馆主" },
+    { "from": "dialogue", "to": "battle_boss", "label": "挑战传说神兽" },
+
+    { "from": "world_hud", "to": "battle_wild", "label": "野外碰宠开战" },
+    { "from": "battle_wild", "to": "battle_items", "label": "点「道具/捕捉」" },
+    { "from": "battle_wild", "to": "battle_switch", "label": "点「换宠」" },
+    { "from": "battle_gym", "to": "battle_switch", "label": "馆主战换宠" },
+    { "from": "battle_boss", "to": "battle_items", "label": "神兽战道具/捕捉" },
+    { "from": "battle_wild", "to": "battle_victory", "label": "击败或收服成功" },
+    { "from": "battle_gym", "to": "battle_victory", "label": "赢得道馆徽章" },
+    { "from": "battle_boss", "to": "battle_victory", "label": "击败传说 Boss" },
+    { "from": "battle_wild", "to": "battle_defeat", "label": "全队体力耗尽" },
+    { "from": "battle_gym", "to": "battle_defeat", "label": "道馆挑战失利" },
+    { "from": "battle_victory", "to": "ev_allocator", "label": "战后分配努力值" },
+    { "from": "battle_victory", "to": "mega_evo", "label": "满足进化/超进化" },
+    { "from": "battle_defeat", "to": "heal_machine", "label": "回精灵中心治疗" },
+
+    { "from": "world_hud", "to": "party_info", "label": "底栏「精灵」(P)" },
+    { "from": "party_info", "to": "party_stats", "label": "切「能力雷达」" },
+    { "from": "party_info", "to": "party_skills", "label": "切「技能唤醒」" },
+    { "from": "party_info", "to": "party_items", "label": "切「道具喂养」" },
+    { "from": "party_info", "to": "mega_evo", "label": "启动超进化核心" },
+    { "from": "world_hud", "to": "pokedex", "label": "点「图鉴宝典」" },
+    { "from": "world_hud", "to": "shop_items", "label": "底栏「商城」" },
+    { "from": "world_hud", "to": "shop_costume", "label": "底栏「服装」" },
+    { "from": "world_hud", "to": "shop_bag", "label": "点随身包裹" },
+    { "from": "shop_items", "to": "shop_stamp", "label": "切邮票兑换店" },
+    { "from": "shop_bag", "to": "party_items", "label": "对精灵使用道具" },
+
+    { "from": "world_hud", "to": "battle_center_tianji", "label": "进对战中心" },
+    { "from": "battle_center_tianji", "to": "battle_center_tower", "label": "切「幻梦之塔」" },
+    { "from": "battle_center_tianji", "to": "pvp_lobby", "label": "进 PVP 竞技大厅" },
+    { "from": "world_hud", "to": "home_workshop", "label": "进「小屋」(H)" },
+    { "from": "home_workshop", "to": "home_iv", "label": "切「个体/性格」" },
+    { "from": "home_workshop", "to": "home_charm", "label": "切「护符盘」" },
+    { "from": "home_workshop", "to": "home_breed", "label": "切「繁殖孵蛋」" },
+    { "from": "party_stats", "to": "home_workshop", "label": "跳转努力转盘" },
+    { "from": "world_hud", "to": "manor_games", "label": "进「庄园」小游戏" },
+    { "from": "manor_games", "to": "manor_farm_cook", "label": "庄园果园与烹饪" },
+    { "from": "manor_games", "to": "summon_circle", "label": "点「精灵召唤阵」" },
+    { "from": "world_hud", "to": "hotspring", "label": "15 号公路泡温泉" },
+    { "from": "world_hud", "to": "constellation", "label": "点「星座许愿」" },
+    { "from": "world_hud", "to": "activities_hub", "label": "顶栏「活动中心」" },
+    { "from": "world_hud", "to": "daily_activity", "label": "顶栏「每日活跃」" },
+    { "from": "world_hud", "to": "quwan_times", "label": "点「趣丸时报」" },
+    { "from": "world_hud", "to": "quiz", "label": "点「趣味答题」" },
+    { "from": "world_hud", "to": "guide", "label": "底栏「新手指引」" },
+
+    { "from": "chat_emotes", "to": "trainer_card", "label": "点玩家查看名片" },
+    { "from": "world_hud", "to": "friends", "label": "点「好友」" },
+    { "from": "friends", "to": "trainer_card", "label": "查看好友名片" },
+    { "from": "world_hud", "to": "leaderboard", "label": "点「排行榜」" },
+    { "from": "leaderboard", "to": "trainer_card", "label": "点上榜者名片" },
+    { "from": "world_hud", "to": "mailbox", "label": "顶栏「精灵信箱」" },
+    { "from": "world_hud", "to": "story", "label": "点「主线剧情本」" },
+    { "from": "world_hud", "to": "feedback", "label": "点「意见反馈箱」" },
+    { "from": "world_hud", "to": "updates", "label": "点「更新公告」" },
+    { "from": "world_hud", "to": "settings", "label": "顶栏「系统设置」" }
+  ]
+}

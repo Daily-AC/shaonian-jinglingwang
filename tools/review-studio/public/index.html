@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>少年精灵王 · 全路径 UI/UX 与资源审查图谱</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Primary Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="6" r="3" />
+            <circle cx="18" cy="6" r="3" />
+            <circle cx="12" cy="18" r="3" />
+            <path d="M8.7 7.3 10.6 15.2M15.3 7.3 13.4 15.2M9 6h6" />
+          </svg>
+        </div>
+        <div class="brand-titles">
+          <h1 class="brand-title">少年精灵王 · 路径审查图谱</h1>
+          <div class="progress-inline" id="progressSummary">加载图谱中…</div>
+        </div>
+        <div class="search-box">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input id="searchInput" type="search" placeholder="搜索页面、ID、源码或差距…" aria-label="搜索节点" />
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="segmented" role="tablist" aria-label="视图切换">
+          <button type="button" class="seg-btn is-active" id="btnViewGraph" role="tab" aria-selected="true">有向图</button>
+          <button type="button" class="seg-btn" id="btnViewList" role="tab" aria-selected="false">清单表</button>
+        </div>
+
+        <button type="button" class="icon-btn" id="btnTheme" title="切换浅色/深色外观" aria-label="切换浅色/深色外观">
+          <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        </button>
+
+        <button type="button" class="primary-btn" id="btnExportBrief">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <path d="M14 2v6h6M8 13h8M8 17h5" />
+          </svg>
+          <span>导出修改单</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Secondary Filter Ribbon -->
+    <nav class="filter-ribbon" aria-label="路径与状态筛选">
+      <div class="wave-pills" id="wavePills"></div>
+      <div class="filter-controls">
+        <label class="select-wrap">
+          <span class="select-label">链路高亮</span>
+          <select id="journeySelect" aria-label="选择核心链路高亮"></select>
+        </label>
+        <label class="select-wrap">
+          <span class="select-label">状态</span>
+          <select id="statusSelect" aria-label="按审查状态筛选">
+            <option value="all">全部状态</option>
+            <option value="needs_fix">需修改</option>
+            <option value="in_progress">重构中</option>
+            <option value="pending">待重构</option>
+            <option value="passed">已通过</option>
+          </select>
+        </label>
+      </div>
+    </nav>
+
+    <!-- Main Split Workspace -->
+    <main class="workspace">
+      <!-- Graph View -->
+      <section class="graph-pane" id="graphPane" aria-label="操作路径有向图画布">
+        <div class="graph-viewport" id="graphViewport">
+          <div class="graph-stage" id="graphStage">
+            <div class="lane-layer" id="laneLayer"></div>
+            <svg class="edge-layer" id="edgeLayer" aria-hidden="true"></svg>
+            <div class="node-layer" id="nodeLayer"></div>
+          </div>
+        </div>
+
+        <!-- Floating Canvas Controls -->
+        <div class="canvas-controls" aria-label="画布缩放控制">
+          <button type="button" class="ctrl-btn" id="btnZoomOut" title="缩小" aria-label="缩小">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 12h14" /></svg>
+          </button>
+          <span class="zoom-readout" id="zoomReadout">100%</span>
+          <button type="button" class="ctrl-btn" id="btnZoomIn" title="放大" aria-label="放大">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+          <span class="ctrl-sep" aria-hidden="true"></span>
+          <button type="button" class="ctrl-text-btn" id="btnFitAll">适配全图</button>
+          <button type="button" class="ctrl-text-btn" id="btnFocusSelected">定位当前</button>
+        </div>
+
+        <!-- Compact Legend -->
+        <div class="canvas-legend" aria-label="图例说明">
+          <span class="legend-item"><i class="dot dot-passed"></i>已通过</span>
+          <span class="legend-item"><i class="dot dot-in_progress"></i>重构中</span>
+          <span class="legend-item"><i class="dot dot-needs_fix"></i>需修改</span>
+          <span class="legend-item"><i class="dot dot-pending"></i>待重构</span>
+          <span class="legend-sep" aria-hidden="true"></span>
+          <span class="legend-item"><i class="line-swatch line-in"></i>上游入口</span>
+          <span class="legend-item"><i class="line-swatch line-out"></i>下游去向</span>
+        </div>
+      </section>
+
+      <!-- List View -->
+      <section class="list-pane is-hidden" id="listPane" aria-label="全路径节点清单表">
+        <div class="list-scroll">
+          <table class="node-table">
+            <thead>
+              <tr>
+                <th>页面节点</th>
+                <th>波次</th>
+                <th>材质家族</th>
+                <th>路线</th>
+                <th>状态</th>
+                <th>参考图</th>
+                <th>资产</th>
+                <th>批注与差距</th>
+              </tr>
+            </thead>
+            <tbody id="listTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Right Inspector Drawer -->
+      <aside class="inspector" id="inspector" aria-label="节点实机审查与原版对照">
+        <div class="inspector-head">
+          <div class="inspector-title-group">
+            <div class="inspector-meta-row" id="inspMetaBadges"></div>
+            <h2 class="inspector-title" id="inspTitle">请选择图谱中的页面节点</h2>
+          </div>
+          <div class="inspector-head-actions">
+            <button type="button" class="icon-btn" id="btnExpandInspector" title="切换宽屏并排对照" aria-label="切换宽屏并排对照">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="btnToggleInspector" title="收起右侧检查器" aria-label="收起右侧检查器">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Edge Traversal Strip -->
+        <div class="edge-nav-strip" id="edgeNavStrip"></div>
+
+        <!-- Inspector Tabs -->
+        <div class="insp-tabs" role="tablist" aria-label="检查器分组">
+          <button type="button" class="insp-tab is-active" data-tab="compare" role="tab" aria-selected="true">实机与对照</button>
+          <button type="button" class="insp-tab" data-tab="checklist" role="tab" aria-selected="false">交互清单</button>
+          <button type="button" class="insp-tab" data-tab="assets" role="tab" aria-selected="false">资产质检</button>
+          <button type="button" class="insp-tab" data-tab="review" role="tab" aria-selected="false">审查批注</button>
+        </div>
+
+        <!-- Tab Panels -->
+        <div class="insp-body">
+          <!-- Tab 1: Live Game + Official Ref Side-by-Side / Stacked -->
+          <div class="tab-panel" id="panelCompare">
+            <div class="compare-grid" id="compareGrid">
+              <!-- Live Interactive Game Stage -->
+              <div class="stage-card">
+                <div class="card-bar">
+                  <span class="card-bar-title">实机交互</span>
+                  <div class="card-bar-actions">
+                    <span class="live-pill" id="liveNodeBadge" title="?reviewNode=splash">splash</span>
+                    <button type="button" class="mini-btn" id="btnReloadIframe" title="重载实机画面">重载</button>
+                    <a class="mini-btn" id="linkOpenExternal" href="#" target="_blank" rel="noreferrer">独立打开</a>
+                  </div>
+                </div>
+                <div class="iframe-stage-wrap">
+                  <iframe
+                    id="liveGameFrame"
+                    title="少年精灵王实机交互预览"
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups"
+                  ></iframe>
+                </div>
+              </div>
+
+              <!-- Official 2013-2014 Reference Viewer -->
+              <div class="stage-card">
+                <div class="card-bar">
+                  <span class="card-bar-title">原版参考</span>
+                  <div class="card-bar-actions">
+                    <span class="ref-counter" id="refCounter">0 / 0</span>
+                    <button type="button" class="mini-btn" id="btnOpenLightbox">原图放大</button>
+                  </div>
+                </div>
+                <div class="ref-viewer-wrap" id="refViewerWrap">
+                  <img id="refMainImg" alt="官方原版参考图" />
+                  <div class="ref-caption" id="refCaption"></div>
+                </div>
+                <div class="ref-thumbs" id="refThumbs"></div>
+              </div>
+            </div>
+
+            <!-- Known Gaps Summary -->
+            <div class="info-block" id="gapsBlock">
+              <div class="info-block-title">已知视觉 / 交互差距</div>
+              <ul class="gap-list" id="gapList"></ul>
+            </div>
+          </div>
+
+          <!-- Tab 2: Interactive Checklist & Topology -->
+          <div class="tab-panel is-hidden" id="panelChecklist">
+            <div class="info-block">
+              <div class="info-block-title">实机验收清单（勾选自动保存）</div>
+              <div class="checklist-items" id="checklistItems"></div>
+            </div>
+
+            <div class="info-block">
+              <div class="info-block-title">有向图路径连接</div>
+              <div class="topo-columns">
+                <div>
+                  <div class="topo-heading">上游入口（从哪里来）</div>
+                  <div class="topo-list" id="topoIncoming"></div>
+                </div>
+                <div>
+                  <div class="topo-heading">下游去向（点什么去哪）</div>
+                  <div class="topo-list" id="topoOutgoing"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Asset Inspector with 3-Matte Checker + Alpha Report -->
+          <div class="tab-panel is-hidden" id="panelAssets">
+            <div class="asset-toolbar">
+              <div class="matte-switcher" role="group" aria-label="透明衬底切换">
+                <button type="button" class="matte-btn is-active" data-matte="magenta">品红查白边</button>
+                <button type="button" class="matte-btn" data-matte="white">纯白</button>
+                <button type="button" class="matte-btn" data-matte="dark">深灰</button>
+              </div>
+              <button type="button" class="secondary-btn" id="btnRunAssetReport">运行 Alpha 通道质检</button>
+            </div>
+            <div class="asset-report-banner is-hidden" id="assetReportBanner"></div>
+            <div class="asset-grid" id="assetGrid"></div>
+          </div>
+
+          <!-- Tab 4: Review Status, UX Vocabulary Tags, Notes & Source Files -->
+          <div class="tab-panel is-hidden" id="panelReview">
+            <div class="info-block">
+              <div class="info-block-title">审查状态</div>
+              <div class="status-picker" id="statusPicker" role="radiogroup" aria-label="节点审查状态">
+                <button type="button" class="status-opt" data-status="pending"><i class="dot dot-pending"></i>待重构</button>
+                <button type="button" class="status-opt" data-status="in_progress"><i class="dot dot-in_progress"></i>重构中</button>
+                <button type="button" class="status-opt" data-status="needs_fix"><i class="dot dot-needs_fix"></i>需修改</button>
+                <button type="button" class="status-opt" data-status="passed"><i class="dot dot-passed"></i>已通过</button>
+              </div>
+            </div>
+
+            <div class="info-block">
+              <div class="info-block-title">UX / 手感诊断标签（多选）</div>
+              <div class="ux-tag-cloud" id="uxTagCloud"></div>
+            </div>
+
+            <div class="info-block">
+              <div class="info-block-title">修改意见与验收记录</div>
+              <textarea id="reviewNotes" rows="5" placeholder="记录具体要改的组件、间距、颜色、动效频率或交互问题…"></textarea>
+              <div class="save-row">
+                <span class="save-hint" id="saveHint">尚未保存本地批注</span>
+                <button type="button" class="primary-btn" id="btnSaveReview">保存审查记录</button>
+              </div>
+            </div>
+
+            <div class="info-block">
+              <div class="info-block-title">关联源码文件</div>
+              <div class="source-list" id="sourceList"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Floating Re-open Inspector Button when collapsed -->
+      <button type="button" class="reopen-inspector-btn is-hidden" id="btnReopenInspector">
+        展开检查器
+      </button>
+    </main>
+  </div>
+
+  <!-- Export Brief Modal Dialog -->
+  <dialog class="studio-dialog" id="exportDialog" aria-labelledby="exportDialogTitle">
+    <div class="dialog-head">
+      <h3 id="exportDialogTitle">导出修改单（Markdown）</h3>
+      <button type="button" class="icon-btn" id="btnCloseExport" aria-label="关闭弹窗">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+      </button>
+    </div>
+    <div class="dialog-toolbar">
+      <label class="select-wrap">
+        <span class="select-label">导出范围</span>
+        <select id="exportScopeSelect">
+          <option value="needs_fix">需修改或带批注的节点</option>
+          <option value="all">全部节点清单</option>
+          <option value="wave:1">仅 Wave 1 · 登录进岛</option>
+          <option value="wave:2">仅 Wave 2 · 大世界 HUD</option>
+          <option value="wave:3">仅 Wave 3 · 战斗结算</option>
+          <option value="wave:4">仅 Wave 4 · 精灵与经济</option>
+          <option value="wave:5">仅 Wave 5 · 玩法与工坊</option>
+          <option value="wave:6">仅 Wave 6 · 社交与系统</option>
+        </select>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="secondary-btn" id="btnDownloadBrief">下载 .md</button>
+        <button type="button" class="primary-btn" id="btnCopyBrief">复制修改单</button>
+      </div>
+    </div>
+    <pre class="brief-preview" id="briefPreview"></pre>
+  </dialog>
+
+  <!-- Official Image Lightbox Dialog -->
+  <dialog class="studio-dialog lightbox-dialog" id="lightboxDialog" aria-labelledby="lightboxCaption">
+    <div class="dialog-head">
+      <h3 id="lightboxCaption">官方参考图</h3>
+      <button type="button" class="icon-btn" id="btnCloseLightbox" aria-label="关闭原图">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+      </button>
+    </div>
+    <div class="lightbox-body" id="lightboxBody"></div>
+  </dialog>
+
+  <!-- Non-blocking Bottom-Center Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

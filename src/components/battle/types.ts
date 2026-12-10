@@ -119,6 +119,7 @@ export interface BattleDebugHandle {
   triggerVictory?: () => void;
   triggerDefeat?: () => void;
   skipIntro?: () => void;
+  setDockMode?: (mode: DockMode) => void;
   getSnapshot: () => BattleSnapshot;
   getState?: () => BattleSnapshot;
 }
