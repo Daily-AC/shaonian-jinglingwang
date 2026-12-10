@@ -33,6 +33,7 @@ import type {
   WeatherType,
 } from '../data/types.ts';
 import { audio } from '../engine/audio.ts';
+import { getDecodedImage, predecodeBatch, rememberDecodedImage } from '../engine/assetCache.ts';
 import {
   addExp,
   applyStatStage,
@@ -53,6 +54,7 @@ import {
   expForLevel,
   getDisplaySpeciesId,
   getEffectiveSpeed,
+  isSpriteShiny,
   MAX_LEVEL,
   MAX_PARTY_SIZE,
   pickAiSkill,
@@ -62,7 +64,6 @@ import { HD_HEIGHT, HD_WIDTH } from '../engine/stageScale.ts';
 import {
   CrownStrip,
   GhibliFrame,
-  GoldStatRow,
   ItemSpriteIcon,
   PearlDot,
   resolveHeroCostumeSprite,
@@ -72,6 +73,9 @@ import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import { BattleArenaCanvas } from './battle/BattleArenaCanvas.tsx';
 import { BattleUltimateCutIn } from './battle/BattleUltimateCutIn.tsx';
+import { ElementalVfxBurst, resolveElementalVfxFamily } from './battle/ElementalVfxBurst.tsx';
+import { useTraumaShake } from './battle/useTraumaShake.ts';
+import '../styles/battle-feel-2013.css';
 import {
   BattleCommandDeck,
   BattleTopHud,
@@ -212,12 +216,68 @@ interface CounterRecommendation {
   tip: string;
 }
 
+const INTUITIVE_COUNTER_ORDER: Partial<Record<ElementType, readonly ElementType[]>> = {
+  草: ['火', '飞', '冰', '毒', '虫'],
+  火: ['水', '地'],
+  水: ['草', '电'],
+  冰: ['火', '斗', '钢'],
+  虫: ['火', '飞'],
+  钢: ['火', '斗', '地'],
+  电: ['地'],
+  地: ['水', '草', '冰'],
+  龙: ['冰', '龙'],
+  恶: ['圣', '斗', '虫'],
+  鬼: ['鬼', '恶'],
+};
+
+/**
+ * Rank counter types for Defeat Tactical Analysis (GAME-2):
+ * - Always keep 4× counters ahead of 2× counters.
+ * - When enemy is Grass (`草`), ALWAYS prioritize Fire (`火`) first among equal multipliers!
+ */
+function rankCounterTypesForTactics(
+  enemyTypes: readonly ElementType[],
+  rawCounters: readonly ElementType[],
+): ElementType[] {
+  const unique = Array.from(new Set(rawCounters));
+  const preferred: ElementType[] = [];
+  if (enemyTypes.includes('草')) preferred.push('火');
+  for (const et of enemyTypes) {
+    const list = INTUITIVE_COUNTER_ORDER[et];
+    if (list) {
+      for (const ct of list) {
+        if (!preferred.includes(ct)) preferred.push(ct);
+      }
+    }
+  }
+  return unique.sort((a, b) => {
+    const ma = getTypeEffectiveness(a, enemyTypes).mult;
+    const mb = getTypeEffectiveness(b, enemyTypes).mult;
+    if (mb !== ma) return mb - ma;
+    const pa = preferred.indexOf(a);
+    const pb = preferred.indexOf(b);
+    if (pa !== -1 || pb !== -1) {
+      if (pa === -1) return 1;
+      if (pb === -1) return -1;
+      if (pa !== pb) return pa - pb;
+    }
+    return rawCounters.indexOf(a) - rawCounters.indexOf(b);
+  });
+}
+
 function pickRecommendedCounter(
   enemyTypes: readonly ElementType[],
   counterTypes: readonly ElementType[],
   party: readonly SpriteInstance[],
   storage?: readonly SpriteInstance[],
+  activePlayerUid?: string,
 ): CounterRecommendation | null {
+  const orderedCounters = rankCounterTypesForTactics(enemyTypes, counterTypes);
+  const primaryType = orderedCounters[0];
+  const primaryLabel = primaryType ? `${TYPE_META[primaryType].short}系` : '克制属性';
+  const hasOtherBenchPet = party.length > 1;
+  const hasAliveBenchPet = party.some((pet) => pet.uid !== activePlayerUid && pet.hp > 0);
+
   const scoreOwned = (pet: SpriteInstance): number => {
     const sp = getSpecies(pet.speciesId);
     const maxTypeMult = Math.max(...sp.types.map((t) => getTypeEffectiveness(t, enemyTypes).mult));
@@ -231,13 +291,19 @@ function pickRecommendedCounter(
     );
     const best = Math.max(maxTypeMult, maxSkillMult);
     if (best < 2) return 0;
-    return best * 1000 + (maxTypeMult >= 2 ? 200 : 0) + pet.level;
+    const matchesPrimary = primaryType && sp.types.includes(primaryType) ? 140 : 0;
+    return best * 1000 + (maxTypeMult >= 2 ? 200 : 0) + matchesPrimary + pet.level;
   };
 
   let bestOwned: { pet: SpriteInstance; source: 'party' | 'storage'; score: number } | null = null;
-  for (const pet of party) {
-    const sc = scoreOwned(pet);
-    if (sc > (bestOwned?.score ?? 0)) bestOwned = { pet, source: 'party', score: sc };
+  // GAME-2: NEVER recommend a fainted sole starter as "换上先发" when there is no other bench pet!
+  if (hasOtherBenchPet) {
+    for (const pet of party) {
+      if (pet.uid === activePlayerUid && pet.hp <= 0) continue;
+      if (!hasAliveBenchPet && pet.hp <= 0 && party.length <= 1) continue;
+      const sc = scoreOwned(pet);
+      if (sc > (bestOwned?.score ?? 0)) bestOwned = { pet, source: 'party', score: sc };
+    }
   }
   if (storage?.length) {
     for (const pet of storage) {
@@ -247,6 +313,7 @@ function pickRecommendedCounter(
   }
   if (bestOwned) {
     const sp = getSpecies(bestOwned.pet.speciesId);
+    const shiny = isSpriteShiny(bestOwned.pet);
     return {
       source: bestOwned.source,
       speciesId: bestOwned.pet.speciesId,
@@ -254,19 +321,27 @@ function pickRecommendedCounter(
       name: spriteLabel(bestOwned.pet),
       types: sp.types,
       level: bestOwned.pet.level,
-      isShiny: bestOwned.pet.isShiny,
+      isShiny: shiny,
       crownGrade: bestOwned.pet.crownGrade,
-      tip: bestOwned.source === 'party' ? '治疗后调至首位出战或喂甜甜圈提升等级！' : '可从随身仓库换入队伍迎战！',
+      tip:
+        bestOwned.source === 'party'
+          ? '先在治疗仪满血，再将这位替补克星调至首位出战或喂甜甜圈升级！'
+          : '可先去治疗仪恢复，再从随身仓库换入这位克星迎战！',
     };
   }
 
-  const wanted = counterTypes.length > 0 ? counterTypes : (['斗', '火', '水', '草'] as ElementType[]);
+  const wanted = orderedCounters.length > 0 ? orderedCounters : (['火', '水', '草', '斗'] as ElementType[]);
   const candidates = ALL_SPECIES.filter(
     (sp) => !sp.isLegendary && !sp.isMega && sp.types.some((t) => wanted.includes(t)),
   ).sort((a, b) => {
     const aMult = Math.max(...a.types.map((t) => getTypeEffectiveness(t, enemyTypes).mult));
     const bMult = Math.max(...b.types.map((t) => getTypeEffectiveness(t, enemyTypes).mult));
     if (bMult !== aMult) return bMult - aMult;
+    if (primaryType) {
+      const aPrimary = a.types.includes(primaryType) ? 1 : 0;
+      const bPrimary = b.types.includes(primaryType) ? 1 : 0;
+      if (bPrimary !== aPrimary) return bPrimary - aPrimary;
+    }
     const aBase = a.id === a.baseStageId ? 1 : 0;
     const bBase = b.id === b.baseStageId ? 1 : 0;
     if (bBase !== aBase) return bBase - aBase;
@@ -282,7 +357,7 @@ function pickRecommendedCounter(
     name: pick.name,
     types: pick.types,
     isShiny: false,
-    tip: pick.obtainTip || '可在野外探索收服培育！',
+    tip: `先回治疗仪恢复并升级主力，或收服${primaryLabel}克星【${pick.name}】助阵！`,
   };
 }
 
@@ -308,6 +383,7 @@ function mergeGain(prev: LevelUpGain | null, next: LevelUpGain): LevelUpGain {
 
 // ==================== Arena Subcomponents ====================
 
+/** 3D Grounded Glowing Arena Pedestal beneath each fighter */
 const BattlePlatform: React.FC<{ terrain: TerrainType; x: number; y: number; side: 'left' | 'right' }> = ({
   terrain,
   x,
@@ -317,60 +393,95 @@ const BattlePlatform: React.FC<{ terrain: TerrainType; x: number; y: number; sid
   const pal = TERRAIN_PALETTES[terrain] ?? TERRAIN_PALETTES.grass;
   const shadowId = `platShadow_${terrain}_${side}`;
   const haloId = `platHalo_${terrain}_${side}`;
-  const isTechOrArena = terrain === 'tech' || terrain === 'arena';
+  const topGradId = `platTop_${terrain}_${side}`;
+  const rimGradId = `platRim_${terrain}_${side}`;
+  const ringStroke = terrain === 'tech' ? '#7CF6FF' : side === 'left' ? '#FFF0A8' : '#FFD68A';
   return (
     <svg
-      width="390"
-      height="104"
-      viewBox="0 0 332 92"
+      width="428"
+      height="118"
+      viewBox="0 0 368 104"
       aria-hidden="true"
       style={{
         position: 'absolute',
-        left: x - 195,
-        top: y - 48,
+        left: x - 214,
+        top: y - 50,
         pointerEvents: 'none',
         zIndex: 5,
       }}
     >
       <defs>
         <radialGradient id={shadowId} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#1B1006" stopOpacity="0.56" />
-          <stop offset="48%" stopColor="#1B1006" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="#1B1006" stopOpacity="0" />
+          <stop offset="0%" stopColor="#140A03" stopOpacity="0.68" />
+          <stop offset="56%" stopColor="#140A03" stopOpacity="0.34" />
+          <stop offset="100%" stopColor="#140A03" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={haloId} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={pal.core} stopOpacity={isTechOrArena ? '0.28' : '0.18'} />
-          <stop offset="68%" stopColor={pal.rimTop} stopOpacity={isTechOrArena ? '0.16' : '0.08'} />
+          <stop offset="0%" stopColor={pal.aura} stopOpacity="0.38" />
+          <stop offset="60%" stopColor={pal.rimTop} stopOpacity="0.16" />
           <stop offset="100%" stopColor={pal.rimTop} stopOpacity="0" />
         </radialGradient>
+        <linearGradient id={topGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={pal.core} stopOpacity="0.54" />
+          <stop offset="100%" stopColor={pal.coreEdge} stopOpacity="0.72" />
+        </linearGradient>
+        <linearGradient id={rimGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={pal.rimTop} stopOpacity="0.76" />
+          <stop offset="100%" stopColor={pal.rimBot} stopOpacity="0.92" />
+        </linearGradient>
       </defs>
-      {/* Painterly ambient ground glow blending naturally onto the sunlit meadow / marble altar */}
-      <ellipse cx="166" cy="48" rx="152" ry="30" fill={`url(#${haloId})`} />
-      {/* Soft feathered contact shadow anchoring the fighter's feet to the painted earth */}
-      <ellipse cx="166" cy="49" rx="116" ry="22" fill={`url(#${shadowId})`} />
-      {/* Delicate outer luminous positioning ring (zero flat pancake slab or triangle rock stickers!) */}
+      {/* Painterly ambient aura bleed */}
+      <ellipse cx="184" cy="56" rx="176" ry="38" fill={`url(#${haloId})`} />
+      {/* Deep grounded contact shadow beneath 3D bevel */}
+      <ellipse cx="184" cy="64" rx="154" ry="30" fill={`url(#${shadowId})`} />
+      {/* 3D Perspective Lower Rim Bevel */}
       <ellipse
-        cx="166"
-        cy="47"
-        rx="132"
-        ry="24"
-        fill="none"
-        stroke={terrain === 'tech' ? '#8CF6FF' : side === 'left' ? '#FFF2B2' : '#FFE0A3'}
-        strokeOpacity={isTechOrArena ? '0.62' : '0.42'}
-        strokeWidth={isTechOrArena ? '2.2' : '1.6'}
+        cx="184"
+        cy="56"
+        rx="144"
+        ry="28"
+        fill={`url(#${rimGradId})`}
+        stroke="#1E0B03"
+        strokeOpacity="0.58"
+        strokeWidth="2"
       />
-      {isTechOrArena && (
-        <ellipse
-          cx="166"
-          cy="47"
-          rx="96"
-          ry="16"
-          fill="none"
-          stroke={terrain === 'tech' ? '#8CF6FF' : '#F8D36A'}
-          strokeOpacity="0.48"
-          strokeWidth="1.4"
-        />
-      )}
+      {/* 3D Upper Pedestal Face */}
+      <ellipse
+        cx="184"
+        cy="49"
+        rx="138"
+        ry="25"
+        fill={`url(#${topGradId})`}
+        stroke={pal.rimTop}
+        strokeOpacity="0.72"
+        strokeWidth="2"
+      />
+      {/* Inner recessed energy ring */}
+      <ellipse
+        className="bf13-pedestal-glow-ring"
+        cx="184"
+        cy="49"
+        rx="116"
+        ry="19"
+        fill="none"
+        stroke={ringStroke}
+        strokeWidth="2.2"
+      />
+      <ellipse
+        cx="184"
+        cy="49"
+        rx="82"
+        ry="13"
+        fill="none"
+        stroke="#FFFDF0"
+        strokeOpacity="0.46"
+        strokeWidth="1.4"
+      />
+      {/* 4 cardinal diamond rune ticks */}
+      <polygon points="184,26 189,31 184,35 179,31" fill={ringStroke} opacity="0.88" />
+      <polygon points="184,72 189,67 184,63 179,67" fill={ringStroke} opacity="0.88" />
+      <polygon points="48,49 58,45 64,49 58,53" fill={ringStroke} opacity="0.85" />
+      <polygon points="320,49 310,45 304,49 310,53" fill={ringStroke} opacity="0.85" />
     </svg>
   );
 };
@@ -469,7 +580,8 @@ const BattleModalSprite: React.FC<{
   const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const useTintFallback = isShiny && failedKey === activeKey;
-  const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !useTintFallback));
+  const rawPath = getSpriteAssetPath(speciesId, isShiny && !useTintFallback);
+  const src = getDecodedImage(rawPath)?.currentSrc || assetUrl(rawPath);
   const shinyCss = getSpriteShinyFilter(speciesId, isShiny, useTintFallback);
   const filter = overrideFilter ?? ([shinyCss, extraFilter].filter(Boolean).join(' ') || undefined);
 
@@ -479,6 +591,7 @@ const BattleModalSprite: React.FC<{
       src={src}
       alt={alt}
       draggable={false}
+      onLoad={(e) => rememberDecodedImage(rawPath, e.currentTarget)}
       onError={(e) => {
         if (applyLocalAssetFallback(e.currentTarget)) return;
         if (isShiny && failedKey !== activeKey) setFailedKey(activeKey);
@@ -499,44 +612,50 @@ const FighterSprite: React.FC<{
   isShiny: boolean;
   visual: ResolvedVisual;
   anim: SpritePoseAnim;
+  hitstopFrozen?: boolean;
   absorbing?: boolean;
   hologram?: boolean;
   onError: () => void;
-}> = ({ side, speciesId, disc, name, isShiny, visual, anim, absorbing, hologram, onError }) => {
+}> = ({ side, speciesId, disc, name, isShiny, visual, anim, hitstopFrozen = false, absorbing, hologram, onError }) => {
   const isPlayer = side === 'player';
   const spriteImgKey = `${speciesId}:${isShiny ? 1 : 0}:${visual.hurtMode}:${visual.shinyFilter ? 'fb' : 'raw'}`;
-  const poseClass =
+  const basePoseClass =
     anim === 'faint'
       ? 'battle-hd-pose-faint'
       : anim === 'hit'
         ? isPlayer
-          ? 'battle-hd-pose-hit-left'
-          : 'battle-hd-pose-hit-right'
+          ? 'bf13-pose-hit-left'
+          : 'bf13-pose-hit-right'
         : anim === 'lunge'
           ? isPlayer
-            ? 'battle-hd-pose-lunge-right'
-            : 'battle-hd-pose-lunge-left'
-          : anim === 'windup'
+            ? 'bf13-pose-lunge-right'
+            : 'bf13-pose-lunge-left'
+          : anim === 'cast'
             ? isPlayer
-              ? 'battle-hd-pose-windup-left'
-              : 'battle-hd-pose-windup-right'
-            : visual.hurtMode === 'custom'
-              ? 'sprite-injured-art'
-              : visual.hurtMode === 'fallback'
-                ? 'sprite-injured'
-                : 'sprite-idle';
+              ? 'bf13-pose-cast-right'
+              : 'bf13-pose-cast-left'
+            : anim === 'windup'
+              ? isPlayer
+                ? 'bf13-pose-windup-left'
+                : 'bf13-pose-windup-right'
+              : visual.hurtMode === 'custom'
+                ? 'sprite-injured-art'
+                : visual.hurtMode === 'fallback'
+                  ? 'sprite-injured'
+                  : 'sprite-idle';
+  const poseClass = hitstopFrozen ? `${basePoseClass} bf13-hitstop-freeze` : basePoseClass;
 
   const innerTransform =
     anim === 'enter'
-      ? 'scale(1.06) translateY(-10px)'
+      ? 'scale(1.08) translateY(-12px)'
       : anim === 'healBounce'
-        ? 'translateY(-16px) scale(1.05)'
+        ? 'translateY(-18px) scale(1.06)'
         : undefined;
 
   const imgFilters = [
     visual.shinyFilter,
     hologram ? 'hue-rotate(155deg) saturate(1.45) brightness(1.16) opacity(0.86)' : undefined,
-    'drop-shadow(0 8px 8px rgba(0,0,0,0.45))',
+    'drop-shadow(0 10px 10px rgba(0,0,0,0.48))',
   ]
     .filter(Boolean)
     .join(' ');
@@ -546,9 +665,9 @@ const FighterSprite: React.FC<{
       style={{
         position: 'absolute',
         left: disc.x,
-        top: disc.y + 4,
-        width: 280,
-        height: 280,
+        top: disc.y + 6,
+        width: 360,
+        height: 356,
         transform: absorbing ? 'translate(-50%, -185%) scale(0.14)' : 'translate(-50%, -100%)',
         opacity: absorbing ? 0.25 : 1,
         transition: absorbing
@@ -568,10 +687,10 @@ const FighterSprite: React.FC<{
           bottom: -8,
           left: '50%',
           transform: 'translateX(-50%)',
-          width: 162,
-          height: 28,
+          width: 204,
+          height: 34,
           borderRadius: '50%',
-          background: 'radial-gradient(ellipse at center, rgba(16,8,2,0.62) 0%, rgba(16,8,2,0) 74%)',
+          background: 'radial-gradient(ellipse at center, rgba(16,8,2,0.66) 0%, rgba(16,8,2,0) 74%)',
         }}
       />
       {isShiny && (
@@ -581,12 +700,12 @@ const FighterSprite: React.FC<{
             bottom: -12,
             left: '50%',
             transform: 'translateX(-50%)',
-            width: 186,
-            height: 36,
+            width: 232,
+            height: 42,
             borderRadius: '50%',
-            border: '2.5px solid #FFE45E',
-            boxShadow: '0 0 14px rgba(255,224,90,0.85)',
-            opacity: 0.82,
+            border: '2.6px solid #FFE45E',
+            boxShadow: '0 0 16px rgba(255,224,90,0.88)',
+            opacity: 0.86,
           }}
         />
       )}
@@ -603,11 +722,11 @@ const FighterSprite: React.FC<{
             alt=""
             draggable={false}
             style={{
-              maxWidth: 266,
-              maxHeight: 266,
+              maxWidth: 336,
+              maxHeight: 336,
               objectFit: 'contain',
               transform: isPlayer ? 'scaleX(1)' : 'scaleX(-1)',
-              filter: [visual.shinyFilter, 'brightness(1.4) sepia(0.35) opacity(0.55)']
+              filter: [visual.shinyFilter, 'brightness(1.45) sepia(0.35) opacity(0.52)']
                 .filter(Boolean)
                 .join(' '),
             }}
@@ -637,10 +756,13 @@ const FighterSprite: React.FC<{
           draggable={false}
           data-side={side}
           data-hurt={visual.hurtMode}
+          onLoad={(e) => rememberDecodedImage(visual.src, e.currentTarget)}
           onError={onError}
           style={{
-            maxWidth: 268,
-            maxHeight: 268,
+            maxWidth: 340,
+            maxHeight: 340,
+            width: 'auto',
+            height: 'auto',
             objectFit: 'contain',
             transform: isPlayer ? 'scaleX(1)' : 'scaleX(-1)',
             filter: imgFilters,
@@ -651,8 +773,8 @@ const FighterSprite: React.FC<{
       {/* Fallback sweat droplets ONLY when low HP and no custom _hurt.png */}
       {visual.hurtMode === 'fallback' &&
         [
-          { top: 44, offset: 44, size: 16, delay: '0s', fill: '#74E3FF' },
-          { top: 68, offset: 28, size: 13, delay: '0.45s', fill: '#BAE6FD' },
+          { top: 52, offset: 52, size: 17, delay: '0s', fill: '#74E3FF' },
+          { top: 78, offset: 32, size: 14, delay: '0.45s', fill: '#BAE6FD' },
         ].map((d, i) => (
           <svg
             key={i}
@@ -711,57 +833,92 @@ const CaptureBallSvg: React.FC<{ visual: CaptureVisual }> = ({ visual }) => {
     >
       {visual.stage === 'absorb' && (
         <svg
-          width="280"
-          height="245"
+          width="310"
+          height="275"
           viewBox="0 0 240 210"
           aria-hidden="true"
           style={{
             position: 'absolute',
-            left: -140,
+            left: -155,
             top: 6,
             pointerEvents: 'none',
-            filter: 'drop-shadow(0 0 16px rgba(255,214,72,0.92))',
+            filter: 'drop-shadow(0 0 18px rgba(255,214,72,0.95))',
           }}
         >
           <defs>
             <linearGradient id="suctionBeamGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FFFBE0" stopOpacity="0.96" />
-              <stop offset="45%" stopColor="#FFD24C" stopOpacity="0.68" />
+              <stop offset="0%" stopColor="#FFFDF5" stopOpacity="0.98" />
+              <stop offset="40%" stopColor="#FFD24C" stopOpacity="0.74" />
               <stop offset="100%" stopColor="#F59E0B" stopOpacity="0.08" />
             </linearGradient>
           </defs>
-          <polygon points="120,0 16,196 224,196" fill="url(#suctionBeamGrad)" />
-          <polygon points="120,0 64,196 176,196" fill="#FFFDF0" opacity="0.45" />
-          <polygon points="120,24 94,70 146,70" fill="none" stroke="#FFF9D6" strokeWidth="2.2" opacity="0.85" />
-          <polygon points="120,54 78,128 162,128" fill="none" stroke="#FFE266" strokeWidth="2" opacity="0.65" />
-          <circle cx="96" cy="112" r="4" fill="#FFFDF0" />
-          <circle cx="144" cy="96" r="3.5" fill="#FFE866" />
-          <circle cx="116" cy="148" r="5" fill="#FFF6B8" />
+          <g className="bf13-cap-beam">
+            <polygon points="120,0 10,202 230,202" fill="url(#suctionBeamGrad)" />
+            <polygon points="120,0 60,202 180,202" fill="#FFFDF0" opacity="0.52" />
+            <ellipse cx="120" cy="64" rx="44" ry="12" fill="none" stroke="#FFFDF0" strokeWidth="2.8" opacity="0.9" />
+            <ellipse cx="120" cy="122" rx="76" ry="18" fill="none" stroke="#FFE266" strokeWidth="2.6" opacity="0.78" />
+            <ellipse cx="120" cy="176" rx="102" ry="22" fill="none" stroke="#FFB81C" strokeWidth="2.2" opacity="0.65" />
+            <circle cx="94" cy="108" r="5" fill="#FFFDF0" />
+            <circle cx="146" cy="92" r="4.5" fill="#FFE866" />
+            <circle cx="116" cy="148" r="6" fill="#FFF6B8" />
+            <circle cx="156" cy="156" r="4" fill="#FFFDF0" />
+          </g>
         </svg>
+      )}
+      {visual.stage === 'wobble' && (
+        <>
+          <svg
+            key={`dust_l_${visual.shakeStep ?? 0}`}
+            className="bf13-cap-dust-l"
+            width="44"
+            height="32"
+            viewBox="0 0 44 32"
+            aria-hidden="true"
+          >
+            <circle cx="18" cy="20" r="10" fill="#FFF3D2" opacity="0.86" />
+            <circle cx="30" cy="16" r="8" fill="#FFE8B0" opacity="0.78" />
+            <circle cx="10" cy="24" r="6" fill="#FFFFFF" opacity="0.72" />
+          </svg>
+          <svg
+            key={`dust_r_${visual.shakeStep ?? 0}`}
+            className="bf13-cap-dust-r"
+            width="44"
+            height="32"
+            viewBox="0 0 44 32"
+            aria-hidden="true"
+          >
+            <circle cx="26" cy="20" r="10" fill="#FFF3D2" opacity="0.86" />
+            <circle cx="14" cy="16" r="8" fill="#FFE8B0" opacity="0.78" />
+            <circle cx="34" cy="24" r="6" fill="#FFFFFF" opacity="0.72" />
+          </svg>
+        </>
       )}
       {visual.stage === 'caught' && (
         <svg
-          width="210"
-          height="210"
+          width="240"
+          height="240"
           viewBox="0 0 190 190"
           aria-hidden="true"
           style={{
             position: 'absolute',
-            left: -105,
-            top: -105,
+            left: -120,
+            top: -120,
             pointerEvents: 'none',
-            animation: 'modalPop 360ms cubic-bezier(0.22,1,0.36,1)',
           }}
         >
-          {Array.from({ length: 12 }).map((_, i) => {
-            const a = (i * 30 * Math.PI) / 180;
-            const d = i % 2 === 0 ? 72 : 52;
+          <g className="bf13-cap-ring">
+            <circle cx="95" cy="95" r="74" fill="none" stroke="#FFE85E" strokeWidth="7" />
+            <circle cx="95" cy="95" r="56" fill="none" stroke="#6CFF80" strokeWidth="4" />
+          </g>
+          {Array.from({ length: 16 }).map((_, i) => {
+            const a = (i * 22.5 * Math.PI) / 180;
+            const d = i % 2 === 0 ? 78 : 54;
             return (
               <polygon
                 key={i}
-                transform={`translate(${95 + Math.cos(a) * d},${95 + Math.sin(a) * d}) scale(${i % 2 === 0 ? 1 : 0.72})`}
+                transform={`translate(${95 + Math.cos(a) * d},${95 + Math.sin(a) * d}) scale(${i % 2 === 0 ? 1.05 : 0.7})`}
                 points="0,-11 3,-3.5 11,-3 4.8,2 6.8,10 0,5.5 -6.8,10 -4.8,2 -11,-3 -3,-3.5"
-                fill={i % 3 === 0 ? '#FFFDF0' : '#FFD24C'}
+                fill={i % 3 === 0 ? '#FFFDF0' : i % 3 === 1 ? '#FFD24C' : '#7CFF87'}
                 stroke="#6E3B04"
                 strokeWidth="1.5"
               />
@@ -907,106 +1064,18 @@ const BattleVfxLayer: React.FC<{ vfx: VfxOverlayState | null }> = ({ vfx }) => {
     );
   }
 
-  const isSupport = vfx.kind === 'heal' || vfx.kind === 'buff' || vfx.kind === 'shield';
-  const starPts = (n: number, rOut: number, rIn: number, phase = 0) =>
-    Array.from({ length: n * 2 })
-      .map((_, i) => {
-        const a = (i * Math.PI) / n + phase;
-        const r = i % 2 === 0 ? rOut : rIn;
-        return `${(170 + Math.cos(a) * r).toFixed(1)},${(170 + Math.sin(a) * r).toFixed(1)}`;
-      })
-      .join(' ');
-
+  const family = resolveElementalVfxFamily(vfx.kind, vfx.elementType);
   return (
-    <svg
-      key={vfx.id}
-      width="340"
-      height="340"
-      viewBox="0 0 340 340"
-      aria-hidden="true"
-      style={{
-        position: 'absolute',
-        left: to.x - 170,
-        top: to.y - 170,
-        pointerEvents: 'none',
-        zIndex: 15,
-        animation: 'modalPop 180ms cubic-bezier(0.22,1,0.36,1)',
-      }}
-    >
-      {isSupport ? (
-        <>
-          <ellipse cx="170" cy="222" rx="112" ry="30" fill={vfx.accent} opacity="0.45" stroke={vfx.color} strokeWidth="4" />
-          {vfx.kind === 'shield' ? (
-            <polygon
-              points="170,58 256,104 256,208 170,256 84,208 84,104"
-              fill={vfx.accent}
-              fillOpacity="0.28"
-              stroke="#FFFBE0"
-              strokeWidth="6"
-            />
-          ) : (
-            Array.from({ length: 8 }).map((_, i) => {
-              const px = 88 + i * 24;
-              const py = 216 - ((i * 44) % 126);
-              return vfx.kind === 'heal' ? (
-                <path
-                  key={i}
-                  d={`M ${px} ${py - 12} V ${py + 12} M ${px - 12} ${py} H ${px + 12}`}
-                  stroke={i % 2 === 0 ? '#7CFF80' : '#FFF'}
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                />
-              ) : (
-                <polygon
-                  key={i}
-                  points={`${px},${py - 16} ${px + 12},${py + 4} ${px + 5},${py + 4} ${px + 5},${py + 16} ${px - 5},${py + 16} ${px - 5},${py + 4} ${px - 12},${py + 4}`}
-                  fill={i % 2 === 0 ? '#FFE866' : vfx.accent}
-                  stroke="#1E0B03"
-                  strokeWidth="1.5"
-                />
-              );
-            })
-          )}
-        </>
-      ) : (
-        <>
-          <circle cx="170" cy="170" r="122" fill="none" stroke={vfx.accent} strokeWidth="8" opacity="0.88" />
-          <polygon
-            points={starPts(8, 138, 54)}
-            fill={vfx.color}
-            fillOpacity="0.84"
-            stroke="#1E0B03"
-            strokeWidth="3.5"
-            strokeLinejoin="round"
-          />
-          <polygon points={starPts(6, 76, 30, 0.14)} fill="#FFFDF2" />
-          {(vfx.kind === 'slash' || vfx.kind === 'shadow' || vfx.kind === 'steel') && (
-            <>
-              <path d="M 72 78 L 268 258" stroke="#FFF" strokeWidth="12" strokeLinecap="round" />
-              <path d="M 106 62 L 284 226" stroke={vfx.accent} strokeWidth="7" strokeLinecap="round" />
-            </>
-          )}
-          {vfx.kind === 'ice' && <polygon points={starPts(6, 118, 86)} fill="none" stroke="#E0FBFF" strokeWidth="4" />}
-          {(vfx.kind === 'psychic' || vfx.kind === 'holy') && (
-            <circle cx="170" cy="170" r="92" fill="none" stroke="#FFF9D6" strokeWidth="5" opacity="0.85" />
-          )}
-          {Array.from({ length: 8 }).map((_, i) => {
-            const a = (i * Math.PI) / 4 + 0.25;
-            return (
-              <circle
-                key={i}
-                cx={170 + Math.cos(a) * 146}
-                cy={170 + Math.sin(a) * 146}
-                r={i % 2 === 0 ? 8.5 : 5.5}
-                fill={i % 2 === 0 ? vfx.accent : '#FFF'}
-                stroke="#1E0B03"
-                strokeWidth="2"
-              />
-            );
-          })}
-        </>
-      )}
-    </svg>
+    <ElementalVfxBurst
+      id={vfx.id}
+      family={family}
+      x={to.x}
+      y={to.y}
+      color={vfx.color}
+      accent={vfx.accent}
+      isCrit={vfx.isCrit}
+      size={vfx.isCrit ? 404 : 360}
+    />
   );
 };
 
@@ -1113,8 +1182,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const [camera, setCamera] = useState<CameraState>({ dx: -110, dy: -18, scale: 1.28, rot: 0 });
   const [impactCrush, setImpactCrush] = useState(false);
   const [impactFlash, setImpactFlash] = useState(false);
-  const [shakeTier, setShakeTier] = useState<ShakeTier>('none');
-  const [shakeSeq, setShakeSeq] = useState(0);
+  const [hitstopFrozen, setHitstopFrozen] = useState(false);
+  const { targetRef: shakePivotRef, addTrauma, resetShake } = useTraumaShake<HTMLDivElement>({
+    enabled: screenShakeEnabled,
+  });
   const [vfx, setVfx] = useState<VfxOverlayState | null>(null);
   const [ultimateCutIn, setUltimateCutIn] = useState<UltimateCutInState | null>(null);
   const [popups, setPopups] = useState<ArcDamagePopup[]>([]);
@@ -1283,20 +1354,21 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   }, []);
 
   const pushPopup = useCallback(
-    (side: 'player' | 'enemy', text: string, tone: DamageTone, offsetY = 0) => {
+    (side: 'player' | 'enemy', text: string, tone: DamageTone, offsetY = 0, badgeText?: string) => {
       const id = seqRef.current.popup++;
       const base = side === 'player' ? LEFT_HIT : RIGHT_HIT;
       const dir = side === 'enemy' ? 1 : -1;
-      const durationMs = 960;
+      const durationMs = 1020;
       const popup: ArcDamagePopup = {
         id,
         side,
         text,
+        badgeText,
         tone,
         startX: base.x + (Math.random() - 0.5) * 28,
         startY: base.y - 44 + offsetY,
-        vx: dir * (36 + Math.random() * 44),
-        vy: -(215 + Math.random() * 50),
+        vx: dir * (38 + Math.random() * 44),
+        vy: -(225 + Math.random() * 52),
         gravity: 540,
         createdAt: performance.now(),
         durationMs,
@@ -1312,21 +1384,19 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const triggerShake = useCallback(
     (tier: ShakeTier) => {
       if (!screenShakeEnabled || tier === 'none') return;
-      setShakeTier('none');
-      window.requestAnimationFrame(() => {
-        if (!mountedRef.current) return;
-        setShakeSeq((n) => n + 1);
-        setShakeTier(tier);
-      });
+      const amount = tier === 'crit' ? 0.98 : tier === 'heavy' ? 0.72 : 0.42;
+      addTrauma(amount);
     },
-    [screenShakeEnabled],
+    [addTrauma, screenShakeEnabled],
   );
 
   const resetCamera = useCallback(() => {
     setCamera({ dx: 0, dy: 0, scale: 1, rot: 0 });
     setImpactCrush(false);
     setImpactFlash(false);
-  }, []);
+    setHitstopFrozen(false);
+    resetShake();
+  }, [resetShake]);
 
   const getItemCount = useCallback(
     (itemId: string) =>
@@ -1417,7 +1487,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           speciesId: member.speciesId,
           displaySpeciesId: getDisplaySpeciesId(member),
           name: spriteLabel(member),
-          isShiny: member.isShiny,
+          isShiny: isSpriteShiny(member),
           crownGrade: member.crownGrade,
           expGained: (prev?.expGained ?? 0) + share,
           gain: gain ? mergeGain(prev?.gain ?? null, gain) : (prev?.gain ?? null),
@@ -1504,7 +1574,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           const sp = pTeamRef.current.find((m) => m.uid === uid);
           const def = sp ? getSpecies(sp.speciesId) : null;
           if (sp && def?.evolvesTo && def.evolveLevel && sp.level >= def.evolveLevel) {
-            eQueue.push({ uid: sp.uid, fromSpeciesId: sp.speciesId, toSpeciesId: def.evolvesTo, isShiny: sp.isShiny, stage: 'ready' });
+            eQueue.push({ uid: sp.uid, fromSpeciesId: sp.speciesId, toSpeciesId: def.evolvesTo, isShiny: isSpriteShiny(sp), stage: 'ready' });
           }
         }
       }
@@ -1695,11 +1765,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             pushPopup(side, atkStatus === 'sleep' ? '睡眠中' : '眩晕跳过', 'debuff', 12);
           }
           if (pre.selfDamage > 0) {
-            attacker.hp = Math.max(0, attacker.hp - pre.selfDamage);
+            let selfDmg = pre.selfDamage;
+            if (tutorialMode === 'capture' && side === 'player' && attacker.hp - selfDmg < 1) {
+              selfDmg = Math.max(0, attacker.hp - 1);
+            }
+            attacker.hp = Math.max(0, attacker.hp - selfDmg);
             syncTeams();
             setAtkAnim('hit');
             audio.playSfx('hit');
-            pushPopup(side, `-${pre.selfDamage}`, 'weak');
+            pushPopup(side, `-${selfDmg}`, 'weak');
             await wait(360);
             setAtkAnim('none');
             checkLowHpTransition(side);
@@ -1777,6 +1851,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (tutorialMode === 'capture' && side === 'player' && defender.hp - dmg < 1) {
           dmg = Math.max(0, defender.hp - 1);
         }
+        // GAME-2: Route 11 capture tutorial NEVER KOs the player's starter (keep HP >= 1)
+        const playerSavedByTutorial = tutorialMode === 'capture' && side === 'enemy' && defender.hp - dmg < 1;
+        if (playerSavedByTutorial) {
+          dmg = Math.max(0, defender.hp - 1);
+        }
 
         const isBossSig = isBossMode && side === 'enemy' && sk.category !== '变化' && sk.power >= 75;
         const isUltimate =
@@ -1790,7 +1869,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             attackerName: atkName,
             speciesId: attacker.speciesId,
             displaySpeciesId: getDisplaySpeciesId(attacker),
-            isShiny: attacker.isShiny,
+            isShiny: isSpriteShiny(attacker),
+            crownGrade: attacker.crownGrade,
             skillName: sk.name,
             skillType: sk.type,
             isBoss: isBossSig,
@@ -1802,7 +1882,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           setUltimateCutIn(null);
         }
 
-        // 2. Melee lunge + motion afterimage OR special beam + camera push
+        // 2. Melee lunge + motion afterimage OR special cast stretch + beam + camera push
         const zoomDx = side === 'player' ? -84 : 84;
         const zoomTilt = side === 'player' ? 1.6 : -1.6;
         if (sk.category === '物理') {
@@ -1810,11 +1890,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           setCamera({ dx: zoomDx, dy: 14, scale: 1.22, rot: 0 });
           await wait(195, false);
         } else {
-          setAtkAnim('none');
+          setAtkAnim('cast');
           setCamera({ dx: zoomDx * 0.72, dy: 8, scale: 1.16, rot: 0 });
           setVfx({
             id: seqRef.current.vfx++,
             kind: sk.vfx,
+            elementType: sk.type,
             mode: 'beam',
             color: tMeta.bg,
             accent: tMeta.highlight,
@@ -1826,9 +1907,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           await wait(200, false);
         }
 
-        // 3. IMPACT: bg value crush + vignette + camera tilt + burst VFX + hitstop freeze
+        // 3. IMPACT: bg value crush + vignette + camera tilt + 9-element burst VFX + real Hitstop Freeze
         const isHeavy = res.isCrit || res.tag === 'strong' || isUltimate;
         setImpactCrush(true);
+        setHitstopFrozen(true);
         setCamera({
           dx: zoomDx,
           dy: 10,
@@ -1838,6 +1920,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         setVfx({
           id: seqRef.current.vfx++,
           kind: sk.vfx,
+          elementType: sk.type,
           mode: 'burst',
           color: tMeta.bg,
           accent: tMeta.highlight,
@@ -1855,13 +1938,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           audio.playSfx(res.immune ? 'immune' : 'hit');
         }
 
-        // Hitstop Freeze Frames: 65ms normal, 115ms super-effective, 170ms crit/ultimate
-        const hitstopMs = res.isCrit || isUltimate ? 170 : res.tag === 'strong' ? 115 : 65;
-        await wait(Math.min(48, hitstopMs), false);
+        // Real Hitstop Freeze Frames: 65ms normal hit, 115ms crit / super-effective / ultimate
+        const hitstopMs = res.isCrit || res.tag === 'strong' || isUltimate ? 115 : 65;
+        await wait(Math.min(45, hitstopMs), false);
         setImpactFlash(false);
-        if (hitstopMs > 48) await wait(hitstopMs - 48, false);
+        if (hitstopMs > 45) await wait(hitstopMs - 45, false);
+        setHitstopFrozen(false);
 
-        // 4. RELEASE: multi-tier shake + hit-flash knockback + delayed white HP trail + arc damage popup
+        // 4. RELEASE: Trauma² camera shake + 2-frame white silhouette hit-flash & knockback + comic pop-art damage
         triggerShake(res.isCrit || isUltimate ? 'crit' : res.tag === 'strong' ? 'heavy' : 'light');
         setDefAnim('hit');
         setAtkAnim('none');
@@ -1869,16 +1953,17 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         lastTakenRef.current[defSide] = { dmg, cat: sk.category };
         syncTeams();
 
-        const [popText, popTone]: [string, DamageTone] = res.immune
-          ? [`免疫 -${dmg}`, 'immune']
+        const effMultLabel = res.effectiveness >= 4 ? '×4' : '×2';
+        const [popText, popTone, popBadge]: [string, DamageTone, string | undefined] = res.immune
+          ? [`-${dmg}`, 'immune', '免疫 · 1伤']
           : res.isCrit
-            ? [`暴击 -${dmg}`, 'crit']
+            ? [`-${dmg}`, 'crit', res.tag === 'strong' ? `暴击·克制${effMultLabel}！` : '暴击！']
             : res.tag === 'strong'
-              ? [`克制 -${dmg}`, 'strong']
+              ? [`-${dmg}`, 'strong', `克制${effMultLabel}！`]
               : res.tag === 'weak'
-                ? [`微弱 -${dmg}`, 'weak']
-                : [`-${dmg}`, 'normal'];
-        pushPopup(defSide, popText, popTone);
+                ? [`-${dmg}`, 'weak', '微弱']
+                : [`-${dmg}`, 'normal', undefined];
+        pushPopup(defSide, popText, popTone, 0, popBadge);
 
         const parts: string[] = [];
         if (res.immune) parts.push('攻击无效！固定造成了 1 点伤害！');
@@ -1898,6 +1983,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         }
         if (tutorialMode === 'capture' && side === 'player' && defender.hp === 1 && res.damage > dmg) {
           parts.push('稳稳留住了 1 点体力方便收服！');
+        }
+        if (playerSavedByTutorial && defender.hp === 1) {
+          parts.push('【小武护航】稳稳扛住了攻击，快趁现在扔出精灵球收服吧！');
         }
         setLogText(parts.join(' '));
 
@@ -1922,9 +2010,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           }
         }
         if (res.recoilDamage > 0 && attacker.hp > 0) {
-          attacker.hp = Math.max(0, attacker.hp - res.recoilDamage);
+          let recoil = res.recoilDamage;
+          if (tutorialMode === 'capture' && side === 'player' && attacker.hp - recoil < 1) {
+            recoil = Math.max(0, attacker.hp - 1);
+          }
+          attacker.hp = Math.max(0, attacker.hp - recoil);
           syncTeams();
-          pushPopup(side, `-${res.recoilDamage}`, 'weak', 20);
+          pushPopup(side, `-${recoil}`, 'weak', 20);
           checkLowHpTransition(side);
         }
         checkLowHpTransition(defSide);
@@ -2129,7 +2221,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       if (!sp || sp.hp <= 0 || st === 'none') continue;
       const tick = calcEndOfTurnStatus(calcStats(sp, side === 'player' ? costumeBonus : undefined).hp, st);
       let dmg = tick.damage;
-      if (tutorialMode === 'capture' && side === 'enemy' && sp.hp - dmg < 1) dmg = Math.max(0, sp.hp - 1);
+      if (tutorialMode === 'capture' && sp.hp - dmg < 1) dmg = Math.max(0, sp.hp - 1);
       if (dmg <= 0) continue;
 
       sp.hp = Math.max(0, sp.hp - dmg);
@@ -2323,13 +2415,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         setCaptureVis({ stage: 'rest', variant, lidDeg: 0, wobbleDeg: 0, x: RIGHT_DISC.x, y: RIGHT_DISC.y - 20, flash: false });
         await wait(175, false);
 
-        const angles = [-22, 24, -26];
+        const angles = [-25, 27, -29];
         for (let i = 0; i < roll.shakes; i++) {
           audio.playSfx('ballShake');
+          addTrauma(0.18);
           setLogText(`精灵球晃动了一下${'.'.repeat(i + 1)}`);
-          setCaptureVis((p) => (p ? { ...p, stage: 'wobble', wobbleDeg: angles[i % 3], flash: false } : p));
+          setCaptureVis((p) => (p ? { ...p, stage: 'wobble', wobbleDeg: angles[i % 3], flash: false, shakeStep: i + 1 } : p));
           await wait(200, false);
-          setCaptureVis((p) => (p ? { ...p, stage: 'wobble', wobbleDeg: -angles[i % 3] * 0.45 } : p));
+          setCaptureVis((p) => (p ? { ...p, stage: 'wobble', wobbleDeg: -angles[i % 3] * 0.48, shakeStep: i + 1 } : p));
           await wait(150, false);
           setCaptureVis((p) => (p ? { ...p, stage: 'rest', wobbleDeg: 0 } : p));
           await wait(220, false);
@@ -2337,6 +2430,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
         if (roll.caught) {
           audio.playSfx('catchSuccess');
+          addTrauma(0.24);
           setCaptureVis((p) => (p ? { ...p, stage: 'caught', flash: true } : p));
           setLogText(
             pTeamRef.current.length >= MAX_PARTY_SIZE
@@ -2364,7 +2458,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (!(err instanceof AbortWaitError)) throw err;
       }
     },
-    [awardExpForEnemy, canCatchNow, consumeOneItem, finishEnemyReplyTurn, openResultScreen, resetCamera, tutorialMode, wait],
+    [addTrauma, awardExpForEnemy, canCatchNow, consumeOneItem, finishEnemyReplyTurn, openResultScreen, resetCamera, tutorialMode, wait],
   );
 
   const handleApplyItemToAlly = useCallback(
@@ -2668,7 +2762,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             injured: p.hp > 0 && p.hp / Math.max(1, pMax) <= LOW_HP_RATIO,
             status: pStatusRef.current,
             stages: { ...pStagesRef.current },
-            isShiny: p.isShiny,
+            isShiny: isSpriteShiny(p),
           },
           enemy: {
             uid: e.uid,
@@ -2681,7 +2775,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             injured: e.hp > 0 && e.hp / Math.max(1, eMax) <= LOW_HP_RATIO,
             status: eStatusRef.current,
             stages: { ...eStagesRef.current },
-            isShiny: e.isShiny,
+            isShiny: isSpriteShiny(e),
           },
           logText,
           timerSeconds: timerSec,
@@ -2844,10 +2938,29 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const eSpecies = getSpecies(activeEnemy.speciesId);
   const pDisplayId = getDisplaySpeciesId(activePlayer);
   const eDisplayId = getDisplaySpeciesId(activeEnemy);
+  const pIsShiny = isSpriteShiny(activePlayer);
+  const eIsShiny = isSpriteShiny(activeEnemy);
   const pStats = calcStats(activePlayer, costumeBonus);
   const eStats = calcStats(activeEnemy);
   const pHpRatio = Math.max(0, Math.min(1, activePlayer.hp / Math.max(1, pStats.hp)));
   const eHpRatio = Math.max(0, Math.min(1, activeEnemy.hp / Math.max(1, eStats.hp)));
+
+  const resolvedBattleBg = /map_route11(?:_ghibli)?\.jpg$/i.test(config.bgImage)
+    ? './assets/maps/battle_route11_ghibli.jpg'
+    : config.bgImage;
+
+  // Pre-decode battle backdrop + party/enemy sprites into LRU assetCache so frame 1 paints with zero pop-in (LIVE-#37-2)
+  useEffect(() => {
+    const paths: string[] = [resolvedBattleBg];
+    for (const s of [...initialPlayerTeam, ...initialEnemyTeam]) {
+      const did = getDisplaySpeciesId(s);
+      const shiny = isSpriteShiny(s);
+      paths.push(getSpriteAssetPath(did, shiny));
+      const hurt = getHurtSpriteAssetPath(did, shiny);
+      if (hurt) paths.push(hurt);
+    }
+    void predecodeBatch(paths, 6);
+  }, [initialEnemyTeam, initialPlayerTeam, resolvedBattleBg]);
 
   const resolveSpriteVisual = (displayId: string, isShiny: boolean, isLow: boolean): ResolvedVisual => {
     const sp = getSpecies(displayId);
@@ -2855,21 +2968,22 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     if (isLow && hurtPath && !failedHurtKeys[`${displayId}_${isShiny ? 's' : 'n'}`]) {
       const needFilter = isShiny && sp.spriteKey !== 'huobaotu';
       return {
-        src: assetUrl(hurtPath),
+        src: getDecodedImage(hurtPath)?.currentSrc || assetUrl(hurtPath),
         hurtMode: 'custom',
         shinyFilter: needFilter ? getSpriteShinyFilter(displayId, true, true) : undefined,
       };
     }
     const useFb = Boolean(failedShinyKeys[displayId]);
+    const rawPath = useFb ? `./assets/sprites/${sp.spriteKey}.png` : getSpriteAssetPath(displayId, isShiny);
     return {
-      src: assetUrl(useFb ? `./assets/sprites/${sp.spriteKey}.png` : getSpriteAssetPath(displayId, isShiny)),
+      src: getDecodedImage(rawPath)?.currentSrc || assetUrl(rawPath),
       hurtMode: isLow ? 'fallback' : 'none',
       shinyFilter: getSpriteShinyFilter(displayId, isShiny, useFb),
     };
   };
 
-  const pVis = resolveSpriteVisual(pDisplayId, activePlayer.isShiny, activePlayer.hp > 0 && pHpRatio <= LOW_HP_RATIO);
-  const eVis = resolveSpriteVisual(eDisplayId, activeEnemy.isShiny, activeEnemy.hp > 0 && eHpRatio <= LOW_HP_RATIO);
+  const pVis = resolveSpriteVisual(pDisplayId, pIsShiny, activePlayer.hp > 0 && pHpRatio <= LOW_HP_RATIO);
+  const eVis = resolveSpriteVisual(eDisplayId, eIsShiny, activeEnemy.hp > 0 && eHpRatio <= LOW_HP_RATIO);
 
   const battleItems = useMemo(
     () =>
@@ -2907,10 +3021,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const totalBallsLeft = ['ball_normal', 'ball_great', 'ball_ultra', 'ball_master'].reduce((a, id) => a + getItemCount(id), 0);
   const hoveredSkill = hoveredSkillId ? getSkill(hoveredSkillId) : null;
   const heroSpriteSrc = assetUrl(resolveHeroCostumeSprite(heroGender, heroCostumeId));
-  const enemyPortraitSrc = assetUrl(
-    config.enemyNpcKey ? `./assets/npcs/${config.enemyNpcKey}.png` : getSpriteAssetPath(eDisplayId, activeEnemy.isShiny),
-  );
-  const shakeClass = shakeTier === 'none' ? '' : `battle-shake-${shakeTier}`;
+  const enemyPortraitRaw = config.enemyNpcKey
+    ? `./assets/npcs/${config.enemyNpcKey}.png`
+    : getSpriteAssetPath(eDisplayId, eIsShiny);
+  const enemyPortraitSrc = getDecodedImage(enemyPortraitRaw)?.currentSrc || assetUrl(enemyPortraitRaw);
   const selectedGain = mergedGains.find((g) => g.uid === selectedGainUid) ?? mergedGains[0] ?? null;
   const captureReady = tutorialMode === 'capture' && eHpRatio <= 0.55;
   const allPpsZero = activePlayer.skillIds.every((sid) => (activePlayer.skillPps[sid] ?? getSkill(sid).pp) <= 0);
@@ -2928,9 +3042,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ? { fight: { left: 26, top: 46 }, items: { left: 108, top: 18 }, party: { left: 108, top: 46 }, escape: { left: 190, top: 46 } }
             : { fight: { left: 54, top: 18 }, items: { left: 156, top: 18 }, party: { left: 54, top: 80 }, escape: { left: 156, top: 80 } };
 
-  const resolvedBattleBg = /map_route11(?:_ghibli)?\.jpg$/i.test(config.bgImage)
-    ? './assets/maps/battle_route11_ghibli.jpg'
-    : config.bgImage;
+  const battleBgSrc = getDecodedImage(resolvedBattleBg)?.currentSrc || assetUrl(resolvedBattleBg);
 
   function getItemBattleTab(it: ItemDef): BattleItemTab {
     if (it.battleCategory) return it.battleCategory;
@@ -2947,8 +3059,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       className="battle-hd-stage"
       style={{ width: HD_WIDTH, height: HD_HEIGHT }}
     >
-      {/* ==================== ARENA + SHAKE + CAMERA ==================== */}
-      <div key={`shake_${shakeSeq}`} className={shakeClass} style={{ position: 'absolute', inset: 0 }}>
+      {/* ==================== ARENA + PERSISTENT TRAUMA² SHAKE + CAMERA (GAME-1) ==================== */}
+      <div ref={shakePivotRef} className="bf13-shake-pivot">
         <div
           className={`battle-hd-camera ${phase === 'intro' ? 'battle-hd-camera--intro' : ''}`}
           style={{
@@ -2956,9 +3068,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           }}
         >
           <img
-            src={assetUrl(resolvedBattleBg)}
+            src={battleBgSrc}
             alt=""
             draggable={false}
+            onLoad={(e) => rememberDecodedImage(resolvedBattleBg, e.currentTarget)}
+            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
             style={{
               position: 'absolute',
               inset: -34,
@@ -2991,7 +3105,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             />
           )}
 
-          {/* Native 1280x720 DPR>=2 Dynamic Weather, Clouds/Sunbeams & Elemental Particle Canvas */}
+          {/* Native 1280x720 DPR>=2 Persistent Dynamic Weather, Clouds/Sunbeams & Elemental Particle Canvas */}
           <BattleArenaCanvas
             weather={weather}
             terrain={config.terrain}
@@ -2999,6 +3113,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             vfx={vfx}
             playerFainting={pAnim === 'faint'}
             enemyFainting={eAnim === 'faint'}
+            hitstopFrozen={hitstopFrozen}
+            bgImage={resolvedBattleBg}
           />
 
           <BattlePlatform terrain={config.terrain} x={LEFT_DISC.x} y={LEFT_DISC.y} side="left" />
@@ -3042,13 +3158,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               speciesId={pDisplayId}
               disc={LEFT_DISC}
               name={spriteLabel(activePlayer)}
-              isShiny={activePlayer.isShiny}
+              isShiny={pIsShiny}
               visual={pVis}
               anim={pAnim}
+              hitstopFrozen={hitstopFrozen}
               onError={() => {
                 if (pVis.hurtMode === 'custom') {
-                  setFailedHurtKeys((m) => ({ ...m, [`${pDisplayId}_${activePlayer.isShiny ? 's' : 'n'}`]: true }));
-                } else if (activePlayer.isShiny && !failedShinyKeys[pDisplayId]) {
+                  setFailedHurtKeys((m) => ({ ...m, [`${pDisplayId}_${pIsShiny ? 's' : 'n'}`]: true }));
+                } else if (pIsShiny && !failedShinyKeys[pDisplayId]) {
                   setFailedShinyKeys((m) => ({ ...m, [pDisplayId]: true }));
                 }
               }}
@@ -3060,15 +3177,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               speciesId={eDisplayId}
               disc={RIGHT_DISC}
               name={spriteLabel(activeEnemy)}
-              isShiny={activeEnemy.isShiny}
+              isShiny={eIsShiny}
               visual={eVis}
               anim={eAnim}
+              hitstopFrozen={hitstopFrozen}
               absorbing={enemyAbsorbing}
               hologram={config.hologramEnemy}
               onError={() => {
                 if (eVis.hurtMode === 'custom') {
-                  setFailedHurtKeys((m) => ({ ...m, [`${eDisplayId}_${activeEnemy.isShiny ? 's' : 'n'}`]: true }));
-                } else if (activeEnemy.isShiny && !failedShinyKeys[eDisplayId]) {
+                  setFailedHurtKeys((m) => ({ ...m, [`${eDisplayId}_${eIsShiny ? 's' : 'n'}`]: true }));
+                } else if (eIsShiny && !failedShinyKeys[eDisplayId]) {
                   setFailedShinyKeys((m) => ({ ...m, [eDisplayId]: true }));
                 }
               }}
@@ -3089,31 +3207,18 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         <div style={{ position: 'absolute', inset: 0, background: '#FFF7DB', opacity: 0.48, pointerEvents: 'none', zIndex: 16 }} />
       )}
 
-      {/* Parabolic Arc-Physics Floating Damage Popups */}
+      {/* Parabolic Arc-Physics 2013 Comic Pop-Art Floating Damage Numbers */}
       {popups.map((p) => {
-        const toneColor: Record<DamageTone, string> = {
-          crit: '#FFF066',
-          strong: '#FF9F2E',
-          weak: '#D1FAE5',
-          immune: '#E9D5FF',
-          heal: '#7CFF87',
-          buff: '#93ECFF',
-          debuff: '#FFA4B2',
-          miss: '#F8FAFC',
-          normal: '#FFFDF0',
-        };
-        const fontSize =
+        const badgeCls =
           p.tone === 'crit'
-            ? 50
+            ? 'bf13-dmg-badge--crit'
             : p.tone === 'strong'
-              ? 44
-              : p.tone === 'normal'
-                ? 40
-                : p.tone === 'heal'
-                  ? 38
-                  : p.tone === 'immune'
-                    ? 34
-                    : 32;
+              ? 'bf13-dmg-badge--strong'
+              : p.tone === 'weak'
+                ? 'bf13-dmg-badge--weak'
+                : p.tone === 'immune'
+                  ? 'bf13-dmg-badge--immune'
+                  : '';
         return (
           <div
             key={p.id}
@@ -3123,13 +3228,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             }}
             className="battle-hd-arc-dmg tabular"
             style={{
-              color: toneColor[p.tone],
-              fontSize,
-              WebkitTextStroke: p.tone === 'crit' ? '5px #7F0909' : '4px #1E0B03',
               transform: `translate3d(${p.startX}px, ${p.startY}px, 0) translate(-50%, -50%) scale(1.4)`,
             }}
           >
-            {p.text}
+            <div className="bf13-dmg-wrap">
+              {p.badgeText && (
+                <span className={`bf13-dmg-badge ${badgeCls}`}>{p.badgeText}</span>
+              )}
+              <span className={`bf13-dmg-num bf13-dmg-num--${p.tone}`}>{p.text}</span>
+            </div>
           </div>
         );
       })}
@@ -3245,38 +3352,21 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       )}
 
-      {/* Sweeping Fiery「轮到你啦！」Banner */}
+      {/* Crisp Brief 2013「轮到你啦！」Turn Stamp Banner */}
       {showTurnBanner && (
-        <div
-          key={turnBannerKey}
-          style={{
-            position: 'absolute',
-            left: '50%',
-            top: 176,
-            zIndex: 25,
-            pointerEvents: 'none',
-            padding: '8px 54px',
-            background: 'linear-gradient(90deg,#9C1C08 0%,#F48312 30%,#FFE45E 50%,#F48312 70%,#9C1C08 100%)',
-            borderTop: '3px solid #FFF8C4',
-            borderBottom: '3px solid #3B1002',
-            boxShadow: '0 6px 18px rgba(0,0,0,0.62)',
-            animation: `turnSweep ${Math.round(560 / speedMult)}ms cubic-bezier(0.22,1,0.36,1) forwards`,
-          }}
-        >
-          <span
-            style={{
-              fontSize: 30,
-              fontWeight: 900,
-              letterSpacing: '0.12em',
-              color: '#FFFDF5',
-              WebkitTextStroke: '3.6px #3B1002',
-              paintOrder: 'stroke fill',
-              textShadow: '0 3px 0 #1E0B03',
-              whiteSpace: 'nowrap',
-            }}
+        <div key={turnBannerKey} className="bf13-turn-stamp-anchor">
+          <div
+            className="bf13-turn-stamp"
+            style={{ animationDuration: `${Math.round(600 / speedMult)}ms` }}
           >
-            轮到你啦！
-          </span>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ transform: 'skewX(12deg)' }}>
+              <polygon points="8,1 15,8 8,15 1,8" fill="#FFF8B8" stroke="#1E0B03" strokeWidth="1.8" />
+            </svg>
+            <span className="bf13-turn-stamp-txt">轮到你啦！</span>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ transform: 'skewX(12deg)' }}>
+              <polygon points="8,1 15,8 8,15 1,8" fill="#FFF8B8" stroke="#1E0B03" strokeWidth="1.8" />
+            </svg>
+          </div>
         </div>
       )}
 
@@ -3337,7 +3427,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       )}
 
-      {/* Opaque Skill Tooltip on Hover */}
+      {/* Opaque Skill Tooltip on Hover — clears Xiaowu Guide Bar cleanly (GAME-9) */}
       {phase === 'input' && dockMode === 'skills' && hoveredSkill && (() => {
         const idx = Math.max(0, activePlayer.skillIds.indexOf(hoveredSkill.id));
         const left = Math.max(24, Math.min(720, 148 + idx * 230 - 125));
@@ -3345,18 +3435,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         const eff = isDmg ? getTypeEffectiveness(hoveredSkill.type, eSpecies.types) : null;
         return (
           <div
+            data-testid="battle-skill-tooltip"
+            className="bf13-skill-tooltip"
             style={{
-              position: 'absolute',
               left,
-              bottom: 134,
-              width: 268,
-              padding: '10px 14px',
-              zIndex: 28,
-              pointerEvents: 'none',
-              background: 'linear-gradient(180deg,#5E2B10,#341506)',
-              border: '2px solid #F8D36A',
-              borderRadius: 8,
-              boxShadow: '0 0 0 2px #1E0B03, 0 8px 16px rgba(0,0,0,0.68)',
+              bottom: tutorialMode ? 228 : 148,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -3421,19 +3504,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           : null;
         return (
           <div
+            data-testid="battle-item-tooltip"
+            className="bf13-item-tooltip"
             style={{
-              position: 'absolute',
               left,
-              bottom: 134,
-              width: 274,
-              padding: '9px 13px',
-              zIndex: 28,
-              pointerEvents: 'none',
-              background: 'linear-gradient(180deg, #FFF7DF 0%, #F4D58D 100%)',
-              border: '2px solid #5C2808',
-              borderRadius: 8,
-              boxShadow: '0 0 0 1.5px #1E0B03, 0 6px 14px rgba(0,0,0,0.58)',
-              color: '#2A1205',
+              bottom: tutorialMode ? 228 : 148,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 3 }}>
@@ -3552,8 +3627,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       )}
 
-      {/* ==================== BOTTOM CEDAR-WOOD & GOLD COMMAND DECK ==================== */}
-      <BattleCommandDeck
+      {/* ==================== BOTTOM CEDAR-WOOD & GOLD COMMAND DECK (hidden during Victory/Defeat plaques) ==================== */}
+      {phase !== 'result' && (
+        <BattleCommandDeck
         phase={phase}
         dockMode={dockMode}
         setDockMode={setDockMode}
@@ -3608,6 +3684,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         resolveSpriteVisual={resolveSpriteVisual}
         spriteLabel={spriteLabel}
       />
+      )}
 
       {/* ==================== CINEMATIC ULTIMATE CUT-IN ==================== */}
       <BattleUltimateCutIn cutIn={ultimateCutIn} />
@@ -3789,23 +3866,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       )}
 
-      {/* ==================== POST-BATTLE SUMMARY: UNIFIED GHIBLI FRAME OVERLAYS ==================== */}
+      {/* ==================== POST-BATTLE SUMMARY: 2013 FLAME-GOLD PLAQUES ==================== */}
       {phase === 'result' && resultStep === 'summary' && outcome && (
         <div
           data-testid={`battle-result-${outcome}`}
-          style={{
-            position: 'absolute',
-            top: 90,
-            left: 0,
-            right: 0,
-            bottom: 120,
-            zIndex: 55,
-            background: 'rgba(14, 6, 2, 0.56)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          className="bf13-result-scrim"
         >
           <div
             aria-hidden="true"
@@ -3814,47 +3879,36 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               top: 0,
               left: 0,
               right: 0,
-              height: 1,
-              background: 'linear-gradient(90deg, rgba(255,211,79,0.18) 0%, #FFD34F 22%, #FFF5BE 50%, #FFD34F 78%, rgba(255,211,79,0.18) 100%)',
-              pointerEvents: 'none',
-            }}
-          />
-          <div
-            aria-hidden="true"
-            style={{
-              position: 'absolute',
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: 1,
+              height: 2,
               background: 'linear-gradient(90deg, rgba(255,211,79,0.18) 0%, #FFD34F 22%, #FFF5BE 50%, #FFD34F 78%, rgba(255,211,79,0.18) 100%)',
               pointerEvents: 'none',
             }}
           />
 
           {outcome === 'lose' ? (() => {
-            const counterTypes = getBestCounterTypes(eSpecies.types);
+            const counterTypes = rankCounterTypesForTactics(eSpecies.types, getBestCounterTypes(eSpecies.types));
             const topCounters = counterTypes.slice(0, 3);
             const primaryCounter = topCounters[0];
             const bestMult = primaryCounter ? getTypeEffectiveness(primaryCounter, eSpecies.types).mult : 2;
-            const rec = pickRecommendedCounter(eSpecies.types, counterTypes, playerTeam, storage);
+            const rec = pickRecommendedCounter(eSpecies.types, counterTypes, playerTeam, storage, activePlayer.uid);
+            const primaryShort = primaryCounter ? `${TYPE_META[primaryCounter].short}系` : '克制';
             return (
               <div
-                className="battle-hd-overlay-wrap"
+                className="battle-hd-overlay-wrap bf13-plaque-shell"
                 role="dialog"
                 aria-modal="true"
                 aria-label="战术分析"
                 data-testid="defeat-tactics-modal"
-                style={{ width: 612, marginTop: 14 }}
+                style={{ width: 656 }}
               >
-                <GhibliFrame variant="crimson_gold" className="battle-hd-overlay-card" style={{ width: '100%' }}>
-                  <div style={{ position: 'absolute', top: -24, left: '50%', transform: 'translateX(-50%)', zIndex: 5 }}>
-                    <div className="flash-breaking-title" style={{ color: '#FFE875', fontSize: 28 }}>
-                      <span>战术分析</span>
-                    </div>
-                  </div>
+                <div className="bf13-crest-ribbon bf13-crest-ribbon--defeat">
+                  <HandPaintedIcon name="shield" size={24} color="#FFE878" />
+                  <span className="bf13-crest-title">战术分析</span>
+                  <span className="bf13-crest-sub">战术复盘 · 下次必胜</span>
+                </div>
 
-                  <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 11 }}>
+                <GhibliFrame variant="crimson_gold" className="battle-hd-overlay-card" style={{ width: '100%', padding: '16px 22px 14px' }}>
+                  <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div
                       data-testid="tactics-equation"
                       style={{
@@ -3865,8 +3919,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                         padding: '5px 18px',
                         borderRadius: 999,
                         background: 'linear-gradient(180deg, #2D0D04 0%, #190602 100%)',
-                        border: '1.8px solid #E6931B',
-                        boxShadow: 'inset 0 1px 0 rgba(255,232,140,0.28), 0 2px 0 #1E0B03',
+                        border: '2px solid #F5B025',
+                        boxShadow: 'inset 0 1px 0 rgba(255,232,140,0.28), 0 2.5px 0 #1E0B03',
                         flexWrap: 'wrap',
                         justifyContent: 'center',
                       }}
@@ -3888,7 +3942,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       )}
                       <span
                         style={{
-                          padding: '1px 8px',
+                          padding: '1px 9px',
                           borderRadius: 4,
                           fontSize: 12.5,
                           fontWeight: 900,
@@ -3911,7 +3965,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       <div
                         style={{
                           padding: '12px 12px 10px',
-                          borderRadius: 8,
+                          borderRadius: 9,
                           background: 'linear-gradient(180deg, rgba(64,26,10,0.92) 0%, rgba(30,10,4,0.96) 100%)',
                           border: '2px solid #F5B025',
                           boxShadow: 'inset 0 1px 0 rgba(255,232,140,0.26)',
@@ -3934,22 +3988,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                             border: '1px solid #FFE875',
                           }}
                         >
-                          {rec?.source === 'party' ? '队伍已有克星' : rec?.source === 'storage' ? '仓库已有克星' : '推荐收服克星'}
+                          {rec?.source === 'party' ? '替补克星推荐' : rec?.source === 'storage' ? '仓库已有克星' : `推荐收服${primaryShort}克星`}
                         </span>
                         {rec && (
                           <>
-                            <img
-                              src={assetUrl(getSpriteAssetPath(rec.displaySpeciesId, rec.isShiny))}
+                            <BattleModalSprite
+                              speciesId={rec.displaySpeciesId}
+                              isShiny={rec.isShiny}
                               alt={rec.name}
-                              draggable={false}
-                              style={{
-                                width: 84,
-                                height: 84,
-                                objectFit: 'contain',
-                                filter: [getSpriteShinyFilter(rec.displaySpeciesId, rec.isShiny), 'drop-shadow(0 4px 5px rgba(0,0,0,0.6))']
-                                  .filter(Boolean)
-                                  .join(' '),
-                              }}
+                              extraFilter="drop-shadow(0 4px 5px rgba(0,0,0,0.6))"
+                              style={{ width: 88, height: 88, objectFit: 'contain' }}
                             />
                             <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'center', flexWrap: 'wrap' }}>
                               <span style={{ fontSize: 15.5, fontWeight: 900, color: '#FFE885' }}>{rec.name}</span>
@@ -4009,7 +4057,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       <div
                         style={{
                           padding: '12px 12px 10px',
-                          borderRadius: 8,
+                          borderRadius: 9,
                           background: 'linear-gradient(180deg, rgba(48,18,22,0.92) 0%, rgba(24,8,10,0.96) 100%)',
                           border: '2px solid #DC5B4A',
                           boxShadow: 'inset 0 1px 0 rgba(255,186,174,0.2)',
@@ -4034,19 +4082,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                         >
                           对手主力
                         </span>
-                        <img
-                          src={assetUrl(getSpriteAssetPath(eDisplayId, activeEnemy.isShiny))}
+                        <BattleModalSprite
+                          speciesId={eDisplayId}
+                          isShiny={eIsShiny}
                           alt={spriteLabel(activeEnemy)}
-                          draggable={false}
-                          style={{
-                            width: 84,
-                            height: 84,
-                            objectFit: 'contain',
-                            transform: 'scaleX(-1)',
-                            filter: [getSpriteShinyFilter(eDisplayId, activeEnemy.isShiny), 'drop-shadow(0 4px 5px rgba(0,0,0,0.6))']
-                              .filter(Boolean)
-                              .join(' '),
-                          }}
+                          extraFilter="drop-shadow(0 4px 5px rgba(0,0,0,0.6))"
+                          style={{ width: 88, height: 88, objectFit: 'contain', transform: 'scaleX(-1)' }}
                         />
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'center', flexWrap: 'wrap' }}>
                           <span style={{ fontSize: 15.5, fontWeight: 900, color: '#FFF4E6' }}>{spriteLabel(activeEnemy)}</span>
@@ -4063,30 +4104,37 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                       </div>
                     </div>
 
-                    <div
-                      style={{
-                        padding: '7px 14px',
-                        borderRadius: 7,
-                        background: 'rgba(28, 9, 3, 0.85)',
-                        border: '1px solid #9A551C',
-                        textAlign: 'center',
-                        fontSize: 13,
-                        fontWeight: 800,
-                        color: '#FFF2CC',
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      使用克制属性技能（带橙红「强」标）更容易获胜！本次不会扣除珍珠，全队将免费恢复满血。
+                    <div className="bf13-defeat-steps">
+                      <div className="bf13-defeat-step">
+                        <span className="bf13-defeat-step-num">1</span>
+                        免费全队满血恢复，不扣珍珠
+                      </div>
+                      <div className="bf13-defeat-step">
+                        <span className="bf13-defeat-step-num">2</span>
+                        出战优先点带橙红「强」标技能
+                      </div>
+                      <div className="bf13-defeat-step">
+                        <span className="bf13-defeat-step-num">3</span>
+                        喂甜甜圈升级或收服{primaryShort}克星
+                      </div>
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'center' }}>
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
                       <button
                         type="button"
                         className="sn-btn-slant"
                         onClick={() => commitFinish()}
-                        style={{ padding: '7px 30px', minHeight: 36, fontSize: 15 }}
+                        style={{ padding: '7px 28px', minHeight: 38, fontSize: 15 }}
                       >
-                        回去治疗恢复
+                        前往治疗仪满血恢复
+                      </button>
+                      <button
+                        type="button"
+                        className="sn-btn-slant sn-btn-slant--bronze"
+                        onClick={() => commitFinish()}
+                        style={{ padding: '7px 20px', minHeight: 38, fontSize: 14 }}
+                      >
+                        返回整理背包
                       </button>
                     </div>
                   </div>
@@ -4095,6 +4143,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             );
           })() : outcome === 'caught' && caughtSprite && captureView === 'spotlight' ? (() => {
             const capSp = getSpecies(caughtSprite.speciesId);
+            const caughtIsShiny = isSpriteShiny(caughtSprite);
             const ballDef = ITEMS[lastThrownBallId] ?? ITEMS.ball_normal;
             const isNewDex = caughtSpecies
               ? !caughtSpecies.includes(caughtSprite.speciesId)
@@ -4103,22 +4152,20 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             const natDelta = formatNatureDelta(caughtSprite.nature);
             return (
               <div
-                className="battle-hd-overlay-wrap"
+                className="battle-hd-overlay-wrap bf13-plaque-shell"
                 role="dialog"
                 aria-modal="true"
                 aria-label="收服成功"
                 data-testid="capture-success-card"
                 data-thrown-ball={lastThrownBallId}
-                style={{ width: 612, marginTop: 14 }}
+                style={{ width: 620 }}
               >
-                <GhibliFrame variant="crimson_gold" className="battle-hd-overlay-card" style={{ width: '100%' }}>
-                  <div style={{ position: 'absolute', top: -24, left: '50%', transform: 'translateX(-50%)', zIndex: 5 }}>
-                    <div className="flash-breaking-title" style={{ fontSize: 27 }}>
-                      <ItemSpriteIcon itemId={lastThrownBallId} size={32} glow alt={ballDef?.name ?? '精灵球'} />
-                      <span>收服成功！</span>
-                    </div>
-                  </div>
+                <div className="bf13-crest-ribbon bf13-crest-ribbon--victory">
+                  <ItemSpriteIcon itemId={lastThrownBallId} size={30} glow alt={ballDef?.name ?? '精灵球'} />
+                  <span className="bf13-crest-title">收服成功！</span>
+                </div>
 
+                <GhibliFrame variant="crimson_gold" className="battle-hd-overlay-card" style={{ width: '100%', padding: '16px 22px 14px' }}>
                   <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div
                       style={{
@@ -4126,7 +4173,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                         minHeight: 214,
                         padding: '12px 16px',
                         borderRadius: 10,
-                        background: caughtSprite.isShiny
+                        background: caughtIsShiny
                           ? 'radial-gradient(ellipse at 50% 46%, rgba(255,232,120,0.44) 0%, rgba(168,85,247,0.22) 48%, rgba(28,8,2,0.88) 82%)'
                           : 'radial-gradient(ellipse at 50% 46%, rgba(255,214,102,0.36) 0%, rgba(154,68,14,0.22) 52%, rgba(28,8,2,0.86) 84%)',
                         border: '2px solid #D98A1C',
@@ -4179,7 +4226,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                             首次收录图鉴！
                           </span>
                         )}
-                        {caughtSprite.isShiny && (
+                        {caughtIsShiny && (
                           <span
                             style={{
                               padding: '2px 9px',
@@ -4196,21 +4243,16 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                         )}
                       </div>
 
-                      <img
-                        src={assetUrl(getSpriteAssetPath(caughtSprite.speciesId, caughtSprite.isShiny))}
+                      <BattleModalSprite
+                        speciesId={getDisplaySpeciesId(caughtSprite)}
+                        isShiny={caughtIsShiny}
                         alt={spriteLabel(caughtSprite)}
-                        draggable={false}
+                        extraFilter="drop-shadow(0 8px 10px rgba(0,0,0,0.65))"
                         style={{
-                          width: 158,
-                          height: 158,
+                          width: 162,
+                          height: 162,
                           objectFit: 'contain',
                           animation: 'gentleFloat 2.1s ease-in-out infinite',
-                          filter: [
-                            getSpriteShinyFilter(caughtSprite.speciesId, caughtSprite.isShiny),
-                            'drop-shadow(0 8px 10px rgba(0,0,0,0.65))',
-                          ]
-                            .filter(Boolean)
-                            .join(' '),
                         }}
                       />
 
@@ -4227,7 +4269,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                         <span className="stroke-text tabular" style={{ fontSize: 18, fontWeight: 900, color: '#46B4FF' }}>
                           Lv.{caughtSprite.level}
                         </span>
-                        <CrownStrip quality={caughtSprite.crownGrade} isShiny={caughtSprite.isShiny} size={18} />
+                        <CrownStrip quality={caughtSprite.crownGrade} isShiny={caughtIsShiny} size={18} />
                       </div>
                     </div>
 
@@ -4299,19 +4341,19 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                         borderTop: '1px solid rgba(230,147,27,0.42)',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <div className="bf13-loot-grid" style={{ flex: 1 }}>
                         {earnedPearls > 0 && (
-                          <span className="flash-currency-pill" style={{ fontSize: 13 }}>
+                          <span className="bf13-loot-slot">
                             <PearlDot size={15} />+{earnedPearls} 珍珠
                           </span>
                         )}
                         {earnedStamps > 0 && (
-                          <span className="flash-currency-pill" style={{ fontSize: 13 }}>
+                          <span className="bf13-loot-slot">
                             <StampBadge size={15} />+{earnedStamps} 邮票
                           </span>
                         )}
                         {earnedItems.map((ri) => (
-                          <span key={ri.itemId} className="flash-currency-pill" style={{ fontSize: 12, gap: 4 }}>
+                          <span key={ri.itemId} className="bf13-loot-slot">
                             <ItemSpriteIcon itemId={ri.itemId} size={18} />
                             {ITEMS[ri.itemId]?.name ?? ri.itemId} ×{ri.count}
                           </span>
@@ -4363,20 +4405,34 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               : false;
             const displayCp = calcPetCp(livePet, costumeBonus);
             const victoryDisplayId = selectedGain?.displaySpeciesId ?? pDisplayId;
-            const victoryIsShiny = selectedGain?.isShiny ?? livePet.isShiny;
+            const victoryIsShiny = selectedGain ? selectedGain.isShiny : isSpriteShiny(livePet);
+            const hasLoot =
+              earnedPearls > 0 || earnedStamps > 0 || earnedItems.length > 0 || Boolean(resultGymRank) || Boolean(resultLegendRank);
 
             return (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+              <div className="bf13-plaque-shell">
+                <div className="bf13-crest-ribbon bf13-crest-ribbon--victory">
+                  <HandPaintedIcon name="trophy" size={24} color="#FFFDF0" />
+                  <span className="bf13-crest-title">战斗胜利！</span>
+                  <span className="bf13-crest-sub">
+                    {resultGymRank
+                      ? `道馆评级 ${resultGymRank}`
+                      : resultLegendRank
+                        ? `传说评级 ${resultLegendRank}`
+                        : `${turnCount} 回合凯旋`}
+                  </span>
+                </div>
+
                 <div
                   className="battle-hd-overlay-wrap"
                   role="dialog"
                   aria-modal="true"
                   aria-label="战斗胜利"
                   data-testid="battle-victory-card"
-                  style={{ width: 628 }}
+                  style={{ width: 656 }}
                 >
                   <GhibliFrame variant="crimson_gold" className="battle-hd-overlay-card battle-hd-overlay-card--victory" style={{ width: '100%' }}>
-                    <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 9 }}>
                       {mergedGains.length > 1 && (
                         <div
                           data-testid="victory-pet-switcher"
@@ -4446,30 +4502,30 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                             flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            padding: '8px 12px 10px',
-                            borderRadius: 8,
-                            background: 'radial-gradient(ellipse at 50% 42%, rgba(255,212,110,0.22) 0%, rgba(28,8,2,0.55) 76%)',
-                            border: '1.5px solid rgba(230,147,27,0.45)',
-                            minHeight: 244,
+                            padding: '10px 12px 10px',
+                            borderRadius: 9,
+                            background: 'radial-gradient(ellipse at 50% 42%, rgba(255,212,110,0.28) 0%, rgba(28,8,2,0.62) 76%)',
+                            border: '1.8px solid rgba(245,184,46,0.58)',
+                            minHeight: 252,
                             gap: 5,
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', justifyContent: 'center' }}>
-                            <span className="stroke-text" style={{ fontSize: 17, fontWeight: 900, color: '#FFE885' }}>
+                            <span className="stroke-text" style={{ fontSize: 17.5, fontWeight: 900, color: '#FFE885' }}>
                               {selectedGain?.name ?? spriteLabel(livePet)}
                             </span>
-                            <CrownStrip quality={livePet.crownGrade} isShiny={livePet.isShiny} size={14} showEmpty={false} />
+                            <CrownStrip quality={livePet.crownGrade} isShiny={victoryIsShiny} size={14} showEmpty={false} />
                           </div>
 
-                          <div style={{ position: 'relative', width: 164, height: 150, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ position: 'relative', width: 170, height: 152, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <BattleModalSprite
                               speciesId={victoryDisplayId}
                               isShiny={victoryIsShiny}
                               alt={selectedGain?.name ?? spriteLabel(livePet)}
-                              extraFilter="drop-shadow(0 5px 6px rgba(0,0,0,0.62))"
+                              extraFilter="drop-shadow(0 6px 8px rgba(0,0,0,0.64))"
                               style={{
-                                maxWidth: 152,
-                                maxHeight: 148,
+                                maxWidth: 158,
+                                maxHeight: 150,
                                 objectFit: 'contain',
                                 animation: lvDelta > 0 ? 'gentleFloat 0.9s ease-in-out infinite' : undefined,
                               }}
@@ -4545,7 +4601,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                           <div
                             className="tabular"
                             style={{
-                              fontSize: 20,
+                              fontSize: 21,
                               fontWeight: 900,
                               fontStyle: 'italic',
                               lineHeight: 1.1,
@@ -4573,113 +4629,111 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                               aria-valuenow={Math.round(expPct)}
                               aria-valuemin={0}
                               aria-valuemax={100}
-                              style={{
-                                width: '100%',
-                                height: 13,
-                                borderRadius: 999,
-                                background: '#08172B',
-                                border: '1.8px solid #5CE1FF',
-                                boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.72), 0 0 8px rgba(42,196,255,0.42)',
-                                overflow: 'hidden',
-                              }}
+                              className="bf13-exp-bar-wrap"
                             >
                               <div
-                                style={{
-                                  width: `${expPct.toFixed(1)}%`,
-                                  height: '100%',
-                                  borderRadius: 999,
-                                  background: 'linear-gradient(180deg, #A8F8FF 0%, #24B4FF 48%, #0C63D4 100%)',
-                                  boxShadow: '0 0 10px rgba(72, 224, 255, 0.92)',
-                                  transition: 'width 460ms cubic-bezier(0.22,1,0.36,1)',
-                                }}
-                              />
+                                className="bf13-exp-bar-fill"
+                                style={{ width: `${expPct.toFixed(1)}%` }}
+                              >
+                                <div className="bf13-exp-bar-sheen" />
+                              </div>
                             </div>
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-                          <GoldStatRow label="等级" value={lvAfter} isLevel delta={lvDelta > 0 ? lvDelta : undefined} />
+                        {/* Crisp Stat Ledger with Emerald ▲+N Gain Pills */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+                          <div className="bf13-stat-row bf13-stat-row--lv">
+                            <span className="bf13-stat-label">等级</span>
+                            <span className="bf13-stat-right">
+                              <span className="bf13-stat-val">Lv.{lvAfter}</span>
+                              {lvDelta > 0 && <span className="bf13-gain-pill">▲+{lvDelta}</span>}
+                            </span>
+                          </div>
                           {STAT_ROWS.map((k) => {
                             const before = g ? g.before[k] : liveStats[k];
                             const after = g ? g.after[k] : liveStats[k];
                             const diff = after - before;
-                            return <GoldStatRow key={k} label={STAT_LABELS[k]} value={after} delta={diff > 0 ? diff : undefined} />;
+                            return (
+                              <div key={k} className="bf13-stat-row">
+                                <span className="bf13-stat-label">{STAT_LABELS[k]}</span>
+                                <span className="bf13-stat-right">
+                                  <span className="bf13-stat-val">{after}</span>
+                                  {diff > 0 && <span className="bf13-gain-pill">▲+{diff}</span>}
+                                </span>
+                              </div>
+                            );
                           })}
                         </div>
                       </div>
 
+                      {/* Treasure Loot Grid + Advance CTA */}
                       <div
                         style={{
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          gap: 8,
+                          gap: 10,
                           paddingTop: 6,
-                          borderTop: '1px solid rgba(230,147,27,0.42)',
+                          borderTop: '1px solid rgba(245,184,46,0.45)',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', minWidth: 0 }}>
-                          {earnedPearls > 0 && (
-                            <span className="flash-currency-pill" style={{ fontSize: 13 }}>
-                              <PearlDot size={15} />+{earnedPearls} 珍珠
-                            </span>
-                          )}
-                          {earnedStamps > 0 && (
-                            <span className="flash-currency-pill" style={{ fontSize: 13 }}>
-                              <StampBadge size={15} />+{earnedStamps} 邮票
-                            </span>
-                          )}
-                          {earnedItems.map((ri) => (
-                            <span key={ri.itemId} className="flash-currency-pill" style={{ fontSize: 12, gap: 4 }}>
-                              <ItemSpriteIcon itemId={ri.itemId} size={18} />
-                              {ITEMS[ri.itemId]?.name ?? ri.itemId} ×{ri.count}
-                            </span>
-                          ))}
-                          {resultGymRank && (
-                            <span
-                              data-testid="gym-rank-badge"
-                              style={{
-                                padding: '2px 9px',
-                                borderRadius: 5,
-                                background:
-                                  resultGymRank === '3A'
-                                    ? 'linear-gradient(180deg, #FFF078, #E07B06)'
-                                    : resultGymRank === '2A'
-                                      ? 'linear-gradient(180deg, #E2E8F0, #64748B)'
-                                      : 'linear-gradient(180deg, #F59E0B, #92400E)',
-                                border: '1.8px solid #1E0B03',
-                                fontSize: 12,
-                                fontWeight: 900,
-                                color: '#1E0B03',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              道馆评级 {resultGymRank}（{turnCount}回合）
-                            </span>
-                          )}
-                          {resultLegendRank && (
-                            <span
-                              data-testid="legend-rank-badge"
-                              style={{
-                                padding: '2px 9px',
-                                borderRadius: 5,
-                                background:
-                                  resultLegendRank === 'S'
-                                    ? 'linear-gradient(180deg, #FFE45E, #DC2626)'
-                                    : 'linear-gradient(180deg, #7DD3FC, #1D4ED8)',
-                                border: '1.8px solid #1E0B03',
-                                fontSize: 12,
-                                fontWeight: 900,
-                                color: '#FFFFFF',
-                                WebkitTextStroke: '1.5px #1E0B03',
-                                paintOrder: 'stroke fill',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              传说评级 {resultLegendRank}
-                            </span>
-                          )}
-                        </div>
+                        {hasLoot ? (
+                          <div className="bf13-loot-grid" style={{ flex: 1, minWidth: 0 }}>
+                            {earnedPearls > 0 && (
+                              <span className="bf13-loot-slot">
+                                <PearlDot size={15} />+{earnedPearls} 珍珠
+                              </span>
+                            )}
+                            {earnedStamps > 0 && (
+                              <span className="bf13-loot-slot">
+                                <StampBadge size={15} />+{earnedStamps} 邮票
+                              </span>
+                            )}
+                            {earnedItems.map((ri) => (
+                              <span key={ri.itemId} className="bf13-loot-slot">
+                                <ItemSpriteIcon itemId={ri.itemId} size={18} />
+                                {ITEMS[ri.itemId]?.name ?? ri.itemId} ×{ri.count}
+                              </span>
+                            ))}
+                            {resultGymRank && (
+                              <span
+                                data-testid="gym-rank-badge"
+                                className="bf13-loot-slot"
+                                style={{
+                                  background:
+                                    resultGymRank === '3A'
+                                      ? 'linear-gradient(180deg, #FFF078, #E07B06)'
+                                      : resultGymRank === '2A'
+                                        ? 'linear-gradient(180deg, #E2E8F0, #64748B)'
+                                        : 'linear-gradient(180deg, #F59E0B, #92400E)',
+                                  color: '#1E0B03',
+                                }}
+                              >
+                                道馆评级 {resultGymRank}（{turnCount}回合）
+                              </span>
+                            )}
+                            {resultLegendRank && (
+                              <span
+                                data-testid="legend-rank-badge"
+                                className="bf13-loot-slot"
+                                style={{
+                                  background:
+                                    resultLegendRank === 'S'
+                                      ? 'linear-gradient(180deg, #FFE45E, #DC2626)'
+                                      : 'linear-gradient(180deg, #7DD3FC, #1D4ED8)',
+                                  color: '#FFFFFF',
+                                }}
+                              >
+                                传说评级 {resultLegendRank}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <div style={{ flex: 1, fontSize: 12.5, fontWeight: 900, color: '#F6DCAA' }}>
+                            伙伴们积累了宝贵的实战经验！
+                          </div>
+                        )}
 
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                           {outcome === 'caught' && caughtSprite && (
@@ -4690,7 +4744,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                                 audio.playSfx('pageTurn');
                                 setCaptureView('spotlight');
                               }}
-                              style={{ padding: '5px 12px', minHeight: 32, fontSize: 13 }}
+                              style={{ padding: '5px 12px', minHeight: 34, fontSize: 13 }}
                             >
                               ◀ 返回收服
                             </button>
@@ -4699,7 +4753,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                             type="button"
                             className="sn-btn-slant"
                             onClick={advanceFromSummary}
-                            style={{ padding: '6px 22px', minHeight: 34, fontSize: 14.5 }}
+                            style={{ padding: '6px 24px', minHeight: 36, fontSize: 15 }}
                           >
                             {skillQueue.length > 0 ? '领悟新技能 ▶' : evoQueue.length > 0 ? '见证进化！ ▶' : '继续冒险'}
                           </button>

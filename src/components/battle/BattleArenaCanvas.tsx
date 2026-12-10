@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import type { TerrainType, WeatherType } from '../../data/types.ts';
+import { getDecodedImage, predecodeImage } from '../../engine/assetCache.ts';
 import { getRenderDpr, HD_HEIGHT, HD_WIDTH } from '../../engine/stageScale.ts';
 import { getPerfSnapshot } from '../../engine/perfProfile.ts';
+import { resolveElementalVfxFamily } from './ElementalVfxBurst.tsx';
 import {
   LEFT_DISC,
   LEFT_HIT,
@@ -18,6 +20,8 @@ interface BattleArenaCanvasProps {
   vfx: VfxOverlayState | null;
   playerFainting: boolean;
   enemyFainting: boolean;
+  hitstopFrozen?: boolean;
+  bgImage?: string;
 }
 
 interface CloudPuff {
@@ -194,31 +198,35 @@ function spawnVfxBurst(
   const to = vfx.toSide === 'player' ? LEFT_HIT : RIGHT_HIT;
   const dir = to.x >= from.x ? 1 : -1;
 
+  const family = resolveElementalVfxFamily(vfx.kind, vfx.elementType);
+
   if (vfx.mode === 'beam') {
-    const count = 26;
+    const count = 28;
     for (let i = 0; i < count; i++) {
       const t = i / count;
-      const bx = from.x + (to.x - from.x) * t + (Math.random() - 0.5) * 28;
-      const by = from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * 24 + (Math.random() - 0.5) * 24;
+      const bx = from.x + (to.x - from.x) * t + (Math.random() - 0.5) * 30;
+      const by = from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * 26 + (Math.random() - 0.5) * 24;
       const shape: VfxParticle['shape'] =
-        vfx.kind === 'leaf'
+        family === 'grass'
           ? 'leaf'
-          : vfx.kind === 'ice'
+          : family === 'ice' || family === 'rock_ground'
             ? 'shard'
-            : vfx.kind === 'bolt'
+            : family === 'electric' || family === 'normal'
               ? 'spark'
-              : vfx.kind === 'shadow'
+              : family === 'dragon_dark'
                 ? 'tendril'
-                : 'circle';
+                : family === 'light_holy'
+                  ? 'star'
+                  : 'circle';
       particles.push({
         x: bx,
         y: by,
-        vx: dir * (70 + Math.random() * 140),
-        vy: (Math.random() - 0.5) * 95,
-        gravity: vfx.kind === 'water' ? 180 : -20,
-        size: 4 + Math.random() * 6,
+        vx: dir * (80 + Math.random() * 150),
+        vy: (Math.random() - 0.5) * 100,
+        gravity: family === 'water' || family === 'rock_ground' ? 210 : family === 'fire' ? -90 : -20,
+        size: 4.5 + Math.random() * 6.5,
         rot: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 8,
+        vRot: (Math.random() - 0.5) * 9,
         life: 0,
         maxLife: 0.34 + Math.random() * 0.22,
         color: vfx.color,
@@ -229,64 +237,90 @@ function spawnVfxBurst(
     return;
   }
 
-  // Impact burst at target
-  const isSupport = vfx.kind === 'heal' || vfx.kind === 'buff' || vfx.kind === 'shield';
+  // Impact burst at target — tuned per 9 distinct elemental families
+  const isSupport = family === 'heal' || family === 'buff' || family === 'shield';
   rings.push({
     x: to.x,
     y: isSupport ? to.y + 44 : to.y,
-    r: 18,
-    maxR: vfx.isCrit ? 175 : 138,
+    r: 20,
+    maxR: vfx.isCrit ? 196 : 152,
     life: 0,
-    maxLife: 0.38,
+    maxLife: 0.4,
     color: vfx.color,
-    accent: vfx.accent,
-    lineWidth: vfx.isCrit ? 6 : 4,
+    accent: family === 'dragon_dark' ? '#FACC15' : vfx.accent,
+    lineWidth: vfx.isCrit ? 6.5 : 4.5,
   });
-  if (vfx.isCrit || (vfx.power ?? 0) >= 85) {
+  if (vfx.isCrit || (vfx.power ?? 0) >= 80 || family === 'dragon_dark' || family === 'light_holy') {
     rings.push({
       x: to.x,
       y: to.y,
-      r: 8,
-      maxR: 210,
+      r: 10,
+      maxR: 228,
       life: 0,
-      maxLife: 0.46,
+      maxLife: 0.48,
       color: '#FFF6B8',
-      accent: vfx.accent,
-      lineWidth: 3,
+      accent: family === 'fire' ? '#FF6B1A' : family === 'water' ? '#38BDF8' : vfx.accent,
+      lineWidth: 3.5,
     });
   }
 
-  const shapeForKind: VfxParticle['shape'] =
-    vfx.kind === 'leaf' || vfx.kind === 'bug'
+  const shapeForFamily: VfxParticle['shape'] =
+    family === 'grass'
       ? 'leaf'
-      : vfx.kind === 'ice' || vfx.kind === 'rock' || vfx.kind === 'steel'
+      : family === 'ice' || family === 'rock_ground'
         ? 'shard'
-        : vfx.kind === 'bolt' || vfx.kind === 'slash'
+        : family === 'electric' || family === 'normal'
           ? 'spark'
-          : vfx.kind === 'shadow' || vfx.kind === 'toxic'
+          : family === 'dragon_dark'
             ? 'tendril'
-            : vfx.kind === 'holy' || vfx.kind === 'psychic' || vfx.kind === 'dragon' || vfx.kind === 'buff'
+            : family === 'light_holy' || family === 'buff'
               ? 'star'
               : 'circle';
 
-  const burstCount = vfx.isCrit ? 42 : 30;
+  const burstCount = vfx.isCrit ? 48 : 34;
   for (let i = 0; i < burstCount; i++) {
     const angle = (i / burstCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
-    const speed = isSupport ? 55 + Math.random() * 105 : 120 + Math.random() * 260;
+    const speed = isSupport ? 58 + Math.random() * 110 : 135 + Math.random() * 285;
+    const grav =
+      isSupport
+        ? -30
+        : family === 'fire'
+          ? -120
+          : family === 'water' || family === 'rock_ground'
+            ? 420
+            : family === 'ice'
+              ? 180
+              : 110;
+    const ptColor =
+      family === 'dragon_dark'
+        ? i % 3 === 0
+          ? '#FDE047'
+          : '#7E22CE'
+        : family === 'electric'
+          ? i % 2 === 0
+            ? '#FFFFFF'
+            : '#FACC15'
+          : family === 'fire'
+            ? i % 3 === 0
+              ? '#FFF59E'
+              : '#FF5A14'
+            : i % 3 === 0
+              ? '#FFFBE0'
+              : vfx.color;
     particles.push({
-      x: to.x + (Math.random() - 0.5) * 26,
-      y: to.y + (Math.random() - 0.5) * 26,
+      x: to.x + (Math.random() - 0.5) * 30,
+      y: to.y + (Math.random() - 0.5) * 30,
       vx: isSupport ? Math.cos(angle) * speed * 0.65 : Math.cos(angle) * speed,
-      vy: isSupport ? -80 - Math.random() * 140 : Math.sin(angle) * speed,
-      gravity: isSupport ? -25 : vfx.kind === 'water' || vfx.kind === 'rock' ? 380 : 110,
-      size: 4.5 + Math.random() * 7.5,
+      vy: isSupport ? -88 - Math.random() * 145 : Math.sin(angle) * speed,
+      gravity: grav,
+      size: 5 + Math.random() * 8,
       rot: angle,
-      vRot: (Math.random() - 0.5) * 10,
+      vRot: (Math.random() - 0.5) * 11,
       life: 0,
-      maxLife: 0.36 + Math.random() * 0.3,
-      color: i % 3 === 0 ? '#FFFBE0' : vfx.color,
+      maxLife: 0.38 + Math.random() * 0.32,
+      color: ptColor,
       accent: vfx.accent,
-      shape: shapeForKind,
+      shape: shapeForFamily,
     });
   }
 }
@@ -298,10 +332,19 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
   vfx,
   playerFainting,
   enemyFainting,
+  hitstopFrozen = false,
+  bgImage,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const propsRef = useRef({ weather, terrain, isBoss, playerFainting, enemyFainting });
-  propsRef.current = { weather, terrain, isBoss, playerFainting, enemyFainting };
+  const propsRef = useRef({ weather, terrain, isBoss, playerFainting, enemyFainting, hitstopFrozen });
+  propsRef.current = { weather, terrain, isBoss, playerFainting, enemyFainting, hitstopFrozen };
+
+  useEffect(() => {
+    if (!bgImage) return;
+    if (!getDecodedImage(bgImage)) {
+      void predecodeImage(bgImage);
+    }
+  }, [bgImage]);
 
   const cloudsRef = useRef<CloudPuff[]>(createClouds());
   const weatherParticlesRef = useRef<WeatherParticle[]>(createWeatherParticles(weather));
@@ -449,10 +492,12 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
         return;
       }
       lastDrawTs = now;
-      const dt = Math.min(0.06, Math.max(0.001, (now - lastTs) / 1000));
+      const rawDt = Math.min(0.06, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
+      const { weather: w, terrain: ter, isBoss: boss, hitstopFrozen: frozen } = propsRef.current;
+      // Freeze particle simulation during brief 65ms / 115ms hitstop impact frames
+      const dt = frozen ? 0 : rawDt;
       const t = now / 1000;
-      const { weather: w, terrain: ter, isBoss: boss } = propsRef.current;
       const pal = TERRAIN_PALETTES[ter] ?? TERRAIN_PALETTES.grass;
 
       syncBuffer();

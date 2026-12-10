@@ -13,7 +13,8 @@ import type {
   WeatherType,
 } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
-import { calcStats, canUseItemOnPet, expForLevel, getDisplaySpeciesId, MAX_LEVEL } from '../../engine/core.ts';
+import { getDecodedImage, rememberDecodedImage } from '../../engine/assetCache.ts';
+import { calcStats, canUseItemOnPet, expForLevel, getDisplaySpeciesId, isSpriteShiny, MAX_LEVEL } from '../../engine/core.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { GhibliEmptySlot, ItemSpriteIcon, UI_ICONS, UiIcon } from '../FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon, WeatherBadge } from '../Icons.tsx';
@@ -226,7 +227,9 @@ const HudPortraitImg: React.FC<{
   const activeKey = `${displayId}:${isShiny ? 1 : 0}`;
   const [failedKey, setFailedKey] = React.useState<string | null>(null);
   const useTintFallback = isShiny && failedKey === activeKey;
-  const src = assetUrl(getSpriteAssetPath(displayId, isShiny && !useTintFallback));
+  const rawPath = getSpriteAssetPath(displayId, isShiny && !useTintFallback);
+  const cached = getDecodedImage(rawPath);
+  const src = cached?.currentSrc || assetUrl(rawPath);
   const shinyFilter = getSpriteShinyFilter(displayId, isShiny, useTintFallback);
 
   return (
@@ -235,6 +238,7 @@ const HudPortraitImg: React.FC<{
       src={src}
       alt=""
       draggable={false}
+      onLoad={(e) => rememberDecodedImage(rawPath, e.currentTarget)}
       onError={(e) => {
         if (applyLocalAssetFallback(e.currentTarget)) return;
         if (isShiny && failedKey !== activeKey) setFailedKey(activeKey);
@@ -276,13 +280,15 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
 }) => {
   const pNeedExp = expForLevel(activePlayer.level);
   const pExpRatio = activePlayer.level >= MAX_LEVEL ? 1 : Math.max(0, Math.min(1, activePlayer.exp / Math.max(1, pNeedExp)));
+  const playerShiny = isSpriteShiny(activePlayer);
+  const enemyShiny = isSpriteShiny(activeEnemy);
 
   return (
     <div className="battle-hd-topbar">
       {/* Left: Player Cedar-Wood & Burnished-Gold HP Cluster */}
       <div className="battle-hd-hud-side battle-hd-hud-side--left">
         <div className="battle-hd-medallion">
-          <HudPortraitImg displayId={pDisplayId} isShiny={activePlayer.isShiny} />
+          <HudPortraitImg displayId={pDisplayId} isShiny={playerShiny} />
         </div>
 
         <div className="battle-hd-hud-bars">
@@ -299,7 +305,7 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
             {pSpecies.types.map((t) => (
               <ElementBadge key={t} type={t} size={22} />
             ))}
-            {activePlayer.isShiny && (
+            {playerShiny && (
               <span className="battle-hd-shiny-tag">异色</span>
             )}
             <div style={{ marginLeft: 'auto', marginRight: 16 }}>
@@ -389,7 +395,7 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
                   {resolvedMode === 'gym' ? '道馆首领' : '传说强敌'}
                 </span>
               )}
-              {activeEnemy.isShiny && <span className="battle-hd-shiny-tag">异色</span>}
+              {enemyShiny && <span className="battle-hd-shiny-tag">异色</span>}
               {eSpecies.types.map((t) => (
                 <ElementBadge key={t} type={t} size={22} />
               ))}
@@ -440,7 +446,7 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
         </div>
 
         <div className={`battle-hd-medallion ${isBossMode ? 'battle-hd-medallion--boss' : ''}`}>
-          <HudPortraitImg displayId={eDisplayId} isShiny={activeEnemy.isShiny} flip />
+          <HudPortraitImg displayId={eDisplayId} isShiny={enemyShiny} flip />
         </div>
       </div>
     </div>
@@ -723,7 +729,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                 const isActive = i === pIdx;
                 const isDead = m.hp <= 0;
                 const isStrong = !isActive && !isDead && hasStrongMoveAgainst(m, eSpecies.types);
-                const thumb = resolveSpriteVisual(getDisplaySpeciesId(m), m.isShiny, m.hp > 0 && mRatio <= 0.3);
+                const thumb = resolveSpriteVisual(getDisplaySpeciesId(m), isSpriteShiny(m), m.hp > 0 && mRatio <= 0.3);
                 return (
                   <div key={m.uid} style={{ position: 'relative' }}>
                     {isStrong && (
@@ -836,7 +842,7 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
                     status: petStatus,
                   });
                   const isDead = m.hp <= 0;
-                  const thumb = resolveSpriteVisual(getDisplaySpeciesId(m), m.isShiny, m.hp > 0 && mRatio <= 0.3);
+                  const thumb = resolveSpriteVisual(getDisplaySpeciesId(m), isSpriteShiny(m), m.hp > 0 && mRatio <= 0.3);
                   const healPreview =
                     check.ok && (pendingTargetItem.healHp || pendingTargetItem.healRatio)
                       ? Math.min(
@@ -1157,8 +1163,8 @@ export const BattleCommandDeck: React.FC<CommandDeckProps> = ({
           )
         )}
 
-        {/* Warm Sunlit Parchment Narration Box */}
-        {(dockMode === 'log' || (phase !== 'input' && phase !== 'force_switch')) && (
+        {/* Warm Sunlit Parchment Narration Box (hidden during victory/defeat/capture result plaques) */}
+        {phase !== 'result' && (dockMode === 'log' || (phase !== 'input' && phase !== 'force_switch')) && (
           <button
             type="button"
             className="parchment-box battle-hd-log-box"

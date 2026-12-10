@@ -156,6 +156,7 @@ export type SpritePoseAnim =
   | 'none'
   | 'windup'
   | 'lunge'
+  | 'cast'
   | 'hit'
   | 'faint'
   | 'enter'
@@ -194,6 +195,7 @@ export interface ArcDamagePopup {
   id: number;
   side: 'player' | 'enemy';
   text: string;
+  badgeText?: string;
   tone: DamageTone;
   startX: number;
   startY: number;
@@ -207,6 +209,7 @@ export interface ArcDamagePopup {
 export interface VfxOverlayState {
   id: number;
   kind: SkillVfxType;
+  elementType?: ElementType;
   mode: 'beam' | 'burst';
   color: string;
   accent: string;
@@ -223,6 +226,7 @@ export interface UltimateCutInState {
   speciesId: string;
   displaySpeciesId: string;
   isShiny: boolean;
+  crownGrade?: 1 | 2 | 3 | 4 | 5;
   skillName: string;
   skillType: ElementType;
   isBoss: boolean;
@@ -237,6 +241,7 @@ export interface CaptureVisual {
   x: number;
   y: number;
   flash: boolean;
+  shakeStep?: number;
 }
 
 export interface MergedGain {
@@ -277,11 +282,11 @@ export interface LastTakenRecord {
   enemy: { dmg: number; cat: SkillCategory | null };
 }
 
-/** Native 1280x720 HD Battle Coordinates */
-export const LEFT_DISC = { x: 312, y: 492 } as const;
-export const RIGHT_DISC = { x: 968, y: 492 } as const;
-export const LEFT_HIT = { x: 312, y: 348 } as const;
-export const RIGHT_HIT = { x: 968, y: 348 } as const;
+/** Native 1280x720 HD Battle Coordinates (framed for +27% heroic fighter scale) */
+export const LEFT_DISC = { x: 318, y: 508 } as const;
+export const RIGHT_DISC = { x: 962, y: 508 } as const;
+export const LEFT_HIT = { x: 318, y: 342 } as const;
+export const RIGHT_HIT = { x: 962, y: 342 } as const;
 export const TURN_TIMER_MAX = 20;
 export const LOW_HP_RATIO = 0.30;
 

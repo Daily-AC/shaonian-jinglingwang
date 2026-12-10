@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getSkill } from '../../data/skills.ts';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ALL_SKILLS, getSkill } from '../../data/skills.ts';
 import {
   SHINY_HURT_SPRITE_IDS,
   getHurtSpriteAssetPath,
@@ -13,8 +13,11 @@ import {
   WEATHER_META,
   getTypeEffectiveness,
 } from '../../data/typeChart.ts';
-import type { BattleStatKey, ElementType } from '../../data/types.ts';
+import { getNature } from '../../data/world.ts';
+import type { BattleStatKey, ElementType, MusicTrackId, SkillDef } from '../../data/types.ts';
+import { getDecodedImage, predecodeBatch, rememberDecodedImage } from '../../engine/assetCache.ts';
 import { audio } from '../../engine/audio.ts';
+import { isSpriteShiny } from '../../engine/core.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import {
   CrownStrip,
@@ -23,6 +26,13 @@ import {
   UiIcon,
 } from '../../components/FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon, WeatherBadge } from '../../components/Icons.tsx';
+import {
+  ElementalVfxBurst,
+  resolveElementalVfxFamily,
+  type ElementalVfxFamily,
+} from '../../components/battle/ElementalVfxBurst.tsx';
+import { useTraumaShake } from '../../components/battle/useTraumaShake.ts';
+import type { DamageTone } from '../../components/battle/types.ts';
 import {
   PVP_TURN_TIMEOUT_MS,
   type PvpActionKind,
@@ -44,6 +54,7 @@ import {
   hpBarColor,
 } from './pvpCopy.ts';
 import '../../styles/pvp-ghibli.css';
+import '../../styles/battle-feel-2013.css';
 
 export interface PvpBattleViewProps {
   snapshot: PvpBattleSnapshot;
@@ -63,6 +74,41 @@ export interface PvpBattleViewProps {
 
 const BATTLE_STATS: readonly BattleStatKey[] = ['atk', 'def', 'spatk', 'spdef', 'spd'];
 const ARENA_BG_PATH = './assets/maps/battle_pvp_arena_ghibli.jpg';
+const PVP_LEFT_HIT = { x: 316, y: 374 } as const;
+const PVP_RIGHT_HIT = { x: 964, y: 374 } as const;
+
+const SKILL_BY_NAME: ReadonlyMap<string, SkillDef> = new Map(
+  ALL_SKILLS.map((sk) => [sk.name, sk]),
+);
+
+type PvpFighterPose = 'idle' | 'lunge' | 'cast' | 'hit';
+
+interface PvpVfxBurstState {
+  id: number;
+  side: 'self' | 'opp';
+  family: ElementalVfxFamily;
+  color: string;
+  accent: string;
+  isCrit: boolean;
+}
+
+interface PvpFloatingPopup {
+  id: number;
+  side: 'self' | 'opp';
+  text: string;
+  badgeText?: string;
+  tone: DamageTone;
+  offsetX: number;
+  offsetY: number;
+}
+
+function formatPvpNatureDelta(natureName: string): string {
+  const nat = getNature(natureName);
+  if (!nat.plus && !nat.minus) return '均衡';
+  const plusTxt = nat.plus ? `+${PVP_BATTLE_STAT_SHORT[nat.plus]}` : '';
+  const minusTxt = nat.minus ? `-${PVP_BATTLE_STAT_SHORT[nat.minus]}` : '';
+  return [plusTxt, minusTxt].filter(Boolean).join('/');
+}
 
 const TypeBadge: React.FC<{ type: ElementType; size?: number; fontSize?: number }> = ({
   type,
@@ -184,22 +230,35 @@ const EffShieldBadge: React.FC<{ mult: number }> = ({ mult }) => {
   return null;
 };
 
-/** Subtle inscribed golden arena rune ellipse (never a flat yellow pancake!) */
+/** 3D Grounded Glowing Colosseum Pedestal Ring beneath each PVP fighter */
 const ArenaRuneRing: React.FC<{ isSelf: boolean }> = ({ isSelf }) => {
-  const strokeMain = isSelf ? 'rgba(255, 224, 126, 0.72)' : 'rgba(138, 220, 255, 0.68)';
-  const strokeSoft = isSelf ? 'rgba(255, 244, 196, 0.36)' : 'rgba(204, 242, 255, 0.36)';
+  const strokeMain = isSelf ? '#FFE47A' : '#8ADFFF';
+  const strokeSoft = isSelf ? 'rgba(255, 244, 196, 0.44)' : 'rgba(204, 242, 255, 0.44)';
+  const rimTop = isSelf ? 'rgba(255, 224, 126, 0.42)' : 'rgba(138, 220, 255, 0.38)';
+  const rimBot = isSelf ? 'rgba(154, 96, 20, 0.62)' : 'rgba(22, 92, 148, 0.62)';
+  const gradId = isSelf ? 'pvpPedRimSelf' : 'pvpPedRimOpp';
   return (
     <svg
       className="pvp-gh-rune-ring"
-      viewBox="0 0 240 56"
+      viewBox="0 0 280 74"
       aria-hidden="true"
+      style={{ width: 296, height: 74, bottom: -18 }}
     >
-      <ellipse cx="120" cy="28" rx="112" ry="22" fill="none" stroke={strokeMain} strokeWidth="2.2" />
-      <ellipse cx="120" cy="28" rx="94" ry="16" fill="none" stroke={strokeSoft} strokeWidth="1.4" />
-      <polygon points="120,2 125,8 120,12 115,8" fill={strokeMain} />
-      <polygon points="120,54 125,48 120,44 115,48" fill={strokeMain} />
-      <polygon points="4,28 13,25 18,28 13,31" fill={strokeMain} />
-      <polygon points="236,28 227,25 222,28 227,31" fill={strokeMain} />
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={rimTop} />
+          <stop offset="100%" stopColor={rimBot} />
+        </linearGradient>
+      </defs>
+      {/* 3D Perspective lower bevel */}
+      <ellipse cx="140" cy="41" rx="126" ry="24" fill={`url(#${gradId})`} stroke="#1E0B03" strokeOpacity="0.45" strokeWidth="1.8" />
+      {/* Upper face luminous rune rings */}
+      <ellipse cx="140" cy="35" rx="120" ry="21" fill="rgba(255,250,230,0.16)" stroke={strokeMain} strokeWidth="2.4" className="bf13-pedestal-glow-ring" />
+      <ellipse cx="140" cy="35" rx="94" ry="15" fill="none" stroke={strokeSoft} strokeWidth="1.5" />
+      <polygon points="140,12 146,18 140,22 134,18" fill={strokeMain} />
+      <polygon points="140,58 146,52 140,48 134,52" fill={strokeMain} />
+      <polygon points="16,35 26,31 32,35 26,39" fill={strokeMain} />
+      <polygon points="264,35 254,31 248,35 254,39" fill={strokeMain} />
     </svg>
   );
 };
@@ -222,6 +281,7 @@ const FighterSpriteImage: React.FC<{
   const sp = getSpecies(speciesId);
   const hurtPath = isLowHp && !hurtFailed ? getHurtSpriteAssetPath(speciesId, isShiny && !shinyFailed) : null;
   const rawPath = hurtPath ?? getSpriteAssetPath(speciesId, isShiny && !shinyFailed);
+  const resolvedSrc = getDecodedImage(rawPath)?.currentSrc || assetUrl(rawPath);
   const shinyFilter = getSpriteShinyFilter(
     speciesId,
     isShiny,
@@ -233,10 +293,11 @@ const FighterSpriteImage: React.FC<{
   return (
     <img
       key={`${activeKey}:${hurtFailed ? 1 : 0}:${shinyFailed ? 1 : 0}`}
-      src={assetUrl(rawPath)}
+      src={resolvedSrc}
       alt={alt}
       draggable={false}
       className={className}
+      onLoad={(e) => rememberDecodedImage(rawPath, e.currentTarget)}
       onError={(e) => {
         if (applyLocalAssetFallback(e.currentTarget)) return;
         if (hurtPath && !hurtFailed) {
@@ -263,6 +324,7 @@ const SideTopHud: React.FC<{
 }> = ({ player, isSelf, readyFlag }) => {
   const activePet: PvpPetSnapshot | undefined = player.party[player.active.activeIndex];
   const displayId = activePet ? (activePet.displaySpeciesId ?? activePet.speciesId) : 'huoxintu';
+  const activeShiny = activePet ? isSpriteShiny(activePet) : false;
   const petName = activePet
     ? activePet.nickname || getSpecies(activePet.speciesId).name
     : '无精灵';
@@ -277,7 +339,7 @@ const SideTopHud: React.FC<{
       {activePet && (
         <FighterSpriteImage
           speciesId={displayId}
-          isShiny={activePet.isShiny}
+          isShiny={activeShiny}
           isLowHp={false}
           facingLeft={!isSelf}
           alt=""
@@ -311,9 +373,9 @@ const SideTopHud: React.FC<{
                 {activePet.types.map((t) => (
                   <TypeBadge key={t} type={t} size={22} fontSize={12.5} />
                 ))}
-                {activePet.isShiny && <span className="pvp-gh-shiny-pill">异色</span>}
+                {activeShiny && <span className="pvp-gh-shiny-pill">异色</span>}
                 <span style={{ marginLeft: 'auto', marginRight: 10 }}>
-                  <CrownStrip quality={activePet.crownGrade} isShiny={activePet.isShiny} size={13} showEmpty={false} />
+                  <CrownStrip quality={activePet.crownGrade} isShiny={activeShiny} size={13} showEmpty={false} />
                 </span>
               </>
             )}
@@ -323,9 +385,9 @@ const SideTopHud: React.FC<{
             {activePet && (
               <>
                 <span style={{ marginRight: 'auto', marginLeft: 10 }}>
-                  <CrownStrip quality={activePet.crownGrade} isShiny={activePet.isShiny} size={13} showEmpty={false} />
+                  <CrownStrip quality={activePet.crownGrade} isShiny={activeShiny} size={13} showEmpty={false} />
                 </span>
-                {activePet.isShiny && <span className="pvp-gh-shiny-pill">异色</span>}
+                {activeShiny && <span className="pvp-gh-shiny-pill">异色</span>}
                 {activePet.types.map((t) => (
                   <TypeBadge key={t} type={t} size={22} fontSize={12.5} />
                 ))}
@@ -489,16 +551,42 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   const [deckTab, setDeckTab] = useState<'skill' | 'switch'>('skill');
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
-  const [selfHitAnim, setSelfHitAnim] = useState(false);
-  const [oppHitAnim, setOppHitAnim] = useState(false);
+  const [selfPose, setSelfPose] = useState<PvpFighterPose>('idle');
+  const [oppPose, setOppPose] = useState<PvpFighterPose>('idle');
+  const [vfxBurst, setVfxBurst] = useState<PvpVfxBurstState | null>(null);
+  const [impactFlash, setImpactFlash] = useState(false);
+  const [hitstopFrozen, setHitstopFrozen] = useState(false);
+  const [popups, setPopups] = useState<PvpFloatingPopup[]>([]);
+  const [showTurnStamp, setShowTurnStamp] = useState(false);
+  const [turnStampKey, setTurnStampKey] = useState(0);
   const logEndRef = useRef<HTMLDivElement | null>(null);
   const prevHpRef = useRef<{ self: number; opp: number; turn: number } | null>(null);
+  const prevTrackRef = useRef<MusicTrackId | null>(null);
+  const lastProcessedLogIdRef = useRef<number>(
+    battleLog.length > 0 ? battleLog[battleLog.length - 1].id : 0,
+  );
+  const lastSubmittedSkillRef = useRef<string | null>(null);
+  const playedMatchEndRef = useRef<string | null>(null);
+  const animSeqRef = useRef(1);
+  const animTimersRef = useRef<number[]>([]);
+  const { targetRef: arenaShakeRef, addTrauma } = useTraumaShake<HTMLDivElement>({
+    enabled: true,
+    maxOffsetX: 16,
+    maxOffsetY: 11,
+    maxRollDeg: 1.7,
+  });
 
   const selfPub = snapshot.yourSide === 'p1' ? snapshot.p1 : snapshot.p2;
   const oppPub = snapshot.yourSide === 'p1' ? snapshot.p2 : snapshot.p1;
   const selfActiveFull = snapshot.yourParty[selfPub.active.activeIndex];
   const oppActivePub = oppPub.party[oppPub.active.activeIndex];
   const waitingOppSwitch = Boolean(oppActivePub?.fainted && !snapshot.mustSwitch);
+  const selfPetName = selfActiveFull
+    ? selfActiveFull.nickname || getSpecies(selfActiveFull.speciesId).name
+    : '';
+  const oppPetName = oppActivePub
+    ? oppActivePub.nickname || getSpecies(oppActivePub.speciesId).name
+    : '';
 
   const hasSubmittedThisTurn =
     selfPub.submittedAction ||
@@ -514,6 +602,85 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
     connectionStatus !== 'connected' ||
     hasSubmittedThisTurn ||
     waitingOppSwitch;
+
+  const scheduleAnim = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      animTimersRef.current = animTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    animTimersRef.current.push(id);
+  }, []);
+
+  const pushPvpPopup = useCallback(
+    (side: 'self' | 'opp', text: string, tone: DamageTone, badgeText?: string, offsetY = 0) => {
+      const id = animSeqRef.current++;
+      const popup: PvpFloatingPopup = {
+        id,
+        side,
+        text,
+        badgeText,
+        tone,
+        offsetX: (Math.random() - 0.5) * 34,
+        offsetY,
+      };
+      setPopups((prev) => [...prev.slice(-5), popup]);
+      scheduleAnim(() => {
+        setPopups((prev) => prev.filter((p) => p.id !== id));
+      }, 1020);
+    },
+    [scheduleAnim],
+  );
+
+  // LIVE-#37-1: Play authentic battle/boss BGM on PVP mount & cleanly restore previous BGM on unmount
+  useEffect(() => {
+    prevTrackRef.current = audio.getState().track;
+    return () => {
+      for (const t of animTimersRef.current) window.clearTimeout(t);
+      animTimersRef.current = [];
+      const prev = prevTrackRef.current;
+      if (prev && prev !== 'battle' && prev !== 'boss') {
+        audio.playBgm(prev, 0.25);
+      } else if (!prev) {
+        audio.stopBgm(0.25);
+      } else {
+        audio.playBgm('town', 0.25);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    audio.unlock();
+    const pvpTrack: MusicTrackId = snapshot.mode === 'ranked_fair' ? 'boss' : 'battle';
+    audio.playBgm(pvpTrack, 0.15);
+  }, [snapshot.mode]);
+
+  // Pre-decode PVP arena backdrop + party sprites into LRU assetCache (LIVE-#37-2)
+  useEffect(() => {
+    const paths: string[] = [ARENA_BG_PATH];
+    for (const p of [...snapshot.yourParty, ...oppPub.party]) {
+      const did = p.displaySpeciesId ?? p.speciesId;
+      const shiny = isSpriteShiny(p);
+      paths.push(getSpriteAssetPath(did, shiny));
+      const hurt = getHurtSpriteAssetPath(did, shiny);
+      if (hurt) paths.push(hurt);
+    }
+    void predecodeBatch(paths, 6);
+  }, [oppPub.party, snapshot.yourParty]);
+
+  // Victory / match-end fanfare SFX
+  useEffect(() => {
+    if (!lastMatchEnd) return;
+    const key = `${lastMatchEnd.roomId}:${lastMatchEnd.turns}`;
+    if (playedMatchEndRef.current === key) return;
+    playedMatchEndRef.current = key;
+    if (lastMatchEnd.winnerUserId === selfPub.userId) {
+      audio.playSfx('victoryFanfare');
+    } else if (lastMatchEnd.winnerUserId === null) {
+      audio.playSfx('questUnlock');
+    } else {
+      audio.playSfx('errorBuzz');
+    }
+  }, [lastMatchEnd, selfPub.userId]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -536,38 +703,315 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
     setConfirmForfeit(false);
   }, [snapshot.turn]);
 
+  // Crisp brief 「轮到你啦！」 turn stamp when player input opens on a new turn
+  useEffect(() => {
+    if (snapshot.phase !== 'active' || hasSubmittedThisTurn || waitingOppSwitch) return;
+    setTurnStampKey((k) => k + 1);
+    setShowTurnStamp(true);
+    audio.playSfx('turnBanner');
+    const tid = window.setTimeout(() => setShowTurnStamp(false), 620);
+    return () => window.clearTimeout(tid);
+  }, [snapshot.turn, snapshot.phase, hasSubmittedThisTurn, waitingOppSwitch]);
+
   useEffect(() => {
     if (showLogDrawer) {
       logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
   }, [showLogDrawer, battleLog.length]);
 
-  // Subtle turn impact shake & SFX when HP drops on turn update
+  // LIVE-#37-1: Choreographed PVP combat lunge, 9-element VFX burst, Trauma² shake, 2-frame white hit-flash, knockback & comic popups!
   useEffect(() => {
     const sHp = selfActiveFull?.hp ?? 0;
     const oHp = oppActivePub?.hp ?? 0;
     const prev = prevHpRef.current;
     prevHpRef.current = { self: sHp, opp: oHp, turn: snapshot.turn };
-    if (!prev || prev.turn === snapshot.turn) return;
 
-    const timers: number[] = [];
+    const freshItems = battleLog.filter((it) => it.id > lastProcessedLogIdRef.current);
+    if (freshItems.length > 0) {
+      lastProcessedLogIdRef.current = freshItems[freshItems.length - 1].id;
+    }
+
+    const actionable = freshItems.filter(
+      (it) =>
+        it.kind === 'skill_use' ||
+        it.kind === 'damage' ||
+        it.kind === 'miss' ||
+        it.kind === 'heal' ||
+        it.kind === 'faint' ||
+        it.kind === 'stage_change' ||
+        it.kind === 'shield_apply',
+    );
+
+    const resolveActorSide = (
+      actorName: string,
+      skillName: string | null,
+      usedSelfInTurn: boolean,
+      prevActor: 'self' | 'opp' | null,
+    ): 'self' | 'opp' => {
+      if (actorName && actorName === selfPetName && actorName !== oppPetName) return 'self';
+      if (actorName && actorName === oppPetName && actorName !== selfPetName) return 'opp';
+      if (skillName && !usedSelfInTurn && skillName === lastSubmittedSkillRef.current) return 'self';
+      if (prevActor) return prevActor === 'self' ? 'opp' : 'self';
+      return 'self';
+    };
+
+    if (actionable.length > 0) {
+      let beatOffsetMs = 0;
+      let lastActor: 'self' | 'opp' | null = null;
+      let lastSkill: SkillDef | null = null;
+      let usedSelfSkill = false;
+
+      for (let i = 0; i < actionable.length; i += 1) {
+        const item = actionable[i];
+        if (!item) continue;
+
+        if (item.kind === 'skill_use') {
+          const m = item.text.match(/【([^】]+)】使出了「([^」]+)」/);
+          const actorName = m?.[1] ?? '';
+          const skillName = m?.[2] ?? '';
+          const sk = SKILL_BY_NAME.get(skillName) ?? null;
+          const actorSide = resolveActorSide(actorName, skillName, usedSelfSkill, lastActor);
+          if (actorSide === 'self') usedSelfSkill = true;
+          lastActor = actorSide;
+          lastSkill = sk;
+
+          const nextItem = actionable[i + 1];
+          const isPhys = !sk || sk.category === '物理';
+          const startAt = beatOffsetMs;
+
+          scheduleAnim(() => {
+            if (actorSide === 'self') setSelfPose(isPhys ? 'lunge' : 'cast');
+            else setOppPose(isPhys ? 'lunge' : 'cast');
+            audio.playSfx('attack');
+          }, startAt);
+
+          scheduleAnim(() => {
+            if (actorSide === 'self') setSelfPose((p) => (p === 'lunge' || p === 'cast' ? 'idle' : p));
+            else setOppPose((p) => (p === 'lunge' || p === 'cast' ? 'idle' : p));
+          }, startAt + 360);
+
+          if (!nextItem || (nextItem.kind !== 'damage' && nextItem.kind !== 'miss' && nextItem.kind !== 'heal')) {
+            const elemType: ElementType = sk?.type ?? '普';
+            const tMeta = TYPE_META[elemType];
+            const fam = resolveElementalVfxFamily(sk?.vfx ?? 'buff', elemType);
+            const targetSide: 'self' | 'opp' =
+              fam === 'heal' || fam === 'buff' || fam === 'shield' ? actorSide : actorSide === 'self' ? 'opp' : 'self';
+            scheduleAnim(() => {
+              setVfxBurst({
+                id: animSeqRef.current++,
+                side: targetSide,
+                family: fam,
+                color: tMeta.bg,
+                accent: tMeta.highlight,
+                isCrit: false,
+              });
+              audio.playSfx(fam === 'heal' ? 'heal' : 'buff');
+            }, startAt + 140);
+            scheduleAnim(() => setVfxBurst(null), startAt + 560);
+            beatOffsetMs += 380;
+          }
+          continue;
+        }
+
+        if (item.kind === 'damage') {
+          const dmgMatch = item.text.match(/(?:造成了?|承受了|损失了)\s*(\d+)\s*点/);
+          const dmgVal = dmgMatch ? Number(dmgMatch[1]) : 0;
+          const isCrit = /会心一击|暴击/.test(item.text);
+          const isQuad = /超级克制/.test(item.text);
+          const isStrong = isQuad || /效果拔群/.test(item.text);
+          const isWeak = /效果微弱/.test(item.text);
+          const isImmune = /攻击无效/.test(item.text);
+          const isRecoil = /反冲/.test(item.text);
+          const defMatch = item.text.match(/对【([^】]+)】/);
+          const namedTarget = defMatch?.[1] ?? '';
+
+          const targetSide: 'self' | 'opp' = isRecoil
+            ? (lastActor ?? 'self')
+            : namedTarget && namedTarget === selfPetName && namedTarget !== oppPetName
+              ? 'self'
+              : namedTarget && namedTarget === oppPetName && namedTarget !== selfPetName
+                ? 'opp'
+                : lastActor === 'self'
+                  ? 'opp'
+                  : 'self';
+
+          const elemType: ElementType = lastSkill?.type ?? '普';
+          const tMeta = TYPE_META[elemType];
+          const family = resolveElementalVfxFamily(lastSkill?.vfx ?? 'impact', elemType);
+          const impactAt = beatOffsetMs + 140;
+          const hitstopMs = isCrit || isStrong ? 115 : 65;
+
+          scheduleAnim(() => {
+            setHitstopFrozen(true);
+            if (isCrit || isStrong) setImpactFlash(true);
+            setVfxBurst({
+              id: animSeqRef.current++,
+              side: targetSide,
+              family,
+              color: tMeta.bg,
+              accent: tMeta.highlight,
+              isCrit,
+            });
+            if (isCrit) {
+              audio.playSfx('hitstopBoom');
+              audio.playSfx('crit');
+            } else if (isStrong) {
+              audio.playSfx('superEffective');
+            } else if (isImmune) {
+              audio.playSfx('immune');
+            } else {
+              audio.playSfx('hit');
+            }
+          }, impactAt);
+
+          scheduleAnim(() => {
+            setImpactFlash(false);
+          }, impactAt + Math.min(48, hitstopMs));
+
+          scheduleAnim(() => {
+            setHitstopFrozen(false);
+            addTrauma(isCrit ? 0.96 : isStrong ? 0.72 : 0.44);
+            if (targetSide === 'self') setSelfPose('hit');
+            else setOppPose('hit');
+
+            const tone: DamageTone = isImmune
+              ? 'immune'
+              : isCrit
+                ? 'crit'
+                : isStrong
+                  ? 'strong'
+                  : isWeak
+                    ? 'weak'
+                    : 'normal';
+            const badge = isImmune
+              ? '免疫 · 1伤'
+              : isCrit
+                ? isStrong
+                  ? isQuad
+                    ? '会心·4×克制！'
+                    : '会心·拔群！'
+                  : '会心一击！'
+                : isQuad
+                  ? '超级克制×4！'
+                  : isStrong
+                    ? '效果拔群！'
+                    : isWeak
+                      ? '微弱'
+                      : undefined;
+            pushPvpPopup(targetSide, dmgVal > 0 ? `-${dmgVal}` : '-1', tone, badge);
+          }, impactAt + hitstopMs);
+
+          scheduleAnim(() => {
+            setVfxBurst(null);
+            if (targetSide === 'self') setSelfPose((p) => (p === 'hit' ? 'idle' : p));
+            else setOppPose((p) => (p === 'hit' ? 'idle' : p));
+          }, impactAt + hitstopMs + 380);
+
+          beatOffsetMs += 460;
+          continue;
+        }
+
+        if (item.kind === 'miss') {
+          const targetSide: 'self' | 'opp' = lastActor === 'self' ? 'opp' : 'self';
+          const at = beatOffsetMs + 150;
+          scheduleAnim(() => {
+            audio.playSfx('immune');
+            pushPvpPopup(targetSide, '未命中!', 'miss');
+          }, at);
+          beatOffsetMs += 340;
+          continue;
+        }
+
+        if (item.kind === 'heal') {
+          const healMatch = item.text.match(/回复了\s*(\d+)\s*点/);
+          const healVal = healMatch ? Number(healMatch[1]) : 0;
+          const actorMatch = item.text.match(/【([^】]+)】/);
+          const healSide = resolveActorSide(actorMatch?.[1] ?? '', null, true, lastActor === 'self' ? 'opp' : 'self');
+          const at = beatOffsetMs + 120;
+          scheduleAnim(() => {
+            setVfxBurst({
+              id: animSeqRef.current++,
+              side: healSide,
+              family: 'heal',
+              color: '#22C55E',
+              accent: '#A7F3D0',
+              isCrit: false,
+            });
+            audio.playSfx('heal');
+            if (healVal > 0) pushPvpPopup(healSide, `+${healVal}`, 'heal', undefined, -10);
+          }, at);
+          scheduleAnim(() => setVfxBurst(null), at + 420);
+          beatOffsetMs += 320;
+          continue;
+        }
+
+        if (item.kind === 'faint') {
+          const at = beatOffsetMs + 100;
+          scheduleAnim(() => {
+            addTrauma(0.66);
+            audio.playSfx('hitstopBoom');
+          }, at);
+          beatOffsetMs += 260;
+          continue;
+        }
+
+        if (item.kind === 'stage_change' || item.kind === 'shield_apply') {
+          const at = beatOffsetMs + 100;
+          const isShield = item.kind === 'shield_apply';
+          const targetSide: 'self' | 'opp' = lastActor ?? 'self';
+          scheduleAnim(() => {
+            setVfxBurst({
+              id: animSeqRef.current++,
+              side: targetSide,
+              family: isShield ? 'shield' : 'buff',
+              color: isShield ? '#3B82F6' : '#F59E0B',
+              accent: isShield ? '#BAE6FD' : '#FEF08A',
+              isCrit: false,
+            });
+            audio.playSfx('buff');
+          }, at);
+          scheduleAnim(() => setVfxBurst(null), at + 380);
+          beatOffsetMs += 260;
+        }
+      }
+      lastSubmittedSkillRef.current = null;
+      return;
+    }
+
+    // Fallback impact VFX if turn changed & HP dropped without fresh log lines (e.g. reconnect)
+    if (!prev || prev.turn === snapshot.turn) return;
     if (oHp < prev.opp) {
-      setOppHitAnim(true);
+      const delta = prev.opp - oHp;
+      setOppPose('hit');
+      addTrauma(0.52);
       audio.playSfx('hit');
-      timers.push(window.setTimeout(() => setOppHitAnim(false), 400));
+      pushPvpPopup('opp', `-${delta}`, 'normal');
+      scheduleAnim(() => setOppPose((p) => (p === 'hit' ? 'idle' : p)), 400);
     }
     if (sHp < prev.self) {
-      setSelfHitAnim(true);
+      const delta = prev.self - sHp;
+      setSelfPose('hit');
+      addTrauma(0.52);
       if (oHp >= prev.opp) audio.playSfx('hit');
-      timers.push(window.setTimeout(() => setSelfHitAnim(false), 400));
+      pushPvpPopup('self', `-${delta}`, 'normal');
+      scheduleAnim(() => setSelfPose((p) => (p === 'hit' ? 'idle' : p)), 400);
     }
-    return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [snapshot.turn, selfActiveFull?.hp, oppActivePub?.hp]);
+  }, [
+    addTrauma,
+    battleLog,
+    oppActivePub?.hp,
+    oppPetName,
+    pushPvpPopup,
+    scheduleAnim,
+    selfActiveFull?.hp,
+    selfPetName,
+    snapshot.turn,
+  ]);
 
   // Hotkeys 1-4 for skills, Escape cancels inline forfeit confirm / log drawer
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing || typeof e.key !== 'string') return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
 
@@ -599,7 +1043,8 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
         const noPp = sk.pp <= 0 && !allZeroPp;
         if (noPp) return;
         e.preventDefault();
-        audio.playSfx('attack');
+        lastSubmittedSkillRef.current = allZeroPp ? '全力挣扎' : sk.name;
+        audio.playSfx('cardSnap');
         onAction('skill', idx);
       }
     };
@@ -685,18 +1130,162 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   const oppLowHp = Boolean(
     oppActivePub && !oppActivePub.fainted && oppActivePub.maxHp > 0 && oppActivePub.hp / oppActivePub.maxHp <= 0.28,
   );
+  const selfIsShiny = selfActiveFull ? isSpriteShiny(selfActiveFull) : false;
+  const oppIsShiny = oppActivePub ? isSpriteShiny(oppActivePub) : false;
+  const arenaBgSrc = getDecodedImage(ARENA_BG_PATH)?.currentSrc || assetUrl(ARENA_BG_PATH);
+
+  const selfPoseClass = selfActiveFull?.fainted
+    ? 'pvp-gh-fighter-pose--fainted'
+    : selfPose === 'hit'
+      ? 'bf13-pose-hit-left'
+      : selfPose === 'lunge'
+        ? 'bf13-pose-lunge-right'
+        : selfPose === 'cast'
+          ? 'bf13-pose-cast-right'
+          : 'pvp-gh-fighter-pose--idle-left';
+
+  const oppPoseClass = oppActivePub?.fainted
+    ? 'pvp-gh-fighter-pose--fainted'
+    : oppPose === 'hit'
+      ? 'bf13-pose-hit-right'
+      : oppPose === 'lunge'
+        ? 'bf13-pose-lunge-left'
+        : oppPose === 'cast'
+          ? 'bf13-pose-cast-left'
+          : 'pvp-gh-fighter-pose--idle-right';
 
   return (
     <div className="pvp-gh-battle" role="region" aria-label="趣丸竞技场对战画面">
-      {/* Full-bleed Sunlit Festival Colosseum Backdrop */}
-      <img
-        src={assetUrl(ARENA_BG_PATH)}
-        alt=""
-        draggable={false}
-        onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        className="pvp-gh-battle-bg"
-      />
-      <div className="pvp-gh-battle-top-shade" aria-hidden="true" />
+      {/* Persistent Trauma² Arena Shake Pivot (Background + Fighters + 9-Element VFX Burst) */}
+      <div ref={arenaShakeRef} className="bf13-pvp-arena-shake">
+        {/* Full-bleed Sunlit Festival Colosseum Backdrop */}
+        <img
+          src={arenaBgSrc}
+          alt=""
+          draggable={false}
+          onLoad={(e) => rememberDecodedImage(ARENA_BG_PATH, e.currentTarget)}
+          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+          className="pvp-gh-battle-bg"
+        />
+        <div className="pvp-gh-battle-top-shade" aria-hidden="true" />
+
+        {/* Arena Floor Fighters (+29% Heroic Scale + 3D Grounded Pedestals + Lunge/Knockback/2-Frame Hit-Flash) */}
+        <div className="pvp-gh-stage-fighters">
+          {/* Left: Player Active Fighter (facing right -> scaleX(1)) */}
+          {selfActiveFull && (
+            <div className="bf13-pvp-fighter-box bf13-pvp-fighter-box--left">
+              <ArenaRuneRing isSelf />
+              <div className="pvp-gh-ground-shadow" aria-hidden="true" />
+              <div
+                className={[
+                  'pvp-gh-fighter-pose',
+                  selfPoseClass,
+                  hitstopFrozen ? 'bf13-hitstop-freeze' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <FighterSpriteImage
+                  speciesId={selfActiveFull.displaySpeciesId ?? selfActiveFull.speciesId}
+                  isShiny={selfIsShiny}
+                  isLowHp={selfLowHp}
+                  facingLeft={false}
+                  alt={selfActiveFull.nickname || getSpecies(selfActiveFull.speciesId).name}
+                  className="bf13-pvp-fighter-img"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Right: Opponent Active Fighter (facing left -> scaleX(-1)) */}
+          {oppActivePub && (
+            <div className="bf13-pvp-fighter-box bf13-pvp-fighter-box--right">
+              <ArenaRuneRing isSelf={false} />
+              <div className="pvp-gh-ground-shadow" aria-hidden="true" />
+              <div
+                className={[
+                  'pvp-gh-fighter-pose',
+                  oppPoseClass,
+                  hitstopFrozen ? 'bf13-hitstop-freeze' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <FighterSpriteImage
+                  speciesId={oppActivePub.displaySpeciesId ?? oppActivePub.speciesId}
+                  isShiny={oppIsShiny}
+                  isLowHp={oppLowHp}
+                  facingLeft
+                  alt={oppActivePub.nickname || getSpecies(oppActivePub.speciesId).name}
+                  className="bf13-pvp-fighter-img"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* 9-Element 2013 HD Flash VFX Burst directly over the hit fighter */}
+          {vfxBurst && (
+            <ElementalVfxBurst
+              id={vfxBurst.id}
+              family={vfxBurst.family}
+              x={vfxBurst.side === 'self' ? PVP_LEFT_HIT.x : PVP_RIGHT_HIT.x}
+              y={vfxBurst.side === 'self' ? PVP_LEFT_HIT.y : PVP_RIGHT_HIT.y}
+              color={vfxBurst.color}
+              accent={vfxBurst.accent}
+              isCrit={vfxBurst.isCrit}
+              size={vfxBurst.isCrit ? 404 : 360}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Brief Hitstop Impact Flash */}
+      {impactFlash && <div className="bf13-pvp-impact-flash" aria-hidden="true" />}
+
+      {/* 2013 Comic Pop-Art Floating Damage / Heal / Miss Popups */}
+      {popups.map((p) => {
+        const anchor = p.side === 'self' ? PVP_LEFT_HIT : PVP_RIGHT_HIT;
+        const badgeCls =
+          p.tone === 'crit'
+            ? 'bf13-dmg-badge--crit'
+            : p.tone === 'strong'
+              ? 'bf13-dmg-badge--strong'
+              : p.tone === 'weak'
+                ? 'bf13-dmg-badge--weak'
+                : p.tone === 'immune'
+                  ? 'bf13-dmg-badge--immune'
+                  : '';
+        return (
+          <div
+            key={p.id}
+            className="bf13-pvp-popup-anchor"
+            style={{
+              left: anchor.x + p.offsetX,
+              top: anchor.y - 60 + p.offsetY,
+            }}
+          >
+            <div className="bf13-dmg-wrap">
+              {p.badgeText && <span className={`bf13-dmg-badge ${badgeCls}`}>{p.badgeText}</span>}
+              <span className={`bf13-dmg-num bf13-dmg-num--${p.tone}`}>{p.text}</span>
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Crisp Brief 2013「轮到你啦！」Turn Stamp Banner */}
+      {showTurnStamp && (
+        <div key={turnStampKey} className="bf13-turn-stamp-anchor">
+          <div className="bf13-turn-stamp">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ transform: 'skewX(12deg)' }}>
+              <polygon points="8,1 15,8 8,15 1,8" fill="#FFF8B8" stroke="#1E0B03" strokeWidth="1.8" />
+            </svg>
+            <span className="bf13-turn-stamp-txt">轮到你啦！</span>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ transform: 'skewX(12deg)' }}>
+              <polygon points="8,1 15,8 8,15 1,8" fill="#FFF8B8" stroke="#1E0B03" strokeWidth="1.8" />
+            </svg>
+          </div>
+        </div>
+      )}
 
       {/* Top Slanted Cedar-Wood & Burnished-Gold HUD */}
       <div className="pvp-gh-topbar">
@@ -739,6 +1328,43 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
 
         <SideTopHud player={oppPub} isSelf={false} readyFlag={oppPub.submittedAction} />
       </div>
+
+      {/* LIVE-#47: Server-Authoritative EV-Boosted Live Stat Pill Strip for Self Active Fighter */}
+      {selfActiveFull && (
+        <div
+          className="bf13-pvp-stat-strip"
+          data-testid="pvp-live-stats"
+          title={`服务端实时生效面板（含努力值与性格 ${selfActiveFull.nature} ${formatPvpNatureDelta(selfActiveFull.nature)}，${modeBadgeLabel}）`}
+        >
+          <span className="bf13-pvp-stat-nature">
+            {selfActiveFull.nature} ({formatPvpNatureDelta(selfActiveFull.nature)})
+          </span>
+          <span className="bf13-pvp-stat-item">
+            <span className="bf13-pvp-stat-k">体</span>
+            <span className="bf13-pvp-stat-v">{selfActiveFull.stats.hp}</span>
+          </span>
+          <span className="bf13-pvp-stat-item">
+            <span className="bf13-pvp-stat-k">攻</span>
+            <span className="bf13-pvp-stat-v">{selfActiveFull.stats.atk}</span>
+          </span>
+          <span className="bf13-pvp-stat-item">
+            <span className="bf13-pvp-stat-k">防</span>
+            <span className="bf13-pvp-stat-v">{selfActiveFull.stats.def}</span>
+          </span>
+          <span className="bf13-pvp-stat-item">
+            <span className="bf13-pvp-stat-k">特攻</span>
+            <span className="bf13-pvp-stat-v">{selfActiveFull.stats.spatk}</span>
+          </span>
+          <span className="bf13-pvp-stat-item">
+            <span className="bf13-pvp-stat-k">特防</span>
+            <span className="bf13-pvp-stat-v">{selfActiveFull.stats.spdef}</span>
+          </span>
+          <span className="bf13-pvp-stat-item">
+            <span className="bf13-pvp-stat-k">速</span>
+            <span className="bf13-pvp-stat-v">{selfActiveFull.stats.spd}</span>
+          </span>
+        </div>
+      )}
 
       {/* Soft Floating Warm Parchment Alerts */}
       {(connectionStatus !== 'connected' || oppDcRemainSec !== null || errorMessage) && (
@@ -793,63 +1419,6 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
           )}
         </div>
       )}
-
-      {/* Arena Floor Fighters with Feathered Contact Shadows + Subtle Golden Rune Rings */}
-      <div className="pvp-gh-stage-fighters">
-        {/* Left: Player Active Fighter (facing right -> scaleX(1)) */}
-        {selfActiveFull && (
-          <div className="pvp-gh-fighter pvp-gh-fighter--left">
-            <ArenaRuneRing isSelf />
-            <div className="pvp-gh-ground-shadow" aria-hidden="true" />
-            <div
-              className={[
-                'pvp-gh-fighter-pose',
-                selfActiveFull.fainted
-                  ? 'pvp-gh-fighter-pose--fainted'
-                  : selfHitAnim
-                    ? 'pvp-gh-fighter-pose--hit'
-                    : 'pvp-gh-fighter-pose--idle-left',
-              ].join(' ')}
-            >
-              <FighterSpriteImage
-                speciesId={selfActiveFull.displaySpeciesId ?? selfActiveFull.speciesId}
-                isShiny={selfActiveFull.isShiny}
-                isLowHp={selfLowHp}
-                facingLeft={false}
-                alt={selfActiveFull.nickname || getSpecies(selfActiveFull.speciesId).name}
-                className="pvp-gh-fighter-img"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Right: Opponent Active Fighter (facing left -> scaleX(-1)) */}
-        {oppActivePub && (
-          <div className="pvp-gh-fighter pvp-gh-fighter--right">
-            <ArenaRuneRing isSelf={false} />
-            <div className="pvp-gh-ground-shadow" aria-hidden="true" />
-            <div
-              className={[
-                'pvp-gh-fighter-pose',
-                oppActivePub.fainted
-                  ? 'pvp-gh-fighter-pose--fainted'
-                  : oppHitAnim
-                    ? 'pvp-gh-fighter-pose--hit'
-                    : 'pvp-gh-fighter-pose--idle-right',
-              ].join(' ')}
-            >
-              <FighterSpriteImage
-                speciesId={oppActivePub.displaySpeciesId ?? oppActivePub.speciesId}
-                isShiny={oppActivePub.isShiny}
-                isLowHp={oppLowHp}
-                facingLeft
-                alt={oppActivePub.nickname || getSpecies(oppActivePub.speciesId).name}
-                className="pvp-gh-fighter-img"
-              />
-            </div>
-          </div>
-        )}
-      </div>
 
       {/* Optional Expandable Turn History Scroll Drawer */}
       {showLogDrawer && (
@@ -1004,7 +1573,8 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                         title={fullDef.description}
                         onMouseEnter={() => audio.playSfx('uiHover')}
                         onClick={() => {
-                          audio.playSfx('attack');
+                          lastSubmittedSkillRef.current = allZeroPp ? '全力挣扎' : sk.name;
+                          audio.playSfx('cardSnap');
                           onAction('skill', idx);
                         }}
                       >
@@ -1079,7 +1649,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
                           <FighterSpriteImage
                             speciesId={pet.displaySpeciesId ?? pet.speciesId}
-                            isShiny={pet.isShiny}
+                            isShiny={isSpriteShiny(pet)}
                             isLowHp={false}
                             facingLeft={false}
                             alt={petName}

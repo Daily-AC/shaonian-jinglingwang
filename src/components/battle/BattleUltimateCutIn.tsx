@@ -1,7 +1,9 @@
 import React from 'react';
 import { getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import { TYPE_META } from '../../data/typeChart.ts';
-import { assetUrl } from '../../utils/assetUrl.ts';
+import { getDecodedImage, rememberDecodedImage } from '../../engine/assetCache.ts';
+import { isSpriteShiny } from '../../engine/core.ts';
+import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import type { UltimateCutInState } from './types.ts';
 
 interface BattleUltimateCutInProps {
@@ -12,8 +14,10 @@ export const BattleUltimateCutIn: React.FC<BattleUltimateCutInProps> = ({ cutIn 
   if (!cutIn) return null;
   const meta = TYPE_META[cutIn.skillType];
   const isEnemy = cutIn.side === 'enemy';
-  const spriteSrc = assetUrl(getSpriteAssetPath(cutIn.displaySpeciesId, cutIn.isShiny));
-  const shinyFilter = getSpriteShinyFilter(cutIn.displaySpeciesId, cutIn.isShiny);
+  const shiny = isSpriteShiny({ isShiny: cutIn.isShiny, crownGrade: cutIn.crownGrade ?? 1 });
+  const rawPath = getSpriteAssetPath(cutIn.displaySpeciesId, shiny);
+  const spriteSrc = getDecodedImage(rawPath)?.currentSrc || assetUrl(rawPath);
+  const shinyFilter = getSpriteShinyFilter(cutIn.displaySpeciesId, shiny);
 
   const badgeLabel = cutIn.isBoss
     ? '传说奥义'
@@ -87,6 +91,8 @@ export const BattleUltimateCutIn: React.FC<BattleUltimateCutInProps> = ({ cutIn 
               alt=""
               draggable={false}
               className="battle-hd-cutin-portrait"
+              onLoad={(e) => rememberDecodedImage(rawPath, e.currentTarget)}
+              onError={(e) => applyLocalAssetFallback(e.currentTarget)}
               style={{
                 transform: isEnemy ? 'scaleX(-1)' : 'scaleX(1)',
                 filter: [

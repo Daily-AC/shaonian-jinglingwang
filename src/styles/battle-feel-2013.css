@@ -1,0 +1,807 @@
+/* 《少年精灵王》 2013 Authentic HD Flash Anime Battle Feel Stylesheet
+ * Prefix exclusivity: ALL class selectors in this file MUST use `.bf13-*`.
+ * STRICT REPO RULES:
+ *  - ZERO backdrop-filter
+ *  - ZERO transition: all
+ *  - ZERO border-style: dashed
+ *  - ZERO class-name reuse from any other CSS file
+ */
+
+/* ==================== Trauma² Persistent Camera Pivot ==================== */
+
+.bf13-shake-pivot {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  transform-origin: 50% 50%;
+}
+
+/* Hitstop Freeze Frame Hold — pauses pose animation for 65ms / 115ms impact freeze */
+.bf13-hitstop-freeze {
+  animation-play-state: paused !important;
+}
+
+/* ==================== 2013 Flash Squash-Stretch Lunge, Cast & 2-Frame White Hit-Flash ==================== */
+
+@keyframes bf13WindupLeft {
+  0%   { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+  100% { transform: translate(-28px, 4px) scale(1.18, 0.80) rotate(-6deg); }
+}
+@keyframes bf13WindupRight {
+  0%   { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+  100% { transform: translate(28px, 4px) scale(1.18, 0.80) rotate(6deg); }
+}
+
+@keyframes bf13LungeRight {
+  0%   { transform: translate(-24px, 4px) scale(1.16, 0.82) rotate(-5deg); }
+  22%  { transform: translate(188px, -46px) scale(1.22, 0.88) rotate(9deg); }
+  46%  { transform: translate(278px, -18px) scale(1.26, 0.84) rotate(12deg); }
+  68%  { transform: translate(84px, -12px) scale(0.94, 1.08) rotate(-3deg); }
+  86%  { transform: translate(-10px, 2px) scale(1.05, 0.95) rotate(1deg); }
+  100% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+}
+@keyframes bf13LungeLeft {
+  0%   { transform: translate(24px, 4px) scale(1.16, 0.82) rotate(5deg); }
+  22%  { transform: translate(-188px, -46px) scale(1.22, 0.88) rotate(-9deg); }
+  46%  { transform: translate(-278px, -18px) scale(1.26, 0.84) rotate(-12deg); }
+  68%  { transform: translate(-84px, -12px) scale(0.94, 1.08) rotate(3deg); }
+  86%  { transform: translate(10px, 2px) scale(1.05, 0.95) rotate(-1deg); }
+  100% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+}
+
+@keyframes bf13CastRight {
+  0%   { transform: translate(-18px, 3px) scale(1.14, 0.84) rotate(-4deg); }
+  34%  { transform: translate(56px, -22px) scale(0.90, 1.14) rotate(7deg); }
+  66%  { transform: translate(18px, -4px) scale(1.06, 0.94) rotate(-2deg); }
+  100% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+}
+@keyframes bf13CastLeft {
+  0%   { transform: translate(18px, 3px) scale(1.14, 0.84) rotate(4deg); }
+  34%  { transform: translate(-56px, -22px) scale(0.90, 1.14) rotate(-7deg); }
+  66%  { transform: translate(-18px, -4px) scale(1.06, 0.94) rotate(2deg); }
+  100% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+}
+
+/* 2-frame pure-white silhouette hit-flash (0%..16% ~= 55ms) -> knockback launch -> spring settle */
+@keyframes bf13HitKnockbackLeft {
+  0%   {
+    transform: translate(0, 0) scale(0.90, 1.14) rotate(-2deg);
+    filter: brightness(0) invert(1) drop-shadow(0 0 14px rgba(255, 255, 255, 0.96));
+  }
+  16%  {
+    transform: translate(-38px, -14px) scale(0.86, 1.16) rotate(-11deg);
+    filter: brightness(0) invert(1) drop-shadow(0 0 14px rgba(255, 255, 255, 0.96));
+  }
+  28%  {
+    transform: translate(-52px, -6px) scale(1.08, 0.90) rotate(-13deg);
+    filter: brightness(2.4) sepia(0.45) saturate(2.4);
+  }
+  56%  {
+    transform: translate(16px, 3px) scale(1.05, 0.95) rotate(5deg);
+    filter: brightness(1.3);
+  }
+  80%  {
+    transform: translate(-6px, 0) scale(0.98, 1.02) rotate(-2deg);
+    filter: brightness(1.04);
+  }
+  100% {
+    transform: translate(0, 0) scale(1, 1) rotate(0deg);
+    filter: brightness(1);
+  }
+}
+
+@keyframes bf13HitKnockbackRight {
+  0%   {
+    transform: translate(0, 0) scale(0.90, 1.14) rotate(2deg);
+    filter: brightness(0) invert(1) drop-shadow(0 0 14px rgba(255, 255, 255, 0.96));
+  }
+  16%  {
+    transform: translate(38px, -14px) scale(0.86, 1.16) rotate(11deg);
+    filter: brightness(0) invert(1) drop-shadow(0 0 14px rgba(255, 255, 255, 0.96));
+  }
+  28%  {
+    transform: translate(52px, -6px) scale(1.08, 0.90) rotate(13deg);
+    filter: brightness(2.4) sepia(0.45) saturate(2.4);
+  }
+  56%  {
+    transform: translate(-16px, 3px) scale(1.05, 0.95) rotate(-5deg);
+    filter: brightness(1.3);
+  }
+  80%  {
+    transform: translate(6px, 0) scale(0.98, 1.02) rotate(2deg);
+    filter: brightness(1.04);
+  }
+  100% {
+    transform: translate(0, 0) scale(1, 1) rotate(0deg);
+    filter: brightness(1);
+  }
+}
+
+.bf13-pose-windup-left {
+  animation: bf13WindupLeft 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center bottom;
+}
+.bf13-pose-windup-right {
+  animation: bf13WindupRight 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center bottom;
+}
+.bf13-pose-lunge-right {
+  animation: bf13LungeRight 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center bottom;
+}
+.bf13-pose-lunge-left {
+  animation: bf13LungeLeft 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center bottom;
+}
+.bf13-pose-cast-right {
+  animation: bf13CastRight 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center bottom;
+}
+.bf13-pose-cast-left {
+  animation: bf13CastLeft 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center bottom;
+}
+.bf13-pose-hit-left {
+  animation: bf13HitKnockbackLeft 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center bottom;
+}
+.bf13-pose-hit-right {
+  animation: bf13HitKnockbackRight 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center bottom;
+}
+
+/* ==================== 9-Element Flash Anime VFX Animations ==================== */
+
+@keyframes bf13VfxPopBurst {
+  0%   { opacity: 0.25; transform: scale(0.38) rotate(-10deg); }
+  22%  { opacity: 1; transform: scale(1.12) rotate(3deg); }
+  74%  { opacity: 0.96; transform: scale(1.02) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.22) rotate(6deg); }
+}
+
+@keyframes bf13VfxSpinFast {
+  0%   { transform: rotate(0deg) scale(0.75); opacity: 0.35; }
+  30%  { transform: rotate(95deg) scale(1.08); opacity: 1; }
+  100% { transform: rotate(220deg) scale(1.25); opacity: 0; }
+}
+
+@keyframes bf13VfxRingExpand {
+  0%   { transform: scale(0.32); opacity: 1; }
+  70%  { transform: scale(1.08); opacity: 0.72; }
+  100% { transform: scale(1.36); opacity: 0; }
+}
+
+@keyframes bf13VfxBoltFlash {
+  0%   { opacity: 0; transform: scaleY(0.4) translateY(-28px); }
+  18%  { opacity: 1; transform: scaleY(1.08) translateY(0); }
+  45%  { opacity: 0.4; transform: scaleY(1) translateY(0); }
+  62%  { opacity: 1; transform: scaleY(1.04) translateY(0); }
+  100% { opacity: 0; transform: scaleY(0.95) translateY(6px); }
+}
+
+.bf13-vfx-burst {
+  position: absolute;
+  pointer-events: none;
+  z-index: 16;
+  overflow: visible;
+  animation: bf13VfxPopBurst 420ms cubic-bezier(0.2, 0.94, 0.32, 1) forwards;
+}
+
+.bf13-vfx-spin-group {
+  transform-origin: 180px 180px;
+  animation: bf13VfxSpinFast 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bf13-vfx-ring-group {
+  transform-origin: 180px 180px;
+  animation: bf13VfxRingExpand 390ms cubic-bezier(0.18, 0.88, 0.32, 1) forwards;
+}
+
+.bf13-vfx-bolt-group {
+  transform-origin: 180px 180px;
+  animation: bf13VfxBoltFlash 390ms ease-out forwards;
+}
+
+/* ==================== 2013 Comic Pop-Art Floating Damage Numbers ==================== */
+
+@keyframes bf13ComicPopupRise {
+  0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.52) rotate(-6deg); }
+  18%  { opacity: 1; transform: translate(-50%, -26px) scale(1.24) rotate(2deg); }
+  36%  { opacity: 1; transform: translate(-50%, -44px) scale(1.02) rotate(-1deg); }
+  76%  { opacity: 1; transform: translate(-50%, -74px) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-50%, -98px) scale(0.92) rotate(0deg); }
+}
+
+.bf13-dmg-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+.bf13-dmg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 9px;
+  margin-bottom: -4px;
+  border-radius: 6px;
+  border: 2.2px solid #1E0B03;
+  font-size: 13.5px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  box-shadow: 0 2.5px 0 #1E0B03;
+  transform: skewX(-10deg);
+}
+
+.bf13-dmg-badge--crit {
+  background: linear-gradient(180deg, #FFF799 0%, #FFB800 54%, #EA580C 100%);
+  color: #450A0A;
+  box-shadow: 0 0 12px rgba(255, 214, 72, 0.92), 0 2.5px 0 #1E0B03;
+}
+
+.bf13-dmg-badge--strong {
+  background: linear-gradient(180deg, #FF7D2E 0%, #DC2626 60%, #7F1D1D 100%);
+  color: #FFF9CC;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.8), 0 2.5px 0 #1E0B03;
+}
+
+.bf13-dmg-badge--weak {
+  background: linear-gradient(180deg, #64748B 0%, #334155 100%);
+  color: #E2E8F0;
+}
+
+.bf13-dmg-badge--immune {
+  background: linear-gradient(180deg, #A855F7 0%, #581C87 100%);
+  color: #FAF5FF;
+}
+
+.bf13-dmg-num {
+  font-weight: 900;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  paint-order: stroke fill;
+  white-space: nowrap;
+  line-height: 1.04;
+}
+
+.bf13-dmg-num--normal {
+  font-size: 44px;
+  color: #FFFDF0;
+  -webkit-text-stroke: 5.5px #1E0B03;
+  filter: drop-shadow(0 4px 0 #1E0B03);
+}
+
+.bf13-dmg-num--crit {
+  font-size: 58px;
+  background: linear-gradient(180deg, #FFFEE0 0%, #FFE44D 38%, #FF8C1A 74%, #E11D48 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 6.5px #1E0B03;
+  filter: drop-shadow(0 5px 0 #1E0B03) drop-shadow(0 0 14px rgba(255, 200, 46, 0.95));
+}
+
+.bf13-dmg-num--strong {
+  font-size: 52px;
+  background: linear-gradient(180deg, #FFF7B2 0%, #FFAE24 44%, #EF4444 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 6px #1E0B03;
+  filter: drop-shadow(0 4.5px 0 #1E0B03) drop-shadow(0 0 11px rgba(255, 114, 38, 0.85));
+}
+
+.bf13-dmg-num--weak {
+  font-size: 34px;
+  color: #CBD5E1;
+  -webkit-text-stroke: 4.5px #1E293B;
+  filter: drop-shadow(0 3px 0 #0F172A);
+}
+
+.bf13-dmg-num--immune {
+  font-size: 36px;
+  color: #E9D5FF;
+  -webkit-text-stroke: 4.8px #1E0B03;
+  filter: drop-shadow(0 3px 0 #1E0B03);
+}
+
+.bf13-dmg-num--heal {
+  font-size: 42px;
+  color: #6CFF80;
+  -webkit-text-stroke: 5px #06371A;
+  filter: drop-shadow(0 4px 0 #06371A) drop-shadow(0 0 8px rgba(74, 222, 128, 0.7));
+}
+
+.bf13-dmg-num--buff {
+  font-size: 32px;
+  color: #7CEBFF;
+  -webkit-text-stroke: 4.2px #072940;
+  filter: drop-shadow(0 3px 0 #072940);
+}
+
+.bf13-dmg-num--debuff {
+  font-size: 32px;
+  color: #FDA4AF;
+  -webkit-text-stroke: 4.2px #3B0914;
+  filter: drop-shadow(0 3px 0 #3B0914);
+}
+
+.bf13-dmg-num--miss {
+  font-size: 34px;
+  color: #F8FAFC;
+  -webkit-text-stroke: 4.6px #1E0B03;
+  filter: drop-shadow(0 3px 0 #1E0B03);
+}
+
+/* ==================== Turn Stamp Banner (「轮到你啦！」) ==================== */
+
+@keyframes bf13TurnStamp {
+  0%   { opacity: 0; transform: scale(1.42) skewX(-12deg) translateY(-10px); }
+  18%  { opacity: 1; transform: scale(0.96) skewX(-12deg) translateY(0); }
+  30%  { opacity: 1; transform: scale(1.03) skewX(-12deg) translateY(0); }
+  78%  { opacity: 1; transform: scale(1) skewX(-12deg) translateY(0); }
+  100% { opacity: 0; transform: scale(1.08) skewX(-12deg) translateX(48px); }
+}
+
+.bf13-turn-stamp-anchor {
+  position: absolute;
+  left: 50%;
+  top: 158px;
+  transform: translateX(-50%);
+  z-index: 26;
+  pointer-events: none;
+}
+
+.bf13-turn-stamp {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 46px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #7A1405 0%, #D9480F 20%, #FFB703 50%, #D9480F 80%, #7A1405 100%);
+  border: 3px solid #1E0B03;
+  box-shadow:
+    inset 0 2px 0 #FFF8C4,
+    inset 0 -3px 0 rgba(78, 16, 4, 0.6),
+    0 5px 0 #1E0B03,
+    0 10px 24px rgba(0, 0, 0, 0.62);
+  animation: bf13TurnStamp 620ms cubic-bezier(0.2, 0.96, 0.34, 1) forwards;
+}
+
+.bf13-turn-stamp-txt {
+  transform: skewX(12deg);
+  font-size: 29px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #FFFDF5;
+  -webkit-text-stroke: 4px #2B0B02;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #1E0B03;
+  white-space: nowrap;
+}
+
+/* ==================== 3D Grounded Glowing Arena Pedestal ==================== */
+
+@keyframes bf13PedestalGlow {
+  0%, 100% { opacity: 0.62; }
+  50% { opacity: 0.96; }
+}
+
+.bf13-pedestal-glow-ring {
+  animation: bf13PedestalGlow 2.4s ease-in-out infinite;
+}
+
+/* ==================== Capture Sequence Dust Puffs & Celebration Ring ==================== */
+
+@keyframes bf13DustPuffLeft {
+  0%   { opacity: 0.92; transform: translate(0, 0) scale(0.5); }
+  100% { opacity: 0; transform: translate(-44px, -16px) scale(1.45); }
+}
+
+@keyframes bf13DustPuffRight {
+  0%   { opacity: 0.92; transform: translate(0, 0) scale(0.5); }
+  100% { opacity: 0; transform: translate(44px, -16px) scale(1.45); }
+}
+
+@keyframes bf13CatchCelebrateRing {
+  0%   { opacity: 0.98; transform: scale(0.35); }
+  60%  { opacity: 0.9; transform: scale(1.12); }
+  100% { opacity: 0; transform: scale(1.52); }
+}
+
+@keyframes bf13BeamPulse {
+  0%, 100% { opacity: 0.84; transform: scaleX(0.95); }
+  50% { opacity: 1; transform: scaleX(1.06); }
+}
+
+.bf13-cap-dust-l {
+  position: absolute;
+  left: -34px;
+  top: 14px;
+  pointer-events: none;
+  animation: bf13DustPuffLeft 320ms ease-out forwards;
+}
+
+.bf13-cap-dust-r {
+  position: absolute;
+  right: -34px;
+  top: 14px;
+  pointer-events: none;
+  animation: bf13DustPuffRight 320ms ease-out forwards;
+}
+
+.bf13-cap-beam {
+  transform-origin: 120px 0px;
+  animation: bf13BeamPulse 220ms ease-in-out infinite;
+}
+
+.bf13-cap-ring {
+  transform-origin: 95px 95px;
+  animation: bf13CatchCelebrateRing 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ==================== Tooltip Clearing Xiaowu Guide Bar (GAME-9) ==================== */
+
+.bf13-skill-tooltip {
+  position: absolute;
+  width: 274px;
+  padding: 10px 14px;
+  z-index: 38;
+  pointer-events: none;
+  background: linear-gradient(180deg, #5E2B10 0%, #341506 100%);
+  border: 2.2px solid #F8D36A;
+  border-radius: 9px;
+  box-shadow: 0 0 0 2px #1E0B03, 0 8px 18px rgba(0, 0, 0, 0.72);
+}
+
+.bf13-item-tooltip {
+  position: absolute;
+  width: 278px;
+  padding: 9px 13px;
+  z-index: 38;
+  pointer-events: none;
+  background: linear-gradient(180deg, #FFF7DF 0%, #F4D58D 100%);
+  border: 2.2px solid #5C2808;
+  border-radius: 9px;
+  box-shadow: 0 0 0 2px #1E0B03, 0 8px 16px rgba(0, 0, 0, 0.62);
+  color: #2A1205;
+}
+
+/* ==================== 2013 Flame-Gold Victory Plaque & Tactical Debrief Plaque ==================== */
+
+@keyframes bf13ExpSweep {
+  0%   { transform: translateX(-120%) skewX(-24deg); }
+  100% { transform: translateX(360%) skewX(-24deg); }
+}
+
+@keyframes bf13PlaqueEnter {
+  0%   { opacity: 0; transform: scale(0.90) translateY(14px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes bf13CrestRay {
+  0%, 100% { opacity: 0.78; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+.bf13-result-scrim {
+  position: absolute;
+  top: 86px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 55;
+  background: radial-gradient(ellipse at 50% 44%, rgba(42, 14, 4, 0.62) 0%, rgba(12, 4, 1, 0.86) 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 24px 20px;
+}
+
+.bf13-plaque-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: bf13PlaqueEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bf13-crest-ribbon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 38px;
+  border-radius: 999px;
+  border: 2.8px solid #1E0B03;
+  box-shadow:
+    inset 0 2px 0 #FFFDF2,
+    inset 0 -3px 0 rgba(88, 22, 4, 0.52),
+    0 4px 0 #1E0B03,
+    0 8px 20px rgba(0, 0, 0, 0.65);
+  animation: bf13CrestRay 2.2s ease-in-out infinite;
+}
+
+.bf13-crest-ribbon--victory {
+  background: linear-gradient(180deg, #FFF59E 0%, #FFB703 44%, #DC2626 96%);
+}
+
+.bf13-crest-ribbon--defeat {
+  background: linear-gradient(180deg, #FCA5A5 0%, #B91C1C 52%, #5A0B0B 100%);
+}
+
+.bf13-crest-title {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #FFFDF5;
+  -webkit-text-stroke: 3.6px #2B0B02;
+  paint-order: stroke fill;
+  text-shadow: 0 2.5px 0 #1E0B03;
+  white-space: nowrap;
+}
+
+.bf13-crest-sub {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2A0C04;
+  border: 1.5px solid #FFE878;
+  color: #FFE878;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.bf13-exp-bar-wrap {
+  position: relative;
+  width: 100%;
+  height: 15px;
+  border-radius: 999px;
+  background: #08172B;
+  border: 2px solid #5CE1FF;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.78), 0 0 10px rgba(42, 196, 255, 0.45);
+  overflow: hidden;
+}
+
+.bf13-exp-bar-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #B8FBFF 0%, #24B4FF 48%, #0C63D4 100%);
+  box-shadow: 0 0 12px rgba(72, 224, 255, 0.92);
+  transition: width 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.bf13-exp-bar-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.72) 50%, rgba(255, 255, 255, 0) 100%);
+  animation: bf13ExpSweep 1.6s ease-in-out infinite;
+}
+
+.bf13-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(64, 28, 10, 0.94) 0%, rgba(34, 12, 4, 0.96) 100%);
+  border: 1.5px solid rgba(235, 165, 42, 0.56);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 180, 0.16);
+}
+
+.bf13-stat-row--lv {
+  background: linear-gradient(180deg, rgba(120, 48, 8, 0.95) 0%, rgba(62, 20, 4, 0.98) 100%);
+  border-color: #FFD34F;
+}
+
+.bf13-stat-label {
+  font-size: 13px;
+  font-weight: 900;
+  color: #F6DCAA;
+}
+
+.bf13-stat-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.bf13-stat-val {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #FFFDF0;
+  font-variant-numeric: tabular-nums;
+}
+
+.bf13-gain-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #4ADE80 0%, #15803D 100%);
+  border: 1.5px solid #052E16;
+  box-shadow: inset 0 1px 0 #DCFCE7, 0 1.5px 0 #052E16;
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 0 #052E16;
+  white-space: nowrap;
+}
+
+.bf13-loot-grid {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(24, 8, 2, 0.72);
+  border: 1.5px solid rgba(245, 184, 46, 0.45);
+}
+
+.bf13-loot-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #52240C 0%, #2C1004 100%);
+  border: 1.6px solid #E69E24;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 184, 0.25), 0 2px 0 #1E0B03;
+  color: #FFF4CE;
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.bf13-defeat-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bf13-defeat-step {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(34, 11, 4, 0.88);
+  border: 1.5px solid rgba(230, 147, 27, 0.5);
+  color: #FFF2CC;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.bf13-defeat-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #FFE474 0%, #D97706 100%);
+  color: #2A0D03;
+  font-size: 11px;
+  font-weight: 900;
+  vertical-align: middle;
+}
+
+/* ==================== PVP 2013 Combat Feel, Heroic Scale & Live Stat Ribbon ==================== */
+
+.bf13-pvp-arena-shake {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+  transform-origin: 50% 50%;
+}
+
+.bf13-pvp-impact-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  background: #FFF7DB;
+  opacity: 0.44;
+  pointer-events: none;
+}
+
+/* +29% Heroic Fighter Scale in PVP (316px vs old 244px) — cleanly framed between top HUD & bottom deck */
+.bf13-pvp-fighter-box {
+  position: absolute;
+  bottom: 170px;
+  width: 344px;
+  height: 336px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.bf13-pvp-fighter-box--left {
+  left: 144px;
+}
+
+.bf13-pvp-fighter-box--right {
+  right: 144px;
+}
+
+.bf13-pvp-fighter-img {
+  width: 316px;
+  height: 316px;
+  max-width: 316px;
+  max-height: 316px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 10px rgba(28, 12, 3, 0.44));
+}
+
+.bf13-pvp-popup-anchor {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  animation: bf13ComicPopupRise 980ms cubic-bezier(0.2, 0.92, 0.34, 1) forwards;
+}
+
+/* Live Authoritative EV-Boosted Stat Pill Strip (LIVE-#47) */
+.bf13-pvp-stat-strip {
+  position: absolute;
+  left: 16px;
+  top: 106px;
+  z-index: 13;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(78, 36, 12, 0.94) 0%, rgba(36, 15, 5, 0.96) 100%);
+  border: 2px solid #1E0B03;
+  box-shadow: inset 0 0 0 1.4px #F5C242, 0 3px 0 #1E0B03, 0 6px 14px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.bf13-pvp-stat-nature {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #FFE878 0%, #E59819 100%);
+  border: 1.4px solid #1E0B03;
+  color: #2A0E03;
+  font-size: 11.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.bf13-pvp-stat-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bf13-pvp-stat-k {
+  color: #F6CF7A;
+}
+
+.bf13-pvp-stat-v {
+  color: #FFFDF2;
+  text-shadow: 0 1px 0 #1E0B03;
+}
