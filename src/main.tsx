@@ -1,22 +1,21 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import './styles/tokens.css';
-import './styles/ghibli-ui.css';
-import './styles/game.css';
-import './styles/j92.css';
-import './styles/home-slice.css';
-import './styles/route11-slice.css';
-import './styles/battle-slice.css';
-import './styles/party-slice.css';
-import './styles/loading-mobile.css';
-import './styles/feedback-ux.css';
-import App from './App.tsx';
 import { registerAssetServiceWorker } from './engine/assetPreloader.ts';
 import { initPerfProfile } from './engine/perfProfile.ts';
 import { opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
 import { trackAssetCdnPick, trackAssetFallback } from './features/ops/trackers.ts';
 import { initAssetRouter, setAssetTelemetryHooks } from './utils/assetUrl.ts';
 import { initPwaInstallCapture } from './utils/pwaInstall.ts';
+
+function isV2CleanRoomRequested(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('v2') === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Polyfill CanvasRenderingContext2D.prototype.roundRect for legacy iOS Safari (<15.4)
@@ -115,9 +114,21 @@ async function bootstrap(): Promise<void> {
   } catch {
     // Fail open to same-origin ./assets/
   }
-  ReactDOM.createRoot(document.getElementById('root')!).render(
+  const rootEl = document.getElementById('root')!;
+  if (isV2CleanRoomRequested()) {
+    const { V2Root } = await import('./v2/V2Root.tsx');
+    ReactDOM.createRoot(rootEl).render(
+      <React.StrictMode>
+        <V2Root />
+      </React.StrictMode>,
+    );
+    return;
+  }
+
+  const { default: V1App } = await import('./v1Boot.tsx');
+  ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      <App />
+      <V1App />
     </React.StrictMode>,
   );
 }
