@@ -10,6 +10,9 @@
  *      explicit `/* @v2-allow-css-chrome: <reason> *\/` annotation)
  *   4. Missing or non-RGBA (`colorType !== 6`) `./assets/v2/*.png` references
  *   5. Primitive-only VFX modules (`*Vfx*.ts` lacking real Sprite/Texture art)
+ *   6. Legacy dark slate-navy panel spread (`hud_drawer_panel.png`, `dialogue_box_v2.png`,
+ *      `dialogue_nameplate_v2.png`, `dialogue_choice_btn.png` frozen to existing allowlist;
+ *      new V2 daytime modules MUST follow `docs/v2-art-bible.md`)
  */
 
 import fs from 'node:fs';
@@ -50,14 +53,38 @@ function checkPngHasAlpha(filePath) {
 const files = walk(V2_DIR);
 const referencedV2Pngs = new Set();
 
+const LEGACY_DARK_CHROME_ASSETS = new Set([
+  './assets/v2/overworld/hud_drawer_panel.png',
+  './assets/v2/overworld/dialogue_box_v2.png',
+  './assets/v2/overworld/dialogue_nameplate_v2.png',
+  './assets/v2/overworld/dialogue_choice_btn.png',
+]);
+
+// Frozen allowlist — DO NOT add new files here. Remove Story* entries upon 3.3r sunny migration.
+const LEGACY_DARK_CHROME_ALLOWLIST = new Set([
+  'src/v2/overworld/OverworldV2.tsx',
+  'src/v2/overworld/DialogueTheaterV2.tsx',
+  'src/v2/overworld/RewardCelebrationV2.tsx',
+  'src/v2/overworld/StoryJournalV2.tsx',
+  'src/v2/overworld/StoryEpisodePlayerV2.tsx',
+]);
+
 for (const file of files) {
-  const rel = path.relative(ROOT, file);
+  const rel = path.relative(ROOT, file).replace(/\\/g, '/');
   const src = fs.readFileSync(file, 'utf8');
 
-  // Collect every static `./assets/v2/...png` literal for existence + RGBA verification
-  const assetMatches = src.matchAll(/['"`](\.\/assets\/v2\/[^'"`$]+\.png)['"`]/g);
+  // Collect every static `./assets/v2/...png` literal for existence + RGBA + era-lock verification
+  const strippedForAssets = file.endsWith('.css')
+    ? stripCssComments(src)
+    : src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+  const assetMatches = strippedForAssets.matchAll(/['"`](\.\/assets\/v2\/[^'"`$]+\.png)['"`]/g);
   for (const m of assetMatches) {
     referencedV2Pngs.add(m[1]);
+    if (LEGACY_DARK_CHROME_ASSETS.has(m[1]) && !LEGACY_DARK_CHROME_ALLOWLIST.has(rel)) {
+      failures.push(
+        `${rel} — forbidden legacy dark chrome asset ${m[1]} (L≈0.18). New modules must use bright sunny V2 art per docs/v2-art-bible.md`,
+      );
+    }
   }
 
   if (file.endsWith('.tsx') || file.endsWith('.ts')) {

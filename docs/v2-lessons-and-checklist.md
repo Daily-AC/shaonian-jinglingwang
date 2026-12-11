@@ -5,7 +5,7 @@ last-reviewed: 2026-12-12
 
 # V2 表现层打磨复盘与「不二过」工程检查单
 
-本文档沉淀 V2 表现层从 Phase 0 到 3.2 实机打磨中反复暴露过的真实失误与对应的**结构性根治做法**。每次开发新 V2 页面或交互前，先对照本表做一遍「举一反三」排查，再动手写代码。
+本文档沉淀 V2 表现层从 Phase 0 到 3.3 实机打磨中反复暴露过的真实失误与对应的**结构性根治做法**。每次开发新 V2 页面或交互前，必须同步对照本表（工程完成度）与 [v2-art-bible.md](./v2-art-bible.md)（审美方向与少年气）做「举一反三」排查，再动手写代码。
 
 ---
 
@@ -21,7 +21,9 @@ last-reviewed: 2026-12-12
 | **6** | **只修眼前单点、不做公共复用（缺乏举一反三）** | 盯着用户红框打补丁：只改小屋 3 件家具、忘了全图 15 张场景；做了 Rig2D 左右走、忘了向上走残缺 2 帧回退 | 1. **状态机全维覆盖**：做角色动画必须同步检查 360° 移动、停步、转身、对话与男女双性别，严禁留残缺旧帧 fallback。<br>2. **引擎层公共化**：交互示能写在共享 `addSpotMarker + resolveSpotAffordance`，全 15 张地图自动获得呼吸图标、光晕与悬停动词提示。 |
 | **7** | **开发术语混入玩家 UI、不合理按钮乱拼**（顶栏胶囊把 `好友/榜单/静音/验收台` 焊在一起；NPC 挂 `<xxx>` 英文尖括号） | 把开发验收入口和程序数据格式直接裸露给 10 岁玩家 | 1. 玩家可见界面 **0 容忍** `验收台` 等内部词；高频功能进固定 6 槽底栏，次级功能收敛至右上「活动 / 菜单」2 枚渐进式抽屉。<br>2. 所有 NPC 称号经 `formatNpcRoleTitle` 统一剥离 `< >`，采用柔和双行（副标在上、白字主名在下）。 |
 | **8** | **重要领奖塞进纯文字黑条、还跟头顶气泡复读** | 用状态 toast 代替领奖反馈，缺少实物图标、资产滚字与仪式感 | 建立全局复用 `RewardCelebrationV2` + PixiJS 珍珠飞星入袋（`playRewardFlyToHud`）+ 左上资产数字平滑滚动；普通状态提示条与领奖庆祝严格分流，绝不复读。 |
-| **9** | **冷进场残帧、叠层 ESC 倒挂、跨加载状态丢失与 16:10 黑边/遮挡** | 先清场景再逐张拉图；后加叠层未核对全仓 ESC 栈；局部 ref 随 `LoadingV2` 卸载重置；固定 `contain` 导致 MacBook 16:10 黑边，`cover` 安全内缩后可能压到角落 NPC | 1. 切图严格「先预热齐备、再单帧原子替换」；未缓存冷地图复用 2.2 九球真实进度加载，热缓存秒切。<br>2. 跨加载需保留的状态（`lastOutdoorMapId`、`claimedSpots`）上提到 `V2Root`。<br>3. 全仓 ESC 遵守层级阶梯：`SystemGuards(90+) > Reward(86) > Story(82) > Dialogue(75) > WorldMap(68-72) > Popover(60) > Hub(36)`。<br>4. 大世界/小屋/加载屏用 `cover` + `--v2-inset-x/y` 安全贴角；室内大厅自动收起任务横条，并由 `scripts/verify-v2-hud-safezone.mjs`（已挂入 `npm run verify:v2`）全量拦截 15 张地图 × 双视口 HUD 遮挡。 |
+| **9** | **冷进场残帧、叠层 ESC 倒挂、跨加载状态丢失与 16:10 黑边/遮挡** | 先清场景再逐张拉图；后加叠层未核对全仓 ESC 栈；局部 ref 随 `LoadingV2` 卸载重置；固定 `contain` 导致 MacBook 16:10 黑边，`cover` 安全内缩后可能压到角落 NPC | 1. 切图严格「先预热齐备、再单帧原子替换」；未缓存冷地图复用 2.2 九球真实进度加载，热缓存秒切。<br>2. 跨加载需保留的状态（`lastOutdoorMapId`、`claimedSpots`）上提到 `V2Root`。<br>3. 全仓 ESC 遵守层级阶梯：`SystemGuards(90+) > Reward(86) > StoryPlayer(84) > Story(82) > Dialogue(75) > WorldMap(68-72) > Popover(60) > Hub(36)`。<br>4. 大世界/小屋/加载屏用 `cover` + `--v2-inset-x/y` 安全贴角；室内大厅自动收起任务横条，并由 `scripts/verify-v2-hud-safezone.mjs`（已挂入 `npm run verify:v2`）全量拦截 15 张地图 × 双视口 HUD 遮挡。 |
+| **10** | **省事复用暗藏青旧框（`L≈0.18`）导致新页面发闷、回潮成工科表单/分页器**（初版 3.3 剧情手账与战前确认窗） | 仅凭形容词记调性，缺少硬性色票锚点、暗框隔离锁与独立主美对抗审查，实现者自己验收只盯零报错与齐整度 | 1. 所有新视觉模块遵循 [v2-art-bible.md](./v2-art-bible.md) 7 条硬规，生图强制喂 [v2_sunny_style_anchor.png](./assets/v2_sunny_style_anchor.png)，**先过概念样板图再写 TSX/CSS**。<br>2. `npm run verify:v2` 已锁死暗藏青旧框白名单，新模块引用直接阻断；日常弹窗截图同步过 `scripts/verify-v2-panel-luminance.py`。<br>3. 实机截图须由无上下文只读 `research` 子 agent 按圣经否决表独立打回，禁止实现者自夸放行。 |
+| **11** | **异色精灵缺独立受击图时闪回原色；战斗页漏切 BGM**（紫火芯兔受击变红、`BattleV2` 沿用城镇曲） | 仅 `huobaotu` 有 `_shiny_hurt.png`，`getHurtSpriteAssetPath` 回退普通受击图；新增战斗壳未挂 `audio.playBgm` | 1. V2 战斗统一经 `resolveSafeV2HurtAssetPath` 校验 `SHINY_HURT_SPRITE_IDS`，缺独立异色受击图时保持异色本体配闪白抖动。<br>2. 任何独立全屏场景壳（探索、剧场、战斗、开场）挂载时必显式核对 BGM 切换与胜负音效。 |
 
 ---
 
