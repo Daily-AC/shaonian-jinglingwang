@@ -7,7 +7,7 @@
  */
 
 import gsap from 'gsap';
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Sprite } from 'pixi.js';
 import {
   createV2PixiStage,
   loadV2Texture,
@@ -51,6 +51,7 @@ export interface MountOnboardingHallOptions {
 }
 
 const SPARK_ASSET = './assets/v2/loading/loading_spark_star.png';
+const CORONA_ASSET = './assets/v2/loading/ball_corona.png';
 
 export async function mountOnboardingHallPixi(
   opts: MountOnboardingHallOptions,
@@ -95,7 +96,10 @@ export async function mountOnboardingHallPixi(
     };
   }
 
-  const texSpark = await loadV2Texture(SPARK_ASSET);
+  const [texSpark, texCorona] = await Promise.all([
+    loadV2Texture(SPARK_ASSET),
+    loadV2Texture(CORONA_ASSET),
+  ]);
   if (destroyed) {
     stageHandle.destroy();
     return {
@@ -108,34 +112,26 @@ export async function mountOnboardingHallPixi(
   }
 
   const root = new Container();
-  const beamLayer = new Graphics();
+  const floorHalo = new Sprite(texCorona ?? undefined);
+  floorHalo.anchor.set(0.5);
+  floorHalo.blendMode = 'add';
+  floorHalo.tint = 0xffd570;
+  floorHalo.width = 340;
+  floorHalo.height = 128;
+  floorHalo.alpha = 0;
+
   const moteLayer = new Container();
-  root.addChild(beamLayer, moteLayer);
+  root.addChild(floorHalo, moteLayer);
   app.stage.addChild(root);
 
   const drawSpotlight = (): void => {
-    beamLayer.clear();
-    if (beamAlpha <= 0.01 || quality.tier === 'low') return;
-
-    // Soft stacked concentric elliptical sunbeam glow pools (no hard trapezoid bottom cut!)
-    const topY = 132;
-    const midY = 308;
-    const floorY = CHAR_PEDESTAL_Y + 6;
-
-    beamLayer
-      .ellipse(beamX, midY, 134, 178)
-      .fill({ color: 0xffe49c, alpha: 0.055 * beamAlpha });
-    beamLayer
-      .ellipse(beamX, midY + 24, 98, 136)
-      .fill({ color: 0xfff3c8, alpha: 0.06 * beamAlpha });
-    beamLayer
-      .ellipse(beamX, topY + 68, 72, 68)
-      .fill({ color: 0xffeaa8, alpha: 0.045 * beamAlpha });
-
-    // Warm golden floor pool hugging the active circular pedestal disc
-    beamLayer
-      .ellipse(beamX, floorY, 148, 44)
-      .fill({ color: 0xffd56e, alpha: 0.14 * beamAlpha });
+    if (beamAlpha <= 0.01 || quality.tier === 'low') {
+      floorHalo.alpha = 0;
+      return;
+    }
+    floorHalo.x = beamX;
+    floorHalo.y = CHAR_PEDESTAL_Y + 8;
+    floorHalo.alpha = 0.28 * beamAlpha;
   };
 
   const seedMotes = (): void => {

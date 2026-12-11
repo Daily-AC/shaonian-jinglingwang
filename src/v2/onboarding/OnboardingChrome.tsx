@@ -20,7 +20,7 @@ import {
 } from './onboardingHallPixi.ts';
 import './OnboardingV2.css';
 
-export const HALL_BG_PATH = './assets/ui/v2_2013/login_hall_bg.4958899b.jpg';
+export const HALL_BG_PATH = './assets/v2/onboarding/onboarding_stage_bg.jpg';
 
 export interface OnboardingHallShellProps {
   screenId: 'login' | 'register' | 'char_select' | 'server_select';

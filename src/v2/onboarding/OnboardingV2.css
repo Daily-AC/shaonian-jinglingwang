@@ -53,13 +53,13 @@
   height: 720px;
 }
 
-/* ==================== Top Header inside Gilded Hall ==================== */
+/* ==================== Top Header astride 2013 Console Bezel ==================== */
 .v2-ob-header {
   position: absolute;
-  top: 22px;
-  left: 148px;
-  right: 148px;
-  height: 92px;
+  top: 16px;
+  left: 120px;
+  right: 120px;
+  height: 90px;
   display: grid;
   grid-template-columns: 220px 1fr 220px;
   align-items: center;
@@ -123,10 +123,10 @@
 
 .v2-ob-stage-body {
   position: absolute;
-  top: 118px;
-  left: 152px;
-  right: 152px;
-  bottom: 56px;
+  top: 108px;
+  left: 118px;
+  right: 118px;
+  bottom: 64px;
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -269,23 +269,88 @@
   outline-offset: 2px;
 }
 
-/* ==================== Login & Register Forms ==================== */
-.v2-ob-auth-form {
+/* ==================== Login & Register Forms + Flanking 2013 Cast ==================== */
+.v2-ob-auth-layout {
+  position: relative;
   width: 100%;
-  max-width: 600px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-ob-auth-flank {
+  position: absolute;
+  bottom: 8px;
+  width: 248px;
+  height: 360px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.v2-ob-auth-flank--left {
+  left: 0;
+}
+
+.v2-ob-auth-flank--right {
+  right: 0;
+}
+
+.v2-ob-flank-trainer {
+  position: absolute;
+  bottom: 18px;
+  width: 226px;
+  height: 226px;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.58));
+}
+
+.v2-ob-auth-flank--left .v2-ob-flank-trainer {
+  left: 0;
+}
+
+.v2-ob-auth-flank--right .v2-ob-flank-trainer {
+  right: 2px;
+}
+
+.v2-ob-flank-pet {
+  position: absolute;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55));
+}
+
+.v2-ob-flank-pet--fire {
+  right: -6px;
+  bottom: 16px;
+  width: 112px;
+  height: 112px;
+}
+
+.v2-ob-flank-pet--grass {
+  left: -6px;
+  bottom: 18px;
+  width: 110px;
+  height: 110px;
+}
+
+.v2-ob-auth-form {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 500px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-}
-
-.v2-ob-auth-form--register {
-  max-width: 680px;
   gap: 14px;
 }
 
+.v2-ob-auth-form--register {
+  max-width: 500px;
+  gap: 10px;
+}
+
 .v2-ob-auth-kicker {
-  margin: 0 0 4px;
+  margin: 0 0 2px;
   font-size: 18px;
   font-weight: 700;
   color: #f4ddb0;
@@ -297,22 +362,19 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.v2-ob-auth-split-row {
-  width: 100%;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
+  gap: 13px;
 }
 
 .v2-ob-auth-options {
   width: 100%;
-  padding: 0 14px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.v2-ob-auth-options--center {
+  justify-content: center;
 }
 
 .v2-ob-check-label {
@@ -569,9 +631,18 @@
 }
 
 .v2-ob-char-footer {
-  padding-top: 4px;
+  padding-top: 6px;
+  padding-bottom: 10px;
   display: flex;
   justify-content: center;
+}
+
+.v2-ob-char-hint {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #f4dfb4;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.94);
 }
 
 /* ==================== 5-State Loading / Error Center ==================== */
@@ -905,10 +976,14 @@
 .v2-ob-server-footer {
   width: 100%;
   max-width: 944px;
-  padding-top: 6px;
+  padding: 6px 0 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.v2-ob-server-footer--centered {
+  justify-content: center;
 }
 
 .v2-ob-server-legend {

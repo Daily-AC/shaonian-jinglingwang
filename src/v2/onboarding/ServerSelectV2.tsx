@@ -47,7 +47,7 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
   onBackToCharSelect,
   onStageReady,
 }) => {
-  const [selectedCode, setSelectedCode] = useState<string>(() => {
+  const [hoveredCode, setHoveredCode] = useState<string>(() => {
     const match = SERVERS.find((s) => s.code === initialServerCode);
     return match ? match.code : SERVERS[0].code;
   });
@@ -78,9 +78,9 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
     };
   }, []);
 
-  const selectedServer = useMemo(
-    () => SERVERS.find((s) => s.code === selectedCode) ?? SERVERS[0],
-    [selectedCode],
+  const quickServer = useMemo(
+    () => SERVERS.find((s) => s.code === hoveredCode) ?? SERVERS[0],
+    [hoveredCode],
   );
 
   const handleEnter = useCallback(
@@ -95,13 +95,8 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
     [onSelectAndEnter],
   );
 
-  const handlePickRow = useCallback((code: string) => {
-    try {
-      audio.playSfx('click');
-    } catch {
-      // ignore
-    }
-    setSelectedCode(code);
+  const handleHoverRow = useCallback((code: string) => {
+    setHoveredCode(code);
   }, []);
 
   return (
@@ -130,7 +125,7 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
           tone="gold"
           size="sm"
           label="快速进入"
-          onClick={() => handleEnter(selectedServer)}
+          onClick={() => handleEnter(quickServer)}
           dataAttrs={{ 'data-testid': 'v2-server-quick-enter' }}
         />
       }
@@ -139,13 +134,13 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
         {trainerName && (
           <p className="v2-ob-server-pilot">
             当前训练师：<strong>{trainerName}</strong>
-            {totalOnline !== null && totalOnline > 0 ? ` · 全岛在线 ${totalOnline} 人` : ''}
+            {totalOnline !== null && totalOnline > 0 ? ` · 全岛在线 ${totalOnline} 人` : ''} · 点击任意频道即刻进入
           </p>
         )}
 
         <div className="v2-ob-server-grid" role="listbox" aria-label="服务器频道列表">
           {SERVERS.map((srv) => {
-            const isSelected = srv.code === selectedCode;
+            const isHighlighted = srv.code === hoveredCode;
             const live = channelStats.get(srv.code);
             const starCount = live
               ? starsFromOnlineCount(live.onlineCount, srv.stars)
@@ -156,15 +151,16 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
                 key={srv.code}
                 type="button"
                 role="option"
-                aria-selected={isSelected}
-                className={`v2-ob-server-bar${isSelected ? ' is-selected' : ''}`}
+                aria-selected={isHighlighted}
+                className={`v2-ob-server-bar${isHighlighted ? ' is-selected' : ''}`}
                 data-testid={`v2-server-${srv.code}`}
-                onClick={() => handlePickRow(srv.code)}
-                onDoubleClick={() => handleEnter(srv)}
+                onMouseEnter={() => handleHoverRow(srv.code)}
+                onFocus={() => handleHoverRow(srv.code)}
+                onClick={() => handleEnter(srv)}
               >
                 <img
                   src={assetUrl(
-                    isSelected
+                    isHighlighted
                       ? './assets/v2/onboarding/server_bar_selected.png'
                       : './assets/v2/onboarding/server_bar_idle.png',
                   )}
@@ -221,7 +217,7 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
           })}
         </div>
 
-        <footer className="v2-ob-server-footer">
+        <footer className="v2-ob-server-footer v2-ob-server-footer--centered">
           <div className="v2-ob-server-legend">
             <span className="v2-ob-legend-item">
               <img
@@ -260,13 +256,6 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
               在线热度
             </span>
           </div>
-
-          <ActionPlateButton
-            tone="sapphire"
-            label="进入游戏"
-            onClick={() => handleEnter(selectedServer)}
-            dataAttrs={{ 'data-testid': 'v2-server-go' }}
-          />
         </footer>
       </div>
     </OnboardingHallShell>

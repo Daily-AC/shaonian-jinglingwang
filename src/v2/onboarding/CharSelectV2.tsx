@@ -52,6 +52,9 @@ const MAP_NAME_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
   Object.values(MAPS).map((m) => [m.id, m.name]),
 );
 
+const TRAINER_BOY_ASSET = './assets/v2/onboarding/trainer_boy_v2.png';
+const TRAINER_GIRL_ASSET = './assets/v2/onboarding/trainer_girl_v2.png';
+
 const SLOT_STAGE_W = 310;
 const SLOT_STAGE_H = 316;
 const PEDESTAL_GROUND_Y = 248;
@@ -214,14 +217,11 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
 
   const selectedSlot = slots[selectedIdx];
 
-  const handleSelectPedestal = useCallback((idx: 0 | 1 | 2) => {
-    try {
-      audio.playSfx('click');
-    } catch {
-      // ignore
-    }
-    setSelectedIdx(idx);
-    hallCtrlRef.current?.sparkleAtPedestal(idx);
+  const handleFocusPedestal = useCallback((idx: 0 | 1 | 2) => {
+    setSelectedIdx((prev) => {
+      if (prev !== idx) hallCtrlRef.current?.sparkleAtPedestal(idx);
+      return idx;
+    });
   }, []);
 
   const openCreateForSlot = useCallback((idx: 0 | 1 | 2) => {
@@ -237,19 +237,18 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
     setCreatingSlot(idx);
   }, []);
 
-  const handlePrimaryAction = useCallback(() => {
-    if (loadingSlots) return;
-    if (selectedSlot) {
+  const handleEnterDirect = useCallback(
+    (slot: SaveSlotSummary) => {
+      if (loadingSlots) return;
       try {
         audio.playSfx('badge');
       } catch {
         // ignore
       }
-      onEnterSlot(selectedSlot);
-    } else {
-      openCreateForSlot(selectedIdx);
-    }
-  }, [loadingSlots, selectedSlot, selectedIdx, onEnterSlot, openCreateForSlot]);
+      onEnterSlot(slot);
+    },
+    [loadingSlots, onEnterSlot],
+  );
 
   const handleConfirmCreate = useCallback(() => {
     if (creatingSlot === null) return;
@@ -361,9 +360,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                 const slot = slots[idx];
                 const isSelected = selectedIdx === idx;
                 const trainerPath =
-                  slot?.gender === 'F'
-                    ? './assets/npcs/hero_girl.png'
-                    : './assets/npcs/hero_boy.png';
+                  slot?.gender === 'F' ? TRAINER_GIRL_ASSET : TRAINER_BOY_ASSET;
                 const partner = slot ? getPartnerSpriteInfo(slot) : null;
                 const mapName = slot ? (MAP_NAME_BY_ID[slot.mapId] ?? '源深镇') : '';
 
@@ -372,19 +369,19 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                     key={idx}
                     className={`v2-ob-pedestal-col${isSelected ? ' is-selected' : ''}${slot ? ' is-occupied' : ' is-empty'}`}
                     data-testid={`v2-char-slot-${idx}`}
+                    onMouseEnter={() => handleFocusPedestal(idx)}
                   >
                     <button
                       type="button"
                       role="option"
                       aria-selected={isSelected}
                       className="v2-ob-pedestal-trigger"
+                      onFocus={() => handleFocusPedestal(idx)}
                       onClick={() => {
                         if (!slot) {
                           openCreateForSlot(idx);
-                        } else if (isSelected) {
-                          handlePrimaryAction();
                         } else {
-                          handleSelectPedestal(idx);
+                          handleEnterDirect(slot);
                         }
                       }}
                     >
@@ -476,12 +473,11 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
             </div>
 
             <div className="v2-ob-char-footer">
-              <ActionPlateButton
-                tone={selectedSlot ? 'sapphire' : 'gold'}
-                label={selectedSlot ? '进入选服' : '创建角色'}
-                onClick={handlePrimaryAction}
-                dataAttrs={{ 'data-testid': 'v2-char-enter' }}
-              />
+              <p className="v2-ob-char-hint" data-testid="v2-char-hint">
+                {selectedSlot
+                  ? `点击「${selectedSlot.playerName}」直接选服进入 · 点击空石座可新建角色`
+                  : '点击空石座创建新训练师，开启源深镇冒险'}
+              </p>
             </div>
           </>
         )}
@@ -517,14 +513,10 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                       aria-hidden="true"
                     />
                     <OpticalStandingActor
-                      path={
-                        createGender === 'F'
-                          ? './assets/npcs/hero_girl.png'
-                          : './assets/npcs/hero_boy.png'
-                      }
+                      path={createGender === 'F' ? TRAINER_GIRL_ASSET : TRAINER_BOY_ASSET}
                       groundX={136}
                       groundY={214}
-                      visibleHeight={184}
+                      visibleHeight={188}
                     />
                   </div>
                   <div className="v2-ob-gender-row">
