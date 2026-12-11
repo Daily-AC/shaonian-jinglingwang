@@ -9,7 +9,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Graphics, Sprite } from 'pixi.js';
-import type { MapId, SpriteInstance } from '../data/types.ts';
+import type { MapId, ServerDef, SpriteInstance } from '../data/types.ts';
 import {
   createV2PixiStage,
   getV2TextureCacheSize,
@@ -37,7 +37,15 @@ import {
   V2_BATTLE_PRESET_BY_ID,
   type V2BattleMode,
 } from './battle/battleTypes.ts';
+import type { AuthResponse, SaveSlotSummary, SaveSlotsTuple } from '../../shared/protocol.ts';
+import { AuthHallV2 } from './onboarding/AuthHallV2.tsx';
+import {
+  buildDemoCharSlots,
+  CharSelectV2,
+  type NewTrainerDraft,
+} from './onboarding/CharSelectV2.tsx';
 import { LoadingV2, type LoadingV2PresetState } from './onboarding/LoadingV2.tsx';
+import { ServerSelectV2 } from './onboarding/ServerSelectV2.tsx';
 import { SplashV2, type SplashInfoOverlayKey } from './onboarding/SplashV2.tsx';
 import {
   BattleDefeatPlate,
@@ -60,6 +68,10 @@ const STAGE_H = 720;
 
 type V2ScreenMode =
   | 'splash'
+  | 'login'
+  | 'register'
+  | 'char_select'
+  | 'server_select'
   | 'loading'
   | 'battle'
   | 'world_map'
@@ -74,6 +86,10 @@ function readInitialV2Mode(): V2ScreenMode {
   if (typeof window === 'undefined') return 'battle';
   const raw = new URLSearchParams(window.location.search).get('screen');
   if (raw === 'splash') return 'splash';
+  if (raw === 'login') return 'login';
+  if (raw === 'register') return 'register';
+  if (raw === 'char_select') return 'char_select';
+  if (raw === 'server_select') return 'server_select';
   if (raw === 'loading') return 'loading';
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
@@ -156,6 +172,28 @@ export const V2Root: React.FC = () => {
     () => readInitialLoadingPreset() !== 'complete',
   );
 
+  // 2.3 Auth, 3-Pedestal Character Select & Server Select state
+  const [authDraftUsername, setAuthDraftUsername] = useState('');
+  const [authUserLabel, setAuthUserLabel] = useState('趣丸号 100086 · 演示账号');
+  const [isRealAuth, setIsRealAuth] = useState(false);
+  const [charSlots, setCharSlots] = useState<SaveSlotsTuple>(() => {
+    const qState =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('state')
+        : null;
+    return qState === 'empty' ? [null, null, null] : buildDemoCharSlots();
+  });
+  const [activeTrainer, setActiveTrainer] = useState<SaveSlotSummary | null>(
+    () => buildDemoCharSlots()[0],
+  );
+  const [selectedServerLabel, setSelectedServerLabel] = useState('0004 赛番市');
+  const [selectedServerCode, setSelectedServerCode] = useState('0004');
+  const [charPreviewMode] = useState<string | null>(() =>
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('state')
+      : null,
+  );
+
   // 1.2 Battle Core Stage preview state
   const [battleMode, setBattleMode] = useState<V2BattleMode>(() => readInitialBattlePreset());
   const [battleRunSeq, setBattleRunSeq] = useState(0);
@@ -198,17 +236,22 @@ export const V2Root: React.FC = () => {
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
       phase:
-        screenMode === 'loading'
-          ? '2.2'
-          : screenMode === 'splash'
-            ? '2.1'
-            : screenMode === 'phase0'
-              ? '0'
-              : screenMode === 'world_map'
-                ? '1.1'
-                : screenMode === 'battle'
-                  ? '1.3'
-                  : '1.4',
+        screenMode === 'login' ||
+        screenMode === 'register' ||
+        screenMode === 'char_select' ||
+        screenMode === 'server_select'
+          ? '2.3'
+          : screenMode === 'loading'
+            ? '2.2'
+            : screenMode === 'splash'
+              ? '2.1'
+              : screenMode === 'phase0'
+                ? '0'
+                : screenMode === 'world_map'
+                  ? '1.1'
+                  : screenMode === 'battle'
+                    ? '1.3'
+                    : '1.4',
       screen: screenMode,
       battleMode,
       backend,
@@ -384,19 +427,108 @@ export const V2Root: React.FC = () => {
             initialInfoOpen={splashInfoOpen}
             onStart={() => {
               setSplashInfoOpen(null);
-              setLoadingPreset('loading');
-              setLoadingBackdrop('./assets/maps/splash_cover.jpg');
-              setLoadingAutoProceed(true);
-              setScreenMode('loading');
+              setScreenMode('login');
             }}
             onRegister={() => {
               setSplashInfoOpen(null);
-              setScreenMode('hub');
+              setScreenMode('register');
             }}
             onExitToHub={() => {
               setSplashInfoOpen(null);
               setScreenMode('hub');
             }}
+          />
+        )}
+
+        {(screenMode === 'login' || screenMode === 'register') && (
+          <AuthHallV2
+            mode={screenMode}
+            draftUsername={authDraftUsername}
+            onDraftUsernameChange={setAuthDraftUsername}
+            onSwitchMode={(next) => setScreenMode(next)}
+            onAuthSuccess={(auth: AuthResponse) => {
+              setIsRealAuth(true);
+              setAuthUserLabel(`趣丸号 ${auth.user.quwanId} · ${auth.user.username}`);
+              setCharSlots(auth.slots);
+              setScreenMode('char_select');
+            }}
+            onGuestContinue={() => {
+              setIsRealAuth(false);
+              setAuthUserLabel('趣丸号 100086 · 演示账号');
+              setCharSlots(buildDemoCharSlots());
+              setScreenMode('char_select');
+            }}
+            onBackToSplash={() => setScreenMode('splash')}
+            onStageReady={handleBattleReady}
+          />
+        )}
+
+        {screenMode === 'char_select' && (
+          <CharSelectV2
+            accountLabel={authUserLabel}
+            slots={charSlots}
+            authenticated={isRealAuth}
+            loadingSlots={charPreviewMode === 'loading'}
+            loadError={charPreviewMode === 'error' ? '云端角色列表读取超时，请检查网络后重试。' : null}
+            onRetryLoad={() => setScreenMode('char_select')}
+            onEnterSlot={(slot) => {
+              setActiveTrainer(slot);
+              setPlayerGender(slot.gender === 'F' ? 'girl' : 'boy');
+              const code = slot.serverName.slice(0, 4);
+              if (/^\d{4}$/.test(code)) setSelectedServerCode(code);
+              setScreenMode('server_select');
+            }}
+            onCreateTrainer={(draft: NewTrainerDraft) => {
+              const newSummary: SaveSlotSummary = {
+                slotIndex: draft.slotIndex,
+                version: 1,
+                playerName: draft.playerName,
+                serverName: selectedServerLabel,
+                mapId: 'yuanshen',
+                starterId: 'huoxintu',
+                pearls: 200,
+                badgeCount: 0,
+                updatedAt: new Date().toISOString(),
+                gender: draft.gender,
+                partyPreview: [
+                  { uid: `new-starter-${draft.slotIndex}`, speciesId: 'huoxintu', level: 5, isShiny: false },
+                ],
+              };
+              setCharSlots((prev) => {
+                const next: SaveSlotsTuple = [prev[0], prev[1], prev[2]];
+                next[draft.slotIndex] = newSummary;
+                return next;
+              });
+              setActiveTrainer(newSummary);
+              setPlayerGender(draft.gender === 'F' ? 'girl' : 'boy');
+              setScreenMode('server_select');
+            }}
+            onDeleteSlotLocal={(slotIdx) => {
+              setCharSlots((prev) => {
+                const next: SaveSlotsTuple = [prev[0], prev[1], prev[2]];
+                next[slotIdx] = null;
+                return next;
+              });
+            }}
+            onSwitchAccount={() => setScreenMode('login')}
+            onStageReady={handleBattleReady}
+          />
+        )}
+
+        {screenMode === 'server_select' && (
+          <ServerSelectV2
+            trainerName={activeTrainer?.playerName ?? '星焰少年'}
+            initialServerCode={selectedServerCode}
+            onSelectAndEnter={(srv: ServerDef) => {
+              setSelectedServerCode(srv.code);
+              setSelectedServerLabel(`${srv.code} ${srv.name}`);
+              setLoadingPreset('loading');
+              setLoadingBackdrop('./assets/maps/story_ch1_gymtour_ghibli.jpg');
+              setLoadingAutoProceed(true);
+              setScreenMode('loading');
+            }}
+            onBackToCharSelect={() => setScreenMode('char_select')}
+            onStageReady={handleBattleReady}
           />
         )}
 
@@ -485,7 +617,7 @@ export const V2Root: React.FC = () => {
         {screenMode === 'world_map' && (
           <WorldMapV2
             currentMapId={currentMapId}
-            serverLabel="0001 源深镇"
+            serverLabel={selectedServerLabel}
             ownedBadges={ownedBadges}
             activeQuestTargetMapId={activeQuestTargetMapId}
             playerGender={playerGender}
@@ -512,6 +644,34 @@ export const V2Root: React.FC = () => {
                 <button
                   type="button"
                   className="v2-btn v2-btn--primary"
+                  onClick={() => setScreenMode('login')}
+                >
+                  2.3 账号登录
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
+                  onClick={() => setScreenMode('register')}
+                >
+                  2.3 注册趣丸号
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
+                  onClick={() => setScreenMode('char_select')}
+                >
+                  2.3 三底座选角舞台
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
+                  onClick={() => setScreenMode('server_select')}
+                >
+                  2.3 选择服务器
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
                   onClick={() => {
                     setLoadingPreset('loading');
                     setLoadingBackdrop('./assets/maps/splash_cover.jpg');

@@ -1,0 +1,959 @@
+/* ==========================================================================
+   V2 2.3 Sunlit Grand Trainer Hall Onboarding Screens (.v2-ob-*)
+   Covers: login, register, char_select, server_select.
+   100% bespoke hand-painted RGBA chrome, true 3-Slice inputs, Big-Type >= 15px,
+   zero CSS box chrome, zero backdrop-filter, zero `transition: all`.
+   ========================================================================== */
+
+.v2-ob-root {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  user-select: none;
+  background-color: #1c100a;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  color: #fff6e2;
+}
+
+.v2-ob-bg {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  object-fit: cover;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ob-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 74% 64% at 50% 48%,
+    rgba(16, 9, 6, 0.08) 0%,
+    rgba(14, 8, 5, 0.42) 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.v2-ob-pixi-host {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.v2-ob-pixi-host canvas {
+  display: block;
+  width: 1280px;
+  height: 720px;
+}
+
+/* ==================== Top Header inside Gilded Hall ==================== */
+.v2-ob-header {
+  position: absolute;
+  top: 22px;
+  left: 148px;
+  right: 148px;
+  height: 92px;
+  display: grid;
+  grid-template-columns: 220px 1fr 220px;
+  align-items: center;
+  z-index: 6;
+}
+
+.v2-ob-header-side {
+  display: flex;
+  align-items: center;
+}
+
+.v2-ob-header-side--left {
+  justify-content: flex-start;
+}
+
+.v2-ob-header-side--right {
+  justify-content: flex-end;
+}
+
+.v2-ob-crest {
+  position: relative;
+  width: 396px;
+  height: 92px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-ob-crest-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.v2-ob-crest-title {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 30px;
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: #fff6dc;
+  text-shadow:
+    0 2px 0 #3a1708,
+    0 4px 10px rgba(0, 0, 0, 0.85),
+    0 0 18px rgba(255, 206, 108, 0.45);
+}
+
+.v2-ob-account-tag {
+  font-size: 17px;
+  font-weight: 800;
+  color: #ffe7a8;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+  letter-spacing: 0.4px;
+}
+
+.v2-ob-stage-body {
+  position: absolute;
+  top: 118px;
+  left: 152px;
+  right: 152px;
+  bottom: 56px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ==================== 3-Slice SculptedInput ==================== */
+.v2-ob-field {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.v2-ob-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 12px;
+}
+
+.v2-ob-field-label {
+  font-size: 19px;
+  font-weight: 800;
+  color: #ffeec4;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92);
+}
+
+.v2-ob-field-helper {
+  font-size: 15px;
+  font-weight: 600;
+  color: #d8c096;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+.v2-ob-input-shell {
+  position: relative;
+  width: 100%;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+
+.v2-ob-input-shell.is-focused {
+  filter: drop-shadow(0 0 10px rgba(255, 208, 96, 0.65));
+}
+
+.v2-ob-input-shell.is-error {
+  filter: drop-shadow(0 0 10px rgba(255, 110, 74, 0.72));
+}
+
+.v2-ob-input-shell.is-disabled {
+  opacity: 0.65;
+}
+
+.v2-ob-input-art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ob-input-cap {
+  flex: 0 0 auto;
+  height: 100%;
+  width: auto;
+  display: block;
+}
+
+.v2-ob-input-mid {
+  flex: 1 1 auto;
+  min-width: 12px;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  margin-left: -1px;
+  margin-right: -1px;
+}
+
+.v2-ob-input-control {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0 30px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #fffaf0;
+  font-family: inherit;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  caret-color: #ffd875;
+}
+
+.v2-ob-input-control.has-trailing {
+  padding-right: 92px;
+}
+
+.v2-ob-input-control::placeholder {
+  color: rgba(218, 198, 166, 0.56);
+  font-weight: 600;
+}
+
+.v2-ob-input-trailing {
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+
+.v2-ob-eye-btn {
+  min-width: 52px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #ffd778;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.v2-ob-eye-btn:hover {
+  color: #fff2c2;
+  transform: scale(1.05);
+}
+
+.v2-ob-eye-btn:focus-visible {
+  outline: 2px solid #ffd875;
+  outline-offset: 2px;
+}
+
+/* ==================== Login & Register Forms ==================== */
+.v2-ob-auth-form {
+  width: 100%;
+  max-width: 600px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.v2-ob-auth-form--register {
+  max-width: 680px;
+  gap: 14px;
+}
+
+.v2-ob-auth-kicker {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #f4ddb0;
+  text-align: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+.v2-ob-auth-fields {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.v2-ob-auth-split-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.v2-ob-auth-options {
+  width: 100%;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.v2-ob-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 17px;
+  font-weight: 700;
+  color: #f2dfb8;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.9);
+}
+
+.v2-ob-check-input {
+  width: 20px;
+  height: 20px;
+  accent-color: #f4bd4e;
+  cursor: pointer;
+}
+
+.v2-ob-text-link {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #ffd875;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92);
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.v2-ob-text-link:hover {
+  color: #fff3c8;
+  transform: translateX(2px);
+}
+
+.v2-ob-feedback-slot {
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-ob-error-line {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #ffab84;
+  text-align: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96);
+}
+
+.v2-ob-auth-submit-row {
+  margin-top: 2px;
+  display: flex;
+  justify-content: center;
+}
+
+/* ==================== 3-Pedestal Character Select ==================== */
+.v2-ob-char-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0 6px;
+}
+
+.v2-ob-empty-lead {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: #ffe8a6;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+.v2-ob-pedestal-row {
+  width: 100%;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+
+.v2-ob-pedestal-col {
+  position: relative;
+  width: 310px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.v2-ob-pedestal-trigger {
+  width: 310px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: inherit;
+  color: inherit;
+  transition: transform 0.22s ease, filter 0.22s ease;
+}
+
+.v2-ob-pedestal-col:not(.is-selected) .v2-ob-pedestal-trigger {
+  opacity: 0.84;
+  transform: scale(0.95);
+}
+
+.v2-ob-pedestal-col:not(.is-selected) .v2-ob-pedestal-trigger:hover {
+  opacity: 0.96;
+  transform: scale(0.985);
+}
+
+.v2-ob-pedestal-col.is-selected .v2-ob-pedestal-trigger {
+  opacity: 1;
+  transform: scale(1.03);
+}
+
+.v2-ob-pedestal-trigger:focus-visible {
+  outline: 2px solid #ffd875;
+  outline-offset: 6px;
+}
+
+.v2-ob-pedestal-actors {
+  position: relative;
+  overflow: visible;
+}
+
+.v2-ob-pedestal-art {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 280px;
+  height: 130px;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.v2-ob-actor-shadow {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(10, 6, 4, 0.56) 0%, rgba(10, 6, 4, 0) 74%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.v2-ob-actor-img {
+  position: absolute;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+}
+
+.v2-ob-actor-partner {
+  z-index: 4;
+}
+
+.v2-ob-empty-crest {
+  position: absolute;
+  left: 50%;
+  top: 106px;
+  transform: translateX(-50%);
+  width: 94px;
+  height: 94px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  animation: v2-ob-float 3.6s ease-in-out infinite;
+}
+
+.v2-ob-root.v2-ob-reduced .v2-ob-empty-crest {
+  animation: none;
+}
+
+.v2-ob-empty-orb {
+  width: 82px;
+  height: 82px;
+  object-fit: contain;
+  opacity: 0.78;
+}
+
+.v2-ob-empty-plus {
+  position: absolute;
+  font-size: 34px;
+  font-weight: 900;
+  color: #ffe38e;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+}
+
+.v2-ob-pedestal-plate {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.v2-ob-pedestal-name {
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 900;
+  color: #fff6dc;
+  text-shadow:
+    0 2px 0 #2f1407,
+    0 4px 10px rgba(0, 0, 0, 0.94);
+}
+
+.v2-ob-pedestal-name.is-empty {
+  color: #ffe396;
+}
+
+.v2-ob-pedestal-meta {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e4cba0;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.96);
+}
+
+.v2-ob-slot-del-btn {
+  position: absolute;
+  top: 18px;
+  right: 12px;
+  min-width: 54px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #ffb196;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96);
+  z-index: 6;
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.v2-ob-slot-del-btn:hover {
+  color: #ffd0be;
+  transform: scale(1.08);
+}
+
+.v2-ob-char-footer {
+  padding-top: 4px;
+  display: flex;
+  justify-content: center;
+}
+
+/* ==================== 5-State Loading / Error Center ==================== */
+.v2-ob-state-center {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.v2-ob-spin-orb {
+  width: 68px;
+  height: 68px;
+  animation: v2-ob-pulse 1.4s ease-in-out infinite;
+}
+
+.v2-ob-state-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff3d2;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+}
+
+.v2-ob-state-actions {
+  display: flex;
+  gap: 20px;
+}
+
+/* ==================== Create & Safe-Delete Overlays ==================== */
+.v2-ob-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 5, 4, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+}
+
+.v2-ob-create-panel {
+  position: relative;
+  width: 880px;
+  height: 472px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-ob-delete-plaque {
+  position: relative;
+  width: 580px;
+  height: 310px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-ob-modal-frame-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ob-create-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 54px 66px;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 32px;
+  align-items: center;
+}
+
+.v2-ob-create-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.v2-ob-create-stand {
+  position: relative;
+  width: 272px;
+  height: 256px;
+}
+
+.v2-ob-create-pedestal {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 244px;
+  height: 114px;
+  object-fit: contain;
+  z-index: 1;
+}
+
+.v2-ob-gender-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.v2-ob-gender-btn {
+  min-width: 132px;
+  width: 132px;
+  height: 46px;
+}
+
+.v2-ob-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.v2-ob-delete-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  padding: 42px 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+}
+
+.v2-ob-modal-title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 900;
+  color: #ffe8a3;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+.v2-ob-modal-title.is-danger {
+  color: #ffb192;
+}
+
+.v2-ob-modal-desc {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #eddcc0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+}
+
+.v2-ob-modal-actions {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+/* ==================== 2014-Faithful Server Select ==================== */
+.v2-ob-server-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 2px;
+}
+
+.v2-ob-server-pilot {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #edd6aa;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.94);
+}
+
+.v2-ob-server-pilot strong {
+  color: #fff6dc;
+  font-weight: 900;
+}
+
+.v2-ob-server-grid {
+  width: 100%;
+  max-width: 944px;
+  display: grid;
+  grid-template-columns: repeat(2, 456px);
+  justify-content: center;
+  gap: 16px 30px;
+}
+
+.v2-ob-server-bar {
+  position: relative;
+  width: 456px;
+  height: 77px;
+  padding: 0 36px 0 92px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: inherit;
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+.v2-ob-server-bar:hover {
+  transform: translateY(-2px) scale(1.015);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+
+.v2-ob-server-bar.is-selected {
+  transform: scale(1.025);
+  filter: drop-shadow(0 0 14px rgba(226, 206, 255, 0.65));
+}
+
+.v2-ob-server-bar:focus-visible {
+  outline: 2px solid #ffd875;
+  outline-offset: 4px;
+}
+
+.v2-ob-server-bar-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Measured left socket center: 10.86% X / 49.1% Y of 640x108 bar */
+.v2-ob-server-orb-slot {
+  position: absolute;
+  left: 10.86%;
+  top: 49.1%;
+  transform: translate(-50%, -50%);
+  width: 56px;
+  height: 56px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.v2-ob-server-orb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-ob-server-kind-badge {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+}
+
+.v2-ob-server-label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.v2-ob-server-code {
+  font-size: 19px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffdc96;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.92);
+}
+
+.v2-ob-server-name {
+  font-size: 22px;
+  font-weight: 900;
+  color: #fff8ea;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92);
+}
+
+.v2-ob-server-tag {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffe68e;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+}
+
+/* High-contrast indigo ink on luminous lavender-pearl selected bar */
+.v2-ob-server-bar.is-selected .v2-ob-server-code {
+  color: #463274;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.v2-ob-server-bar.is-selected .v2-ob-server-name {
+  color: #1f133b;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.v2-ob-server-bar.is-selected .v2-ob-server-tag {
+  color: #6b2d8c;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+.v2-ob-server-stars {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.v2-ob-server-star-img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+}
+
+.v2-ob-server-footer {
+  width: 100%;
+  max-width: 944px;
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.v2-ob-server-legend {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.v2-ob-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #f4e2bc;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.94);
+}
+
+.v2-ob-legend-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+/* ==================== Keyframes ==================== */
+@keyframes v2-ob-float {
+  0%, 100% {
+    transform: translateX(-50%) translateY(0);
+  }
+  50% {
+    transform: translateX(-50%) translateY(-8px);
+  }
+}
+
+@keyframes v2-ob-pulse {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.82;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.v2-ob-root.v2-ob-reduced .v2-ob-spin-orb {
+  animation: none;
+}
