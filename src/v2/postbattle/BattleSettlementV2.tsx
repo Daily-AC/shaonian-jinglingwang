@@ -412,6 +412,9 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
           <div className="v2-pb-stats-col">
             <div className="v2-pb-ribbon-list">
               <SculptedRibbon label="等级" bladeMinWidth={118} variant="stat">
+                {levelDelta > 0 && (
+                  <span className="v2-pb-ribbon-before">{model.beforePet.level} →</span>
+                )}
                 <span className="v2-pb-ribbon-num">{shownLevel}</span>
                 {levelDelta > 0 && (
                   <span className="v2-pb-ribbon-delta">
@@ -429,6 +432,9 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
                 const delta = model.levelUp ? model.levelUp.delta[row.key] : 0;
                 return (
                   <SculptedRibbon key={row.key} label={row.label} bladeMinWidth={118} variant="stat">
+                    {delta > 0 && (
+                      <span className="v2-pb-ribbon-before">{model.beforeStats[row.key]} →</span>
+                    )}
                     <span className="v2-pb-ribbon-num">{lerpStat(row.key)}</span>
                     {delta > 0 && (
                       <span className="v2-pb-ribbon-delta">
@@ -498,14 +504,11 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
                       <div className="v2-pb-skill-banner-main">
                         <ElementOrbBadge element={sk.type} size={30} />
                         <span className="v2-pb-skill-banner-name">{sk.name}</span>
-                        <span className="v2-pb-skill-banner-power">
-                          {sk.power > 0 ? `威力 ${sk.power}` : sk.category}
-                        </span>
                       </div>
                       <span
                         className={`v2-pb-skill-banner-cta${isEquipped ? ' v2-pb-skill-banner-cta--done' : ''}`}
                       >
-                        {isEquipped ? '已装备 · 调整' : '立即装备 ›'}
+                        {isEquipped ? '已装备' : '立即装备 ›'}
                       </span>
                     </div>
                   </button>

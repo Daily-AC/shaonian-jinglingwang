@@ -366,14 +366,11 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
                       <div className="v2-pb-skill-banner-main">
                         <ElementOrbBadge element={sk.type} size={28} />
                         <span className="v2-pb-skill-banner-name">{sk.name}</span>
-                        <span className="v2-pb-skill-banner-power">
-                          {sk.power > 0 ? `威力 ${sk.power}` : sk.category}
-                        </span>
                       </div>
                       <span
                         className={`v2-pb-skill-banner-cta${isEquipped ? ' v2-pb-skill-banner-cta--done' : ''}`}
                       >
-                        {isEquipped ? '已装备 · 调整' : '立即装备 ›'}
+                        {isEquipped ? '已装备' : '立即装备 ›'}
                       </span>
                     </div>
                   </button>
