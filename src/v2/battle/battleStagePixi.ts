@@ -2,12 +2,12 @@
  * PixiJS v8 + GSAP Unified Battle Stage Controller (V2 1.2 — PVE & PVP shared kernel).
  *
  * Manages:
- *   - Atmospheric darkened background scene + subtle cinema vignette
+ *   - Overscanned atmospheric background scene (`1.34×` bleed) + subtle cinema vignette
+ *     so continuous 2014-authentic pan-and-zoom cinematography (`1.0× -> 1.40×`) never reveals edges
  *   - Quality-aware weather particle layer (`sunny`, `rain`, `snow`, `sand`, `moon`)
- *   - Dual-mode battlefield camera:
- *       * `duelLayer`: Wide two-shot left/right sculpted pedestals & optically anchored fighters
- *       * `soloCutLayer`: Original 2014 《少年精灵王》 1.46× centered Solo Hit-Cut Stage
- *         with giant single pedestal + transient `*_hurt.png` pain-pose swap
+ *   - Single continuous battlefield stage (ZERO hard jump-cuts or duplicate pedestals):
+ *       `bg -> weather -> cinema -> pedestals -> groundVfx -> afterimage -> fighters -> vfx -> popups`
+ *   - Race-free in-place transient `*_hurt.png` pain-pose swap & recovery
  *   - Preloaded 16-texture anime VFX atlas + 8-frame sequential `地狱战车` strip +
  *     12-glyph hand-painted comic damage bitmap font + 3 signature ultimate hero cutouts
  */
@@ -28,7 +28,6 @@ import {
 import {
   playBattleAttackChoreography,
   type FighterVisualRef,
-  type SoloCutRig,
   type V2BattleVfxAtlas,
 } from './battleVfxPixi.ts';
 
@@ -41,13 +40,6 @@ const FIGHTER_FEET_Y = 486;
 const PEDESTAL_CENTER_Y = 488;
 const PEDESTAL_TARGET_W = 368;
 const FIGHTER_TARGET_H = 248;
-
-// Original 2014 Solo Hit-Cut centered close-up geometry (`battle_07/08/09/10/26`)
-const SOLO_CENTER_X = 640;
-const SOLO_FEET_Y = 514;
-const SOLO_PEDESTAL_Y = 518;
-const SOLO_PEDESTAL_W = 524;
-const SOLO_FIGHTER_H = 358;
 
 export interface BattleStageMountProps {
   hostEl: HTMLElement;
@@ -79,6 +71,7 @@ interface ActiveSlotRuntime {
   side: 'player' | 'enemy';
   uid: string;
   assetPath: string;
+  latestInst: SpriteInstance;
   visual: FighterVisualRef;
   breathTl: gsap.core.Timeline | null;
 }
@@ -86,7 +79,7 @@ interface ActiveSlotRuntime {
 function resolveBattleAsset(inst: SpriteInstance): string {
   const shiny = isSpriteShiny(inst);
   const maxHp = Math.max(1, calcStats(inst).hp);
-  const lowHp = inst.hp > 0 && inst.hp / maxHp <= 0.3;
+  const lowHp = inst.hp / maxHp <= 0.3;
   if (lowHp) {
     const hurtPath = getHurtSpriteAssetPath(inst.speciesId, shiny);
     if (hurtPath) return hurtPath;
@@ -263,25 +256,26 @@ export async function mountBattleStage(
     return createNoopBattleController();
   }
 
-  // L0: Atmospheric battle background
+  // L0: Overscanned atmospheric battle background (`1.34×` bleed prevents black edges at 1.40× pan-zoom!)
   const bgLayer = new Container();
   cameraRoot.addChild(bgLayer);
 
   if (bgTex) {
     const bgSprite = new Sprite(bgTex);
-    const scale = Math.max(STAGE_W / Math.max(1, bgTex.width), STAGE_H / Math.max(1, bgTex.height));
-    bgSprite.scale.set(scale);
+    const coverScale = Math.max(STAGE_W / Math.max(1, bgTex.width), STAGE_H / Math.max(1, bgTex.height));
+    const overscanScale = coverScale * 1.34;
+    bgSprite.scale.set(overscanScale);
     bgSprite.position.set(
-      (STAGE_W - bgTex.width * scale) / 2,
-      (STAGE_H - bgTex.height * scale) / 2,
+      (STAGE_W - bgTex.width * overscanScale) / 2,
+      (STAGE_H - bgTex.height * overscanScale) / 2,
     );
     bgLayer.addChild(bgSprite);
   }
 
   const atmosShade = new Graphics();
-  atmosShade.rect(0, 0, STAGE_W, STAGE_H).fill({ color: 0x090f1d, alpha: 0.4 });
-  atmosShade.rect(0, 0, STAGE_W, 118).fill({ color: 0x050811, alpha: 0.42 });
-  atmosShade.rect(0, 560, STAGE_W, 160).fill({ color: 0x050811, alpha: 0.62 });
+  atmosShade.rect(-360, -220, STAGE_W + 720, STAGE_H + 440).fill({ color: 0x090f1d, alpha: 0.4 });
+  atmosShade.rect(-360, -220, STAGE_W + 720, 338).fill({ color: 0x050811, alpha: 0.4 });
+  atmosShade.rect(-360, 560, STAGE_W + 720, 380).fill({ color: 0x050811, alpha: 0.6 });
   bgLayer.addChild(atmosShade);
 
   // L1: Weather motes
@@ -336,12 +330,9 @@ export async function mountBattleStage(
   const cinemaLayer = new Container();
   cameraRoot.addChild(cinemaLayer);
 
-  // L2: Dual-mode stage containers (`duelLayer` wide two-shot vs `soloCutLayer` 1.46× centered close-up!)
-  const duelLayer = new Container();
-  cameraRoot.addChild(duelLayer);
-
+  // L2: Single continuous battlefield stage (pedestals -> groundVfx -> afterimage -> fighters -> vfx -> popups)
   const pedestalLayer = new Container();
-  duelLayer.addChild(pedestalLayer);
+  cameraRoot.addChild(pedestalLayer);
 
   const mountPedestal = (parent: Container, cx: number, cy: number, targetW: number, flip: boolean) => {
     if (!pedestalTex) return;
@@ -355,147 +346,82 @@ export async function mountBattleStage(
   mountPedestal(pedestalLayer, PLAYER_BASE_X, PEDESTAL_CENTER_Y, PEDESTAL_TARGET_W, false);
   mountPedestal(pedestalLayer, ENEMY_BASE_X, PEDESTAL_CENTER_Y, PEDESTAL_TARGET_W, true);
 
-  // Ground VFX & afterimage layers sit cleanly between pedestals and fighters!
-  const soloCutLayer = new Container();
-  soloCutLayer.visible = false;
-  cameraRoot.addChild(soloCutLayer);
-  mountPedestal(soloCutLayer, SOLO_CENTER_X, SOLO_PEDESTAL_Y, SOLO_PEDESTAL_W, false);
-
+  // Ground VFX (magic circles & pedestal shockwaves) sit cleanly ON pedestals and UNDER fighters' feet!
   const groundVfxLayer = new Container();
   const afterimageLayer = new Container();
-  cameraRoot.addChild(groundVfxLayer);
-  cameraRoot.addChild(afterimageLayer);
-
-  // Fighter layers (duel fighters live inside `duelLayer` so hiding `duelLayer` switches cleanly!)
   const fighterLayer = new Container();
-  duelLayer.addChild(fighterLayer);
-
-  // Dedicated Solo Hit-Cut centered defender actor container (mounted above groundVfxLayer!)
-  const soloFighterHost = new Container();
-  soloFighterHost.visible = false;
-  cameraRoot.addChild(soloFighterHost);
-
-  // L4: Foreground anime VFX + L5: Hand-painted bitmap comic damage popups
   const vfxLayer = new Container();
   const popupLayer = new Container();
+  cameraRoot.addChild(groundVfxLayer);
+  cameraRoot.addChild(afterimageLayer);
+  cameraRoot.addChild(fighterLayer);
   cameraRoot.addChild(vfxLayer);
   cameraRoot.addChild(popupLayer);
 
   let playerSlot: ActiveSlotRuntime | null = null;
   let enemySlot: ActiveSlotRuntime | null = null;
+  const transientHurtSides = new Set<'player' | 'enemy'>();
 
-  // Solo Hit-Cut persistent visual rig
-  let soloActiveRef: FighterVisualRef | null = null;
-  let soloPendingHurtTex: Texture | null = null;
-  let soloHurtPath: string | null = null;
-
-  const disposeSoloRig = () => {
-    if (soloActiveRef) {
-      gsap.killTweensOf([
-        soloActiveRef.root,
-        soloActiveRef.visualWrap,
-        soloActiveRef.visualWrap.scale,
-        soloActiveRef.sprite,
-        soloActiveRef.sprite.scale,
-        soloActiveRef.shadow,
-        soloActiveRef.shadow.scale,
-      ]);
-      soloActiveRef.root.removeFromParent();
-      soloActiveRef.root.destroy({ children: true });
-      soloActiveRef = null;
+  const rebuildBreathTimeline = (slot: ActiveSlotRuntime) => {
+    slot.breathTl?.kill();
+    slot.visual.sprite.scale.set(slot.visual.baseScaleX, slot.visual.baseScaleY);
+    const breathTl = createV2Timeline({ repeat: -1, yoyo: true });
+    breathTl.to(slot.visual.sprite.scale, {
+      y: slot.visual.baseScaleY * 1.028,
+      x: slot.visual.baseScaleX * 0.985,
+      duration: slot.side === 'player' ? 1.32 : 1.46,
+      ease: 'sine.inOut',
+    });
+    if (qualityState.reducedMotionActive) {
+      breathTl.pause(0);
     }
-    soloPendingHurtTex = null;
-    soloHurtPath = null;
-    soloCutLayer.visible = false;
-    soloFighterHost.visible = false;
-    duelLayer.visible = true;
+    slot.breathTl = breathTl;
   };
 
-  const soloCut: SoloCutRig = {
-    prepare(defender, hurtTex) {
-      disposeSoloRig();
-      // Build centered Solo Cut rig offscreen while wide two-shot remains visible until `show()`
-      duelLayer.visible = true;
-      soloCutLayer.visible = false;
-      soloFighterHost.visible = false;
+  const applySlotTextureInPlace = (slot: ActiveSlotRuntime, tex: Texture, assetPath: string) => {
+    if (slot.visual.sprite.destroyed) return;
+    const placement = resolveSpritePlacement(
+      assetPath,
+      slot.visual.baseX,
+      slot.visual.baseY,
+      FIGHTER_TARGET_H,
+      slot.visual.flipX,
+    );
+    slot.visual.sprite.texture = tex;
+    slot.visual.sprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
+    const nextScaleX = (placement.drawWidth / Math.max(1, tex.width)) * (slot.visual.flipX ? -1 : 1);
+    const nextScaleY = placement.drawHeight / Math.max(1, tex.height);
+    slot.visual.baseScaleX = nextScaleX;
+    slot.visual.baseScaleY = nextScaleY;
+    slot.visual.sprite.scale.set(nextScaleX, nextScaleY);
+    slot.visual.opticalX = placement.opticalX;
+    slot.visual.opticalY = placement.opticalY;
+    slot.visual.assetPath = assetPath;
+    slot.assetPath = assetPath;
+  };
 
-      const placement = resolveSpritePlacement(
-        defender.assetPath,
-        SOLO_CENTER_X,
-        SOLO_FEET_Y,
-        SOLO_FIGHTER_H,
-        defender.flipX,
-      );
+  const swapFighterToHurt = (side: 'player' | 'enemy', hurtTex: Texture | null, hurtPath: string | null) => {
+    const slot = side === 'player' ? playerSlot : enemySlot;
+    if (!slot || !hurtTex || !hurtPath || slot.visual.sprite.destroyed) return;
+    transientHurtSides.add(side);
+    slot.breathTl?.pause();
+    applySlotTextureInPlace(slot, hurtTex, hurtPath);
+  };
 
-      const root = new Container();
-      root.position.set(SOLO_CENTER_X, SOLO_FEET_Y);
-      soloFighterHost.addChild(root);
-
-      const shadow = new Graphics();
-      shadow
-        .ellipse(0, 4, placement.shadowRx * 1.08, placement.shadowRy * 1.08)
-        .fill({ color: 0x050912, alpha: 0.46 });
-      root.addChild(shadow);
-
-      const visualWrap = new Container();
-      root.addChild(visualWrap);
-
-      const tex = defender.sprite.texture;
-      const sprite = new Sprite(tex);
-      sprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
-      const baseScaleX = (placement.drawWidth / Math.max(1, tex.width)) * (defender.flipX ? -1 : 1);
-      const baseScaleY = placement.drawHeight / Math.max(1, tex.height);
-      sprite.scale.set(baseScaleX, baseScaleY);
-      visualWrap.addChild(sprite);
-
-      soloPendingHurtTex = hurtTex;
-      soloHurtPath = getHurtSpriteAssetPath(defender.speciesId, defender.assetPath.includes('_shiny')) ?? null;
-
-      soloActiveRef = {
-        root,
-        visualWrap,
-        sprite,
-        shadow,
-        baseX: SOLO_CENTER_X,
-        baseY: SOLO_FEET_Y,
-        baseScaleX,
-        baseScaleY,
-        opticalX: placement.opticalX,
-        opticalY: placement.opticalY,
-        speciesId: defender.speciesId,
-        assetPath: defender.assetPath,
-        flipX: defender.flipX,
-      };
-      return soloActiveRef;
-    },
-    show() {
-      if (!soloActiveRef) return;
-      duelLayer.visible = false;
-      soloCutLayer.visible = true;
-      soloFighterHost.visible = true;
-    },
-    swapToHurt() {
-      if (!soloActiveRef || !soloPendingHurtTex || soloActiveRef.sprite.destroyed) return;
-      const hurtPlacement = resolveSpritePlacement(
-        soloHurtPath ?? soloActiveRef.assetPath,
-        SOLO_CENTER_X,
-        SOLO_FEET_Y,
-        SOLO_FIGHTER_H,
-        soloActiveRef.flipX,
-      );
-      soloActiveRef.sprite.texture = soloPendingHurtTex;
-      soloActiveRef.sprite.anchor.set(hurtPlacement.pixiFeetAnchorX, hurtPlacement.pixiFeetAnchorY);
-      const nextScaleX =
-        (hurtPlacement.drawWidth / Math.max(1, soloPendingHurtTex.width)) *
-        (soloActiveRef.flipX ? -1 : 1);
-      const nextScaleY = hurtPlacement.drawHeight / Math.max(1, soloPendingHurtTex.height);
-      soloActiveRef.baseScaleX = nextScaleX;
-      soloActiveRef.baseScaleY = nextScaleY;
-      soloActiveRef.sprite.scale.set(nextScaleX, nextScaleY);
-    },
-    exit() {
-      disposeSoloRig();
-    },
+  const releaseTransientHurt = async (side: 'player' | 'enemy') => {
+    transientHurtSides.delete(side);
+    const slot = side === 'player' ? playerSlot : enemySlot;
+    if (!slot || destroyed) return;
+    const expectedPath = resolveBattleAsset(slot.latestInst);
+    if (slot.assetPath !== expectedPath) {
+      const tex = await loadV2Texture(expectedPath);
+      if (!destroyed && tex && (side === 'player' ? playerSlot : enemySlot) === slot) {
+        applySlotTextureInPlace(slot, tex, expectedPath);
+      }
+    }
+    if (!destroyed && (side === 'player' ? playerSlot : enemySlot) === slot) {
+      rebuildBreathTimeline(slot);
+    }
   };
 
   const disposeSlot = (slot: ActiveSlotRuntime | null) => {
@@ -522,9 +448,15 @@ export async function mountBattleStage(
     if (destroyed) return;
     const assetPath = resolveBattleAsset(inst);
     const prev = side === 'player' ? playerSlot : enemySlot;
-
-    if (prev && prev.uid === inst.uid && prev.assetPath === assetPath && !animateSwitchIn) {
-      return;
+    if (prev && prev.uid === inst.uid) {
+      prev.latestInst = inst;
+      // Preserve transient pain pose while hit-reaction animation holds it
+      if (transientHurtSides.has(side) && !animateSwitchIn) {
+        return;
+      }
+      if (prev.assetPath === assetPath && !animateSwitchIn) {
+        return;
+      }
     }
 
     const tex: Texture | null = await loadV2Texture(assetPath);
@@ -538,20 +470,14 @@ export async function mountBattleStage(
     // In-place texture swap when the SAME fighter swaps normal <-> low-HP hurt sprite
     const latest = side === 'player' ? playerSlot : enemySlot;
     if (latest && latest.uid === inst.uid && !animateSwitchIn) {
-      latest.visual.sprite.texture = tex;
-      latest.visual.sprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
-      const nextScaleX = (placement.drawWidth / Math.max(1, tex.width)) * (flipX ? -1 : 1);
-      const nextScaleY = placement.drawHeight / Math.max(1, tex.height);
-      latest.visual.baseScaleX = nextScaleX;
-      latest.visual.baseScaleY = nextScaleY;
-      latest.visual.sprite.scale.set(nextScaleX, nextScaleY);
-      latest.visual.opticalX = placement.opticalX;
-      latest.visual.opticalY = placement.opticalY;
-      latest.visual.assetPath = assetPath;
-      latest.assetPath = assetPath;
+      latest.latestInst = inst;
+      if (transientHurtSides.has(side)) return;
+      applySlotTextureInPlace(latest, tex, assetPath);
+      rebuildBreathTimeline(latest);
       return;
     }
 
+    transientHurtSides.delete(side);
     disposeSlot(latest);
 
     const root = new Container();
@@ -590,24 +516,15 @@ export async function mountBattleStage(
       flipX,
     };
 
-    const breathTl = createV2Timeline({ repeat: -1, yoyo: true });
-    breathTl.to(sprite.scale, {
-      y: baseScaleY * 1.028,
-      x: baseScaleX * 0.985,
-      duration: side === 'player' ? 1.32 : 1.46,
-      ease: 'sine.inOut',
-    });
-    if (qualityState.reducedMotionActive) {
-      breathTl.pause(0);
-    }
-
     const runtime: ActiveSlotRuntime = {
       side,
       uid: inst.uid,
       assetPath,
+      latestInst: inst,
       visual,
-      breathTl,
+      breathTl: null,
     };
+    rebuildBreathTimeline(runtime);
 
     if (side === 'player') playerSlot = runtime;
     else enemySlot = runtime;
@@ -729,26 +646,35 @@ export async function mountBattleStage(
         onImpactApplyHp();
         return;
       }
-      await playBattleAttackChoreography(
-        {
-          cameraRig,
-          cameraRoot,
-          cinemaLayer,
-          groundVfxLayer,
-          afterimageLayer,
-          vfxLayer,
-          popupLayer,
-          calloutLayer,
-          atlas: vfxAtlas,
-          quality: qualityState,
-          getFighter: (s) => (s === 'player' ? playerSlot?.visual ?? null : enemySlot?.visual ?? null),
-          soloCut,
-          loadHurtTexture: (path) => (path ? loadV2Texture(path) : Promise.resolve(null)),
-          onImpactApplyHp,
-          onImpactHudShake: props.onImpactHudShake,
-        },
-        cue,
-      );
+      playerSlot?.breathTl?.pause();
+      enemySlot?.breathTl?.pause();
+      try {
+        await playBattleAttackChoreography(
+          {
+            cameraRig,
+            cameraRoot,
+            cinemaLayer,
+            groundVfxLayer,
+            afterimageLayer,
+            vfxLayer,
+            popupLayer,
+            calloutLayer,
+            atlas: vfxAtlas,
+            quality: qualityState,
+            getFighter: (s) => (s === 'player' ? playerSlot?.visual ?? null : enemySlot?.visual ?? null),
+            loadHurtTexture: (path) => (path ? loadV2Texture(path) : Promise.resolve(null)),
+            swapFighterToHurt,
+            onImpactApplyHp,
+            onImpactHudShake: props.onImpactHudShake,
+          },
+          cue,
+        );
+      } finally {
+        await Promise.all([
+          releaseTransientHurt('player'),
+          releaseTransientHurt('enemy'),
+        ]);
+      }
     },
     applyQuality(q) {
       qualityState = q;
@@ -772,8 +698,8 @@ export async function mountBattleStage(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      transientHurtSides.clear();
       turnBannerTl?.kill();
-      disposeSoloRig();
       gsap.killTweensOf([cameraRig, cameraRig.scale, cameraRoot]);
       for (const child of [
         ...cinemaLayer.children,
