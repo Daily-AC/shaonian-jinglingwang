@@ -125,6 +125,22 @@ function computeFlightArc(
   return { x0, y0, cx, cy, x1, y1, dist };
 }
 
+/**
+ * Pre-warm the World Map parchment scroll, hero avatar, and all 13 landmark textures
+ * into the shared PixiJS texture cache so opening the World Map is instant with zero flash.
+ */
+export async function prewarmWorldMapTextures(
+  playerGender: 'boy' | 'girl' = 'boy',
+): Promise<void> {
+  const avatarPath =
+    playerGender === 'girl' ? './assets/npcs/hero_girl.png' : './assets/npcs/hero_boy.png';
+  await Promise.all([
+    loadV2Texture('./assets/v2/world-map/scroll_base.png'),
+    loadV2Texture(avatarPath),
+    ...WORLD_MAP_LANDMARKS.map((lm) => loadV2Texture(lm.assetPath)),
+  ]);
+}
+
 export async function mountWorldMapStage(
   props: WorldMapStageProps,
 ): Promise<WorldMapStageController> {

@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { MapId, ServerDef, SpriteInstance } from '../data/types.ts';
 import type { StarterId } from '../data/sprites.ts';
+import { MAPS } from '../data/world.ts';
 import {
   createV2PixiStage,
   getV2TextureCacheSize,
@@ -18,6 +19,8 @@ import {
   type V2PixiStageHandle,
   type V2RendererBackend,
 } from './runtime/pixiApp.ts';
+import { prewarmOverworldScene } from './runtime/scenePrewarmer.ts';
+import { prewarmWorldMapTextures } from './screens/worldMapStage.ts';
 import {
   createV2Timeline,
   getV2QualityState,
@@ -50,6 +53,7 @@ import { ServerSelectV2 } from './onboarding/ServerSelectV2.tsx';
 import { SplashV2, type SplashInfoOverlayKey } from './onboarding/SplashV2.tsx';
 import { PrologueV2 } from './ceremony/PrologueV2.tsx';
 import { StarterSelectV2 } from './ceremony/StarterSelectV2.tsx';
+import { OverworldV2 } from './overworld/OverworldV2.tsx';
 import {
   BattleDefeatPlate,
   BattleVictoryPlate,
@@ -78,6 +82,8 @@ type V2ScreenMode =
   | 'prologue'
   | 'starter_select'
   | 'loading'
+  | 'world_hud'
+  | 'home_hud'
   | 'battle'
   | 'world_map'
   | 'victory'
@@ -98,6 +104,8 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'prologue') return 'prologue';
   if (raw === 'starter_select') return 'starter_select';
   if (raw === 'loading') return 'loading';
+  if (raw === 'world_hud') return 'world_hud';
+  if (raw === 'home_hud') return 'home_hud';
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
   if (raw === 'world_map') return 'world_map';
@@ -106,6 +114,15 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'ev_allocator') return 'ev_allocator';
   if (raw === 'mega_evo') return 'mega_evo';
   return 'battle';
+}
+
+function readInitialMapId(mode: V2ScreenMode): MapId {
+  if (mode === 'home_hud') return 'home';
+  if (typeof window !== 'undefined') {
+    const raw = new URLSearchParams(window.location.search).get('map');
+    if (raw && raw in MAPS) return raw as MapId;
+  }
+  return mode === 'world_hud' ? 'shanbei' : 'shanbei';
 }
 
 function readInitialPrologueAct(): 0 | 1 | 2 | null {
@@ -234,11 +251,22 @@ export const V2Root: React.FC = () => {
   const [evPool, setEvPool] = useState<number>(120);
   const [megaCandidateId, setMegaCandidateId] = useState<string | undefined>(undefined);
 
-  // 1.1 World Map preview state (driven by real MapIds & gym badge IDs; all 13 islands freely A->B reachable)
-  const [currentMapId, setCurrentMapId] = useState<MapId>('shanbei');
+  // 1.1 World Map & 3.1 Overworld / Home state
+  const [currentMapId, setCurrentMapId] = useState<MapId>(() => readInitialMapId(readInitialV2Mode()));
+  const [worldMapOverlayOpen, setWorldMapOverlayOpen] = useState(false);
+  const [playerPearls, setPlayerPearls] = useState(4280);
   const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
   const [simulateMapError, setSimulateMapError] = useState<string | null>(null);
   const [loadedLandmarks, setLoadedLandmarks] = useState(0);
+
+  const followSpeciesId = activeTrainer?.partyPreview?.[0]?.speciesId ?? starterChoice;
+
+  // Tier 1 & 2 Load-Before-Switch: while LoadingV2 plays, warm target Overworld + WorldMap into Pixi GPU cache
+  useEffect(() => {
+    if (screenMode !== 'loading') return;
+    void prewarmOverworldScene(currentMapId, playerGender, followSpeciesId);
+    void prewarmWorldMapTextures(playerGender);
+  }, [screenMode, currentMapId, playerGender, followSpeciesId]);
 
   const ownedBadges = useMemo(() => ['badge_victory', 'badge_flame'], []);
   const activeQuestTargetMapId: MapId = 'qijie';
@@ -265,24 +293,26 @@ export const V2Root: React.FC = () => {
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
       phase:
-        screenMode === 'prologue' || screenMode === 'starter_select'
-          ? '2.4'
-          : screenMode === 'login' ||
-              screenMode === 'register' ||
-              screenMode === 'char_select' ||
-              screenMode === 'server_select'
-            ? '2.3'
-            : screenMode === 'loading'
-              ? '2.2'
-              : screenMode === 'splash'
-                ? '2.1'
-                : screenMode === 'phase0'
-                  ? '0'
-                  : screenMode === 'world_map'
-                    ? '1.1'
-                    : screenMode === 'battle'
-                      ? '1.3'
-                      : '1.4',
+        screenMode === 'world_hud' || screenMode === 'home_hud'
+          ? '3.1'
+          : screenMode === 'prologue' || screenMode === 'starter_select'
+            ? '2.4'
+            : screenMode === 'login' ||
+                screenMode === 'register' ||
+                screenMode === 'char_select' ||
+                screenMode === 'server_select'
+              ? '2.3'
+              : screenMode === 'loading'
+                ? '2.2'
+                : screenMode === 'splash'
+                  ? '2.1'
+                  : screenMode === 'phase0'
+                    ? '0'
+                    : screenMode === 'world_map'
+                      ? '1.1'
+                      : screenMode === 'battle'
+                        ? '1.3'
+                        : '1.4',
       screen: screenMode,
       battleMode,
       backend,
@@ -417,9 +447,17 @@ export const V2Root: React.FC = () => {
     };
   }, [screenMode, quality.tier, quality.reducedMotionActive, showOverlayGuides, pulseSeq]);
 
-  const handleWorldMapTravel = useCallback((targetMapId: MapId) => {
-    setCurrentMapId(targetMapId);
-  }, []);
+  const handleWorldMapTravel = useCallback(
+    (targetMapId: MapId) => {
+      void prewarmOverworldScene(targetMapId, playerGender, followSpeciesId);
+      setCurrentMapId(targetMapId);
+      if (worldMapOverlayOpen) {
+        setWorldMapOverlayOpen(false);
+        setScreenMode(targetMapId === 'home' ? 'home_hud' : 'world_hud');
+      }
+    },
+    [worldMapOverlayOpen, playerGender, followSpeciesId],
+  );
 
   const handleWorldMapReady = useCallback(
     (info: { backend: string; loadedLandmarks: number }) => {
@@ -588,6 +626,7 @@ export const V2Root: React.FC = () => {
             onConfirmStarter={(pickedId) => {
               setStarterChoice(pickedId);
               setPendingStarterCeremony(false);
+              setCurrentMapId('home');
               setActiveTrainer((prev) =>
                 prev
                   ? {
@@ -600,7 +639,7 @@ export const V2Root: React.FC = () => {
                   : prev,
               );
               setLoadingPreset('loading');
-              setLoadingBackdrop('./assets/maps/story_ch1_gymtour_ghibli.jpg');
+              setLoadingBackdrop('./assets/maps/map_home_ghibli.jpg');
               setLoadingAutoProceed(true);
               setScreenMode('loading');
             }}
@@ -619,9 +658,40 @@ export const V2Root: React.FC = () => {
             backdropPath={loadingBackdrop}
             autoProceedOnComplete={loadingAutoProceed}
             onComplete={() => {
-              setScreenMode('world_map');
+              setScreenMode(currentMapId === 'home' ? 'home_hud' : 'world_hud');
             }}
             onExit={() => {
+              setScreenMode('hub');
+            }}
+            onStageReady={handleBattleReady}
+          />
+        )}
+
+        {(screenMode === 'world_hud' || screenMode === 'home_hud') && (
+          <OverworldV2
+            mapId={currentMapId}
+            playerName={activeTrainer?.playerName ?? '星焰少年'}
+            playerGender={playerGender}
+            followSpeciesId={followSpeciesId}
+            pearls={playerPearls}
+            badgeCount={activeTrainer?.badgeCount ?? ownedBadges.length}
+            onMapChange={(nextId) => {
+              setCurrentMapId(nextId);
+              setScreenMode(nextId === 'home' ? 'home_hud' : 'world_hud');
+            }}
+            onOpenWorldMap={() => {
+              setSimulateMapError(null);
+              setWorldMapOverlayOpen(true);
+            }}
+            onStartWildBattle={() => {
+              setBattleMode('wild');
+              setBattleRunSeq((n) => n + 1);
+              setScreenMode('battle');
+            }}
+            onOpenEvWorkshop={() => setScreenMode('ev_allocator')}
+            onGainPearls={(amt) => setPlayerPearls((p) => p + amt)}
+            onExitToHub={() => {
+              setWorldMapOverlayOpen(false);
               setScreenMode('hub');
             }}
             onStageReady={handleBattleReady}
@@ -694,7 +764,7 @@ export const V2Root: React.FC = () => {
           />
         )}
 
-        {screenMode === 'world_map' && (
+        {(screenMode === 'world_map' || worldMapOverlayOpen) && (
           <WorldMapV2
             currentMapId={currentMapId}
             serverLabel={selectedServerLabel}
@@ -705,7 +775,11 @@ export const V2Root: React.FC = () => {
             onTravel={handleWorldMapTravel}
             onClose={() => {
               setSimulateMapError(null);
-              setScreenMode('hub');
+              if (worldMapOverlayOpen) {
+                setWorldMapOverlayOpen(false);
+              } else {
+                setScreenMode('hub');
+              }
             }}
             onStageReady={handleWorldMapReady}
           />
@@ -725,6 +799,39 @@ export const V2Root: React.FC = () => {
                   type="button"
                   className="v2-btn v2-btn--primary"
                   onClick={() => {
+                    setCurrentMapId('shanbei');
+                    setWorldMapOverlayOpen(false);
+                    setScreenMode('world_hud');
+                  }}
+                >
+                  3.1 大世界舞台（扇贝镇）
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => {
+                    setCurrentMapId('route11');
+                    setWorldMapOverlayOpen(false);
+                    setScreenMode('world_hud');
+                  }}
+                >
+                  3.1 野外明雷（11号公路）
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => {
+                    setCurrentMapId('home');
+                    setWorldMapOverlayOpen(false);
+                    setScreenMode('home_hud');
+                  }}
+                >
+                  3.1 我的小屋舞台
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
+                  onClick={() => {
                     setProloguePinnedAct(null);
                     setScreenMode('prologue');
                   }}
@@ -733,7 +840,7 @@ export const V2Root: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  className="v2-btn v2-btn--primary"
+                  className="v2-btn v2-btn--secondary"
                   onClick={() => setScreenMode('starter_select')}
                 >
                   2.4 三主宠仪式

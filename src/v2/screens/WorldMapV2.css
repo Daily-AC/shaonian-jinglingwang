@@ -16,11 +16,28 @@
   font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
 }
 
+.v2-wmap-underlay {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 1;
+}
+
 .v2-wmap-pixi {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.v2-wmap-pixi--ready {
+  opacity: 1;
 }
 
 /* Hand-painted ink brush X close button (open parchment area left of corner filigree) */

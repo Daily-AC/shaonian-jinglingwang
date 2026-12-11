@@ -1,0 +1,601 @@
+/* ==========================================================================
+   V2 3.1 Overworld & Home Bedroom Live Stage + Permanent HUD (.v2-ow-*)
+   82%+ unobstructed sunlit town/home vista, 100% genuine RGBA art chrome,
+   Big-Type >= 15px floor, strict progressive disclosure, ZERO CSS box-chrome.
+   ========================================================================== */
+
+.v2-ow-root {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  user-select: none;
+  background-color: #8fd2f8;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  color: #1f2b52;
+}
+
+.v2-ow-underlay {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  object-fit: cover;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ow-pixi-host {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.v2-ow-pixi-host--ready {
+  opacity: 1;
+}
+
+.v2-ow-pixi-host canvas {
+  display: block;
+  width: 1280px;
+  height: 720px;
+}
+
+/* Shared 3-Slice Pill Art Helper (scoped strictly to .v2-ow-*) */
+.v2-ow-pill-art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ow-pill-cap {
+  flex: 0 0 auto;
+  height: 100%;
+  width: auto;
+  display: block;
+}
+
+.v2-ow-pill-mid {
+  flex: 1 1 auto;
+  min-width: 10px;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  margin-left: -1px;
+  margin-right: -1px;
+}
+
+/* ==================== TOP HUD BAND ==================== */
+.v2-ow-top-band {
+  position: absolute;
+  top: 12px;
+  left: 18px;
+  right: 18px;
+  display: grid;
+  grid-template-columns: 360px 1fr 360px;
+  align-items: start;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.v2-ow-top-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* Winged Trainer Avatar Crest (`hud_avatar_bar.png` 560x174, circle center at 15.5%, 50%) */
+.v2-ow-avatar-bar {
+  position: relative;
+  width: 318px;
+  height: 98px;
+  pointer-events: auto;
+  filter: drop-shadow(0 6px 12px rgba(24, 48, 86, 0.32));
+}
+
+.v2-ow-avatar-bar-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ow-avatar-portrait {
+  position: absolute;
+  left: 15.5%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  z-index: 1;
+}
+
+.v2-ow-avatar-img {
+  width: 90px;
+  height: 90px;
+  object-fit: contain;
+  object-position: top center;
+  transform: translateY(-2px);
+}
+
+.v2-ow-avatar-meta {
+  position: absolute;
+  left: 104px;
+  right: 54px;
+  top: 25px;
+  height: 48px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+
+.v2-ow-trainer-name {
+  font-size: 18px;
+  line-height: 1.15;
+  font-weight: 900;
+  color: #1c315e;
+  white-space: nowrap;
+}
+
+.v2-ow-trainer-stats {
+  font-size: 15px;
+  line-height: 1.15;
+  font-weight: 800;
+  color: #8a5018;
+  white-space: nowrap;
+}
+
+/* Collapsible 1-line Active Quest Ribbon */
+.v2-ow-quest-row {
+  padding-left: 14px;
+  pointer-events: auto;
+}
+
+.v2-ow-quest-pill {
+  position: relative;
+  min-height: 44px;
+  padding: 0 24px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  font-family: inherit;
+  filter: drop-shadow(0 4px 8px rgba(24, 48, 86, 0.25));
+  transition: transform 0.16s ease;
+}
+
+.v2-ow-quest-pill:hover {
+  transform: translateX(2px);
+}
+
+.v2-ow-quest-text {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #2c2648;
+  white-space: nowrap;
+}
+
+.v2-ow-quest-star {
+  color: #e68612;
+  font-size: 15px;
+}
+
+/* Top-Center: Curved Location Scroll */
+.v2-ow-top-center {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.v2-ow-loc-ribbon {
+  position: relative;
+  width: 288px;
+  height: 86px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  font-family: inherit;
+  filter: drop-shadow(0 6px 12px rgba(20, 42, 76, 0.34));
+  transition: transform 0.18s ease;
+}
+
+.v2-ow-loc-ribbon:hover {
+  transform: scale(1.04);
+}
+
+.v2-ow-loc-ribbon-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+}
+
+.v2-ow-loc-text {
+  position: absolute;
+  top: 6px;
+  left: 52px;
+  right: 52px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 900;
+  color: #1c315e;
+  white-space: nowrap;
+}
+
+/* Top-Right: Progressive-Disclosure Medallions + Expandable Pill Drawer */
+.v2-ow-top-right {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.v2-ow-top-medal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  font-family: inherit;
+  transition: transform 0.18s ease, filter 0.18s ease;
+  filter: drop-shadow(0 5px 10px rgba(20, 42, 76, 0.32));
+}
+
+.v2-ow-top-medal:hover {
+  transform: translateY(-2px) scale(1.07);
+}
+
+.v2-ow-top-medal-img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-ow-medal-label {
+  font-size: 15px;
+  line-height: 1.1;
+  font-weight: 900;
+  color: #fffef5;
+  text-shadow:
+    -1.6px -1.6px 0 #1a3b70,
+    1.6px -1.6px 0 #1a3b70,
+    -1.6px 1.6px 0 #1a3b70,
+    1.6px 1.6px 0 #1a3b70,
+    0 3px 6px rgba(10, 28, 56, 0.55);
+}
+
+.v2-ow-more-drawer {
+  position: relative;
+  height: 50px;
+  margin-top: 4px;
+  padding: 0 24px;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: auto;
+  filter: drop-shadow(0 6px 12px rgba(20, 42, 76, 0.3));
+}
+
+.v2-ow-more-items {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.v2-ow-more-btn {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  color: #1f335c;
+  white-space: nowrap;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.v2-ow-more-btn:hover {
+  color: #d45210;
+  transform: scale(1.06);
+}
+
+/* ==================== NON-BLOCKING SUNLIT TOAST ==================== */
+.v2-ow-toast {
+  position: absolute;
+  top: 102px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 320px;
+  max-width: 720px;
+  min-height: 48px;
+  padding: 6px 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 14;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(20, 42, 76, 0.34));
+}
+
+.v2-ow-toast-text {
+  position: relative;
+  z-index: 1;
+  font-size: 17px;
+  font-weight: 900;
+  color: #24213e;
+  text-align: center;
+}
+
+/* ==================== BOTTOM HUD BAND ==================== */
+.v2-ow-bottom-band {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 10px;
+  height: 118px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Bottom-Left: Compact 3-Slice Chat & Quick-Emote Pill */
+.v2-ow-chat-pill {
+  position: relative;
+  width: 286px;
+  height: 48px;
+  margin-bottom: 10px;
+  padding: 0 18px 0 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  filter: drop-shadow(0 6px 12px rgba(24, 46, 82, 0.3));
+}
+
+.v2-ow-chat-input {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  color: #1f2442;
+}
+
+.v2-ow-chat-input::placeholder {
+  color: #8c7862;
+  font-weight: 700;
+}
+
+.v2-ow-chat-send {
+  position: relative;
+  z-index: 1;
+  min-width: 48px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  color: #d64e10;
+  white-space: nowrap;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.v2-ow-chat-send:hover {
+  color: #9e3202;
+  transform: scale(1.08);
+}
+
+/* Bottom-Center-Left: Iconic 2014 Circular World Map Nautical Compass */
+.v2-ow-compass-btn {
+  position: relative;
+  width: 106px;
+  height: 116px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  font-family: inherit;
+  filter: drop-shadow(0 8px 16px rgba(14, 42, 82, 0.42));
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.v2-ow-compass-btn:hover {
+  transform: translateY(-4px) scale(1.07);
+  filter: drop-shadow(0 12px 22px rgba(56, 178, 255, 0.58));
+}
+
+.v2-ow-compass-btn:focus-visible {
+  outline: 3px solid #ffe46b;
+  outline-offset: 4px;
+}
+
+.v2-ow-compass-img {
+  width: 94px;
+  height: 94px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-ow-compass-label {
+  font-size: 16px;
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #fffef5;
+  text-shadow:
+    -1.8px -1.8px 0 #134078,
+    1.8px -1.8px 0 #134078,
+    -1.8px 1.8px 0 #134078,
+    1.8px 1.8px 0 #134078,
+    0 3px 6px rgba(10, 28, 56, 0.65);
+}
+
+/* Bottom-Right: Sweeping Winged Sunlit Action Dock (`hud_dock_rail.png` 760x184) */
+.v2-ow-dock {
+  position: relative;
+  width: 688px;
+  height: 102px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: auto;
+  filter: drop-shadow(0 8px 16px rgba(24, 46, 82, 0.34));
+}
+
+.v2-ow-dock--home {
+  width: 604px;
+}
+
+.v2-ow-dock-rail-bg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 82px;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ow-dock-items {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 0 96px 13px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+.v2-ow-dock-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 66px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+.v2-ow-dock-btn:hover {
+  transform: translateY(-5px) scale(1.08);
+  filter: drop-shadow(0 6px 12px rgba(235, 142, 24, 0.45));
+}
+
+.v2-ow-dock-btn:focus-visible {
+  outline: 2px solid #e68214;
+  outline-offset: 2px;
+}
+
+.v2-ow-dock-icon {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 4px 8px rgba(48, 30, 12, 0.3));
+}
+
+.v2-ow-dock-ring-wrap {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 4px 8px rgba(48, 30, 12, 0.3));
+}
+
+.v2-ow-dock-ring-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.v2-ow-dock-ring-glyph {
+  position: relative;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  transform: translateX(1px);
+}
+
+.v2-ow-dock-label {
+  font-size: 16px;
+  line-height: 1.1;
+  font-weight: 900;
+  color: #1c2e5a;
+  white-space: nowrap;
+  text-shadow:
+    -1.2px -1.2px 0 #fffef6,
+    1.2px -1.2px 0 #fffef6,
+    -1.2px 1.2px 0 #fffef6,
+    1.2px 1.2px 0 #fffef6;
+}

@@ -304,7 +304,19 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
       }}
     >
       <span className="v2-wmap-sr-only" tabIndex={-1} data-v2-autofocus="true" />
-      <div ref={pixiHostRef} className="v2-wmap-pixi" />
+      {/* Seamless parchment scroll underlay — prevents any black-box loading flash before PixiJS first frame */}
+      {status !== 'error' && (
+        <img
+          src={assetUrl('./assets/v2/world-map/scroll_base.png')}
+          alt=""
+          className="v2-wmap-underlay"
+          aria-hidden="true"
+        />
+      )}
+      <div
+        ref={pixiHostRef}
+        className={`v2-wmap-pixi${status === 'ready' ? ' v2-wmap-pixi--ready' : ''}`}
+      />
 
       {/* Top-right hand-painted brush X escape hatch */}
       <button
@@ -490,17 +502,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         ))}
       </div>
 
-      {/* Loading state */}
-      {status === 'loading' && (
-        <div className="v2-wmap-state-overlay" role="status" aria-live="polite">
-          <div className="v2-wmap-state-card">
-            <h3 className="v2-wmap-state-title">正在展开趣丸岛航海图…</h3>
-            <p className="v2-wmap-state-msg">载入羊皮纸卷轴与 13 座微缩地标</p>
-          </div>
-        </div>
-      )}
-
-      {/* Error / Retry state */}
+      {/* Error / Retry state (never flashes a loading rectangle during normal transitions) */}
       {status === 'error' && (
         <div className="v2-wmap-state-overlay" role="alert">
           <div className="v2-wmap-state-card">
