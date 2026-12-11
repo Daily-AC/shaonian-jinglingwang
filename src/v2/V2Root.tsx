@@ -37,6 +37,7 @@ import {
   V2_BATTLE_PRESET_BY_ID,
   type V2BattleMode,
 } from './battle/battleTypes.ts';
+import { LoadingV2, type LoadingV2PresetState } from './onboarding/LoadingV2.tsx';
 import { SplashV2, type SplashInfoOverlayKey } from './onboarding/SplashV2.tsx';
 import {
   BattleDefeatPlate,
@@ -59,6 +60,7 @@ const STAGE_H = 720;
 
 type V2ScreenMode =
   | 'splash'
+  | 'loading'
   | 'battle'
   | 'world_map'
   | 'victory'
@@ -72,6 +74,7 @@ function readInitialV2Mode(): V2ScreenMode {
   if (typeof window === 'undefined') return 'battle';
   const raw = new URLSearchParams(window.location.search).get('screen');
   if (raw === 'splash') return 'splash';
+  if (raw === 'loading') return 'loading';
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
   if (raw === 'world_map') return 'world_map';
@@ -87,6 +90,26 @@ function readInitialSplashInfo(): SplashInfoOverlayKey | null {
   const raw = new URLSearchParams(window.location.search).get('info');
   if (raw === 'fav' || raw === 'desktop' || raw === 'parents') return raw;
   return null;
+}
+
+function readInitialLoadingPreset(): LoadingV2PresetState {
+  if (typeof window === 'undefined') return 'loading';
+  const raw = new URLSearchParams(window.location.search).get('state');
+  if (raw === 'mid' || raw === 'complete' || raw === 'error' || raw === 'live') return raw;
+  return 'loading';
+}
+
+function readInitialLoadingProgress(): number {
+  if (typeof window === 'undefined') return 64;
+  const raw = Number(new URLSearchParams(window.location.search).get('progress'));
+  return Number.isFinite(raw) && raw > 0 ? Math.max(5, Math.min(95, raw)) : 64;
+}
+
+function readInitialLoadingBackdrop(): string {
+  if (typeof window === 'undefined') return './assets/maps/splash_cover.jpg';
+  const raw = new URLSearchParams(window.location.search).get('backdrop');
+  if (raw === 'map') return './assets/maps/story_ch1_gymtour_ghibli.jpg';
+  return './assets/maps/splash_cover.jpg';
 }
 
 function readInitialBattlePreset(): V2BattleMode {
@@ -120,6 +143,16 @@ export const V2Root: React.FC = () => {
   const [splashInfoOpen, setSplashInfoOpen] = useState<SplashInfoOverlayKey | null>(() =>
     readInitialSplashInfo(),
   );
+
+  // 2.2 Unified 9-Ball Loading Screen preview state
+  const [loadingPreset, setLoadingPreset] = useState<LoadingV2PresetState>(() =>
+    readInitialLoadingPreset(),
+  );
+  const [loadingProgress] = useState<number>(() => readInitialLoadingProgress());
+  const [loadingBackdrop, setLoadingBackdrop] = useState<string>(() =>
+    readInitialLoadingBackdrop(),
+  );
+  const [loadingAutoProceed, setLoadingAutoProceed] = useState(false);
 
   // 1.2 Battle Core Stage preview state
   const [battleMode, setBattleMode] = useState<V2BattleMode>(() => readInitialBattlePreset());
@@ -163,15 +196,17 @@ export const V2Root: React.FC = () => {
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
       phase:
-        screenMode === 'splash'
-          ? '2.1'
-          : screenMode === 'phase0'
-            ? '0'
-            : screenMode === 'world_map'
-              ? '1.1'
-              : screenMode === 'battle'
-                ? '1.3'
-                : '1.4',
+        screenMode === 'loading'
+          ? '2.2'
+          : screenMode === 'splash'
+            ? '2.1'
+            : screenMode === 'phase0'
+              ? '0'
+              : screenMode === 'world_map'
+                ? '1.1'
+                : screenMode === 'battle'
+                  ? '1.3'
+                  : '1.4',
       screen: screenMode,
       battleMode,
       backend,
@@ -347,7 +382,10 @@ export const V2Root: React.FC = () => {
             initialInfoOpen={splashInfoOpen}
             onStart={() => {
               setSplashInfoOpen(null);
-              setScreenMode('world_map');
+              setLoadingPreset('loading');
+              setLoadingBackdrop('./assets/maps/splash_cover.jpg');
+              setLoadingAutoProceed(true);
+              setScreenMode('loading');
             }}
             onRegister={() => {
               setSplashInfoOpen(null);
@@ -357,6 +395,24 @@ export const V2Root: React.FC = () => {
               setSplashInfoOpen(null);
               setScreenMode('hub');
             }}
+          />
+        )}
+
+        {screenMode === 'loading' && (
+          <LoadingV2
+            presetState={loadingPreset}
+            initialProgress={loadingProgress}
+            backdropPath={loadingBackdrop}
+            autoProceedOnComplete={loadingAutoProceed}
+            onComplete={() => {
+              setLoadingAutoProceed(false);
+              setScreenMode('world_map');
+            }}
+            onExit={() => {
+              setLoadingAutoProceed(false);
+              setScreenMode('hub');
+            }}
+            onStageReady={handleBattleReady}
           />
         )}
 
@@ -456,6 +512,18 @@ export const V2Root: React.FC = () => {
                 <button
                   type="button"
                   className="v2-btn v2-btn--primary"
+                  onClick={() => {
+                    setLoadingPreset('loading');
+                    setLoadingBackdrop('./assets/maps/splash_cover.jpg');
+                    setLoadingAutoProceed(false);
+                    setScreenMode('loading');
+                  }}
+                >
+                  2.2 一体化加载屏
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
                   onClick={() => {
                     setSplashInfoOpen(null);
                     setScreenMode('splash');

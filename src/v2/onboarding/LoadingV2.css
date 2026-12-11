@@ -1,0 +1,253 @@
+/* ==========================================================================
+   V2 2.2 Unified 9-Ball Loading Screen (.v2-ld-*)
+   Zero boxy cards/bottom plaques, Big-Type >= 15px floor, zero backdrop-filter,
+   zero `transition: all`, strict 1280x720 stage discipline.
+   ========================================================================== */
+
+.v2-ld-root {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  user-select: none;
+  background-color: #070b16;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+.v2-ld-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.42;
+  transform: scale(1.02);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ld-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 68% 46% at 50% 52%, rgba(9, 14, 28, 0.46) 0%, rgba(5, 8, 18, 0.86) 100%),
+    linear-gradient(180deg, rgba(4, 7, 15, 0.72) 0%, rgba(6, 10, 22, 0.34) 44%, rgba(5, 8, 18, 0.84) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.v2-ld-pixi-host {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  z-index: 2;
+}
+
+.v2-ld-pixi-host canvas {
+  display: block;
+  width: 1280px;
+  height: 720px;
+}
+
+.v2-ld-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* Top-center luminous percentage (comfortably above companion jump apex) */
+.v2-ld-percent-row {
+  position: absolute;
+  top: 114px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 16px;
+}
+
+.v2-ld-percent-num {
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 2px;
+  color: #fffaf0;
+  text-shadow:
+    0 3px 0 #1a1208,
+    0 5px 14px rgba(0, 0, 0, 0.92),
+    0 0 26px rgba(255, 206, 98, 0.42);
+}
+
+.v2-ld-percent-num.is-complete {
+  color: #ffe791;
+  text-shadow:
+    0 3px 0 #3d2105,
+    0 6px 18px rgba(0, 0, 0, 0.92),
+    0 0 34px rgba(255, 210, 96, 0.78);
+}
+
+.v2-ld-percent-num.is-error {
+  color: #ffb182;
+  text-shadow:
+    0 3px 0 #3a1208,
+    0 5px 14px rgba(0, 0, 0, 0.92),
+    0 0 24px rgba(255, 114, 62, 0.55);
+}
+
+.v2-ld-star-counter {
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffe07c;
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.95),
+    0 0 14px rgba(255, 212, 92, 0.7);
+}
+
+.v2-ld-cheer-toast {
+  position: absolute;
+  top: 184px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffe8a3;
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.96),
+    0 0 14px rgba(255, 198, 84, 0.55);
+}
+
+/* Directly beneath the 9-ball energy row */
+.v2-ld-status-zone {
+  position: absolute;
+  top: 446px;
+  left: 80px;
+  right: 80px;
+  text-align: center;
+}
+
+.v2-ld-status-title {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: #fffdf8;
+  text-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.96),
+    0 0 18px rgba(0, 0, 0, 0.82);
+}
+
+.v2-ld-status-title.is-complete {
+  color: #ffe694;
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.96),
+    0 0 22px rgba(255, 206, 94, 0.45);
+}
+
+.v2-ld-status-title.is-error {
+  color: #ffbc92;
+}
+
+.v2-ld-status-meta {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #d6e1f4;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+/* Hand-painted ActionPlateButton row for complete / error recovery */
+.v2-ld-actions {
+  position: absolute;
+  top: 522px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  pointer-events: auto;
+}
+
+/* Borderless floating tip text (zero rectangular bottom plaque!) */
+.v2-ld-tip-btn {
+  position: absolute;
+  bottom: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 1120px;
+  min-height: 44px;
+  padding: 6px 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  color: #faeec9;
+  font-family: inherit;
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: 700;
+  text-align: center;
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.98),
+    0 0 16px rgba(0, 0, 0, 0.88);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.v2-ld-tip-btn:hover {
+  color: #fff6d9;
+  transform: translateX(-50%) translateY(-1px);
+}
+
+.v2-ld-tip-btn:focus-visible {
+  outline: 2px solid #ffd875;
+  outline-offset: 4px;
+}
+
+.v2-ld-tip-star {
+  flex-shrink: 0;
+  font-size: 20px;
+  color: #ffd56b;
+  text-shadow: 0 0 12px rgba(255, 213, 107, 0.78);
+}
+
+.v2-ld-tip-text {
+  max-width: 1000px;
+}
+
+.v2-ld-micro-hint {
+  position: absolute;
+  bottom: 20px;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: rgba(206, 218, 240, 0.82);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96);
+}
+
+/* When error/complete CTA row is active, lower tip slightly to preserve generous vertical breathing */
+.v2-ld-root--error .v2-ld-tip-btn,
+.v2-ld-root--complete .v2-ld-tip-btn {
+  bottom: 24px;
+}
+
+.v2-ld-root.is-reduced-motion .v2-ld-tip-btn {
+  transition: none;
+}
