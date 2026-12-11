@@ -398,10 +398,9 @@ export const V2Root: React.FC = () => {
     return subscribeV2Quality(setQuality);
   }, []);
 
-  // Universal full-bleed responsive scaling across player screens (0px black bars on MacBook 16:10 & ultrawide);
-  // keep `contain` for dev hub/phase0 and battle (battle full-bleed ships in Batch 4).
-  const isFullBleedScreen =
-    screenMode !== 'hub' && screenMode !== 'phase0' && screenMode !== 'battle';
+  // Universal full-bleed responsive scaling across ALL player screens (0px black bars on MacBook 16:10 & ultrawide);
+  // keep `contain` only for developer hub / phase0 workbench.
+  const isFullBleedScreen = screenMode !== 'hub' && screenMode !== 'phase0';
 
   useEffect(() => {
     const updateScale = () => {

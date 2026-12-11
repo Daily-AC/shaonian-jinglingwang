@@ -300,10 +300,9 @@ export async function mountBattleStage(
     bgLayer.addChild(bgSprite);
   }
 
+  // Subtle sunlit daytime atmospheric glaze (zero dark navy veil or horizontal ceiling bar!)
   const atmosShade = new Graphics();
-  atmosShade.rect(-360, -220, STAGE_W + 720, STAGE_H + 440).fill({ color: 0x090f1d, alpha: 0.4 });
-  atmosShade.rect(-360, -220, STAGE_W + 720, 338).fill({ color: 0x050811, alpha: 0.4 });
-  atmosShade.rect(-360, 560, STAGE_W + 720, 380).fill({ color: 0x050811, alpha: 0.6 });
+  atmosShade.rect(-360, -220, STAGE_W + 720, STAGE_H + 440).fill({ color: 0xfff8e2, alpha: 0.06 });
   bgLayer.addChild(atmosShade);
 
   // L1: Weather motes

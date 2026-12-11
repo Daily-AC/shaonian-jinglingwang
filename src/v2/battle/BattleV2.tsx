@@ -60,6 +60,10 @@ import {
   BattleVictoryPlate,
 } from '../postbattle/BattleSettlementV2.tsx';
 import {
+  ActionPlateButton,
+  getSunnyTile9SliceStyle,
+} from '../postbattle/OpticalSprite.tsx';
+import {
   buildDefeatSummary,
   V2_MEGA_CANDIDATES,
   type V2DefeatSummary,
@@ -180,6 +184,21 @@ function getBestPartyCounterTag(
   if (worstDef > 1) return 'weak';
   return null;
 }
+
+/** Sunlit 3-slice cream-gold micro capsule backing for weather & party Pokéball holsters. */
+const BattleSunnyPill: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => (
+  <span className={`v2-bat-sunny-pill${className ? ` ${className}` : ''}`}>
+    <span className="v2-bat-sunny-pill-art" aria-hidden="true">
+      <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-bat-sunny-pill-cap" />
+      <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-bat-sunny-pill-mid" />
+      <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-bat-sunny-pill-cap" />
+    </span>
+    <span className="v2-bat-sunny-pill-content">{children}</span>
+  </span>
+);
 
 export const BattleV2: React.FC<BattleV2Props> = ({
   preset,
@@ -1018,11 +1037,10 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       badgeImmune: assetUrl('./assets/v2/battle/badge_immune.png'),
       statUp: assetUrl('./assets/v2/battle/stat_up.png'),
       statDown: assetUrl('./assets/v2/battle/stat_down.png'),
-      partySlot: assetUrl('./assets/v2/battle/party_slot_frame.png'),
-      partySlotActive: assetUrl('./assets/v2/battle/party_slot_active.png'),
-      bagSlot: assetUrl('./assets/v2/battle/bag_slot_frame.png'),
       narrationBanner: assetUrl('./assets/v2/battle/narration_banner.png'),
-      tooltipPlaque: assetUrl('./assets/v2/battle/tooltip_plaque.png'),
+      modalRibbon: assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png'),
+      activeRibbon: assetUrl('./assets/v2/onboarding/sunny_name_ribbon.png'),
+      closeRound: assetUrl('./assets/v2/overworld/btn_close_round.png'),
       hexFight: assetUrl('./assets/v2/battle/hex_fight.png'),
       hexBag: assetUrl('./assets/v2/battle/hex_bag.png'),
       hexParty: assetUrl('./assets/v2/battle/hex_party.png'),
@@ -1031,7 +1049,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           ? './assets/v2/battle/hex_forfeit.png'
           : './assets/v2/battle/hex_run.png',
       ),
-      skillGold: assetUrl('./assets/v2/battle/skill_plate_gold.png'),
     }),
     [preset.mode],
   );
@@ -1067,21 +1084,23 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   };
 
   const renderBalls = (party: SpriteInstance[], activeIndex: number, label: string) => (
-    <div className="v2-bat-balls-row" aria-label={label}>
-      {party.map((pet, idx) => {
-        const fainted = pet.hp <= 0;
-        const active = idx === activeIndex && !fainted;
-        const src = fainted ? art.ballFainted : active ? art.ballActive : art.ballAlive;
-        return (
-          <img
-            key={pet.uid}
-            src={src}
-            alt=""
-            className={`v2-bat-ball-img${active ? ' v2-bat-ball-img--active' : ''}`}
-          />
-        );
-      })}
-    </div>
+    <BattleSunnyPill className="v2-bat-balls-pill">
+      <div className="v2-bat-balls-row" aria-label={label}>
+        {party.map((pet, idx) => {
+          const fainted = pet.hp <= 0;
+          const active = idx === activeIndex && !fainted;
+          const src = fainted ? art.ballFainted : active ? art.ballActive : art.ballAlive;
+          return (
+            <img
+              key={pet.uid}
+              src={src}
+              alt=""
+              className={`v2-bat-ball-img${active ? ' v2-bat-ball-img--active' : ''}`}
+            />
+          );
+        })}
+      </div>
+    </BattleSunnyPill>
   );
 
   const renderStatusAndStages = (fighter: V2BattleFighter, stagesList: typeof STAT_LABELS, isEnemy: boolean) => {
@@ -1206,10 +1225,15 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               onMouseLeave={() => setHoveredWeather(false)}
             >
               <img src={weatherMedallionSrc} alt="" className="v2-bat-weather-img" />
-              <span className="v2-bat-weather-name">{WEATHER_META[preset.weather].label}</span>
+              <BattleSunnyPill className="v2-bat-weather-pill">
+                <span className="v2-bat-weather-name">{WEATHER_META[preset.weather].label}</span>
+              </BattleSunnyPill>
               {hoveredWeather && (
-                <div className="v2-bat-weather-tip" role="tooltip">
-                  <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
+                <div
+                  className="v2-bat-weather-tip"
+                  role="tooltip"
+                  style={getSunnyTile9SliceStyle(14, 12)}
+                >
                   <div className="v2-bat-weather-tip-body">
                     <strong>{WEATHER_META[preset.weather].label}</strong>
                     <span>{WEATHER_META[preset.weather].effectTip}</span>
@@ -1295,14 +1319,14 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                 <img src={art.narrationBanner} alt="" className="v2-bat-narration-img" />
                 <div className="v2-bat-narration-text">{narration ?? '战斗演出进行中…'}</div>
                 {capturing && (
-                  <button
-                    type="button"
+                  <ActionPlateButton
+                    tone="bronze"
+                    size="sm"
+                    label="跳过演出"
                     className="v2-bat-capture-skip-btn"
-                    data-v2-capture-skip="true"
                     onClick={() => skipCaptureRef.current?.()}
-                  >
-                    跳过演出 ›
-                  </button>
+                    dataAttrs={{ 'data-v2-capture-skip': 'true' }}
+                  />
                 )}
               </div>
             ) : trayTab === 'fight' ? (
@@ -1325,7 +1349,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
                       <button
                         type="button"
-                        className={`v2-bat-skill-btn${isHovered && !disabled ? ' v2-bat-skill-btn--lit' : ''}`}
+                        className={`v2-bat-skill-btn${isHovered && !disabled ? ' v2-bat-skill-btn--lit' : ''}${fam === 'gold' ? ' v2-bat-skill-btn--gold-plate' : ''}`}
                         data-v2-skill={sid}
                         disabled={disabled}
                         onMouseEnter={() => {
@@ -1338,7 +1362,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                         onClick={() => handleUseSkill(sid)}
                       >
                         <img
-                          src={isHovered && !disabled ? art.skillGold : plateSrc}
+                          src={plateSrc}
                           alt=""
                           className="v2-bat-skill-plate-img"
                         />
@@ -1366,8 +1390,11 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                       </button>
 
                       {isHovered && (
-                        <div className="v2-bat-skill-tip" role="tooltip">
-                          <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
+                        <div
+                          className="v2-bat-skill-tip"
+                          role="tooltip"
+                          style={getSunnyTile9SliceStyle(14, 12)}
+                        >
                           <div className="v2-bat-skill-tip-inner">
                             <div className="v2-bat-skill-tip-head">
                               <span className="v2-bat-skill-tip-name">{sk.name}</span>
@@ -1401,40 +1428,46 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                       type="button"
                       data-v2-switch-idx={idx}
                       className={`v2-bat-pet-slot${isActive ? ' v2-bat-pet-slot--active' : ''}${fainted ? ' v2-bat-pet-slot--fainted' : ''}`}
+                      style={getSunnyTile9SliceStyle(10, 8)}
                       disabled={controlsLocked || isActive || fainted}
                       onClick={() => handleSwitchPet(idx)}
                     >
-                      <img
-                        src={isActive ? art.partySlotActive : art.partySlot}
-                        alt=""
-                        className="v2-bat-slot-frame-img"
-                      />
+                      <div className="v2-bat-pet-card-body">
+                        {/* Left Heroic Portrait Pedestal */}
+                        <div className="v2-bat-pet-portrait-well">
+                          <span
+                            className={`v2-bat-pet-stage-glow${isActive ? ' v2-bat-pet-stage-glow--active' : ''}`}
+                            aria-hidden="true"
+                          />
+                          <img
+                            src={assetUrl(getSpriteAssetPath(pet.speciesId, isSpriteShiny(pet)))}
+                            alt={sp.name}
+                            className="v2-bat-pet-portrait-img"
+                          />
+                        </div>
 
-                      {/* Upper Zoomed Portrait Window */}
-                      <div className="v2-bat-pet-portrait-well">
-                        <img
-                          src={assetUrl(getSpriteAssetPath(pet.speciesId, isSpriteShiny(pet)))}
-                          alt={sp.name}
-                          className="v2-bat-pet-portrait-img"
-                        />
-                        <div className="v2-bat-pet-meta-strip">
+                        {/* Right Typography & Tactile HP Gauge Column */}
+                        <div className="v2-bat-pet-info-col">
+                          <span className="v2-bat-pet-name">{sp.name}</span>
                           <span className="v2-bat-pet-lv">Lv.{pet.level}</span>
+                          <div className="v2-bat-pet-hpbar">
+                            <div
+                              className={`v2-bat-pet-hpfill v2-bat-hp-fill--${hpTier}`}
+                              style={{ width: `${hpPct}%` }}
+                            />
+                          </div>
                           <span className="v2-bat-pet-hpnum">
                             {pet.hp}/{petMaxHp}
                           </span>
                         </div>
-                        <div className="v2-bat-pet-hpbar">
-                          <div
-                            className={`v2-bat-pet-hpfill v2-bat-hp-fill--${hpTier}`}
-                            style={{ width: `${hpPct}%` }}
-                          />
-                        </div>
                       </div>
 
-                      {/* Lower Riveted Nameplate Bar */}
-                      <span className="v2-bat-pet-name">{sp.name}</span>
-
-                      {isActive && <span className="v2-bat-pet-active-stamp">出战</span>}
+                      {isActive && (
+                        <span className="v2-bat-pet-active-ribbon">
+                          <img src={art.activeRibbon} alt="" className="v2-bat-pet-active-ribbon-img" />
+                          <span className="v2-bat-pet-active-ribbon-text">出战</span>
+                        </span>
+                      )}
                       {counter && (
                         <span className="v2-bat-pet-counter-pos">{renderEffShield(counter, true)}</span>
                       )}
@@ -1442,75 +1475,106 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                   );
                 })}
               </div>
-            ) : (
-              <div className="v2-bat-bag-row" role="group" aria-label="战斗道具栏">
-                {bag.map((slot) => {
-                  const item = ITEMS[slot.itemId];
-                  if (!item) return null;
-                  const isHovered = hoveredBagId === slot.itemId;
-                  return (
-                    <div key={slot.itemId} className="v2-bat-bag-wrap">
-                      <button
-                        type="button"
-                        data-v2-bag-item={slot.itemId}
-                        className="v2-bat-item-card"
-                        disabled={controlsLocked || slot.count <= 0}
-                        onMouseEnter={() => {
-                          audio.playSfx('hover');
-                          setHoveredBagId(slot.itemId);
-                        }}
-                        onMouseLeave={() =>
-                          setHoveredBagId((cur) => (cur === slot.itemId ? null : cur))
-                        }
-                        onFocus={() => setHoveredBagId(slot.itemId)}
-                        onBlur={() => setHoveredBagId((cur) => (cur === slot.itemId ? null : cur))}
-                        onClick={() => handleUseBattleItem(slot.itemId)}
-                      >
-                        <img src={art.bagSlot} alt="" className="v2-bat-slot-frame-img" />
-                        <span className="v2-bat-item-count">×{slot.count}</span>
-                        <div className="v2-bat-item-pedestal-zone">
-                          {item.iconPath && (
-                            <img
-                              src={assetUrl(item.iconPath)}
-                              alt={item.name}
-                              className="v2-bat-item-img"
-                            />
-                          )}
-                        </div>
-                        <span className="v2-bat-item-name">{item.name}</span>
-                      </button>
+            ) : (() => {
+              const ballSlots = bag.filter((s) => ITEMS[s.itemId]?.category === 'ball');
+              const supportSlots = bag.filter((s) => ITEMS[s.itemId]?.category !== 'ball');
+              const renderBagSlot = (slot: V2BattleBagSlot, isFirst: boolean, isLast: boolean) => {
+                const item = ITEMS[slot.itemId];
+                if (!item) return null;
+                const isHovered = hoveredBagId === slot.itemId;
+                const isBall = item.category === 'ball';
+                return (
+                  <div
+                    key={slot.itemId}
+                    className={`v2-bat-bag-wrap${isFirst ? ' v2-bat-bag-wrap--first' : ''}${isLast ? ' v2-bat-bag-wrap--last' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      data-v2-bag-item={slot.itemId}
+                      className={`v2-bat-item-card${isBall ? ' v2-bat-item-card--ball' : ' v2-bat-item-card--support'}`}
+                      style={getSunnyTile9SliceStyle(11, 9)}
+                      disabled={controlsLocked || slot.count <= 0}
+                      onMouseEnter={() => {
+                        audio.playSfx('hover');
+                        setHoveredBagId(slot.itemId);
+                      }}
+                      onMouseLeave={() =>
+                        setHoveredBagId((cur) => (cur === slot.itemId ? null : cur))
+                      }
+                      onFocus={() => setHoveredBagId(slot.itemId)}
+                      onBlur={() => setHoveredBagId((cur) => (cur === slot.itemId ? null : cur))}
+                      onClick={() => handleUseBattleItem(slot.itemId)}
+                    >
+                      <span className="v2-bat-item-count">×{slot.count}</span>
+                      <div className="v2-bat-item-pedestal-zone">
+                        <span
+                          className={`v2-bat-item-glow ${isBall ? 'v2-bat-item-glow--ball' : 'v2-bat-item-glow--support'}`}
+                          aria-hidden="true"
+                        />
+                        {item.iconPath && (
+                          <img
+                            src={assetUrl(item.iconPath)}
+                            alt={item.name}
+                            className="v2-bat-item-img"
+                          />
+                        )}
+                      </div>
+                      <span className="v2-bat-item-name">{item.name}</span>
+                    </button>
 
-                      {isHovered && (
-                        <div className="v2-bat-bag-tip" role="tooltip">
-                          <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
-                          <div className="v2-bat-skill-tip-inner">
-                            <div className="v2-bat-skill-tip-head">
-                              <span className="v2-bat-skill-tip-name">{item.name}</span>
-                              <span className="v2-bat-skill-tip-cat">
-                                {item.category === 'ball'
-                                  ? item.guaranteedCatch
-                                    ? '100% 必中'
-                                    : `预计 ${Math.round(
-                                        calcCatchChance(enemyFighter.instance, item.catchBonus ?? 1, {
-                                          status: enemyFighter.status,
-                                        }).chance * 100,
-                                      )}%`
-                                  : item.shortEffect}
-                              </span>
-                            </div>
-                            <p className="v2-bat-skill-tip-desc">
-                              {item.category === 'ball' && !item.guaranteedCatch
-                                ? `${item.description} 压低对手体力或施加异常可大幅提升捕获率。`
-                                : item.description}
-                            </p>
+                    {isHovered && (
+                      <div
+                        className="v2-bat-bag-tip"
+                        role="tooltip"
+                        style={getSunnyTile9SliceStyle(14, 12)}
+                      >
+                        <div className="v2-bat-skill-tip-inner">
+                          <div className="v2-bat-skill-tip-head">
+                            <span className="v2-bat-skill-tip-name">{item.name}</span>
+                            <span className="v2-bat-skill-tip-cat">
+                              {isBall
+                                ? item.guaranteedCatch
+                                  ? '100% 必中'
+                                  : `预计 ${Math.round(
+                                      calcCatchChance(enemyFighter.instance, item.catchBonus ?? 1, {
+                                        status: enemyFighter.status,
+                                      }).chance * 100,
+                                    )}%`
+                                : item.shortEffect}
+                            </span>
                           </div>
+                          <p className="v2-bat-skill-tip-desc">
+                            {isBall && !item.guaranteedCatch
+                              ? `${item.description} 压低对手体力或施加异常可大幅提升捕获率。`
+                              : item.description}
+                          </p>
                         </div>
-                      )}
+                      </div>
+                    )}
+                  </div>
+                );
+              };
+
+              return (
+                <div className="v2-bat-bag-groups" role="group" aria-label="战斗道具栏">
+                  <div className="v2-bat-bag-group v2-bat-bag-group--balls" aria-label="捕捉精灵球">
+                    {ballSlots.map((slot, i) =>
+                      renderBagSlot(slot, i === 0, supportSlots.length === 0 && i === ballSlots.length - 1),
+                    )}
+                  </div>
+                  {ballSlots.length > 0 && supportSlots.length > 0 && (
+                    <div className="v2-bat-bag-divider" aria-hidden="true">
+                      <span className="v2-bat-bag-divider-gem" />
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                  )}
+                  <div className="v2-bat-bag-group v2-bat-bag-group--support" aria-label="回复与辅助道具">
+                    {supportSlots.map((slot, i) =>
+                      renderBagSlot(slot, ballSlots.length === 0 && i === 0, i === supportSlots.length - 1),
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -1582,39 +1646,60 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         </div>
       </div>
 
-      {/* Safety Confirm Modal (Hand-Painted Filigree Bronze-Walnut Plaque) */}
+      {/* Safety Confirm Modal (Breakout Painted Ribbon + Close Crest + Sunny 9-Slice Plaque) */}
       {confirmExitOpen && outcome === 'none' && (
         <div className="v2-bat-modal-backdrop" role="dialog" aria-modal="true" aria-label="确认离开战斗">
-          <div className="v2-bat-modal-card">
-            <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
-            <div className="v2-bat-modal-inner">
-              <h3 className="v2-bat-modal-title">
+          <div className="v2-bat-modal-shell">
+            <div className="v2-bat-modal-ribbon" aria-hidden="true">
+              <img src={art.modalRibbon} alt="" className="v2-bat-modal-ribbon-img" />
+              <h3 className="v2-bat-modal-ribbon-title">
                 {preset.mode === 'pvp' ? '确认认输退出对局？' : '确认撤离当前战斗？'}
               </h3>
-              <p className="v2-bat-modal-body">
-                {preset.mode === 'pvp'
-                  ? '认输将直接判定本局落败并结算竞技积分，确定要放弃对局吗？'
-                  : '离开当前战斗后将返回验收台或原地图，进度不会丢失。'}
-              </p>
-              <div className="v2-bat-modal-actions">
-                <button
-                  type="button"
-                  className="v2-bat-dialog-btn v2-bat-dialog-btn--cancel"
-                  onClick={() => setConfirmExitOpen(false)}
-                >
-                  继续战斗
-                </button>
-                <button
-                  type="button"
-                  className="v2-bat-dialog-btn v2-bat-dialog-btn--danger"
-                  onClick={() => {
-                    setConfirmExitOpen(false);
-                    setOutcome('fled');
-                    onExit();
-                  }}
-                >
-                  {preset.mode === 'pvp' ? '确认认输' : '确认离开'}
-                </button>
+            </div>
+            <button
+              type="button"
+              className="v2-bat-modal-close"
+              aria-label="取消并继续战斗"
+              onClick={() => setConfirmExitOpen(false)}
+            >
+              <img src={art.closeRound} alt="" className="v2-bat-modal-close-img" />
+            </button>
+            <div className="v2-bat-modal-card" style={getSunnyTile9SliceStyle(20, 18)}>
+              <div className="v2-bat-modal-inner">
+                <div className="v2-bat-modal-lead">
+                  <img src={art.hexRun} alt="" className="v2-bat-modal-emblem" />
+                  <div className="v2-bat-modal-copy">
+                    <p className="v2-bat-modal-body">
+                      {preset.mode === 'pvp'
+                        ? '认输将直接判定本局落败并结算竞技积分。'
+                        : '撤离后将立即返回原地图场景。'}
+                    </p>
+                    <p className="v2-bat-modal-sub">
+                      {preset.mode === 'pvp'
+                        ? '确定要放弃当前竞技对局吗？'
+                        : '你的随身精灵、道具与主线进度都不会丢失。'}
+                    </p>
+                  </div>
+                </div>
+                <div className="v2-bat-modal-divider" aria-hidden="true" />
+                <div className="v2-bat-modal-actions">
+                  <ActionPlateButton
+                    tone="sapphire"
+                    size="sm"
+                    label="继续战斗"
+                    onClick={() => setConfirmExitOpen(false)}
+                  />
+                  <ActionPlateButton
+                    tone="crimson"
+                    size="sm"
+                    label={preset.mode === 'pvp' ? '确认认输' : '确认离开'}
+                    onClick={() => {
+                      setConfirmExitOpen(false);
+                      setOutcome('fled');
+                      onExit();
+                    }}
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -1695,26 +1780,34 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       {/* Graceful Degradation & Recovery Overlay */}
       {stageStatus === 'error' && errorMsg && (
         <div className="v2-bat-modal-backdrop" role="alertdialog" aria-modal="true">
-          <div className="v2-bat-modal-card">
-            <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
-            <div className="v2-bat-modal-inner">
-              <h3 className="v2-bat-modal-title">战斗画布异常</h3>
-              <p className="v2-bat-modal-body">{errorMsg}</p>
-              <div className="v2-bat-modal-actions">
-                <button
-                  type="button"
-                  className="v2-bat-dialog-btn v2-bat-dialog-btn--cancel"
-                  onClick={onExit}
-                >
-                  退出战斗
-                </button>
-                <button
-                  type="button"
-                  className="v2-bat-dialog-btn v2-bat-dialog-btn--primary"
-                  onClick={() => setRetrySeq((s) => s + 1)}
-                >
-                  重试渲染
-                </button>
+          <div className="v2-bat-modal-shell">
+            <div className="v2-bat-modal-ribbon" aria-hidden="true">
+              <img src={art.modalRibbon} alt="" className="v2-bat-modal-ribbon-img" />
+              <h3 className="v2-bat-modal-ribbon-title">战斗画布异常</h3>
+            </div>
+            <div className="v2-bat-modal-card" style={getSunnyTile9SliceStyle(20, 18)}>
+              <div className="v2-bat-modal-inner">
+                <div className="v2-bat-modal-lead">
+                  <img src={art.hexFight} alt="" className="v2-bat-modal-emblem" />
+                  <div className="v2-bat-modal-copy">
+                    <p className="v2-bat-modal-body">{errorMsg}</p>
+                  </div>
+                </div>
+                <div className="v2-bat-modal-divider" aria-hidden="true" />
+                <div className="v2-bat-modal-actions">
+                  <ActionPlateButton
+                    tone="bronze"
+                    size="sm"
+                    label="退出战斗"
+                    onClick={onExit}
+                  />
+                  <ActionPlateButton
+                    tone="gold"
+                    size="sm"
+                    label="重试渲染"
+                    onClick={() => setRetrySeq((s) => s + 1)}
+                  />
+                </div>
               </div>
             </div>
           </div>
