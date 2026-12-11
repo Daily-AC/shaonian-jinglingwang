@@ -55,6 +55,9 @@ export interface V2BattlePreset {
 export interface V2BattleAttackCue {
   attackerSide: 'player' | 'enemy';
   defenderSide: 'player' | 'enemy';
+  attackerIsShiny?: boolean;
+  defenderMaxHp?: number;
+  defenderHurtAssetPath?: string | null;
   skill: SkillDef;
   damage: number;
   healAmount: number;

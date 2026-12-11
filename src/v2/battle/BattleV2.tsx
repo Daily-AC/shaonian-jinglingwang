@@ -17,7 +17,7 @@ import type {
   WeatherType,
 } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
-import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
+import { getHurtSpriteAssetPath, getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import { getTypeEffectiveness, STATUS_META, WEATHER_META } from '../../data/typeChart.ts';
 import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
@@ -167,6 +167,38 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<BattleStageController | null>(null);
+  const playerWingRef = useRef<HTMLDivElement | null>(null);
+  const enemyWingRef = useRef<HTMLDivElement | null>(null);
+  const wingShakeTimerRef = useRef<{ player: number | null; enemy: number | null }>({
+    player: null,
+    enemy: null,
+  });
+
+  const triggerWingHitShake = useCallback((side: 'player' | 'enemy', heavy: boolean) => {
+    const el = side === 'player' ? playerWingRef.current : enemyWingRef.current;
+    if (!el) return;
+    const prevTimer = wingShakeTimerRef.current[side];
+    if (prevTimer !== null) {
+      window.clearTimeout(prevTimer);
+      wingShakeTimerRef.current[side] = null;
+    }
+    el.classList.remove('v2-bat-wing-frame--hit', 'v2-bat-wing-frame--hit-heavy');
+    void el.offsetWidth;
+    const cls = heavy ? 'v2-bat-wing-frame--hit-heavy' : 'v2-bat-wing-frame--hit';
+    el.classList.add(cls);
+    wingShakeTimerRef.current[side] = window.setTimeout(() => {
+      el.classList.remove('v2-bat-wing-frame--hit', 'v2-bat-wing-frame--hit-heavy');
+      wingShakeTimerRef.current[side] = null;
+    }, heavy ? 380 : 280);
+  }, []);
+
+  useEffect(() => {
+    const timers = wingShakeTimerRef.current;
+    return () => {
+      if (timers.player !== null) window.clearTimeout(timers.player);
+      if (timers.enemy !== null) window.clearTimeout(timers.enemy);
+    };
+  }, []);
 
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
   const [stageStatus, setStageStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -247,6 +279,10 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
           if (cancelled) return;
           setStageStatus('error');
           setErrorMsg(reason);
+        },
+        onImpactHudShake: (side, heavy) => {
+          if (cancelled) return;
+          triggerWingHitShake(side, heavy);
         },
       });
       if (cancelled) {
@@ -442,69 +478,82 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
         Math.min(atkMaxHp, atk.instance.hp + healAmt - dmgRes.recoilDamage),
       );
 
-      await stageRef.current?.playAttack(
-        {
-          attackerSide,
-          defenderSide,
-          skill,
-          damage: dmgRes.damage,
-          healAmount: healAmt,
-          isCrit: dmgRes.isCrit,
-          effectivenessTag: dmgRes.tag,
-          effectivenessLabel: dmgRes.effectivenessLabel,
-          statDeltaSummary: statSummary || undefined,
-          statusApplied: appliedStatus,
-        },
-        () => {
-          if (dmgRes.damage > 0) {
-            if (dmgRes.isCrit) {
-              audio.playSfx('hitstopBoom');
-              audio.playSfx('crit');
-            } else if (dmgRes.tag === 'strong') {
-              audio.playSfx('superEffective');
-            } else if (dmgRes.tag === 'immune') {
-              audio.playSfx('immune');
-            } else {
-              audio.playSfx('hit');
-            }
-            updateFighterHp(defenderSide, targetHpAfter);
-          } else if (healAmt > 0) {
-            audio.playSfx('heal');
+      const defMaxHp = calcStats(def.instance).hp;
+      const defShiny = isSpriteShiny(def.instance);
+      const defHurtPath = getHurtSpriteAssetPath(def.instance.speciesId, defShiny);
+
+      const applyImpact = () => {
+        if (dmgRes.damage > 0) {
+          if (dmgRes.isCrit) {
+            audio.playSfx('hitstopBoom');
+            audio.playSfx('crit');
+          } else if (dmgRes.tag === 'strong') {
+            audio.playSfx('superEffective');
+          } else if (dmgRes.tag === 'immune') {
+            audio.playSfx('immune');
           } else {
-            audio.playSfx('buff');
+            audio.playSfx('hit');
           }
+          updateFighterHp(defenderSide, targetHpAfter);
+        } else if (healAmt > 0) {
+          audio.playSfx('heal');
+        } else {
+          audio.playSfx('buff');
+        }
 
-          if (attackerHpAfter !== atk.instance.hp) {
-            updateFighterHp(attackerSide, attackerHpAfter);
-          }
+        if (attackerHpAfter !== atk.instance.hp) {
+          updateFighterHp(attackerSide, attackerHpAfter);
+        }
 
-          const nextAtkFighter: V2BattleFighter = {
-            ...(attackerSide === 'player' ? playerFighterRef.current : enemyFighterRef.current),
-            stages: nextAtkStages,
-            status: skill.cleanseSelf ? 'none' : atk.status,
-            shieldReduce: skill.shield ? skill.shield.reduceRatio : 0,
-          };
-          const nextDefFighter: V2BattleFighter = {
-            ...(defenderSide === 'player' ? playerFighterRef.current : enemyFighterRef.current),
-            stages: nextDefStages,
-            status: appliedStatus ?? def.status,
-            lastTakenDamage: dmgRes.damage > 0 ? dmgRes.damage : def.lastTakenDamage,
-            lastTakenCategory: dmgRes.damage > 0 ? skill.category : def.lastTakenCategory,
-          };
+        const nextAtkFighter: V2BattleFighter = {
+          ...(attackerSide === 'player' ? playerFighterRef.current : enemyFighterRef.current),
+          stages: nextAtkStages,
+          status: skill.cleanseSelf ? 'none' : atk.status,
+          shieldReduce: skill.shield ? skill.shield.reduceRatio : 0,
+        };
+        const nextDefFighter: V2BattleFighter = {
+          ...(defenderSide === 'player' ? playerFighterRef.current : enemyFighterRef.current),
+          stages: nextDefStages,
+          status: appliedStatus ?? def.status,
+          lastTakenDamage: dmgRes.damage > 0 ? dmgRes.damage : def.lastTakenDamage,
+          lastTakenCategory: dmgRes.damage > 0 ? skill.category : def.lastTakenCategory,
+        };
 
-          if (attackerSide === 'player') {
-            playerFighterRef.current = nextAtkFighter;
-            enemyFighterRef.current = nextDefFighter;
-            setPlayerFighter(nextAtkFighter);
-            setEnemyFighter(nextDefFighter);
-          } else {
-            enemyFighterRef.current = nextAtkFighter;
-            playerFighterRef.current = nextDefFighter;
-            setEnemyFighter(nextAtkFighter);
-            setPlayerFighter(nextDefFighter);
-          }
-        },
-      );
+        if (attackerSide === 'player') {
+          playerFighterRef.current = nextAtkFighter;
+          enemyFighterRef.current = nextDefFighter;
+          setPlayerFighter(nextAtkFighter);
+          setEnemyFighter(nextDefFighter);
+        } else {
+          enemyFighterRef.current = nextAtkFighter;
+          playerFighterRef.current = nextDefFighter;
+          setEnemyFighter(nextAtkFighter);
+          setPlayerFighter(nextDefFighter);
+        }
+      };
+
+      if (stageRef.current) {
+        await stageRef.current.playAttack(
+          {
+            attackerSide,
+            defenderSide,
+            attackerIsShiny: isSpriteShiny(atk.instance),
+            defenderMaxHp: defMaxHp,
+            defenderHurtAssetPath: defHurtPath,
+            skill,
+            damage: dmgRes.damage,
+            healAmount: healAmt,
+            isCrit: dmgRes.isCrit,
+            effectivenessTag: dmgRes.tag,
+            effectivenessLabel: dmgRes.effectivenessLabel,
+            statDeltaSummary: statSummary || undefined,
+            statusApplied: appliedStatus,
+          },
+          applyImpact,
+        );
+      } else {
+        applyImpact();
+      }
 
       if (targetHpAfter <= 0) {
         await stageRef.current?.playFaint(defenderSide);
@@ -584,7 +633,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
 
   const handleUseSkill = useCallback(
     (skillId: string) => {
-      if (outcome !== 'none') return;
+      if (outcome !== 'none' || !stageRef.current) return;
       void runLocked(async () => {
         const pSkill = getSkill(skillId);
         const curPp = playerFighterRef.current.instance.skillPps[skillId] ?? pSkill.pp;
@@ -668,7 +717,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
 
   const handleSwitchPet = useCallback(
     (targetIdx: number) => {
-      if (outcome !== 'none' || targetIdx === playerIdxRef.current) return;
+      if (outcome !== 'none' || !stageRef.current || targetIdx === playerIdxRef.current) return;
       const candidate = playerPartyRef.current[targetIdx];
       if (!candidate || candidate.hp <= 0) return;
 
@@ -704,7 +753,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
 
   const handleUseBattleItem = useCallback(
     (itemId: string) => {
-      if (outcome !== 'none' || preset.forbidItems) return;
+      if (outcome !== 'none' || !stageRef.current || preset.forbidItems) return;
       const item = ITEMS[itemId];
       const slot = bag.find((b) => b.itemId === itemId);
       if (!item || !slot || slot.count <= 0) return;
@@ -856,6 +905,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
     [weatherMedallionPath],
   );
 
+  const controlsLocked = stageStatus !== 'ready' || animating || outcome !== 'none';
   const showNarration = animating || narration !== null;
   const runBtnLabel = preset.mode === 'pvp' ? '认输' : '逃跑';
 
@@ -947,6 +997,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
       role="region"
       aria-label={`战斗舞台：${preset.title}`}
       data-v2-screen={`battle_${preset.mode}`}
+      data-v2-stage-status={stageStatus}
       data-v2-turn={turn}
     >
       <span className="v2-bat-sr-only" tabIndex={-1} data-v2-autofocus="true" />
@@ -956,7 +1007,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
       <div className="v2-bat-top">
         {/* Left Wing: Player */}
         <div className="v2-bat-wing-wrap v2-bat-wing-wrap--player">
-          <div className="v2-bat-wing-frame">
+          <div ref={playerWingRef} className="v2-bat-wing-frame">
             {/* Layer 1: Live Animated HP Track behind punched-out metallic bezel */}
             <div className="v2-bat-hp-window v2-bat-hp-window--player">
               <div className="v2-bat-hp-chase" style={{ width: `${pHpPct}%` }} />
@@ -1043,7 +1094,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
 
         {/* Right Wing: Opponent (Exact Mirrored Metallic Armor) */}
         <div className="v2-bat-wing-wrap v2-bat-wing-wrap--enemy">
-          <div className="v2-bat-wing-frame">
+          <div ref={enemyWingRef} className="v2-bat-wing-frame">
             <div className="v2-bat-hp-window v2-bat-hp-window--enemy">
               <div className="v2-bat-hp-chase" style={{ width: `${eHpPct}%` }} />
               <div
@@ -1119,7 +1170,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
                   const fam = resolvePlateFamily(sk.type);
                   const plateSrc = assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`);
                   const isHovered = hoveredSkillId === sid;
-                  const disabled = animating || ppLeft <= 0 || outcome !== 'none';
+                  const disabled = controlsLocked || ppLeft <= 0;
 
                   return (
                     <div key={sid} className="v2-bat-skill-wrap">
@@ -1203,7 +1254,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
                       type="button"
                       data-v2-switch-idx={idx}
                       className={`v2-bat-pet-slot${isActive ? ' v2-bat-pet-slot--active' : ''}${fainted ? ' v2-bat-pet-slot--fainted' : ''}`}
-                      disabled={animating || isActive || fainted || outcome !== 'none'}
+                      disabled={controlsLocked || isActive || fainted}
                       onClick={() => handleSwitchPet(idx)}
                     >
                       <img
@@ -1256,7 +1307,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
                         type="button"
                         data-v2-bag-item={slot.itemId}
                         className="v2-bat-item-card"
-                        disabled={animating || slot.count <= 0 || outcome !== 'none'}
+                        disabled={controlsLocked || slot.count <= 0}
                         onMouseEnter={() => {
                           audio.playSfx('hover');
                           setHoveredBagId(slot.itemId);
@@ -1309,7 +1360,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
             data-v2-hex="fight"
             aria-label="战斗技能"
             className={`v2-bat-hex-btn v2-bat-hex-btn--fight${trayTab === 'fight' ? ' v2-bat-hex-btn--active' : ''}`}
-            disabled={animating || outcome !== 'none'}
+            disabled={controlsLocked}
             onClick={() => {
               audio.playSfx('click');
               setHoveredBagId(null);
@@ -1325,7 +1376,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
             data-v2-hex="bag"
             aria-label={preset.forbidItems ? '当前赛制禁止使用道具' : '战斗道具与精灵球'}
             className={`v2-bat-hex-btn v2-bat-hex-btn--bag${trayTab === 'bag' ? ' v2-bat-hex-btn--active' : ''}`}
-            disabled={animating || preset.forbidItems || outcome !== 'none'}
+            disabled={controlsLocked || preset.forbidItems}
             onClick={() => {
               audio.playSfx('click');
               setHoveredSkillId(null);
@@ -1341,7 +1392,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
             data-v2-hex="party"
             aria-label="切换出战精灵"
             className={`v2-bat-hex-btn v2-bat-hex-btn--party${trayTab === 'party' ? ' v2-bat-hex-btn--active' : ''}`}
-            disabled={animating || outcome !== 'none'}
+            disabled={controlsLocked}
             onClick={() => {
               audio.playSfx('click');
               setHoveredSkillId(null);
@@ -1358,7 +1409,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
             data-v2-hex="run"
             aria-label={runBtnLabel}
             className="v2-bat-hex-btn v2-bat-hex-btn--run"
-            disabled={animating || preset.forbidRun || outcome !== 'none'}
+            disabled={controlsLocked || preset.forbidRun}
             onClick={() => {
               audio.playSfx('click');
               setConfirmExitOpen(true);

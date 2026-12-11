@@ -60,6 +60,42 @@
   position: relative;
   width: 560px;
   height: 112px;
+  transform-origin: center center;
+}
+
+@keyframes v2-bat-wing-shake {
+  0% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-7px, 2px, 0); }
+  38% { transform: translate3d(6px, -2px, 0); }
+  58% { transform: translate3d(-4px, 1px, 0); }
+  78% { transform: translate3d(3px, -1px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes v2-bat-wing-shake-heavy {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  14% { transform: translate3d(-12px, 4px, 0) scale(1.028); }
+  28% { transform: translate3d(11px, -3px, 0) scale(0.992); }
+  44% { transform: translate3d(-8px, 3px, 0) scale(1.018); }
+  62% { transform: translate3d(6px, -2px, 0) scale(1); }
+  80% { transform: translate3d(-3px, 1px, 0) scale(1); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.v2-bat-wing-frame--hit {
+  animation: v2-bat-wing-shake 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.v2-bat-wing-frame--hit .v2-bat-wing-img {
+  filter: drop-shadow(0 0 12px rgba(255, 86, 62, 0.85)) brightness(1.18);
+}
+
+.v2-bat-wing-frame--hit-heavy {
+  animation: v2-bat-wing-shake-heavy 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.v2-bat-wing-frame--hit-heavy .v2-bat-wing-img {
+  filter: drop-shadow(0 0 20px rgba(255, 62, 46, 0.98)) brightness(1.32) saturate(1.22);
 }
 
 .v2-bat-wing-img {

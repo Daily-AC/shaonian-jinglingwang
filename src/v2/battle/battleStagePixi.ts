@@ -4,10 +4,12 @@
  * Manages:
  *   - Atmospheric darkened background scene + subtle cinema vignette
  *   - Quality-aware weather particle layer (`sunny`, `rain`, `snow`, `sand`, `moon`)
- *   - Left & right hand-painted terrain pedestals (`pedestal_<terrain>.png`)
- *   - Optically anchored player & enemy sprites (`spriteAnchors.json`), grounded shadows,
- *     breathing animations, low-HP hurt sprite swaps, switch-in bursts, and faint drop
- *   - 9-element WebGL Additive VFX & GSAP impact choreography (`battleVfxPixi.ts`)
+ *   - Dual-mode battlefield camera:
+ *       * `duelLayer`: Wide two-shot left/right sculpted pedestals & optically anchored fighters
+ *       * `soloCutLayer`: Original 2014 《少年精灵王》 1.46× centered Solo Hit-Cut Stage
+ *         with giant single pedestal + transient `*_hurt.png` pain-pose swap
+ *   - Preloaded 16-texture anime VFX atlas + 8-frame sequential `地狱战车` strip +
+ *     12-glyph hand-painted comic damage bitmap font + 3 signature ultimate hero cutouts
  */
 
 import gsap from 'gsap';
@@ -26,6 +28,7 @@ import {
 import {
   playBattleAttackChoreography,
   type FighterVisualRef,
+  type SoloCutRig,
   type V2BattleVfxAtlas,
 } from './battleVfxPixi.ts';
 
@@ -39,6 +42,13 @@ const PEDESTAL_CENTER_Y = 488;
 const PEDESTAL_TARGET_W = 368;
 const FIGHTER_TARGET_H = 248;
 
+// Original 2014 Solo Hit-Cut centered close-up geometry (`battle_07/08/09/10/26`)
+const SOLO_CENTER_X = 640;
+const SOLO_FEET_Y = 514;
+const SOLO_PEDESTAL_Y = 518;
+const SOLO_PEDESTAL_W = 524;
+const SOLO_FIGHTER_H = 358;
+
 export interface BattleStageMountProps {
   hostEl: HTMLElement;
   bgImage: string;
@@ -48,6 +58,7 @@ export interface BattleStageMountProps {
   enemy: SpriteInstance;
   onReady: (info: { backend: string }) => void;
   onError: (reason: string) => void;
+  onImpactHudShake?: (side: 'player' | 'enemy', heavy: boolean) => void;
 }
 
 export interface BattleStageController {
@@ -117,9 +128,11 @@ export async function mountBattleStage(
   const cameraRoot = new Container();
   cameraRig.addChild(cameraRoot);
 
-  // Unzoomed screen-space skill callout & banner layer
+  // Unzoomed screen-space skill callout & banner layers
   const calloutLayer = new Container();
+  const bannerLayer = new Container();
   app.stage.addChild(calloutLayer);
+  app.stage.addChild(bannerLayer);
 
   const pedestalPath = `./assets/v2/battle/pedestal_${props.terrain}.png`;
   const [
@@ -141,6 +154,29 @@ export async function mountBattleStage(
     healPetals,
     groundShock,
     chargeStar,
+    chariot0,
+    chariot1,
+    chariot2,
+    chariot3,
+    chariot4,
+    chariot5,
+    chariot6,
+    chariot7,
+    sigPandaFistBlue,
+    sigSanctionSigil,
+    sigXialuluBeam,
+    d0,
+    d1,
+    d2,
+    d3,
+    d4,
+    d5,
+    d6,
+    d7,
+    d8,
+    d9,
+    dMinus,
+    dPlus,
   ] = await Promise.all([
     loadV2Texture(props.bgImage),
     loadV2Texture(pedestalPath),
@@ -160,6 +196,29 @@ export async function mountBattleStage(
     loadV2Texture('./assets/v2/battle/vfx/vfx_heal_petals.png'),
     loadV2Texture('./assets/v2/battle/vfx/vfx_ground_shock.png'),
     loadV2Texture('./assets/v2/battle/vfx/vfx_charge_star.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f0.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f1.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f2.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f3.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f4.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f5.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f6.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f7.png'),
+    loadV2Texture('./assets/v2/battle/vfx/sig_panda_fist_blue.png'),
+    loadV2Texture('./assets/v2/battle/vfx/sig_sanction_sigil.png'),
+    loadV2Texture('./assets/v2/battle/vfx/sig_xialulu_beam.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_0.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_1.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_2.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_3.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_4.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_5.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_6.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_7.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_8.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_9.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_minus.png'),
+    loadV2Texture('./assets/v2/battle/digits/d_plus.png'),
   ]);
 
   const vfxAtlas: V2BattleVfxAtlas = {
@@ -179,6 +238,24 @@ export async function mountBattleStage(
     healPetals,
     groundShock,
     chargeStar,
+    chariotFrames: [chariot0, chariot1, chariot2, chariot3, chariot4, chariot5, chariot6, chariot7],
+    sigPandaFistBlue,
+    sigSanctionSigil,
+    sigXialuluBeam,
+    digits: {
+      '0': d0,
+      '1': d1,
+      '2': d2,
+      '3': d3,
+      '4': d4,
+      '5': d5,
+      '6': d6,
+      '7': d7,
+      '8': d8,
+      '9': d9,
+      minus: dMinus,
+      plus: dPlus,
+    },
   };
 
   if (destroyed) {
@@ -186,7 +263,7 @@ export async function mountBattleStage(
     return createNoopBattleController();
   }
 
-  // L0: Atmospheric battle background (cover-fitted with focus darkening & vignette)
+  // L0: Atmospheric battle background
   const bgLayer = new Container();
   cameraRoot.addChild(bgLayer);
 
@@ -201,14 +278,13 @@ export async function mountBattleStage(
     bgLayer.addChild(bgSprite);
   }
 
-  // Subtle top/bottom/edge focus veil so bright cartoon sprites & elemental VFX pop cleanly
   const atmosShade = new Graphics();
-  atmosShade.rect(0, 0, STAGE_W, STAGE_H).fill({ color: 0x090f1d, alpha: 0.42 });
+  atmosShade.rect(0, 0, STAGE_W, STAGE_H).fill({ color: 0x090f1d, alpha: 0.4 });
   atmosShade.rect(0, 0, STAGE_W, 118).fill({ color: 0x050811, alpha: 0.42 });
   atmosShade.rect(0, 560, STAGE_W, 160).fill({ color: 0x050811, alpha: 0.62 });
   bgLayer.addChild(atmosShade);
 
-  // L1: Subtle weather atmosphere particles
+  // L1: Weather motes
   const weatherLayer = new Container();
   cameraRoot.addChild(weatherLayer);
 
@@ -249,7 +325,7 @@ export async function mountBattleStage(
         vx = -8;
         vy = -12 - (i % 3) * 6;
       }
-      g.position.set(((i * 97) % STAGE_W), ((i * 61) % 540));
+      g.position.set((i * 97) % STAGE_W, (i * 61) % 540);
       weatherLayer.addChild(g);
       weatherMotes.push({ g, vx, vy });
     }
@@ -260,42 +336,167 @@ export async function mountBattleStage(
   const cinemaLayer = new Container();
   cameraRoot.addChild(cinemaLayer);
 
-  // L2: Hand-painted sculpted left & right battle terrain pedestals
-  const pedestalLayer = new Container();
-  cameraRoot.addChild(pedestalLayer);
+  // L2: Dual-mode stage containers (`duelLayer` wide two-shot vs `soloCutLayer` 1.46× centered close-up!)
+  const duelLayer = new Container();
+  cameraRoot.addChild(duelLayer);
 
-  const mountPedestal = (cx: number, flip: boolean) => {
+  const pedestalLayer = new Container();
+  duelLayer.addChild(pedestalLayer);
+
+  const mountPedestal = (parent: Container, cx: number, cy: number, targetW: number, flip: boolean) => {
     if (!pedestalTex) return;
     const sp = new Sprite(pedestalTex);
     sp.anchor.set(0.5, 0.56);
-    const sc = PEDESTAL_TARGET_W / Math.max(1, pedestalTex.width);
+    const sc = targetW / Math.max(1, pedestalTex.width);
     sp.scale.set(flip ? -sc : sc, sc);
-    sp.position.set(cx, PEDESTAL_CENTER_Y);
-    pedestalLayer.addChild(sp);
+    sp.position.set(cx, cy);
+    parent.addChild(sp);
   };
-  mountPedestal(PLAYER_BASE_X, false);
-  mountPedestal(ENEMY_BASE_X, true);
+  mountPedestal(pedestalLayer, PLAYER_BASE_X, PEDESTAL_CENTER_Y, PEDESTAL_TARGET_W, false);
+  mountPedestal(pedestalLayer, ENEMY_BASE_X, PEDESTAL_CENTER_Y, PEDESTAL_TARGET_W, true);
 
-  // L2.5: Ground shockwave & attacker afterimage trail layers
+  // Ground VFX & afterimage layers sit cleanly between pedestals and fighters!
+  const soloCutLayer = new Container();
+  soloCutLayer.visible = false;
+  cameraRoot.addChild(soloCutLayer);
+  mountPedestal(soloCutLayer, SOLO_CENTER_X, SOLO_PEDESTAL_Y, SOLO_PEDESTAL_W, false);
+
   const groundVfxLayer = new Container();
   const afterimageLayer = new Container();
   cameraRoot.addChild(groundVfxLayer);
   cameraRoot.addChild(afterimageLayer);
 
-  // L3: Fighter layer (optically aligned sprites + grounded shadows)
+  // Fighter layers (duel fighters live inside `duelLayer` so hiding `duelLayer` switches cleanly!)
   const fighterLayer = new Container();
-  cameraRoot.addChild(fighterLayer);
+  duelLayer.addChild(fighterLayer);
 
-  // L4: Elemental VFX layer + L5: Comic damage popups + Turn callout banner
+  // Dedicated Solo Hit-Cut centered defender actor container (mounted above groundVfxLayer!)
+  const soloFighterHost = new Container();
+  soloFighterHost.visible = false;
+  cameraRoot.addChild(soloFighterHost);
+
+  // L4: Foreground anime VFX + L5: Hand-painted bitmap comic damage popups
   const vfxLayer = new Container();
   const popupLayer = new Container();
-  const bannerLayer = new Container();
   cameraRoot.addChild(vfxLayer);
   cameraRoot.addChild(popupLayer);
-  app.stage.addChild(bannerLayer);
 
   let playerSlot: ActiveSlotRuntime | null = null;
   let enemySlot: ActiveSlotRuntime | null = null;
+
+  // Solo Hit-Cut persistent visual rig
+  let soloActiveRef: FighterVisualRef | null = null;
+  let soloPendingHurtTex: Texture | null = null;
+  let soloHurtPath: string | null = null;
+
+  const disposeSoloRig = () => {
+    if (soloActiveRef) {
+      gsap.killTweensOf([
+        soloActiveRef.root,
+        soloActiveRef.visualWrap,
+        soloActiveRef.visualWrap.scale,
+        soloActiveRef.sprite,
+        soloActiveRef.sprite.scale,
+        soloActiveRef.shadow,
+        soloActiveRef.shadow.scale,
+      ]);
+      soloActiveRef.root.removeFromParent();
+      soloActiveRef.root.destroy({ children: true });
+      soloActiveRef = null;
+    }
+    soloPendingHurtTex = null;
+    soloHurtPath = null;
+    soloCutLayer.visible = false;
+    soloFighterHost.visible = false;
+    duelLayer.visible = true;
+  };
+
+  const soloCut: SoloCutRig = {
+    prepare(defender, hurtTex) {
+      disposeSoloRig();
+      // Build centered Solo Cut rig offscreen while wide two-shot remains visible until `show()`
+      duelLayer.visible = true;
+      soloCutLayer.visible = false;
+      soloFighterHost.visible = false;
+
+      const placement = resolveSpritePlacement(
+        defender.assetPath,
+        SOLO_CENTER_X,
+        SOLO_FEET_Y,
+        SOLO_FIGHTER_H,
+        defender.flipX,
+      );
+
+      const root = new Container();
+      root.position.set(SOLO_CENTER_X, SOLO_FEET_Y);
+      soloFighterHost.addChild(root);
+
+      const shadow = new Graphics();
+      shadow
+        .ellipse(0, 4, placement.shadowRx * 1.08, placement.shadowRy * 1.08)
+        .fill({ color: 0x050912, alpha: 0.46 });
+      root.addChild(shadow);
+
+      const visualWrap = new Container();
+      root.addChild(visualWrap);
+
+      const tex = defender.sprite.texture;
+      const sprite = new Sprite(tex);
+      sprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
+      const baseScaleX = (placement.drawWidth / Math.max(1, tex.width)) * (defender.flipX ? -1 : 1);
+      const baseScaleY = placement.drawHeight / Math.max(1, tex.height);
+      sprite.scale.set(baseScaleX, baseScaleY);
+      visualWrap.addChild(sprite);
+
+      soloPendingHurtTex = hurtTex;
+      soloHurtPath = getHurtSpriteAssetPath(defender.speciesId, defender.assetPath.includes('_shiny')) ?? null;
+
+      soloActiveRef = {
+        root,
+        visualWrap,
+        sprite,
+        shadow,
+        baseX: SOLO_CENTER_X,
+        baseY: SOLO_FEET_Y,
+        baseScaleX,
+        baseScaleY,
+        opticalX: placement.opticalX,
+        opticalY: placement.opticalY,
+        speciesId: defender.speciesId,
+        assetPath: defender.assetPath,
+        flipX: defender.flipX,
+      };
+      return soloActiveRef;
+    },
+    show() {
+      if (!soloActiveRef) return;
+      duelLayer.visible = false;
+      soloCutLayer.visible = true;
+      soloFighterHost.visible = true;
+    },
+    swapToHurt() {
+      if (!soloActiveRef || !soloPendingHurtTex || soloActiveRef.sprite.destroyed) return;
+      const hurtPlacement = resolveSpritePlacement(
+        soloHurtPath ?? soloActiveRef.assetPath,
+        SOLO_CENTER_X,
+        SOLO_FEET_Y,
+        SOLO_FIGHTER_H,
+        soloActiveRef.flipX,
+      );
+      soloActiveRef.sprite.texture = soloPendingHurtTex;
+      soloActiveRef.sprite.anchor.set(hurtPlacement.pixiFeetAnchorX, hurtPlacement.pixiFeetAnchorY);
+      const nextScaleX =
+        (hurtPlacement.drawWidth / Math.max(1, soloPendingHurtTex.width)) *
+        (soloActiveRef.flipX ? -1 : 1);
+      const nextScaleY = hurtPlacement.drawHeight / Math.max(1, soloPendingHurtTex.height);
+      soloActiveRef.baseScaleX = nextScaleX;
+      soloActiveRef.baseScaleY = nextScaleY;
+      soloActiveRef.sprite.scale.set(nextScaleX, nextScaleY);
+    },
+    exit() {
+      disposeSoloRig();
+    },
+  };
 
   const disposeSlot = (slot: ActiveSlotRuntime | null) => {
     if (!slot) return;
@@ -307,6 +508,7 @@ export async function mountBattleStage(
       slot.visual.sprite,
       slot.visual.sprite.scale,
       slot.visual.shadow,
+      slot.visual.shadow.scale,
     ]);
     slot.visual.root.removeFromParent();
     slot.visual.root.destroy({ children: true });
@@ -321,7 +523,6 @@ export async function mountBattleStage(
     const assetPath = resolveBattleAsset(inst);
     const prev = side === 'player' ? playerSlot : enemySlot;
 
-    // Skip full rebuild if exact same fighter & asset already mounted
     if (prev && prev.uid === inst.uid && prev.assetPath === assetPath && !animateSwitchIn) {
       return;
     }
@@ -335,7 +536,6 @@ export async function mountBattleStage(
     const placement = resolveSpritePlacement(assetPath, baseX, baseY, FIGHTER_TARGET_H, flipX);
 
     // In-place texture swap when the SAME fighter swaps normal <-> low-HP hurt sprite
-    // so active GSAP attack/recoil/knockback tweens never target a destroyed Container!
     const latest = side === 'player' ? playerSlot : enemySlot;
     if (latest && latest.uid === inst.uid && !animateSwitchIn) {
       latest.visual.sprite.texture = tex;
@@ -344,20 +544,20 @@ export async function mountBattleStage(
       const nextScaleY = placement.drawHeight / Math.max(1, tex.height);
       latest.visual.baseScaleX = nextScaleX;
       latest.visual.baseScaleY = nextScaleY;
+      latest.visual.sprite.scale.set(nextScaleX, nextScaleY);
       latest.visual.opticalX = placement.opticalX;
       latest.visual.opticalY = placement.opticalY;
+      latest.visual.assetPath = assetPath;
       latest.assetPath = assetPath;
       return;
     }
 
-    // Tear down old slot cleanly
     disposeSlot(latest);
 
     const root = new Container();
     root.position.set(baseX, baseY);
     fighterLayer.addChild(root);
 
-    // Contact shadow anchored strictly to real feetAnchor & groundContactWidth
     const shadow = new Graphics();
     shadow
       .ellipse(0, 2, placement.shadowRx, placement.shadowRy)
@@ -385,6 +585,9 @@ export async function mountBattleStage(
       baseScaleY,
       opticalX: placement.opticalX,
       opticalY: placement.opticalY,
+      speciesId: inst.speciesId,
+      assetPath,
+      flipX,
     };
 
     const breathTl = createV2Timeline({ repeat: -1, yoyo: true });
@@ -409,7 +612,6 @@ export async function mountBattleStage(
     if (side === 'player') playerSlot = runtime;
     else enemySlot = runtime;
 
-    // Dramatic switch-in / battle-start pop with bright summoning burst
     if (animateSwitchIn && !qualityState.reducedMotionActive) {
       visualWrap.scale.set(0.18);
       visualWrap.alpha = 0;
@@ -437,7 +639,6 @@ export async function mountBattleStage(
     }
   };
 
-  // Initial mount of both combatants
   await Promise.all([
     mountOrUpdateFighter('player', props.player, true),
     mountOrUpdateFighter('enemy', props.enemy, true),
@@ -485,7 +686,6 @@ export async function mountBattleStage(
     turnBannerTl.to(banner, { alpha: 0, y: 244, duration: 0.22, ease: 'power2.in' }, 0.62);
   };
 
-  // Weather ticker loop
   const onTick = (ticker: { deltaMS: number }) => {
     if (destroyed) return;
     const active = !qualityState.reducedMotionActive && qualityState.tier !== 'low';
@@ -542,7 +742,10 @@ export async function mountBattleStage(
           atlas: vfxAtlas,
           quality: qualityState,
           getFighter: (s) => (s === 'player' ? playerSlot?.visual ?? null : enemySlot?.visual ?? null),
+          soloCut,
+          loadHurtTexture: (path) => (path ? loadV2Texture(path) : Promise.resolve(null)),
           onImpactApplyHp,
+          onImpactHudShake: props.onImpactHudShake,
         },
         cue,
       );
@@ -570,6 +773,7 @@ export async function mountBattleStage(
       if (destroyed) return;
       destroyed = true;
       turnBannerTl?.kill();
+      disposeSoloRig();
       gsap.killTweensOf([cameraRig, cameraRig.scale, cameraRoot]);
       for (const child of [
         ...cinemaLayer.children,
