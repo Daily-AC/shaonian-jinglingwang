@@ -217,16 +217,20 @@
   animation: none;
 }
 
-/* Prologue Header: Act Ribbon + Emerald Skip Double-Chevron */
+/* Prologue Header: Act Ribbon + Quiet Sunlit Skip Ticket */
 .v2-cer-prologue-header {
   position: absolute;
-  top: 20px;
-  left: 34px;
-  right: 34px;
+  top: calc(20px + var(--v2-inset-y, 0px));
+  left: calc(30px + var(--v2-inset-x, 0px));
+  right: calc(30px + var(--v2-inset-x, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
   z-index: 8;
+}
+
+.v2-cer-skip-ticket {
+  min-width: 112px;
 }
 
 .v2-cer-act-ribbon {
@@ -258,104 +262,42 @@
   font-size: 17px;
   font-weight: 900;
   letter-spacing: 0.8px;
-  color: #1f335c;
+  color: #3e1f0d;
   white-space: nowrap;
 }
 
-/* Borderless Luminous Bottom Subtitle Stage */
+/* Pure 3.3r Comic Subtitle Stage (Warm Chocolate Outline + Gold Keyword Highlights) */
 .v2-cer-caption-dock {
   position: absolute;
-  left: 64px;
-  right: 64px;
-  bottom: 24px;
+  left: calc(64px + var(--v2-inset-x, 0px));
+  right: calc(64px + var(--v2-inset-x, 0px));
+  bottom: calc(38px + var(--v2-inset-y, 0px));
   z-index: 8;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
 }
 
 .v2-cer-caption-line {
   margin: 0;
-  max-width: 1040px;
+  max-width: 1000px;
   font-size: 27px;
-  line-height: 1.4;
+  line-height: 1.44;
   font-weight: 900;
   letter-spacing: 0.8px;
   text-align: center;
   color: #fffef5;
   text-shadow:
-    -2px -2px 0 #162e58,
-    2px -2px 0 #162e58,
-    -2px 2px 0 #162e58,
-    2px 2px 0 #162e58,
-    0 5px 16px rgba(6, 14, 34, 0.82);
+    -2.5px -2.5px 0 #3e1f0d,
+    2.5px -2.5px 0 #3e1f0d,
+    -2.5px 2.5px 0 #3e1f0d,
+    2.5px 2.5px 0 #3e1f0d,
+    0 4px 0 #261005,
+    0 8px 18px rgba(18, 8, 2, 0.72);
 }
 
-.v2-cer-caption-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-}
-
-.v2-cer-act-orbs {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.v2-cer-act-orb-btn {
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.18s ease, filter 0.18s ease;
-}
-
-.v2-cer-act-orb-btn:hover {
-  transform: scale(1.12);
-}
-
-.v2-cer-act-orb-btn--active {
-  transform: scale(1.15);
-  filter: drop-shadow(0 0 10px rgba(255, 224, 96, 0.85));
-}
-
-.v2-cer-act-orb-img {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
-  display: block;
-}
-
-.v2-cer-next-hint {
-  min-height: 44px;
-  padding: 0 8px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 18px;
-  font-weight: 900;
-  letter-spacing: 0.8px;
-  color: #ffe878;
-  text-shadow:
-    -1.5px -1.5px 0 #1a345e,
-    1.5px -1.5px 0 #1a345e,
-    -1.5px 1.5px 0 #1a345e,
-    1.5px 1.5px 0 #1a345e;
-  transition: transform 0.16s ease, color 0.16s ease;
-}
-
-.v2-cer-next-hint:hover {
-  color: #ffffff;
-  transform: translateX(3px);
+.v2-cer-caption-gold {
+  color: #ffe15a;
 }
 
 /* ==================== 2.4B: Sunlit Glass Conservatory Starter Ceremony ==================== */
@@ -375,9 +317,9 @@
 
 .v2-cer-starter-header {
   position: absolute;
-  top: 14px;
-  left: 34px;
-  right: 34px;
+  top: calc(14px + var(--v2-inset-y, 0px));
+  left: calc(30px + var(--v2-inset-x, 0px));
+  right: calc(30px + var(--v2-inset-x, 0px));
   height: 68px;
   display: grid;
   grid-template-columns: 240px 1fr 240px;
@@ -432,25 +374,22 @@
 }
 
 .v2-cer-trainer-chip {
-  font-size: 18px;
+  padding: 6px 16px;
+  font-size: 16px;
   font-weight: 900;
-  color: #ffffff;
-  text-shadow:
-    -1.5px -1.5px 0 #1c4a80,
-    1.5px -1.5px 0 #1c4a80,
-    -1.5px 1.5px 0 #1c4a80,
-    1.5px 1.5px 0 #1c4a80,
-    0 3px 8px rgba(14, 48, 92, 0.42);
+  color: #3e1f0d;
+  white-space: nowrap;
+  filter: drop-shadow(0 4px 8px rgba(48, 30, 12, 0.2));
 }
 
-/* Upper Sweeping Feathered-Wing Evolution Showcase Banner */
+/* Upper Sweeping Feathered-Wing Evolution Showcase Banner — EXACT native 1080x277 (3.899:1) ratio! */
 .v2-cer-evo-banner {
   position: absolute;
-  top: 76px;
+  top: calc(68px + var(--v2-inset-y, 0px));
   left: 50%;
   transform: translateX(-50%);
-  width: 1054px;
-  height: 204px;
+  width: 874px;
+  height: 224px;
   z-index: 7;
   filter: drop-shadow(0 10px 18px rgba(32, 62, 98, 0.28));
 }
@@ -460,35 +399,35 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: fill;
+  object-fit: contain;
   pointer-events: none;
   z-index: 0;
 }
 
-/* Measured cream interior inside sunny_evo_scroll.png (1080x277): Y=19.9..68.2% */
+/* Measured cream interior inside 874x224 sunny_evo_scroll.png: Y=20..68% (45..152px), X=18.5..81.5% (162..712px) */
 .v2-cer-evo-banner-inner {
   position: absolute;
-  top: 34px;
-  left: 204px;
-  right: 204px;
-  height: 94px;
+  top: 46px;
+  left: 168px;
+  right: 168px;
+  height: 102px;
   z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 6px;
 }
 
 .v2-cer-evo-identity {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
 
 .v2-cer-evo-crest {
-  width: 72px;
-  height: 72px;
+  width: 60px;
+  height: 60px;
   object-fit: contain;
   flex: 0 0 auto;
   filter: drop-shadow(0 4px 8px rgba(72, 42, 12, 0.28));
@@ -497,30 +436,30 @@
 .v2-cer-evo-copy {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
 .v2-cer-evo-name-row {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
   white-space: nowrap;
 }
 
 .v2-cer-evo-name {
-  font-size: 26px;
+  font-size: 23px;
   line-height: 1.1;
   font-weight: 900;
 }
 
 .v2-cer-evo-type {
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 900;
 }
 
 .v2-cer-evo-motto {
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 800;
   color: #6b4c28;
   white-space: nowrap;
@@ -542,12 +481,12 @@
 .v2-cer-evo-chain {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex: 0 0 auto;
 }
 
 .v2-cer-evo-arrow {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 900;
   color: #c8861e;
   margin-top: -16px;
@@ -555,7 +494,7 @@
 
 .v2-cer-evo-node {
   position: relative;
-  width: 78px;
+  width: 66px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -604,21 +543,21 @@
 .v2-cer-evo-sprite {
   position: relative;
   z-index: 1;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
 }
 
 .v2-cer-evo-stage-name {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.1;
   font-weight: 900;
-  color: #1f2e56;
+  color: #3e1f0d;
   white-space: nowrap;
 }
 
 .v2-cer-evo-stage-tag {
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.05;
   font-weight: 800;
   color: #8a561e;
@@ -747,29 +686,34 @@
 /* ==================== Bottom Partner Pact Dock (Mood Pill + Golden Sun Orb) ==================== */
 .v2-cer-pact-dock {
   position: absolute;
-  left: 64px;
-  right: 64px;
-  bottom: 8px;
-  height: 90px;
+  left: calc(48px + var(--v2-inset-x, 0px));
+  right: calc(48px + var(--v2-inset-x, 0px));
+  bottom: calc(10px + var(--v2-inset-y, 0px));
+  height: 106px;
   z-index: 8;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 20px;
+  gap: 22px;
   pointer-events: none;
 }
 
 .v2-cer-mood-pill {
   position: relative;
-  min-width: 560px;
-  max-width: 780px;
-  height: 54px;
+  min-width: 500px;
+  max-width: 680px;
+  height: 56px;
   padding: 0 38px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
   filter: drop-shadow(0 6px 12px rgba(64, 42, 16, 0.24));
+}
+
+.v2-cer-pact-orb-wrap {
+  pointer-events: auto;
+  flex-shrink: 0;
 }
 
 .v2-cer-pill-art {
@@ -806,10 +750,6 @@
   font-weight: 900;
   color: #362516;
   white-space: nowrap;
-}
-
-.v2-cer-pact-orb-wrap {
-  pointer-events: auto;
 }
 
 /* ==================== Keyframes ==================== */

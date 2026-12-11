@@ -64,9 +64,9 @@
 /* ==================== Floating Open-Sky Header ==================== */
 .v2-ob-header {
   position: absolute;
-  top: 16px;
-  left: 34px;
-  right: 34px;
+  top: calc(16px + var(--v2-inset-y, 0px));
+  left: calc(34px + var(--v2-inset-x, 0px));
+  right: calc(34px + var(--v2-inset-x, 0px));
   height: 72px;
   display: grid;
   grid-template-columns: 260px 1fr 260px;
@@ -223,25 +223,32 @@
     0 4px 9px rgba(10, 56, 30, 0.45);
 }
 
-.v2-ob-account-tag {
-  font-size: 18px;
+.v2-ob-sunny-pill-badge {
+  position: relative;
+  height: 44px;
+  padding: 0 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 4px 8px rgba(24, 62, 114, 0.22));
+}
+
+.v2-ob-sunny-pill-label {
+  position: relative;
+  z-index: 1;
+  font-size: 16px;
   font-weight: 900;
-  color: #ffffff;
-  letter-spacing: 0.5px;
-  text-shadow:
-    -1.5px -1.5px 0 #1a477c,
-    1.5px -1.5px 0 #1a477c,
-    -1.5px 1.5px 0 #1a477c,
-    1.5px 1.5px 0 #1a477c,
-    0 3px 8px rgba(14, 48, 92, 0.42);
+  color: #3e1f0d;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
 }
 
 .v2-ob-stage-body {
   position: absolute;
-  top: 90px;
-  left: 36px;
-  right: 36px;
-  bottom: 16px;
+  top: calc(88px + var(--v2-inset-y, 0px));
+  left: calc(34px + var(--v2-inset-x, 0px));
+  right: calc(34px + var(--v2-inset-x, 0px));
+  bottom: calc(14px + var(--v2-inset-y, 0px));
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -251,10 +258,10 @@
 
 .v2-ob-root--login .v2-ob-stage-body,
 .v2-ob-root--register .v2-ob-stage-body {
-  top: 22px;
-  left: 28px;
-  right: 28px;
-  bottom: 14px;
+  top: calc(22px + var(--v2-inset-y, 0px));
+  left: calc(24px + var(--v2-inset-x, 0px));
+  right: calc(24px + var(--v2-inset-x, 0px));
+  bottom: calc(14px + var(--v2-inset-y, 0px));
 }
 
 /* ==================== Big Circular Golden-Sun Primary CTA Orb ==================== */
@@ -349,6 +356,21 @@
   margin-top: 1px;
 }
 
+.v2-ob-orb-cta--pact {
+  width: 106px;
+  height: 106px;
+}
+
+.v2-ob-orb-cta--pact .v2-ob-orb-cta-main {
+  font-size: 26px;
+  letter-spacing: 2px;
+}
+
+.v2-ob-orb-cta--pact .v2-ob-orb-cta-sub {
+  margin-top: 4px;
+  font-size: 15px;
+}
+
 /* ==================== Airy Cream-Ivory 3-Slice Pill Input ==================== */
 .v2-ob-field {
   width: 100%;
@@ -364,18 +386,18 @@
   padding: 0 14px;
 }
 
-/* Clean warm-navy ink labels inside bright pearl sanctuary cards */
+/* Clean warm chocolate ink labels inside bright cream sanctuary cards */
 .v2-ob-field--card .v2-ob-field-label {
   font-size: 18px;
   font-weight: 900;
-  color: #1f335c;
+  color: #3e1f0d;
   text-shadow: none;
 }
 
 .v2-ob-field--card .v2-ob-field-helper {
   font-size: 15px;
   font-weight: 700;
-  color: #825b32;
+  color: #7c4d1e;
   text-shadow: none;
 }
 
@@ -456,20 +478,20 @@
   z-index: 1;
   width: 100%;
   height: 100%;
-  padding: 0 26px;
+  padding: 0 22px;
   border: 0;
   outline: none;
   background: transparent;
   color: #1f1b38;
   font-family: inherit;
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 800;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
   caret-color: #e45e12;
 }
 
 .v2-ob-input-control.has-trailing {
-  padding-right: 84px;
+  padding-right: 70px;
 }
 
 .v2-ob-input-control::placeholder {
@@ -552,29 +574,115 @@
 
 .v2-ob-hero-logo {
   position: absolute;
-  top: 26px;
-  left: 52%;
+  top: 50px;
+  left: 50%;
   transform: translateX(-50%);
-  width: 306px;
+  width: 286px;
   height: auto;
   object-fit: contain;
-  z-index: 3;
-  filter: drop-shadow(0 8px 16px rgba(132, 48, 4, 0.38));
+  z-index: 4;
+  filter: drop-shadow(0 8px 16px rgba(132, 48, 4, 0.36));
 }
 
-.v2-ob-hero-cast {
+/* Crisp verbatim V2 hero squad standing naturally side-by-side above the ribbon (zero face overlap!) */
+.v2-ob-v2-squad {
   position: relative;
+  width: 500px;
+  height: 368px;
+  margin-bottom: 92px;
   z-index: 2;
-  width: 492px;
-  max-height: 498px;
-  object-fit: contain;
-  margin-bottom: 24px;
-  filter: drop-shadow(0 16px 24px rgba(48, 32, 16, 0.32));
-  animation: v2-ob-hero-bob 4.4s ease-in-out infinite;
+  animation: v2-ob-hero-bob 4.8s ease-in-out infinite;
 }
 
-.v2-ob-root.v2-ob-reduced .v2-ob-hero-cast {
+.v2-ob-root.v2-ob-reduced .v2-ob-v2-squad {
   animation: none;
+}
+
+.v2-ob-squad-shadow {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(62, 38, 16, 0.34) 0%, rgba(62, 38, 16, 0) 74%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.v2-ob-squad-shadow--boy {
+  left: 108px;
+  bottom: 24px;
+  width: 118px;
+  height: 24px;
+}
+
+.v2-ob-squad-shadow--girl {
+  right: 102px;
+  bottom: 26px;
+  width: 114px;
+  height: 24px;
+}
+
+.v2-ob-squad-shadow--fire {
+  left: 26px;
+  bottom: 6px;
+  width: 88px;
+  height: 20px;
+}
+
+.v2-ob-squad-shadow--water {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 2px;
+  width: 92px;
+  height: 20px;
+}
+
+.v2-ob-squad-shadow--grass {
+  right: 28px;
+  bottom: 8px;
+  width: 88px;
+  height: 20px;
+}
+
+.v2-ob-squad-actor {
+  position: absolute;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(52, 32, 14, 0.28));
+}
+
+.v2-ob-squad-actor--girl {
+  right: 34px;
+  bottom: 28px;
+  height: 256px;
+  z-index: 2;
+}
+
+.v2-ob-squad-actor--boy {
+  left: 38px;
+  bottom: 26px;
+  height: 264px;
+  z-index: 3;
+}
+
+.v2-ob-squad-actor--fire {
+  left: 4px;
+  bottom: 8px;
+  height: 118px;
+  z-index: 5;
+}
+
+.v2-ob-squad-actor--water {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 2px;
+  height: 112px;
+  z-index: 6;
+}
+
+.v2-ob-squad-actor--grass {
+  right: 6px;
+  bottom: 10px;
+  height: 118px;
+  z-index: 5;
 }
 
 .v2-ob-hero-banner {
@@ -614,12 +722,12 @@
   white-space: nowrap;
 }
 
-/* Right Winged Sunlit Sanctuary Card */
+/* Right Winged Sunlit Sanctuary Card — 3-Band Vertical Frame (exact 1:1 native wings/diamond/corners) */
 .v2-ob-sanctuary-wrap {
   position: relative;
-  width: 574px;
+  width: 536px;
   height: 556px;
-  margin: 40px auto 14px;
+  margin: 34px auto 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -628,46 +736,114 @@
 }
 
 .v2-ob-sanctuary-wrap--register {
-  height: 576px;
-  margin-top: 26px;
+  height: 590px;
+  margin-top: 16px;
 }
 
-.v2-ob-sanctuary-bg {
+.v2-ob-sanctuary-wrap--qid-open {
+  height: 632px;
+  margin-top: 6px;
+}
+
+.v2-ob-sanctuary-3band {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
+  display: flex;
+  flex-direction: column;
   pointer-events: none;
   z-index: 0;
 }
 
-/* Measured cream column inside sunny_auth_card.png: X=18.3..81.6% (span 63.3%) */
+.v2-ob-sanctuary-band-cap {
+  width: 100%;
+  height: auto;
+  flex: 0 0 auto;
+  display: block;
+}
+
+.v2-ob-sanctuary-band-mid {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  object-fit: fill;
+  display: block;
+  margin-top: -1px;
+  margin-bottom: -1px;
+}
+
+/* Measured cream interior inside 536px-wide sunny_auth_card: pinch x=124..412px, arch peak y=71px */
 .v2-ob-auth-form {
   position: relative;
   z-index: 2;
   width: 100%;
   height: 100%;
-  padding: 78px 118px 88px;
+  padding: 96px 124px 86px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 18px;
+  gap: 14px;
   box-sizing: border-box;
 }
 
 .v2-ob-auth-form--register {
-  padding: 72px 118px 82px;
+  padding: 92px 126px 86px;
   gap: 8px;
+}
+
+.v2-ob-auth-form--qid-open {
+  padding: 88px 128px 86px;
+  gap: 6px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-auth-fields {
+  gap: 6px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-field {
+  gap: 3px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-field--card .v2-ob-field-label {
+  font-size: 16px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-field--card .v2-ob-field-helper {
+  font-size: 13.5px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-input-shell {
+  height: 40px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-input-control {
+  font-size: 17px;
+  padding: 0 22px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-card-title {
+  font-size: 25px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-auth-kicker {
+  font-size: 14.5px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-pill-link-badge {
+  height: 32px;
+  padding: 0 18px;
+}
+
+.v2-ob-auth-form--qid-open .v2-ob-pill-link-badge .v2-ob-sunny-pill-label {
+  font-size: 14px;
 }
 
 .v2-ob-card-header {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  margin-bottom: 4px;
+  gap: 4px;
+  margin-bottom: 2px;
 }
 
 .v2-ob-card-title {
@@ -679,7 +855,7 @@
   line-height: 1.1;
   font-weight: 900;
   letter-spacing: 2px;
-  color: #1c3a6e;
+  color: #3e1f0d;
   text-shadow: 0 2px 0 rgba(255, 255, 255, 0.9);
 }
 
@@ -741,22 +917,36 @@
   cursor: pointer;
 }
 
-.v2-ob-text-link {
-  min-height: 44px;
-  padding: 0 4px;
+.v2-ob-pill-link {
+  padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
-  color: #d45210;
   font-family: inherit;
-  font-size: 16px;
-  font-weight: 900;
-  transition: color 0.16s ease, transform 0.16s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease, filter 0.16s ease;
 }
 
-.v2-ob-text-link:hover {
-  color: #9e3202;
-  transform: translateX(2px);
+.v2-ob-pill-link-badge {
+  height: 36px;
+  padding: 0 20px;
+}
+
+.v2-ob-pill-link-badge .v2-ob-sunny-pill-label {
+  color: #b44206;
+  font-size: 15px;
+}
+
+.v2-ob-pill-link:hover {
+  transform: translateY(-1px) scale(1.02);
+  filter: drop-shadow(0 4px 8px rgba(214, 118, 22, 0.28));
+}
+
+.v2-ob-pill-link:focus-visible {
+  outline: 2px solid #df6418;
+  outline-offset: 2px;
 }
 
 .v2-ob-feedback-slot {
@@ -807,12 +997,13 @@
   padding: 2px 0 6px;
 }
 
-/* Upper-Stage Sweeping Sky-Wing Party Showcase Ribbon */
+/* Upper-Stage Sweeping Sky-Wing Party Showcase Ribbon — EXACT native 980x251 (3.904:1) ratio! */
 .v2-ob-party-showcase {
   position: relative;
-  width: 880px;
-  height: 140px;
-  margin-bottom: -16px;
+  width: 726px;
+  height: 186px;
+  margin-top: -12px;
+  margin-bottom: -44px;
   z-index: 4;
   filter: drop-shadow(0 8px 16px rgba(24, 64, 114, 0.25));
 }
@@ -822,37 +1013,37 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: fill;
+  object-fit: contain;
   pointer-events: none;
   z-index: 0;
 }
 
-/* Measured cream band inside sunny_party_ribbon.png: X=19.5..80.5%, Y=20..62% */
+/* Measured cream band inside 726x186 sunny_party_ribbon.png: X=19.5..80.5% (142..584px), Y=20..62% (37..115px) */
 .v2-ob-party-ribbon-inner {
   position: absolute;
-  top: 32px;
-  left: 186px;
-  right: 186px;
-  height: 60px;
+  top: 40px;
+  left: 148px;
+  right: 148px;
+  height: 70px;
   z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .v2-ob-party-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 
 .v2-ob-party-trainer {
-  font-size: 21px;
+  font-size: 19px;
   line-height: 1.15;
   font-weight: 900;
-  color: #1d315c;
+  color: #3e1f0d;
   white-space: nowrap;
 }
 
@@ -861,7 +1052,7 @@
 }
 
 .v2-ob-party-stats {
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 800;
   color: #7c4d1e;
   white-space: nowrap;
@@ -870,18 +1061,19 @@
 .v2-ob-party-medallions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: 0 0 auto;
 }
 
 .v2-ob-pet-medallion {
   position: relative;
-  width: 54px;
-  height: 54px;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 3px 6px rgba(72, 46, 16, 0.26));
+  filter: drop-shadow(0 3px 6px rgba(72, 46, 16, 0.22));
 }
 
 .v2-ob-pet-ring-bg {
@@ -897,28 +1089,23 @@
 .v2-ob-pet-ring-sprite {
   position: relative;
   z-index: 1;
-  width: 38px;
-  height: 38px;
+  width: 31px;
+  height: 31px;
   object-fit: contain;
-  transform: translateY(-3px);
 }
 
 .v2-ob-pet-lv {
   position: absolute;
-  bottom: -4px;
+  bottom: -15px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1;
   font-weight: 900;
-  color: #fffef5;
+  color: #3e1f0d;
   white-space: nowrap;
-  text-shadow:
-    -1.4px -1.4px 0 #1e4276,
-    1.4px -1.4px 0 #1e4276,
-    -1.4px 1.4px 0 #1e4276,
-    1.4px 1.4px 0 #1e4276;
+  text-shadow: 0 1px 0 rgba(255, 252, 240, 0.96);
 }
 
 .v2-ob-pedestal-row {
@@ -926,8 +1113,14 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 24px;
+  gap: 18px;
   z-index: 3;
+  transition: opacity 0.2s ease;
+}
+
+.v2-ob-pedestal-row--dimmed {
+  opacity: 0.34;
+  pointer-events: none;
 }
 
 .v2-ob-pedestal-col {
@@ -1074,7 +1267,7 @@
   font-size: 20px;
   line-height: 1.1;
   font-weight: 900;
-  color: #1f2f58;
+  color: #3e1f0d;
   white-space: nowrap;
 }
 
@@ -1090,48 +1283,21 @@
   white-space: nowrap;
 }
 
-.v2-ob-slot-del-btn {
-  position: absolute;
-  top: 44px;
-  right: 26px;
-  min-width: 54px;
-  min-height: 44px;
-  padding: 0 8px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 16px;
-  font-weight: 900;
-  text-shadow:
-    -1.5px -1.5px 0 #a1261a,
-    1.5px -1.5px 0 #a1261a,
-    -1.5px 1.5px 0 #a1261a,
-    1.5px 1.5px 0 #a1261a,
-    0 3px 6px rgba(90, 18, 12, 0.45);
-  z-index: 6;
-  transition: transform 0.16s ease;
-}
-
-.v2-ob-slot-del-btn:hover {
-  transform: scale(1.1);
-}
-
 .v2-ob-char-footer {
-  padding-top: 0;
+  padding-top: 2px;
   display: flex;
+  align-items: center;
   justify-content: center;
+  gap: 18px;
+  z-index: 6;
 }
 
-.v2-ob-char-hint {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 800;
-  color: #362414;
-  text-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.95),
-    0 0 12px rgba(255, 252, 240, 0.96);
+.v2-ob-char-primary-cta {
+  min-width: 248px;
+}
+
+.v2-ob-char-delete-cta {
+  min-width: 132px;
 }
 
 /* ==================== 5-State Loading / Error Center ==================== */
@@ -1167,22 +1333,22 @@
   gap: 20px;
 }
 
-/* ==================== Sunny Winged Create & Safe-Delete Overlays ==================== */
+/* ==================== Sunny Winged Create & Safe-Delete Overlays (mounted above header!) ==================== */
 .v2-ob-modal-backdrop {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  background: rgba(16, 42, 76, 0.52);
+  background: rgba(18, 44, 78, 0.56);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 30;
+  z-index: 40;
 }
 
 .v2-ob-create-sanctuary {
   position: relative;
-  width: 564px;
-  height: 604px;
-  margin-top: -18px;
+  width: 536px;
+  height: 564px;
+  margin-top: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1191,22 +1357,52 @@
 
 .v2-ob-delete-sanctuary {
   position: relative;
-  width: 504px;
-  height: 410px;
+  width: 492px;
+  height: 444px;
   display: flex;
   align-items: center;
   justify-content: center;
   filter: drop-shadow(0 18px 34px rgba(14, 38, 72, 0.45));
 }
 
-.v2-ob-modal-frame-bg {
+.v2-ob-modal-close-btn {
   position: absolute;
-  inset: 0;
+  top: 22px;
+  right: 84px;
+  z-index: 6;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 4px 10px rgba(32, 16, 6, 0.42));
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.v2-ob-modal-close-btn--delete {
+  top: 18px;
+  right: 76px;
+}
+
+.v2-ob-modal-close-btn:hover:not(:disabled) {
+  transform: scale(1.1) rotate(6deg);
+  filter: drop-shadow(0 6px 14px rgba(32, 16, 6, 0.52));
+}
+
+.v2-ob-modal-close-btn:focus-visible {
+  outline: 3px solid #ffe46b;
+  outline-offset: 2px;
+}
+
+.v2-ob-modal-close-img {
   width: 100%;
   height: 100%;
-  object-fit: fill;
-  pointer-events: none;
-  z-index: 0;
+  object-fit: contain;
+  display: block;
 }
 
 .v2-ob-create-inner {
@@ -1214,12 +1410,12 @@
   z-index: 1;
   width: 100%;
   height: 100%;
-  padding: 78px 116px 80px;
+  padding: 96px 124px 82px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 10px;
   box-sizing: border-box;
 }
 
@@ -1233,7 +1429,7 @@
 .v2-ob-create-stand {
   position: relative;
   width: 228px;
-  height: 188px;
+  height: 182px;
 }
 
 .v2-ob-create-pedestal {
@@ -1241,8 +1437,8 @@
   left: 50%;
   bottom: 0;
   transform: translateX(-50%);
-  width: 204px;
-  height: 136px;
+  width: 196px;
+  height: 130px;
   object-fit: contain;
   z-index: 1;
 }
@@ -1253,10 +1449,60 @@
   gap: 12px;
 }
 
-.v2-ob-gender-btn {
-  min-width: 138px;
-  width: 138px;
-  height: 44px;
+/* Matched twin painted gender toggle pills — exact 3.79:1 ratio (story_choice_fire / story_choice_sky) */
+.v2-ob-gender-pill {
+  position: relative;
+  width: 142px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  filter: drop-shadow(0 3px 6px rgba(48, 28, 12, 0.22));
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.v2-ob-gender-pill:hover {
+  transform: translateY(-1px) scale(1.03);
+}
+
+.v2-ob-gender-pill.is-active {
+  transform: scale(1.04);
+  filter: drop-shadow(0 5px 10px rgba(214, 86, 18, 0.42));
+}
+
+.v2-ob-gender-pill:focus-visible {
+  outline: 2px solid #ffe46b;
+  outline-offset: 2px;
+}
+
+.v2-ob-gender-pill-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ob-gender-pill-label {
+  position: relative;
+  z-index: 1;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #3e1f0d;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.v2-ob-gender-pill.is-active .v2-ob-gender-pill-label {
+  color: #fffef6;
+  text-shadow: 0 1.5px 2px rgba(108, 24, 6, 0.76);
 }
 
 .v2-ob-create-form {
@@ -1301,7 +1547,7 @@
   font-size: 24px;
   line-height: 1.2;
   font-weight: 900;
-  color: #1c3a6e;
+  color: #3e1f0d;
 }
 
 .v2-ob-modal-title.is-danger {
@@ -1332,16 +1578,19 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 0 6px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 0 64px;
+  box-sizing: border-box;
 }
 
-/* Top Winged Pilot & Recommended Quick-Launch Ribbon */
+/* Top Winged Pilot Status Ribbon — EXACT native 980x251 (3.904:1) aspect ratio with clean clearance above Row 1! */
 .v2-ob-server-ribbon {
   position: relative;
-  width: 876px;
-  height: 118px;
-  margin-bottom: -14px;
+  width: 594px;
+  height: 152px;
+  margin-top: -16px;
+  margin-bottom: -2px;
   z-index: 3;
   filter: drop-shadow(0 6px 14px rgba(24, 64, 114, 0.24));
 }
@@ -1351,22 +1600,22 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: fill;
+  object-fit: contain;
   pointer-events: none;
   z-index: 0;
 }
 
 .v2-ob-server-ribbon-inner {
   position: absolute;
-  top: 26px;
-  left: 186px;
-  right: 186px;
-  height: 52px;
+  top: 34px;
+  left: 118px;
+  right: 118px;
+  height: 58px;
   z-index: 2;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: center;
+  gap: 10px;
 }
 
 .v2-ob-server-pilot-left {
@@ -1386,19 +1635,30 @@
   justify-content: center;
 }
 
-.v2-ob-pilot-avatar {
+.v2-ob-pilot-avatar-mask {
   position: relative;
   z-index: 1;
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-  object-position: top center;
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-ob-pilot-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(2.18) translateY(20%);
+  transform-origin: 50% 24%;
 }
 
 .v2-ob-server-pilot {
   font-size: 16px;
   font-weight: 800;
-  color: #2b3a60;
+  color: #3e1f0d;
   white-space: nowrap;
 }
 
@@ -1407,41 +1667,23 @@
   font-weight: 900;
 }
 
-.v2-ob-server-quick-jump {
-  min-height: 44px;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 16px;
-  font-weight: 900;
-  color: #167a48;
-  white-space: nowrap;
-  transition: color 0.16s ease, transform 0.16s ease;
-}
-
-.v2-ob-server-quick-jump:hover {
-  color: #d64e0e;
-  transform: translateX(3px);
-}
-
+/* 2x4 Sunlit Server Grid — EXACT native 520x110 (4.727:1) aspect ratio so left socket is a TRUE 1:1 circle! */
 .v2-ob-server-grid {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 1036px;
+  max-width: 960px;
   display: grid;
-  grid-template-columns: repeat(2, 496px);
+  grid-template-columns: repeat(2, 444px);
   justify-content: center;
-  gap: 12px 34px;
+  gap: 6px 34px;
 }
 
 .v2-ob-server-bar {
   position: relative;
-  width: 496px;
-  height: 90px;
-  padding: 0 54px 0 112px;
+  width: 444px;
+  height: 94px;
+  padding: 0 42px 0 98px;
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -1469,19 +1711,19 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: fill;
+  object-fit: contain;
   pointer-events: none;
   z-index: 0;
 }
 
-/* Measured left socket center: 10.58% X / 49.55% Y of 520x110 sunny wing bar */
+/* Measured inner cream socket center of 520x110 sunny wing bar: x=[20..100] -> 60.0px (11.54%), y=55px (50%) */
 .v2-ob-server-orb-slot {
   position: absolute;
-  left: 10.58%;
-  top: 49.55%;
+  left: 11.65%;
+  top: 50%;
   transform: translate(-50%, -50%);
-  width: 58px;
-  height: 58px;
+  width: 56px;
+  height: 56px;
   z-index: 2;
   pointer-events: none;
 }
@@ -1495,10 +1737,10 @@
 
 .v2-ob-server-kind-badge {
   position: absolute;
-  right: -7px;
-  bottom: -5px;
-  width: 26px;
-  height: 26px;
+  right: -6px;
+  bottom: -4px;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
   filter: drop-shadow(0 2px 4px rgba(18, 38, 66, 0.55));
 }
@@ -1513,23 +1755,23 @@
 }
 
 .v2-ob-server-code {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
-  color: #c26510;
+  color: #c25e00;
 }
 
 .v2-ob-server-name {
-  font-size: 22px;
+  font-size: 20.5px;
   font-weight: 900;
-  color: #1f2b52;
-  letter-spacing: 0.5px;
+  color: #3e1f0d;
+  letter-spacing: 0.4px;
 }
 
 .v2-ob-server-tag {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 900;
-  color: #168252;
+  color: #15803d;
 }
 
 .v2-ob-server-bar.is-selected .v2-ob-server-code {
@@ -1554,18 +1796,18 @@
 }
 
 .v2-ob-server-star-img {
-  width: 25px;
-  height: 25px;
+  width: 22px;
+  height: 22px;
   object-fit: contain;
   filter: drop-shadow(0 2px 3px rgba(96, 52, 8, 0.35));
 }
 
-/* Cheering starter companions flanking the lower plaza corners */
+/* Cheering starter companions resting cleanly BELOW row 4 on the sunlit cobblestone terrace (zero overlap on 16:10!) */
 .v2-ob-server-mascot {
   position: absolute;
-  bottom: -2px;
-  width: 112px;
-  height: 112px;
+  bottom: -6px;
+  width: 78px;
+  height: 78px;
   object-fit: contain;
   pointer-events: none;
   z-index: 3;
@@ -1573,11 +1815,11 @@
 }
 
 .v2-ob-server-mascot--left {
-  left: -14px;
+  left: 24px;
 }
 
 .v2-ob-server-mascot--right {
-  right: -14px;
+  right: 24px;
 }
 
 .v2-ob-server-footer {

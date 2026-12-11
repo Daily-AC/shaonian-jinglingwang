@@ -23,8 +23,10 @@ import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
 import {
   OnboardingHallShell,
   SculptedInput,
+  SunnyAuthCardFrame,
   SunnyBackButton,
   SunnyOrbButton,
+  SunnyPillBadge,
 } from './OnboardingChrome.tsx';
 import type { OnboardingHallPixiController } from './onboardingHallPixi.ts';
 
@@ -311,6 +313,209 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
   }, [deletingSlot, deleteBusy, authenticated, onDeleteSlotLocal]);
 
   const allEmpty = slots.every((s) => s === null);
+  const modalOpen = creatingSlot !== null || deletingSlot !== null;
+
+  const modalOverlays = (
+    <>
+      {/* Inline Sunny Winged Create Trainer Sanctuary Overlay (mounted above header so scrim dims everything!) */}
+      {creatingSlot !== null && (
+        <div
+          className="v2-ob-modal-backdrop"
+          onClick={() => setCreatingSlot(null)}
+        >
+          <div
+            ref={createModalRef}
+            className="v2-ob-create-sanctuary"
+            role="dialog"
+            aria-modal="true"
+            aria-label="创建新训练师"
+            data-testid="v2-char-create-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <SunnyAuthCardFrame />
+            <button
+              type="button"
+              className="v2-ob-modal-close-btn"
+              aria-label="关闭新建训练师弹窗"
+              onClick={() => setCreatingSlot(null)}
+              data-testid="v2-char-create-close"
+            >
+              <img
+                src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+                alt=""
+                className="v2-ob-modal-close-img"
+                aria-hidden="true"
+              />
+            </button>
+            <div className="v2-ob-create-inner">
+              <h2 className="v2-ob-modal-title">新建训练师 · 槽位 {creatingSlot + 1}</h2>
+
+              <div className="v2-ob-create-preview">
+                <div className="v2-ob-create-stand">
+                  <img
+                    src={assetUrl('./assets/v2/onboarding/sunny_pedestal_active.png')}
+                    alt=""
+                    className="v2-ob-create-pedestal"
+                    aria-hidden="true"
+                  />
+                  <OpticalStandingActor
+                    path={createGender === 'F' ? TRAINER_GIRL_ASSET : TRAINER_BOY_ASSET}
+                    groundX={114}
+                    groundY={136}
+                    visibleHeight={138}
+                  />
+                </div>
+                <div className="v2-ob-gender-row" role="radiogroup" aria-label="训练师形象">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={createGender === 'M'}
+                    className={`v2-ob-gender-pill${createGender === 'M' ? ' is-active' : ''}`}
+                    onClick={() => setCreateGender('M')}
+                    data-testid="v2-char-gender-m"
+                  >
+                    <img
+                      src={assetUrl(
+                        createGender === 'M'
+                          ? './assets/v2/story/story_choice_fire.png'
+                          : './assets/v2/story/story_choice_sky.png',
+                      )}
+                      alt=""
+                      className="v2-ob-gender-pill-bg"
+                      aria-hidden="true"
+                    />
+                    <span className="v2-ob-gender-pill-label">热血少年</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={createGender === 'F'}
+                    className={`v2-ob-gender-pill${createGender === 'F' ? ' is-active' : ''}`}
+                    onClick={() => setCreateGender('F')}
+                    data-testid="v2-char-gender-f"
+                  >
+                    <img
+                      src={assetUrl(
+                        createGender === 'F'
+                          ? './assets/v2/story/story_choice_fire.png'
+                          : './assets/v2/story/story_choice_sky.png',
+                      )}
+                      alt=""
+                      className="v2-ob-gender-pill-bg"
+                      aria-hidden="true"
+                    />
+                    <span className="v2-ob-gender-pill-label">元气少女</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="v2-ob-create-form">
+                <SculptedInput
+                  id="v2-create-trainer-name"
+                  label="训练师昵称"
+                  helperText="2~10 个字"
+                  labelSurface="card"
+                  value={createName}
+                  onChange={(v) => {
+                    setCreateName(v);
+                    setCreateError(null);
+                  }}
+                  placeholder="输入响亮的冒险昵称"
+                  maxLength={10}
+                  error={Boolean(createError)}
+                  trailingAction={
+                    <button
+                      type="button"
+                      className="v2-ob-eye-btn"
+                      onClick={handleRandomName}
+                    >
+                      随机
+                    </button>
+                  }
+                  dataTestId="v2-char-create-name"
+                />
+
+                <div className="v2-ob-feedback-slot">
+                  {createError && <p className="v2-ob-error-line">⚠ {createError}</p>}
+                </div>
+              </div>
+            </div>
+
+            <div className="v2-ob-sanctuary-orb-dock v2-ob-sanctuary-orb-dock--modal">
+              <SunnyOrbButton
+                label="创建"
+                onClick={handleConfirmCreate}
+                dataTestId="v2-char-create-confirm"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Safe 2-Step Sunny Winged Delete Confirmation */}
+      {deletingSlot && (
+        <div
+          className="v2-ob-modal-backdrop"
+          onClick={() => {
+            if (!deleteBusy) setDeletingSlot(null);
+          }}
+        >
+          <div
+            ref={deleteModalRef}
+            className="v2-ob-delete-sanctuary"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="确认删除角色"
+            data-testid="v2-char-delete-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <SunnyAuthCardFrame />
+            <button
+              type="button"
+              className="v2-ob-modal-close-btn v2-ob-modal-close-btn--delete"
+              aria-label="关闭删除确认"
+              disabled={deleteBusy}
+              onClick={() => setDeletingSlot(null)}
+            >
+              <img
+                src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+                alt=""
+                className="v2-ob-modal-close-img"
+                aria-hidden="true"
+              />
+            </button>
+            <div className="v2-ob-delete-inner">
+              <h2 className="v2-ob-modal-title is-danger">
+                删除「{deletingSlot.playerName}」？
+              </h2>
+              <p className="v2-ob-modal-desc">
+                该槽位（{deletingSlot.badgeCount} 枚徽章）的全部精灵与冒险进度将被永久清空，无法找回。
+              </p>
+              {deleteError && <p className="v2-ob-error-line">⚠ {deleteError}</p>}
+              <div className="v2-ob-modal-actions">
+                <ActionPlateButton
+                  tone="sapphire"
+                  size="sm"
+                  label="保留角色"
+                  disabled={deleteBusy}
+                  onClick={() => setDeletingSlot(null)}
+                  dataAttrs={{ 'data-testid': 'v2-char-delete-cancel' }}
+                />
+                <ActionPlateButton
+                  tone="crimson"
+                  size="sm"
+                  label={deleteBusy ? '删除中…' : '确认删除'}
+                  disabled={deleteBusy}
+                  onClick={() => void handleConfirmDelete()}
+                  dataAttrs={{ 'data-testid': 'v2-char-delete-confirm' }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <OnboardingHallShell
@@ -319,6 +524,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
       spotlightSlot={creatingSlot ?? selectedIdx}
       hallControllerRef={hallCtrlRef}
       onStageReady={onStageReady}
+      overlay={modalOverlays}
       leftAction={
         <SunnyBackButton
           label="切换账号"
@@ -334,9 +540,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
         />
       }
       rightAction={
-        <div className="v2-ob-account-tag" data-testid="v2-char-account-tag">
-          {accountLabel}
-        </div>
+        <SunnyPillBadge dataTestId="v2-char-account-tag">{accountLabel}</SunnyPillBadge>
       }
     >
       <div className="v2-ob-char-stage">
@@ -362,7 +566,8 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
           </div>
         ) : (
           <>
-            {/* Upper-Stage Sunlit Sky-Wing Party Showcase Ribbon (fills upper sky with proud adventure life) */}
+            {/* Upper-Stage Sunlit Sky-Wing Party Showcase Ribbon (hidden while modal is open so zero double-wings!) */}
+            {!modalOpen && (
             <div className="v2-ob-party-showcase" data-testid="v2-char-party-ribbon">
               <img
                 src={assetUrl('./assets/v2/onboarding/sunny_party_ribbon.png')}
@@ -434,8 +639,13 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                 )}
               </div>
             </div>
+            )}
 
-            <div className="v2-ob-pedestal-row" role="listbox" aria-label="角色槽位">
+            <div
+              className={`v2-ob-pedestal-row${modalOpen ? ' v2-ob-pedestal-row--dimmed' : ''}`}
+              role="listbox"
+              aria-label="角色槽位"
+            >
               {([0, 1, 2] as const).map((idx) => {
                 const slot = slots[idx];
                 const isSelected = selectedIdx === idx;
@@ -484,14 +694,14 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                           <>
                             <OpticalStandingActor
                               path={trainerPath}
-                              groundX={142}
+                              groundX={124}
                               groundY={PEDESTAL_GROUND_Y}
                               visibleHeight={202}
                               className="v2-ob-actor-trainer"
                             />
                             <OpticalStandingActor
                               path={partner.path}
-                              groundX={230}
+                              groundX={234}
                               groundY={PEDESTAL_GROUND_Y + 8}
                               visibleHeight={110}
                               className="v2-ob-actor-partner"
@@ -532,205 +742,53 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                         </div>
                       </div>
                     </button>
-
-                    {/* Safe delete entry: only visible on selected occupied slot */}
-                    {slot && isSelected && (
-                      <button
-                        type="button"
-                        className="v2-ob-slot-del-btn"
-                        aria-label={`删除角色 ${slot.playerName}`}
-                        data-testid={`v2-char-delete-${idx}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          try {
-                            audio.playSfx('click');
-                          } catch {
-                            // ignore
-                          }
-                          setDeleteError(null);
-                          setDeletingSlot(slot);
-                        }}
-                      >
-                        删除
-                      </button>
-                    )}
                   </div>
                 );
               })}
             </div>
 
-            <div className="v2-ob-char-footer">
-              <p className="v2-ob-char-hint" data-testid="v2-char-hint">
-                {selectedSlot
-                  ? `点击「${selectedSlot.playerName}」直接选服出发 · 点击空台座新建训练师`
-                  : '点击空台座创建新训练师，前往源深镇开启热血冒险'}
-              </p>
-            </div>
+            {!modalOpen && (
+              <div className="v2-ob-char-footer">
+                {selectedSlot ? (
+                  <>
+                    <ActionPlateButton
+                      tone="gold"
+                      size="md"
+                      label={`以「${selectedSlot.playerName}」出发`}
+                      className="v2-ob-char-primary-cta"
+                      onClick={() => handleEnterDirect(selectedSlot)}
+                      dataAttrs={{ 'data-testid': 'v2-char-enter-cta' }}
+                    />
+                    <ActionPlateButton
+                      tone="crimson"
+                      size="sm"
+                      label="删除角色"
+                      className="v2-ob-char-delete-cta"
+                      onClick={() => {
+                        try {
+                          audio.playSfx('click');
+                        } catch {
+                          // ignore
+                        }
+                        setDeleteError(null);
+                        setDeletingSlot(selectedSlot);
+                      }}
+                      dataAttrs={{ 'data-testid': `v2-char-delete-${selectedIdx}` }}
+                    />
+                  </>
+                ) : (
+                  <ActionPlateButton
+                    tone="gold"
+                    size="md"
+                    label="创建新训练师"
+                    className="v2-ob-char-primary-cta"
+                    onClick={() => openCreateForSlot(selectedIdx)}
+                    dataAttrs={{ 'data-testid': 'v2-char-create-cta' }}
+                  />
+                )}
+              </div>
+            )}
           </>
-        )}
-
-        {/* Inline Sunny Winged Create Trainer Sanctuary Overlay */}
-        {creatingSlot !== null && (
-          <div
-            className="v2-ob-modal-backdrop"
-            onClick={() => setCreatingSlot(null)}
-          >
-            <div
-              ref={createModalRef}
-              className="v2-ob-create-sanctuary"
-              role="dialog"
-              aria-modal="true"
-              aria-label="创建新训练师"
-              data-testid="v2-char-create-modal"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <img
-                src={assetUrl('./assets/v2/onboarding/sunny_auth_card.png')}
-                alt=""
-                className="v2-ob-modal-frame-bg"
-                aria-hidden="true"
-              />
-              <div className="v2-ob-create-inner">
-                <h2 className="v2-ob-modal-title">新建训练师 · 槽位 {creatingSlot + 1}</h2>
-
-                <div className="v2-ob-create-preview">
-                  <div className="v2-ob-create-stand">
-                    <img
-                      src={assetUrl('./assets/v2/onboarding/sunny_pedestal_active.png')}
-                      alt=""
-                      className="v2-ob-create-pedestal"
-                      aria-hidden="true"
-                    />
-                    <OpticalStandingActor
-                      path={createGender === 'F' ? TRAINER_GIRL_ASSET : TRAINER_BOY_ASSET}
-                      groundX={114}
-                      groundY={140}
-                      visibleHeight={142}
-                    />
-                  </div>
-                  <div className="v2-ob-gender-row">
-                    <ActionPlateButton
-                      tone={createGender === 'M' ? 'gold' : 'bronze'}
-                      size="sm"
-                      label="热血少年"
-                      className="v2-ob-gender-btn"
-                      onClick={() => setCreateGender('M')}
-                      dataAttrs={{ 'data-testid': 'v2-char-gender-m' }}
-                    />
-                    <ActionPlateButton
-                      tone={createGender === 'F' ? 'crimson' : 'bronze'}
-                      size="sm"
-                      label="元气少女"
-                      className="v2-ob-gender-btn"
-                      onClick={() => setCreateGender('F')}
-                      dataAttrs={{ 'data-testid': 'v2-char-gender-f' }}
-                    />
-                  </div>
-                </div>
-
-                <div className="v2-ob-create-form">
-                  <SculptedInput
-                    id="v2-create-trainer-name"
-                    label="训练师昵称"
-                    helperText="2~10 个字"
-                    labelSurface="card"
-                    value={createName}
-                    onChange={(v) => {
-                      setCreateName(v);
-                      setCreateError(null);
-                    }}
-                    placeholder="输入响亮的冒险昵称"
-                    maxLength={10}
-                    error={Boolean(createError)}
-                    trailingAction={
-                      <button
-                        type="button"
-                        className="v2-ob-eye-btn"
-                        onClick={handleRandomName}
-                      >
-                        随机
-                      </button>
-                    }
-                    dataTestId="v2-char-create-name"
-                  />
-
-                  <div className="v2-ob-feedback-slot">
-                    {createError && <p className="v2-ob-error-line">⚠ {createError}</p>}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="v2-ob-modal-cancel-link"
-                  onClick={() => setCreatingSlot(null)}
-                >
-                  先不创建，返回选角
-                </button>
-              </div>
-
-              <div className="v2-ob-sanctuary-orb-dock v2-ob-sanctuary-orb-dock--modal">
-                <SunnyOrbButton
-                  label="创建"
-                  onClick={handleConfirmCreate}
-                  dataTestId="v2-char-create-confirm"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Safe 2-Step Sunny Winged Delete Confirmation */}
-        {deletingSlot && (
-          <div
-            className="v2-ob-modal-backdrop"
-            onClick={() => {
-              if (!deleteBusy) setDeletingSlot(null);
-            }}
-          >
-            <div
-              ref={deleteModalRef}
-              className="v2-ob-delete-sanctuary"
-              role="alertdialog"
-              aria-modal="true"
-              aria-label="确认删除角色"
-              data-testid="v2-char-delete-modal"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <img
-                src={assetUrl('./assets/v2/onboarding/sunny_auth_card.png')}
-                alt=""
-                className="v2-ob-modal-frame-bg"
-                aria-hidden="true"
-              />
-              <div className="v2-ob-delete-inner">
-                <h2 className="v2-ob-modal-title is-danger">
-                  删除「{deletingSlot.playerName}」？
-                </h2>
-                <p className="v2-ob-modal-desc">
-                  该槽位（{deletingSlot.badgeCount} 枚徽章）的全部精灵与冒险进度将被永久清空，无法找回。
-                </p>
-                {deleteError && <p className="v2-ob-error-line">⚠ {deleteError}</p>}
-                <div className="v2-ob-modal-actions">
-                  <ActionPlateButton
-                    tone="sapphire"
-                    size="sm"
-                    label="保留角色"
-                    disabled={deleteBusy}
-                    onClick={() => setDeletingSlot(null)}
-                    dataAttrs={{ 'data-testid': 'v2-char-delete-cancel' }}
-                  />
-                  <ActionPlateButton
-                    tone="crimson"
-                    size="sm"
-                    label={deleteBusy ? '删除中…' : '确认删除'}
-                    disabled={deleteBusy}
-                    onClick={() => void handleConfirmDelete()}
-                    dataAttrs={{ 'data-testid': 'v2-char-delete-confirm' }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
         )}
       </div>
     </OnboardingHallShell>

@@ -34,6 +34,8 @@ export interface OnboardingHallShellProps {
   spotlightSlot?: 0 | 1 | 2 | null;
   leftAction?: React.ReactNode;
   rightAction?: React.ReactNode;
+  /** Viewport-level modal overlay mounted ABOVE the top header & stage body so scrims dim everything cleanly */
+  overlay?: React.ReactNode;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
   hallControllerRef?: React.MutableRefObject<OnboardingHallPixiController | null>;
   children: React.ReactNode;
@@ -46,6 +48,7 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
   spotlightSlot = null,
   leftAction,
   rightAction,
+  overlay,
   onStageReady,
   hallControllerRef,
   children,
@@ -124,9 +127,35 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
       </header>
 
       <div className="v2-ob-stage-body">{children}</div>
+      {overlay}
     </div>
   );
 };
+
+/**
+ * Distortion-free 3-band vertical winged sanctuary card (`sunny_auth_card_{top,mid,bot}.png`).
+ * Preserves exact 1:1 native aspect ratio on the top diamond/wings cap and bottom filigree foot
+ * while seamlessly stretching the straight middle gold/cream rails to any card height.
+ */
+export const SunnyAuthCardFrame: React.FC = () => (
+  <div className="v2-ob-sanctuary-3band" aria-hidden="true">
+    <img
+      src={assetUrl('./assets/v2/onboarding/sunny_auth_card_top.png')}
+      alt=""
+      className="v2-ob-sanctuary-band-cap"
+    />
+    <img
+      src={assetUrl('./assets/v2/onboarding/sunny_auth_card_mid.png')}
+      alt=""
+      className="v2-ob-sanctuary-band-mid"
+    />
+    <img
+      src={assetUrl('./assets/v2/onboarding/sunny_auth_card_bot.png')}
+      alt=""
+      className="v2-ob-sanctuary-band-cap"
+    />
+  </div>
+);
 
 export interface SunnyBackButtonProps {
   label: string;
@@ -187,7 +216,7 @@ export const SunnyChevronAction: React.FC<SunnyChevronActionProps> = ({
 export interface SunnyOrbButtonProps {
   label: string;
   subLabel?: string;
-  size?: 'md' | 'sm';
+  size?: 'md' | 'sm' | 'pact';
   disabled?: boolean;
   onClick: () => void;
   dataTestId?: string;
@@ -204,7 +233,7 @@ export const SunnyOrbButton: React.FC<SunnyOrbButtonProps> = ({
 }) => (
   <button
     type="button"
-    className={`v2-ob-orb-cta${size === 'sm' ? ' v2-ob-orb-cta--sm' : ''}`}
+    className={`v2-ob-orb-cta${size === 'sm' ? ' v2-ob-orb-cta--sm' : size === 'pact' ? ' v2-ob-orb-cta--pact' : ''}`}
     disabled={disabled}
     onClick={onClick}
     data-testid={dataTestId}
@@ -220,6 +249,31 @@ export const SunnyOrbButton: React.FC<SunnyOrbButtonProps> = ({
       {subLabel && <span className="v2-ob-orb-cta-sub">{subLabel}</span>}
     </span>
   </button>
+);
+
+export interface SunnyPillBadgeProps {
+  children: React.ReactNode;
+  className?: string;
+  dataTestId?: string;
+}
+
+/** Smooth 3-slice cream-gold capsule badge (`sunny_pill_l/m/r.png`, zero sharp rectangular box edges). */
+export const SunnyPillBadge: React.FC<SunnyPillBadgeProps> = ({
+  children,
+  className = '',
+  dataTestId,
+}) => (
+  <span
+    className={`v2-ob-sunny-pill-badge${className ? ` ${className}` : ''}`}
+    data-testid={dataTestId}
+  >
+    <span className="v2-ob-input-art" aria-hidden="true">
+      <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-ob-input-cap" />
+      <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-ob-input-mid" />
+      <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-ob-input-cap" />
+    </span>
+    <span className="v2-ob-sunny-pill-label">{children}</span>
+  </span>
 );
 
 export interface SculptedInputProps {

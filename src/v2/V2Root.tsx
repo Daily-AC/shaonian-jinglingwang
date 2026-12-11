@@ -398,14 +398,10 @@ export const V2Root: React.FC = () => {
     return subscribeV2Quality(setQuality);
   }, []);
 
-  // Full-bleed responsive scaling: eliminates top/bottom black bars on MacBook 16:10 & ultrawide
-  // for inset-aware live world/home/loading scenes while preserving exact 1280×720 safe coords!
+  // Universal full-bleed responsive scaling across player screens (0px black bars on MacBook 16:10 & ultrawide);
+  // keep `contain` for dev hub/phase0 and battle (battle full-bleed ships in Batch 4).
   const isFullBleedScreen =
-    (screenMode === 'world_hud' ||
-      screenMode === 'home_hud' ||
-      screenMode === 'story_player' ||
-      screenMode === 'loading') &&
-    !worldMapOverlayOpen;
+    screenMode !== 'hub' && screenMode !== 'phase0' && screenMode !== 'battle';
 
   useEffect(() => {
     const updateScale = () => {
@@ -652,6 +648,11 @@ export const V2Root: React.FC = () => {
 
   const currentMapName = WORLD_MAP_LANDMARK_BY_ID[currentMapId]?.shortName ?? currentMapId;
 
+  const safeFitScale = Math.min(
+    (STAGE_W - 2 * stageInsetX) / STAGE_W,
+    (STAGE_H - 2 * stageInsetY) / STAGE_H,
+  );
+
   return (
     <div className="v2-viewport" data-v2-root="1">
       <div
@@ -661,6 +662,7 @@ export const V2Root: React.FC = () => {
             transform: `scale(${stageScale})`,
             '--v2-inset-x': `${stageInsetX.toFixed(1)}px`,
             '--v2-inset-y': `${stageInsetY.toFixed(1)}px`,
+            '--v2-safe-fit': safeFitScale.toFixed(4),
           } as React.CSSProperties
         }
         aria-label="少年精灵王 V2 纯净舞台"
@@ -763,6 +765,7 @@ export const V2Root: React.FC = () => {
         {screenMode === 'server_select' && (
           <ServerSelectV2
             trainerName={activeTrainer?.playerName ?? '星焰少年'}
+            playerGender={playerGender}
             initialServerCode={selectedServerCode}
             onSelectAndEnter={(srv: ServerDef) => {
               setSelectedServerCode(srv.code);

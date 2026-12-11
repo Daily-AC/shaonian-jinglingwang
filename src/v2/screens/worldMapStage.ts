@@ -27,7 +27,6 @@ import type { MapId } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import { createV2PixiStage, loadV2Texture, type V2PixiStageHandle } from '../runtime/pixiApp.ts';
 import { createV2Timeline, getV2QualityState, type V2QualityState } from '../runtime/qualityManager.ts';
-import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
 import rawLandmarkAnchors from '../data/worldMapLandmarks.json';
 import {
   WORLD_MAP_LANDMARKS,
@@ -85,6 +84,8 @@ interface LandmarkRuntimeNode {
   shadow: Graphics;
   glowRing: Graphics;
   questHalo: Graphics;
+  labelPill: Graphics;
+  labelPillW: number;
   label: Text;
   baseScale: number;
   hoverTween: gsap.core.Tween | null;
@@ -133,7 +134,9 @@ export async function prewarmWorldMapTextures(
   playerGender: 'boy' | 'girl' = 'boy',
 ): Promise<void> {
   const avatarPath =
-    playerGender === 'girl' ? './assets/npcs/hero_girl.png' : './assets/npcs/hero_boy.png';
+    playerGender === 'girl'
+      ? './assets/v2/onboarding/trainer_girl_v2.png'
+      : './assets/v2/onboarding/trainer_boy_v2.png';
   await Promise.all([
     loadV2Texture('./assets/v2/world-map/scroll_base.png'),
     loadV2Texture(avatarPath),
@@ -177,7 +180,9 @@ export async function mountWorldMapStage(
   app.stage.addChild(worldCamera);
 
   const avatarPath =
-    props.playerGender === 'girl' ? './assets/npcs/hero_girl.png' : './assets/npcs/hero_boy.png';
+    props.playerGender === 'girl'
+      ? './assets/v2/onboarding/trainer_girl_v2.png'
+      : './assets/v2/onboarding/trainer_boy_v2.png';
 
   const [scrollTex, avatarTex, ...landmarkTextures] = await Promise.all([
     loadV2Texture('./assets/v2/world-map/scroll_base.png'),
@@ -198,11 +203,11 @@ export async function mountWorldMapStage(
 
   const loadedLandmarks = landmarkTextures.filter(Boolean).length;
 
-  // L0: Soft grounded scroll drop-shadow
+  // L0: Soft warm sky-tinted scroll drop-shadow
   const scrollShadow = new Graphics();
   scrollShadow.roundRect(38, 28, STAGE_W - 76, STAGE_H - 52, 26).fill({
-    color: 0x050912,
-    alpha: 0.42,
+    color: 0x16426e,
+    alpha: 0.24,
   });
   worldCamera.addChild(scrollShadow);
 
@@ -276,33 +281,32 @@ export async function mountWorldMapStage(
 
   const labelStyleDefault = new TextStyle({
     fontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '900',
-    fill: '#FFF6D4',
-    stroke: { color: '#2F1506', width: 4.5, join: 'round' },
-    dropShadow: {
-      color: '#140802',
-      alpha: 0.72,
-      blur: 2,
-      distance: 2,
-      angle: Math.PI / 2,
-    },
+    fill: '#3E1F0D',
   });
 
   const labelStyleHover = new TextStyle({
     fontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
-    fontSize: 15.5,
+    fontSize: 15,
     fontWeight: '900',
-    fill: '#FFE45E',
-    stroke: { color: '#261003', width: 5, join: 'round' },
+    fill: '#FFFDF5',
     dropShadow: {
-      color: '#140802',
-      alpha: 0.82,
-      blur: 3,
-      distance: 2,
+      color: '#5C2204',
+      alpha: 0.65,
+      blur: 2,
+      distance: 1,
       angle: Math.PI / 2,
     },
   });
+
+  const drawLabelPill = (g: Graphics, pillW: number, hovered: boolean) => {
+    g.clear();
+    const pillH = 24;
+    g.roundRect(-pillW / 2, 7, pillW, pillH, 12)
+      .fill({ color: hovered ? 0xe57c16 : 0xfff8e6, alpha: 0.96 })
+      .stroke({ width: 2, color: hovered ? 0xffe47a : 0xc98b32, alpha: 0.98 });
+  };
 
   const sortedSpecs = [...WORLD_MAP_LANDMARKS].sort((a, b) => a.y - b.y);
   const texById = new Map<MapId, Texture | null>();
@@ -365,8 +369,13 @@ export async function mountWorldMapStage(
       text: spec.shortName,
       style: labelStyleDefault,
     });
-    label.anchor.set(0.5, 0);
-    label.position.set(0, 8);
+    label.anchor.set(0.5, 0.5);
+    label.position.set(0, 19);
+
+    const labelPillW = Math.max(66, Math.round(label.width + 20));
+    const labelPill = new Graphics();
+    drawLabelPill(labelPill, labelPillW, false);
+    root.addChild(labelPill);
     root.addChild(label);
 
     const node: LandmarkRuntimeNode = {
@@ -377,6 +386,8 @@ export async function mountWorldMapStage(
       shadow,
       glowRing,
       questHalo,
+      labelPill,
+      labelPillW,
       label,
       baseScale,
       hoverTween: null,
@@ -498,6 +509,7 @@ export async function mountWorldMapStage(
       if (highlighted) {
         landmarkLayer.setChildIndex(node.root, landmarkLayer.children.length - 1);
         node.label.style = labelStyleHover;
+        drawLabelPill(node.labelPill, node.labelPillW, true);
         node.hoverTween = gsap.to(node.visualGroup, {
           y: -7,
           duration: dur,
@@ -519,6 +531,7 @@ export async function mountWorldMapStage(
         node.glowTween = gsap.to(node.glowRing, { alpha: 1, duration: dur, ease: 'power2.out' });
       } else {
         node.label.style = labelStyleDefault;
+        drawLabelPill(node.labelPill, node.labelPillW, false);
         node.hoverTween = gsap.to(node.visualGroup, {
           y: 0,
           duration: dur,
@@ -543,32 +556,55 @@ export async function mountWorldMapStage(
     redrawFlightArc(nextPreviewId);
   };
 
-  // L5: Chibi Player Avatar Marker bobbing over current map landmark
+  // L5: Compact Sunlit Circular Medallion Trainer Pin (never hides landmark buildings!)
   const playerPin = new Container();
   worldCamera.addChild(playerPin);
 
   const pinLocatorRing = new Graphics();
   pinLocatorRing
-    .ellipse(0, 0, 22, 8)
-    .fill({ color: 0x38bdf8, alpha: 0.3 })
-    .stroke({ width: 2.2, color: 0xfff5c2, alpha: 0.95 });
+    .ellipse(0, 0, 16, 6)
+    .fill({ color: 0x38bdf8, alpha: 0.34 })
+    .stroke({ width: 2.2, color: 0xfff5c2, alpha: 0.96 });
   playerPin.addChild(pinLocatorRing);
 
   const pinAvatarWrap = new Container();
   playerPin.addChild(pinAvatarWrap);
 
+  const pinCenterY = -28;
+  const pinRadius = 18;
+  const pinBack = new Graphics();
+  // Pointer stem pointing neatly down to the locator ring
+  pinBack
+    .moveTo(-6, pinCenterY + pinRadius - 2)
+    .lineTo(0, -3)
+    .lineTo(6, pinCenterY + pinRadius - 2)
+    .closePath()
+    .fill(0xe0901e)
+    .stroke({ width: 1.8, color: 0x3e1f0d, join: 'round' });
+  // Cream-gold medallion disk
+  pinBack
+    .circle(0, pinCenterY, pinRadius + 2.5)
+    .fill(0xfff7e2)
+    .stroke({ width: 3, color: 0xe0901e });
+  pinBack.circle(0, pinCenterY, pinRadius + 4.2).stroke({ width: 1.5, color: 0x3e1f0d, alpha: 0.85 });
+  pinAvatarWrap.addChild(pinBack);
+
   if (avatarTex) {
-    const placement = resolveSpritePlacement(avatarPath, 0, 0, 56, false);
+    const maskGfx = new Graphics();
+    maskGfx.circle(0, pinCenterY, pinRadius - 0.5).fill(0xffffff);
+    pinAvatarWrap.addChild(maskGfx);
+
     const avSprite = new Sprite(avatarTex);
-    avSprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
-    avSprite.scale.set(
-      placement.drawWidth / Math.max(1, avatarTex.width),
-      placement.drawHeight / Math.max(1, avatarTex.height),
-    );
+    // 480x480 V2 trainer sprites have head/face centered around (0.50, 0.27)
+    avSprite.anchor.set(0.5, 0.27);
+    avSprite.position.set(0, pinCenterY);
+    const faceScale = (pinRadius * 2.25) / 220;
+    avSprite.scale.set(faceScale);
+    avSprite.mask = maskGfx;
     pinAvatarWrap.addChild(avSprite);
   } else {
     const fallbackPin = new Graphics();
-    fallbackPin.circle(0, -18, 13).fill(0xfacc15).stroke({ width: 2.5, color: 0x3b1e08 });
+    fallbackPin.circle(0, pinCenterY, 11).fill(0xfacc15).stroke({ width: 2, color: 0x3b1e08 });
     pinAvatarWrap.addChild(fallbackPin);
   }
 
@@ -579,8 +615,8 @@ export async function mountWorldMapStage(
       return;
     }
     playerPin.visible = true;
-    const targetX = node.spec.x + Math.round(node.spec.displayWidth * 0.34);
-    const targetY = node.spec.y - 6;
+    const targetX = node.spec.x + Math.round(node.spec.displayWidth * 0.44);
+    const targetY = node.spec.y - 14;
     if (animate && !qualityState.reducedMotionActive) {
       gsap.to(playerPin, {
         x: targetX,
@@ -615,17 +651,17 @@ export async function mountWorldMapStage(
       (a, b) => (a.spec.x - a.spec.y) - (b.spec.x - b.spec.y),
     );
     waveOrder.forEach((node, idx) => {
-      node.visualGroup.scale.set(0.72);
+      node.visualGroup.scale.set(0.76);
       node.visualGroup.alpha = 0;
       introTimeline!.to(
         node.visualGroup,
-        { alpha: 1, duration: 0.22, ease: 'power2.out' },
-        0.07 + idx * 0.022,
+        { alpha: 1, duration: 0.16, ease: 'power2.out' },
+        0.04 + idx * 0.014,
       );
       introTimeline!.to(
         node.visualGroup.scale,
-        { x: 1, y: 1, duration: 0.28, ease: 'back.out(1.9)' },
-        0.07 + idx * 0.022,
+        { x: 1, y: 1, duration: 0.22, ease: 'back.out(1.75)' },
+        0.04 + idx * 0.014,
       );
     });
   }

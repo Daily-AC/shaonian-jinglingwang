@@ -21,6 +21,7 @@ import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import {
   SunnyBackButton,
   SunnyOrbButton,
+  SunnyPillBadge,
 } from '../onboarding/OnboardingChrome.tsx';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
@@ -331,7 +332,7 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
         </div>
 
         <div className="v2-cer-header-side v2-cer-header-side--right">
-          <span className="v2-cer-trainer-chip">{trainerName} · 源深镇</span>
+          <SunnyPillBadge>{trainerName} · 源深镇</SunnyPillBadge>
         </div>
       </header>
 
@@ -487,7 +488,7 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
           <SunnyOrbButton
             label={confirming ? '结伴!' : '结伴'}
             subLabel={baseSpecies.name}
-            size="sm"
+            size="pact"
             disabled={confirming}
             onClick={() => void handleConfirmPact()}
             dataTestId="v2-starter-confirm"

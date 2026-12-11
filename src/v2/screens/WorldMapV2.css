@@ -12,8 +12,18 @@
   height: 720px;
   overflow: hidden;
   outline: none;
-  background: radial-gradient(ellipse at 50% 48%, rgba(18, 28, 44, 0.56) 0%, rgba(7, 11, 20, 0.84) 100%);
+  background: radial-gradient(ellipse at 50% 48%, #7fd1ff 0%, #3b96d6 64%, #236ca8 100%);
   font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+}
+
+/* Fits the entire torn-edge 16:9 parchment scroll + compass rose cleanly inside 16:10 & 21:9 with 0px black bars */
+.v2-wmap-scroll-stage {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  transform-origin: center center;
+  transform: scale(var(--v2-safe-fit, 1));
 }
 
 .v2-wmap-underlay {
@@ -40,15 +50,15 @@
   opacity: 1;
 }
 
-/* Hand-painted ink brush X close button (open parchment area left of corner filigree) */
+/* Crisp hand-painted round sunny close button anchored cleanly inside top-right scroll corner */
 .v2-wmap-close {
   position: absolute;
-  top: 48px;
-  right: 96px;
+  top: 32px;
+  right: 42px;
   z-index: 12;
-  width: 54px;
-  height: 54px;
-  padding: 6px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -56,12 +66,13 @@
   border: none;
   border-radius: 999px;
   cursor: pointer;
+  filter: drop-shadow(0 4px 10px rgba(32, 16, 6, 0.38));
   transition: transform 140ms ease, filter 140ms ease;
 }
 
 .v2-wmap-close:hover {
-  transform: scale(1.12) rotate(5deg);
-  filter: drop-shadow(0 3px 6px rgba(59, 30, 8, 0.35));
+  transform: scale(1.1) rotate(5deg);
+  filter: drop-shadow(0 6px 14px rgba(32, 16, 6, 0.48));
 }
 
 .v2-wmap-close:active {
@@ -69,13 +80,13 @@
 }
 
 .v2-wmap-close:focus-visible {
-  outline: 3px solid #3b1e08;
+  outline: 3px solid #ffe46b;
   outline-offset: 2px;
 }
 
 .v2-wmap-close-img {
-  width: 38px;
-  height: 38px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
   pointer-events: none;
 }
@@ -87,31 +98,31 @@
   line-height: 1;
 }
 
-/* Bottom-center hand-painted antique filigree scroll banner (zero CSS capsule) */
+/* Bottom-center sunlit cream location pill (zero dark brown mud) */
 .v2-wmap-ribbon {
   position: absolute;
   left: 50%;
-  bottom: 4px;
+  bottom: 14px;
   transform: translateX(-50%);
   z-index: 10;
-  width: 486px;
-  height: 84px;
+  width: 520px;
+  height: 58px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  filter: drop-shadow(0 4px 10px rgba(24, 12, 4, 0.42));
+  filter: drop-shadow(0 5px 12px rgba(42, 24, 6, 0.34));
 }
 
 /* @v2-allow-css-chrome: image-error-fallback-only */
 .v2-wmap-ribbon--fallback {
-  height: 36px;
-  bottom: 24px;
+  height: 40px;
+  bottom: calc(20px + var(--v2-inset-y, 0px));
   width: auto;
   padding: 0 24px;
-  border-radius: 6px;
-  background: linear-gradient(180deg, #5c3d22 0%, #3d2613 100%);
-  border: 2px solid #d9b066;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #fff9e8 0%, #f5dfb0 100%);
+  border: 2px solid #c98b32;
 }
 
 .v2-wmap-ribbon-bg {
@@ -119,7 +130,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: fill;
   pointer-events: none;
   user-select: none;
 }
@@ -129,35 +140,36 @@
   z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: #fff6df;
-  font-size: 13px;
+  gap: 10px;
+  color: #3e1f0d;
+  font-size: 16px;
   font-weight: 900;
   letter-spacing: 0.03em;
-  text-shadow: 0 1px 2px rgba(20, 8, 2, 0.85);
+  text-shadow: 0 1px 0 rgba(255, 252, 240, 0.9);
   white-space: nowrap;
 }
 
 .v2-wmap-ribbon-sep {
-  color: #dfb464;
+  color: #c98b32;
   font-weight: 900;
 }
 
 .v2-wmap-ribbon-loc {
-  color: #ffe283;
+  color: #c25e00;
 }
 
 /* ============================================================================
    Hand-Painted Non-Rectangular Parchment Travel-Note Card (Hover / Touch)
    ============================================================================ */
 
+/* Hand-Painted Non-Rectangular Parchment Travel-Note Card — EXACT native 564x664 (0.8494:1) ratio! */
 .v2-wmap-note {
   position: absolute;
   z-index: 16;
   width: 282px;
-  min-height: 326px;
+  height: 332px;
   pointer-events: none;
-  filter: drop-shadow(0 14px 24px rgba(24, 12, 4, 0.48));
+  filter: drop-shadow(0 14px 24px rgba(24, 12, 4, 0.44));
 }
 
 .v2-wmap-note--interactive {
@@ -223,7 +235,7 @@
 
 .v2-wmap-note-title {
   margin: 0;
-  font-size: 16.5px;
+  font-size: 18px;
   font-weight: 900;
   color: #fff6d9;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
@@ -232,12 +244,12 @@
 
 /* @v2-allow-css-chrome: inline-micro-stamp-inside-photo */
 .v2-wmap-here-tag {
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 4px;
-  background: #3d7f46;
+  background: #2f8540;
   border: 1px solid #d4f5d7;
   color: #ffffff;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   flex-shrink: 0;
 }
@@ -263,7 +275,7 @@
 
 .v2-wmap-note-sub {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 800;
   color: #5d3717;
   line-height: 1.35;
@@ -277,14 +289,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px;
+  padding: 5px 10px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 800;
   line-height: 1.3;
   border: 1.5px solid rgba(77, 41, 16, 0.25);
-  background: rgba(255, 251, 238, 0.72);
-  color: #3f220b;
+  background: rgba(255, 251, 238, 0.78);
+  color: #3e1f0d;
 }
 
 .v2-wmap-status-line--badge-done {
@@ -367,15 +379,15 @@
 }
 
 .v2-wmap-leader-role {
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 800;
   color: #7c4d21;
 }
 
 .v2-wmap-leader-name {
-  font-size: 13px;
+  font-size: 15.5px;
   font-weight: 900;
-  color: #2f1606;
+  color: #3e1f0d;
   white-space: nowrap;
 }
 
@@ -420,76 +432,33 @@
   display: block;
 }
 
+.v2-wmap-sprite-img--npc {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 10%;
+  transform: scale(1.22);
+  transform-origin: 50% 14%;
+}
+
 .v2-wmap-sprite-name {
-  font-size: 10.5px;
-  font-weight: 800;
-  color: #4a280e;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #3e1f0d;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 64px;
+  max-width: 74px;
 }
 
-/* Desktop click-to-fly subtle stamp footer */
-.v2-wmap-fly-hint {
+.v2-wmap-touch-cta-wrap {
+  padding-top: 4px;
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding-top: 3px;
-  border-top: 1px solid rgba(77, 41, 16, 0.22);
-  font-size: 12px;
-  font-weight: 900;
-  color: #6b3609;
-  letter-spacing: 0.03em;
 }
 
-.v2-wmap-fly-hint--current {
-  color: #5c4b34;
-}
-
-.v2-wmap-fly-diamond {
-  width: 7px;
-  height: 7px;
-  transform: rotate(45deg);
-  background: #d98216;
-  border: 1px solid #4a2407;
-  flex-shrink: 0;
-}
-
-/* @v2-allow-css-chrome: touch-cta-button-inside-painted-parchment */
-.v2-wmap-pop-cta {
+.v2-wmap-touch-cta-btn {
   width: 100%;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 9px;
-  border: 2px solid #351a07;
-  background: linear-gradient(180deg, #ffe47d 0%, #e49518 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.76), 0 3px 0 #351a07;
-  color: #291102;
-  font-size: 14px;
-  font-weight: 900;
-  cursor: pointer;
-  transition: transform 100ms ease, filter 100ms ease;
-}
-
-.v2-wmap-pop-cta:hover:not(:disabled) {
-  transform: translateY(-1px);
-  filter: brightness(1.06);
-}
-
-.v2-wmap-pop-cta:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-/* >= 4.5:1 contrast disabled state (#4a3721 on #d5c29b ≈ 6.0:1) */
-.v2-wmap-pop-cta:disabled {
-  background: #d5c29b;
-  border-color: #7d6442;
-  box-shadow: none;
-  color: #4a3721;
-  cursor: not-allowed;
-  opacity: 1;
 }
 
 /* Loading & Error fallback states */
@@ -503,27 +472,27 @@
   pointer-events: auto;
 }
 
-/* @v2-allow-css-chrome: webgl-error-recovery-fallback-card */
 .v2-wmap-state-card {
-  width: 340px;
-  padding: 20px 22px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fef5dc 0%, #eed295 100%);
-  border: 2.5px solid #4d2910;
-  box-shadow: 0 16px 36px rgba(18, 10, 4, 0.52);
-  color: #2c1506;
+  width: 360px;
+  padding: 24px 26px;
+  color: #3e1f0d;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  filter: drop-shadow(0 16px 32px rgba(24, 14, 6, 0.42));
 }
 
 .v2-wmap-state-title {
-  margin: 0 0 8px;
-  font-size: 16px;
+  margin: 0;
+  font-size: 20px;
   font-weight: 900;
 }
 
 .v2-wmap-state-msg {
-  margin: 0 0 14px;
-  font-size: 13px;
+  margin: 0 0 6px;
+  font-size: 15px;
   font-weight: 700;
   color: #5c3617;
   line-height: 1.5;

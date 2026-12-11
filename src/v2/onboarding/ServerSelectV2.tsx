@@ -28,6 +28,8 @@ import {
 export interface ServerSelectV2Props {
   /** Trainer name shown subtly as current pilot */
   trainerName?: string;
+  /** Trainer gender for accurate headshot medallion */
+  playerGender?: 'boy' | 'girl';
   /** Pre-selected server code (e.g. '0004' or player's last server) */
   initialServerCode?: string;
   onSelectAndEnter: (server: ServerDef) => void;
@@ -45,6 +47,7 @@ function starsFromOnlineCount(onlineCount: number, fallbackStars: number): numbe
 
 export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
   trainerName,
+  playerGender = 'boy',
   initialServerCode = '0004',
   onSelectAndEnter,
   onBackToCharSelect,
@@ -146,26 +149,25 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
                   alt=""
                   className="v2-ob-pet-ring-bg"
                 />
-                <img
-                  src={assetUrl('./assets/v2/onboarding/trainer_boy_v2.png')}
-                  alt=""
-                  className="v2-ob-pilot-avatar"
-                />
+                <span className="v2-ob-pilot-avatar-mask">
+                  <img
+                    src={assetUrl(
+                      playerGender === 'girl'
+                        ? './assets/v2/onboarding/trainer_girl_v2.png'
+                        : './assets/v2/onboarding/trainer_boy_v2.png',
+                    )}
+                    alt=""
+                    className="v2-ob-pilot-avatar"
+                  />
+                </span>
               </span>
               <span className="v2-ob-server-pilot">
                 训练师 <strong>{trainerName || '星焰少年'}</strong>
-                {totalOnline !== null && totalOnline > 0 ? ` · 全岛 ${totalOnline} 人在线` : ' · 趣丸岛全频道开放'}
+                {totalOnline !== null && totalOnline > 0
+                  ? ` · 全岛 ${totalOnline} 人在线`
+                  : ' · 趣丸岛全频道开放'}
               </span>
             </div>
-
-            <button
-              type="button"
-              className="v2-ob-server-quick-jump"
-              onClick={() => handleEnter(quickServer)}
-              data-testid="v2-server-recommended-jump"
-            >
-              直达 {quickServer.code} {quickServer.name} →
-            </button>
           </div>
         </div>
 
@@ -261,55 +263,6 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
           className="v2-ob-server-mascot v2-ob-server-mascot--right"
           aria-hidden="true"
         />
-
-        {/* Grounded 3-Slice Cream-Gold Legend Scroll */}
-        <footer className="v2-ob-server-footer v2-ob-server-footer--centered">
-          <div className="v2-ob-legend-pill">
-            <div className="v2-ob-input-art" aria-hidden="true">
-              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-ob-input-cap" />
-              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-ob-input-mid" />
-              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-ob-input-cap" />
-            </div>
-            <div className="v2-ob-server-legend">
-              <span className="v2-ob-legend-item">
-                <img
-                  src={assetUrl('./assets/v2/loading/ball_lit.png')}
-                  alt=""
-                  className="v2-ob-legend-icon"
-                  aria-hidden="true"
-                />
-                普通服务器
-              </span>
-              <span className="v2-ob-legend-item">
-                <img
-                  src={assetUrl('./assets/v2/onboarding/icon_server_friend.png')}
-                  alt=""
-                  className="v2-ob-legend-icon"
-                  aria-hidden="true"
-                />
-                好友所在服
-              </span>
-              <span className="v2-ob-legend-item">
-                <img
-                  src={assetUrl('./assets/v2/onboarding/icon_server_quiet.png')}
-                  alt=""
-                  className="v2-ob-legend-icon"
-                  aria-hidden="true"
-                />
-                安静频道
-              </span>
-              <span className="v2-ob-legend-item">
-                <img
-                  src={assetUrl('./assets/v2/onboarding/icon_server_star.png')}
-                  alt=""
-                  className="v2-ob-legend-icon"
-                  aria-hidden="true"
-                />
-                在线热度
-              </span>
-            </div>
-          </div>
-        </footer>
       </div>
     </OnboardingHallShell>
   );

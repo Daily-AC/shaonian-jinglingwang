@@ -17,6 +17,7 @@ import gsap from 'gsap';
 import type { MapId } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { ActionPlateButton, getSunnyTile9SliceStyle } from '../postbattle/OpticalSprite.tsx';
 import {
   useV2ActionLock,
   useV2EscapeHatch,
@@ -50,11 +51,11 @@ export interface WorldMapV2Props {
 }
 
 const NOTE_W = 282;
-const NOTE_H = 336;
-const SAFE_LEFT = 46;
-const SAFE_RIGHT = 1234;
+const NOTE_H = 332;
+const SAFE_LEFT = 48;
+const SAFE_RIGHT = 1232;
 const SAFE_TOP = 42;
-const SAFE_BOTTOM = 668;
+const SAFE_BOTTOM = 650;
 
 function computeNoteCoords(lm: WorldMapLandmarkSpec): { left: number; top: number } {
   const gapX = Math.round(lm.displayWidth * 0.58) + 18;
@@ -283,9 +284,9 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
     [previewLandmark, ownedBadges],
   );
 
-  const closeImgSrc = useMemo(() => assetUrl('./assets/v2/world-map/ui_close_x.png'), []);
+  const closeImgSrc = useMemo(() => assetUrl('./assets/v2/overworld/btn_close_round.png'), []);
   const noteFrameSrc = useMemo(() => assetUrl('./assets/v2/world-map/popover_frame.png'), []);
-  const ribbonFrameSrc = useMemo(() => assetUrl('./assets/v2/world-map/ribbon_banner.png'), []);
+  const ribbonFrameSrc = useMemo(() => assetUrl('./assets/v2/overworld/sunny_quest_pill.png'), []);
 
   const isPreviewCurrent = previewLandmark?.id === currentMapId;
 
@@ -304,187 +305,188 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
       }}
     >
       <span className="v2-wmap-sr-only" tabIndex={-1} data-v2-autofocus="true" />
-      {/* Seamless parchment scroll underlay — prevents any black-box loading flash before PixiJS first frame */}
-      {status !== 'error' && (
-        <img
-          src={assetUrl('./assets/v2/world-map/scroll_base.png')}
-          alt=""
-          className="v2-wmap-underlay"
-          aria-hidden="true"
-        />
-      )}
-      <div
-        ref={pixiHostRef}
-        className={`v2-wmap-pixi${status === 'ready' ? ' v2-wmap-pixi--ready' : ''}`}
-      />
-
-      {/* Top-right hand-painted brush X escape hatch */}
-      <button
-        type="button"
-        className="v2-wmap-close"
-        aria-label="关闭世界地图（ESC）"
-        onClick={handleClose}
-      >
-        {!closeIconError ? (
+      {/* Proportionally safe-fitted parchment scroll stage (all 4 torn edges & compass rose 100% intact on 16:10 & 21:9!) */}
+      <div className="v2-wmap-scroll-stage">
+        {/* Seamless parchment scroll underlay — prevents any black-box loading flash before PixiJS first frame */}
+        {status !== 'error' && (
           <img
-            src={closeImgSrc}
+            src={assetUrl('./assets/v2/world-map/scroll_base.png')}
             alt=""
-            className="v2-wmap-close-img"
-            onError={() => setCloseIconError(true)}
-          />
-        ) : (
-          <span className="v2-wmap-close-fallback" aria-hidden="true">
-            ×
-          </span>
-        )}
-      </button>
-
-      {/* Bottom-center hand-painted antique scroll ribbon (server & current location) */}
-      <div
-        ref={ribbonRef}
-        className={`v2-wmap-ribbon${ribbonFrameError ? ' v2-wmap-ribbon--fallback' : ''}`}
-        aria-live="polite"
-      >
-        {!ribbonFrameError && (
-          <img
-            src={ribbonFrameSrc}
-            alt=""
-            className="v2-wmap-ribbon-bg"
-            onError={() => setRibbonFrameError(true)}
+            className="v2-wmap-underlay"
+            aria-hidden="true"
           />
         )}
-        <span className="v2-wmap-ribbon-content">
-          <span>服务器：{serverLabel}</span>
-          <span className="v2-wmap-ribbon-sep">·</span>
-          <span className="v2-wmap-ribbon-loc">
-            当前位置：{currentLandmark?.shortName ?? currentMapId}
-          </span>
-        </span>
-      </div>
-
-      {/* Hand-painted parchment travel-note preview card (hover on desktop, tap on touch) */}
-      {status === 'ready' && previewLandmark && noteCoords && previewStatus && (
         <div
-          ref={noteRef}
-          className={`v2-wmap-note${isTouchCardInteractive ? ' v2-wmap-note--interactive' : ''}${noteFrameError ? ' v2-wmap-note--fallback' : ''}`}
-          style={{ left: noteCoords.left, top: noteCoords.top }}
-          role="region"
-          aria-label={`${previewLandmark.shortName} 地标预览`}
-          data-v2-wmap-popover={previewLandmark.id}
+          ref={pixiHostRef}
+          className={`v2-wmap-pixi${status === 'ready' ? ' v2-wmap-pixi--ready' : ''}`}
+        />
+
+        {/* Top-right hand-painted sunlit round close escape hatch */}
+        <button
+          type="button"
+          className="v2-wmap-close"
+          aria-label="关闭世界地图（ESC）"
+          onClick={handleClose}
         >
-          {!noteFrameError && (
+          {!closeIconError ? (
             <img
-              src={noteFrameSrc}
+              src={closeImgSrc}
               alt=""
-              className="v2-wmap-note-bg"
-              onError={() => setNoteFrameError(true)}
+              className="v2-wmap-close-img"
+              onError={() => setCloseIconError(true)}
+            />
+          ) : (
+            <span className="v2-wmap-close-fallback" aria-hidden="true">
+              ×
+            </span>
+          )}
+        </button>
+
+        {/* Bottom-center sunlit cream location ribbon */}
+        <div
+          ref={ribbonRef}
+          className={`v2-wmap-ribbon${ribbonFrameError ? ' v2-wmap-ribbon--fallback' : ''}`}
+          aria-live="polite"
+        >
+          {!ribbonFrameError && (
+            <img
+              src={ribbonFrameSrc}
+              alt=""
+              className="v2-wmap-ribbon-bg"
+              onError={() => setRibbonFrameError(true)}
             />
           )}
+          <span className="v2-wmap-ribbon-content">
+            <span>服务器：{serverLabel}</span>
+            <span className="v2-wmap-ribbon-sep">·</span>
+            <span className="v2-wmap-ribbon-loc">
+              当前位置：{currentLandmark?.shortName ?? currentMapId}
+            </span>
+          </span>
+        </div>
 
-          <div className="v2-wmap-note-body">
-            {/* Real miniature map scenery window */}
-            <div className="v2-wmap-scenery-wrap">
+        {/* Hand-painted parchment travel-note preview card (hover on desktop, tap on touch) */}
+        {status === 'ready' && previewLandmark && noteCoords && previewStatus && (
+          <div
+            ref={noteRef}
+            className={`v2-wmap-note${isTouchCardInteractive ? ' v2-wmap-note--interactive' : ''}${noteFrameError ? ' v2-wmap-note--fallback' : ''}`}
+            style={{ left: noteCoords.left, top: noteCoords.top }}
+            role="region"
+            aria-label={`${previewLandmark.shortName} 地标预览`}
+            data-v2-wmap-popover={previewLandmark.id}
+          >
+            {!noteFrameError && (
               <img
-                src={assetUrl(previewLandmark.sceneryPath)}
-                alt={previewLandmark.shortName}
-                className="v2-wmap-scenery-img"
+                src={noteFrameSrc}
+                alt=""
+                className="v2-wmap-note-bg"
+                onError={() => setNoteFrameError(true)}
               />
-              {isTouchCardInteractive && (
-                <button
-                  type="button"
-                  className="v2-wmap-note-dismiss"
-                  aria-label="收起地标卡片"
-                  onClick={() => setTouchSelectedMapId(null)}
-                >
-                  ×
-                </button>
-              )}
-              <div className="v2-wmap-scenery-scrim">
-                <h3 className="v2-wmap-note-title">{previewLandmark.shortName}</h3>
-                {isPreviewCurrent && <span className="v2-wmap-here-tag">当前位置</span>}
+            )}
+
+            <div className="v2-wmap-note-body">
+              {/* Real miniature map scenery window */}
+              <div className="v2-wmap-scenery-wrap">
+                <img
+                  src={assetUrl(previewLandmark.sceneryPath)}
+                  alt={previewLandmark.shortName}
+                  className="v2-wmap-scenery-img"
+                />
+                {isTouchCardInteractive && (
+                  <button
+                    type="button"
+                    className="v2-wmap-note-dismiss"
+                    aria-label="收起地标卡片"
+                    onClick={() => setTouchSelectedMapId(null)}
+                  >
+                    ×
+                  </button>
+                )}
+                <div className="v2-wmap-scenery-scrim">
+                  <h3 className="v2-wmap-note-title">{previewLandmark.shortName}</h3>
+                  {isPreviewCurrent && <span className="v2-wmap-here-tag">当前位置</span>}
+                </div>
               </div>
-            </div>
 
-            <p className="v2-wmap-note-sub">
-              {previewLandmark.subtitle || previewLandmark.fullName}
-            </p>
+              <p className="v2-wmap-note-sub">
+                {previewLandmark.subtitle || previewLandmark.fullName}
+              </p>
 
-            {/* Concise status badge */}
-            <div className={`v2-wmap-status-line v2-wmap-status-line--${previewStatus.tone}`}>
-              <span className="v2-wmap-status-dot" aria-hidden="true" />
-              <span>{previewStatus.label}</span>
-            </div>
+              {/* Concise status badge */}
+              <div className={`v2-wmap-status-line v2-wmap-status-line--${previewStatus.tone}`}>
+                <span className="v2-wmap-status-dot" aria-hidden="true" />
+                <span>{previewStatus.label}</span>
+              </div>
 
-            {/* Visual showcase strip: Gym leader portrait + signature sprites, OR 3 featured wild/NPCs */}
-            <div className="v2-wmap-showcase">
-              {previewLandmark.gymLeader ? (
-                <>
-                  <div className="v2-wmap-leader-box">
-                    <div className="v2-wmap-leader-avatar">
-                      <img
-                        src={assetUrl(previewLandmark.gymLeader.portraitPath)}
-                        alt={previewLandmark.gymLeader.name}
-                        className="v2-wmap-leader-img"
-                      />
-                    </div>
-                    <div className="v2-wmap-leader-meta">
-                      <span className="v2-wmap-leader-role">道馆馆主</span>
-                      <span className="v2-wmap-leader-name">{previewLandmark.gymLeader.name}</span>
-                    </div>
-                  </div>
-                  <div className="v2-wmap-mini-pair">
-                    {previewLandmark.featuredVisuals.slice(0, 2).map((item) => (
-                      <div
-                        key={item.label}
-                        className="v2-wmap-sprite-well v2-wmap-sprite-well--compact"
-                        aria-label={item.label}
-                      >
+              {/* Visual showcase strip: Gym leader portrait + signature sprites, OR 3 featured wild/NPCs */}
+              <div className="v2-wmap-showcase">
+                {previewLandmark.gymLeader ? (
+                  <>
+                    <div className="v2-wmap-leader-box">
+                      <div className="v2-wmap-leader-avatar">
                         <img
-                          src={assetUrl(item.imgPath)}
-                          alt={item.label}
-                          className="v2-wmap-sprite-img"
+                          src={assetUrl(previewLandmark.gymLeader.portraitPath)}
+                          alt={previewLandmark.gymLeader.name}
+                          className="v2-wmap-leader-img"
                         />
                       </div>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                previewLandmark.featuredVisuals.slice(0, 3).map((item) => (
-                  <div key={item.label} className="v2-wmap-sprite-chip">
-                    <div className="v2-wmap-sprite-well">
-                      <img
-                        src={assetUrl(item.imgPath)}
-                        alt={item.label}
-                        className="v2-wmap-sprite-img"
-                      />
+                      <div className="v2-wmap-leader-meta">
+                        <span className="v2-wmap-leader-role">道馆馆主</span>
+                        <span className="v2-wmap-leader-name">{previewLandmark.gymLeader.name}</span>
+                      </div>
                     </div>
-                    <span className="v2-wmap-sprite-name">{item.label}</span>
-                  </div>
-                ))
+                    <div className="v2-wmap-mini-pair">
+                      {previewLandmark.featuredVisuals.slice(0, 2).map((item) => (
+                        <div
+                          key={item.label}
+                          className="v2-wmap-sprite-well v2-wmap-sprite-well--compact"
+                          aria-label={item.label}
+                        >
+                          <img
+                            src={assetUrl(item.imgPath)}
+                            alt={item.label}
+                            className="v2-wmap-sprite-img"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  previewLandmark.featuredVisuals.slice(0, 3).map((item) => {
+                    const isNpc = item.imgPath.includes('/npcs/') || item.imgPath.includes('/npc_');
+                    return (
+                      <div key={item.label} className="v2-wmap-sprite-chip">
+                        <div className="v2-wmap-sprite-well">
+                          <img
+                            src={assetUrl(item.imgPath)}
+                            alt={item.label}
+                            className={`v2-wmap-sprite-img${isNpc ? ' v2-wmap-sprite-img--npc' : ''}`}
+                          />
+                        </div>
+                        <span className="v2-wmap-sprite-name">{item.label}</span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Footer: touch mode shows an explicit painted golden CTA; desktop ends cleanly (zero manual prose!) */}
+              {isTouchCardInteractive && (
+                <div className="v2-wmap-touch-cta-wrap">
+                  <ActionPlateButton
+                    tone={isPreviewCurrent ? 'bronze' : 'gold'}
+                    size="sm"
+                    label={traveling ? '正在出发…' : isPreviewCurrent ? '当前在此地' : '立刻前往'}
+                    disabled={traveling || isPreviewCurrent}
+                    className="v2-wmap-touch-cta-btn"
+                    onClick={() => executeTravel(previewLandmark.id)}
+                  />
+                </div>
               )}
             </div>
-
-            {/* Footer: desktop shows direct click-to-fly hint; touch shows explicit 44px CTA */}
-            {isTouchCardInteractive ? (
-              <button
-                type="button"
-                className="v2-wmap-pop-cta"
-                disabled={traveling || isPreviewCurrent}
-                onClick={() => executeTravel(previewLandmark.id)}
-              >
-                {traveling ? '正在出发…' : isPreviewCurrent ? '当前在此地' : '立刻前往'}
-              </button>
-            ) : (
-              <div
-                className={`v2-wmap-fly-hint${isPreviewCurrent ? ' v2-wmap-fly-hint--current' : ''}`}
-              >
-                {!isPreviewCurrent && <span className="v2-wmap-fly-diamond" aria-hidden="true" />}
-                <span>{isPreviewCurrent ? '当前所在位置' : '单击地标 · 立即出发'}</span>
-              </div>
-            )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Keyboard-accessible hidden landmark triggers for full keyboard & AT parity */}
       <div className="v2-wmap-sr-only" role="navigation" aria-label="趣丸岛地标快捷列表">
@@ -505,16 +507,15 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
       {/* Error / Retry state (never flashes a loading rectangle during normal transitions) */}
       {status === 'error' && (
         <div className="v2-wmap-state-overlay" role="alert">
-          <div className="v2-wmap-state-card">
+          <div className="v2-wmap-state-card" style={getSunnyTile9SliceStyle(18, 16)}>
             <h3 className="v2-wmap-state-title">海图载入受阻</h3>
             <p className="v2-wmap-state-msg">{errorMsg ?? '地图资源未能完整加载，请重试。'}</p>
-            <button
-              type="button"
-              className="v2-wmap-pop-cta"
+            <ActionPlateButton
+              tone="gold"
+              size="sm"
+              label="重新载入海图"
               onClick={() => setRetrySeq((n) => n + 1)}
-            >
-              重新载入海图
-            </button>
+            />
           </div>
         </div>
       )}

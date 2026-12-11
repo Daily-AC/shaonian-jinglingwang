@@ -17,9 +17,11 @@ import type { V2RendererBackend } from '../runtime/pixiApp.ts';
 import {
   OnboardingHallShell,
   SculptedInput,
+  SunnyAuthCardFrame,
   SunnyBackButton,
   SunnyChevronAction,
   SunnyOrbButton,
+  SunnyPillBadge,
 } from './OnboardingChrome.tsx';
 
 export type AuthHallMode = 'login' | 'register';
@@ -253,7 +255,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
       }
     >
       <div className="v2-ob-auth-split">
-        {/* Left Shonen Hero Showcase Stage: Official Logo + Huge Dynamic Cast + Winged Slogan */}
+        {/* Left Shonen Hero Showcase Stage: Official Logo + Crisp Verbatim V2 Cast + Winged Slogan */}
         <section className="v2-ob-hero-showcase" aria-hidden="true">
           <div className="v2-ob-hero-sunburst" />
           <img
@@ -261,11 +263,38 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
             alt=""
             className="v2-ob-hero-logo"
           />
-          <img
-            src={assetUrl('./assets/ui/splash_2013/l3_hero_cast.1d3fb7ae.png')}
-            alt=""
-            className="v2-ob-hero-cast"
-          />
+          <div className="v2-ob-v2-squad">
+            <span className="v2-ob-squad-shadow v2-ob-squad-shadow--boy" />
+            <span className="v2-ob-squad-shadow v2-ob-squad-shadow--girl" />
+            <span className="v2-ob-squad-shadow v2-ob-squad-shadow--fire" />
+            <span className="v2-ob-squad-shadow v2-ob-squad-shadow--water" />
+            <span className="v2-ob-squad-shadow v2-ob-squad-shadow--grass" />
+            <img
+              src={assetUrl('./assets/v2/onboarding/trainer_girl_v2.png')}
+              alt=""
+              className="v2-ob-squad-actor v2-ob-squad-actor--girl"
+            />
+            <img
+              src={assetUrl('./assets/v2/onboarding/trainer_boy_v2.png')}
+              alt=""
+              className="v2-ob-squad-actor v2-ob-squad-actor--boy"
+            />
+            <img
+              src={assetUrl('./assets/sprites/youyalu.png')}
+              alt=""
+              className="v2-ob-squad-actor v2-ob-squad-actor--grass"
+            />
+            <img
+              src={assetUrl('./assets/sprites/huoxintu.png')}
+              alt=""
+              className="v2-ob-squad-actor v2-ob-squad-actor--fire"
+            />
+            <img
+              src={assetUrl('./assets/sprites/boboxiong.png')}
+              alt=""
+              className="v2-ob-squad-actor v2-ob-squad-actor--water"
+            />
+          </div>
           <div className="v2-ob-hero-banner">
             <img
               src={assetUrl('./assets/v2/onboarding/sunny_name_ribbon.png')}
@@ -278,17 +307,14 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
           </div>
         </section>
 
-        {/* Right Winged Sunlit Sanctuary Card + Overlapping Golden Sun Orb */}
-        <div className={`v2-ob-sanctuary-wrap v2-ob-sanctuary-wrap--${mode}`}>
-          <img
-            src={assetUrl('./assets/v2/onboarding/sunny_auth_card.png')}
-            alt=""
-            className="v2-ob-sanctuary-bg"
-            aria-hidden="true"
-          />
+        {/* Right Winged Sunlit Sanctuary Card + Overlapping Golden Sun Orb (3-band 1:1 native aspect!) */}
+        <div
+          className={`v2-ob-sanctuary-wrap v2-ob-sanctuary-wrap--${mode}${showCustomQid ? ' v2-ob-sanctuary-wrap--qid-open' : ''}`}
+        >
+          <SunnyAuthCardFrame />
 
           <form
-            className={`v2-ob-auth-form v2-ob-auth-form--${mode}`}
+            className={`v2-ob-auth-form v2-ob-auth-form--${mode}${showCustomQid ? ' v2-ob-auth-form--qid-open' : ''}`}
             onSubmit={handleSubmit}
             noValidate
           >
@@ -387,7 +413,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
 
                 <button
                   type="button"
-                  className="v2-ob-text-link"
+                  className="v2-ob-pill-link"
                   onClick={() => {
                     try {
                       audio.playSfx('click');
@@ -399,19 +425,23 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
                   disabled={submitting}
                   data-testid="v2-auth-guest"
                 >
-                  免登录看选角 →
+                  <SunnyPillBadge className="v2-ob-pill-link-badge">
+                    免登录看选角 →
+                  </SunnyPillBadge>
                 </button>
               </div>
             ) : (
               <div className="v2-ob-auth-options v2-ob-auth-options--center">
                 <button
                   type="button"
-                  className="v2-ob-text-link"
+                  className="v2-ob-pill-link"
                   onClick={() => setShowCustomQid((v) => !v)}
                   disabled={submitting}
                   data-testid="v2-auth-toggle-qid"
                 >
-                  {showCustomQid ? '收起自选趣丸号（自动分配）' : '＋ 自选专属趣丸号（选填）'}
+                  <SunnyPillBadge className="v2-ob-pill-link-badge">
+                    {showCustomQid ? '收起自选趣丸号（自动分配）' : '＋ 自选专属趣丸号（选填）'}
+                  </SunnyPillBadge>
                 </button>
               </div>
             )}

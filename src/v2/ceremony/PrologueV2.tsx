@@ -17,7 +17,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
-import { SunnyChevronAction } from '../onboarding/OnboardingChrome.tsx';
+import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
 import {
@@ -38,25 +38,44 @@ export interface PrologueV2Props {
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
 }
 
+interface PrologueCaptionSegment {
+  readonly text: string;
+  readonly gold?: boolean;
+}
+
 const PROLOGUE_ACTS: readonly {
   readonly act: 0 | 1 | 2;
   readonly tag: string;
-  readonly line: string;
+  readonly segments: readonly PrologueCaptionSegment[];
 }[] = [
   {
     act: 0,
     tag: '序幕 · 精灵纪元',
-    line: '50 年前，人们以神秘的果子为原型发明了精灵球，开启了精灵的时代。',
+    segments: [
+      { text: '50 年前，人们以神秘的果子为原型发明了' },
+      { text: '精灵球', gold: true },
+      { text: '，开启了' },
+      { text: '精灵的时代', gold: true },
+      { text: '。' },
+    ],
   },
   {
     act: 1,
     tag: '序幕 · 趣丸岛',
-    line: '人们和精灵相亲相爱，共同生活在这座阳光灿烂的趣丸岛上。',
+    segments: [
+      { text: '人们和精灵相亲相爱，共同生活在这座阳光灿烂的' },
+      { text: '趣丸岛', gold: true },
+      { text: '上。' },
+    ],
   },
   {
     act: 2,
     tag: '序幕 · 王者之战',
-    line: '每一年，年满 10 岁的少年都会踏上旅程，向着「王者之战」的冠军进发！',
+    segments: [
+      { text: '每一年，年满 10 岁的少年都会踏上旅程，向着' },
+      { text: '「王者之战」', gold: true },
+      { text: '的冠军进发！' },
+    ],
   },
 ] as const;
 
@@ -290,7 +309,7 @@ export const PrologueV2: React.FC<PrologueV2Props> = ({
         </div>
       </div>
 
-      {/* Layer 5: Top Cinema Controls (Non-Rectangular Emerald Skip Chevron) */}
+      {/* Layer 5: Top Cinema Controls (Quiet Sunlit Cream Skip Ticket) */}
       <header
         className="v2-cer-prologue-header"
         onClick={(e) => e.stopPropagation()}
@@ -305,8 +324,11 @@ export const PrologueV2: React.FC<PrologueV2Props> = ({
           <span className="v2-cer-act-ribbon-text">{currentSpec.tag}</span>
         </div>
 
-        <SunnyChevronAction
-          label="跳过序幕"
+        <ActionPlateButton
+          tone="bronze"
+          size="sm"
+          label="跳过"
+          className="v2-cer-skip-ticket"
           onClick={() => {
             try {
               audio.playSfx('click');
@@ -315,55 +337,23 @@ export const PrologueV2: React.FC<PrologueV2Props> = ({
             }
             finishOnce();
           }}
-          dataTestId="v2-prologue-skip"
+          dataAttrs={{ 'data-testid': 'v2-prologue-skip' }}
         />
       </header>
 
-      {/* Layer 6: Borderless Luminous Subtitle + 3 Pokéball Act Gems */}
+      {/* Layer 6: Pure Borderless 3.3r Comic Subtitle with Gold Keyword Highlights (Zero Pagination Dots / Zero Manual Hint) */}
       <footer className="v2-cer-caption-dock">
         <p className="v2-cer-caption-line" data-testid="v2-prologue-caption">
-          {currentSpec.line}
+          {currentSpec.segments.map((seg, idx) =>
+            seg.gold ? (
+              <span key={idx} className="v2-cer-caption-gold">
+                {seg.text}
+              </span>
+            ) : (
+              <React.Fragment key={idx}>{seg.text}</React.Fragment>
+            ),
+          )}
         </p>
-
-        <div className="v2-cer-caption-bar" onClick={(e) => e.stopPropagation()}>
-          <div className="v2-cer-act-orbs" role="tablist" aria-label="序幕章节">
-            {PROLOGUE_ACTS.map((item) => {
-              const active = item.act === act;
-              return (
-                <button
-                  key={item.act}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-label={`切换到第 ${item.act + 1} 幕`}
-                  className={`v2-cer-act-orb-btn${active ? ' v2-cer-act-orb-btn--active' : ''}`}
-                  data-testid={`v2-prologue-dot-${item.act}`}
-                  onClick={() => setAct(item.act)}
-                >
-                  <img
-                    src={assetUrl(
-                      active
-                        ? './assets/v2/loading/ball_lit.png'
-                        : './assets/v2/loading/ball_dormant.png',
-                    )}
-                    alt=""
-                    className="v2-cer-act-orb-img"
-                    aria-hidden="true"
-                  />
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            className="v2-cer-next-hint"
-            onClick={advanceAct}
-            data-testid="v2-prologue-next"
-          >
-            {act < 2 ? '点击继续 ▸' : '踏上旅程 ▸'}
-          </button>
-        </div>
       </footer>
     </div>
   );

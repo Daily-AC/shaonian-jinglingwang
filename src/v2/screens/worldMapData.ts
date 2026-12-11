@@ -54,6 +54,7 @@ interface LandmarkLayoutEntry {
   x: number;
   y: number;
   displayWidth: number;
+  subtitleOverride?: string;
   utilityHint?: string;
   featuredVisuals: readonly WorldMapFeaturedVisual[];
 }
@@ -82,9 +83,10 @@ const LANDMARK_LAYOUT: readonly LandmarkLayoutEntry[] = [
     x: 218,
     y: 492,
     displayWidth: 96,
+    subtitleOverride: '晨露果园与精灵伙伴的温馨家园',
     utilityHint: '每日免费召唤阵 · 果园 · 厨房',
     featuredVisuals: [
-      { label: '小武', imgPath: './assets/npcs/xiaowu.png' },
+      { label: '小武', imgPath: './assets/v2/overworld/npc_xiaowu_v2.png' },
       { label: '棉棉球', imgPath: './assets/sprites/mianmianqiu.png' },
       { label: '暖鹦鹉', imgPath: './assets/sprites/nuanyingwu.png' },
     ],
@@ -140,6 +142,7 @@ const LANDMARK_LAYOUT: readonly LandmarkLayoutEntry[] = [
     x: 626,
     y: 360,
     displayWidth: 104,
+    subtitleOverride: '翠竹清风深处的格斗精灵秘境',
     featuredVisuals: [
       { label: '蛮斗熊猫', imgPath: './assets/sprites/mandouxiongmao.png' },
       { label: '好斗熊', imgPath: './assets/sprites/haodouxiong.png' },
@@ -187,6 +190,7 @@ const LANDMARK_LAYOUT: readonly LandmarkLayoutEntry[] = [
     x: 528,
     y: 134,
     displayWidth: 114,
+    subtitleOverride: '冰晶雪洞深处的极寒精灵秘境',
     featuredVisuals: [
       { label: '可乐冰', imgPath: './assets/sprites/kelebing.png' },
       { label: '可乐', imgPath: './assets/sprites/kele.png' },
@@ -199,7 +203,8 @@ const LANDMARK_LAYOUT: readonly LandmarkLayoutEntry[] = [
     x: 978,
     y: 174,
     displayWidth: 134,
-    utilityHint: '雪峰祭坛 · 传说精灵守望',
+    subtitleOverride: '云海之巅 · 天空霸主夏鲁鲁守望之地',
+    utilityHint: '传说神兽挑战祭坛',
     featuredVisuals: [
       { label: '夏鲁鲁', imgPath: './assets/sprites/xialulu.png' },
       { label: '裂魂兽', imgPath: './assets/sprites/liehunshou.png' },
@@ -212,6 +217,7 @@ const LANDMARK_LAYOUT: readonly LandmarkLayoutEntry[] = [
     x: 1038,
     y: 492,
     displayWidth: 130,
+    subtitleOverride: '策略 / 镜像 / 乱斗 / 闯塔 / 王者之战',
     utilityHint: '五大竞技教官 · 零体力消耗',
     featuredVisuals: [
       { label: '罗克', imgPath: './assets/npcs/rock.png' },
@@ -259,7 +265,7 @@ export const WORLD_MAP_LANDMARKS: readonly WorldMapLandmarkSpec[] = LANDMARK_LAY
     id: entry.id,
     shortName: entry.shortName,
     fullName: def?.name ?? entry.shortName,
-    subtitle: cleanPopoverSubtitle(entry.shortName, def?.subtitle ?? ''),
+    subtitle: entry.subtitleOverride ?? cleanPopoverSubtitle(entry.shortName, def?.subtitle ?? ''),
     category: def?.worldMapCategory ?? 'town',
     x: entry.x,
     y: entry.y,
