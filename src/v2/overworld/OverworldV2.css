@@ -1,7 +1,8 @@
 /* ==========================================================================
-   V2 3.1 Overworld & Home Bedroom Live Stage + Permanent HUD (.v2-ow-*)
-   82%+ unobstructed sunlit town/home vista, 100% genuine RGBA art chrome,
-   Big-Type >= 15px floor, strict progressive disclosure, ZERO CSS box-chrome.
+   V2 3.1 Rework Overworld & Home Live Stage + Player-First HUD (.v2-ow-*)
+   85%+ unobstructed sunlit town/bedroom vista, cohesive 2013 metallic gold-navy
+   beveled RGBA chrome (ZERO angel wings, ZERO circular cookie frames, ZERO
+   permanent top-center banner, ZERO CSS box-chrome), >= 15px readable font floor.
    ========================================================================== */
 
 .v2-ow-root {
@@ -12,7 +13,7 @@
   user-select: none;
   background-color: #8fd2f8;
   font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-  color: #1f2b52;
+  color: #fffef6;
 }
 
 .v2-ow-underlay {
@@ -45,8 +46,8 @@
   height: 720px;
 }
 
-/* Shared 3-Slice Pill Art Helper (scoped strictly to .v2-ow-*) */
-.v2-ow-pill-art {
+/* Shared 3-Slice Cohesive Brushed-Gold & Deep-Navy Metallic Bar (`hud_bar_l/m/r.png`) */
+.v2-ow-bar-art {
   position: absolute;
   inset: 0;
   display: flex;
@@ -55,16 +56,16 @@
   z-index: 0;
 }
 
-.v2-ow-pill-cap {
+.v2-ow-bar-cap {
   flex: 0 0 auto;
   height: 100%;
   width: auto;
   display: block;
 }
 
-.v2-ow-pill-mid {
+.v2-ow-bar-mid {
   flex: 1 1 auto;
-  min-width: 10px;
+  min-width: 12px;
   height: 100%;
   object-fit: fill;
   display: block;
@@ -72,33 +73,75 @@
   margin-right: -1px;
 }
 
-/* ==================== TOP HUD BAND ==================== */
-.v2-ow-top-band {
+/* ==================== TOP-CENTER: GRACEFUL 2.2s TRANSIENT ARRIVAL TITLE ==================== */
+.v2-ow-arrival {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  z-index: 12;
+  opacity: 1;
+  transition: opacity 550ms ease, transform 550ms ease;
+}
+
+.v2-ow-arrival--fading {
+  opacity: 0;
+  transform: translate(-50%, -10px);
+}
+
+.v2-ow-arrival-title {
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #fffef5;
+  text-shadow:
+    -2px -2px 0 #182b4e,
+    2px -2px 0 #182b4e,
+    -2px 2px 0 #182b4e,
+    2px 2px 0 #182b4e,
+    0 5px 14px rgba(10, 22, 46, 0.72);
+}
+
+.v2-ow-arrival-sub {
+  font-size: 15px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #ffe78a;
+  text-shadow:
+    -1.4px -1.4px 0 #162848,
+    1.4px -1.4px 0 #162848,
+    -1.4px 1.4px 0 #162848,
+    1.4px 1.4px 0 #162848,
+    0 3px 8px rgba(10, 22, 46, 0.68);
+}
+
+/* ==================== TOP-LEFT: CLEAN IDENTITY BAR + ACTIONABLE QUEST GUIDE ==================== */
+.v2-ow-top-left {
   position: absolute;
   top: 12px;
-  left: 18px;
-  right: 18px;
-  display: grid;
-  grid-template-columns: 360px 1fr 360px;
-  align-items: start;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   pointer-events: none;
   z-index: 10;
 }
 
-.v2-ow-top-left {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-/* Winged Trainer Avatar Crest (`hud_avatar_bar.png` 560x174, circle center at 15.5%, 50%) */
+/* Clean Non-Winged Trainer Identity Bar (`hud_avatar_clean.png` 540x204, ring at 18.89%, 50.25%) */
 .v2-ow-avatar-bar {
   position: relative;
-  width: 318px;
-  height: 98px;
+  width: 306px;
+  height: 112px;
   pointer-events: auto;
-  filter: drop-shadow(0 6px 12px rgba(24, 48, 86, 0.32));
+  filter: drop-shadow(0 6px 12px rgba(12, 24, 46, 0.42));
 }
 
 .v2-ow-avatar-bar-bg {
@@ -113,11 +156,11 @@
 
 .v2-ow-avatar-portrait {
   position: absolute;
-  left: 15.5%;
-  top: 50%;
+  left: 18.89%;
+  top: 50.25%;
   transform: translate(-50%, -50%);
-  width: 68px;
-  height: 68px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   overflow: hidden;
   display: flex;
@@ -127,8 +170,8 @@
 }
 
 .v2-ow-avatar-img {
-  width: 90px;
-  height: 90px;
+  width: 146px;
+  height: 146px;
   object-fit: contain;
   object-position: top center;
   transform: translateY(-2px);
@@ -136,55 +179,63 @@
 
 .v2-ow-avatar-meta {
   position: absolute;
-  left: 104px;
-  right: 54px;
-  top: 25px;
-  height: 48px;
+  left: 114px;
+  right: 22px;
+  top: 29px;
+  height: 54px;
   z-index: 2;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 1px;
+  gap: 2px;
 }
 
 .v2-ow-trainer-name {
   font-size: 18px;
   line-height: 1.15;
   font-weight: 900;
-  color: #1c315e;
+  color: #fffef5;
   white-space: nowrap;
+  text-shadow: 0 2px 4px rgba(8, 16, 34, 0.65);
 }
 
 .v2-ow-trainer-stats {
   font-size: 15px;
   line-height: 1.15;
   font-weight: 800;
-  color: #8a5018;
+  color: #ffde7a;
   white-space: nowrap;
+  text-shadow: 0 2px 4px rgba(8, 16, 34, 0.65);
 }
 
-/* Collapsible 1-line Active Quest Ribbon */
+/* Actionable Quest Guide Pill */
 .v2-ow-quest-row {
-  padding-left: 14px;
+  padding-left: 8px;
   pointer-events: auto;
 }
 
 .v2-ow-quest-pill {
   position: relative;
   min-height: 44px;
-  padding: 0 24px;
+  padding: 0 34px;
   border: 0;
   background: transparent;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   font-family: inherit;
-  filter: drop-shadow(0 4px 8px rgba(24, 48, 86, 0.25));
-  transition: transform 0.16s ease;
+  filter: drop-shadow(0 5px 10px rgba(12, 24, 46, 0.38));
+  transition: transform 0.16s ease, filter 0.16s ease;
 }
 
 .v2-ow-quest-pill:hover {
-  transform: translateX(2px);
+  transform: translateX(4px);
+  filter: drop-shadow(0 6px 14px rgba(255, 206, 86, 0.45));
+}
+
+.v2-ow-quest-pill:focus-visible {
+  outline: 2px solid #ffe46b;
+  outline-offset: 2px;
 }
 
 .v2-ow-quest-text {
@@ -195,175 +246,88 @@
   gap: 6px;
   font-size: 15px;
   font-weight: 900;
-  color: #2c2648;
+  color: #fffdf2;
   white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(8, 16, 34, 0.72);
 }
 
 .v2-ow-quest-star {
-  color: #e68612;
+  color: #ffd659;
   font-size: 15px;
 }
 
-/* Top-Center: Curved Location Scroll */
-.v2-ow-top-center {
-  display: flex;
-  justify-content: center;
-  padding-top: 2px;
+.v2-ow-quest-arrow {
+  color: #7ee4ff;
+  font-size: 16px;
+  margin-left: 2px;
 }
 
-.v2-ow-loc-ribbon {
-  position: relative;
-  width: 288px;
-  height: 86px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  pointer-events: auto;
-  font-family: inherit;
-  filter: drop-shadow(0 6px 12px rgba(20, 42, 76, 0.34));
-  transition: transform 0.18s ease;
-}
-
-.v2-ow-loc-ribbon:hover {
-  transform: scale(1.04);
-}
-
-.v2-ow-loc-ribbon-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-  display: block;
-}
-
-.v2-ow-loc-text {
-  position: absolute;
-  top: 6px;
-  left: 52px;
-  right: 52px;
-  height: 42px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  font-weight: 900;
-  color: #1c315e;
-  white-space: nowrap;
-}
-
-/* Top-Right: Progressive-Disclosure Medallions + Expandable Pill Drawer */
+/* ==================== TOP-RIGHT: PURE MINIMAL SOUND TOGGLE ONLY ==================== */
 .v2-ow-top-right {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 12px;
-  padding-top: 4px;
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  z-index: 10;
+  pointer-events: auto;
 }
 
-.v2-ow-top-medal {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+.v2-ow-sound-btn {
+  width: 52px;
+  height: 52px;
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
-  pointer-events: auto;
-  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 5px 10px rgba(12, 24, 46, 0.42));
   transition: transform 0.18s ease, filter 0.18s ease;
-  filter: drop-shadow(0 5px 10px rgba(20, 42, 76, 0.32));
 }
 
-.v2-ow-top-medal:hover {
-  transform: translateY(-2px) scale(1.07);
+.v2-ow-sound-btn:hover {
+  transform: scale(1.08);
+  filter: drop-shadow(0 6px 14px rgba(112, 202, 255, 0.55));
 }
 
-.v2-ow-top-medal-img {
-  width: 58px;
-  height: 58px;
+.v2-ow-sound-btn:focus-visible {
+  outline: 2px solid #ffe46b;
+  outline-offset: 3px;
+}
+
+.v2-ow-sound-img {
+  width: 52px;
+  height: 52px;
   object-fit: contain;
   display: block;
 }
 
-.v2-ow-medal-label {
-  font-size: 15px;
-  line-height: 1.1;
-  font-weight: 900;
-  color: #fffef5;
-  text-shadow:
-    -1.6px -1.6px 0 #1a3b70,
-    1.6px -1.6px 0 #1a3b70,
-    -1.6px 1.6px 0 #1a3b70,
-    1.6px 1.6px 0 #1a3b70,
-    0 3px 6px rgba(10, 28, 56, 0.55);
-}
-
-.v2-ow-more-drawer {
-  position: relative;
-  height: 50px;
-  margin-top: 4px;
-  padding: 0 24px;
-  display: inline-flex;
-  align-items: center;
-  pointer-events: auto;
-  filter: drop-shadow(0 6px 12px rgba(20, 42, 76, 0.3));
-}
-
-.v2-ow-more-items {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.v2-ow-more-btn {
-  min-height: 44px;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 16px;
-  font-weight: 900;
-  color: #1f335c;
-  white-space: nowrap;
-  transition: color 0.15s ease, transform 0.15s ease;
-}
-
-.v2-ow-more-btn:hover {
-  color: #d45210;
-  transform: scale(1.06);
-}
-
-/* ==================== NON-BLOCKING SUNLIT TOAST ==================== */
+/* ==================== NON-BLOCKING INTERACTIVE TOAST (LOWER BAND) ==================== */
 .v2-ow-toast {
   position: absolute;
-  top: 102px;
+  bottom: 118px;
   left: 50%;
   transform: translateX(-50%);
-  min-width: 320px;
-  max-width: 720px;
-  min-height: 48px;
-  padding: 6px 34px;
+  min-width: 300px;
+  max-width: 780px;
+  min-height: 46px;
+  padding: 8px 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   z-index: 14;
   pointer-events: none;
-  filter: drop-shadow(0 8px 14px rgba(20, 42, 76, 0.34));
+  filter: drop-shadow(0 8px 16px rgba(10, 22, 46, 0.48));
 }
 
 .v2-ow-toast-text {
   position: relative;
   z-index: 1;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 900;
-  color: #24213e;
+  color: #fffef4;
   text-align: center;
+  text-shadow: 0 1px 3px rgba(8, 16, 34, 0.72);
 }
 
 /* ==================== BOTTOM HUD BAND ==================== */
@@ -371,28 +335,28 @@
   position: absolute;
   left: 18px;
   right: 18px;
-  bottom: 10px;
-  height: 118px;
+  bottom: 8px;
+  height: 114px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   pointer-events: none;
   z-index: 10;
 }
 
-/* Bottom-Left: Compact 3-Slice Chat & Quick-Emote Pill */
-.v2-ow-chat-pill {
+/* Bottom-Left: Quiet Matching 3-Slice Beveled Metallic Chat Bar */
+.v2-ow-chat-bar {
   position: relative;
-  width: 286px;
-  height: 48px;
-  margin-bottom: 10px;
-  padding: 0 18px 0 22px;
+  width: 274px;
+  height: 46px;
+  margin-bottom: 4px;
+  padding: 0 28px 0 32px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   pointer-events: auto;
-  filter: drop-shadow(0 6px 12px rgba(24, 46, 82, 0.3));
+  filter: drop-shadow(0 6px 12px rgba(10, 22, 46, 0.42));
 }
 
 .v2-ow-chat-input {
@@ -405,43 +369,43 @@
   outline: none;
   background: transparent;
   font-family: inherit;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 800;
-  color: #1f2442;
+  color: #fffef5;
 }
 
 .v2-ow-chat-input::placeholder {
-  color: #8c7862;
+  color: #a9bbd8;
   font-weight: 700;
 }
 
 .v2-ow-chat-send {
   position: relative;
   z-index: 1;
-  min-width: 48px;
+  min-width: 44px;
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0 2px;
   border: 0;
   background: transparent;
   cursor: pointer;
   font-family: inherit;
   font-size: 16px;
   font-weight: 900;
-  color: #d64e10;
+  color: #ffdb6e;
   white-space: nowrap;
   transition: transform 0.15s ease, color 0.15s ease;
 }
 
 .v2-ow-chat-send:hover {
-  color: #9e3202;
+  color: #fff3b0;
   transform: scale(1.08);
 }
 
-/* Bottom-Center-Left: Iconic 2014 Circular World Map Nautical Compass */
+/* Bottom-Center-Left: Iconic 2013 Circular World Map Nautical Compass */
 .v2-ow-compass-btn {
   position: relative;
-  width: 106px;
-  height: 116px;
+  width: 102px;
+  height: 112px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -453,13 +417,13 @@
   justify-content: flex-end;
   gap: 2px;
   font-family: inherit;
-  filter: drop-shadow(0 8px 16px rgba(14, 42, 82, 0.42));
+  filter: drop-shadow(0 8px 16px rgba(10, 28, 56, 0.48));
   transition: transform 0.2s ease, filter 0.2s ease;
 }
 
 .v2-ow-compass-btn:hover {
   transform: translateY(-4px) scale(1.07);
-  filter: drop-shadow(0 12px 22px rgba(56, 178, 255, 0.58));
+  filter: drop-shadow(0 12px 22px rgba(64, 184, 255, 0.62));
 }
 
 .v2-ow-compass-btn:focus-visible {
@@ -468,8 +432,8 @@
 }
 
 .v2-ow-compass-img {
-  width: 94px;
-  height: 94px;
+  width: 90px;
+  height: 90px;
   object-fit: contain;
   display: block;
 }
@@ -481,27 +445,23 @@
   letter-spacing: 0.6px;
   color: #fffef5;
   text-shadow:
-    -1.8px -1.8px 0 #134078,
-    1.8px -1.8px 0 #134078,
-    -1.8px 1.8px 0 #134078,
-    1.8px 1.8px 0 #134078,
-    0 3px 6px rgba(10, 28, 56, 0.65);
+    -1.8px -1.8px 0 #133668,
+    1.8px -1.8px 0 #133668,
+    -1.8px 1.8px 0 #133668,
+    1.8px 1.8px 0 #133668,
+    0 3px 6px rgba(10, 22, 46, 0.68);
 }
 
-/* Bottom-Right: Sweeping Winged Sunlit Action Dock (`hud_dock_rail.png` 760x184) */
+/* Bottom-Right: Sleek Low-Profile Dock Rail + 6 Bold Freestanding Silhouette Icons */
 .v2-ow-dock {
   position: relative;
-  width: 688px;
-  height: 102px;
+  width: 576px;
+  height: 98px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   pointer-events: auto;
-  filter: drop-shadow(0 8px 16px rgba(24, 46, 82, 0.34));
-}
-
-.v2-ow-dock--home {
-  width: 604px;
+  filter: drop-shadow(0 8px 16px rgba(10, 22, 46, 0.45));
 }
 
 .v2-ow-dock-rail-bg {
@@ -510,7 +470,7 @@
   right: 0;
   bottom: 0;
   width: 100%;
-  height: 82px;
+  height: 56px;
   object-fit: fill;
   pointer-events: none;
   z-index: 0;
@@ -520,11 +480,11 @@
   position: relative;
   z-index: 2;
   width: 100%;
-  padding: 0 96px 13px;
+  padding: 0 42px 8px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   box-sizing: border-box;
 }
 
@@ -532,8 +492,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
-  min-width: 66px;
+  min-width: 72px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -543,59 +504,34 @@
 }
 
 .v2-ow-dock-btn:hover {
-  transform: translateY(-5px) scale(1.08);
-  filter: drop-shadow(0 6px 12px rgba(235, 142, 24, 0.45));
+  transform: translateY(-6px) scale(1.09);
+  filter: drop-shadow(0 8px 14px rgba(255, 208, 86, 0.52));
 }
 
 .v2-ow-dock-btn:focus-visible {
-  outline: 2px solid #e68214;
+  outline: 2px solid #ffe46b;
   outline-offset: 2px;
 }
 
 .v2-ow-dock-icon {
-  width: 60px;
-  height: 60px;
+  width: 62px;
+  height: 62px;
   object-fit: contain;
   display: block;
-  filter: drop-shadow(0 4px 8px rgba(48, 30, 12, 0.3));
-}
-
-.v2-ow-dock-ring-wrap {
-  position: relative;
-  width: 60px;
-  height: 60px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  filter: drop-shadow(0 4px 8px rgba(48, 30, 12, 0.3));
-}
-
-.v2-ow-dock-ring-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.v2-ow-dock-ring-glyph {
-  position: relative;
-  z-index: 1;
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-  transform: translateX(1px);
+  filter: drop-shadow(0 5px 8px rgba(10, 18, 34, 0.55));
 }
 
 .v2-ow-dock-label {
   font-size: 16px;
   line-height: 1.1;
   font-weight: 900;
-  color: #1c2e5a;
+  letter-spacing: 0.4px;
+  color: #fffef4;
   white-space: nowrap;
   text-shadow:
-    -1.2px -1.2px 0 #fffef6,
-    1.2px -1.2px 0 #fffef6,
-    -1.2px 1.2px 0 #fffef6,
-    1.2px 1.2px 0 #fffef6;
+    -1.4px -1.4px 0 #152544,
+    1.4px -1.4px 0 #152544,
+    -1.4px 1.4px 0 #152544,
+    1.4px 1.4px 0 #152544,
+    0 2px 4px rgba(8, 14, 28, 0.72);
 }

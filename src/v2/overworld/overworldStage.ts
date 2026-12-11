@@ -82,11 +82,26 @@ export interface MountOverworldStageOptions {
   onReady?: (info: { backend: V2RendererBackend; mapId: MapId }) => void;
 }
 
+const HERO_TARGET_H = 150;
+const NPC_TARGET_H = 152;
+const WILD_TARGET_H = 88;
+
+function resolveFollowPetTargetHeight(speciesId: string): number {
+  const sp = getSpecies(speciesId);
+  if (sp.isMega || sp.isLegendary) return 132;
+  if (sp.id !== sp.baseStageId) {
+    return sp.evolvesTo ? 108 : 124;
+  }
+  return 94;
+}
+
 export interface OverworldStageController {
   readonly backend: V2RendererBackend;
   setMap: (mapId: MapId, spawnX?: number, spawnY?: number) => Promise<void>;
   setFollowPet: (speciesId: string) => Promise<void>;
   walkToLogicPoint: (lx: number, ly: number, onArrive?: () => void) => void;
+  walkToPortal: (targetMap: MapId) => boolean;
+  walkToNearestWild: () => boolean;
   showSpeechBubble: (text: string) => void;
   playHealSparkle: () => void;
   setQuality: (quality: V2QualityState) => void;
@@ -97,6 +112,8 @@ export interface OverworldStageController {
     npcCount: number;
     wildCount: number;
     portalCount: number;
+    heroHeightPx: number;
+    petHeightPx: number;
   };
   destroy: () => void;
 }
@@ -247,6 +264,7 @@ export async function mountOverworldStage(
   let petLx = heroLx - 44;
   let petLy = heroLy + 8;
   let petFacingLeft = false;
+  let petSideSign: 1 | -1 = -1;
 
   const keysHeld = new Set<string>();
   const activeTweens: gsap.core.Tween[] = [];
@@ -270,6 +288,8 @@ export async function mountOverworldStage(
       setMap: async () => {},
       setFollowPet: async () => {},
       walkToLogicPoint: () => {},
+      walkToPortal: () => false,
+      walkToNearestWild: () => false,
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       setQuality: () => {},
@@ -280,6 +300,8 @@ export async function mountOverworldStage(
         npcCount: 0,
         wildCount: 0,
         portalCount: 0,
+        heroHeightPx: HERO_TARGET_H,
+        petHeightPx: 94,
       }),
       destroy: () => {},
     };
@@ -299,6 +321,8 @@ export async function mountOverworldStage(
       setMap: async () => {},
       setFollowPet: async () => {},
       walkToLogicPoint: () => {},
+      walkToPortal: () => false,
+      walkToNearestWild: () => false,
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       setQuality: () => {},
@@ -309,6 +333,8 @@ export async function mountOverworldStage(
         npcCount: 0,
         wildCount: 0,
         portalCount: 0,
+        heroHeightPx: HERO_TARGET_H,
+        petHeightPx: 94,
       }),
       destroy: () => {},
     };
@@ -316,7 +342,7 @@ export async function mountOverworldStage(
 
   const app = stageHandle.app;
 
-  // Load shared FX & hero walk frames
+  // Load shared FX & on-model 2013 hero walk frames
   const walkPaths = getHeroWalkPaths(opts.playerGender);
   const [texPortalRing, texSpark, ...heroWalkTexList] = await Promise.all([
     loadV2Texture('./assets/v2/overworld/portal_ring.png'),
@@ -331,6 +357,8 @@ export async function mountOverworldStage(
       setMap: async () => {},
       setFollowPet: async () => {},
       walkToLogicPoint: () => {},
+      walkToPortal: () => false,
+      walkToNearestWild: () => false,
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       setQuality: () => {},
@@ -341,25 +369,25 @@ export async function mountOverworldStage(
         npcCount: 0,
         wildCount: 0,
         portalCount: 0,
+        heroHeightPx: HERO_TARGET_H,
+        petHeightPx: 94,
       }),
       destroy: () => {},
     };
   }
 
   const heroFrames: {
-    fIdle: Texture | null;
-    fStep1: Texture | null;
-    fStep2: Texture | null;
-    bIdle: Texture | null;
-    bStep1: Texture | null;
-    bStep2: Texture | null;
+    fIdle: { tex: Texture | null; path: string };
+    fStep1: { tex: Texture | null; path: string };
+    fStep2: { tex: Texture | null; path: string };
+    bIdle: { tex: Texture | null; path: string };
+    bStep1: { tex: Texture | null; path: string };
   } = {
-    fIdle: heroWalkTexList[0] ?? null,
-    fStep1: heroWalkTexList[1] ?? null,
-    fStep2: heroWalkTexList[2] ?? null,
-    bIdle: heroWalkTexList[3] ?? null,
-    bStep1: heroWalkTexList[4] ?? null,
-    bStep2: heroWalkTexList[5] ?? null,
+    fIdle: { tex: heroWalkTexList[0] ?? null, path: walkPaths[0]! },
+    fStep1: { tex: heroWalkTexList[1] ?? null, path: walkPaths[1]! },
+    fStep2: { tex: heroWalkTexList[2] ?? null, path: walkPaths[2]! },
+    bIdle: { tex: heroWalkTexList[3] ?? null, path: walkPaths[3]! },
+    bStep1: { tex: heroWalkTexList[4] ?? null, path: walkPaths[4]! },
   };
 
   // Root layer stack
@@ -395,12 +423,12 @@ export async function mountOverworldStage(
   // Hero actor container
   const heroContainer = new Container();
   const heroShadow = new Graphics();
-  heroShadow.ellipse(0, 0, 28, 10).fill({ color: 0x162030, alpha: 0.34 });
-  const heroSprite = new Sprite(heroFrames.fIdle ?? undefined);
-  heroSprite.anchor.set(0.5, 0.92);
+  heroShadow.ellipse(0, 0, 34, 12).fill({ color: 0x162030, alpha: 0.34 });
+  const heroSprite = new Sprite(heroFrames.fIdle.tex ?? undefined);
+  heroSprite.anchor.set(0.5, 0.96);
   const heroNameLabel = new Text({
     text: opts.playerName,
-    style: createCartoonLabelStyle('#fffef4', 15),
+    style: createCartoonLabelStyle('#fffef4', 16),
   });
   heroNameLabel.anchor.set(0.5, 1);
   heroContainer.addChild(heroShadow, heroSprite, heroNameLabel);
@@ -409,33 +437,36 @@ export async function mountOverworldStage(
   // Follow-pet actor container
   const petContainer = new Container();
   const petShadow = new Graphics();
-  petShadow.ellipse(0, 0, 22, 8).fill({ color: 0x162030, alpha: 0.3 });
+  petShadow.ellipse(0, 0, 28, 10).fill({ color: 0x162030, alpha: 0.3 });
   const petSprite = new Sprite();
   petContainer.addChild(petShadow, petSprite);
   actorLayer.addChild(petContainer);
 
   let petScaleXBase = 1;
   let petScaleYBase = 1;
+  let petRenderedH = resolveFollowPetTargetHeight(followSpeciesId);
   let heroScaleXBase = 1;
   let heroScaleYBase = 1;
 
-  const updateHeroTextureScale = (tex: Texture | null): void => {
-    if (!tex) return;
-    const targetH = 104;
-    const sc = targetH / Math.max(1, tex.height);
-    heroScaleXBase = sc;
-    heroScaleYBase = sc;
-    heroSprite.texture = tex;
+  const updateHeroFrame = (frame: { tex: Texture | null; path: string }): void => {
+    if (!frame.tex) return;
+    const placement = resolveSpritePlacement(frame.path, 0, 0, HERO_TARGET_H, heroFacingLeft);
+    heroSprite.texture = frame.tex;
+    heroSprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
+    heroScaleXBase = placement.drawWidth / Math.max(1, frame.tex.width);
+    heroScaleYBase = placement.drawHeight / Math.max(1, frame.tex.height);
     heroSprite.scale.set(heroFacingLeft ? -heroScaleXBase : heroScaleXBase, heroScaleYBase);
-    heroNameLabel.position.set(0, -targetH - 4);
+    heroNameLabel.position.set(0, -HERO_TARGET_H - 8);
   };
-  updateHeroTextureScale(heroFrames.fIdle);
+  updateHeroFrame(heroFrames.fIdle);
 
   const loadFollowPetVisual = async (speciesId: string): Promise<void> => {
     const spPath = getSpriteAssetPath(speciesId);
     const tex = await loadV2Texture(spPath);
     if (destroyed || !tex) return;
-    const placement = resolveSpritePlacement(spPath, 0, 0, 72, false);
+    const targetH = resolveFollowPetTargetHeight(speciesId);
+    petRenderedH = targetH;
+    const placement = resolveSpritePlacement(spPath, 0, 0, targetH, false);
     petSprite.texture = tex;
     petSprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
     petScaleXBase = placement.drawWidth / Math.max(1, tex.width);
@@ -443,7 +474,7 @@ export async function mountOverworldStage(
     petSprite.scale.set(petFacingLeft ? -petScaleXBase : petScaleXBase, petScaleYBase);
     petShadow.clear();
     petShadow
-      .ellipse(0, 0, Math.max(18, placement.shadowRx * 0.9), Math.max(7, placement.shadowRy * 0.85))
+      .ellipse(0, 0, Math.max(22, placement.shadowRx * 0.92), Math.max(8, placement.shadowRy * 0.88))
       .fill({ color: 0x162030, alpha: 0.3 });
   };
 
@@ -601,8 +632,15 @@ export async function mountOverworldStage(
     );
     heroLx = clampedSpawn.x;
     heroLy = clampedSpawn.y;
-    petLx = Math.max(map.walkBounds.minX, heroLx - 46);
-    petLy = heroLy + 6;
+    const leftPetCand = clampToWalkBounds(heroLx - 62, heroLy + 8, map.walkBounds);
+    const rightPetCand = clampToWalkBounds(heroLx + 62, heroLy + 8, map.walkBounds);
+    const leftHitsPortal = map.portals.some(
+      (p) => Math.hypot(p.x - leftPetCand.x, p.y - leftPetCand.y) < 68,
+    );
+    const chosenPetStart = leftHitsPortal ? rightPetCand : leftPetCand;
+    petSideSign = leftHitsPortal ? 1 : -1;
+    petLx = chosenPetStart.x;
+    petLy = chosenPetStart.y;
     heroContainer.position.set(toStageX(heroLx), toStageY(heroLy));
     heroContainer.zIndex = heroContainer.y;
     petContainer.position.set(toStageX(petLx), toStageY(petLy));
@@ -737,15 +775,26 @@ export async function mountOverworldStage(
         });
       }
     }
+    // Home Bedroom interactive EV nurturing corner right on the bunny armchair (zero HUD duplication!)
+    if (map.id === 'home') {
+      addSpotMarker(732, 266, '精灵工坊', '#5eead4', {
+        kind: 'hotspot',
+        id: 'home_bunny_workshop',
+        label: '精灵工坊',
+        title: '精灵工坊 · 努力值分配',
+        description: '坐在软绵绵的兔兔沙发旁，为出战精灵分配努力值！',
+        action: 'ev_workshop',
+      });
+    }
 
-    // 3. Optically Grounded NPCs
+    // 3. Optically Grounded NPCs (Heroic 2013 anime scale: 152px)
     for (let i = 0; i < map.npcs.length; i += 1) {
       const npc = map.npcs[i]!;
       const npcPath = getNpcAssetPath(npc.npcKey);
       const tex = await loadV2Texture(npcPath);
       if (destroyed || !tex) continue;
 
-      const placement = resolveSpritePlacement(npcPath, 0, 0, 108, npc.facing === 'left');
+      const placement = resolveSpritePlacement(npcPath, 0, 0, NPC_TARGET_H, npc.facing === 'left');
       const nCont = new Container();
       nCont.position.set(toStageX(npc.x), toStageY(npc.y));
       nCont.zIndex = nCont.y;
@@ -753,7 +802,7 @@ export async function mountOverworldStage(
       nCont.cursor = 'pointer';
 
       const sh = new Graphics();
-      sh.ellipse(0, 0, Math.max(22, placement.shadowRx), Math.max(8, placement.shadowRy)).fill({
+      sh.ellipse(0, 0, Math.max(28, placement.shadowRx), Math.max(10, placement.shadowRy)).fill({
         color: 0x162030,
         alpha: 0.34,
       });
@@ -766,10 +815,10 @@ export async function mountOverworldStage(
 
       const titleLabel = new Text({
         text: `${npc.name} ${npc.title}`,
-        style: createCartoonLabelStyle('#ffe87a', 15),
+        style: createCartoonLabelStyle('#ffe87a', 16),
       });
       titleLabel.anchor.set(0.5, 1);
-      titleLabel.position.set(0, -114);
+      titleLabel.position.set(0, -NPC_TARGET_H - 10);
 
       nCont.addChild(sh, sp, titleLabel);
 
@@ -781,8 +830,8 @@ export async function mountOverworldStage(
       });
       nCont.on('pointertap', (ev) => {
         ev.stopPropagation();
-        const standX = npc.x + (heroLx < npc.x ? -46 : 46);
-        const standY = npc.y + 12;
+        const standX = npc.x + (heroLx < npc.x ? -58 : 58);
+        const standY = npc.y + 14;
         walkToLogicPoint(standX, standY, () => opts.onInteractNpc(npc));
       });
 
@@ -790,9 +839,15 @@ export async function mountOverworldStage(
       npcNodes.push({ npc, container: nCont, sprite: sp, baseScaleY: scY, phase: i * 1.1 });
     }
 
-    // 4. Lively Patrolling Wild Spawns on outdoor/wild maps (enforcing clean spacing so labels never overlap)
+    // 4. Lively Patrolling Wild Spawns on outdoor/wild maps
+    // Enforces clean separation from NPCs, Hero spawn, Portals & fellow spawns so labels never collide!
     const visibleWildCount = Math.min(4, map.maxVisibleWild, map.wildSpawns.length > 0 ? 4 : 0);
-    const placedWildPts: Array<{ x: number; y: number }> = [];
+    const occupiedPts: Array<{ x: number; y: number }> = [
+      { x: heroLx, y: heroLy },
+      { x: petLx, y: petLy },
+      ...map.npcs.map((n) => ({ x: n.x, y: n.y })),
+      ...map.portals.map((p) => ({ x: p.x, y: p.y })),
+    ];
     for (let i = 0; i < visibleWildCount; i += 1) {
       const def = map.wildSpawns[i % map.wildSpawns.length]!;
       const isShiny = Boolean(def.shinyChance && i === 0 && def.shinyChance >= 0.08);
@@ -802,24 +857,40 @@ export async function mountOverworldStage(
 
       const spMeta = getSpecies(def.speciesId);
       const level = Math.round((def.minLevel + def.maxLevel) / 2);
-      const spanX = Math.max(220, map.walkBounds.maxX - map.walkBounds.minX - 180);
-      const slotLx = map.walkBounds.minX + 90 + ((i + 0.5) / Math.max(1, visibleWildCount)) * spanX;
-      const slotLy =
-        map.walkBounds.minY + 42 + ((i % 2) * 0.42 + 0.18) * (map.walkBounds.maxY - map.walkBounds.minY - 76);
+      const spanX = Math.max(240, map.walkBounds.maxX - map.walkBounds.minX - 160);
+      const spanY = Math.max(40, map.walkBounds.maxY - map.walkBounds.minY - 54);
+      const slotLx = map.walkBounds.minX + 80 + ((i + 0.5) / Math.max(1, visibleWildCount)) * spanX;
+      const slotLy = map.walkBounds.minY + 26 + ((i % 2) * 0.55 + 0.15) * spanY;
 
-      let candLx = def.anchor?.x ?? slotLx;
-      let candLy = def.anchor?.y ?? slotLy;
-      const tooClose = placedWildPts.some(
-        (pt) => Math.hypot(pt.x - candLx, pt.y - candLy) < 115,
-      );
-      if (tooClose) {
-        candLx = slotLx;
-        candLy = slotLy;
+      const candidates: Array<{ x: number; y: number }> = [
+        ...(def.anchor ? [def.anchor] : []),
+        { x: slotLx, y: slotLy },
+        { x: slotLx + 120, y: slotLy },
+        { x: slotLx + 72, y: map.walkBounds.maxY - 22 },
+        { x: slotLx - 72, y: map.walkBounds.maxY - 22 },
+        { x: map.walkBounds.minX + 260 + i * 145, y: map.walkBounds.maxY - 24 },
+      ];
+      let bestPt = clampToWalkBounds(slotLx, slotLy, map.walkBounds);
+      let bestMinDist = -1;
+      for (const rawC of candidates) {
+        const c = clampToWalkBounds(rawC.x, rawC.y, map.walkBounds);
+        const minD = occupiedPts.reduce(
+          (acc, pt) => Math.min(acc, Math.hypot(pt.x - c.x, pt.y - c.y)),
+          Number.POSITIVE_INFINITY,
+        );
+        if (minD >= 122) {
+          bestPt = c;
+          break;
+        }
+        if (minD > bestMinDist) {
+          bestMinDist = minD;
+          bestPt = c;
+        }
       }
-      const startPt = clampToWalkBounds(candLx, candLy, map.walkBounds);
-      placedWildPts.push(startPt);
+      const startPt = bestPt;
+      occupiedPts.push(startPt);
 
-      const placement = resolveSpritePlacement(spPath, 0, 0, 74, false);
+      const placement = resolveSpritePlacement(spPath, 0, 0, WILD_TARGET_H, false);
       const wCont = new Container();
       wCont.position.set(toStageX(startPt.x), toStageY(startPt.y));
       wCont.zIndex = wCont.y;
@@ -827,7 +898,7 @@ export async function mountOverworldStage(
       wCont.cursor = 'pointer';
 
       const sh = new Graphics();
-      sh.ellipse(0, 0, Math.max(18, placement.shadowRx * 0.9), Math.max(7, placement.shadowRy * 0.85)).fill({
+      sh.ellipse(0, 0, Math.max(22, placement.shadowRx * 0.9), Math.max(8, placement.shadowRy * 0.85)).fill({
         color: isShiny ? 0xffd24c : 0x162030,
         alpha: isShiny ? 0.45 : 0.3,
       });
@@ -843,7 +914,7 @@ export async function mountOverworldStage(
         style: createCartoonLabelStyle(isShiny ? '#ffe45e' : '#d8f6ff', 15),
       });
       lbl.anchor.set(0.5, 1);
-      lbl.position.set(0, -78);
+      lbl.position.set(0, -WILD_TARGET_H - 8);
 
       wCont.addChild(sh, sp, lbl);
 
@@ -890,6 +961,8 @@ export async function mountOverworldStage(
       setMap: async () => {},
       setFollowPet: async () => {},
       walkToLogicPoint: () => {},
+      walkToPortal: () => false,
+      walkToNearestWild: () => false,
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       setQuality: () => {},
@@ -900,6 +973,8 @@ export async function mountOverworldStage(
         npcCount: 0,
         wildCount: 0,
         portalCount: 0,
+        heroHeightPx: HERO_TARGET_H,
+        petHeightPx: petRenderedH,
       }),
       destroy: () => {},
     };
@@ -970,24 +1045,26 @@ export async function mountOverworldStage(
       }
     }
 
-    // 3-frame hero walk cycle & facing flip
+    // Smooth hero walk cycle & subtle bounce
     if (moving) {
-      walkCyclePhase += dt * 9.5;
+      walkCyclePhase += dt * 9.0;
       const frameIdx = Math.floor(walkCyclePhase) % 4;
-      const tex = heroFacingBack
-        ? frameIdx === 1
+      const frame = heroFacingBack
+        ? frameIdx % 2 === 1
           ? heroFrames.bStep1
-          : frameIdx === 3
-            ? heroFrames.bStep2
-            : heroFrames.bIdle
+          : heroFrames.bIdle
         : frameIdx === 1
           ? heroFrames.fStep1
           : frameIdx === 3
             ? heroFrames.fStep2
             : heroFrames.fIdle;
-      updateHeroTextureScale(tex ?? heroFrames.fIdle);
+      updateHeroFrame(frame);
+      heroSprite.position.y = !quality.reducedMotionActive
+        ? -Math.abs(Math.sin(walkCyclePhase * Math.PI * 0.5)) * 4
+        : 0;
     } else {
-      updateHeroTextureScale(heroFacingBack ? heroFrames.bIdle : heroFrames.fIdle);
+      updateHeroFrame(heroFacingBack ? heroFrames.bIdle : heroFrames.fIdle);
+      heroSprite.position.y = 0;
     }
 
     const heroSx = toStageX(heroLx);
@@ -995,11 +1072,14 @@ export async function mountOverworldStage(
     heroContainer.position.set(heroSx, heroSy);
     heroContainer.zIndex = heroSy;
     if (bubbleBox.visible) {
-      bubbleBox.position.set(heroSx, heroSy - 162);
+      bubbleBox.position.set(heroSx, heroSy - (HERO_TARGET_H + 56));
     }
 
-    // 2. Follow-pet spring lag trailing + lively hop bob
-    const desiredPetLx = heroLx + (heroFacingLeft ? 48 : -48);
+    // 2. Follow-pet spring lag trailing + lively hop bob (generous spacing for 124px hero partners!)
+    if (moving) {
+      petSideSign = heroFacingLeft ? 1 : -1;
+    }
+    const desiredPetLx = heroLx + petSideSign * 62;
     const desiredPetLy = heroLy + 8;
     const pdx = desiredPetLx - petLx;
     const pdy = desiredPetLy - petLy;
@@ -1055,14 +1135,28 @@ export async function mountOverworldStage(
           w.sprite.position.y = -Math.sin(elapsed * 2.5 + w.phase) * 2;
           w.waitSec -= dt;
           if (w.waitSec <= 0) {
-            w.waitSec = 2.0 + Math.random() * 2.8;
-            const nextPt = clampToWalkBounds(
-              w.lx + (Math.random() - 0.5) * 140,
-              w.ly + (Math.random() - 0.5) * 70,
-              currentMap.walkBounds,
-            );
-            w.targetLx = nextPt.x;
-            w.targetLy = nextPt.y;
+            w.waitSec = 2.4 + Math.random() * 2.8;
+            for (let attempt = 0; attempt < 5; attempt += 1) {
+              const nextPt = clampToWalkBounds(
+                w.lx + (Math.random() - 0.5) * 130,
+                w.ly + (Math.random() - 0.5) * 60,
+                currentMap.walkBounds,
+              );
+              const crowdsPeer = wildActors.some(
+                (other) => other !== w && Math.hypot(other.targetLx - nextPt.x, other.targetLy - nextPt.y) < 105,
+              );
+              const crowdsNpc = currentMap.npcs.some(
+                (n) => Math.hypot(n.x - nextPt.x, n.y - nextPt.y) < 110,
+              );
+              const crowdsHero =
+                Math.hypot(heroLx - nextPt.x, heroLy - nextPt.y) < 115 ||
+                Math.hypot(petLx - nextPt.x, petLy - nextPt.y) < 95;
+              if (!crowdsPeer && !crowdsNpc && !crowdsHero) {
+                w.targetLx = nextPt.x;
+                w.targetLy = nextPt.y;
+                break;
+              }
+            }
           }
         }
         w.container.position.set(toStageX(w.lx), toStageY(w.ly));
@@ -1115,6 +1209,30 @@ export async function mountOverworldStage(
       await loadFollowPetVisual(speciesId);
     },
     walkToLogicPoint,
+    walkToPortal: (targetMap) => {
+      if (destroyed) return false;
+      const portal = currentMap.portals.find((p) => p.targetMap === targetMap);
+      if (!portal) return false;
+      walkToLogicPoint(portal.x, portal.y, () => opts.onEnterPortal(portal));
+      return true;
+    },
+    walkToNearestWild: () => {
+      if (destroyed || wildActors.length === 0) return false;
+      let best = wildActors[0]!;
+      let bestD = Math.hypot(best.lx - heroLx, best.ly - heroLy);
+      for (let i = 1; i < wildActors.length; i += 1) {
+        const w = wildActors[i]!;
+        const d = Math.hypot(w.lx - heroLx, w.ly - heroLy);
+        if (d < bestD) {
+          best = w;
+          bestD = d;
+        }
+      }
+      walkToLogicPoint(best.lx - 42, best.ly + 12, () => {
+        // Arrive beside the wild spirit ready to tap or battle!
+      });
+      return true;
+    },
     showSpeechBubble: (text) => {
       if (destroyed || !text.trim()) return;
       bubbleText.text = text.trim().slice(0, 26);
@@ -1131,7 +1249,7 @@ export async function mountOverworldStage(
         .lineTo(0, bh / 2 + 8)
         .lineTo(7, bh / 2 - 1)
         .fill({ color: 0xfffef6, alpha: 0.96 });
-      bubbleBox.position.set(heroContainer.x, heroContainer.y - 162);
+      bubbleBox.position.set(heroContainer.x, heroContainer.y - (HERO_TARGET_H + 56));
       bubbleBox.visible = true;
       bubbleBox.alpha = 1;
       if (bubbleTimer !== null) window.clearTimeout(bubbleTimer);
@@ -1142,7 +1260,7 @@ export async function mountOverworldStage(
     playHealSparkle: () => {
       if (destroyed || !texSpark || quality.reducedMotionActive || quality.tier === 'low') return;
       const cx = heroContainer.x;
-      const cy = heroContainer.y - 46;
+      const cy = heroContainer.y - 72;
       for (let i = 0; i < 16; i += 1) {
         const sp = new Sprite(texSpark);
         sp.anchor.set(0.5);
@@ -1182,6 +1300,8 @@ export async function mountOverworldStage(
       npcCount: npcNodes.length,
       wildCount: wildActors.length,
       portalCount: currentMap.portals.length,
+      heroHeightPx: HERO_TARGET_H,
+      petHeightPx: petRenderedH,
     }),
     destroy: () => {
       if (destroyed) return;

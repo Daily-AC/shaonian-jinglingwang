@@ -19,18 +19,20 @@ import { prewarmWorldMapTextures } from '../screens/worldMapStage.ts';
 import { loadV2Texture } from './pixiApp.ts';
 
 export function getHeroWalkPaths(gender: 'boy' | 'girl'): readonly string[] {
-  const prefix = gender === 'girl' ? 'hero_girl' : 'hero_boy';
+  const prefix = gender === 'girl' ? 'hero_girl_v2' : 'hero_boy_v2';
   return [
-    `./assets/npcs/walk/${prefix}_f_idle.png`,
-    `./assets/npcs/walk/${prefix}_f_step1.png`,
-    `./assets/npcs/walk/${prefix}_f_step2.png`,
-    `./assets/npcs/walk/${prefix}_b_idle.png`,
-    `./assets/npcs/walk/${prefix}_b_step1.png`,
-    `./assets/npcs/walk/${prefix}_b_step2.png`,
+    `./assets/v2/overworld/${prefix}_f_idle.png`,
+    `./assets/v2/overworld/${prefix}_f_step1.png`,
+    `./assets/v2/overworld/${prefix}_f_step2.png`,
+    `./assets/v2/overworld/${prefix}_b_idle.png`,
+    `./assets/v2/overworld/${prefix}_b_step1.png`,
   ];
 }
 
 export function getNpcAssetPath(npcKey: NpcKey): string {
+  if (npcKey === 'xiaowu') {
+    return './assets/v2/overworld/npc_xiaowu_v2.png';
+  }
   return `./assets/npcs/${npcKey}.png`;
 }
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 313,
+  "count": 324,
   "anchors": {
     "./assets/sprites/ailuosi.png": {
       "width": 407,
@@ -6574,6 +6574,237 @@
       "groundContactWidth": 0.2562,
       "visibleHeightRatio": 0.925,
       "visibleWidthRatio": 0.4833
+    },
+    "./assets/v2/overworld/hero_boy_v2_f_idle.png": {
+      "width": 172,
+      "height": 340,
+      "bbox": {
+        "x": 0.0233,
+        "y": 0.0088,
+        "w": 0.9593,
+        "h": 0.9824
+      },
+      "opticalCenter": {
+        "x": 0.4595,
+        "y": 0.4635
+      },
+      "feetAnchor": {
+        "x": 0.3314,
+        "y": 0.9912
+      },
+      "groundContactWidth": 0.75,
+      "visibleHeightRatio": 0.9824,
+      "visibleWidthRatio": 0.9593
+    },
+    "./assets/v2/overworld/hero_boy_v2_f_step1.png": {
+      "width": 180,
+      "height": 340,
+      "bbox": {
+        "x": 0.0167,
+        "y": 0.0118,
+        "w": 0.9611,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.4831,
+        "y": 0.4598
+      },
+      "feetAnchor": {
+        "x": 0.5611,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.5611,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.9611
+    },
+    "./assets/v2/overworld/hero_boy_v2_f_step2.png": {
+      "width": 166,
+      "height": 340,
+      "bbox": {
+        "x": 0.0241,
+        "y": 0.0118,
+        "w": 0.9518,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.4758,
+        "y": 0.4663
+      },
+      "feetAnchor": {
+        "x": 0.6807,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.75,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.9518
+    },
+    "./assets/v2/overworld/hero_boy_v2_b_idle.png": {
+      "width": 156,
+      "height": 340,
+      "bbox": {
+        "x": 0.0256,
+        "y": 0.0118,
+        "w": 0.9551,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.4883,
+        "y": 0.4765
+      },
+      "feetAnchor": {
+        "x": 0.609,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.7436,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.9551
+    },
+    "./assets/v2/overworld/hero_boy_v2_b_step1.png": {
+      "width": 173,
+      "height": 340,
+      "bbox": {
+        "x": 0.0173,
+        "y": 0.0118,
+        "w": 0.9595,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.4838,
+        "y": 0.4587
+      },
+      "feetAnchor": {
+        "x": 0.422,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.5434,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.9595
+    },
+    "./assets/v2/overworld/npc_xiaowu_v2.png": {
+      "width": 163,
+      "height": 340,
+      "bbox": {
+        "x": 0.0184,
+        "y": 0.0118,
+        "w": 0.9571,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.5307,
+        "y": 0.4422
+      },
+      "feetAnchor": {
+        "x": 0.4294,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.5951,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.9571
+    },
+    "./assets/v2/overworld/hero_girl_v2_f_idle.png": {
+      "width": 170,
+      "height": 340,
+      "bbox": {
+        "x": 0.0176,
+        "y": 0.0118,
+        "w": 0.9588,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.5172,
+        "y": 0.4257
+      },
+      "feetAnchor": {
+        "x": 0.5,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.4647,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.9588
+    },
+    "./assets/v2/overworld/hero_girl_v2_f_step1.png": {
+      "width": 189,
+      "height": 340,
+      "bbox": {
+        "x": 0.0212,
+        "y": 0.0118,
+        "w": 0.9577,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.4746,
+        "y": 0.4363
+      },
+      "feetAnchor": {
+        "x": 0.6772,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.7196,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.9577
+    },
+    "./assets/v2/overworld/hero_girl_v2_f_step2.png": {
+      "width": 178,
+      "height": 340,
+      "bbox": {
+        "x": 0.0225,
+        "y": 0.0118,
+        "w": 0.9551,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.5037,
+        "y": 0.4296
+      },
+      "feetAnchor": {
+        "x": 0.6011,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.5337,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.9551
+    },
+    "./assets/v2/overworld/hero_girl_v2_b_idle.png": {
+      "width": 159,
+      "height": 340,
+      "bbox": {
+        "x": 0.0189,
+        "y": 0.0118,
+        "w": 0.956,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.5142,
+        "y": 0.4364
+      },
+      "feetAnchor": {
+        "x": 0.5535,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.4906,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.956
+    },
+    "./assets/v2/overworld/hero_girl_v2_b_step1.png": {
+      "width": 169,
+      "height": 340,
+      "bbox": {
+        "x": 0.0237,
+        "y": 0.0118,
+        "w": 0.9527,
+        "h": 0.9765
+      },
+      "opticalCenter": {
+        "x": 0.4824,
+        "y": 0.4318
+      },
+      "feetAnchor": {
+        "x": 0.4201,
+        "y": 0.9882
+      },
+      "groundContactWidth": 0.497,
+      "visibleHeightRatio": 0.9765,
+      "visibleWidthRatio": 0.9527
     }
   }
 }
