@@ -108,7 +108,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
   pack = 'boot',
   backdropPath = './assets/maps/splash_cover.jpg',
   title,
-  autoProceedOnComplete = false,
+  autoProceedOnComplete = true,
   onComplete,
   onExit,
   onStageReady,
@@ -146,8 +146,10 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
   const [tipIndex, setTipIndex] = useState(0);
   const [starCount, setStarCount] = useState(0);
   const [interacted, setInteracted] = useState(false);
+  const [isExiting, setIsExiting] = useState(false);
   const [cheerToast, setCheerToast] = useState<string | null>(null);
   const cheerTimerRef = useRef<number | null>(null);
+  const exitFadeTimerRef = useRef<number | null>(null);
 
   useEffect(() => subscribeV2Quality(setQuality), []);
 
@@ -218,7 +220,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
     return () => window.clearInterval(id);
   }, [status]);
 
-  // Helper to finalize loading cleanly (with optional auto-proceed after golden wave)
+  // Helper to finalize loading cleanly — auto-enters directly after golden wave unless statically pinned
   const markComplete = useCallback(
     (finalMeta = '') => {
       setPercent(100);
@@ -226,19 +228,27 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       setStatusLabel('精灵世界已准备就绪！');
       setMetaText(finalMeta);
       if (autoProceedOnComplete) {
+        if (exitFadeTimerRef.current) window.clearTimeout(exitFadeTimerRef.current);
         if (autoProceedTimerRef.current) window.clearTimeout(autoProceedTimerRef.current);
+        const holdMs = quality.reducedMotionActive ? 220 : 540;
+        const fadeMs = quality.reducedMotionActive ? 60 : 220;
+        exitFadeTimerRef.current = window.setTimeout(() => {
+          setIsExiting(true);
+        }, holdMs);
         autoProceedTimerRef.current = window.setTimeout(() => {
           onComplete();
-        }, 980);
+        }, holdMs + fadeMs);
       }
     },
-    [autoProceedOnComplete, onComplete],
+    [autoProceedOnComplete, onComplete, quality.reducedMotionActive],
   );
 
   // Main progress driver: live `preloadAssets` OR smooth interactive demo / pinned review state
   useEffect(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (exitFadeTimerRef.current) window.clearTimeout(exitFadeTimerRef.current);
     if (autoProceedTimerRef.current) window.clearTimeout(autoProceedTimerRef.current);
+    setIsExiting(false);
     runAbortRef.current?.abort();
 
     const effectivePreset: LoadingV2PresetState =
@@ -376,6 +386,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
     rafRef.current = requestAnimationFrame(tickDemo);
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (exitFadeTimerRef.current) window.clearTimeout(exitFadeTimerRef.current);
       if (autoProceedTimerRef.current) window.clearTimeout(autoProceedTimerRef.current);
     };
   }, [presetState, initialProgress, pack, title, runKey, markComplete, quality.reducedMotionActive]);
@@ -420,7 +431,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
 
   return (
     <div
-      className={`v2-ld-root v2-ld-root--${status}${quality.reducedMotionActive ? ' is-reduced-motion' : ''}`}
+      className={`v2-ld-root v2-ld-root--${status}${isExiting ? ' is-exiting' : ''}${quality.reducedMotionActive ? ' is-reduced-motion' : ''}`}
       data-v2-screen="loading"
       data-v2-loading-status={status}
       data-v2-loading-percent={displayPercent}

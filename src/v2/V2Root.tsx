@@ -152,7 +152,9 @@ export const V2Root: React.FC = () => {
   const [loadingBackdrop, setLoadingBackdrop] = useState<string>(() =>
     readInitialLoadingBackdrop(),
   );
-  const [loadingAutoProceed, setLoadingAutoProceed] = useState(false);
+  const [loadingAutoProceed, setLoadingAutoProceed] = useState(
+    () => readInitialLoadingPreset() !== 'complete',
+  );
 
   // 1.2 Battle Core Stage preview state
   const [battleMode, setBattleMode] = useState<V2BattleMode>(() => readInitialBattlePreset());
@@ -405,11 +407,9 @@ export const V2Root: React.FC = () => {
             backdropPath={loadingBackdrop}
             autoProceedOnComplete={loadingAutoProceed}
             onComplete={() => {
-              setLoadingAutoProceed(false);
               setScreenMode('world_map');
             }}
             onExit={() => {
-              setLoadingAutoProceed(false);
               setScreenMode('hub');
             }}
             onStageReady={handleBattleReady}
@@ -515,7 +515,7 @@ export const V2Root: React.FC = () => {
                   onClick={() => {
                     setLoadingPreset('loading');
                     setLoadingBackdrop('./assets/maps/splash_cover.jpg');
-                    setLoadingAutoProceed(false);
+                    setLoadingAutoProceed(true);
                     setScreenMode('loading');
                   }}
                 >

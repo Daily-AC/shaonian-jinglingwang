@@ -12,6 +12,17 @@
   user-select: none;
   background-color: #070b16;
   font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  opacity: 1;
+  transition: opacity 0.22s ease;
+}
+
+.v2-ld-root.is-exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.v2-ld-root.is-reduced-motion {
+  transition: none;
 }
 
 .v2-ld-backdrop {
