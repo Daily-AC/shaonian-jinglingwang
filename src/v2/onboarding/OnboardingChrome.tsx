@@ -1,9 +1,13 @@
 /**
- * Shared V2 2.3 Sunlit Grand Trainer Hall Shell & Configurable 3-Slice SculptedInput.
+ * Shared V2 2.3 Open-Air Sunny Sky-Plaza Shell & Non-Rectangular Anime Controls.
  *
- * All chrome derives from verified RGBA PNG slices (`hall_title_crest.png`,
- * `input_cap_l/mid/cap_r.png`) layered over `login_hall_bg.4958899b.jpg` and
- * `mountOnboardingHallPixi`, with zero generic CSS rectangle boxes.
+ * Replaces dark rectangular cages & repeated beveled button boxes with:
+ *   - Full-bleed Studio-Ghibli × 2013 sunny sky-island courtyard (`sunny_plaza_bg.jpg`)
+ *   - Floating anime-comic display title directly in the bright sky (zero boxed plaque)
+ *   - Circular sky-cream back-arrow medallion (`sunny_back_circle.png`)
+ *   - Glossy emerald double-chevron launch badge (`sunny_quick_chevrons.png`)
+ *   - Big circular golden-sun primary action orb (`sunny_orb_cta.png`)
+ *   - Airy cream-ivory 3-Slice rounded pill inputs (`sunny_pill_l/m/r.png`)
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -20,7 +24,7 @@ import {
 } from './onboardingHallPixi.ts';
 import './OnboardingV2.css';
 
-export const HALL_BG_PATH = './assets/v2/onboarding/onboarding_stage_bg.jpg';
+export const HALL_BG_PATH = './assets/v2/onboarding/sunny_plaza_bg.jpg';
 
 export interface OnboardingHallShellProps {
   screenId: 'login' | 'register' | 'char_select' | 'server_select';
@@ -74,7 +78,6 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
       localCtrlRef.current = null;
       if (hallControllerRef) hallControllerRef.current = null;
     };
-    // Mount once per hall shell lifecycle
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -100,19 +103,15 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
         aria-hidden="true"
         onError={(e) => applyLocalAssetFallback(e.currentTarget)}
       />
-      <div className="v2-ob-vignette" aria-hidden="true" />
+      <div className="v2-ob-sky-veil" aria-hidden="true" />
       <div ref={pixiHostRef} className="v2-ob-pixi-host" aria-hidden="true" />
 
       <header className="v2-ob-header">
         <div className="v2-ob-header-side v2-ob-header-side--left">{leftAction}</div>
-        <div className="v2-ob-crest">
-          <img
-            src={assetUrl('./assets/v2/onboarding/hall_title_crest.png')}
-            alt=""
-            className="v2-ob-crest-bg"
-            aria-hidden="true"
-          />
-          <h1 className="v2-ob-crest-title">{heading}</h1>
+        <div className="v2-ob-sky-heading-wrap">
+          <span className="v2-ob-sky-star" aria-hidden="true">✦</span>
+          <h1 className="v2-ob-sky-title">{heading}</h1>
+          <span className="v2-ob-sky-star" aria-hidden="true">✦</span>
         </div>
         <div className="v2-ob-header-side v2-ob-header-side--right">{rightAction}</div>
       </header>
@@ -121,6 +120,98 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
     </div>
   );
 };
+
+export interface SunnyBackButtonProps {
+  label: string;
+  onClick: () => void;
+  dataTestId?: string;
+}
+
+/** Circular sky-cream back-arrow medallion + floating outlined label (zero rectangular box). */
+export const SunnyBackButton: React.FC<SunnyBackButtonProps> = ({
+  label,
+  onClick,
+  dataTestId,
+}) => (
+  <button
+    type="button"
+    className="v2-ob-circle-nav"
+    onClick={onClick}
+    data-testid={dataTestId}
+  >
+    <img
+      src={assetUrl('./assets/v2/onboarding/sunny_back_circle.png')}
+      alt=""
+      className="v2-ob-circle-nav-icon"
+      aria-hidden="true"
+    />
+    <span className="v2-ob-circle-nav-label">{label}</span>
+  </button>
+);
+
+export interface SunnyChevronActionProps {
+  label: string;
+  onClick: () => void;
+  dataTestId?: string;
+}
+
+/** Iconic 2013 glossy emerald double-chevron launch button (zero rectangular box). */
+export const SunnyChevronAction: React.FC<SunnyChevronActionProps> = ({
+  label,
+  onClick,
+  dataTestId,
+}) => (
+  <button
+    type="button"
+    className="v2-ob-chevron-nav"
+    onClick={onClick}
+    data-testid={dataTestId}
+  >
+    <img
+      src={assetUrl('./assets/v2/onboarding/sunny_quick_chevrons.png')}
+      alt=""
+      className="v2-ob-chevron-icon"
+      aria-hidden="true"
+    />
+    <span className="v2-ob-chevron-label">{label}</span>
+  </button>
+);
+
+export interface SunnyOrbButtonProps {
+  label: string;
+  subLabel?: string;
+  disabled?: boolean;
+  onClick: () => void;
+  dataTestId?: string;
+}
+
+/** Big circular radiant golden-sun primary CTA orb honoring 2013 original Login orb. */
+export const SunnyOrbButton: React.FC<SunnyOrbButtonProps> = ({
+  label,
+  subLabel,
+  disabled = false,
+  onClick,
+  dataTestId,
+}) => (
+  <button
+    type="button"
+    className="v2-ob-orb-cta"
+    disabled={disabled}
+    onClick={onClick}
+    data-testid={dataTestId}
+  >
+    <img
+      src={assetUrl('./assets/v2/onboarding/sunny_orb_cta.png')}
+      alt=""
+      className="v2-ob-orb-cta-bg"
+      aria-hidden="true"
+    />
+    <span className="v2-ob-orb-cta-text">
+      <span className="v2-ob-orb-cta-main">{label}</span>
+      {subLabel && <span className="v2-ob-orb-cta-sub">{subLabel}</span>}
+    </span>
+  </button>
+);
 
 export interface SculptedInputProps {
   id: string;
@@ -140,9 +231,8 @@ export interface SculptedInputProps {
 }
 
 /**
- * True 3-Slice hand-painted mahogany-and-gold recessed input capsule
- * (`input_cap_l.png` + `input_mid.png` + `input_cap_r.png`).
- * Preserves sharp chamfered rivets at any width with big >= 20px typography.
+ * Airy sunny cream-ivory 3-Slice rounded pill input (`sunny_pill_l/m/r.png`).
+ * Smooth semicircular ends, deep ink contrast, zero harsh rectangular corners.
  */
 export const SculptedInput: React.FC<SculptedInputProps> = ({
   id,
@@ -175,17 +265,17 @@ export const SculptedInput: React.FC<SculptedInputProps> = ({
       >
         <div className="v2-ob-input-art" aria-hidden="true">
           <img
-            src={assetUrl('./assets/v2/onboarding/input_cap_l.png')}
+            src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
             alt=""
             className="v2-ob-input-cap"
           />
           <img
-            src={assetUrl('./assets/v2/onboarding/input_mid.png')}
+            src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
             alt=""
             className="v2-ob-input-mid"
           />
           <img
-            src={assetUrl('./assets/v2/onboarding/input_cap_r.png')}
+            src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
             alt=""
             className="v2-ob-input-cap"
           />

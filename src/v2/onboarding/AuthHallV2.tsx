@@ -12,10 +12,15 @@ import type { AuthResponse } from '../../../shared/protocol.ts';
 import { isApiError, loginAccount, registerAccount } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
-import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
-import { OnboardingHallShell, SculptedInput } from './OnboardingChrome.tsx';
+import {
+  OnboardingHallShell,
+  SculptedInput,
+  SunnyBackButton,
+  SunnyChevronAction,
+  SunnyOrbButton,
+} from './OnboardingChrome.tsx';
 
 export type AuthHallMode = 'login' | 'register';
 
@@ -215,9 +220,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
       heading={mode === 'login' ? '账号登录' : '注册趣丸号'}
       onStageReady={onStageReady}
       leftAction={
-        <ActionPlateButton
-          tone="bronze"
-          size="sm"
+        <SunnyBackButton
           label={mode === 'login' ? '返回封面' : '返回登录'}
           onClick={() => {
             try {
@@ -228,15 +231,13 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
             if (mode === 'register') onSwitchMode('login');
             else onBackToSplash();
           }}
-          dataAttrs={{ 'data-testid': 'v2-auth-back' }}
+          dataTestId="v2-auth-back"
         />
       }
       rightAction={
         mode === 'login' ? (
-          <ActionPlateButton
-            tone="gold"
-            size="sm"
-            label="注册账号"
+          <SunnyChevronAction
+            label="注册新号"
             onClick={() => {
               try {
                 audio.playSfx('click');
@@ -245,7 +246,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
               }
               onSwitchMode('register');
             }}
-            dataAttrs={{ 'data-testid': 'v2-auth-go-register' }}
+            dataTestId="v2-auth-go-register"
           />
         ) : undefined
       }
@@ -392,23 +393,22 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
           </div>
 
           <div className="v2-ob-auth-submit-row">
-            <ActionPlateButton
-              tone="gold"
+            <SunnyOrbButton
               label={
                 submitting
                   ? mode === 'login'
-                    ? '验证中…'
-                    : '创建中…'
+                    ? '验证中'
+                    : '创建中'
                   : mode === 'login'
-                    ? '登录冒险'
-                    : '注册启程'
+                    ? '登录'
+                    : '注册'
               }
               disabled={submitting}
               onClick={() => {
                 const form = accountInputRef.current?.form;
                 form?.requestSubmit();
               }}
-              dataAttrs={{ 'data-testid': 'v2-auth-submit' }}
+              dataTestId="v2-auth-submit"
             />
           </div>
         </form>

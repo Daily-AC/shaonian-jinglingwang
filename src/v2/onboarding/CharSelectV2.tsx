@@ -20,7 +20,11 @@ import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
 import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
-import { OnboardingHallShell, SculptedInput } from './OnboardingChrome.tsx';
+import {
+  OnboardingHallShell,
+  SculptedInput,
+  SunnyBackButton,
+} from './OnboardingChrome.tsx';
 import type { OnboardingHallPixiController } from './onboardingHallPixi.ts';
 
 export interface NewTrainerDraft {
@@ -305,9 +309,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
       hallControllerRef={hallCtrlRef}
       onStageReady={onStageReady}
       leftAction={
-        <ActionPlateButton
-          tone="bronze"
-          size="sm"
+        <SunnyBackButton
           label="切换账号"
           onClick={() => {
             try {
@@ -317,7 +319,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
             }
             onSwitchAccount();
           }}
-          dataAttrs={{ 'data-testid': 'v2-char-switch-account' }}
+          dataTestId="v2-char-switch-account"
         />
       }
       rightAction={

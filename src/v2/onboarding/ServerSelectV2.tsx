@@ -17,10 +17,13 @@ import { SERVERS } from '../../data/world.ts';
 import { fetchChannelStats } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
-import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
-import { OnboardingHallShell } from './OnboardingChrome.tsx';
+import {
+  OnboardingHallShell,
+  SunnyBackButton,
+  SunnyChevronAction,
+} from './OnboardingChrome.tsx';
 
 export interface ServerSelectV2Props {
   /** Trainer name shown subtly as current pilot */
@@ -105,9 +108,7 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
       heading="选择服务器"
       onStageReady={onStageReady}
       leftAction={
-        <ActionPlateButton
-          tone="bronze"
-          size="sm"
+        <SunnyBackButton
           label="返回选角"
           onClick={() => {
             try {
@@ -117,16 +118,14 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
             }
             onBackToCharSelect();
           }}
-          dataAttrs={{ 'data-testid': 'v2-server-back' }}
+          dataTestId="v2-server-back"
         />
       }
       rightAction={
-        <ActionPlateButton
-          tone="gold"
-          size="sm"
+        <SunnyChevronAction
           label="快速进入"
           onClick={() => handleEnter(quickServer)}
-          dataAttrs={{ 'data-testid': 'v2-server-quick-enter' }}
+          dataTestId="v2-server-quick-enter"
         />
       }
     >
@@ -161,8 +160,8 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
                 <img
                   src={assetUrl(
                     isHighlighted
-                      ? './assets/v2/onboarding/server_bar_selected.png'
-                      : './assets/v2/onboarding/server_bar_idle.png',
+                      ? './assets/v2/onboarding/sunny_server_hot.png'
+                      : './assets/v2/onboarding/sunny_server_idle.png',
                   )}
                   alt=""
                   className="v2-ob-server-bar-bg"
