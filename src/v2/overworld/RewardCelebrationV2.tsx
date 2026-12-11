@@ -27,9 +27,17 @@ export interface RewardCelebrationPayload {
   readonly items: readonly RewardGrantItem[];
 }
 
+export interface RewardSecondaryAction {
+  readonly label: string;
+  readonly testId?: string;
+  readonly onSelect: () => void;
+}
+
 export interface RewardCelebrationV2Props {
   reward: RewardCelebrationPayload;
   reducedMotion: boolean;
+  primaryLabel?: string;
+  secondaryAction?: RewardSecondaryAction;
   onDismiss: () => void;
 }
 
@@ -43,18 +51,33 @@ const REWARD_ICON_PATH: Record<RewardIconKind, string> = {
 export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
   reward,
   reducedMotion,
+  primaryLabel = '开心收下',
+  secondaryAction,
   onDismiss,
 }) => {
-  const handleDismiss = (): void => {
+  const playClick = (): void => {
     try {
       audio.playSfx('click');
     } catch {
       // ignore
     }
+  };
+
+  const handlePrimary = (): void => {
+    playClick();
     onDismiss();
   };
 
-  useV2EscapeHatch('v2-reward-esc', true, handleDismiss, 86);
+  const handleEscape = (): void => {
+    playClick();
+    if (secondaryAction) {
+      secondaryAction.onSelect();
+      return;
+    }
+    onDismiss();
+  };
+
+  useV2EscapeHatch('v2-reward-esc', true, handleEscape, 86);
 
   return (
     <div
@@ -63,7 +86,7 @@ export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
       aria-modal="true"
       aria-label={reward.heading}
       data-testid="v2-reward-modal"
-      onClick={handleDismiss}
+      onClick={handleEscape}
     >
       <div className="v2-rwd-card" onClick={(ev) => ev.stopPropagation()}>
         <img
@@ -110,21 +133,33 @@ export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
 
         {reward.subtitle && <p className="v2-rwd-sub">{reward.subtitle}</p>}
 
-        {/* Sculpted Confirm CTA */}
-        <button
-          type="button"
-          className="v2-rwd-confirm"
-          data-testid="v2-reward-confirm"
-          onClick={handleDismiss}
-        >
-          <img
-            src={assetUrl('./assets/v2/overworld/dialogue_choice_btn.png')}
-            alt=""
-            className="v2-rwd-confirm-bg"
-            aria-hidden="true"
-          />
-          <span className="v2-rwd-confirm-label">开心收下</span>
-        </button>
+        {/* Sculpted Confirm CTA (+ optional calm secondary escape link) */}
+        <div className="v2-rwd-actions">
+          <button
+            type="button"
+            className="v2-rwd-confirm"
+            data-testid="v2-reward-confirm"
+            onClick={handlePrimary}
+          >
+            <img
+              src={assetUrl('./assets/v2/overworld/dialogue_choice_btn.png')}
+              alt=""
+              className="v2-rwd-confirm-bg"
+              aria-hidden="true"
+            />
+            <span className="v2-rwd-confirm-label">{primaryLabel}</span>
+          </button>
+          {secondaryAction && (
+            <button
+              type="button"
+              className="v2-rwd-secondary"
+              data-testid={secondaryAction.testId ?? 'v2-reward-secondary'}
+              onClick={handleEscape}
+            >
+              {secondaryAction.label}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

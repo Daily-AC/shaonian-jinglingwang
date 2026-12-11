@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { MapId, ServerDef, SpriteInstance } from '../data/types.ts';
 import type { StarterId } from '../data/sprites.ts';
+import { getStoryEpisode, STORY_EPISODES } from '../data/storyEpisodes.ts';
 import { MAPS } from '../data/world.ts';
 import {
   createV2PixiStage,
@@ -58,6 +59,21 @@ import { PrologueV2 } from './ceremony/PrologueV2.tsx';
 import { StarterSelectV2 } from './ceremony/StarterSelectV2.tsx';
 import { OverworldV2 } from './overworld/OverworldV2.tsx';
 import {
+  StoryEpisodePlayerV2,
+  type StoryPlayerEntryMode,
+} from './overworld/StoryEpisodePlayerV2.tsx';
+import {
+  buildStoryBattlePreset,
+  completeV2StoryEpisode,
+  isV2StoryBattleWon,
+  loadV2StoryState,
+  markV2StoryBattleWon,
+  recordV2StoryChoice,
+  saveV2StoryState,
+  type V2StoryCompletionResult,
+  type V2StoryState,
+} from './overworld/storyRuntime.ts';
+import {
   BattleDefeatPlate,
   BattleVictoryPlate,
 } from './postbattle/BattleSettlementV2.tsx';
@@ -87,6 +103,7 @@ type V2ScreenMode =
   | 'loading'
   | 'world_hud'
   | 'home_hud'
+  | 'story_player'
   | 'battle'
   | 'world_map'
   | 'victory'
@@ -109,6 +126,7 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'loading') return 'loading';
   if (raw === 'world_hud') return 'world_hud';
   if (raw === 'home_hud') return 'home_hud';
+  if (raw === 'story_player') return 'story_player';
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
   if (raw === 'world_map') return 'world_map';
@@ -176,6 +194,14 @@ function readInitialBattlePreset(): V2BattleMode {
   const raw = new URLSearchParams(window.location.search).get('mode');
   if (raw === 'gym' || raw === 'boss' || raw === 'pvp' || raw === 'wild') return raw;
   return 'wild';
+}
+
+function readInitialStoryEpisodeId(): string {
+  if (typeof window !== 'undefined') {
+    const raw = new URLSearchParams(window.location.search).get('ep');
+    if (raw && getStoryEpisode(raw)) return raw;
+  }
+  return STORY_EPISODES[0]?.id ?? 'ep-01';
 }
 
 const SHOWCASE_SPRITES: ReadonlyArray<{ id: string; label: string; path: string; flipX?: boolean }> = [
@@ -258,7 +284,7 @@ export const V2Root: React.FC = () => {
   const [evPool, setEvPool] = useState<number>(120);
   const [megaCandidateId, setMegaCandidateId] = useState<string | undefined>(undefined);
 
-  // 1.1 World Map & 3.1/3.2 Overworld / Home state
+  // 1.1 World Map & 3.1/3.2/3.3 Overworld, Home & 90-Episode Story Theater state
   const [currentMapId, setCurrentMapId] = useState<MapId>(() => readInitialMapId(readInitialV2Mode()));
   const [lastOutdoorMapId, setLastOutdoorMapId] = useState<MapId>(() => {
     const initial = readInitialMapId(readInitialV2Mode());
@@ -266,10 +292,91 @@ export const V2Root: React.FC = () => {
   });
   const [worldMapOverlayOpen, setWorldMapOverlayOpen] = useState(false);
   const [playerPearls, setPlayerPearls] = useState(4280);
+  const [pendingStoryPearlBurst, setPendingStoryPearlBurst] = useState(false);
   const [claimedSpots, setClaimedSpots] = useState<ReadonlySet<string>>(() => new Set());
   const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
   const [simulateMapError, setSimulateMapError] = useState<string | null>(null);
   const [loadedLandmarks, setLoadedLandmarks] = useState(0);
+  const [storyState, setStoryState] = useState<V2StoryState>(() => loadV2StoryState());
+  const storyStateRef = useRef<V2StoryState>(storyState);
+  storyStateRef.current = storyState;
+  const [activeStoryEpisodeId, setActiveStoryEpisodeId] = useState<string>(() =>
+    readInitialStoryEpisodeId(),
+  );
+  const [storyPlayerEntryMode, setStoryPlayerEntryMode] =
+    useState<StoryPlayerEntryMode>('start');
+  const [storyPlayerSeq, setStoryPlayerSeq] = useState(0);
+  const [storyReturnScreen, setStoryReturnScreen] = useState<'world_hud' | 'home_hud'>(() =>
+    readInitialMapId(readInitialV2Mode()) === 'home' ? 'home_hud' : 'world_hud',
+  );
+  const [storyBattleEpisodeId, setStoryBattleEpisodeId] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveV2StoryState(storyState);
+  }, [storyState]);
+
+  const openStoryEpisode = useCallback(
+    (episodeId: string, entryMode: StoryPlayerEntryMode = 'start') => {
+      if (screenMode === 'home_hud' || screenMode === 'world_hud') {
+        setStoryReturnScreen(screenMode);
+      }
+      setActiveStoryEpisodeId(episodeId);
+      setStoryPlayerEntryMode(entryMode);
+      setStoryPlayerSeq((n) => n + 1);
+      setScreenMode('story_player');
+    },
+    [screenMode],
+  );
+
+  const handleRecordStoryChoice = useCallback((flag: string, value: string) => {
+    setStoryState((prev) => {
+      const next = recordV2StoryChoice(prev, flag, value);
+      storyStateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const handleCompleteStoryEpisode = useCallback(
+    (episodeId: string): V2StoryCompletionResult => {
+      const result = completeV2StoryEpisode(storyStateRef.current, episodeId);
+      storyStateRef.current = result.nextState;
+      setStoryState(result.nextState);
+      saveV2StoryState(result.nextState);
+      if (result.grantedPearls > 0) {
+        setPlayerPearls((p) => p + result.grantedPearls);
+        setPendingStoryPearlBurst(true);
+      }
+      return result;
+    },
+    [],
+  );
+
+  const closeStoryPlayerToOverworld = useCallback(() => {
+    setStoryBattleEpisodeId(null);
+    setScreenMode(storyReturnScreen);
+  }, [storyReturnScreen]);
+
+  const handleConsumePearlBurst = useCallback(() => {
+    setPendingStoryPearlBurst(false);
+  }, []);
+
+  const activeStoryEpisode = useMemo(
+    () => getStoryEpisode(activeStoryEpisodeId) ?? STORY_EPISODES[0]!,
+    [activeStoryEpisodeId],
+  );
+
+  const activeStoryBattleEpisode = useMemo(
+    () => (storyBattleEpisodeId ? getStoryEpisode(storyBattleEpisodeId) ?? null : null),
+    [storyBattleEpisodeId],
+  );
+
+  const activeStoryBattlePreset = useMemo(
+    () =>
+      activeStoryBattleEpisode
+        ? buildStoryBattlePreset(activeStoryBattleEpisode, starterChoice)
+        : null,
+    [activeStoryBattleEpisode, starterChoice],
+  );
 
   const followSpeciesId = activeTrainer?.partyPreview?.[0]?.speciesId ?? starterChoice;
 
@@ -294,7 +401,10 @@ export const V2Root: React.FC = () => {
   // Full-bleed responsive scaling: eliminates top/bottom black bars on MacBook 16:10 & ultrawide
   // for inset-aware live world/home/loading scenes while preserving exact 1280×720 safe coords!
   const isFullBleedScreen =
-    (screenMode === 'world_hud' || screenMode === 'home_hud' || screenMode === 'loading') &&
+    (screenMode === 'world_hud' ||
+      screenMode === 'home_hud' ||
+      screenMode === 'story_player' ||
+      screenMode === 'loading') &&
     !worldMapOverlayOpen;
 
   useEffect(() => {
@@ -348,8 +458,10 @@ export const V2Root: React.FC = () => {
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
       phase:
-        screenMode === 'world_hud' || screenMode === 'home_hud'
-          ? '3.2'
+        screenMode === 'story_player'
+          ? '3.3'
+          : screenMode === 'world_hud' || screenMode === 'home_hud'
+            ? '3.2'
           : screenMode === 'prologue' || screenMode === 'starter_select'
             ? '2.4'
             : screenMode === 'login' ||
@@ -756,7 +868,10 @@ export const V2Root: React.FC = () => {
             playerGender={playerGender}
             followSpeciesId={followSpeciesId}
             pearls={playerPearls}
-            badgeCount={activeTrainer?.badgeCount ?? ownedBadges.length}
+            badgeCount={(activeTrainer?.badgeCount ?? ownedBadges.length) + storyState.earnedBadges.length}
+            storyState={storyState}
+            pendingPearlBurst={pendingStoryPearlBurst}
+            onConsumePearlBurst={handleConsumePearlBurst}
             claimedSpots={claimedSpots}
             onClaimSpot={(spotId) =>
               setClaimedSpots((prev) => {
@@ -766,12 +881,14 @@ export const V2Root: React.FC = () => {
                 return next;
               })
             }
+            onPlayStoryEpisode={(episodeId) => openStoryEpisode(episodeId, 'start')}
             onMapChange={navigateOverworldMap}
             onOpenWorldMap={() => {
               setSimulateMapError(null);
               setWorldMapOverlayOpen(true);
             }}
             onStartWildBattle={() => {
+              setStoryBattleEpisodeId(null);
               setBattleMode('wild');
               setBattleRunSeq((n) => n + 1);
               setScreenMode('battle');
@@ -786,11 +903,62 @@ export const V2Root: React.FC = () => {
           />
         )}
 
+        {screenMode === 'story_player' && (
+          <StoryEpisodePlayerV2
+            key={`${activeStoryEpisode.id}-${storyPlayerSeq}`}
+            episode={activeStoryEpisode}
+            playerName={activeTrainer?.playerName ?? '星焰少年'}
+            playerGender={playerGender}
+            reducedMotion={quality.reducedMotionActive}
+            battleAlreadyWon={
+              activeStoryEpisode.battleHook
+                ? isV2StoryBattleWon(storyState, activeStoryEpisode.battleHook.id)
+                : false
+            }
+            entryMode={storyPlayerEntryMode}
+            onRecordChoice={handleRecordStoryChoice}
+            onStartStoryBattle={(ep) => {
+              setStoryBattleEpisodeId(ep.id);
+              setBattleRunSeq((n) => n + 1);
+              setScreenMode('battle');
+            }}
+            onCompleteEpisode={handleCompleteStoryEpisode}
+            onSelectEpisode={(nextEpId) => openStoryEpisode(nextEpId, 'start')}
+            onClose={closeStoryPlayerToOverworld}
+          />
+        )}
+
         {screenMode === 'battle' && (
           <BattleV2
-            key={`${battleMode}-${battleRunSeq}`}
-            preset={V2_BATTLE_PRESET_BY_ID[battleMode]}
-            onExit={() => setScreenMode('hub')}
+            key={`${storyBattleEpisodeId ?? battleMode}-${battleRunSeq}`}
+            preset={activeStoryBattlePreset ?? V2_BATTLE_PRESET_BY_ID[battleMode]}
+            onExit={() => {
+              if (activeStoryBattleEpisode) {
+                const returnEpId = activeStoryBattleEpisode.id;
+                setStoryBattleEpisodeId(null);
+                openStoryEpisode(returnEpId, 'battle_prompt');
+                return;
+              }
+              setScreenMode('hub');
+            }}
+            onVictoryContinue={
+              activeStoryBattleEpisode
+                ? () => {
+                    const hookId = activeStoryBattleEpisode.battleHook?.id;
+                    if (hookId) {
+                      setStoryState((prev) => {
+                        const next = markV2StoryBattleWon(prev, hookId);
+                        storyStateRef.current = next;
+                        saveV2StoryState(next);
+                        return next;
+                      });
+                    }
+                    const returnEpId = activeStoryBattleEpisode.id;
+                    setStoryBattleEpisodeId(null);
+                    openStoryEpisode(returnEpId, 'after_battle_victory');
+                  }
+                : undefined
+            }
             onRetry={() => setBattleRunSeq((n) => n + 1)}
             onOpenEvAllocator={(partySnapshot, gainedPool) => {
               setEvParty(partySnapshot);
@@ -982,6 +1150,13 @@ export const V2Root: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => openStoryEpisode(storyState.progress.activeEpisodeId ?? 'ep-01', 'start')}
+                >
+                  3.3 主线 90 集剧情剧场
+                </button>
+                <button
+                  type="button"
                   className="v2-btn v2-btn--secondary"
                   onClick={() => setScreenMode('victory')}
                 >
@@ -1020,6 +1195,7 @@ export const V2Root: React.FC = () => {
                     type="button"
                     className={`v2-btn ${p.id === battleMode ? 'v2-btn--primary' : 'v2-btn--secondary'}`}
                     onClick={() => {
+                      setStoryBattleEpisodeId(null);
                       setBattleMode(p.id);
                       setBattleRunSeq((n) => n + 1);
                       setScreenMode('battle');

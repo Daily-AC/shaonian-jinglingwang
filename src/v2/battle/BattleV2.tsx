@@ -69,6 +69,7 @@ import './BattleV2.css';
 export interface BattleV2Props {
   preset: V2BattlePreset;
   onExit: () => void;
+  onVictoryContinue?: () => void;
   onRetry?: () => void;
   onOpenEvAllocator?: (party: SpriteInstance[], evPoolGained: number) => void;
   onOpenMegaEvo?: (candidateId?: string) => void;
@@ -182,6 +183,7 @@ function getBestPartyCounterTag(
 export const BattleV2: React.FC<BattleV2Props> = ({
   preset,
   onExit,
+  onVictoryContinue,
   onRetry,
   onOpenEvAllocator,
   onOpenMegaEvo,
@@ -937,7 +939,18 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     () => setConfirmExitOpen(true),
     28,
   );
-  useV2EscapeHatch('v2-battle-outcome-exit', outcome !== 'none', () => onExit(), 34);
+  useV2EscapeHatch(
+    'v2-battle-outcome-exit',
+    outcome !== 'none',
+    () => {
+      if ((outcome === 'victory' || outcome === 'captured') && onVictoryContinue) {
+        onVictoryContinue();
+        return;
+      }
+      onExit();
+    },
+    34,
+  );
   useV2FocusTrap(rootRef, stageStatus === 'ready');
 
   // Allow pressing Space to fast-forward capture animation (Escape Hatch)
@@ -1617,7 +1630,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           <div data-v2-outcome={outcome}>
             <BattleVictoryPlate
               summary={victorySummary}
-              onContinue={onExit}
+              onContinue={onVictoryContinue ?? onExit}
               onOpenEvAllocator={
                 onOpenEvAllocator
                   ? () => onOpenEvAllocator(playerParty, evPoolGained)

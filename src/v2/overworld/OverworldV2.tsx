@@ -15,7 +15,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MapId, NpcDef, PortalDef } from '../../data/types.ts';
-import { MAIN_QUESTS, MAPS } from '../../data/world.ts';
+import { MAPS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
@@ -42,6 +42,7 @@ import {
   type RewardGrantItem,
 } from './RewardCelebrationV2.tsx';
 import { StoryJournalV2 } from './StoryJournalV2.tsx';
+import { getV2NextPlayableEpisode, type V2StoryState } from './storyRuntime.ts';
 import './OverworldV2.css';
 
 export interface OverworldV2Props {
@@ -52,8 +53,12 @@ export interface OverworldV2Props {
   followSpeciesId: string;
   pearls: number;
   badgeCount: number;
+  storyState: V2StoryState;
+  pendingPearlBurst?: boolean;
+  onConsumePearlBurst?: () => void;
   claimedSpots?: ReadonlySet<string>;
   onClaimSpot?: (spotId: string) => void;
+  onPlayStoryEpisode: (episodeId: string) => void;
   onMapChange: (nextMapId: MapId) => void;
   onOpenWorldMap: () => void;
   onStartWildBattle: (enc: WildOverworldEncounter) => void;
@@ -118,8 +123,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   followSpeciesId,
   pearls,
   badgeCount,
+  storyState,
+  pendingPearlBurst = false,
+  onConsumePearlBurst,
   claimedSpots,
   onClaimSpot,
+  onPlayStoryEpisode,
   onMapChange,
   onOpenWorldMap,
   onStartWildBattle,
@@ -507,35 +516,37 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     stageCtrlRef.current?.setQuality(quality);
   }, [quality]);
 
-  const activeQuest = useMemo(() => MAIN_QUESTS[0]!, []);
-  const questTargetMapName = MAPS[activeQuest.targetMap]?.name ?? '11 号公路';
+  // Play golden flying pearls toward HUD badge once when returning from a first-clear story reward
+  useEffect(() => {
+    if (!stageReady || !pendingPearlBurst) return;
+    stageCtrlRef.current?.playRewardFlyToHud(8);
+    onConsumePearlBurst?.();
+  }, [onConsumePearlBurst, pendingPearlBurst, stageReady]);
 
-  // Truly actionable Quest Guide: walks hero straight to target portal or nearest wild spirit
+  const activeEpisode = useMemo(() => getV2NextPlayableEpisode(storyState), [storyState]);
+  const activeEpisodeMapName = activeEpisode.mapId ? MAPS[activeEpisode.mapId]?.name : undefined;
+
+  // Truly actionable Quest Guide: launches live story episode when on-scene, else guides toward its map
   const handleQuestGuideClick = useCallback(() => {
     try {
       audio.playSfx('click');
     } catch {
       // ignore
     }
-    const ctrl = stageCtrlRef.current;
-    if (!ctrl) return;
-
-    if (mapId === activeQuest.targetMap) {
-      const walked = ctrl.walkToNearestWild();
-      ctrl.showSpeechBubble(walked ? '去收服新伙伴吧！' : '看看周围的精灵！');
-      if (!walked) {
-        showToast('点击路上的野生精灵即可开始对战与捕捉！', 2800);
-      }
+    const targetMap = activeEpisode.mapId;
+    if (!targetMap || mapId === targetMap) {
+      onPlayStoryEpisode(activeEpisode.id);
       return;
     }
 
-    if (ctrl.walkToPortal(activeQuest.targetMap)) {
-      ctrl.showSpeechBubble(`出发前往${questTargetMapName}！`);
+    const ctrl = stageCtrlRef.current;
+    if (ctrl?.walkToPortal(targetMap)) {
+      ctrl.showSpeechBubble(`出发前往${activeEpisodeMapName ?? '主线地点'}！`);
       return;
     }
 
     onOpenWorldMap();
-  }, [activeQuest.targetMap, mapId, onOpenWorldMap, questTargetMapName, showToast]);
+  }, [activeEpisode.id, activeEpisode.mapId, activeEpisodeMapName, mapId, onOpenWorldMap, onPlayStoryEpisode]);
 
   const handleSendChat = useCallback(
     (e: React.FormEvent) => {
@@ -670,11 +681,20 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     }
 
     if (npc.action === 'quest' || npc.id.includes('xiaowu')) {
+      list.push({
+        id: 'story_play_current',
+        label: `播放「${activeEpisode.label}」`,
+        primary: true,
+        onSelect: () => {
+          setActiveDialogueNpc(null);
+          stageCtrlRef.current?.setDialogueActive(false);
+          onPlayStoryEpisode(activeEpisode.id);
+        },
+      });
       if (mapId === 'home') {
         list.push({
           id: 'go_route11',
           label: '前往 11 号公路',
-          primary: true,
           onSelect: () => {
             setActiveDialogueNpc(null);
             stageCtrlRef.current?.setDialogueActive(false);
@@ -689,8 +709,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       }
       list.push({
         id: 'story_replay',
-        label: '回顾主线剧情',
-        primary: list.length === 0,
+        label: '主线绘本',
         onSelect: () => {
           setActiveDialogueNpc(null);
           setStoryOpen(true);
@@ -741,7 +760,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     });
 
     return list;
-  }, [activeDialogueNpc, mapId, onMapChange, onOpenEvWorkshop, showToast]);
+  }, [activeDialogueNpc, activeEpisode.id, activeEpisode.label, mapId, onMapChange, onOpenEvWorkshop, onPlayStoryEpisode, showToast]);
 
   // Top-Right Progressive Disclosure: Events Drawer tiles
   const eventsTiles: readonly DrawerTileSpec[] = useMemo(
@@ -952,10 +971,11 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     ];
   }, [isHome, onMapChange, showToast]);
 
+  const questTag = activeEpisode.chapter === 0 ? activeEpisode.label : activeEpisode.code;
   const questLabel =
-    mapId === activeQuest.targetMap
-      ? `${activeQuest.chapterCode}：收服 1 只野生伙伴`
-      : `${activeQuest.chapterCode}：前往 ${questTargetMapName}`;
+    !activeEpisode.mapId || mapId === activeEpisode.mapId
+      ? `${questTag}：${activeEpisode.title}`
+      : `${questTag}：前往 ${activeEpisodeMapName ?? ''}`;
 
   const hudDimClass = isDialogueOpen ? ' v2-ow-hud--dimmed' : '';
 
@@ -1393,10 +1413,13 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         />
       )}
 
-      {/* ==================== 3.2 MAIN STORY CHAPTER SCROLL PLAYBACK ==================== */}
+      {/* ==================== 3.3 MAIN STORY 10-CHAPTER × 90-EPISODE JOURNAL ==================== */}
       {storyOpen && (
         <StoryJournalV2
           currentMapId={mapId}
+          playerGender={playerGender}
+          storyState={storyState}
+          onPlayEpisode={onPlayStoryEpisode}
           onNavigateMap={onMapChange}
           onClose={() => setStoryOpen(false)}
         />
