@@ -35,10 +35,13 @@ import {
 } from '../runtime/pixiApp.ts';
 import type { V2QualityState } from '../runtime/qualityManager.ts';
 import {
+  getHeroRigManifestPath,
   getHeroWalkPaths,
   getNpcAssetPath,
+  getSpeciesRigManifestPath,
   prewarmOverworldScene,
 } from '../runtime/scenePrewarmer.ts';
+import { createRig2DInstance, type Rig2DInstance } from '../runtime/rig2d.ts';
 import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
 
 export const OVERWORLD_W = 1280;
@@ -434,6 +437,45 @@ export async function mountOverworldStage(
   heroContainer.addChild(heroShadow, heroSprite, heroNameLabel);
   actorLayer.addChild(heroContainer);
 
+  // Mount live 60 FPS Nano Banana 3 Rig2D puppet when available for this hero gender
+  let heroRig: Rig2DInstance | null = null;
+  const heroRigPath = getHeroRigManifestPath(opts.playerGender);
+  if (heroRigPath) {
+    const built = await createRig2DInstance(heroRigPath, HERO_TARGET_H);
+    if (destroyed) {
+      built?.destroy();
+      stageHandle.destroy();
+      return {
+        backend: stageHandle.backend,
+        setMap: async () => {},
+        setFollowPet: async () => {},
+        walkToLogicPoint: () => {},
+        walkToPortal: () => false,
+        walkToNearestWild: () => false,
+        showSpeechBubble: () => {},
+        playHealSparkle: () => {},
+        setQuality: () => {},
+        getDiagnostics: () => ({
+          mapId: currentMapId,
+          heroX: heroLx,
+          heroY: heroLy,
+          npcCount: 0,
+          wildCount: 0,
+          portalCount: 0,
+          heroHeightPx: HERO_TARGET_H,
+          petHeightPx: 94,
+        }),
+        destroy: () => {},
+      };
+    }
+    if (built) {
+      heroRig = built;
+      heroContainer.addChildAt(heroRig.container, 1);
+      heroSprite.visible = false;
+      heroNameLabel.position.set(0, -HERO_TARGET_H - 8);
+    }
+  }
+
   // Follow-pet actor container
   const petContainer = new Container();
   const petShadow = new Graphics();
@@ -442,6 +484,8 @@ export async function mountOverworldStage(
   petContainer.addChild(petShadow, petSprite);
   actorLayer.addChild(petContainer);
 
+  let petRig: Rig2DInstance | null = null;
+  let petRigSpeciesId: string | null = null;
   let petScaleXBase = 1;
   let petScaleYBase = 1;
   let petRenderedH = resolveFollowPetTargetHeight(followSpeciesId);
@@ -461,11 +505,48 @@ export async function mountOverworldStage(
   updateHeroFrame(heroFrames.fIdle);
 
   const loadFollowPetVisual = async (speciesId: string): Promise<void> => {
+    const targetH = resolveFollowPetTargetHeight(speciesId);
+    petRenderedH = targetH;
+
+    // Prefer live 60 FPS Rig2D puppet when available (e.g. Huobaotu with Physics3 ears & MeshPlane flames!)
+    const petRigPath = getSpeciesRigManifestPath(speciesId);
+    if (petRigPath) {
+      if (petRig && petRigSpeciesId === speciesId) {
+        petSprite.visible = false;
+        petRig.container.visible = true;
+        return;
+      }
+      const built = await createRig2DInstance(petRigPath, targetH);
+      if (destroyed) {
+        built?.destroy();
+        return;
+      }
+      if (built) {
+        petRig?.destroy();
+        petRig = built;
+        petRigSpeciesId = speciesId;
+        petContainer.addChild(petRig.container);
+        petSprite.visible = false;
+        const shadowRx = Math.max(24, (built.manifest.groundContactWidth * targetH) * 0.62);
+        petShadow.clear();
+        petShadow.ellipse(0, 0, shadowRx, Math.max(8, shadowRx * 0.3)).fill({
+          color: 0x162030,
+          alpha: 0.32,
+        });
+        return;
+      }
+    }
+
+    // Fallback to optically grounded single-sprite follow pet for unrigged species
+    if (petRig) {
+      petRig.destroy();
+      petRig = null;
+      petRigSpeciesId = null;
+    }
+    petSprite.visible = true;
     const spPath = getSpriteAssetPath(speciesId);
     const tex = await loadV2Texture(spPath);
     if (destroyed || !tex) return;
-    const targetH = resolveFollowPetTargetHeight(speciesId);
-    petRenderedH = targetH;
     const placement = resolveSpritePlacement(spPath, 0, 0, targetH, false);
     petSprite.texture = tex;
     petSprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
@@ -1013,6 +1094,8 @@ export async function mountOverworldStage(
 
     let moving = false;
     const speedLogic = 215;
+    const prevHeroLx = heroLx;
+    const prevHeroLy = heroLy;
 
     if (moveX !== 0 || moveY !== 0) {
       const len = Math.hypot(moveX, moveY) || 1;
@@ -1045,26 +1128,46 @@ export async function mountOverworldStage(
       }
     }
 
-    // Smooth hero walk cycle & subtle bounce
-    if (moving) {
-      walkCyclePhase += dt * 9.0;
-      const frameIdx = Math.floor(walkCyclePhase) % 4;
-      const frame = heroFacingBack
-        ? frameIdx % 2 === 1
-          ? heroFrames.bStep1
-          : heroFrames.bIdle
-        : frameIdx === 1
-          ? heroFrames.fStep1
-          : frameIdx === 3
-            ? heroFrames.fStep2
-            : heroFrames.fIdle;
-      updateHeroFrame(frame);
-      heroSprite.position.y = !quality.reducedMotionActive
-        ? -Math.abs(Math.sin(walkCyclePhase * Math.PI * 0.5)) * 4
-        : 0;
+    const heroVx = (heroLx - prevHeroLx) / Math.max(0.001, dt);
+    const heroVy = (heroLy - prevHeroLy) / Math.max(0.001, dt);
+    const walkingStraightUp =
+      moving && heroFacingBack && Math.abs(heroVy) > Math.abs(heroVx) * 1.45;
+
+    // 60 FPS Rig2D puppet for front/side/diagonal & idle; clean rear walk frame when walking straight up!
+    if (heroRig && !walkingStraightUp) {
+      heroRig.container.visible = true;
+      heroSprite.visible = false;
+      heroRig.update({
+        dt,
+        elapsed,
+        vx: heroVx,
+        vy: heroVy,
+        facingLeft: heroFacingLeft,
+        reducedMotion: quality.reducedMotionActive,
+      });
     } else {
-      updateHeroFrame(heroFacingBack ? heroFrames.bIdle : heroFrames.fIdle);
-      heroSprite.position.y = 0;
+      if (heroRig) heroRig.container.visible = false;
+      heroSprite.visible = true;
+      if (moving) {
+        walkCyclePhase += dt * 9.0;
+        const frameIdx = Math.floor(walkCyclePhase) % 4;
+        const frame = heroFacingBack
+          ? frameIdx % 2 === 1
+            ? heroFrames.bStep1
+            : heroFrames.bIdle
+          : frameIdx === 1
+            ? heroFrames.fStep1
+            : frameIdx === 3
+              ? heroFrames.fStep2
+              : heroFrames.fIdle;
+        updateHeroFrame(frame);
+        heroSprite.position.y = !quality.reducedMotionActive
+          ? -Math.abs(Math.sin(walkCyclePhase * Math.PI * 0.5)) * 4
+          : 0;
+      } else {
+        updateHeroFrame(heroFacingBack ? heroFrames.bIdle : heroFrames.fIdle);
+        heroSprite.position.y = 0;
+      }
     }
 
     const heroSx = toStageX(heroLx);
@@ -1075,10 +1178,12 @@ export async function mountOverworldStage(
       bubbleBox.position.set(heroSx, heroSy - (HERO_TARGET_H + 56));
     }
 
-    // 2. Follow-pet spring lag trailing + lively hop bob (generous spacing for 124px hero partners!)
+    // 2. Follow-pet spring lag trailing + live 60 FPS Rig2D animation (ears, legs, MeshPlane flames!)
     if (moving) {
       petSideSign = heroFacingLeft ? 1 : -1;
     }
+    const prevPetLx = petLx;
+    const prevPetLy = petLy;
     const desiredPetLx = heroLx + petSideSign * 62;
     const desiredPetLy = heroLy + 8;
     const pdx = desiredPetLx - petLx;
@@ -1090,18 +1195,32 @@ export async function mountOverworldStage(
       petLy += pdy * pull;
       petFacingLeft = pdx < -1.5 ? true : pdx > 1.5 ? false : petFacingLeft;
     }
-    const petHop =
-      !quality.reducedMotionActive && pDist > 10
-        ? Math.abs(Math.sin(elapsed * 11)) * 9
-        : !quality.reducedMotionActive
-          ? Math.sin(elapsed * 2.8) * 2.2
-          : 0;
+    const petVx = (petLx - prevPetLx) / Math.max(0.001, dt);
+    const petVy = (petLy - prevPetLy) / Math.max(0.001, dt);
     const petSx = toStageX(petLx);
     const petSy = toStageY(petLy);
     petContainer.position.set(petSx, petSy);
     petContainer.zIndex = petSy - 0.5;
-    petSprite.position.set(0, -petHop);
-    petSprite.scale.set(petFacingLeft ? -petScaleXBase : petScaleXBase, petScaleYBase);
+
+    if (petRig) {
+      petRig.update({
+        dt,
+        elapsed,
+        vx: petVx,
+        vy: petVy,
+        facingLeft: petFacingLeft,
+        reducedMotion: quality.reducedMotionActive,
+      });
+    } else {
+      const petHop =
+        !quality.reducedMotionActive && pDist > 10
+          ? Math.abs(Math.sin(elapsed * 11)) * 9
+          : !quality.reducedMotionActive
+            ? Math.sin(elapsed * 2.8) * 2.2
+            : 0;
+      petSprite.position.set(0, -petHop);
+      petSprite.scale.set(petFacingLeft ? -petScaleXBase : petScaleXBase, petScaleYBase);
+    }
 
     // 3. Portal vortex rotation & hotspot twinkle
     if (!quality.reducedMotionActive) {
@@ -1252,12 +1371,16 @@ export async function mountOverworldStage(
       bubbleBox.position.set(heroContainer.x, heroContainer.y - (HERO_TARGET_H + 56));
       bubbleBox.visible = true;
       bubbleBox.alpha = 1;
+      heroRig?.triggerBounce(0.65);
+      petRig?.triggerBounce(0.85);
       if (bubbleTimer !== null) window.clearTimeout(bubbleTimer);
       bubbleTimer = window.setTimeout(() => {
         bubbleBox.visible = false;
       }, 3200);
     },
     playHealSparkle: () => {
+      heroRig?.triggerBounce(0.95);
+      petRig?.triggerBounce(1.1);
       if (destroyed || !texSpark || quality.reducedMotionActive || quality.tier === 'low') return;
       const cx = heroContainer.x;
       const cy = heroContainer.y - 72;
@@ -1316,6 +1439,10 @@ export async function mountOverworldStage(
       } catch {
         // Ignore teardown race
       }
+      heroRig?.destroy();
+      heroRig = null;
+      petRig?.destroy();
+      petRig = null;
       stageHandle.destroy();
     },
   };

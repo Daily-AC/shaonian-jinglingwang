@@ -1,0 +1,240 @@
+{
+  "id": "huobaotu",
+  "masterSize": 512,
+  "feet": {
+    "x": 252.0,
+    "y": 475.0
+  },
+  "visibleHeight": 428,
+  "groundContactWidth": 0.3203,
+  "locomotion": "agile_fire_rabbit",
+  "parts": [
+    {
+      "id": "tail_flame",
+      "path": "./assets/v2/rigs/huobaotu/tail_flame.png",
+      "parent": "torso",
+      "zIndex": 0,
+      "rect": {
+        "x": 111,
+        "y": 219,
+        "w": 187,
+        "h": 163
+      },
+      "pivot": {
+        "x": 275.4,
+        "y": 301.6
+      },
+      "meshWave": {
+        "cols": 10,
+        "rows": 6,
+        "flowDir": "left",
+        "ampPx": 9.5,
+        "freq": 0.95,
+        "speed": 5.4
+      },
+      "spring": {
+        "stiffness": 62,
+        "damping": 7.5,
+        "inertiaWeight": 0.55,
+        "bounceWeight": 0.45,
+        "maxRad": 0.42
+      }
+    },
+    {
+      "id": "mane_flame",
+      "path": "./assets/v2/rigs/huobaotu/mane_flame.png",
+      "parent": "head",
+      "zIndex": 1,
+      "rect": {
+        "x": 109,
+        "y": 104,
+        "w": 197,
+        "h": 133
+      },
+      "pivot": {
+        "x": 280.7,
+        "y": 165.1
+      },
+      "meshWave": {
+        "cols": 10,
+        "rows": 6,
+        "flowDir": "left",
+        "ampPx": 8.5,
+        "freq": 1.15,
+        "speed": 6.2
+      },
+      "spring": {
+        "stiffness": 58,
+        "damping": 7.0,
+        "inertiaWeight": 0.62,
+        "bounceWeight": 0.4,
+        "maxRad": 0.38
+      }
+    },
+    {
+      "id": "arm_back",
+      "path": "./assets/v2/rigs/huobaotu/arm_back.png",
+      "parent": "torso",
+      "zIndex": 2,
+      "rect": {
+        "x": 334,
+        "y": 191,
+        "w": 69,
+        "h": 118
+      },
+      "pivot": {
+        "x": 344.7,
+        "y": 206.3
+      }
+    },
+    {
+      "id": "leg_back",
+      "path": "./assets/v2/rigs/huobaotu/leg_back.png",
+      "parent": "torso",
+      "zIndex": 3,
+      "rect": {
+        "x": 287,
+        "y": 235,
+        "w": 116,
+        "h": 226
+      },
+      "pivot": {
+        "x": 330.4,
+        "y": 265.0
+      }
+    },
+    {
+      "id": "torso",
+      "path": "./assets/v2/rigs/huobaotu/torso.png",
+      "parent": null,
+      "zIndex": 4,
+      "rect": {
+        "x": 285,
+        "y": 212,
+        "w": 74,
+        "h": 93
+      },
+      "pivot": {
+        "x": 323.6,
+        "y": 256.2
+      }
+    },
+    {
+      "id": "leg_front",
+      "path": "./assets/v2/rigs/huobaotu/leg_front.png",
+      "parent": "torso",
+      "zIndex": 5,
+      "rect": {
+        "x": 214,
+        "y": 255,
+        "w": 116,
+        "h": 222
+      },
+      "pivot": {
+        "x": 293.5,
+        "y": 284.4
+      }
+    },
+    {
+      "id": "arm_front",
+      "path": "./assets/v2/rigs/huobaotu/arm_front.png",
+      "parent": "torso",
+      "zIndex": 6,
+      "rect": {
+        "x": 231,
+        "y": 186,
+        "w": 76,
+        "h": 136
+      },
+      "pivot": {
+        "x": 292.1,
+        "y": 202.2
+      }
+    },
+    {
+      "id": "chest_ruff",
+      "path": "./assets/v2/rigs/huobaotu/chest_ruff.png",
+      "parent": "torso",
+      "zIndex": 7,
+      "rect": {
+        "x": 263,
+        "y": 160,
+        "w": 105,
+        "h": 66
+      },
+      "pivot": {
+        "x": 323.6,
+        "y": 256.2
+      }
+    },
+    {
+      "id": "ear_back",
+      "path": "./assets/v2/rigs/huobaotu/ear_back.png",
+      "parent": "head",
+      "zIndex": 8,
+      "rect": {
+        "x": 324,
+        "y": 45,
+        "w": 42,
+        "h": 100
+      },
+      "pivot": {
+        "x": 351.4,
+        "y": 128.7
+      },
+      "spring": {
+        "stiffness": 92,
+        "damping": 8.5,
+        "inertiaWeight": 0.52,
+        "bounceWeight": 0.48,
+        "maxRad": 0.34
+      }
+    },
+    {
+      "id": "ear_front",
+      "path": "./assets/v2/rigs/huobaotu/ear_front.png",
+      "parent": "head",
+      "zIndex": 9,
+      "rect": {
+        "x": 189,
+        "y": 47,
+        "w": 127,
+        "h": 114
+      },
+      "pivot": {
+        "x": 300.1,
+        "y": 142.0
+      },
+      "spring": {
+        "stiffness": 82,
+        "damping": 7.8,
+        "inertiaWeight": 0.58,
+        "bounceWeight": 0.54,
+        "maxRad": 0.38
+      }
+    },
+    {
+      "id": "head",
+      "path": "./assets/v2/rigs/huobaotu/head.png",
+      "parent": "torso",
+      "zIndex": 10,
+      "rect": {
+        "x": 266,
+        "y": 69,
+        "w": 117,
+        "h": 124
+      },
+      "pivot": {
+        "x": 315.0,
+        "y": 183.2
+      },
+      "spring": {
+        "stiffness": 135,
+        "damping": 14,
+        "inertiaWeight": 0.14,
+        "bounceWeight": 0.12,
+        "maxRad": 0.16
+      }
+    }
+  ]
+}

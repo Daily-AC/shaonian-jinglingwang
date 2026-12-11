@@ -1,0 +1,116 @@
+{
+  "id": "hero_boy",
+  "masterSize": 512,
+  "feet": {
+    "x": 205.0,
+    "y": 476.0
+  },
+  "visibleHeight": 429,
+  "groundContactWidth": 0.3262,
+  "locomotion": "biped_human",
+  "parts": [
+    {
+      "id": "arm_back",
+      "path": "./assets/v2/rigs/hero_boy/arm_back.png",
+      "parent": "torso",
+      "zIndex": 1,
+      "rect": {
+        "x": 267,
+        "y": 190,
+        "w": 97,
+        "h": 86
+      },
+      "pivot": {
+        "x": 284.2,
+        "y": 232.2
+      }
+    },
+    {
+      "id": "leg_back",
+      "path": "./assets/v2/rigs/hero_boy/leg_back.png",
+      "parent": "torso",
+      "zIndex": 2,
+      "rect": {
+        "x": 250,
+        "y": 342,
+        "w": 89,
+        "h": 127
+      },
+      "pivot": {
+        "x": 282.5,
+        "y": 353.6
+      }
+    },
+    {
+      "id": "leg_front",
+      "path": "./assets/v2/rigs/hero_boy/leg_front.png",
+      "parent": "torso",
+      "zIndex": 3,
+      "rect": {
+        "x": 167,
+        "y": 346,
+        "w": 72,
+        "h": 132
+      },
+      "pivot": {
+        "x": 219.0,
+        "y": 358.6
+      }
+    },
+    {
+      "id": "torso",
+      "path": "./assets/v2/rigs/hero_boy/torso.png",
+      "parent": null,
+      "zIndex": 4,
+      "rect": {
+        "x": 183,
+        "y": 178,
+        "w": 133,
+        "h": 208
+      },
+      "pivot": {
+        "x": 252.0,
+        "y": 316.7
+      }
+    },
+    {
+      "id": "arm_front",
+      "path": "./assets/v2/rigs/hero_boy/arm_front.png",
+      "parent": "torso",
+      "zIndex": 5,
+      "rect": {
+        "x": 148,
+        "y": 203,
+        "w": 84,
+        "h": 144
+      },
+      "pivot": {
+        "x": 210.7,
+        "y": 221.3
+      }
+    },
+    {
+      "id": "head",
+      "path": "./assets/v2/rigs/hero_boy/head.png",
+      "parent": "torso",
+      "zIndex": 6,
+      "rect": {
+        "x": 148,
+        "y": 45,
+        "w": 191,
+        "h": 162
+      },
+      "pivot": {
+        "x": 245.6,
+        "y": 204.4
+      },
+      "spring": {
+        "stiffness": 120,
+        "damping": 13,
+        "inertiaWeight": 0.14,
+        "bounceWeight": 0.1,
+        "maxRad": 0.14
+      }
+    }
+  ]
+}

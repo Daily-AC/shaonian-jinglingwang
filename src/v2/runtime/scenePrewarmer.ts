@@ -17,6 +17,23 @@ import type { MapId, NpcKey } from '../../data/types.ts';
 import { MAPS } from '../../data/world.ts';
 import { prewarmWorldMapTextures } from '../screens/worldMapStage.ts';
 import { loadV2Texture } from './pixiApp.ts';
+import { prewarmRig2D } from './rig2d.ts';
+
+const HERO_RIG_MANIFESTS: Readonly<Record<string, string>> = {
+  boy: './assets/v2/rigs/hero_boy/rig.json',
+};
+
+const SPECIES_RIG_MANIFESTS: Readonly<Record<string, string>> = {
+  huobaotu: './assets/v2/rigs/huobaotu/rig.json',
+};
+
+export function getHeroRigManifestPath(gender: 'boy' | 'girl'): string | null {
+  return HERO_RIG_MANIFESTS[gender] ?? null;
+}
+
+export function getSpeciesRigManifestPath(speciesId: string): string | null {
+  return SPECIES_RIG_MANIFESTS[speciesId] ?? null;
+}
 
 export function getHeroWalkPaths(gender: 'boy' | 'girl'): readonly string[] {
   const prefix = gender === 'girl' ? 'hero_girl_v2' : 'hero_boy_v2';
@@ -68,7 +85,13 @@ export async function prewarmOverworldScene(
     }
   }
 
-  await Promise.all(Array.from(paths, (p) => loadV2Texture(p)));
+  const rigPromises: Array<Promise<void>> = [];
+  const heroRig = getHeroRigManifestPath(gender);
+  if (heroRig) rigPromises.push(prewarmRig2D(heroRig));
+  const petRig = getSpeciesRigManifestPath(followSpeciesId);
+  if (petRig) rigPromises.push(prewarmRig2D(petRig));
+
+  await Promise.all([...Array.from(paths, (p) => loadV2Texture(p)), ...rigPromises]);
 }
 
 /**
