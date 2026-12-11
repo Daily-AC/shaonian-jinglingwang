@@ -24,8 +24,8 @@ import {
   type MegaEvoStageController,
   type MegaRitualPhase,
 } from './megaEvoPixi.ts';
+import { ActionPlateButton, ElementOrbBadge } from './OpticalSprite.tsx';
 import {
-  resolveOrbFamily,
   V2_MEGA_CANDIDATES,
   VICTORY_STAT_ROWS,
   type V2MegaCandidate,
@@ -174,7 +174,6 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
   }, [candidate, fullFriendship, runSeq, onStageReady]);
 
   const toPrimaryEl = evoResult.toSp.types[0] ?? candidate.element;
-  const toOrbPath = `./assets/v2/battle/el_orb_${resolveOrbFamily(toPrimaryEl)}.png`;
 
   return (
     <div
@@ -215,53 +214,33 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
 
         {/* Escape Hatch: Skip Ritual or Return */}
         {!showStatPlaque ? (
-          <button
-            type="button"
-            className="v2-pb-mega-skip-btn"
-            data-v2-mega-skip="1"
+          <ActionPlateButton
+            tone="bronze"
+            size="sm"
+            label="跳过演出"
+            className="v2-pb-mega-top-action"
+            dataAttrs={{ 'data-v2-mega-skip': '1' }}
             onClick={handleSkip}
-          >
-            <img
-              src={assetUrl('./assets/v2/battle/skill_plate_earth.png')}
-              alt=""
-              className="v2-pb-plate-btn-bg"
-            />
-            <img
-              src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
-              alt=""
-              className="v2-pb-plate-btn-icon v2-pb-plate-btn-icon--sm"
-            />
-            <span className="v2-pb-plate-btn-label">跳过演出</span>
-          </button>
+          />
         ) : (
-          <button
-            type="button"
-            className="v2-pb-mega-skip-btn"
-            data-v2-mega-exit="1"
+          <ActionPlateButton
+            tone="sapphire"
+            size="sm"
+            label="返回 (ESC)"
+            className="v2-pb-mega-top-action"
+            dataAttrs={{ 'data-v2-mega-exit': '1' }}
             onClick={() => {
               audio.playSfx('uiClose');
               onExit();
             }}
-          >
-            <img
-              src={assetUrl('./assets/v2/battle/skill_plate_water.png')}
-              alt=""
-              className="v2-pb-plate-btn-bg"
-            />
-            <img
-              src={assetUrl('./assets/v2/battle/el_orb_water.png')}
-              alt=""
-              className="v2-pb-plate-btn-icon v2-pb-plate-btn-icon--sm"
-            />
-            <span className="v2-pb-plate-btn-label">返回 (ESC)</span>
-          </button>
+          />
         )}
       </div>
 
       {/* Left Bottom Hero Name Callout (after reveal, tucked cleanly below pedestal) */}
       {showStatPlaque && (
         <div className="v2-pb-mega-hero-badge">
-          <img src={assetUrl(toOrbPath)} alt={toPrimaryEl} className="v2-pb-el-orb" />
+          <ElementOrbBadge element={toPrimaryEl} size={28} />
           <span className="v2-pb-mega-hero-name">{evoResult.toSp.name}</span>
           <span className="v2-pb-mega-hero-lv">Lv.{candidate.level}</span>
           {evoResult.res.promotedToShiny5P && (
@@ -327,24 +306,29 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
               })}
             </div>
 
-            {evoResult.newSkillDefs.length > 0 && (
-              <div className="v2-pb-learned-strip">
-                <span className="v2-pb-learned-kicker">超进化专属技能</span>
-                {evoResult.newSkillDefs.slice(0, 2).map((sk) => (
-                  <div key={sk.id} className="v2-pb-learned-chip">
-                    <img
-                      src={assetUrl(`./assets/v2/battle/el_orb_${resolveOrbFamily(sk.type)}.png`)}
-                      alt={sk.type}
-                      className="v2-pb-learned-orb"
-                    />
-                    <span className="v2-pb-learned-name">{sk.name}</span>
-                    <span className="v2-pb-learned-meta">
-                      {sk.power > 0 ? `威力 ${sk.power}` : sk.category}
+            {evoResult.newSkillDefs.length > 0 && (() => {
+              const sk = evoResult.newSkillDefs[0]!;
+              return (
+                <div className="v2-pb-skill-banner v2-pb-skill-banner--mega">
+                  <img
+                    src={assetUrl('./assets/v2/postbattle/settle_skill_banner.png')}
+                    alt=""
+                    className="v2-pb-skill-banner-bg"
+                    aria-hidden="true"
+                  />
+                  <span className="v2-pb-skill-banner-crest">专属技</span>
+                  <div className="v2-pb-skill-banner-body">
+                    <div className="v2-pb-skill-banner-main">
+                      <ElementOrbBadge element={sk.type} size={24} />
+                      <span className="v2-pb-skill-banner-name">{sk.name}</span>
+                    </div>
+                    <span className="v2-pb-skill-banner-meta">
+                      {sk.category} · {sk.power > 0 ? `威力 ${sk.power}` : '变化辅助'}
                     </span>
                   </div>
-                ))}
-              </div>
-            )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -365,11 +349,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
                   setCandidateId(cand.id);
                 }}
               >
-                <img
-                  src={assetUrl(`./assets/v2/battle/el_orb_${resolveOrbFamily(cand.element)}.png`)}
-                  alt={cand.element}
-                  className="v2-pb-mega-cand-orb"
-                />
+                <ElementOrbBadge element={cand.element} size={22} />
                 <span>{cand.title}</span>
               </button>
             );
@@ -398,24 +378,14 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
             <span>满亲密五品异色：{fullFriendship ? '开' : '关'}</span>
           </button>
 
-          <button
-            type="button"
-            className="v2-pb-plate-btn v2-pb-plate-btn--sm"
-            data-v2-mega-replay="1"
+          <ActionPlateButton
+            tone="gold"
+            size="sm"
+            label="重播仪式"
+            iconPath="./assets/v2/battle/hud_star_rainbow.png"
+            dataAttrs={{ 'data-v2-mega-replay': '1' }}
             onClick={handleReplay}
-          >
-            <img
-              src={assetUrl('./assets/v2/battle/skill_plate_gold.png')}
-              alt=""
-              className="v2-pb-plate-btn-bg"
-            />
-            <img
-              src={assetUrl('./assets/v2/battle/hud_star_rainbow.png')}
-              alt=""
-              className="v2-pb-plate-btn-icon v2-pb-plate-btn-icon--sm"
-            />
-            <span className="v2-pb-plate-btn-label">重播仪式</span>
-          </button>
+          />
         </div>
       </div>
 
@@ -432,26 +402,12 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
               <h3>超进化舞台载入异常</h3>
               <p>{errorMsg}</p>
               <div className="v2-pb-actions-bar">
-                <button
-                  type="button"
-                  className="v2-pb-plate-btn"
+                <ActionPlateButton
+                  tone="gold"
+                  label="重试载入"
                   onClick={() => setRunSeq((n) => n + 1)}
-                >
-                  <img
-                    src={assetUrl('./assets/v2/battle/skill_plate_gold.png')}
-                    alt=""
-                    className="v2-pb-plate-btn-bg"
-                  />
-                  <span className="v2-pb-plate-btn-label">重试载入</span>
-                </button>
-                <button type="button" className="v2-pb-plate-btn" onClick={onExit}>
-                  <img
-                    src={assetUrl('./assets/v2/battle/skill_plate_earth.png')}
-                    alt=""
-                    className="v2-pb-plate-btn-bg"
-                  />
-                  <span className="v2-pb-plate-btn-label">返回</span>
-                </button>
+                />
+                <ActionPlateButton tone="bronze" label="返回" onClick={onExit} />
               </div>
             </div>
           </div>

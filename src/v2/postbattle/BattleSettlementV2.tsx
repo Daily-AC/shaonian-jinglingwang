@@ -25,10 +25,9 @@ import {
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import { createV2Timeline, getV2QualityState } from '../runtime/qualityManager.ts';
-import { OpticalSprite } from './OpticalSprite.tsx';
+import { ActionPlateButton, ElementOrbBadge, OpticalSprite } from './OpticalSprite.tsx';
 import {
   cloneSpriteInstance,
-  resolveOrbFamily,
   VICTORY_STAT_ROWS,
   type V2DefeatSummary,
   type V2VictorySummary,
@@ -133,7 +132,6 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
   const displaySp = getSpecies(displaySpeciesId);
   const displaySpritePath = getSpriteAssetPath(displaySpeciesId, displayShiny);
   const primaryEl = displaySp.types[0] ?? '火';
-  const orbPath = `./assets/v2/battle/el_orb_${resolveOrbFamily(primaryEl)}.png`;
 
   const learnedSkillDefs = useMemo(
     () => (model.levelUp?.newlyLearnedSkillIds ?? []).map((id) => getSkill(id)),
@@ -331,7 +329,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
 
             {/* Hero Name + Type Orb + Shiny Crown */}
             <div className="v2-pb-hero-meta">
-              <img src={assetUrl(orbPath)} alt={primaryEl} className="v2-pb-el-orb" />
+              <ElementOrbBadge element={primaryEl} size={28} />
               <span className="v2-pb-hero-name">{heroSp.name}</span>
               <img
                 src={assetUrl(
@@ -442,97 +440,68 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
               })}
             </div>
 
-            {/* Newly Learned Skill Strip (shown only if unlocked) */}
-            {learnedSkillDefs.length > 0 && (
-              <div className="v2-pb-learned-strip">
-                <span className="v2-pb-learned-kicker">领悟新技能</span>
-                {learnedSkillDefs.map((sk) => (
-                  <div key={sk.id} className="v2-pb-learned-chip">
-                    <img
-                      src={assetUrl(`./assets/v2/battle/el_orb_${resolveOrbFamily(sk.type)}.png`)}
-                      alt={sk.type}
-                      className="v2-pb-learned-orb"
-                    />
-                    <span className="v2-pb-learned-name">{sk.name}</span>
-                    <span className="v2-pb-learned-meta">
-                      {sk.category} {sk.power > 0 ? `威力 ${sk.power}` : '辅助'}
+            {/* Sculpted Newly Learned Skill Banner (`settle_skill_banner.png`) */}
+            {learnedSkillDefs.length > 0 && (() => {
+              const sk = learnedSkillDefs[0]!;
+              return (
+                <div className="v2-pb-skill-banner" data-v2-pb-learned-skill={sk.id}>
+                  <img
+                    src={assetUrl('./assets/v2/postbattle/settle_skill_banner.png')}
+                    alt=""
+                    className="v2-pb-skill-banner-bg"
+                    aria-hidden="true"
+                  />
+                  <span className="v2-pb-skill-banner-crest">新技能</span>
+                  <div className="v2-pb-skill-banner-body">
+                    <div className="v2-pb-skill-banner-main">
+                      <ElementOrbBadge element={sk.type} size={24} />
+                      <span className="v2-pb-skill-banner-name">{sk.name}</span>
+                    </div>
+                    <span className="v2-pb-skill-banner-meta">
+                      {sk.category} · {sk.power > 0 ? `威力 ${sk.power}` : '变化辅助'}
                     </span>
                   </div>
-                ))}
-              </div>
-            )}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
-        {/* Bottom Painted Action Buttons */}
+        {/* Bottom Symmetrical Chamfered Action Buttons */}
         <div className="v2-pb-actions-bar">
           {onOpenEvAllocator && (
-            <button
-              type="button"
-              className="v2-pb-plate-btn"
-              data-v2-pb-action="ev"
+            <ActionPlateButton
+              tone="gold"
+              label="分配努力值"
+              iconPath="./assets/v2/postbattle/settle_ev_shield.png"
+              dataAttrs={{ 'data-v2-pb-action': 'ev' }}
               onClick={() => {
                 audio.playSfx('click');
                 onOpenEvAllocator();
               }}
-            >
-              <img
-                src={assetUrl('./assets/v2/battle/skill_plate_gold.png')}
-                alt=""
-                className="v2-pb-plate-btn-bg"
-              />
-              <img
-                src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
-                alt=""
-                className="v2-pb-plate-btn-icon"
-              />
-              <span className="v2-pb-plate-btn-label">分配努力值</span>
-            </button>
+            />
           )}
           {summary.megaEligible && onOpenMegaEvo && (
-            <button
-              type="button"
-              className="v2-pb-plate-btn"
-              data-v2-pb-action="mega"
+            <ActionPlateButton
+              tone="crimson"
+              label="超进化觉醒"
+              iconPath="./assets/v2/battle/hud_star_rainbow.png"
+              dataAttrs={{ 'data-v2-pb-action': 'mega' }}
               onClick={() => {
                 audio.playSfx('click');
                 onOpenMegaEvo();
               }}
-            >
-              <img
-                src={assetUrl('./assets/v2/battle/skill_plate_fire.png')}
-                alt=""
-                className="v2-pb-plate-btn-bg"
-              />
-              <img
-                src={assetUrl('./assets/v2/battle/hud_star_rainbow.png')}
-                alt=""
-                className="v2-pb-plate-btn-icon"
-              />
-              <span className="v2-pb-plate-btn-label">超进化觉醒</span>
-            </button>
+            />
           )}
-          <button
-            type="button"
-            className="v2-pb-plate-btn"
-            data-v2-pb-action="continue"
+          <ActionPlateButton
+            tone="sapphire"
+            label="继续冒险"
+            dataAttrs={{ 'data-v2-pb-action': 'continue' }}
             onClick={() => {
               audio.playSfx('click');
               onContinue();
             }}
-          >
-            <img
-              src={assetUrl('./assets/v2/battle/skill_plate_water.png')}
-              alt=""
-              className="v2-pb-plate-btn-bg"
-            />
-            <img
-              src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
-              alt=""
-              className="v2-pb-plate-btn-icon"
-            />
-            <span className="v2-pb-plate-btn-label">继续冒险</span>
-          </button>
+          />
         </div>
       </div>
     </div>
@@ -628,25 +597,11 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
           ×
         </button>
 
-        {/* Top-Right Elemental Formula Badge: [水] 克 [火] */}
+        {/* Top-Right Elemental Formula Badge: (水) 克 (火) */}
         <div className="v2-pb-formula-strip" aria-label={`${counterPrimaryEl}属性克制${enemyPrimaryEl}属性`}>
-          <span className="v2-pb-formula-orb-wrap">
-            <img
-              src={assetUrl(`./assets/v2/battle/el_orb_${resolveOrbFamily(counterPrimaryEl)}.png`)}
-              alt={counterPrimaryEl}
-              className="v2-pb-formula-orb"
-            />
-            <span className="v2-pb-formula-el">{counterPrimaryEl}</span>
-          </span>
+          <ElementOrbBadge element={counterPrimaryEl} size={32} />
           <span className="v2-pb-formula-verb">克</span>
-          <span className="v2-pb-formula-orb-wrap">
-            <img
-              src={assetUrl(`./assets/v2/battle/el_orb_${resolveOrbFamily(enemyPrimaryEl)}.png`)}
-              alt={enemyPrimaryEl}
-              className="v2-pb-formula-orb"
-            />
-            <span className="v2-pb-formula-el">{enemyPrimaryEl}</span>
-          </span>
+          <ElementOrbBadge element={enemyPrimaryEl} size={32} />
         </div>
 
         {/* 3-Slot Confrontation Stage: Counter Sprite -> >> 克 >> -> Enemy Sprite */}
@@ -718,72 +673,37 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
         {/* Action Dock */}
         <div className="v2-pb-actions-bar">
           {onOpenEvAllocator && (
-            <button
-              type="button"
-              className="v2-pb-plate-btn"
-              data-v2-pb-action="ev"
+            <ActionPlateButton
+              tone="gold"
+              label="强化努力值"
+              iconPath="./assets/v2/postbattle/settle_ev_shield.png"
+              dataAttrs={{ 'data-v2-pb-action': 'ev' }}
               onClick={() => {
                 audio.playSfx('click');
                 onOpenEvAllocator();
               }}
-            >
-              <img
-                src={assetUrl('./assets/v2/battle/skill_plate_gold.png')}
-                alt=""
-                className="v2-pb-plate-btn-bg"
-              />
-              <img
-                src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
-                alt=""
-                className="v2-pb-plate-btn-icon"
-              />
-              <span className="v2-pb-plate-btn-label">强化努力值</span>
-            </button>
+            />
           )}
           {onRetry && (
-            <button
-              type="button"
-              className="v2-pb-plate-btn"
-              data-v2-pb-action="retry"
+            <ActionPlateButton
+              tone="crimson"
+              label="重新挑战"
+              dataAttrs={{ 'data-v2-pb-action': 'retry' }}
               onClick={() => {
                 audio.playSfx('click');
                 onRetry();
               }}
-            >
-              <img
-                src={assetUrl('./assets/v2/battle/skill_plate_fire.png')}
-                alt=""
-                className="v2-pb-plate-btn-bg"
-              />
-              <img
-                src={assetUrl('./assets/v2/battle/el_orb_fire.png')}
-                alt=""
-                className="v2-pb-plate-btn-icon"
-              />
-              <span className="v2-pb-plate-btn-label">重新挑战</span>
-            </button>
+            />
           )}
-          <button
-            type="button"
-            className="v2-pb-plate-btn"
-            data-v2-pb-action="return"
+          <ActionPlateButton
+            tone="bronze"
+            label="返回整备"
+            dataAttrs={{ 'data-v2-pb-action': 'return' }}
             onClick={() => {
               audio.playSfx('click');
               onReturn();
             }}
-          >
-            <img
-              src={assetUrl('./assets/v2/battle/skill_plate_earth.png')}
-              alt=""
-              className="v2-pb-plate-btn-bg"
-            />
-            <img
-              src={assetUrl('./assets/v2/battle/el_orb_earth.png')}
-              alt=""
-              className="v2-pb-plate-btn-icon"
-            />
-            <span className="v2-pb-plate-btn-label">返回整备</span>
-          </button>
+          />
         </div>
       </div>
     </div>

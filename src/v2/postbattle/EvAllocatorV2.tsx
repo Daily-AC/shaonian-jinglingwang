@@ -22,13 +22,12 @@ import {
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import { createV2Timeline, getV2QualityState } from '../runtime/qualityManager.ts';
-import { OpticalSprite } from './OpticalSprite.tsx';
+import { ActionPlateButton, ElementOrbBadge, OpticalSprite } from './OpticalSprite.tsx';
 import {
   cloneSpriteInstance,
   EV_STAT_ROWS,
   MAX_EV_SINGLE,
   MAX_EV_TOTAL,
-  resolveOrbFamily,
 } from './postBattleTypes.ts';
 import './PostBattleV2.css';
 
@@ -290,11 +289,7 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
 
             {/* Pet Nameplate + CP Readout */}
             <div className="v2-pb-hero-meta">
-              <img
-                src={assetUrl(`./assets/v2/battle/el_orb_${resolveOrbFamily(primaryEl)}.png`)}
-                alt={primaryEl}
-                className="v2-pb-el-orb"
-              />
+              <ElementOrbBadge element={primaryEl} size={28} />
               <span className="v2-pb-hero-name">{sp.name}</span>
               <img
                 src={assetUrl(
@@ -450,68 +445,31 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
           </div>
         </div>
 
-        {/* Bottom Painted Action Buttons */}
+        {/* Bottom Symmetrical Chamfered Action Buttons */}
         <div className="v2-pb-actions-bar">
-          <button
-            type="button"
-            className="v2-pb-plate-btn"
-            data-v2-ev-action="undo"
+          <ActionPlateButton
+            tone="bronze"
+            label="撤回本次"
             disabled={totalSpent <= 0}
+            dataAttrs={{ 'data-v2-ev-action': 'undo' }}
             onClick={handleUndo}
-          >
-            <img
-              src={assetUrl('./assets/v2/battle/skill_plate_earth.png')}
-              alt=""
-              className="v2-pb-plate-btn-bg"
-            />
-            <img
-              src={assetUrl('./assets/v2/battle/el_orb_earth.png')}
-              alt=""
-              className="v2-pb-plate-btn-icon"
-            />
-            <span className="v2-pb-plate-btn-label">撤回本次</span>
-          </button>
-
-          <button
-            type="button"
-            className="v2-pb-plate-btn"
-            data-v2-ev-action="confirm"
+          />
+          <ActionPlateButton
+            tone="gold"
+            label="确认写入"
+            iconPath="./assets/v2/postbattle/settle_ev_shield.png"
+            dataAttrs={{ 'data-v2-ev-action': 'confirm' }}
             onClick={handleConfirm}
-          >
-            <img
-              src={assetUrl('./assets/v2/battle/skill_plate_gold.png')}
-              alt=""
-              className="v2-pb-plate-btn-bg"
-            />
-            <img
-              src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
-              alt=""
-              className="v2-pb-plate-btn-icon"
-            />
-            <span className="v2-pb-plate-btn-label">确认写入</span>
-          </button>
-
-          <button
-            type="button"
-            className="v2-pb-plate-btn"
-            data-v2-ev-action="close"
+          />
+          <ActionPlateButton
+            tone="sapphire"
+            label="完成返回"
+            dataAttrs={{ 'data-v2-ev-action': 'close' }}
             onClick={() => {
               audio.playSfx('uiClose');
               onClose();
             }}
-          >
-            <img
-              src={assetUrl('./assets/v2/battle/skill_plate_water.png')}
-              alt=""
-              className="v2-pb-plate-btn-bg"
-            />
-            <img
-              src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
-              alt=""
-              className="v2-pb-plate-btn-icon"
-            />
-            <span className="v2-pb-plate-btn-label">完成返回</span>
-          </button>
+          />
         </div>
       </div>
     </div>

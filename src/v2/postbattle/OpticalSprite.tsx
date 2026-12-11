@@ -1,13 +1,15 @@
 /**
- * Optical-Aligned Sprite Display for 1.4 Post-Battle / EV / Defeat Showcases.
- *
- * Uses the offline-scanned `spriteAnchors.json` catalog so every creature stands
- * flush on its spotlight pedestal with balanced visual scale and proportional shadow.
+ * Shared 1.4 Visual Primitives:
+ * - `OpticalSprite`: Alpha-scanned (`spriteAnchors.json`) pedestal-grounded creature showcase
+ * - `ElementOrbBadge`: Hand-painted gemstone orb (`el_orb_*.png`) with optically centered element kanji
+ * - `ActionPlateButton`: Bespoke symmetrical chamfered CTA plaque (`btn_plate_*.png`) with zero socket clash
  */
 
 import React from 'react';
+import type { ElementType } from '../../data/types.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { computeNormalizedDisplaySize, getSpriteAnchor } from '../runtime/spriteAnchors.ts';
+import { resolveOrbFamily } from './postBattleTypes.ts';
 
 export interface OpticalSpriteProps {
   canonicalPath: string;
@@ -65,3 +67,94 @@ export const OpticalSprite: React.FC<OpticalSpriteProps> = ({
     </div>
   );
 };
+
+export interface ElementOrbBadgeProps {
+  element: ElementType;
+  size?: number;
+  className?: string;
+}
+
+export const ElementOrbBadge: React.FC<ElementOrbBadgeProps> = ({
+  element,
+  size = 26,
+  className = '',
+}) => {
+  const family = resolveOrbFamily(element);
+  const shortChar = element.length <= 1 ? element : element.slice(0, 1);
+  const fontSize = Math.max(10, Math.round(size * 0.5));
+
+  return (
+    <span
+      className={`v2-pb-el-badge${className ? ` ${className}` : ''}`}
+      style={{ width: size, height: size }}
+      aria-label={`${element}属性`}
+    >
+      <img
+        src={assetUrl(`./assets/v2/battle/el_orb_${family}.png`)}
+        alt=""
+        className="v2-pb-el-badge-img"
+        aria-hidden="true"
+      />
+      <span className="v2-pb-el-badge-char" style={{ fontSize }}>
+        {shortChar}
+      </span>
+    </span>
+  );
+};
+
+export type ActionPlateTone = 'gold' | 'crimson' | 'sapphire' | 'bronze';
+
+const PLATE_ASSET_BY_TONE: Record<ActionPlateTone, string> = {
+  gold: './assets/v2/postbattle/btn_plate_gold.png',
+  crimson: './assets/v2/postbattle/btn_plate_crimson.png',
+  sapphire: './assets/v2/postbattle/btn_plate_sapphire.png',
+  bronze: './assets/v2/postbattle/btn_plate_bronze.png',
+};
+
+export interface ActionPlateButtonProps {
+  tone: ActionPlateTone;
+  label: string;
+  iconPath?: string;
+  size?: 'md' | 'sm';
+  disabled?: boolean;
+  className?: string;
+  dataAttrs?: Record<string, string>;
+  onClick: () => void;
+}
+
+export const ActionPlateButton: React.FC<ActionPlateButtonProps> = ({
+  tone,
+  label,
+  iconPath,
+  size = 'md',
+  disabled = false,
+  className = '',
+  dataAttrs,
+  onClick,
+}) => (
+  <button
+    type="button"
+    disabled={disabled}
+    className={`v2-pb-plate-btn v2-pb-plate-btn--${tone}${size === 'sm' ? ' v2-pb-plate-btn--sm' : ''}${className ? ` ${className}` : ''}`}
+    onClick={onClick}
+    {...dataAttrs}
+  >
+    <img
+      src={assetUrl(PLATE_ASSET_BY_TONE[tone])}
+      alt=""
+      className="v2-pb-plate-btn-bg"
+      aria-hidden="true"
+    />
+    <span className="v2-pb-plate-btn-content">
+      {iconPath && (
+        <img
+          src={assetUrl(iconPath)}
+          alt=""
+          className="v2-pb-plate-btn-icon"
+          aria-hidden="true"
+        />
+      )}
+      <span className="v2-pb-plate-btn-label">{label}</span>
+    </span>
+  </button>
+);

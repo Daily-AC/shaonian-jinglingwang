@@ -327,11 +327,38 @@
   gap: 8px;
 }
 
-.v2-pb-el-orb {
-  width: 26px;
-  height: 26px;
+/* ── Hand-Painted Element Orb with Centered Kanji (`ElementOrbBadge`) ─ */
+
+.v2-pb-el-badge {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.68));
+}
+
+.v2-pb-el-badge-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+  pointer-events: none;
+}
+
+.v2-pb-el-badge-char {
+  position: relative;
+  z-index: 2;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.94),
+    0 -1px 0 rgba(0, 0, 0, 0.6),
+    1px 0 0 rgba(0, 0, 0, 0.72),
+    -1px 0 0 rgba(0, 0, 0, 0.72),
+    0 2px 4px rgba(0, 0, 0, 0.85);
+  transform: translateY(-0.5px);
 }
 
 .v2-pb-hero-name {
@@ -467,12 +494,12 @@
 .v2-pb-ribbon-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 .v2-pb-ribbon-row {
   position: relative;
-  height: 44px;
+  height: 41px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -481,7 +508,7 @@
 }
 
 .v2-pb-ribbon-row--compact {
-  height: 42px;
+  height: 40px;
   padding: 0 18px 4px 20px;
 }
 
@@ -546,47 +573,83 @@
   object-fit: contain;
 }
 
-/* Learned Skill Strip */
+/* Sculpted Newly Learned Skill Banner (`settle_skill_banner.png`) */
 
-.v2-pb-learned-strip {
+.v2-pb-skill-banner {
+  position: relative;
+  width: 100%;
+  height: 54px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 12px;
-  background: linear-gradient(90deg, rgba(251, 191, 36, 0.16) 0%, rgba(251, 191, 36, 0.03) 100%);
-  border-radius: 6px;
+  box-sizing: border-box;
+  margin-top: 4px;
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.56));
 }
 
-.v2-pb-learned-kicker {
-  font-size: 12px;
-  font-weight: 900;
-  color: #fde047;
-  letter-spacing: 1px;
-  white-space: nowrap;
+.v2-pb-skill-banner--mega {
+  height: 52px;
+  margin-top: 6px;
 }
 
-.v2-pb-learned-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.v2-pb-skill-banner-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
 }
 
-.v2-pb-learned-orb {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-}
-
-.v2-pb-learned-name {
+.v2-pb-skill-banner-crest {
+  position: relative;
+  z-index: 2;
+  width: 24.5%;
+  text-align: center;
   font-size: 14px;
   font-weight: 900;
-  color: #fff8e7;
+  letter-spacing: 1.5px;
+  color: #3d1c07;
+  text-shadow: 0 1px 0 rgba(255, 245, 206, 0.72);
+  padding-left: 4px;
+  box-sizing: border-box;
 }
 
-.v2-pb-learned-meta {
-  font-size: 12px;
-  font-weight: 700;
-  color: #d6c3a0;
+.v2-pb-skill-banner-body {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 44px 0 24px;
+  min-width: 0;
+}
+
+.v2-pb-skill-banner-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.v2-pb-skill-banner-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff8de;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.9);
+}
+
+.v2-pb-skill-banner-meta {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f6d99a;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.88);
 }
 
 /* ── Defeat Tactical Analysis Stage (`defeat_02b`) ──────────────────── */
@@ -1288,40 +1351,41 @@
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.88);
 }
 
-/* ── Painted Beveled Action Buttons (Shared across 1.4) ─────────────── */
+/* ── Bespoke Symmetrical Chamfered Action Buttons (`btn_plate_*.png`) ─ */
 
 .v2-pb-actions-bar {
   position: absolute;
-  bottom: -26px;
+  bottom: -28px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 18px;
 }
 
 .v2-pb-plate-btn {
   position: relative;
-  width: 176px;
-  height: 52px;
+  width: 178px;
+  height: 58px;
   padding: 0;
   border: none;
   background: transparent;
   cursor: pointer;
   display: grid;
   place-items: center;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.58));
   transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
 }
 
 .v2-pb-plate-btn--sm {
-  width: 158px;
-  height: 44px;
+  width: 146px;
+  height: 48px;
 }
 
 .v2-pb-plate-btn:hover:not(:disabled) {
   transform: translateY(-2px) scale(1.04);
-  filter: brightness(1.12) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+  filter: brightness(1.1) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.65));
 }
 
 .v2-pb-plate-btn:active:not(:disabled) {
@@ -1330,7 +1394,7 @@
 
 .v2-pb-plate-btn:disabled {
   opacity: 0.42;
-  filter: grayscale(0.7);
+  filter: grayscale(0.75);
   cursor: not-allowed;
 }
 
@@ -1343,41 +1407,52 @@
   pointer-events: none;
 }
 
-.v2-pb-plate-btn-icon {
-  position: absolute;
-  left: 26px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 3;
-  width: 22px;
-  height: 22px;
-  object-fit: contain;
-  pointer-events: none;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72));
+.v2-pb-plate-btn-content {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 18px;
+  white-space: nowrap;
 }
 
-.v2-pb-plate-btn-icon--sm {
-  left: 22px;
+.v2-pb-plate-btn-icon {
+  width: 21px;
+  height: 21px;
+  object-fit: contain;
+  flex-shrink: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+}
+
+.v2-pb-plate-btn--sm .v2-pb-plate-btn-icon {
   width: 18px;
   height: 18px;
 }
 
 .v2-pb-plate-btn-label {
-  position: relative;
-  z-index: 2;
-  padding-left: 24px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 900;
   letter-spacing: 1px;
-  color: #fff9e6;
+  color: #fff9ea;
   text-shadow:
-    0 2px 0 rgba(36, 16, 4, 0.9),
-    0 3px 8px rgba(0, 0, 0, 0.78);
+    0 2px 0 rgba(28, 12, 4, 0.88),
+    0 3px 8px rgba(0, 0, 0, 0.72);
+}
+
+.v2-pb-plate-btn--gold .v2-pb-plate-btn-label {
+  color: #3a1904;
+  text-shadow: 0 1px 0 rgba(255, 248, 214, 0.78);
 }
 
 .v2-pb-plate-btn--sm .v2-pb-plate-btn-label {
-  padding-left: 20px;
-  font-size: 13px;
+  font-size: 14px;
+}
+
+.v2-pb-mega-top-action {
+  pointer-events: auto;
 }
 
 /* ── Mega Evolution Cinema Screen (`mega_evo`) ──────────────────────── */
