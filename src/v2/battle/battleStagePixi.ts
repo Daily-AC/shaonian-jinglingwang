@@ -26,6 +26,11 @@ import {
   type V2BattleTerrain,
 } from './battleTypes.ts';
 import {
+  playBattleCaptureChoreography,
+  type V2CaptureAtlas,
+  type V2CaptureCue,
+} from './battleCapturePixi.ts';
+import {
   playBattleAttackChoreography,
   type FighterVisualRef,
   type V2BattleVfxAtlas,
@@ -58,6 +63,7 @@ export interface BattleStageController {
   playFaint: (side: 'player' | 'enemy') => Promise<void>;
   playTurnBanner: (text: string) => void;
   playAttack: (cue: V2BattleAttackCue, onImpactApplyHp: () => void) => Promise<void>;
+  playCapture: (cue: V2CaptureCue, onTimelineReady?: (skipFn: () => void) => void) => Promise<void>;
   applyQuality: (q: V2QualityState) => void;
   getDiagnostics: () => {
     backend: string;
@@ -170,6 +176,12 @@ export async function mountBattleStage(
     d9,
     dMinus,
     dPlus,
+    capBeamFunnel,
+    capSealRing,
+    capStarBurst,
+    capBreakBurst,
+    capPercentGlyph,
+    capTrailComet,
   ] = await Promise.all([
     loadV2Texture(props.bgImage),
     loadV2Texture(pedestalPath),
@@ -212,7 +224,22 @@ export async function mountBattleStage(
     loadV2Texture('./assets/v2/battle/digits/d_9.png'),
     loadV2Texture('./assets/v2/battle/digits/d_minus.png'),
     loadV2Texture('./assets/v2/battle/digits/d_plus.png'),
+    loadV2Texture('./assets/v2/capture/cap_beam_funnel.png'),
+    loadV2Texture('./assets/v2/capture/cap_seal_ring.png'),
+    loadV2Texture('./assets/v2/capture/cap_star_burst.png'),
+    loadV2Texture('./assets/v2/capture/cap_break_burst.png'),
+    loadV2Texture('./assets/v2/capture/cap_percent_glyph.png'),
+    loadV2Texture('./assets/v2/capture/cap_trail_comet.png'),
   ]);
+
+  const captureAtlas: V2CaptureAtlas = {
+    beamFunnel: capBeamFunnel,
+    sealRing: capSealRing,
+    starBurst: capStarBurst,
+    breakBurst: capBreakBurst,
+    percentGlyph: capPercentGlyph,
+    trailComet: capTrailComet,
+  };
 
   const vfxAtlas: V2BattleVfxAtlas = {
     fireBurst,
@@ -676,6 +703,38 @@ export async function mountBattleStage(
         ]);
       }
     },
+    async playCapture(cue, onTimelineReady) {
+      if (destroyed) return;
+      playerSlot?.breathTl?.pause();
+      enemySlot?.breathTl?.pause();
+      try {
+        await playBattleCaptureChoreography(
+          {
+            cameraRig,
+            cameraRoot,
+            cinemaLayer,
+            groundVfxLayer,
+            vfxLayer,
+            popupLayer,
+            calloutLayer,
+            vfxAtlas,
+            captureAtlas,
+            quality: qualityState,
+            getDefender: () => enemySlot?.visual ?? null,
+            loadBallTexture: (p) => loadV2Texture(p),
+            onTimelineReady,
+          },
+          cue,
+        );
+      } finally {
+        if (!destroyed) {
+          playerSlot?.breathTl?.resume();
+          if (!cue.caught) {
+            enemySlot?.breathTl?.resume();
+          }
+        }
+      }
+    },
     applyQuality(q) {
       qualityState = q;
       if (app) app.ticker.maxFPS = q.targetFps;
@@ -732,6 +791,7 @@ function createNoopBattleController(): BattleStageController {
     playFaint: async () => {},
     playTurnBanner: () => {},
     playAttack: async (_cue, cb) => cb(),
+    playCapture: async () => {},
     applyQuality: () => {},
     getDiagnostics: () => ({ backend: 'canvas_fallback', playerOptical: null, enemyOptical: null }),
     destroy: () => {},

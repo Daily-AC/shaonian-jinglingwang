@@ -1172,11 +1172,34 @@
 .v2-bat-narration-text {
   position: relative;
   z-index: 2;
-  padding: 0 56px;
+  flex: 1;
+  padding: 0 24px 0 56px;
   color: #2b1304;
   font-size: 18px;
   font-weight: 900;
   line-height: 1.4;
+}
+
+.v2-bat-capture-skip-btn {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 auto;
+  margin-right: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: none;
+  background: transparent;
+  color: #7c2d12;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: transform 110ms ease, color 110ms ease;
+}
+
+.v2-bat-capture-skip-btn:hover {
+  color: #b45309;
+  transform: translateX(2px);
 }
 
 /* ============================================================================
@@ -1303,6 +1326,31 @@
   width: 100%;
   padding: 36px 44px 32px;
   color: #fff6e2;
+}
+
+.v2-bat-captured-hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  height: 108px;
+  margin: -6px 0 10px;
+}
+
+.v2-bat-captured-portrait {
+  height: 104px;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.72));
+}
+
+.v2-bat-captured-ball {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  margin-bottom: 6px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.75));
 }
 
 .v2-bat-modal-title {

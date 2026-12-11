@@ -138,7 +138,7 @@ const DEFAULT_BATTLE_BAG: readonly V2BattleBagSlot[] = [
   { itemId: 'ball_normal', count: 8 },
   { itemId: 'ball_great', count: 5 },
   { itemId: 'ball_ultra', count: 3 },
-  { itemId: 'potion_small', count: 6 },
+  { itemId: 'ball_master', count: 1 },
   { itemId: 'potion_mid', count: 4 },
   { itemId: 'pp_elixir', count: 3 },
   { itemId: 'status_cure', count: 4 },

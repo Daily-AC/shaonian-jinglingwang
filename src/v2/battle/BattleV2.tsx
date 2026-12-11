@@ -23,6 +23,7 @@ import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import {
   applyStatStage,
+  calcCatchChance,
   calcDamage,
   calcEndOfTurnStatus,
   calcStats,
@@ -225,9 +226,12 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
   const [hoveredBagId, setHoveredBagId] = useState<string | null>(null);
   const [hoveredWeather, setHoveredWeather] = useState(false);
   const [narration, setNarration] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<'none' | 'victory' | 'defeat' | 'fled'>('none');
+  const [capturing, setCapturing] = useState(false);
+  const [capturedBallPath, setCapturedBallPath] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<'none' | 'victory' | 'defeat' | 'fled' | 'captured'>('none');
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
   const [pvpSecondsLeft, setPvpSecondsLeft] = useState<number | null>(preset.turnTimerSec);
+  const skipCaptureRef = useRef<(() => void) | null>(null);
 
   const { busy: animating, runLocked } = useV2ActionLock();
 
@@ -762,17 +766,74 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
         setHoveredBagId(null);
         setTrayTab('fight');
 
-        if (item.category === 'ball') {
-          audio.playSfx('ballThrow');
-          setNarration(`已准备投掷【${item.name}】——完整多段捕捉演出将在下一里程碑 1.3 接入！`);
-          await new Promise((r) => setTimeout(r, 950));
-          setNarration(null);
-          return;
-        }
-
         setBag((prev) =>
           prev.map((b) => (b.itemId === itemId ? { ...b, count: Math.max(0, b.count - 1) } : b)),
         );
+
+        if (item.category === 'ball') {
+          const target = enemyFighterRef.current;
+          const targetSp = getSpecies(target.instance.speciesId);
+          const catchRes = calcCatchChance(target.instance, item.catchBonus ?? 1, {
+            status: target.status,
+            guaranteed: Boolean(item.guaranteedCatch),
+          });
+          setCapturing(true);
+          setNarration(
+            item.guaranteedCatch
+              ? `投出了【${item.name}】！传说之力锁定了【${targetSp.name}】！`
+              : `投出了【${item.name}】！尝试收服【${targetSp.name}】…`,
+          );
+
+          try {
+            await stageRef.current?.playCapture(
+              {
+                ballItemId: item.id,
+                ballName: item.name,
+                ballAssetPath: item.iconPath ?? './assets/items/ball_normal.png',
+                accentHex: item.accentColor ?? '#F59E0B',
+                catchChance: catchRes.chance,
+                caught: catchRes.caught,
+                shakes: catchRes.shakes,
+                guaranteed: Boolean(item.guaranteedCatch),
+                targetName: targetSp.name,
+              },
+              (skipFn) => {
+                skipCaptureRef.current = skipFn;
+              },
+            );
+          } finally {
+            skipCaptureRef.current = null;
+            setCapturing(false);
+          }
+
+          if (catchRes.caught) {
+            setCapturedBallPath(item.iconPath ?? './assets/items/ball_normal.png');
+            setNarration(`成功收服了【${targetSp.name}】！已收入随身精灵球并登记图鉴。`);
+            setOutcome('captured');
+            return;
+          }
+
+          setNarration(`差一点！【${targetSp.name}】挣脱了【${item.name}】！`);
+          await new Promise((r) => setTimeout(r, 340));
+
+          const eSkillId = pickAiSkill(
+            enemyFighterRef.current.instance,
+            playerFighterRef.current.instance,
+            preset.weather,
+          );
+          const res = await executeSingleAction('enemy', getSkill(eSkillId));
+          if (res === 'defender_fainted') {
+            const ended = await resolveAfterKnockout('player');
+            if (ended) return;
+          }
+          const endedByStatus = await applyEndOfTurnTick();
+          if (endedByStatus) return;
+
+          setTurn((t) => t + 1);
+          setPvpSecondsLeft(preset.turnTimerSec);
+          setNarration(null);
+          return;
+        }
 
         const cur = playerFighterRef.current;
         const curMaxHp = calcStats(cur.instance).hp;
@@ -832,22 +893,43 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
     ],
   );
 
-  // ESC Escape Hatch stack: 1. Close confirm dialog -> 2. Return Bag/Party to Fight -> 3. Open exit confirm
+  // ESC Escape Hatch stack: 1. Close confirm dialog -> 2. Skip capture anim -> 3. Return Bag/Party to Fight -> 4. Open exit confirm
   useV2EscapeHatch('v2-battle-confirm', confirmExitOpen, () => setConfirmExitOpen(false), 36);
   useV2EscapeHatch(
+    'v2-battle-capture-skip',
+    capturing,
+    () => {
+      skipCaptureRef.current?.();
+    },
+    35,
+  );
+  useV2EscapeHatch(
     'v2-battle-subtray',
-    !confirmExitOpen && trayTab !== 'fight' && !animating && outcome === 'none',
+    !confirmExitOpen && !capturing && trayTab !== 'fight' && !animating && outcome === 'none',
     () => setTrayTab('fight'),
     32,
   );
   useV2EscapeHatch(
     'v2-battle-exit-prompt',
-    !confirmExitOpen && trayTab === 'fight' && outcome === 'none',
+    !confirmExitOpen && !capturing && trayTab === 'fight' && outcome === 'none',
     () => setConfirmExitOpen(true),
     28,
   );
   useV2EscapeHatch('v2-battle-outcome-exit', outcome !== 'none', () => onExit(), 34);
   useV2FocusTrap(rootRef, stageStatus === 'ready');
+
+  // Allow pressing Space to fast-forward capture animation (Escape Hatch)
+  useEffect(() => {
+    if (!capturing) return undefined;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.code === 'Space') {
+        ev.preventDefault();
+        skipCaptureRef.current?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [capturing]);
 
   const pSp = getSpecies(playerFighter.instance.speciesId);
   const eSp = getSpecies(enemyFighter.instance.speciesId);
@@ -1157,6 +1239,16 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
               <div className="v2-bat-narration-wrap" role="status" aria-live="polite">
                 <img src={art.narrationBanner} alt="" className="v2-bat-narration-img" />
                 <div className="v2-bat-narration-text">{narration ?? '战斗演出进行中…'}</div>
+                {capturing && (
+                  <button
+                    type="button"
+                    className="v2-bat-capture-skip-btn"
+                    data-v2-capture-skip="true"
+                    onClick={() => skipCaptureRef.current?.()}
+                  >
+                    跳过演出 ›
+                  </button>
+                )}
               </div>
             ) : trayTab === 'fight' ? (
               <div className="v2-bat-skills-grid" role="group" aria-label="技能指令">
@@ -1339,9 +1431,23 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
                           <div className="v2-bat-skill-tip-inner">
                             <div className="v2-bat-skill-tip-head">
                               <span className="v2-bat-skill-tip-name">{item.name}</span>
-                              <span className="v2-bat-skill-tip-cat">{item.shortEffect}</span>
+                              <span className="v2-bat-skill-tip-cat">
+                                {item.category === 'ball'
+                                  ? item.guaranteedCatch
+                                    ? '100% 必中'
+                                    : `预计 ${Math.round(
+                                        calcCatchChance(enemyFighter.instance, item.catchBonus ?? 1, {
+                                          status: enemyFighter.status,
+                                        }).chance * 100,
+                                      )}%`
+                                  : item.shortEffect}
+                              </span>
                             </div>
-                            <p className="v2-bat-skill-tip-desc">{item.description}</p>
+                            <p className="v2-bat-skill-tip-desc">
+                              {item.category === 'ball' && !item.guaranteedCatch
+                                ? `${item.description} 压低对手体力或施加异常可大幅提升捕获率。`
+                                : item.description}
+                            </p>
                           </div>
                         </div>
                       )}
@@ -1460,14 +1566,42 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
         </div>
       )}
 
-      {/* Battle Outcome Modal (Hand-Painted Plaque) */}
+      {/* Battle Outcome Modal (Hand-Painted Plaque — Victory / Captured / Defeat) */}
       {outcome !== 'none' && outcome !== 'fled' && (
-        <div className="v2-bat-modal-backdrop" role="dialog" aria-modal="true" aria-label="战斗结算">
+        <div
+          className="v2-bat-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="战斗结算"
+          data-v2-outcome={outcome}
+        >
           <div className="v2-bat-modal-card">
             <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
             <div className="v2-bat-modal-inner">
+              {outcome === 'captured' && (
+                <div className="v2-bat-captured-hero">
+                  <img
+                    src={assetUrl(
+                      getSpriteAssetPath(enemyFighter.instance.speciesId, isSpriteShiny(enemyFighter.instance)),
+                    )}
+                    alt={eSp.name}
+                    className="v2-bat-captured-portrait"
+                  />
+                  {capturedBallPath && (
+                    <img
+                      src={assetUrl(capturedBallPath)}
+                      alt=""
+                      className="v2-bat-captured-ball"
+                    />
+                  )}
+                </div>
+              )}
               <h3 className="v2-bat-modal-title">
-                {outcome === 'victory' ? '战斗胜利！' : '战斗惜败'}
+                {outcome === 'captured'
+                  ? `成功收服【${eSp.name}】！`
+                  : outcome === 'victory'
+                    ? '战斗胜利！'
+                    : '战斗惜败'}
               </h3>
               <p className="v2-bat-modal-body">
                 {narration ?? (outcome === 'victory' ? '成功击败对手！' : '请调整出战顺序再战。')}
