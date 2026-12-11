@@ -59,7 +59,7 @@
 .v2-bat-wing-frame {
   position: relative;
   width: 560px;
-  height: 112px;
+  height: 122px;
   transform-origin: center center;
 }
 
@@ -120,14 +120,14 @@
 }
 
 .v2-bat-hp-window--player {
-  left: 35.2%;
+  left: 27.6%;
   right: 6.7%;
   clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
 }
 
 .v2-bat-hp-window--enemy {
   left: 6.7%;
-  right: 35.2%;
+  right: 27.6%;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%);
 }
 
@@ -172,37 +172,37 @@
 .v2-bat-tab-socket {
   position: absolute;
   z-index: 3;
-  top: 7px;
-  width: 112px;
-  height: 24px;
+  top: 6px;
+  width: 114px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .v2-bat-tab-socket--player {
-  left: 22px;
+  left: 16px;
 }
 
 .v2-bat-tab-socket--enemy {
-  right: 22px;
+  right: 16px;
 }
 
 .v2-bat-lv {
-  font-size: 13.5px;
+  font-size: 17px;
   font-weight: 900;
   font-style: italic;
   color: #ffe885;
-  -webkit-text-stroke: 2.5px #1a0b03;
+  -webkit-text-stroke: 3px #1a0b03;
   paint-order: stroke fill;
   letter-spacing: 0.02em;
 }
 
 .v2-bat-gender {
-  font-size: 14px;
+  font-size: 18px;
   font-weight: 900;
-  -webkit-text-stroke: 2px #140802;
+  -webkit-text-stroke: 2.5px #140802;
   paint-order: stroke fill;
   line-height: 1;
 }
@@ -219,25 +219,25 @@
 .v2-bat-el-orbs {
   position: absolute;
   z-index: 4;
-  top: 2px;
+  top: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .v2-bat-el-orbs--player {
-  left: 158px;
+  left: 136px;
 }
 
 .v2-bat-el-orbs--enemy {
-  right: 158px;
+  right: 136px;
   flex-direction: row-reverse;
 }
 
 .v2-bat-el-orb {
   position: relative;
-  width: 31px;
-  height: 31px;
+  width: 37px;
+  height: 37px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -255,10 +255,10 @@
 .v2-bat-el-orb-char {
   position: relative;
   z-index: 2;
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 900;
   color: #ffffff;
-  -webkit-text-stroke: 2.5px #1a0a03;
+  -webkit-text-stroke: 3px #1a0a03;
   paint-order: stroke fill;
   line-height: 1;
 }
@@ -267,15 +267,15 @@
 .v2-bat-stars-anchor {
   position: absolute;
   z-index: 4;
-  top: 15px;
+  top: 12px;
 }
 
 .v2-bat-stars-anchor--player {
-  left: 222px;
+  left: 184px;
 }
 
 .v2-bat-stars-anchor--enemy {
-  right: 222px;
+  right: 184px;
 }
 
 .v2-bat-stars-row {
@@ -289,42 +289,42 @@
 }
 
 .v2-bat-star-icon {
-  width: 21px;
-  height: 21px;
+  width: 25px;
+  height: 25px;
   object-fit: contain;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72));
 }
 
-/* Nameplate text centered inside crimson / sapphire sculpted metallic plaque */
+/* Nameplate text centered inside compact crimson / sapphire sculpted metallic plaque */
 .v2-bat-name-socket {
   position: absolute;
   z-index: 3;
-  top: 49px;
-  width: 172px;
-  height: 32px;
+  top: 52px;
+  width: 124px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: 22px;
   font-weight: 900;
   color: #fffaf0;
-  -webkit-text-stroke: 3px #1c0b04;
+  -webkit-text-stroke: 3.5px #1c0b04;
   paint-order: stroke fill;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .v2-bat-name-socket--player {
-  left: 26px;
+  left: 20px;
 }
 
 .v2-bat-name-socket--enemy {
-  right: 26px;
+  right: 20px;
 }
 
-/* Numeric HP centered inside HP track window */
+/* Numeric HP centered inside wide HP track window */
 .v2-bat-hp-num {
   position: absolute;
   z-index: 4;
@@ -333,25 +333,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: 21px;
   font-weight: 900;
   font-style: italic;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
-  -webkit-text-stroke: 3.2px #160903;
+  -webkit-text-stroke: 3.8px #160903;
   paint-order: stroke fill;
-  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.88);
   letter-spacing: 0.04em;
 }
 
 .v2-bat-hp-num--player {
-  left: 35.2%;
+  left: 28.4%;
   right: 8.5%;
 }
 
 .v2-bat-hp-num--enemy {
   left: 8.5%;
-  right: 35.2%;
+  right: 28.4%;
 }
 
 /* Sub-row below wing: 3D Pokéballs on outer side + Status/Stat Emblems tucked below HP bar */
@@ -378,15 +378,15 @@
 }
 
 .v2-bat-ball-img {
-  width: 19px;
-  height: 19px;
+  width: 23px;
+  height: 23px;
   object-fit: contain;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72));
 }
 
 .v2-bat-ball-img--active {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   margin: -2px -1px;
 }
 
@@ -425,10 +425,10 @@
 .v2-bat-status-plaque-text {
   position: relative;
   z-index: 2;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 900;
   color: #ffffff;
-  -webkit-text-stroke: 2.5px #1c0b03;
+  -webkit-text-stroke: 2.8px #1c0b03;
   paint-order: stroke fill;
   letter-spacing: 0.04em;
 }
@@ -436,20 +436,20 @@
 .v2-bat-stat-badge {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .v2-bat-stat-icon {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72));
 }
 
 .v2-bat-stat-text {
-  font-size: 12.5px;
+  font-size: 15px;
   font-weight: 900;
-  -webkit-text-stroke: 2.8px #140802;
+  -webkit-text-stroke: 3px #140802;
   paint-order: stroke fill;
 }
 
@@ -482,17 +482,17 @@
 }
 
 .v2-bat-weather-img {
-  width: 58px;
-  height: 58px;
+  width: 66px;
+  height: 66px;
   object-fit: contain;
   filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72));
 }
 
 .v2-bat-weather-name {
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 900;
   color: #fff3c4;
-  -webkit-text-stroke: 2.8px #1a0c04;
+  -webkit-text-stroke: 3px #1a0c04;
   paint-order: stroke fill;
   letter-spacing: 0.05em;
   white-space: nowrap;
@@ -564,7 +564,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 128px;
+  height: 136px;
   background: linear-gradient(90deg, #f5e6c4 0%, #c89d4e 55%, #f5e6c4 100%);
   clip-path: polygon(
     0 18px,
@@ -598,7 +598,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 128px;
+  height: 136px;
   padding: 12px 334px 10px 22px;
   display: flex;
   align-items: center;
@@ -608,7 +608,7 @@
 
 .v2-bat-tray {
   width: 100%;
-  height: 104px;
+  height: 112px;
   display: flex;
   align-items: center;
   position: relative;
@@ -633,7 +633,7 @@
 .v2-bat-skill-wrap {
   position: relative;
   width: 100%;
-  height: 88px;
+  height: 98px;
 }
 
 .v2-bat-skill-btn {
@@ -689,10 +689,10 @@
 }
 
 .v2-bat-skill-el-char {
-  font-size: 23px;
+  font-size: 27px;
   font-weight: 900;
   color: #ffffff;
-  -webkit-text-stroke: 3px #1c0b03;
+  -webkit-text-stroke: 3.4px #1c0b03;
   paint-order: stroke fill;
   line-height: 1;
   margin-top: 2px;
@@ -700,10 +700,10 @@
 
 .v2-bat-skill-cat {
   margin-top: 3px;
-  font-size: 10.5px;
+  font-size: 13.5px;
   font-weight: 900;
   color: #fff6d6;
-  -webkit-text-stroke: 2.2px #1a0b03;
+  -webkit-text-stroke: 2.5px #1a0b03;
   paint-order: stroke fill;
   line-height: 1;
 }
@@ -712,10 +712,10 @@
 .v2-bat-skill-info-col {
   position: absolute;
   z-index: 2;
-  left: 38.5%;
-  right: 11.5%;
-  top: 12%;
-  bottom: 12%;
+  left: 38%;
+  right: 11%;
+  top: 10%;
+  bottom: 10%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -723,10 +723,10 @@
 }
 
 .v2-bat-skill-name {
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 900;
   color: #ffffff;
-  -webkit-text-stroke: 3px #1f0c03;
+  -webkit-text-stroke: 3.5px #1f0c03;
   paint-order: stroke fill;
   white-space: nowrap;
   overflow: hidden;
@@ -743,19 +743,19 @@
 }
 
 .v2-bat-skill-k {
-  font-size: 11.5px;
+  font-size: 14.5px;
   font-weight: 900;
   color: #fff1c9;
-  -webkit-text-stroke: 2.4px #1f0c03;
+  -webkit-text-stroke: 2.8px #1f0c03;
   paint-order: stroke fill;
 }
 
 .v2-bat-skill-v {
-  font-size: 12.5px;
+  font-size: 16px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
-  -webkit-text-stroke: 2.5px #1f0c03;
+  -webkit-text-stroke: 3px #1f0c03;
   paint-order: stroke fill;
 }
 
@@ -766,11 +766,11 @@
 /* Hand-painted heraldic effectiveness shield (`badge_strong/weak/immune.png`) */
 .v2-bat-eff-crest {
   position: absolute;
-  top: -12px;
+  top: -14px;
   left: 2px;
   z-index: 5;
-  width: 34px;
-  height: 36px;
+  width: 38px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -781,8 +781,8 @@
   position: relative;
   top: 0;
   left: 0;
-  width: 28px;
-  height: 30px;
+  width: 30px;
+  height: 32px;
 }
 
 .v2-bat-eff-crest-img {
@@ -797,10 +797,10 @@
 .v2-bat-eff-crest-text {
   position: relative;
   z-index: 2;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 900;
   color: #fffdf2;
-  -webkit-text-stroke: 2.6px #210a02;
+  -webkit-text-stroke: 2.8px #210a02;
   paint-order: stroke fill;
   line-height: 1;
 }

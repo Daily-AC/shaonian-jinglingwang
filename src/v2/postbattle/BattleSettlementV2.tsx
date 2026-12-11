@@ -2,12 +2,14 @@
  * Clean-Room V2 1.4 Battle Settlement Plates (`battle_victory` + `battle_defeat`).
  *
  * Authentic HD homage to 2014 《少年精灵王》 settlement & tactical analysis plaques:
- * - Victory / Captured: asymmetric chamfered mahogany-gold frame (`settle_frame_panel.png`),
- *   left optical hero spotlight + animated EXP bar + loot crest, right 7 tapered brushed-gold
- *   stat ribbons (`settle_stat_ribbon.png`) with animated GSAP level-up count & emerald `+Δ`.
- * - Defeat: fiery `战术分析` crest, counter sprite → `>> 克 >>` (`defeat_counter_badge.png`) →
- *   defeating enemy sprite, dynamic `[属性] 克 [属性]` jewel orbs (`el_orb_*.png`), concise
- *   tactical tip & party Combat Power (`calcPetCp`).
+ * - Victory / Captured: chamfered mahogany-gold frame (`settle_frame_panel.png`),
+ *   left optical hero spotlight + big typography + animated EXP bar + loot crest,
+ *   right 7 configurable 3-Slice gold stat ribbons (`SculptedRibbon`) tightly hugging
+ *   22px bold stat labels with 26px animated level-up numbers & emerald `+Δ`,
+ *   plus interactive sculpted New Skill banner (`settle_skill_banner.png`) with hover
+ *   detail plaque and in-place 4-slot `SkillSwapOverlayV2`.
+ * - Defeat: fiery `战术分析` crest, counter sprite -> `>> 克 >>` -> defeating enemy sprite,
+ *   big 38px `(属性) 克 (属性)` gemstone orbs, concise tactical tip & 34px Combat Power.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -25,13 +27,19 @@ import {
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import { createV2Timeline, getV2QualityState } from '../runtime/qualityManager.ts';
-import { ActionPlateButton, ElementOrbBadge, OpticalSprite } from './OpticalSprite.tsx';
+import {
+  ActionPlateButton,
+  ElementOrbBadge,
+  OpticalSprite,
+  SculptedRibbon,
+} from './OpticalSprite.tsx';
 import {
   cloneSpriteInstance,
   VICTORY_STAT_ROWS,
   type V2DefeatSummary,
   type V2VictorySummary,
 } from './postBattleTypes.ts';
+import { SkillSwapOverlayV2 } from './SkillSwapOverlayV2.tsx';
 import './PostBattleV2.css';
 
 export interface BattleVictoryPlateProps {
@@ -40,6 +48,7 @@ export interface BattleVictoryPlateProps {
   onContinue: () => void;
   onOpenEvAllocator?: () => void;
   onOpenMegaEvo?: () => void;
+  onUpdateHeroSkills?: (nextSkillIds: string[]) => void;
 }
 
 export interface BattleDefeatPlateProps {
@@ -106,6 +115,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
   onContinue,
   onOpenEvAllocator,
   onOpenMegaEvo,
+  onUpdateHeroSkills,
 }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -115,9 +125,20 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
   const model = useMemo(() => resolveVictoryModel(summary), [summary]);
   const [animProgress, setAnimProgress] = useState(0);
   const [leveledFlash, setLeveledFlash] = useState(false);
+  const [equippedSkillIds, setEquippedSkillIds] = useState<string[]>(() => [
+    ...model.afterPet.skillIds,
+  ]);
+  const [skillHoverOpen, setSkillHoverOpen] = useState(false);
+  const [skillSwapOpen, setSkillSwapOpen] = useState(false);
 
-  useV2FocusTrap(modalRef, true);
-  useV2EscapeHatch('v2-pb-victory-esc', true, onContinue, 48);
+  useEffect(() => {
+    setEquippedSkillIds([...model.afterPet.skillIds]);
+    setSkillSwapOpen(false);
+    setSkillHoverOpen(false);
+  }, [model]);
+
+  useV2FocusTrap(modalRef, !skillSwapOpen);
+  useV2EscapeHatch('v2-pb-victory-esc', !skillSwapOpen, onContinue, 48);
 
   const heroSp = getSpecies(model.afterPet.speciesId);
   const heroShiny = isSpriteShiny(model.afterPet);
@@ -133,9 +154,13 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
   const displaySpritePath = getSpriteAssetPath(displaySpeciesId, displayShiny);
   const primaryEl = displaySp.types[0] ?? '火';
 
-  const learnedSkillDefs = useMemo(
-    () => (model.levelUp?.newlyLearnedSkillIds ?? []).map((id) => getSkill(id)),
+  const learnedSkillIds = useMemo(
+    () => model.levelUp?.newlyLearnedSkillIds ?? [],
     [model.levelUp],
+  );
+  const learnedSkillDefs = useMemo(
+    () => learnedSkillIds.map((id) => getSkill(id)),
+    [learnedSkillIds],
   );
 
   useEffect(() => {
@@ -166,11 +191,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
     if (fillEl) {
       fillEl.style.transform = `scaleX(${Math.max(0.03, model.beforeExpRatio)})`;
       if (model.levelUp) {
-        tl.to(
-          fillEl,
-          { scaleX: 1, duration: 0.52, ease: 'power2.out' },
-          0.24,
-        )
+        tl.to(fillEl, { scaleX: 1, duration: 0.52, ease: 'power2.out' }, 0.24)
           .call(
             () => {
               audio.playSfx('levelUp');
@@ -270,7 +291,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
           <div className="v2-pb-crest-sub">
             {summary.kind === 'captured'
               ? `【${displaySp.name}】已收入精灵球并登记图鉴`
-              : `击败了对手【${summary.enemyName}】 · 战力 ${cpAfter}`}
+              : `击败了【${summary.enemyName}】 · 当前战力 ${cpAfter}`}
           </div>
         </div>
 
@@ -295,7 +316,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
           ×
         </button>
 
-        {/* Two-Column 2014 Classic Layout: Left Spotlight + Right 7 Stat Ribbons */}
+        {/* Two-Column 2014 Classic Layout: Left Spotlight + Right 7 Configurable 3-Slice Ribbons */}
         <div className="v2-pb-victory-grid">
           {/* LEFT COLUMN: Optical Hero Showcase + EXP Bar + Loot Strip */}
           <div className="v2-pb-hero-col">
@@ -310,7 +331,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
               <OpticalSprite
                 canonicalPath={displaySpritePath}
                 alt={displaySp.name}
-                targetHeight={176}
+                targetHeight={184}
                 className="v2-pb-hero-sprite"
               />
               {summary.kind === 'captured' && summary.capturedBallPath && (
@@ -327,9 +348,9 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
               )}
             </div>
 
-            {/* Hero Name + Type Orb + Shiny Crown */}
+            {/* Hero Name + Big Element Orb + Shiny Crown */}
             <div className="v2-pb-hero-meta">
-              <ElementOrbBadge element={primaryEl} size={28} />
+              <ElementOrbBadge element={primaryEl} size={34} />
               <span className="v2-pb-hero-name">{heroSp.name}</span>
               <img
                 src={assetUrl(
@@ -346,7 +367,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
             {/* Animated EXP Bar */}
             <div className="v2-pb-exp-block">
               <div className="v2-pb-exp-header">
-                <span className="v2-pb-exp-label">EXP 经验值</span>
+                <span className="v2-pb-exp-label">经验值 EXP</span>
                 <span className="v2-pb-exp-gain">+{summary.expGained}</span>
               </div>
               <div className="v2-pb-exp-track">
@@ -356,7 +377,11 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
                 <span>
                   {model.afterPet.exp} / {model.afterExpNeed}
                 </span>
-                <span>{model.levelUp ? `升级 Lv.${model.levelUp.fromLevel} → Lv.${model.levelUp.toLevel}` : '距离升级蓄力中'}</span>
+                <span>
+                  {model.levelUp
+                    ? `Lv.${model.levelUp.fromLevel} → Lv.${model.levelUp.toLevel}`
+                    : '蓄力升级中'}
+                </span>
               </div>
             </div>
 
@@ -383,84 +408,107 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
             </div>
           </div>
 
-          {/* RIGHT COLUMN: 7 Tapered Brushed-Gold Stat Ribbons (`等级` + 6 Stats) */}
+          {/* RIGHT COLUMN: 7 Compact 3-Slice Brushed-Gold Stat Ribbons + Interactive Skill Banner */}
           <div className="v2-pb-stats-col">
             <div className="v2-pb-ribbon-list">
-              {/* Row 0: Level */}
-              <div className="v2-pb-ribbon-row">
-                <img
-                  src={assetUrl('./assets/v2/postbattle/settle_stat_ribbon.png')}
-                  alt=""
-                  className="v2-pb-ribbon-bg"
-                  aria-hidden="true"
-                />
-                <span className="v2-pb-ribbon-label">等级</span>
-                <div className="v2-pb-ribbon-values">
-                  <span className="v2-pb-ribbon-num">{shownLevel}</span>
-                  {levelDelta > 0 && (
-                    <span className="v2-pb-ribbon-delta">
-                      <img
-                        src={assetUrl('./assets/v2/battle/stat_up.png')}
-                        alt=""
-                        className="v2-pb-delta-arrow"
-                      />
-                      +{levelDelta}
-                    </span>
-                  )}
-                </div>
-              </div>
+              <SculptedRibbon label="等级" bladeMinWidth={118} variant="stat">
+                <span className="v2-pb-ribbon-num">{shownLevel}</span>
+                {levelDelta > 0 && (
+                  <span className="v2-pb-ribbon-delta">
+                    <img
+                      src={assetUrl('./assets/v2/battle/stat_up.png')}
+                      alt=""
+                      className="v2-pb-delta-arrow"
+                    />
+                    +{levelDelta}
+                  </span>
+                )}
+              </SculptedRibbon>
 
-              {/* Rows 1..6: HP / ATK / DEF / SPATK / SPDEF / SPD */}
               {VICTORY_STAT_ROWS.map((row) => {
                 const delta = model.levelUp ? model.levelUp.delta[row.key] : 0;
                 return (
-                  <div key={row.key} className="v2-pb-ribbon-row">
-                    <img
-                      src={assetUrl('./assets/v2/postbattle/settle_stat_ribbon.png')}
-                      alt=""
-                      className="v2-pb-ribbon-bg"
-                      aria-hidden="true"
-                    />
-                    <span className="v2-pb-ribbon-label">{row.label}</span>
-                    <div className="v2-pb-ribbon-values">
-                      <span className="v2-pb-ribbon-num">{lerpStat(row.key)}</span>
-                      {delta > 0 && (
-                        <span className="v2-pb-ribbon-delta">
-                          <img
-                            src={assetUrl('./assets/v2/battle/stat_up.png')}
-                            alt=""
-                            className="v2-pb-delta-arrow"
-                          />
-                          +{delta}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                  <SculptedRibbon key={row.key} label={row.label} bladeMinWidth={118} variant="stat">
+                    <span className="v2-pb-ribbon-num">{lerpStat(row.key)}</span>
+                    {delta > 0 && (
+                      <span className="v2-pb-ribbon-delta">
+                        <img
+                          src={assetUrl('./assets/v2/battle/stat_up.png')}
+                          alt=""
+                          className="v2-pb-delta-arrow"
+                        />
+                        +{delta}
+                      </span>
+                    )}
+                  </SculptedRibbon>
                 );
               })}
             </div>
 
-            {/* Sculpted Newly Learned Skill Banner (`settle_skill_banner.png`) */}
+            {/* Interactive Sculpted Newly Learned Skill Banner (`settle_skill_banner.png`) */}
             {learnedSkillDefs.length > 0 && (() => {
               const sk = learnedSkillDefs[0]!;
+              const isEquipped = equippedSkillIds.includes(sk.id);
               return (
-                <div className="v2-pb-skill-banner" data-v2-pb-learned-skill={sk.id}>
-                  <img
-                    src={assetUrl('./assets/v2/postbattle/settle_skill_banner.png')}
-                    alt=""
-                    className="v2-pb-skill-banner-bg"
-                    aria-hidden="true"
-                  />
-                  <span className="v2-pb-skill-banner-crest">新技能</span>
-                  <div className="v2-pb-skill-banner-body">
-                    <div className="v2-pb-skill-banner-main">
-                      <ElementOrbBadge element={sk.type} size={24} />
-                      <span className="v2-pb-skill-banner-name">{sk.name}</span>
+                <div
+                  className="v2-pb-skill-banner-anchor"
+                  onMouseEnter={() => setSkillHoverOpen(true)}
+                  onMouseLeave={() => setSkillHoverOpen(false)}
+                >
+                  {skillHoverOpen && !skillSwapOpen && (
+                    <div className="v2-pb-skill-hover-card" role="tooltip">
+                      <img
+                        src={assetUrl('./assets/v2/battle/tooltip_plaque.png')}
+                        alt=""
+                        className="v2-pb-skill-hover-bg"
+                        aria-hidden="true"
+                      />
+                      <div className="v2-pb-skill-hover-inner">
+                        <div className="v2-pb-skill-hover-head">
+                          <ElementOrbBadge element={sk.type} size={30} />
+                          <span className="v2-pb-skill-hover-name">{sk.name}</span>
+                          <span className="v2-pb-skill-hover-stat">
+                            {sk.category} · 威力 {sk.power || '—'} · PP {sk.pp}
+                          </span>
+                        </div>
+                        <div className="v2-pb-skill-hover-desc">{sk.description}</div>
+                      </div>
                     </div>
-                    <span className="v2-pb-skill-banner-meta">
-                      {sk.category} · {sk.power > 0 ? `威力 ${sk.power}` : '变化辅助'}
-                    </span>
-                  </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="v2-pb-skill-banner v2-pb-skill-banner--interactive"
+                    data-v2-pb-learned-skill={sk.id}
+                    data-v2-pb-skill-equipped={isEquipped ? '1' : '0'}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setSkillHoverOpen(false);
+                      setSkillSwapOpen(true);
+                    }}
+                  >
+                    <img
+                      src={assetUrl('./assets/v2/postbattle/settle_skill_banner.png')}
+                      alt=""
+                      className="v2-pb-skill-banner-bg"
+                      aria-hidden="true"
+                    />
+                    <span className="v2-pb-skill-banner-crest">新技能</span>
+                    <div className="v2-pb-skill-banner-body">
+                      <div className="v2-pb-skill-banner-main">
+                        <ElementOrbBadge element={sk.type} size={30} />
+                        <span className="v2-pb-skill-banner-name">{sk.name}</span>
+                        <span className="v2-pb-skill-banner-power">
+                          {sk.power > 0 ? `威力 ${sk.power}` : sk.category}
+                        </span>
+                      </div>
+                      <span
+                        className={`v2-pb-skill-banner-cta${isEquipped ? ' v2-pb-skill-banner-cta--done' : ''}`}
+                      >
+                        {isEquipped ? '已装备 · 调整' : '立即装备 ›'}
+                      </span>
+                    </div>
+                  </button>
                 </div>
               );
             })()}
@@ -504,6 +552,20 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
           />
         </div>
       </div>
+
+      {/* In-Place New Skill Swap Overlay */}
+      {skillSwapOpen && learnedSkillIds.length > 0 && (
+        <SkillSwapOverlayV2
+          petName={heroSp.name}
+          newSkillIds={learnedSkillIds}
+          equippedSkillIds={equippedSkillIds}
+          onChangeEquipped={(next) => {
+            setEquippedSkillIds(next);
+            onUpdateHeroSkills?.(next);
+          }}
+          onClose={() => setSkillSwapOpen(false)}
+        />
+      )}
     </div>
   );
 };
@@ -573,7 +635,7 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
             <h2 className="v2-pb-crest-title v2-pb-crest-title--defeat">战术分析</h2>
           </div>
           <div className="v2-pb-crest-sub">
-            面对 Lv.{summary.defeatingEnemy.level} 【{enemySp.name}】，可切换克制属性扭转战局
+            面对 Lv.{summary.defeatingEnemy.level} 【{enemySp.name}】，切换克制属性可大幅提升胜率
           </div>
         </div>
 
@@ -597,11 +659,14 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
           ×
         </button>
 
-        {/* Top-Right Elemental Formula Badge: (水) 克 (火) */}
-        <div className="v2-pb-formula-strip" aria-label={`${counterPrimaryEl}属性克制${enemyPrimaryEl}属性`}>
-          <ElementOrbBadge element={counterPrimaryEl} size={32} />
+        {/* Top-Right Big Elemental Formula Badge: (水) 克 (火) */}
+        <div
+          className="v2-pb-formula-strip"
+          aria-label={`${counterPrimaryEl}属性克制${enemyPrimaryEl}属性`}
+        >
+          <ElementOrbBadge element={counterPrimaryEl} size={38} />
           <span className="v2-pb-formula-verb">克</span>
-          <ElementOrbBadge element={enemyPrimaryEl} size={32} />
+          <ElementOrbBadge element={enemyPrimaryEl} size={38} />
         </div>
 
         {/* 3-Slot Confrontation Stage: Counter Sprite -> >> 克 >> -> Enemy Sprite */}
@@ -613,7 +678,7 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
               <OpticalSprite
                 canonicalPath={counterSpritePath}
                 alt={summary.recommendedCounterName}
-                targetHeight={164}
+                targetHeight={172}
               />
             </div>
             <div className="v2-pb-matchup-caption">
@@ -644,7 +709,7 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
               <OpticalSprite
                 canonicalPath={enemySpritePath}
                 alt={enemySp.name}
-                targetHeight={164}
+                targetHeight={172}
                 flipX
               />
             </div>
@@ -659,13 +724,13 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
           </div>
         </div>
 
-        {/* Bottom Concise Tactical Tip + Combat Power */}
+        {/* Bottom Concise Tactical Tip + Big Combat Power */}
         <div className="v2-pb-defeat-footer">
           <div className="v2-pb-defeat-tip">
-            优先派出【{counterPrimaryEl}】系精灵迎战【{enemySp.name}】，并通过努力值分配强化核心属性后再战。
+            优先派出【{counterPrimaryEl}】系精灵迎战【{enemySp.name}】，分配努力值后再战。
           </div>
           <div className="v2-pb-cp-readout">
-            <span className="v2-pb-cp-label">当前阵容战斗力</span>
+            <span className="v2-pb-cp-label">阵容战斗力</span>
             <span className="v2-pb-cp-value">{summary.partyTotalCp}</span>
           </div>
         </div>

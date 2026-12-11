@@ -1628,6 +1628,13 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                   ? () => onOpenMegaEvo(matchedMega.id)
                   : undefined
               }
+              onUpdateHeroSkills={(nextSkillIds) => {
+                setPlayerParty((list) =>
+                  list.map((p, idx) =>
+                    idx === playerIdx ? { ...p, skillIds: [...nextSkillIds] } : p,
+                  ),
+                );
+              }}
             />
           </div>
         );

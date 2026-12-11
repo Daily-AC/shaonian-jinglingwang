@@ -1,8 +1,10 @@
 /**
- * Shared 1.4 Visual Primitives:
+ * Shared Configurable Hand-Painted V2 UI Primitives:
  * - `OpticalSprite`: Alpha-scanned (`spriteAnchors.json`) pedestal-grounded creature showcase
- * - `ElementOrbBadge`: Hand-painted gemstone orb (`el_orb_*.png`) with optically centered element kanji
- * - `ActionPlateButton`: Bespoke symmetrical chamfered CTA plaque (`btn_plate_*.png`) with zero socket clash
+ * - `ElementOrbBadge`: Hand-painted gemstone orb (`el_orb_*.png`) with optically centered bold element kanji
+ * - `ActionPlateButton`: Bespoke symmetrical chamfered CTA plaque (`btn_plate_*.png`) with big bold game typography
+ * - `SculptedRibbon`: True 3-Slice adaptive brushed-gold stat ribbon (`ribbon_cap_l` + `ribbon_mid` + `ribbon_slope` + `ribbon_rail`)
+ *   whose gold blade automatically sizes tightly around its label with zero distortion or dead space
  */
 
 import React from 'react';
@@ -76,12 +78,12 @@ export interface ElementOrbBadgeProps {
 
 export const ElementOrbBadge: React.FC<ElementOrbBadgeProps> = ({
   element,
-  size = 26,
+  size = 32,
   className = '',
 }) => {
   const family = resolveOrbFamily(element);
   const shortChar = element.length <= 1 ? element : element.slice(0, 1);
-  const fontSize = Math.max(10, Math.round(size * 0.5));
+  const fontSize = Math.max(12, Math.round(size * 0.52));
 
   return (
     <span
@@ -157,4 +159,58 @@ export const ActionPlateButton: React.FC<ActionPlateButtonProps> = ({
       <span className="v2-pb-plate-btn-label">{label}</span>
     </span>
   </button>
+);
+
+export interface SculptedRibbonProps {
+  label: string;
+  bladeMinWidth?: number;
+  variant?: 'stat' | 'ev';
+  className?: string;
+  dataAttrs?: Record<string, string>;
+  children: React.ReactNode;
+}
+
+export const SculptedRibbon: React.FC<SculptedRibbonProps> = ({
+  label,
+  bladeMinWidth = 114,
+  variant = 'stat',
+  className = '',
+  dataAttrs,
+  children,
+}) => (
+  <div
+    className={`v2-pb-r3-row v2-pb-r3-row--${variant}${className ? ` ${className}` : ''}`}
+    {...dataAttrs}
+  >
+    <div className="v2-pb-r3-blade" style={{ minWidth: bladeMinWidth }}>
+      <div className="v2-pb-r3-blade-art" aria-hidden="true">
+        <img
+          src={assetUrl('./assets/v2/postbattle/ribbon_cap_l.png')}
+          alt=""
+          className="v2-pb-r3-cap"
+        />
+        <img
+          src={assetUrl('./assets/v2/postbattle/ribbon_mid.png')}
+          alt=""
+          className="v2-pb-r3-mid"
+        />
+        <img
+          src={assetUrl('./assets/v2/postbattle/ribbon_slope.png')}
+          alt=""
+          className="v2-pb-r3-slope"
+        />
+      </div>
+      <span className="v2-pb-r3-label">{label}</span>
+    </div>
+
+    <div className="v2-pb-r3-tail">
+      <img
+        src={assetUrl('./assets/v2/postbattle/ribbon_rail.png')}
+        alt=""
+        className="v2-pb-r3-rail"
+        aria-hidden="true"
+      />
+      <div className="v2-pb-r3-content">{children}</div>
+    </div>
+  </div>
 );

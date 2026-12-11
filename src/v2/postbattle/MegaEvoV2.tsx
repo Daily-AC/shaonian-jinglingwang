@@ -24,12 +24,17 @@ import {
   type MegaEvoStageController,
   type MegaRitualPhase,
 } from './megaEvoPixi.ts';
-import { ActionPlateButton, ElementOrbBadge } from './OpticalSprite.tsx';
+import {
+  ActionPlateButton,
+  ElementOrbBadge,
+  SculptedRibbon,
+} from './OpticalSprite.tsx';
 import {
   V2_MEGA_CANDIDATES,
   VICTORY_STAT_ROWS,
   type V2MegaCandidate,
 } from './postBattleTypes.ts';
+import { SkillSwapOverlayV2 } from './SkillSwapOverlayV2.tsx';
 import './PostBattleV2.css';
 
 export interface MegaEvoV2Props {
@@ -54,6 +59,8 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
   const [phase, setPhase] = useState<MegaRitualPhase>('loading');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [runSeq, setRunSeq] = useState<number>(0);
+  const [skillHoverOpen, setSkillHoverOpen] = useState<boolean>(false);
+  const [skillSwapOpen, setSkillSwapOpen] = useState<boolean>(false);
 
   const candidate: V2MegaCandidate = useMemo(
     () => V2_MEGA_CANDIDATES.find((c) => c.id === candidateId) ?? V2_MEGA_CANDIDATES[0]!,
@@ -83,6 +90,16 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
     };
   }, [candidate, fullFriendship]);
 
+  const [equippedSkillIds, setEquippedSkillIds] = useState<string[]>(() => [
+    ...evoResult.evolvedPet.skillIds,
+  ]);
+
+  useEffect(() => {
+    setEquippedSkillIds([...evoResult.evolvedPet.skillIds]);
+    setSkillSwapOpen(false);
+    setSkillHoverOpen(false);
+  }, [evoResult]);
+
   const isRevealed = phase === 'revealed' || phase === 'complete';
   const showStatPlaque = phase === 'complete';
 
@@ -93,15 +110,16 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
 
   const handleReplay = useCallback(() => {
     audio.playSfx('click');
+    setSkillSwapOpen(false);
     setPhase('charging');
     ctrlRef.current?.replay();
   }, []);
 
-  useV2FocusTrap(rootRef, true);
+  useV2FocusTrap(rootRef, !skillSwapOpen);
   // ESC: if still animating ritual, skip cleanly to reveal; once revealed, exit screen
   useV2EscapeHatch(
     'v2-pb-mega-esc',
-    true,
+    !skillSwapOpen,
     () => {
       if (!showStatPlaque) {
         handleSkip();
@@ -240,7 +258,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
       {/* Left Bottom Hero Name Callout (after reveal, tucked cleanly below pedestal) */}
       {showStatPlaque && (
         <div className="v2-pb-mega-hero-badge">
-          <ElementOrbBadge element={toPrimaryEl} size={28} />
+          <ElementOrbBadge element={toPrimaryEl} size={34} />
           <span className="v2-pb-mega-hero-name">{evoResult.toSp.name}</span>
           <span className="v2-pb-mega-hero-lv">Lv.{candidate.level}</span>
           {evoResult.res.promotedToShiny5P && (
@@ -261,9 +279,9 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
 
           <div className="v2-pb-mega-plaque-inner">
             <div className="v2-pb-mega-plaque-head">
-              <div className="v2-pb-mega-plaque-title">形态飞跃 · 全能力觉醒</div>
+              <div className="v2-pb-mega-plaque-title">全能力觉醒</div>
               <div className="v2-pb-mega-cp-jump">
-                <span>战斗力</span>
+                <span>战力</span>
                 <strong>{evoResult.cpBefore}</strong>
                 <span>→</span>
                 <strong className="v2-pb-mega-cp-after">{evoResult.cpAfter}</strong>
@@ -279,53 +297,86 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
                 const after = evoResult.res.after[row.key];
                 const delta = after - before;
                 return (
-                  <div key={row.key} className="v2-pb-ribbon-row v2-pb-ribbon-row--compact">
-                    <img
-                      src={assetUrl('./assets/v2/postbattle/settle_stat_ribbon.png')}
-                      alt=""
-                      className="v2-pb-ribbon-bg"
-                      aria-hidden="true"
-                    />
-                    <span className="v2-pb-ribbon-label">{row.label}</span>
-                    <div className="v2-pb-ribbon-values">
-                      <span className="v2-pb-mega-stat-before">{before} →</span>
-                      <span className="v2-pb-ribbon-num">{after}</span>
-                      {delta > 0 && (
-                        <span className="v2-pb-ribbon-delta">
-                          <img
-                            src={assetUrl('./assets/v2/battle/stat_up.png')}
-                            alt=""
-                            className="v2-pb-delta-arrow"
-                          />
-                          +{delta}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                  <SculptedRibbon key={row.key} label={row.label} bladeMinWidth={112} variant="stat">
+                    <span className="v2-pb-mega-stat-before">{before} →</span>
+                    <span className="v2-pb-ribbon-num">{after}</span>
+                    {delta > 0 && (
+                      <span className="v2-pb-ribbon-delta">
+                        <img
+                          src={assetUrl('./assets/v2/battle/stat_up.png')}
+                          alt=""
+                          className="v2-pb-delta-arrow"
+                        />
+                        +{delta}
+                      </span>
+                    )}
+                  </SculptedRibbon>
                 );
               })}
             </div>
 
             {evoResult.newSkillDefs.length > 0 && (() => {
               const sk = evoResult.newSkillDefs[0]!;
+              const isEquipped = equippedSkillIds.includes(sk.id);
               return (
-                <div className="v2-pb-skill-banner v2-pb-skill-banner--mega">
-                  <img
-                    src={assetUrl('./assets/v2/postbattle/settle_skill_banner.png')}
-                    alt=""
-                    className="v2-pb-skill-banner-bg"
-                    aria-hidden="true"
-                  />
-                  <span className="v2-pb-skill-banner-crest">专属技</span>
-                  <div className="v2-pb-skill-banner-body">
-                    <div className="v2-pb-skill-banner-main">
-                      <ElementOrbBadge element={sk.type} size={24} />
-                      <span className="v2-pb-skill-banner-name">{sk.name}</span>
+                <div
+                  className="v2-pb-skill-banner-anchor"
+                  onMouseEnter={() => setSkillHoverOpen(true)}
+                  onMouseLeave={() => setSkillHoverOpen(false)}
+                >
+                  {skillHoverOpen && !skillSwapOpen && (
+                    <div className="v2-pb-skill-hover-card" role="tooltip">
+                      <img
+                        src={assetUrl('./assets/v2/battle/tooltip_plaque.png')}
+                        alt=""
+                        className="v2-pb-skill-hover-bg"
+                        aria-hidden="true"
+                      />
+                      <div className="v2-pb-skill-hover-inner">
+                        <div className="v2-pb-skill-hover-head">
+                          <ElementOrbBadge element={sk.type} size={30} />
+                          <span className="v2-pb-skill-hover-name">{sk.name}</span>
+                          <span className="v2-pb-skill-hover-stat">
+                            {sk.category} · 威力 {sk.power || '—'} · PP {sk.pp}
+                          </span>
+                        </div>
+                        <div className="v2-pb-skill-hover-desc">{sk.description}</div>
+                      </div>
                     </div>
-                    <span className="v2-pb-skill-banner-meta">
-                      {sk.category} · {sk.power > 0 ? `威力 ${sk.power}` : '变化辅助'}
-                    </span>
-                  </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="v2-pb-skill-banner v2-pb-skill-banner--mega v2-pb-skill-banner--interactive"
+                    data-v2-mega-skill={sk.id}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setSkillHoverOpen(false);
+                      setSkillSwapOpen(true);
+                    }}
+                  >
+                    <img
+                      src={assetUrl('./assets/v2/postbattle/settle_skill_banner.png')}
+                      alt=""
+                      className="v2-pb-skill-banner-bg"
+                      aria-hidden="true"
+                    />
+                    <span className="v2-pb-skill-banner-crest">专属技</span>
+                    <div className="v2-pb-skill-banner-body">
+                      <div className="v2-pb-skill-banner-main">
+                        <ElementOrbBadge element={sk.type} size={28} />
+                        <span className="v2-pb-skill-banner-name">{sk.name}</span>
+                        <span className="v2-pb-skill-banner-power">
+                          {sk.power > 0 ? `威力 ${sk.power}` : sk.category}
+                        </span>
+                      </div>
+                      <span
+                        className={`v2-pb-skill-banner-cta${isEquipped ? ' v2-pb-skill-banner-cta--done' : ''}`}
+                      >
+                        {isEquipped ? '已装备 · 调整' : '立即装备 ›'}
+                      </span>
+                    </div>
+                  </button>
                 </div>
               );
             })()}
@@ -349,7 +400,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
                   setCandidateId(cand.id);
                 }}
               >
-                <ElementOrbBadge element={cand.element} size={22} />
+                <ElementOrbBadge element={cand.element} size={28} />
                 <span>{cand.title}</span>
               </button>
             );
@@ -388,6 +439,17 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
           />
         </div>
       </div>
+
+      {/* In-Place Mega Signature Skill Swap Overlay */}
+      {skillSwapOpen && evoResult.res.newSkills.length > 0 && (
+        <SkillSwapOverlayV2
+          petName={evoResult.toSp.name}
+          newSkillIds={evoResult.res.newSkills}
+          equippedSkillIds={equippedSkillIds}
+          onChangeEquipped={setEquippedSkillIds}
+          onClose={() => setSkillSwapOpen(false)}
+        />
+      )}
 
       {/* Graceful Degradation Overlay */}
       {errorMsg && (

@@ -22,7 +22,12 @@ import {
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import { createV2Timeline, getV2QualityState } from '../runtime/qualityManager.ts';
-import { ActionPlateButton, ElementOrbBadge, OpticalSprite } from './OpticalSprite.tsx';
+import {
+  ActionPlateButton,
+  ElementOrbBadge,
+  OpticalSprite,
+  SculptedRibbon,
+} from './OpticalSprite.tsx';
 import {
   cloneSpriteInstance,
   EV_STAT_ROWS,
@@ -289,7 +294,7 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
 
             {/* Pet Nameplate + CP Readout */}
             <div className="v2-pb-hero-meta">
-              <ElementOrbBadge element={primaryEl} size={28} />
+              <ElementOrbBadge element={primaryEl} size={34} />
               <span className="v2-pb-hero-name">{sp.name}</span>
               <img
                 src={assetUrl(
@@ -382,29 +387,27 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
                 return (
                   <div
                     key={row.key}
-                    className={`v2-pb-ev-row${isJustBoosted ? ' v2-pb-ev-row--pulse' : ''}`}
+                    className={`v2-pb-ev-row-shell${isJustBoosted ? ' v2-pb-ev-row-shell--pulse' : ''}`}
                     data-v2-ev-row={row.key}
                   >
-                    <img
-                      src={assetUrl('./assets/v2/postbattle/settle_stat_ribbon.png')}
-                      alt=""
-                      className="v2-pb-ev-ribbon-bg"
-                      aria-hidden="true"
-                    />
-                    <span className="v2-pb-ev-row-label">{row.label}</span>
-                    <div className="v2-pb-ev-row-meter">
-                      <div className="v2-pb-ev-row-nums">
-                        <span className="v2-pb-ev-row-val">{curVal}</span>
-                        <span className="v2-pb-ev-row-cap">/{MAX_EV_SINGLE}</span>
-                        {added > 0 && <span className="v2-pb-ev-row-added">+{added}</span>}
+                    <SculptedRibbon
+                      label={row.shortLabel}
+                      bladeMinWidth={94}
+                      variant="ev"
+                      className="v2-pb-ev-r3"
+                    >
+                      <div className="v2-pb-ev-row-meter">
+                        <div className="v2-pb-ev-row-nums">
+                          <span className="v2-pb-ev-row-val">{curVal}</span>
+                          <span className="v2-pb-ev-row-cap">/{MAX_EV_SINGLE}</span>
+                          {added > 0 && <span className="v2-pb-ev-row-added">+{added}</span>}
+                        </div>
+                        <div className="v2-pb-ev-mini-track">
+                          <div className="v2-pb-ev-mini-fill" style={{ width: `${pct}%` }} />
+                        </div>
                       </div>
-                      <div className="v2-pb-ev-mini-track">
-                        <div
-                          className="v2-pb-ev-mini-fill"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
+                    </SculptedRibbon>
+
                     <button
                       type="button"
                       className="v2-pb-plus-btn"
