@@ -30,6 +30,7 @@ import { createV2Timeline, getV2QualityState } from '../runtime/qualityManager.t
 import {
   ActionPlateButton,
   ElementOrbBadge,
+  getSunnyTile9SliceStyle,
   OpticalSprite,
   SculptedRibbon,
 } from './OpticalSprite.tsx';
@@ -262,299 +263,315 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
       )}
       <div className="v2-pb-scrim" aria-hidden="true" />
 
-      <div ref={cardRef} className="v2-pb-frame-wrap v2-pb-frame-wrap--victory">
-        {/* Top Floating Emblem Crest */}
-        <div className="v2-pb-crest-header">
-          <div className="v2-pb-crest-title-row">
+      {!skillSwapOpen && (
+        <div ref={cardRef} className="v2-pb-frame-wrap v2-pb-frame-wrap--victory">
+          {/* Top Sky-Blue Painted Crest Ribbon */}
+          <div className="v2-pb-crest-header">
             <img
-              src={assetUrl(
-                summary.kind === 'captured'
-                  ? './assets/v2/capture/cap_star_burst.png'
-                  : './assets/v2/battle/hud_star_gold.png',
-              )}
+              src={assetUrl('./assets/v2/story/story_nameplate_sky.png')}
               alt=""
-              className="v2-pb-crest-star"
+              className="v2-pb-crest-bg"
+              aria-hidden="true"
             />
-            <h2 className="v2-pb-crest-title">
-              {summary.kind === 'captured' ? '收服成功' : '战斗胜利'}
-            </h2>
-            <img
-              src={assetUrl(
-                summary.kind === 'captured'
-                  ? './assets/v2/capture/cap_star_burst.png'
-                  : './assets/v2/battle/hud_star_gold.png',
-              )}
-              alt=""
-              className="v2-pb-crest-star"
-            />
+            <div className="v2-pb-crest-title-row">
+              <img
+                src={assetUrl(
+                  summary.kind === 'captured'
+                    ? './assets/v2/capture/cap_star_burst.png'
+                    : './assets/v2/battle/hud_star_gold.png',
+                )}
+                alt=""
+                className="v2-pb-crest-star"
+              />
+              <h2 className="v2-pb-crest-title">
+                {summary.kind === 'captured' ? '收服成功' : '战斗胜利'}
+              </h2>
+              <img
+                src={assetUrl(
+                  summary.kind === 'captured'
+                    ? './assets/v2/capture/cap_star_burst.png'
+                    : './assets/v2/battle/hud_star_gold.png',
+                )}
+                alt=""
+                className="v2-pb-crest-star"
+              />
+            </div>
           </div>
-          <div className="v2-pb-crest-sub">
+
+          {/* Sunny Warm Ivory-Cream Settlement Board */}
+          <img
+            src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
+            alt=""
+            className="v2-pb-frame-bg"
+            aria-hidden="true"
+          />
+
+          {/* Round Painted Corner Close Button */}
+          <button
+            type="button"
+            className="v2-pb-close-x"
+            aria-label="关闭结算面板"
+            onClick={() => {
+              audio.playSfx('uiClose');
+              onContinue();
+            }}
+          >
+            <img
+              src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+              alt=""
+              className="v2-pb-close-img"
+            />
+          </button>
+
+          <div className="v2-pb-board-sub">
             {summary.kind === 'captured'
               ? `【${displaySp.name}】已收入精灵球并登记图鉴`
               : `击败了【${summary.enemyName}】 · 当前战力 ${cpAfter}`}
           </div>
-        </div>
 
-        {/* Hand-Painted Asymmetric Chamfered Mahogany-Gold Frame */}
-        <img
-          src={assetUrl('./assets/v2/postbattle/settle_frame_panel.png')}
-          alt=""
-          className="v2-pb-frame-bg"
-          aria-hidden="true"
-        />
-
-        {/* Corner Close Button */}
-        <button
-          type="button"
-          className="v2-pb-close-x"
-          aria-label="关闭结算面板"
-          onClick={() => {
-            audio.playSfx('uiClose');
-            onContinue();
-          }}
-        >
-          ×
-        </button>
-
-        {/* Two-Column 2014 Classic Layout: Left Spotlight + Right 7 Configurable 3-Slice Ribbons */}
-        <div className="v2-pb-victory-grid">
-          {/* LEFT COLUMN: Optical Hero Showcase + EXP Bar + Loot Strip */}
-          <div className="v2-pb-hero-col">
-            <div className="v2-pb-hero-stage">
-              <div className="v2-pb-hero-aura" aria-hidden="true" />
-              <img
-                src={assetUrl('./assets/v2/battle/pedestal_grass.png')}
-                alt=""
-                className="v2-pb-hero-pedestal"
-                aria-hidden="true"
-              />
-              <OpticalSprite
-                canonicalPath={displaySpritePath}
-                alt={displaySp.name}
-                targetHeight={184}
-                className="v2-pb-hero-sprite"
-              />
-              {summary.kind === 'captured' && summary.capturedBallPath && (
-                <img
-                  src={assetUrl(summary.capturedBallPath)}
-                  alt=""
-                  className="v2-pb-captured-ball-badge"
+          {/* Two-Column 2014 Classic Layout: Left Spotlight + Right 7 Sunny 3-Slice Stat Strips */}
+          <div className="v2-pb-victory-grid">
+            {/* LEFT COLUMN: Optical Hero Showcase + EXP Bar + Loot Strip */}
+            <div className="v2-pb-hero-col">
+              <div className="v2-pb-hero-stage">
+                <div className="v2-pb-hero-aura" aria-hidden="true" />
+                <OpticalSprite
+                  canonicalPath={displaySpritePath}
+                  alt={displaySp.name}
+                  targetHeight={182}
+                  className="v2-pb-hero-sprite"
                 />
-              )}
-              {leveledFlash && (
-                <div ref={levelFlashRef} className="v2-pb-lvlup-stamp">
-                  LEVEL UP!
-                </div>
-              )}
-            </div>
-
-            {/* Hero Name + Big Element Orb + Shiny Crown */}
-            <div className="v2-pb-hero-meta">
-              <ElementOrbBadge element={primaryEl} size={34} />
-              <span className="v2-pb-hero-name">{heroSp.name}</span>
-              <img
-                src={assetUrl(
-                  heroShiny
-                    ? './assets/v2/battle/hud_star_rainbow.png'
-                    : './assets/v2/battle/hud_star_gold.png',
+                {summary.kind === 'captured' && summary.capturedBallPath && (
+                  <img
+                    src={assetUrl(summary.capturedBallPath)}
+                    alt=""
+                    className="v2-pb-captured-ball-badge"
+                  />
                 )}
-                alt=""
-                className="v2-pb-crown-star"
-              />
-              <span className="v2-pb-hero-lv">Lv.{shownLevel}</span>
-            </div>
-
-            {/* Animated EXP Bar */}
-            <div className="v2-pb-exp-block">
-              <div className="v2-pb-exp-header">
-                <span className="v2-pb-exp-label">经验值 EXP</span>
-                <span className="v2-pb-exp-gain">+{summary.expGained}</span>
-              </div>
-              <div className="v2-pb-exp-track">
-                <div ref={expFillRef} className="v2-pb-exp-fill" />
-              </div>
-              <div className="v2-pb-exp-foot">
-                <span>
-                  {model.afterPet.exp} / {model.afterExpNeed}
-                </span>
-                <span>
-                  {model.levelUp
-                    ? `Lv.${model.levelUp.fromLevel} → Lv.${model.levelUp.toLevel}`
-                    : '蓄力升级中'}
-                </span>
-              </div>
-            </div>
-
-            {/* Loot Rewards Row */}
-            <div className="v2-pb-loot-row">
-              <div className="v2-pb-loot-item">
-                <img
-                  src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
-                  alt=""
-                  className="v2-pb-loot-icon"
-                />
-                <span className="v2-pb-loot-name">珍珠</span>
-                <span className="v2-pb-loot-val">+{summary.pearlsGained}</span>
-              </div>
-              <div className="v2-pb-loot-item">
-                <img
-                  src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
-                  alt=""
-                  className="v2-pb-loot-icon"
-                />
-                <span className="v2-pb-loot-name">努力值</span>
-                <span className="v2-pb-loot-val">+{summary.evPoolGained}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* RIGHT COLUMN: 7 Compact 3-Slice Brushed-Gold Stat Ribbons + Interactive Skill Banner */}
-          <div className="v2-pb-stats-col">
-            <div className="v2-pb-ribbon-list">
-              <SculptedRibbon label="等级" bladeMinWidth={118} variant="stat">
-                {levelDelta > 0 && (
-                  <span className="v2-pb-ribbon-before">{model.beforePet.level} →</span>
-                )}
-                <span className="v2-pb-ribbon-num">{shownLevel}</span>
-                {levelDelta > 0 && (
-                  <span className="v2-pb-ribbon-delta">
+                {leveledFlash && (
+                  <div ref={levelFlashRef} className="v2-pb-lvlup-stamp">
                     <img
-                      src={assetUrl('./assets/v2/battle/stat_up.png')}
+                      src={assetUrl('./assets/v2/story/story_choice_fire.png')}
                       alt=""
-                      className="v2-pb-delta-arrow"
-                    />
-                    +{levelDelta}
-                  </span>
-                )}
-              </SculptedRibbon>
-
-              {VICTORY_STAT_ROWS.map((row) => {
-                const delta = model.levelUp ? model.levelUp.delta[row.key] : 0;
-                return (
-                  <SculptedRibbon key={row.key} label={row.label} bladeMinWidth={118} variant="stat">
-                    {delta > 0 && (
-                      <span className="v2-pb-ribbon-before">{model.beforeStats[row.key]} →</span>
-                    )}
-                    <span className="v2-pb-ribbon-num">{lerpStat(row.key)}</span>
-                    {delta > 0 && (
-                      <span className="v2-pb-ribbon-delta">
-                        <img
-                          src={assetUrl('./assets/v2/battle/stat_up.png')}
-                          alt=""
-                          className="v2-pb-delta-arrow"
-                        />
-                        +{delta}
-                      </span>
-                    )}
-                  </SculptedRibbon>
-                );
-              })}
-            </div>
-
-            {/* Interactive Sculpted Newly Learned Skill Banner (`settle_skill_banner.png`) */}
-            {learnedSkillDefs.length > 0 && (() => {
-              const sk = learnedSkillDefs[0]!;
-              const isEquipped = equippedSkillIds.includes(sk.id);
-              return (
-                <div
-                  className="v2-pb-skill-banner-anchor"
-                  onMouseEnter={() => setSkillHoverOpen(true)}
-                  onMouseLeave={() => setSkillHoverOpen(false)}
-                >
-                  {skillHoverOpen && !skillSwapOpen && (
-                    <div className="v2-pb-skill-hover-card" role="tooltip">
-                      <img
-                        src={assetUrl('./assets/v2/battle/tooltip_plaque.png')}
-                        alt=""
-                        className="v2-pb-skill-hover-bg"
-                        aria-hidden="true"
-                      />
-                      <div className="v2-pb-skill-hover-inner">
-                        <div className="v2-pb-skill-hover-head">
-                          <ElementOrbBadge element={sk.type} size={30} />
-                          <span className="v2-pb-skill-hover-name">{sk.name}</span>
-                          <span className="v2-pb-skill-hover-stat">
-                            {sk.category} · 威力 {sk.power || '—'} · PP {sk.pp}
-                          </span>
-                        </div>
-                        <div className="v2-pb-skill-hover-desc">{sk.description}</div>
-                      </div>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    className="v2-pb-skill-banner v2-pb-skill-banner--interactive"
-                    data-v2-pb-learned-skill={sk.id}
-                    data-v2-pb-skill-equipped={isEquipped ? '1' : '0'}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setSkillHoverOpen(false);
-                      setSkillSwapOpen(true);
-                    }}
-                  >
-                    <img
-                      src={assetUrl('./assets/v2/postbattle/settle_skill_banner.png')}
-                      alt=""
-                      className="v2-pb-skill-banner-bg"
+                      className="v2-pb-lvlup-bg"
                       aria-hidden="true"
                     />
-                    <span className="v2-pb-skill-banner-crest">新技能</span>
-                    <div className="v2-pb-skill-banner-body">
-                      <div className="v2-pb-skill-banner-main">
-                        <ElementOrbBadge element={sk.type} size={30} />
-                        <span className="v2-pb-skill-banner-name">{sk.name}</span>
-                      </div>
-                      <span
-                        className={`v2-pb-skill-banner-cta${isEquipped ? ' v2-pb-skill-banner-cta--done' : ''}`}
-                      >
-                        {isEquipped ? '已装备' : '立即装备 ›'}
-                      </span>
-                    </div>
-                  </button>
+                    <span className="v2-pb-lvlup-text">LEVEL UP!</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Hero Name + Big Element Orb + Shiny Crown */}
+              <div className="v2-pb-hero-meta">
+                <ElementOrbBadge element={primaryEl} size={34} />
+                <span className="v2-pb-hero-name">{heroSp.name}</span>
+                <img
+                  src={assetUrl(
+                    heroShiny
+                      ? './assets/v2/battle/hud_star_rainbow.png'
+                      : './assets/v2/battle/hud_star_gold.png',
+                  )}
+                  alt=""
+                  className="v2-pb-crown-star"
+                />
+                <span className="v2-pb-hero-lv">Lv.{shownLevel}</span>
+              </div>
+
+              {/* Animated EXP Bar */}
+              <div className="v2-pb-exp-block">
+                <div className="v2-pb-exp-header">
+                  <span className="v2-pb-exp-label">经验值 EXP</span>
+                  <span className="v2-pb-exp-gain">+{summary.expGained}</span>
                 </div>
-              );
-            })()}
+                <div className="v2-pb-exp-track">
+                  <div ref={expFillRef} className="v2-pb-exp-fill" />
+                </div>
+                <div className="v2-pb-exp-foot">
+                  <span>
+                    {model.afterPet.exp} / {model.afterExpNeed}
+                  </span>
+                  <span>
+                    {model.levelUp
+                      ? `Lv.${model.levelUp.fromLevel} → Lv.${model.levelUp.toLevel}`
+                      : '蓄力升级中'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Loot Rewards Row */}
+              <div className="v2-pb-loot-row">
+                <div className="v2-pb-loot-item">
+                  <img
+                    src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')}
+                    alt=""
+                    className="v2-pb-loot-icon"
+                  />
+                  <span className="v2-pb-loot-name">珍珠</span>
+                  <span className="v2-pb-loot-val">+{summary.pearlsGained}</span>
+                </div>
+                <div className="v2-pb-loot-item">
+                  <img
+                    src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
+                    alt=""
+                    className="v2-pb-loot-icon"
+                  />
+                  <span className="v2-pb-loot-name">努力值</span>
+                  <span className="v2-pb-loot-val">+{summary.evPoolGained}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: 7 Compact Sunny Stat Ribbons + Interactive Skill Banner */}
+            <div className="v2-pb-stats-col">
+              <div className="v2-pb-ribbon-list">
+                <SculptedRibbon label="等级" variant="stat">
+                  {levelDelta > 0 && (
+                    <span className="v2-pb-ribbon-before">{model.beforePet.level} →</span>
+                  )}
+                  <span className="v2-pb-ribbon-num">{shownLevel}</span>
+                  {levelDelta > 0 && (
+                    <span className="v2-pb-ribbon-delta">
+                      <img
+                        src={assetUrl('./assets/v2/battle/stat_up.png')}
+                        alt=""
+                        className="v2-pb-delta-arrow"
+                      />
+                      +{levelDelta}
+                    </span>
+                  )}
+                </SculptedRibbon>
+
+                {VICTORY_STAT_ROWS.map((row) => {
+                  const delta = model.levelUp ? model.levelUp.delta[row.key] : 0;
+                  return (
+                    <SculptedRibbon key={row.key} label={row.label} variant="stat">
+                      {delta > 0 && (
+                        <span className="v2-pb-ribbon-before">{model.beforeStats[row.key]} →</span>
+                      )}
+                      <span className="v2-pb-ribbon-num">{lerpStat(row.key)}</span>
+                      {delta > 0 && (
+                        <span className="v2-pb-ribbon-delta">
+                          <img
+                            src={assetUrl('./assets/v2/battle/stat_up.png')}
+                            alt=""
+                            className="v2-pb-delta-arrow"
+                          />
+                          +{delta}
+                        </span>
+                      )}
+                    </SculptedRibbon>
+                  );
+                })}
+              </div>
+
+              {/* Interactive Sunny Newly Learned Skill Banner */}
+              {learnedSkillDefs.length > 0 && (() => {
+                const sk = learnedSkillDefs[0]!;
+                const isEquipped = equippedSkillIds.includes(sk.id);
+                return (
+                  <div
+                    className="v2-pb-skill-banner-anchor"
+                    onMouseEnter={() => setSkillHoverOpen(true)}
+                    onMouseLeave={() => setSkillHoverOpen(false)}
+                  >
+                    {skillHoverOpen && !skillSwapOpen && (
+                      <div className="v2-pb-skill-hover-card" role="tooltip">
+                        <img
+                          src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
+                          alt=""
+                          className="v2-pb-skill-hover-bg"
+                          aria-hidden="true"
+                        />
+                        <div className="v2-pb-skill-hover-inner">
+                          <div className="v2-pb-skill-hover-head">
+                            <ElementOrbBadge element={sk.type} size={30} />
+                            <span className="v2-pb-skill-hover-name">{sk.name}</span>
+                            <span className="v2-pb-skill-hover-stat">
+                              {sk.category} · 威力 {sk.power || '—'} · PP {sk.pp}
+                            </span>
+                          </div>
+                          <div className="v2-pb-skill-hover-desc">{sk.description}</div>
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      className="v2-pb-skill-banner v2-pb-skill-banner--interactive"
+                      style={getSunnyTile9SliceStyle(22, 12)}
+                      data-v2-pb-learned-skill={sk.id}
+                      data-v2-pb-skill-equipped={isEquipped ? '1' : '0'}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setSkillHoverOpen(false);
+                        setSkillSwapOpen(true);
+                      }}
+                    >
+                      <span className="v2-pb-skill-banner-crest">
+                        <img
+                          src={assetUrl('./assets/v2/story/tab_active_gold.png')}
+                          alt=""
+                          className="v2-pb-skill-crest-bg"
+                          aria-hidden="true"
+                        />
+                        <span className="v2-pb-skill-crest-label">新技能</span>
+                      </span>
+                      <div className="v2-pb-skill-banner-body">
+                        <div className="v2-pb-skill-banner-main">
+                          <ElementOrbBadge element={sk.type} size={28} />
+                          <span className="v2-pb-skill-banner-name">{sk.name}</span>
+                        </div>
+                        <span
+                          className={`v2-pb-skill-banner-cta${isEquipped ? ' v2-pb-skill-banner-cta--done' : ''}`}
+                        >
+                          {isEquipped ? '已装备' : '立即装备 ›'}
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+
+          {/* Bottom Chunky Sunny Action Buttons */}
+          <div className="v2-pb-actions-bar">
+            {onOpenEvAllocator && (
+              <ActionPlateButton
+                tone="gold"
+                label="分配努力值"
+                iconPath="./assets/v2/postbattle/settle_ev_shield.png"
+                dataAttrs={{ 'data-v2-pb-action': 'ev' }}
+                onClick={() => {
+                  audio.playSfx('click');
+                  onOpenEvAllocator();
+                }}
+              />
+            )}
+            {summary.megaEligible && onOpenMegaEvo && (
+              <ActionPlateButton
+                tone="crimson"
+                label="超进化觉醒"
+                iconPath="./assets/v2/battle/hud_star_rainbow.png"
+                dataAttrs={{ 'data-v2-pb-action': 'mega' }}
+                onClick={() => {
+                  audio.playSfx('click');
+                  onOpenMegaEvo();
+                }}
+              />
+            )}
+            <ActionPlateButton
+              tone="sapphire"
+              label="继续冒险"
+              dataAttrs={{ 'data-v2-pb-action': 'continue' }}
+              onClick={() => {
+                audio.playSfx('click');
+                onContinue();
+              }}
+            />
           </div>
         </div>
-
-        {/* Bottom Symmetrical Chamfered Action Buttons */}
-        <div className="v2-pb-actions-bar">
-          {onOpenEvAllocator && (
-            <ActionPlateButton
-              tone="gold"
-              label="分配努力值"
-              iconPath="./assets/v2/postbattle/settle_ev_shield.png"
-              dataAttrs={{ 'data-v2-pb-action': 'ev' }}
-              onClick={() => {
-                audio.playSfx('click');
-                onOpenEvAllocator();
-              }}
-            />
-          )}
-          {summary.megaEligible && onOpenMegaEvo && (
-            <ActionPlateButton
-              tone="crimson"
-              label="超进化觉醒"
-              iconPath="./assets/v2/battle/hud_star_rainbow.png"
-              dataAttrs={{ 'data-v2-pb-action': 'mega' }}
-              onClick={() => {
-                audio.playSfx('click');
-                onOpenMegaEvo();
-              }}
-            />
-          )}
-          <ActionPlateButton
-            tone="sapphire"
-            label="继续冒险"
-            dataAttrs={{ 'data-v2-pb-action': 'continue' }}
-            onClick={() => {
-              audio.playSfx('click');
-              onContinue();
-            }}
-          />
-        </div>
-      </div>
+      )}
 
       {/* In-Place New Skill Swap Overlay */}
       {skillSwapOpen && learnedSkillIds.length > 0 && (
@@ -632,19 +649,22 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
       <div className="v2-pb-scrim v2-pb-scrim--defeat" aria-hidden="true" />
 
       <div ref={cardRef} className="v2-pb-frame-wrap v2-pb-frame-wrap--defeat">
-        {/* Bold Fiery Crest Header (`战术分析`) */}
-        <div className="v2-pb-crest-header">
+        {/* Bold Fiery Shonen Crest Ribbon (`战术分析`) */}
+        <div className="v2-pb-crest-header v2-pb-crest-header--defeat">
+          <img
+            src={assetUrl('./assets/v2/story/story_choice_fire.png')}
+            alt=""
+            className="v2-pb-crest-bg"
+            aria-hidden="true"
+          />
           <div className="v2-pb-crest-title-row">
             <h2 className="v2-pb-crest-title v2-pb-crest-title--defeat">战术分析</h2>
           </div>
-          <div className="v2-pb-crest-sub">
-            面对 Lv.{summary.defeatingEnemy.level} 【{enemySp.name}】，切换克制属性可大幅提升胜率
-          </div>
         </div>
 
-        {/* Hand-Painted Chamfered Frame */}
+        {/* Sunny Warm Ivory-Cream Board */}
         <img
-          src={assetUrl('./assets/v2/postbattle/settle_frame_panel.png')}
+          src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
           alt=""
           className="v2-pb-frame-bg"
           aria-hidden="true"
@@ -659,20 +679,18 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
             onReturn();
           }}
         >
-          ×
+          <img
+            src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+            alt=""
+            className="v2-pb-close-img"
+          />
         </button>
 
-        {/* Top-Right Big Elemental Formula Badge: (水) 克 (火) */}
-        <div
-          className="v2-pb-formula-strip"
-          aria-label={`${counterPrimaryEl}属性克制${enemyPrimaryEl}属性`}
-        >
-          <ElementOrbBadge element={counterPrimaryEl} size={38} />
-          <span className="v2-pb-formula-verb">克</span>
-          <ElementOrbBadge element={enemyPrimaryEl} size={38} />
+        <div className="v2-pb-board-sub">
+          面对 Lv.{summary.defeatingEnemy.level} 【{enemySp.name}】，切换克制属性立刻反击！
         </div>
 
-        {/* 3-Slot Confrontation Stage: Counter Sprite -> >> 克 >> -> Enemy Sprite */}
+        {/* 3-Slot Confrontation Stage: Counter Sprite -> Formula + >> 克 >> -> Enemy Sprite */}
         <div className="v2-pb-defeat-arena">
           {/* Left: Recommended Counter Pet */}
           <div className="v2-pb-matchup-side">
@@ -681,7 +699,7 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
               <OpticalSprite
                 canonicalPath={counterSpritePath}
                 alt={summary.recommendedCounterName}
-                targetHeight={172}
+                targetHeight={164}
               />
             </div>
             <div className="v2-pb-matchup-caption">
@@ -692,17 +710,28 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
             </div>
           </div>
 
-          {/* Center: Bespoke Hand-Painted `>> (克) >>` Bronze-Gold Emblem */}
-          <div className="v2-pb-counter-emblem">
-            <div className="v2-pb-counter-core-glow" aria-hidden="true" />
-            <img
-              src={assetUrl('./assets/v2/postbattle/defeat_counter_badge.png')}
-              alt=""
-              className="v2-pb-counter-img"
-            />
-            <span className="v2-pb-counter-kanji" aria-hidden="true">
-              克
-            </span>
+          {/* Center: Unified Elemental Formula Badge + `>> (克) >>` Emblem */}
+          <div className="v2-pb-counter-center">
+            <div
+              className="v2-pb-formula-strip"
+              aria-label={`${counterPrimaryEl}属性克制${enemyPrimaryEl}属性`}
+            >
+              <ElementOrbBadge element={counterPrimaryEl} size={36} />
+              <span className="v2-pb-formula-verb">克</span>
+              <ElementOrbBadge element={enemyPrimaryEl} size={36} />
+            </div>
+
+            <div className="v2-pb-counter-emblem">
+              <div className="v2-pb-counter-core-glow" aria-hidden="true" />
+              <img
+                src={assetUrl('./assets/v2/postbattle/defeat_counter_badge.png')}
+                alt=""
+                className="v2-pb-counter-img"
+              />
+              <span className="v2-pb-counter-kanji" aria-hidden="true">
+                克
+              </span>
+            </div>
           </div>
 
           {/* Right: Defeating Enemy Sprite */}
@@ -712,7 +741,7 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
               <OpticalSprite
                 canonicalPath={enemySpritePath}
                 alt={enemySp.name}
-                targetHeight={172}
+                targetHeight={164}
                 flipX
               />
             </div>
@@ -730,7 +759,7 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
         {/* Bottom Concise Tactical Tip + Big Combat Power */}
         <div className="v2-pb-defeat-footer">
           <div className="v2-pb-defeat-tip">
-            优先派出【{counterPrimaryEl}】系精灵迎战【{enemySp.name}】，分配努力值后再战。
+            优先派出【{counterPrimaryEl}】系精灵迎战【{enemySp.name}】，特训后再战！
           </div>
           <div className="v2-pb-cp-readout">
             <span className="v2-pb-cp-label">阵容战斗力</span>

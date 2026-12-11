@@ -20,7 +20,7 @@ import {
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { getPwaInstallState, triggerNativeInstallPrompt } from '../../utils/pwaInstall.ts';
-import { ActionPlateButton, ElementOrbBadge } from '../postbattle/OpticalSprite.tsx';
+import { ActionPlateButton, getSunnyTile9SliceStyle } from '../postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import {
   createV2Timeline,
@@ -55,8 +55,7 @@ interface ParentsPillar {
   id: string;
   title: string;
   body: string;
-  iconPath?: string;
-  orbElement?: '草';
+  iconPath: string;
 }
 
 const PARENTS_PILLARS: readonly ParentsPillar[] = [
@@ -82,7 +81,7 @@ const PARENTS_PILLARS: readonly ParentsPillar[] = [
     id: 'warm',
     title: '文明友善岛',
     body: '一起守护健康温暖的趣丸岛，游玩遇到任何问题都可以随时反馈。',
-    orbElement: '草',
+    iconPath: './assets/v2/overworld/spot_heal.png',
   },
 ];
 
@@ -448,7 +447,7 @@ export const SplashV2: React.FC<SplashV2Props> = ({
         <span className="v2-sp-a11y-text">开始 START</span>
       </button>
 
-      {/* ── Overlay 1: 「收藏游戏」 Hand-Painted Anchored Plaque (`splash_fav`) ── */}
+      {/* ── Overlay 1: 「收藏游戏」 Sunny Hand-Painted Plaque (`splash_fav`) ── */}
       {openInfo === 'fav' && (
         <div
           ref={popoverRef}
@@ -459,11 +458,23 @@ export const SplashV2: React.FC<SplashV2Props> = ({
           onClick={(e) => e.stopPropagation()}
         >
           <img
-            src={assetUrl('./assets/v2/battle/tooltip_plaque.png')}
+            src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
             alt=""
             className="v2-sp-plaque-bg"
             aria-hidden="true"
           />
+          <button
+            type="button"
+            className="v2-sp-close-x v2-sp-close-x--corner"
+            aria-label="关闭收藏提示"
+            onClick={closeOverlay}
+          >
+            <img
+              src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+              alt=""
+              className="v2-sp-close-img"
+            />
+          </button>
           <div className="v2-sp-popover-inner">
             <div className="v2-sp-popover-head">
               <img
@@ -472,21 +483,19 @@ export const SplashV2: React.FC<SplashV2Props> = ({
                 className="v2-sp-popover-icon"
               />
               <h3 className="v2-sp-popover-title">收藏《少年精灵王》</h3>
-              <button
-                type="button"
-                className="v2-sp-close-x"
-                aria-label="关闭收藏提示"
-                onClick={closeOverlay}
-              >
-                ×
-              </button>
             </div>
 
-            <div className="v2-sp-hotkey-row" aria-label="快捷收藏键位">
-              <kbd className="v2-sp-kbd">{macShortcut ? '⌘ Cmd' : 'Ctrl'}</kbd>
-              <span className="v2-sp-kbd-plus">+</span>
-              <kbd className="v2-sp-kbd">D</kbd>
-              <span className="v2-sp-hotkey-note">一键加入书签栏</span>
+            <div
+              className="v2-sp-hotkey-row"
+              aria-label="快捷收藏键位"
+              style={getSunnyTile9SliceStyle(22, 12)}
+            >
+              <div className="v2-sp-hotkey-inner">
+                <kbd className="v2-sp-kbd">{macShortcut ? '⌘ Cmd' : 'Ctrl'}</kbd>
+                <span className="v2-sp-kbd-plus">+</span>
+                <kbd className="v2-sp-kbd">D</kbd>
+                <span className="v2-sp-hotkey-note">一键加入书签栏</span>
+              </div>
             </div>
 
             <p className="v2-sp-popover-body">
@@ -505,7 +514,7 @@ export const SplashV2: React.FC<SplashV2Props> = ({
         </div>
       )}
 
-      {/* ── Overlay 2: 「桌面图标」 Hand-Painted Anchored Plaque (`splash_desktop`) ── */}
+      {/* ── Overlay 2: 「桌面图标」 Sunny Hand-Painted Plaque (`splash_desktop`) ── */}
       {openInfo === 'desktop' && (
         <div
           ref={popoverRef}
@@ -516,11 +525,23 @@ export const SplashV2: React.FC<SplashV2Props> = ({
           onClick={(e) => e.stopPropagation()}
         >
           <img
-            src={assetUrl('./assets/v2/battle/tooltip_plaque.png')}
+            src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
             alt=""
             className="v2-sp-plaque-bg"
             aria-hidden="true"
           />
+          <button
+            type="button"
+            className="v2-sp-close-x v2-sp-close-x--corner"
+            aria-label="关闭桌面图标提示"
+            onClick={closeOverlay}
+          >
+            <img
+              src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+              alt=""
+              className="v2-sp-close-img"
+            />
+          </button>
           <div className="v2-sp-popover-inner">
             <div className="v2-sp-popover-head">
               <img
@@ -529,14 +550,6 @@ export const SplashV2: React.FC<SplashV2Props> = ({
                 className="v2-sp-popover-icon"
               />
               <h3 className="v2-sp-popover-title">{pwaState.guideTitle}</h3>
-              <button
-                type="button"
-                className="v2-sp-close-x"
-                aria-label="关闭桌面图标提示"
-                onClick={closeOverlay}
-              >
-                ×
-              </button>
             </div>
 
             <p className={`v2-sp-popover-body${desktopFeedback ? ' v2-sp-popover-body--ok' : ''}`}>
@@ -564,7 +577,7 @@ export const SplashV2: React.FC<SplashV2Props> = ({
         </div>
       )}
 
-      {/* ── Overlay 3: 「家长须知」 Hand-Painted Chamfered Covenant Frame (`splash_parents`) ── */}
+      {/* ── Overlay 3: 「家长须知」 Sunny Hand-Painted Covenant Board (`splash_parents`) ── */}
       {openInfo === 'parents' && (
         <div
           className="v2-sp-parents-scrim"
@@ -580,6 +593,12 @@ export const SplashV2: React.FC<SplashV2Props> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="v2-sp-parents-crest">
+              <img
+                src={assetUrl('./assets/v2/story/story_nameplate_sky.png')}
+                alt=""
+                className="v2-sp-parents-crest-bg"
+                aria-hidden="true"
+              />
               <div className="v2-sp-parents-crest-row">
                 <img
                   src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
@@ -593,11 +612,10 @@ export const SplashV2: React.FC<SplashV2Props> = ({
                   className="v2-sp-parents-crest-icon"
                 />
               </div>
-              <div className="v2-sp-parents-sub">绿色健康 · 零充值扣费 · 护眼成长精灵世界</div>
             </div>
 
             <img
-              src={assetUrl('./assets/v2/postbattle/settle_frame_panel.png')}
+              src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
               alt=""
               className="v2-sp-plaque-bg"
               aria-hidden="true"
@@ -609,22 +627,28 @@ export const SplashV2: React.FC<SplashV2Props> = ({
               aria-label="关闭家长须知"
               onClick={closeOverlay}
             >
-              ×
+              <img
+                src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+                alt=""
+                className="v2-sp-close-img"
+              />
             </button>
+
+            <div className="v2-sp-parents-sub">绿色健康 · 零充值扣费 · 护眼成长精灵世界</div>
 
             <div className="v2-sp-parents-grid">
               {PARENTS_PILLARS.map((item) => (
-                <div key={item.id} className="v2-sp-pillar">
+                <div
+                  key={item.id}
+                  className="v2-sp-pillar"
+                  style={getSunnyTile9SliceStyle(28, 14)}
+                >
                   <div className="v2-sp-pillar-icon-wrap">
-                    {item.orbElement ? (
-                      <ElementOrbBadge element={item.orbElement} size={38} />
-                    ) : (
-                      <img
-                        src={assetUrl(item.iconPath!)}
-                        alt=""
-                        className="v2-sp-pillar-icon"
-                      />
-                    )}
+                    <img
+                      src={assetUrl(item.iconPath)}
+                      alt=""
+                      className="v2-sp-pillar-icon"
+                    />
                   </div>
                   <div className="v2-sp-pillar-copy">
                     <div className="v2-sp-pillar-title">{item.title}</div>

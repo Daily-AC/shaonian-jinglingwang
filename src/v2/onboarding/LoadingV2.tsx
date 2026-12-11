@@ -76,25 +76,6 @@ const DEMO_STAGE_LABELS: ReadonlyArray<{ minPct: number; text: string }> = [
 const TIP_ROTATE_MS = 4600;
 const DEMO_DURATION_MS = 5400;
 
-function formatByteProgress(doneBytes: number, totalBytes: number): string {
-  if (totalBytes <= 0) return '';
-  const safeDone = Math.min(totalBytes, Math.max(0, doneBytes));
-  const mb = 1024 * 1024;
-  if (totalBytes >= mb) {
-    return `${(safeDone / mb).toFixed(1)} / ${(totalBytes / mb).toFixed(1)} MB`;
-  }
-  const kb = 1024;
-  return `${Math.round(safeDone / kb)} / ${Math.max(1, Math.round(totalBytes / kb))} KB`;
-}
-
-function formatSpeed(speedBps: number): string {
-  if (!Number.isFinite(speedBps) || speedBps <= 0) return '';
-  const mb = 1024 * 1024;
-  if (speedBps >= mb) return `${(speedBps / mb).toFixed(1)} MB/s`;
-  if (speedBps >= 1024) return `${Math.round(speedBps / 1024)} KB/s`;
-  return `${Math.round(speedBps)} B/s`;
-}
-
 function demoLabelForPercent(pct: number, fallbackTitle?: string): string {
   if (fallbackTitle) return fallbackTitle;
   let label = DEMO_STAGE_LABELS[0].text;
@@ -145,13 +126,13 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
   const [status, setStatus] = useState<LoadingStageStatus>(initialComputedStatus);
   const [statusLabel, setStatusLabel] = useState<string>(() => {
     if (presetState === 'complete') return '精灵世界已准备就绪！';
-    if (presetState === 'error') return '部分资源加载超时，请检查网络后重试';
+    if (presetState === 'error') return '连接有点卡壳，再试一次吧！';
     return demoLabelForPercent(initialComputedPct, statusHeading);
   });
   const [metaText, setMetaText] = useState<string>('');
   const [tipIndex, setTipIndex] = useState(0);
   const [starCount, setStarCount] = useState(0);
-  const [interacted, setInteracted] = useState(false);
+  const [pixiContentReady, setPixiContentReady] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
   const [cheerToast, setCheerToast] = useState<string | null>(null);
   const cheerTimerRef = useRef<number | null>(null);
@@ -179,7 +160,6 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       } catch {
         // Silent fallback in headless / muted sessions
       }
-      setInteracted(true);
       setStarCount(ev.starCount);
       if (ev.kind === 'companion' && ev.companionName) {
         setCheerToast(`${ev.companionName} 为充能注入了星光！`);
@@ -195,6 +175,9 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       quality: getV2QualityState(),
       onInteract: handleInteract,
       onBackendReady: (b) => onStageReady?.({ backend: b }),
+      onContentReady: () => {
+        if (!cancelled) setPixiContentReady(true);
+      },
     }).then((ctrl) => {
       if (cancelled) {
         ctrl.destroy();
@@ -267,7 +250,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       setPercent(p);
       setStatus('loading');
       setStatusLabel(demoLabelForPercent(p, statusHeading));
-      setMetaText('已缓存 15.2 / 24.0 MB · 4.8 MB/s');
+      setMetaText('火心兔正在为你点亮趣丸岛航标……');
       return undefined;
     }
 
@@ -275,15 +258,15 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       setPercent(100);
       setStatus('complete');
       setStatusLabel('精灵世界已准备就绪！');
-      setMetaText('本地资源缓存完整 · 下次进入秒开');
+      setMetaText('趣丸岛已经就位，准备出发！');
       return undefined;
     }
 
     if (effectivePreset === 'error') {
       setPercent(56);
       setStatus('error');
-      setStatusLabel('部分资源加载超时，请检查网络后重试');
-      setMetaText('已完成 41 / 72 项资源 · 3 项拉取失败');
+      setStatusLabel('连接有点卡壳，再试一次吧！');
+      setMetaText('可点击重新加载，或先跳过预加载直接登岛');
       return undefined;
     }
 
@@ -350,15 +333,9 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
           if (ac.signal.aborted) return;
           const pct = Math.max(4, Math.min(99, Math.round(snap.percent)));
           setPercent(pct);
-          setStatusLabel(
-            snap.totalFiles > 0
-              ? `${snap.title}（${snap.doneFiles}/${snap.totalFiles}）`
-              : snap.title,
-          );
-          const bytesStr = formatByteProgress(snap.downloadedBytes, snap.totalBytes);
-          const speedStr = formatSpeed(snap.speedBps);
+          setStatusLabel(snap.title || demoLabelForPercent(pct, statusHeading));
           setMetaText(
-            bytesStr ? (speedStr ? `已加载 ${bytesStr} · ${speedStr}` : `已加载 ${bytesStr}`) : '',
+            snap.totalFiles > 0 ? `正在整理岛屿画卷（${snap.doneFiles}/${snap.totalFiles}）` : '',
           );
         },
       })
@@ -367,8 +344,8 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
           if (finalSnap.failedFiles > 0 && finalSnap.failedFiles >= Math.max(3, finalSnap.totalFiles * 0.25)) {
             setPercent(Math.max(12, Math.min(94, Math.round(finalSnap.percent))));
             setStatus('error');
-            setStatusLabel('部分资源加载超时，请检查网络后重试');
-            setMetaText(`已完成 ${finalSnap.doneFiles}/${finalSnap.totalFiles} 项 · ${finalSnap.failedFiles} 项失败`);
+            setStatusLabel('连接有点卡壳，再试一次吧！');
+            setMetaText('可点击重新加载，或先跳过预加载直接登岛');
             return;
           }
 
@@ -384,21 +361,19 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
               if (t < 1) {
                 rafRef.current = requestAnimationFrame(sweep);
               } else {
-                markComplete('全部本地资源已就绪');
+                markComplete('趣丸岛已经就位，准备出发！');
               }
             };
             rafRef.current = requestAnimationFrame(sweep);
           } else {
-            markComplete(
-              finalSnap.totalFiles > 0 ? `已就绪 ${finalSnap.doneFiles}/${finalSnap.totalFiles} 项资源` : '',
-            );
+            markComplete('趣丸岛已经就位，准备出发！');
           }
         })
         .catch(() => {
           if (ac.signal.aborted) return;
           setStatus('error');
-          setStatusLabel('网络连接中断，无法读取资源清单');
-          setMetaText('可重试加载或跳过预加载直接进入');
+          setStatusLabel('连接有点卡壳，再试一次吧！');
+          setMetaText('可点击重新加载，或先跳过预加载直接登岛');
         });
 
       return () => {
@@ -425,13 +400,12 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       const pct = Math.min(100, Math.round(eased * 100));
       setPercent(pct);
       setStatusLabel(demoLabelForPercent(pct, statusHeading));
-      const simMb = (pct / 100) * 24.0;
-      setMetaText(pct < 100 ? `已缓存 ${simMb.toFixed(1)} / 24.0 MB · 4.6 MB/s` : '本地资源缓存完整 · 下次进入秒开');
+      setMetaText(pct < 100 ? '火心兔正在为你点亮趣丸岛航标……' : '趣丸岛已经就位，准备出发！');
 
       if (rawT < 1) {
         rafRef.current = requestAnimationFrame(tickDemo);
       } else {
-        markComplete('本地资源缓存完整 · 下次进入秒开');
+        markComplete('趣丸岛已经就位，准备出发！');
       }
     };
 
@@ -480,6 +454,9 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
   }, []);
 
   const displayPercent = Math.max(0, Math.min(100, Math.round(percent)));
+  const litBallsCount = displayPercent >= 100 ? 9 : Math.floor((displayPercent / 100) * 9);
+  const activeBallIdx = Math.min(8, litBallsCount);
+  const companionLeftPx = 264 + activeBallIdx * 94;
 
   return (
     <div
@@ -490,7 +467,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       role="region"
       aria-label="少年精灵王加载舞台"
     >
-      {/* Atmospheric dimmed full-bleed key-art backdrop (zero blur flicker) */}
+      {/* Sunny daylight full-bleed key-art backdrop with bright warm mist veil */}
       <img
         src={assetUrl(backdropPath)}
         alt=""
@@ -500,6 +477,50 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       />
       <div className="v2-ld-scrim" aria-hidden="true" />
 
+      {/* Frame-0 instant painted 9-ball & companion fallback (zero cold-start blank void before Pixi paints) */}
+      {!pixiContentReady && (
+        <div className="v2-ld-instant-stage" aria-hidden="true">
+          <div className="v2-ld-instant-rail">
+            <div
+              className="v2-ld-instant-rail-fill"
+              style={{ width: `${displayPercent}%` }}
+            />
+          </div>
+          <div className="v2-ld-instant-balls">
+            {Array.from({ length: 9 }).map((_, idx) => {
+              const isLit = idx < litBallsCount;
+              const isActive = idx === activeBallIdx && displayPercent < 100;
+              return (
+                <div key={idx} className="v2-ld-instant-ball-slot">
+                  {(isLit || isActive) && (
+                    <img
+                      src={assetUrl('./assets/v2/loading/ball_corona.png')}
+                      alt=""
+                      className="v2-ld-instant-corona"
+                    />
+                  )}
+                  <img
+                    src={assetUrl(
+                      isLit
+                        ? './assets/v2/loading/ball_lit.png'
+                        : './assets/v2/loading/ball_dormant.png',
+                    )}
+                    alt=""
+                    className="v2-ld-instant-ball"
+                  />
+                </div>
+              );
+            })}
+          </div>
+          <img
+            src={assetUrl('./assets/sprites/huoxintu.png')}
+            alt=""
+            className="v2-ld-instant-companion"
+            style={{ left: `${companionLeftPx}px` }}
+          />
+        </div>
+      )}
+
       {/* Live PixiJS v8 interactive 9-ball & optically anchored companion stage */}
       <div
         ref={pixiHostRef}
@@ -507,7 +528,18 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
         data-testid="v2-loading-pixi-host"
       />
 
-      {/* Luminous floating typography — ZERO boxy rectangular plaques */}
+      {/* Error comic sweat-drop emote anchored near perched companion */}
+      {status === 'error' && (
+        <img
+          src={assetUrl('./assets/v2/story/emote_sweat.png')}
+          alt=""
+          aria-hidden="true"
+          className="v2-ld-error-sweat"
+          style={{ left: `${companionLeftPx + 36}px` }}
+        />
+      )}
+
+      {/* Sunny comic typography & painted tip ribbon */}
       <div className="v2-ld-overlay">
         <div className="v2-ld-percent-row" aria-live="polite">
           <span
@@ -539,7 +571,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
           {metaText && <p className="v2-ld-status-meta">{metaText}</p>}
         </div>
 
-        {/* Recovery or completion hand-painted CTAs (only appear when user action is appropriate) */}
+        {/* Recovery or completion hand-painted CTAs */}
         {status === 'error' && (
           <div className="v2-ld-actions" data-testid="v2-loading-error-actions">
             <ActionPlateButton
@@ -550,7 +582,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
             />
             <ActionPlateButton
               tone="bronze"
-              label="跳过预加载进入"
+              label="先直接进入"
               onClick={onComplete}
               dataAttrs={{ 'data-testid': 'v2-loading-skip' }}
             />
@@ -574,21 +606,28 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
           </div>
         )}
 
-        {/* Borderless floating adventure tip (zero background rectangle) */}
-        <button
-          type="button"
-          className="v2-ld-tip-btn"
-          onClick={handleCycleTip}
-          data-testid="v2-loading-tip"
-        >
-          <span className="v2-ld-tip-star" aria-hidden="true">✦</span>
-          <span className="v2-ld-tip-text">{ADVENTURE_TIPS[tipIndex]}</span>
-        </button>
-
-        {status === 'loading' && !interacted && (
-          <p className="v2-ld-micro-hint">
-            点击精灵球或伴行精灵可汇聚星光 · 点击小贴士切换 · 按 ESC 返回
-          </p>
+        {/* Painted sunny cream adventure tip ribbon (hidden during error recovery) */}
+        {status !== 'error' && (
+          <button
+            type="button"
+            className="v2-ld-tip-btn"
+            onClick={handleCycleTip}
+            data-testid="v2-loading-tip"
+          >
+            <img
+              src={assetUrl('./assets/v2/overworld/sunny_quest_pill.png')}
+              alt=""
+              className="v2-ld-tip-bg"
+              aria-hidden="true"
+            />
+            <img
+              src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
+              alt=""
+              className="v2-ld-tip-star-img"
+              aria-hidden="true"
+            />
+            <span className="v2-ld-tip-text">{ADVENTURE_TIPS[tipIndex]}</span>
+          </button>
         )}
       </div>
     </div>

@@ -25,6 +25,7 @@ import { createV2Timeline, getV2QualityState } from '../runtime/qualityManager.t
 import {
   ActionPlateButton,
   ElementOrbBadge,
+  getSunnyTile9SliceStyle,
   OpticalSprite,
   SculptedRibbon,
 } from './OpticalSprite.tsx';
@@ -216,25 +217,33 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
       <div className="v2-pb-scrim" aria-hidden="true" />
 
       <div ref={cardRef} className="v2-pb-frame-wrap v2-pb-frame-wrap--ev">
-        {/* Top Floating Golden EV Pool Shield Badge */}
+        {/* Top Floating Sunny Sky-Blue EV Pool Ribbon */}
         <div ref={shieldRef} className="v2-pb-ev-pool-banner" data-v2-ev-pool={evPool}>
           <img
-            src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
+            src={assetUrl('./assets/v2/story/story_nameplate_sky.png')}
             alt=""
-            className="v2-pb-ev-shield-icon"
+            className="v2-pb-ev-pool-bg"
+            aria-hidden="true"
           />
-          <div className="v2-pb-ev-pool-text">
-            <span className="v2-pb-ev-pool-label">待分配努力值</span>
-            <span className="v2-pb-ev-pool-num">{evPool}</span>
+          <div className="v2-pb-ev-pool-row">
+            <img
+              src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
+              alt=""
+              className="v2-pb-ev-shield-icon"
+            />
+            <div className="v2-pb-ev-pool-text">
+              <span className="v2-pb-ev-pool-label">待分配努力值</span>
+              <span className="v2-pb-ev-pool-num">{evPool}</span>
+            </div>
+            {totalSpent > 0 && (
+              <span className="v2-pb-ev-spent-tag">本次已投入 {totalSpent}</span>
+            )}
           </div>
-          {totalSpent > 0 && (
-            <span className="v2-pb-ev-spent-tag">本次已投入 {totalSpent}</span>
-          )}
         </div>
 
-        {/* Hand-Painted Asymmetric Chamfered Frame */}
+        {/* Sunny Warm Ivory-Cream Board */}
         <img
-          src={assetUrl('./assets/v2/postbattle/settle_frame_panel.png')}
+          src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
           alt=""
           className="v2-pb-frame-bg"
           aria-hidden="true"
@@ -249,7 +258,11 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
             onClose();
           }}
         >
-          ×
+          <img
+            src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+            alt=""
+            className="v2-pb-close-img"
+          />
         </button>
 
         <div className="v2-pb-ev-grid">
@@ -274,7 +287,7 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
                 <OpticalSprite
                   canonicalPath={spritePath}
                   alt={sp.name}
-                  targetHeight={158}
+                  targetHeight={152}
                 />
               </div>
 
@@ -294,7 +307,7 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
 
             {/* Pet Nameplate + CP Readout */}
             <div className="v2-pb-hero-meta">
-              <ElementOrbBadge element={primaryEl} size={34} />
+              <ElementOrbBadge element={primaryEl} size={32} />
               <span className="v2-pb-hero-name">{sp.name}</span>
               <img
                 src={assetUrl(
@@ -314,8 +327,8 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
               {cpDelta > 0 && <span className="v2-pb-ev-cp-delta">+{cpDelta}</span>}
             </div>
 
-            {/* Compact 2×3 Real-Time Base Stat Preview */}
-            <div className="v2-pb-live-stats-grid">
+            {/* Painted 9-Slice Compact 2×3 Real-Time Base Stat Card (Zero Stretch!) */}
+            <div className="v2-pb-live-stats-grid" style={getSunnyTile9SliceStyle(26, 12)}>
               {EV_STAT_ROWS.map((row) => {
                 const val = statsNow[row.key];
                 const diff = val - statsBase[row.key];
@@ -334,44 +347,80 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
               })}
             </div>
 
+            {/* Painted Mini Portrait Party Switcher (replaces banned pagination dots!) */}
             {draftParty.length > 1 && (
-              <div className="v2-pb-pet-pager">
-                {draftParty.map((p, idx) => (
-                  <button
-                    key={p.uid}
-                    type="button"
-                    aria-label={`选择 ${getSpecies(p.speciesId).name}`}
-                    className={`v2-pb-pet-dot${idx === selectedIdx ? ' v2-pb-pet-dot--active' : ''}`}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setSelectedIdx(idx);
-                    }}
-                  />
-                ))}
+              <div className="v2-pb-party-thumbs" role="tablist" aria-label="切换队伍精灵">
+                {draftParty.map((p, idx) => {
+                  const pSp = getSpecies(p.speciesId);
+                  const active = idx === selectedIdx;
+                  return (
+                    <button
+                      key={p.uid}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-label={`选择 ${pSp.name}`}
+                      className={`v2-pb-party-thumb${active ? ' v2-pb-party-thumb--active' : ''}`}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setSelectedIdx(idx);
+                      }}
+                    >
+                      <img
+                        src={assetUrl(
+                          active
+                            ? './assets/v2/story/stamp_active_gold.png'
+                            : './assets/v2/overworld/sunny_drawer_tile.png',
+                        )}
+                        alt=""
+                        className="v2-pb-party-thumb-bg"
+                        aria-hidden="true"
+                      />
+                      <img
+                        src={assetUrl(getSpriteAssetPath(p.speciesId, isSpriteShiny(p)))}
+                        alt={pSp.name}
+                        className="v2-pb-party-thumb-sprite"
+                      />
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
 
-          {/* RIGHT COLUMN: Step Selector + 2×3 Brushed-Gold EV Rows + Totals */}
+          {/* RIGHT COLUMN: Step Selector + 2×3 Sunny 3-Slice EV Rows + Totals */}
           <div className="v2-pb-ev-right">
             <div className="v2-pb-ev-toolbar">
-              <span className="v2-pb-ev-toolbar-title">努力值锻造面板</span>
+              <span className="v2-pb-ev-toolbar-title">潜能特训</span>
               <div className="v2-pb-step-group" role="group" aria-label="单次投入步长">
                 <span className="v2-pb-step-kicker">单次：</span>
-                {STEP_OPTIONS.map((opt) => (
-                  <button
-                    key={String(opt.id)}
-                    type="button"
-                    data-v2-ev-step={String(opt.id)}
-                    className={`v2-pb-step-btn${stepChoice === opt.id ? ' v2-pb-step-btn--active' : ''}`}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setStepChoice(opt.id);
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                {STEP_OPTIONS.map((opt) => {
+                  const active = stepChoice === opt.id;
+                  return (
+                    <button
+                      key={String(opt.id)}
+                      type="button"
+                      data-v2-ev-step={String(opt.id)}
+                      className={`v2-pb-step-btn${active ? ' v2-pb-step-btn--active' : ''}`}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setStepChoice(opt.id);
+                      }}
+                    >
+                      <img
+                        src={assetUrl(
+                          active
+                            ? './assets/v2/story/tab_active_gold.png'
+                            : './assets/v2/story/tab_idle_sky.png',
+                        )}
+                        alt=""
+                        className="v2-pb-step-bg"
+                        aria-hidden="true"
+                      />
+                      <span className="v2-pb-step-label">{opt.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -392,7 +441,6 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
                   >
                     <SculptedRibbon
                       label={row.shortLabel}
-                      bladeMinWidth={94}
                       variant="ev"
                       className="v2-pb-ev-r3"
                     >
@@ -417,7 +465,7 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
                       onClick={() => handleAllocate(row.key)}
                     >
                       <img
-                        src={assetUrl('./assets/v2/postbattle/settle_plus_coin.png')}
+                        src={assetUrl('./assets/v2/postbattle/sunny_plus_orb.png')}
                         alt=""
                         className="v2-pb-plus-coin-img"
                       />
@@ -448,15 +496,16 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
           </div>
         </div>
 
-        {/* Bottom Symmetrical Chamfered Action Buttons */}
+        {/* Bottom Sunny Action Buttons (Undo appears only when points are spent!) */}
         <div className="v2-pb-actions-bar">
-          <ActionPlateButton
-            tone="bronze"
-            label="撤回本次"
-            disabled={totalSpent <= 0}
-            dataAttrs={{ 'data-v2-ev-action': 'undo' }}
-            onClick={handleUndo}
-          />
+          {totalSpent > 0 && (
+            <ActionPlateButton
+              tone="bronze"
+              label="撤回本次"
+              dataAttrs={{ 'data-v2-ev-action': 'undo' }}
+              onClick={handleUndo}
+            />
+          )}
           <ActionPlateButton
             tone="gold"
             label="确认写入"

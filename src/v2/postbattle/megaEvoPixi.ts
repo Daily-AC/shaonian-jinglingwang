@@ -149,10 +149,10 @@ export async function mountMegaEvoStage(
     cameraLayer.addChild(bgSprite);
   }
 
-  // 2. Twilight veil overlay to elevate ritual luminescence
+  // 2. Subtle airy twilight tint to frame ritual light without blacking out the sky sanctuary
   const darkenOverlay = new Graphics();
-  darkenOverlay.rect(-120, -120, STAGE_W + 240, STAGE_H + 240).fill(0x070a1c);
-  darkenOverlay.alpha = 0.28;
+  darkenOverlay.rect(-120, -120, STAGE_W + 240, STAGE_H + 240).fill(0x13244a);
+  darkenOverlay.alpha = 0.16;
   cameraLayer.addChild(darkenOverlay);
 
   // 3. Altar assembly (moves smoothly from center x=640 -> left x=368 after reveal)
@@ -202,6 +202,21 @@ export async function mountMegaEvoStage(
   groundShadow.ellipse(0, -5, 74, 17).fill({ color: 0x2a1b44, alpha: 0.34 });
   altarGroup.addChild(groundShadow);
 
+  // Sky-piercing prismatic light pillar BEHIND the creature so the sprite never washes out!
+  const pillarSprite = pillarTex ? new Sprite(pillarTex) : null;
+  let pillarBaseScaleX = 1;
+  let pillarBaseScaleY = 1;
+  if (pillarSprite && pillarTex) {
+    pillarSprite.anchor.set(0.5, 0.87);
+    pillarSprite.position.set(0, 14);
+    pillarBaseScaleY = 640 / Math.max(1, pillarTex.height);
+    pillarBaseScaleX = 250 / Math.max(1, pillarTex.width);
+    pillarSprite.scale.set(pillarBaseScaleX * 0.14, pillarBaseScaleY);
+    pillarSprite.blendMode = 'screen';
+    pillarSprite.alpha = 0;
+    altarGroup.addChild(pillarSprite);
+  }
+
   // Optical-aligned Pre-Evolution & Mega-Evolution sprites + incandescent white spirit silhouettes
   const fromPlace = resolveSpritePlacement(options.fromSpritePath, 0, -6, 232, false);
   const toPlace = resolveSpritePlacement(options.toSpritePath, 0, -6, 266, false);
@@ -229,29 +244,14 @@ export async function mountMegaEvoStage(
 
   altarGroup.addChild(fromBase.sp, fromGlow.sp, toBase.sp, toGlow.sp);
 
-  // Sky-piercing prismatic light pillar (normal/screen preserves vibrant cyan-violet-gold rainbow edges without clipping!)
-  const pillarSprite = pillarTex ? new Sprite(pillarTex) : null;
-  let pillarBaseScaleX = 1;
-  let pillarBaseScaleY = 1;
-  if (pillarSprite && pillarTex) {
-    pillarSprite.anchor.set(0.5, 0.87);
-    pillarSprite.position.set(0, 14);
-    pillarBaseScaleY = 660 / Math.max(1, pillarTex.height);
-    pillarBaseScaleX = 280 / Math.max(1, pillarTex.width);
-    pillarSprite.scale.set(pillarBaseScaleX * 0.14, pillarBaseScaleY);
-    pillarSprite.blendMode = 'normal';
-    pillarSprite.alpha = 0;
-    altarGroup.addChild(pillarSprite);
-  }
-
-  // Descending winged prism relic crystal
+  // Descending winged prism relic crystal (crowns cleanly above creature's head)
   const crystalSprite = crystalTex ? new Sprite(crystalTex) : null;
-  let crystalBaseScale = 0.56;
+  let crystalBaseScale = 0.52;
   if (crystalSprite && crystalTex) {
     crystalSprite.anchor.set(0.5);
-    crystalBaseScale = 192 / Math.max(1, crystalTex.width);
+    crystalBaseScale = 164 / Math.max(1, crystalTex.width);
     crystalSprite.scale.set(crystalBaseScale);
-    crystalSprite.position.set(0, -420);
+    crystalSprite.position.set(0, -450);
     crystalSprite.alpha = 0;
     altarGroup.addChild(crystalSprite);
   }
@@ -431,7 +431,7 @@ export async function mountMegaEvoStage(
   const resetVisualState = () => {
     cameraLayer.scale.set(1);
     cameraLayer.position.set(STAGE_W / 2, STAGE_H / 2);
-    darkenOverlay.alpha = 0.28;
+    darkenOverlay.alpha = 0.16;
     altarGroup.position.set(ALTAR_CENTER_X, ALTAR_GROUND_Y);
     fromBase.sp.alpha = 1;
     fromBase.sp.scale.set(fromBase.sx, fromBase.sy);
@@ -454,7 +454,7 @@ export async function mountMegaEvoStage(
       pillarSprite.alpha = 0;
     }
     if (crystalSprite) {
-      crystalSprite.position.set(0, -420);
+      crystalSprite.position.set(0, -450);
       crystalSprite.scale.set(crystalBaseScale);
       crystalSprite.alpha = 0;
     }
@@ -476,7 +476,7 @@ export async function mountMegaEvoStage(
     activeTl = null;
     resetVisualState();
     cameraLayer.scale.set(1.02);
-    darkenOverlay.alpha = 0.24;
+    darkenOverlay.alpha = 0.12;
     altarGroup.position.set(ALTAR_REVEALED_X, ALTAR_GROUND_Y);
     fromBase.sp.alpha = 0;
     toBase.sp.alpha = 1;
@@ -518,8 +518,8 @@ export async function mountMegaEvoStage(
 
     const rScaleFull = runeTex ? 520 / Math.max(1, runeTex.width) : 1;
 
-    // PHASE 1 (0.00 - 0.70s): Sanctuary dims, rune circle blooms, winged prism relic descends
-    tl.to(darkenOverlay, { alpha: 0.66, duration: 0.62, ease: 'power2.out' }, 0)
+    // PHASE 1 (0.00 - 0.70s): Sanctuary dims softly, rune circle blooms, winged prism relic crowns above
+    tl.to(darkenOverlay, { alpha: 0.42, duration: 0.62, ease: 'power2.out' }, 0)
       .to(cameraLayer.scale, { x: 1.11, y: 1.11, duration: 0.72, ease: 'power2.inOut' }, 0)
       .to(animState, { orbitAlpha: 0.92, duration: 0.55, ease: 'power2.out' }, 0.12);
 
@@ -528,20 +528,20 @@ export async function mountMegaEvoStage(
         .to(runeSprite.scale, { x: rScaleFull * 1.04, y: rScaleFull * 1.04, duration: 0.58, ease: 'back.out(1.4)' }, 0.06);
     }
     if (crystalSprite) {
-      tl.to(crystalSprite, { alpha: 1, y: -272, duration: 0.62, ease: 'power3.out' }, 0.05)
-        .to(crystalSprite.scale, { x: crystalBaseScale * 1.24, y: crystalBaseScale * 1.24, duration: 0.34, ease: 'sine.inOut' }, 0.72)
-        .to(crystalSprite, { alpha: 0, y: -230, duration: 0.28, ease: 'power2.in' }, 1.26);
+      tl.to(crystalSprite, { alpha: 1, y: -332, duration: 0.62, ease: 'power3.out' }, 0.05)
+        .to(crystalSprite.scale, { x: crystalBaseScale * 1.18, y: crystalBaseScale * 1.18, duration: 0.34, ease: 'sine.inOut' }, 0.72)
+        .to(crystalSprite, { alpha: 0, y: -308, duration: 0.28, ease: 'power2.in' }, 1.26);
     }
 
-    // PHASE 2 (0.72 - 1.72s): Sky-piercing prismatic light pillar + spirit silhouette ignition
+    // PHASE 2 (0.72 - 1.72s): Sky-piercing prismatic light pillar behind hero + spirit silhouette ignition
     tl.call(() => {
       if (!destroyed) audio.playSfx('evolve');
     }, undefined, 0.74);
 
     if (pillarSprite) {
-      tl.to(pillarSprite, { alpha: 0.84, duration: 0.24, ease: 'power2.out' }, 0.74)
-        .to(pillarSprite.scale, { x: pillarBaseScaleX * 1.26, duration: 0.36, ease: 'expo.out' }, 0.74)
-        .to(pillarSprite.scale, { x: pillarBaseScaleX * 1.02, duration: 0.55, ease: 'sine.inOut' }, 1.12);
+      tl.to(pillarSprite, { alpha: 0.56, duration: 0.24, ease: 'power2.out' }, 0.74)
+        .to(pillarSprite.scale, { x: pillarBaseScaleX * 1.04, duration: 0.36, ease: 'expo.out' }, 0.74)
+        .to(pillarSprite.scale, { x: pillarBaseScaleX * 0.88, duration: 0.55, ease: 'sine.inOut' }, 1.12);
     }
 
     tl.to(animState, { helixAlpha: 1, tremor: 0.45, duration: 0.45, ease: 'power2.out' }, 0.78)
@@ -564,7 +564,7 @@ export async function mountMegaEvoStage(
       if (pillarSprite) {
         tl.to(
           pillarSprite.scale,
-          { x: pillarBaseScaleX * (showMega ? 1.52 : 1.06), duration: dur * 0.8, ease: 'power2.out' },
+          { x: pillarBaseScaleX * (showMega ? 1.14 : 0.86), duration: dur * 0.8, ease: 'power2.out' },
           tCursor,
         );
       }
@@ -591,12 +591,12 @@ export async function mountMegaEvoStage(
       )
       .to(flashOverlay, { alpha: 0, duration: 0.42, ease: 'power2.out' }, burstAt + 0.14)
       .to(animState, { tremor: 0, helixAlpha: 0.28, revealIdle: 1, duration: 0.45, ease: 'power2.out' }, burstAt + 0.14)
-      .to(darkenOverlay, { alpha: 0.24, duration: 0.55, ease: 'power2.out' }, burstAt + 0.14)
+      .to(darkenOverlay, { alpha: 0.12, duration: 0.55, ease: 'power2.out' }, burstAt + 0.14)
       .to(cameraLayer.scale, { x: 1.02, y: 1.02, duration: 0.62, ease: 'power3.out' }, burstAt + 0.14);
 
     if (pillarSprite) {
-      tl.to(pillarSprite, { alpha: 0.18, duration: 0.52, ease: 'power2.out' }, burstAt + 0.14)
-        .to(pillarSprite.scale, { x: pillarBaseScaleX * 0.72, duration: 0.52, ease: 'power2.out' }, burstAt + 0.14);
+      tl.to(pillarSprite, { alpha: 0.14, duration: 0.52, ease: 'power2.out' }, burstAt + 0.14)
+        .to(pillarSprite.scale, { x: pillarBaseScaleX * 0.66, duration: 0.52, ease: 'power2.out' }, burstAt + 0.14);
     }
 
     if (rainbowHalo && options.shiny5P) {

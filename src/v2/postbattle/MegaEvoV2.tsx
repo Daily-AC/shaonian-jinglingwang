@@ -27,6 +27,7 @@ import {
 import {
   ActionPlateButton,
   ElementOrbBadge,
+  getSunnyTile9SliceStyle,
   SculptedRibbon,
 } from './OpticalSprite.tsx';
 import {
@@ -192,6 +193,10 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
   }, [candidate, fullFriendship, runSeq, onStageReady]);
 
   const toPrimaryEl = evoResult.toSp.types[0] ?? candidate.element;
+  const showQaDock = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('qa') === '1';
+  }, []);
 
   return (
     <div
@@ -219,7 +224,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
           <div className="v2-pb-mega-heading-copy">
             <span className="v2-pb-mega-kicker">
               {!isRevealed
-                ? 'MEGA EVOLUTION · 羁绊共鸣'
+                ? '超进化觉醒 · 羁绊共鸣'
                 : fullFriendship
                   ? '满亲密共鸣 · 五品异色超进化觉醒！'
                   : '超进化觉醒完成！'}
@@ -230,21 +235,21 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
           </div>
         </div>
 
-        {/* Escape Hatch: Skip Ritual or Return */}
+        {/* Quiet Top-Right Ticket: Skip or Return */}
         {!showStatPlaque ? (
           <ActionPlateButton
             tone="bronze"
             size="sm"
-            label="跳过演出"
+            label="跳过"
             className="v2-pb-mega-top-action"
             dataAttrs={{ 'data-v2-mega-skip': '1' }}
             onClick={handleSkip}
           />
         ) : (
           <ActionPlateButton
-            tone="sapphire"
+            tone="bronze"
             size="sm"
-            label="返回 (ESC)"
+            label="返回"
             className="v2-pb-mega-top-action"
             dataAttrs={{ 'data-v2-mega-exit': '1' }}
             onClick={() => {
@@ -258,30 +263,50 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
       {/* Left Bottom Hero Name Callout (after reveal, tucked cleanly below pedestal) */}
       {showStatPlaque && (
         <div className="v2-pb-mega-hero-badge">
-          <ElementOrbBadge element={toPrimaryEl} size={34} />
-          <span className="v2-pb-mega-hero-name">{evoResult.toSp.name}</span>
-          <span className="v2-pb-mega-hero-lv">Lv.{candidate.level}</span>
-          {evoResult.res.promotedToShiny5P && (
-            <span className="v2-pb-mega-shiny-tag">五品异色晋升</span>
-          )}
+          <img
+            src={assetUrl('./assets/v2/overworld/sunny_quest_pill.png')}
+            alt=""
+            className="v2-pb-mega-hero-badge-bg"
+            aria-hidden="true"
+          />
+          <div className="v2-pb-mega-hero-badge-inner">
+            <ElementOrbBadge element={toPrimaryEl} size={32} />
+            <span className="v2-pb-mega-hero-name">{evoResult.toSp.name}</span>
+            <span className="v2-pb-mega-hero-lv">Lv.{candidate.level}</span>
+            {evoResult.res.promotedToShiny5P && (
+              <span className="v2-pb-mega-shiny-tag">五品异色晋升</span>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Right-Side Clean Stat Leap Plaque (slides in smoothly after Mega Reveal) */}
-      {showStatPlaque && (
+      {/* Right-Side Sunny 3-Band Vertical Stat Leap Plaque (slides in cleanly after Mega Reveal) */}
+      {showStatPlaque && !skillSwapOpen && (
         <div className="v2-pb-mega-plaque" data-v2-mega-plaque="1">
-          <img
-            src={assetUrl('./assets/v2/postbattle/settle_frame_panel.png')}
-            alt=""
-            className="v2-pb-frame-bg"
-            aria-hidden="true"
-          />
+          <div className="v2-pb-mega-plaque-bands" aria-hidden="true">
+            <img
+              src={assetUrl('./assets/v2/overworld/sunny_drawer_top.png')}
+              alt=""
+              className="v2-pb-mega-band-top"
+            />
+            <img
+              src={assetUrl('./assets/v2/overworld/sunny_drawer_mid.png')}
+              alt=""
+              className="v2-pb-mega-band-mid"
+            />
+            <img
+              src={assetUrl('./assets/v2/overworld/sunny_drawer_bot.png')}
+              alt=""
+              className="v2-pb-mega-band-bot"
+            />
+          </div>
+
+          <div className="v2-pb-mega-tab-title">全能力觉醒</div>
 
           <div className="v2-pb-mega-plaque-inner">
             <div className="v2-pb-mega-plaque-head">
-              <div className="v2-pb-mega-plaque-title">全能力觉醒</div>
               <div className="v2-pb-mega-cp-jump">
-                <span>战力</span>
+                <span>综合战力</span>
                 <strong>{evoResult.cpBefore}</strong>
                 <span>→</span>
                 <strong className="v2-pb-mega-cp-after">{evoResult.cpAfter}</strong>
@@ -297,7 +322,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
                 const after = evoResult.res.after[row.key];
                 const delta = after - before;
                 return (
-                  <SculptedRibbon key={row.key} label={row.label} bladeMinWidth={112} variant="stat">
+                  <SculptedRibbon key={row.key} label={row.label} variant="stat">
                     <span className="v2-pb-mega-stat-before">{before} →</span>
                     <span className="v2-pb-ribbon-num">{after}</span>
                     {delta > 0 && (
@@ -327,7 +352,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
                   {skillHoverOpen && !skillSwapOpen && (
                     <div className="v2-pb-skill-hover-card" role="tooltip">
                       <img
-                        src={assetUrl('./assets/v2/battle/tooltip_plaque.png')}
+                        src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
                         alt=""
                         className="v2-pb-skill-hover-bg"
                         aria-hidden="true"
@@ -348,6 +373,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
                   <button
                     type="button"
                     className="v2-pb-skill-banner v2-pb-skill-banner--mega v2-pb-skill-banner--interactive"
+                    style={getSunnyTile9SliceStyle(22, 12)}
                     data-v2-mega-skill={sk.id}
                     onClick={() => {
                       audio.playSfx('click');
@@ -355,13 +381,15 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
                       setSkillSwapOpen(true);
                     }}
                   >
-                    <img
-                      src={assetUrl('./assets/v2/postbattle/settle_skill_banner.png')}
-                      alt=""
-                      className="v2-pb-skill-banner-bg"
-                      aria-hidden="true"
-                    />
-                    <span className="v2-pb-skill-banner-crest">专属技</span>
+                    <span className="v2-pb-skill-banner-crest">
+                      <img
+                        src={assetUrl('./assets/v2/story/tab_active_gold.png')}
+                        alt=""
+                        className="v2-pb-skill-crest-bg"
+                        aria-hidden="true"
+                      />
+                      <span className="v2-pb-skill-crest-label">专属技</span>
+                    </span>
                     <div className="v2-pb-skill-banner-body">
                       <div className="v2-pb-skill-banner-main">
                         <ElementOrbBadge element={sk.type} size={28} />
@@ -381,61 +409,63 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
         </div>
       )}
 
-      {/* Bottom Slim Ritual Switcher & Replay Dock */}
-      <div className="v2-pb-mega-dock">
-        <div className="v2-pb-mega-candidates" role="group" aria-label="切换超进化三主宠">
-          {V2_MEGA_CANDIDATES.map((cand) => {
-            const active = cand.id === candidate.id;
-            return (
-              <button
-                key={cand.id}
-                type="button"
-                data-v2-mega-cand={cand.id}
-                className={`v2-pb-mega-cand-btn${active ? ' v2-pb-mega-cand-btn--active' : ''}`}
-                onClick={() => {
-                  audio.playSfx('click');
-                  setCandidateId(cand.id);
-                }}
-              >
-                <ElementOrbBadge element={cand.element} size={28} />
-                <span>{cand.title}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* QA-Only Ritual Switcher & Replay Dock (hidden from player view unless ?qa=1) */}
+      {showQaDock && (
+        <div className="v2-pb-mega-dock">
+          <div className="v2-pb-mega-candidates" role="group" aria-label="切换超进化三主宠">
+            {V2_MEGA_CANDIDATES.map((cand) => {
+              const active = cand.id === candidate.id;
+              return (
+                <button
+                  key={cand.id}
+                  type="button"
+                  data-v2-mega-cand={cand.id}
+                  className={`v2-pb-mega-cand-btn${active ? ' v2-pb-mega-cand-btn--active' : ''}`}
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setCandidateId(cand.id);
+                  }}
+                >
+                  <ElementOrbBadge element={cand.element} size={28} />
+                  <span>{cand.title}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="v2-pb-mega-dock-right">
-          <button
-            type="button"
-            data-v2-mega-shiny-toggle="1"
-            className={`v2-pb-mega-cand-btn${fullFriendship ? ' v2-pb-mega-cand-btn--active' : ''}`}
-            onClick={() => {
-              audio.playSfx('click');
-              setFullFriendship((v) => !v);
-            }}
-          >
-            <img
-              src={assetUrl(
-                fullFriendship
-                  ? './assets/v2/battle/hud_star_rainbow.png'
-                  : './assets/v2/battle/hud_star_gold.png',
-              )}
-              alt=""
-              className="v2-pb-mega-cand-orb"
+          <div className="v2-pb-mega-dock-right">
+            <button
+              type="button"
+              data-v2-mega-shiny-toggle="1"
+              className={`v2-pb-mega-cand-btn${fullFriendship ? ' v2-pb-mega-cand-btn--active' : ''}`}
+              onClick={() => {
+                audio.playSfx('click');
+                setFullFriendship((v) => !v);
+              }}
+            >
+              <img
+                src={assetUrl(
+                  fullFriendship
+                    ? './assets/v2/battle/hud_star_rainbow.png'
+                    : './assets/v2/battle/hud_star_gold.png',
+                )}
+                alt=""
+                className="v2-pb-mega-cand-orb"
+              />
+              <span>满亲密五品异色：{fullFriendship ? '开' : '关'}</span>
+            </button>
+
+            <ActionPlateButton
+              tone="gold"
+              size="sm"
+              label="重播仪式"
+              iconPath="./assets/v2/battle/hud_star_rainbow.png"
+              dataAttrs={{ 'data-v2-mega-replay': '1' }}
+              onClick={handleReplay}
             />
-            <span>满亲密五品异色：{fullFriendship ? '开' : '关'}</span>
-          </button>
-
-          <ActionPlateButton
-            tone="gold"
-            size="sm"
-            label="重播仪式"
-            iconPath="./assets/v2/battle/hud_star_rainbow.png"
-            dataAttrs={{ 'data-v2-mega-replay': '1' }}
-            onClick={handleReplay}
-          />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* In-Place Mega Signature Skill Swap Overlay */}
       {skillSwapOpen && evoResult.res.newSkills.length > 0 && (
@@ -453,7 +483,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
         <div className="v2-pb-overlay" role="alertdialog" aria-modal="true">
           <div className="v2-pb-frame-wrap v2-pb-frame-wrap--error">
             <img
-              src={assetUrl('./assets/v2/battle/tooltip_plaque.png')}
+              src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
               alt=""
               className="v2-pb-frame-bg"
             />

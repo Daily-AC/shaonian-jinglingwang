@@ -15,7 +15,7 @@ import type { SkillDef } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
-import { ActionPlateButton, ElementOrbBadge } from './OpticalSprite.tsx';
+import { ActionPlateButton, ElementOrbBadge, getSunnyTile9SliceStyle } from './OpticalSprite.tsx';
 import { resolveOrbFamily } from './postBattleTypes.ts';
 import './PostBattleV2.css';
 
@@ -108,8 +108,21 @@ export const SkillSwapOverlayV2: React.FC<SkillSwapOverlayV2Props> = ({
       data-v2-skill-swap="1"
     >
       <div className="v2-pb-frame-wrap v2-pb-frame-wrap--swap">
+        {/* Top Sky-Blue Ribbon Header */}
+        <div className="v2-pb-crest-header">
+          <img
+            src={assetUrl('./assets/v2/story/story_nameplate_sky.png')}
+            alt=""
+            className="v2-pb-crest-bg"
+            aria-hidden="true"
+          />
+          <div className="v2-pb-crest-title-row">
+            <h3 className="v2-pb-crest-title v2-pb-crest-title--swap">装配新招式</h3>
+          </div>
+        </div>
+
         <img
-          src={assetUrl('./assets/v2/postbattle/settle_frame_panel.png')}
+          src={assetUrl('./assets/v2/postbattle/sunny_settlement_board.png')}
           alt=""
           className="v2-pb-frame-bg"
           aria-hidden="true"
@@ -124,15 +137,18 @@ export const SkillSwapOverlayV2: React.FC<SkillSwapOverlayV2Props> = ({
             onClose();
           }}
         >
-          ×
+          <img
+            src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+            alt=""
+            className="v2-pb-close-img"
+          />
         </button>
 
         <div className="v2-pb-swap-inner">
-          {/* Header */}
+          {/* Concise Single-Line Instruction (zero duplicate footer guidance) */}
           <div className="v2-pb-swap-header">
-            <h3 className="v2-pb-swap-title">为【{petName}】装配新招式</h3>
             <p className="v2-pb-swap-sub">
-              点选下方任意 1 格出战招式即可替换 · 被换下的招式永久保留在技能池，随时可在背包换回
+              点选下方任意出战槽替换【{petName}】的招式，换下的招式会留在技能池随时换回
             </p>
           </div>
 
@@ -141,35 +157,50 @@ export const SkillSwapOverlayV2: React.FC<SkillSwapOverlayV2Props> = ({
             <div className="v2-pb-swap-tabs" role="tablist">
               {newSkillDefs.map((sk, idx) => {
                 const eq = equippedSkillIds.includes(sk.id);
+                const active = idx === activeNewIdx;
                 return (
                   <button
                     key={sk.id}
                     type="button"
                     role="tab"
-                    aria-selected={idx === activeNewIdx}
-                    className={`v2-pb-step-btn${idx === activeNewIdx ? ' v2-pb-step-btn--active' : ''}`}
+                    aria-selected={active}
+                    className={`v2-pb-step-btn${active ? ' v2-pb-step-btn--active' : ''}`}
                     onClick={() => {
                       audio.playSfx('click');
                       setActiveNewIdx(idx);
                     }}
                   >
-                    {sk.name} {eq ? '✓' : ''}
+                    <img
+                      src={assetUrl(
+                        active
+                          ? './assets/v2/story/tab_active_gold.png'
+                          : './assets/v2/story/tab_idle_sky.png',
+                      )}
+                      alt=""
+                      className="v2-pb-step-bg"
+                      aria-hidden="true"
+                    />
+                    <span className="v2-pb-step-label">
+                      {sk.name} {eq ? '✓' : ''}
+                    </span>
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* Newly Unlocked Skill Spotlight */}
-          <div className="v2-pb-swap-spotlight">
-            <img
-              src={assetUrl('./assets/v2/postbattle/settle_skill_banner.png')}
-              alt=""
-              className="v2-pb-swap-spot-bg"
-              aria-hidden="true"
-            />
+          {/* Sunny 9-Slice Newly Unlocked Skill Spotlight (Zero Stretching!) */}
+          <div className="v2-pb-swap-spotlight" style={getSunnyTile9SliceStyle(26, 14)}>
             <span className="v2-pb-swap-spot-crest">
-              {targetAlreadyEquipped ? `第 ${targetEquippedSlot + 1} 格` : '新领悟'}
+              <img
+                src={assetUrl('./assets/v2/story/tab_active_gold.png')}
+                alt=""
+                className="v2-pb-skill-crest-bg"
+                aria-hidden="true"
+              />
+              <span className="v2-pb-skill-crest-label">
+                {targetAlreadyEquipped ? `第 ${targetEquippedSlot + 1} 格` : '新领悟'}
+              </span>
             </span>
             <div className="v2-pb-swap-spot-body">
               <div className="v2-pb-swap-spot-top">
@@ -229,24 +260,24 @@ export const SkillSwapOverlayV2: React.FC<SkillSwapOverlayV2Props> = ({
             })}
           </div>
 
-          {/* Live Feedback Line */}
-          <div className="v2-pb-swap-feedback" data-v2-swap-feedback="1">
-            {feedback ??
-              (targetAlreadyEquipped
-                ? `【${targetSkill.name}】已在第 ${targetEquippedSlot + 1} 格出战槽中，可直接点完成返回。`
-                : `点选上方任意 1 格出战招式，将【${targetSkill.name}】立即装上战场。`)}
-          </div>
+          {/* Live Feedback Line (only shown once player performs a swap) */}
+          {feedback && (
+            <div className="v2-pb-swap-feedback" data-v2-swap-feedback="1">
+              {feedback}
+            </div>
+          )}
         </div>
 
-        {/* Bottom Action Buttons */}
+        {/* Bottom Action Buttons (Zero disabled ghost buttons: Undo appears only when dirty!) */}
         <div className="v2-pb-actions-bar">
-          <ActionPlateButton
-            tone="bronze"
-            label="撤回替换"
-            disabled={!isDirty}
-            dataAttrs={{ 'data-v2-swap-undo': '1' }}
-            onClick={handleUndo}
-          />
+          {isDirty && (
+            <ActionPlateButton
+              tone="bronze"
+              label="撤回替换"
+              dataAttrs={{ 'data-v2-swap-undo': '1' }}
+              onClick={handleUndo}
+            />
+          )}
           <ActionPlateButton
             tone="gold"
             label={targetAlreadyEquipped ? '完成装配' : '暂存技能池'}

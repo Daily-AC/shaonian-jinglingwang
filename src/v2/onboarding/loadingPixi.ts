@@ -87,6 +87,7 @@ export interface MountLoadingPixiOptions {
   quality: V2QualityState;
   onInteract?: (ev: LoadingInteractEvent) => void;
   onBackendReady?: (backend: V2RendererBackend) => void;
+  onContentReady?: () => void;
 }
 
 const ASSET_DORMANT = './assets/v2/loading/ball_dormant.png';
@@ -219,26 +220,26 @@ export async function mountLoadingPixiStage(
     const lineLeft = FIRST_ORB_X;
     const lineSpan = getLoadingOrbX(LOADING_BALL_COUNT - 1) - FIRST_ORB_X;
 
-    // Soft feathered atmospheric shadow halo behind the 9 orbs (zero hard pill border)
+    // Soft sunlit cream cloud halo behind the 9 orbs (zero dark blackout band)
     const cx = LOADING_STAGE_W / 2;
-    railBg.ellipse(cx, ORB_Y + 4, lineSpan * 0.64, 62).fill({ color: 0x040710, alpha: 0.22 });
-    railBg.ellipse(cx, ORB_Y + 2, lineSpan * 0.56, 46).fill({ color: 0x040710, alpha: 0.26 });
+    railBg.ellipse(cx, ORB_Y + 4, lineSpan * 0.64, 62).fill({ color: 0xfff8e6, alpha: 0.34 });
+    railBg.ellipse(cx, ORB_Y + 2, lineSpan * 0.56, 44).fill({ color: 0xfffaf0, alpha: 0.38 });
 
-    // Hairline dormant metallic filament connecting all 9 orb centers
+    // Warm honey-bronze filament connecting all 9 orb centers
     railBg
-      .rect(lineLeft, ORB_Y - 2, lineSpan, 4)
-      .fill({ color: 0x5c4a32, alpha: 0.55 });
+      .rect(lineLeft, ORB_Y - 2.5, lineSpan, 5)
+      .fill({ color: 0xc4954a, alpha: 0.62 });
 
     // Luminous charged filament from orb 0 up to current progress
     const fillW = lineSpan * Math.max(0, Math.min(1, pct / 100));
     if (fillW > 2) {
-      const fillColor = status === 'error' ? 0xff7a45 : 0xffcf60;
+      const fillColor = status === 'error' ? 0xf97316 : 0xffb72b;
       railFill
-        .rect(lineLeft, ORB_Y - 2.5, fillW, 5)
-        .fill({ color: fillColor, alpha: 0.88 });
+        .rect(lineLeft, ORB_Y - 3, fillW, 6)
+        .fill({ color: fillColor, alpha: 0.94 });
       railFill
-        .rect(lineLeft, ORB_Y - 5, fillW, 10)
-        .fill({ color: fillColor, alpha: 0.22 });
+        .rect(lineLeft, ORB_Y - 6, fillW, 12)
+        .fill({ color: fillColor, alpha: 0.28 });
     }
   };
 
@@ -438,7 +439,7 @@ export async function mountLoadingPixiStage(
     companionShadow.clear();
     companionShadow
       .ellipse(0, 0, Math.min(28, placement.shadowRx * 0.62), Math.max(4, placement.shadowRy * 0.58))
-      .fill({ color: 0x040710, alpha: 0.48 });
+      .fill({ color: 0x4a2a12, alpha: 0.34 });
   };
 
   applyCompanionSkin(companionIdx);
@@ -694,6 +695,7 @@ export async function mountLoadingPixiStage(
 
   seedAmbientFireflies();
   syncProgressVisuals(currentPercent, currentStatus, true);
+  opts.onContentReady?.();
 
   // Per-frame 60fps calm breathing loop (4.4s rhythm aligned with 2.1 cover)
   const onTick = (ticker: { deltaMS: number }): void => {

@@ -1,7 +1,8 @@
 /* ==========================================================================
    V2 2.2 Unified 9-Ball Loading Screen (.v2-ld-*)
-   Zero boxy cards/bottom plaques, Big-Type >= 15px floor, zero backdrop-filter,
-   zero `transition: all`, strict 1280x720 stage discipline.
+   Sunny shonen-anime daylight loading stage: bright sunlit sky-cream mist veil,
+   Frame-0 instant painted 9-ball & companion fallback, zero dark blackout curtain,
+   Big-Type >= 15px floor, zero backdrop-filter, zero `transition: all`.
    ========================================================================== */
 
 .v2-ld-root {
@@ -10,7 +11,7 @@
   height: 720px;
   overflow: hidden;
   user-select: none;
-  background-color: #070b16;
+  background-color: #93d5ff;
   font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   opacity: 1;
   transition: opacity 0.22s ease;
@@ -31,7 +32,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.42;
+  opacity: 0.94;
   transform: scale(1.02);
   pointer-events: none;
   z-index: 0;
@@ -41,10 +42,97 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 68% 46% at 50% 52%, rgba(9, 14, 28, 0.46) 0%, rgba(5, 8, 18, 0.86) 100%),
-    linear-gradient(180deg, rgba(4, 7, 15, 0.72) 0%, rgba(6, 10, 22, 0.34) 44%, rgba(5, 8, 18, 0.84) 100%);
+    radial-gradient(
+      ellipse 78% 54% at 50% 52%,
+      rgba(255, 250, 232, 0.80) 0%,
+      rgba(226, 245, 255, 0.56) 56%,
+      rgba(128, 198, 245, 0.42) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(168, 222, 255, 0.34) 0%,
+      rgba(255, 251, 238, 0.46) 50%,
+      rgba(255, 244, 214, 0.42) 100%
+    );
   pointer-events: none;
   z-index: 1;
+}
+
+/* Frame-0 instant painted DOM stage — exact 1280x720 alignment with loadingPixi.ts */
+.v2-ld-instant-stage {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.v2-ld-instant-rail {
+  position: absolute;
+  left: 264px;
+  top: 379px;
+  width: 752px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(196, 149, 74, 0.62);
+}
+
+.v2-ld-instant-rail-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #ffb72b;
+}
+
+.v2-ld-root--error .v2-ld-instant-rail-fill {
+  background: #f97316;
+}
+
+.v2-ld-instant-balls {
+  position: absolute;
+  left: 225px;
+  top: 343px;
+  width: 830px;
+  height: 78px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.v2-ld-instant-ball-slot {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+}
+
+.v2-ld-instant-corona {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 131px;
+  height: 131px;
+  transform: translate(-50%, -50%);
+  opacity: 0.72;
+}
+
+.v2-ld-instant-ball {
+  position: relative;
+  z-index: 2;
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-ld-instant-companion {
+  position: absolute;
+  top: 238px;
+  height: 112px;
+  width: auto;
+  transform: translateX(-50%);
+  object-fit: contain;
+  filter: drop-shadow(0 5px 8px rgba(74, 42, 18, 0.28));
 }
 
 .v2-ld-pixi-host {
@@ -52,7 +140,7 @@
   inset: 0;
   width: 1280px;
   height: 720px;
-  z-index: 2;
+  z-index: 3;
 }
 
 .v2-ld-pixi-host canvas {
@@ -61,17 +149,28 @@
   height: 720px;
 }
 
+.v2-ld-error-sweat {
+  position: absolute;
+  top: 226px;
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(48, 22, 8, 0.28));
+}
+
 .v2-ld-overlay {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: 5;
   pointer-events: none;
 }
 
-/* Top-center luminous percentage (comfortably above companion jump apex) */
+/* Top-center sunlit comic percentage (comfortably above companion jump apex) */
 .v2-ld-percent-row {
   position: absolute;
-  top: 114px;
+  top: 112px;
   left: 0;
   right: 0;
   display: flex;
@@ -81,42 +180,48 @@
 }
 
 .v2-ld-percent-num {
-  font-size: 56px;
+  font-size: 62px;
   line-height: 1;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   letter-spacing: 2px;
-  color: #fffaf0;
+  color: #fffef6;
   text-shadow:
-    0 3px 0 #1a1208,
-    0 5px 14px rgba(0, 0, 0, 0.92),
-    0 0 26px rgba(255, 206, 98, 0.42);
+    0 3px 0 #3e1f0d,
+    0 -2px 0 #3e1f0d,
+    2.5px 0 0 #3e1f0d,
+    -2.5px 0 0 #3e1f0d,
+    2px 2px 0 #3e1f0d,
+    -2px 2px 0 #3e1f0d,
+    0 6px 14px rgba(62, 31, 13, 0.34);
 }
 
 .v2-ld-percent-num.is-complete {
-  color: #ffe791;
+  color: #ffe773;
   text-shadow:
-    0 3px 0 #3d2105,
-    0 6px 18px rgba(0, 0, 0, 0.92),
-    0 0 34px rgba(255, 210, 96, 0.78);
+    0 3px 0 #3e1f0d,
+    0 -2px 0 #3e1f0d,
+    2.5px 0 0 #3e1f0d,
+    -2.5px 0 0 #3e1f0d,
+    0 6px 18px rgba(245, 158, 11, 0.55);
 }
 
 .v2-ld-percent-num.is-error {
-  color: #ffb182;
+  color: #ff9c66;
   text-shadow:
-    0 3px 0 #3a1208,
-    0 5px 14px rgba(0, 0, 0, 0.92),
-    0 0 24px rgba(255, 114, 62, 0.55);
+    0 3px 0 #4a1a0a,
+    0 -2px 0 #4a1a0a,
+    2.5px 0 0 #4a1a0a,
+    -2.5px 0 0 #4a1a0a,
+    0 6px 14px rgba(124, 45, 18, 0.42);
 }
 
 .v2-ld-star-counter {
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 900;
   font-variant-numeric: tabular-nums;
-  color: #ffe07c;
-  text-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.95),
-    0 0 14px rgba(255, 212, 92, 0.7);
+  color: #b45309;
+  text-shadow: 0 1px 0 rgba(255, 252, 232, 0.9);
 }
 
 .v2-ld-cheer-toast {
@@ -125,18 +230,16 @@
   left: 0;
   right: 0;
   text-align: center;
-  font-size: 18px;
-  font-weight: 800;
-  color: #ffe8a3;
-  text-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.96),
-    0 0 14px rgba(255, 198, 84, 0.55);
+  font-size: 19px;
+  font-weight: 900;
+  color: #9a4508;
+  text-shadow: 0 1.5px 0 rgba(255, 252, 236, 0.92);
 }
 
 /* Directly beneath the 9-ball energy row */
 .v2-ld-status-zone {
   position: absolute;
-  top: 446px;
+  top: 448px;
   left: 80px;
   right: 80px;
   text-align: center;
@@ -144,41 +247,38 @@
 
 .v2-ld-status-title {
   margin: 0;
-  font-size: 25px;
+  font-size: 27px;
   line-height: 1.3;
-  font-weight: 800;
+  font-weight: 900;
   letter-spacing: 0.6px;
-  color: #fffdf8;
+  color: #3e1f0d;
   text-shadow:
-    0 2px 5px rgba(0, 0, 0, 0.96),
-    0 0 18px rgba(0, 0, 0, 0.82);
+    0 1.5px 0 rgba(255, 253, 242, 0.94),
+    0 0 14px rgba(255, 251, 234, 0.92);
 }
 
 .v2-ld-status-title.is-complete {
-  color: #ffe694;
-  text-shadow:
-    0 2px 6px rgba(0, 0, 0, 0.96),
-    0 0 22px rgba(255, 206, 94, 0.45);
+  color: #9a4508;
 }
 
 .v2-ld-status-title.is-error {
-  color: #ffbc92;
+  color: #b93815;
 }
 
 .v2-ld-status-meta {
   margin: 8px 0 0;
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.35;
-  font-weight: 600;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: #d6e1f4;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  color: #6b4222;
+  text-shadow: 0 1px 0 rgba(255, 253, 242, 0.92);
 }
 
 /* Hand-painted ActionPlateButton row for complete / error recovery */
 .v2-ld-actions {
   position: absolute;
-  top: 522px;
+  top: 534px;
   left: 0;
   right: 0;
   display: flex;
@@ -188,16 +288,16 @@
   pointer-events: auto;
 }
 
-/* Borderless floating tip text (zero rectangular bottom plaque!) */
+/* Sunny painted cream adventure tip ribbon (hidden on error) */
 .v2-ld-tip-btn {
   position: absolute;
-  bottom: calc(58px + var(--v2-inset-y, 0px));
+  bottom: calc(46px + var(--v2-inset-y, 0px));
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 2 * var(--v2-inset-x, 0px) - 80px);
-  min-height: 44px;
-  padding: 6px 18px;
+  min-height: 56px;
+  padding: 12px 64px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -206,57 +306,53 @@
   background: transparent;
   cursor: pointer;
   pointer-events: auto;
-  color: #faeec9;
+  color: #3e1f0d;
   font-family: inherit;
-  font-size: 20px;
-  line-height: 1.4;
-  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 800;
   text-align: center;
-  text-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.98),
-    0 0 16px rgba(0, 0, 0, 0.88);
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
+.v2-ld-tip-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(0 5px 10px rgba(62, 31, 13, 0.22));
+}
+
 .v2-ld-tip-btn:hover {
-  color: #fff6d9;
-  transform: translateX(-50%) translateY(-1px);
+  transform: translateX(-50%) translateY(-2px);
 }
 
 .v2-ld-tip-btn:focus-visible {
-  outline: 2px solid #ffd875;
+  outline: 3px solid #f59e0b;
   outline-offset: 4px;
+  border-radius: 14px;
 }
 
-.v2-ld-tip-star {
+.v2-ld-tip-star-img {
+  position: relative;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
   flex-shrink: 0;
-  font-size: 20px;
-  color: #ffd56b;
-  text-shadow: 0 0 12px rgba(255, 213, 107, 0.78);
 }
 
 .v2-ld-tip-text {
-  max-width: 1000px;
+  position: relative;
+  z-index: 2;
+  max-width: 880px;
 }
 
-.v2-ld-micro-hint {
-  position: absolute;
-  bottom: calc(20px + var(--v2-inset-y, 0px));
-  left: 0;
-  right: 0;
-  margin: 0;
-  text-align: center;
-  font-size: 15px;
-  line-height: 1.3;
-  font-weight: 600;
-  color: rgba(206, 218, 240, 0.82);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96);
-}
-
-/* When error/complete CTA row is active, lower tip slightly to preserve generous vertical breathing */
-.v2-ld-root--error .v2-ld-tip-btn,
 .v2-ld-root--complete .v2-ld-tip-btn {
-  bottom: calc(24px + var(--v2-inset-y, 0px));
+  bottom: calc(22px + var(--v2-inset-y, 0px));
 }
 
 .v2-ld-root.is-reduced-motion .v2-ld-tip-btn {

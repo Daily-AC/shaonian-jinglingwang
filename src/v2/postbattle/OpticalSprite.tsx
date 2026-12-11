@@ -13,6 +13,27 @@ import { assetUrl } from '../../utils/assetUrl.ts';
 import { computeNormalizedDisplaySize, getSpriteAnchor } from '../runtime/spriteAnchors.ts';
 import { resolveOrbFamily } from './postBattleTypes.ts';
 
+/**
+ * Distortion-free CSS 9-slice inline style backed by `sunny_drawer_tile.png` (`269×269`).
+ * Keeps corner blue-gold bevels strictly 1:1 at any card aspect ratio while stretching only
+ * the straight cream interior and straight gold rims.
+ */
+export function getSunnyTile9SliceStyle(
+  borderImagePx = 26,
+  borderPx = 14,
+): React.CSSProperties {
+  return {
+    borderStyle: 'solid',
+    borderWidth: `${borderPx}px`,
+    borderColor: 'transparent',
+    borderImageSource: `url("${assetUrl('./assets/v2/overworld/sunny_drawer_tile.png')}")`,
+    borderImageSlice: '80 80 80 80 fill',
+    borderImageWidth: `${borderImagePx}px`,
+    borderImageRepeat: 'stretch',
+    boxSizing: 'border-box',
+  };
+}
+
 export interface OpticalSpriteProps {
   canonicalPath: string;
   alt: string;
@@ -107,10 +128,10 @@ export const ElementOrbBadge: React.FC<ElementOrbBadgeProps> = ({
 export type ActionPlateTone = 'gold' | 'crimson' | 'sapphire' | 'bronze';
 
 const PLATE_ASSET_BY_TONE: Record<ActionPlateTone, string> = {
-  gold: './assets/v2/postbattle/btn_plate_gold.png',
-  crimson: './assets/v2/postbattle/btn_plate_crimson.png',
-  sapphire: './assets/v2/postbattle/btn_plate_sapphire.png',
-  bronze: './assets/v2/postbattle/btn_plate_bronze.png',
+  gold: './assets/v2/story/story_cta_amber.png',
+  crimson: './assets/v2/postbattle/sunny_btn_coral.png',
+  sapphire: './assets/v2/postbattle/sunny_btn_sky.png',
+  bronze: './assets/v2/story/story_episode_ticket.png',
 };
 
 export interface ActionPlateButtonProps {
@@ -172,7 +193,6 @@ export interface SculptedRibbonProps {
 
 export const SculptedRibbon: React.FC<SculptedRibbonProps> = ({
   label,
-  bladeMinWidth = 114,
   variant = 'stat',
   className = '',
   dataAttrs,
@@ -182,32 +202,27 @@ export const SculptedRibbon: React.FC<SculptedRibbonProps> = ({
     className={`v2-pb-r3-row v2-pb-r3-row--${variant}${className ? ` ${className}` : ''}`}
     {...dataAttrs}
   >
-    <div className="v2-pb-r3-blade" style={{ minWidth: bladeMinWidth }}>
-      <div className="v2-pb-r3-blade-art" aria-hidden="true">
-        <img
-          src={assetUrl('./assets/v2/postbattle/ribbon_cap_l.png')}
-          alt=""
-          className="v2-pb-r3-cap"
-        />
-        <img
-          src={assetUrl('./assets/v2/postbattle/ribbon_mid.png')}
-          alt=""
-          className="v2-pb-r3-mid"
-        />
-        <img
-          src={assetUrl('./assets/v2/postbattle/ribbon_slope.png')}
-          alt=""
-          className="v2-pb-r3-slope"
-        />
-      </div>
+    <div className="v2-pb-r3-blade">
+      <img
+        src={assetUrl('./assets/v2/postbattle/sunny_strip_cap.png')}
+        alt=""
+        className="v2-pb-r3-cap"
+        aria-hidden="true"
+      />
       <span className="v2-pb-r3-label">{label}</span>
     </div>
 
     <div className="v2-pb-r3-tail">
       <img
-        src={assetUrl('./assets/v2/postbattle/ribbon_rail.png')}
+        src={assetUrl('./assets/v2/postbattle/sunny_strip_mid.png')}
         alt=""
-        className="v2-pb-r3-rail"
+        className="v2-pb-r3-mid-rail"
+        aria-hidden="true"
+      />
+      <img
+        src={assetUrl('./assets/v2/postbattle/sunny_strip_end.png')}
+        alt=""
+        className="v2-pb-r3-end-cap"
         aria-hidden="true"
       />
       <div className="v2-pb-r3-content">{children}</div>
