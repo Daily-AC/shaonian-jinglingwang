@@ -11,6 +11,7 @@
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
     "lint": "eslint --format unix .",
+    "verify:v2": "node scripts/verify-v2-art-discipline.mjs && node scripts/verify-css-collisions.mjs",
     "test:engine": "npx tsx scripts/test-engine.ts",
     "test:unit": "node --experimental-strip-types --test 'tests/unit/*.test.ts'",
     "test:contract": "node --experimental-strip-types --test 'tests/contract/*.test.ts'",

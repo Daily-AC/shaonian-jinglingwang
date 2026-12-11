@@ -26,6 +26,7 @@ import {
 import {
   playBattleAttackChoreography,
   type FighterVisualRef,
+  type V2BattleVfxAtlas,
 } from './battleVfxPixi.ts';
 
 const STAGE_W = 1280;
@@ -106,16 +107,79 @@ export async function mountBattleStage(
     return createNoopBattleController();
   }
 
-  // Camera root receives damped trauma shake during heavy hits
+  // Camera rig handles smooth anime zoom/pan cut-ins around stage center,
+  // while cameraRoot inside receives independent trauma shake without fighting pivot!
+  const cameraRig = new Container();
+  cameraRig.pivot.set(STAGE_W / 2, STAGE_H / 2);
+  cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
+  app.stage.addChild(cameraRig);
+
   const cameraRoot = new Container();
-  app.stage.addChild(cameraRoot);
+  cameraRig.addChild(cameraRoot);
+
+  // Unzoomed screen-space skill callout & banner layer
+  const calloutLayer = new Container();
+  app.stage.addChild(calloutLayer);
 
   const pedestalPath = `./assets/v2/battle/pedestal_${props.terrain}.png`;
-  const [bgTex, pedestalTex, critSplashTex] = await Promise.all([
+  const [
+    bgTex,
+    pedestalTex,
+    fireBurst,
+    waterWave,
+    leafWhirl,
+    lightningBolt,
+    iceShards,
+    slashArc,
+    rockEruption,
+    energyFist,
+    impactCyanSplash,
+    impactGoldBoom,
+    arcaneVortex,
+    windCyclone,
+    buffPillar,
+    healPetals,
+    groundShock,
+    chargeStar,
+  ] = await Promise.all([
     loadV2Texture(props.bgImage),
     loadV2Texture(pedestalPath),
-    loadV2Texture('./assets/v2/battle/crit_splash.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_fire_burst.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_water_wave.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_leaf_whirl.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_lightning_bolt.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_ice_shards.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_slash_arc.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_rock_eruption.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_energy_fist.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_impact_cyan_splash.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_impact_gold_boom.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_arcane_vortex.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_wind_cyclone.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_buff_pillar.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_heal_petals.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_ground_shock.png'),
+    loadV2Texture('./assets/v2/battle/vfx/vfx_charge_star.png'),
   ]);
+
+  const vfxAtlas: V2BattleVfxAtlas = {
+    fireBurst,
+    waterWave,
+    leafWhirl,
+    lightningBolt,
+    iceShards,
+    slashArc,
+    rockEruption,
+    energyFist,
+    impactCyanSplash,
+    impactGoldBoom,
+    arcaneVortex,
+    windCyclone,
+    buffPillar,
+    healPetals,
+    groundShock,
+    chargeStar,
+  };
 
   if (destroyed) {
     stageHandle.destroy();
@@ -192,6 +256,10 @@ export async function mountBattleStage(
   };
   spawnWeatherParticles();
 
+  // L1.5: Cinema dim & radial anime speedlines behind pedestals/fighters
+  const cinemaLayer = new Container();
+  cameraRoot.addChild(cinemaLayer);
+
   // L2: Hand-painted sculpted left & right battle terrain pedestals
   const pedestalLayer = new Container();
   cameraRoot.addChild(pedestalLayer);
@@ -208,6 +276,12 @@ export async function mountBattleStage(
   mountPedestal(PLAYER_BASE_X, false);
   mountPedestal(ENEMY_BASE_X, true);
 
+  // L2.5: Ground shockwave & attacker afterimage trail layers
+  const groundVfxLayer = new Container();
+  const afterimageLayer = new Container();
+  cameraRoot.addChild(groundVfxLayer);
+  cameraRoot.addChild(afterimageLayer);
+
   // L3: Fighter layer (optically aligned sprites + grounded shadows)
   const fighterLayer = new Container();
   cameraRoot.addChild(fighterLayer);
@@ -218,7 +292,7 @@ export async function mountBattleStage(
   const bannerLayer = new Container();
   cameraRoot.addChild(vfxLayer);
   cameraRoot.addChild(popupLayer);
-  cameraRoot.addChild(bannerLayer);
+  app.stage.addChild(bannerLayer);
 
   let playerSlot: ActiveSlotRuntime | null = null;
   let enemySlot: ActiveSlotRuntime | null = null;
@@ -457,10 +531,15 @@ export async function mountBattleStage(
       }
       await playBattleAttackChoreography(
         {
+          cameraRig,
           cameraRoot,
+          cinemaLayer,
+          groundVfxLayer,
+          afterimageLayer,
           vfxLayer,
           popupLayer,
-          critSplashTex,
+          calloutLayer,
+          atlas: vfxAtlas,
           quality: qualityState,
           getFighter: (s) => (s === 'player' ? playerSlot?.visual ?? null : enemySlot?.visual ?? null),
           onImpactApplyHp,
@@ -491,8 +570,16 @@ export async function mountBattleStage(
       if (destroyed) return;
       destroyed = true;
       turnBannerTl?.kill();
-      gsap.killTweensOf(cameraRoot);
-      for (const child of [...vfxLayer.children, ...popupLayer.children, ...bannerLayer.children]) {
+      gsap.killTweensOf([cameraRig, cameraRig.scale, cameraRoot]);
+      for (const child of [
+        ...cinemaLayer.children,
+        ...groundVfxLayer.children,
+        ...afterimageLayer.children,
+        ...vfxLayer.children,
+        ...popupLayer.children,
+        ...calloutLayer.children,
+        ...bannerLayer.children,
+      ]) {
         gsap.killTweensOf([child, child.scale]);
       }
       disposeSlot(playerSlot);

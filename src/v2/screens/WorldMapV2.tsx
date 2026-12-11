@@ -311,7 +311,6 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         type="button"
         className="v2-wmap-close"
         aria-label="关闭世界地图（ESC）"
-        title="关闭世界地图（ESC）"
         onClick={handleClose}
       >
         {!closeIconError ? (
@@ -426,7 +425,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
                       <div
                         key={item.label}
                         className="v2-wmap-sprite-well v2-wmap-sprite-well--compact"
-                        title={item.label}
+                        aria-label={item.label}
                       >
                         <img
                           src={assetUrl(item.imgPath)}

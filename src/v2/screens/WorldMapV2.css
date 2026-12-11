@@ -86,6 +86,7 @@
   filter: drop-shadow(0 4px 10px rgba(24, 12, 4, 0.42));
 }
 
+/* @v2-allow-css-chrome: image-error-fallback-only */
 .v2-wmap-ribbon--fallback {
   height: 36px;
   bottom: 24px;
@@ -156,7 +157,7 @@
   user-select: none;
 }
 
-/* Fallback frame only if popover_frame.png fails to load */
+/* @v2-allow-css-chrome: image-error-fallback-only */
 .v2-wmap-note--fallback {
   border-radius: 10px;
   background: linear-gradient(180deg, #fdf3d7 0%, #efd293 100%);
@@ -173,7 +174,7 @@
   color: #2e1708;
 }
 
-/* Miniature framed scenery window at top of travel note */
+/* @v2-allow-css-chrome: inset-photo-crop-inside-painted-parchment */
 .v2-wmap-scenery-wrap {
   position: relative;
   width: 100%;
@@ -212,6 +213,7 @@
   line-height: 1.2;
 }
 
+/* @v2-allow-css-chrome: inline-micro-stamp-inside-photo */
 .v2-wmap-here-tag {
   padding: 2px 7px;
   border-radius: 4px;
@@ -223,6 +225,7 @@
   flex-shrink: 0;
 }
 
+/* @v2-allow-css-chrome: touch-dismiss-circle-inside-photo */
 .v2-wmap-note-dismiss {
   position: absolute;
   top: 6px;
@@ -252,7 +255,7 @@
   text-overflow: ellipsis;
 }
 
-/* Status chip row */
+/* @v2-allow-css-chrome: inline-note-row-inside-painted-parchment */
 .v2-wmap-status-line {
   display: flex;
   align-items: center;
@@ -301,7 +304,7 @@
   background: #1a91bd;
 }
 
-/* Visual Showcase Strip (Gym leader portrait + local sprites, OR 3 wild/hub visuals) */
+/* @v2-allow-css-chrome: dashed-ink-divider-inside-painted-parchment */
 .v2-wmap-showcase {
   display: flex;
   align-items: center;
@@ -320,6 +323,7 @@
   min-width: 0;
 }
 
+/* @v2-allow-css-chrome: circular-portrait-mask-inside-painted-parchment */
 .v2-wmap-leader-avatar {
   width: 46px;
   height: 46px;
@@ -374,6 +378,7 @@
   min-width: 0;
 }
 
+/* @v2-allow-css-chrome: miniature-sprite-well-inside-painted-parchment */
 .v2-wmap-sprite-well {
   width: 56px;
   height: 48px;
@@ -435,7 +440,7 @@
   flex-shrink: 0;
 }
 
-/* Touch / Mobile explicit action button (>= 44px) */
+/* @v2-allow-css-chrome: touch-cta-button-inside-painted-parchment */
 .v2-wmap-pop-cta {
   width: 100%;
   min-height: 44px;
@@ -481,6 +486,7 @@
   pointer-events: auto;
 }
 
+/* @v2-allow-css-chrome: webgl-error-recovery-fallback-card */
 .v2-wmap-state-card {
   width: 340px;
   padding: 20px 22px;
