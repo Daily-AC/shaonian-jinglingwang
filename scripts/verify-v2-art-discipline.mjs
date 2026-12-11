@@ -14,6 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const ROOT = process.cwd();
 const V2_DIR = path.join(ROOT, 'src', 'v2');
@@ -170,3 +171,10 @@ console.log(
 if (exemptions.length > 0) {
   for (const e of exemptions) console.log(`  [exempt] ${e}`);
 }
+
+// Run full 15-map × dual-viewport (16:9 + 16:10) HUD safe-zone overlap check automatically
+execFileSync(
+  process.execPath,
+  ['--experimental-strip-types', path.join(ROOT, 'scripts', 'verify-v2-hud-safezone.mjs')],
+  { cwd: ROOT, stdio: 'inherit' },
+);

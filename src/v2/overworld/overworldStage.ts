@@ -43,6 +43,12 @@ import {
 } from '../runtime/scenePrewarmer.ts';
 import { createRig2DInstance, type Rig2DInstance } from '../runtime/rig2d.ts';
 import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
+import {
+  getNpcLogicOffset,
+  getNpcSafeScale,
+  getPortalLogicOffset,
+  getSpotLogicOffset,
+} from './mapLayoutSafeOffsets.ts';
 
 export const OVERWORLD_W = 1280;
 export const OVERWORLD_H = 720;
@@ -69,11 +75,13 @@ export interface OverworldSpotInteraction {
   readonly description: string;
   readonly action?: string;
   readonly rewardPearls?: number;
+  readonly rewardStamps?: number;
 }
 
 export interface MountOverworldStageOptions {
   hostEl: HTMLElement;
   initialMapId: MapId;
+  initialClaimedSpots?: ReadonlySet<string>;
   playerGender: 'boy' | 'girl';
   playerName: string;
   followSpeciesId: string;
@@ -106,6 +114,7 @@ export interface OverworldStageController {
   walkToPortal: (targetMap: MapId) => boolean;
   walkToNearestWild: () => boolean;
   setDialogueActive: (active: boolean) => void;
+  setClaimedSpots: (ids: ReadonlySet<string>) => void;
   showSpeechBubble: (text: string) => void;
   playHealSparkle: () => void;
   playRewardFlyToHud: (count?: number) => void;
@@ -151,6 +160,33 @@ type SpotBadgeKey = 'heal' | 'workshop' | 'wardrobe' | 'summon' | 'play' | 'expl
 interface SpotAffordanceSpec {
   readonly badgeKey: SpotBadgeKey;
   readonly hoverCue: string;
+}
+
+interface SpotMarkerRuntime {
+  id: string;
+  isRepeatableHeal: boolean;
+  stageX: number;
+  stageY: number;
+  badge: Sprite | null;
+  badgeBaseY: number;
+  badgeBaseScale: number;
+  badgeHalo: Graphics;
+  tag: Text;
+  verbCue: Text;
+  unclaimedCue: string;
+  claimedCue: string;
+  hovered: boolean;
+  phase: number;
+}
+
+function isHealingSpotMeta(id: string, action?: string): boolean {
+  return (
+    id === 'egg_home_bed' ||
+    id === 'egg_sb_heal_machine' ||
+    id === 'egg_r15_sign' ||
+    action === 'heal' ||
+    action === 'hotspring'
+  );
 }
 
 interface FlyingPearlMote {
@@ -347,7 +383,8 @@ export async function mountOverworldStage(
   const keysHeld = new Set<string>();
   const activeTweens: gsap.core.Tween[] = [];
   const portalRings: Sprite[] = [];
-  const hotspotBadges: Array<{ sprite: Sprite; baseY: number; phase: number }> = [];
+  const spotMarkers: SpotMarkerRuntime[] = [];
+  let claimedSpotIds: ReadonlySet<string> = new Set(opts.initialClaimedSpots ?? []);
   const flyingPearls: FlyingPearlMote[] = [];
   const npcNodes: Array<{
     npc: NpcDef;
@@ -371,6 +408,7 @@ export async function mountOverworldStage(
       walkToPortal: () => false,
       walkToNearestWild: () => false,
       setDialogueActive: () => {},
+      setClaimedSpots: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       playRewardFlyToHud: () => {},
@@ -406,6 +444,7 @@ export async function mountOverworldStage(
       walkToPortal: () => false,
       walkToNearestWild: () => false,
       setDialogueActive: () => {},
+      setClaimedSpots: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       playRewardFlyToHud: () => {},
@@ -471,6 +510,7 @@ export async function mountOverworldStage(
       walkToPortal: () => false,
       walkToNearestWild: () => false,
       setDialogueActive: () => {},
+      setClaimedSpots: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       playRewardFlyToHud: () => {},
@@ -508,6 +548,7 @@ export async function mountOverworldStage(
   actorLayer.sortableChildren = true;
   const hotspotLayer = new Container();
   const fxLayer = new Container();
+  const tooltipLayer = new Container();
   const bubbleLayer = new Container();
 
   worldRoot.addChild(
@@ -517,6 +558,7 @@ export async function mountOverworldStage(
     hotspotLayer,
     actorLayer,
     fxLayer,
+    tooltipLayer,
     bubbleLayer,
   );
   app.stage.addChild(worldRoot);
@@ -559,6 +601,7 @@ export async function mountOverworldStage(
         walkToPortal: () => false,
         walkToNearestWild: () => false,
         setDialogueActive: () => {},
+        setClaimedSpots: () => {},
         showSpeechBubble: () => {},
         playHealSparkle: () => {},
         playRewardFlyToHud: () => {},
@@ -783,10 +826,11 @@ export async function mountOverworldStage(
   const clearSceneEntities = (): void => {
     portalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     hotspotLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    tooltipLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     for (const n of npcNodes) n.container.destroy({ children: true });
     for (const w of wildActors) w.container.destroy({ children: true });
     portalRings.length = 0;
-    hotspotBadges.length = 0;
+    spotMarkers.length = 0;
     npcNodes.length = 0;
     wildActors.length = 0;
     clearHoverCues.length = 0;
@@ -856,11 +900,14 @@ export async function mountOverworldStage(
     petContainer.position.set(toStageX(petLx), toStageY(petLy));
     petContainer.zIndex = petContainer.y - 1;
 
-    // 1. Portals (glowing squashed rotating rings + floating labels)
+    // 1. Portals (glowing squashed rotating rings + floating labels, honoring V2 HUD safe-zone offsets)
     for (const portal of map.portals) {
+      const pOff = getPortalLogicOffset(map.id, portal.targetMap);
+      const plx = portal.x + pOff.dx;
+      const ply = portal.y + pOff.dy;
       const pCont = new Container();
-      const px = toStageX(portal.x);
-      const py = toStageY(portal.y);
+      const px = toStageX(plx);
+      const py = toStageY(ply);
       pCont.position.set(px, py);
       pCont.eventMode = 'static';
       pCont.cursor = 'pointer';
@@ -902,11 +949,25 @@ export async function mountOverworldStage(
       });
       pCont.on('pointertap', (ev) => {
         ev.stopPropagation();
-        walkToLogicPoint(portal.x, portal.y, () => opts.onEnterPortal(portal));
+        const pOffTap = getPortalLogicOffset(map.id, portal.targetMap);
+        walkToLogicPoint(portal.x + pOffTap.dx, portal.y + pOffTap.dy, () => opts.onEnterPortal(portal));
       });
 
       portalLayer.addChild(pCont);
     }
+
+    // Helper to visually refresh claimed vs unclaimed spot badge state immediately
+    const applySpotClaimedVisual = (sm: SpotMarkerRuntime): void => {
+      const isDimClaimed = !sm.isRepeatableHeal && claimedSpotIds.has(sm.id);
+      if (sm.badge) {
+        const sc = isDimClaimed ? sm.badgeBaseScale * 0.76 : sm.badgeBaseScale;
+        sm.badge.scale.set(sc);
+        sm.badge.alpha = sm.hovered ? 1 : isDimClaimed ? 0.44 : 1;
+        if (isDimClaimed) sm.badge.position.y = sm.badgeBaseY;
+      }
+      sm.badgeHalo.visible = !isDimClaimed || sm.hovered;
+      sm.verbCue.text = isDimClaimed ? sm.claimedCue : sm.unclaimedCue;
+    };
 
     // 2. Global Interactive Hotspots & Easter Eggs across ALL 15 maps (shared breathing icon affordances!)
     let spotSeq = 0;
@@ -918,11 +979,17 @@ export async function mountOverworldStage(
       payload: OverworldSpotInteraction,
     ): void => {
       const idx = spotSeq++;
+      const sOff = getSpotLogicOffset(map.id, payload.id);
+      const effLx = lx + sOff.dx;
+      const effLy = ly + sOff.dy;
+      const sx = toStageX(effLx);
+      const sy = toStageY(effLy);
       const affordance = resolveSpotAffordance(payload);
       const badgeTex = spotBadgeTextures[affordance.badgeKey] ?? texSpark;
+      const repeatableHeal = isHealingSpotMeta(payload.id, payload.action);
 
       const sCont = new Container();
-      sCont.position.set(toStageX(lx), toStageY(ly));
+      sCont.position.set(sx, sy);
       sCont.eventMode = 'static';
       sCont.cursor = 'pointer';
 
@@ -938,19 +1005,19 @@ export async function mountOverworldStage(
       spotAura.visible = false;
       sCont.addChild(spotAura);
 
-      // Gentle ambient halo behind the circular affordance badge so interactive objects pop from background art
       const badgeHalo = new Graphics();
       badgeHalo.circle(0, -34, 24).fill({ color: parseHexColor(colorHex, 0xffe066), alpha: 0.22 });
       sCont.addChild(badgeHalo);
 
+      let badgeSprite: Sprite | null = null;
+      let badgeBaseScale = 1;
       if (badgeTex) {
-        const badgeSprite = new Sprite(badgeTex);
+        badgeSprite = new Sprite(badgeTex);
         badgeSprite.anchor.set(0.5);
-        badgeSprite.width = 40;
-        badgeSprite.height = 40;
+        badgeBaseScale = 40 / Math.max(1, badgeTex.width);
+        badgeSprite.scale.set(badgeBaseScale);
         badgeSprite.position.set(0, -34);
         sCont.addChild(badgeSprite);
-        hotspotBadges.push({ sprite: badgeSprite, baseY: -34, phase: idx * 1.15 });
       }
 
       const tag = new Text({
@@ -961,36 +1028,60 @@ export async function mountOverworldStage(
       tag.position.set(0, 4);
       sCont.addChild(tag);
 
-      // Action-verb hover tooltip (`点击休息 · 恢复全队体力`, `点击进入 · 分配努力值`, etc.)
+      // Action-verb hover tooltip mounted in topmost `tooltipLayer` so it NEVER tangles under hero nameplates!
       const verbCue = new Text({
         text: affordance.hoverCue,
         style: createCartoonLabelStyle('#ffe77a', 15),
       });
       verbCue.anchor.set(0.5, 1);
-      verbCue.position.set(0, -58);
+      verbCue.position.set(sx, sy - 64);
       verbCue.visible = false;
-      sCont.addChild(verbCue);
+      tooltipLayer.addChild(verbCue);
+
+      const runtime: SpotMarkerRuntime = {
+        id: payload.id,
+        isRepeatableHeal: repeatableHeal,
+        stageX: sx,
+        stageY: sy,
+        badge: badgeSprite,
+        badgeBaseY: -34,
+        badgeBaseScale,
+        badgeHalo,
+        tag,
+        verbCue,
+        unclaimedCue: affordance.hoverCue,
+        claimedCue: '点击重温 · 趣丸见闻',
+        hovered: false,
+        phase: idx * 1.15,
+      };
+      applySpotClaimedVisual(runtime);
+      spotMarkers.push(runtime);
 
       const resetSpotHover = (): void => {
+        runtime.hovered = false;
         sCont.scale.set(1);
         spotAura.visible = false;
         verbCue.visible = false;
         badgeHalo.alpha = 1;
+        applySpotClaimedVisual(runtime);
       };
       clearHoverCues.push(resetSpotHover);
 
       sCont.on('pointerover', () => {
         if (dialogueActive) return;
+        runtime.hovered = true;
         sCont.scale.set(1.08);
         spotAura.visible = true;
         verbCue.visible = true;
         badgeHalo.alpha = 1.6;
+        tag.alpha = 1;
+        applySpotClaimedVisual(runtime);
       });
       sCont.on('pointerout', resetSpotHover);
       sCont.on('pointertap', (ev) => {
         ev.stopPropagation();
         if (dialogueActive) return;
-        walkToLogicPoint(lx, Math.max(map.walkBounds.minY + 12, ly + 40), () =>
+        walkToLogicPoint(effLx, Math.max(map.walkBounds.minY + 12, effLy + 40), () =>
           opts.onInteractSpot(payload),
         );
       });
@@ -1011,15 +1102,14 @@ export async function mountOverworldStage(
     }
     if (map.easterEggs) {
       for (const egg of map.easterEggs as readonly MapEasterEggDef[]) {
-        const spotX = egg.id === 'egg_home_bed' ? egg.x + egg.w * 0.5 - 48 : egg.x + egg.w * 0.5;
-        const spotY = egg.id === 'egg_home_bed' ? egg.y + egg.h * 0.5 - 16 : egg.y + egg.h * 0.5;
-        addSpotMarker(spotX, spotY, egg.label, '#ffe066', {
+        addSpotMarker(egg.x + egg.w * 0.5, egg.y + egg.h * 0.5, egg.label, '#ffe066', {
           kind: 'easter_egg',
           id: egg.id,
           label: egg.label,
           title: egg.title,
           description: egg.text,
           rewardPearls: egg.rewardPearls,
+          rewardStamps: egg.rewardStamps,
         });
       }
     }
@@ -1035,20 +1125,24 @@ export async function mountOverworldStage(
       });
     }
 
-    // 3. Optically Grounded NPCs (Heroic 2013 scale: 152px, head-centered 2-line clean labels with ZERO `<>`)
+    // 3. Optically Grounded NPCs (shared safe-zone offsets & perspective balcony scale, head-centered 2-line zero-`<>` labels)
+    const mapNpcTargetH = NPC_TARGET_H * getNpcSafeScale(map.id);
     for (let i = 0; i < map.npcs.length; i += 1) {
       const npc = map.npcs[i]!;
       const npcPath = getNpcAssetPath(npc.npcKey);
       const tex = npcTexList[i] ?? null;
       if (!tex) continue;
 
-      const placementRight = resolveSpritePlacement(npcPath, 0, 0, NPC_TARGET_H, false);
-      const placementLeft = resolveSpritePlacement(npcPath, 0, 0, NPC_TARGET_H, true);
+      const nOff = getNpcLogicOffset(map.id, npc.id);
+      const nlx = npc.x + nOff.dx;
+      const nly = npc.y + nOff.dy;
+      const placementRight = resolveSpritePlacement(npcPath, 0, 0, mapNpcTargetH, false);
+      const placementLeft = resolveSpritePlacement(npcPath, 0, 0, mapNpcTargetH, true);
       const initialFacingLeft = npc.facing === 'left';
       const placement = initialFacingLeft ? placementLeft : placementRight;
 
       const nCont = new Container();
-      nCont.position.set(toStageX(npc.x), toStageY(npc.y));
+      nCont.position.set(toStageX(nlx), toStageY(nly));
       nCont.zIndex = nCont.y;
       nCont.eventMode = 'static';
       nCont.cursor = 'pointer';
@@ -1133,17 +1227,17 @@ export async function mountOverworldStage(
       nCont.on('pointertap', (ev) => {
         ev.stopPropagation();
         if (dialogueActive) return;
-        const preferredSide = heroLx <= npc.x ? -1 : 1;
-        const candA = clampToWalkBounds(npc.x + preferredSide * 92, npc.y + 12, map.walkBounds);
-        const candB = clampToWalkBounds(npc.x - preferredSide * 92, npc.y + 12, map.walkBounds);
+        const preferredSide = heroLx <= nlx ? -1 : 1;
+        const candA = clampToWalkBounds(nlx + preferredSide * 92, nly + 12, map.walkBounds);
+        const candB = clampToWalkBounds(nlx - preferredSide * 92, nly + 12, map.walkBounds);
         const standPt =
-          Math.abs(candA.x - npc.x) >= 74 || Math.abs(candA.x - npc.x) >= Math.abs(candB.x - npc.x)
+          Math.abs(candA.x - nlx) >= 74 || Math.abs(candA.x - nlx) >= Math.abs(candB.x - nlx)
             ? candA
             : candB;
         walkToLogicPoint(standPt.x, standPt.y, () => {
           // Turn hero and NPC politely face-to-face and re-center NPC head label before opening Dialogue Theater!
-          heroFacingLeft = heroLx > npc.x;
-          const npcFaceLeft = heroLx < npc.x;
+          heroFacingLeft = heroLx > nlx;
+          const npcFaceLeft = heroLx < nlx;
           sp.scale.x = scXAbs * (npcFaceLeft ? -1 : 1);
           syncNpcLabelX(npcFaceLeft);
           opts.onInteractNpc(npc);
@@ -1319,6 +1413,7 @@ export async function mountOverworldStage(
       walkToPortal: () => false,
       walkToNearestWild: () => false,
       setDialogueActive: () => {},
+      setClaimedSpots: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       playRewardFlyToHud: () => {},
@@ -1497,13 +1592,25 @@ export async function mountOverworldStage(
       petSprite.scale.set(petFacingLeft ? -petScaleXBase : petScaleXBase, petScaleYBase);
     }
 
-    // 3. Portal vortex rotation & global interactive-spot breathing float
+    // 3. Portal vortex rotation, spot breathing float & dynamic proximity auto-fade (prevents hero name over prop label!)
+    for (const sm of spotMarkers) {
+      const isDimClaimed = !sm.isRepeatableHeal && claimedSpotIds.has(sm.id);
+      if (!quality.reducedMotionActive && sm.badge && !isDimClaimed) {
+        sm.badge.position.y = sm.badgeBaseY + Math.sin(elapsed * 2.8 + sm.phase) * 3.5;
+      }
+      if (sm.hovered) {
+        sm.tag.alpha = 1;
+      } else {
+        const dxSpot = Math.abs(heroSx - sm.stageX);
+        const dySpot = heroSy - sm.stageY;
+        const occludedByHero = dxSpot < 78 && dySpot > -16 && dySpot < 168;
+        const targetAlpha = occludedByHero ? 0.14 : isDimClaimed ? 0.72 : 1;
+        sm.tag.alpha += (targetAlpha - sm.tag.alpha) * Math.min(1, dt * 10);
+      }
+    }
     if (!quality.reducedMotionActive) {
       for (const ring of portalRings) {
         ring.rotation += dt * 0.9;
-      }
-      for (const b of hotspotBadges) {
-        b.sprite.position.y = b.baseY + Math.sin(elapsed * 2.8 + b.phase) * 3.5;
       }
       for (const n of npcNodes) {
         n.sprite.scale.y = n.baseScaleY * (1 + 0.018 * Math.sin(elapsed * 2.4 + n.phase));
@@ -1633,7 +1740,8 @@ export async function mountOverworldStage(
       if (destroyed) return false;
       const portal = currentMap.portals.find((p) => p.targetMap === targetMap);
       if (!portal) return false;
-      walkToLogicPoint(portal.x, portal.y, () => opts.onEnterPortal(portal));
+      const pOff = getPortalLogicOffset(currentMap.id, portal.targetMap);
+      walkToLogicPoint(portal.x + pOff.dx, portal.y + pOff.dy, () => opts.onEnterPortal(portal));
       return true;
     },
     walkToNearestWild: () => {
@@ -1660,6 +1768,20 @@ export async function mountOverworldStage(
         onArriveCallback = null;
         keysHeld.clear();
         for (const fn of clearHoverCues) fn();
+      }
+    },
+    setClaimedSpots: (ids) => {
+      claimedSpotIds = new Set(ids);
+      for (const sm of spotMarkers) {
+        const isDimClaimed = !sm.isRepeatableHeal && claimedSpotIds.has(sm.id);
+        if (sm.badge) {
+          const sc = isDimClaimed ? sm.badgeBaseScale * 0.76 : sm.badgeBaseScale;
+          sm.badge.scale.set(sc);
+          sm.badge.alpha = sm.hovered ? 1 : isDimClaimed ? 0.44 : 1;
+          if (isDimClaimed) sm.badge.position.y = sm.badgeBaseY;
+        }
+        sm.badgeHalo.visible = !isDimClaimed || sm.hovered;
+        sm.verbCue.text = isDimClaimed ? sm.claimedCue : sm.unclaimedCue;
       }
     },
     showSpeechBubble: (text) => {

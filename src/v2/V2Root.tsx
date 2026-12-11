@@ -266,6 +266,7 @@ export const V2Root: React.FC = () => {
   });
   const [worldMapOverlayOpen, setWorldMapOverlayOpen] = useState(false);
   const [playerPearls, setPlayerPearls] = useState(4280);
+  const [claimedSpots, setClaimedSpots] = useState<ReadonlySet<string>>(() => new Set());
   const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
   const [simulateMapError, setSimulateMapError] = useState<string | null>(null);
   const [loadedLandmarks, setLoadedLandmarks] = useState(0);
@@ -756,6 +757,15 @@ export const V2Root: React.FC = () => {
             followSpeciesId={followSpeciesId}
             pearls={playerPearls}
             badgeCount={activeTrainer?.badgeCount ?? ownedBadges.length}
+            claimedSpots={claimedSpots}
+            onClaimSpot={(spotId) =>
+              setClaimedSpots((prev) => {
+                if (prev.has(spotId)) return prev;
+                const next = new Set(prev);
+                next.add(spotId);
+                return next;
+              })
+            }
             onMapChange={navigateOverworldMap}
             onOpenWorldMap={() => {
               setSimulateMapError(null);

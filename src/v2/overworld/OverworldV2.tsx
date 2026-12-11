@@ -29,6 +29,7 @@ import {
 } from '../runtime/qualityManager.ts';
 import { scheduleIdleWorldPrefetch } from '../runtime/scenePrewarmer.ts';
 import { DialogueTheaterV2, type DialogueActionSpec } from './DialogueTheaterV2.tsx';
+import { INDOOR_COMPACT_HUD_MAPS } from './mapLayoutSafeOffsets.ts';
 import {
   mountOverworldStage,
   type OverworldSpotInteraction,
@@ -38,6 +39,7 @@ import {
 import {
   RewardCelebrationV2,
   type RewardCelebrationPayload,
+  type RewardGrantItem,
 } from './RewardCelebrationV2.tsx';
 import { StoryJournalV2 } from './StoryJournalV2.tsx';
 import './OverworldV2.css';
@@ -50,6 +52,8 @@ export interface OverworldV2Props {
   followSpeciesId: string;
   pearls: number;
   badgeCount: number;
+  claimedSpots?: ReadonlySet<string>;
+  onClaimSpot?: (spotId: string) => void;
   onMapChange: (nextMapId: MapId) => void;
   onOpenWorldMap: () => void;
   onStartWildBattle: (enc: WildOverworldEncounter) => void;
@@ -114,6 +118,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   followSpeciesId,
   pearls,
   badgeCount,
+  claimedSpots,
+  onClaimSpot,
   onMapChange,
   onOpenWorldMap,
   onStartWildBattle,
@@ -123,6 +129,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   onStageReady,
 }) => {
   const isHome = mapId === 'home';
+  const isCompactIndoorHud = INDOOR_COMPACT_HUD_MAPS.has(mapId);
   const mapDef = MAPS[mapId] ?? MAPS.home;
 
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
@@ -139,12 +146,24 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   const [muted, setMuted] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [cheerIdx, setCheerIdx] = useState(0);
-  const [claimedEggs, setClaimedEggs] = useState<ReadonlySet<string>>(() => new Set());
+  const [localClaimedEggs, setLocalClaimedEggs] = useState<ReadonlySet<string>>(() => new Set());
+  const claimedEggs = claimedSpots ?? localClaimedEggs;
+  const markSpotClaimed = useCallback(
+    (spotId: string) => {
+      if (onClaimSpot) {
+        onClaimSpot(spotId);
+        return;
+      }
+      setLocalClaimedEggs((prev) => new Set(prev).add(spotId));
+    },
+    [onClaimSpot],
+  );
   const [dailyCheckedIn, setDailyCheckedIn] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // 3.2 Interactive overlays: Dialogue Theater, Story Journal, Reward Celebration, Drawers, Emotes
+  // 3.2 Interactive overlays: Dialogue Theater (NPC or claimed landmark lore), Story Journal, Reward Celebration, Drawers, Emotes
   const [activeDialogueNpc, setActiveDialogueNpc] = useState<NpcDef | null>(null);
+  const [dialoguePortraitOverride, setDialoguePortraitOverride] = useState<string | undefined>(undefined);
   const [storyOpen, setStoryOpen] = useState(false);
   const [activeReward, setActiveReward] = useState<RewardCelebrationPayload | null>(null);
   const [openDrawer, setOpenDrawer] = useState<TopDrawerKind>(null);
@@ -197,9 +216,15 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       lastOutdoorMapRef.current = mapId;
     }
     setActiveDialogueNpc(null);
+    setDialoguePortraitOverride(undefined);
     setOpenDrawer(null);
     setEmoteOpen(false);
   }, [mapId]);
+
+  // Keep PixiJS spot badges synced with claimed state across all 15 maps
+  useEffect(() => {
+    stageCtrlRef.current?.setClaimedSpots(claimedEggs);
+  }, [claimedEggs]);
 
   // Freeze background movement & dim non-essential HUD while Dialogue / Story / Reward modal is open
   const isDialogueOpen = activeDialogueNpc !== null;
@@ -270,6 +295,11 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   useV2EscapeHatch('v2-ow-popovers-esc', hasPopoverOpen, closePopovers, 60);
   useV2EscapeHatch('v2-ow-exit-esc', true, onExitToHub, 36);
 
+  const avatarSrc =
+    playerGender === 'girl'
+      ? './assets/v2/onboarding/trainer_girl_v2.png'
+      : './assets/v2/onboarding/trainer_boy_v2.png';
+
   // Latest callbacks in refs so PixiJS stage never remounts unnecessarily
   const callbacksRef = useRef({
     onMapChange,
@@ -278,6 +308,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onGainPearls,
     showToast,
     claimedEggs,
+    markSpotClaimed,
+    avatarSrc,
   });
   callbacksRef.current = {
     onMapChange,
@@ -286,6 +318,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onGainPearls,
     showToast,
     claimedEggs,
+    markSpotClaimed,
+    avatarSrc,
   };
 
   // Mount live PixiJS Overworld Stage once per gender/player identity
@@ -297,6 +331,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     void mountOverworldStage({
       hostEl: host,
       initialMapId: mapId,
+      initialClaimedSpots: callbacksRef.current.claimedEggs,
       playerGender,
       playerName,
       followSpeciesId,
@@ -309,6 +344,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         }
         setToastMsg(null);
         setActiveDialogueNpc(null);
+        setDialoguePortraitOverride(undefined);
         callbacksRef.current.onMapChange(portal.targetMap);
       },
       onInteractNpc: (npc: NpcDef) => {
@@ -317,10 +353,10 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         } catch {
           // ignore
         }
-        // Always open genuine RPG Dialogue Theater instead of a cramped toast banner!
         setToastMsg(null);
         setOpenDrawer(null);
         setEmoteOpen(false);
+        setDialoguePortraitOverride(undefined);
         setActiveDialogueNpc(npc);
       },
       onEncounterWild: (enc: WildOverworldEncounter) => {
@@ -331,6 +367,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         }
         setToastMsg(null);
         setActiveDialogueNpc(null);
+        setDialoguePortraitOverride(undefined);
         callbacksRef.current.onStartWildBattle(enc);
       },
       onInteractSpot: (spot: OverworldSpotInteraction) => {
@@ -343,39 +380,95 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           callbacksRef.current.onOpenEvWorkshop();
           return;
         }
-        if (spot.id === 'egg_home_bed') {
+        const isHealingFacility =
+          spot.id === 'egg_home_bed' ||
+          spot.id === 'egg_sb_heal_machine' ||
+          spot.id === 'egg_r15_sign' ||
+          spot.action === 'heal' ||
+          spot.action === 'hotspring';
+        const alreadyClaimed = callbacksRef.current.claimedEggs.has(spot.id);
+        const hasRewards = Boolean((spot.rewardPearls ?? 0) > 0 || (spot.rewardStamps ?? 0) > 0);
+
+        // Unified healing feedback across ALL maps (Home Bed, Shanbei Heal Machine, Route 15 Hotspring)
+        if (isHealingFacility) {
           stageCtrlRef.current?.playHealSparkle();
-          if (!callbacksRef.current.claimedEggs.has(spot.id) && spot.rewardPearls) {
-            setClaimedEggs((prev) => new Set(prev).add(spot.id));
-            callbacksRef.current.onGainPearls?.(spot.rewardPearls);
-            stageCtrlRef.current?.playRewardFlyToHud(7);
+          if (!alreadyClaimed && hasRewards) {
+            callbacksRef.current.markSpotClaimed(spot.id);
+            const items: RewardGrantItem[] = [
+              { kind: 'heal', label: '全队精灵', amountText: '体力全满' },
+            ];
+            if (spot.rewardPearls && spot.rewardPearls > 0) {
+              callbacksRef.current.onGainPearls?.(spot.rewardPearls);
+              stageCtrlRef.current?.playRewardFlyToHud(7);
+              items.push({
+                kind: 'pearl',
+                label: '珍珠',
+                amountText: `+${spot.rewardPearls.toLocaleString()}`,
+              });
+            }
+            if (spot.rewardStamps && spot.rewardStamps > 0) {
+              items.push({ kind: 'stamp', label: '邮票', amountText: `+${spot.rewardStamps}` });
+            }
             setActiveReward({
-              heading: '波波熊小床 · 满血唤醒',
-              subtitle: '全队体力与技能 PP 已恢复，还在枕头下发现了妈妈留的零花钱！',
-              items: [
-                { kind: 'heal', label: '全队精灵', amountText: '体力全满' },
-                { kind: 'pearl', label: '珍珠', amountText: `+${spot.rewardPearls}` },
-              ],
+              heading: '满血恢复奖励',
+              subtitle: `${spot.label} · 全队体力与技能 PP 已恢复！`,
+              items,
             });
             return;
           }
-          callbacksRef.current.showToast('波波熊小床 · 全队体力与技能 PP 已回满！', 3200);
+          callbacksRef.current.showToast(`${spot.label} · 全队体力与 PP 已回满！`, 3000);
           return;
         }
-        if (spot.kind === 'easter_egg' && spot.rewardPearls) {
-          if (!callbacksRef.current.claimedEggs.has(spot.id)) {
-            setClaimedEggs((prev) => new Set(prev).add(spot.id));
+
+        // First-time easter egg across ALL 15 maps: unified celebration with pearls AND stamps
+        if (spot.kind === 'easter_egg' && !alreadyClaimed && hasRewards) {
+          callbacksRef.current.markSpotClaimed(spot.id);
+          const items: RewardGrantItem[] = [];
+          if (spot.rewardPearls && spot.rewardPearls > 0) {
             callbacksRef.current.onGainPearls?.(spot.rewardPearls);
             stageCtrlRef.current?.playRewardFlyToHud(7);
-            setActiveReward({
-              heading: '发现隐藏惊喜',
-              subtitle: `${spot.title} · ${spot.description}`,
-              items: [{ kind: 'pearl', label: '珍珠', amountText: `+${spot.rewardPearls}` }],
+            items.push({
+              kind: 'pearl',
+              label: '珍珠',
+              amountText: `+${spot.rewardPearls.toLocaleString()}`,
             });
-            return;
           }
+          if (spot.rewardStamps && spot.rewardStamps > 0) {
+            items.push({ kind: 'stamp', label: '邮票', amountText: `+${spot.rewardStamps}` });
+          }
+          setActiveReward({
+            heading: '发现隐藏惊喜',
+            subtitle: spot.title,
+            items,
+          });
+          return;
         }
-        callbacksRef.current.showToast(`${spot.title} · ${spot.description}`, 3400);
+
+        // Long landmark / claimed easter-egg lore: display cleanly inside DialogueTheaterV2 (NEVER truncate in a toast!)
+        setToastMsg(null);
+        setOpenDrawer(null);
+        setEmoteOpen(false);
+        const loreNpc: NpcDef = {
+          id: `lore_${spot.id}`,
+          name: spot.label,
+          title: alreadyClaimed ? '趣丸见闻 · 已领取' : '场景见闻',
+          npcKey: 'xiaowu',
+          x: 0,
+          y: 0,
+          facing: 'right',
+          action: 'dialogue',
+          quote: spot.description,
+          lines: [
+            {
+              speaker: spot.label,
+              speakerTitle: alreadyClaimed ? '趣丸见闻 · 已领取' : '场景见闻',
+              npcKey: 'player',
+              text: spot.description,
+            },
+          ],
+        };
+        setDialoguePortraitOverride(callbacksRef.current.avatarSrc);
+        setActiveDialogueNpc(loreNpc);
       },
       onReady: ({ backend }) => {
         if (cancelled) return;
@@ -639,10 +732,11 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
 
     list.push({
       id: 'close',
-      label: '再见',
+      label: npc.id.startsWith('lore_') ? '知道了' : '再见',
       primary: list.length === 0,
       onSelect: () => {
         setActiveDialogueNpc(null);
+        setDialoguePortraitOverride(undefined);
       },
     });
 
@@ -858,11 +952,6 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     ];
   }, [isHome, onMapChange, showToast]);
 
-  const avatarSrc =
-    playerGender === 'girl'
-      ? './assets/v2/onboarding/trainer_girl_v2.png'
-      : './assets/v2/onboarding/trainer_boy_v2.png';
-
   const questLabel =
     mapId === activeQuest.targetMap
       ? `${activeQuest.chapterCode}：收服 1 只野生伙伴`
@@ -941,23 +1030,25 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         </button>
 
         <div className="v2-ow-quest-row">
-          <button
-            type="button"
-            className="v2-ow-quest-pill"
-            data-testid="v2-ow-quest-guide"
-            onClick={handleQuestGuideClick}
-          >
-            <div className="v2-ow-bar-art" aria-hidden="true">
-              <img src={assetUrl('./assets/v2/overworld/hud_bar_l.png')} alt="" className="v2-ow-bar-cap" />
-              <img src={assetUrl('./assets/v2/overworld/hud_bar_m.png')} alt="" className="v2-ow-bar-mid" />
-              <img src={assetUrl('./assets/v2/overworld/hud_bar_r.png')} alt="" className="v2-ow-bar-cap" />
-            </div>
-            <span className="v2-ow-quest-text">
-              <span className="v2-ow-quest-star" aria-hidden="true">✦</span>
-              <span>{questLabel}</span>
-              <span className="v2-ow-quest-arrow" aria-hidden="true">▸</span>
-            </span>
-          </button>
+          {!isCompactIndoorHud && (
+            <button
+              type="button"
+              className="v2-ow-quest-pill"
+              data-testid="v2-ow-quest-guide"
+              onClick={handleQuestGuideClick}
+            >
+              <div className="v2-ow-bar-art" aria-hidden="true">
+                <img src={assetUrl('./assets/v2/overworld/hud_bar_l.png')} alt="" className="v2-ow-bar-cap" />
+                <img src={assetUrl('./assets/v2/overworld/hud_bar_m.png')} alt="" className="v2-ow-bar-mid" />
+                <img src={assetUrl('./assets/v2/overworld/hud_bar_r.png')} alt="" className="v2-ow-bar-cap" />
+              </div>
+              <span className="v2-ow-quest-text">
+                <span className="v2-ow-quest-star" aria-hidden="true">✦</span>
+                <span>{questLabel}</span>
+                <span className="v2-ow-quest-arrow" aria-hidden="true">▸</span>
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1288,13 +1379,17 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         </nav>
       </footer>
 
-      {/* ==================== 3.2 RPG NPC DIALOGUE THEATER ==================== */}
+      {/* ==================== 3.2 RPG NPC DIALOGUE & CLAIMED LORE THEATER ==================== */}
       {activeDialogueNpc && (
         <DialogueTheaterV2
           npc={activeDialogueNpc}
+          portraitOverridePath={dialoguePortraitOverride}
           reducedMotion={quality.reducedMotionActive}
           actions={dialogueActions}
-          onClose={() => setActiveDialogueNpc(null)}
+          onClose={() => {
+            setActiveDialogueNpc(null);
+            setDialoguePortraitOverride(undefined);
+          }}
         />
       )}
 

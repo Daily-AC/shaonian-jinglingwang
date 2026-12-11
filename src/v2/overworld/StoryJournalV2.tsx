@@ -28,7 +28,7 @@ const SHORT_CHAPTER_LABELS: readonly string[] = [
   '序章',
   '第1章',
   '第2章',
-  '2-7',
+  '副宠篇',
   '第3章',
   '第4章',
   '第5章',
@@ -107,16 +107,25 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
           />
         </button>
 
-        {/* Compact Horizontal Chapter Timeline Strip — ZERO truncated vertical text wall! */}
+        {/* Connected Horizontal Chapter Timeline Strip — unified Chinese names, zero truncation */}
         <nav className="v2-story-strip" aria-label="章节切换">
+          <div className="v2-story-track" aria-hidden="true">
+            <div
+              className="v2-story-track-fill"
+              style={{
+                width: `${MAIN_QUESTS.length > 1 ? (selectedIdx / (MAIN_QUESTS.length - 1)) * 100 : 0}%`,
+              }}
+            />
+          </div>
           {MAIN_QUESTS.map((q, idx) => {
             const active = idx === selectedIdx;
+            const passed = idx < selectedIdx;
             const shortCode = SHORT_CHAPTER_LABELS[idx] ?? q.chapterCode;
             return (
               <button
                 key={q.id}
                 type="button"
-                className={`v2-story-tab${active ? ' v2-story-tab--active' : ''}`}
+                className={`v2-story-tab${active ? ' v2-story-tab--active' : passed ? ' v2-story-tab--passed' : ''}`}
                 aria-current={active ? 'step' : undefined}
                 onClick={() => {
                   try {
@@ -134,9 +143,9 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
           })}
         </nav>
 
-        {/* Illustrated Storybook Spread: Scenic Map Vista + Portrait Left | Focused Copy Right */}
+        {/* Illustrated Storybook Spread: Scenic Map Vista + Grounded Portrait Left | Focused Copy Right */}
         <div className="v2-story-spread">
-          <figure className="v2-story-scene-card">
+          <div className="v2-story-scene-card">
             <img
               src={assetUrl(sceneArtPath)}
               alt={targetMapDef?.name ?? quest.title}
@@ -144,16 +153,14 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
               onError={(e) => applyLocalAssetFallback(e.currentTarget)}
             />
             <div className="v2-story-scene-shade" aria-hidden="true" />
+            <span className="v2-story-scene-shadow" aria-hidden="true" />
             <img
               src={assetUrl(portraitPath)}
               alt=""
               className="v2-story-scene-npc"
               aria-hidden="true"
             />
-            <figcaption className="v2-story-scene-loc">
-              ✦ {targetMapDef?.name ?? quest.targetMap}
-            </figcaption>
-          </figure>
+          </div>
 
           <section className="v2-story-detail">
             <div className="v2-story-head">

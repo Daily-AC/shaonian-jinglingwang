@@ -19,13 +19,13 @@
 
 .v2-story-frame {
   position: relative;
-  width: min(880px, 100%);
-  height: min(512px, 100%);
-  padding: 58px 54px 44px;
+  width: min(924px, 100%);
+  height: min(544px, 100%);
+  padding: 74px 72px 60px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
   filter: drop-shadow(0 18px 38px rgba(4, 10, 24, 0.76));
 }
 
@@ -110,29 +110,48 @@
   display: block;
 }
 
-/* Compact Horizontal Chapter Bookmark Bar */
+/* Connected Horizontal Chapter Timeline Strip */
 .v2-story-strip {
   position: relative;
   z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 2px 4px 6px;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-items: start;
+  padding: 2px 6px 0;
+}
+
+.v2-story-track {
+  position: absolute;
+  top: 15px;
+  left: calc(6px + 100% / 16);
+  right: calc(6px + 100% / 16);
+  height: 3px;
+  background-color: rgba(114, 146, 192, 0.42);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-story-track-fill {
+  height: 100%;
+  background-color: #f6ca52;
+  transition: width 220ms ease;
 }
 
 .v2-story-tab {
-  min-height: 44px;
-  padding: 6px 10px;
+  position: relative;
+  z-index: 1;
+  min-height: 46px;
+  padding: 6px 2px 0;
   border: 0;
   background: transparent;
   cursor: pointer;
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 7px;
   font-family: inherit;
-  color: #9fb7db;
+  color: #97b0d6;
   transition: transform 0.14s ease, color 0.14s ease;
 }
 
@@ -147,11 +166,20 @@
 }
 
 .v2-story-tab-dot {
-  width: 9px;
-  height: 9px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background-color: #4f6c96;
-  transition: transform 0.14s ease, background-color 0.14s ease;
+  background-color: #46628c;
+  box-shadow: 0 0 0 3px #14223a;
+  transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.v2-story-tab--passed {
+  color: #d6e4fa;
+}
+
+.v2-story-tab--passed .v2-story-tab-dot {
+  background-color: #d9ae46;
 }
 
 .v2-story-tab--active {
@@ -159,13 +187,16 @@
 }
 
 .v2-story-tab--active .v2-story-tab-dot {
-  background-color: #ffd659;
-  transform: scale(1.35);
-  box-shadow: 0 0 10px rgba(255, 214, 89, 0.85);
+  background-color: #ffd85e;
+  transform: scale(1.28);
+  box-shadow:
+    0 0 0 3px #14223a,
+    0 0 12px rgba(255, 214, 89, 0.92);
 }
 
 .v2-story-tab-code {
   font-size: 15px;
+  line-height: 1.1;
   font-weight: 900;
   white-space: nowrap;
 }
@@ -177,7 +208,7 @@
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 336px 1fr;
+  grid-template-columns: 326px 1fr;
   gap: 28px;
   align-items: stretch;
 }
@@ -185,10 +216,8 @@
 .v2-story-scene-card {
   position: relative;
   margin: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
-  display: flex;
-  align-items: flex-end;
   filter: drop-shadow(0 8px 18px rgba(4, 10, 24, 0.52));
 }
 
@@ -204,36 +233,33 @@
 .v2-story-scene-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(10, 20, 38, 0.08) 0%, rgba(10, 20, 38, 0.14) 55%, rgba(8, 16, 32, 0.78) 100%);
+  background: linear-gradient(180deg, rgba(10, 20, 38, 0.04) 0%, rgba(10, 20, 38, 0.08) 62%, rgba(8, 16, 32, 0.46) 100%);
   z-index: 1;
+  pointer-events: none;
+}
+
+.v2-story-scene-shadow {
+  position: absolute;
+  right: 22px;
+  bottom: 10px;
+  width: 96px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(10, 16, 28, 0.62) 0%, rgba(10, 16, 28, 0) 72%);
+  z-index: 2;
   pointer-events: none;
 }
 
 .v2-story-scene-npc {
   position: absolute;
-  right: 12px;
-  bottom: 10px;
-  height: 176px;
+  right: 18px;
+  bottom: 16px;
+  height: 192px;
   width: auto;
-  max-width: 156px;
+  max-width: 160px;
   object-fit: contain;
-  z-index: 2;
-  filter: drop-shadow(0 6px 14px rgba(6, 12, 26, 0.65));
-}
-
-.v2-story-scene-loc {
-  position: relative;
   z-index: 3;
-  padding: 12px 16px;
-  font-size: 16px;
-  font-weight: 900;
-  color: #fffef4;
-  text-shadow:
-    -1.4px -1.4px 0 #132342,
-    1.4px -1.4px 0 #132342,
-    -1.4px 1.4px 0 #132342,
-    1.4px 1.4px 0 #132342,
-    0 2px 6px rgba(6, 12, 24, 0.8);
+  filter: drop-shadow(0 6px 14px rgba(6, 12, 26, 0.48));
 }
 
 /* Right Focused Editorial Copy (Strictly 3 Clean Elements) */

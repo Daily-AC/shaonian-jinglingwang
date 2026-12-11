@@ -135,15 +135,15 @@
     0 3px 8px rgba(10, 22, 46, 0.68);
 }
 
-/* ==================== TOP-LEFT: INTERACTIVE IDENTITY BAR + QUEST GUIDE + STORY SCROLL ==================== */
+/* ==================== TOP-LEFT: COMPACT IDENTITY BAR + QUEST GUIDE / INDOOR SCROLL ==================== */
 .v2-ow-top-left {
   position: absolute;
-  top: calc(12px + var(--v2-inset-y, 0px));
-  left: calc(16px + var(--v2-inset-x, 0px));
+  top: calc(10px + var(--v2-inset-y, 0px));
+  left: calc(14px + var(--v2-inset-x, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 2px;
   pointer-events: none;
   z-index: 10;
   transition: opacity 200ms ease;
@@ -151,8 +151,8 @@
 
 .v2-ow-avatar-bar {
   position: relative;
-  width: 306px;
-  height: 112px;
+  width: 262px;
+  height: 92px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -189,8 +189,8 @@
   left: 18.89%;
   top: 50.25%;
   transform: translate(-50%, -50%);
-  width: 72px;
-  height: 72px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   overflow: hidden;
   display: flex;
@@ -200,8 +200,8 @@
 }
 
 .v2-ow-avatar-img {
-  width: 146px;
-  height: 146px;
+  width: 122px;
+  height: 122px;
   object-fit: contain;
   object-position: top center;
   transform: translateY(-2px);
@@ -209,20 +209,20 @@
 
 .v2-ow-avatar-meta {
   position: absolute;
-  left: 114px;
-  right: 22px;
-  top: 29px;
-  height: 54px;
+  left: 96px;
+  right: 18px;
+  top: 23px;
+  height: 46px;
   z-index: 2;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
+  gap: 1px;
 }
 
 .v2-ow-trainer-name {
-  font-size: 18px;
-  line-height: 1.15;
+  font-size: 17px;
+  line-height: 1.12;
   font-weight: 900;
   color: #fffef5;
   white-space: nowrap;

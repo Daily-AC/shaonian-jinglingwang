@@ -26,6 +26,7 @@ export interface DialogueActionSpec {
 
 export interface DialogueTheaterV2Props {
   npc: NpcDef;
+  portraitOverridePath?: string;
   reducedMotion: boolean;
   actions: readonly DialogueActionSpec[];
   onClose: () => void;
@@ -33,6 +34,7 @@ export interface DialogueTheaterV2Props {
 
 export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
   npc,
+  portraitOverridePath,
   reducedMotion,
   actions,
   onClose,
@@ -117,8 +119,9 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
   }, [handleAdvance]);
 
   const lineNpcKey = currentLine.npcKey;
-  const portraitPath =
-    lineNpcKey === 'player'
+  const portraitPath = portraitOverridePath
+    ? portraitOverridePath
+    : lineNpcKey === 'player'
       ? './assets/v2/onboarding/trainer_boy_v2.png'
       : lineNpcKey && lineNpcKey !== 'narrator'
         ? getNpcAssetPath(lineNpcKey)
