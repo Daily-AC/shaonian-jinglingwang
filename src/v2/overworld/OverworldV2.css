@@ -233,9 +233,17 @@
   font-size: 15px;
   line-height: 1.15;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: #ffde7a;
   white-space: nowrap;
+  transform-origin: left center;
+  transition: transform 220ms ease, color 220ms ease;
   text-shadow: 0 2px 4px rgba(8, 16, 34, 0.65);
+}
+
+.v2-ow-trainer-stats--pulse {
+  transform: scale(1.1);
+  color: #fff6a6;
 }
 
 /* Actionable Quest Guide Pill + Compact Story Scroll Icon */

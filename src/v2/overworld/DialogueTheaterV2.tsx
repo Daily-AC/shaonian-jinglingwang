@@ -124,7 +124,8 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
         ? getNpcAssetPath(lineNpcKey)
         : getNpcAssetPath(npc.npcKey);
   const speakerName = currentLine.speaker || npc.name;
-  const speakerTitle = currentLine.speakerTitle ?? npc.title;
+  const rawTitle = currentLine.speakerTitle ?? npc.title;
+  const speakerTitle = rawTitle ? rawTitle.replace(/^[<《\s]+|[>》\s]+$/g, '').trim() : '';
 
   return (
     <div
@@ -187,7 +188,7 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
           />
           <span className="v2-dlg-speaker-text">
             {speakerName}
-            {speakerTitle ? <span className="v2-dlg-speaker-title"> {speakerTitle}</span> : null}
+            {speakerTitle ? <span className="v2-dlg-speaker-title"> · {speakerTitle}</span> : null}
           </span>
         </div>
 

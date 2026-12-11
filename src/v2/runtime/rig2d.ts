@@ -108,6 +108,8 @@ export interface Rig2DInstance {
     facingLeft: boolean;
     reducedMotion: boolean;
   }) => void;
+  /** Live optical head crown offset relative to feet origin (0, 0), mirroring smoothly with facing */
+  getHeadAnchor: () => { x: number; topY: number };
   /** Optional expressive celebration / happy hop impulse */
   triggerBounce: (strength?: number) => void;
   destroy: () => void;
@@ -279,6 +281,15 @@ export async function createRig2DInstance(
   };
   for (const spec of manifest.parts) visit(spec.id);
 
+  // Compute canonical head optical center & crown top directly from `head` part rect in rig manifest
+  const headSpec = specById.get('head');
+  const canonicalHeadCenterX = headSpec
+    ? headSpec.rect.x + headSpec.rect.w * 0.5
+    : manifest.feet.x;
+  const canonicalHeadTopY = headSpec ? headSpec.rect.y : manifest.feet.y - manifest.visibleHeight;
+  const headOffsetXBase = (canonicalHeadCenterX - manifest.feet.x) * baseScale;
+  const headTopYBase = (canonicalHeadTopY - manifest.feet.y) * baseScale;
+
   // Runtime locomotion smoothing state
   let gaitPhase = 0;
   let speedBlend = 0;
@@ -352,6 +363,10 @@ export async function createRig2DInstance(
     container: root,
     manifest,
     targetHeight: targetVisibleHeight,
+    getHeadAnchor: () => ({
+      x: facingScaleX * headOffsetXBase,
+      topY: headTopYBase,
+    }),
     triggerBounce: (strength = 1) => {
       impulseVel = 180 * strength;
     },

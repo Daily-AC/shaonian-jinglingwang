@@ -1,16 +1,19 @@
 /**
- * Clean-Room V2 3.2 Main Story Chapter Scroll Playback (`StoryJournalV2.tsx`).
+ * Clean-Room V2 3.2p Editorial Storybook Main-Story Journal (`StoryJournalV2.tsx`).
  *
- * Editorial storybook journal for all 8 acts of `MAIN_QUESTS` using genuine
- * brushed-gold & deep-navy RGBA chrome (`hud_drawer_panel.png`, `dialogue_nameplate_v2.png`,
- * `dialogue_choice_btn.png`). Zero dense spreadsheet tables, ESC closes cleanly.
+ * Rebuilt from a dense sidebar text wall into an illustrated storybook chapter card:
+ *   - Compact horizontal chapter bookmark bar at top (ZERO truncated sidebar list!)
+ *   - Left visual focus: high-res target map scenic vista with grounded lead NPC portrait
+ *   - Right crisp 3-element editorial column: Chapter title & objective, ONE iconic quote,
+ *     visual Pearl & Stamp reward icons + sculpted Primary Go-To CTA
+ *   - Metallic circular `×` close medallion (`btn_close_round.png`) pinned to top-right frame bezel
  */
 
 import React, { useMemo, useState } from 'react';
 import type { MapId } from '../../data/types.ts';
 import { MAIN_QUESTS, MAPS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
-import { assetUrl } from '../../utils/assetUrl.ts';
+import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import { getNpcAssetPath } from '../runtime/scenePrewarmer.ts';
 import './StoryJournalV2.css';
@@ -20,6 +23,17 @@ export interface StoryJournalV2Props {
   onNavigateMap: (targetMap: MapId) => void;
   onClose: () => void;
 }
+
+const SHORT_CHAPTER_LABELS: readonly string[] = [
+  '序章',
+  '第1章',
+  '第2章',
+  '2-7',
+  '第3章',
+  '第4章',
+  '第5章',
+  '终章',
+];
 
 export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
   currentMapId,
@@ -38,6 +52,8 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
         ? getNpcAssetPath(leadKey)
         : getNpcAssetPath('xiaowu');
 
+  const sceneArtPath = targetMapDef?.bgImage ?? './assets/maps/map_route11_ghibli.jpg';
+
   useV2EscapeHatch('v2-story-esc', true, onClose, 82);
 
   return (
@@ -45,7 +61,7 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
       className="v2-story-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="趣丸岛主线回放"
+      aria-label="趣丸岛主线绘本"
       data-testid="v2-story-journal"
       onClick={onClose}
     >
@@ -57,35 +73,51 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
           aria-hidden="true"
         />
 
-        {/* Top Header Ribbon */}
-        <div className="v2-story-header">
-          <div className="v2-story-title-ribbon">
-            <img
-              src={assetUrl('./assets/v2/overworld/dialogue_nameplate_v2.png')}
-              alt=""
-              className="v2-story-ribbon-bg"
-              aria-hidden="true"
-            />
-            <span className="v2-story-ribbon-text">趣丸岛物语 · 主线回放</span>
-          </div>
-          <button
-            type="button"
-            className="v2-story-close"
-            data-testid="v2-story-close"
-            onClick={onClose}
-          >
-            关闭
-          </button>
+        {/* Centered Top Title Ribbon */}
+        <div className="v2-story-title-ribbon">
+          <img
+            src={assetUrl('./assets/v2/overworld/dialogue_nameplate_v2.png')}
+            alt=""
+            className="v2-story-ribbon-bg"
+            aria-hidden="true"
+          />
+          <span className="v2-story-ribbon-text">趣丸岛物语 · 主线绘本</span>
         </div>
 
-        {/* Two-column editorial layout: left chapter chapters, right story focus */}
-        <div className="v2-story-grid">
-          <nav className="v2-story-chapters" aria-label="主线章节">
-            {MAIN_QUESTS.map((q, idx) => (
+        {/* Sculpted Round Metallic Close Medallion pinned cleanly on top-right corner */}
+        <button
+          type="button"
+          className="v2-story-close"
+          data-testid="v2-story-close"
+          aria-label="关闭主线绘本"
+          onClick={() => {
+            try {
+              audio.playSfx('click');
+            } catch {
+              // ignore
+            }
+            onClose();
+          }}
+        >
+          <img
+            src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+            alt=""
+            className="v2-story-close-img"
+            aria-hidden="true"
+          />
+        </button>
+
+        {/* Compact Horizontal Chapter Timeline Strip — ZERO truncated vertical text wall! */}
+        <nav className="v2-story-strip" aria-label="章节切换">
+          {MAIN_QUESTS.map((q, idx) => {
+            const active = idx === selectedIdx;
+            const shortCode = SHORT_CHAPTER_LABELS[idx] ?? q.chapterCode;
+            return (
               <button
                 key={q.id}
                 type="button"
-                className={`v2-story-tab${idx === selectedIdx ? ' v2-story-tab--active' : ''}`}
+                className={`v2-story-tab${active ? ' v2-story-tab--active' : ''}`}
+                aria-current={active ? 'step' : undefined}
                 onClick={() => {
                   try {
                     audio.playSfx('click');
@@ -95,40 +127,72 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
                   setSelectedIdx(idx);
                 }}
               >
-                <span className="v2-story-tab-code">{q.chapterCode}</span>
-                <span className="v2-story-tab-title">{q.title}</span>
+                <span className="v2-story-tab-dot" aria-hidden="true" />
+                <span className="v2-story-tab-code">{shortCode}</span>
               </button>
-            ))}
-          </nav>
+            );
+          })}
+        </nav>
+
+        {/* Illustrated Storybook Spread: Scenic Map Vista + Portrait Left | Focused Copy Right */}
+        <div className="v2-story-spread">
+          <figure className="v2-story-scene-card">
+            <img
+              src={assetUrl(sceneArtPath)}
+              alt={targetMapDef?.name ?? quest.title}
+              className="v2-story-scene-img"
+              onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+            />
+            <div className="v2-story-scene-shade" aria-hidden="true" />
+            <img
+              src={assetUrl(portraitPath)}
+              alt=""
+              className="v2-story-scene-npc"
+              aria-hidden="true"
+            />
+            <figcaption className="v2-story-scene-loc">
+              ✦ {targetMapDef?.name ?? quest.targetMap}
+            </figcaption>
+          </figure>
 
           <section className="v2-story-detail">
-            <div className="v2-story-hero-row">
-              <div className="v2-story-portrait-wrap" aria-hidden="true">
-                <img src={assetUrl(portraitPath)} alt="" className="v2-story-portrait" />
-              </div>
-              <div className="v2-story-meta">
-                <div className="v2-story-act-kicker">
-                  {quest.chapterCode} · 目标地点：{targetMapDef?.name ?? quest.targetMap}
-                </div>
-                <h2 className="v2-story-act-title">{quest.title}</h2>
-                <p className="v2-story-act-summary">{quest.summary}</p>
-                <p className="v2-story-act-objective">✦ {quest.objective}</p>
-              </div>
+            <div className="v2-story-head">
+              <span className="v2-story-act-kicker">{quest.chapterCode}</span>
+              <h2 className="v2-story-act-title">{quest.title}</h2>
+              <p className="v2-story-act-objective">✦ {quest.objective}</p>
             </div>
 
-            <div className="v2-story-quotes">
-              {quest.introDialogue.slice(0, 2).map((line, i) => (
-                <p key={i} className="v2-story-quote-line">
-                  <span className="v2-story-quote-speaker">{line.speaker}：</span>
-                  {line.text}
-                </p>
-              ))}
-            </div>
+            {leadLine && (
+              <blockquote className="v2-story-quote">
+                <span className="v2-story-quote-speaker">{leadLine.speaker}</span>
+                <span className="v2-story-quote-body">「{leadLine.text}」</span>
+              </blockquote>
+            )}
 
             <div className="v2-story-bottom">
-              <span className="v2-story-rewards">
-                章节奖励：{quest.rewards.pearls.toLocaleString()} 珍珠 · {quest.rewards.stamps} 邮票
-              </span>
+              <div className="v2-story-rewards" aria-label="章节奖励">
+                <span className="v2-story-reward-chip">
+                  <img
+                    src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')}
+                    alt=""
+                    className="v2-story-reward-icon"
+                    aria-hidden="true"
+                  />
+                  <span>{quest.rewards.pearls.toLocaleString()}</span>
+                </span>
+                {(quest.rewards.stamps ?? 0) > 0 && (
+                  <span className="v2-story-reward-chip">
+                    <img
+                      src={assetUrl('./assets/v2/overworld/icon_stamp_reward.png')}
+                      alt=""
+                      className="v2-story-reward-icon"
+                      aria-hidden="true"
+                    />
+                    <span>×{quest.rewards.stamps}</span>
+                  </span>
+                )}
+              </div>
+
               <button
                 type="button"
                 className="v2-story-go-btn"
@@ -152,7 +216,7 @@ export const StoryJournalV2: React.FC<StoryJournalV2Props> = ({
                   aria-hidden="true"
                 />
                 <span className="v2-story-go-label">
-                  {quest.targetMap === currentMapId ? '已在目标地点' : `前往 ${targetMapDef?.name ?? ''}`}
+                  {quest.targetMap === currentMapId ? '当前所在地点' : `前往 ${targetMapDef?.name ?? ''}`}
                 </span>
               </button>
             </div>

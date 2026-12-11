@@ -64,8 +64,22 @@ export function getNpcAssetPath(npcKey: NpcKey): string {
   if (npcKey === 'xiaowu') {
     return './assets/v2/overworld/npc_xiaowu_v2.png';
   }
+  if (npcKey === 'jenny') {
+    return './assets/v2/overworld/npc_jenny_v2.png';
+  }
   return `./assets/npcs/${npcKey}.png`;
 }
+
+/** Shared global interactive spot affordance & reward icons prewarmed once for all 15 maps */
+export const OVERWORLD_SHARED_BADGE_PATHS: readonly string[] = [
+  './assets/v2/overworld/spot_heal.png',
+  './assets/v2/overworld/spot_workshop.png',
+  './assets/v2/overworld/spot_wardrobe.png',
+  './assets/v2/overworld/spot_summon.png',
+  './assets/v2/overworld/spot_play.png',
+  './assets/v2/overworld/spot_explore.png',
+  './assets/v2/overworld/icon_pearl_reward.png',
+] as const;
 
 /**
  * Tier 1 & 2: Prewarm the exact minimal texture + Rig2D bundle required by `mapId`
@@ -86,6 +100,7 @@ export async function prewarmOverworldScene(
     getSpriteAssetPath(followSpeciesId),
     './assets/v2/overworld/portal_ring.png',
     './assets/v2/loading/loading_spark_star.png',
+    ...OVERWORLD_SHARED_BADGE_PATHS,
   ]);
 
   for (const npc of mapDef.npcs) {

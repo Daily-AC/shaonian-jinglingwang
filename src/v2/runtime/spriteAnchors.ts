@@ -26,6 +26,7 @@ export interface SpriteAnchorEntry {
   bbox: NormalizedRect;
   opticalCenter: NormalizedPoint;
   feetAnchor: NormalizedPoint;
+  headAnchor?: NormalizedPoint;
   groundContactWidth: number;
   visibleHeightRatio: number;
   visibleWidthRatio: number;
@@ -43,6 +44,7 @@ const DEFAULT_ANCHOR: SpriteAnchorEntry = {
   bbox: { x: 0.1, y: 0.1, w: 0.8, h: 0.85 },
   opticalCenter: { x: 0.5, y: 0.5 },
   feetAnchor: { x: 0.5, y: 0.94 },
+  headAnchor: { x: 0.5, y: 0.1 },
   groundContactWidth: 0.45,
   visibleHeightRatio: 0.85,
   visibleWidthRatio: 0.8,
@@ -85,6 +87,9 @@ export interface SpritePlacementResult {
   /** World-space optical center (torso core) for hit bursts, status icons & capture vortex */
   opticalX: number;
   opticalY: number;
+  /** World-space optical head crown center for pixel-accurate floating nameplates */
+  headX: number;
+  headTopY: number;
   /** Proportional ground contact shadow radii */
   shadowRx: number;
   shadowRy: number;
@@ -123,14 +128,18 @@ export function resolveSpritePlacement(
   const anchor = getSpriteAnchor(canonicalPath);
   const { drawWidth, drawHeight } = computeNormalizedDisplaySize(anchor, targetVisibleHeight);
 
+  const rawHead = anchor.headAnchor ?? { x: anchor.opticalCenter.x, y: anchor.bbox.y };
   const effFeetX = flipX ? 1 - anchor.feetAnchor.x : anchor.feetAnchor.x;
   const effOptX = flipX ? 1 - anchor.opticalCenter.x : anchor.opticalCenter.x;
+  const effHeadX = flipX ? 1 - rawHead.x : rawHead.x;
 
   const topLeftX = groundX - effFeetX * drawWidth;
   const topLeftY = groundY - anchor.feetAnchor.y * drawHeight;
 
   const opticalX = topLeftX + effOptX * drawWidth;
   const opticalY = topLeftY + anchor.opticalCenter.y * drawHeight;
+  const headX = topLeftX + effHeadX * drawWidth;
+  const headTopY = topLeftY + rawHead.y * drawHeight;
 
   const shadowRx = Math.max(18, (anchor.groundContactWidth * drawWidth) * 0.56);
   const shadowRy = Math.max(6, shadowRx * 0.25);
@@ -144,6 +153,8 @@ export function resolveSpritePlacement(
     pixiFeetAnchorY: anchor.feetAnchor.y,
     opticalX,
     opticalY,
+    headX,
+    headTopY,
     shadowRx,
     shadowRy,
   };

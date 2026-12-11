@@ -35,6 +35,10 @@ import {
   type OverworldStageController,
   type WildOverworldEncounter,
 } from './overworldStage.ts';
+import {
+  RewardCelebrationV2,
+  type RewardCelebrationPayload,
+} from './RewardCelebrationV2.tsx';
 import { StoryJournalV2 } from './StoryJournalV2.tsx';
 import './OverworldV2.css';
 
@@ -139,11 +143,45 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   const [dailyCheckedIn, setDailyCheckedIn] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // 3.2 Interactive overlays: Dialogue Theater, Story Journal, Top-Right Drawers, Quick-Emote Popover
+  // 3.2 Interactive overlays: Dialogue Theater, Story Journal, Reward Celebration, Drawers, Emotes
   const [activeDialogueNpc, setActiveDialogueNpc] = useState<NpcDef | null>(null);
   const [storyOpen, setStoryOpen] = useState(false);
+  const [activeReward, setActiveReward] = useState<RewardCelebrationPayload | null>(null);
   const [openDrawer, setOpenDrawer] = useState<TopDrawerKind>(null);
   const [emoteOpen, setEmoteOpen] = useState(false);
+
+  // Smooth rolling pearl counter + subtle golden pulse when rewards arrive
+  const [displayedPearls, setDisplayedPearls] = useState(pearls);
+  const [pearlPulse, setPearlPulse] = useState(false);
+  const displayedPearlsRef = useRef(pearls);
+  displayedPearlsRef.current = displayedPearls;
+
+  useEffect(() => {
+    const startVal = displayedPearlsRef.current;
+    if (startVal === pearls) return undefined;
+    if (quality.reducedMotionActive) {
+      setDisplayedPearls(pearls);
+      return undefined;
+    }
+    setPearlPulse(true);
+    const t0 = performance.now();
+    const duration = 560;
+    let rafId = 0;
+    const step = (now: number): void => {
+      const t = Math.min(1, (now - t0) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplayedPearls(Math.round(startVal + (pearls - startVal) * eased));
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    const pulseOff = window.setTimeout(() => setPearlPulse(false), 680);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(pulseOff);
+    };
+  }, [pearls, quality.reducedMotionActive]);
 
   // Graceful 2.2s Transient Arrival Title: appears ONLY on map arrival, then fades completely out
   const [arrivalBanner, setArrivalBanner] = useState<{
@@ -163,15 +201,15 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     setEmoteOpen(false);
   }, [mapId]);
 
-  // Freeze background movement & dim non-essential HUD while Dialogue Theater or Story Journal is open
+  // Freeze background movement & dim non-essential HUD while Dialogue / Story / Reward modal is open
   const isDialogueOpen = activeDialogueNpc !== null;
   useEffect(() => {
-    stageCtrlRef.current?.setDialogueActive(isDialogueOpen || storyOpen);
-    if (isDialogueOpen || storyOpen) {
+    stageCtrlRef.current?.setDialogueActive(isDialogueOpen || storyOpen || activeReward !== null);
+    if (isDialogueOpen || storyOpen || activeReward !== null) {
       setOpenDrawer(null);
       setEmoteOpen(false);
     }
-  }, [isDialogueOpen, storyOpen]);
+  }, [isDialogueOpen, storyOpen, activeReward]);
 
   const showToast = useCallback((msg: string, durationMs = 3200) => {
     setToastMsg(msg);
@@ -307,14 +345,18 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         }
         if (spot.id === 'egg_home_bed') {
           stageCtrlRef.current?.playHealSparkle();
-          stageCtrlRef.current?.showSpeechBubble('睡个好觉，全队体力回满！');
           if (!callbacksRef.current.claimedEggs.has(spot.id) && spot.rewardPearls) {
             setClaimedEggs((prev) => new Set(prev).add(spot.id));
             callbacksRef.current.onGainPearls?.(spot.rewardPearls);
-            callbacksRef.current.showToast(
-              `波波熊小床 · 全队恢复满状态，并获得 +${spot.rewardPearls} 珍珠！`,
-              3600,
-            );
+            stageCtrlRef.current?.playRewardFlyToHud(7);
+            setActiveReward({
+              heading: '波波熊小床 · 满血唤醒',
+              subtitle: '全队体力与技能 PP 已恢复，还在枕头下发现了妈妈留的零花钱！',
+              items: [
+                { kind: 'heal', label: '全队精灵', amountText: '体力全满' },
+                { kind: 'pearl', label: '珍珠', amountText: `+${spot.rewardPearls}` },
+              ],
+            });
             return;
           }
           callbacksRef.current.showToast('波波熊小床 · 全队体力与技能 PP 已回满！', 3200);
@@ -324,8 +366,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (!callbacksRef.current.claimedEggs.has(spot.id)) {
             setClaimedEggs((prev) => new Set(prev).add(spot.id));
             callbacksRef.current.onGainPearls?.(spot.rewardPearls);
-            stageCtrlRef.current?.playHealSparkle();
-            callbacksRef.current.showToast(`${spot.title} · 获得 +${spot.rewardPearls} 珍珠！`, 3400);
+            stageCtrlRef.current?.playRewardFlyToHud(7);
+            setActiveReward({
+              heading: '发现隐藏惊喜',
+              subtitle: `${spot.title} · ${spot.description}`,
+              items: [{ kind: 'pearl', label: '珍珠', amountText: `+${spot.rewardPearls}` }],
+            });
             return;
           }
         }
@@ -472,10 +518,14 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       // ignore
     }
     setDailyCheckedIn(true);
+    setToastMsg(null);
     onGainPearls?.(500);
-    stageCtrlRef.current?.playHealSparkle();
-    stageCtrlRef.current?.showSpeechBubble('签到领到 500 珍珠！');
-    showToast('每日签到成功 · 获得 +500 珍珠！', 3400);
+    stageCtrlRef.current?.playRewardFlyToHud(8);
+    setActiveReward({
+      heading: '每日签到奖励',
+      subtitle: '每日打卡均可领取珍珠奖励，祝你在趣丸岛冒险愉快！',
+      items: [{ kind: 'pearl', label: '珍珠', amountText: '+500' }],
+    });
   }, [dailyCheckedIn, onGainPearls, showToast]);
 
   const handleOpenTrainerCard = useCallback(() => {
@@ -884,8 +934,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           </span>
           <div className="v2-ow-avatar-meta">
             <span className="v2-ow-trainer-name">{playerName}</span>
-            <span className="v2-ow-trainer-stats">
-              {pearls.toLocaleString()} 珍珠 · {badgeCount} 徽章
+            <span className={`v2-ow-trainer-stats${pearlPulse ? ' v2-ow-trainer-stats--pulse' : ''}`}>
+              {displayedPearls.toLocaleString()} 珍珠 · {badgeCount} 徽章
             </span>
           </div>
         </button>
@@ -1254,6 +1304,15 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           currentMapId={mapId}
           onNavigateMap={onMapChange}
           onClose={() => setStoryOpen(false)}
+        />
+      )}
+
+      {/* ==================== REUSABLE REWARD CELEBRATION OVERLAY ==================== */}
+      {activeReward && (
+        <RewardCelebrationV2
+          reward={activeReward}
+          reducedMotion={quality.reducedMotionActive}
+          onDismiss={() => setActiveReward(null)}
         />
       )}
     </div>

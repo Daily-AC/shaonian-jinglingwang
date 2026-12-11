@@ -216,7 +216,7 @@ const LANDMARK_LAYOUT: readonly LandmarkLayoutEntry[] = [
     featuredVisuals: [
       { label: '罗克', imgPath: './assets/npcs/rock.png' },
       { label: '马克', imgPath: './assets/npcs/mark.png' },
-      { label: '珍妮', imgPath: './assets/npcs/jenny.png' },
+      { label: '珍妮', imgPath: './assets/v2/overworld/npc_jenny_v2.png' },
     ],
   },
 ];

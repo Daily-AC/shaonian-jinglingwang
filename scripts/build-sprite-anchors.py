@@ -44,6 +44,7 @@ def analyze_png(path: Path) -> dict:
             "bbox": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0},
             "opticalCenter": {"x": 0.5, "y": 0.5},
             "feetAnchor": {"x": 0.5, "y": 0.92},
+            "headAnchor": {"x": 0.5, "y": 0.05},
             "groundContactWidth": 0.4,
             "visibleHeightRatio": 1.0,
             "visibleWidthRatio": 1.0,
@@ -147,6 +148,26 @@ def analyze_png(path: Path) -> dict:
 
     feet_y = y1 / h
 
+    # Head optical anchor: density-weighted horizontal centroid of top 38% of visible bbox height
+    # Cubic density weight locks tightly onto skull/face mass and resists side ponytails, ears or raised arms!
+    head_bot_px = min(y1, max(y0 + 1, int(math.ceil(y0 + bh * 0.38))))
+    head_crop = clean_mask.crop((x0, y0, x1, head_bot_px))
+    head_dens = density.crop((x0, y0, x1, head_bot_px))
+    hw, hh = head_crop.size
+    h_px = head_crop.load()
+    hd_px = head_dens.load()
+    head_sum_w = 0.0
+    head_sum_x = 0.0
+    for hy in range(hh):
+        for hx in range(hw):
+            if h_px[hx, hy] >= 128:
+                dw = hd_px[hx, hy] / 255.0
+                pw = 0.05 + dw * dw * dw
+                head_sum_w += pw
+                head_sum_x += pw * (x0 + hx + 0.5)
+    head_x = (head_sum_x / head_sum_w) / w if head_sum_w > 0 else opt_x
+    head_top_y = y0 / h
+
     return {
         "width": w,
         "height": h,
@@ -163,6 +184,10 @@ def analyze_png(path: Path) -> dict:
         "feetAnchor": {
             "x": round(feet_x, 4),
             "y": round(feet_y, 4),
+        },
+        "headAnchor": {
+            "x": round(head_x, 4),
+            "y": round(head_top_y, 4),
         },
         "groundContactWidth": round(min(0.92, contact_w), 4),
         "visibleHeightRatio": round(bh / h, 4),
@@ -279,12 +304,16 @@ def main() -> None:
 
     root = Path(args.root).resolve()
     targets = []
-    for sub in ("public/assets/sprites", "public/assets/npcs"):
+    for sub in ("public/assets/sprites", "public/assets/npcs", "public/assets/v2/overworld"):
         base = root / sub
         if not base.exists():
             continue
         for p in sorted(base.rglob("*.png")):
             if p.name.startswith("._"):
+                continue
+            if sub == "public/assets/v2/overworld" and not (
+                p.name.startswith("hero_") or p.name.startswith("npc_")
+            ):
                 continue
             rel = "./" + p.relative_to(root / "public").as_posix()
             targets.append((rel, p))

@@ -108,6 +108,7 @@ export interface OverworldStageController {
   setDialogueActive: (active: boolean) => void;
   showSpeechBubble: (text: string) => void;
   playHealSparkle: () => void;
+  playRewardFlyToHud: (count?: number) => void;
   setQuality: (quality: V2QualityState) => void;
   getDiagnostics: () => {
     mapId: MapId;
@@ -131,6 +132,10 @@ interface WalkableActorNode {
 
 interface WildActorRuntime extends WalkableActorNode {
   enc: WildOverworldEncounter;
+  label: Text;
+  battleCue: Text;
+  headXRight: number;
+  headXLeft: number;
   lx: number;
   ly: number;
   targetLx: number;
@@ -139,6 +144,75 @@ interface WildActorRuntime extends WalkableActorNode {
   phase: number;
   baseScaleX: number;
   baseScaleY: number;
+}
+
+type SpotBadgeKey = 'heal' | 'workshop' | 'wardrobe' | 'summon' | 'play' | 'explore';
+
+interface SpotAffordanceSpec {
+  readonly badgeKey: SpotBadgeKey;
+  readonly hoverCue: string;
+}
+
+interface FlyingPearlMote {
+  sprite: Sprite;
+  sx: number;
+  sy: number;
+  cx: number;
+  cy: number;
+  tx: number;
+  ty: number;
+  age: number;
+  delay: number;
+  duration: number;
+  baseScale: number;
+}
+
+function formatNpcRoleTitle(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw.replace(/^[<《\s]+|[>》\s]+$/g, '').trim();
+}
+
+/**
+ * Global reusable interactive-spot affordance resolver shared across ALL 15 maps.
+ * Maps every hotspot & easter egg to its semantic floating circular icon + verb hover cue.
+ */
+function resolveSpotAffordance(payload: OverworldSpotInteraction): SpotAffordanceSpec {
+  const id = payload.id;
+  const act = payload.action ?? '';
+  if (id === 'egg_home_bed') {
+    return { badgeKey: 'heal', hoverCue: '点击休息 · 恢复全队体力' };
+  }
+  if (id === 'egg_sb_heal_machine' || act === 'heal') {
+    return { badgeKey: 'heal', hoverCue: '点击治疗 · 精灵治疗仪' };
+  }
+  if (id === 'egg_r15_sign' || act === 'hotspring') {
+    return { badgeKey: 'heal', hoverCue: '点击泡汤 · 舒缓恢复体力' };
+  }
+  if (act === 'ev_workshop' || id === 'home_bunny_workshop') {
+    return { badgeKey: 'workshop', hoverCue: '点击进入 · 分配努力值' };
+  }
+  if (act === 'manor_cook') {
+    return { badgeKey: 'workshop', hoverCue: '点击烹饪 · 秘制升级大餐' };
+  }
+  if (act === 'manor_farm') {
+    return { badgeKey: 'workshop', hoverCue: '点击种植 · 收获果园作物' };
+  }
+  if (id === 'egg_home_wardrobe' || act === 'costume') {
+    return { badgeKey: 'wardrobe', hoverCue: '点击整理 · 换装与小惊喜' };
+  }
+  if (act === 'summon_altar') {
+    return { badgeKey: 'summon', hoverCue: '点击契约 · 每日免费召唤' };
+  }
+  if (act === 'manor_games') {
+    return { badgeKey: 'play', hoverCue: '点击游玩 · 翻牌赢经验' };
+  }
+  if (id === 'egg_lx_circus') {
+    return { badgeKey: 'play', hoverCue: '点击探索 · 马戏团舞台彩蛋' };
+  }
+  if (payload.rewardPearls) {
+    return { badgeKey: 'explore', hoverCue: '点击探索 · 发现惊喜珍珠' };
+  }
+  return { badgeKey: 'explore', hoverCue: '点击查看 · 探索场景彩蛋' };
 }
 
 interface AmbientMote {
@@ -262,7 +336,6 @@ export async function mountOverworldStage(
   let walkTarget: { x: number; y: number } | null = null;
   let onArriveCallback: (() => void) | null = null;
   let heroFacingLeft = false;
-  let heroFacingBack = false;
   let walkCyclePhase = 0;
 
   let petLx = heroLx - 44;
@@ -274,7 +347,8 @@ export async function mountOverworldStage(
   const keysHeld = new Set<string>();
   const activeTweens: gsap.core.Tween[] = [];
   const portalRings: Sprite[] = [];
-  const hotspotSparks: Sprite[] = [];
+  const hotspotBadges: Array<{ sprite: Sprite; baseY: number; phase: number }> = [];
+  const flyingPearls: FlyingPearlMote[] = [];
   const npcNodes: Array<{
     npc: NpcDef;
     container: Container;
@@ -299,6 +373,7 @@ export async function mountOverworldStage(
       setDialogueActive: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
+      playRewardFlyToHud: () => {},
       setQuality: () => {},
       getDiagnostics: () => ({
         mapId: currentMapId,
@@ -333,6 +408,7 @@ export async function mountOverworldStage(
       setDialogueActive: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
+      playRewardFlyToHud: () => {},
       setQuality: () => {},
       getDiagnostics: () => ({
         mapId: currentMapId,
@@ -350,13 +426,40 @@ export async function mountOverworldStage(
 
   const app = stageHandle.app;
 
-  // Load shared FX & on-model 2013 hero walk frames
+  // Load shared FX, global spot affordance signifiers, reward pearl & hero walk frames
   const walkPaths = getHeroWalkPaths(opts.playerGender);
-  const [texPortalRing, texSpark, ...heroWalkTexList] = await Promise.all([
+  const [
+    texPortalRing,
+    texSpark,
+    texSpotHeal,
+    texSpotWorkshop,
+    texSpotWardrobe,
+    texSpotSummon,
+    texSpotPlay,
+    texSpotExplore,
+    texPearlReward,
+    ...heroWalkTexList
+  ] = await Promise.all([
     loadV2Texture('./assets/v2/overworld/portal_ring.png'),
     loadV2Texture('./assets/v2/loading/loading_spark_star.png'),
+    loadV2Texture('./assets/v2/overworld/spot_heal.png'),
+    loadV2Texture('./assets/v2/overworld/spot_workshop.png'),
+    loadV2Texture('./assets/v2/overworld/spot_wardrobe.png'),
+    loadV2Texture('./assets/v2/overworld/spot_summon.png'),
+    loadV2Texture('./assets/v2/overworld/spot_play.png'),
+    loadV2Texture('./assets/v2/overworld/spot_explore.png'),
+    loadV2Texture('./assets/v2/overworld/icon_pearl_reward.png'),
     ...walkPaths.map((p) => loadV2Texture(p)),
   ]);
+
+  const spotBadgeTextures: Record<SpotBadgeKey, Texture | null> = {
+    heal: texSpotHeal,
+    workshop: texSpotWorkshop,
+    wardrobe: texSpotWardrobe,
+    summon: texSpotSummon,
+    play: texSpotPlay,
+    explore: texSpotExplore,
+  };
 
   if (destroyed) {
     stageHandle.destroy();
@@ -370,6 +473,7 @@ export async function mountOverworldStage(
       setDialogueActive: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
+      playRewardFlyToHud: () => {},
       setQuality: () => {},
       getDiagnostics: () => ({
         mapId: currentMapId,
@@ -389,14 +493,10 @@ export async function mountOverworldStage(
     fIdle: { tex: Texture | null; path: string };
     fStep1: { tex: Texture | null; path: string };
     fStep2: { tex: Texture | null; path: string };
-    bIdle: { tex: Texture | null; path: string };
-    bStep1: { tex: Texture | null; path: string };
   } = {
     fIdle: { tex: heroWalkTexList[0] ?? null, path: walkPaths[0]! },
     fStep1: { tex: heroWalkTexList[1] ?? null, path: walkPaths[1]! },
     fStep2: { tex: heroWalkTexList[2] ?? null, path: walkPaths[2]! },
-    bIdle: { tex: heroWalkTexList[3] ?? null, path: walkPaths[3]! },
-    bStep1: { tex: heroWalkTexList[4] ?? null, path: walkPaths[4]! },
   };
 
   // Root layer stack
@@ -461,6 +561,7 @@ export async function mountOverworldStage(
         setDialogueActive: () => {},
         showSpeechBubble: () => {},
         playHealSparkle: () => {},
+        playRewardFlyToHud: () => {},
         setQuality: () => {},
         getDiagnostics: () => ({
           mapId: currentMapId,
@@ -479,7 +580,8 @@ export async function mountOverworldStage(
       heroRig = built;
       heroContainer.addChildAt(heroRig.container, 1);
       heroSprite.visible = false;
-      heroNameLabel.position.set(0, -HERO_TARGET_H - 8);
+      const head = heroRig.getHeadAnchor();
+      heroNameLabel.position.set(head.x, head.topY - 8);
     }
   }
 
@@ -507,7 +609,7 @@ export async function mountOverworldStage(
     heroScaleXBase = placement.drawWidth / Math.max(1, frame.tex.width);
     heroScaleYBase = placement.drawHeight / Math.max(1, frame.tex.height);
     heroSprite.scale.set(heroFacingLeft ? -heroScaleXBase : heroScaleXBase, heroScaleYBase);
-    heroNameLabel.position.set(0, -HERO_TARGET_H - 8);
+    heroNameLabel.position.set(placement.headX, placement.headTopY - 8);
   };
   updateHeroFrame(heroFrames.fIdle);
 
@@ -684,7 +786,7 @@ export async function mountOverworldStage(
     for (const n of npcNodes) n.container.destroy({ children: true });
     for (const w of wildActors) w.container.destroy({ children: true });
     portalRings.length = 0;
-    hotspotSparks.length = 0;
+    hotspotBadges.length = 0;
     npcNodes.length = 0;
     wildActors.length = 0;
     clearHoverCues.length = 0;
@@ -806,7 +908,8 @@ export async function mountOverworldStage(
       portalLayer.addChild(pCont);
     }
 
-    // 2. Interactive Hotspots & Cozy Home Easter Eggs
+    // 2. Global Interactive Hotspots & Easter Eggs across ALL 15 maps (shared breathing icon affordances!)
+    let spotSeq = 0;
     const addSpotMarker = (
       lx: number,
       ly: number,
@@ -814,54 +917,79 @@ export async function mountOverworldStage(
       colorHex: string | undefined,
       payload: OverworldSpotInteraction,
     ): void => {
+      const idx = spotSeq++;
+      const affordance = resolveSpotAffordance(payload);
+      const badgeTex = spotBadgeTextures[affordance.badgeKey] ?? texSpark;
+
       const sCont = new Container();
       sCont.position.set(toStageX(lx), toStageY(ly));
       sCont.eventMode = 'static';
       sCont.cursor = 'pointer';
 
       const hit = new Graphics();
-      hit.circle(0, 0, 38).fill({ color: parseHexColor(colorHex, 0xffd252), alpha: 0.01 });
+      hit.circle(0, -16, 42).fill({ color: parseHexColor(colorHex, 0xffd252), alpha: 0.01 });
       sCont.addChild(hit);
 
       const spotAura = new Graphics();
       spotAura
-        .ellipse(0, 4, 34, 15)
-        .fill({ color: parseHexColor(colorHex, 0xffe478), alpha: 0.24 })
-        .stroke({ width: 2, color: 0xfff4b8, alpha: 0.85 });
+        .ellipse(0, 6, 36, 15)
+        .fill({ color: parseHexColor(colorHex, 0xffe478), alpha: 0.28 })
+        .stroke({ width: 2.2, color: 0xfff4b8, alpha: 0.92 });
       spotAura.visible = false;
       sCont.addChild(spotAura);
 
-      if (texSpark) {
-        const star = new Sprite(texSpark);
-        star.anchor.set(0.5);
-        star.blendMode = 'add';
-        star.tint = parseHexColor(colorHex, 0xffe478);
-        star.width = 36;
-        star.height = 36;
-        star.alpha = 0.88;
-        sCont.addChild(star);
-        hotspotSparks.push(star);
+      // Gentle ambient halo behind the circular affordance badge so interactive objects pop from background art
+      const badgeHalo = new Graphics();
+      badgeHalo.circle(0, -34, 24).fill({ color: parseHexColor(colorHex, 0xffe066), alpha: 0.22 });
+      sCont.addChild(badgeHalo);
+
+      if (badgeTex) {
+        const badgeSprite = new Sprite(badgeTex);
+        badgeSprite.anchor.set(0.5);
+        badgeSprite.width = 40;
+        badgeSprite.height = 40;
+        badgeSprite.position.set(0, -34);
+        sCont.addChild(badgeSprite);
+        hotspotBadges.push({ sprite: badgeSprite, baseY: -34, phase: idx * 1.15 });
       }
 
       const tag = new Text({
         text: labelStr,
-        style: createCartoonLabelStyle('#fff3b8', 15),
+        style: createCartoonLabelStyle('#fffef4', 15),
       });
       tag.anchor.set(0.5, 1);
-      tag.position.set(0, -18);
-      tag.alpha = 0.92;
+      tag.position.set(0, 4);
       sCont.addChild(tag);
 
-      sCont.on('pointerover', () => {
-        sCont.scale.set(1.1);
-        spotAura.visible = true;
+      // Action-verb hover tooltip (`点击休息 · 恢复全队体力`, `点击进入 · 分配努力值`, etc.)
+      const verbCue = new Text({
+        text: affordance.hoverCue,
+        style: createCartoonLabelStyle('#ffe77a', 15),
       });
-      sCont.on('pointerout', () => {
+      verbCue.anchor.set(0.5, 1);
+      verbCue.position.set(0, -58);
+      verbCue.visible = false;
+      sCont.addChild(verbCue);
+
+      const resetSpotHover = (): void => {
         sCont.scale.set(1);
         spotAura.visible = false;
+        verbCue.visible = false;
+        badgeHalo.alpha = 1;
+      };
+      clearHoverCues.push(resetSpotHover);
+
+      sCont.on('pointerover', () => {
+        if (dialogueActive) return;
+        sCont.scale.set(1.08);
+        spotAura.visible = true;
+        verbCue.visible = true;
+        badgeHalo.alpha = 1.6;
       });
+      sCont.on('pointerout', resetSpotHover);
       sCont.on('pointertap', (ev) => {
         ev.stopPropagation();
+        if (dialogueActive) return;
         walkToLogicPoint(lx, Math.max(map.walkBounds.minY + 12, ly + 40), () =>
           opts.onInteractSpot(payload),
         );
@@ -883,7 +1011,9 @@ export async function mountOverworldStage(
     }
     if (map.easterEggs) {
       for (const egg of map.easterEggs as readonly MapEasterEggDef[]) {
-        addSpotMarker(egg.x + egg.w * 0.5, egg.y + egg.h * 0.5, egg.label, '#ffe066', {
+        const spotX = egg.id === 'egg_home_bed' ? egg.x + egg.w * 0.5 - 48 : egg.x + egg.w * 0.5;
+        const spotY = egg.id === 'egg_home_bed' ? egg.y + egg.h * 0.5 - 16 : egg.y + egg.h * 0.5;
+        addSpotMarker(spotX, spotY, egg.label, '#ffe066', {
           kind: 'easter_egg',
           id: egg.id,
           label: egg.label,
@@ -905,14 +1035,18 @@ export async function mountOverworldStage(
       });
     }
 
-    // 3. Optically Grounded NPCs (Heroic 2013 anime scale: 152px, polite 92px dialogue spacing & hover affordance)
+    // 3. Optically Grounded NPCs (Heroic 2013 scale: 152px, head-centered 2-line clean labels with ZERO `<>`)
     for (let i = 0; i < map.npcs.length; i += 1) {
       const npc = map.npcs[i]!;
       const npcPath = getNpcAssetPath(npc.npcKey);
       const tex = npcTexList[i] ?? null;
       if (!tex) continue;
 
-      const placement = resolveSpritePlacement(npcPath, 0, 0, NPC_TARGET_H, npc.facing === 'left');
+      const placementRight = resolveSpritePlacement(npcPath, 0, 0, NPC_TARGET_H, false);
+      const placementLeft = resolveSpritePlacement(npcPath, 0, 0, NPC_TARGET_H, true);
+      const initialFacingLeft = npc.facing === 'left';
+      const placement = initialFacingLeft ? placementLeft : placementRight;
+
       const nCont = new Container();
       nCont.position.set(toStageX(npc.x), toStageY(npc.y));
       nCont.zIndex = nCont.y;
@@ -935,30 +1069,54 @@ export async function mountOverworldStage(
       const sp = new Sprite(tex);
       sp.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
       const scXAbs = placement.drawWidth / Math.max(1, tex.width);
-      const scX = scXAbs * (npc.facing === 'left' ? -1 : 1);
+      const scX = scXAbs * (initialFacingLeft ? -1 : 1);
       const scY = placement.drawHeight / Math.max(1, tex.height);
       sp.scale.set(scX, scY);
 
-      const titleLabel = new Text({
-        text: `${npc.name} ${npc.title}`,
-        style: createCartoonLabelStyle('#ffe87a', 16),
+      const cleanRole = formatNpcRoleTitle(npc.title);
+      const headTop = placement.headTopY;
+      const headX = placement.headX;
+
+      const nameLabel = new Text({
+        text: npc.name,
+        style: createCartoonLabelStyle('#fffef4', 16),
       });
-      titleLabel.anchor.set(0.5, 1);
-      titleLabel.position.set(0, -NPC_TARGET_H - 10);
+      nameLabel.anchor.set(0.5, 1);
+      nameLabel.position.set(headX, headTop - 8);
+
+      let roleLabel: Text | null = null;
+      if (cleanRole) {
+        roleLabel = new Text({
+          text: cleanRole,
+          style: createCartoonLabelStyle('#9fe6ff', 15),
+        });
+        roleLabel.anchor.set(0.5, 1);
+        roleLabel.position.set(headX, headTop - 28);
+      }
 
       // Clear dialogue affordance hint on hover (`点击交谈`)
       const talkCue = new Text({
         text: '✦ 点击交谈',
-        style: createCartoonLabelStyle('#fffef4', 15),
+        style: createCartoonLabelStyle('#ffe87a', 15),
       });
       talkCue.anchor.set(0.5, 1);
-      talkCue.position.set(0, -NPC_TARGET_H - 32);
+      talkCue.position.set(headX, headTop - (roleLabel ? 50 : 30));
       talkCue.visible = false;
 
-      nCont.addChild(sh, hoverRing, sp, titleLabel, talkCue);
+      nCont.addChild(sh, hoverRing, sp, nameLabel);
+      if (roleLabel) nCont.addChild(roleLabel);
+      nCont.addChild(talkCue);
+
+      const syncNpcLabelX = (faceLeft: boolean): void => {
+        const hx = faceLeft ? placementLeft.headX : placementRight.headX;
+        nameLabel.x = hx;
+        if (roleLabel) roleLabel.x = hx;
+        talkCue.x = hx;
+      };
 
       const resetNpcHover = (): void => {
-        titleLabel.scale.set(1);
+        nameLabel.scale.set(1);
+        if (roleLabel) roleLabel.scale.set(1);
         hoverRing.visible = false;
         talkCue.visible = false;
       };
@@ -966,7 +1124,8 @@ export async function mountOverworldStage(
 
       nCont.on('pointerover', () => {
         if (dialogueActive) return;
-        titleLabel.scale.set(1.06);
+        nameLabel.scale.set(1.06);
+        if (roleLabel) roleLabel.scale.set(1.04);
         hoverRing.visible = true;
         talkCue.visible = true;
       });
@@ -982,10 +1141,11 @@ export async function mountOverworldStage(
             ? candA
             : candB;
         walkToLogicPoint(standPt.x, standPt.y, () => {
-          // Turn hero and NPC politely face-to-face before opening Dialogue Theater!
+          // Turn hero and NPC politely face-to-face and re-center NPC head label before opening Dialogue Theater!
           heroFacingLeft = heroLx > npc.x;
-          heroFacingBack = false;
-          sp.scale.x = scXAbs * (heroLx < npc.x ? -1 : 1);
+          const npcFaceLeft = heroLx < npc.x;
+          sp.scale.x = scXAbs * (npcFaceLeft ? -1 : 1);
+          syncNpcLabelX(npcFaceLeft);
           opts.onInteractNpc(npc);
         });
       });
@@ -1052,6 +1212,7 @@ export async function mountOverworldStage(
       occupiedPts.push(startPt);
 
       const placement = resolveSpritePlacement(spPath, 0, 0, WILD_TARGET_H, false);
+      const placementLeft = resolveSpritePlacement(spPath, 0, 0, WILD_TARGET_H, true);
       const wCont = new Container();
       wCont.position.set(toStageX(startPt.x), toStageY(startPt.y));
       wCont.zIndex = wCont.y;
@@ -1075,7 +1236,7 @@ export async function mountOverworldStage(
         style: createCartoonLabelStyle(isShiny ? '#ffe45e' : '#d8f6ff', 15),
       });
       lbl.anchor.set(0.5, 1);
-      lbl.position.set(0, -WILD_TARGET_H - 8);
+      lbl.position.set(placement.headX, placement.headTopY - 8);
 
       const wildRing = new Graphics();
       wildRing
@@ -1089,7 +1250,7 @@ export async function mountOverworldStage(
         style: createCartoonLabelStyle('#ffcf86', 15),
       });
       battleCue.anchor.set(0.5, 1);
-      battleCue.position.set(0, -WILD_TARGET_H - 28);
+      battleCue.position.set(placement.headX, placement.headTopY - 28);
       battleCue.visible = false;
 
       wCont.addChild(sh, wildRing, sp, lbl, battleCue);
@@ -1102,6 +1263,10 @@ export async function mountOverworldStage(
       };
       const wildNode: WildActorRuntime = {
         enc,
+        label: lbl,
+        battleCue,
+        headXRight: placement.headX,
+        headXLeft: placementLeft.headX,
         container: wCont,
         sprite: sp,
         shadow: sh,
@@ -1156,6 +1321,7 @@ export async function mountOverworldStage(
       setDialogueActive: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
+      playRewardFlyToHud: () => {},
       setQuality: () => {},
       getDiagnostics: () => ({
         mapId: currentMapId,
@@ -1216,7 +1382,6 @@ export async function mountOverworldStage(
       heroLx = clamped.x;
       heroLy = clamped.y;
       heroFacingLeft = moveX < -0.1 ? true : moveX > 0.1 ? false : heroFacingLeft;
-      heroFacingBack = moveY < -0.1 ? true : moveY > 0.1 ? false : heroFacingBack;
       moving = true;
     } else if (walkTarget) {
       const dx = walkTarget.x - heroLx;
@@ -1234,18 +1399,16 @@ export async function mountOverworldStage(
         heroLx += (dx / dist) * step;
         heroLy += (dy / dist) * step;
         heroFacingLeft = dx < -2 ? true : dx > 2 ? false : heroFacingLeft;
-        heroFacingBack = dy < -4 ? true : dy > 4 ? false : heroFacingBack;
         moving = true;
       }
     }
 
     const heroVx = (heroLx - prevHeroLx) / Math.max(0.001, dt);
     const heroVy = (heroLy - prevHeroLy) / Math.max(0.001, dt);
-    const walkingStraightUp =
-      moving && heroFacingBack && Math.abs(heroVy) > Math.abs(heroVx) * 1.45;
 
-    // 60 FPS Rig2D puppet for front/side/diagonal & idle; clean rear walk frame when walking straight up!
-    if (heroRig && !walkingStraightUp) {
+    // Unified 360-degree 60 FPS side-front Rig2D (or complete 3-frame sprite walk) —
+    // ZERO jarring 2-frame back-walk pop, ZERO 1-leg limping, ZERO 180-deg stop snap!
+    if (heroRig) {
       heroRig.container.visible = true;
       heroSprite.visible = false;
       heroRig.update({
@@ -1256,17 +1419,15 @@ export async function mountOverworldStage(
         facingLeft: heroFacingLeft,
         reducedMotion: quality.reducedMotionActive,
       });
+      const head = heroRig.getHeadAnchor();
+      heroNameLabel.position.set(head.x, head.topY - 8);
     } else {
-      if (heroRig) heroRig.container.visible = false;
       heroSprite.visible = true;
       if (moving) {
         walkCyclePhase += dt * 9.0;
         const frameIdx = Math.floor(walkCyclePhase) % 4;
-        const frame = heroFacingBack
-          ? frameIdx % 2 === 1
-            ? heroFrames.bStep1
-            : heroFrames.bIdle
-          : frameIdx === 1
+        const frame =
+          frameIdx === 1
             ? heroFrames.fStep1
             : frameIdx === 3
               ? heroFrames.fStep2
@@ -1276,7 +1437,7 @@ export async function mountOverworldStage(
           ? -Math.abs(Math.sin(walkCyclePhase * Math.PI * 0.5)) * 4
           : 0;
       } else {
-        updateHeroFrame(heroFacingBack ? heroFrames.bIdle : heroFrames.fIdle);
+        updateHeroFrame(heroFrames.fIdle);
         heroSprite.position.y = 0;
       }
     }
@@ -1286,7 +1447,10 @@ export async function mountOverworldStage(
     heroContainer.position.set(heroSx, heroSy);
     heroContainer.zIndex = heroSy;
     if (bubbleBox.visible) {
-      bubbleBox.position.set(heroSx, heroSy - (HERO_TARGET_H + 56));
+      bubbleBox.position.set(
+        heroSx + heroNameLabel.x,
+        heroSy + heroNameLabel.y - 42,
+      );
     }
 
     // 2. Follow-pet spring lag trailing + live 60 FPS Rig2D animation (ears, legs, MeshPlane flames!)
@@ -1333,16 +1497,13 @@ export async function mountOverworldStage(
       petSprite.scale.set(petFacingLeft ? -petScaleXBase : petScaleXBase, petScaleYBase);
     }
 
-    // 3. Portal vortex rotation & hotspot twinkle
+    // 3. Portal vortex rotation & global interactive-spot breathing float
     if (!quality.reducedMotionActive) {
       for (const ring of portalRings) {
         ring.rotation += dt * 0.9;
       }
-      for (let i = 0; i < hotspotSparks.length; i += 1) {
-        const s = hotspotSparks[i]!;
-        const pulse = 0.84 + 0.24 * Math.sin(elapsed * 3.1 + i * 1.3);
-        s.scale.set(pulse * (36 / Math.max(1, s.texture.width)));
-        s.rotation += dt * 0.45;
+      for (const b of hotspotBadges) {
+        b.sprite.position.y = b.baseY + Math.sin(elapsed * 2.8 + b.phase) * 3.5;
       }
       for (const n of npcNodes) {
         n.sprite.scale.y = n.baseScaleY * (1 + 0.018 * Math.sin(elapsed * 2.4 + n.phase));
@@ -1359,7 +1520,11 @@ export async function mountOverworldStage(
           const step = Math.min(wd, 48 * dt);
           w.lx += (wdx / wd) * step;
           w.ly += (wdy / wd) * step;
-          w.sprite.scale.x = wdx < 0 ? -w.baseScaleX : w.baseScaleX;
+          const facingLeftWild = wdx < 0;
+          w.sprite.scale.x = facingLeftWild ? -w.baseScaleX : w.baseScaleX;
+          const hx = facingLeftWild ? w.headXLeft : w.headXRight;
+          w.label.x = hx;
+          w.battleCue.x = hx;
           w.sprite.position.y = -Math.abs(Math.sin(elapsed * 7 + w.phase)) * 5;
         } else {
           w.sprite.position.y = -Math.sin(elapsed * 2.5 + w.phase) * 2;
@@ -1422,6 +1587,28 @@ export async function mountOverworldStage(
         if (m.x < 20) m.x = OVERWORLD_W - 30;
         m.sprite.position.set(m.x, m.y);
         m.sprite.alpha = 0.22 + 0.36 * (0.5 + 0.5 * Math.sin(elapsed * 2 + m.phase));
+      }
+    }
+
+    // 6. Flying reward pearls curving smoothly into Top-Left Trainer Pearl Counter
+    for (let i = flyingPearls.length - 1; i >= 0; i -= 1) {
+      const p = flyingPearls[i]!;
+      p.age += dt;
+      if (p.age < p.delay) continue;
+      const t = Math.min(1, (p.age - p.delay) / p.duration);
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const omt = 1 - eased;
+      p.sprite.visible = true;
+      p.sprite.position.set(
+        omt * omt * p.sx + 2 * omt * eased * p.cx + eased * eased * p.tx,
+        omt * omt * p.sy + 2 * omt * eased * p.cy + eased * eased * p.ty,
+      );
+      const sc = p.baseScale * (t < 0.2 ? 0.55 + (t / 0.2) * 0.55 : 1.1 - t * 0.45);
+      p.sprite.scale.set(sc);
+      p.sprite.alpha = t > 0.84 ? Math.max(0, (1 - t) / 0.16) : 1;
+      if (t >= 1) {
+        p.sprite.destroy();
+        flyingPearls.splice(i, 1);
       }
     }
   };
@@ -1491,7 +1678,10 @@ export async function mountOverworldStage(
         .lineTo(0, bh / 2 + 8)
         .lineTo(7, bh / 2 - 1)
         .fill({ color: 0xfffef6, alpha: 0.96 });
-      bubbleBox.position.set(heroContainer.x, heroContainer.y - (HERO_TARGET_H + 56));
+      bubbleBox.position.set(
+        heroContainer.x + heroNameLabel.x,
+        heroContainer.y + heroNameLabel.y - 42,
+      );
       bubbleBox.visible = true;
       bubbleBox.alpha = 1;
       heroRig?.triggerBounce(0.65);
@@ -1529,6 +1719,41 @@ export async function mountOverworldStage(
           burst: true,
           age: 0,
           life: 0.85,
+        });
+      }
+    },
+    playRewardFlyToHud: (count = 7) => {
+      heroRig?.triggerBounce(0.85);
+      petRig?.triggerBounce(0.95);
+      const tex = texPearlReward ?? texSpark;
+      if (destroyed || !tex || quality.reducedMotionActive || quality.tier === 'low') return;
+      const sx = heroContainer.x;
+      const sy = heroContainer.y - 84;
+      const tx = 186;
+      const ty = 78;
+      for (let i = 0; i < count; i += 1) {
+        const sp = new Sprite(tex);
+        sp.anchor.set(0.5);
+        sp.position.set(sx, sy);
+        sp.visible = false;
+        const baseScale = 26 / Math.max(1, tex.width);
+        sp.scale.set(baseScale);
+        fxLayer.addChild(sp);
+        const spreadAngle = -Math.PI * 0.85 + (i / Math.max(1, count - 1)) * Math.PI * 0.9;
+        const cx = (sx + tx) * 0.5 + Math.cos(spreadAngle) * 140;
+        const cy = Math.min(sy, ty) - 40 + Math.sin(spreadAngle) * 90;
+        flyingPearls.push({
+          sprite: sp,
+          sx,
+          sy,
+          cx,
+          cy,
+          tx,
+          ty,
+          age: 0,
+          delay: i * 0.055,
+          duration: 0.62 + (i % 3) * 0.07,
+          baseScale,
         });
       }
     },
