@@ -335,6 +335,20 @@
   text-shadow: 0 2px 4px #6b2602;
 }
 
+.v2-ob-orb-cta--sm {
+  width: 90px;
+  height: 90px;
+}
+
+.v2-ob-orb-cta--sm .v2-ob-orb-cta-main {
+  font-size: 24px;
+}
+
+.v2-ob-orb-cta--sm .v2-ob-orb-cta-sub {
+  font-size: 15px;
+  margin-top: 1px;
+}
+
 /* ==================== Airy Cream-Ivory 3-Slice Pill Input ==================== */
 .v2-ob-field {
   width: 100%;

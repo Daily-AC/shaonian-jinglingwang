@@ -187,6 +187,7 @@ export const SunnyChevronAction: React.FC<SunnyChevronActionProps> = ({
 export interface SunnyOrbButtonProps {
   label: string;
   subLabel?: string;
+  size?: 'md' | 'sm';
   disabled?: boolean;
   onClick: () => void;
   dataTestId?: string;
@@ -196,13 +197,14 @@ export interface SunnyOrbButtonProps {
 export const SunnyOrbButton: React.FC<SunnyOrbButtonProps> = ({
   label,
   subLabel,
+  size = 'md',
   disabled = false,
   onClick,
   dataTestId,
 }) => (
   <button
     type="button"
-    className="v2-ob-orb-cta"
+    className={`v2-ob-orb-cta${size === 'sm' ? ' v2-ob-orb-cta--sm' : ''}`}
     disabled={disabled}
     onClick={onClick}
     data-testid={dataTestId}

@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { MapId, ServerDef, SpriteInstance } from '../data/types.ts';
+import type { StarterId } from '../data/sprites.ts';
 import {
   createV2PixiStage,
   getV2TextureCacheSize,
@@ -47,6 +48,8 @@ import {
 import { LoadingV2, type LoadingV2PresetState } from './onboarding/LoadingV2.tsx';
 import { ServerSelectV2 } from './onboarding/ServerSelectV2.tsx';
 import { SplashV2, type SplashInfoOverlayKey } from './onboarding/SplashV2.tsx';
+import { PrologueV2 } from './ceremony/PrologueV2.tsx';
+import { StarterSelectV2 } from './ceremony/StarterSelectV2.tsx';
 import {
   BattleDefeatPlate,
   BattleVictoryPlate,
@@ -72,6 +75,8 @@ type V2ScreenMode =
   | 'register'
   | 'char_select'
   | 'server_select'
+  | 'prologue'
+  | 'starter_select'
   | 'loading'
   | 'battle'
   | 'world_map'
@@ -90,6 +95,8 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'register') return 'register';
   if (raw === 'char_select') return 'char_select';
   if (raw === 'server_select') return 'server_select';
+  if (raw === 'prologue') return 'prologue';
+  if (raw === 'starter_select') return 'starter_select';
   if (raw === 'loading') return 'loading';
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
@@ -99,6 +106,22 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'ev_allocator') return 'ev_allocator';
   if (raw === 'mega_evo') return 'mega_evo';
   return 'battle';
+}
+
+function readInitialPrologueAct(): 0 | 1 | 2 | null {
+  if (typeof window === 'undefined') return null;
+  const raw = new URLSearchParams(window.location.search).get('act');
+  if (raw === '0') return 0;
+  if (raw === '1') return 1;
+  if (raw === '2') return 2;
+  return null;
+}
+
+function readInitialStarterId(): StarterId {
+  if (typeof window === 'undefined') return 'huoxintu';
+  const raw = new URLSearchParams(window.location.search).get('starter');
+  if (raw === 'huoxintu' || raw === 'boboxiong' || raw === 'youyalu') return raw;
+  return 'huoxintu';
 }
 
 function readInitialSplashInfo(): SplashInfoOverlayKey | null {
@@ -193,6 +216,12 @@ export const V2Root: React.FC = () => {
       ? new URLSearchParams(window.location.search).get('state')
       : null,
   );
+  // 2.4 Prologue & 3-Starter Ceremony state
+  const [prologuePinnedAct, setProloguePinnedAct] = useState<0 | 1 | 2 | null>(() =>
+    readInitialPrologueAct(),
+  );
+  const [starterChoice, setStarterChoice] = useState<StarterId>(() => readInitialStarterId());
+  const [pendingStarterCeremony, setPendingStarterCeremony] = useState(false);
 
   // 1.2 Battle Core Stage preview state
   const [battleMode, setBattleMode] = useState<V2BattleMode>(() => readInitialBattlePreset());
@@ -236,22 +265,24 @@ export const V2Root: React.FC = () => {
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
       phase:
-        screenMode === 'login' ||
-        screenMode === 'register' ||
-        screenMode === 'char_select' ||
-        screenMode === 'server_select'
-          ? '2.3'
-          : screenMode === 'loading'
-            ? '2.2'
-            : screenMode === 'splash'
-              ? '2.1'
-              : screenMode === 'phase0'
-                ? '0'
-                : screenMode === 'world_map'
-                  ? '1.1'
-                  : screenMode === 'battle'
-                    ? '1.3'
-                    : '1.4',
+        screenMode === 'prologue' || screenMode === 'starter_select'
+          ? '2.4'
+          : screenMode === 'login' ||
+              screenMode === 'register' ||
+              screenMode === 'char_select' ||
+              screenMode === 'server_select'
+            ? '2.3'
+            : screenMode === 'loading'
+              ? '2.2'
+              : screenMode === 'splash'
+                ? '2.1'
+                : screenMode === 'phase0'
+                  ? '0'
+                  : screenMode === 'world_map'
+                    ? '1.1'
+                    : screenMode === 'battle'
+                      ? '1.3'
+                      : '1.4',
       screen: screenMode,
       battleMode,
       backend,
@@ -472,6 +503,7 @@ export const V2Root: React.FC = () => {
             loadError={charPreviewMode === 'error' ? '云端角色列表读取超时，请检查网络后重试。' : null}
             onRetryLoad={() => setScreenMode('char_select')}
             onEnterSlot={(slot) => {
+              setPendingStarterCeremony(false);
               setActiveTrainer(slot);
               setPlayerGender(slot.gender === 'F' ? 'girl' : 'boy');
               const code = slot.serverName.slice(0, 4);
@@ -501,6 +533,7 @@ export const V2Root: React.FC = () => {
               });
               setActiveTrainer(newSummary);
               setPlayerGender(draft.gender === 'F' ? 'girl' : 'boy');
+              setPendingStarterCeremony(true);
               setScreenMode('server_select');
             }}
             onDeleteSlotLocal={(slotIdx) => {
@@ -522,12 +555,59 @@ export const V2Root: React.FC = () => {
             onSelectAndEnter={(srv: ServerDef) => {
               setSelectedServerCode(srv.code);
               setSelectedServerLabel(`${srv.code} ${srv.name}`);
+              if (pendingStarterCeremony) {
+                setProloguePinnedAct(null);
+                setScreenMode('prologue');
+                return;
+              }
               setLoadingPreset('loading');
               setLoadingBackdrop('./assets/maps/story_ch1_gymtour_ghibli.jpg');
               setLoadingAutoProceed(true);
               setScreenMode('loading');
             }}
             onBackToCharSelect={() => setScreenMode('char_select')}
+            onStageReady={handleBattleReady}
+          />
+        )}
+
+        {screenMode === 'prologue' && (
+          <PrologueV2
+            pinnedAct={prologuePinnedAct}
+            onComplete={() => {
+              setProloguePinnedAct(null);
+              setScreenMode('starter_select');
+            }}
+            onStageReady={handleBattleReady}
+          />
+        )}
+
+        {screenMode === 'starter_select' && (
+          <StarterSelectV2
+            trainerName={activeTrainer?.playerName ?? '星焰少年'}
+            initialStarter={starterChoice}
+            onConfirmStarter={(pickedId) => {
+              setStarterChoice(pickedId);
+              setPendingStarterCeremony(false);
+              setActiveTrainer((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      starterId: pickedId,
+                      partyPreview: [
+                        { uid: `starter-${prev.slotIndex}`, speciesId: pickedId, level: 5, isShiny: false },
+                      ],
+                    }
+                  : prev,
+              );
+              setLoadingPreset('loading');
+              setLoadingBackdrop('./assets/maps/story_ch1_gymtour_ghibli.jpg');
+              setLoadingAutoProceed(true);
+              setScreenMode('loading');
+            }}
+            onBackToPrologue={() => {
+              setProloguePinnedAct(null);
+              setScreenMode('prologue');
+            }}
             onStageReady={handleBattleReady}
           />
         )}
@@ -644,6 +724,23 @@ export const V2Root: React.FC = () => {
                 <button
                   type="button"
                   className="v2-btn v2-btn--primary"
+                  onClick={() => {
+                    setProloguePinnedAct(null);
+                    setScreenMode('prologue');
+                  }}
+                >
+                  2.4 开场世界观剧情
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => setScreenMode('starter_select')}
+                >
+                  2.4 三主宠仪式
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
                   onClick={() => setScreenMode('login')}
                 >
                   2.3 账号登录
