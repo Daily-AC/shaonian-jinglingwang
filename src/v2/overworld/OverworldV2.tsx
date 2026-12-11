@@ -106,10 +106,10 @@ const QUICK_EMOTES: ReadonlyArray<{ id: string; label: string; bubble: string }>
 const QUALITY_CYCLE: readonly V2QualityPreference[] = ['auto', 'high', 'medium', 'low'];
 
 const QUALITY_LABEL: Record<V2QualityPreference, string> = {
-  auto: '画质：自动',
-  high: '画质：高',
-  medium: '画质：中',
-  low: '画质：低',
+  auto: '自动画质',
+  high: '高清画质',
+  medium: '均衡画质',
+  low: '省电画质',
 };
 
 const ARRIVAL_HOLD_MS = 2200;
@@ -235,15 +235,18 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     stageCtrlRef.current?.setClaimedSpots(claimedEggs);
   }, [claimedEggs]);
 
-  // Freeze background movement & dim non-essential HUD while Dialogue / Story / Reward modal is open
+  // Freeze background movement & hide scene markers / speaking NPC clone during Dialogue Theater
   const isDialogueOpen = activeDialogueNpc !== null;
   useEffect(() => {
-    stageCtrlRef.current?.setDialogueActive(isDialogueOpen || storyOpen || activeReward !== null);
+    stageCtrlRef.current?.setDialogueActive(
+      isDialogueOpen || storyOpen || activeReward !== null,
+      activeDialogueNpc?.id ?? null,
+    );
     if (isDialogueOpen || storyOpen || activeReward !== null) {
       setOpenDrawer(null);
       setEmoteOpen(false);
     }
-  }, [isDialogueOpen, storyOpen, activeReward]);
+  }, [isDialogueOpen, activeDialogueNpc, storyOpen, activeReward]);
 
   const showToast = useCallback((msg: string, durationMs = 3200) => {
     setToastMsg(msg);
@@ -251,14 +254,15 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     toastTimerRef.current = window.setTimeout(() => setToastMsg(null), durationMs);
   }, []);
 
-  // Trigger graceful 2.2s transient arrival title whenever entering or switching maps
+  // Trigger graceful 2.2s transient arrival title ONLY once Pixi stage is ready (guarantees solid opacity=1 display!)
   useEffect(() => {
+    if (!stageReady) return undefined;
     if (arrivalHoldRef.current !== null) window.clearTimeout(arrivalHoldRef.current);
     if (arrivalUnmountRef.current !== null) window.clearTimeout(arrivalUnmountRef.current);
 
     setArrivalBanner({
       name: mapDef.name,
-      subtitle: mapDef.subtitle,
+      subtitle: mapDef.subtitle.replace(/^\d{4}\s*/, '').trim(),
       phase: 'visible',
     });
 
@@ -273,7 +277,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       if (arrivalHoldRef.current !== null) window.clearTimeout(arrivalHoldRef.current);
       if (arrivalUnmountRef.current !== null) window.clearTimeout(arrivalUnmountRef.current);
     };
-  }, [mapId, mapDef.name, mapDef.subtitle]);
+  }, [mapId, mapDef.name, mapDef.subtitle, stageReady]);
 
   useEffect(() => {
     return () => {
@@ -624,10 +628,9 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     setDailyCheckedIn(true);
     setToastMsg(null);
     onGainPearls?.(500);
-    stageCtrlRef.current?.playRewardFlyToHud(8);
     setActiveReward({
       heading: '每日签到奖励',
-      subtitle: '每日打卡均可领取珍珠奖励，祝你在趣丸岛冒险愉快！',
+      subtitle: '今日打卡达成 · 冒险基金已入袋！',
       items: [{ kind: 'pearl', label: '珍珠', amountText: '+500' }],
     });
   }, [dailyCheckedIn, onGainPearls, showToast]);
@@ -817,9 +820,15 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   const socialTiles: readonly DrawerTileSpec[] = useMemo(
     () => [
       {
+        id: 'card',
+        label: '训练师名片',
+        iconPath: avatarSrc,
+        onClick: handleOpenTrainerCard,
+      },
+      {
         id: 'friends',
-        label: '好友',
-        iconPath: './assets/v2/overworld/mini_friends.png',
+        label: '伙伴好友',
+        iconPath: './assets/v2/overworld/npc_xiaowu_v2.png',
         onClick: () => {
           setOpenDrawer(null);
           showToast('好友列表与拜访小屋将在 6.2 社交模块开放！', 3000);
@@ -843,21 +852,15 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           showToast('训练师信箱暂无未读来信！', 2600);
         },
       },
-      {
-        id: 'card',
-        label: '训练师名片',
-        iconPath: './assets/v2/overworld/icon_story_scroll.png',
-        onClick: handleOpenTrainerCard,
-      },
     ],
-    [handleOpenTrainerCard, showToast],
+    [avatarSrc, handleOpenTrainerCard, showToast],
   );
 
   const systemTiles: readonly DrawerTileSpec[] = useMemo(
     () => [
       {
         id: 'sound',
-        label: muted ? '声音：关' : '声音：开',
+        label: muted ? '音效 关' : '音效 开',
         iconPath: muted
           ? './assets/v2/overworld/icon_sound_muted.png'
           : './assets/v2/overworld/icon_sound_on.png',
@@ -1011,19 +1014,25 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         />
       )}
 
-      {/* ==================== TOP-CENTER: TRANSIENT 2.2s ARRIVAL TITLE (100% OPEN AT REST) ==================== */}
-      {arrivalBanner && !isDialogueOpen && (
+      {/* ==================== TOP-CENTER: TRANSIENT 2.2s SUNLIT ARRIVAL RIBBON ==================== */}
+      {arrivalBanner && !isDialogueOpen && !hasPopoverOpen && !storyOpen && !activeReward && (
         <div
           className={`v2-ow-arrival${arrivalBanner.phase === 'fading' ? ' v2-ow-arrival--fading' : ''}`}
           data-testid="v2-ow-arrival-banner"
           aria-live="polite"
         >
+          <img
+            src={assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png')}
+            alt=""
+            className="v2-ow-arrival-bg"
+            aria-hidden="true"
+          />
           <span className="v2-ow-arrival-title">{arrivalBanner.name}</span>
-          <span className="v2-ow-arrival-sub">✦ {arrivalBanner.subtitle} ✦</span>
+          <span className="v2-ow-arrival-sub">{arrivalBanner.subtitle}</span>
         </div>
       )}
 
-      {/* ==================== TOP-LEFT: INTERACTIVE IDENTITY BAR + QUEST GUIDE + STORY SCROLL ==================== */}
+      {/* ==================== TOP-LEFT: SUNNY IDENTITY BAR + QUEST GUIDE + STORY BADGE ==================== */}
       <div className={`v2-ow-top-left${hudDimClass}`}>
         <button
           type="button"
@@ -1033,7 +1042,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           onClick={handleOpenTrainerCard}
         >
           <img
-            src={assetUrl('./assets/v2/overworld/hud_avatar_clean.png')}
+            src={assetUrl('./assets/v2/overworld/sunny_avatar_bar.png')}
             alt=""
             className="v2-ow-avatar-bar-bg"
             aria-hidden="true"
@@ -1057,11 +1066,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
               data-testid="v2-ow-quest-guide"
               onClick={handleQuestGuideClick}
             >
-              <div className="v2-ow-bar-art" aria-hidden="true">
-                <img src={assetUrl('./assets/v2/overworld/hud_bar_l.png')} alt="" className="v2-ow-bar-cap" />
-                <img src={assetUrl('./assets/v2/overworld/hud_bar_m.png')} alt="" className="v2-ow-bar-mid" />
-                <img src={assetUrl('./assets/v2/overworld/hud_bar_r.png')} alt="" className="v2-ow-bar-cap" />
-              </div>
+              <img
+                src={assetUrl('./assets/v2/overworld/sunny_quest_pill.png')}
+                alt=""
+                className="v2-ow-pill-bg"
+                aria-hidden="true"
+              />
               <span className="v2-ow-quest-text">
                 <span className="v2-ow-quest-star" aria-hidden="true">✦</span>
                 <span>{questLabel}</span>
@@ -1074,7 +1084,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
             type="button"
             className="v2-ow-story-btn"
             data-testid="v2-ow-story-btn"
-            aria-label="主线剧情回放"
+            aria-label="主线剧情手账"
             onClick={() => {
               try {
                 audio.playSfx('click');
@@ -1087,11 +1097,21 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
             }}
           >
             <img
+              src={assetUrl('./assets/v2/overworld/sunny_story_badge.png')}
+              alt=""
+              className="v2-ow-story-bg"
+              aria-hidden="true"
+            />
+            <img
               src={assetUrl('./assets/v2/overworld/icon_story_scroll.png')}
               alt=""
               className="v2-ow-story-icon"
               aria-hidden="true"
             />
+            <span className="v2-ow-story-label">
+              <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-badge-pill-bg" aria-hidden="true" />
+              <span className="v2-ow-badge-pill-text">手账</span>
+            </span>
           </button>
         </div>
       </div>
@@ -1110,6 +1130,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
               } catch {
                 // ignore
               }
+              stageCtrlRef.current?.clearTransientEffects();
               setEmoteOpen(false);
               setOpenDrawer((cur) => (cur === 'events' ? null : 'events'));
             }}
@@ -1129,7 +1150,10 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
                 />
               )}
             </span>
-            <span className="v2-ow-top-label">活动</span>
+            <span className="v2-ow-top-label">
+              <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-badge-pill-bg" aria-hidden="true" />
+              <span className="v2-ow-badge-pill-text">活动</span>
+            </span>
           </button>
 
           <button
@@ -1143,23 +1167,33 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
               } catch {
                 // ignore
               }
+              stageCtrlRef.current?.clearTransientEffects();
               setEmoteOpen(false);
               setOpenDrawer((cur) => (cur === 'menu' ? null : 'menu'));
             }}
           >
             <span className="v2-ow-top-icon-wrap">
               <img
+                src={assetUrl('./assets/v2/overworld/sunny_story_badge.png')}
+                alt=""
+                className="v2-ow-top-menu-plate"
+                aria-hidden="true"
+              />
+              <img
                 src={assetUrl('./assets/v2/overworld/icon_top_menu.png')}
                 alt=""
-                className="v2-ow-top-icon"
+                className="v2-ow-top-icon v2-ow-top-icon--bright"
                 aria-hidden="true"
               />
             </span>
-            <span className="v2-ow-top-label">菜单</span>
+            <span className="v2-ow-top-label">
+              <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-badge-pill-bg" aria-hidden="true" />
+              <span className="v2-ow-badge-pill-text">菜单</span>
+            </span>
           </button>
         </div>
 
-        {/* Sculpted Events Drawer */}
+        {/* Sunny 3-Band Unstretched Events Drawer (Featured Daily Hero + 2×2 Tilted Stickers) */}
         {openDrawer === 'events' && (
           <div
             className="v2-ow-drawer v2-ow-drawer--events"
@@ -1167,34 +1201,82 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
             aria-label="活动与福利"
             data-testid="v2-ow-events-drawer"
           >
-            <img
-              src={assetUrl('./assets/v2/overworld/hud_drawer_panel.png')}
-              alt=""
-              className="v2-ow-drawer-bg"
-              aria-hidden="true"
-            />
+            <div className="v2-ow-drawer-chrome" aria-hidden="true">
+              <img src={assetUrl('./assets/v2/overworld/sunny_drawer_top.png')} alt="" className="v2-ow-drawer-band-top" />
+              <img src={assetUrl('./assets/v2/overworld/sunny_drawer_mid.png')} alt="" className="v2-ow-drawer-band-mid" />
+              <img src={assetUrl('./assets/v2/overworld/sunny_drawer_bot.png')} alt="" className="v2-ow-drawer-band-bot" />
+            </div>
+            <div className="v2-ow-drawer-header">活动与福利</div>
             <div className="v2-ow-drawer-body">
-              <div className="v2-ow-drawer-heading">✦ 活动与福利</div>
-              <div className="v2-ow-drawer-grid">
-                {eventsTiles.map((tile) => (
+              {eventsTiles[0] && (
+                <div className="v2-ow-hero-tile-wrap">
                   <button
-                    key={tile.id}
                     type="button"
                     role="menuitem"
-                    className={`v2-ow-drawer-tile${tile.highlight ? ' v2-ow-drawer-tile--hot' : ''}`}
-                    data-testid={tile.testId}
-                    onClick={tile.onClick}
+                    className={`v2-ow-hero-tile${eventsTiles[0].highlight ? ' v2-ow-hero-tile--hot' : ''}`}
+                    data-testid={eventsTiles[0].testId}
+                    onClick={eventsTiles[0].onClick}
                   >
-                    <img src={assetUrl(tile.iconPath)} alt="" className="v2-ow-tile-icon" aria-hidden="true" />
-                    <span className="v2-ow-tile-label">{tile.label}</span>
+                    <img
+                      src={assetUrl(
+                        eventsTiles[0].highlight
+                          ? './assets/v2/story/story_cta_amber.png'
+                          : './assets/v2/overworld/sunny_drawer_tile.png',
+                      )}
+                      alt=""
+                      className="v2-ow-hero-tile-bg"
+                      aria-hidden="true"
+                    />
+                    <img
+                      src={assetUrl(eventsTiles[0].iconPath)}
+                      alt=""
+                      className="v2-ow-hero-tile-icon"
+                      aria-hidden="true"
+                    />
+                    <span className="v2-ow-hero-tile-label">{eventsTiles[0].label}</span>
+                    {eventsTiles[0].highlight && (
+                      <span className="v2-ow-hero-bonus">+500 珍珠</span>
+                    )}
+                    {eventsTiles[0].highlight && (
+                      <span
+                        className="v2-ow-tile-dot"
+                        data-testid={`${eventsTiles[0].testId ?? 'daily'}-dot`}
+                        aria-label="可领取"
+                      />
+                    )}
                   </button>
+                </div>
+              )}
+              <div className="v2-ow-drawer-grid">
+                {eventsTiles.slice(1).map((tile, idx) => (
+                  <div
+                    key={tile.id}
+                    className={`v2-ow-tile-tilt ${idx % 2 === 0 ? 'v2-ow-tile-tilt--l' : 'v2-ow-tile-tilt--r'}`}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="v2-ow-drawer-tile"
+                      data-testid={tile.testId}
+                      onClick={tile.onClick}
+                    >
+                      <img
+                        src={assetUrl('./assets/v2/overworld/sunny_drawer_tile.png')}
+                        alt=""
+                        className="v2-ow-tile-bg"
+                        aria-hidden="true"
+                      />
+                      <img src={assetUrl(tile.iconPath)} alt="" className="v2-ow-tile-icon" aria-hidden="true" />
+                      <span className="v2-ow-tile-label">{tile.label}</span>
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>
           </div>
         )}
 
-        {/* Sculpted Menu Drawer (Social + System, ZERO dev labels) */}
+        {/* Sunny 3-Band Unstretched Menu Drawer (Painted Section Bookmarks + Lively Tilted Stickers) */}
         {openDrawer === 'menu' && (
           <div
             className="v2-ow-drawer v2-ow-drawer--menu"
@@ -1202,45 +1284,129 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
             aria-label="社交与系统菜单"
             data-testid="v2-ow-menu-drawer"
           >
-            <img
-              src={assetUrl('./assets/v2/overworld/hud_drawer_panel.png')}
-              alt=""
-              className="v2-ow-drawer-bg"
-              aria-hidden="true"
-            />
+            <div className="v2-ow-drawer-chrome" aria-hidden="true">
+              <img src={assetUrl('./assets/v2/overworld/sunny_drawer_top.png')} alt="" className="v2-ow-drawer-band-top" />
+              <img src={assetUrl('./assets/v2/overworld/sunny_drawer_mid.png')} alt="" className="v2-ow-drawer-band-mid" />
+              <img src={assetUrl('./assets/v2/overworld/sunny_drawer_bot.png')} alt="" className="v2-ow-drawer-band-bot" />
+            </div>
+            <div className="v2-ow-drawer-header">社交与系统</div>
             <div className="v2-ow-drawer-body">
-              <div className="v2-ow-drawer-heading">✦ 社交</div>
-              <div className="v2-ow-drawer-grid">
-                {socialTiles.map((tile) => (
+              <div className="v2-ow-section-tag">
+                <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-section-tag-bg" aria-hidden="true" />
+                <span className="v2-ow-section-tag-text">社交广场</span>
+              </div>
+              {socialTiles[0] && (
+                <div className="v2-ow-hero-tile-wrap">
                   <button
-                    key={tile.id}
                     type="button"
                     role="menuitem"
-                    className="v2-ow-drawer-tile"
-                    data-testid={tile.testId}
-                    onClick={tile.onClick}
+                    className="v2-ow-hero-tile v2-ow-hero-tile--sky"
+                    onClick={socialTiles[0].onClick}
                   >
-                    <img src={assetUrl(tile.iconPath)} alt="" className="v2-ow-tile-icon" aria-hidden="true" />
-                    <span className="v2-ow-tile-label">{tile.label}</span>
+                    <img
+                      src={assetUrl('./assets/v2/story/story_choice_sky.png')}
+                      alt=""
+                      className="v2-ow-hero-tile-bg"
+                      aria-hidden="true"
+                    />
+                    <span className="v2-ow-menu-bust">
+                      <img src={assetUrl(socialTiles[0].iconPath)} alt="" className="v2-ow-menu-bust-img" aria-hidden="true" />
+                    </span>
+                    <span className="v2-ow-hero-tile-label v2-ow-hero-tile-label--sky">{socialTiles[0].label}</span>
+                    <span className="v2-ow-hero-bonus">{badgeCount} 徽章</span>
                   </button>
+                </div>
+              )}
+              <div className="v2-ow-drawer-grid v2-ow-drawer-grid--three">
+                {socialTiles.slice(1).map((tile, idx) => (
+                  <div
+                    key={tile.id}
+                    className={`v2-ow-tile-tilt ${idx % 2 === 0 ? 'v2-ow-tile-tilt--l' : 'v2-ow-tile-tilt--r'}`}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="v2-ow-drawer-tile v2-ow-drawer-tile--compact"
+                      data-testid={tile.testId}
+                      onClick={tile.onClick}
+                    >
+                      <img
+                        src={assetUrl('./assets/v2/overworld/sunny_drawer_tile.png')}
+                        alt=""
+                        className="v2-ow-tile-bg"
+                        aria-hidden="true"
+                      />
+                      {tile.id === 'friends' ? (
+                        <span className="v2-ow-mini-bust">
+                          <img src={assetUrl(tile.iconPath)} alt="" className="v2-ow-mini-bust-img" aria-hidden="true" />
+                        </span>
+                      ) : (
+                        <img src={assetUrl(tile.iconPath)} alt="" className="v2-ow-tile-icon" aria-hidden="true" />
+                      )}
+                      <span className="v2-ow-tile-label">{tile.label}</span>
+                    </button>
+                  </div>
                 ))}
               </div>
 
-              <div className="v2-ow-drawer-heading v2-ow-drawer-heading--gap">✦ 系统</div>
+              <div className="v2-ow-section-tag v2-ow-section-tag--gap">
+                <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-section-tag-bg" aria-hidden="true" />
+                <span className="v2-ow-section-tag-text">冒险偏好</span>
+              </div>
               <div className="v2-ow-drawer-grid">
-                {systemTiles.map((tile) => (
-                  <button
-                    key={tile.id}
-                    type="button"
-                    role="menuitem"
-                    className="v2-ow-drawer-tile"
-                    data-testid={tile.testId}
-                    onClick={tile.onClick}
-                  >
-                    <img src={assetUrl(tile.iconPath)} alt="" className="v2-ow-tile-icon" aria-hidden="true" />
-                    <span className="v2-ow-tile-label">{tile.label}</span>
-                  </button>
-                ))}
+                {systemTiles.map((tile, idx) => {
+                  const isToggle = tile.id === 'sound' || tile.id === 'quality';
+                  const toggleStateText =
+                    tile.id === 'sound'
+                      ? muted
+                        ? '关'
+                        : '开'
+                      : tile.id === 'quality'
+                        ? QUALITY_LABEL[quality.preference].replace('画质', '')
+                        : null;
+                  const displayLabel =
+                    tile.id === 'sound' ? '音效' : tile.id === 'quality' ? '画质' : tile.label;
+                  return (
+                    <div
+                      key={tile.id}
+                      className={`v2-ow-tile-tilt ${idx % 2 === 0 ? 'v2-ow-tile-tilt--r' : 'v2-ow-tile-tilt--l'}`}
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`v2-ow-drawer-tile${isToggle ? ' v2-ow-drawer-tile--toggle' : ''}`}
+                        data-testid={tile.testId}
+                        onClick={tile.onClick}
+                      >
+                        <img
+                          src={assetUrl('./assets/v2/overworld/sunny_drawer_tile.png')}
+                          alt=""
+                          className="v2-ow-tile-bg"
+                          aria-hidden="true"
+                        />
+                        <img src={assetUrl(tile.iconPath)} alt="" className="v2-ow-tile-icon" aria-hidden="true" />
+                        <span className="v2-ow-tile-label">{displayLabel}</span>
+                        {toggleStateText && (
+                          <span
+                            className={`v2-ow-toggle-badge${tile.id === 'sound' && muted ? ' v2-ow-toggle-badge--off' : ''}`}
+                          >
+                            <img
+                              src={assetUrl(
+                                tile.id === 'sound' && muted
+                                  ? './assets/v2/story/tab_preview_amber.png'
+                                  : './assets/v2/story/tab_idle_sky.png',
+                              )}
+                              alt=""
+                              className="v2-ow-toggle-badge-bg"
+                              aria-hidden="true"
+                            />
+                            <span className="v2-ow-toggle-badge-text">{toggleStateText}</span>
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1250,11 +1416,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       {/* ==================== SINGLE-LINE PICKUP / STATUS TOAST (NEVER FOR NPC DIALOGUE) ==================== */}
       {toastMsg && !isDialogueOpen && (
         <div className="v2-ow-toast" role="status" aria-live="polite" data-testid="v2-ow-toast">
-          <div className="v2-ow-bar-art" aria-hidden="true">
-            <img src={assetUrl('./assets/v2/overworld/hud_bar_l.png')} alt="" className="v2-ow-bar-cap" />
-            <img src={assetUrl('./assets/v2/overworld/hud_bar_m.png')} alt="" className="v2-ow-bar-mid" />
-            <img src={assetUrl('./assets/v2/overworld/hud_bar_r.png')} alt="" className="v2-ow-bar-cap" />
-          </div>
+          <img
+            src={assetUrl('./assets/v2/overworld/sunny_quest_pill.png')}
+            alt=""
+            className="v2-ow-pill-bg"
+            aria-hidden="true"
+          />
           <span className="v2-ow-toast-text">{toastMsg}</span>
         </div>
       )}
@@ -1269,12 +1436,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
               aria-label="快捷气泡表情"
               data-testid="v2-ow-emote-popover"
             >
-              <img
-                src={assetUrl('./assets/v2/overworld/hud_drawer_panel.png')}
-                alt=""
-                className="v2-ow-drawer-bg"
-                aria-hidden="true"
-              />
+              <div className="v2-ow-drawer-chrome" aria-hidden="true">
+                <img src={assetUrl('./assets/v2/overworld/sunny_drawer_top.png')} alt="" className="v2-ow-drawer-band-top" />
+                <img src={assetUrl('./assets/v2/overworld/sunny_drawer_mid.png')} alt="" className="v2-ow-drawer-band-mid" />
+                <img src={assetUrl('./assets/v2/overworld/sunny_drawer_bot.png')} alt="" className="v2-ow-drawer-band-bot" />
+              </div>
+              <div className="v2-ow-drawer-header">快捷表情</div>
               <div className="v2-ow-emote-grid">
                 {QUICK_EMOTES.map((em) => (
                   <button
@@ -1285,7 +1452,13 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
                     data-testid={`v2-ow-emote-${em.id}`}
                     onClick={() => handleSelectEmote(em.bubble)}
                   >
-                    {em.label}
+                    <img
+                      src={assetUrl('./assets/v2/overworld/sunny_drawer_tile.png')}
+                      alt=""
+                      className="v2-ow-tile-bg"
+                      aria-hidden="true"
+                    />
+                    <span className="v2-ow-emote-text">{em.label}</span>
                   </button>
                 ))}
               </div>
@@ -1293,11 +1466,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           )}
 
           <form className="v2-ow-chat-bar" onSubmit={handleSendChat}>
-            <div className="v2-ow-bar-art" aria-hidden="true">
-              <img src={assetUrl('./assets/v2/overworld/hud_bar_l.png')} alt="" className="v2-ow-bar-cap" />
-              <img src={assetUrl('./assets/v2/overworld/hud_bar_m.png')} alt="" className="v2-ow-bar-mid" />
-              <img src={assetUrl('./assets/v2/overworld/hud_bar_r.png')} alt="" className="v2-ow-bar-cap" />
-            </div>
+            <img
+              src={assetUrl('./assets/v2/overworld/sunny_chat_bar.png')}
+              alt=""
+              className="v2-ow-chat-bg"
+              aria-hidden="true"
+            />
             <button
               type="button"
               className="v2-ow-emote-btn"
@@ -1315,7 +1489,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
               }}
             >
               <img
-                src={assetUrl('./assets/v2/overworld/icon_chat_emote.png')}
+                src={assetUrl('./assets/v2/story/emote_sparkle.png')}
                 alt=""
                 className="v2-ow-emote-icon"
                 aria-hidden="true"
@@ -1362,17 +1536,20 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
             className="v2-ow-compass-img"
             aria-hidden="true"
           />
-          <span className="v2-ow-compass-label">世界地图</span>
+          <span className="v2-ow-compass-label">
+            <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-badge-pill-bg" aria-hidden="true" />
+            <span className="v2-ow-badge-pill-text">世界地图</span>
+          </span>
         </button>
 
-        {/* Bottom-Right: Sleek Low-Profile Dock Rail with 6 Fixed Freestanding Silhouette Icons */}
+        {/* Bottom-Right: Sunny Cream & Sky-Blue Dock Tray with 6 Fixed Freestanding Icons */}
         <nav
           className="v2-ow-dock"
           aria-label="冒险功能栏"
           data-testid="v2-ow-dock"
         >
           <img
-            src={assetUrl('./assets/v2/overworld/hud_dock_clean.png')}
+            src={assetUrl('./assets/v2/overworld/sunny_dock_tray.png')}
             alt=""
             className="v2-ow-dock-rail-bg"
             aria-hidden="true"
@@ -1399,10 +1576,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         </nav>
       </footer>
 
-      {/* ==================== 3.2 RPG NPC DIALOGUE & CLAIMED LORE THEATER ==================== */}
+      {/* ==================== 3.2 SUNNY DUAL-ACTOR RPG DIALOGUE THEATER ==================== */}
       {activeDialogueNpc && (
         <DialogueTheaterV2
           npc={activeDialogueNpc}
+          playerGender={playerGender}
+          followSpeciesId={followSpeciesId}
           portraitOverridePath={dialoguePortraitOverride}
           reducedMotion={quality.reducedMotionActive}
           actions={dialogueActions}
@@ -1425,12 +1604,18 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         />
       )}
 
-      {/* ==================== REUSABLE REWARD CELEBRATION OVERLAY ==================== */}
+      {/* ==================== REUSABLE SUNNY REWARD CELEBRATION OVERLAY ==================== */}
       {activeReward && (
         <RewardCelebrationV2
           reward={activeReward}
           reducedMotion={quality.reducedMotionActive}
-          onDismiss={() => setActiveReward(null)}
+          variant="sunny"
+          onDismiss={() => {
+            if (activeReward.items.some((it) => it.kind === 'pearl')) {
+              stageCtrlRef.current?.playRewardFlyToHud(8);
+            }
+            setActiveReward(null);
+          }}
         />
       )}
     </div>

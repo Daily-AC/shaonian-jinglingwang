@@ -60,12 +60,8 @@ const LEGACY_DARK_CHROME_ASSETS = new Set([
   './assets/v2/overworld/dialogue_choice_btn.png',
 ]);
 
-// Frozen allowlist — DO NOT add new files here. StoryJournalV2 & StoryEpisodePlayerV2 migrated in 3.3r.
-const LEGACY_DARK_CHROME_ALLOWLIST = new Set([
-  'src/v2/overworld/OverworldV2.tsx',
-  'src/v2/overworld/DialogueTheaterV2.tsx',
-  'src/v2/overworld/RewardCelebrationV2.tsx',
-]);
+// Permanently sealed — ZERO V2 source files may import legacy dark slate-navy chrome assets!
+const LEGACY_DARK_CHROME_ALLOWLIST = new Set([]);
 
 for (const file of files) {
   const rel = path.relative(ROOT, file).replace(/\\/g, '/');

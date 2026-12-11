@@ -1,7 +1,11 @@
 /* ==========================================================================
-   V2 Reusable Reward Celebration Overlay (.v2-rwd-*)
-   100% native-RGBA hand-painted chrome & glossy item icons, zero CSS box chrome,
-   inset-aware for 16:9 & 16:10 fullscreen, >= 15px readable font floor.
+   V2 Sunny Reward Celebration Overlay (.v2-rwd-*)
+   Enforces `docs/v2-art-bible.md`:
+     - Airy daytime sky tint (never dims sunlit scenes black)
+     - Compact warm ivory-cream winged card + vibrant sky-blue title ribbon
+     - Cheerful verbatim partner breakout (`huoxintu.png`) + comic sparkles
+     - Close medallion cleanly OUTSIDE right wing tip (zero wing overlap)
+     - Plump amber primary CTA with crisp `#3E1F0D` hard offset shadow
    ========================================================================== */
 
 @keyframes v2RwdPop {
@@ -20,10 +24,20 @@
     transform: translate(-50%, -50%) rotate(0deg) scale(1);
   }
   50% {
-    transform: translate(-50%, -50%) rotate(180deg) scale(1.1);
+    transform: translate(-50%, -50%) rotate(180deg) scale(1.08);
   }
   100% {
     transform: translate(-50%, -50%) rotate(360deg) scale(1);
+  }
+}
+
+@keyframes v2RwdMascotHop {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(2deg);
   }
 }
 
@@ -31,30 +45,48 @@
   position: absolute;
   inset: 0;
   z-index: 36;
-  background-color: rgba(8, 14, 28, 0.66);
+  background-color: rgba(28, 72, 128, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(20px + var(--v2-inset-y, 0px)) calc(24px + var(--v2-inset-x, 0px));
+  padding: calc(24px + var(--v2-inset-y, 0px)) calc(24px + var(--v2-inset-x, 0px));
   box-sizing: border-box;
 }
 
 .v2-rwd-card {
   position: relative;
-  min-width: 440px;
-  max-width: 560px;
-  padding: 68px 46px 38px;
+  min-width: 472px;
+  max-width: 540px;
+  padding: 58px 58px 36px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  filter: drop-shadow(0 18px 40px rgba(4, 10, 24, 0.78));
+  gap: 10px;
   animation: v2RwdPop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.v2-rwd-reduced .v2-rwd-card {
+.v2-rwd-reduced .v2-rwd-card,
+.v2-rwd-reduced .v2-rwd-mascot {
   animation: none;
+}
+
+.v2-rwd-card-sunburst {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 640px;
+  height: 640px;
+  object-fit: contain;
+  opacity: 0.44;
+  pointer-events: none;
+  z-index: -1;
+  animation: v2RwdSpin 18s linear infinite;
+}
+
+.v2-rwd-reduced .v2-rwd-card-sunburst {
+  animation: none;
+  transform: translate(-50%, -50%);
 }
 
 .v2-rwd-frame-bg {
@@ -65,21 +97,58 @@
   object-fit: fill;
   pointer-events: none;
   z-index: 0;
+  filter: drop-shadow(5px 8px 0 rgba(62, 31, 13, 0.28));
 }
 
-.v2-rwd-ribbon {
+/* Safely OUTSIDE right wing tip & sky ribbon so wings stay 100% intact */
+.v2-rwd-close {
   position: absolute;
-  top: -48px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 396px;
-  height: 132px;
-  display: flex;
+  top: -30px;
+  right: -36px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 5;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  z-index: 2;
+  filter: drop-shadow(2px 3px 0 rgba(62, 31, 13, 0.34));
+  transition: transform 0.15s ease;
+}
+
+.v2-rwd-close:hover {
+  transform: scale(1.1) rotate(8deg);
+}
+
+.v2-rwd-close:focus-visible {
+  outline: 2px solid #ffb800;
+  outline-offset: 2px;
+}
+
+.v2-rwd-close-img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  display: block;
+}
+
+/* Vibrant Sky-Blue Header Ribbon perched above the top diamond crest */
+.v2-rwd-ribbon {
+  position: absolute;
+  top: -34px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1.2deg);
+  min-width: 248px;
+  height: 58px;
+  padding: 0 44px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
   pointer-events: none;
-  filter: drop-shadow(0 8px 16px rgba(10, 16, 32, 0.6));
 }
 
 .v2-rwd-ribbon-bg {
@@ -87,24 +156,53 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: fill;
   z-index: 0;
+  filter: drop-shadow(3px 5px 0 rgba(62, 31, 13, 0.32));
 }
 
 .v2-rwd-ribbon-text {
   position: relative;
   z-index: 1;
-  transform: translateY(-7px);
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 900;
-  letter-spacing: 0.8px;
-  color: #fffef4;
+  letter-spacing: 1px;
+  color: #fffef6;
+  white-space: nowrap;
   text-shadow:
-    -1.6px -1.6px 0 #5b1414,
-    1.6px -1.6px 0 #5b1414,
-    -1.6px 1.6px 0 #5b1414,
-    1.6px 1.6px 0 #5b1414,
-    0 3px 8px rgba(42, 8, 8, 0.72);
+    -1.8px -1.8px 0 #3e1f0d,
+    1.8px -1.8px 0 #3e1f0d,
+    -1.8px 1.8px 0 #3e1f0d,
+    1.8px 1.8px 0 #3e1f0d,
+    0 2px 0 #3e1f0d;
+}
+
+/* Musical Sparkle perched above Huoxintu on lower-right (keeps left wing diamond 100% clear!) */
+.v2-rwd-corner-sparkle {
+  position: absolute;
+  right: -12px;
+  bottom: 120px;
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  z-index: 4;
+  pointer-events: none;
+  transform: rotate(10deg);
+  filter: drop-shadow(2px 3px 0 rgba(62, 31, 13, 0.24));
+}
+
+/* Cheerful Verbatim Partner Peeking Over Lower-Right Card Edge (+20% bigger & lively!) */
+.v2-rwd-mascot {
+  position: absolute;
+  right: -38px;
+  bottom: -18px;
+  width: 142px;
+  height: 142px;
+  object-fit: contain;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(3px 5px 0 rgba(62, 31, 13, 0.32));
+  animation: v2RwdMascotHop 1.9s ease-in-out infinite;
 }
 
 .v2-rwd-items {
@@ -113,15 +211,15 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: 34px;
-  padding: 6px 8px 2px;
+  gap: 32px;
+  padding: 2px 8px;
 }
 
 .v2-rwd-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 112px;
 }
 
@@ -138,10 +236,10 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 132px;
-  height: 132px;
+  width: 172px;
+  height: 172px;
   object-fit: contain;
-  opacity: 0.45;
+  opacity: 0.78;
   pointer-events: none;
   animation: v2RwdSpin 9s linear infinite;
 }
@@ -154,40 +252,89 @@
 .v2-rwd-icon {
   position: relative;
   z-index: 1;
-  width: 82px;
-  height: 82px;
+  width: 84px;
+  height: 84px;
   object-fit: contain;
-  filter: drop-shadow(0 8px 14px rgba(6, 12, 26, 0.55));
+  filter: drop-shadow(3px 5px 0 rgba(62, 31, 13, 0.24));
 }
 
 .v2-rwd-amount {
-  font-size: 24px;
-  line-height: 1.1;
+  font-size: 28px;
+  line-height: 1.08;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
-  color: #ffe278;
-  text-shadow:
-    -1.5px -1.5px 0 #172746,
-    1.5px -1.5px 0 #172746,
-    -1.5px 1.5px 0 #172746,
-    1.5px 1.5px 0 #172746,
-    0 3px 8px rgba(8, 16, 34, 0.65);
+  color: #e06b00;
+  text-shadow: 0 1px 0 rgba(255, 250, 232, 0.9);
 }
 
 .v2-rwd-label {
   font-size: 16px;
-  font-weight: 800;
-  color: #e6f0ff;
+  font-weight: 900;
+  color: #3e1f0d;
+}
+
+/* Lively 5-Day Stamp Strip for Daily Check-In */
+.v2-rwd-stamps {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 0;
+}
+
+.v2-rwd-stamp {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-rwd-stamp:nth-child(odd) {
+  transform: rotate(-2deg);
+}
+
+.v2-rwd-stamp:nth-child(even) {
+  transform: rotate(2deg);
+}
+
+.v2-rwd-stamp--done {
+  transform: scale(1.1) rotate(-3deg) !important;
+}
+
+.v2-rwd-stamp-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(1px 2px 0 rgba(62, 31, 13, 0.24));
+}
+
+.v2-rwd-stamp-day {
+  position: relative;
+  z-index: 2;
+  font-size: 14px;
+  font-weight: 900;
+  color: #3e1f0d;
+  transform: translateZ(0);
 }
 
 .v2-rwd-sub {
   position: relative;
   z-index: 1;
   margin: 0;
+  max-width: 332px;
+  text-wrap: balance;
   font-size: 15px;
   line-height: 1.45;
-  font-weight: 700;
-  color: #c6d7f2;
+  font-weight: 800;
+  color: #5b381e;
   text-align: center;
 }
 
@@ -198,14 +345,15 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
+  margin-top: 2px;
 }
 
 .v2-rwd-confirm {
   position: relative;
   z-index: 1;
-  min-width: 212px;
-  height: 48px;
-  padding: 0 34px;
+  min-width: 218px;
+  height: 54px;
+  padding: 0 38px;
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -213,40 +361,16 @@
   align-items: center;
   justify-content: center;
   font-family: inherit;
-  filter: drop-shadow(0 6px 12px rgba(8, 16, 34, 0.52));
-  transition: transform 0.16s ease, filter 0.16s ease;
-}
-
-.v2-rwd-secondary {
-  padding: 4px 10px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 800;
-  color: #bfd5f5;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  transition: color 0.14s ease;
-}
-
-.v2-rwd-secondary:hover {
-  color: #fffef5;
-}
-
-.v2-rwd-secondary:focus-visible {
-  outline: 2px solid #ffe46b;
-  outline-offset: 2px;
+  transition: transform 0.16s ease;
 }
 
 .v2-rwd-confirm:hover {
   transform: translateY(-2px) scale(1.04);
-  filter: drop-shadow(0 8px 16px rgba(255, 214, 96, 0.56));
 }
 
-.v2-rwd-confirm:focus-visible {
-  outline: 2px solid #ffe46b;
+.v2-rwd-confirm:focus-visible,
+.v2-rwd-secondary:focus-visible {
+  outline: 2px solid #ffb800;
   outline-offset: 2px;
 }
 
@@ -257,82 +381,32 @@
   height: 100%;
   object-fit: fill;
   z-index: 0;
+  filter: drop-shadow(3px 5px 0 #3e1f0d);
 }
 
 .v2-rwd-confirm-label {
   position: relative;
   z-index: 1;
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 900;
-  color: #ffe888;
+  color: #3e1f0d;
   letter-spacing: 1px;
-  text-shadow: 0 2px 4px rgba(8, 14, 30, 0.78);
-}
-
-/* ==================== SUNNY ART-BIBLE VARIANT (3.3r & 4.1~6.x) ==================== */
-.v2-rwd-backdrop--sunny {
-  background-color: rgba(28, 72, 128, 0.28);
-}
-
-.v2-rwd-backdrop--sunny .v2-rwd-card {
-  padding: 88px 82px 58px;
-  min-width: 512px;
-  max-width: 590px;
-  filter: drop-shadow(0 18px 34px rgba(24, 52, 92, 0.42));
-}
-
-.v2-rwd-card-sunburst {
-  position: absolute;
-  left: 50%;
-  top: 48%;
-  width: 680px;
-  height: 680px;
-  object-fit: contain;
-  opacity: 0.42;
-  pointer-events: none;
-  z-index: -1;
-  animation: v2RwdSpin 18s linear infinite;
-}
-
-.v2-rwd-reduced .v2-rwd-card-sunburst {
-  animation: none;
-  transform: translate(-50%, -50%);
-}
-
-.v2-rwd-backdrop--sunny .v2-rwd-ribbon {
-  top: -40px;
-}
-
-.v2-rwd-backdrop--sunny .v2-rwd-amount {
-  color: #d96b00;
-  text-shadow: 0 1px 0 rgba(255, 250, 232, 0.9);
-}
-
-.v2-rwd-backdrop--sunny .v2-rwd-label {
-  color: #3e1f0d;
-}
-
-.v2-rwd-backdrop--sunny .v2-rwd-sub {
-  max-width: 356px;
-  text-wrap: balance;
-  color: #5b381e;
-}
-
-.v2-rwd-backdrop--sunny .v2-rwd-confirm-label {
-  color: #3e1f0d;
   text-shadow:
-    -1.2px -1.2px 0 #fff9dc,
-    1.2px -1.2px 0 #fff9dc,
-    -1.2px 1.2px 0 #fff9dc,
-    1.2px 1.2px 0 #fff9dc;
+    -1.4px -1.4px 0 #fff9dc,
+    1.4px -1.4px 0 #fff9dc,
+    -1.4px 1.4px 0 #fff9dc,
+    1.4px 1.4px 0 #fff9dc;
 }
 
-.v2-rwd-backdrop--sunny .v2-rwd-secondary {
+.v2-rwd-secondary {
   position: relative;
   min-width: 126px;
   height: 40px;
   padding: 0 24px;
-  text-decoration: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -340,9 +414,8 @@
   transition: transform 0.14s ease;
 }
 
-.v2-rwd-backdrop--sunny .v2-rwd-secondary:hover {
+.v2-rwd-secondary:hover {
   transform: translateY(-2px);
-  color: #3e1f0d;
 }
 
 .v2-rwd-secondary-bg {
@@ -361,5 +434,6 @@
   z-index: 1;
   font-size: 15px;
   font-weight: 900;
+  color: #3e1f0d;
   white-space: nowrap;
 }

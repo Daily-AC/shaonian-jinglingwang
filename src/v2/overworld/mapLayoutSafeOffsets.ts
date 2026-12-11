@@ -43,6 +43,8 @@ export const V2_PORTAL_LOGIC_OFFSETS: Readonly<Record<string, LogicOffset>> = {
 export const V2_SPOT_LOGIC_OFFSETS: Readonly<Record<string, LogicOffset>> = {
   // Center Bobo Bear Bed badge cleanly on the left blue bear bed away from Xiaowu's 2-line nameplate
   'home:egg_home_bed': { dx: -48, dy: -16 },
+  // Lift Pink Retro Car badge cleanly above the windshield so it never covers the car front
+  'shanbei:egg_sb_pink_car': { dx: 0, dy: -26 },
   // Give Lanxing Circus stage badge crisp breathing room right of the 16:10 Top-Left Avatar Bar
   'lanxing:egg_lx_circus': { dx: 34, dy: 28 },
 };

@@ -113,7 +113,8 @@ export interface OverworldStageController {
   walkToLogicPoint: (lx: number, ly: number, onArrive?: () => void) => void;
   walkToPortal: (targetMap: MapId) => boolean;
   walkToNearestWild: () => boolean;
-  setDialogueActive: (active: boolean) => void;
+  setDialogueActive: (active: boolean, speakingNpcId?: string | null) => void;
+  clearTransientEffects: () => void;
   setClaimedSpots: (ids: ReadonlySet<string>) => void;
   showSpeechBubble: (text: string) => void;
   playHealSparkle: () => void;
@@ -345,11 +346,11 @@ function createCartoonLabelStyle(fill: string, fontSize = 15): TextStyle {
     fontSize,
     fontWeight: '900',
     fill,
-    stroke: { color: '#1b2c4e', width: 4.5, join: 'round' },
+    stroke: { color: '#3e1f0d', width: 4.5, join: 'round' },
     dropShadow: {
-      color: '#0e1930',
-      alpha: 0.55,
-      blur: 2,
+      color: '#3e1f0d',
+      alpha: 0.44,
+      blur: 0,
       distance: 2,
       angle: Math.PI / 2,
     },
@@ -408,6 +409,7 @@ export async function mountOverworldStage(
       walkToPortal: () => false,
       walkToNearestWild: () => false,
       setDialogueActive: () => {},
+      clearTransientEffects: () => {},
       setClaimedSpots: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
@@ -444,6 +446,7 @@ export async function mountOverworldStage(
       walkToPortal: () => false,
       walkToNearestWild: () => false,
       setDialogueActive: () => {},
+      clearTransientEffects: () => {},
       setClaimedSpots: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
@@ -510,6 +513,7 @@ export async function mountOverworldStage(
       walkToPortal: () => false,
       walkToNearestWild: () => false,
       setDialogueActive: () => {},
+      clearTransientEffects: () => {},
       setClaimedSpots: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
@@ -601,6 +605,7 @@ export async function mountOverworldStage(
         walkToPortal: () => false,
         walkToNearestWild: () => false,
         setDialogueActive: () => {},
+        clearTransientEffects: () => {},
         setClaimedSpots: () => {},
         showSpeechBubble: () => {},
         playHealSparkle: () => {},
@@ -624,7 +629,7 @@ export async function mountOverworldStage(
       heroContainer.addChildAt(heroRig.container, 1);
       heroSprite.visible = false;
       const head = heroRig.getHeadAnchor();
-      heroNameLabel.position.set(head.x, head.topY - 8);
+      heroNameLabel.position.set(head.x, head.topY - 14);
     }
   }
 
@@ -652,7 +657,7 @@ export async function mountOverworldStage(
     heroScaleXBase = placement.drawWidth / Math.max(1, frame.tex.width);
     heroScaleYBase = placement.drawHeight / Math.max(1, frame.tex.height);
     heroSprite.scale.set(heroFacingLeft ? -heroScaleXBase : heroScaleXBase, heroScaleYBase);
-    heroNameLabel.position.set(placement.headX, placement.headTopY - 8);
+    heroNameLabel.position.set(placement.headX, placement.headTopY - 14);
   };
   updateHeroFrame(heroFrames.fIdle);
 
@@ -1113,9 +1118,9 @@ export async function mountOverworldStage(
         });
       }
     }
-    // Home Bedroom interactive EV nurturing corner right on the bunny armchair (zero HUD duplication!)
+    // Home Bedroom interactive EV nurturing corner right on the red armchair cushion (clears bunny face!)
     if (map.id === 'home') {
-      addSpotMarker(732, 266, '精灵工坊', '#5eead4', {
+      addSpotMarker(742, 314, '精灵工坊', '#5eead4', {
         kind: 'hotspot',
         id: 'home_bunny_workshop',
         label: '精灵工坊',
@@ -1176,16 +1181,16 @@ export async function mountOverworldStage(
         style: createCartoonLabelStyle('#fffef4', 16),
       });
       nameLabel.anchor.set(0.5, 1);
-      nameLabel.position.set(headX, headTop - 8);
+      nameLabel.position.set(headX, headTop - 4);
 
       let roleLabel: Text | null = null;
       if (cleanRole) {
         roleLabel = new Text({
           text: cleanRole,
-          style: createCartoonLabelStyle('#9fe6ff', 15),
+          style: createCartoonLabelStyle('#ffe57a', 14),
         });
         roleLabel.anchor.set(0.5, 1);
-        roleLabel.position.set(headX, headTop - 28);
+        roleLabel.position.set(headX, headTop - 22);
       }
 
       // Clear dialogue affordance hint on hover (`点击交谈`)
@@ -1194,7 +1199,7 @@ export async function mountOverworldStage(
         style: createCartoonLabelStyle('#ffe87a', 15),
       });
       talkCue.anchor.set(0.5, 1);
-      talkCue.position.set(headX, headTop - (roleLabel ? 50 : 30));
+      talkCue.position.set(headX, headTop - (roleLabel ? 42 : 24));
       talkCue.visible = false;
 
       nCont.addChild(sh, hoverRing, sp, nameLabel);
@@ -1272,23 +1277,25 @@ export async function mountOverworldStage(
 
       const spMeta = getSpecies(def.speciesId);
       const level = Math.round((def.minLevel + def.maxLevel) / 2);
-      const spanX = Math.max(240, map.walkBounds.maxX - map.walkBounds.minX - 160);
-      const spanY = Math.max(40, map.walkBounds.maxY - map.walkBounds.minY - 54);
-      const slotLx = map.walkBounds.minX + 80 + ((i + 0.5) / Math.max(1, visibleWildCount)) * spanX;
-      const slotLy = map.walkBounds.minY + 26 + ((i % 2) * 0.55 + 0.15) * spanY;
+      const wildMaxX = map.id === 'shanbei' ? Math.min(map.walkBounds.maxX - 96, 738) : map.walkBounds.maxX;
+      const wildBounds = { ...map.walkBounds, maxX: wildMaxX };
+      const spanX = Math.max(220, wildBounds.maxX - wildBounds.minX - 150);
+      const spanY = Math.max(40, wildBounds.maxY - wildBounds.minY - 54);
+      const slotLx = wildBounds.minX + 80 + ((i + 0.5) / Math.max(1, visibleWildCount)) * spanX;
+      const slotLy = wildBounds.minY + 26 + ((i % 2) * 0.55 + 0.15) * spanY;
 
       const candidates: Array<{ x: number; y: number }> = [
         ...(def.anchor ? [def.anchor] : []),
         { x: slotLx, y: slotLy },
-        { x: slotLx + 120, y: slotLy },
-        { x: slotLx + 72, y: map.walkBounds.maxY - 22 },
-        { x: slotLx - 72, y: map.walkBounds.maxY - 22 },
-        { x: map.walkBounds.minX + 260 + i * 145, y: map.walkBounds.maxY - 24 },
+        { x: slotLx + 110, y: slotLy },
+        { x: slotLx + 64, y: wildBounds.maxY - 22 },
+        { x: slotLx - 64, y: wildBounds.maxY - 22 },
+        { x: wildBounds.minX + 240 + i * 130, y: wildBounds.maxY - 24 },
       ];
-      let bestPt = clampToWalkBounds(slotLx, slotLy, map.walkBounds);
+      let bestPt = clampToWalkBounds(slotLx, slotLy, wildBounds);
       let bestMinDist = -1;
       for (const rawC of candidates) {
-        const c = clampToWalkBounds(rawC.x, rawC.y, map.walkBounds);
+        const c = clampToWalkBounds(Math.min(rawC.x, wildMaxX), rawC.y, wildBounds);
         const minD = occupiedPts.reduce(
           (acc, pt) => Math.min(acc, Math.hypot(pt.x - c.x, pt.y - c.y)),
           Number.POSITIVE_INFINITY,
@@ -1413,6 +1420,7 @@ export async function mountOverworldStage(
       walkToPortal: () => false,
       walkToNearestWild: () => false,
       setDialogueActive: () => {},
+      clearTransientEffects: () => {},
       setClaimedSpots: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
@@ -1515,7 +1523,7 @@ export async function mountOverworldStage(
         reducedMotion: quality.reducedMotionActive,
       });
       const head = heroRig.getHeadAnchor();
-      heroNameLabel.position.set(head.x, head.topY - 8);
+      heroNameLabel.position.set(head.x, head.topY - 14);
     } else {
       heroSprite.visible = true;
       if (moving) {
@@ -1761,13 +1769,31 @@ export async function mountOverworldStage(
       });
       return true;
     },
-    setDialogueActive: (active) => {
+    setDialogueActive: (active, speakingNpcId = null) => {
       dialogueActive = active;
+      // Hide scene markers, hero/pet & speaking NPC during Dialogue Theater so dual-actor comic stage has ZERO clones or bench clipping!
+      const suppressSceneChrome = active && speakingNpcId !== null;
+      portalLayer.visible = !suppressSceneChrome;
+      hotspotLayer.visible = !suppressSceneChrome;
+      tooltipLayer.visible = !suppressSceneChrome;
+      heroContainer.visible = !suppressSceneChrome;
+      petContainer.visible = !suppressSceneChrome;
+      heroNameLabel.visible = !suppressSceneChrome;
+      for (const node of npcNodes) {
+        node.container.visible = !(suppressSceneChrome && node.npc.id === speakingNpcId);
+      }
       if (active) {
         walkTarget = null;
         onArriveCallback = null;
         keysHeld.clear();
         for (const fn of clearHoverCues) fn();
+      }
+    },
+    clearTransientEffects: () => {
+      for (let i = flyingPearls.length - 1; i >= 0; i -= 1) {
+        const p = flyingPearls[i]!;
+        p.sprite.destroy();
+        flyingPearls.splice(i, 1);
       }
     },
     setClaimedSpots: (ids) => {
