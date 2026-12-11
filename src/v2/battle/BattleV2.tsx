@@ -23,9 +23,11 @@ import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import {
   applyStatStage,
+  calcBattleExpReward,
   calcCatchChance,
   calcDamage,
   calcEndOfTurnStatus,
+  calcPearlReward,
   calcStats,
   checkPreActionStatus,
   getEffectiveSpeed,
@@ -52,11 +54,24 @@ import {
   type V2BattlePreset,
   type V2BattleTrayTab,
 } from './battleTypes.ts';
+import {
+  BattleDefeatPlate,
+  BattleVictoryPlate,
+} from '../postbattle/BattleSettlementV2.tsx';
+import {
+  buildDefeatSummary,
+  V2_MEGA_CANDIDATES,
+  type V2DefeatSummary,
+  type V2VictorySummary,
+} from '../postbattle/postBattleTypes.ts';
 import './BattleV2.css';
 
 export interface BattleV2Props {
   preset: V2BattlePreset;
   onExit: () => void;
+  onRetry?: () => void;
+  onOpenEvAllocator?: (party: SpriteInstance[], evPoolGained: number) => void;
+  onOpenMegaEvo?: (candidateId?: string) => void;
   onStageReady?: (info: { backend: string }) => void;
 }
 
@@ -164,7 +179,14 @@ function getBestPartyCounterTag(
   return null;
 }
 
-export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady }) => {
+export const BattleV2: React.FC<BattleV2Props> = ({
+  preset,
+  onExit,
+  onRetry,
+  onOpenEvAllocator,
+  onOpenMegaEvo,
+  onStageReady,
+}) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<BattleStageController | null>(null);
@@ -1566,59 +1588,69 @@ export const BattleV2: React.FC<BattleV2Props> = ({ preset, onExit, onStageReady
         </div>
       )}
 
-      {/* Battle Outcome Modal (Hand-Painted Plaque — Victory / Captured / Defeat) */}
-      {outcome !== 'none' && outcome !== 'fled' && (
-        <div
-          className="v2-bat-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="战斗结算"
-          data-v2-outcome={outcome}
-        >
-          <div className="v2-bat-modal-card">
-            <img src={art.tooltipPlaque} alt="" className="v2-bat-plaque-bg" />
-            <div className="v2-bat-modal-inner">
-              {outcome === 'captured' && (
-                <div className="v2-bat-captured-hero">
-                  <img
-                    src={assetUrl(
-                      getSpriteAssetPath(enemyFighter.instance.speciesId, isSpriteShiny(enemyFighter.instance)),
-                    )}
-                    alt={eSp.name}
-                    className="v2-bat-captured-portrait"
-                  />
-                  {capturedBallPath && (
-                    <img
-                      src={assetUrl(capturedBallPath)}
-                      alt=""
-                      className="v2-bat-captured-ball"
-                    />
-                  )}
-                </div>
-              )}
-              <h3 className="v2-bat-modal-title">
-                {outcome === 'captured'
-                  ? `成功收服【${eSp.name}】！`
-                  : outcome === 'victory'
-                    ? '战斗胜利！'
-                    : '战斗惜败'}
-              </h3>
-              <p className="v2-bat-modal-body">
-                {narration ?? (outcome === 'victory' ? '成功击败对手！' : '请调整出战顺序再战。')}
-              </p>
-              <div className="v2-bat-modal-actions">
-                <button
-                  type="button"
-                  className="v2-bat-dialog-btn v2-bat-dialog-btn--primary"
-                  onClick={onExit}
-                >
-                  返回验收台切换模式
-                </button>
-              </div>
-            </div>
+      {/* 1.4 Battle Settlement Plates — Victory / Captured (`victory_02/09`) & Defeat Tactical Analysis (`defeat_02b`) */}
+      {(outcome === 'victory' || outcome === 'captured') && (() => {
+        const expGained = calcBattleExpReward(
+          enemyFighter.instance,
+          preset.mode === 'gym',
+          preset.mode === 'boss',
+        );
+        const pearlsGained = calcPearlReward(enemyFighter.instance.level, preset.mode === 'boss');
+        const evPoolGained = preset.mode === 'boss' ? 40 : preset.mode === 'gym' ? 30 : 20;
+        const matchedMega = V2_MEGA_CANDIDATES.find(
+          (c) => c.fromSpeciesId === playerFighter.instance.speciesId,
+        );
+        const victorySummary: V2VictorySummary = {
+          kind: outcome === 'captured' ? 'captured' : 'victory',
+          heroPet: playerFighter.instance,
+          enemyName: eSp.name,
+          expGained,
+          pearlsGained,
+          evPoolGained,
+          levelUp: null,
+          capturedSpeciesId: outcome === 'captured' ? enemyFighter.instance.speciesId : undefined,
+          capturedIsShiny: outcome === 'captured' ? isSpriteShiny(enemyFighter.instance) : undefined,
+          capturedBallPath: capturedBallPath ?? undefined,
+          megaEligible: Boolean(matchedMega),
+        };
+        return (
+          <div data-v2-outcome={outcome}>
+            <BattleVictoryPlate
+              summary={victorySummary}
+              onContinue={onExit}
+              onOpenEvAllocator={
+                onOpenEvAllocator
+                  ? () => onOpenEvAllocator(playerParty, evPoolGained)
+                  : undefined
+              }
+              onOpenMegaEvo={
+                matchedMega && onOpenMegaEvo
+                  ? () => onOpenMegaEvo(matchedMega.id)
+                  : undefined
+              }
+            />
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {outcome === 'defeat' && (() => {
+        const defeatSummary: V2DefeatSummary = buildDefeatSummary(
+          enemyFighter.instance,
+          playerParty,
+        );
+        return (
+          <div data-v2-outcome="defeat">
+            <BattleDefeatPlate
+              summary={defeatSummary}
+              onReturn={onExit}
+              onRetry={onRetry}
+              onOpenEvAllocator={
+                onOpenEvAllocator ? () => onOpenEvAllocator(playerParty, 30) : undefined
+              }
+            />
+          </div>
+        );
+      })()}
 
       {/* Graceful Degradation & Recovery Overlay */}
       {stageStatus === 'error' && errorMsg && (

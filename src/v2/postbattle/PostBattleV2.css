@@ -1,0 +1,1682 @@
+/**
+ * Clean-Room V2 1.4 Post-Battle Settlement, Defeat Tactical Analysis,
+ * EV Allocator Console & Mega Evolution Cinema Stylesheet.
+ *
+ * Strictly scoped `.v2-pb-*` namespace.
+ * 100% bespoke hand-painted RGBA PNG chrome (`settle_frame_panel.png`,
+ * `settle_stat_ribbon.png`, `settle_ev_shield.png`, `settle_plus_coin.png`,
+ * `defeat_counter_badge.png`, `skill_plate_*.png`, `el_orb_*.png`, `hud_star_*.png`).
+ * Zero `backdrop-filter`, zero `transition: all`, zero pure-CSS boxes.
+ */
+
+/* ── Shared Modal & Standalone Overlay Backdrop ─────────────────────── */
+
+.v2-pb-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 64;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+.v2-pb-standalone-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.04);
+  filter: brightness(0.68) saturate(1.06);
+  pointer-events: none;
+}
+
+.v2-pb-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 44%,
+    rgba(24, 15, 8, 0.36) 0%,
+    rgba(10, 8, 12, 0.78) 100%
+  );
+  pointer-events: none;
+}
+
+.v2-pb-scrim--defeat {
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(42, 12, 10, 0.42) 0%,
+    rgba(10, 6, 10, 0.84) 100%
+  );
+}
+
+/* ── Hand-Painted Asymmetric Chamfered Mahogany-Gold Frame ──────────── */
+
+.v2-pb-frame-wrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+  filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.72));
+}
+
+.v2-pb-frame-wrap--victory {
+  width: 964px;
+  height: 526px;
+  padding: 50px 58px 46px 56px;
+  margin-top: 26px;
+}
+
+.v2-pb-frame-wrap--defeat {
+  width: 948px;
+  height: 492px;
+  padding: 50px 58px 46px 58px;
+  margin-top: 28px;
+}
+
+.v2-pb-frame-wrap--ev {
+  width: 1020px;
+  height: 540px;
+  padding: 56px 54px 46px 52px;
+  margin-top: 38px;
+}
+
+.v2-pb-frame-wrap--error {
+  width: 520px;
+  height: 270px;
+  padding: 36px 42px;
+}
+
+.v2-pb-frame-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Top Floating Crest Title ───────────────────────────────────────── */
+
+.v2-pb-crest-header {
+  position: absolute;
+  top: -54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.v2-pb-crest-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.v2-pb-crest-star {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 8px rgba(255, 200, 56, 0.75));
+}
+
+.v2-pb-crest-title {
+  margin: 0;
+  font-size: 38px;
+  font-weight: 900;
+  letter-spacing: 6px;
+  color: #fff3b8;
+  text-shadow:
+    0 2px 0 #78350f,
+    0 4px 0 #451a03,
+    0 0 22px rgba(255, 198, 52, 0.72),
+    0 6px 16px rgba(0, 0, 0, 0.85);
+}
+
+.v2-pb-crest-title--defeat {
+  color: #ffd7a6;
+  text-shadow:
+    0 2px 0 #991b1b,
+    0 4px 0 #450a0a,
+    0 0 24px rgba(249, 115, 22, 0.78),
+    0 6px 18px rgba(0, 0, 0, 0.88);
+}
+
+.v2-pb-crest-sub {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #f3e4c3;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+}
+
+/* Corner Close Button */
+
+.v2-pb-close-x {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  z-index: 8;
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: #f5d68a;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+.v2-pb-close-x:hover {
+  color: #fff8dc;
+  transform: scale(1.16);
+}
+
+/* ── Optical Sprite Slot ────────────────────────────────────────────── */
+
+.v2-pb-optical-slot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v2-pb-optical-shadow {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0.62) 0%,
+    rgba(0, 0, 0, 0.24) 55%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  pointer-events: none;
+}
+
+.v2-pb-optical-img {
+  position: relative;
+  z-index: 2;
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
+}
+
+/* ── Victory Two-Column Layout (2014 `victory_02` / `victory_09`) ───── */
+
+.v2-pb-victory-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 332px 1fr;
+  gap: 30px;
+  height: 100%;
+  align-items: center;
+}
+
+.v2-pb-hero-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.v2-pb-hero-stage {
+  position: relative;
+  width: 280px;
+  height: 214px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.v2-pb-hero-aura {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  width: 236px;
+  height: 196px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 224, 128, 0.36) 0%,
+    rgba(251, 146, 60, 0.14) 52%,
+    rgba(0, 0, 0, 0) 76%
+  );
+  pointer-events: none;
+}
+
+.v2-pb-hero-pedestal {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 246px;
+  height: auto;
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.v2-pb-hero-sprite {
+  z-index: 2;
+  margin-bottom: 14px;
+}
+
+.v2-pb-captured-ball-badge {
+  position: absolute;
+  right: 26px;
+  bottom: 24px;
+  z-index: 4;
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.72));
+}
+
+.v2-pb-lvlup-stamp {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  z-index: 5;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: #fde047;
+  text-shadow:
+    0 2px 0 #854d0e,
+    0 0 14px rgba(250, 204, 21, 0.85),
+    0 4px 10px rgba(0, 0, 0, 0.9);
+  animation: v2PbFloatUp 1.5s ease-in-out infinite;
+}
+
+@keyframes v2PbFloatUp {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.v2-pb-hero-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.v2-pb-el-orb {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+}
+
+.v2-pb-hero-name {
+  font-size: 22px;
+  font-weight: 900;
+  color: #fff6dc;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.v2-pb-crown-star {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.v2-pb-hero-lv {
+  font-size: 17px;
+  font-weight: 800;
+  color: #fcd34d;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+
+/* EXP Bar (borderless recessed channel, zero CSS chrome box) */
+
+.v2-pb-exp-block {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 10px;
+  box-sizing: border-box;
+}
+
+.v2-pb-exp-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.v2-pb-exp-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #d8c298;
+  letter-spacing: 0.6px;
+}
+
+.v2-pb-exp-gain {
+  font-size: 15px;
+  font-weight: 900;
+  color: #7dd3fc;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+}
+
+.v2-pb-exp-track {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(12, 8, 6, 0.82);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 224, 150, 0.22);
+  overflow: hidden;
+}
+
+.v2-pb-exp-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 55%, #fde047 100%);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.72);
+}
+
+.v2-pb-exp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: #bfa984;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Loot Summary Row */
+
+.v2-pb-loot-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin-top: 2px;
+}
+
+.v2-pb-loot-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v2-pb-loot-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+}
+
+.v2-pb-loot-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #dfc99f;
+}
+
+.v2-pb-loot-val {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fde047;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.82);
+}
+
+/* ── Right Column: 7 Tapered Brushed-Gold Stat Ribbons ──────────────── */
+
+.v2-pb-stats-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+}
+
+.v2-pb-ribbon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.v2-pb-ribbon-row {
+  position: relative;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px 4px 24px;
+  box-sizing: border-box;
+}
+
+.v2-pb-ribbon-row--compact {
+  height: 42px;
+  padding: 0 18px 4px 20px;
+}
+
+.v2-pb-ribbon-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-pb-ribbon-label {
+  position: relative;
+  z-index: 2;
+  width: 132px;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #3f1d08;
+  text-shadow: 0 1px 0 rgba(255, 245, 204, 0.72);
+}
+
+.v2-pb-ribbon-values {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.v2-pb-ribbon-num {
+  font-size: 21px;
+  font-weight: 900;
+  color: #fff6dc;
+  font-variant-numeric: tabular-nums;
+  min-width: 48px;
+  text-align: right;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.88);
+}
+
+.v2-pb-ribbon-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 58px;
+  font-size: 17px;
+  font-weight: 900;
+  color: #4ade80;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 1px 0 #052e16,
+    0 0 10px rgba(74, 222, 128, 0.65);
+}
+
+.v2-pb-delta-arrow {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+/* Learned Skill Strip */
+
+.v2-pb-learned-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.16) 0%, rgba(251, 191, 36, 0.03) 100%);
+  border-radius: 6px;
+}
+
+.v2-pb-learned-kicker {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde047;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.v2-pb-learned-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v2-pb-learned-orb {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.v2-pb-learned-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fff8e7;
+}
+
+.v2-pb-learned-meta {
+  font-size: 12px;
+  font-weight: 700;
+  color: #d6c3a0;
+}
+
+/* ── Defeat Tactical Analysis Stage (`defeat_02b`) ──────────────────── */
+
+.v2-pb-formula-strip {
+  position: absolute;
+  top: 52px;
+  right: 68px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-pb-formula-orb-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.v2-pb-formula-orb {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.72));
+}
+
+.v2-pb-formula-el {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff6db;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.9);
+}
+
+.v2-pb-formula-verb {
+  font-size: 19px;
+  font-weight: 900;
+  color: #fbbf24;
+  text-shadow:
+    0 2px 0 #78350f,
+    0 0 12px rgba(251, 191, 36, 0.75);
+}
+
+.v2-pb-defeat-arena {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 246px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.v2-pb-matchup-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-pb-matchup-stage {
+  position: relative;
+  width: 230px;
+  height: 204px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.v2-pb-matchup-aura {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  width: 210px;
+  height: 176px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.v2-pb-matchup-aura--ally {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(56, 189, 248, 0.34) 0%,
+    rgba(14, 165, 233, 0.12) 52%,
+    rgba(0, 0, 0, 0) 76%
+  );
+}
+
+.v2-pb-matchup-aura--enemy {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(249, 115, 22, 0.34) 0%,
+    rgba(220, 38, 38, 0.14) 52%,
+    rgba(0, 0, 0, 0) 76%
+  );
+}
+
+.v2-pb-matchup-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.v2-pb-matchup-name {
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff6dc;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.v2-pb-matchup-lv {
+  font-style: normal;
+  font-size: 15px;
+  color: #fcd34d;
+  margin-left: 4px;
+}
+
+.v2-pb-matchup-tag {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+}
+
+.v2-pb-matchup-tag--ally {
+  color: #7dd3fc;
+}
+
+.v2-pb-matchup-tag--enemy {
+  color: #fca5a5;
+}
+
+/* Central Bespoke `>> (克) >>` Emblem */
+
+.v2-pb-counter-emblem {
+  position: relative;
+  width: 244px;
+  height: 122px;
+  display: grid;
+  place-items: center;
+}
+
+.v2-pb-counter-core-glow {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    rgba(194, 65, 12, 0.88) 0%,
+    rgba(92, 24, 12, 0.92) 64%,
+    rgba(40, 14, 8, 0) 100%
+  );
+  box-shadow: 0 0 24px rgba(251, 146, 60, 0.45);
+}
+
+.v2-pb-counter-img {
+  position: relative;
+  z-index: 2;
+  width: 240px;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.72));
+}
+
+.v2-pb-counter-kanji {
+  position: absolute;
+  z-index: 3;
+  font-size: 46px;
+  font-weight: 900;
+  color: #fff4c2;
+  text-shadow:
+    0 2px 0 #9a3412,
+    0 4px 0 #450a0a,
+    0 0 18px rgba(253, 224, 71, 0.88);
+  animation: v2PbPulseBeat 2s ease-in-out infinite;
+}
+
+@keyframes v2PbPulseBeat {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+.v2-pb-defeat-footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 10px 56px 2px 18px;
+}
+
+.v2-pb-defeat-tip {
+  font-size: 14px;
+  font-weight: 700;
+  color: #e8d5b3;
+  line-height: 1.45;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.82);
+}
+
+.v2-pb-cp-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.v2-pb-cp-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: #d7bc92;
+}
+
+.v2-pb-cp-value {
+  font-size: 28px;
+  font-weight: 900;
+  color: #fde047;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 2px 0 #92400e,
+    0 0 14px rgba(251, 191, 36, 0.65);
+}
+
+/* ── EV Allocator Forge Console (`victory_10`) ──────────────────────── */
+
+.v2-pb-ev-pool-banner {
+  position: absolute;
+  top: -54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 26px 6px 14px;
+  background: linear-gradient(
+    90deg,
+    rgba(66, 32, 10, 0.94) 0%,
+    rgba(92, 46, 14, 0.96) 52%,
+    rgba(66, 32, 10, 0.94) 100%
+  );
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 150, 0.55),
+    0 0 0 2px rgba(217, 159, 67, 0.85),
+    0 10px 24px rgba(0, 0, 0, 0.68);
+}
+
+.v2-pb-ev-shield-icon {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  margin: -10px 0;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.62));
+}
+
+.v2-pb-ev-pool-text {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.v2-pb-ev-pool-label {
+  font-size: 15px;
+  font-weight: 900;
+  color: #f3dfb8;
+  letter-spacing: 1px;
+}
+
+.v2-pb-ev-pool-num {
+  font-size: 32px;
+  font-weight: 900;
+  color: #fde047;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow:
+    0 2px 0 #78350f,
+    0 0 16px rgba(250, 204, 21, 0.72);
+}
+
+.v2-pb-ev-spent-tag {
+  font-size: 12px;
+  font-weight: 800;
+  color: #86efac;
+  white-space: nowrap;
+}
+
+.v2-pb-ev-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 318px 1fr;
+  gap: 24px;
+  height: 100%;
+  align-items: center;
+}
+
+.v2-pb-ev-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+}
+
+.v2-pb-ev-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.v2-pb-ev-stage-center {
+  position: relative;
+  width: 224px;
+  height: 192px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.v2-pb-nav-arrow {
+  width: 36px;
+  height: 54px;
+  border: none;
+  background: transparent;
+  color: #f6d379;
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  text-shadow:
+    0 2px 0 #5b2b0a,
+    0 4px 10px rgba(0, 0, 0, 0.85);
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+.v2-pb-nav-arrow:hover:not(:disabled) {
+  color: #fff8dc;
+  transform: scale(1.18);
+}
+
+.v2-pb-nav-arrow:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.v2-pb-ev-cp-strip {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.v2-pb-ev-cp-kicker {
+  font-size: 12px;
+  font-weight: 800;
+  color: #cdb68f;
+}
+
+.v2-pb-ev-cp-val {
+  font-size: 22px;
+  font-weight: 900;
+  color: #fde047;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-pb-ev-cp-delta {
+  font-size: 15px;
+  font-weight: 900;
+  color: #4ade80;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-pb-live-stats-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px 10px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  background: rgba(14, 9, 6, 0.56);
+  border-radius: 8px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.v2-pb-live-stat-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.v2-pb-live-stat-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #bfa984;
+}
+
+.v2-pb-live-stat-val {
+  font-size: 14px;
+  font-weight: 900;
+  color: #f6e7c8;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-pb-live-stat-cell--boosted .v2-pb-live-stat-val {
+  color: #86efac;
+}
+
+.v2-pb-live-stat-diff {
+  font-style: normal;
+  font-size: 11px;
+  color: #4ade80;
+  margin-left: 3px;
+}
+
+.v2-pb-pet-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.v2-pb-pet-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(246, 211, 121, 0.34);
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.v2-pb-pet-dot--active {
+  background: #fde047;
+  transform: scale(1.32);
+  box-shadow: 0 0 8px rgba(253, 224, 71, 0.85);
+}
+
+/* EV Right Forge Panel */
+
+.v2-pb-ev-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  height: 100%;
+  padding: 4px 0;
+  box-sizing: border-box;
+}
+
+.v2-pb-ev-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 34px 0 4px;
+}
+
+.v2-pb-ev-toolbar-title {
+  font-size: 17px;
+  font-weight: 900;
+  color: #f9df9f;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+
+.v2-pb-step-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v2-pb-step-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  color: #c8b28c;
+}
+
+.v2-pb-step-btn {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 4px;
+  background: rgba(20, 12, 8, 0.72);
+  color: #e4cfab;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 rgba(217, 159, 67, 0.28);
+  transition: transform 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.v2-pb-step-btn:hover {
+  color: #fff7dc;
+  background: rgba(146, 84, 24, 0.65);
+}
+
+.v2-pb-step-btn--active {
+  background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+  color: #fff9db;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 243, 192, 0.72),
+    0 2px 10px rgba(245, 158, 11, 0.45);
+}
+
+.v2-pb-ev-rows-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 14px;
+}
+
+.v2-pb-ev-row {
+  position: relative;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 6px 14px;
+  box-sizing: border-box;
+  transition: filter 0.16s ease;
+}
+
+.v2-pb-ev-row--pulse {
+  filter: brightness(1.12);
+}
+
+.v2-pb-ev-ribbon-bg {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: calc(100% - 20px);
+  height: 54px;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-pb-ev-row-label {
+  position: relative;
+  z-index: 2;
+  width: 78px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #3d1c07;
+  text-shadow: 0 1px 0 rgba(255, 244, 198, 0.68);
+  white-space: nowrap;
+}
+
+.v2-pb-ev-row-meter {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 6px 8px 54px;
+  min-width: 0;
+}
+
+.v2-pb-ev-row-nums {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-pb-ev-row-val {
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff7df;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.9);
+}
+
+.v2-pb-ev-row-cap {
+  font-size: 10px;
+  font-weight: 700;
+  color: #bfa984;
+}
+
+.v2-pb-ev-row-added {
+  font-size: 12px;
+  font-weight: 900;
+  color: #4ade80;
+  margin-left: auto;
+  text-shadow: 0 0 8px rgba(74, 222, 128, 0.6);
+}
+
+.v2-pb-ev-mini-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(12, 8, 6, 0.82);
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.v2-pb-ev-mini-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b 0%, #fde047 100%);
+  transition: width 0.2s ease;
+}
+
+.v2-pb-plus-btn {
+  position: relative;
+  z-index: 3;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, filter 0.12s ease, opacity 0.14s ease;
+}
+
+.v2-pb-plus-btn:hover:not(:disabled) {
+  transform: scale(1.1);
+  filter: brightness(1.14) drop-shadow(0 0 10px rgba(253, 224, 71, 0.65));
+}
+
+.v2-pb-plus-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.v2-pb-plus-btn:disabled {
+  opacity: 0.35;
+  filter: grayscale(0.75);
+  cursor: not-allowed;
+}
+
+.v2-pb-plus-coin-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65));
+}
+
+/* EV Totals Strip */
+
+.v2-pb-ev-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 84px 0 8px;
+}
+
+.v2-pb-ev-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.v2-pb-ev-total-label {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f3dfb8;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-pb-ev-total-label strong {
+  font-size: 18px;
+  color: #fde047;
+  margin: 0 3px;
+}
+
+.v2-pb-ev-rule-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: #bfa984;
+}
+
+.v2-pb-ev-total-track {
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(12, 8, 6, 0.82);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+}
+
+.v2-pb-ev-total-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b 0%, #fde047 65%, #86efac 100%);
+  transition: width 0.22s ease;
+}
+
+.v2-pb-ev-notice {
+  font-size: 12px;
+  font-weight: 800;
+  color: #86efac;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.88);
+}
+
+/* ── Painted Beveled Action Buttons (Shared across 1.4) ─────────────── */
+
+.v2-pb-actions-bar {
+  position: absolute;
+  bottom: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.v2-pb-plate-btn {
+  position: relative;
+  width: 176px;
+  height: 52px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
+}
+
+.v2-pb-plate-btn--sm {
+  width: 158px;
+  height: 44px;
+}
+
+.v2-pb-plate-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.04);
+  filter: brightness(1.12) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+
+.v2-pb-plate-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+}
+
+.v2-pb-plate-btn:disabled {
+  opacity: 0.42;
+  filter: grayscale(0.7);
+  cursor: not-allowed;
+}
+
+.v2-pb-plate-btn-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.v2-pb-plate-btn-icon {
+  position: absolute;
+  left: 26px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72));
+}
+
+.v2-pb-plate-btn-icon--sm {
+  left: 22px;
+  width: 18px;
+  height: 18px;
+}
+
+.v2-pb-plate-btn-label {
+  position: relative;
+  z-index: 2;
+  padding-left: 24px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fff9e6;
+  text-shadow:
+    0 2px 0 rgba(36, 16, 4, 0.9),
+    0 3px 8px rgba(0, 0, 0, 0.78);
+}
+
+.v2-pb-plate-btn--sm .v2-pb-plate-btn-label {
+  padding-left: 20px;
+  font-size: 13px;
+}
+
+/* ── Mega Evolution Cinema Screen (`mega_evo`) ──────────────────────── */
+
+.v2-pb-mega-root {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  user-select: none;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+.v2-pb-mega-pixi {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+}
+
+.v2-pb-mega-topbar {
+  position: absolute;
+  top: 22px;
+  left: 30px;
+  right: 30px;
+  z-index: 8;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.v2-pb-mega-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.v2-pb-mega-heading-star {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 14px rgba(253, 224, 71, 0.8));
+}
+
+.v2-pb-mega-heading-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v2-pb-mega-kicker {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #fde047;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+}
+
+.v2-pb-mega-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #ffffff;
+  text-shadow:
+    0 2px 0 #5b2109,
+    0 4px 16px rgba(0, 0, 0, 0.9);
+}
+
+.v2-pb-mega-skip-btn {
+  pointer-events: auto;
+  position: relative;
+  width: 168px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.v2-pb-mega-skip-btn:hover {
+  transform: scale(1.04);
+  filter: brightness(1.12);
+}
+
+.v2-pb-mega-skip-btn .v2-pb-plate-btn-label {
+  font-size: 13px;
+}
+
+/* Mega Post-Reveal Left Name Callout */
+
+.v2-pb-mega-hero-badge {
+  position: absolute;
+  left: 368px;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 18px;
+  background: linear-gradient(90deg, rgba(22, 12, 8, 0.78) 0%, rgba(44, 22, 12, 0.88) 50%, rgba(22, 12, 8, 0.78) 100%);
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62);
+  white-space: nowrap;
+}
+
+.v2-pb-mega-hero-name {
+  font-size: 22px;
+  font-weight: 900;
+  color: #fff8de;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.v2-pb-mega-hero-lv {
+  font-size: 15px;
+  font-weight: 800;
+  color: #fde047;
+}
+
+.v2-pb-mega-shiny-tag {
+  font-size: 12px;
+  font-weight: 900;
+  color: #f472b6;
+  text-shadow: 0 0 10px rgba(244, 114, 182, 0.7);
+}
+
+/* Right-Side Mega Stat Leap Plaque */
+
+.v2-pb-mega-plaque {
+  position: absolute;
+  right: 28px;
+  top: 102px;
+  width: 616px;
+  height: 492px;
+  z-index: 8;
+  filter: drop-shadow(0 22px 42px rgba(0, 0, 0, 0.76));
+  animation: v2PbSlideInRight 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes v2PbSlideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(36px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.v2-pb-mega-plaque-inner {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  padding: 50px 56px 50px 56px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.v2-pb-mega-plaque-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px 0 26px;
+}
+
+.v2-pb-mega-plaque-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #fde68a;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.v2-pb-mega-cp-jump {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #d7c099;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-pb-mega-cp-after {
+  font-size: 20px;
+  color: #fde047;
+}
+
+.v2-pb-mega-cp-delta {
+  font-style: normal;
+  font-size: 14px;
+  font-weight: 900;
+  color: #4ade80;
+}
+
+.v2-pb-mega-ribbons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-pb-mega-stat-before {
+  font-size: 14px;
+  font-weight: 700;
+  color: #bfa984;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bottom Mega Candidate & Replay Dock */
+
+.v2-pb-mega-dock {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: 18px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.v2-pb-mega-candidates,
+.v2-pb-mega-dock-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.v2-pb-mega-cand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(15, 11, 20, 0.78);
+  color: #e6d7b9;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow:
+    inset 0 -2px 0 rgba(217, 159, 67, 0.34),
+    0 4px 14px rgba(0, 0, 0, 0.52);
+  transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.v2-pb-mega-cand-btn:hover {
+  color: #ffffff;
+  background: rgba(82, 46, 20, 0.88);
+  transform: translateY(-1px);
+}
+
+.v2-pb-mega-cand-btn--active {
+  background: linear-gradient(180deg, rgba(180, 92, 22, 0.94) 0%, rgba(112, 46, 12, 0.96) 100%);
+  color: #fff9db;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 180, 0.72),
+    0 0 14px rgba(251, 191, 36, 0.42);
+}
+
+.v2-pb-mega-cand-orb {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+/* Error fallback inside painted plaque */
+
+.v2-pb-error-body {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  color: #f6e7c8;
+}
+
+.v2-pb-error-body h3 {
+  margin: 0;
+  font-size: 20px;
+  color: #fde047;
+}
+
+.v2-pb-error-body p {
+  margin: 0;
+  font-size: 14px;
+  color: #e4cfa9;
+}

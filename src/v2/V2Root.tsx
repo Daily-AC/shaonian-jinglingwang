@@ -9,7 +9,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Graphics, Sprite } from 'pixi.js';
-import type { MapId } from '../data/types.ts';
+import type { MapId, SpriteInstance } from '../data/types.ts';
 import {
   createV2PixiStage,
   getV2TextureCacheSize,
@@ -37,6 +37,17 @@ import {
   V2_BATTLE_PRESET_BY_ID,
   type V2BattleMode,
 } from './battle/battleTypes.ts';
+import {
+  BattleDefeatPlate,
+  BattleVictoryPlate,
+} from './postbattle/BattleSettlementV2.tsx';
+import { EvAllocatorV2 } from './postbattle/EvAllocatorV2.tsx';
+import { MegaEvoV2 } from './postbattle/MegaEvoV2.tsx';
+import {
+  buildDemoDefeatSummary,
+  buildDemoEvParty,
+  buildDemoVictorySummary,
+} from './postbattle/postBattleTypes.ts';
 import { WorldMapV2 } from './screens/WorldMapV2.tsx';
 import { WORLD_MAP_LANDMARK_BY_ID } from './screens/worldMapData.ts';
 import { V2SystemGuards, type V2SystemGuardState } from './system/V2SystemGuards.tsx';
@@ -45,7 +56,15 @@ import './v2-base.css';
 const STAGE_W = 1280;
 const STAGE_H = 720;
 
-type V2ScreenMode = 'battle' | 'world_map' | 'hub' | 'phase0';
+type V2ScreenMode =
+  | 'battle'
+  | 'world_map'
+  | 'victory'
+  | 'defeat'
+  | 'ev_allocator'
+  | 'mega_evo'
+  | 'hub'
+  | 'phase0';
 
 function readInitialV2Mode(): V2ScreenMode {
   if (typeof window === 'undefined') return 'battle';
@@ -53,6 +72,10 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
   if (raw === 'world_map') return 'world_map';
+  if (raw === 'victory') return 'victory';
+  if (raw === 'defeat') return 'defeat';
+  if (raw === 'ev_allocator') return 'ev_allocator';
+  if (raw === 'mega_evo') return 'mega_evo';
   return 'battle';
 }
 
@@ -87,6 +110,13 @@ export const V2Root: React.FC = () => {
   const [battleMode, setBattleMode] = useState<V2BattleMode>(() => readInitialBattlePreset());
   const [battleRunSeq, setBattleRunSeq] = useState(0);
 
+  // 1.4 Post-Battle Settlement, EV Allocator & Mega Evolution preview state
+  const demoVictorySummary = useMemo(() => buildDemoVictorySummary(), []);
+  const demoDefeatSummary = useMemo(() => buildDemoDefeatSummary(), []);
+  const [evParty, setEvParty] = useState<SpriteInstance[]>(() => buildDemoEvParty());
+  const [evPool, setEvPool] = useState<number>(120);
+  const [megaCandidateId, setMegaCandidateId] = useState<string | undefined>(undefined);
+
   // 1.1 World Map preview state (driven by real MapIds & gym badge IDs; all 13 islands freely A->B reachable)
   const [currentMapId, setCurrentMapId] = useState<MapId>('shanbei');
   const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
@@ -117,7 +147,14 @@ export const V2Root: React.FC = () => {
   // Keep global diagnostics synced across all V2 modes
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
-      phase: screenMode === 'phase0' ? '0' : screenMode === 'world_map' ? '1.1' : '1.2',
+      phase:
+        screenMode === 'phase0'
+          ? '0'
+          : screenMode === 'world_map'
+            ? '1.1'
+            : screenMode === 'battle'
+              ? '1.3'
+              : '1.4',
       screen: screenMode,
       battleMode,
       backend,
@@ -293,6 +330,63 @@ export const V2Root: React.FC = () => {
             key={`${battleMode}-${battleRunSeq}`}
             preset={V2_BATTLE_PRESET_BY_ID[battleMode]}
             onExit={() => setScreenMode('hub')}
+            onRetry={() => setBattleRunSeq((n) => n + 1)}
+            onOpenEvAllocator={(partySnapshot, gainedPool) => {
+              setEvParty(partySnapshot);
+              setEvPool((p) => p + gainedPool);
+              setScreenMode('ev_allocator');
+            }}
+            onOpenMegaEvo={(candId) => {
+              setMegaCandidateId(candId);
+              setScreenMode('mega_evo');
+            }}
+            onStageReady={handleBattleReady}
+          />
+        )}
+
+        {screenMode === 'victory' && (
+          <BattleVictoryPlate
+            summary={demoVictorySummary}
+            standalone
+            onContinue={() => setScreenMode('hub')}
+            onOpenEvAllocator={() => setScreenMode('ev_allocator')}
+            onOpenMegaEvo={() => {
+              setMegaCandidateId('huobaotu_mega');
+              setScreenMode('mega_evo');
+            }}
+          />
+        )}
+
+        {screenMode === 'defeat' && (
+          <BattleDefeatPlate
+            summary={demoDefeatSummary}
+            standalone
+            onReturn={() => setScreenMode('hub')}
+            onRetry={() => {
+              setBattleRunSeq((n) => n + 1);
+              setScreenMode('battle');
+            }}
+            onOpenEvAllocator={() => setScreenMode('ev_allocator')}
+          />
+        )}
+
+        {screenMode === 'ev_allocator' && (
+          <EvAllocatorV2
+            party={evParty}
+            initialEvPool={evPool}
+            standalone
+            onClose={() => setScreenMode('hub')}
+            onCommit={(updatedParty, remainingPool) => {
+              setEvParty(updatedParty);
+              setEvPool(remainingPool);
+            }}
+          />
+        )}
+
+        {screenMode === 'mega_evo' && (
+          <MegaEvoV2
+            initialCandidateId={megaCandidateId}
+            onExit={() => setScreenMode('hub')}
             onStageReady={handleBattleReady}
           />
         )}
@@ -322,6 +416,40 @@ export const V2Root: React.FC = () => {
               <p className="v2-guard-body">
                 点击下方任意场景进入纯净全屏实机验收；按 ESC（或点击退出）可随时返回这里切换模式、画质与动效档位。
               </p>
+
+              <div className="v2-hub-actions">
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => setScreenMode('victory')}
+                >
+                  1.4 战后胜利与升级结算
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => setScreenMode('defeat')}
+                >
+                  1.4 战败战术分析
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => setScreenMode('ev_allocator')}
+                >
+                  1.4 努力值分配仪
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => {
+                    setMegaCandidateId('huobaotu_mega');
+                    setScreenMode('mega_evo');
+                  }}
+                >
+                  1.4 超进化觉醒仪式
+                </button>
+              </div>
 
               <div className="v2-hub-actions">
                 {V2_BATTLE_PRESETS.map((p) => (

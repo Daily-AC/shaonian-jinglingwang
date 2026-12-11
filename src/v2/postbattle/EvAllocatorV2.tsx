@@ -1,0 +1,519 @@
+/**
+ * Clean-Room V2 1.4 Effort Value (EV) Allocator Console (`ev_allocator`).
+ *
+ * Authentic HD recreation of 2014 《少年精灵王》 `victory_10_ev_assign` console:
+ * - Top floating amber-gold shield pool badge (`settle_ev_shield.png`)
+ * - Left optical-aligned party pet switcher (`<` / `>`) with live `calcStats` & `calcPetCp` (`1 EV = +1 CP`)
+ * - Right 2×3 sculpted gold stat ribbons (`settle_stat_ribbon.png`) paired with riveted `+` coins (`settle_plus_coin.png`)
+ * - Authoritative `applyEv` engine math (`MAX_EV_SINGLE = 255`, `MAX_EV_TOTAL = 510`) + Undo & Confirm
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
+import type { SpriteInstance, StatKey } from '../../data/types.ts';
+import { audio } from '../../engine/audio.ts';
+import {
+  applyEv,
+  calcPetCp,
+  calcStats,
+  getTotalEvs,
+  isSpriteShiny,
+} from '../../engine/core.ts';
+import { assetUrl } from '../../utils/assetUrl.ts';
+import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
+import { createV2Timeline, getV2QualityState } from '../runtime/qualityManager.ts';
+import { OpticalSprite } from './OpticalSprite.tsx';
+import {
+  cloneSpriteInstance,
+  EV_STAT_ROWS,
+  MAX_EV_SINGLE,
+  MAX_EV_TOTAL,
+  resolveOrbFamily,
+} from './postBattleTypes.ts';
+import './PostBattleV2.css';
+
+export interface EvAllocatorV2Props {
+  party: SpriteInstance[];
+  initialEvPool: number;
+  initialPetIndex?: number;
+  standalone?: boolean;
+  onClose: () => void;
+  onCommit?: (updatedParty: SpriteInstance[], remainingPool: number) => void;
+}
+
+type StepChoice = 1 | 5 | 25 | 'max';
+
+const STEP_OPTIONS: ReadonlyArray<{ id: StepChoice; label: string }> = [
+  { id: 1, label: '+1' },
+  { id: 5, label: '+5' },
+  { id: 25, label: '+25' },
+  { id: 'max', label: '填满' },
+];
+
+export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
+  party,
+  initialEvPool,
+  initialPetIndex = 0,
+  standalone = false,
+  onClose,
+  onCommit,
+}) => {
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const shieldRef = useRef<HTMLDivElement | null>(null);
+
+  const [baselineParty, setBaselineParty] = useState<SpriteInstance[]>(() =>
+    party.map(cloneSpriteInstance),
+  );
+  const [draftParty, setDraftParty] = useState<SpriteInstance[]>(() =>
+    party.map(cloneSpriteInstance),
+  );
+  const [baselinePool, setBaselinePool] = useState<number>(initialEvPool);
+  const [evPool, setEvPool] = useState<number>(initialEvPool);
+  const [selectedIdx, setSelectedIdx] = useState<number>(() =>
+    Math.max(0, Math.min(party.length - 1, initialPetIndex)),
+  );
+  const [stepChoice, setStepChoice] = useState<StepChoice>(5);
+  const [lastBoostKey, setLastBoostKey] = useState<StatKey | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  useV2FocusTrap(modalRef, true);
+  useV2EscapeHatch('v2-pb-ev-esc', true, onClose, 50);
+
+  // Sync if caller supplies a fresh party snapshot
+  useEffect(() => {
+    setBaselineParty(party.map(cloneSpriteInstance));
+    setDraftParty(party.map(cloneSpriteInstance));
+    setBaselinePool(initialEvPool);
+    setEvPool(initialEvPool);
+    setSelectedIdx((idx) => Math.max(0, Math.min(Math.max(0, party.length - 1), idx)));
+  }, [party, initialEvPool]);
+
+  useEffect(() => {
+    audio.playSfx('uiOpen');
+    const quality = getV2QualityState();
+    const cardEl = cardRef.current;
+    if (quality.reducedMotionActive || !cardEl) return undefined;
+
+    const tl = createV2Timeline();
+    tl.fromTo(
+      cardEl,
+      { opacity: 0, scale: 0.93, y: 18 },
+      { opacity: 1, scale: 1, y: 0, duration: 0.34, ease: 'power3.out' },
+      0,
+    );
+    return () => {
+      tl.kill();
+    };
+  }, []);
+
+  // Keyboard left/right party switching
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (draftParty.length <= 1) return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        audio.playSfx('click');
+        setSelectedIdx((i) => (i - 1 + draftParty.length) % draftParty.length);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        audio.playSfx('click');
+        setSelectedIdx((i) => (i + 1) % draftParty.length);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [draftParty.length]);
+
+  const activePet = draftParty[selectedIdx] ?? draftParty[0];
+  const basePet = baselineParty[selectedIdx] ?? baselineParty[0];
+
+  const statsNow = useMemo(() => (activePet ? calcStats(activePet) : null), [activePet]);
+  const statsBase = useMemo(() => (basePet ? calcStats(basePet) : null), [basePet]);
+  const cpNow = useMemo(() => (activePet ? calcPetCp(activePet) : 0), [activePet]);
+  const cpBase = useMemo(() => (basePet ? calcPetCp(basePet) : 0), [basePet]);
+  const totalEvNow = activePet ? getTotalEvs(activePet.evs) : 0;
+  const totalSpent = Math.max(0, baselinePool - evPool);
+
+  const pulseShield = useCallback(() => {
+    const el = shieldRef.current;
+    if (!el || getV2QualityState().reducedMotionActive) return;
+    const tl = createV2Timeline();
+    tl.fromTo(el, { scale: 1.09 }, { scale: 1, duration: 0.24, ease: 'back.out(2)' });
+  }, []);
+
+  const handleAllocate = useCallback(
+    (statKey: StatKey) => {
+      if (!activePet || evPool <= 0) return;
+      const roomStat = Math.max(0, MAX_EV_SINGLE - Math.trunc(activePet.evs[statKey]));
+      const roomTotal = Math.max(0, MAX_EV_TOTAL - getTotalEvs(activePet.evs));
+      const want =
+        stepChoice === 'max' ? Math.min(evPool, roomStat, roomTotal) : Math.min(evPool, stepChoice);
+      if (want <= 0) return;
+
+      const cloned = cloneSpriteInstance(activePet);
+      const actuallyAdded = applyEv(cloned, statKey, want);
+      if (actuallyAdded <= 0) return;
+
+      audio.playSfx(actuallyAdded >= 5 ? 'buff' : 'coin');
+      setDraftParty((prev) => prev.map((p, i) => (i === selectedIdx ? cloned : p)));
+      setEvPool((p) => Math.max(0, p - actuallyAdded));
+      setLastBoostKey(statKey);
+      setStatusNotice(null);
+      pulseShield();
+    },
+    [activePet, evPool, pulseShield, selectedIdx, stepChoice],
+  );
+
+  const handleUndo = useCallback(() => {
+    if (totalSpent <= 0) return;
+    audio.playSfx('click');
+    setDraftParty(baselineParty.map(cloneSpriteInstance));
+    setEvPool(baselinePool);
+    setLastBoostKey(null);
+    setStatusNotice('已撤回本次未保存的努力值分配。');
+  }, [baselineParty, baselinePool, totalSpent]);
+
+  const handleConfirm = useCallback(() => {
+    audio.playSfx('badge');
+    const committed = draftParty.map(cloneSpriteInstance);
+    setBaselineParty(committed);
+    setBaselinePool(evPool);
+    setLastBoostKey(null);
+    setStatusNotice('努力值已写入精灵档案！');
+    onCommit?.(committed, evPool);
+  }, [draftParty, evPool, onCommit]);
+
+  if (!activePet || !basePet || !statsNow || !statsBase) return null;
+
+  const sp = getSpecies(activePet.speciesId);
+  const shiny = isSpriteShiny(activePet);
+  const spritePath = getSpriteAssetPath(activePet.speciesId, shiny);
+  const primaryEl = sp.types[0] ?? '火';
+  const cpDelta = cpNow - cpBase;
+
+  return (
+    <div
+      ref={modalRef}
+      className={`v2-pb-overlay${standalone ? ' v2-pb-overlay--standalone-ev' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="努力值分配仪"
+      data-v2-screen="ev_allocator"
+    >
+      {standalone && (
+        <img
+          src={assetUrl('./assets/maps/bg_hotspring_wood.jpg')}
+          alt=""
+          className="v2-pb-standalone-bg"
+          aria-hidden="true"
+        />
+      )}
+      <div className="v2-pb-scrim" aria-hidden="true" />
+
+      <div ref={cardRef} className="v2-pb-frame-wrap v2-pb-frame-wrap--ev">
+        {/* Top Floating Golden EV Pool Shield Badge */}
+        <div ref={shieldRef} className="v2-pb-ev-pool-banner" data-v2-ev-pool={evPool}>
+          <img
+            src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
+            alt=""
+            className="v2-pb-ev-shield-icon"
+          />
+          <div className="v2-pb-ev-pool-text">
+            <span className="v2-pb-ev-pool-label">待分配努力值</span>
+            <span className="v2-pb-ev-pool-num">{evPool}</span>
+          </div>
+          {totalSpent > 0 && (
+            <span className="v2-pb-ev-spent-tag">本次已投入 {totalSpent}</span>
+          )}
+        </div>
+
+        {/* Hand-Painted Asymmetric Chamfered Frame */}
+        <img
+          src={assetUrl('./assets/v2/postbattle/settle_frame_panel.png')}
+          alt=""
+          className="v2-pb-frame-bg"
+          aria-hidden="true"
+        />
+
+        <button
+          type="button"
+          className="v2-pb-close-x"
+          aria-label="关闭努力值分配"
+          onClick={() => {
+            audio.playSfx('uiClose');
+            onClose();
+          }}
+        >
+          ×
+        </button>
+
+        <div className="v2-pb-ev-grid">
+          {/* LEFT COLUMN: Party Pet Switcher + Optical Showcase + Live Stat Preview */}
+          <div className="v2-pb-ev-left">
+            <div className="v2-pb-ev-stage-row">
+              <button
+                type="button"
+                className="v2-pb-nav-arrow"
+                aria-label="切换上一只精灵"
+                disabled={draftParty.length <= 1}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setSelectedIdx((i) => (i - 1 + draftParty.length) % draftParty.length);
+                }}
+              >
+                ‹
+              </button>
+
+              <div className="v2-pb-ev-stage-center">
+                <div className="v2-pb-hero-aura" aria-hidden="true" />
+                <OpticalSprite
+                  canonicalPath={spritePath}
+                  alt={sp.name}
+                  targetHeight={158}
+                />
+              </div>
+
+              <button
+                type="button"
+                className="v2-pb-nav-arrow"
+                aria-label="切换下一只精灵"
+                disabled={draftParty.length <= 1}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setSelectedIdx((i) => (i + 1) % draftParty.length);
+                }}
+              >
+                ›
+              </button>
+            </div>
+
+            {/* Pet Nameplate + CP Readout */}
+            <div className="v2-pb-hero-meta">
+              <img
+                src={assetUrl(`./assets/v2/battle/el_orb_${resolveOrbFamily(primaryEl)}.png`)}
+                alt={primaryEl}
+                className="v2-pb-el-orb"
+              />
+              <span className="v2-pb-hero-name">{sp.name}</span>
+              <img
+                src={assetUrl(
+                  shiny
+                    ? './assets/v2/battle/hud_star_rainbow.png'
+                    : './assets/v2/battle/hud_star_gold.png',
+                )}
+                alt=""
+                className="v2-pb-crown-star"
+              />
+              <span className="v2-pb-hero-lv">Lv.{activePet.level}</span>
+            </div>
+
+            <div className="v2-pb-ev-cp-strip" data-v2-ev-cp={cpNow}>
+              <span className="v2-pb-ev-cp-kicker">实时战斗力</span>
+              <span className="v2-pb-ev-cp-val">{cpNow}</span>
+              {cpDelta > 0 && <span className="v2-pb-ev-cp-delta">+{cpDelta}</span>}
+            </div>
+
+            {/* Compact 2×3 Real-Time Base Stat Preview */}
+            <div className="v2-pb-live-stats-grid">
+              {EV_STAT_ROWS.map((row) => {
+                const val = statsNow[row.key];
+                const diff = val - statsBase[row.key];
+                return (
+                  <div
+                    key={row.key}
+                    className={`v2-pb-live-stat-cell${diff > 0 ? ' v2-pb-live-stat-cell--boosted' : ''}`}
+                  >
+                    <span className="v2-pb-live-stat-name">{row.shortLabel}</span>
+                    <span className="v2-pb-live-stat-val">
+                      {val}
+                      {diff > 0 && <em className="v2-pb-live-stat-diff">+{diff}</em>}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {draftParty.length > 1 && (
+              <div className="v2-pb-pet-pager">
+                {draftParty.map((p, idx) => (
+                  <button
+                    key={p.uid}
+                    type="button"
+                    aria-label={`选择 ${getSpecies(p.speciesId).name}`}
+                    className={`v2-pb-pet-dot${idx === selectedIdx ? ' v2-pb-pet-dot--active' : ''}`}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setSelectedIdx(idx);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT COLUMN: Step Selector + 2×3 Brushed-Gold EV Rows + Totals */}
+          <div className="v2-pb-ev-right">
+            <div className="v2-pb-ev-toolbar">
+              <span className="v2-pb-ev-toolbar-title">努力值锻造面板</span>
+              <div className="v2-pb-step-group" role="group" aria-label="单次投入步长">
+                <span className="v2-pb-step-kicker">单次：</span>
+                {STEP_OPTIONS.map((opt) => (
+                  <button
+                    key={String(opt.id)}
+                    type="button"
+                    data-v2-ev-step={String(opt.id)}
+                    className={`v2-pb-step-btn${stepChoice === opt.id ? ' v2-pb-step-btn--active' : ''}`}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setStepChoice(opt.id);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="v2-pb-ev-rows-grid">
+              {EV_STAT_ROWS.map((row) => {
+                const curVal = Math.trunc(activePet.evs[row.key]);
+                const baseVal = Math.trunc(basePet.evs[row.key]);
+                const added = curVal - baseVal;
+                const pct = Math.min(100, (curVal / MAX_EV_SINGLE) * 100);
+                const canAdd = evPool > 0 && curVal < MAX_EV_SINGLE && totalEvNow < MAX_EV_TOTAL;
+                const isJustBoosted = lastBoostKey === row.key;
+
+                return (
+                  <div
+                    key={row.key}
+                    className={`v2-pb-ev-row${isJustBoosted ? ' v2-pb-ev-row--pulse' : ''}`}
+                    data-v2-ev-row={row.key}
+                  >
+                    <img
+                      src={assetUrl('./assets/v2/postbattle/settle_stat_ribbon.png')}
+                      alt=""
+                      className="v2-pb-ev-ribbon-bg"
+                      aria-hidden="true"
+                    />
+                    <span className="v2-pb-ev-row-label">{row.label}</span>
+                    <div className="v2-pb-ev-row-meter">
+                      <div className="v2-pb-ev-row-nums">
+                        <span className="v2-pb-ev-row-val">{curVal}</span>
+                        <span className="v2-pb-ev-row-cap">/{MAX_EV_SINGLE}</span>
+                        {added > 0 && <span className="v2-pb-ev-row-added">+{added}</span>}
+                      </div>
+                      <div className="v2-pb-ev-mini-track">
+                        <div
+                          className="v2-pb-ev-mini-fill"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="v2-pb-plus-btn"
+                      data-v2-ev-add={row.key}
+                      aria-label={`增加${row.label}`}
+                      disabled={!canAdd}
+                      onClick={() => handleAllocate(row.key)}
+                    >
+                      <img
+                        src={assetUrl('./assets/v2/postbattle/settle_plus_coin.png')}
+                        alt=""
+                        className="v2-pb-plus-coin-img"
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Total Progress & Rule Hint */}
+            <div className="v2-pb-ev-summary">
+              <div className="v2-pb-ev-summary-head">
+                <span className="v2-pb-ev-total-label">
+                  累计努力值 <strong>{totalEvNow}</strong> / {MAX_EV_TOTAL}
+                </span>
+                <span className="v2-pb-ev-rule-hint">
+                  单项上限 {MAX_EV_SINGLE} · 1 努力值 = +1 战力
+                </span>
+              </div>
+              <div className="v2-pb-ev-total-track">
+                <div
+                  className="v2-pb-ev-total-fill"
+                  style={{ width: `${Math.min(100, (totalEvNow / MAX_EV_TOTAL) * 100)}%` }}
+                />
+              </div>
+              {statusNotice && <div className="v2-pb-ev-notice">{statusNotice}</div>}
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Painted Action Buttons */}
+        <div className="v2-pb-actions-bar">
+          <button
+            type="button"
+            className="v2-pb-plate-btn"
+            data-v2-ev-action="undo"
+            disabled={totalSpent <= 0}
+            onClick={handleUndo}
+          >
+            <img
+              src={assetUrl('./assets/v2/battle/skill_plate_earth.png')}
+              alt=""
+              className="v2-pb-plate-btn-bg"
+            />
+            <img
+              src={assetUrl('./assets/v2/battle/el_orb_earth.png')}
+              alt=""
+              className="v2-pb-plate-btn-icon"
+            />
+            <span className="v2-pb-plate-btn-label">撤回本次</span>
+          </button>
+
+          <button
+            type="button"
+            className="v2-pb-plate-btn"
+            data-v2-ev-action="confirm"
+            onClick={handleConfirm}
+          >
+            <img
+              src={assetUrl('./assets/v2/battle/skill_plate_gold.png')}
+              alt=""
+              className="v2-pb-plate-btn-bg"
+            />
+            <img
+              src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
+              alt=""
+              className="v2-pb-plate-btn-icon"
+            />
+            <span className="v2-pb-plate-btn-label">确认写入</span>
+          </button>
+
+          <button
+            type="button"
+            className="v2-pb-plate-btn"
+            data-v2-ev-action="close"
+            onClick={() => {
+              audio.playSfx('uiClose');
+              onClose();
+            }}
+          >
+            <img
+              src={assetUrl('./assets/v2/battle/skill_plate_water.png')}
+              alt=""
+              className="v2-pb-plate-btn-bg"
+            />
+            <img
+              src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
+              alt=""
+              className="v2-pb-plate-btn-icon"
+            />
+            <span className="v2-pb-plate-btn-label">完成返回</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
