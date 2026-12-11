@@ -130,12 +130,44 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
       }
     >
       <div className="v2-ob-server-stage">
-        {trainerName && (
-          <p className="v2-ob-server-pilot">
-            当前训练师：<strong>{trainerName}</strong>
-            {totalOnline !== null && totalOnline > 0 ? ` · 全岛在线 ${totalOnline} 人` : ''} · 点击任意频道即刻进入
-          </p>
-        )}
+        {/* Top Winged Pilot & Recommended Quick-Launch Ribbon */}
+        <div className="v2-ob-server-ribbon">
+          <img
+            src={assetUrl('./assets/v2/onboarding/sunny_party_ribbon.png')}
+            alt=""
+            className="v2-ob-server-ribbon-bg"
+            aria-hidden="true"
+          />
+          <div className="v2-ob-server-ribbon-inner">
+            <div className="v2-ob-server-pilot-left">
+              <span className="v2-ob-pilot-badge" aria-hidden="true">
+                <img
+                  src={assetUrl('./assets/v2/onboarding/sunny_pet_ring.png')}
+                  alt=""
+                  className="v2-ob-pet-ring-bg"
+                />
+                <img
+                  src={assetUrl('./assets/v2/onboarding/trainer_boy_v2.png')}
+                  alt=""
+                  className="v2-ob-pilot-avatar"
+                />
+              </span>
+              <span className="v2-ob-server-pilot">
+                训练师 <strong>{trainerName || '星焰少年'}</strong>
+                {totalOnline !== null && totalOnline > 0 ? ` · 全岛 ${totalOnline} 人在线` : ' · 趣丸岛全频道开放'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="v2-ob-server-quick-jump"
+              onClick={() => handleEnter(quickServer)}
+              data-testid="v2-server-recommended-jump"
+            >
+              直达 {quickServer.code} {quickServer.name} →
+            </button>
+          </div>
+        </div>
 
         <div className="v2-ob-server-grid" role="listbox" aria-label="服务器频道列表">
           {SERVERS.map((srv) => {
@@ -168,7 +200,7 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
                   aria-hidden="true"
                 />
 
-                {/* Left circular cradle emblem — optically locked to measured 10.86% / 49.1% */}
+                {/* Left circular cradle emblem — optically locked to measured 10.58% / 49.55% */}
                 <span className="v2-ob-server-orb-slot" aria-hidden="true">
                   <img
                     src={assetUrl('./assets/v2/loading/ball_lit.png')}
@@ -216,44 +248,66 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
           })}
         </div>
 
+        {/* Cheering Mascot Companions flanking the bottom sunlit plaza */}
+        <img
+          src={assetUrl('./assets/sprites/boboxiong.png')}
+          alt=""
+          className="v2-ob-server-mascot v2-ob-server-mascot--left"
+          aria-hidden="true"
+        />
+        <img
+          src={assetUrl('./assets/sprites/huoxintu.png')}
+          alt=""
+          className="v2-ob-server-mascot v2-ob-server-mascot--right"
+          aria-hidden="true"
+        />
+
+        {/* Grounded 3-Slice Cream-Gold Legend Scroll */}
         <footer className="v2-ob-server-footer v2-ob-server-footer--centered">
-          <div className="v2-ob-server-legend">
-            <span className="v2-ob-legend-item">
-              <img
-                src={assetUrl('./assets/v2/loading/ball_lit.png')}
-                alt=""
-                className="v2-ob-legend-icon"
-                aria-hidden="true"
-              />
-              普通服务器
-            </span>
-            <span className="v2-ob-legend-item">
-              <img
-                src={assetUrl('./assets/v2/onboarding/icon_server_friend.png')}
-                alt=""
-                className="v2-ob-legend-icon"
-                aria-hidden="true"
-              />
-              好友所在服
-            </span>
-            <span className="v2-ob-legend-item">
-              <img
-                src={assetUrl('./assets/v2/onboarding/icon_server_quiet.png')}
-                alt=""
-                className="v2-ob-legend-icon"
-                aria-hidden="true"
-              />
-              安静频道
-            </span>
-            <span className="v2-ob-legend-item">
-              <img
-                src={assetUrl('./assets/v2/onboarding/icon_server_star.png')}
-                alt=""
-                className="v2-ob-legend-icon"
-                aria-hidden="true"
-              />
-              在线热度
-            </span>
+          <div className="v2-ob-legend-pill">
+            <div className="v2-ob-input-art" aria-hidden="true">
+              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-ob-input-cap" />
+              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-ob-input-mid" />
+              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-ob-input-cap" />
+            </div>
+            <div className="v2-ob-server-legend">
+              <span className="v2-ob-legend-item">
+                <img
+                  src={assetUrl('./assets/v2/loading/ball_lit.png')}
+                  alt=""
+                  className="v2-ob-legend-icon"
+                  aria-hidden="true"
+                />
+                普通服务器
+              </span>
+              <span className="v2-ob-legend-item">
+                <img
+                  src={assetUrl('./assets/v2/onboarding/icon_server_friend.png')}
+                  alt=""
+                  className="v2-ob-legend-icon"
+                  aria-hidden="true"
+                />
+                好友所在服
+              </span>
+              <span className="v2-ob-legend-item">
+                <img
+                  src={assetUrl('./assets/v2/onboarding/icon_server_quiet.png')}
+                  alt=""
+                  className="v2-ob-legend-icon"
+                  aria-hidden="true"
+                />
+                安静频道
+              </span>
+              <span className="v2-ob-legend-item">
+                <img
+                  src={assetUrl('./assets/v2/onboarding/icon_server_star.png')}
+                  alt=""
+                  className="v2-ob-legend-icon"
+                  aria-hidden="true"
+                />
+                在线热度
+              </span>
+            </div>
           </div>
         </footer>
       </div>

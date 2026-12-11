@@ -29,6 +29,8 @@ export const HALL_BG_PATH = './assets/v2/onboarding/sunny_plaza_bg.jpg';
 export interface OnboardingHallShellProps {
   screenId: 'login' | 'register' | 'char_select' | 'server_select';
   heading: string;
+  /** Hide the top-center floating title when the screen renders its own hero logo + arched card crest */
+  hideCenterHeading?: boolean;
   spotlightSlot?: 0 | 1 | 2 | null;
   leftAction?: React.ReactNode;
   rightAction?: React.ReactNode;
@@ -40,6 +42,7 @@ export interface OnboardingHallShellProps {
 export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
   screenId,
   heading,
+  hideCenterHeading = false,
   spotlightSlot = null,
   leftAction,
   rightAction,
@@ -106,13 +109,17 @@ export const OnboardingHallShell: React.FC<OnboardingHallShellProps> = ({
       <div className="v2-ob-sky-veil" aria-hidden="true" />
       <div ref={pixiHostRef} className="v2-ob-pixi-host" aria-hidden="true" />
 
-      <header className="v2-ob-header">
+      <header className={`v2-ob-header${hideCenterHeading ? ' v2-ob-header--compact' : ''}`}>
         <div className="v2-ob-header-side v2-ob-header-side--left">{leftAction}</div>
-        <div className="v2-ob-sky-heading-wrap">
-          <span className="v2-ob-sky-star" aria-hidden="true">✦</span>
-          <h1 className="v2-ob-sky-title">{heading}</h1>
-          <span className="v2-ob-sky-star" aria-hidden="true">✦</span>
-        </div>
+        {hideCenterHeading ? (
+          <div className="v2-ob-header-spacer" aria-hidden="true" />
+        ) : (
+          <div className="v2-ob-sky-heading-wrap">
+            <span className="v2-ob-sky-star" aria-hidden="true">✦</span>
+            <h1 className="v2-ob-sky-title">{heading}</h1>
+            <span className="v2-ob-sky-star" aria-hidden="true">✦</span>
+          </div>
+        )}
         <div className="v2-ob-header-side v2-ob-header-side--right">{rightAction}</div>
       </header>
 
@@ -225,6 +232,8 @@ export interface SculptedInputProps {
   disabled?: boolean;
   error?: boolean;
   helperText?: string;
+  /** 'card' uses clean warm-navy ink labels inside bright pearl sanctuary cards; 'sky' uses white outlined sky labels */
+  labelSurface?: 'sky' | 'card';
   trailingAction?: React.ReactNode;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   dataTestId?: string;
@@ -246,6 +255,7 @@ export const SculptedInput: React.FC<SculptedInputProps> = ({
   disabled = false,
   error = false,
   helperText,
+  labelSurface = 'card',
   trailingAction,
   inputRef,
   dataTestId,
@@ -253,7 +263,7 @@ export const SculptedInput: React.FC<SculptedInputProps> = ({
   const [focused, setFocused] = useState(false);
 
   return (
-    <div className="v2-ob-field">
+    <div className={`v2-ob-field v2-ob-field--${labelSurface}`}>
       <div className="v2-ob-field-head">
         <label htmlFor={id} className="v2-ob-field-label">
           {label}

@@ -218,6 +218,7 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
     <OnboardingHallShell
       screenId={mode}
       heading={mode === 'login' ? '账号登录' : '注册趣丸号'}
+      hideCenterHeading
       onStageReady={onStageReady}
       leftAction={
         <SunnyBackButton
@@ -251,148 +252,181 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
         ) : undefined
       }
     >
-      <div className="v2-ob-auth-layout">
-        {/* Left lively 2013 《少年精灵王》 protagonist & starter cast */}
-        <div className="v2-ob-auth-flank v2-ob-auth-flank--left" aria-hidden="true">
+      <div className="v2-ob-auth-split">
+        {/* Left Shonen Hero Showcase Stage: Official Logo + Huge Dynamic Cast + Winged Slogan */}
+        <section className="v2-ob-hero-showcase" aria-hidden="true">
+          <div className="v2-ob-hero-sunburst" />
           <img
-            src={assetUrl('./assets/v2/onboarding/trainer_boy_v2.png')}
+            src={assetUrl('./assets/ui/splash_2013/l4_game_logo.651b3ea4.png')}
             alt=""
-            className="v2-ob-flank-trainer"
+            className="v2-ob-hero-logo"
           />
           <img
-            src={assetUrl('./assets/sprites/huoxintu.png')}
+            src={assetUrl('./assets/ui/splash_2013/l3_hero_cast.1d3fb7ae.png')}
             alt=""
-            className="v2-ob-flank-pet v2-ob-flank-pet--fire"
+            className="v2-ob-hero-cast"
           />
-        </div>
-
-        <form
-          className={`v2-ob-auth-form v2-ob-auth-form--${mode}`}
-          onSubmit={handleSubmit}
-          noValidate
-        >
-          <p className="v2-ob-auth-kicker">
-            {mode === 'login'
-              ? '输入趣丸号或训练师账号，续写你的精灵冒险'
-              : '免费领取专属趣丸号，云端保存全部 3 个角色槽位'}
-          </p>
-
-          <div className="v2-ob-auth-fields">
-            <SculptedInput
-              id={`v2-auth-account-${mode}`}
-              label={mode === 'login' ? '账号 / 趣丸号' : '训练师账号'}
-              helperText={mode === 'register' ? '2~20 位中英文或数字' : undefined}
-              value={draftUsername}
-              onChange={onDraftUsernameChange}
-              placeholder={mode === 'login' ? '输入账号或趣丸号' : '例如：星焰少年'}
-              autoComplete="username"
-              maxLength={24}
-              disabled={submitting}
-              error={Boolean(errorMsg && draftUsername.trim().length < 2)}
-              inputRef={accountInputRef}
-              dataTestId="v2-auth-username"
+          <div className="v2-ob-hero-banner">
+            <img
+              src={assetUrl('./assets/v2/onboarding/sunny_name_ribbon.png')}
+              alt=""
+              className="v2-ob-hero-banner-bg"
             />
+            <span className="v2-ob-hero-banner-text">
+              {mode === 'login' ? '热血启程 · 精灵伙伴待命中' : '免费领趣丸号 · 三主宠相伴'}
+            </span>
+          </div>
+        </section>
 
-            <SculptedInput
-              id={`v2-auth-pass-${mode}`}
-              label={mode === 'login' ? '登录密码' : '设置密码'}
-              helperText={mode === 'register' ? '至少 6 位字符' : undefined}
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={setPassword}
-              placeholder="输入密码（至少 6 位）"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              maxLength={64}
-              disabled={submitting}
-              error={Boolean(errorMsg && password.length < 6)}
-              trailingAction={passwordToggle}
-              dataTestId="v2-auth-password"
-            />
+        {/* Right Winged Sunlit Sanctuary Card + Overlapping Golden Sun Orb */}
+        <div className={`v2-ob-sanctuary-wrap v2-ob-sanctuary-wrap--${mode}`}>
+          <img
+            src={assetUrl('./assets/v2/onboarding/sunny_auth_card.png')}
+            alt=""
+            className="v2-ob-sanctuary-bg"
+            aria-hidden="true"
+          />
 
-            {mode === 'register' && (
+          <form
+            className={`v2-ob-auth-form v2-ob-auth-form--${mode}`}
+            onSubmit={handleSubmit}
+            noValidate
+          >
+            <div className="v2-ob-card-header">
+              <h1 className="v2-ob-card-title">
+                <span className="v2-ob-card-star" aria-hidden="true">✦</span>
+                {mode === 'login' ? '账号登录' : '注册趣丸号'}
+                <span className="v2-ob-card-star" aria-hidden="true">✦</span>
+              </h1>
+              <p className="v2-ob-auth-kicker">
+                {mode === 'login'
+                  ? '输入趣丸号或账号，续写精灵传说'
+                  : '云端同步保存全部 3 个训练师槽位'}
+              </p>
+            </div>
+
+            <div className="v2-ob-auth-fields">
               <SculptedInput
-                id="v2-auth-pass-confirm"
-                label="确认密码"
+                id={`v2-auth-account-${mode}`}
+                label={mode === 'login' ? '账号 / 趣丸号' : '训练师账号'}
+                helperText={mode === 'register' ? '2~20 位中英文或数字' : undefined}
+                labelSurface="card"
+                value={draftUsername}
+                onChange={onDraftUsernameChange}
+                placeholder={mode === 'login' ? '输入账号或趣丸号' : '例如：星焰少年'}
+                autoComplete="username"
+                maxLength={24}
+                disabled={submitting}
+                error={Boolean(errorMsg && draftUsername.trim().length < 2)}
+                inputRef={accountInputRef}
+                dataTestId="v2-auth-username"
+              />
+
+              <SculptedInput
+                id={`v2-auth-pass-${mode}`}
+                label={mode === 'login' ? '登录密码' : '设置密码'}
+                helperText={mode === 'register' ? '至少 6 位' : undefined}
+                labelSurface="card"
                 type={showPassword ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={setConfirmPassword}
-                placeholder="再次输入密码"
-                autoComplete="new-password"
+                value={password}
+                onChange={setPassword}
+                placeholder="输入密码（至少 6 位）"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 maxLength={64}
                 disabled={submitting}
-                error={Boolean(confirmPassword && confirmPassword !== password)}
-                dataTestId="v2-auth-confirm"
+                error={Boolean(errorMsg && password.length < 6)}
+                trailingAction={passwordToggle}
+                dataTestId="v2-auth-password"
               />
-            )}
 
-            {mode === 'register' && showCustomQid && (
-              <SculptedInput
-                id="v2-auth-qid"
-                label="自选趣丸号（选填）"
-                helperText="5~9 位纯数字，留空自动分配"
-                value={preferredQuwanId}
-                onChange={(v) => setPreferredQuwanId(v.replace(/\D/g, '').slice(0, 9))}
-                placeholder="留空自动分配靓号"
-                maxLength={9}
-                disabled={submitting}
-                dataTestId="v2-auth-qid"
-              />
-            )}
-          </div>
-
-          {mode === 'login' ? (
-            <div className="v2-ob-auth-options">
-              <label className="v2-ob-check-label">
-                <input
-                  type="checkbox"
-                  className="v2-ob-check-input"
-                  checked={rememberAccount}
-                  onChange={(e) => setRememberAccount(e.target.checked)}
+              {mode === 'register' && (
+                <SculptedInput
+                  id="v2-auth-pass-confirm"
+                  label="确认密码"
+                  labelSurface="card"
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={setConfirmPassword}
+                  placeholder="再次输入密码"
+                  autoComplete="new-password"
+                  maxLength={64}
                   disabled={submitting}
+                  error={Boolean(confirmPassword && confirmPassword !== password)}
+                  dataTestId="v2-auth-confirm"
                 />
-                <span>记住登录账号</span>
-              </label>
+              )}
 
-              <button
-                type="button"
-                className="v2-ob-text-link"
-                onClick={() => {
-                  try {
-                    audio.playSfx('click');
-                  } catch {
-                    // ignore
-                  }
-                  onGuestContinue();
-                }}
-                disabled={submitting}
-                data-testid="v2-auth-guest"
-              >
-                免登录直接看选角 →
-              </button>
+              {mode === 'register' && showCustomQid && (
+                <SculptedInput
+                  id="v2-auth-qid"
+                  label="自选趣丸号（选填）"
+                  helperText="5~9 位数字"
+                  labelSurface="card"
+                  value={preferredQuwanId}
+                  onChange={(v) => setPreferredQuwanId(v.replace(/\D/g, '').slice(0, 9))}
+                  placeholder="留空自动分配靓号"
+                  maxLength={9}
+                  disabled={submitting}
+                  dataTestId="v2-auth-qid"
+                />
+              )}
             </div>
-          ) : (
-            <div className="v2-ob-auth-options v2-ob-auth-options--center">
-              <button
-                type="button"
-                className="v2-ob-text-link"
-                onClick={() => setShowCustomQid((v) => !v)}
-                disabled={submitting}
-                data-testid="v2-auth-toggle-qid"
-              >
-                {showCustomQid ? '收起自选趣丸号（系统自动分配）' : '＋ 想挑一个专属趣丸号？（选填）'}
-              </button>
-            </div>
-          )}
 
-          <div className="v2-ob-feedback-slot" aria-live="assertive">
-            {errorMsg && (
-              <p className="v2-ob-error-line" data-testid="v2-auth-error">
-                <span aria-hidden="true">⚠</span> {errorMsg}
-              </p>
+            {mode === 'login' ? (
+              <div className="v2-ob-auth-options">
+                <label className="v2-ob-check-label">
+                  <input
+                    type="checkbox"
+                    className="v2-ob-check-input"
+                    checked={rememberAccount}
+                    onChange={(e) => setRememberAccount(e.target.checked)}
+                    disabled={submitting}
+                  />
+                  <span>记住账号</span>
+                </label>
+
+                <button
+                  type="button"
+                  className="v2-ob-text-link"
+                  onClick={() => {
+                    try {
+                      audio.playSfx('click');
+                    } catch {
+                      // ignore
+                    }
+                    onGuestContinue();
+                  }}
+                  disabled={submitting}
+                  data-testid="v2-auth-guest"
+                >
+                  免登录看选角 →
+                </button>
+              </div>
+            ) : (
+              <div className="v2-ob-auth-options v2-ob-auth-options--center">
+                <button
+                  type="button"
+                  className="v2-ob-text-link"
+                  onClick={() => setShowCustomQid((v) => !v)}
+                  disabled={submitting}
+                  data-testid="v2-auth-toggle-qid"
+                >
+                  {showCustomQid ? '收起自选趣丸号（自动分配）' : '＋ 自选专属趣丸号（选填）'}
+                </button>
+              </div>
             )}
-          </div>
 
-          <div className="v2-ob-auth-submit-row">
+            <div className="v2-ob-feedback-slot" aria-live="assertive">
+              {errorMsg && (
+                <p className="v2-ob-error-line" data-testid="v2-auth-error">
+                  <span aria-hidden="true">⚠</span> {errorMsg}
+                </p>
+              )}
+            </div>
+          </form>
+
+          {/* Radiant Circular Golden Sun Orb nested right inside the bottom cradle arch */}
+          <div className="v2-ob-sanctuary-orb-dock">
             <SunnyOrbButton
               label={
                 submitting
@@ -411,20 +445,6 @@ export const AuthHallV2: React.FC<AuthHallV2Props> = ({
               dataTestId="v2-auth-submit"
             />
           </div>
-        </form>
-
-        {/* Right lively 2013 《少年精灵王》 girl trainer & starter buddy */}
-        <div className="v2-ob-auth-flank v2-ob-auth-flank--right" aria-hidden="true">
-          <img
-            src={assetUrl('./assets/v2/onboarding/trainer_girl_v2.png')}
-            alt=""
-            className="v2-ob-flank-trainer"
-          />
-          <img
-            src={assetUrl('./assets/sprites/youyalu.png')}
-            alt=""
-            className="v2-ob-flank-pet v2-ob-flank-pet--grass"
-          />
         </div>
       </div>
     </OnboardingHallShell>

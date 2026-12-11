@@ -19,8 +19,8 @@ import type { V2QualityState } from '../runtime/qualityManager.ts';
 export const HALL_STAGE_W = 1280;
 export const HALL_STAGE_H = 720;
 
-export const CHAR_PEDESTAL_X: readonly [number, number, number] = [306, 640, 974] as const;
-export const CHAR_PEDESTAL_Y = 492;
+export const CHAR_PEDESTAL_X: readonly [number, number, number] = [278, 640, 1002] as const;
+export const CHAR_PEDESTAL_Y = 486;
 
 interface HallMote {
   sprite: Sprite;

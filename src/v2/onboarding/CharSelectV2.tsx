@@ -24,6 +24,7 @@ import {
   OnboardingHallShell,
   SculptedInput,
   SunnyBackButton,
+  SunnyOrbButton,
 } from './OnboardingChrome.tsx';
 import type { OnboardingHallPixiController } from './onboardingHallPixi.ts';
 
@@ -59,9 +60,15 @@ const MAP_NAME_BY_ID: Readonly<Record<string, string>> = Object.fromEntries(
 const TRAINER_BOY_ASSET = './assets/v2/onboarding/trainer_boy_v2.png';
 const TRAINER_GIRL_ASSET = './assets/v2/onboarding/trainer_girl_v2.png';
 
-const SLOT_STAGE_W = 310;
-const SLOT_STAGE_H = 316;
-const PEDESTAL_GROUND_Y = 248;
+const SLOT_STAGE_W = 340;
+const SLOT_STAGE_H = 324;
+const PEDESTAL_GROUND_Y = 216;
+
+const STARTER_INVITE_RING = [
+  { id: 'huoxintu', name: '火芯兔', path: './assets/sprites/huoxintu.png' },
+  { id: 'boboxiong', name: '波波熊', path: './assets/sprites/boboxiong.png' },
+  { id: 'youyalu', name: '幼芽鹿', path: './assets/sprites/youyalu.png' },
+] as const;
 
 export function buildDemoCharSlots(): SaveSlotsTuple {
   return [
@@ -78,6 +85,9 @@ export function buildDemoCharSlots(): SaveSlotsTuple {
       gender: 'M',
       partyPreview: [
         { uid: 'demo-huobaotu-1', speciesId: 'huobaotu', level: 38, isShiny: true },
+        { uid: 'demo-kelebing-2', speciesId: 'kelebing', level: 35, isShiny: false },
+        { uid: 'demo-shandian-3', speciesId: 'shandianliequan', level: 34, isShiny: false },
+        { uid: 'demo-shuiyue-4', speciesId: 'shuiyuehu', level: 33, isShiny: false },
       ],
     },
     {
@@ -93,6 +103,7 @@ export function buildDemoCharSlots(): SaveSlotsTuple {
       gender: 'F',
       partyPreview: [
         { uid: 'demo-youyalu-1', speciesId: 'youyalu', level: 14, isShiny: false },
+        { uid: 'demo-boboxiong-2', speciesId: 'boboxiong', level: 12, isShiny: false },
       ],
     },
     null,
@@ -351,11 +362,78 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
           </div>
         ) : (
           <>
-            {allEmpty && (
-              <p className="v2-ob-empty-lead">
-                欢迎来到趣丸岛！点击下方任意石座，创建你的第一位训练师。
-              </p>
-            )}
+            {/* Upper-Stage Sunlit Sky-Wing Party Showcase Ribbon (fills upper sky with proud adventure life) */}
+            <div className="v2-ob-party-showcase" data-testid="v2-char-party-ribbon">
+              <img
+                src={assetUrl('./assets/v2/onboarding/sunny_party_ribbon.png')}
+                alt=""
+                className="v2-ob-party-ribbon-bg"
+                aria-hidden="true"
+              />
+              <div className="v2-ob-party-ribbon-inner">
+                {selectedSlot ? (
+                  <>
+                    <div className="v2-ob-party-info">
+                      <span className="v2-ob-party-trainer">{selectedSlot.playerName}</span>
+                      <span className="v2-ob-party-stats">
+                        {selectedSlot.badgeCount} 徽章 · {selectedSlot.pearls.toLocaleString()} 珍珠 · {selectedSlot.serverName}
+                      </span>
+                    </div>
+                    <div className="v2-ob-party-medallions" aria-label="出战精灵小队">
+                      {(selectedSlot.partyPreview && selectedSlot.partyPreview.length > 0
+                        ? selectedSlot.partyPreview.slice(0, 4)
+                        : [{ uid: 'lead', speciesId: selectedSlot.starterId || 'huoxintu', level: 5, isShiny: false }]
+                      ).map((mon) => (
+                        <span key={mon.uid} className="v2-ob-pet-medallion">
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pet_ring.png')}
+                            alt=""
+                            className="v2-ob-pet-ring-bg"
+                            aria-hidden="true"
+                          />
+                          <img
+                            src={assetUrl(getSpriteAssetPath(mon.speciesId, Boolean(mon.isShiny)))}
+                            alt=""
+                            className="v2-ob-pet-ring-sprite"
+                            aria-hidden="true"
+                            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                          />
+                          <span className="v2-ob-pet-lv">Lv.{mon.level}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="v2-ob-party-info">
+                      <span className="v2-ob-party-trainer is-invite">新训练师启程</span>
+                      <span className="v2-ob-party-stats">
+                        {allEmpty ? '创建首位训练师，前往源深镇领取主宠' : '源深镇三大初始伙伴等待结伴'}
+                      </span>
+                    </div>
+                    <div className="v2-ob-party-medallions" aria-label="三大初始伙伴">
+                      {STARTER_INVITE_RING.map((st) => (
+                        <span key={st.id} className="v2-ob-pet-medallion">
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pet_ring.png')}
+                            alt=""
+                            className="v2-ob-pet-ring-bg"
+                            aria-hidden="true"
+                          />
+                          <img
+                            src={assetUrl(st.path)}
+                            alt=""
+                            className="v2-ob-pet-ring-sprite"
+                            aria-hidden="true"
+                          />
+                          <span className="v2-ob-pet-lv">{st.name}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
 
             <div className="v2-ob-pedestal-row" role="listbox" aria-label="角色槽位">
               {([0, 1, 2] as const).map((idx) => {
@@ -394,8 +472,8 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                         <img
                           src={assetUrl(
                             isSelected
-                              ? './assets/v2/onboarding/trainer_pedestal_active.png'
-                              : './assets/v2/onboarding/trainer_pedestal.png',
+                              ? './assets/v2/onboarding/sunny_pedestal_active.png'
+                              : './assets/v2/onboarding/sunny_pedestal_idle.png',
                           )}
                           alt=""
                           className="v2-ob-pedestal-art"
@@ -406,45 +484,52 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                           <>
                             <OpticalStandingActor
                               path={trainerPath}
-                              groundX={132}
+                              groundX={142}
                               groundY={PEDESTAL_GROUND_Y}
-                              visibleHeight={184}
+                              visibleHeight={202}
                               className="v2-ob-actor-trainer"
                             />
                             <OpticalStandingActor
                               path={partner.path}
-                              groundX={212}
-                              groundY={PEDESTAL_GROUND_Y + 6}
-                              visibleHeight={100}
+                              groundX={230}
+                              groundY={PEDESTAL_GROUND_Y + 8}
+                              visibleHeight={110}
                               className="v2-ob-actor-partner"
                             />
                           </>
                         ) : (
                           <div className="v2-ob-empty-crest" aria-hidden="true">
                             <img
-                              src={assetUrl('./assets/v2/loading/ball_dormant.png')}
+                              src={assetUrl('./assets/v2/onboarding/sunny_plus_orb.png')}
                               alt=""
                               className="v2-ob-empty-orb"
                             />
-                            <span className="v2-ob-empty-plus">＋</span>
                           </div>
                         )}
                       </div>
 
-                      <div className="v2-ob-pedestal-plate">
-                        {slot && partner ? (
-                          <>
-                            <span className="v2-ob-pedestal-name">{slot.playerName}</span>
-                            <span className="v2-ob-pedestal-meta">
-                              Lv.{partner.level} · {slot.badgeCount} 徽章 · {mapName}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="v2-ob-pedestal-name is-empty">创建新角色</span>
-                            <span className="v2-ob-pedestal-meta">槽位 {idx + 1} · 开启新冒险</span>
-                          </>
-                        )}
+                      <div className="v2-ob-pedestal-ribbon">
+                        <img
+                          src={assetUrl('./assets/v2/onboarding/sunny_name_ribbon.png')}
+                          alt=""
+                          className="v2-ob-pedestal-ribbon-bg"
+                          aria-hidden="true"
+                        />
+                        <div className="v2-ob-pedestal-ribbon-text">
+                          {slot && partner ? (
+                            <>
+                              <span className="v2-ob-pedestal-name">{slot.playerName}</span>
+                              <span className="v2-ob-pedestal-meta">
+                                Lv.{partner.level} · {mapName}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="v2-ob-pedestal-name is-empty">创建新角色</span>
+                              <span className="v2-ob-pedestal-meta">槽位 {idx + 1} · 开启冒险</span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </button>
 
@@ -477,14 +562,14 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
             <div className="v2-ob-char-footer">
               <p className="v2-ob-char-hint" data-testid="v2-char-hint">
                 {selectedSlot
-                  ? `点击「${selectedSlot.playerName}」直接选服进入 · 点击空石座可新建角色`
-                  : '点击空石座创建新训练师，开启源深镇冒险'}
+                  ? `点击「${selectedSlot.playerName}」直接选服出发 · 点击空台座新建训练师`
+                  : '点击空台座创建新训练师，前往源深镇开启热血冒险'}
               </p>
             </div>
           </>
         )}
 
-        {/* Inline Hand-Painted Create Trainer Overlay */}
+        {/* Inline Sunny Winged Create Trainer Sanctuary Overlay */}
         {creatingSlot !== null && (
           <div
             className="v2-ob-modal-backdrop"
@@ -492,7 +577,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
           >
             <div
               ref={createModalRef}
-              className="v2-ob-create-panel"
+              className="v2-ob-create-sanctuary"
               role="dialog"
               aria-modal="true"
               aria-label="创建新训练师"
@@ -500,25 +585,27 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
               onClick={(e) => e.stopPropagation()}
             >
               <img
-                src={assetUrl('./assets/v2/postbattle/settle_frame_panel.png')}
+                src={assetUrl('./assets/v2/onboarding/sunny_auth_card.png')}
                 alt=""
                 className="v2-ob-modal-frame-bg"
                 aria-hidden="true"
               />
               <div className="v2-ob-create-inner">
+                <h2 className="v2-ob-modal-title">新建训练师 · 槽位 {creatingSlot + 1}</h2>
+
                 <div className="v2-ob-create-preview">
                   <div className="v2-ob-create-stand">
                     <img
-                      src={assetUrl('./assets/v2/onboarding/trainer_pedestal_active.png')}
+                      src={assetUrl('./assets/v2/onboarding/sunny_pedestal_active.png')}
                       alt=""
                       className="v2-ob-create-pedestal"
                       aria-hidden="true"
                     />
                     <OpticalStandingActor
                       path={createGender === 'F' ? TRAINER_GIRL_ASSET : TRAINER_BOY_ASSET}
-                      groundX={136}
-                      groundY={214}
-                      visibleHeight={188}
+                      groundX={114}
+                      groundY={140}
+                      visibleHeight={142}
                     />
                   </div>
                   <div className="v2-ob-gender-row">
@@ -542,21 +629,17 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                 </div>
 
                 <div className="v2-ob-create-form">
-                  <h2 className="v2-ob-modal-title">新建训练师 · 槽位 {creatingSlot + 1}</h2>
-                  <p className="v2-ob-modal-desc">
-                    取一个响亮的冒险昵称，启程后将在源深镇亲手挑选中意的主宠。
-                  </p>
-
                   <SculptedInput
                     id="v2-create-trainer-name"
                     label="训练师昵称"
                     helperText="2~10 个字"
+                    labelSurface="card"
                     value={createName}
                     onChange={(v) => {
                       setCreateName(v);
                       setCreateError(null);
                     }}
-                    placeholder="输入昵称"
+                    placeholder="输入响亮的冒险昵称"
                     maxLength={10}
                     error={Boolean(createError)}
                     trailingAction={
@@ -574,28 +657,29 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                   <div className="v2-ob-feedback-slot">
                     {createError && <p className="v2-ob-error-line">⚠ {createError}</p>}
                   </div>
-
-                  <div className="v2-ob-modal-actions">
-                    <ActionPlateButton
-                      tone="gold"
-                      label="确认创建"
-                      onClick={handleConfirmCreate}
-                      dataAttrs={{ 'data-testid': 'v2-char-create-confirm' }}
-                    />
-                    <ActionPlateButton
-                      tone="bronze"
-                      size="sm"
-                      label="取消"
-                      onClick={() => setCreatingSlot(null)}
-                    />
-                  </div>
                 </div>
+
+                <button
+                  type="button"
+                  className="v2-ob-modal-cancel-link"
+                  onClick={() => setCreatingSlot(null)}
+                >
+                  先不创建，返回选角
+                </button>
+              </div>
+
+              <div className="v2-ob-sanctuary-orb-dock v2-ob-sanctuary-orb-dock--modal">
+                <SunnyOrbButton
+                  label="创建"
+                  onClick={handleConfirmCreate}
+                  dataTestId="v2-char-create-confirm"
+                />
               </div>
             </div>
           </div>
         )}
 
-        {/* Safe 2-Step Delete Confirmation Plaque */}
+        {/* Safe 2-Step Sunny Winged Delete Confirmation */}
         {deletingSlot && (
           <div
             className="v2-ob-modal-backdrop"
@@ -605,7 +689,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
           >
             <div
               ref={deleteModalRef}
-              className="v2-ob-delete-plaque"
+              className="v2-ob-delete-sanctuary"
               role="alertdialog"
               aria-modal="true"
               aria-label="确认删除角色"
@@ -613,22 +697,23 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
               onClick={(e) => e.stopPropagation()}
             >
               <img
-                src={assetUrl('./assets/v2/battle/tooltip_plaque.png')}
+                src={assetUrl('./assets/v2/onboarding/sunny_auth_card.png')}
                 alt=""
                 className="v2-ob-modal-frame-bg"
                 aria-hidden="true"
               />
               <div className="v2-ob-delete-inner">
                 <h2 className="v2-ob-modal-title is-danger">
-                  删除角色「{deletingSlot.playerName}」？
+                  删除「{deletingSlot.playerName}」？
                 </h2>
                 <p className="v2-ob-modal-desc">
-                  该槽位（{deletingSlot.badgeCount} 枚徽章）的全部精灵与存档进度将被永久清空且无法恢复。
+                  该槽位（{deletingSlot.badgeCount} 枚徽章）的全部精灵与冒险进度将被永久清空，无法找回。
                 </p>
                 {deleteError && <p className="v2-ob-error-line">⚠ {deleteError}</p>}
                 <div className="v2-ob-modal-actions">
                   <ActionPlateButton
-                    tone="bronze"
+                    tone="sapphire"
+                    size="sm"
                     label="保留角色"
                     disabled={deleteBusy}
                     onClick={() => setDeletingSlot(null)}
@@ -636,6 +721,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                   />
                   <ActionPlateButton
                     tone="crimson"
+                    size="sm"
                     label={deleteBusy ? '删除中…' : '确认删除'}
                     disabled={deleteBusy}
                     onClick={() => void handleConfirmDelete()}
