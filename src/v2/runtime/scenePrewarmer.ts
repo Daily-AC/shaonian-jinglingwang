@@ -17,7 +17,7 @@ import type { MapId, NpcKey } from '../../data/types.ts';
 import { MAPS } from '../../data/world.ts';
 import { prewarmWorldMapTextures } from '../screens/worldMapStage.ts';
 import { loadV2Texture } from './pixiApp.ts';
-import { prewarmRig2D } from './rig2d.ts';
+import { loadRig2DManifest } from './rig2d.ts';
 
 const HERO_RIG_MANIFESTS: Readonly<Record<string, string>> = {
   boy: './assets/v2/rigs/hero_boy/rig.json',
@@ -26,6 +26,20 @@ const HERO_RIG_MANIFESTS: Readonly<Record<string, string>> = {
 const SPECIES_RIG_MANIFESTS: Readonly<Record<string, string>> = {
   huobaotu: './assets/v2/rigs/huobaotu/rig.json',
 };
+
+const warmSceneKeys = new Set<string>();
+
+function sceneWarmKey(mapId: MapId, gender: 'boy' | 'girl', followSpeciesId: string): string {
+  return `${mapId}:${gender}:${followSpeciesId}`;
+}
+
+export function isOverworldSceneWarm(
+  mapId: MapId,
+  gender: 'boy' | 'girl',
+  followSpeciesId: string,
+): boolean {
+  return warmSceneKeys.has(sceneWarmKey(mapId, gender, followSpeciesId));
+}
 
 export function getHeroRigManifestPath(gender: 'boy' | 'girl'): string | null {
   return HERO_RIG_MANIFESTS[gender] ?? null;
@@ -54,13 +68,14 @@ export function getNpcAssetPath(npcKey: NpcKey): string {
 }
 
 /**
- * Tier 1 & 2: Prewarm the exact minimal texture bundle required by `mapId`
- * into PixiJS GPU texture cache before revealing the stage.
+ * Tier 1 & 2: Prewarm the exact minimal texture + Rig2D bundle required by `mapId`
+ * into PixiJS GPU texture cache before revealing the stage, reporting real progress.
  */
 export async function prewarmOverworldScene(
   mapId: MapId,
   gender: 'boy' | 'girl',
   followSpeciesId: string,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<void> {
   const mapDef = MAPS[mapId];
   if (!mapDef) return;
@@ -85,13 +100,34 @@ export async function prewarmOverworldScene(
     }
   }
 
-  const rigPromises: Array<Promise<void>> = [];
-  const heroRig = getHeroRigManifestPath(gender);
-  if (heroRig) rigPromises.push(prewarmRig2D(heroRig));
-  const petRig = getSpeciesRigManifestPath(followSpeciesId);
-  if (petRig) rigPromises.push(prewarmRig2D(petRig));
+  // Expand Rig2D part textures into the same tracked asset pool for accurate progress!
+  const heroRigPath = getHeroRigManifestPath(gender);
+  const petRigPath = getSpeciesRigManifestPath(followSpeciesId);
+  const [heroManifest, petManifest] = await Promise.all([
+    heroRigPath ? loadRig2DManifest(heroRigPath) : Promise.resolve(null),
+    petRigPath ? loadRig2DManifest(petRigPath) : Promise.resolve(null),
+  ]);
+  if (heroManifest) {
+    for (const p of heroManifest.parts) paths.add(p.path);
+  }
+  if (petManifest) {
+    for (const p of petManifest.parts) paths.add(p.path);
+  }
 
-  await Promise.all([...Array.from(paths, (p) => loadV2Texture(p)), ...rigPromises]);
+  const list = Array.from(paths);
+  const total = list.length;
+  let done = 0;
+  onProgress?.(0, total);
+
+  await Promise.all(
+    list.map(async (p) => {
+      await loadV2Texture(p);
+      done += 1;
+      onProgress?.(done, total);
+    }),
+  );
+
+  warmSceneKeys.add(sceneWarmKey(mapId, gender, followSpeciesId));
 }
 
 /**

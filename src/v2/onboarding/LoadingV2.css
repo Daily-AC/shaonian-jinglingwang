@@ -191,11 +191,11 @@
 /* Borderless floating tip text (zero rectangular bottom plaque!) */
 .v2-ld-tip-btn {
   position: absolute;
-  bottom: 58px;
+  bottom: calc(58px + var(--v2-inset-y, 0px));
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
-  max-width: 1120px;
+  max-width: calc(100% - 2 * var(--v2-inset-x, 0px) - 80px);
   min-height: 44px;
   padding: 6px 18px;
   display: inline-flex;
@@ -241,7 +241,7 @@
 
 .v2-ld-micro-hint {
   position: absolute;
-  bottom: 20px;
+  bottom: calc(20px + var(--v2-inset-y, 0px));
   left: 0;
   right: 0;
   margin: 0;
@@ -256,7 +256,7 @@
 /* When error/complete CTA row is active, lower tip slightly to preserve generous vertical breathing */
 .v2-ld-root--error .v2-ld-tip-btn,
 .v2-ld-root--complete .v2-ld-tip-btn {
-  bottom: 24px;
+  bottom: calc(24px + var(--v2-inset-y, 0px));
 }
 
 .v2-ld-root.is-reduced-motion .v2-ld-tip-btn {

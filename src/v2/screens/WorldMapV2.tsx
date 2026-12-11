@@ -258,7 +258,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
     () => {
       setTouchSelectedMapId(null);
     },
-    32,
+    72,
   );
   useV2EscapeHatch(
     'v2-world-map-root',
@@ -266,7 +266,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
     () => {
       handleClose();
     },
-    28,
+    68,
   );
   useV2FocusTrap(rootRef, status === 'ready');
 

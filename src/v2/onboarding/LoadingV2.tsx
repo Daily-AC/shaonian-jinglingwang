@@ -45,7 +45,9 @@ export interface LoadingV2Props {
   /** Destination backdrop art (`boot` splash art or target map vista) */
   backdropPath?: string;
   /** Custom primary status copy while loading */
-  title?: string;
+  statusHeading?: string;
+  /** Optional scene-specific async prewarm task (reuses 9-ball progress bar for cold map loads) */
+  customLoader?: (onProgress: (percent: number, detail: string) => void) => Promise<void>;
   /** Automatically invoke `onComplete` after the 100% golden domino wave */
   autoProceedOnComplete?: boolean;
   /** Proceed into next game scene */
@@ -107,7 +109,8 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
   initialProgress = 64,
   pack = 'boot',
   backdropPath = './assets/maps/splash_cover.jpg',
-  title,
+  statusHeading,
+  customLoader,
   autoProceedOnComplete = true,
   onComplete,
   onExit,
@@ -115,6 +118,9 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
 }) => {
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<LoadingPixiController | null>(null);
+  const customLoaderRef = useRef(customLoader);
+  customLoaderRef.current = customLoader;
+  const hasCustomLoader = Boolean(customLoader);
   const runAbortRef = useRef<AbortController | null>(null);
   const rafRef = useRef<number | null>(null);
   const autoProceedTimerRef = useRef<number | null>(null);
@@ -140,7 +146,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
   const [statusLabel, setStatusLabel] = useState<string>(() => {
     if (presetState === 'complete') return '精灵世界已准备就绪！';
     if (presetState === 'error') return '部分资源加载超时，请检查网络后重试';
-    return demoLabelForPercent(initialComputedPct, title);
+    return demoLabelForPercent(initialComputedPct, statusHeading);
   });
   const [metaText, setMetaText] = useState<string>('');
   const [tipIndex, setTipIndex] = useState(0);
@@ -260,7 +266,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       const p = Math.max(5, Math.min(95, initialProgress));
       setPercent(p);
       setStatus('loading');
-      setStatusLabel(demoLabelForPercent(p, title));
+      setStatusLabel(demoLabelForPercent(p, statusHeading));
       setMetaText('已缓存 15.2 / 24.0 MB · 4.8 MB/s');
       return undefined;
     }
@@ -281,18 +287,64 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       return undefined;
     }
 
+    if (effectivePreset === 'live' && hasCustomLoader && customLoaderRef.current) {
+      let aborted = false;
+      const startedAt = performance.now();
+      setPercent(8);
+      setStatus('loading');
+      setStatusLabel(statusHeading ?? '正在载入场景资源……');
+      setMetaText('正在加载贴图与骨骼资源……');
+
+      void customLoaderRef.current((rawPct, detail) => {
+        if (aborted) return;
+        setPercent(Math.max(8, Math.min(98, Math.round(rawPct))));
+        if (detail) setMetaText(detail);
+      })
+        .then(() => {
+          if (aborted) return;
+          const elapsed = performance.now() - startedAt;
+          if (elapsed < 340 && !quality.reducedMotionActive) {
+            const sweepStart = performance.now();
+            const sweep = (now: number): void => {
+              if (aborted) return;
+              const t = Math.min(1, (now - sweepStart) / 360);
+              const eased = 1 - (1 - t) * (1 - t);
+              setPercent(Math.round(24 + eased * 76));
+              if (t < 1) {
+                rafRef.current = requestAnimationFrame(sweep);
+              } else {
+                markComplete('场景资源加载完成');
+              }
+            };
+            rafRef.current = requestAnimationFrame(sweep);
+          } else {
+            markComplete('场景资源加载完成');
+          }
+        })
+        .catch(() => {
+          if (aborted) return;
+          setStatus('error');
+          setStatusLabel('场景资源加载受阻，可点击重试或直接进入');
+        });
+
+      return () => {
+        aborted = true;
+        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      };
+    }
+
     if (effectivePreset === 'live') {
       const ac = new AbortController();
       runAbortRef.current = ac;
       const startedAt = performance.now();
       setPercent(4);
       setStatus('loading');
-      setStatusLabel(title ?? '正在检测本地资源缓存……');
+      setStatusLabel(statusHeading ?? '正在检测本地资源缓存……');
       setMetaText('');
 
       void preloadAssets({
         pack,
-        title,
+        title: statusHeading,
         signal: ac.signal,
         onProgress: (snap: AssetPreloadSnapshot) => {
           if (ac.signal.aborted) return;
@@ -360,7 +412,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
     const startTs = performance.now();
     setPercent(0);
     setStatus('loading');
-    setStatusLabel(demoLabelForPercent(0, title));
+    setStatusLabel(demoLabelForPercent(0, statusHeading));
     setMetaText('');
 
     const tickDemo = (now: number): void => {
@@ -372,7 +424,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
           : 0.78 + ((rawT - 0.72) / 0.28) * 0.22;
       const pct = Math.min(100, Math.round(eased * 100));
       setPercent(pct);
-      setStatusLabel(demoLabelForPercent(pct, title));
+      setStatusLabel(demoLabelForPercent(pct, statusHeading));
       const simMb = (pct / 100) * 24.0;
       setMetaText(pct < 100 ? `已缓存 ${simMb.toFixed(1)} / 24.0 MB · 4.6 MB/s` : '本地资源缓存完整 · 下次进入秒开');
 
@@ -389,7 +441,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       if (exitFadeTimerRef.current) window.clearTimeout(exitFadeTimerRef.current);
       if (autoProceedTimerRef.current) window.clearTimeout(autoProceedTimerRef.current);
     };
-  }, [presetState, initialProgress, pack, title, runKey, markComplete, quality.reducedMotionActive]);
+  }, [presetState, initialProgress, pack, statusHeading, hasCustomLoader, runKey, markComplete, quality.reducedMotionActive]);
 
   // Keyboard support: Space hops companion while loading, or confirms when 100% ready
   useEffect(() => {

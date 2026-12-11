@@ -105,6 +105,7 @@ export interface OverworldStageController {
   walkToLogicPoint: (lx: number, ly: number, onArrive?: () => void) => void;
   walkToPortal: (targetMap: MapId) => boolean;
   walkToNearestWild: () => boolean;
+  setDialogueActive: (active: boolean) => void;
   showSpeechBubble: (text: string) => void;
   playHealSparkle: () => void;
   setQuality: (quality: V2QualityState) => void;
@@ -268,6 +269,7 @@ export async function mountOverworldStage(
   let petLy = heroLy + 8;
   let petFacingLeft = false;
   let petSideSign: 1 | -1 = -1;
+  let dialogueActive = false;
 
   const keysHeld = new Set<string>();
   const activeTweens: gsap.core.Tween[] = [];
@@ -277,6 +279,7 @@ export async function mountOverworldStage(
     npc: NpcDef;
     container: Container;
     sprite: Sprite;
+    baseScaleXAbs: number;
     baseScaleY: number;
     phase: number;
   }> = [];
@@ -293,6 +296,7 @@ export async function mountOverworldStage(
       walkToLogicPoint: () => {},
       walkToPortal: () => false,
       walkToNearestWild: () => false,
+      setDialogueActive: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       setQuality: () => {},
@@ -326,6 +330,7 @@ export async function mountOverworldStage(
       walkToLogicPoint: () => {},
       walkToPortal: () => false,
       walkToNearestWild: () => false,
+      setDialogueActive: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       setQuality: () => {},
@@ -362,6 +367,7 @@ export async function mountOverworldStage(
       walkToLogicPoint: () => {},
       walkToPortal: () => false,
       walkToNearestWild: () => false,
+      setDialogueActive: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       setQuality: () => {},
@@ -452,6 +458,7 @@ export async function mountOverworldStage(
         walkToLogicPoint: () => {},
         walkToPortal: () => false,
         walkToNearestWild: () => false,
+        setDialogueActive: () => {},
         showSpeechBubble: () => {},
         playHealSparkle: () => {},
         setQuality: () => {},
@@ -611,6 +618,7 @@ export async function mountOverworldStage(
   };
 
   const walkToLogicPoint = (lx: number, ly: number, onArrive?: () => void): void => {
+    if (dialogueActive) return;
     const clamped = clampToWalkBounds(lx, ly, currentMap.walkBounds);
     walkTarget = clamped;
     onArriveCallback = onArrive ?? null;
@@ -618,6 +626,7 @@ export async function mountOverworldStage(
   };
 
   bgSprite.on('pointertap', (ev) => {
+    if (dialogueActive) return;
     const local = ev.getLocalPosition(worldRoot);
     walkToLogicPoint(toLogicX(local.x), toLogicY(local.y));
   });
@@ -667,6 +676,8 @@ export async function mountOverworldStage(
     }
   };
 
+  const clearHoverCues: Array<() => void> = [];
+
   const clearSceneEntities = (): void => {
     portalLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     hotspotLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
@@ -676,6 +687,7 @@ export async function mountOverworldStage(
     hotspotSparks.length = 0;
     npcNodes.length = 0;
     wildActors.length = 0;
+    clearHoverCues.length = 0;
   };
 
   const populateMapScene = async (
@@ -683,9 +695,26 @@ export async function mountOverworldStage(
     spawnX?: number,
     spawnY?: number,
   ): Promise<void> => {
+    // 100% atomic pre-load BEFORE clearing the previous scene so ZERO half-empty frame ever draws!
     await prewarmOverworldScene(map.id, opts.playerGender, followSpeciesId);
     if (destroyed) return;
 
+    const visibleWildCount = Math.min(4, map.maxVisibleWild, map.wildSpawns.length > 0 ? 4 : 0);
+    const [bgTex, npcTexList, wildTexList] = await Promise.all([
+      loadV2Texture(map.bgImage),
+      Promise.all(map.npcs.map((n) => loadV2Texture(getNpcAssetPath(n.npcKey)))),
+      Promise.all(
+        Array.from({ length: visibleWildCount }, (_, i) => {
+          const def = map.wildSpawns[i % map.wildSpawns.length]!;
+          const isShiny = Boolean(def.shinyChance && i === 0 && def.shinyChance >= 0.08);
+          return loadV2Texture(getSpriteAssetPath(def.speciesId, isShiny));
+        }),
+      ),
+      loadFollowPetVisual(followSpeciesId),
+    ]);
+    if (destroyed) return;
+
+    // Now swap EVERY layer synchronously in one atomic frame!
     clearSceneEntities();
     bubbleBox.visible = false;
     if (bubbleTimer !== null) {
@@ -697,8 +726,6 @@ export async function mountOverworldStage(
     walkTarget = null;
     onArriveCallback = null;
 
-    const bgTex = await loadV2Texture(map.bgImage);
-    if (destroyed) return;
     if (bgTex) {
       bgSprite.texture = bgTex;
       bgSprite.width = OVERWORLD_W;
@@ -793,8 +820,16 @@ export async function mountOverworldStage(
       sCont.cursor = 'pointer';
 
       const hit = new Graphics();
-      hit.circle(0, 0, 34).fill({ color: parseHexColor(colorHex, 0xffd252), alpha: 0.01 });
+      hit.circle(0, 0, 38).fill({ color: parseHexColor(colorHex, 0xffd252), alpha: 0.01 });
       sCont.addChild(hit);
+
+      const spotAura = new Graphics();
+      spotAura
+        .ellipse(0, 4, 34, 15)
+        .fill({ color: parseHexColor(colorHex, 0xffe478), alpha: 0.24 })
+        .stroke({ width: 2, color: 0xfff4b8, alpha: 0.85 });
+      spotAura.visible = false;
+      sCont.addChild(spotAura);
 
       if (texSpark) {
         const star = new Sprite(texSpark);
@@ -819,9 +854,11 @@ export async function mountOverworldStage(
 
       sCont.on('pointerover', () => {
         sCont.scale.set(1.1);
+        spotAura.visible = true;
       });
       sCont.on('pointerout', () => {
         sCont.scale.set(1);
+        spotAura.visible = false;
       });
       sCont.on('pointertap', (ev) => {
         ev.stopPropagation();
@@ -868,12 +905,12 @@ export async function mountOverworldStage(
       });
     }
 
-    // 3. Optically Grounded NPCs (Heroic 2013 anime scale: 152px)
+    // 3. Optically Grounded NPCs (Heroic 2013 anime scale: 152px, polite 92px dialogue spacing & hover affordance)
     for (let i = 0; i < map.npcs.length; i += 1) {
       const npc = map.npcs[i]!;
       const npcPath = getNpcAssetPath(npc.npcKey);
-      const tex = await loadV2Texture(npcPath);
-      if (destroyed || !tex) continue;
+      const tex = npcTexList[i] ?? null;
+      if (!tex) continue;
 
       const placement = resolveSpritePlacement(npcPath, 0, 0, NPC_TARGET_H, npc.facing === 'left');
       const nCont = new Container();
@@ -888,9 +925,17 @@ export async function mountOverworldStage(
         alpha: 0.34,
       });
 
+      const hoverRing = new Graphics();
+      hoverRing
+        .ellipse(0, 0, Math.max(38, placement.shadowRx + 10), Math.max(15, placement.shadowRy + 5))
+        .fill({ color: 0xffe066, alpha: 0.22 })
+        .stroke({ width: 2.5, color: 0xfff3a8, alpha: 0.9 });
+      hoverRing.visible = false;
+
       const sp = new Sprite(tex);
       sp.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
-      const scX = (placement.drawWidth / Math.max(1, tex.width)) * (npc.facing === 'left' ? -1 : 1);
+      const scXAbs = placement.drawWidth / Math.max(1, tex.width);
+      const scX = scXAbs * (npc.facing === 'left' ? -1 : 1);
       const scY = placement.drawHeight / Math.max(1, tex.height);
       sp.scale.set(scX, scY);
 
@@ -901,28 +946,63 @@ export async function mountOverworldStage(
       titleLabel.anchor.set(0.5, 1);
       titleLabel.position.set(0, -NPC_TARGET_H - 10);
 
-      nCont.addChild(sh, sp, titleLabel);
+      // Clear dialogue affordance hint on hover (`点击交谈`)
+      const talkCue = new Text({
+        text: '✦ 点击交谈',
+        style: createCartoonLabelStyle('#fffef4', 15),
+      });
+      talkCue.anchor.set(0.5, 1);
+      talkCue.position.set(0, -NPC_TARGET_H - 32);
+      talkCue.visible = false;
+
+      nCont.addChild(sh, hoverRing, sp, titleLabel, talkCue);
+
+      const resetNpcHover = (): void => {
+        titleLabel.scale.set(1);
+        hoverRing.visible = false;
+        talkCue.visible = false;
+      };
+      clearHoverCues.push(resetNpcHover);
 
       nCont.on('pointerover', () => {
-        titleLabel.scale.set(1.07);
+        if (dialogueActive) return;
+        titleLabel.scale.set(1.06);
+        hoverRing.visible = true;
+        talkCue.visible = true;
       });
-      nCont.on('pointerout', () => {
-        titleLabel.scale.set(1);
-      });
+      nCont.on('pointerout', resetNpcHover);
       nCont.on('pointertap', (ev) => {
         ev.stopPropagation();
-        const standX = npc.x + (heroLx < npc.x ? -58 : 58);
-        const standY = npc.y + 14;
-        walkToLogicPoint(standX, standY, () => opts.onInteractNpc(npc));
+        if (dialogueActive) return;
+        const preferredSide = heroLx <= npc.x ? -1 : 1;
+        const candA = clampToWalkBounds(npc.x + preferredSide * 92, npc.y + 12, map.walkBounds);
+        const candB = clampToWalkBounds(npc.x - preferredSide * 92, npc.y + 12, map.walkBounds);
+        const standPt =
+          Math.abs(candA.x - npc.x) >= 74 || Math.abs(candA.x - npc.x) >= Math.abs(candB.x - npc.x)
+            ? candA
+            : candB;
+        walkToLogicPoint(standPt.x, standPt.y, () => {
+          // Turn hero and NPC politely face-to-face before opening Dialogue Theater!
+          heroFacingLeft = heroLx > npc.x;
+          heroFacingBack = false;
+          sp.scale.x = scXAbs * (heroLx < npc.x ? -1 : 1);
+          opts.onInteractNpc(npc);
+        });
       });
 
       actorLayer.addChild(nCont);
-      npcNodes.push({ npc, container: nCont, sprite: sp, baseScaleY: scY, phase: i * 1.1 });
+      npcNodes.push({
+        npc,
+        container: nCont,
+        sprite: sp,
+        baseScaleXAbs: scXAbs,
+        baseScaleY: scY,
+        phase: i * 1.1,
+      });
     }
 
     // 4. Lively Patrolling Wild Spawns on outdoor/wild maps
     // Enforces clean separation from NPCs, Hero spawn, Portals & fellow spawns so labels never collide!
-    const visibleWildCount = Math.min(4, map.maxVisibleWild, map.wildSpawns.length > 0 ? 4 : 0);
     const occupiedPts: Array<{ x: number; y: number }> = [
       { x: heroLx, y: heroLy },
       { x: petLx, y: petLy },
@@ -933,8 +1013,8 @@ export async function mountOverworldStage(
       const def = map.wildSpawns[i % map.wildSpawns.length]!;
       const isShiny = Boolean(def.shinyChance && i === 0 && def.shinyChance >= 0.08);
       const spPath = getSpriteAssetPath(def.speciesId, isShiny);
-      const tex = await loadV2Texture(spPath);
-      if (destroyed || !tex) continue;
+      const tex = wildTexList[i] ?? null;
+      if (!tex) continue;
 
       const spMeta = getSpecies(def.speciesId);
       const level = Math.round((def.minLevel + def.maxLevel) / 2);
@@ -997,7 +1077,22 @@ export async function mountOverworldStage(
       lbl.anchor.set(0.5, 1);
       lbl.position.set(0, -WILD_TARGET_H - 8);
 
-      wCont.addChild(sh, sp, lbl);
+      const wildRing = new Graphics();
+      wildRing
+        .ellipse(0, 0, Math.max(30, placement.shadowRx + 8), Math.max(12, placement.shadowRy + 4))
+        .fill({ color: isShiny ? 0xffd24c : 0xf97316, alpha: 0.25 })
+        .stroke({ width: 2.2, color: isShiny ? 0xfff3a8 : 0xffb380, alpha: 0.92 });
+      wildRing.visible = false;
+
+      const battleCue = new Text({
+        text: '⚔ 点击对战',
+        style: createCartoonLabelStyle('#ffcf86', 15),
+      });
+      battleCue.anchor.set(0.5, 1);
+      battleCue.position.set(0, -WILD_TARGET_H - 28);
+      battleCue.visible = false;
+
+      wCont.addChild(sh, wildRing, sp, lbl, battleCue);
 
       const enc: WildOverworldEncounter = {
         speciesId: def.speciesId,
@@ -1021,8 +1116,23 @@ export async function mountOverworldStage(
         baseScaleY: scY,
       };
 
+      const resetWildHover = (): void => {
+        wildRing.visible = false;
+        battleCue.visible = false;
+        lbl.scale.set(1);
+      };
+      clearHoverCues.push(resetWildHover);
+
+      wCont.on('pointerover', () => {
+        if (dialogueActive) return;
+        wildRing.visible = true;
+        battleCue.visible = true;
+        lbl.scale.set(1.06);
+      });
+      wCont.on('pointerout', resetWildHover);
       wCont.on('pointertap', (ev) => {
         ev.stopPropagation();
+        if (dialogueActive) return;
         walkToLogicPoint(wildNode.lx, wildNode.ly + 14, () => opts.onEncounterWild(enc));
       });
 
@@ -1031,7 +1141,6 @@ export async function mountOverworldStage(
     }
 
     seedAmbientMotes(map);
-    await loadFollowPetVisual(followSpeciesId);
   };
 
   await populateMapScene(currentMap);
@@ -1044,6 +1153,7 @@ export async function mountOverworldStage(
       walkToLogicPoint: () => {},
       walkToPortal: () => false,
       walkToNearestWild: () => false,
+      setDialogueActive: () => {},
       showSpeechBubble: () => {},
       playHealSparkle: () => {},
       setQuality: () => {},
@@ -1064,6 +1174,7 @@ export async function mountOverworldStage(
   opts.onReady?.({ backend: stageHandle.backend, mapId: currentMapId });
 
   const onKeyDown = (ev: KeyboardEvent): void => {
+    if (dialogueActive) return;
     const tag = (ev.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     const k = ev.key.toLowerCase();
@@ -1270,7 +1381,10 @@ export async function mountOverworldStage(
               const crowdsHero =
                 Math.hypot(heroLx - nextPt.x, heroLy - nextPt.y) < 115 ||
                 Math.hypot(petLx - nextPt.x, petLy - nextPt.y) < 95;
-              if (!crowdsPeer && !crowdsNpc && !crowdsHero) {
+              const crowdsPortal = currentMap.portals.some(
+                (p) => Math.hypot(p.x - nextPt.x, p.y - nextPt.y) < 120,
+              );
+              if (!crowdsPeer && !crowdsNpc && !crowdsHero && !crowdsPortal) {
                 w.targetLx = nextPt.x;
                 w.targetLy = nextPt.y;
                 break;
@@ -1351,6 +1465,15 @@ export async function mountOverworldStage(
         // Arrive beside the wild spirit ready to tap or battle!
       });
       return true;
+    },
+    setDialogueActive: (active) => {
+      dialogueActive = active;
+      if (active) {
+        walkTarget = null;
+        onArriveCallback = null;
+        keysHeld.clear();
+        for (const fn of clearHoverCues) fn();
+      }
     },
     showSpeechBubble: (text) => {
       if (destroyed || !text.trim()) return;

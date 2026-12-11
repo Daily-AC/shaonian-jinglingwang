@@ -1,0 +1,230 @@
+/* ==========================================================================
+   V2 3.2 RPG NPC Dialogue Theater (.v2-dlg-*)
+   100% genuine native-RGBA hand-painted chrome (`dialogue_box_v2.png`,
+   `dialogue_nameplate_v2.png`, `dialogue_choice_btn.png`), grounded half-body
+   portrait with zero bottom leak, inset-aware for 16:9 & 16:10 fullscreen.
+   ========================================================================== */
+
+.v2-dlg-layer {
+  position: absolute;
+  left: calc(28px + var(--v2-inset-x, 0px));
+  right: calc(28px + var(--v2-inset-x, 0px));
+  bottom: calc(16px + var(--v2-inset-y, 0px));
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+/* Action choice plaques stacked cleanly above the right side of the dialogue frame */
+.v2-dlg-choices {
+  width: min(980px, 100%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding-right: 12px;
+  pointer-events: auto;
+}
+
+.v2-dlg-choice-btn {
+  position: relative;
+  min-width: 176px;
+  height: 48px;
+  padding: 0 28px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  filter: drop-shadow(0 6px 12px rgba(10, 20, 42, 0.52));
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.v2-dlg-choice-btn:hover {
+  transform: translateY(-2px) scale(1.04);
+  filter: drop-shadow(0 8px 16px rgba(255, 210, 92, 0.55));
+}
+
+.v2-dlg-choice-btn:focus-visible {
+  outline: 2px solid #ffe46b;
+  outline-offset: 2px;
+}
+
+.v2-dlg-choice-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-dlg-choice-label {
+  position: relative;
+  z-index: 1;
+  font-size: 16px;
+  font-weight: 900;
+  color: #fffef5;
+  white-space: nowrap;
+  text-shadow: 0 2px 4px rgba(8, 16, 34, 0.72);
+}
+
+.v2-dlg-choice-btn--primary .v2-dlg-choice-label {
+  color: #ffe680;
+}
+
+/* Dialogue stage wrapper anchoring portrait + nameplate + box */
+.v2-dlg-stage {
+  position: relative;
+  width: min(980px, 100%);
+  height: 184px;
+  pointer-events: auto;
+}
+
+/* Grounded half-body NPC portrait: sits IN FRONT OF left dialogue plate & clips flush at bottom gold bezel! */
+.v2-dlg-portrait-clip {
+  position: absolute;
+  left: 22px;
+  bottom: 18px;
+  width: 204px;
+  height: 266px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  filter: drop-shadow(0 8px 14px rgba(8, 16, 34, 0.58));
+}
+
+.v2-dlg-portrait-img {
+  width: 196px;
+  height: auto;
+  max-height: 300px;
+  object-fit: contain;
+  object-position: top center;
+  transform: translateY(10px);
+}
+
+/* Sculpted Speaker Nameplate overlapping top edge of dialogue box */
+.v2-dlg-nameplate {
+  position: absolute;
+  left: 220px;
+  top: -22px;
+  min-width: 236px;
+  height: 46px;
+  padding: 0 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(10, 20, 42, 0.52));
+}
+
+.v2-dlg-nameplate-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  z-index: 0;
+}
+
+.v2-dlg-speaker-text {
+  position: relative;
+  z-index: 1;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #fffef5;
+  white-space: nowrap;
+  text-shadow: 0 2px 4px rgba(8, 16, 34, 0.72);
+}
+
+.v2-dlg-speaker-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffde7a;
+}
+
+/* Main Dialogue Box Plate */
+.v2-dlg-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  z-index: 3;
+  filter: drop-shadow(0 10px 22px rgba(8, 16, 34, 0.58));
+}
+
+.v2-dlg-box:focus-visible {
+  outline: 2px solid #ffe46b;
+  outline-offset: 2px;
+}
+
+.v2-dlg-box-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-dlg-body {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  padding: 34px 44px 20px 232px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+}
+
+.v2-dlg-text {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.58;
+  font-weight: 800;
+  color: #fffef6;
+  text-shadow: 0 2px 4px rgba(8, 14, 30, 0.75);
+}
+
+.v2-dlg-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v2-dlg-page {
+  font-size: 15px;
+  font-weight: 800;
+  color: #9dc2eb;
+}
+
+@keyframes v2DlgPulse {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+
+.v2-dlg-continue {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffe27a;
+  animation: v2DlgPulse 1.3s ease-in-out infinite;
+}

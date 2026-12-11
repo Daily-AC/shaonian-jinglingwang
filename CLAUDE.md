@@ -31,6 +31,7 @@ last-reviewed: 2026-12-07
 | 功能开发 / Bug 修复 | `.acceptance/notes.md` → 对应 `research/spec/*.json` → 源码 |
 | UI / 布局 / 文案改动 | `.acceptance/notes.md`（5 条铁律）→ `research/bible/09_player_copy_purge_audit.md` |
 | 2013 原版 UI/UX 分波还原 | `docs/adr/2026-12-10-2013-ui-ux-reconstruction-methodology.md` → `agents/skills/ui-reconstruct-2013/SKILL.md` |
+| V2 角色/精灵 60fps 骨骼动画 | `docs/rig2d-pipeline.md` → `scripts/rig2d-pack.py` → `src/v2/runtime/rig2d.ts` |
 | 反馈巡检 / 自动化内循环 | `docs/adr/2026-12-07-inner-outer-loop.md` → `agents/skills/inner-loop/SKILL.md` |
 | 存档 / 同步 / 服务端权威演进 | `docs/adr/2026-12-09-cloud-authoritative-save-architecture.md` → `src/engine/slotEntryFlow.ts` |
 | 独立 UI/UX 审查 | `agents/skills/ui-ux-reviewer/SKILL.md` |

@@ -19,7 +19,10 @@ import {
   type V2PixiStageHandle,
   type V2RendererBackend,
 } from './runtime/pixiApp.ts';
-import { prewarmOverworldScene } from './runtime/scenePrewarmer.ts';
+import {
+  isOverworldSceneWarm,
+  prewarmOverworldScene,
+} from './runtime/scenePrewarmer.ts';
 import { prewarmWorldMapTextures } from './screens/worldMapStage.ts';
 import {
   createV2Timeline,
@@ -185,6 +188,10 @@ const SHOWCASE_SPRITES: ReadonlyArray<{ id: string; label: string; path: string;
 export const V2Root: React.FC = () => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [stageScale, setStageScale] = useState(1);
+  const [stageInsetX, setStageInsetX] = useState(0);
+  const [stageInsetY, setStageInsetY] = useState(0);
+  const [loadingTitle, setLoadingTitle] = useState<string | undefined>(undefined);
+  const [loadingTargetMap, setLoadingTargetMap] = useState<MapId | null>(null);
   const [screenMode, setScreenMode] = useState<V2ScreenMode>(() => readInitialV2Mode());
   const [backend, setBackend] = useState<V2RendererBackend>('webgl');
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
@@ -251,8 +258,12 @@ export const V2Root: React.FC = () => {
   const [evPool, setEvPool] = useState<number>(120);
   const [megaCandidateId, setMegaCandidateId] = useState<string | undefined>(undefined);
 
-  // 1.1 World Map & 3.1 Overworld / Home state
+  // 1.1 World Map & 3.1/3.2 Overworld / Home state
   const [currentMapId, setCurrentMapId] = useState<MapId>(() => readInitialMapId(readInitialV2Mode()));
+  const [lastOutdoorMapId, setLastOutdoorMapId] = useState<MapId>(() => {
+    const initial = readInitialMapId(readInitialV2Mode());
+    return initial === 'home' ? 'route11' : initial;
+  });
   const [worldMapOverlayOpen, setWorldMapOverlayOpen] = useState(false);
   const [playerPearls, setPlayerPearls] = useState(4280);
   const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
@@ -261,12 +272,14 @@ export const V2Root: React.FC = () => {
 
   const followSpeciesId = activeTrainer?.partyPreview?.[0]?.speciesId ?? starterChoice;
 
-  // Tier 1 & 2 Load-Before-Switch: while LoadingV2 plays, warm target Overworld + WorldMap into Pixi GPU cache
+  // Tier 1 & 2 Load-Before-Switch: while boot LoadingV2 plays, warm target Overworld + WorldMap into Pixi GPU cache
   useEffect(() => {
     if (screenMode !== 'loading') return;
-    void prewarmOverworldScene(currentMapId, playerGender, followSpeciesId);
+    if (!loadingTargetMap) {
+      void prewarmOverworldScene(currentMapId, playerGender, followSpeciesId);
+    }
     void prewarmWorldMapTextures(playerGender);
-  }, [screenMode, currentMapId, playerGender, followSpeciesId]);
+  }, [screenMode, loadingTargetMap, currentMapId, playerGender, followSpeciesId]);
 
   const ownedBadges = useMemo(() => ['badge_victory', 'badge_flame'], []);
   const activeQuestTargetMapId: MapId = 'qijie';
@@ -277,24 +290,65 @@ export const V2Root: React.FC = () => {
     return subscribeV2Quality(setQuality);
   }, []);
 
-  // Responsive 16:9 viewport fit (letterboxed cleanly without clipping)
+  // Full-bleed responsive scaling: eliminates top/bottom black bars on MacBook 16:10 & ultrawide
+  // for inset-aware live world/home/loading scenes while preserving exact 1280×720 safe coords!
+  const isFullBleedScreen =
+    (screenMode === 'world_hud' || screenMode === 'home_hud' || screenMode === 'loading') &&
+    !worldMapOverlayOpen;
+
   useEffect(() => {
     const updateScale = () => {
       const vw = window.innerWidth || STAGE_W;
       const vh = window.innerHeight || STAGE_H;
-      setStageScale(Math.max(0.25, Math.min(vw / STAGE_W, vh / STAGE_H)));
+      const containScale = Math.min(vw / STAGE_W, vh / STAGE_H);
+      const coverScale = Math.max(vw / STAGE_W, vh / STAGE_H);
+      const aspect = vw / Math.max(1, vh);
+      const useCover = isFullBleedScreen && aspect >= 1.32 && aspect <= 2.38;
+      const nextScale = Math.max(0.25, useCover ? coverScale : containScale);
+      setStageScale(nextScale);
+      if (useCover) {
+        setStageInsetX(Math.max(0, (STAGE_W - vw / nextScale) / 2));
+        setStageInsetY(Math.max(0, (STAGE_H - vh / nextScale) / 2));
+      } else {
+        setStageInsetX(0);
+        setStageInsetY(0);
+      }
     };
     updateScale();
     window.addEventListener('resize', updateScale);
     return () => window.removeEventListener('resize', updateScale);
-  }, []);
+  }, [isFullBleedScreen]);
+
+  // Smart map switcher: warm/cached maps switch instantaneously; cold uncached maps reuse 2.2
+  // 9-ball LoadingV2 with real texture+Rig2D progress so zero half-rendered scene ever flashes!
+  const navigateOverworldMap = useCallback(
+    (nextMapId: MapId) => {
+      if (nextMapId !== 'home') {
+        setLastOutdoorMapId(nextMapId);
+      }
+      setCurrentMapId(nextMapId);
+      if (isOverworldSceneWarm(nextMapId, playerGender, followSpeciesId)) {
+        setLoadingTargetMap(null);
+        setScreenMode(nextMapId === 'home' ? 'home_hud' : 'world_hud');
+        return;
+      }
+      const nextDef = MAPS[nextMapId];
+      setLoadingPreset('live');
+      setLoadingBackdrop(nextDef?.bgImage ?? './assets/maps/map_shanbei.jpg');
+      setLoadingTitle(`正在前往【${nextDef?.name ?? nextMapId}】……`);
+      setLoadingAutoProceed(true);
+      setLoadingTargetMap(nextMapId);
+      setScreenMode('loading');
+    },
+    [playerGender, followSpeciesId],
+  );
 
   // Keep global diagnostics synced across all V2 modes
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
       phase:
         screenMode === 'world_hud' || screenMode === 'home_hud'
-          ? '3.1'
+          ? '3.2'
           : screenMode === 'prologue' || screenMode === 'starter_select'
             ? '2.4'
             : screenMode === 'login' ||
@@ -449,14 +503,15 @@ export const V2Root: React.FC = () => {
 
   const handleWorldMapTravel = useCallback(
     (targetMapId: MapId) => {
-      void prewarmOverworldScene(targetMapId, playerGender, followSpeciesId);
-      setCurrentMapId(targetMapId);
       if (worldMapOverlayOpen) {
         setWorldMapOverlayOpen(false);
-        setScreenMode(targetMapId === 'home' ? 'home_hud' : 'world_hud');
+        navigateOverworldMap(targetMapId);
+        return;
       }
+      void prewarmOverworldScene(targetMapId, playerGender, followSpeciesId);
+      setCurrentMapId(targetMapId);
     },
-    [worldMapOverlayOpen, playerGender, followSpeciesId],
+    [worldMapOverlayOpen, navigateOverworldMap, playerGender, followSpeciesId],
   );
 
   const handleWorldMapReady = useCallback(
@@ -488,7 +543,13 @@ export const V2Root: React.FC = () => {
     <div className="v2-viewport" data-v2-root="1">
       <div
         className="v2-stage"
-        style={{ transform: `scale(${stageScale})` }}
+        style={
+          {
+            transform: `scale(${stageScale})`,
+            '--v2-inset-x': `${stageInsetX.toFixed(1)}px`,
+            '--v2-inset-y': `${stageInsetY.toFixed(1)}px`,
+          } as React.CSSProperties
+        }
         aria-label="少年精灵王 V2 纯净舞台"
       >
         {screenMode === 'splash' && (
@@ -656,11 +717,30 @@ export const V2Root: React.FC = () => {
             presetState={loadingPreset}
             initialProgress={loadingProgress}
             backdropPath={loadingBackdrop}
+            statusHeading={loadingTitle}
+            customLoader={
+              loadingTargetMap
+                ? (onProg) =>
+                    prewarmOverworldScene(
+                      loadingTargetMap,
+                      playerGender,
+                      followSpeciesId,
+                      (done, total) => {
+                        const pct = total > 0 ? Math.round((done / total) * 100) : 100;
+                        onProg(pct, `已载入场景资源 ${done} / ${total} 项`);
+                      },
+                    )
+                : undefined
+            }
             autoProceedOnComplete={loadingAutoProceed}
             onComplete={() => {
+              setLoadingTargetMap(null);
+              setLoadingTitle(undefined);
               setScreenMode(currentMapId === 'home' ? 'home_hud' : 'world_hud');
             }}
             onExit={() => {
+              setLoadingTargetMap(null);
+              setLoadingTitle(undefined);
               setScreenMode('hub');
             }}
             onStageReady={handleBattleReady}
@@ -670,15 +750,13 @@ export const V2Root: React.FC = () => {
         {(screenMode === 'world_hud' || screenMode === 'home_hud') && (
           <OverworldV2
             mapId={currentMapId}
+            lastOutdoorMapId={lastOutdoorMapId}
             playerName={activeTrainer?.playerName ?? '星焰少年'}
             playerGender={playerGender}
             followSpeciesId={followSpeciesId}
             pearls={playerPearls}
             badgeCount={activeTrainer?.badgeCount ?? ownedBadges.length}
-            onMapChange={(nextId) => {
-              setCurrentMapId(nextId);
-              setScreenMode(nextId === 'home' ? 'home_hud' : 'world_hud');
-            }}
+            onMapChange={navigateOverworldMap}
             onOpenWorldMap={() => {
               setSimulateMapError(null);
               setWorldMapOverlayOpen(true);
@@ -799,34 +877,31 @@ export const V2Root: React.FC = () => {
                   type="button"
                   className="v2-btn v2-btn--primary"
                   onClick={() => {
-                    setCurrentMapId('shanbei');
                     setWorldMapOverlayOpen(false);
-                    setScreenMode('world_hud');
+                    navigateOverworldMap('shanbei');
                   }}
                 >
-                  3.1 大世界舞台（扇贝镇）
+                  3.2 大世界舞台（扇贝镇）
                 </button>
                 <button
                   type="button"
                   className="v2-btn v2-btn--primary"
                   onClick={() => {
-                    setCurrentMapId('route11');
                     setWorldMapOverlayOpen(false);
-                    setScreenMode('world_hud');
+                    navigateOverworldMap('route11');
                   }}
                 >
-                  3.1 野外明雷（11号公路）
+                  3.2 野外明雷（11号公路）
                 </button>
                 <button
                   type="button"
                   className="v2-btn v2-btn--primary"
                   onClick={() => {
-                    setCurrentMapId('home');
                     setWorldMapOverlayOpen(false);
-                    setScreenMode('home_hud');
+                    navigateOverworldMap('home');
                   }}
                 >
-                  3.1 我的小屋舞台
+                  3.2 我的小屋舞台
                 </button>
                 <button
                   type="button"
