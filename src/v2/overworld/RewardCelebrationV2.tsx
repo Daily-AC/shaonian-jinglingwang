@@ -36,6 +36,7 @@ export interface RewardSecondaryAction {
 export interface RewardCelebrationV2Props {
   reward: RewardCelebrationPayload;
   reducedMotion: boolean;
+  variant?: 'default' | 'sunny';
   primaryLabel?: string;
   secondaryAction?: RewardSecondaryAction;
   onDismiss: () => void;
@@ -51,10 +52,12 @@ const REWARD_ICON_PATH: Record<RewardIconKind, string> = {
 export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
   reward,
   reducedMotion,
+  variant = 'default',
   primaryLabel = '开心收下',
   secondaryAction,
   onDismiss,
 }) => {
+  const isSunny = variant === 'sunny';
   const playClick = (): void => {
     try {
       audio.playSfx('click');
@@ -81,7 +84,7 @@ export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
 
   return (
     <div
-      className={`v2-rwd-backdrop${reducedMotion ? ' v2-rwd-reduced' : ''}`}
+      className={`v2-rwd-backdrop${isSunny ? ' v2-rwd-backdrop--sunny' : ''}${reducedMotion ? ' v2-rwd-reduced' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={reward.heading}
@@ -89,8 +92,20 @@ export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
       onClick={handleEscape}
     >
       <div className="v2-rwd-card" onClick={(ev) => ev.stopPropagation()}>
+        {isSunny && (
+          <img
+            src={assetUrl('./assets/v2/loading/loading_spark_star.png')}
+            alt=""
+            className="v2-rwd-card-sunburst"
+            aria-hidden="true"
+          />
+        )}
         <img
-          src={assetUrl('./assets/v2/overworld/hud_drawer_panel.png')}
+          src={assetUrl(
+            isSunny
+              ? './assets/v2/onboarding/sunny_auth_card.png'
+              : './assets/v2/overworld/hud_drawer_panel.png',
+          )}
           alt=""
           className="v2-rwd-frame-bg"
           aria-hidden="true"
@@ -142,7 +157,11 @@ export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
             onClick={handlePrimary}
           >
             <img
-              src={assetUrl('./assets/v2/overworld/dialogue_choice_btn.png')}
+              src={assetUrl(
+                isSunny
+                  ? './assets/v2/story/story_cta_amber.png'
+                  : './assets/v2/overworld/dialogue_choice_btn.png',
+              )}
               alt=""
               className="v2-rwd-confirm-bg"
               aria-hidden="true"
@@ -156,7 +175,15 @@ export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
               data-testid={secondaryAction.testId ?? 'v2-reward-secondary'}
               onClick={handleEscape}
             >
-              {secondaryAction.label}
+              {isSunny && (
+                <img
+                  src={assetUrl('./assets/v2/story/story_episode_ticket.png')}
+                  alt=""
+                  className="v2-rwd-secondary-bg"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="v2-rwd-secondary-label">{secondaryAction.label}</span>
             </button>
           )}
         </div>

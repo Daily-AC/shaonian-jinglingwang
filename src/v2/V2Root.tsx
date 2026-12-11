@@ -909,6 +909,7 @@ export const V2Root: React.FC = () => {
             episode={activeStoryEpisode}
             playerName={activeTrainer?.playerName ?? '星焰少年'}
             playerGender={playerGender}
+            starterId={starterChoice}
             reducedMotion={quality.reducedMotionActive}
             battleAlreadyWon={
               activeStoryEpisode.battleHook

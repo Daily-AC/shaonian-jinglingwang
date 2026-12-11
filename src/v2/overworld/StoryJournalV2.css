@@ -1,555 +1,637 @@
 /* ==========================================================================
-   V2 3.3 Editorial 10-Chapter × 90-Episode Storybook Journal (.v2-story-*)
-   Connected 10-chapter timeline strip, scenic map vista + grounded portrait,
-   single-row numbered episode picker (zero scroll walls), visual Pearl & Stamp
-   icons, generous bezel padding clearing all 4 mitered sapphire corners & notch.
+   V2 3.3r Sunlit Illustrated Adventure Scrapbook (.v2-sb-*)
+   Enforces `docs/v2-art-bible.md`:
+     - Airy sky-blue daytime scrim (rgba(24, 72, 134, 0.38)) — never dims town black
+     - Warm ivory-cream pages (#FDFAEE, L > 0.94) + #3E1F0D warm-brown ink typography
+     - 10 chapter bookmark flags strictly in anchor palette (gold / sky / honey-sand)
+     - Tilted taped polaroid + verbatim breakout NPC portrait + crimson wax seal
+     - 2-row scalloped postage-stamp tickets (strict 1:1 state mapping, zero gray dots)
+     - Cleanly separated secondary `去城镇` ticket & glowing `出发！` amber CTA
    ========================================================================== */
 
-.v2-story-backdrop {
+.v2-sb-backdrop {
   position: absolute;
   inset: 0;
   z-index: 32;
-  background-color: rgba(8, 14, 28, 0.72);
+  background-color: rgba(24, 72, 134, 0.42);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(20px + var(--v2-inset-y, 0px)) calc(26px + var(--v2-inset-x, 0px));
+  padding: calc(36px + var(--v2-inset-y, 0px)) calc(24px + var(--v2-inset-x, 0px))
+    calc(18px + var(--v2-inset-y, 0px));
   box-sizing: border-box;
 }
 
-.v2-story-frame {
+.v2-sb-shell {
   position: relative;
-  width: min(964px, 100%);
-  height: min(556px, 100%);
-  padding: 74px 72px 58px;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  filter: drop-shadow(0 18px 38px rgba(4, 10, 24, 0.76));
+  width: min(946px, 100%);
+  height: min(604px, 100%);
+  filter: drop-shadow(0 18px 34px rgba(24, 52, 92, 0.48));
 }
 
-.v2-story-frame-bg {
+/* 10 Top Bookmark Index Flags tucked neatly & symmetrically around the winged crest */
+.v2-sb-tabs {
+  position: absolute;
+  top: -34px;
+  left: 34px;
+  right: 34px;
+  height: 54px;
+  display: grid;
+  grid-template-columns: 1fr 276px 1fr;
+  align-items: end;
+  z-index: 0;
+}
+
+.v2-sb-tabs-group {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+}
+
+.v2-sb-tabs-spacer {
+  width: 276px;
+  flex-shrink: 0;
+}
+
+.v2-sb-tab {
+  position: relative;
+  width: 54px;
+  height: 44px;
+  padding: 5px 0 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  font-family: inherit;
+  transition: transform 0.16s ease, height 0.16s ease;
+}
+
+.v2-sb-tab:hover {
+  transform: translateY(-4px);
+}
+
+.v2-sb-tab--active {
+  height: 54px;
+  z-index: 2;
+}
+
+.v2-sb-tab--active:hover {
+  transform: translateY(-2px);
+}
+
+.v2-sb-tab:focus-visible,
+.v2-sb-close:focus-visible,
+.v2-sb-stamp:focus-visible,
+.v2-sb-map-btn:focus-visible,
+.v2-sb-go-btn:focus-visible {
+  outline: 2px solid #ffb800;
+  outline-offset: 2px;
+}
+
+.v2-sb-tab-bg {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100%;
-  object-fit: fill;
+  height: 112%;
+  object-fit: cover;
+  object-position: top center;
   pointer-events: none;
   z-index: 0;
 }
 
-.v2-story-title-ribbon {
+.v2-sb-tab-code {
+  position: relative;
+  z-index: 1;
+  font-size: 15px;
+  line-height: 1.1;
+  font-weight: 900;
+  white-space: nowrap;
+  color: #fffef7;
+  text-shadow: 0 1.5px 2px rgba(24, 52, 92, 0.72);
+}
+
+.v2-sb-tab--muted .v2-sb-tab-code {
+  color: #5b381b;
+  text-shadow: none;
+}
+
+.v2-sb-tab--active .v2-sb-tab-code {
+  color: #3e1f0d;
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.8);
+}
+
+/* Winged Cream-Gold Title Crest overlapping top spine */
+.v2-sb-crest {
   position: absolute;
-  top: -22px;
+  top: -36px;
   left: 50%;
   transform: translateX(-50%);
-  min-width: 316px;
-  height: 48px;
-  padding: 0 42px;
+  width: 268px;
+  height: 70px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  z-index: 3;
-  filter: drop-shadow(0 6px 12px rgba(8, 14, 30, 0.56));
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(62, 31, 13, 0.34));
 }
 
-.v2-story-ribbon-bg {
+.v2-sb-crest-bg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: fill;
+  object-fit: contain;
   z-index: 0;
 }
 
-.v2-story-ribbon-text {
+.v2-sb-crest-text {
   position: relative;
   z-index: 1;
-  font-size: 18px;
+  transform: translateY(-2px);
+  font-size: 20px;
   font-weight: 900;
-  letter-spacing: 0.8px;
-  font-variant-numeric: tabular-nums;
-  color: #fffef5;
-  white-space: nowrap;
-  text-shadow: 0 2px 4px rgba(8, 14, 30, 0.72);
+  letter-spacing: 2px;
+  color: #3e1f0d;
+  text-shadow: 0 1px 0 rgba(255, 253, 246, 0.9);
 }
 
-/* Sculpted Circular Metallic Close Medallion anchored cleanly at frame top-right corner */
-.v2-story-close {
+/* Round Glossy Close Medallion perched outside top-right corner */
+.v2-sb-close {
   position: absolute;
-  top: -16px;
-  right: -12px;
+  top: -18px;
+  right: -14px;
   width: 50px;
   height: 50px;
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
-  z-index: 4;
+  z-index: 5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 6px 12px rgba(4, 10, 24, 0.68));
+  filter: drop-shadow(0 5px 10px rgba(24, 52, 92, 0.45));
   transition: transform 0.16s ease, filter 0.16s ease;
 }
 
-.v2-story-close:hover {
+.v2-sb-close:hover {
   transform: scale(1.1) rotate(8deg);
-  filter: drop-shadow(0 8px 16px rgba(255, 212, 96, 0.56));
+  filter: drop-shadow(0 6px 14px rgba(255, 184, 0, 0.52));
 }
 
-.v2-story-close:focus-visible,
-.v2-story-tab:focus-visible,
-.v2-story-step-btn:focus-visible,
-.v2-story-ep-num:focus-visible,
-.v2-story-map-link:focus-visible,
-.v2-story-go-btn:focus-visible {
-  outline: 2px solid #ffe46b;
-  outline-offset: 2px;
-}
-
-.v2-story-close-img {
+.v2-sb-close-img {
   width: 48px;
   height: 48px;
   object-fit: contain;
   display: block;
 }
 
-/* Connected Horizontal 10-Chapter Timeline Strip */
-.v2-story-strip {
+/* Open Illustrated Hardcover Book Body */
+.v2-sb-book {
   position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  align-items: start;
-  padding: 2px 4px 0;
-}
-
-.v2-story-track {
-  position: absolute;
-  top: 15px;
-  left: calc(4px + 100% / 20);
-  right: calc(4px + 100% / 20);
-  height: 3px;
-  background-color: rgba(114, 146, 192, 0.38);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.v2-story-track-fill {
+  width: 100%;
   height: 100%;
-  background-color: #f6ca52;
-  transition: width 220ms ease;
-}
-
-.v2-story-tab {
-  position: relative;
   z-index: 1;
-  min-height: 46px;
-  padding: 6px 2px 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 7px;
-  font-family: inherit;
-  color: #a9c2e6;
-  transition: transform 0.14s ease, color 0.14s ease;
 }
 
-.v2-story-tab--preview {
-  color: #7c96bd;
-}
-
-.v2-story-tab:hover {
-  color: #fffef5;
-  transform: translateY(-2px);
-}
-
-.v2-story-tab-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background-color: #4f72a6;
-  box-shadow: 0 0 0 3px #14223a;
-  transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-.v2-story-tab--preview .v2-story-tab-dot {
-  background-color: #364c6e;
-}
-
-.v2-story-tab--done {
-  color: #f0dfaa;
-}
-
-.v2-story-tab--done .v2-story-tab-dot {
-  background-color: #e2b546;
-}
-
-.v2-story-tab--active {
-  color: #ffe37a;
-}
-
-.v2-story-tab--active .v2-story-tab-dot {
-  background-color: #ffd85e;
-  transform: scale(1.3);
-  box-shadow:
-    0 0 0 3px #14223a,
-    0 0 12px rgba(255, 214, 89, 0.92);
-}
-
-.v2-story-tab-code {
-  font-size: 15px;
-  line-height: 1.1;
-  font-weight: 900;
-  white-space: nowrap;
-}
-
-/* Illustrated Two-Pane Storybook Spread */
-.v2-story-spread {
-  position: relative;
-  z-index: 1;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 312px 1fr;
-  gap: 28px;
-  align-items: stretch;
-}
-
-.v2-story-scene-card {
-  position: relative;
-  margin: 0;
-  border-radius: 10px;
-  overflow: hidden;
-  filter: drop-shadow(0 8px 18px rgba(4, 10, 24, 0.52));
-}
-
-.v2-story-scene-img {
+.v2-sb-book-bg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: fill;
+  pointer-events: none;
   z-index: 0;
 }
 
-.v2-story-scene-shade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    rgba(8, 16, 32, 0.42) 0%,
-    rgba(10, 20, 38, 0.04) 28%,
-    rgba(10, 20, 38, 0.08) 62%,
-    rgba(8, 16, 32, 0.48) 100%
-  );
+.v2-sb-spread {
+  position: relative;
   z-index: 1;
-  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  box-sizing: border-box;
 }
 
-.v2-story-scene-loc {
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  z-index: 3;
-  font-size: 15px;
-  font-weight: 900;
-  color: #fffef5;
-  text-shadow:
-    -1px -1px 0 #0e1c34,
-    1px -1px 0 #0e1c34,
-    -1px 1px 0 #0e1c34,
-    1px 1px 0 #0e1c34,
-    0 2px 6px rgba(4, 10, 22, 0.85);
-}
-
-.v2-story-scene-shadow {
-  position: absolute;
-  right: 22px;
-  bottom: 10px;
-  width: 96px;
-  height: 22px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(10, 16, 28, 0.62) 0%, rgba(10, 16, 28, 0) 72%);
-  z-index: 2;
-  pointer-events: none;
-}
-
-.v2-story-scene-npc {
-  position: absolute;
-  right: 18px;
-  bottom: 16px;
-  height: 188px;
-  width: auto;
-  max-width: 158px;
-  object-fit: contain;
-  z-index: 3;
-  filter: drop-shadow(0 6px 14px rgba(6, 12, 26, 0.48));
-}
-
-/* Right Focused Editorial Copy */
-.v2-story-detail {
+/* LEFT CREAM PAGE: Taped Tilted Postcard + Breakout Verbatim NPC + Wax Seal */
+.v2-sb-page-left {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 14px;
-  min-width: 0;
-  min-height: 0;
-  padding: 6px 0 4px;
-}
-
-.v2-story-head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.v2-story-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.v2-story-act-kicker {
-  font-size: 15px;
-  font-weight: 900;
-  color: #7ed4ff;
-  letter-spacing: 0.4px;
-}
-
-.v2-story-badge-note {
-  font-size: 15px;
-  font-weight: 900;
-  color: #ffe27a;
-}
-
-.v2-story-act-title {
-  margin: 0;
-  font-size: 25px;
-  line-height: 1.24;
-  font-weight: 900;
-  color: #fffef6;
-  text-shadow: 0 2px 6px rgba(6, 12, 26, 0.65);
-}
-
-.v2-story-act-summary {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.58;
-  font-weight: 700;
-  color: #e4eefc;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.v2-story-lock-hint {
-  margin: 2px 0 0;
-  font-size: 15px;
-  font-weight: 800;
-  color: #f4c66a;
-}
-
-/* Compact Single-Row Episode Stepper (fits up to 11 episodes cleanly with zero clipping) */
-.v2-story-ep-picker {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.v2-story-step-btn {
-  width: 28px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  flex-shrink: 0;
-  font-family: inherit;
-  font-size: 24px;
-  line-height: 1;
-  font-weight: 900;
-  color: #a9c6ed;
-  transition: color 0.14s ease, transform 0.14s ease;
-}
-
-.v2-story-step-btn:hover:not(:disabled) {
-  color: #ffe27a;
-  transform: scale(1.18);
-}
-
-.v2-story-step-btn:disabled {
-  color: rgba(130, 156, 194, 0.34);
-  cursor: default;
-}
-
-.v2-story-ep-dots {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.v2-story-ep-num {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background-color: rgba(54, 80, 120, 0.72);
-  color: #dcebff;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  padding: 46px 26px 56px 54px;
+  box-sizing: border-box;
 }
 
-.v2-story-ep-num:hover {
-  transform: translateY(-2px);
-  background-color: rgba(90, 128, 186, 0.92);
-  color: #fffef5;
+/* @v2-allow-css-chrome: tilted-paper-polaroid-photo-frame-on-painted-storybook-page */
+.v2-sb-polaroid {
+  position: relative;
+  width: 344px;
+  height: 368px;
+  padding: 12px 12px 26px;
+  background-color: #fffef9;
+  border: 3px solid #3e1f0d;
+  border-radius: 6px;
+  box-shadow: 5px 6px 0 rgba(62, 31, 13, 0.24);
+  transform: rotate(-1.8deg);
+  box-sizing: border-box;
 }
 
-.v2-story-ep-num--completed {
-  background-color: rgba(217, 174, 70, 0.85);
-  color: #132038;
+.v2-sb-tape {
+  position: absolute;
+  width: 74px;
+  height: 22px;
+  background-color: rgba(164, 218, 255, 0.78);
+  z-index: 4;
+  pointer-events: none;
 }
 
-.v2-story-ep-num--locked {
-  background-color: rgba(34, 52, 82, 0.65);
-  color: #7c96bd;
+.v2-sb-tape--tr {
+  top: -11px;
+  right: 16px;
+  transform: rotate(28deg);
 }
 
-.v2-story-ep-num--preview {
-  background-color: rgba(46, 66, 98, 0.72);
-  color: #b7cdeb;
+.v2-sb-tape--bl {
+  bottom: -9px;
+  left: 14px;
+  background-color: rgba(255, 212, 130, 0.8);
+  transform: rotate(26deg);
 }
 
-.v2-story-ep-num--active {
-  background-color: #ffd85e;
-  color: #122038;
-  transform: scale(1.12);
-  box-shadow: 0 0 12px rgba(255, 214, 89, 0.86);
+.v2-sb-photo-crop {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+  background-color: #cde8fb;
 }
 
-.v2-story-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 4px;
-}
-
-.v2-story-rewards {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.v2-story-reward-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 17px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  color: #ffe27a;
-}
-
-.v2-story-reward-icon {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
+.v2-sb-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   display: block;
 }
 
-.v2-story-reward-empty {
-  font-size: 15px;
-  font-weight: 800;
-  color: #9cb6dc;
-  white-space: nowrap;
+/* Festive Crimson-Gold Wax Badge Seal breaking upper-left postcard edge */
+.v2-sb-seal {
+  position: absolute;
+  top: -22px;
+  left: -20px;
+  width: 92px;
+  height: 112px;
+  z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 24px;
+  box-sizing: border-box;
+  transform: rotate(-8deg);
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(62, 31, 13, 0.34));
 }
 
-.v2-story-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  flex-shrink: 0;
+.v2-sb-seal-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  z-index: 0;
 }
 
-.v2-story-map-link {
-  padding: 6px 4px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 800;
-  color: #b9d4f7;
-  white-space: nowrap;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  transition: color 0.14s ease;
-}
-
-.v2-story-map-link:hover {
-  color: #ffe37a;
-}
-
-.v2-story-go-btn {
+.v2-sb-seal-text {
   position: relative;
-  min-width: 172px;
-  height: 48px;
-  padding: 0 26px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+  z-index: 1;
+  width: 56px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.15;
+  font-weight: 900;
+  color: #fffef5;
+  text-shadow: 0 1.5px 2px rgba(96, 20, 12, 0.88);
+}
+
+/* Verbatim In-Repo NPC Portrait Breaking Out Past Postcard Border */
+.v2-sb-npc-wrap {
+  position: absolute;
+  right: -20px;
+  bottom: -24px;
+  width: 214px;
+  height: 246px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 5;
+  pointer-events: none;
+  transform: rotate(1.8deg);
+}
+
+.v2-sb-npc-shadow {
+  position: absolute;
+  bottom: 4px;
+  width: 116px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(62, 31, 13, 0.42) 0%, rgba(62, 31, 13, 0) 74%);
+}
+
+.v2-sb-npc-img {
+  position: relative;
+  z-index: 1;
+  max-width: 210px;
+  max-height: 242px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(62, 31, 13, 0.36));
+}
+
+/* RIGHT CREAM PAGE: Clean Editorial Copy + Scalloped Stamps + Separated CTAs safely inside paper */
+.v2-sb-page-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 46px 46px 76px 26px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.v2-sb-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.v2-sb-tag {
+  position: relative;
+  min-width: 196px;
+  height: 44px;
+  padding: 0 34px 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: inherit;
-  filter: drop-shadow(0 6px 12px rgba(8, 16, 34, 0.5));
-  transition: transform 0.16s ease, filter 0.16s ease;
+  transform: rotate(-1.4deg);
 }
 
-.v2-story-go-btn:hover {
-  transform: translateY(-2px) scale(1.04);
-  filter: drop-shadow(0 8px 16px rgba(255, 212, 92, 0.52));
-}
-
-.v2-story-go-bg {
+.v2-sb-tag-bg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: fill;
   z-index: 0;
+  filter: drop-shadow(0 3px 5px rgba(62, 31, 13, 0.24));
 }
 
-.v2-story-go-label {
+.v2-sb-tag-text {
   position: relative;
   z-index: 1;
+  font-size: 15px;
+  font-weight: 900;
+  color: #fffef7;
+  white-space: nowrap;
+  text-shadow: 0 1.5px 2px rgba(22, 62, 114, 0.85);
+}
+
+.v2-sb-title {
+  margin: 2px 0 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 900;
+  color: #3e1f0d;
+  letter-spacing: 0.4px;
+}
+
+.v2-sb-summary {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  font-weight: 700;
+  color: #5b381e;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.v2-sb-lock-note {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  color: #c85c16;
+}
+
+/* 2-Row Scalloped Postage-Stamp Tickets (alternating lively tilts, 1:1 status binding) */
+.v2-sb-stamps {
+  display: grid;
+  grid-template-columns: repeat(5, 56px);
+  gap: 8px 10px;
+  align-items: center;
+  justify-content: start;
+}
+
+.v2-sb-stamps--six {
+  grid-template-columns: repeat(6, 50px);
+  gap: 8px 7px;
+}
+
+.v2-sb-stamp {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  transition: transform 0.14s ease;
+}
+
+.v2-sb-stamps--six .v2-sb-stamp {
+  width: 50px;
+  height: 50px;
+}
+
+.v2-sb-stamp:nth-child(odd) {
+  transform: rotate(-1.6deg);
+}
+
+.v2-sb-stamp:nth-child(even) {
+  transform: rotate(1.6deg);
+}
+
+.v2-sb-stamp:hover {
+  transform: translateY(-3px) scale(1.08) rotate(0deg);
+}
+
+.v2-sb-stamp--active {
+  transform: scale(1.13) rotate(-3deg) !important;
+  z-index: 2;
+}
+
+.v2-sb-stamp--locked.v2-sb-stamp--active .v2-sb-stamp-bg {
+  filter: drop-shadow(0 0 6px rgba(255, 184, 0, 0.95)) drop-shadow(2px 3px 0 rgba(62, 31, 13, 0.3));
+}
+
+.v2-sb-stamp-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(2px 3px 0 rgba(62, 31, 13, 0.24));
+}
+
+.v2-sb-stamp-num {
+  position: relative;
+  z-index: 2;
+  font-size: 20px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #3e1f0d;
+  transform: translateZ(0);
+}
+
+.v2-sb-stamp--locked .v2-sb-stamp-num {
+  color: #496c91;
+}
+
+.v2-sb-stamp--active .v2-sb-stamp-num {
+  color: #3e1f0d;
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.72);
+}
+
+/* Bottom Row: Visual Rewards Left + Separated Secondary & Primary CTAs cleanly inside paper */
+.v2-sb-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px 4px 30px;
+}
+
+.v2-sb-rewards {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.v2-sb-reward-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 16px;
   font-weight: 900;
-  color: #ffe888;
+  font-variant-numeric: tabular-nums;
+  color: #3e1f0d;
   white-space: nowrap;
-  text-shadow: 0 2px 4px rgba(8, 14, 30, 0.76);
+}
+
+.v2-sb-reward-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-sb-reward-tag {
+  font-size: 15px;
+  font-weight: 800;
+  color: #7a5233;
+  white-space: nowrap;
+}
+
+.v2-sb-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.v2-sb-map-btn {
+  position: relative;
+  width: 78px;
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  transition: transform 0.14s ease;
+}
+
+.v2-sb-map-btn:hover {
+  transform: translateY(-2px);
+}
+
+.v2-sb-go-btn {
+  position: relative;
+  min-width: 110px;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  transition: transform 0.15s ease;
+}
+
+.v2-sb-go-btn:hover {
+  transform: translateY(-2px) scale(1.05);
+}
+
+.v2-sb-btn-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(3px 4px 0 rgba(62, 31, 13, 0.3));
+}
+
+.v2-sb-map-label {
+  position: relative;
+  z-index: 1;
+  font-size: 15px;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+}
+
+.v2-sb-go-label {
+  position: relative;
+  z-index: 1;
+  font-size: 18px;
+  font-weight: 900;
+  color: #fffef7;
+  white-space: nowrap;
+  text-shadow:
+    -1.2px -1.2px 0 #5b2806,
+    1.2px -1.2px 0 #5b2806,
+    -1.2px 1.2px 0 #5b2806,
+    1.2px 1.2px 0 #5b2806,
+    0 2px 3px rgba(62, 31, 13, 0.65);
 }

@@ -14,7 +14,7 @@ import type {
 } from '../../data/types.ts';
 import type { StoryEpisode, StoryProgressState } from '../../../shared/protocol.ts';
 import type { StarterId } from '../../data/sprites.ts';
-import { getSpecies } from '../../data/sprites.ts';
+import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import {
   STORY_CHAPTERS,
   STORY_EPISODE_BY_ID,
@@ -441,6 +441,59 @@ export function resolveEpisodeLeadPortrait(
     return getNpcAssetPath(episode.battleHook.npcKey);
   }
   return null;
+}
+
+/** Resolve the primary non-player NPC portrait for dual-actor staging (keeps co-star onscreen when player speaks). */
+export function resolveEpisodeCoStarPortrait(episode: StoryEpisode): string | null {
+  for (const line of episode.dialogue) {
+    if (line.npcKey && line.npcKey !== 'narrator' && line.npcKey !== 'player') {
+      return getNpcAssetPath(line.npcKey);
+    }
+  }
+  if (episode.battleHook?.npcKey) {
+    return getNpcAssetPath(episode.battleHook.npcKey);
+  }
+  return null;
+}
+
+/** Resolve classic non-shiny sprite path for the player's starter companion (verbatim in-repo asset). */
+export function resolveStarterCompanionSprite(starterId: StarterId): string {
+  return getSpriteAssetPath(starterId, false);
+}
+
+/** Resolve the opponent's ace spirit sprite path for balanced 2v2 VS cut-in staging. */
+export function resolveBattleHookAceSprite(episode: StoryEpisode): string | null {
+  const team = episode.battleHook?.team;
+  if (!team || team.length === 0) return null;
+  const ace = team[team.length - 1]!;
+  return getSpriteAssetPath(ace.speciesId, Boolean(ace.isShiny));
+}
+
+/** Highlight iconic world-building nouns inside frameless narrator cinema subtitles. */
+const NARRATOR_KEYWORDS_RE =
+  /(精灵球|精灵训练师|精灵王|精灵|趣丸岛|王者之战|光照会|极英团|胜利道馆|胜利勋章|烈焰勋章|森林勋章|大地勋章|钢烈勋章|夏鲁鲁|超进化)/g;
+
+export interface NarratorTextSegment {
+  readonly text: string;
+  readonly highlight: boolean;
+}
+
+export function splitNarratorHighlights(raw: string): NarratorTextSegment[] {
+  if (!raw) return [];
+  const segments: NarratorTextSegment[] = [];
+  let cursor = 0;
+  for (const match of raw.matchAll(NARRATOR_KEYWORDS_RE)) {
+    const idx = match.index ?? 0;
+    if (idx > cursor) {
+      segments.push({ text: raw.slice(cursor, idx), highlight: false });
+    }
+    segments.push({ text: match[0], highlight: true });
+    cursor = idx + match[0].length;
+  }
+  if (cursor < raw.length) {
+    segments.push({ text: raw.slice(cursor), highlight: false });
+  }
+  return segments;
 }
 
 export function stripSpeakerAngleBrackets(raw?: string): string {

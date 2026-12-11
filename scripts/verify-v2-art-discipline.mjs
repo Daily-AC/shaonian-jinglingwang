@@ -60,13 +60,11 @@ const LEGACY_DARK_CHROME_ASSETS = new Set([
   './assets/v2/overworld/dialogue_choice_btn.png',
 ]);
 
-// Frozen allowlist — DO NOT add new files here. Remove Story* entries upon 3.3r sunny migration.
+// Frozen allowlist — DO NOT add new files here. StoryJournalV2 & StoryEpisodePlayerV2 migrated in 3.3r.
 const LEGACY_DARK_CHROME_ALLOWLIST = new Set([
   'src/v2/overworld/OverworldV2.tsx',
   'src/v2/overworld/DialogueTheaterV2.tsx',
   'src/v2/overworld/RewardCelebrationV2.tsx',
-  'src/v2/overworld/StoryJournalV2.tsx',
-  'src/v2/overworld/StoryEpisodePlayerV2.tsx',
 ]);
 
 for (const file of files) {

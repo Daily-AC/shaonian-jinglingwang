@@ -1,18 +1,21 @@
 /**
- * Clean-Room V2 3.3 Full-Bleed Main-Story Episode Theater (`StoryEpisodePlayerV2.tsx`).
+ * Clean-Room V2 3.3r 4-Shot Sunny Shonen Comic Story Theater (`StoryEpisodePlayerV2.tsx`).
  *
- * Plays all 90 episodes from `src/data/storyEpisodes.ts` (32 playable + 58 preview):
- *   - Full-bleed inset-aware scenic backdrop with subtle Ken-Burns drift (paused in reducedMotion)
- *   - Narrator center-band framing (no empty portrait gutter or phantom actor)
- *   - Grounded character portraits across all 15 `npcKey` values (HD 2013 V2 remasters for Xiaowu
- *     & Jenny, chosen Boy/Girl V2 trainer for `player`, graceful omission when `npcKey` is unset)
- *   - All 5 mood entry kinetics (`excited`, `happy`, `normal`, `serious`, `shock`)
- *   - Live branching dialogue choices rendered via sculpted `dialogue_choice_btn.png` plaques,
- *     splicing `replyLines` immediately into the queue and persisting `flag -> value`
- *   - Duel-hook interlude launching live `BattleV2` (with optional skip escape hatch) plus
- *     automatic `postBattleDialogue` playback when returning victorious
- *   - Idempotent first-clear reward overlay reusing `RewardCelebrationV2` + `下一集` chaining
- *   - LIFO ESC hatch at priority 84 (yields to `RewardCelebrationV2` at 86)
+ * Strictly enforces `docs/v2-art-bible.md`:
+ *   - 100% UI-shell / character physical separation: blank sunlit RGBA cutouts composited live
+ *     with verbatim in-repo characters & spirits (`trainer_boy_v2`, `npc_xiaowu_v2`, `huoxintu`,
+ *     `mo`, `emily`, etc.) — ZERO AI character drift!
+ *   - Shot 1 (Narrator / Worldview): FRAMELESS sunlit full-bleed CG + floating gold-highlighted
+ *     cinema subtitles (matching 2013 `7k7k_574206_游戏背景`)
+ *   - Shot 2 (Dual-Actor Comic Dialogue): unified-scale protagonist + starter on left & co-star
+ *     NPC on right (active speaker highlighted, listener gently dimmed), dynamic comic reaction
+ *     sticker (`!` / `♪` / sweatdrop), warm ivory-cream speech bubble (`L > 0.94`) with directional
+ *     tail pointing to speaker, zero manual footer copy!
+ *   - Shot 3 (Branching Choices): hides advance triangle (`▾`) to eliminate affordance conflict,
+ *     presents opposing-tilt personality-colored fiery-orange & sky-blue shout-ribbons!
+ *   - Shot 4 (Diagonal Manga VS Cut-In): full-bleed electric sky vs vermilion halftone split +
+ *     sculpted `VS` impact crest + balanced 2v2 verbatim cast cleanly clipped above high-contrast
+ *     slanted nameplates + bouncy `开战！` trigger & ultra-quiet top-left `先跳过` hatch!
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,8 +24,10 @@ import type {
   StoryDialogueLine,
   StoryEpisode,
 } from '../../../shared/protocol.ts';
+import type { StarterId } from '../../data/sprites.ts';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
+import { resolveBattleSpriteFlip } from '../battle/battleTypes.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import {
   RewardCelebrationV2,
@@ -31,9 +36,14 @@ import {
 } from './RewardCelebrationV2.tsx';
 import {
   getV2NextSequentialEpisode,
+  resolveBattleHookAceSprite,
+  resolveEpisodeCoStarPortrait,
+  resolvePlayerPortrait,
+  resolveStarterCompanionSprite,
   resolveStoryBackdrop,
   resolveStoryMusicTrack,
   resolveStoryPortrait,
+  splitNarratorHighlights,
   stripSpeakerAngleBrackets,
   type V2StoryCompletionResult,
 } from './storyRuntime.ts';
@@ -52,6 +62,7 @@ export interface StoryEpisodePlayerV2Props {
   episode: StoryEpisode;
   playerName: string;
   playerGender: 'boy' | 'girl';
+  starterId?: StarterId;
   reducedMotion: boolean;
   battleAlreadyWon: boolean;
   entryMode?: StoryPlayerEntryMode;
@@ -62,18 +73,25 @@ export interface StoryEpisodePlayerV2Props {
   onClose: () => void;
 }
 
-const BATTLE_KIND_RIBBON: Record<'gym' | 'boss' | 'rival' | 'wild', string> = {
-  gym: '道馆考核',
-  boss: '传说对决',
-  rival: '宿命切磋',
-  wild: '剧情遭遇',
-};
-
 function wrapLines(prefix: string, lines: readonly StoryDialogueLine[]): QueuedDialogueItem[] {
   return lines.map((line, idx) => ({
     uid: `${prefix}-${idx}`,
     line,
   }));
+}
+
+function resolveMoodStickerPath(mood?: StoryDialogueLine['mood']): string | null {
+  switch (mood) {
+    case 'excited':
+    case 'shock':
+      return './assets/v2/story/emote_exclaim.png';
+    case 'happy':
+      return './assets/v2/story/emote_sparkle.png';
+    case 'serious':
+      return './assets/v2/story/emote_sweat.png';
+    default:
+      return null;
+  }
 }
 
 function buildCompletionPayload(
@@ -82,16 +100,16 @@ function buildCompletionPayload(
 ): RewardCelebrationPayload {
   if (result.isPreview) {
     return {
-      heading: '剧情预览结束',
-      subtitle: `${episode.label} · ${episode.title} · 完整演出与对战将在后续章节更新`,
-      items: [{ kind: 'gift', label: '抢先预告', amountText: '敬请期待' }],
+      heading: '抢先预览结束',
+      subtitle: `${episode.label} · ${episode.title}`,
+      items: [{ kind: 'gift', label: '后续章节敬请期待', amountText: '已浏览' }],
     };
   }
 
   if (!result.firstClear) {
     return {
       heading: '重温完成',
-      subtitle: `${episode.label} · ${episode.title}（首通奖励已领取，不重复发放）`,
+      subtitle: `${episode.label} · ${episode.title}（首通奖励已领取）`,
       items: [{ kind: 'gift', label: '主线收录', amountText: '已通关' }],
     };
   }
@@ -119,7 +137,7 @@ function buildCompletionPayload(
   if (result.badgeName) subParts.push(`获得徽章【${result.badgeName}】`);
   if (result.rewardTitle) subParts.push(`解锁称号「${result.rewardTitle}」`);
   if (result.expAll > 0) subParts.push(`全队经验 +${result.expAll.toLocaleString()}`);
-  if (subParts.length === 0) subParts.push(`${episode.label} · ${episode.title} 已通关！`);
+  if (subParts.length === 0) subParts.push(`${episode.label} · ${episode.title}`);
 
   return {
     heading: '本集完结',
@@ -132,6 +150,7 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
   episode,
   playerName,
   playerGender,
+  starterId = 'huoxintu',
   reducedMotion,
   battleAlreadyWon,
   entryMode = 'start',
@@ -175,6 +194,10 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
   const completedRef = useRef(false);
   const spliceCounterRef = useRef(0);
 
+  // Track latest onscreen non-player NPC so dual-actor cast stays persistent when player replies
+  const defaultCoStar = useMemo(() => resolveEpisodeCoStarPortrait(episode), [episode]);
+  const [lastNpcPortrait, setLastNpcPortrait] = useState<string | null>(() => defaultCoStar);
+
   const finalizeEpisode = useCallback(() => {
     if (completedRef.current) {
       setPhase('complete');
@@ -191,14 +214,12 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
     setPhase('complete');
   }, [episode.id, onCompleteEpisode]);
 
-  // Trigger completion immediately when entering straight into complete state (e.g. post-victory with no epilogue lines)
   useEffect(() => {
     if (phase === 'complete' && !completedRef.current) {
       finalizeEpisode();
     }
   }, [phase, finalizeEpisode]);
 
-  // Ambient BGM matched to the episode backdrop map
   const musicTrack = useMemo(() => resolveStoryMusicTrack(episode.mapId), [episode.mapId]);
   useEffect(() => {
     try {
@@ -213,7 +234,14 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
   const fullText = currentLine?.text ?? '';
   const [visibleChars, setVisibleChars] = useState(() => (reducedMotion ? fullText.length : 0));
 
-  // Smooth typewriter reveal for each line
+  useEffect(() => {
+    if (!currentLine) return;
+    if (currentLine.npcKey && currentLine.npcKey !== 'narrator' && currentLine.npcKey !== 'player') {
+      const resolved = resolveStoryPortrait(currentLine.npcKey, playerGender);
+      if (resolved) setLastNpcPortrait(resolved);
+    }
+  }, [currentLine, playerGender]);
+
   useEffect(() => {
     if (phase !== 'dialogue' && phase !== 'post_battle') return undefined;
     if (reducedMotion) {
@@ -234,7 +262,8 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
     return () => window.clearInterval(timer);
   }, [phase, currentItem?.uid, fullText, reducedMotion]);
 
-  const isTyping = (phase === 'dialogue' || phase === 'post_battle') && visibleChars < fullText.length;
+  const isTyping =
+    (phase === 'dialogue' || phase === 'post_battle') && visibleChars < fullText.length;
   const pendingChoices = useMemo(() => {
     if (!currentItem || !currentLine?.choices || currentLine.choices.length === 0) return [];
     if (resolvedChoiceUids.has(currentItem.uid)) return [];
@@ -257,7 +286,15 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
       }
     }
     finalizeEpisode();
-  }, [battleAlreadyWon, episode.id, episode.playable, finalizeEpisode, needsBattleHook, phase, postBattleLines]);
+  }, [
+    battleAlreadyWon,
+    episode.id,
+    episode.playable,
+    finalizeEpisode,
+    needsBattleHook,
+    phase,
+    postBattleLines,
+  ]);
 
   const handleAdvance = useCallback(() => {
     if (phase !== 'dialogue' && phase !== 'post_battle') return;
@@ -276,7 +313,15 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
       return;
     }
     finishCurrentDialogueBlock();
-  }, [awaitingChoice, finishCurrentDialogueBlock, fullText.length, isTyping, lineIdx, phase, queue.length]);
+  }, [
+    awaitingChoice,
+    finishCurrentDialogueBlock,
+    fullText.length,
+    isTyping,
+    lineIdx,
+    phase,
+    queue.length,
+  ]);
 
   const handlePickChoice = useCallback(
     (choice: StoryDialogueChoice) => {
@@ -345,31 +390,66 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleAdvance, phase]);
 
-  const backdropPath = resolveStoryBackdrop(episode.mapId);
+  const isInDialogue = (phase === 'dialogue' || phase === 'post_battle') && currentLine !== null;
   const isNarrator = currentLine?.npcKey === 'narrator';
-  const portraitPath = currentLine
-    ? resolveStoryPortrait(currentLine.npcKey, playerGender)
-    : null;
+  const isPlayerSpeaking = currentLine?.npcKey === 'player';
+  const isUnillustratedSpeaker = Boolean(
+    isInDialogue && !isNarrator && !isPlayerSpeaking && !currentLine?.npcKey,
+  );
+
+  // Use panoramic Quwan Island CG on ep-01 opening worldview narration, else episode sunlit map
+  const backdropPath =
+    episode.id === 'ep-01' && isNarrator && lineIdx <= 2
+      ? './assets/maps/story_prologue_ghibli.jpg'
+      : resolveStoryBackdrop(episode.mapId);
+
+  const playerPortraitPath = resolvePlayerPortrait(playerGender);
+  const starterSpritePath = resolveStarterCompanionSprite(starterId);
+  const rightNpcPortraitPath = isUnillustratedSpeaker
+    ? null
+    : currentLine && !isNarrator && !isPlayerSpeaking
+      ? resolveStoryPortrait(currentLine.npcKey, playerGender)
+      : lastNpcPortrait;
+
   const mood = currentLine?.mood ?? 'normal';
+  const moodStickerPath = resolveMoodStickerPath(mood);
   const speakerName = currentLine
-    ? currentLine.npcKey === 'player'
+    ? isPlayerSpeaking
       ? playerName
       : currentLine.speaker
     : '';
   const speakerTitle = stripSpeakerAngleBrackets(currentLine?.speakerTitle);
+  const visibleText = fullText.slice(0, visibleChars);
+  const narratorSegments = useMemo(
+    () => (isNarrator ? splitNarratorHighlights(visibleText) : []),
+    [isNarrator, visibleText],
+  );
 
   const battleHook = episode.battleHook ?? null;
   const opponentPortraitPath = battleHook?.npcKey
     ? resolveStoryPortrait(battleHook.npcKey, playerGender)
     : null;
+  const opponentAceEntry =
+    battleHook && battleHook.team.length > 0
+      ? battleHook.team[battleHook.team.length - 1]!
+      : null;
+  const opponentAceSpritePath = useMemo(() => resolveBattleHookAceSprite(episode), [episode]);
+  const flipStarterLeft = resolveBattleSpriteFlip(starterId, 'player');
+  const flipAceRight = opponentAceEntry
+    ? resolveBattleSpriteFlip(opponentAceEntry.speciesId, 'enemy')
+    : true;
   const nextEpisode = useMemo(() => getV2NextSequentialEpisode(episode.id), [episode.id]);
   const rewardPayload = useMemo(
     () => (completionResult ? buildCompletionPayload(episode, completionResult) : null),
     [completionResult, episode],
   );
 
-  const isInDialogue = (phase === 'dialogue' || phase === 'post_battle') && currentLine !== null;
-  const hasPortrait = Boolean(isInDialogue && !isNarrator && portraitPath);
+  // Determine bubble speech tail direction: points left for player, right for NPC, hidden when unillustrated
+  const tailDirection: 'left' | 'right' | 'none' = isPlayerSpeaking
+    ? 'left'
+    : rightNpcPortraitPath
+      ? 'right'
+      : 'none';
 
   return (
     <div
@@ -382,251 +462,409 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
       aria-label={`${episode.label} ${episode.title}`}
       data-testid="v2-story-player"
     >
-      {/* Full-bleed atmospheric scenic backdrop */}
-      <img
-        src={assetUrl(backdropPath)}
-        alt={episode.title}
-        className="v2-sep-bg"
-        onError={(ev) => applyLocalAssetFallback(ev.currentTarget)}
-      />
-      <div className="v2-sep-vignette-top" aria-hidden="true" />
-      <div className="v2-sep-vignette-bottom" aria-hidden="true" />
-
-      {/* Minimal floating top cinema header */}
-      <header className="v2-sep-header">
-        <div className="v2-sep-heading">
-          <span className="v2-sep-kicker">
-            {episode.label}
-            {!episode.playable ? ' · 抢先预览' : phase === 'post_battle' ? ' · 战后尾声' : ''}
-          </span>
-          <h1 className="v2-sep-title">{episode.title}</h1>
-          {isInDialogue && (
-            <span className="v2-sep-counter" data-testid="v2-sep-counter">
-              {lineIdx + 1} / {queue.length}
-            </span>
-          )}
-        </div>
-
-        <div className="v2-sep-controls">
-          {isInDialogue && (
-            <button
-              type="button"
-              className="v2-sep-skip-btn"
-              data-testid="v2-sep-skip"
-              onClick={handleSkipEpisode}
-            >
-              {phase === 'dialogue' && needsBattleHook ? '跳至对战' : '跳过本集'}
-            </button>
-          )}
-          <button
-            type="button"
-            className="v2-sep-close-btn"
-            data-testid="v2-sep-close"
-            aria-label="退出剧情剧场"
-            onClick={() => {
-              try {
-                audio.playSfx('click');
-              } catch {
-                // ignore
-              }
-              onClose();
-            }}
-          >
-            <img
-              src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
-              alt=""
-              className="v2-sep-close-img"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-      </header>
-
-      {/* Active visual-novel dialogue band */}
-      {isInDialogue && currentLine && (
-        <div className="v2-sep-dlg-layer">
-          {awaitingChoice && (
-            <div className="v2-sep-choices" data-testid="v2-sep-choices" role="group" aria-label="剧情回应选项">
-              {pendingChoices.map((choice) => (
-                <button
-                  key={choice.id}
-                  type="button"
-                  className="v2-sep-choice-btn"
-                  data-testid={`v2-sep-choice-${choice.id}`}
-                  onClick={() => handlePickChoice(choice)}
-                >
-                  <img
-                    src={assetUrl('./assets/v2/overworld/dialogue_choice_btn.png')}
-                    alt=""
-                    className="v2-sep-choice-bg"
-                    aria-hidden="true"
-                  />
-                  <span className="v2-sep-choice-copy">
-                    <span className="v2-sep-choice-label">{choice.label}</span>
-                    {choice.sublabel && (
-                      <span className="v2-sep-choice-sub">{choice.sublabel}</span>
-                    )}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div
-            className={`v2-sep-stage${hasPortrait ? ' v2-sep-stage--portrait' : ' v2-sep-stage--wide'}${isNarrator ? ' v2-sep-stage--narrator' : ''}`}
-          >
-            {hasPortrait && portraitPath && (
-              <div
-                key={`${phase}-${lineIdx}-${currentLine.npcKey}-${mood}`}
-                className={`v2-sep-portrait-clip v2-sep-mood--${mood}`}
-                aria-hidden="true"
-              >
-                <img
-                  src={assetUrl(portraitPath)}
-                  alt=""
-                  className="v2-sep-portrait-img"
-                  data-testid="v2-sep-portrait"
-                />
-              </div>
-            )}
-
-            <div className="v2-sep-nameplate" data-testid="v2-sep-speaker">
-              <img
-                src={assetUrl('./assets/v2/overworld/dialogue_nameplate_v2.png')}
-                alt=""
-                className="v2-sep-nameplate-bg"
-                aria-hidden="true"
-              />
-              <span className="v2-sep-speaker-text">
-                {isNarrator ? '旁白' : speakerName}
-                {!isNarrator && speakerTitle ? (
-                  <span className="v2-sep-speaker-title"> · {speakerTitle}</span>
-                ) : null}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              className="v2-sep-box"
-              data-testid="v2-sep-box"
-              aria-disabled={awaitingChoice}
-              onClick={handleAdvance}
-            >
-              <img
-                src={assetUrl('./assets/v2/overworld/dialogue_box_v2.png')}
-                alt=""
-                className="v2-sep-box-bg"
-                aria-hidden="true"
-              />
-              <div className="v2-sep-body">
-                <p className="v2-sep-text" data-testid="v2-sep-text">
-                  {fullText.slice(0, visibleChars)}
-                </p>
-                <div className="v2-sep-footer">
-                  <span className="v2-sep-hint">
-                    {awaitingChoice ? '请选择你的回应' : '空格 / 回车 / 点击继续'}
-                  </span>
-                  <span className={`v2-sep-continue${awaitingChoice ? ' v2-sep-continue--wait' : ''}`}>
-                    {isTyping
-                      ? '快进显示'
-                      : awaitingChoice
-                        ? '等待选择'
-                        : lineIdx < queue.length - 1
-                          ? '继续 ▾'
-                          : phase === 'dialogue' && needsBattleHook
-                            ? '迎战对手 ▾'
-                            : '完结本集 ▾'}
-                  </span>
-                </div>
-              </div>
-            </button>
-          </div>
-        </div>
+      {/* ==================== SCENE BACKDROP (SUNLIT MAP OR DIAGONAL VS SPLIT) ==================== */}
+      {phase !== 'battle_prompt' && (
+        <img
+          src={assetUrl(backdropPath)}
+          alt={episode.title}
+          className="v2-sep-bg"
+          onError={(ev) => applyLocalAssetFallback(ev.currentTarget)}
+        />
       )}
 
-      {/* Duel hook interlude launching live BattleV2 */}
-      {phase === 'battle_prompt' && battleHook && (
-        <div className="v2-sep-duel-layer" data-testid="v2-sep-battle-prompt">
-          <div className="v2-sep-duel-card">
+      {/* ==================== MINIMAL AIRY TOP CONTROLS (NO DARK CURTAIN) ==================== */}
+      {phase !== 'battle_prompt' && phase !== 'complete' && (
+        <header className="v2-sep-header">
+          <div className="v2-sep-ticket">
             <img
-              src={assetUrl('./assets/v2/overworld/hud_drawer_panel.png')}
+              src={assetUrl('./assets/v2/story/story_episode_ticket.png')}
               alt=""
-              className="v2-sep-duel-bg"
+              className="v2-sep-ticket-bg"
               aria-hidden="true"
             />
-            <div className="v2-sep-duel-ribbon">
+            <span className="v2-sep-ticket-text">
+              {episode.label} · {episode.title}
+            </span>
+          </div>
+
+          <div className="v2-sep-controls">
+            {isInDialogue && (
+              <button
+                type="button"
+                className="v2-sep-skip-pill"
+                data-testid="v2-sep-skip"
+                onClick={handleSkipEpisode}
+              >
+                <img
+                  src={assetUrl('./assets/v2/story/story_episode_ticket.png')}
+                  alt=""
+                  className="v2-sep-ticket-bg"
+                  aria-hidden="true"
+                />
+                <span className="v2-sep-skip-label">
+                  {phase === 'dialogue' && needsBattleHook ? '去开战' : '跳过'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="v2-sep-close-btn"
+              data-testid="v2-sep-close"
+              aria-label="退出剧情剧场"
+              onClick={() => {
+                try {
+                  audio.playSfx('click');
+                } catch {
+                  // ignore
+                }
+                onClose();
+              }}
+            >
               <img
-                src={assetUrl('./assets/v2/overworld/dialogue_nameplate_v2.png')}
+                src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
                 alt=""
-                className="v2-sep-nameplate-bg"
+                className="v2-sep-close-img"
                 aria-hidden="true"
               />
-              <span className="v2-sep-speaker-text">{BATTLE_KIND_RIBBON[battleHook.kind]}</span>
-            </div>
+            </button>
+          </div>
+        </header>
+      )}
 
-            <div className={`v2-sep-duel-content${opponentPortraitPath ? '' : ' v2-sep-duel-content--solo'}`}>
-              {opponentPortraitPath && (
-                <div className="v2-sep-duel-actor" aria-hidden="true">
-                  <span className="v2-sep-duel-shadow" />
+      {/* ==================== SHOT 1: FRAMELESS WORLDVIEW / NARRATOR CINEMA SUBTITLE ==================== */}
+      {isInDialogue && isNarrator && (
+        <button
+          type="button"
+          className="v2-sep-narrator-stage"
+          data-testid="v2-sep-box"
+          onClick={handleAdvance}
+        >
+          <div className="v2-sep-narrator-band">
+            <span className="v2-sep-sr-speaker" data-testid="v2-sep-speaker">
+              旁白
+            </span>
+            <p className="v2-sep-narrator-text" data-testid="v2-sep-text">
+              {narratorSegments.map((seg, idx) =>
+                seg.highlight ? (
+                  <span key={idx} className="v2-sep-narrator-em">
+                    {seg.text}
+                  </span>
+                ) : (
+                  <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                ),
+              )}
+              {!isTyping && (
+                <span className="v2-sep-narrator-caret" aria-hidden="true">
+                  ▾
+                </span>
+              )}
+            </p>
+          </div>
+        </button>
+      )}
+
+      {/* ==================== SHOT 2 & 3: DUAL-ACTOR SUNNY COMIC STAGE + PERSONALITY BRANCHING ==================== */}
+      {isInDialogue && !isNarrator && currentLine && (
+        <>
+          {/* Unified-Scale Live Cast Layer (verbatim in-repo sprites, zero AI drift!) */}
+          {!isUnillustratedSpeaker && (
+            <div className="v2-sep-cast" aria-hidden="true">
+              {/* Left Actor Slot: Protagonist + Leaping Classic Companion Starter */}
+              <div
+                className={`v2-sep-actor v2-sep-actor--left${isPlayerSpeaking ? ' v2-sep-actor--speaking' : ' v2-sep-actor--listening'}`}
+              >
+                {isPlayerSpeaking && moodStickerPath && !awaitingChoice && (
                   <img
-                    src={assetUrl(opponentPortraitPath)}
+                    key={`l-emote-${lineIdx}-${mood}`}
+                    src={assetUrl(moodStickerPath)}
                     alt=""
-                    className="v2-sep-duel-portrait"
+                    className="v2-sep-emote v2-sep-emote--left"
+                  />
+                )}
+                <img
+                  src={assetUrl(playerPortraitPath)}
+                  alt=""
+                  className="v2-sep-actor-img v2-sep-actor-img--player"
+                  data-testid={isPlayerSpeaking ? 'v2-sep-portrait' : undefined}
+                />
+                <img
+                  src={assetUrl(starterSpritePath)}
+                  alt=""
+                  className="v2-sep-companion-img"
+                />
+              </div>
+
+              {/* Right Actor Slot: Co-Star NPC at IDENTICAL chibi scale */}
+              {rightNpcPortraitPath && (
+                <div
+                  key={`r-actor-${rightNpcPortraitPath}-${!isPlayerSpeaking ? `${lineIdx}-${mood}` : 'idle'}`}
+                  className={`v2-sep-actor v2-sep-actor--right${!isPlayerSpeaking ? ` v2-sep-actor--speaking v2-sep-mood--${mood}` : ' v2-sep-actor--listening'}`}
+                >
+                  {!isPlayerSpeaking && moodStickerPath && !awaitingChoice && (
+                    <img
+                      key={`r-emote-${lineIdx}-${mood}`}
+                      src={assetUrl(moodStickerPath)}
+                      alt=""
+                      className="v2-sep-emote v2-sep-emote--right"
+                    />
+                  )}
+                  <img
+                    src={assetUrl(rightNpcPortraitPath)}
+                    alt=""
+                    className="v2-sep-actor-img v2-sep-actor-img--npc"
+                    data-testid={!isPlayerSpeaking ? 'v2-sep-portrait' : undefined}
                   />
                 </div>
               )}
+            </div>
+          )}
 
-              <div className="v2-sep-duel-info">
-                <span className="v2-sep-duel-kicker">{battleHook.label}</span>
-                <h2 className="v2-sep-duel-opponent">{battleHook.opponentName}</h2>
-                <p className="v2-sep-duel-meta">
-                  推荐 Lv.{battleHook.recommendedLevel ?? 10} · {battleHook.team.length} 只参战精灵
-                  {battleHook.forbidItemsAndRun ? ' · 禁用道具' : ''}
-                </p>
-
-                <div className="v2-sep-duel-actions">
-                  <button
-                    type="button"
-                    className="v2-sep-duel-start"
-                    data-testid="v2-sep-start-battle"
-                    onClick={() => {
-                      try {
-                        audio.playSfx('badge');
-                      } catch {
-                        // ignore
-                      }
-                      onStartStoryBattle(episode);
-                    }}
+          {/* Shot 3: Opposing-Tilt Personality-Colored Branching Choice Bubbles */}
+          {awaitingChoice && (
+            <div
+              className="v2-sep-choices"
+              data-testid="v2-sep-choices"
+              role="group"
+              aria-label="剧情回应选项"
+            >
+              {pendingChoices.map((choice, idx) => {
+                const isFire = idx % 2 === 0;
+                const choiceBg = isFire
+                  ? './assets/v2/story/story_choice_fire.png'
+                  : './assets/v2/story/story_choice_sky.png';
+                return (
+                  <div
+                    key={choice.id}
+                    className={`v2-sep-choice-wrap ${isFire ? 'v2-sep-choice-wrap--fire' : 'v2-sep-choice-wrap--sky'}`}
                   >
-                    <img
-                      src={assetUrl('./assets/v2/overworld/dialogue_choice_btn.png')}
-                      alt=""
-                      className="v2-sep-choice-bg"
-                      aria-hidden="true"
-                    />
-                    <span className="v2-sep-duel-start-label">开始剧情对战</span>
-                  </button>
+                    <button
+                      type="button"
+                      className={`v2-sep-choice-btn ${isFire ? 'v2-sep-choice-btn--fire' : 'v2-sep-choice-btn--sky'}`}
+                      data-testid={`v2-sep-choice-${choice.id}`}
+                      onClick={() => handlePickChoice(choice)}
+                    >
+                      <img
+                        src={assetUrl(choiceBg)}
+                        alt=""
+                        className="v2-sep-choice-bg"
+                        aria-hidden="true"
+                      />
+                      <span className="v2-sep-choice-label">{choice.label}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
-                  <button
-                    type="button"
-                    className="v2-sep-duel-skip"
-                    data-testid="v2-sep-skip-battle"
-                    onClick={finalizeEpisode}
-                  >
-                    跳过对战完结本集
-                  </button>
-                </div>
+          {/* Warm Ivory-Cream Comic Speech Bubble (`L > 0.94`, ZERO manual copy!) */}
+          <div className="v2-sep-dlg-layer">
+            <div className="v2-sep-stage">
+              {tailDirection !== 'none' && (
+                <img
+                  src={assetUrl('./assets/v2/story/bubble_tail_cream.png')}
+                  alt=""
+                  className={`v2-sep-tail v2-sep-tail--${tailDirection}`}
+                  aria-hidden="true"
+                />
+              )}
+
+              <div
+                className={`v2-sep-nameplate v2-sep-nameplate--${tailDirection === 'right' ? 'right' : 'left'}`}
+                data-testid="v2-sep-speaker"
+              >
+                <img
+                  src={assetUrl('./assets/v2/story/story_nameplate_sky.png')}
+                  alt=""
+                  className="v2-sep-nameplate-bg"
+                  aria-hidden="true"
+                />
+                <span className="v2-sep-speaker-text">
+                  {speakerName}
+                  {speakerTitle ? (
+                    <span className="v2-sep-speaker-title"> · {speakerTitle}</span>
+                  ) : null}
+                </span>
               </div>
+
+              <button
+                type="button"
+                className="v2-sep-box"
+                data-testid="v2-sep-box"
+                aria-disabled={awaitingChoice}
+                onClick={handleAdvance}
+              >
+                <img
+                  src={assetUrl('./assets/v2/story/story_bubble_frame.png')}
+                  alt=""
+                  className="v2-sep-box-bg"
+                  aria-hidden="true"
+                />
+                <div className="v2-sep-body">
+                  <p className="v2-sep-text" data-testid="v2-sep-text">
+                    {visibleText}
+                  </p>
+                  {!awaitingChoice && !isTyping && (
+                    <span
+                      className="v2-sep-caret"
+                      data-testid="v2-sep-caret"
+                      aria-hidden="true"
+                    >
+                      ▾
+                    </span>
+                  )}
+                </div>
+              </button>
             </div>
           </div>
+        </>
+      )}
+
+      {/* ==================== SHOT 4: HOT-BLOODED DIAGONAL MANGA VS CUT-IN ==================== */}
+      {phase === 'battle_prompt' && battleHook && (
+        <div className="v2-sep-vs" data-testid="v2-sep-battle-prompt">
+          <img
+            src={assetUrl('./assets/v2/story/vs_split_bg.jpg')}
+            alt=""
+            className="v2-sep-vs-bg"
+            aria-hidden="true"
+          />
+          <img
+            src={assetUrl(backdropPath)}
+            alt=""
+            className="v2-sep-vs-arena-echo"
+            aria-hidden="true"
+          />
+
+          {/* Quiet Top-Left Escape Hatch + Top-Right Close */}
+          <div className="v2-sep-vs-top">
+            <button
+              type="button"
+              className="v2-sep-vs-skip"
+              data-testid="v2-sep-skip-battle"
+              onClick={finalizeEpisode}
+            >
+              <img
+                src={assetUrl('./assets/v2/story/story_episode_ticket.png')}
+                alt=""
+                className="v2-sep-ticket-bg"
+                aria-hidden="true"
+              />
+              <span className="v2-sep-vs-skip-label">先跳过</span>
+            </button>
+
+            <button
+              type="button"
+              className="v2-sep-close-btn"
+              data-testid="v2-sep-close"
+              aria-label="退出剧情剧场"
+              onClick={onClose}
+            >
+              <img
+                src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+                alt=""
+                className="v2-sep-close-img"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          {/* Left Diagonal Wedge Cast (Player + Starter facing right, cleanly framed above bottom banner!) */}
+          <div className="v2-sep-vs-side v2-sep-vs-side--left" aria-hidden="true">
+            <img
+              src={assetUrl(playerPortraitPath)}
+              alt=""
+              className="v2-sep-vs-hero"
+            />
+            <img
+              src={assetUrl(starterSpritePath)}
+              alt=""
+              className={`v2-sep-vs-pet v2-sep-vs-pet--left${flipStarterLeft ? ' v2-sep-vs-flip' : ''}`}
+            />
+          </div>
+
+          {/* Right Diagonal Wedge Cast (Balanced 2v2: Ace Spirit facing left + Opponent NPC!) */}
+          <div className="v2-sep-vs-side v2-sep-vs-side--right" aria-hidden="true">
+            {opponentAceSpritePath && (
+              <img
+                src={assetUrl(opponentAceSpritePath)}
+                alt=""
+                className={`v2-sep-vs-pet v2-sep-vs-pet--right${flipAceRight ? ' v2-sep-vs-flip' : ''}`}
+              />
+            )}
+            {opponentPortraitPath && (
+              <img
+                src={assetUrl(opponentPortraitPath)}
+                alt=""
+                className="v2-sep-vs-rival"
+                data-testid="v2-sep-vs-opponent-img"
+              />
+            )}
+          </div>
+
+          {/* Center Sculpted Comic VS Impact Emblem */}
+          <img
+            src={assetUrl('./assets/v2/story/vs_emblem.png')}
+            alt="VS"
+            className="v2-sep-vs-emblem"
+          />
+
+          {/* Matched High-Contrast Slanted Nameplate Banners */}
+          <div className="v2-sep-vs-banner v2-sep-vs-banner--left">
+            <img
+              src={assetUrl('./assets/v2/story/vs_banner_left.png')}
+              alt=""
+              className="v2-sep-vs-banner-bg"
+              aria-hidden="true"
+            />
+            <span className="v2-sep-vs-banner-text">{playerName}</span>
+          </div>
+
+          <div className="v2-sep-vs-banner v2-sep-vs-banner--right">
+            <img
+              src={assetUrl('./assets/v2/story/vs_banner_right.png')}
+              alt=""
+              className="v2-sep-vs-banner-bg"
+              aria-hidden="true"
+            />
+            <span className="v2-sep-vs-banner-text" data-testid="v2-sep-vs-opponent-name">
+              {battleHook.label.replace(/(?:考核战|挑战战|决战|对战)$/, '').trim().length <= 5
+                ? `${battleHook.label.replace(/(?:考核战|挑战战|决战|对战)$/, '').trim()} · ${battleHook.opponentName}`
+                : battleHook.opponentName}
+            </span>
+          </div>
+
+          {/* Punchy Tilted Sunny Amber Battle Launch Trigger */}
+          <button
+            type="button"
+            className="v2-sep-vs-start"
+            data-testid="v2-sep-start-battle"
+            onClick={() => {
+              try {
+                audio.playSfx('badge');
+              } catch {
+                // ignore
+              }
+              onStartStoryBattle(episode);
+            }}
+          >
+            <img
+              src={assetUrl('./assets/v2/story/story_cta_amber.png')}
+              alt=""
+              className="v2-sep-choice-bg"
+              aria-hidden="true"
+            />
+            <span className="v2-sep-vs-start-label">开战！</span>
+          </button>
         </div>
       )}
 
-      {/* Episode completion overlay reusing RewardCelebrationV2 */}
+      {/* ==================== EPISODE COMPLETION OVERLAY (SUNNY VARIANT) ==================== */}
       {phase === 'complete' && rewardPayload && (
         <RewardCelebrationV2
           reward={rewardPayload}
           reducedMotion={reducedMotion}
+          variant="sunny"
           primaryLabel={nextEpisode ? `下一集 · ${nextEpisode.label}` : '返回冒险'}
           secondaryAction={
             nextEpisode
