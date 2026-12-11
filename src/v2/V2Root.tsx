@@ -37,6 +37,7 @@ import {
   V2_BATTLE_PRESET_BY_ID,
   type V2BattleMode,
 } from './battle/battleTypes.ts';
+import { SplashV2, type SplashInfoOverlayKey } from './onboarding/SplashV2.tsx';
 import {
   BattleDefeatPlate,
   BattleVictoryPlate,
@@ -57,6 +58,7 @@ const STAGE_W = 1280;
 const STAGE_H = 720;
 
 type V2ScreenMode =
+  | 'splash'
   | 'battle'
   | 'world_map'
   | 'victory'
@@ -69,6 +71,7 @@ type V2ScreenMode =
 function readInitialV2Mode(): V2ScreenMode {
   if (typeof window === 'undefined') return 'battle';
   const raw = new URLSearchParams(window.location.search).get('screen');
+  if (raw === 'splash') return 'splash';
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
   if (raw === 'world_map') return 'world_map';
@@ -77,6 +80,13 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'ev_allocator') return 'ev_allocator';
   if (raw === 'mega_evo') return 'mega_evo';
   return 'battle';
+}
+
+function readInitialSplashInfo(): SplashInfoOverlayKey | null {
+  if (typeof window === 'undefined') return null;
+  const raw = new URLSearchParams(window.location.search).get('info');
+  if (raw === 'fav' || raw === 'desktop' || raw === 'parents') return raw;
+  return null;
 }
 
 function readInitialBattlePreset(): V2BattleMode {
@@ -105,6 +115,11 @@ export const V2Root: React.FC = () => {
   const [offlineMsg, setOfflineMsg] = useState<string | null>(null);
   const [lazyMsg, setLazyMsg] = useState<string | null>(null);
   const [duelVisible, setDuelVisible] = useState(false);
+
+  // 2.1 Splash Cover & Auxiliary Popovers preview state
+  const [splashInfoOpen, setSplashInfoOpen] = useState<SplashInfoOverlayKey | null>(() =>
+    readInitialSplashInfo(),
+  );
 
   // 1.2 Battle Core Stage preview state
   const [battleMode, setBattleMode] = useState<V2BattleMode>(() => readInitialBattlePreset());
@@ -148,13 +163,15 @@ export const V2Root: React.FC = () => {
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__SNJLW_V2__ = {
       phase:
-        screenMode === 'phase0'
-          ? '0'
-          : screenMode === 'world_map'
-            ? '1.1'
-            : screenMode === 'battle'
-              ? '1.3'
-              : '1.4',
+        screenMode === 'splash'
+          ? '2.1'
+          : screenMode === 'phase0'
+            ? '0'
+            : screenMode === 'world_map'
+              ? '1.1'
+              : screenMode === 'battle'
+                ? '1.3'
+                : '1.4',
       screen: screenMode,
       battleMode,
       backend,
@@ -325,6 +342,24 @@ export const V2Root: React.FC = () => {
         style={{ transform: `scale(${stageScale})` }}
         aria-label="少年精灵王 V2 纯净舞台"
       >
+        {screenMode === 'splash' && (
+          <SplashV2
+            initialInfoOpen={splashInfoOpen}
+            onStart={() => {
+              setSplashInfoOpen(null);
+              setScreenMode('world_map');
+            }}
+            onRegister={() => {
+              setSplashInfoOpen(null);
+              setScreenMode('hub');
+            }}
+            onExitToHub={() => {
+              setSplashInfoOpen(null);
+              setScreenMode('hub');
+            }}
+          />
+        )}
+
         {screenMode === 'battle' && (
           <BattleV2
             key={`${battleMode}-${battleRunSeq}`}
@@ -421,27 +456,37 @@ export const V2Root: React.FC = () => {
                 <button
                   type="button"
                   className="v2-btn v2-btn--primary"
+                  onClick={() => {
+                    setSplashInfoOpen(null);
+                    setScreenMode('splash');
+                  }}
+                >
+                  2.1 封面页与三枚浮层
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
                   onClick={() => setScreenMode('victory')}
                 >
                   1.4 战后胜利与升级结算
                 </button>
                 <button
                   type="button"
-                  className="v2-btn v2-btn--primary"
+                  className="v2-btn v2-btn--secondary"
                   onClick={() => setScreenMode('defeat')}
                 >
                   1.4 战败战术分析
                 </button>
                 <button
                   type="button"
-                  className="v2-btn v2-btn--primary"
+                  className="v2-btn v2-btn--secondary"
                   onClick={() => setScreenMode('ev_allocator')}
                 >
                   1.4 努力值分配仪
                 </button>
                 <button
                   type="button"
-                  className="v2-btn v2-btn--primary"
+                  className="v2-btn v2-btn--secondary"
                   onClick={() => {
                     setMegaCandidateId('huobaotu_mega');
                     setScreenMode('mega_evo');

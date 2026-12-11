@@ -1,0 +1,847 @@
+/**
+ * Clean-Room V2 2.1 Splash Screen & 3 Hand-Painted Auxiliary Overlays (`.v2-sp-*`).
+ *
+ * Strictly isolated from V1 CSS. Zero `backdrop-filter`, zero `transition: all`,
+ * zero unexempted CSS UI boxes (all 3 auxiliary overlays backed by hand-painted RGBA PNG plaques).
+ * Enforces V2 Big-Readability Scale (`>= 15px` floor across all popovers & dialogs).
+ */
+
+.v2-sp-root {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  background: #001b42;
+  user-select: none;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --v2sp-px: 0;
+  --v2sp-py: 0;
+}
+
+.v2-sp-open-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 60% 52%,
+    rgba(255, 253, 224, 0.92) 0%,
+    rgba(255, 232, 130, 0.45) 58%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: v2SpOpenFlash 320ms ease-out forwards;
+}
+
+/* ── Live Canvas FX Layers ──────────────────────────────────────────── */
+
+.v2-sp-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+}
+
+.v2-sp-fx--sunburst {
+  z-index: 1;
+}
+
+.v2-sp-fx--orb {
+  z-index: 7;
+}
+
+.v2-sp-fx--fg {
+  z-index: 10;
+}
+
+/* ── 6-Layer Pixel-Locked PSD Cover Layers ──────────────────────────── */
+
+.v2-sp-layer {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.v2-sp-layer-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.v2-sp-layer--bg {
+  z-index: 1;
+}
+
+.v2-sp-layer--side {
+  z-index: 2;
+  transform-origin: 42% 72%;
+  transform: translate3d(calc(var(--v2sp-px) * -4px), calc(var(--v2sp-py) * -2.5px), 0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v2-sp-layer-side-inner {
+  width: 100%;
+  height: 100%;
+  animation:
+    v2SpSlideLeft 420ms cubic-bezier(0.18, 1.18, 0.34, 1) 40ms both,
+    v2SpSideFloat 4.6s ease-in-out 500ms infinite;
+}
+
+.v2-sp-layer--hero {
+  z-index: 3;
+  transform-origin: 66% 58%;
+  transform: translate3d(calc(var(--v2sp-px) * 7px), calc(var(--v2sp-py) * 4.5px), 0);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v2-sp-layer-hero-inner {
+  width: 100%;
+  height: 100%;
+  animation:
+    v2SpHeroRush 480ms cubic-bezier(0.18, 1.16, 0.32, 1) 80ms both,
+    v2SpHeroBreathe 4.4s ease-in-out 580ms infinite;
+}
+
+.v2-sp-layer--logo {
+  z-index: 4;
+  transform-origin: 50% 45%;
+  transform: translate3d(calc(var(--v2sp-px) * 2px), calc(var(--v2sp-py) * 1.4px), 0);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v2-sp-layer-logo-inner {
+  width: 100%;
+  height: 100%;
+  animation:
+    v2SpLogoDrop 460ms cubic-bezier(0.18, 1.24, 0.32, 1) 140ms both,
+    v2SpLogoBob 4.8s ease-in-out 660ms infinite;
+}
+
+.v2-sp-layer--promo {
+  z-index: 5;
+  transform-origin: 35% 50%;
+  transform: translate3d(calc(var(--v2sp-px) * -3px), calc(var(--v2sp-py) * 1.8px), 0);
+  transition: transform 230ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v2-sp-layer-promo-inner {
+  width: 100%;
+  height: 100%;
+  animation:
+    v2SpPromoSlam 460ms cubic-bezier(0.16, 1.25, 0.32, 1) 190ms both,
+    v2SpPromoPulse 4.4s ease-in-out 700ms infinite;
+}
+
+.v2-sp-layer--dock {
+  z-index: 6;
+  animation: v2SpDockRise 380ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+/* Crisp DOM Health Notice centered inside bottom bronze slot */
+
+.v2-sp-notice-bar {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: v2SpDockRise 380ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+.v2-sp-notice-item {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: #fff0be;
+  text-shadow:
+    0 1px 0 #2a0801,
+    0 -1px 0 #2a0801,
+    1px 0 0 #2a0801,
+    -1px 0 0 #2a0801,
+    0 1.5px 2px rgba(18, 4, 0, 0.9);
+}
+
+/* ── Interactive Start Orb & 4 Side Bubble Widgets ──────────────────── */
+
+.v2-sp-start-btn {
+  position: absolute;
+  z-index: 9;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  overflow: visible;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 160ms ease;
+  will-change: transform, filter;
+}
+
+.v2-sp-orb-stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  animation:
+    v2SpOrbPop 480ms cubic-bezier(0.18, 1.28, 0.34, 1) 240ms both,
+    v2SpOrbBreathe 4.4s ease-in-out 760ms infinite;
+  will-change: transform;
+}
+
+.v2-sp-start-btn:hover {
+  transform: scale(1.07);
+  filter:
+    brightness(1.08)
+    drop-shadow(0 0 18px rgba(255, 238, 108, 0.95));
+}
+
+.v2-sp-start-btn:hover .v2-sp-orb-stage,
+.v2-sp-start-btn:active .v2-sp-orb-stage {
+  animation-play-state: paused;
+}
+
+.v2-sp-start-btn:active {
+  transform: scale(0.945);
+  filter: brightness(0.98);
+}
+
+.v2-sp-start-btn:focus-visible {
+  outline: 3px solid #fff49a;
+  outline-offset: 4px;
+}
+
+.v2-sp-orb-sheen {
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0) 36%,
+    rgba(255, 255, 240, 0.54) 49%,
+    rgba(255, 255, 255, 0.8) 52%,
+    rgba(255, 255, 240, 0.24) 56%,
+    rgba(255, 255, 255, 0) 64%
+  );
+  transform: translate3d(-135%, 0, 0);
+  animation: v2SpOrbSheen 5.2s ease-in-out 1.2s infinite;
+}
+
+.v2-sp-orb-glint {
+  position: absolute;
+  left: 19%;
+  top: 11%;
+  width: 22%;
+  height: 22%;
+  pointer-events: none;
+  opacity: 0;
+  animation: v2SpOrbGlint 5.2s ease-in-out 1.65s infinite;
+}
+
+.v2-sp-widget-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.v2-sp-bubble-btn {
+  position: absolute;
+  z-index: 8;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  overflow: visible;
+}
+
+.v2-sp-bubble-enter {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+  transform-origin: 50% 82%;
+  animation: v2SpBubblePop 400ms cubic-bezier(0.18, 1.24, 0.34, 1) var(--v2sp-delay, 220ms) both;
+}
+
+.v2-sp-bubble-hover-wrap {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+  transform-origin: 50% 78%;
+  transition:
+    transform 170ms cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 170ms ease;
+  will-change: transform, filter;
+}
+
+.v2-sp-widget-bubble {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+  animation: v2SpBubbleBob 4.6s ease-in-out var(--v2sp-bob-delay, 720ms) infinite;
+  will-change: transform;
+}
+
+.v2-sp-widget-plaque {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1.2, 0.36, 1),
+    filter 160ms ease;
+}
+
+.v2-sp-bubble-btn:hover .v2-sp-bubble-hover-wrap,
+.v2-sp-bubble-btn--active .v2-sp-bubble-hover-wrap {
+  transform: translateY(-7px) scale(1.06);
+  filter:
+    brightness(1.1)
+    drop-shadow(0 0 14px rgba(255, 236, 118, 0.9))
+    drop-shadow(0 5px 8px rgba(16, 5, 1, 0.5));
+}
+
+.v2-sp-bubble-btn:hover .v2-sp-widget-bubble,
+.v2-sp-bubble-btn--active .v2-sp-widget-bubble {
+  animation-play-state: paused;
+}
+
+.v2-sp-bubble-btn:hover .v2-sp-widget-plaque,
+.v2-sp-bubble-btn--active .v2-sp-widget-plaque {
+  transform: scale(1.03);
+  filter:
+    brightness(1.1)
+    drop-shadow(0 0 10px rgba(255, 224, 96, 0.78));
+}
+
+.v2-sp-bubble-btn:active .v2-sp-bubble-hover-wrap {
+  transform: translateY(1px) scale(0.95);
+}
+
+.v2-sp-bubble-btn:focus-visible {
+  outline: 3px solid #fff49a;
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+.v2-sp-a11y-text {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0.001;
+  font-size: 1px;
+  pointer-events: none;
+}
+
+/* ── Hand-Painted Anchored Popovers (`splash_fav`, `splash_desktop`) ── */
+
+.v2-sp-popover {
+  position: absolute;
+  bottom: 184px;
+  z-index: 22;
+  filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.76));
+}
+
+.v2-sp-popover--fav {
+  left: 34px;
+  width: 456px;
+}
+
+.v2-sp-popover--desktop {
+  left: 60px;
+  width: 456px;
+}
+
+.v2-sp-plaque-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-sp-popover-inner {
+  position: relative;
+  z-index: 2;
+  padding: 32px 38px 30px 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.v2-sp-popover-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.v2-sp-popover-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.65));
+}
+
+.v2-sp-popover-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  color: #fff4c2;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.88);
+}
+
+.v2-sp-close-x {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  color: #f6d587;
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.9);
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+.v2-sp-close-x:hover {
+  color: #ffffff;
+  transform: scale(1.16);
+}
+
+.v2-sp-close-x--frame {
+  position: absolute;
+  top: 15px;
+  right: 20px;
+  z-index: 8;
+  margin-left: 0;
+}
+
+.v2-sp-hotkey-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgba(14, 7, 4, 0.62);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.72);
+}
+
+.v2-sp-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffe799 0%, #d99326 100%);
+  color: #361603;
+  font-family: inherit;
+  font-size: 19px;
+  font-weight: 900;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 224, 0.85),
+    0 3px 0 #6e3508;
+}
+
+.v2-sp-kbd-plus {
+  font-size: 20px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.v2-sp-hotkey-note {
+  margin-left: 4px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #fff2cc;
+}
+
+.v2-sp-popover-body {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #edd8b3;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.82);
+}
+
+.v2-sp-popover-body--ok {
+  color: #86efac;
+  font-weight: 800;
+}
+
+.v2-sp-steps-list {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #f4e2bf;
+}
+
+.v2-sp-popover-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+/* ── Centered Hand-Painted 「家长须知」 Covenant Frame (`splash_parents`) ─ */
+
+.v2-sp-parents-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    rgba(22, 12, 6, 0.48) 0%,
+    rgba(6, 5, 10, 0.82) 100%
+  );
+}
+
+.v2-sp-parents-frame {
+  position: relative;
+  width: 856px;
+  height: 512px;
+  padding: 58px 60px 56px 60px;
+  margin-top: 26px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.78));
+}
+
+.v2-sp-parents-crest {
+  position: absolute;
+  top: -60px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.v2-sp-parents-crest-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.v2-sp-parents-crest-icon {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.65));
+}
+
+.v2-sp-parents-title {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 900;
+  letter-spacing: 6px;
+  color: #fff3b8;
+  text-shadow:
+    0 2px 0 #78350f,
+    0 4px 0 #451a03,
+    0 0 22px rgba(255, 198, 52, 0.72),
+    0 6px 16px rgba(0, 0, 0, 0.85);
+}
+
+.v2-sp-parents-sub {
+  font-size: 16px;
+  font-weight: 800;
+  color: #f6e7c7;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.94);
+}
+
+.v2-sp-parents-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px 28px;
+  padding: 6px 14px;
+}
+
+.v2-sp-pillar {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: rgba(18, 10, 6, 0.58);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.68),
+    0 1px 0 rgba(255, 224, 150, 0.16);
+}
+
+.v2-sp-pillar-icon-wrap {
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.v2-sp-pillar-icon {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+}
+
+.v2-sp-pillar-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.v2-sp-pillar-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: #fde68a;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+
+.v2-sp-pillar-body {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #efe0c0;
+}
+
+.v2-sp-parents-actions {
+  position: absolute;
+  bottom: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+}
+
+/* ── Keyframes (Exact Approved 4.4s / 4.6s / 4.8s Calm Rhythm) ──────── */
+
+@keyframes v2SpOpenFlash {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes v2SpSlideLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-26px, 8px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes v2SpHeroRush {
+  0% {
+    opacity: 0;
+    transform: translate3d(34px, 14px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes v2SpLogoDrop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes v2SpPromoSlam {
+  0% {
+    opacity: 0;
+    transform: translate3d(-34px, -10px, 0) scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes v2SpDockRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes v2SpOrbPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes v2SpOrbBreathe {
+  0%, 100% {
+    transform: scale(0.992);
+  }
+  50% {
+    transform: scale(1.036);
+  }
+}
+
+@keyframes v2SpOrbSheen {
+  0%, 70% {
+    transform: translate3d(-135%, 0, 0);
+  }
+  90%, 100% {
+    transform: translate3d(135%, 0, 0);
+  }
+}
+
+@keyframes v2SpOrbGlint {
+  0%, 58%, 100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0deg);
+  }
+  68% {
+    opacity: 0.96;
+    transform: scale(1.08) rotate(28deg);
+  }
+  78% {
+    opacity: 0;
+    transform: scale(0.55) rotate(60deg);
+  }
+}
+
+@keyframes v2SpBubblePop {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes v2SpBubbleBob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes v2SpSideFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -3.5px, 0) scale(1.006);
+  }
+}
+
+@keyframes v2SpHeroBreathe {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -4.5px, 0) scale(1.012) rotate(-0.3deg);
+  }
+}
+
+@keyframes v2SpLogoBob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -2px, 0);
+  }
+}
+
+@keyframes v2SpPromoPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.015);
+  }
+}
+
+/* Reduced Motion Accessibility Freeze */
+
+.v2-sp-root--reduced .v2-sp-open-flash {
+  display: none;
+}
+
+.v2-sp-root--reduced .v2-sp-layer-side-inner,
+.v2-sp-root--reduced .v2-sp-layer-hero-inner,
+.v2-sp-root--reduced .v2-sp-layer-logo-inner,
+.v2-sp-root--reduced .v2-sp-layer-promo-inner,
+.v2-sp-root--reduced .v2-sp-layer--dock,
+.v2-sp-root--reduced .v2-sp-notice-bar,
+.v2-sp-root--reduced .v2-sp-orb-stage,
+.v2-sp-root--reduced .v2-sp-orb-sheen,
+.v2-sp-root--reduced .v2-sp-orb-glint,
+.v2-sp-root--reduced .v2-sp-bubble-enter,
+.v2-sp-root--reduced .v2-sp-widget-bubble {
+  animation: none;
+}
