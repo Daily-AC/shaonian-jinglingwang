@@ -15,13 +15,14 @@
 import gsap from 'gsap';
 import { Container, Graphics, Sprite, Text, TextStyle, type Application, type Texture } from 'pixi.js';
 import type { SpriteInstance, WeatherType } from '../../data/types.ts';
-import { getHurtSpriteAssetPath, getSpriteAssetPath } from '../../data/sprites.ts';
+import { getSpriteAssetPath } from '../../data/sprites.ts';
 import { calcStats, isSpriteShiny } from '../../engine/core.ts';
 import { createV2PixiStage, loadV2Texture, type V2PixiStageHandle } from '../runtime/pixiApp.ts';
 import { createV2Timeline, getV2QualityState, type V2QualityState } from '../runtime/qualityManager.ts';
 import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
 import {
   resolveBattleSpriteFlip,
+  resolveSafeV2HurtAssetPath,
   type V2BattleAttackCue,
   type V2BattleTerrain,
 } from './battleTypes.ts';
@@ -87,7 +88,7 @@ function resolveBattleAsset(inst: SpriteInstance): string {
   const maxHp = Math.max(1, calcStats(inst).hp);
   const lowHp = inst.hp / maxHp <= 0.3;
   if (lowHp) {
-    const hurtPath = getHurtSpriteAssetPath(inst.speciesId, shiny);
+    const hurtPath = resolveSafeV2HurtAssetPath(inst.speciesId, shiny);
     if (hurtPath) return hurtPath;
   }
   return getSpriteAssetPath(inst.speciesId, shiny);

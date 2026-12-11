@@ -495,7 +495,7 @@ function buildStoryPlayerParty(starterId: StarterId, targetLevel: number): Sprit
     createSpriteInstance(leadSpecies, leadLv, {
       gender: 'M',
       isStarter: true,
-      crownTarget: 5,
+      crownTarget: 4,
       nature: '固执',
     }),
     createSpriteInstance(getSpecies(allyLv >= 28 ? 'shuiyuehu' : 'bobo').id, allyLv, {

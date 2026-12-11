@@ -17,7 +17,7 @@ import type {
   WeatherType,
 } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
-import { getHurtSpriteAssetPath, getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
+import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import { getTypeEffectiveness, STATUS_META, WEATHER_META } from '../../data/typeChart.ts';
 import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
@@ -49,6 +49,7 @@ import {
 import { mountBattleStage, type BattleStageController } from './battleStagePixi.ts';
 import {
   createBattleFighter,
+  resolveSafeV2HurtAssetPath,
   type V2BattleBagSlot,
   type V2BattleFighter,
   type V2BattlePreset,
@@ -333,6 +334,25 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset.id, retrySeq]);
 
+  // Switch cleanly into the high-energy original battle/boss BGM for every V2 encounter
+  useEffect(() => {
+    try {
+      audio.playBgm(preset.mode === 'boss' ? 'boss' : 'battle', 0.3);
+    } catch {
+      // Ignore autoplay lock before first gesture
+    }
+  }, [preset.mode, retrySeq]);
+
+  // Victory / capture fanfare once per resolved battle
+  useEffect(() => {
+    if (outcome !== 'victory' && outcome !== 'captured') return;
+    try {
+      audio.playSfx('victoryFanfare');
+    } catch {
+      // Ignore audio errors
+    }
+  }, [outcome]);
+
   // PVP real-time turn countdown (auto-uses first available skill on 0)
   const triggerSkillRef = useRef<(skillId: string) => void>(() => {});
   useEffect(() => {
@@ -508,7 +528,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
       const defMaxHp = calcStats(def.instance).hp;
       const defShiny = isSpriteShiny(def.instance);
-      const defHurtPath = getHurtSpriteAssetPath(def.instance.speciesId, defShiny);
+      const defHurtPath = resolveSafeV2HurtAssetPath(def.instance.speciesId, defShiny);
 
       const applyImpact = () => {
         if (dmgRes.damage > 0) {
