@@ -190,7 +190,7 @@ async function main() {
 
   // 1. Login screen (logged-out 2013 7k7k_v1_01)
   await evalJs(`document.querySelector('button[aria-label="开始游戏"], button[aria-label="登录账号"]')?.click() || [...document.querySelectorAll('button')].find(b => /开始游戏|登录/.test(b.innerText||''))?.click()`);
-  const loginVis = await waitFor(evalJs, `document.querySelector('.j92-shell')`, 6000);
+  const loginVis = await waitFor(evalJs, `document.querySelector('.j92-shell, input[name="username"]')`, 6000);
   const sLogin = await snap('01_login.png');
   ok('screen_login_clean', loginVis && sLogin.broken.length === 0 && sLogin.blur === 0, sLogin);
 
@@ -233,7 +233,7 @@ async function main() {
       ov: Math.max(0, s.scrollHeight - s.clientHeight),
       bottomPastBody: br ? Math.max(0, Math.round(s.getBoundingClientRect().bottom - br.bottom)) : 0,
     })).filter(x => x.ov > 2 || x.bottomPastBody > 2);
-    const mustLabels = ['静音模式', '新手引导提示', '趣丸历 213年 样式', '资源线路', '返回登录界面', 'Esc'];
+    const mustLabels = ['静音模式', '新手引导提示', '趣丸历 214年', '资源线路', '返回登录界面', 'Esc'];
     const bodyText = body?.innerText || '';
     const missingLabels = mustLabels.filter(l => !bodyText.includes(l));
     const netRadios = [...document.querySelectorAll('[aria-label="选择资源加载线路"] button')].map(b => b.innerText.trim());

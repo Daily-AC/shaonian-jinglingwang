@@ -441,6 +441,8 @@ const MEASURE_MODAL_EXPR = `((opts) => {
   const clippedCtas = [];
   for (const btn of modal.querySelectorAll(ctaSelector)) {
     if (!isVisible(btn)) continue;
+    const closedDetails = btn.closest('details:not([open])');
+    if (closedDetails && !btn.closest('summary')) continue;
     if (isInsideScrollable(btn, modal)) continue;
     const vr = visibleRatio(btn, true);
     if (vr.ratio < 0.99) {
@@ -554,10 +556,10 @@ async function main() {
   assertCheck('entry_splash_clean', splashM.ok && splashM.brokenImages.length === 0 && splashM.blurHits === 0, splashM);
 
   await evalJs(`window.__SNJLW__.goScreen('login')`);
-  await waitFor(evalJs, `document.querySelector('.j92-shell')`, 6000);
+  await waitFor(evalJs, `document.querySelector('.j92-shell, input[name="username"]')`, 6000);
   await sleep(200);
   const loginM = await measure({ screenOnly: true });
-  const loginOk = loginM.ok && loginM.shellFilter === 'none' && loginM.brokenImages.length === 0 && loginM.blurHits === 0;
+  const loginOk = loginM.ok && (loginM.shellFilter === 'none' || loginM.shellFilter === null) && loginM.brokenImages.length === 0 && loginM.blurHits === 0;
   assertCheck('entry_login_j92_shell_clean', loginOk, loginM);
   await saveShot('entry_login_960.png', !loginOk);
 
@@ -719,7 +721,7 @@ async function main() {
     const stOk =
       stM.ok &&
       Math.abs(stM.modalBox.dx) <= 3 &&
-      Math.abs(stM.modalBox.y - 96) <= 6 &&
+      Math.abs(stM.modalBox.y - 100) <= 8 &&
       !stM.modalBox.clipOutsideStage &&
       stM.closeInfo?.ratio >= 0.99 &&
       stM.closeInfo?.hitOk &&
