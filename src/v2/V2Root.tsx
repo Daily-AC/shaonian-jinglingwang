@@ -90,6 +90,8 @@ import { WORLD_MAP_LANDMARK_BY_ID } from './screens/worldMapData.ts';
 import { PartyV2, type PartyV2Tab } from './party/PartyV2.tsx';
 import { PokedexV2, type PokedexV2Tab } from './dex/PokedexV2.tsx';
 import { GoalsV2, GuideV2, MuseumV2 } from './dex/GoalsAndGuideV2.tsx';
+import { HomeWorkshopV2, type HomeWorkshopV2Tab } from './workshop/HomeWorkshopV2.tsx';
+import { EggHatcheryV2, HealMachineV2 } from './workshop/HealAndHatcheryV2.tsx';
 import {
   createV2ActiveSave,
   getV2FollowSpeciesId,
@@ -142,7 +144,10 @@ function readInitialV2Mode(): V2ScreenMode {
     raw === 'pokedex' ||
     raw === 'goals' ||
     raw === 'guide' ||
-    raw === 'museum'
+    raw === 'museum' ||
+    raw === 'workshop' ||
+    raw === 'heal' ||
+    raw === 'hatchery'
   ) {
     return 'home_hud';
   }
@@ -189,6 +194,29 @@ function readInitialDexOverlay(): {
   if (rawScreen === 'guide') return { kind: 'guide', tab: 'wiki' };
   if (rawScreen === 'museum') return { kind: 'museum', tab: 'wiki' };
   return { kind: 'none', tab: 'wiki' };
+}
+
+function readInitialWorkshopOverlay(): {
+  kind: 'none' | 'workshop' | 'heal' | 'hatchery';
+  tab: HomeWorkshopV2Tab;
+} {
+  if (typeof window === 'undefined') return { kind: 'none', tab: 'wheel' };
+  const params = new URLSearchParams(window.location.search);
+  const rawScreen = params.get('screen');
+  const rawTab = params.get('tab');
+  const tab: HomeWorkshopV2Tab =
+    rawTab === 'iv' ||
+    rawTab === 'nature' ||
+    rawTab === 'charm' ||
+    rawTab === 'breed' ||
+    rawTab === 'badges' ||
+    rawTab === 'daily'
+      ? rawTab
+      : 'wheel';
+  if (rawScreen === 'workshop') return { kind: 'workshop', tab };
+  if (rawScreen === 'heal') return { kind: 'heal', tab: 'wheel' };
+  if (rawScreen === 'hatchery') return { kind: 'hatchery', tab: 'wheel' };
+  return { kind: 'none', tab: 'wheel' };
 }
 
 function readInitialMapId(mode: V2ScreenMode): MapId {
@@ -342,6 +370,7 @@ export const V2Root: React.FC = () => {
   const [v2Save, setV2Save] = useState<V2SaveState>(() => createV2ActiveSave());
   const [partyOverlay, setPartyOverlay] = useState(() => readInitialPartyOverlay());
   const [dexOverlay, setDexOverlay] = useState(() => readInitialDexOverlay());
+  const [workshopOverlay, setWorkshopOverlay] = useState(() => readInitialWorkshopOverlay());
   const [v2ToastMsg, setV2ToastMsg] = useState<string | null>(null);
   const v2ToastTimerRef = useRef<number | null>(null);
   const showV2Toast = useCallback((msg: string) => {
@@ -964,18 +993,22 @@ export const V2Root: React.FC = () => {
             onOpenGoals={() => setDexOverlay({ kind: 'goals', tab: 'wiki' })}
             onOpenGuide={() => setDexOverlay({ kind: 'guide', tab: 'wiki' })}
             onOpenMuseum={() => setDexOverlay({ kind: 'museum', tab: 'wiki' })}
-            hideHud={partyOverlay.open || dexOverlay.kind !== 'none' || worldMapOverlayOpen}
+            hideHud={
+              partyOverlay.open ||
+              dexOverlay.kind !== 'none' ||
+              workshopOverlay.kind !== 'none' ||
+              worldMapOverlayOpen
+            }
             onStartWildBattle={() => {
               setStoryBattleEpisodeId(null);
               setBattleMode('wild');
               setBattleRunSeq((n) => n + 1);
               setScreenMode('battle');
             }}
-            onOpenEvWorkshop={() => {
-              setEvParty(v2Save.party);
-              setEvPool(v2Save.v3.evPool);
-              setScreenMode('ev_allocator');
-            }}
+            onOpenEvWorkshop={() => setWorkshopOverlay({ kind: 'workshop', tab: 'wheel' })}
+            onOpenHealMachine={() => setWorkshopOverlay({ kind: 'heal', tab: 'wheel' })}
+            onOpenHatchery={() => setWorkshopOverlay({ kind: 'hatchery', tab: 'wheel' })}
+            onOpenDailyRewards={() => setWorkshopOverlay({ kind: 'workshop', tab: 'daily' })}
             onGainPearls={(amt) => setV2Save((prev) => ({ ...prev, pearls: prev.pearls + amt }))}
             onExitToHub={() => {
               setWorldMapOverlayOpen(false);
@@ -1179,6 +1212,42 @@ export const V2Root: React.FC = () => {
               setScreenMode('prologue');
             }}
             onClose={() => setDexOverlay({ kind: 'none', tab: 'wiki' })}
+          />
+        )}
+
+        {workshopOverlay.kind === 'workshop' && (
+          <HomeWorkshopV2
+            key={`wk-${workshopOverlay.tab}`}
+            save={v2Save}
+            initialTab={workshopOverlay.tab}
+            onUpdateSave={setV2Save}
+            onOpenEvAllocator={() => {
+              setWorkshopOverlay({ kind: 'none', tab: 'wheel' });
+              setEvParty(v2Save.party);
+              setEvPool(v2Save.v3.evPool);
+              setScreenMode('ev_allocator');
+            }}
+            onOpenHatchery={() => setWorkshopOverlay({ kind: 'hatchery', tab: 'wheel' })}
+            onToast={showV2Toast}
+            onClose={() => setWorkshopOverlay({ kind: 'none', tab: 'wheel' })}
+          />
+        )}
+
+        {workshopOverlay.kind === 'heal' && (
+          <HealMachineV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onClose={() => setWorkshopOverlay({ kind: 'none', tab: 'wheel' })}
+          />
+        )}
+
+        {workshopOverlay.kind === 'hatchery' && (
+          <EggHatcheryV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onOpenBreeding={() => setWorkshopOverlay({ kind: 'workshop', tab: 'breed' })}
+            onToast={showV2Toast}
+            onClose={() => setWorkshopOverlay({ kind: 'none', tab: 'wheel' })}
           />
         )}
 

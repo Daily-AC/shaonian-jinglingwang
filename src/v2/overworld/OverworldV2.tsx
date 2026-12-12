@@ -69,6 +69,9 @@ export interface OverworldV2Props {
   hideHud?: boolean;
   onStartWildBattle: (enc: WildOverworldEncounter) => void;
   onOpenEvWorkshop: () => void;
+  onOpenHealMachine?: () => void;
+  onOpenHatchery?: () => void;
+  onOpenDailyRewards?: () => void;
   onGainPearls?: (amount: number) => void;
   onExitToHub: () => void;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
@@ -145,6 +148,9 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   hideHud = false,
   onStartWildBattle,
   onOpenEvWorkshop,
+  onOpenHealMachine,
+  onOpenHatchery,
+  onOpenDailyRewards,
   onGainPearls,
   onExitToHub,
   onStageReady,
@@ -331,6 +337,9 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onMapChange,
     onStartWildBattle,
     onOpenEvWorkshop,
+    onOpenHealMachine,
+    onOpenHatchery,
+    onOpenDailyRewards,
     onGainPearls,
     showToast,
     claimedEggs,
@@ -341,6 +350,9 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onMapChange,
     onStartWildBattle,
     onOpenEvWorkshop,
+    onOpenHealMachine,
+    onOpenHatchery,
+    onOpenDailyRewards,
     onGainPearls,
     showToast,
     claimedEggs,
@@ -420,26 +432,13 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           stageCtrlRef.current?.playHealSparkle();
           if (!alreadyClaimed && hasRewards) {
             callbacksRef.current.markSpotClaimed(spot.id);
-            const items: RewardGrantItem[] = [
-              { kind: 'heal', label: '全队精灵', amountText: '体力全满' },
-            ];
             if (spot.rewardPearls && spot.rewardPearls > 0) {
               callbacksRef.current.onGainPearls?.(spot.rewardPearls);
               stageCtrlRef.current?.playRewardFlyToHud(7);
-              items.push({
-                kind: 'pearl',
-                label: '珍珠',
-                amountText: `+${spot.rewardPearls.toLocaleString()}`,
-              });
             }
-            if (spot.rewardStamps && spot.rewardStamps > 0) {
-              items.push({ kind: 'stamp', label: '邮票', amountText: `+${spot.rewardStamps}` });
-            }
-            setActiveReward({
-              heading: '满血恢复奖励',
-              subtitle: `${spot.label} · 全队体力与技能 PP 已恢复！`,
-              items,
-            });
+          }
+          if (callbacksRef.current.onOpenHealMachine) {
+            callbacksRef.current.onOpenHealMachine();
             return;
           }
           callbacksRef.current.showToast(`${spot.label} · 全队体力与 PP 已回满！`, 3000);
@@ -671,14 +670,18 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     if (npc.action === 'heal') {
       list.push({
         id: 'heal',
-        label: '恢复全队体力',
+        label: '启动精灵治疗仪',
         primary: true,
         onSelect: () => {
           setActiveDialogueNpc(null);
           stageCtrlRef.current?.setDialogueActive(false);
-          stageCtrlRef.current?.playHealSparkle();
-          stageCtrlRef.current?.showSpeechBubble('全队活力满满！');
-          showToast('全队精灵体力与技能 PP 已完全恢复！', 3200);
+          if (onOpenHealMachine) {
+            onOpenHealMachine();
+          } else {
+            stageCtrlRef.current?.playHealSparkle();
+            stageCtrlRef.current?.showSpeechBubble('全队活力满满！');
+            showToast('全队精灵体力与技能 PP 已完全恢复！', 3200);
+          }
         },
       });
     }
@@ -776,18 +779,35 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     });
 
     return list;
-  }, [activeDialogueNpc, activeEpisode.id, activeEpisode.label, mapId, onMapChange, onOpenEvWorkshop, onPlayStoryEpisode, showToast]);
+  }, [
+    activeDialogueNpc,
+    activeEpisode.id,
+    activeEpisode.label,
+    mapId,
+    onMapChange,
+    onOpenEvWorkshop,
+    onOpenHealMachine,
+    onPlayStoryEpisode,
+    showToast,
+  ]);
 
   // Top-Right Progressive Disclosure: Events Drawer tiles
   const eventsTiles: readonly DrawerTileSpec[] = useMemo(
     () => [
       {
         id: 'daily_checkin',
-        label: dailyCheckedIn ? '已签到' : '每日签到',
+        label: dailyCheckedIn ? '每日福利' : '每日签到',
         iconPath: './assets/v2/overworld/mini_daily.png',
         testId: 'v2-ow-daily-checkin',
         highlight: !dailyCheckedIn,
-        onClick: handleDailyCheckIn,
+        onClick: () => {
+          if (onOpenDailyRewards) {
+            setOpenDrawer(null);
+            onOpenDailyRewards();
+          } else {
+            handleDailyCheckIn();
+          }
+        },
       },
       {
         id: 'daily_active',
@@ -805,11 +825,16 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       },
       {
         id: 'event_center',
-        label: '活动中心',
-        iconPath: './assets/v2/overworld/mini_rank.png',
+        label: '精灵孵蛋',
+        iconPath: './assets/items/egg_gold.png',
+        testId: 'v2-ow-open-hatchery',
         onClick: () => {
           setOpenDrawer(null);
-          showToast('异色巡游与限时活动中心将在 6.1 模块开放！', 3000);
+          if (onOpenHatchery) {
+            onOpenHatchery();
+          } else {
+            showToast('精灵孵蛋室即将开放！', 3000);
+          }
         },
       },
       {
@@ -831,7 +856,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         },
       },
     ],
-    [dailyCheckedIn, handleDailyCheckIn, onOpenGoals, showToast],
+    [dailyCheckedIn, handleDailyCheckIn, onOpenDailyRewards, onOpenGoals, onOpenHatchery, showToast],
   );
 
   // Top-Right Progressive Disclosure: Menu Drawer tiles (Social + System, ZERO dev jargon)

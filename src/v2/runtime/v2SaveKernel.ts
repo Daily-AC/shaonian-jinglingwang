@@ -42,6 +42,7 @@ import {
   MAX_EV_SINGLE,
   MAX_EV_TOTAL,
   MAX_LEVEL,
+  MAX_PARTY_SIZE,
   resetEvsToPool,
   toggleDisplayStage,
   upgradeIv,
@@ -535,6 +536,27 @@ export function evolvePetInV2Save(
 }
 
 /**
+ * Inserts a newly hatched or acquired sprite into the party (if `< 6`) or storage,
+ * and marks the species as both seen and caught in the Pokedex.
+ */
+export function addV2SpriteToSave(
+  prev: V2SaveState,
+  newborn: SpriteInstance,
+): { nextSave: V2SaveState; destination: 'party' | 'storage' } {
+  const next = cloneV2Save(prev);
+  const destination: 'party' | 'storage' = next.party.length < MAX_PARTY_SIZE ? 'party' : 'storage';
+  if (destination === 'party') {
+    next.party.push(newborn);
+  } else {
+    next.storage.push(newborn);
+  }
+  if (!next.seenSpecies.includes(newborn.speciesId)) next.seenSpecies.push(newborn.speciesId);
+  if (!next.caughtSpecies.includes(newborn.speciesId)) next.caughtSpecies.push(newborn.speciesId);
+  next.stats.wildCaught += 1;
+  return { nextSave: next, destination };
+}
+
+/**
  * Builds the default live V2 `SaveSlot` so Party, Storage, Pokedex, Workshop,
  * Bag, Shop, Costume, and Overworld all operate on one cohesive real save.
  */
@@ -546,17 +568,39 @@ export function createV2ActiveSave(): V2SaveState {
   // Ensure rich, immediately testable items across every Party / Bag / Workshop category
   base.items = {
     ...base.items,
+    ev_fruit: Math.max(base.items.ev_fruit ?? 0, 5),
+    iv_stone: Math.max(base.items.iv_stone ?? 0, 4),
+    quality_capsule: Math.max(base.items.quality_capsule ?? 0, 2),
+    nature_tonic: Math.max(base.items.nature_tonic ?? 0, 2),
     restore_card: 2,
     ev_reset_tonic: 2,
     dish_levelup: 3,
     hotspring_egg_red: 3,
     hotspring_egg_white: 4,
-    egg_silver: 1,
+    egg_silver: 2,
     egg_gold: 1,
     dragon_orb: 1,
   };
+  if (base.charmInventory.length < 4) {
+    base.charmInventory = [
+      ...base.charmInventory,
+      'charm_hp_1',
+      'charm_atk_1',
+      'charm_spdef_2',
+      'charm_spd_2',
+      'charm_atk_3',
+    ];
+  }
 
-  // Enrich storage with diverse classic pets (incl. Lv.100 legend & evolvable sprout)
+  // Leave headroom on lead starter EVs so EV Wheel & EV Allocator are immediately active & playable
+  if (base.party[0]) {
+    base.party[0] = {
+      ...base.party[0],
+      evs: { hp: 80, atk: 180, def: 40, spatk: 0, spdef: 20, spd: 60 },
+    };
+  }
+
+  // Enrich storage with diverse classic pets (incl. Lv.100 legend & Lv.22 same-family breeding partner)
   const extraStorage: SpriteInstance[] = [
     createSpriteInstance('xialulu', 100, {
       gender: 'M',
@@ -584,7 +628,7 @@ export function createV2ActiveSave(): V2SaveState {
       caughtMap: '11 号公路',
       caughtDate: '214-02-05',
     }),
-    createSpriteInstance('huoxintu', 18, {
+    createSpriteInstance('huoxintu', 22, {
       gender: 'M',
       nature: '开朗',
       crownTarget: 3,
