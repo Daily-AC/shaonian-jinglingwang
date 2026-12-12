@@ -113,7 +113,7 @@ export interface OverworldStageController {
   walkToLogicPoint: (lx: number, ly: number, onArrive?: () => void) => void;
   walkToPortal: (targetMap: MapId) => boolean;
   walkToNearestWild: () => boolean;
-  setDialogueActive: (active: boolean, speakingNpcId?: string | null) => void;
+  setDialogueActive: (active: boolean, speakingNpcId?: string | null, hideWorldMarkers?: boolean) => void;
   clearTransientEffects: () => void;
   setClaimedSpots: (ids: ReadonlySet<string>) => void;
   showSpeechBubble: (text: string) => void;
@@ -1769,13 +1769,14 @@ export async function mountOverworldStage(
       });
       return true;
     },
-    setDialogueActive: (active, speakingNpcId = null) => {
+    setDialogueActive: (active, speakingNpcId = null, hideWorldMarkers = false) => {
       dialogueActive = active;
-      // Hide scene markers, hero/pet & speaking NPC during Dialogue Theater so dual-actor comic stage has ZERO clones or bench clipping!
+      // Hide scene markers, hero/pet & speaking NPC during Dialogue Theater; hide world markers under full-screen modals!
       const suppressSceneChrome = active && speakingNpcId !== null;
-      portalLayer.visible = !suppressSceneChrome;
-      hotspotLayer.visible = !suppressSceneChrome;
-      tooltipLayer.visible = !suppressSceneChrome;
+      const suppressMarkers = suppressSceneChrome || hideWorldMarkers;
+      portalLayer.visible = !suppressMarkers;
+      hotspotLayer.visible = !suppressMarkers;
+      tooltipLayer.visible = !suppressMarkers;
       heroContainer.visible = !suppressSceneChrome;
       petContainer.visible = !suppressSceneChrome;
       heroNameLabel.visible = !suppressSceneChrome;

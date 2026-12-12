@@ -88,6 +88,8 @@ import {
 import { WorldMapV2 } from './screens/WorldMapV2.tsx';
 import { WORLD_MAP_LANDMARK_BY_ID } from './screens/worldMapData.ts';
 import { PartyV2, type PartyV2Tab } from './party/PartyV2.tsx';
+import { PokedexV2, type PokedexV2Tab } from './dex/PokedexV2.tsx';
+import { GoalsV2, GuideV2, MuseumV2 } from './dex/GoalsAndGuideV2.tsx';
 import {
   createV2ActiveSave,
   getV2FollowSpeciesId,
@@ -133,7 +135,17 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'loading') return 'loading';
   if (raw === 'world_hud') return 'world_hud';
   if (raw === 'home_hud') return 'home_hud';
-  if (raw === 'party' || raw === 'storage' || raw === 'skill_awaken') return 'home_hud';
+  if (
+    raw === 'party' ||
+    raw === 'storage' ||
+    raw === 'skill_awaken' ||
+    raw === 'pokedex' ||
+    raw === 'goals' ||
+    raw === 'guide' ||
+    raw === 'museum'
+  ) {
+    return 'home_hud';
+  }
   if (raw === 'story_player') return 'story_player';
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
@@ -160,6 +172,23 @@ function readInitialPartyOverlay(): {
   if (rawScreen === 'storage') return { open: true, view: 'storage', tab };
   if (rawScreen === 'skill_awaken') return { open: true, view: 'skill_awaken', tab: 'skills' };
   return { open: false, view: 'party', tab: 'info' };
+}
+
+function readInitialDexOverlay(): {
+  kind: 'none' | 'pokedex' | 'goals' | 'guide' | 'museum';
+  tab: PokedexV2Tab;
+} {
+  if (typeof window === 'undefined') return { kind: 'none', tab: 'wiki' };
+  const params = new URLSearchParams(window.location.search);
+  const rawScreen = params.get('screen');
+  const rawTab = params.get('tab');
+  const tab: PokedexV2Tab =
+    rawTab === 'archive' || rawTab === 'helper' || rawTab === 'milestones' ? rawTab : 'wiki';
+  if (rawScreen === 'pokedex') return { kind: 'pokedex', tab };
+  if (rawScreen === 'goals') return { kind: 'goals', tab: 'wiki' };
+  if (rawScreen === 'guide') return { kind: 'guide', tab: 'wiki' };
+  if (rawScreen === 'museum') return { kind: 'museum', tab: 'wiki' };
+  return { kind: 'none', tab: 'wiki' };
 }
 
 function readInitialMapId(mode: V2ScreenMode): MapId {
@@ -312,6 +341,7 @@ export const V2Root: React.FC = () => {
   // Shared live V2 SaveSlot kernel (powers Overworld, Party, Storage, Skills, Pokedex, Workshop, Bag/Shop)
   const [v2Save, setV2Save] = useState<V2SaveState>(() => createV2ActiveSave());
   const [partyOverlay, setPartyOverlay] = useState(() => readInitialPartyOverlay());
+  const [dexOverlay, setDexOverlay] = useState(() => readInitialDexOverlay());
   const [v2ToastMsg, setV2ToastMsg] = useState<string | null>(null);
   const v2ToastTimerRef = useRef<number | null>(null);
   const showV2Toast = useCallback((msg: string) => {
@@ -930,7 +960,11 @@ export const V2Root: React.FC = () => {
               setWorldMapOverlayOpen(true);
             }}
             onOpenParty={() => setPartyOverlay({ open: true, view: 'party', tab: 'info' })}
-            hideHud={partyOverlay.open || worldMapOverlayOpen}
+            onOpenPokedex={() => setDexOverlay({ kind: 'pokedex', tab: 'wiki' })}
+            onOpenGoals={() => setDexOverlay({ kind: 'goals', tab: 'wiki' })}
+            onOpenGuide={() => setDexOverlay({ kind: 'guide', tab: 'wiki' })}
+            onOpenMuseum={() => setDexOverlay({ kind: 'museum', tab: 'wiki' })}
+            hideHud={partyOverlay.open || dexOverlay.kind !== 'none' || worldMapOverlayOpen}
             onStartWildBattle={() => {
               setStoryBattleEpisodeId(null);
               setBattleMode('wild');
@@ -1110,6 +1144,41 @@ export const V2Root: React.FC = () => {
             }}
             onToast={showV2Toast}
             onClose={() => setPartyOverlay((p) => ({ ...p, open: false }))}
+          />
+        )}
+
+        {dexOverlay.kind === 'pokedex' && (
+          <PokedexV2
+            key={`dex-${dexOverlay.tab}`}
+            save={v2Save}
+            initialTab={dexOverlay.tab}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onClose={() => setDexOverlay({ kind: 'none', tab: 'wiki' })}
+          />
+        )}
+
+        {dexOverlay.kind === 'goals' && (
+          <GoalsV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onClose={() => setDexOverlay({ kind: 'none', tab: 'wiki' })}
+          />
+        )}
+
+        {dexOverlay.kind === 'guide' && (
+          <GuideV2 onClose={() => setDexOverlay({ kind: 'none', tab: 'wiki' })} />
+        )}
+
+        {dexOverlay.kind === 'museum' && (
+          <MuseumV2
+            onReplayPrologue={() => {
+              setDexOverlay({ kind: 'none', tab: 'wiki' });
+              setProloguePinnedAct(null);
+              setScreenMode('prologue');
+            }}
+            onClose={() => setDexOverlay({ kind: 'none', tab: 'wiki' })}
           />
         )}
 

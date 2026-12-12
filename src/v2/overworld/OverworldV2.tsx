@@ -62,6 +62,10 @@ export interface OverworldV2Props {
   onMapChange: (nextMapId: MapId) => void;
   onOpenWorldMap: () => void;
   onOpenParty?: () => void;
+  onOpenPokedex?: () => void;
+  onOpenGoals?: () => void;
+  onOpenGuide?: () => void;
+  onOpenMuseum?: () => void;
   hideHud?: boolean;
   onStartWildBattle: (enc: WildOverworldEncounter) => void;
   onOpenEvWorkshop: () => void;
@@ -134,6 +138,10 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   onMapChange,
   onOpenWorldMap,
   onOpenParty,
+  onOpenPokedex,
+  onOpenGoals,
+  onOpenGuide,
+  onOpenMuseum,
   hideHud = false,
   onStartWildBattle,
   onOpenEvWorkshop,
@@ -239,18 +247,19 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     stageCtrlRef.current?.setClaimedSpots(claimedEggs);
   }, [claimedEggs]);
 
-  // Freeze background movement & hide scene markers / speaking NPC clone during Dialogue Theater
+  // Freeze background movement & hide scene markers / speaking NPC clone during Dialogue Theater or full-screen overlays
   const isDialogueOpen = activeDialogueNpc !== null;
   useEffect(() => {
     stageCtrlRef.current?.setDialogueActive(
-      isDialogueOpen || storyOpen || activeReward !== null,
+      isDialogueOpen || storyOpen || activeReward !== null || hideHud,
       activeDialogueNpc?.id ?? null,
+      hideHud,
     );
-    if (isDialogueOpen || storyOpen || activeReward !== null) {
+    if (isDialogueOpen || storyOpen || activeReward !== null || hideHud) {
       setOpenDrawer(null);
       setEmoteOpen(false);
     }
-  }, [isDialogueOpen, activeDialogueNpc, storyOpen, activeReward]);
+  }, [isDialogueOpen, activeDialogueNpc, storyOpen, activeReward, hideHud, stageReady]);
 
   const showToast = useCallback((msg: string, durationMs = 3200) => {
     setToastMsg(msg);
@@ -782,11 +791,16 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       },
       {
         id: 'daily_active',
-        label: '每日活跃',
+        label: '训练师目标',
         iconPath: './assets/v2/overworld/icon_top_events.png',
+        testId: 'v2-ow-open-goals',
         onClick: () => {
           setOpenDrawer(null);
-          showToast('今日活跃度 40 / 100 · 去 11 号公路收服精灵可继续提升！', 3200);
+          if (onOpenGoals) {
+            onOpenGoals();
+          } else {
+            showToast('训练师目标即将开放！');
+          }
         },
       },
       {
@@ -817,7 +831,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         },
       },
     ],
-    [dailyCheckedIn, handleDailyCheckIn, showToast],
+    [dailyCheckedIn, handleDailyCheckIn, onOpenGoals, showToast],
   );
 
   // Top-Right Progressive Disclosure: Menu Drawer tiles (Social + System, ZERO dev jargon)
@@ -879,6 +893,47 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         onClick: handleCycleQuality,
       },
       {
+        id: 'guide',
+        label: '冒险指引',
+        iconPath: './assets/v2/overworld/mini_quiz.png',
+        testId: 'v2-ow-open-guide',
+        onClick: () => {
+          setOpenDrawer(null);
+          if (onOpenGuide) {
+            onOpenGuide();
+          } else {
+            showToast('冒险指引即将开放！');
+          }
+        },
+      },
+      {
+        id: 'museum',
+        label: '时光记忆',
+        iconPath: './assets/v2/overworld/mini_news.png',
+        testId: 'v2-ow-open-museum',
+        onClick: () => {
+          setOpenDrawer(null);
+          if (onOpenMuseum) {
+            onOpenMuseum();
+          } else {
+            showToast('时光记忆馆即将开放！');
+          }
+        },
+      },
+      {
+        id: 'goals_sys',
+        label: '成长目标',
+        iconPath: './assets/v2/overworld/mini_rank.png',
+        onClick: () => {
+          setOpenDrawer(null);
+          if (onOpenGoals) {
+            onOpenGoals();
+          } else {
+            showToast('训练师目标即将开放！');
+          }
+        },
+      },
+      {
         id: 'feedback',
         label: '反馈箱',
         iconPath: './assets/v2/overworld/mini_feedback.png',
@@ -887,17 +942,17 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           showToast('反馈箱将在 6.3 系统设置中连通云端建议提交！', 3000);
         },
       },
-      {
-        id: 'changelog',
-        label: '更新日志',
-        iconPath: './assets/v2/overworld/mini_news.png',
-        onClick: () => {
-          setOpenDrawer(null);
-          showToast('V2 重逢版：60fps 骨骼动画、对话剧场与满屏沉浸已上线！', 3200);
-        },
-      },
     ],
-    [handleCycleQuality, handleToggleMute, muted, quality.preference, showToast],
+    [
+      handleCycleQuality,
+      handleToggleMute,
+      muted,
+      onOpenGoals,
+      onOpenGuide,
+      onOpenMuseum,
+      quality.preference,
+      showToast,
+    ],
   );
 
   // FIXED MUSCLE-MEMORY 6-SLOT DOCK: slots 1-5 NEVER move; Slot 6 flips in-place (`小屋` <-> `出门`)
@@ -959,7 +1014,13 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         label: '图鉴',
         iconPath: './assets/v2/overworld/dock_dex.png',
         testId: 'v2-ow-dock-dex',
-        onClick: () => showToast('462 精灵宝典将在 4.2 图鉴模块开放！'),
+        onClick: () => {
+          if (onOpenPokedex) {
+            onOpenPokedex();
+          } else {
+            showToast('462 精灵宝典即将开放！');
+          }
+        },
       },
       {
         id: 'costume',
@@ -977,7 +1038,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       },
       slot6,
     ];
-  }, [isHome, onMapChange, onOpenParty, showToast]);
+  }, [isHome, onMapChange, onOpenParty, onOpenPokedex, showToast]);
 
   const questTag = activeEpisode.chapter === 0 ? activeEpisode.label : activeEpisode.code;
   const questLabel =
