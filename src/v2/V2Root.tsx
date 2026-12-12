@@ -1000,12 +1000,12 @@ export const V2Root: React.FC = () => {
             slots={charSlots}
             authenticated={isRealAuth}
             loadingSlots={charPreviewMode === 'loading'}
-            loadError={charPreviewMode === 'error' ? '云端角色列表读取超时，请检查网络后重试。' : null}
+            loadError={charPreviewMode === 'error' ? '角色列表读取超时，请检查网络后重试。' : null}
             onRetryLoad={() => {
               if (isRealAuth && syncMgrRef.current) {
                 void refreshV2CloudSlots(syncMgrRef.current)
                   .then((slots) => setCharSlots(slots))
-                  .catch(() => showV2Toast('云端角色列表刷新失败，请稍后重试'));
+                  .catch(() => showV2Toast('角色列表刷新失败，请稍后重试'));
               } else {
                 setScreenMode('char_select');
               }
@@ -1028,7 +1028,7 @@ export const V2Root: React.FC = () => {
                     setScreenMode('server_select');
                   })
                   .catch(() => {
-                    showV2Toast('云端存档读取失败，请检查网络后重试。');
+                    showV2Toast('冒险进度读取失败，请检查网络后重试。');
                   });
               } else {
                 setV2SaveRaw((prev) => ({
@@ -1139,7 +1139,7 @@ export const V2Root: React.FC = () => {
                     v2SaveRef.current = created;
                   })
                   .catch(() => {
-                    showV2Toast('云端建档失败，请稍后重试。');
+                    showV2Toast('创建角色失败，请稍后重试。');
                   });
               }
               setActiveTrainer((prev) =>

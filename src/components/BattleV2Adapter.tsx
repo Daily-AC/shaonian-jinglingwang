@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import type { SpriteInstance } from '../data/types.ts';
 import { ITEMS } from '../data/world.ts';
 import { BattleV2 } from '../v2/battle/BattleV2.tsx';
@@ -12,8 +12,15 @@ import {
 import '../v2/v2-base.css';
 import type { BattleResult, BattleStageProps } from './battle/types.ts';
 
-const STAGE_W = 1280;
-const STAGE_H = 720;
+const V2_EMBEDDED_STAGE_STYLE = {
+  width: '100%',
+  height: '100%',
+  transform: 'none',
+  boxShadow: 'none',
+  '--v2-inset-x': '0px',
+  '--v2-inset-y': '0px',
+  '--v2-safe-fit': '1',
+} as React.CSSProperties;
 
 export interface BattleV2AdapterProps extends BattleStageProps {
   /** Active Bill blessing offensive stage boost (0 when inactive, 1..3 when blessed today). */
@@ -121,33 +128,6 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
   onFinish,
   onFallbackClassic,
 }) => {
-  const [stageScale, setStageScale] = useState(1);
-  const [stageInsetX, setStageInsetX] = useState(0);
-  const [stageInsetY, setStageInsetY] = useState(0);
-
-  useEffect(() => {
-    const updateScale = () => {
-      const vw = window.innerWidth || STAGE_W;
-      const vh = window.innerHeight || STAGE_H;
-      const containScale = Math.min(vw / STAGE_W, vh / STAGE_H);
-      const coverScale = Math.max(vw / STAGE_W, vh / STAGE_H);
-      const aspect = vw / Math.max(1, vh);
-      const useCover = aspect >= 1.32 && aspect <= 2.38;
-      const nextScale = Math.max(0.25, useCover ? coverScale : containScale);
-      setStageScale(nextScale);
-      if (useCover) {
-        setStageInsetX(Math.max(0, (STAGE_W - vw / nextScale) / 2));
-        setStageInsetY(Math.max(0, (STAGE_H - vh / nextScale) / 2));
-      } else {
-        setStageInsetX(0);
-        setStageInsetY(0);
-      }
-    };
-    updateScale();
-    window.addEventListener('resize', updateScale);
-    return () => window.removeEventListener('resize', updateScale);
-  }, []);
-
   const canCatch = config.canCatch ?? config.mode === 'wild';
   const forbidItems = Boolean(config.forbidItemsAndRun || config.hideItems || hideItems);
   const forbidRun = Boolean(config.forbidItemsAndRun || config.canEscape === false);
@@ -188,11 +168,6 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
     [config],
   );
 
-  const safeFitScale = Math.min(
-    (STAGE_W - 2 * stageInsetX) / STAGE_W,
-    (STAGE_H - 2 * stageInsetY) / STAGE_H,
-  );
-
   const handleComplete = (res: V2BattleCompleteResult) => {
     const mapped: BattleResult = {
       outcome: res.outcome,
@@ -218,22 +193,26 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
   return (
     <BattleV2ErrorBoundary onError={() => onFallbackClassic?.()}>
       <div
-        className="v2-viewport"
-        style={{ zIndex: 1200 }}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          overflow: 'hidden',
+          zIndex: 1200,
+          userSelect: 'none',
+          fontFamily:
+            "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif",
+          color: '#f6efe2',
+          background: '#101624',
+        }}
         data-v2-root="1"
         data-v2-battle-bridge="1"
       >
         <div
           className="v2-stage"
-          style={
-            {
-              transform: `scale(${stageScale})`,
-              '--v2-inset-x': `${stageInsetX.toFixed(1)}px`,
-              '--v2-inset-y': `${stageInsetY.toFixed(1)}px`,
-              '--v2-safe-fit': safeFitScale.toFixed(4),
-            } as React.CSSProperties
-          }
-          aria-label={`新版战斗舞台：${config.title}`}
+          style={V2_EMBEDDED_STAGE_STYLE}
+          aria-label={`新版高清战斗演出：${config.title}`}
         >
           <BattleV2
             preset={preset}
