@@ -66,6 +66,7 @@ export interface BattleStageMountProps {
   playerCostumeBonus?: CostumeBonus;
   hologramEnemy?: boolean;
   onReady: (info: { backend: string }) => void;
+  onProgress?: (percent: number, label: string) => void;
   onError: (reason: string) => void;
   onImpactHudShake?: (side: 'player' | 'enemy', heavy: boolean) => void;
 }
@@ -124,12 +125,18 @@ export async function mountBattleStage(
 ): Promise<BattleStageController> {
   let destroyed = false;
   let qualityState: V2QualityState = getV2QualityState();
+  props.onProgress?.(12, '正在初始化战斗舞台…');
 
   const stageHandle: V2PixiStageHandle = await createV2PixiStage(props.hostEl, {
     width: STAGE_W,
     height: STAGE_H,
     backgroundColor: 0x0b101d,
     backgroundAlpha: 1,
+    onContextLost: () => {
+      if (!destroyed) {
+        props.onError('图形上下文丢失');
+      }
+    },
   });
 
   if (destroyed) {
@@ -160,147 +167,58 @@ export async function mountBattleStage(
   app.stage.addChild(bannerLayer);
 
   const pedestalPath = `./assets/v2/battle/pedestal_${props.terrain}.png`;
-  const [
-    bgTex,
-    pedestalTex,
-    fireBurst,
-    waterWave,
-    leafWhirl,
-    lightningBolt,
-    iceShards,
-    slashArc,
-    rockEruption,
-    energyFist,
-    impactCyanSplash,
-    impactGoldBoom,
-    arcaneVortex,
-    windCyclone,
-    buffPillar,
-    healPetals,
-    groundShock,
-    chargeStar,
-    chariot0,
-    chariot1,
-    chariot2,
-    chariot3,
-    chariot4,
-    chariot5,
-    chariot6,
-    chariot7,
-    sigPandaFistBlue,
-    sigSanctionSigil,
-    sigXialuluBeam,
-    d0,
-    d1,
-    d2,
-    d3,
-    d4,
-    d5,
-    d6,
-    d7,
-    d8,
-    d9,
-    dMinus,
-    dPlus,
-    capBeamFunnel,
-    capSealRing,
-    capStarBurst,
-    capBreakBurst,
-    capPercentGlyph,
-    capTrailComet,
-  ] = await Promise.all([
+  props.onProgress?.(36, '正在加载战场场景与擂台…');
+  // Non-blocking first frame: only await background + pedestal (plus 2 fighters below);
+  // the 47 VFX / chariot / signature / comic-digit / capture textures stream in-place after onReady.
+  const [bgTex, pedestalTex] = await Promise.all([
     loadV2Texture(props.bgImage),
     loadV2Texture(pedestalPath),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_fire_burst.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_water_wave.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_leaf_whirl.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_lightning_bolt.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_ice_shards.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_slash_arc.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_rock_eruption.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_energy_fist.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_impact_cyan_splash.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_impact_gold_boom.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_arcane_vortex.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_wind_cyclone.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_buff_pillar.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_heal_petals.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_ground_shock.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_charge_star.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f0.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f1.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f2.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f3.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f4.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f5.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f6.png'),
-    loadV2Texture('./assets/v2/battle/vfx/vfx_chariot_f7.png'),
-    loadV2Texture('./assets/v2/battle/vfx/sig_panda_fist_blue.png'),
-    loadV2Texture('./assets/v2/battle/vfx/sig_sanction_sigil.png'),
-    loadV2Texture('./assets/v2/battle/vfx/sig_xialulu_beam.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_0.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_1.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_2.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_3.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_4.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_5.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_6.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_7.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_8.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_9.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_minus.png'),
-    loadV2Texture('./assets/v2/battle/digits/d_plus.png'),
-    loadV2Texture('./assets/v2/capture/cap_beam_funnel.png'),
-    loadV2Texture('./assets/v2/capture/cap_seal_ring.png'),
-    loadV2Texture('./assets/v2/capture/cap_star_burst.png'),
-    loadV2Texture('./assets/v2/capture/cap_break_burst.png'),
-    loadV2Texture('./assets/v2/capture/cap_percent_glyph.png'),
-    loadV2Texture('./assets/v2/capture/cap_trail_comet.png'),
   ]);
+  props.onProgress?.(68, '正在召唤出战精灵…');
 
   const captureAtlas: V2CaptureAtlas = {
-    beamFunnel: capBeamFunnel,
-    sealRing: capSealRing,
-    starBurst: capStarBurst,
-    breakBurst: capBreakBurst,
-    percentGlyph: capPercentGlyph,
-    trailComet: capTrailComet,
+    beamFunnel: null,
+    sealRing: null,
+    starBurst: null,
+    breakBurst: null,
+    percentGlyph: null,
+    trailComet: null,
   };
 
   const vfxAtlas: V2BattleVfxAtlas = {
-    fireBurst,
-    waterWave,
-    leafWhirl,
-    lightningBolt,
-    iceShards,
-    slashArc,
-    rockEruption,
-    energyFist,
-    impactCyanSplash,
-    impactGoldBoom,
-    arcaneVortex,
-    windCyclone,
-    buffPillar,
-    healPetals,
-    groundShock,
-    chargeStar,
-    chariotFrames: [chariot0, chariot1, chariot2, chariot3, chariot4, chariot5, chariot6, chariot7],
-    sigPandaFistBlue,
-    sigSanctionSigil,
-    sigXialuluBeam,
+    fireBurst: null,
+    waterWave: null,
+    leafWhirl: null,
+    lightningBolt: null,
+    iceShards: null,
+    slashArc: null,
+    rockEruption: null,
+    energyFist: null,
+    impactCyanSplash: null,
+    impactGoldBoom: null,
+    arcaneVortex: null,
+    windCyclone: null,
+    buffPillar: null,
+    healPetals: null,
+    groundShock: null,
+    chargeStar: null,
+    chariotFrames: [null, null, null, null, null, null, null, null],
+    sigPandaFistBlue: null,
+    sigSanctionSigil: null,
+    sigXialuluBeam: null,
     digits: {
-      '0': d0,
-      '1': d1,
-      '2': d2,
-      '3': d3,
-      '4': d4,
-      '5': d5,
-      '6': d6,
-      '7': d7,
-      '8': d8,
-      '9': d9,
-      minus: dMinus,
-      plus: dPlus,
+      '0': null,
+      '1': null,
+      '2': null,
+      '3': null,
+      '4': null,
+      '5': null,
+      '6': null,
+      '7': null,
+      '8': null,
+      '9': null,
+      minus: null,
+      plus: null,
     },
   };
 
@@ -626,6 +544,7 @@ export async function mountBattleStage(
     mountOrUpdateFighter('player', props.player, true),
     mountOrUpdateFighter('enemy', props.enemy, true),
   ]);
+  props.onProgress?.(96, '战斗准备就绪…');
 
   if (destroyed) {
     stageHandle.destroy();
@@ -688,6 +607,63 @@ export async function mountBattleStage(
   app.ticker.add(onTick);
 
   props.onReady({ backend: stageHandle.backend });
+
+  // Stream the 47 VFX / chariot / signature / comic-digit / capture textures in the background
+  // so first-frame battle rendering never blocks on secondary combat art.
+  const loadSlot = (path: string, assign: (tex: Texture) => void): Promise<void> =>
+    loadV2Texture(path).then((tex) => {
+      if (!destroyed && tex && !tex.destroyed) {
+        assign(tex);
+      }
+    });
+
+  void Promise.allSettled([
+    loadSlot('./assets/v2/battle/vfx/vfx_fire_burst.png', (t) => { vfxAtlas.fireBurst = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_water_wave.png', (t) => { vfxAtlas.waterWave = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_leaf_whirl.png', (t) => { vfxAtlas.leafWhirl = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_lightning_bolt.png', (t) => { vfxAtlas.lightningBolt = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_ice_shards.png', (t) => { vfxAtlas.iceShards = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_slash_arc.png', (t) => { vfxAtlas.slashArc = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_rock_eruption.png', (t) => { vfxAtlas.rockEruption = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_energy_fist.png', (t) => { vfxAtlas.energyFist = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_impact_cyan_splash.png', (t) => { vfxAtlas.impactCyanSplash = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_impact_gold_boom.png', (t) => { vfxAtlas.impactGoldBoom = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_arcane_vortex.png', (t) => { vfxAtlas.arcaneVortex = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_wind_cyclone.png', (t) => { vfxAtlas.windCyclone = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_buff_pillar.png', (t) => { vfxAtlas.buffPillar = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_heal_petals.png', (t) => { vfxAtlas.healPetals = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_ground_shock.png', (t) => { vfxAtlas.groundShock = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_charge_star.png', (t) => { vfxAtlas.chargeStar = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f0.png', (t) => { vfxAtlas.chariotFrames[0] = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f1.png', (t) => { vfxAtlas.chariotFrames[1] = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f2.png', (t) => { vfxAtlas.chariotFrames[2] = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f3.png', (t) => { vfxAtlas.chariotFrames[3] = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f4.png', (t) => { vfxAtlas.chariotFrames[4] = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f5.png', (t) => { vfxAtlas.chariotFrames[5] = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f6.png', (t) => { vfxAtlas.chariotFrames[6] = t; }),
+    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f7.png', (t) => { vfxAtlas.chariotFrames[7] = t; }),
+    loadSlot('./assets/v2/battle/vfx/sig_panda_fist_blue.png', (t) => { vfxAtlas.sigPandaFistBlue = t; }),
+    loadSlot('./assets/v2/battle/vfx/sig_sanction_sigil.png', (t) => { vfxAtlas.sigSanctionSigil = t; }),
+    loadSlot('./assets/v2/battle/vfx/sig_xialulu_beam.png', (t) => { vfxAtlas.sigXialuluBeam = t; }),
+    loadSlot('./assets/v2/battle/digits/d_0.png', (t) => { vfxAtlas.digits['0'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_1.png', (t) => { vfxAtlas.digits['1'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_2.png', (t) => { vfxAtlas.digits['2'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_3.png', (t) => { vfxAtlas.digits['3'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_4.png', (t) => { vfxAtlas.digits['4'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_5.png', (t) => { vfxAtlas.digits['5'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_6.png', (t) => { vfxAtlas.digits['6'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_7.png', (t) => { vfxAtlas.digits['7'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_8.png', (t) => { vfxAtlas.digits['8'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_9.png', (t) => { vfxAtlas.digits['9'] = t; }),
+    loadSlot('./assets/v2/battle/digits/d_minus.png', (t) => { vfxAtlas.digits.minus = t; }),
+    loadSlot('./assets/v2/battle/digits/d_plus.png', (t) => { vfxAtlas.digits.plus = t; }),
+    loadSlot('./assets/v2/capture/cap_beam_funnel.png', (t) => { captureAtlas.beamFunnel = t; }),
+    loadSlot('./assets/v2/capture/cap_seal_ring.png', (t) => { captureAtlas.sealRing = t; }),
+    loadSlot('./assets/v2/capture/cap_star_burst.png', (t) => { captureAtlas.starBurst = t; }),
+    loadSlot('./assets/v2/capture/cap_break_burst.png', (t) => { captureAtlas.breakBurst = t; }),
+    loadSlot('./assets/v2/capture/cap_percent_glyph.png', (t) => { captureAtlas.percentGlyph = t; }),
+    loadSlot('./assets/v2/capture/cap_trail_comet.png', (t) => { captureAtlas.trailComet = t; }),
+  ]);
 
   return {
     syncFighter: mountOrUpdateFighter,

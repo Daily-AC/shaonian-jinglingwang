@@ -31,13 +31,32 @@ from typing import Any
 
 from PIL import Image
 
-CATEGORIES = ("maps", "sprites", "npcs", "items", "ui", "audio", "video")
+CATEGORIES = ("maps", "sprites", "npcs", "items", "ui", "audio", "video", "v2")
 # Tiny 1x1 transparent lossless WebP + PNG used by the client mirror latency probe
 PROBE_PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
     b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
     b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
 )
+
+
+def png_color_type(path: Path) -> int | None:
+    with path.open("rb") as f:
+        hdr = f.read(26)
+    if len(hdr) < 26 or hdr[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return hdr[25]
+
+
+def classify_bundle_pack(rel: str) -> str:
+    lower = rel.lower()
+    if lower.startswith("video/"):
+        return "video"
+    if lower.startswith("ui/") or lower.startswith("items/") or lower.startswith("npcs/"):
+        return "boot"
+    if lower.startswith("v2/"):
+        return "v2"
+    return "multiplayer"
 
 
 def rgba_sha256(path: Path) -> tuple[tuple[int, int], str]:
@@ -114,13 +133,21 @@ def optimize_one_inplace(task: tuple[Path, str, bool]) -> dict[str, Any]:
 
         if ext == ".png":
             orig_sig = rgba_sha256(path)
+            orig_ct = png_color_type(path)
+            preserve_rgba_header = rel.startswith("v2/") and orig_ct in (4, 6)
             shutil.copy2(path, tmp)
-            cmd = ["oxipng", "-q", "-o", "max" if oxipng_zopfli else "4", "--strip", "safe", str(tmp)]
+            cmd = ["oxipng", "-q", "-o", "max" if oxipng_zopfli else "4", "--strip", "safe"]
             if oxipng_zopfli:
                 cmd.insert(2, "--zopfli")
+            if preserve_rgba_header:
+                # Preserve IHDR colorType (RGBA / GrayAlpha) required by verify-v2-art-discipline.mjs
+                cmd.append("--nc")
+            cmd.append(str(tmp))
             subprocess.run(cmd, check=True)
             new_size = tmp.stat().st_size
             if new_size < orig_size:
+                if preserve_rgba_header and png_color_type(tmp) not in (4, 6):
+                    raise RuntimeError(f"RGBA HEADER CHECK FAILED (colorType dropped): {rel}")
                 new_sig = rgba_sha256(tmp)
                 if new_sig != orig_sig:
                     raise RuntimeError(f"LOSSLESS CHECK FAILED (PNG RGBA mismatch): {rel}")
@@ -249,7 +276,7 @@ def build_bundle_one(task: tuple[Path, str, Path, bool]) -> dict[str, Any]:
             shutil.copy2(src, dst)
         return {
             "rel": rel,
-            "out": str(Path(rel).with_suffix(".webp")).replace("\\", "/"),
+            "out": Path(rel).with_suffix(".webp").as_posix(),
             "orig": orig_size,
             "bundleSize": webp_size,
             "webpUsed": True,
@@ -267,16 +294,19 @@ def build_bundle_one(task: tuple[Path, str, Path, bool]) -> dict[str, Any]:
     }
 
 
-def collect_assets(assets_dir: Path) -> list[tuple[Path, str]]:
+def collect_assets(assets_dir: Path, categories: tuple[str, ...] = CATEGORIES) -> list[tuple[Path, str]]:
     files: list[tuple[Path, str]] = []
-    for cat in CATEGORIES:
+    for cat in categories:
         cdir = assets_dir / cat
         if not cdir.exists():
             continue
         for p in sorted(cdir.rglob("*")):
-            if p.is_file() and not p.name.startswith("."):
-                rel = p.relative_to(assets_dir).as_posix()
-                files.append((p, rel))
+            if not p.is_file():
+                continue
+            rel_parts = p.relative_to(assets_dir).parts
+            if any(part.startswith(".") for part in rel_parts):
+                continue
+            files.append((p, Path(*rel_parts).as_posix()))
     return files
 
 
@@ -287,6 +317,11 @@ def fmt_mb(n: int) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Strict lossless media optimizer & multi-CDN bundle builder.")
     parser.add_argument("--assets-dir", default="public/assets", help="Source assets directory (default: public/assets)")
+    parser.add_argument(
+        "--categories",
+        default="",
+        help=f"Comma-separated subset of categories to process (default: all of {','.join(CATEGORIES)})",
+    )
     parser.add_argument("--in-place", action="store_true", help="Losslessly optimize files inside public/assets/")
     parser.add_argument("--zopfli", action="store_true", help="Use slower oxipng --zopfli --o max for PNGs")
     parser.add_argument("--build-bundle", default="", help="Output directory for multi-CDN lossless bundle")
@@ -299,8 +334,17 @@ def main() -> int:
     if not args.in_place and not args.build_bundle and not args.webp_overlay:
         parser.error("Specify at least one of --in-place, --build-bundle, or --webp-overlay.")
 
+    if args.categories.strip():
+        selected = tuple(c.strip() for c in args.categories.split(",") if c.strip())
+        invalid = [c for c in selected if c not in CATEGORIES]
+        if invalid:
+            parser.error(f"Unknown categories: {', '.join(invalid)}. Allowed: {', '.join(CATEGORIES)}")
+        active_categories = selected
+    else:
+        active_categories = CATEGORIES
+
     assets_dir = Path(args.assets_dir).resolve()
-    files = collect_assets(assets_dir)
+    files = collect_assets(assets_dir, active_categories)
     if not files:
         print(f"No asset files found in {assets_dir}", file=sys.stderr)
         return 1
@@ -403,6 +447,7 @@ def main() -> int:
                 r["rel"]: {
                     "out": r["out"],
                     "bytes": r["bundleSize"],
+                    "pack": classify_bundle_pack(r["rel"]),
                     "sha256": file_sha256(out_dir / r["out"])[:16],
                 }
                 for r in b_results

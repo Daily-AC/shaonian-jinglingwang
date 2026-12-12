@@ -8,6 +8,9 @@ import { initAssetRouter, setAssetTelemetryHooks } from './utils/assetUrl.ts';
 import { initPwaInstallCapture } from './utils/pwaInstall.ts';
 
 function isV2CleanRoomRequested(): boolean {
+  if (import.meta.env.VITE_LAB_PUBLIC === '1' && import.meta.env.VITE_PROD_LOCKDOWN !== '1') {
+    return true;
+  }
   if (typeof window === 'undefined') return false;
   try {
     const params = new URLSearchParams(window.location.search);

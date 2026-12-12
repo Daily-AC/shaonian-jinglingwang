@@ -367,7 +367,7 @@ function renderBitmapPercentRow(
   for (let i = 0; i < str.length; i += 1) {
     const ch = str[i]!;
     const tex = ch === '%' ? percentGlyph : (digits[ch] ?? null);
-    if (!tex) continue;
+    if (!tex || tex.destroyed) continue;
     const sp = new Sprite(tex);
     sp.anchor.set(0.5, 0.5);
     const drawW = tex.width * scale;
@@ -376,6 +376,22 @@ function renderBitmapPercentRow(
     if (filter) sp.filters = [filter];
     row.addChild(sp);
     cursorX += drawW * (ch === '%' ? 0.92 : 0.86);
+  }
+  if (row.children.length === 0) {
+    const fallbackPct = new Text({
+      text: str,
+      style: new TextStyle({
+        fontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
+        fontSize: Math.max(24, Math.round(targetDigitH * 0.72)),
+        fontWeight: '900',
+        fontStyle: 'italic',
+        fill: tintMode === 'gold' ? '#FFE55C' : tintMode === 'fail' ? '#FCA5A5' : '#FFFFFF',
+        stroke: { color: '#241004', width: 7, join: 'round' },
+      }),
+    });
+    fallbackPct.anchor.set(0, 0.5);
+    row.addChild(fallbackPct);
+    cursorX = fallbackPct.width;
   }
   row.position.set(-cursorX / 2, 0);
   container.addChild(row);

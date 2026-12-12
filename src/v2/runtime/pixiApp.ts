@@ -26,11 +26,79 @@ export interface V2PixiStageOptions {
   backgroundAlpha?: number;
   backgroundColor?: number;
   preferWebGpu?: boolean;
+  onContextLost?: () => void;
 }
 
 const MAX_CACHED_TEXTURES = 160;
+const DEFAULT_TEXTURE_TIMEOUT_MS = 4500;
 const textureLru = new Map<string, Texture>();
 const inflightTextures = new Map<string, Promise<Texture | null>>();
+
+class V2AssetTimeoutError extends Error {
+  constructor(url: string, timeoutMs: number) {
+    super(`Timed out after ${timeoutMs}ms loading ${url}`);
+    this.name = 'V2AssetTimeoutError';
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return promise;
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const timer = globalThis.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new V2AssetTimeoutError(url, timeoutMs));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        if (settled) return;
+        settled = true;
+        globalThis.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        globalThis.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+function loadImageFallbackTexture(url: string, timeoutMs: number): Promise<Texture | null> {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise<Texture | null>((resolve) => {
+    const img = new Image();
+    let settled = false;
+    const finish = (tex: Texture | null) => {
+      if (settled) return;
+      settled = true;
+      globalThis.clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      resolve(tex);
+    };
+    const timer = globalThis.setTimeout(() => finish(null), timeoutMs);
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => {
+      if (img.naturalWidth <= 0) {
+        finish(null);
+        return;
+      }
+      try {
+        const tex = Texture.from(img);
+        finish(tex && !tex.destroyed ? tex : null);
+      } catch {
+        finish(null);
+      }
+    };
+    img.onerror = () => finish(null);
+    img.src = url;
+  });
+}
 
 function touchTexture(key: string, tex: Texture): void {
   textureLru.delete(key);
@@ -50,9 +118,13 @@ function touchTexture(key: string, tex: Texture): void {
 
 /**
  * Load a PixiJS `Texture` from a canonical `./assets/...` path with automatic mirror
- * failover and LRU caching. Never rejects (returns `null` on hard failure).
+ * failover, per-URL timeout, HTMLImageElement fallback (for legacy iOS Safari / WeChat WebView),
+ * and LRU caching. Never rejects (returns `null` on hard failure).
  */
-export async function loadV2Texture(canonicalPath: string): Promise<Texture | null> {
+export async function loadV2Texture(
+  canonicalPath: string,
+  timeoutMs: number = DEFAULT_TEXTURE_TIMEOUT_MS,
+): Promise<Texture | null> {
   const key = canonicalPath.trim();
   if (!key) return null;
 
@@ -69,13 +141,21 @@ export async function loadV2Texture(canonicalPath: string): Promise<Texture | nu
     const candidates = key.startsWith('./assets/') ? getAssetCandidates(key) : [key];
     for (const url of candidates) {
       try {
-        const tex = await Assets.load<Texture>(url);
+        const tex = await withTimeout(Assets.load<Texture>(url), timeoutMs, url);
         if (tex && !tex.destroyed) {
           recordAssetLoadSuccess(url);
           touchTexture(key, tex);
           return tex;
         }
-      } catch {
+      } catch (err) {
+        if (!(err instanceof V2AssetTimeoutError)) {
+          const fallbackTex = await loadImageFallbackTexture(url, timeoutMs);
+          if (fallbackTex && !fallbackTex.destroyed) {
+            recordAssetLoadSuccess(url);
+            touchTexture(key, fallbackTex);
+            return fallbackTex;
+          }
+        }
         recordAssetLoadFailure(url);
       }
     }
@@ -124,10 +204,13 @@ export async function createV2PixiStage(
   opts: V2PixiStageOptions,
 ): Promise<V2PixiStageHandle> {
   const quality = getV2QualityState();
-  const resolution = Math.min(
-    quality.dprCap,
-    typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
-  );
+  const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const isMobileViewport =
+    typeof window !== 'undefined' &&
+    ((typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+      Math.min(window.innerWidth || opts.width, window.innerHeight || opts.height) <= 768);
+  const baseResolution = Math.min(quality.dprCap, rawDpr);
+  const resolution = isMobileViewport ? Math.min(1.5, baseResolution) : baseResolution;
 
   // Prefer WebGL first unless WebGPU explicitly opted in, because WebGL2 is battle-tested
   // across desktop Safari/Chrome/iOS WebViews; WebGPU is tried first when enabled & available.
@@ -136,12 +219,30 @@ export async function createV2PixiStage(
     typeof navigator !== 'undefined' &&
     'gpu' in navigator;
 
-  const attempts: Array<'webgpu' | 'webgl'> = hasWebGpu ? ['webgpu', 'webgl'] : ['webgl'];
+  const attempts: Array<{
+    preference: 'webgpu' | 'webgl';
+    antialias: boolean;
+    resolution: number;
+    powerPreference: 'low-power' | 'high-performance';
+  }> = (hasWebGpu ? (['webgpu', 'webgl'] as const) : (['webgl'] as const)).map((preference) => ({
+    preference,
+    antialias: quality.tier !== 'low',
+    resolution,
+    powerPreference: quality.tier === 'low' ? 'low-power' : 'high-performance',
+  }));
+
+  // Safe mobile/low-memory WebGL retry before giving up
+  attempts.push({
+    preference: 'webgl',
+    antialias: false,
+    resolution: 1,
+    powerPreference: 'low-power',
+  });
 
   let app: Application | null = null;
   let backend: V2RendererBackend = 'canvas_fallback';
 
-  for (const preference of attempts) {
+  for (const cfg of attempts) {
     const candidate = new Application();
     try {
       await candidate.init({
@@ -149,11 +250,11 @@ export async function createV2PixiStage(
         height: opts.height,
         backgroundAlpha: opts.backgroundAlpha ?? 0,
         backgroundColor: opts.backgroundColor ?? 0x0c111d,
-        antialias: quality.tier !== 'low',
+        antialias: cfg.antialias,
         autoDensity: true,
-        resolution,
-        preference,
-        powerPreference: quality.tier === 'low' ? 'low-power' : 'high-performance',
+        resolution: cfg.resolution,
+        preference: cfg.preference,
+        powerPreference: cfg.powerPreference,
       });
       app = candidate;
       backend = candidate.renderer.name === 'webgpu' ? 'webgpu' : 'webgl';
@@ -184,6 +285,15 @@ export async function createV2PixiStage(
   hostEl.innerHTML = '';
   hostEl.appendChild(canvas);
 
+  let destroyed = false;
+  const onWebglContextLost = (ev: Event) => {
+    ev.preventDefault();
+    if (!destroyed) {
+      opts.onContextLost?.();
+    }
+  };
+  canvas.addEventListener('webglcontextlost', onWebglContextLost, false);
+
   // Monitor FPS once per second to feed qualityManager auto-downgrade
   let sampleFrames = 0;
   let sampleStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -200,7 +310,6 @@ export async function createV2PixiStage(
   app.ticker.maxFPS = quality.targetFps;
   app.ticker.add(onTick);
 
-  let destroyed = false;
   return {
     app,
     backend,
@@ -209,6 +318,11 @@ export async function createV2PixiStage(
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
+      try {
+        canvas.removeEventListener('webglcontextlost', onWebglContextLost, false);
+      } catch {
+        // Ignore
+      }
       try {
         app.ticker.remove(onTick);
       } catch {

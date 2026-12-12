@@ -157,7 +157,7 @@ function makeSprite(
   anchorX = 0.5,
   anchorY = 0.5,
 ): Sprite | null {
-  if (!tex) return null;
+  if (!tex || tex.destroyed) return null;
   const sp = new Sprite(tex);
   sp.anchor.set(anchorX, anchorY);
   sp.position.set(x, y);
@@ -568,7 +568,7 @@ function spawnArtDamagePopup(
     const ch = digitStr[i]!;
     const key = ch === '-' ? 'minus' : ch === '+' ? 'plus' : ch;
     const tex = ctx.atlas.digits[key] ?? null;
-    if (!tex) continue;
+    if (!tex || tex.destroyed) continue;
     const sp = new Sprite(tex);
     sp.anchor.set(0.5, 0.5);
     const drawW = tex.width * glyphScale;
@@ -581,6 +581,26 @@ function spawnArtDamagePopup(
     // Tight comic kerning
     cursorX += drawW * (ch === '-' ? 0.94 : 0.86);
     void drawH;
+  }
+
+  // Fallback comic text numeral if background bitmap digits are still streaming in
+  if (digitSprites.length === 0) {
+    const fallbackNum = new Text({
+      text: digitStr,
+      style: new TextStyle({
+        fontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
+        fontSize: Math.round(digitTargetH * 0.72),
+        fontWeight: '900',
+        fontStyle: 'italic',
+        fill: isHeal ? '#4ADE80' : isCrit ? '#FFE03D' : isStrong ? '#FFB319' : isWeak ? '#93C5FD' : '#FFFFFF',
+        stroke: { color: '#241004', width: 8, join: 'round' },
+        dropShadow: { color: '#000000', alpha: 0.8, blur: 5, distance: 3 },
+      }),
+    });
+    fallbackNum.anchor.set(0, 0.5);
+    fallbackNum.position.set(cursorX, 0);
+    row.addChild(fallbackNum);
+    cursorX += fallbackNum.width;
   }
 
   // Center the assembled stamp+digits row horizontally around (0, 0)

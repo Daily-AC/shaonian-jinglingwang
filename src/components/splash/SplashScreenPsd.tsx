@@ -7,8 +7,10 @@ import {
   type SplashPsdRect,
 } from '../../data/splashPsdManifest.ts';
 import { audio } from '../../engine/audio.ts';
+import { SPLASH_BOOT_ASSET_PATHS } from '../../engine/assetPreloader.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { getPwaInstallState, triggerNativeInstallPrompt } from '../../utils/pwaInstall.ts';
+import { QuwanLoadingStage } from '../AssetLoadingScreen.tsx';
 import { HandPaintedIcon } from '../Icons.tsx';
 import { SplashLiveFx } from './SplashLiveFx.tsx';
 import '../../styles/splash-psd.css';
@@ -119,10 +121,75 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const [desktopFeedback, setDesktopFeedback] = useState<string | null>(null);
   const [orbHovered, setOrbHovered] = useState(false);
   const [burstSeq, setBurstSeq] = useState(0);
+  const [coverProgress, setCoverProgress] = useState<{ ready: boolean; done: number; total: number }>(() => ({
+    ready: Boolean(initialInfoOpen),
+    done: 0,
+    total: SPLASH_BOOT_ASSET_PATHS.length,
+  }));
   const handlePrologue = onReplayPrologue ?? onOpenPrologue;
   const showTopTools = useMemo(() => shouldShowTopUtilityBar(), []);
   const pwaState = useMemo(() => getPwaInstallState(), []);
   const macShortcut = useMemo(() => isMacPlatform(), []);
+
+  useEffect(() => {
+    if (initialInfoOpen) return undefined;
+    const total = SPLASH_BOOT_ASSET_PATHS.length;
+    if (total === 0) {
+      setCoverProgress({ ready: true, done: 0, total: 0 });
+      return undefined;
+    }
+    let cancelled = false;
+    let done = 0;
+    let settled = false;
+
+    const finish = () => {
+      if (cancelled || settled) return;
+      settled = true;
+      setCoverProgress({ ready: true, done: total, total });
+    };
+
+    const bump = () => {
+      if (cancelled || settled) return;
+      done += 1;
+      if (done >= total) {
+        finish();
+      } else {
+        setCoverProgress({ ready: false, done, total });
+      }
+    };
+
+    // Safety cap: never block entry beyond 6s even on flaky mobile networks
+    const safetyTimer = window.setTimeout(finish, 6000);
+
+    for (const relPath of SPLASH_BOOT_ASSET_PATHS) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = assetUrl(relPath);
+      if (img.complete && img.naturalWidth > 0) {
+        bump();
+      } else {
+        let counted = false;
+        const once = () => {
+          if (counted) return;
+          counted = true;
+          bump();
+        };
+        img.onload = () => {
+          if (typeof img.decode === 'function') {
+            img.decode().catch(() => {}).finally(once);
+          } else {
+            once();
+          }
+        };
+        img.onerror = once;
+      }
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(safetyTimer);
+    };
+  }, [initialInfoOpen]);
 
   useEffect(() => {
     if (!openInfo) return;
@@ -718,6 +785,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Real Splash Cover Preload Progress Curtain — holds until all 15 cover layers decode */}
+      {!coverProgress.ready && (
+        <QuwanLoadingStage
+          title="正在加载趣丸岛首页"
+          subtitle={`正在准备封面画面（${coverProgress.done} / ${coverProgress.total}）…`}
+          badgeLabel="趣丸岛封面资源加载"
+          percent={
+            coverProgress.total > 0
+              ? Math.min(99, Math.round((coverProgress.done / coverProgress.total) * 100))
+              : 0
+          }
+          zIndex={65}
+        />
       )}
     </div>
   );

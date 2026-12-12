@@ -159,6 +159,10 @@ function isProdLockdown(): boolean {
   return import.meta.env.VITE_PROD_LOCKDOWN === '1';
 }
 
+function isLabPublic(): boolean {
+  return !isProdLockdown() && import.meta.env.VITE_LAB_PUBLIC === '1';
+}
+
 function readInitialV2Mode(): V2ScreenMode {
   if (typeof window === 'undefined') return 'battle';
   if (isProdLockdown()) return 'splash';
@@ -213,11 +217,12 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'ev_allocator') return 'ev_allocator';
   if (raw === 'mega_evo') return 'mega_evo';
   if (raw === 'battle') return 'battle';
-  return 'splash';
+  return isLabPublic() ? 'hub' : 'splash';
 }
 
 function readIsQaMode(): boolean {
   if (typeof window === 'undefined' || isProdLockdown()) return false;
+  if (isLabPublic()) return true;
   const params = new URLSearchParams(window.location.search);
   const screen = params.get('screen');
   return params.get('qa') === '1' || screen === 'hub' || screen === 'phase0';
@@ -479,6 +484,7 @@ export const V2Root: React.FC = () => {
   const [liveBattlePreset, setLiveBattlePreset] = useState<V2BattlePreset | null>(null);
   const [battleReturnScreen, setBattleReturnScreen] = useState<'world_hud' | 'home_hud'>('world_hud');
   const isQaMode = useMemo(() => readIsQaMode(), []);
+  const labPublic = useMemo(() => isLabPublic(), []);
 
   // 1.4 Post-Battle Settlement, EV Allocator & Mega Evolution preview state
   const demoVictorySummary = useMemo(() => buildDemoVictorySummary(), []);
@@ -552,7 +558,7 @@ export const V2Root: React.FC = () => {
 
     const hasExplicitPreviewScreen =
       typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('screen');
-    if (!hasExplicitPreviewScreen) {
+    if (!hasExplicitPreviewScreen && !isLabPublic()) {
       void probeV2CloudSession().then((me) => {
         if (!me?.user) return;
         const normalizedSlots: SaveSlotsTuple = [
@@ -745,8 +751,8 @@ export const V2Root: React.FC = () => {
     return subscribeV2Quality(setQuality);
   }, []);
 
-  // Universal full-bleed responsive scaling across ALL player screens (0px black bars on MacBook 16:10 & ultrawide);
-  // keep `contain` only for developer hub / phase0 workbench.
+  // Responsive viewport scaling: desktop 4:3..16:9 (e.g. MacBook 16:10) uses full-bleed cover (insetY === 0);
+  // mobile (portrait & landscape like 844x390), ultrawide, and workbench always use contain so top/bottom NEVER clip.
   const isFullBleedScreen = screenMode !== 'hub' && screenMode !== 'phase0';
 
   useEffect(() => {
@@ -756,8 +762,11 @@ export const V2Root: React.FC = () => {
       const containScale = Math.min(vw / STAGE_W, vh / STAGE_H);
       const coverScale = Math.max(vw / STAGE_W, vh / STAGE_H);
       const aspect = vw / Math.max(1, vh);
-      const useCover = isFullBleedScreen && aspect >= 1.32 && aspect <= 2.38;
-      const nextScale = Math.max(0.25, useCover ? coverScale : containScale);
+      const isMobileViewport =
+        (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+        Math.min(vw, vh) <= 768;
+      const useCover = !isMobileViewport && isFullBleedScreen && aspect >= 1.32 && aspect <= 1.79;
+      const nextScale = Math.max(0.2, useCover ? coverScale : containScale);
       setStageScale(nextScale);
       if (useCover) {
         setStageInsetX(Math.max(0, (STAGE_W - vw / nextScale) / 2));
@@ -1011,7 +1020,7 @@ export const V2Root: React.FC = () => {
             '--v2-safe-fit': safeFitScale.toFixed(4),
           } as React.CSSProperties
         }
-        aria-label="少年精灵王 V2 纯净舞台"
+        aria-label={labPublic ? '少年精灵王开发进度实验台' : '少年精灵王 V2 纯净舞台'}
       >
         {screenMode === 'splash' && (
           <SplashV2
@@ -1911,12 +1920,22 @@ export const V2Root: React.FC = () => {
         )}
 
         {screenMode === 'hub' && (
-          <div className="v2-hub-shell" data-v2-screen="hub">
+          <div className="v2-hub-shell" data-v2-screen="hub" data-v2-lab-public={labPublic ? '1' : '0'}>
             <div className="v2-hub-panel">
-              <div className="v2-guard-kicker">V2 Clean-Room 验收台</div>
-              <h1 className="v2-guard-title">已交付模块与预设验收</h1>
+              {labPublic ? (
+                <div className="v2-hub-lab-chip" data-v2-lab-chip="1">
+                  少年精灵王 · 开发进度实验台（独立演示沙箱，不影响正式服存档）
+                </div>
+              ) : (
+                <div className="v2-guard-kicker">V2 Clean-Room 验收台</div>
+              )}
+              <h1 className="v2-guard-title">
+                {labPublic ? '新版本模块实机体验' : '已交付模块与预设验收'}
+              </h1>
               <p className="v2-guard-body">
-                点击下方任意场景进入纯净全屏实机验收；按 ESC（或点击退出）可随时返回这里切换模式、画质与动效档位。
+                {labPublic
+                  ? '点击下方任意编号进入纯净全屏体验；按 ESC（或点击退出/返回）可随时回到这里切换模块、画质与动效档位。'
+                  : '点击下方任意场景进入纯净全屏实机验收；按 ESC（或点击退出）可随时返回这里切换模式、画质与动效档位。'}
               </p>
 
               <div className="v2-hub-actions">
@@ -1928,7 +1947,7 @@ export const V2Root: React.FC = () => {
                     navigateOverworldMap('shanbei');
                   }}
                 >
-                  3.2 大世界舞台（扇贝镇）
+                  3.1 大世界舞台（扇贝镇）
                 </button>
                 <button
                   type="button"
@@ -1938,7 +1957,7 @@ export const V2Root: React.FC = () => {
                     navigateOverworldMap('route11');
                   }}
                 >
-                  3.2 野外明雷（11号公路）
+                  3.1 野外明雷（11号公路）
                 </button>
                 <button
                   type="button"
@@ -1952,20 +1971,67 @@ export const V2Root: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  className="v2-btn v2-btn--secondary"
+                  className="v2-btn v2-btn--primary"
                   onClick={() => {
-                    setProloguePinnedAct(null);
-                    setScreenMode('prologue');
+                    setWorldMapOverlayOpen(false);
+                    navigateOverworldMap('manor');
                   }}
                 >
-                  2.4 开场世界观剧情
+                  3.2 庄园 · 召唤阵/果园/料理/翻牌
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => {
+                    setWorldMapOverlayOpen(false);
+                    navigateOverworldMap('battle_center');
+                  }}
+                >
+                  3.2 对战中心 · 梦幻之塔/王者之战/田忌赛马/幻象/大乱斗
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => {
+                    setWorldMapOverlayOpen(false);
+                    setCurrentMapId('home');
+                    setScreenMode('home_hud');
+                    setWorkshopOverlay({ kind: 'workshop', tab: 'badges' });
+                  }}
+                >
+                  3.2 勋章墙
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--primary"
+                  onClick={() => openStoryEpisode(storyState.progress.activeEpisodeId ?? 'ep-01', 'start')}
+                >
+                  3.3 主线 90 集剧情剧场
+                </button>
+              </div>
+
+              <div className="v2-hub-actions">
+                <button
+                  type="button"
+                  className="v2-btn v2-btn--secondary"
+                  onClick={() => {
+                    setSplashInfoOpen(null);
+                    setScreenMode('splash');
+                  }}
+                >
+                  2.1 封面页与三枚浮层
                 </button>
                 <button
                   type="button"
                   className="v2-btn v2-btn--secondary"
-                  onClick={() => setScreenMode('starter_select')}
+                  onClick={() => {
+                    setLoadingPreset('loading');
+                    setLoadingBackdrop('./assets/maps/splash_cover.jpg');
+                    setLoadingAutoProceed(true);
+                    setScreenMode('loading');
+                  }}
                 >
-                  2.4 三主宠仪式
+                  2.2 一体化加载屏
                 </button>
                 <button
                   type="button"
@@ -1999,31 +2065,49 @@ export const V2Root: React.FC = () => {
                   type="button"
                   className="v2-btn v2-btn--secondary"
                   onClick={() => {
-                    setLoadingPreset('loading');
-                    setLoadingBackdrop('./assets/maps/splash_cover.jpg');
-                    setLoadingAutoProceed(true);
-                    setScreenMode('loading');
+                    setProloguePinnedAct(null);
+                    setScreenMode('prologue');
                   }}
                 >
-                  2.2 一体化加载屏
+                  2.4 开场世界观剧情
                 </button>
                 <button
                   type="button"
                   className="v2-btn v2-btn--secondary"
-                  onClick={() => {
-                    setSplashInfoOpen(null);
-                    setScreenMode('splash');
-                  }}
+                  onClick={() => setScreenMode('starter_select')}
                 >
-                  2.1 封面页与三枚浮层
+                  2.4 三主宠仪式
                 </button>
+              </div>
+
+              <div className="v2-hub-actions">
                 <button
                   type="button"
-                  className="v2-btn v2-btn--primary"
-                  onClick={() => openStoryEpisode(storyState.progress.activeEpisodeId ?? 'ep-01', 'start')}
+                  className="v2-btn v2-btn--secondary"
+                  onClick={() => {
+                    setSimulateMapError(null);
+                    setScreenMode('world_map');
+                  }}
                 >
-                  3.3 主线 90 集剧情剧场
+                  1.1 世界大地图（当前：{currentMapName}）
                 </button>
+                {V2_BATTLE_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`v2-btn ${p.id === battleMode ? 'v2-btn--primary' : 'v2-btn--secondary'}`}
+                    onClick={() => {
+                      setStoryBattleEpisodeId(null);
+                      setLiveBattlePreset(null);
+                      setActiveArenaBattle(null);
+                      setBattleMode(p.mode);
+                      setBattleRunSeq((n) => n + 1);
+                      setScreenMode('battle');
+                    }}
+                  >
+                    1.2 战斗 · {p.label}
+                  </button>
+                ))}
                 <button
                   type="button"
                   className="v2-btn v2-btn--secondary"
@@ -2055,54 +2139,27 @@ export const V2Root: React.FC = () => {
                 >
                   1.4 超进化觉醒仪式
                 </button>
-              </div>
-
-              <div className="v2-hub-actions">
-                {V2_BATTLE_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`v2-btn ${p.id === battleMode ? 'v2-btn--primary' : 'v2-btn--secondary'}`}
-                    onClick={() => {
-                      setStoryBattleEpisodeId(null);
-                      setBattleMode(p.mode);
-                      setBattleRunSeq((n) => n + 1);
-                      setScreenMode('battle');
-                    }}
-                  >
-                    1.2 战斗 · {p.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="v2-hub-actions">
-                <button
-                  type="button"
-                  className="v2-btn v2-btn--secondary"
-                  onClick={() => {
-                    setSimulateMapError(null);
-                    setScreenMode('world_map');
-                  }}
-                >
-                  1.1 世界大地图（当前：{currentMapName}）
-                </button>
-                <button
-                  type="button"
-                  className="v2-btn v2-btn--secondary"
-                  onClick={() => {
-                    setSimulateMapError('模拟网络中断：世界地图纹理载入失败');
-                    setScreenMode('world_map');
-                  }}
-                >
-                  1.1 测错误重试态
-                </button>
-                <button
-                  type="button"
-                  className="v2-btn v2-btn--secondary"
-                  onClick={() => setScreenMode('phase0')}
-                >
-                  Phase 0 光学锚点底座
-                </button>
+                {!labPublic && (
+                  <>
+                    <button
+                      type="button"
+                      className="v2-btn v2-btn--secondary"
+                      onClick={() => {
+                        setSimulateMapError('模拟网络中断：世界地图纹理载入失败');
+                        setScreenMode('world_map');
+                      }}
+                    >
+                      1.1 测错误重试态
+                    </button>
+                    <button
+                      type="button"
+                      className="v2-btn v2-btn--secondary"
+                      onClick={() => setScreenMode('phase0')}
+                    >
+                      Phase 0 光学锚点底座
+                    </button>
+                  </>
+                )}
               </div>
 
               <div className="v2-hub-controls">

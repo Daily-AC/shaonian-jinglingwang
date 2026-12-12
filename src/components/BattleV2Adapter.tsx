@@ -217,6 +217,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
           <BattleV2
             preset={preset}
             onComplete={handleComplete}
+            onStageError={() => onFallbackClassic?.()}
             onExit={() =>
               handleComplete({
                 outcome: 'escape',

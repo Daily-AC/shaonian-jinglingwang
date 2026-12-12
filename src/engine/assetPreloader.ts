@@ -6,6 +6,11 @@
  * stored under canonical same-origin pathname keys, and served in <1ms offline thereafter.
  */
 
+import {
+  SPLASH_PSD_LAYERS,
+  SPLASH_PSD_SIDE_WIDGETS,
+  SPLASH_PSD_START_WIDGET,
+} from '../data/splashPsdManifest.ts';
 import { SPECIES, getSpriteAssetPath } from '../data/sprites.ts';
 import { predecodeImage } from './assetCache.ts';
 import {
@@ -83,6 +88,18 @@ export interface PreloadAssetsOptions {
 }
 
 export const MEDIA_CACHE_NAME = 'snjlw-media-v1';
+
+/** All 15 layered Splash Cover PSD assets guaranteed in the `'boot'` preload pack. */
+export const SPLASH_BOOT_ASSET_PATHS: readonly string[] = [
+  SPLASH_PSD_LAYERS.background.src,
+  SPLASH_PSD_LAYERS.sideElves.src,
+  SPLASH_PSD_LAYERS.heroCast.src,
+  SPLASH_PSD_LAYERS.gameLogo.src,
+  SPLASH_PSD_LAYERS.promoTitle.src,
+  SPLASH_PSD_LAYERS.dockBase.src,
+  SPLASH_PSD_START_WIDGET.src,
+  ...Object.values(SPLASH_PSD_SIDE_WIDGETS).flatMap((w) => [w.bubble.src, w.plaque.src]),
+];
 const MEDIA_CACHE_PREFIX = 'snjlw-media-';
 const PACK_READY_STORAGE_KEY = 'snjlw_cached_pack_ver_v1';
 const ENTRY_BYTES_STORAGE_KEY = 'snjlw_cached_entry_bytes_v1';
@@ -683,8 +700,10 @@ export async function inspectCacheStats(): Promise<CacheStorageStats> {
   const cachedPathnames = await readCachedPathnames(cache);
   const prevEntryBytes = readCachedEntryBytes();
 
+  const seenBootPaths = new Set<string>();
   for (const entry of manifest.entries) {
     if (entry.pack === 'boot') {
+      seenBootPaths.add(entry.path);
       bootTotal += 1;
       bootBytes += entry.bytes;
       if (supported && isEntryCached(entry.path, entry.bytes, cachedPathnames, prevEntryBytes)) {
@@ -696,6 +715,13 @@ export async function inspectCacheStats(): Promise<CacheStorageStats> {
       if (supported && isEntryCached(entry.path, entry.bytes, cachedPathnames, prevEntryBytes)) {
         mpCached += 1;
       }
+    }
+  }
+  for (const splashPath of SPLASH_BOOT_ASSET_PATHS) {
+    if (seenBootPaths.has(splashPath)) continue;
+    bootTotal += 1;
+    if (supported && isEntryCached(splashPath, undefined, cachedPathnames, prevEntryBytes)) {
+      bootCached += 1;
     }
   }
 
@@ -785,6 +811,11 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
 
   if (extraPaths) {
     for (const p of extraPaths) addPath(p);
+  }
+
+  // Always include & prioritize all 15 Splash Cover layers in the `'boot'` (and `'all'`) preload pack
+  if (pack === 'boot' || pack === 'all') {
+    for (const p of SPLASH_BOOT_ASSET_PATHS) addPath(p);
   }
 
   if (manifest && pack !== 'map') {

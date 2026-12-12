@@ -67,7 +67,7 @@ const PROBE_CACHE_KEY = 'snjlw_asset_probe_v2';
 const PROBE_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
 const CIRCUIT_BREAKER_THRESHOLD = 2;
 
-const MEDIA_PATH_RE = /^\.\/assets\/(?:(?:maps|sprites|npcs|items|ui|audio|video)\/.+|probe\.(?:png|webp))$/i;
+const MEDIA_PATH_RE = /^\.\/assets\/(?:(?:maps|sprites|npcs|items|ui|audio|video|v2)\/.+|probe\.(?:png|webp))$/i;
 const SAFE_MEDIA_EXT_RE = /\.(?:png|jpe?g|webp|gif|mp3|m4a|mp4|woff2)$/i;
 const STREAM_MEDIA_EXT_RE = /\.(?:mp4|mp3|m4a)$/i;
 // Minimal valid 26-byte 1x1 lossless WebP (VP8L) with alpha

@@ -88,6 +88,7 @@ export interface BattleV2Props {
   onOpenEvAllocator?: (party: SpriteInstance[], evPoolGained: number) => void;
   onOpenMegaEvo?: (candidateId?: string) => void;
   onStageReady?: (info: { backend: string }) => void;
+  onStageError?: (reason: string) => void;
 }
 
 const STAT_LABELS: ReadonlyArray<{ key: keyof StatStages; label: string }> = [
@@ -218,7 +219,10 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   onOpenEvAllocator,
   onOpenMegaEvo,
   onStageReady,
+  onStageError,
 }) => {
+  const onStageErrorRef = useRef(onStageError);
+  onStageErrorRef.current = onStageError;
   const playerCostumeBonus = preset.isOverrideTeam ? undefined : preset.costumeBonus;
   const effectiveBlessingStages =
     preset.mode !== 'pvp' && !preset.isOverrideTeam ? Math.max(0, Math.min(6, preset.billBlessingStages ?? 0)) : 0;
@@ -277,6 +281,10 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
   const [stageStatus, setStageStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadProgress, setLoadProgress] = useState<{ percent: number; label: string }>({
+    percent: 10,
+    label: '正在准备战斗舞台…',
+  });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [retrySeq, setRetrySeq] = useState(0);
 
@@ -355,54 +363,86 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     stageRef.current?.applyQuality(quality);
   }, [quality]);
 
-  // Mount PixiJS v8 battlefield stage
+  // Mount PixiJS v8 battlefield stage (with 9s boot watchdog & guaranteed error propagation)
   useEffect(() => {
     const host = pixiHostRef.current;
     if (!host) return undefined;
 
     let cancelled = false;
+    let bootSettled = false;
+    let errorReported = false;
     setStageStatus('loading');
+    setLoadProgress({ percent: 10, label: '正在准备战斗舞台…' });
     setErrorMsg(null);
 
-    const boot = async () => {
-      const ctrl = await mountBattleStage({
-        hostEl: host,
-        bgImage: preset.bgImage,
-        terrain: preset.terrain,
-        weather: preset.weather,
-        player: playerFighterRef.current.instance,
-        enemy: enemyFighterRef.current.instance,
-        playerCostumeBonus,
-        hologramEnemy: preset.hologramEnemy,
-        onReady: (info) => {
-          if (cancelled) return;
-          setStageStatus('ready');
-          onStageReady?.(info);
-        },
-        onError: (reason) => {
-          if (cancelled) return;
-          setStageStatus('error');
-          setErrorMsg(reason);
-        },
-        onImpactHudShake: (side, heavy) => {
-          if (cancelled) return;
-          triggerWingHitShake(side, heavy);
-        },
-      });
-      if (cancelled) {
-        ctrl.destroy();
-        return;
+    const reportStageError = (reason: string) => {
+      if (cancelled || errorReported) return;
+      errorReported = true;
+      bootSettled = true;
+      window.clearTimeout(bootWatchdog);
+      setStageStatus('error');
+      setErrorMsg(reason);
+      onStageErrorRef.current?.(reason);
+    };
+
+    const bootWatchdog = window.setTimeout(() => {
+      if (!cancelled && !bootSettled) {
+        reportStageError('战斗画布加载超时，请重试。');
       }
-      stageRef.current = ctrl;
-      ctrl.applyQuality(getV2QualityState());
-      audio.playSfx('turnBanner');
-      ctrl.playTurnBanner('轮到你啦！');
+    }, 9000);
+
+    const boot = async () => {
+      try {
+        const ctrl = await mountBattleStage({
+          hostEl: host,
+          bgImage: preset.bgImage,
+          terrain: preset.terrain,
+          weather: preset.weather,
+          player: playerFighterRef.current.instance,
+          enemy: enemyFighterRef.current.instance,
+          playerCostumeBonus,
+          hologramEnemy: preset.hologramEnemy,
+          onProgress: (percent, label) => {
+            if (cancelled || errorReported) return;
+            setLoadProgress({ percent, label });
+          },
+          onReady: (info) => {
+            if (cancelled || errorReported) return;
+            bootSettled = true;
+            setLoadProgress({ percent: 100, label: '战斗开始！' });
+            window.clearTimeout(bootWatchdog);
+            setStageStatus('ready');
+            onStageReady?.(info);
+          },
+          onError: (reason) => {
+            reportStageError(reason);
+          },
+          onImpactHudShake: (side, heavy) => {
+            if (cancelled) return;
+            triggerWingHitShake(side, heavy);
+          },
+        });
+        if (cancelled) {
+          ctrl.destroy();
+          return;
+        }
+        stageRef.current = ctrl;
+        ctrl.applyQuality(getV2QualityState());
+        if (!errorReported) {
+          audio.playSfx('turnBanner');
+          ctrl.playTurnBanner('轮到你啦！');
+        }
+      } catch (err) {
+        const msg = err instanceof Error && err.message ? err.message : '战斗画布初始化异常，请重试。';
+        reportStageError(msg);
+      }
     };
 
     void boot();
 
     return () => {
       cancelled = true;
+      window.clearTimeout(bootWatchdog);
       stageRef.current?.destroy();
       stageRef.current = null;
     };
@@ -2058,6 +2098,43 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           </div>
         );
       })()}
+
+      {/* Real 9-Ball Battle Resource Loading Progress Curtain (prevents naked/half-loaded battle frames) */}
+      {stageStatus === 'loading' && (
+        <div
+          className="v2-bat-loading-curtain"
+          role="progressbar"
+          aria-label="正在加载战斗资源"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={loadProgress.percent}
+        >
+          <div className="v2-bat-loading-inner">
+            <div className="v2-bat-loading-title">{preset.title || '精灵对战'}</div>
+            <div className="v2-bat-loading-balls" aria-hidden="true">
+              {Array.from({ length: 9 }, (_, i) => {
+                const lit = i < Math.max(1, Math.round((loadProgress.percent / 100) * 9));
+                return (
+                  <img
+                    key={i}
+                    src={assetUrl(
+                      lit
+                        ? './assets/v2/loading/ball_lit.png'
+                        : './assets/v2/loading/ball_dormant.png',
+                    )}
+                    alt=""
+                    className={`v2-bat-loading-ball${lit ? ' v2-bat-loading-ball--lit' : ''}`}
+                  />
+                );
+              })}
+            </div>
+            <div className="v2-bat-loading-meta">
+              <span>{loadProgress.label}</span>
+              <strong>{loadProgress.percent}%</strong>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Graceful Degradation & Recovery Overlay */}
       {stageStatus === 'error' && errorMsg && (
