@@ -61,6 +61,8 @@ export interface OverworldV2Props {
   onPlayStoryEpisode: (episodeId: string) => void;
   onMapChange: (nextMapId: MapId) => void;
   onOpenWorldMap: () => void;
+  onOpenParty?: () => void;
+  hideHud?: boolean;
   onStartWildBattle: (enc: WildOverworldEncounter) => void;
   onOpenEvWorkshop: () => void;
   onGainPearls?: (amount: number) => void;
@@ -131,6 +133,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   onPlayStoryEpisode,
   onMapChange,
   onOpenWorldMap,
+  onOpenParty,
+  hideHud = false,
   onStartWildBattle,
   onOpenEvWorkshop,
   onGainPearls,
@@ -935,12 +939,13 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         label: '精灵',
         iconPath: './assets/v2/overworld/dock_party.png',
         testId: 'v2-ow-dock-party',
-        onClick: () =>
-          showToast(
-            isHome
-              ? '精灵背包将在 4.1 开放 · 点屋里「精灵工坊」可先分配努力值！'
-              : '精灵背包将在 4.1 开放 · 回小屋「精灵工坊」可先分配努力值！',
-          ),
+        onClick: () => {
+          if (onOpenParty) {
+            onOpenParty();
+          } else {
+            showToast('精灵背包即将开放！');
+          }
+        },
       },
       {
         id: 'bag',
@@ -972,7 +977,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       },
       slot6,
     ];
-  }, [isHome, onMapChange, showToast]);
+  }, [isHome, onMapChange, onOpenParty, showToast]);
 
   const questTag = activeEpisode.chapter === 0 ? activeEpisode.label : activeEpisode.code;
   const questLabel =
@@ -984,7 +989,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
 
   return (
     <div
-      className={`v2-ow-root${isHome ? ' v2-ow-root--home' : ' v2-ow-root--world'}${quality.reducedMotionActive ? ' v2-ow-reduced' : ''}`}
+      className={`v2-ow-root${isHome ? ' v2-ow-root--home' : ' v2-ow-root--world'}${quality.reducedMotionActive ? ' v2-ow-reduced' : ''}${hideHud ? ' v2-ow-root--hud-hidden' : ''}`}
       data-v2-screen={isHome ? 'home_hud' : 'world_hud'}
       data-v2-map-id={mapId}
       role="region"

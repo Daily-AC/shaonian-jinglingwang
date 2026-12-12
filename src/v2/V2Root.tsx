@@ -13,6 +13,7 @@ import type { MapId, ServerDef, SpriteInstance } from '../data/types.ts';
 import type { StarterId } from '../data/sprites.ts';
 import { getStoryEpisode, STORY_EPISODES } from '../data/storyEpisodes.ts';
 import { MAPS } from '../data/world.ts';
+import { assetUrl } from '../utils/assetUrl.ts';
 import {
   createV2PixiStage,
   getV2TextureCacheSize,
@@ -86,6 +87,12 @@ import {
 } from './postbattle/postBattleTypes.ts';
 import { WorldMapV2 } from './screens/WorldMapV2.tsx';
 import { WORLD_MAP_LANDMARK_BY_ID } from './screens/worldMapData.ts';
+import { PartyV2, type PartyV2Tab } from './party/PartyV2.tsx';
+import {
+  createV2ActiveSave,
+  getV2FollowSpeciesId,
+  type V2SaveState,
+} from './runtime/v2SaveKernel.ts';
 import { V2SystemGuards, type V2SystemGuardState } from './system/V2SystemGuards.tsx';
 import './v2-base.css';
 
@@ -126,6 +133,7 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'loading') return 'loading';
   if (raw === 'world_hud') return 'world_hud';
   if (raw === 'home_hud') return 'home_hud';
+  if (raw === 'party' || raw === 'storage' || raw === 'skill_awaken') return 'home_hud';
   if (raw === 'story_player') return 'story_player';
   if (raw === 'phase0') return 'phase0';
   if (raw === 'hub') return 'hub';
@@ -135,6 +143,23 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'ev_allocator') return 'ev_allocator';
   if (raw === 'mega_evo') return 'mega_evo';
   return 'battle';
+}
+
+function readInitialPartyOverlay(): {
+  open: boolean;
+  view: 'party' | 'storage' | 'skill_awaken';
+  tab: PartyV2Tab;
+} {
+  if (typeof window === 'undefined') return { open: false, view: 'party', tab: 'info' };
+  const params = new URLSearchParams(window.location.search);
+  const rawScreen = params.get('screen');
+  const rawTab = params.get('tab');
+  const tab: PartyV2Tab =
+    rawTab === 'stats' || rawTab === 'skills' || rawTab === 'items' ? rawTab : 'info';
+  if (rawScreen === 'party') return { open: true, view: 'party', tab };
+  if (rawScreen === 'storage') return { open: true, view: 'storage', tab };
+  if (rawScreen === 'skill_awaken') return { open: true, view: 'skill_awaken', tab: 'skills' };
+  return { open: false, view: 'party', tab: 'info' };
 }
 
 function readInitialMapId(mode: V2ScreenMode): MapId {
@@ -284,6 +309,22 @@ export const V2Root: React.FC = () => {
   const [evPool, setEvPool] = useState<number>(120);
   const [megaCandidateId, setMegaCandidateId] = useState<string | undefined>(undefined);
 
+  // Shared live V2 SaveSlot kernel (powers Overworld, Party, Storage, Skills, Pokedex, Workshop, Bag/Shop)
+  const [v2Save, setV2Save] = useState<V2SaveState>(() => createV2ActiveSave());
+  const [partyOverlay, setPartyOverlay] = useState(() => readInitialPartyOverlay());
+  const [v2ToastMsg, setV2ToastMsg] = useState<string | null>(null);
+  const v2ToastTimerRef = useRef<number | null>(null);
+  const showV2Toast = useCallback((msg: string) => {
+    setV2ToastMsg(msg);
+    if (v2ToastTimerRef.current !== null) window.clearTimeout(v2ToastTimerRef.current);
+    v2ToastTimerRef.current = window.setTimeout(() => setV2ToastMsg(null), 3000);
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (v2ToastTimerRef.current !== null) window.clearTimeout(v2ToastTimerRef.current);
+    };
+  }, []);
+
   // 1.1 World Map & 3.1/3.2/3.3 Overworld, Home & 90-Episode Story Theater state
   const [currentMapId, setCurrentMapId] = useState<MapId>(() => readInitialMapId(readInitialV2Mode()));
   const [lastOutdoorMapId, setLastOutdoorMapId] = useState<MapId>(() => {
@@ -291,7 +332,6 @@ export const V2Root: React.FC = () => {
     return initial === 'home' ? 'route11' : initial;
   });
   const [worldMapOverlayOpen, setWorldMapOverlayOpen] = useState(false);
-  const [playerPearls, setPlayerPearls] = useState(4280);
   const [pendingStoryPearlBurst, setPendingStoryPearlBurst] = useState(false);
   const [claimedSpots, setClaimedSpots] = useState<ReadonlySet<string>>(() => new Set());
   const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
@@ -343,7 +383,7 @@ export const V2Root: React.FC = () => {
       setStoryState(result.nextState);
       saveV2StoryState(result.nextState);
       if (result.grantedPearls > 0) {
-        setPlayerPearls((p) => p + result.grantedPearls);
+        setV2Save((prev) => ({ ...prev, pearls: prev.pearls + result.grantedPearls }));
         setPendingStoryPearlBurst(true);
       }
       return result;
@@ -378,7 +418,7 @@ export const V2Root: React.FC = () => {
     [activeStoryBattleEpisode, starterChoice],
   );
 
-  const followSpeciesId = activeTrainer?.partyPreview?.[0]?.speciesId ?? starterChoice;
+  const followSpeciesId = getV2FollowSpeciesId(v2Save);
 
   // Tier 1 & 2 Load-Before-Switch: while boot LoadingV2 plays, warm target Overworld + WorldMap into Pixi GPU cache
   useEffect(() => {
@@ -866,11 +906,11 @@ export const V2Root: React.FC = () => {
           <OverworldV2
             mapId={currentMapId}
             lastOutdoorMapId={lastOutdoorMapId}
-            playerName={activeTrainer?.playerName ?? '星焰少年'}
+            playerName={activeTrainer?.playerName ?? v2Save.playerName}
             playerGender={playerGender}
             followSpeciesId={followSpeciesId}
-            pearls={playerPearls}
-            badgeCount={(activeTrainer?.badgeCount ?? ownedBadges.length) + storyState.earnedBadges.length}
+            pearls={v2Save.pearls}
+            badgeCount={v2Save.badges.length + storyState.earnedBadges.length}
             storyState={storyState}
             pendingPearlBurst={pendingStoryPearlBurst}
             onConsumePearlBurst={handleConsumePearlBurst}
@@ -889,14 +929,20 @@ export const V2Root: React.FC = () => {
               setSimulateMapError(null);
               setWorldMapOverlayOpen(true);
             }}
+            onOpenParty={() => setPartyOverlay({ open: true, view: 'party', tab: 'info' })}
+            hideHud={partyOverlay.open || worldMapOverlayOpen}
             onStartWildBattle={() => {
               setStoryBattleEpisodeId(null);
               setBattleMode('wild');
               setBattleRunSeq((n) => n + 1);
               setScreenMode('battle');
             }}
-            onOpenEvWorkshop={() => setScreenMode('ev_allocator')}
-            onGainPearls={(amt) => setPlayerPearls((p) => p + amt)}
+            onOpenEvWorkshop={() => {
+              setEvParty(v2Save.party);
+              setEvPool(v2Save.v3.evPool);
+              setScreenMode('ev_allocator');
+            }}
+            onGainPearls={(amt) => setV2Save((prev) => ({ ...prev, pearls: prev.pearls + amt }))}
             onExitToHub={() => {
               setWorldMapOverlayOpen(false);
               setScreenMode('hub');
@@ -1011,6 +1057,11 @@ export const V2Root: React.FC = () => {
             onCommit={(updatedParty, remainingPool) => {
               setEvParty(updatedParty);
               setEvPool(remainingPool);
+              setV2Save((prev) => ({
+                ...prev,
+                party: updatedParty,
+                v3: { ...prev.v3, evPool: remainingPool },
+              }));
             }}
           />
         )}
@@ -1042,6 +1093,48 @@ export const V2Root: React.FC = () => {
             }}
             onStageReady={handleWorldMapReady}
           />
+        )}
+
+        {partyOverlay.open && (
+          <PartyV2
+            key={`${partyOverlay.view}-${partyOverlay.tab}`}
+            save={v2Save}
+            initialTab={partyOverlay.tab}
+            initialView={partyOverlay.view}
+            onUpdateSave={setV2Save}
+            onOpenEvAllocator={() => {
+              setPartyOverlay((p) => ({ ...p, open: false }));
+              setEvParty(v2Save.party);
+              setEvPool(v2Save.v3.evPool);
+              setScreenMode('ev_allocator');
+            }}
+            onToast={showV2Toast}
+            onClose={() => setPartyOverlay((p) => ({ ...p, open: false }))}
+          />
+        )}
+
+        {v2ToastMsg && (
+          <div className="v2-pt-toast" role="status" aria-live="polite">
+            <img
+              src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+              alt=""
+              className="v2-pt-toast-cap"
+              aria-hidden="true"
+            />
+            <img
+              src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+              alt=""
+              className="v2-pt-toast-mid"
+              aria-hidden="true"
+            />
+            <img
+              src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+              alt=""
+              className="v2-pt-toast-cap"
+              aria-hidden="true"
+            />
+            <span className="v2-pt-toast-txt">{v2ToastMsg}</span>
+          </div>
         )}
 
         {screenMode === 'hub' && (

@@ -61,6 +61,15 @@
   pointer-events: none;
 }
 
+.v2-ow-root--hud-hidden .v2-ow-arrival,
+.v2-ow-root--hud-hidden .v2-ow-top-left,
+.v2-ow-root--hud-hidden .v2-ow-top-right,
+.v2-ow-root--hud-hidden .v2-ow-toast,
+.v2-ow-root--hud-hidden .v2-ow-bottom-band {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Shared sunny full-stretch background helper */
 .v2-ow-pill-bg {
   position: absolute;
