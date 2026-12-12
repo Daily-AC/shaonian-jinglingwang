@@ -103,8 +103,8 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
     const tl = createV2Timeline();
     tl.fromTo(
       cardEl,
-      { opacity: 0, scale: 0.93, y: 18 },
-      { opacity: 1, scale: 1, y: 0, duration: 0.34, ease: 'power3.out' },
+      { opacity: 0, y: 18 },
+      { opacity: 1, y: 0, duration: 0.34, ease: 'power3.out', clearProps: 'transform' },
       0,
     );
     return () => {
@@ -288,6 +288,8 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
                   canonicalPath={spritePath}
                   alt={sp.name}
                   targetHeight={152}
+                  speciesId={activePet.speciesId}
+                  isShiny={isSpriteShiny(activePet)}
                 />
               </div>
 

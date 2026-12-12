@@ -183,8 +183,8 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
     if (cardEl) {
       tl.fromTo(
         cardEl,
-        { opacity: 0, scale: 0.9, y: 24 },
-        { opacity: 1, scale: 1, y: 0, duration: 0.36, ease: 'back.out(1.45)' },
+        { opacity: 0, y: 24 },
+        { opacity: 1, y: 0, duration: 0.36, ease: 'back.out(1.45)', clearProps: 'transform' },
         0,
       );
     }
@@ -339,6 +339,8 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
                   canonicalPath={displaySpritePath}
                   alt={displaySp.name}
                   targetHeight={182}
+                  speciesId={displaySpeciesId}
+                  isShiny={displayShiny}
                   className="v2-pb-hero-sprite"
                 />
                 {summary.kind === 'captured' && summary.capturedBallPath && (
@@ -620,8 +622,8 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
     const tl = createV2Timeline();
     tl.fromTo(
       cardEl,
-      { opacity: 0, scale: 0.92, y: 20 },
-      { opacity: 1, scale: 1, y: 0, duration: 0.34, ease: 'power3.out' },
+      { opacity: 0, y: 20 },
+      { opacity: 1, y: 0, duration: 0.34, ease: 'power3.out', clearProps: 'transform' },
       0,
     );
     return () => {
@@ -742,6 +744,8 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
                 canonicalPath={enemySpritePath}
                 alt={enemySp.name}
                 targetHeight={164}
+                speciesId={summary.defeatingEnemy.speciesId}
+                isShiny={isSpriteShiny(summary.defeatingEnemy)}
                 flipX
               />
             </div>

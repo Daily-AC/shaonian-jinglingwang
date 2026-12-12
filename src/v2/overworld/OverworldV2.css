@@ -307,7 +307,7 @@
 
 .v2-ow-story-btn {
   position: relative;
-  width: 50px;
+  width: 58px;
   height: 50px;
   padding: 0;
   border: 0;
@@ -1137,6 +1137,8 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  scale: var(--v2-safe-fit, 1);
+  transform-origin: right bottom;
   pointer-events: auto;
 }
 

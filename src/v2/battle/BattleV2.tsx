@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ElementType,
+  LevelUpGain,
   SkillDef,
   SpriteInstance,
   StatStages,
@@ -17,11 +18,17 @@ import type {
   WeatherType,
 } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
-import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
-import { getTypeEffectiveness, STATUS_META, WEATHER_META } from '../../data/typeChart.ts';
+import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
+import {
+  getTypeEffectiveness,
+  isImmuneToStatus,
+  STATUS_META,
+  WEATHER_META,
+} from '../../data/typeChart.ts';
 import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import {
+  addExp,
   applyStatStage,
   calcBattleExpReward,
   calcCatchChance,
@@ -51,6 +58,7 @@ import {
   createBattleFighter,
   resolveSafeV2HurtAssetPath,
   type V2BattleBagSlot,
+  type V2BattleCompleteResult,
   type V2BattleFighter,
   type V2BattlePreset,
   type V2BattleTrayTab,
@@ -74,6 +82,7 @@ import './BattleV2.css';
 export interface BattleV2Props {
   preset: V2BattlePreset;
   onExit: () => void;
+  onComplete?: (result: V2BattleCompleteResult) => void;
   onVictoryContinue?: () => void;
   onRetry?: () => void;
   onOpenEvAllocator?: (party: SpriteInstance[], evPoolGained: number) => void;
@@ -203,12 +212,33 @@ const BattleSunnyPill: React.FC<{ children: React.ReactNode; className?: string 
 export const BattleV2: React.FC<BattleV2Props> = ({
   preset,
   onExit,
+  onComplete,
   onVictoryContinue,
   onRetry,
   onOpenEvAllocator,
   onOpenMegaEvo,
   onStageReady,
 }) => {
+  const playerCostumeBonus = preset.isOverrideTeam ? undefined : preset.costumeBonus;
+  const effectiveBlessingStages =
+    preset.mode !== 'pvp' && !preset.isOverrideTeam ? Math.max(0, Math.min(6, preset.billBlessingStages ?? 0)) : 0;
+  const canCatchEnemy = preset.canCatch ?? preset.mode === 'wild';
+
+  const makePlayerFighter = useCallback(
+    (inst: SpriteInstance, savedStatus: StatusEffect = 'none'): V2BattleFighter => {
+      const f = createBattleFighter(inst);
+      f.status = savedStatus;
+      if (effectiveBlessingStages > 0) {
+        f.stages = {
+          ...f.stages,
+          atk: Math.min(6, f.stages.atk + effectiveBlessingStages),
+          spatk: Math.min(6, f.stages.spatk + effectiveBlessingStages),
+        };
+      }
+      return f;
+    },
+    [effectiveBlessingStages],
+  );
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<BattleStageController | null>(null);
@@ -253,15 +283,38 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   // Real combat party & fighter states
   const [playerParty, setPlayerParty] = useState<SpriteInstance[]>(() => preset.buildPlayerParty());
   const [enemyParty, setEnemyParty] = useState<SpriteInstance[]>(() => preset.buildEnemyParty());
-  const [playerIdx, setPlayerIdx] = useState(0);
+  const initialLeadIdx = useMemo(() => {
+    const alive = playerParty.findIndex((p) => p.hp > 0);
+    return alive >= 0 ? alive : 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [playerIdx, setPlayerIdx] = useState(initialLeadIdx);
   const [enemyIdx, setEnemyIdx] = useState(0);
 
   const [playerFighter, setPlayerFighter] = useState<V2BattleFighter>(() =>
-    createBattleFighter(playerParty[0]!),
+    makePlayerFighter(playerParty[initialLeadIdx] ?? playerParty[0]!),
   );
   const [enemyFighter, setEnemyFighter] = useState<V2BattleFighter>(() =>
     createBattleFighter(enemyParty[0]!),
   );
+
+  const playerStatusesRef = useRef<Map<string, StatusEffect>>(new Map());
+  const consumedItemsRef = useRef<Record<string, number>>({});
+  const playerDeathsRef = useRef<number>(0);
+  const caughtBallIdRef = useRef<string | undefined>(undefined);
+  const settlementRef = useRef<{
+    outcome: 'win' | 'caught';
+    updatedParty: SpriteInstance[];
+    earnedExp: number;
+    earnedPearls: number;
+    earnedStamps: number;
+    earnedItems: { itemId: string; count: number }[];
+    pendingEvolveUids: string[];
+    anyLeveledUp: boolean;
+    leadLevelUp: LevelUpGain | null;
+    heroPet: SpriteInstance;
+  } | null>(null);
+  const emittedCompleteRef = useRef(false);
 
   const [bag, setBag] = useState<V2BattleBagSlot[]>(() => preset.initialBag.map((b) => ({ ...b })));
   const [turn, setTurn] = useState(1);
@@ -318,6 +371,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         weather: preset.weather,
         player: playerFighterRef.current.instance,
         enemy: enemyFighterRef.current.instance,
+        playerCostumeBonus,
+        hologramEnemy: preset.hologramEnemy,
         onReady: (info) => {
           if (cancelled) return;
           setStageStatus('ready');
@@ -401,39 +456,42 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   }, [preset.turnTimerSec, stageStatus, animating, outcome, confirmExitOpen]);
 
   // Helper to commit HP changes symmetrically into both active fighter state & party roster
-  const updateFighterHp = useCallback((side: 'player' | 'enemy', nextHp: number) => {
-    if (side === 'player') {
-      const idx = playerIdxRef.current;
-      const cur = playerFighterRef.current;
-      const maxHp = calcStats(cur.instance).hp;
-      const clamped = Math.max(0, Math.min(maxHp, nextHp));
-      const updatedInst: SpriteInstance = { ...cur.instance, hp: clamped };
-      const updatedFighter: V2BattleFighter = { ...cur, instance: updatedInst };
-      playerFighterRef.current = updatedFighter;
-      setPlayerFighter(updatedFighter);
-      setPlayerParty((list) => {
-        const next = list.map((p, i) => (i === idx ? updatedInst : p));
-        playerPartyRef.current = next;
-        return next;
-      });
-      void stageRef.current?.syncFighter('player', updatedInst, false);
-    } else {
-      const idx = enemyIdxRef.current;
-      const cur = enemyFighterRef.current;
-      const maxHp = calcStats(cur.instance).hp;
-      const clamped = Math.max(0, Math.min(maxHp, nextHp));
-      const updatedInst: SpriteInstance = { ...cur.instance, hp: clamped };
-      const updatedFighter: V2BattleFighter = { ...cur, instance: updatedInst };
-      enemyFighterRef.current = updatedFighter;
-      setEnemyFighter(updatedFighter);
-      setEnemyParty((list) => {
-        const next = list.map((p, i) => (i === idx ? updatedInst : p));
-        enemyPartyRef.current = next;
-        return next;
-      });
-      void stageRef.current?.syncFighter('enemy', updatedInst, false);
-    }
-  }, []);
+  const updateFighterHp = useCallback(
+    (side: 'player' | 'enemy', nextHp: number) => {
+      if (side === 'player') {
+        const idx = playerIdxRef.current;
+        const cur = playerFighterRef.current;
+        const maxHp = calcStats(cur.instance, playerCostumeBonus).hp;
+        const clamped = Math.max(0, Math.min(maxHp, nextHp));
+        const updatedInst: SpriteInstance = { ...cur.instance, hp: clamped };
+        const updatedFighter: V2BattleFighter = { ...cur, instance: updatedInst };
+        playerFighterRef.current = updatedFighter;
+        setPlayerFighter(updatedFighter);
+        setPlayerParty((list) => {
+          const next = list.map((p, i) => (i === idx ? updatedInst : p));
+          playerPartyRef.current = next;
+          return next;
+        });
+        void stageRef.current?.syncFighter('player', updatedInst, false);
+      } else {
+        const idx = enemyIdxRef.current;
+        const cur = enemyFighterRef.current;
+        const maxHp = calcStats(cur.instance).hp;
+        const clamped = Math.max(0, Math.min(maxHp, nextHp));
+        const updatedInst: SpriteInstance = { ...cur.instance, hp: clamped };
+        const updatedFighter: V2BattleFighter = { ...cur, instance: updatedInst };
+        enemyFighterRef.current = updatedFighter;
+        setEnemyFighter(updatedFighter);
+        setEnemyParty((list) => {
+          const next = list.map((p, i) => (i === idx ? updatedInst : p));
+          enemyPartyRef.current = next;
+          return next;
+        });
+        void stageRef.current?.syncFighter('enemy', updatedInst, false);
+      }
+    },
+    [playerCostumeBonus],
+  );
 
   const executeSingleAction = useCallback(
     async (attackerSide: 'player' | 'enemy', skill: SkillDef): Promise<'ok' | 'defender_fainted'> => {
@@ -443,12 +501,16 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       if (atk.instance.hp <= 0 || def.instance.hp <= 0) return 'ok';
 
       const atkSp = getSpecies(atk.instance.speciesId);
-      const atkMaxHp = calcStats(atk.instance).hp;
+      const defSp = getSpecies(def.instance.speciesId);
+      const atkCostume = attackerSide === 'player' ? playerCostumeBonus : undefined;
+      const defCostume = defenderSide === 'player' ? playerCostumeBonus : undefined;
+      const atkMaxHp = calcStats(atk.instance, atkCostume).hp;
 
       const preCheck = checkPreActionStatus(atk.status, atkMaxHp);
       if (preCheck.clearedStatus) {
         const clearedFighter: V2BattleFighter = { ...atk, status: 'none' };
         if (attackerSide === 'player') {
+          playerStatusesRef.current.set(atk.instance.uid, 'none');
           playerFighterRef.current = clearedFighter;
           setPlayerFighter(clearedFighter);
         } else {
@@ -465,18 +527,27 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         return 'ok';
       }
 
+      const curPp = atk.instance.skillPps[skill.id] ?? skill.pp;
+      const nextPpInst: SpriteInstance = {
+        ...atk.instance,
+        skillPps: { ...atk.instance.skillPps, [skill.id]: Math.max(0, curPp - 1) },
+      };
       if (attackerSide === 'player') {
-        const curPp = atk.instance.skillPps[skill.id] ?? skill.pp;
-        const nextInst: SpriteInstance = {
-          ...atk.instance,
-          skillPps: { ...atk.instance.skillPps, [skill.id]: Math.max(0, curPp - 1) },
-        };
-        const nextF: V2BattleFighter = { ...atk, instance: nextInst };
+        const nextF: V2BattleFighter = { ...atk, instance: nextPpInst };
         playerFighterRef.current = nextF;
         setPlayerFighter(nextF);
         setPlayerParty((list) => {
-          const next = list.map((p, i) => (i === playerIdxRef.current ? nextInst : p));
+          const next = list.map((p, i) => (i === playerIdxRef.current ? nextPpInst : p));
           playerPartyRef.current = next;
+          return next;
+        });
+      } else {
+        const nextF: V2BattleFighter = { ...atk, instance: nextPpInst };
+        enemyFighterRef.current = nextF;
+        setEnemyFighter(nextF);
+        setEnemyParty((list) => {
+          const next = list.map((p, i) => (i === enemyIdxRef.current ? nextPpInst : p));
+          enemyPartyRef.current = next;
           return next;
         });
       }
@@ -494,6 +565,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           defenderShieldReduce: def.shieldReduce,
           lastTakenDamage: atk.lastTakenDamage,
           lastTakenCategory: atk.lastTakenCategory,
+          attackerCostume: atkCostume,
+          defenderCostume: defCostume,
         },
       );
 
@@ -524,6 +597,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         skill.status &&
         skill.status.target !== 'self' &&
         def.status === 'none' &&
+        !isImmuneToStatus(defSp.types, skill.status.effect) &&
         Math.random() < skill.status.chance
       ) {
         appliedStatus = skill.status.effect;
@@ -545,7 +619,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         Math.min(atkMaxHp, atk.instance.hp + healAmt - dmgRes.recoilDamage),
       );
 
-      const defMaxHp = calcStats(def.instance).hp;
+      const defMaxHp = calcStats(def.instance, defCostume).hp;
       const defShiny = isSpriteShiny(def.instance);
       const defHurtPath = resolveSafeV2HurtAssetPath(def.instance.speciesId, defShiny);
 
@@ -587,11 +661,13 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         };
 
         if (attackerSide === 'player') {
+          playerStatusesRef.current.set(nextAtkFighter.instance.uid, nextAtkFighter.status);
           playerFighterRef.current = nextAtkFighter;
           enemyFighterRef.current = nextDefFighter;
           setPlayerFighter(nextAtkFighter);
           setEnemyFighter(nextDefFighter);
         } else {
+          playerStatusesRef.current.set(nextDefFighter.instance.uid, nextDefFighter.status);
           enemyFighterRef.current = nextAtkFighter;
           playerFighterRef.current = nextDefFighter;
           setEnemyFighter(nextAtkFighter);
@@ -628,7 +704,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       }
       return 'ok';
     },
-    [preset.weather, updateFighterHp],
+    [playerCostumeBonus, preset.weather, updateFighterHp],
   );
 
   const resolveAfterKnockout = useCallback(async (faintedSide: 'player' | 'enemy'): Promise<boolean> => {
@@ -651,6 +727,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       return false;
     }
 
+    playerDeathsRef.current += 1;
+    playerStatusesRef.current.set(playerFighterRef.current.instance.uid, 'none');
     const nextAlive = playerPartyRef.current.findIndex((p, i) => i !== playerIdxRef.current && p.hp > 0);
     if (nextAlive < 0) {
       setNarration('随身精灵全部精疲力竭，请调整阵容再战！');
@@ -661,19 +739,20 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     const nextSp = getSpecies(nextPet.speciesId);
     setPlayerIdx(nextAlive);
     playerIdxRef.current = nextAlive;
-    const nextF = createBattleFighter(nextPet);
+    const savedSt = playerStatusesRef.current.get(nextPet.uid) ?? 'none';
+    const nextF = makePlayerFighter(nextPet, savedSt);
     playerFighterRef.current = nextF;
     setPlayerFighter(nextF);
     setNarration(`去吧，【${nextSp.name}】！`);
     await stageRef.current?.syncFighter('player', nextPet, true);
     return false;
-  }, []);
+  }, [makePlayerFighter]);
 
   const applyEndOfTurnTick = useCallback(async (): Promise<boolean> => {
     for (const side of ['player', 'enemy'] as const) {
       const f = side === 'player' ? playerFighterRef.current : enemyFighterRef.current;
       if (f.instance.hp <= 0 || f.status === 'none') continue;
-      const maxHp = calcStats(f.instance).hp;
+      const maxHp = calcStats(f.instance, side === 'player' ? playerCostumeBonus : undefined).hp;
       const tick = calcEndOfTurnStatus(maxHp, f.status);
       if (tick.damage > 0) {
         const sp = getSpecies(f.instance.speciesId);
@@ -696,7 +775,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       }
     }
     return false;
-  }, [resolveAfterKnockout, updateFighterHp]);
+  }, [playerCostumeBonus, resolveAfterKnockout, updateFighterHp]);
 
   const handleUseSkill = useCallback(
     (skillId: string) => {
@@ -727,6 +806,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           playerFighterRef.current.instance,
           playerFighterRef.current.stages,
           playerFighterRef.current.status,
+          playerCostumeBonus,
         );
         const eSpd = getEffectiveSpeed(
           enemyFighterRef.current.instance,
@@ -791,9 +871,14 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       void runLocked(async () => {
         audio.playSfx('click');
         setTrayTab('fight');
+        playerStatusesRef.current.set(
+          playerFighterRef.current.instance.uid,
+          playerFighterRef.current.status,
+        );
         setPlayerIdx(targetIdx);
         playerIdxRef.current = targetIdx;
-        const nextF = createBattleFighter(candidate);
+        const savedSt = playerStatusesRef.current.get(candidate.uid) ?? 'none';
+        const nextF = makePlayerFighter(candidate, savedSt);
         playerFighterRef.current = nextF;
         setPlayerFighter(nextF);
         const sp = getSpecies(candidate.speciesId);
@@ -815,7 +900,15 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         setNarration(null);
       });
     },
-    [executeSingleAction, outcome, preset.turnTimerSec, preset.weather, resolveAfterKnockout, runLocked],
+    [
+      executeSingleAction,
+      makePlayerFighter,
+      outcome,
+      preset.turnTimerSec,
+      preset.weather,
+      resolveAfterKnockout,
+      runLocked,
+    ],
   );
 
   const handleUseBattleItem = useCallback(
@@ -824,11 +917,17 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       const item = ITEMS[itemId];
       const slot = bag.find((b) => b.itemId === itemId);
       if (!item || !slot || slot.count <= 0) return;
+      if (item.category === 'ball' && !canCatchEnemy) {
+        audio.playSfx('errorBuzz');
+        setNarration('训练师/道馆/竞技对手的精灵无法使用精灵球捕捉！');
+        return;
+      }
 
       void runLocked(async () => {
         setHoveredBagId(null);
         setTrayTab('fight');
 
+        consumedItemsRef.current[itemId] = (consumedItemsRef.current[itemId] ?? 0) + 1;
         setBag((prev) =>
           prev.map((b) => (b.itemId === itemId ? { ...b, count: Math.max(0, b.count - 1) } : b)),
         );
@@ -836,13 +935,16 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         if (item.category === 'ball') {
           const target = enemyFighterRef.current;
           const targetSp = getSpecies(target.instance.speciesId);
+          const tutorialGuarantee =
+            preset.tutorialMode === 'capture' &&
+            target.instance.hp <= Math.ceil(calcStats(target.instance).hp * 0.65);
           const catchRes = calcCatchChance(target.instance, item.catchBonus ?? 1, {
             status: target.status,
-            guaranteed: Boolean(item.guaranteedCatch),
+            guaranteed: Boolean(item.guaranteedCatch || tutorialGuarantee),
           });
           setCapturing(true);
           setNarration(
-            item.guaranteedCatch
+            item.guaranteedCatch || tutorialGuarantee
               ? `投出了【${item.name}】！传说之力锁定了【${targetSp.name}】！`
               : `投出了【${item.name}】！尝试收服【${targetSp.name}】…`,
           );
@@ -857,7 +959,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                 catchChance: catchRes.chance,
                 caught: catchRes.caught,
                 shakes: catchRes.shakes,
-                guaranteed: Boolean(item.guaranteedCatch),
+                guaranteed: Boolean(item.guaranteedCatch || tutorialGuarantee),
                 targetName: targetSp.name,
               },
               (skipFn) => {
@@ -870,6 +972,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           }
 
           if (catchRes.caught) {
+            caughtBallIdRef.current = item.id;
             setCapturedBallPath(item.iconPath ?? './assets/items/ball_normal.png');
             setNarration(`成功收服了【${targetSp.name}】！已收入随身精灵球并登记图鉴。`);
             setOutcome('captured');
@@ -899,7 +1002,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         }
 
         const cur = playerFighterRef.current;
-        const curMaxHp = calcStats(cur.instance).hp;
+        const curMaxHp = calcStats(cur.instance, playerCostumeBonus).hp;
         if (item.healHp || item.healRatio) {
           const healAmt = item.healRatio
             ? Math.min(curMaxHp - cur.instance.hp, Math.round(curMaxHp * item.healRatio))
@@ -918,10 +1021,16 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           const updatedInst: SpriteInstance = { ...cur.instance, skillPps: nextPp };
           playerFighterRef.current = { ...cur, instance: updatedInst };
           setPlayerFighter(playerFighterRef.current);
+          setPlayerParty((list) => {
+            const next = list.map((p, i) => (i === playerIdxRef.current ? updatedInst : p));
+            playerPartyRef.current = next;
+            return next;
+          });
           setNarration(`使用了【${item.name}】，全技能 PP +${item.restorePp}！`);
           await new Promise((r) => setTimeout(r, 560));
         } else if (item.cureStatus) {
           audio.playSfx('heal');
+          playerStatusesRef.current.set(cur.instance.uid, 'none');
           playerFighterRef.current = { ...cur, status: 'none' };
           setPlayerFighter(playerFighterRef.current);
           setNarration(`使用了【${item.name}】，异常状态已全部净化！`);
@@ -945,15 +1054,163 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     },
     [
       bag,
+      canCatchEnemy,
       executeSingleAction,
       outcome,
+      playerCostumeBonus,
       preset.forbidItems,
+      preset.tutorialMode,
       preset.turnTimerSec,
       preset.weather,
       resolveAfterKnockout,
       runLocked,
       updateFighterHp,
     ],
+  );
+
+  // Compute victory/capture EXP, level-ups, and reward payload ONCE when battle resolves
+  const ensureVictorySettlement = useCallback(() => {
+    if (settlementRef.current) return settlementRef.current;
+    const isCaught = outcome === 'captured';
+    const baseExp = enemyPartyRef.current.reduce(
+      (sum, ep) => sum + calcBattleExpReward(ep, preset.mode === 'gym', preset.mode === 'boss'),
+      0,
+    );
+    const earnedExp = Math.max(1, Math.round(baseExp * (preset.rewardExpMult ?? 1)));
+    const earnedPearls =
+      preset.rewardPearls !== undefined
+        ? preset.rewardPearls
+        : calcPearlReward(enemyFighterRef.current.instance.level, preset.mode === 'boss');
+    const earnedStamps = preset.rewardStamps ?? 0;
+    const earnedItems = preset.rewardItems ? preset.rewardItems.map((it) => ({ ...it })) : [];
+
+    const updatedParty = playerPartyRef.current.map((pet) => ({
+      ...pet,
+      ivs: { ...pet.ivs },
+      evs: { ...pet.evs },
+      skillIds: [...pet.skillIds],
+      skillPps: { ...pet.skillPps },
+      charms: [...pet.charms],
+    }));
+
+    const pendingEvolveUids: string[] = [];
+    let anyLeveledUp = false;
+    let leadLevelUp: LevelUpGain | null = null;
+
+    if (!preset.isOverrideTeam) {
+      for (let i = 0; i < updatedParty.length; i += 1) {
+        const pet = updatedParty[i]!;
+        if (pet.hp <= 0) continue;
+        const share = i === playerIdxRef.current ? earnedExp : Math.max(1, Math.round(earnedExp * 0.4));
+        const gain = addExp(pet, share, playerCostumeBonus);
+        if (gain) {
+          anyLeveledUp = true;
+          if (i === playerIdxRef.current) {
+            leadLevelUp = gain;
+          }
+          const petSp = getSpecies(pet.speciesId);
+          if (petSp.evolvesTo && petSp.evolveLevel && pet.level >= petSp.evolveLevel) {
+            pendingEvolveUids.push(pet.uid);
+          }
+        }
+      }
+    }
+
+    const computed = {
+      outcome: (isCaught ? 'caught' : 'win') as 'win' | 'caught',
+      updatedParty,
+      earnedExp,
+      earnedPearls,
+      earnedStamps,
+      earnedItems,
+      pendingEvolveUids,
+      anyLeveledUp,
+      leadLevelUp,
+      heroPet: updatedParty[playerIdxRef.current] ?? updatedParty[0] ?? playerFighterRef.current.instance,
+    };
+    settlementRef.current = computed;
+    return computed;
+  }, [outcome, playerCostumeBonus, preset]);
+
+  const emitBattleResult = useCallback(
+    (finalOutcome: 'win' | 'lose' | 'caught' | 'escape') => {
+      if (emittedCompleteRef.current) return;
+      emittedCompleteRef.current = true;
+      const turnsPlayed = turnRef.current;
+      const playerDeaths = playerDeathsRef.current;
+      const consumedItems = { ...consumedItemsRef.current };
+      const kind = preset.battleKind ?? preset.mode;
+
+      if (finalOutcome === 'win' || finalOutcome === 'caught') {
+        const s = ensureVictorySettlement();
+        const gymRank =
+          kind === 'gym'
+            ? turnsPlayed <= 5 && playerDeaths === 0
+              ? ('3A' as const)
+              : turnsPlayed <= 10
+                ? ('2A' as const)
+                : ('A' as const)
+            : undefined;
+        const legendRank =
+          kind === 'legend'
+            ? playerDeaths === 0
+              ? 'S'
+              : playerDeaths <= 2
+                ? 'A'
+                : 'B'
+            : undefined;
+        const result: V2BattleCompleteResult = {
+          outcome: finalOutcome,
+          updatedParty: s.updatedParty,
+          caughtSprite:
+            finalOutcome === 'caught' ? { ...enemyFighterRef.current.instance } : undefined,
+          caughtBallId: finalOutcome === 'caught' ? caughtBallIdRef.current : undefined,
+          consumedItems,
+          earnedPearls: s.earnedPearls,
+          earnedStamps: s.earnedStamps,
+          earnedExp: s.earnedExp,
+          earnedItems: s.earnedItems,
+          pendingEvolveUids: s.pendingEvolveUids,
+          turnsPlayed,
+          turns: turnsPlayed,
+          playerDeaths,
+          gymRank,
+          legendRank,
+          anyLeveledUp: s.anyLeveledUp,
+        };
+        if (onComplete) {
+          onComplete(result);
+          return;
+        }
+        if (onVictoryContinue) {
+          onVictoryContinue();
+          return;
+        }
+        onExit();
+        return;
+      }
+
+      const result: V2BattleCompleteResult = {
+        outcome: finalOutcome,
+        updatedParty: playerPartyRef.current.map((p) => ({ ...p, skillPps: { ...p.skillPps } })),
+        consumedItems,
+        earnedPearls: 0,
+        earnedStamps: 0,
+        earnedExp: 0,
+        earnedItems: [],
+        pendingEvolveUids: [],
+        turnsPlayed,
+        turns: turnsPlayed,
+        playerDeaths,
+        anyLeveledUp: false,
+      };
+      if (onComplete) {
+        onComplete(result);
+        return;
+      }
+      onExit();
+    },
+    [ensureVictorySettlement, onComplete, onExit, onVictoryContinue, preset.battleKind, preset.mode],
   );
 
   // ESC Escape Hatch stack: 1. Close confirm dialog -> 2. Skip capture anim -> 3. Return Bag/Party to Fight -> 4. Open exit confirm
@@ -982,11 +1239,19 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     'v2-battle-outcome-exit',
     outcome !== 'none',
     () => {
-      if ((outcome === 'victory' || outcome === 'captured') && onVictoryContinue) {
-        onVictoryContinue();
+      if (outcome === 'victory') {
+        emitBattleResult('win');
         return;
       }
-      onExit();
+      if (outcome === 'captured') {
+        emitBattleResult('caught');
+        return;
+      }
+      if (outcome === 'defeat') {
+        emitBattleResult('lose');
+        return;
+      }
+      emitBattleResult('escape');
     },
     34,
   );
@@ -1008,7 +1273,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const pSp = getSpecies(playerFighter.instance.speciesId);
   const eSp = getSpecies(enemyFighter.instance.speciesId);
 
-  const pMaxHp = calcStats(playerFighter.instance).hp;
+  const pMaxHp = calcStats(playerFighter.instance, playerCostumeBonus).hp;
   const eMaxHp = calcStats(enemyFighter.instance).hp;
   const pHpPct = Math.max(0, Math.min(100, (playerFighter.instance.hp / Math.max(1, pMaxHp)) * 100));
   const eHpPct = Math.max(0, Math.min(100, (enemyFighter.instance.hp / Math.max(1, eMaxHp)) * 100));
@@ -1418,9 +1683,11 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                   const isActive = idx === playerIdx;
                   const fainted = pet.hp <= 0;
                   const counter = !isActive && !fainted ? getBestPartyCounterTag(pet, eSp.types) : null;
-                  const petMaxHp = calcStats(pet).hp;
+                  const petMaxHp = calcStats(pet, playerCostumeBonus).hp;
                   const hpPct = Math.round((pet.hp / Math.max(1, petMaxHp)) * 100);
                   const hpTier = getHpTier(pet.hp, petMaxHp);
+                  const petShiny = isSpriteShiny(pet);
+                  const petShinyFilter = getSpriteShinyFilter(pet.speciesId, petShiny);
 
                   return (
                     <button
@@ -1440,9 +1707,10 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                             aria-hidden="true"
                           />
                           <img
-                            src={assetUrl(getSpriteAssetPath(pet.speciesId, isSpriteShiny(pet)))}
+                            src={assetUrl(getSpriteAssetPath(pet.speciesId, petShiny))}
                             alt={sp.name}
                             className="v2-bat-pet-portrait-img"
+                            style={petShinyFilter ? { filter: petShinyFilter } : undefined}
                           />
                         </div>
 
@@ -1493,7 +1761,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                       data-v2-bag-item={slot.itemId}
                       className={`v2-bat-item-card${isBall ? ' v2-bat-item-card--ball' : ' v2-bat-item-card--support'}`}
                       style={getSunnyTile9SliceStyle(11, 9)}
-                      disabled={controlsLocked || slot.count <= 0}
+                      disabled={controlsLocked || slot.count <= 0 || (isBall && !canCatchEnemy)}
                       onMouseEnter={() => {
                         audio.playSfx('hover');
                         setHoveredBagId(slot.itemId);
@@ -1696,7 +1964,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                     onClick={() => {
                       setConfirmExitOpen(false);
                       setOutcome('fled');
-                      onExit();
+                      emitBattleResult(preset.mode === 'pvp' ? 'lose' : 'escape');
                     }}
                   />
                 </div>
@@ -1708,24 +1976,19 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
       {/* 1.4 Battle Settlement Plates — Victory / Captured (`victory_02/09`) & Defeat Tactical Analysis (`defeat_02b`) */}
       {(outcome === 'victory' || outcome === 'captured') && (() => {
-        const expGained = calcBattleExpReward(
-          enemyFighter.instance,
-          preset.mode === 'gym',
-          preset.mode === 'boss',
-        );
-        const pearlsGained = calcPearlReward(enemyFighter.instance.level, preset.mode === 'boss');
+        const s = ensureVictorySettlement();
         const evPoolGained = preset.mode === 'boss' ? 40 : preset.mode === 'gym' ? 30 : 20;
         const matchedMega = V2_MEGA_CANDIDATES.find(
-          (c) => c.fromSpeciesId === playerFighter.instance.speciesId,
+          (c) => c.fromSpeciesId === s.heroPet.speciesId,
         );
         const victorySummary: V2VictorySummary = {
           kind: outcome === 'captured' ? 'captured' : 'victory',
-          heroPet: playerFighter.instance,
+          heroPet: s.heroPet,
           enemyName: eSp.name,
-          expGained,
-          pearlsGained,
+          expGained: s.earnedExp,
+          pearlsGained: s.earnedPearls,
           evPoolGained,
-          levelUp: null,
+          levelUp: s.leadLevelUp,
           capturedSpeciesId: outcome === 'captured' ? enemyFighter.instance.speciesId : undefined,
           capturedIsShiny: outcome === 'captured' ? isSpriteShiny(enemyFighter.instance) : undefined,
           capturedBallPath: capturedBallPath ?? undefined,
@@ -1735,10 +1998,10 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           <div data-v2-outcome={outcome}>
             <BattleVictoryPlate
               summary={victorySummary}
-              onContinue={onVictoryContinue ?? onExit}
+              onContinue={() => emitBattleResult(outcome === 'captured' ? 'caught' : 'win')}
               onOpenEvAllocator={
                 onOpenEvAllocator
-                  ? () => onOpenEvAllocator(playerParty, evPoolGained)
+                  ? () => onOpenEvAllocator(s.updatedParty, evPoolGained)
                   : undefined
               }
               onOpenMegaEvo={
@@ -1747,6 +2010,15 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                   : undefined
               }
               onUpdateHeroSkills={(nextSkillIds) => {
+                if (settlementRef.current) {
+                  settlementRef.current = {
+                    ...settlementRef.current,
+                    updatedParty: settlementRef.current.updatedParty.map((p, idx) =>
+                      idx === playerIdx ? { ...p, skillIds: [...nextSkillIds] } : p,
+                    ),
+                    heroPet: { ...settlementRef.current.heroPet, skillIds: [...nextSkillIds] },
+                  };
+                }
                 setPlayerParty((list) =>
                   list.map((p, idx) =>
                     idx === playerIdx ? { ...p, skillIds: [...nextSkillIds] } : p,
@@ -1767,11 +2039,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           <div data-v2-outcome="defeat">
             <BattleDefeatPlate
               summary={defeatSummary}
-              onReturn={onExit}
+              onReturn={() => emitBattleResult('lose')}
               onRetry={onRetry}
-              onOpenEvAllocator={
-                onOpenEvAllocator ? () => onOpenEvAllocator(playerParty, 30) : undefined
-              }
             />
           </div>
         );

@@ -690,7 +690,11 @@ export const MuseumV2: React.FC<MuseumV2Props> = ({ onReplayPrologue, onClose })
             {tab === 'memories' && (
               <div className="v2-dx-guide-grid">
                 {MUSEUM_ARCHIVE.memories.map((m) => (
-                  <div key={m.id} className="v2-dx-guide-card" style={getSunnyTile9SliceStyle(14, 10)}>
+                  <div
+                    key={m.id}
+                    className="v2-dx-guide-card v2-dx-guide-card--memory"
+                    style={getSunnyTile9SliceStyle(14, 10)}
+                  >
                     <div className="v2-dx-mem-head">
                       <span className="v2-dx-guide-tag">{m.tag}</span>
                       <span className="v2-dx-mem-likes">{m.likes}</span>

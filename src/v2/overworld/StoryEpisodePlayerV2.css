@@ -299,9 +299,8 @@
 
 .v2-sep-narrator-text {
   margin: 0;
-  max-width: 780px;
-  text-align: center;
-  text-wrap: balance;
+  width: min(760px, 100%);
+  text-align: left;
   font-size: 24px;
   line-height: 1.56;
   font-weight: 900;
@@ -313,6 +312,11 @@
     -2.2px 2.2px 0 #3e1f0d,
     2.2px 2.2px 0 #3e1f0d,
     0 4px 8px rgba(62, 31, 13, 0.72);
+}
+
+.v2-sep-char-hidden {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .v2-sep-narrator-em {

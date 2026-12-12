@@ -12,7 +12,8 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import type { MapId, ServerDef, SpriteInstance } from '../data/types.ts';
 import type { StarterId } from '../data/sprites.ts';
 import { getStoryEpisode, STORY_EPISODES } from '../data/storyEpisodes.ts';
-import { MAPS } from '../data/world.ts';
+import { MAIN_QUESTS, MAPS } from '../data/world.ts';
+import { SaveSyncManager } from '../engine/saveSync.ts';
 import { assetUrl } from '../utils/assetUrl.ts';
 import {
   createV2PixiStage,
@@ -44,7 +45,9 @@ import { BattleV2 } from './battle/BattleV2.tsx';
 import {
   V2_BATTLE_PRESETS,
   V2_BATTLE_PRESET_BY_ID,
+  type V2BattleCompleteResult,
   type V2BattleMode,
+  type V2BattlePreset,
 } from './battle/battleTypes.ts';
 import type { AuthResponse, SaveSlotSummary, SaveSlotsTuple } from '../../shared/protocol.ts';
 import { AuthHallV2 } from './onboarding/AuthHallV2.tsx';
@@ -59,6 +62,10 @@ import { SplashV2, type SplashInfoOverlayKey } from './onboarding/SplashV2.tsx';
 import { PrologueV2 } from './ceremony/PrologueV2.tsx';
 import { StarterSelectV2 } from './ceremony/StarterSelectV2.tsx';
 import { OverworldV2 } from './overworld/OverworldV2.tsx';
+import {
+  RewardCelebrationV2,
+  type RewardCelebrationPayload,
+} from './overworld/RewardCelebrationV2.tsx';
 import {
   StoryEpisodePlayerV2,
   type StoryPlayerEntryMode,
@@ -99,6 +106,15 @@ import {
   getV2FollowSpeciesId,
   type V2SaveState,
 } from './runtime/v2SaveKernel.ts';
+import {
+  applyV2BattleResultToSave,
+  buildLiveWildBattlePreset,
+  createV2CloudStarterSlot,
+  deleteV2CloudSlot,
+  loadV2CloudSlot,
+  probeV2CloudSession,
+  refreshV2CloudSlots,
+} from './runtime/v2CloudBridge.ts';
 import { V2SystemGuards, type V2SystemGuardState } from './system/V2SystemGuards.tsx';
 import './v2-base.css';
 
@@ -165,7 +181,15 @@ function readInitialV2Mode(): V2ScreenMode {
   if (raw === 'defeat') return 'defeat';
   if (raw === 'ev_allocator') return 'ev_allocator';
   if (raw === 'mega_evo') return 'mega_evo';
-  return 'battle';
+  if (raw === 'battle') return 'battle';
+  return 'splash';
+}
+
+function readIsQaMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  const screen = params.get('screen');
+  return params.get('qa') === '1' || screen === 'hub' || screen === 'phase0';
 }
 
 function readInitialPartyOverlay(): {
@@ -380,9 +404,12 @@ export const V2Root: React.FC = () => {
   const [starterChoice, setStarterChoice] = useState<StarterId>(() => readInitialStarterId());
   const [pendingStarterCeremony, setPendingStarterCeremony] = useState(false);
 
-  // 1.2 Battle Core Stage preview state
+  // 1.2 Battle Core Stage & live overworld encounter state
   const [battleMode, setBattleMode] = useState<V2BattleMode>(() => readInitialBattlePreset());
   const [battleRunSeq, setBattleRunSeq] = useState(0);
+  const [liveBattlePreset, setLiveBattlePreset] = useState<V2BattlePreset | null>(null);
+  const [battleReturnScreen, setBattleReturnScreen] = useState<'world_hud' | 'home_hud'>('world_hud');
+  const isQaMode = useMemo(() => readIsQaMode(), []);
 
   // 1.4 Post-Battle Settlement, EV Allocator & Mega Evolution preview state
   const demoVictorySummary = useMemo(() => buildDemoVictorySummary(), []);
@@ -391,15 +418,134 @@ export const V2Root: React.FC = () => {
   const [evPool, setEvPool] = useState<number>(120);
   const [megaCandidateId, setMegaCandidateId] = useState<string | undefined>(undefined);
 
-  // Shared live V2 SaveSlot kernel (powers Overworld, Party, Storage, Skills, Pokedex, Workshop, Bag/Shop)
-  const [v2Save, setV2Save] = useState<V2SaveState>(() => createV2ActiveSave());
+  // ADR-002 Cloud-Authoritative SaveSyncManager + live V2 SaveSlot kernel
+  const syncMgrRef = useRef<SaveSyncManager | null>(null);
+  if (!syncMgrRef.current) {
+    syncMgrRef.current = new SaveSyncManager();
+  }
+  const [v2Save, setV2SaveRaw] = useState<V2SaveState>(() => createV2ActiveSave());
+  const v2SaveRef = useRef<V2SaveState>(v2Save);
+  v2SaveRef.current = v2Save;
+  const isRealAuthRef = useRef(isRealAuth);
+  isRealAuthRef.current = isRealAuth;
+
+  const setV2Save = useCallback(
+    (updater: React.SetStateAction<V2SaveState>) => {
+      setV2SaveRaw((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        v2SaveRef.current = next;
+        if (isRealAuthRef.current && !next.isDemoMemory) {
+          syncMgrRef.current?.scheduleSave(next);
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  // Probe active cloud session on boot + subscribe to SaveSyncManager offline/conflict guards
+  useEffect(() => {
+    const syncMgr = syncMgrRef.current;
+    if (!syncMgr) return undefined;
+    const unsubSync = syncMgr.subscribe((snap) => {
+      if (snap.status === 'offline' && snap.lastError) {
+        setOfflineMsg(snap.lastError);
+      } else if (snap.status === 'synced') {
+        setOfflineMsg(null);
+      }
+      if (snap.status === 'conflict' && snap.conflict) {
+        const conflict = snap.conflict;
+        setGuard({
+          kind: 'sync_conflict',
+          serverUpdatedAt: conflict.updatedAt,
+          onUseServer: () => {
+            const srv = syncMgr.resolveConflictUseServer();
+            if (srv) {
+              setV2SaveRaw(srv as V2SaveState);
+            }
+            setGuard({ kind: 'none' });
+          },
+          onKeepLocal: () => {
+            syncMgr.dismissConflict(conflict.slotIndex);
+            setGuard({ kind: 'none' });
+          },
+          onExportBackup: () => {
+            setGuard({ kind: 'none' });
+          },
+        });
+      }
+    });
+    const detachLifecycle = syncMgr.attachLifecycleFlush(
+      () =>
+        isRealAuthRef.current && !v2SaveRef.current.isDemoMemory ? v2SaveRef.current : null,
+      () => isRealAuthRef.current && !v2SaveRef.current.isDemoMemory,
+    );
+
+    const hasExplicitPreviewScreen =
+      typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('screen');
+    if (!hasExplicitPreviewScreen) {
+      void probeV2CloudSession().then((me) => {
+        if (!me?.user) return;
+        const normalizedSlots: SaveSlotsTuple = [
+          me.slots[0] ?? null,
+          me.slots[1] ?? null,
+          me.slots[2] ?? null,
+        ];
+        setIsRealAuth(true);
+        setAuthUserLabel(`趣丸号 ${me.user.quwanId} · ${me.user.username}`);
+        setCharSlots(normalizedSlots);
+        syncMgr.seedSlotVersions(normalizedSlots);
+        syncMgr.setEnabled(true);
+      });
+    }
+
+    return () => {
+      unsubSync();
+      detachLifecycle();
+    };
+  }, []);
+
   const [partyOverlay, setPartyOverlay] = useState(() => readInitialPartyOverlay());
   const [dexOverlay, setDexOverlay] = useState(() => readInitialDexOverlay());
   const [workshopOverlay, setWorkshopOverlay] = useState(() => readInitialWorkshopOverlay());
   const [shopOverlay, setShopOverlay] = useState(() => readInitialShopOverlay());
   const [v2ToastMsg, setV2ToastMsg] = useState<string | null>(null);
+  const [activeReward, setActiveReward] = useState<RewardCelebrationPayload | null>(null);
   const v2ToastTimerRef = useRef<number | null>(null);
+
   const showV2Toast = useCallback((msg: string) => {
+    // Route major acquisition / hatch / unlock notifications into the unified sunny RewardCelebrationV2
+    if (
+      msg.includes('咔嚓破壳') ||
+      msg.includes('领取奖励') ||
+      msg.includes('已领取') ||
+      msg.includes('兑换成功') ||
+      msg.includes('签到成功') ||
+      msg.includes('购买装扮')
+    ) {
+      const heading = msg.includes('咔嚓破壳')
+        ? '精灵蛋破壳成功！'
+        : msg.includes('签到')
+          ? '每日签到奖励'
+          : msg.includes('兑换')
+            ? '比尔邮票兑换成功'
+            : msg.includes('装扮')
+              ? '获得全新装扮！'
+              : '收获冒险好礼！';
+      const iconKind = msg.includes('咔嚓破壳')
+        ? 'egg'
+        : msg.includes('邮票')
+          ? 'stamp'
+          : msg.includes('珍珠')
+            ? 'pearl'
+            : 'gift';
+      setActiveReward({
+        heading,
+        subtitle: msg,
+        items: [{ kind: iconKind, label: heading, amountText: '已收录' }],
+      });
+      return;
+    }
     setV2ToastMsg(msg);
     if (v2ToastTimerRef.current !== null) window.clearTimeout(v2ToastTimerRef.current);
     v2ToastTimerRef.current = window.setTimeout(() => setV2ToastMsg(null), 3000);
@@ -514,8 +660,12 @@ export const V2Root: React.FC = () => {
     void prewarmWorldMapTextures(playerGender);
   }, [screenMode, loadingTargetMap, currentMapId, playerGender, followSpeciesId]);
 
-  const ownedBadges = useMemo(() => ['badge_victory', 'badge_flame'], []);
-  const activeQuestTargetMapId: MapId = 'qijie';
+  const ownedBadges = useMemo(
+    () => Array.from(new Set([...v2Save.badges, ...storyState.earnedBadges])),
+    [v2Save.badges, storyState.earnedBadges],
+  );
+  const activeQuestTargetMapId: MapId =
+    MAIN_QUESTS[v2Save.questIndex]?.targetMap ?? 'shanbei';
   const anchorCount = useMemo(() => getAnchorCatalogCount(), []);
 
   useEffect(() => {
@@ -796,7 +946,7 @@ export const V2Root: React.FC = () => {
             initialInfoOpen={splashInfoOpen}
             onStart={() => {
               setSplashInfoOpen(null);
-              setScreenMode('login');
+              setScreenMode(isRealAuth ? 'char_select' : 'login');
             }}
             onRegister={() => {
               setSplashInfoOpen(null);
@@ -804,7 +954,11 @@ export const V2Root: React.FC = () => {
             }}
             onExitToHub={() => {
               setSplashInfoOpen(null);
-              setScreenMode('hub');
+              if (isQaMode) {
+                setScreenMode('hub');
+              } else {
+                window.location.href = '/';
+              }
             }}
           />
         )}
@@ -819,12 +973,15 @@ export const V2Root: React.FC = () => {
               setIsRealAuth(true);
               setAuthUserLabel(`趣丸号 ${auth.user.quwanId} · ${auth.user.username}`);
               setCharSlots(auth.slots);
+              syncMgrRef.current?.seedSlotVersions(auth.slots);
+              syncMgrRef.current?.setEnabled(true);
               setScreenMode('char_select');
             }}
             onGuestContinue={() => {
               setIsRealAuth(false);
               setAuthUserLabel('趣丸号 100086 · 演示账号');
               setCharSlots(buildDemoCharSlots());
+              syncMgrRef.current?.setEnabled(false);
               setScreenMode('char_select');
             }}
             onBackToSplash={() => setScreenMode('splash')}
@@ -839,14 +996,43 @@ export const V2Root: React.FC = () => {
             authenticated={isRealAuth}
             loadingSlots={charPreviewMode === 'loading'}
             loadError={charPreviewMode === 'error' ? '云端角色列表读取超时，请检查网络后重试。' : null}
-            onRetryLoad={() => setScreenMode('char_select')}
+            onRetryLoad={() => {
+              if (isRealAuth && syncMgrRef.current) {
+                void refreshV2CloudSlots(syncMgrRef.current)
+                  .then((slots) => setCharSlots(slots))
+                  .catch(() => showV2Toast('云端角色列表刷新失败，请稍后重试'));
+              } else {
+                setScreenMode('char_select');
+              }
+            }}
             onEnterSlot={(slot) => {
               setPendingStarterCeremony(false);
               setActiveTrainer(slot);
               setPlayerGender(slot.gender === 'F' ? 'girl' : 'boy');
               const code = slot.serverName.slice(0, 4);
               if (/^\d{4}$/.test(code)) setSelectedServerCode(code);
-              setScreenMode('server_select');
+              if (isRealAuth && syncMgrRef.current) {
+                void loadV2CloudSlot(slot.slotIndex, syncMgrRef.current)
+                  .then((loaded) => {
+                    setV2SaveRaw(loaded);
+                    v2SaveRef.current = loaded;
+                    setPlayerGender(loaded.gender === 'F' ? 'girl' : 'boy');
+                    const targetMap = loaded.mapId in MAPS ? loaded.mapId : 'home';
+                    setCurrentMapId(targetMap);
+                    if (targetMap !== 'home') setLastOutdoorMapId(targetMap);
+                    setScreenMode('server_select');
+                  })
+                  .catch(() => {
+                    showV2Toast('云端存档读取失败，请检查网络后重试。');
+                  });
+              } else {
+                setV2SaveRaw((prev) => ({
+                  ...prev,
+                  playerName: slot.playerName,
+                  gender: slot.gender === 'F' ? 'F' : 'M',
+                }));
+                setScreenMode('server_select');
+              }
             }}
             onCreateTrainer={(draft: NewTrainerDraft) => {
               const newSummary: SaveSlotSummary = {
@@ -854,9 +1040,9 @@ export const V2Root: React.FC = () => {
                 version: 1,
                 playerName: draft.playerName,
                 serverName: selectedServerLabel,
-                mapId: 'yuanshen',
+                mapId: 'home',
                 starterId: 'huoxintu',
-                pearls: 200,
+                pearls: 2000,
                 badgeCount: 0,
                 updatedAt: new Date().toISOString(),
                 gender: draft.gender,
@@ -875,6 +1061,7 @@ export const V2Root: React.FC = () => {
               setScreenMode('server_select');
             }}
             onDeleteSlotLocal={(slotIdx) => {
+              void deleteV2CloudSlot(slotIdx, isRealAuth).catch(() => {});
               setCharSlots((prev) => {
                 const next: SaveSlotsTuple = [prev[0], prev[1], prev[2]];
                 next[slotIdx] = null;
@@ -899,8 +1086,9 @@ export const V2Root: React.FC = () => {
                 setScreenMode('prologue');
                 return;
               }
-              setLoadingPreset('loading');
-              setLoadingBackdrop('./assets/maps/story_ch1_gymtour_ghibli.jpg');
+              setLoadingPreset('live');
+              setLoadingTargetMap(currentMapId);
+              setLoadingBackdrop(MAPS[currentMapId]?.bgImage ?? './assets/maps/story_ch1_gymtour_ghibli.jpg');
               setLoadingAutoProceed(true);
               setScreenMode('loading');
             }}
@@ -928,6 +1116,27 @@ export const V2Root: React.FC = () => {
               setStarterChoice(pickedId);
               setPendingStarterCeremony(false);
               setCurrentMapId('home');
+              const slotIndex = (activeTrainer?.slotIndex ?? 0) as 0 | 1 | 2;
+              const trainerName = activeTrainer?.playerName ?? '星焰少年';
+              const gender: 'M' | 'F' = playerGender === 'girl' ? 'F' : 'M';
+              if (syncMgrRef.current) {
+                void createV2CloudStarterSlot({
+                  slotIndex,
+                  playerName: trainerName,
+                  gender,
+                  serverName: selectedServerLabel,
+                  starterId: pickedId,
+                  authenticated: isRealAuth,
+                  syncMgr: syncMgrRef.current,
+                })
+                  .then((created) => {
+                    setV2SaveRaw(created);
+                    v2SaveRef.current = created;
+                  })
+                  .catch(() => {
+                    showV2Toast('云端建档失败，请稍后重试。');
+                  });
+              }
               setActiveTrainer((prev) =>
                 prev
                   ? {
@@ -939,7 +1148,8 @@ export const V2Root: React.FC = () => {
                     }
                   : prev,
               );
-              setLoadingPreset('loading');
+              setLoadingPreset('live');
+              setLoadingTargetMap('home');
               setLoadingBackdrop('./assets/maps/map_home_ghibli.jpg');
               setLoadingAutoProceed(true);
               setScreenMode('loading');
@@ -959,10 +1169,10 @@ export const V2Root: React.FC = () => {
             backdropPath={loadingBackdrop}
             statusHeading={loadingTitle}
             customLoader={
-              loadingTargetMap
+              loadingPreset === 'live' || loadingTargetMap
                 ? (onProg) =>
                     prewarmOverworldScene(
-                      loadingTargetMap,
+                      loadingTargetMap ?? currentMapId,
                       playerGender,
                       followSpeciesId,
                       (done, total) => {
@@ -981,7 +1191,7 @@ export const V2Root: React.FC = () => {
             onExit={() => {
               setLoadingTargetMap(null);
               setLoadingTitle(undefined);
-              setScreenMode('hub');
+              setScreenMode(isQaMode ? 'hub' : 'char_select');
             }}
             onStageReady={handleBattleReady}
           />
@@ -1027,8 +1237,10 @@ export const V2Root: React.FC = () => {
               shopOverlay.kind !== 'none' ||
               worldMapOverlayOpen
             }
-            onStartWildBattle={() => {
+            onStartWildBattle={(enc) => {
               setStoryBattleEpisodeId(null);
+              setBattleReturnScreen(screenMode === 'home_hud' ? 'home_hud' : 'world_hud');
+              setLiveBattlePreset(buildLiveWildBattlePreset(v2SaveRef.current, currentMapId, enc));
               setBattleMode('wild');
               setBattleRunSeq((n) => n + 1);
               setScreenMode('battle');
@@ -1044,7 +1256,7 @@ export const V2Root: React.FC = () => {
             onGainPearls={(amt) => setV2Save((prev) => ({ ...prev, pearls: prev.pearls + amt }))}
             onExitToHub={() => {
               setWorldMapOverlayOpen(false);
-              setScreenMode('hub');
+              setScreenMode(isQaMode ? 'hub' : 'char_select');
             }}
             onStageReady={handleBattleReady}
           />
@@ -1078,8 +1290,47 @@ export const V2Root: React.FC = () => {
 
         {screenMode === 'battle' && (
           <BattleV2
-            key={`${storyBattleEpisodeId ?? battleMode}-${battleRunSeq}`}
-            preset={activeStoryBattlePreset ?? V2_BATTLE_PRESET_BY_ID[battleMode]}
+            key={`${storyBattleEpisodeId ?? liveBattlePreset?.id ?? battleMode}-${battleRunSeq}`}
+            preset={activeStoryBattlePreset ?? liveBattlePreset ?? V2_BATTLE_PRESET_BY_ID[battleMode]}
+            onComplete={(res: V2BattleCompleteResult) => {
+              const isStory = Boolean(activeStoryBattleEpisode);
+              const isLiveOverworld = Boolean(liveBattlePreset);
+              if (isStory || isLiveOverworld) {
+                const { nextSave, caughtToStorage } = applyV2BattleResultToSave(
+                  v2SaveRef.current,
+                  res,
+                  { isStoryBattle: isStory },
+                );
+                setV2Save(nextSave);
+                if (res.outcome === 'caught' && caughtToStorage) {
+                  showV2Toast('随身背包已满，新收服的精灵已安全送入精灵仓库！');
+                }
+              }
+              if (activeStoryBattleEpisode) {
+                const won = res.outcome === 'win' || res.outcome === 'caught';
+                if (won) {
+                  const hookId = activeStoryBattleEpisode.battleHook?.id;
+                  if (hookId) {
+                    setStoryState((prev) => {
+                      const next = markV2StoryBattleWon(prev, hookId);
+                      storyStateRef.current = next;
+                      saveV2StoryState(next);
+                      return next;
+                    });
+                  }
+                  const returnEpId = activeStoryBattleEpisode.id;
+                  setStoryBattleEpisodeId(null);
+                  openStoryEpisode(returnEpId, 'after_battle_victory');
+                  return;
+                }
+                const returnEpId = activeStoryBattleEpisode.id;
+                setStoryBattleEpisodeId(null);
+                openStoryEpisode(returnEpId, 'battle_prompt');
+                return;
+              }
+              setLiveBattlePreset(null);
+              setScreenMode(isLiveOverworld || !isQaMode ? battleReturnScreen : 'hub');
+            }}
             onExit={() => {
               if (activeStoryBattleEpisode) {
                 const returnEpId = activeStoryBattleEpisode.id;
@@ -1087,30 +1338,14 @@ export const V2Root: React.FC = () => {
                 openStoryEpisode(returnEpId, 'battle_prompt');
                 return;
               }
-              setScreenMode('hub');
+              const wasLive = Boolean(liveBattlePreset);
+              setLiveBattlePreset(null);
+              setScreenMode(wasLive || !isQaMode ? battleReturnScreen : 'hub');
             }}
-            onVictoryContinue={
-              activeStoryBattleEpisode
-                ? () => {
-                    const hookId = activeStoryBattleEpisode.battleHook?.id;
-                    if (hookId) {
-                      setStoryState((prev) => {
-                        const next = markV2StoryBattleWon(prev, hookId);
-                        storyStateRef.current = next;
-                        saveV2StoryState(next);
-                        return next;
-                      });
-                    }
-                    const returnEpId = activeStoryBattleEpisode.id;
-                    setStoryBattleEpisodeId(null);
-                    openStoryEpisode(returnEpId, 'after_battle_victory');
-                  }
-                : undefined
-            }
             onRetry={() => setBattleRunSeq((n) => n + 1)}
             onOpenEvAllocator={(partySnapshot, gainedPool) => {
               setEvParty(partySnapshot);
-              setEvPool((p) => p + gainedPool);
+              setEvPool(v2SaveRef.current.v3.evPool + gainedPool);
               setScreenMode('ev_allocator');
             }}
             onOpenMegaEvo={(candId) => {
@@ -1152,7 +1387,7 @@ export const V2Root: React.FC = () => {
             party={evParty}
             initialEvPool={evPool}
             standalone
-            onClose={() => setScreenMode('hub')}
+            onClose={() => setScreenMode(isQaMode ? 'hub' : battleReturnScreen)}
             onCommit={(updatedParty, remainingPool) => {
               setEvParty(updatedParty);
               setEvPool(remainingPool);
@@ -1168,7 +1403,7 @@ export const V2Root: React.FC = () => {
         {screenMode === 'mega_evo' && (
           <MegaEvoV2
             initialCandidateId={megaCandidateId}
-            onExit={() => setScreenMode('hub')}
+            onExit={() => setScreenMode(isQaMode ? 'hub' : battleReturnScreen)}
             onStageReady={handleBattleReady}
           />
         )}
@@ -1327,6 +1562,15 @@ export const V2Root: React.FC = () => {
             onUpdateSave={setV2Save}
             onToast={showV2Toast}
             onClose={() => setShopOverlay({ kind: 'none', shopTab: 'supply' })}
+          />
+        )}
+
+        {activeReward && (
+          <RewardCelebrationV2
+            reward={activeReward}
+            reducedMotion={quality.reducedMotionActive}
+            variant="sunny"
+            onDismiss={() => setActiveReward(null)}
           />
         )}
 
@@ -1521,7 +1765,7 @@ export const V2Root: React.FC = () => {
                     className={`v2-btn ${p.id === battleMode ? 'v2-btn--primary' : 'v2-btn--secondary'}`}
                     onClick={() => {
                       setStoryBattleEpisodeId(null);
-                      setBattleMode(p.id);
+                      setBattleMode(p.mode);
                       setBattleRunSeq((n) => n + 1);
                       setScreenMode('battle');
                     }}

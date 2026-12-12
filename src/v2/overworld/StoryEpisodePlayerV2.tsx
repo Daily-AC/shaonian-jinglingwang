@@ -251,14 +251,14 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
     setVisibleChars(0);
     let count = 0;
     const timer = window.setInterval(() => {
-      count += 2;
+      count += 1;
       if (count >= fullText.length) {
         setVisibleChars(fullText.length);
         window.clearInterval(timer);
       } else {
         setVisibleChars(count);
       }
-    }, 20);
+    }, 30);
     return () => window.clearInterval(timer);
   }, [phase, currentItem?.uid, fullText, reducedMotion]);
 
@@ -419,11 +419,12 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
       : currentLine.speaker
     : '';
   const speakerTitle = stripSpeakerAngleBrackets(currentLine?.speakerTitle);
-  const visibleText = fullText.slice(0, visibleChars);
-  const narratorSegments = useMemo(
-    () => (isNarrator ? splitNarratorHighlights(visibleText) : []),
-    [isNarrator, visibleText],
+  const fullNarratorSegments = useMemo(
+    () => (isNarrator ? splitNarratorHighlights(fullText) : []),
+    [isNarrator, fullText],
   );
+  const visibleText = fullText.slice(0, visibleChars);
+  const hiddenText = fullText.slice(visibleChars);
 
   const battleHook = episode.battleHook ?? null;
   const opponentPortraitPath = battleHook?.npcKey
@@ -544,20 +545,39 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
               旁白
             </span>
             <p className="v2-sep-narrator-text" data-testid="v2-sep-text">
-              {narratorSegments.map((seg, idx) =>
-                seg.highlight ? (
-                  <span key={idx} className="v2-sep-narrator-em">
-                    {seg.text}
-                  </span>
-                ) : (
-                  <React.Fragment key={idx}>{seg.text}</React.Fragment>
-                ),
-              )}
-              {!isTyping && (
-                <span className="v2-sep-narrator-caret" aria-hidden="true">
-                  ▾
-                </span>
-              )}
+              {(() => {
+                let offset = 0;
+                return fullNarratorSegments.map((seg, idx) => {
+                  const start = offset;
+                  const end = start + seg.text.length;
+                  offset = end;
+                  const shownLen = Math.max(0, Math.min(seg.text.length, visibleChars - start));
+                  const shownPart = seg.text.slice(0, shownLen);
+                  const hiddenPart = seg.text.slice(shownLen);
+                  const cls = seg.highlight ? 'v2-sep-narrator-em' : undefined;
+                  return (
+                    <React.Fragment key={idx}>
+                      {shownPart ? (
+                        cls ? <span className={cls}>{shownPart}</span> : shownPart
+                      ) : null}
+                      {hiddenPart ? (
+                        <span
+                          className={cls ? `${cls} v2-sep-char-hidden` : 'v2-sep-char-hidden'}
+                          aria-hidden="true"
+                        >
+                          {hiddenPart}
+                        </span>
+                      ) : null}
+                    </React.Fragment>
+                  );
+                });
+              })()}
+              <span
+                className={`v2-sep-narrator-caret${isTyping ? ' v2-sep-char-hidden' : ''}`}
+                aria-hidden="true"
+              >
+                ▾
+              </span>
             </p>
           </div>
         </button>
@@ -703,6 +723,11 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
                 <div className="v2-sep-body">
                   <p className="v2-sep-text" data-testid="v2-sep-text">
                     {visibleText}
+                    {hiddenText ? (
+                      <span className="v2-sep-char-hidden" aria-hidden="true">
+                        {hiddenText}
+                      </span>
+                    ) : null}
                   </p>
                   {!awaitingChoice && !isTyping && (
                     <span
@@ -742,7 +767,7 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
               type="button"
               className="v2-sep-vs-skip"
               data-testid="v2-sep-skip-battle"
-              onClick={finalizeEpisode}
+              onClick={onClose}
             >
               <img
                 src={assetUrl('./assets/v2/story/story_episode_ticket.png')}

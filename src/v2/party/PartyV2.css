@@ -11,7 +11,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(18px + var(--v2-inset-y, 0px)) calc(24px + var(--v2-inset-x, 0px));
+  padding: 18px 24px;
+  box-sizing: border-box;
   background: rgba(24, 72, 134, 0.3);
   font-family: 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', sans-serif;
   user-select: none;
@@ -27,6 +28,8 @@
   width: min(1096px, calc(100% - 16px));
   height: min(604px, calc(100% - 26px));
   padding-top: 24px;
+  scale: var(--v2-safe-fit, 1);
+  transform-origin: center center;
   filter: drop-shadow(0 18px 34px rgba(48, 28, 8, 0.3));
 }
 

@@ -63,6 +63,8 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
+  scale: var(--v2-safe-fit, 1);
+  transform-origin: center center;
   box-sizing: border-box;
   filter: drop-shadow(0 20px 38px rgba(24, 42, 74, 0.38));
 }

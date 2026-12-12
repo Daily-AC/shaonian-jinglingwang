@@ -1109,12 +1109,14 @@
 }
 
 .v2-ob-pedestal-row {
-  width: 100%;
+  width: max-content;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: 18px;
   z-index: 3;
+  scale: var(--v2-safe-fit, 1);
+  transform-origin: center bottom;
   transition: opacity 0.2s ease;
 }
 

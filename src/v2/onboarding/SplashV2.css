@@ -150,6 +150,10 @@
 
 .v2-sp-layer--dock {
   z-index: 6;
+  top: auto !important;
+  bottom: 0;
+  scale: var(--v2-safe-fit, 1);
+  transform-origin: center bottom;
   animation: v2SpDockRise 380ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
 }
 
@@ -163,6 +167,8 @@
   justify-content: space-between;
   padding: 0 calc(12px + var(--v2-inset-x, 0px) * 0.45);
   box-sizing: border-box;
+  scale: var(--v2-safe-fit, 1);
+  transform-origin: center bottom;
   pointer-events: none;
   white-space: nowrap;
   animation: v2SpDockRise 380ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;

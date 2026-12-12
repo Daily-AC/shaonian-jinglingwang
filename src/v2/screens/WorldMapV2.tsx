@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import type { MapId } from '../../data/types.ts';
+import { MAPS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { ActionPlateButton, getSunnyTile9SliceStyle } from '../postbattle/OpticalSprite.tsx';
@@ -360,7 +361,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
             <span>服务器：{serverLabel}</span>
             <span className="v2-wmap-ribbon-sep">·</span>
             <span className="v2-wmap-ribbon-loc">
-              当前位置：{currentLandmark?.shortName ?? currentMapId}
+              当前位置：{currentLandmark?.shortName ?? MAPS[currentMapId]?.name ?? currentMapId}
             </span>
           </span>
         </div>
@@ -369,11 +370,21 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         {status === 'ready' && previewLandmark && noteCoords && previewStatus && (
           <div
             ref={noteRef}
-            className={`v2-wmap-note${isTouchCardInteractive ? ' v2-wmap-note--interactive' : ''}${noteFrameError ? ' v2-wmap-note--fallback' : ''}`}
+            className={`v2-wmap-note${isTouchCardInteractive || previewLandmark.gymMapId ? ' v2-wmap-note--interactive' : ''}${noteFrameError ? ' v2-wmap-note--fallback' : ''}`}
             style={{ left: noteCoords.left, top: noteCoords.top }}
             role="region"
             aria-label={`${previewLandmark.shortName} 地标预览`}
             data-v2-wmap-popover={previewLandmark.id}
+            onMouseEnter={() => {
+              if (!isTouchCardInteractive && previewLandmark.gymMapId) {
+                setHoveredMapId(previewLandmark.id);
+              }
+            }}
+            onMouseLeave={() => {
+              if (!isTouchCardInteractive) {
+                setHoveredMapId(null);
+              }
+            }}
           >
             {!noteFrameError && (
               <img
@@ -470,17 +481,36 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
                 )}
               </div>
 
-              {/* Footer: touch mode shows an explicit painted golden CTA; desktop ends cleanly (zero manual prose!) */}
-              {isTouchCardInteractive && (
+              {/* Footer: direct Gym interior warp when available, plus touch-mode travel CTA */}
+              {(isTouchCardInteractive || previewLandmark.gymMapId) && (
                 <div className="v2-wmap-touch-cta-wrap">
-                  <ActionPlateButton
-                    tone={isPreviewCurrent ? 'bronze' : 'gold'}
-                    size="sm"
-                    label={traveling ? '正在出发…' : isPreviewCurrent ? '当前在此地' : '立刻前往'}
-                    disabled={traveling || isPreviewCurrent}
-                    className="v2-wmap-touch-cta-btn"
-                    onClick={() => executeTravel(previewLandmark.id)}
-                  />
+                  {isTouchCardInteractive && (
+                    <ActionPlateButton
+                      tone={isPreviewCurrent ? 'bronze' : 'gold'}
+                      size="sm"
+                      label={traveling ? '正在出发…' : isPreviewCurrent ? '当前在此地' : '立刻前往'}
+                      disabled={traveling || isPreviewCurrent}
+                      className="v2-wmap-touch-cta-btn"
+                      onClick={() => executeTravel(previewLandmark.id)}
+                    />
+                  )}
+                  {previewLandmark.gymMapId && (
+                    <ActionPlateButton
+                      tone="sapphire"
+                      size="sm"
+                      label={`直达${MAPS[previewLandmark.gymMapId]?.name ?? '道馆'}`}
+                      disabled={traveling || currentMapId === previewLandmark.gymMapId}
+                      className="v2-wmap-touch-cta-btn"
+                      onClick={() => {
+                        if (previewLandmark.gymMapId) {
+                          setHoveredMapId(null);
+                          setTouchSelectedMapId(null);
+                          audio.playSfx('warp');
+                          onTravel(previewLandmark.gymMapId);
+                        }
+                      }}
+                    />
+                  )}
                 </div>
               )}
             </div>

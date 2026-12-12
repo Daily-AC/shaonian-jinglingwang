@@ -454,11 +454,13 @@
 .v2-wmap-touch-cta-wrap {
   padding-top: 4px;
   display: flex;
+  gap: 8px;
   justify-content: center;
 }
 
 .v2-wmap-touch-cta-btn {
-  width: 100%;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 /* Loading & Error fallback states */

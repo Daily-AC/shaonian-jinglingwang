@@ -13,9 +13,18 @@
  */
 
 import gsap from 'gsap';
-import { Container, Graphics, Sprite, Text, TextStyle, type Application, type Texture } from 'pixi.js';
-import type { SpriteInstance, WeatherType } from '../../data/types.ts';
-import { getSpriteAssetPath } from '../../data/sprites.ts';
+import {
+  ColorMatrixFilter,
+  Container,
+  Graphics,
+  Sprite,
+  Text,
+  TextStyle,
+  type Application,
+  type Texture,
+} from 'pixi.js';
+import type { CostumeBonus, SpriteInstance, WeatherType } from '../../data/types.ts';
+import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import { calcStats, isSpriteShiny } from '../../engine/core.ts';
 import { createV2PixiStage, loadV2Texture, type V2PixiStageHandle } from '../runtime/pixiApp.ts';
 import { createV2Timeline, getV2QualityState, type V2QualityState } from '../runtime/qualityManager.ts';
@@ -54,6 +63,8 @@ export interface BattleStageMountProps {
   weather: WeatherType;
   player: SpriteInstance;
   enemy: SpriteInstance;
+  playerCostumeBonus?: CostumeBonus;
+  hologramEnemy?: boolean;
   onReady: (info: { backend: string }) => void;
   onError: (reason: string) => void;
   onImpactHudShake?: (side: 'player' | 'enemy', heavy: boolean) => void;
@@ -83,15 +94,29 @@ interface ActiveSlotRuntime {
   breathTl: gsap.core.Timeline | null;
 }
 
-function resolveBattleAsset(inst: SpriteInstance): string {
+function resolveBattleAsset(inst: SpriteInstance, costumeBonus?: CostumeBonus): string {
   const shiny = isSpriteShiny(inst);
-  const maxHp = Math.max(1, calcStats(inst).hp);
+  const maxHp = Math.max(1, calcStats(inst, costumeBonus).hp);
   const lowHp = inst.hp / maxHp <= 0.3;
   if (lowHp) {
     const hurtPath = resolveSafeV2HurtAssetPath(inst.speciesId, shiny);
     if (hurtPath) return hurtPath;
   }
   return getSpriteAssetPath(inst.speciesId, shiny);
+}
+
+function buildPixiShinyFilter(inst: SpriteInstance): ColorMatrixFilter | null {
+  if (!isSpriteShiny(inst)) return null;
+  const sp = getSpecies(inst.speciesId);
+  if (sp.hasShinyAsset) return null;
+  const cssFilter = getSpriteShinyFilter(inst.speciesId, true);
+  if (!cssFilter) return null;
+  const hueMatch = cssFilter.match(/hue-rotate\(\s*(-?\d+(?:\.\d+)?)deg\s*\)/i);
+  const deg = hueMatch ? Number(hueMatch[1]) : 180;
+  const cm = new ColorMatrixFilter();
+  cm.hue(deg, false);
+  cm.saturate(0.26, true);
+  return cm;
 }
 
 export async function mountBattleStage(
@@ -439,7 +464,10 @@ export async function mountBattleStage(
     transientHurtSides.delete(side);
     const slot = side === 'player' ? playerSlot : enemySlot;
     if (!slot || destroyed) return;
-    const expectedPath = resolveBattleAsset(slot.latestInst);
+    const expectedPath = resolveBattleAsset(
+      slot.latestInst,
+      side === 'player' ? props.playerCostumeBonus : undefined,
+    );
     if (slot.assetPath !== expectedPath) {
       const tex = await loadV2Texture(expectedPath);
       if (!destroyed && tex && (side === 'player' ? playerSlot : enemySlot) === slot) {
@@ -473,7 +501,10 @@ export async function mountBattleStage(
     animateSwitchIn = false,
   ): Promise<void> => {
     if (destroyed) return;
-    const assetPath = resolveBattleAsset(inst);
+    const assetPath = resolveBattleAsset(
+      inst,
+      side === 'player' ? props.playerCostumeBonus : undefined,
+    );
     const prev = side === 'player' ? playerSlot : enemySlot;
     if (prev && prev.uid === inst.uid) {
       prev.latestInst = inst;
@@ -525,6 +556,14 @@ export async function mountBattleStage(
     const baseScaleX = (placement.drawWidth / Math.max(1, tex.width)) * (flipX ? -1 : 1);
     const baseScaleY = placement.drawHeight / Math.max(1, tex.height);
     sprite.scale.set(baseScaleX, baseScaleY);
+    const shinyCm = buildPixiShinyFilter(inst);
+    if (shinyCm) {
+      sprite.filters = [shinyCm];
+    }
+    if (props.hologramEnemy && side === 'enemy') {
+      sprite.tint = 0x7dd3fc;
+      sprite.alpha = 0.88;
+    }
     visualWrap.addChild(sprite);
 
     const visual: FighterVisualRef = {

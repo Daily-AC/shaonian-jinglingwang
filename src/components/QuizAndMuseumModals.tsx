@@ -1138,6 +1138,7 @@ export interface SettingsModalProps {
   guideHintsEnabled?: boolean;
   retroDateEgg?: boolean;
   autoHealAfterBattle?: boolean;
+  v2BattleEnabled?: boolean;
   /** V3 optional settings controls (safe local fallbacks) */
   calendarMode?: 'quwan' | 'gregorian';
   onChangeCalendarMode?: (mode: 'quwan' | 'gregorian') => void;
@@ -1161,6 +1162,7 @@ export interface SettingsModalProps {
   onToggleGuideHints?: () => void;
   onToggleRetroDateEgg?: () => void;
   onToggleAutoHealAfterBattle?: () => void;
+  onToggleV2Battle?: () => void;
   onExportSave: () => void;
   onReturnLogin: () => void;
   onOpenMuseum?: () => void;
@@ -1211,6 +1213,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   guideHintsEnabled: guideProp,
   retroDateEgg: retroProp,
   autoHealAfterBattle: autoHealProp,
+  v2BattleEnabled: v2BattleProp,
   calendarMode: calendarModeProp,
   onChangeCalendarMode,
   hotSpringSpeedMode: hotSpringSpeedProp,
@@ -1228,6 +1231,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleGuideHints,
   onToggleRetroDateEgg,
   onToggleAutoHealAfterBattle,
+  onToggleV2Battle,
   onReturnLogin,
   onOpenUpdates,
   onOpenFeedback,
@@ -1734,6 +1738,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }}
           />
         </div>
+
+        {onToggleV2Battle && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 900, lineHeight: 1.2 }}>新版高清战斗演出</span>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: '#6E3E16', lineHeight: 1.2 }}>
+                启用技能特写、暴击顿帧与新版捕捉动效（老设备可切回经典版）
+              </span>
+            </div>
+            <J92Toggle
+              ariaLabel="新版高清战斗演出"
+              on={v2BattleProp !== false}
+              onClick={() => {
+                audio.playSfx('click');
+                onToggleV2Battle();
+              }}
+            />
+          </div>
+        )}
       </J92Section>
 
       {/* Row 2: 历法 / 温泉 / 每日休息（跨双列紧凑排布） */}

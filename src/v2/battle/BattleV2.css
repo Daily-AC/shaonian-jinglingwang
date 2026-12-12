@@ -413,6 +413,7 @@
 
 .v2-bat-balls-pill {
   height: 30px;
+  min-width: 56px;
   padding: 0 12px;
 }
 
@@ -604,8 +605,8 @@
 
 .v2-bat-console {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: var(--v2-inset-x, 0px);
+  right: var(--v2-inset-x, 0px);
   bottom: 0;
   height: 196px;
   z-index: 16;
@@ -622,9 +623,9 @@
   background: linear-gradient(90deg, #ffe7a6 0%, #d89228 48%, #ffe7a6 100%);
   clip-path: polygon(
     0 18px,
-    calc(26px + var(--v2-inset-x, 0px)) 0,
-    calc(100% - 292px - var(--v2-inset-x, 0px)) 0,
-    calc(100% - 266px - var(--v2-inset-x, 0px)) 18px,
+    26px 0,
+    calc(100% - 292px) 0,
+    calc(100% - 266px) 18px,
     100% 18px,
     100% 100%,
     0 100%
@@ -639,9 +640,9 @@
   background: linear-gradient(180deg, #fff9ea 0%, #f5e3be 56%, #e5c991 100%);
   clip-path: polygon(
     0 17px,
-    calc(25px + var(--v2-inset-x, 0px)) 0,
-    calc(100% - 293px - var(--v2-inset-x, 0px)) 0,
-    calc(100% - 267px - var(--v2-inset-x, 0px)) 18px,
+    25px 0,
+    calc(100% - 293px) 0,
+    calc(100% - 267px) 18px,
     100% 18px,
     100% 100%,
     0 100%
@@ -654,7 +655,7 @@
   right: 0;
   bottom: 0;
   height: calc(140px + var(--v2-inset-y, 0px));
-  padding: 16px calc(292px + var(--v2-inset-x, 0px)) calc(12px + var(--v2-inset-y, 0px)) calc(22px + var(--v2-inset-x, 0px));
+  padding: 16px 292px calc(12px + var(--v2-inset-y, 0px)) 22px;
   display: flex;
   align-items: center;
   overflow: visible;
@@ -1331,7 +1332,7 @@
 
 .v2-bat-hex-cluster {
   position: absolute;
-  right: calc(18px + var(--v2-inset-x, 0px));
+  right: 18px;
   bottom: calc(14px + var(--v2-inset-y, 0px));
   width: 248px;
   height: 168px;

@@ -228,6 +228,7 @@ import {
 
 // 首屏（启动页、登录、选服、选宠、大地图）之外的界面按需加载，首屏画出来后空闲时预取
 const loadBattleStage = () => import('./components/BattleStage.tsx');
+const loadBattleV2Adapter = () => import('./components/BattleV2Adapter.tsx');
 const loadWorldMapModal = () => import('./components/WorldMapModal.tsx');
 const loadPartyModal = () => import('./components/PartyModal.tsx');
 const loadPokedexModal = () => import('./components/PokedexModal.tsx');
@@ -254,6 +255,7 @@ registerPrefetcher(loadStoryFeature);
 const loadQuotaUi = () => import('./features/quota/index.ts');
 
 const BattleStage = lazyComponent(() => loadBattleStage().then((m) => m.BattleStage));
+const BattleV2Adapter = lazyComponent(() => loadBattleV2Adapter().then((m) => m.BattleV2Adapter));
 const WorldMapModal = lazyComponent(() => loadWorldMapModal().then((m) => m.WorldMapModal));
 const PartyModal = lazyComponent(() => loadPartyModal().then((m) => m.PartyModal));
 const PokedexModal = lazyComponent(() => loadPokedexModal().then((m) => m.PokedexModal));
@@ -389,6 +391,7 @@ function loadUiPrefs(): {
   shakeEnabled: boolean;
   retroDateEgg: boolean;
   autoHealAfterBattle: boolean;
+  v2BattleEnabled: boolean;
 } {
   try {
     const raw = localStorage.getItem(PREF_STORAGE_KEY);
@@ -399,6 +402,7 @@ function loadUiPrefs(): {
         shakeEnabled: boolean;
         retroDateEgg: boolean;
         autoHealAfterBattle: boolean;
+        v2BattleEnabled: boolean;
       }>;
       return {
         theaterMode: Boolean(p.theaterMode),
@@ -406,6 +410,7 @@ function loadUiPrefs(): {
         shakeEnabled: p.shakeEnabled !== false,
         retroDateEgg: Boolean(p.retroDateEgg),
         autoHealAfterBattle: Boolean(p.autoHealAfterBattle),
+        v2BattleEnabled: p.v2BattleEnabled !== false,
       };
     }
   } catch {
@@ -417,6 +422,7 @@ function loadUiPrefs(): {
     shakeEnabled: true,
     retroDateEgg: false,
     autoHealAfterBattle: false,
+    v2BattleEnabled: true,
   };
 }
 
@@ -839,6 +845,14 @@ export default function App() {
   const [autoHealAfterBattle, setAutoHealAfterBattle] = useState<boolean>(
     initialPrefs.autoHealAfterBattle,
   );
+  const [v2BattleEnabled, setV2BattleEnabled] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const q = new URLSearchParams(window.location.search).get('battle');
+      if (q === 'classic') return false;
+      if (q === 'v2') return true;
+    }
+    return initialPrefs.v2BattleEnabled;
+  });
   const autoHealAfterBattleRef = useRef<boolean>(autoHealAfterBattle);
   autoHealAfterBattleRef.current = autoHealAfterBattle;
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -954,12 +968,13 @@ export default function App() {
           shakeEnabled,
           retroDateEgg,
           autoHealAfterBattle,
+          v2BattleEnabled,
         }),
       );
     } catch {
       // ignore
     }
-  }, [theaterMode, timerEnabled, shakeEnabled, retroDateEgg, autoHealAfterBattle]);
+  }, [theaterMode, timerEnabled, shakeEnabled, retroDateEgg, autoHealAfterBattle, v2BattleEnabled]);
 
   // Responsive full-bleed scaling (native 1280x720 HD stage + mobile safe-area / visualViewport)
   useEffect(() => {
@@ -2654,6 +2669,17 @@ export default function App() {
   const activeCostumeBonus = useMemo(() => {
     if (!save) return undefined;
     return COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
+  }, [save]);
+
+  const activeBillBlessingStages = useMemo(() => {
+    if (!save) return 0;
+    const v3State = ensureV3State(save).v3;
+    const todayKey = canonicalActivityDayRef.current || getRealTodayKey();
+    if (!v3State.billBlessingDay || v3State.billBlessingDay !== todayKey) return 0;
+    const vipLv = v3State.honorVip?.level ?? 0;
+    if (vipLv >= 2) return 3;
+    if (vipLv >= 1) return 2;
+    return 1;
   }, [save]);
 
   const markFeatureSeen = useCallback(
@@ -7851,34 +7877,65 @@ export default function App() {
                 );
               })()}
 
-              {/* HIGH-JUICE 2013 BATTLE STAGE */}
+              {/* HIGH-JUICE BATTLE STAGE (V2 PixiJS+GSAP unified upgrade across all 12 modes, with instant classic fallback) */}
               {battle && effectiveBattleConfig && (
-                <BattleStage
-                  config={effectiveBattleConfig}
-                  party={save.party}
-                  inventory={save.items}
-                  costumeBonus={activeCostumeBonus}
-                  timerEnabled={timerEnabled}
-                  battleTimerEnabled={timerEnabled}
-                  screenShakeEnabled={shakeEnabled}
-                  onToggleTimer={() => setTimerEnabled((v) => !v)}
-                  tutorialMode={guidesSkipped ? undefined : battle.tutorialMode}
-                  onSkipTutorial={handleSkipGuides}
-                  heroCostumeId={save.equippedCostumeId}
-                  heroGender={heroGender}
-                  playerName={save.playerName}
-                  storageCount={save.storage.length}
-                  storage={save.storage}
-                  caughtSpecies={save.caughtSpecies}
-                  gymBadgeCount={save.badges.length}
-                  honorVipLevel={v3?.honorVip.level ?? 0}
-                  battleMode={battle.config.mode}
-                  hideItems={battle.config.hideItems}
-                  onFinish={handleBattleFinish}
-                  battleDebugRef={
-                    import.meta.env.VITE_PROD_LOCKDOWN !== '1' ? battleDebugRef : undefined
-                  }
-                />
+                v2BattleEnabled ? (
+                  <BattleV2Adapter
+                    config={effectiveBattleConfig}
+                    party={save.party}
+                    inventory={save.items}
+                    costumeBonus={activeCostumeBonus}
+                    billBlessingStages={activeBillBlessingStages}
+                    timerEnabled={timerEnabled}
+                    battleTimerEnabled={timerEnabled}
+                    screenShakeEnabled={shakeEnabled}
+                    onToggleTimer={() => setTimerEnabled((v) => !v)}
+                    tutorialMode={guidesSkipped ? undefined : battle.tutorialMode}
+                    onSkipTutorial={handleSkipGuides}
+                    heroCostumeId={save.equippedCostumeId}
+                    heroGender={heroGender}
+                    playerName={save.playerName}
+                    storageCount={save.storage.length}
+                    storage={save.storage}
+                    caughtSpecies={save.caughtSpecies}
+                    gymBadgeCount={save.badges.length}
+                    honorVipLevel={v3?.honorVip.level ?? 0}
+                    battleMode={battle.config.mode}
+                    hideItems={battle.config.hideItems}
+                    onFinish={handleBattleFinish}
+                    onFallbackClassic={() => {
+                      setV2BattleEnabled(false);
+                      showToast('当前设备图形环境受限，已自动切回经典轻量战斗画面。', 2800);
+                    }}
+                  />
+                ) : (
+                  <BattleStage
+                    config={effectiveBattleConfig}
+                    party={save.party}
+                    inventory={save.items}
+                    costumeBonus={activeCostumeBonus}
+                    timerEnabled={timerEnabled}
+                    battleTimerEnabled={timerEnabled}
+                    screenShakeEnabled={shakeEnabled}
+                    onToggleTimer={() => setTimerEnabled((v) => !v)}
+                    tutorialMode={guidesSkipped ? undefined : battle.tutorialMode}
+                    onSkipTutorial={handleSkipGuides}
+                    heroCostumeId={save.equippedCostumeId}
+                    heroGender={heroGender}
+                    playerName={save.playerName}
+                    storageCount={save.storage.length}
+                    storage={save.storage}
+                    caughtSpecies={save.caughtSpecies}
+                    gymBadgeCount={save.badges.length}
+                    honorVipLevel={v3?.honorVip.level ?? 0}
+                    battleMode={battle.config.mode}
+                    hideItems={battle.config.hideItems}
+                    onFinish={handleBattleFinish}
+                    battleDebugRef={
+                      import.meta.env.VITE_PROD_LOCKDOWN !== '1' ? battleDebugRef : undefined
+                    }
+                  />
+                )
               )}
 
               {/* DIALOGUE OVERLAY */}
@@ -8288,6 +8345,7 @@ export default function App() {
                   guideHintsEnabled={!guidesSkipped}
                   retroDateEgg={retroDateEgg}
                   autoHealAfterBattle={autoHealAfterBattle}
+                  v2BattleEnabled={v2BattleEnabled}
                   calendarMode={calendarMode}
                   onChangeCalendarMode={(mode) => {
                     updateSave((prev) => {
@@ -8339,6 +8397,18 @@ export default function App() {
                           ? '已开启「战后自动回复」，冒险后伙伴会自动回满体力与 PP！'
                           : '已关闭「战后自动回复」，可随时在精灵治疗仪回复状态。',
                         2400,
+                      );
+                      return next;
+                    });
+                  }}
+                  onToggleV2Battle={() => {
+                    setV2BattleEnabled((prev) => {
+                      const next = !prev;
+                      showToast(
+                        next
+                          ? '已切换为「新版高清战斗演出」（PixiJS 技能特效与捕捉动效）！'
+                          : '已切换为「经典轻量战斗画面」，可随时在设置中切回新版。',
+                        2600,
                       );
                       return next;
                     });

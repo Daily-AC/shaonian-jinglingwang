@@ -6,19 +6,73 @@
  */
 
 import type {
+  CostumeBonus,
   ElementType,
+  GymRank,
+  LegendRank,
   SkillDef,
   SpriteInstance,
   StatStages,
   StatusEffect,
+  TerrainType,
   WeatherType,
 } from '../../data/types.ts';
 import { getHurtSpriteAssetPath, getSpecies, SHINY_HURT_SPRITE_IDS } from '../../data/sprites.ts';
 import { createDefaultStages, createSpriteInstance } from '../../engine/core.ts';
 
 export type V2BattleMode = 'wild' | 'gym' | 'boss' | 'pvp';
+export type V2BattleKind =
+  | 'wild'
+  | 'trainer'
+  | 'gym'
+  | 'boss'
+  | 'legend'
+  | 'tianji'
+  | 'brawl'
+  | 'illusion'
+  | 'tower'
+  | 'king'
+  | 'pvp';
 export type V2BattleTerrain = 'grass' | 'sand' | 'ice' | 'tech' | 'lotus';
 export type V2BattleTrayTab = 'fight' | 'bag' | 'party';
+
+export function mapDomainTerrainToV2(terrain?: TerrainType): V2BattleTerrain {
+  switch (terrain) {
+    case 'ice':
+      return 'ice';
+    case 'sand':
+    case 'volcano':
+      return 'sand';
+    case 'arena':
+    case 'tech':
+      return 'tech';
+    case 'lotus':
+      return 'lotus';
+    case 'grass':
+    case 'wood':
+    default:
+      return 'grass';
+  }
+}
+
+export interface V2BattleCompleteResult {
+  outcome: 'win' | 'lose' | 'caught' | 'escape';
+  updatedParty: SpriteInstance[];
+  caughtSprite?: SpriteInstance;
+  caughtBallId?: string;
+  consumedItems: Record<string, number>;
+  earnedPearls: number;
+  earnedStamps: number;
+  earnedExp: number;
+  earnedItems: { itemId: string; count: number }[];
+  pendingEvolveUids: string[];
+  turnsPlayed: number;
+  turns: number;
+  playerDeaths: number;
+  gymRank?: GymRank;
+  legendRank?: LegendRank;
+  anyLeveledUp: boolean;
+}
 
 export interface V2BattleBagSlot {
   itemId: string;
@@ -35,18 +89,29 @@ export interface V2BattleFighter {
 }
 
 export interface V2BattlePreset {
-  id: V2BattleMode;
+  id: string;
   label: string;
   title: string;
   subtitle: string;
   mode: V2BattleMode;
+  battleKind?: V2BattleKind;
   terrain: V2BattleTerrain;
   bgImage: string;
   weather: WeatherType;
   opponentTrainerName: string | null;
+  canCatch?: boolean;
   forbidItems: boolean;
   forbidRun: boolean;
   turnTimerSec: number | null;
+  costumeBonus?: CostumeBonus;
+  billBlessingStages?: number;
+  rewardPearls?: number;
+  rewardStamps?: number;
+  rewardExpMult?: number;
+  rewardItems?: ReadonlyArray<{ itemId: string; count: number }>;
+  tutorialMode?: 'xiaowu' | 'capture';
+  hologramEnemy?: boolean;
+  isOverrideTeam?: boolean;
   buildPlayerParty: () => SpriteInstance[];
   buildEnemyParty: () => SpriteInstance[];
   initialBag: readonly V2BattleBagSlot[];

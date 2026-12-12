@@ -43,6 +43,8 @@ export interface WorldMapLandmarkSpec {
   wildLevelRange: string | null;
   shinyBoost: boolean;
   gymLeader: WorldMapGymLeaderMeta | null;
+  /** Optional dedicated interior gym map ID reachable directly from this town card. */
+  gymMapId: MapId | null;
   utilityHint: string | null;
   /** Up to 3 iconic local sprites / NPCs showcased visually on the travel-note card. */
   featuredVisuals: readonly WorldMapFeaturedVisual[];
@@ -227,6 +229,11 @@ const LANDMARK_LAYOUT: readonly LandmarkLayoutEntry[] = [
   },
 ];
 
+const TOWN_TO_GYM_INTERIOR_MAP: Partial<Record<MapId, MapId>> = {
+  shanbei: 'gym_victory',
+  chunlei: 'gym_forest',
+};
+
 const TOWN_TO_PRIMARY_GYM_ID: Partial<Record<MapId, string>> = {
   shanbei: 'gym_victory',
   lanxing: 'gym_flame',
@@ -284,6 +291,7 @@ export const WORLD_MAP_LANDMARKS: readonly WorldMapLandmarkSpec[] = LANDMARK_LAY
           recommendedLevel: gym.recommendedLevel,
         }
       : null,
+    gymMapId: TOWN_TO_GYM_INTERIOR_MAP[entry.id] ?? null,
     utilityHint: entry.utilityHint ?? null,
     featuredVisuals: entry.featuredVisuals,
   };

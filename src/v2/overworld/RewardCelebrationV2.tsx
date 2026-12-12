@@ -15,12 +15,14 @@ import { assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import './RewardCelebrationV2.css';
 
-export type RewardIconKind = 'pearl' | 'stamp' | 'heal' | 'gift';
+export type RewardIconKind = 'pearl' | 'stamp' | 'heal' | 'gift' | 'egg' | 'sprite' | 'item' | 'badge';
 
 export interface RewardGrantItem {
   readonly kind: RewardIconKind;
   readonly label: string;
   readonly amountText: string;
+  readonly iconPath?: string;
+  readonly shinyFilter?: string;
 }
 
 export interface RewardCelebrationPayload {
@@ -49,6 +51,10 @@ const REWARD_ICON_PATH: Record<RewardIconKind, string> = {
   stamp: './assets/v2/overworld/icon_stamp_reward.png',
   heal: './assets/v2/overworld/spot_heal.png',
   gift: './assets/v2/overworld/icon_top_events.png',
+  egg: './assets/items/egg_gold.png',
+  sprite: './assets/sprites/huoxintu.png',
+  item: './assets/items/donut_mid.png',
+  badge: './assets/v2/overworld/icon_top_events.png',
 };
 
 export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
@@ -158,9 +164,10 @@ export const RewardCelebrationV2: React.FC<RewardCelebrationV2Props> = ({
                   aria-hidden="true"
                 />
                 <img
-                  src={assetUrl(REWARD_ICON_PATH[item.kind])}
+                  src={assetUrl(item.iconPath ?? REWARD_ICON_PATH[item.kind])}
                   alt=""
                   className="v2-rwd-icon"
+                  style={item.shinyFilter ? { filter: item.shinyFilter } : undefined}
                   aria-hidden="true"
                 />
               </div>

@@ -532,7 +532,7 @@ function resolveScaledStarterSpecies(starterId: StarterId, level: number): strin
     return getSpecies('huoxintu').id;
   }
   if (starterId === 'boboxiong') {
-    if (level >= 34) return getSpecies('kelebing').id;
+    if (level >= 34) return getSpecies('mandouxiongmao').id;
     return getSpecies('boboxiong').id;
   }
   if (level >= 34) return getSpecies('caojingshou').id;

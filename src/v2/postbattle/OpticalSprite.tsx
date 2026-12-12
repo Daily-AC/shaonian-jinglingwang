@@ -9,6 +9,7 @@
 
 import React from 'react';
 import type { ElementType } from '../../data/types.ts';
+import { getSpriteShinyFilter } from '../../data/sprites.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { computeNormalizedDisplaySize, getSpriteAnchor } from '../runtime/spriteAnchors.ts';
 import { resolveOrbFamily } from './postBattleTypes.ts';
@@ -40,6 +41,8 @@ export interface OpticalSpriteProps {
   targetHeight?: number;
   maxCanvasHeight?: number;
   flipX?: boolean;
+  speciesId?: string;
+  isShiny?: boolean;
   className?: string;
 }
 
@@ -49,8 +52,11 @@ export const OpticalSprite: React.FC<OpticalSpriteProps> = ({
   targetHeight = 164,
   maxCanvasHeight,
   flipX = false,
+  speciesId,
+  isShiny = false,
   className = '',
 }) => {
+  const shinyFilter = speciesId && isShiny ? getSpriteShinyFilter(speciesId, true) : undefined;
   const anchor = getSpriteAnchor(canonicalPath);
   const { drawWidth, drawHeight } = computeNormalizedDisplaySize(
     anchor,
@@ -85,6 +91,7 @@ export const OpticalSprite: React.FC<OpticalSpriteProps> = ({
           width: Math.round(drawWidth),
           height: Math.round(drawHeight),
           transform: `translate(${offsetX}px, ${-offsetY}px)${flipX ? ' scaleX(-1)' : ''}`,
+          ...(shinyFilter ? { filter: shinyFilter } : {}),
         }}
       />
     </div>
