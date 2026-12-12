@@ -556,7 +556,7 @@ async function main() {
   assertCheck('entry_splash_clean', splashM.ok && splashM.brokenImages.length === 0 && splashM.blurHits === 0, splashM);
 
   await evalJs(`window.__SNJLW__.goScreen('login')`);
-  await waitFor(evalJs, `document.querySelector('.j92-shell, input[name="username"]')`, 6000);
+  await waitFor(evalJs, `document.querySelector('.j92-shell, .f13w-auth-input, input[type="password"]')`, 6000);
   await sleep(200);
   const loginM = await measure({ screenOnly: true });
   const loginOk = loginM.ok && (loginM.shellFilter === 'none' || loginM.shellFilter === null) && loginM.brokenImages.length === 0 && loginM.blurHits === 0;

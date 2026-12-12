@@ -190,7 +190,7 @@ async function main() {
 
   // 1. Login screen (logged-out 2013 7k7k_v1_01)
   await evalJs(`document.querySelector('button[aria-label="开始游戏"], button[aria-label="登录账号"]')?.click() || [...document.querySelectorAll('button')].find(b => /开始游戏|登录/.test(b.innerText||''))?.click()`);
-  const loginVis = await waitFor(evalJs, `document.querySelector('.j92-shell, input[name="username"]')`, 6000);
+  const loginVis = await waitFor(evalJs, `document.querySelector('.j92-shell, .f13w-auth-input, input[type="password"]')`, 6000);
   const sLogin = await snap('01_login.png');
   ok('screen_login_clean', loginVis && sLogin.broken.length === 0 && sLogin.blur === 0, sLogin);
 
