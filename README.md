@@ -112,7 +112,7 @@ docker run -d --name snjlw \
 ├── .acceptance/          # 5 层安全网配置、受保护路径与验收说明
 ├── scripts/              # 验证脚本（CDP QA、FTUE 零重叠门禁）与 scripts/loop/ 内外循环工具
 ├── agents/skills/        # 项目级 AI Agent 技能真身（软链到 .claude/skills 与 .agents/skills）
-├── docs/adr/             # 架构与协作范式决策记录（ADR）
+├── docs/adr/             # 历史决定及理由（按需查阅）
 └── .github/              # Issue/PR 模板与 GitHub Actions CI/CD 工作流
 ```
 

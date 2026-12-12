@@ -133,5 +133,5 @@ npm run build
 ```
 （若游戏服与 OneBot 容器在同一台机器上，也可只填一个 `"sshHost"`。）
 
-- 详细范式见 [ADR-001：内外循环自动化开发范式](docs/adr/2026-12-07-inner-outer-loop.md)。
+- 操作流程见[反馈处理手册](agents/skills/inner-loop/SKILL.md)。常规改动随提交说明，无需另写 ADR。
 - `scripts/loop/announce-release.sh` **默认 `--dry-run`**，不会在未显式传 `--send` 时发出任何消息。

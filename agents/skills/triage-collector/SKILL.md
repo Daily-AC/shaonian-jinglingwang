@@ -24,7 +24,7 @@ description: 增量拉取社区 QQ 群（OneBot v11）、游戏内意见信箱�
    - 对照 `git log -n 20 --oneline` 过滤掉“已修复但玩家尚未刷新旧页面”的历史问题。
    - 对照 `research/spec/` 与 `src/` 核实属于“真实 bug”、“缺指引”还是“原版就是如此”。
 
-3. **按 ADR-001 五档量表定级**
+3. **按以下五档量表定级**
    - `ACCEPT-AUTO`：确凿 bug / `client_error` / HUD 重叠 / 开发者文案污染（附复现路径与涉及文件）。
    - `ACCEPT-BATCH`：克制且忠于原版的小体验优化。
    - `DEFER`：合理但属远期内容或低优先级。

@@ -1,11 +1,11 @@
 ---
 name: ui-reconstruct-2013
-description: 执行《少年精灵王》按用户可达路径 1:1 还原 2013–2014 原版 UI/UX 的六阶段方法论：考古取证 → 选轨定靶（PSD 分层或四材质真源库）→ 内容哈希提取与三底色质检 → 像素锁位与统一手感 → 门 A 机检与独立 ui-ux-reviewer 门 B 审查 → 复盘回写 ADR-003 踩坑账本。
+description: 执行《少年精灵王》按用户可达路径 1:1 还原 2013–2014 原版 UI/UX 的六阶段方法论：考古取证 → 选轨定靶（PSD 分层或四材质真源库）→ 内容哈希提取与三底色质检 → 像素锁位与统一手感 → 门 A 机检与独立 ui-ux-reviewer 门 B 审查 → 复盘可复用的经验。
 ---
 
 # ui-reconstruct-2013 — 原版 UI/UX 逐波还原手册
 
-规范真源见 `docs/adr/2026-12-10-2013-ui-ux-reconstruction-methodology.md`（ADR-003 架构边界）；全量可达路径波次表与 PIT 踩坑账本见 `references/waves-and-pitfalls.md`；原版像素规范见 `research/bible/05_original_ui_visual_spec.md`。
+波次和已有经验见 `references/waves-and-pitfalls.md`；原版像素规范见 `research/bible/05_original_ui_visual_spec.md`。
 
 ## 适用场景
 
@@ -50,5 +50,5 @@ description: 执行《少年精灵王》按用户可达路径 1:1 还原 2013–
    - 收到 `VETO` 立即修复并在同一 reviewer 会话复审直至 `PASS`。
 
 ### Stage 5 · 复盘沉淀与合入
-1. 把本波新遇到的真实工程/视觉坑浓缩成 1 条 `PIT-xx` 追加进 `references/waves-and-pitfalls.md` 第二节，并把对应断言补进 CDP 验证脚本。
+1. 仅在发现可复用的新问题时补充已有检查或 `references/waves-and-pitfalls.md`，不要求每轮写条目，不回写 ADR。
 2. 确认门 A + 门 B 全绿后，rebase `main` 并快进合入本地 `main`、清理临时 worktree 与分支；**绝不**未经用户明确拍板就执行线上部署或向真实 QQ 群发公告。

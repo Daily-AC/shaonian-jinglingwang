@@ -5,14 +5,14 @@ description: 执行《少年精灵王》自动化内循环：增量采集三源�
 
 # inner-loop — 内循环编排手册
 
-规范真源见 `docs/adr/2026-12-07-inner-outer-loop.md`。
+分诊标准见 `agents/skills/triage-collector/SKILL.md`，发布限制见 `agents/skills/release-publisher/SKILL.md`。
 
 ## 执行步骤
 
 1. **采集与评审（`triage-collector`）**
    - 运行 `node scripts/loop/collect-inbox.mjs --pull-images`（先不加 `--commit-cursor`）。
    - 若三源均无新增有效条目，直接结束本轮并简报“无新反馈”，**不**打扰用户。
-   - 有新条目时，按 ADR-001 五档量表逐条评审，将报告落盘到 `.shots/loop_reports/<YYYYMMDD-HHMM>.md`，确认无误后再用 `--commit-cursor` 推进游标。
+   - 有新条目时，按分诊手册的五档量表逐条评审，将报告落盘到 `.shots/loop_reports/<YYYYMMDD-HHMM>.md`，确认无误后再用 `--commit-cursor` 推进游标。
 
 2. **分流处理**
    - `ESCALATE`：整理成不超过 3 行的背景 + 利弊 + 推荐选项，留到本轮末尾一次性询问用户。
