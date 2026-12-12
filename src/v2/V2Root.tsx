@@ -1246,6 +1246,13 @@ export const V2Root: React.FC = () => {
               setScreenMode('battle');
             }}
             onOpenEvWorkshop={() => setWorkshopOverlay({ kind: 'workshop', tab: 'wheel' })}
+            onOpenHomeFeature={(feature) => {
+              if (feature === 'hatchery') {
+                setWorkshopOverlay({ kind: 'hatchery', tab: 'wheel' });
+              } else {
+                setWorkshopOverlay({ kind: 'workshop', tab: feature });
+              }
+            }}
             onOpenHealMachine={() => setWorkshopOverlay({ kind: 'heal', tab: 'wheel' })}
             onOpenHatchery={() => setWorkshopOverlay({ kind: 'hatchery', tab: 'wheel' })}
             onOpenDailyRewards={() => setWorkshopOverlay({ kind: 'workshop', tab: 'daily' })}
@@ -1254,6 +1261,7 @@ export const V2Root: React.FC = () => {
             onOpenCostume={() => setShopOverlay({ kind: 'costume', shopTab: 'supply' })}
             onOpenStampShop={() => setShopOverlay({ kind: 'stamp_shop', shopTab: 'supply' })}
             onGainPearls={(amt) => setV2Save((prev) => ({ ...prev, pearls: prev.pearls + amt }))}
+            onGainStamps={(amt) => setV2Save((prev) => ({ ...prev, stamps: prev.stamps + amt }))}
             onExitToHub={() => {
               setWorldMapOverlayOpen(false);
               setScreenMode(isQaMode ? 'hub' : 'char_select');

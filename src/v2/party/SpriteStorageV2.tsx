@@ -3,16 +3,17 @@
  *
  * Full-featured sunny RPG companion vault:
  * - Top 6-slot active party bar (click to select/swap, starter-lock badge, drag-and-drop)
- * - Search bar (`input_cap_l/mid/cap_r`), Element filter pills, Sort selector,
- *   High-Value Protection toggle (`Lv.100 / 5品 / 异色 / 主宠`), Bulk Release mode
- * - 4×3 sunlit 9-slice storage grid with `Lv.100` gold seal, shiny sparkle, CP & painted pager
- * - Right Selected Inspector with OpticalSprite pedestal + Withdraw / Swap / Deposit / Release CTAs
+ * - Search bar, 3 direct painted Sort pills (`按等级 / 按品阶 / 异色优先`), Bulk Release toggle,
+ *   and spaced Element filter pills
+ * - 4×3 sunlit 9-slice storage grid with `Lv.100` gold seal, shiny tint + star, protection shield & pager
+ * - Right Selected Inspector with OpticalSprite (passing `speciesId` + `isShiny`) +
+ *   Withdraw / Swap / Deposit / Release CTAs with hard protection for Lv.100, 5★ shiny & starters
  * - Painted confirmation dialog for single & bulk release (zero native confirm())
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementType, SpriteInstance } from '../../data/types.ts';
-import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
+import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import { audio } from '../../engine/audio.ts';
 import {
   calcPetCp,
@@ -35,7 +36,6 @@ import {
   cloneV2Save,
   getV2CostumeBonus,
   getV2PetName,
-  isV2HighValuePet,
   resolveV2PedestalPath,
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
@@ -48,14 +48,12 @@ export interface SpriteStorageV2Props {
   onClose: () => void;
 }
 
-type StorageSortKey = 'lv100_first' | 'level_desc' | 'power_desc' | 'grade_desc' | 'dex_asc';
+type StorageSortKey = 'level_desc' | 'grade_desc' | 'shiny_first';
 
-const SORT_CYCLE: ReadonlyArray<{ key: StorageSortKey; label: string }> = [
-  { key: 'lv100_first', label: '满级优先' },
-  { key: 'level_desc', label: '等级从高' },
-  { key: 'power_desc', label: '战力从高' },
-  { key: 'grade_desc', label: '品阶优先' },
-  { key: 'dex_asc', label: '图鉴编号' },
+const SORT_PILLS: ReadonlyArray<{ key: StorageSortKey; label: string }> = [
+  { key: 'level_desc', label: '按等级' },
+  { key: 'grade_desc', label: '按品阶' },
+  { key: 'shiny_first', label: '异色优先' },
 ];
 
 const QUICK_ELEMENTS: ReadonlyArray<ElementType | 'ALL'> = [
@@ -73,6 +71,15 @@ const QUICK_ELEMENTS: ReadonlyArray<ElementType | 'ALL'> = [
 
 const PAGE_SIZE = 12;
 
+function getReleaseProtectionReason(inst: SpriteInstance): string | null {
+  if (inst.isStarter) return '伴生主宠受保护，不可放生';
+  if (inst.level >= MAX_LEVEL) return 'Lv.100 满级精灵受保护，不可放生';
+  if (inst.crownGrade >= 5 || isSpriteShiny(inst)) {
+    return '五品异色珍稀精灵受保护，不可放生';
+  }
+  return null;
+}
+
 export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
   save,
   onUpdateSave,
@@ -82,8 +89,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<ElementType | 'ALL'>('ALL');
-  const [sortBy, setSortBy] = useState<StorageSortKey>('lv100_first');
-  const [protectHighValue, setProtectHighValue] = useState(true);
+  const [sortBy, setSortBy] = useState<StorageSortKey>('level_desc');
   const [releaseMode, setReleaseMode] = useState(false);
   const [bulkReleaseUids, setBulkReleaseUids] = useState<string[]>([]);
   const [pendingRelease, setPendingRelease] = useState<SpriteInstance | null>(null);
@@ -101,7 +107,11 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
       : { zone: 'party', uid: save.party[0]?.uid ?? '' },
   );
 
-  const [dragItem, setDragItem] = useState<{ zone: 'party' | 'storage'; idx?: number; uid: string } | null>(null);
+  const [dragItem, setDragItem] = useState<{
+    zone: 'party' | 'storage';
+    idx?: number;
+    uid: string;
+  } | null>(null);
 
   useEffect(() => {
     audio.playSfx('pageFlip');
@@ -140,25 +150,26 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
     });
 
     return [...list].sort((a, b) => {
-      if (sortBy === 'lv100_first') {
-        const aMax = a.level >= MAX_LEVEL ? 1 : 0;
-        const bMax = b.level >= MAX_LEVEL ? 1 : 0;
-        if (aMax !== bMax) return bMax - aMax;
+      if (sortBy === 'shiny_first') {
+        const aShiny = isSpriteShiny(a) ? 1 : 0;
+        const bShiny = isSpriteShiny(b) ? 1 : 0;
+        if (aShiny !== bShiny) return bShiny - aShiny;
+        if (b.crownGrade !== a.crownGrade) return b.crownGrade - a.crownGrade;
         if (b.level !== a.level) return b.level - a.level;
-        return calcPetCp(b, costumeBonus) - calcPetCp(a, costumeBonus);
-      }
-      if (sortBy === 'level_desc') {
-        if (b.level !== a.level) return b.level - a.level;
-        return calcPetCp(b, costumeBonus) - calcPetCp(a, costumeBonus);
-      }
-      if (sortBy === 'power_desc') {
         return calcPetCp(b, costumeBonus) - calcPetCp(a, costumeBonus);
       }
       if (sortBy === 'grade_desc') {
         if (b.crownGrade !== a.crownGrade) return b.crownGrade - a.crownGrade;
-        return b.level - a.level;
+        const aShiny = isSpriteShiny(a) ? 1 : 0;
+        const bShiny = isSpriteShiny(b) ? 1 : 0;
+        if (aShiny !== bShiny) return bShiny - aShiny;
+        if (b.level !== a.level) return b.level - a.level;
+        return calcPetCp(b, costumeBonus) - calcPetCp(a, costumeBonus);
       }
-      return getSpecies(a.speciesId).dexId - getSpecies(b.speciesId).dexId;
+      // level_desc
+      if (b.level !== a.level) return b.level - a.level;
+      if (b.crownGrade !== a.crownGrade) return b.crownGrade - a.crownGrade;
+      return calcPetCp(b, costumeBonus) - calcPetCp(a, costumeBonus);
     });
   }, [save.storage, query, typeFilter, sortBy, costumeBonus]);
 
@@ -178,9 +189,6 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
     if (save.party[0]) return { zone: 'party' as const, inst: save.party[0] };
     return null;
   }, [save.party, save.storage, selectedRef]);
-
-  const isReleaseProtected = (inst: SpriteInstance) =>
-    Boolean(inst.isStarter || (protectHighValue && isV2HighValuePet(inst)));
 
   const handleWithdraw = (uid: string) => {
     if (save.party.length >= MAX_PARTY_SIZE) {
@@ -274,9 +282,10 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
 
   const handleConfirmSingleRelease = () => {
     if (!pendingRelease) return;
-    if (isReleaseProtected(pendingRelease)) {
+    const protectReason = getReleaseProtectionReason(pendingRelease);
+    if (protectReason) {
       audio.playSfx('errorBuzz');
-      onToast('该精灵处于保护状态，无法放生！');
+      onToast(protectReason);
       setPendingRelease(null);
       return;
     }
@@ -295,7 +304,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
   const handleConfirmBulkRelease = () => {
     const validUids = bulkReleaseUids.filter((uid) => {
       const pet = save.storage.find((s) => s.uid === uid);
-      return Boolean(pet && !isReleaseProtected(pet));
+      return Boolean(pet && !getReleaseProtectionReason(pet));
     });
     if (validUids.length === 0) {
       setPendingBulkRelease(false);
@@ -314,15 +323,6 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
     onToast(`已放生 ${validUids.length} 只仓库精灵。`);
   };
 
-  const cycleSort = () => {
-    const idx = SORT_CYCLE.findIndex((s) => s.key === sortBy);
-    const nextSort = SORT_CYCLE[(idx + 1) % SORT_CYCLE.length]!;
-    setSortBy(nextSort.key);
-    setPage(1);
-    audio.playSfx('click');
-  };
-
-  const currentSortLabel = SORT_CYCLE.find((s) => s.key === sortBy)?.label ?? '满级优先';
   const targetSwapPartyPet = save.party[safePartyIdx] ?? null;
 
   return (
@@ -366,7 +366,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
           />
         </button>
 
-        <div className="v2-pt-board v2-pt-board--storage" style={getSunnyTile9SliceStyle(24, 18)}>
+        <div className="v2-pt-board v2-pt-board--storage" style={getSunnyTile9SliceStyle(22, 14)}>
           {/* Top Active Party Bar (6 Slots) */}
           <div className="v2-pt-st-party-strip">
             <span className="v2-pt-st-strip-tag">随身队伍</span>
@@ -395,6 +395,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                 }
                 const dispId = getDisplaySpeciesId(pet);
                 const shiny = isSpriteShiny(pet);
+                const shinyFilter = getSpriteShinyFilter(dispId, shiny);
                 return (
                   <button
                     key={pet.uid}
@@ -420,12 +421,13 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                       src={assetUrl(getSpriteAssetPath(dispId, shiny))}
                       alt={getV2PetName(pet)}
                       className="v2-pt-st-party-img"
+                      style={shinyFilter ? { filter: shinyFilter } : undefined}
                     />
                     <span className="v2-pt-st-party-meta">
                       <span className="v2-pt-st-party-name">{getV2PetName(pet)}</span>
                       <span className="v2-pt-st-party-lv">Lv.{pet.level}</span>
                     </span>
-                    {pet.isStarter && <span className="v2-pt-st-lock-tag">首发</span>}
+                    {pet.isStarter && <span className="v2-pt-st-lock-tag">主宠</span>}
                     {isTargetSlot && !pet.isStarter && (
                       <span className="v2-pt-st-target-tag">互换位</span>
                     )}
@@ -435,7 +437,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
             </div>
           </div>
 
-          {/* Airy 2-Row Toolbar: Row 1 Search & Mode Toggles, Row 2 Spaced Element Filter Pills */}
+          {/* Airy 2-Row Toolbar: Row 1 Search + 3 Sort Pills + Bulk Release, Row 2 Element Filter Pills */}
           <div className="v2-pt-st-toolbar">
             <div className="v2-pt-st-toolbar-row">
               <div className="v2-pt-st-search">
@@ -471,30 +473,41 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
               </div>
 
               <div className="v2-pt-st-tools-right">
-                <button type="button" className="v2-pt-chip v2-pt-chip--sky" onClick={cycleSort}>
-                  <span className="v2-pt-chip-art" aria-hidden="true">
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
-                  </span>
-                  <span className="v2-pt-chip-txt">排序：{currentSortLabel}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`v2-pt-chip${protectHighValue ? ' v2-pt-chip--active' : ''}`}
-                  onClick={() => {
-                    audio.playSfx('click');
-                    setProtectHighValue((v) => !v);
-                  }}
-                >
-                  <span className="v2-pt-chip-art" aria-hidden="true">
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
-                  </span>
-                  <span className="v2-pt-chip-txt">{protectHighValue ? '珍稀保护：开' : '珍稀保护：关'}</span>
-                </button>
+                {/* 3 Direct Painted Sort Pills (`按等级 / 按品阶 / 异色优先`, #41) */}
+                <div className="v2-pt-st-sort-group" role="group" aria-label="排序方式">
+                  {SORT_PILLS.map((s) => (
+                    <button
+                      key={s.key}
+                      type="button"
+                      data-v2-storage-sort={s.key}
+                      className={`v2-pt-chip v2-pt-chip--sky${sortBy === s.key ? ' v2-pt-chip--active' : ''}`}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setSortBy(s.key);
+                        setPage(1);
+                      }}
+                    >
+                      <span className="v2-pt-chip-art" aria-hidden="true">
+                        <img
+                          src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                          alt=""
+                          className="v2-pt-chip-cap"
+                        />
+                        <img
+                          src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                          alt=""
+                          className="v2-pt-chip-mid"
+                        />
+                        <img
+                          src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                          alt=""
+                          className="v2-pt-chip-cap"
+                        />
+                      </span>
+                      <span className="v2-pt-chip-txt">{s.label}</span>
+                    </button>
+                  ))}
+                </div>
 
                 <button
                   type="button"
@@ -508,9 +521,21 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                   }}
                 >
                   <span className="v2-pt-chip-art" aria-hidden="true">
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
+                    <img
+                      src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                      alt=""
+                      className="v2-pt-chip-cap"
+                    />
+                    <img
+                      src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                      alt=""
+                      className="v2-pt-chip-mid"
+                    />
+                    <img
+                      src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                      alt=""
+                      className="v2-pt-chip-cap"
+                    />
                   </span>
                   <span className="v2-pt-chip-txt">{releaseMode ? '退出放生' : '批量放生'}</span>
                 </button>
@@ -530,9 +555,21 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                   }}
                 >
                   <span className="v2-pt-chip-art" aria-hidden="true">
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
+                    <img
+                      src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                      alt=""
+                      className="v2-pt-chip-cap"
+                    />
+                    <img
+                      src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                      alt=""
+                      className="v2-pt-chip-mid"
+                    />
+                    <img
+                      src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                      alt=""
+                      className="v2-pt-chip-cap"
+                    />
                   </span>
                   <span className="v2-pt-chip-txt">{el === 'ALL' ? '全部' : el}</span>
                 </button>
@@ -550,10 +587,11 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                   {pageItems.map((inst) => {
                     const dispId = getDisplaySpeciesId(inst);
                     const shiny = isSpriteShiny(inst);
+                    const shinyFilter = getSpriteShinyFilter(dispId, shiny);
                     const isSel =
                       selectedPet?.zone === 'storage' && selectedPet.inst.uid === inst.uid;
                     const isCheckedBulk = bulkReleaseUids.includes(inst.uid);
-                    const protectedPet = isReleaseProtected(inst);
+                    const protectReason = getReleaseProtectionReason(inst);
                     const cp = calcPetCp(inst, costumeBonus);
 
                     return (
@@ -563,22 +601,23 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                         draggable={!releaseMode}
                         onDragStart={() => setDragItem({ zone: 'storage', uid: inst.uid })}
                         data-v2-storage-uid={inst.uid}
-                        className={`v2-pt-st-cell${isSel ? ' v2-pt-st-cell--sel' : ''}${isCheckedBulk ? ' v2-pt-st-cell--bulk' : ''}`}
+                        className={`v2-pt-st-cell${isSel ? ' v2-pt-st-cell--sel' : ''}${isCheckedBulk ? ' v2-pt-st-cell--bulk' : ''}${releaseMode && protectReason ? ' v2-pt-st-cell--locked' : ''}`}
                         style={getSunnyTile9SliceStyle(11, 8)}
                         onClick={() => {
-                          audio.playSfx('click');
                           if (releaseMode) {
-                            if (protectedPet) {
+                            if (protectReason) {
                               audio.playSfx('errorBuzz');
-                              onToast(`「${getV2PetName(inst)}」受满级/异色保护，如需放生请先关闭珍稀保护。`);
+                              onToast(`「${getV2PetName(inst)}」：${protectReason}！`);
                               return;
                             }
+                            audio.playSfx('click');
                             setBulkReleaseUids((prev) =>
                               prev.includes(inst.uid)
                                 ? prev.filter((u) => u !== inst.uid)
                                 : [...prev, inst.uid],
                             );
                           } else {
+                            audio.playSfx('click');
                             setSelectedRef({ zone: 'storage', uid: inst.uid });
                           }
                         }}
@@ -600,6 +639,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                             src={assetUrl(getSpriteAssetPath(dispId, shiny))}
                             alt={getV2PetName(inst)}
                             className="v2-pt-st-cell-img"
+                            style={shinyFilter ? { filter: shinyFilter } : undefined}
                           />
                         </div>
                         <span className="v2-pt-st-cell-name">{getV2PetName(inst)}</span>
@@ -610,6 +650,9 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                             className="v2-pt-st-shiny-star"
                           />
                         )}
+                        {protectReason && (
+                          <span className="v2-pt-st-protect-badge">保护</span>
+                        )}
                         {releaseMode && isCheckedBulk && (
                           <span className="v2-pt-st-bulk-mark">已选</span>
                         )}
@@ -619,12 +662,12 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                 </div>
               )}
 
-              {/* Bottom Pagination / Bulk Confirm Bar (hide dead pager buttons when <= 1 page!) */}
+              {/* Bottom Pagination / Bulk Confirm Bar */}
               {(releaseMode || totalPages > 1) && (
                 <div className="v2-pt-st-pager">
                   {releaseMode ? (
                     <div className="v2-pt-st-bulk-bar">
-                      <span>已选待放生：{bulkReleaseUids.length} 只</span>
+                      <span>已选待放生：{bulkReleaseUids.length} 只（Lv.100/五品异色/主宠已自动保护）</span>
                       <ActionPlateButton
                         tone="crimson"
                         size="sm"
@@ -635,27 +678,25 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                     </div>
                   ) : (
                     <>
-                      {clampedPage > 1 && (
-                        <button
-                          type="button"
-                          className="v2-pt-page-btn"
-                          onClick={() => setPage((p) => Math.max(1, p - 1))}
-                        >
-                          ‹ 上一页
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="v2-pt-page-btn"
+                        disabled={clampedPage <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      >
+                        上一页
+                      </button>
                       <span className="v2-pt-page-num">
                         第 {clampedPage} / {totalPages} 页
                       </span>
-                      {clampedPage < totalPages && (
-                        <button
-                          type="button"
-                          className="v2-pt-page-btn"
-                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                        >
-                          下一页 ›
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="v2-pt-page-btn"
+                        disabled={clampedPage >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      >
+                        下一页
+                      </button>
                     </>
                   )}
                 </div>
@@ -663,119 +704,137 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
             </div>
 
             {/* Right Selected Pet Inspector */}
-            <div className="v2-pt-st-inspector" style={getSunnyTile9SliceStyle(16, 12)}>
-              {selectedPet ? (() => {
-                const inst = selectedPet.inst;
-                const sp = getSpecies(inst.speciesId);
-                const dispId = getDisplaySpeciesId(inst);
-                const shiny = isSpriteShiny(inst);
-                const stats = calcStats(inst, costumeBonus);
-                const cp = calcPetCp(inst, costumeBonus);
-                const protectedPet = isReleaseProtected(inst);
+            <div className="v2-pt-st-inspector" style={getSunnyTile9SliceStyle(15, 10)}>
+              {selectedPet ? (
+                (() => {
+                  const inst = selectedPet.inst;
+                  const sp = getSpecies(inst.speciesId);
+                  const dispId = getDisplaySpeciesId(inst);
+                  const shiny = isSpriteShiny(inst);
+                  const stats = calcStats(inst, costumeBonus);
+                  const cp = calcPetCp(inst, costumeBonus);
+                  const protectReason = getReleaseProtectionReason(inst);
 
-                return (
-                  <div className="v2-pt-st-insp-inner">
-                    <div className="v2-pt-st-insp-head">
-                      <div>
-                        <div className="v2-pt-st-insp-name">
-                          {getV2PetName(inst)}
-                          {shiny && <span className="v2-pt-shiny-tag">异色</span>}
-                          <span className="v2-pt-st-insp-zone">
-                            {selectedPet.zone === 'party' ? '随身中' : '仓库中'}
-                          </span>
+                  return (
+                    <div className="v2-pt-st-insp-inner">
+                      <div className="v2-pt-st-insp-head">
+                        <div className="v2-pt-st-insp-title-wrap">
+                          <div className="v2-pt-st-insp-name">
+                            <span>{getV2PetName(inst)}</span>
+                            {shiny && <span className="v2-pt-shiny-tag">异色</span>}
+                            <span className="v2-pt-st-insp-zone">
+                              {selectedPet.zone === 'party' ? '随身中' : '仓库中'}
+                            </span>
+                          </div>
+                          <div className="v2-pt-st-insp-sub">
+                            Lv.{inst.level} · {inst.gender === 'F' ? '♀' : '♂'} · 性格 {inst.nature}
+                          </div>
                         </div>
-                        <div className="v2-pt-st-insp-sub">
-                          Lv.{inst.level} · {inst.gender === 'F' ? '♀' : '♂'} · 性格 {inst.nature}
+                        <div className="v2-pt-st-insp-orbs">
+                          {sp.types.map((t) => (
+                            <ElementOrbBadge key={t} element={t} size={26} />
+                          ))}
                         </div>
                       </div>
-                      <div className="v2-pt-st-insp-orbs">
-                        {sp.types.map((t) => (
-                          <ElementOrbBadge key={t} element={t} size={28} />
-                        ))}
-                      </div>
-                    </div>
 
-                    <div className="v2-pt-st-insp-stage">
-                      <div className="v2-pt-st-insp-halo" aria-hidden="true" />
-                      <img
-                        src={assetUrl(resolveV2PedestalPath(sp.types[0]))}
-                        alt=""
-                        className="v2-pt-st-insp-pedestal"
-                        aria-hidden="true"
-                      />
-                      <OpticalSprite
-                        canonicalPath={getSpriteAssetPath(dispId, shiny)}
-                        alt={getV2PetName(inst)}
-                        targetHeight={144}
-                        maxCanvasHeight={164}
-                      />
-                    </div>
-
-                    <div className="v2-pt-st-insp-stats">
-                      <span>战力 <strong>{cp}</strong></span>
-                      <span>品阶 <strong>{inst.crownGrade}品</strong></span>
-                      <span>体力 <strong>{stats.hp}</strong></span>
-                      <span>攻击 <strong>{stats.atk}</strong></span>
-                      <span>特攻 <strong>{stats.spatk}</strong></span>
-                      <span>速度 <strong>{stats.spd}</strong></span>
-                    </div>
-
-                    <div className="v2-pt-st-insp-actions">
-                      {selectedPet.zone === 'storage' ? (
-                        <>
-                          {save.party.length < MAX_PARTY_SIZE ? (
-                            <ActionPlateButton
-                              tone="gold"
-                              size="sm"
-                              label="取出加入队伍"
-                              dataAttrs={{ 'data-v2-storage-withdraw': 'true' }}
-                              onClick={() => handleWithdraw(inst.uid)}
-                            />
-                          ) : (
-                            <ActionPlateButton
-                              tone="gold"
-                              size="sm"
-                              label={`与 ${safePartyIdx + 1} 号位互换`}
-                              disabled={Boolean(targetSwapPartyPet?.isStarter)}
-                              dataAttrs={{ 'data-v2-storage-swap': 'true' }}
-                              onClick={() => handleSwapWithPartySlot(inst.uid, safePartyIdx)}
-                            />
-                          )}
-                          {protectedPet ? (
-                            <button
-                              type="button"
-                              className="v2-pt-st-protect-note"
-                              onClick={() => {
-                                audio.playSfx('click');
-                                setProtectHighValue(false);
-                                onToast('已临时关闭珍稀保护，放生前仍需二次确认。');
-                              }}
-                            >
-                              ★ 珍稀保护中（点此解锁）
-                            </button>
-                          ) : (
-                            <ActionPlateButton
-                              tone="crimson"
-                              size="sm"
-                              label="放生精灵"
-                              onClick={() => setPendingRelease(inst)}
-                            />
-                          )}
-                        </>
-                      ) : (
-                        <ActionPlateButton
-                          tone="sapphire"
-                          size="sm"
-                          label={inst.isStarter ? '伴生主宠不可存入' : '存入精灵仓库'}
-                          disabled={Boolean(inst.isStarter) || save.party.length <= 1}
-                          dataAttrs={{ 'data-v2-storage-deposit': 'true' }}
-                          onClick={() => handleDeposit(inst.uid)}
+                      <div className="v2-pt-st-insp-stage">
+                        <div className="v2-pt-st-insp-halo" aria-hidden="true" />
+                        <img
+                          src={assetUrl(resolveV2PedestalPath(sp.types[0]))}
+                          alt=""
+                          className="v2-pt-st-insp-pedestal"
+                          aria-hidden="true"
                         />
-                      )}
+                        <OpticalSprite
+                          canonicalPath={getSpriteAssetPath(dispId, shiny)}
+                          speciesId={dispId}
+                          isShiny={shiny}
+                          alt={getV2PetName(inst)}
+                          targetHeight={116}
+                          maxCanvasHeight={132}
+                        />
+                      </div>
+
+                      <div className="v2-pt-st-insp-stats">
+                        <span>
+                          战力 <strong>{cp}</strong>
+                        </span>
+                        <span>
+                          品阶 <strong>{inst.crownGrade}品</strong>
+                        </span>
+                        <span>
+                          体力 <strong>{stats.hp}</strong>
+                        </span>
+                        <span>
+                          攻击 <strong>{stats.atk}</strong>
+                        </span>
+                        <span>
+                          特攻 <strong>{stats.spatk}</strong>
+                        </span>
+                        <span>
+                          速度 <strong>{stats.spd}</strong>
+                        </span>
+                      </div>
+
+                      <div className="v2-pt-st-insp-actions">
+                        {selectedPet.zone === 'storage' ? (
+                          <>
+                            {save.party.length < MAX_PARTY_SIZE ? (
+                              <ActionPlateButton
+                                tone="gold"
+                                size="sm"
+                                label="取出加入队伍"
+                                dataAttrs={{ 'data-v2-storage-withdraw': 'true' }}
+                                onClick={() => handleWithdraw(inst.uid)}
+                              />
+                            ) : (
+                              <ActionPlateButton
+                                tone="gold"
+                                size="sm"
+                                label={`与 ${safePartyIdx + 1} 号位互换`}
+                                disabled={Boolean(targetSwapPartyPet?.isStarter)}
+                                dataAttrs={{ 'data-v2-storage-swap': 'true' }}
+                                onClick={() => handleSwapWithPartySlot(inst.uid, safePartyIdx)}
+                              />
+                            )}
+                            {protectReason ? (
+                              <>
+                                <ActionPlateButton
+                                  tone="crimson"
+                                  size="sm"
+                                  label="受保护不可放生"
+                                  disabled={true}
+                                  dataAttrs={{ 'data-v2-storage-release-locked': 'true' }}
+                                  onClick={() => {}}
+                                />
+                                <div className="v2-pt-st-protect-warn" role="status">
+                                  {protectReason}
+                                </div>
+                              </>
+                            ) : (
+                              <ActionPlateButton
+                                tone="crimson"
+                                size="sm"
+                                label="放生精灵"
+                                onClick={() => setPendingRelease(inst)}
+                              />
+                            )}
+                          </>
+                        ) : (
+                          <ActionPlateButton
+                            tone="sapphire"
+                            size="sm"
+                            label={inst.isStarter ? '伴生主宠不可存入' : '存入精灵仓库'}
+                            disabled={Boolean(inst.isStarter) || save.party.length <= 1}
+                            dataAttrs={{ 'data-v2-storage-deposit': 'true' }}
+                            onClick={() => handleDeposit(inst.uid)}
+                          />
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })() : (
+                  );
+                })()
+              ) : (
                 <div className="v2-pt-st-empty">请选择一只精灵查看详情</div>
               )}
             </div>
@@ -785,7 +844,12 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
 
       {/* Painted Release Confirmation Dialog */}
       {(pendingRelease || pendingBulkRelease) && (
-        <div className="v2-pt-confirm-backdrop" role="alertdialog" aria-modal="true" aria-label="确认放生精灵">
+        <div
+          className="v2-pt-confirm-backdrop"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="确认放生精灵"
+        >
           <div className="v2-pt-confirm-shell">
             <div className="v2-pt-confirm-ribbon" aria-hidden="true">
               <img
@@ -795,7 +859,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
               />
               <h3 className="v2-pt-confirm-title">确认放生精灵？</h3>
             </div>
-            <div className="v2-pt-confirm-card" style={getSunnyTile9SliceStyle(18, 16)}>
+            <div className="v2-pt-confirm-card" style={getSunnyTile9SliceStyle(18, 14)}>
               <p className="v2-pt-confirm-body">
                 {pendingRelease
                   ? `放生后「${getV2PetName(pendingRelease)}」（Lv.${pendingRelease.level}）将回归野外且不可撤销，确定放生吗？`

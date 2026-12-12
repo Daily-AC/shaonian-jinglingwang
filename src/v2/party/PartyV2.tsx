@@ -1,21 +1,29 @@
 /**
  * Clean-Room V2 4.1 Companion Party Handbook (`PartyV2`).
  *
- * Faithful sunny shonen re-creation of 2013 `精灵背包` (Cells 01–06 of
- * `sheet_ref_pet_and_shops.jpg`) governed strictly by `docs/v2-art-bible.md`:
- * - Left column: 6-slot sunlit active party roster (drag reorder + one-click lead swap + Storage CTA)
- * - Center stage: OpticalSprite on painted elemental pedestal + top friendship & 6-star rating rule
- *   drawer + upper-left `最高形态 / 跟随 / 仓库` vertical shortcut buttons + CP & EXP bar + Evolve CTA
- * - Right folio: 4 painted bookmark tabs — `精灵资料`, `精灵能力` (6-axis SVG radar + EV bars),
- *   `精灵技能` (4 exact 2.805:1 elemental skill plates -> `SkillAwakenV2`), and `精灵道具`
- *   (classic 2013 3×4 = 12 sunlit cream slots with real `applyPetItemToV2Save` execution!)
+ * Faithful sunny shonen re-creation of 2014 `精灵背包` governed strictly by `docs/v2-art-bible.md`:
+ * - Left column: 6 sunlit Pokéball party strips (portrait with shiny tint, gender, Lv, HP bar,
+ *   lead ribbon, 1-click "设为首发", drag reorder) + `精灵仓库 (N)` button.
+ * - Center stage: Living breathing/bobbing animated `OpticalSprite` on painted elemental pedestal
+ *   with 5 gold/rainbow crowns below feet, top intimacy + 6-star checklist trigger, left-edge
+ *   3 chunky controls (accurate stage toggle hidden on base stage / 跟随 / 放大·还原),
+ *   and bottom Pet Name + Shiny + Element Orbs + CP + EXP + Evolve CTA.
+ * - Bottom 4 classic tabs spanning Center + Right: `精灵资料 / 精灵能力 / 精灵技能 / 精灵道具`.
+ * - Right folio (4 clean, filled, zero-void views):
+ *   1. `info`: 4-row sculpted info stack + 6-star achievement bar + bio/obtain card
+ *   2. `stats`: Large luminous 6-axis hexagon SVG radar + 6 stat/IV/EV bars + `分配努力值` CTA
+ *   3. `skills`: 4 exact 2.805:1 equipped skill plates + 1-line move/matchup bar + direct
+ *      scrollable learnable skill pool with 1-click instant add/swap (zero modal detour!)
+ *   4. `items`: Filter pills + 3×3 sunlit item grid + crisp pager + wide bottom action bar
+ *      with editable number input + `-`/`+`/`最大` (uncapped donuts & batch level-up dishes)
+ *      + painted preset nature pills (zero native `<select>`!).
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { ItemDef, StatKey, Stats } from '../../data/types.ts';
+import type { ItemDef, SkillDef, StatKey, Stats } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
-import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
-import { ALL_ITEMS, getNature, ITEMS } from '../../data/world.ts';
+import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
+import { ALL_ITEMS, getNature, ITEMS, NATURES } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import {
   calcPetCp,
@@ -24,9 +32,12 @@ import {
   expForLevel,
   getDisplaySpeciesId,
   getTotalEvs,
+  getUnlockedSkillsAtLevel,
+  isMaxIvs,
   isSpriteShiny,
   MAX_EV_SINGLE,
   MAX_EV_TOTAL,
+  MAX_IV,
   MAX_LEVEL,
   MAX_PARTY_SIZE,
   toggleDisplayStage,
@@ -54,11 +65,9 @@ import {
   getV2PetName,
   resolveV2PedestalPath,
   resolveV2SkillPlateFamily,
-  V2_PRESET_NATURES,
   V2_STAT_META,
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
-import { SkillAwakenV2 } from './SkillAwakenV2.tsx';
 import { SpriteStorageV2 } from './SpriteStorageV2.tsx';
 import './PartyV2.css';
 
@@ -90,6 +99,15 @@ const ITEM_FILTERS: ReadonlyArray<{ key: ItemSubFilter; label: string }> = [
   { key: 'heal', label: '回复' },
 ];
 
+const STAT_AXIS_LABEL: Record<StatKey, string> = {
+  hp: 'HP',
+  atk: '攻击',
+  def: '防御',
+  spatk: '特攻',
+  spdef: '特防',
+  spd: '速度',
+};
+
 const BATTLE_STAT_LABEL: Record<string, string> = {
   atk: '攻击',
   def: '防御',
@@ -97,6 +115,19 @@ const BATTLE_STAT_LABEL: Record<string, string> = {
   spdef: '特防',
   spd: '速度',
 };
+
+const CORE_NATURE_PRESETS: ReadonlyArray<string> = [
+  '固执Ⅱ',
+  '谨慎Ⅱ',
+  '大胆Ⅱ',
+  '淘气Ⅱ',
+  '安静Ⅱ',
+  '慎重Ⅱ',
+  '寂寞Ⅱ',
+  '温和Ⅱ',
+];
+
+const ITEMS_PER_PAGE = 9;
 
 function isUsablePartyItem(item: ItemDef): boolean {
   return Boolean(
@@ -135,18 +166,155 @@ function getHpTier(hp: number, maxHp: number): 'high' | 'mid' | 'low' {
   return 'low';
 }
 
-/** Sunlit 6-Axis Radar Chart (honoring 2013 `02 | 精灵背包-精灵能力六维图` in bright daylight). */
-const SunnyStatRadarChart: React.FC<{ stats: Stats; ratios: Stats }> = ({ stats, ratios }) => {
-  const cx = 138;
-  const cy = 104;
-  const radius = 66;
-  const axes: ReadonlyArray<{ key: StatKey; label: string; angle: number }> = [
-    { key: 'hp', label: '体力', angle: -Math.PI / 2 },
-    { key: 'spatk', label: '特攻', angle: -Math.PI / 6 },
-    { key: 'spdef', label: '特防', angle: Math.PI / 6 },
-    { key: 'spd', label: '速度', angle: Math.PI / 2 },
-    { key: 'def', label: '防御', angle: (5 * Math.PI) / 6 },
-    { key: 'atk', label: '攻击', angle: (-5 * Math.PI) / 6 },
+function formatNatureDelta(natureName: string): string {
+  const nat = getNature(natureName);
+  if (nat.plus && nat.minus) {
+    const p = BATTLE_STAT_LABEL[nat.plus] ?? nat.plus;
+    const m = BATTLE_STAT_LABEL[nat.minus] ?? nat.minus;
+    return `${p}+${Math.round((nat.plusMult - 1) * 100)}% ${m}-${Math.round((1 - nat.minusMult) * 100)}%`;
+  }
+  return '六维均衡成长';
+}
+
+function buildNaturePresetChoices(currentNature: string, recommendedNature: string): string[] {
+  const out: string[] = [];
+  const pushUnique = (name: string | null | undefined) => {
+    if (!name || !NATURES[name] || out.includes(name)) return;
+    out.push(name);
+  };
+  pushUnique(getNextUpgradedNature(currentNature));
+  const recT2 = `${recommendedNature}Ⅱ`;
+  pushUnique(NATURES[recT2] ? recT2 : recommendedNature);
+  for (const preset of CORE_NATURE_PRESETS) {
+    if (out.length >= 8) break;
+    pushUnique(preset);
+  }
+  return out.slice(0, 8);
+}
+
+function resolvePartyMaxBatchQty(
+  item: ItemDef,
+  pet: V2SaveState['party'][number],
+  owned: number,
+  evStat: StatKey,
+  costumeBonus: ReturnType<typeof getV2CostumeBonus>,
+): number {
+  if (owned <= 0) return 0;
+  // Uncapped donuts (#36): let players batch-feed up to full owned stack
+  if (item.expAmount) {
+    return pet.level >= MAX_LEVEL ? 0 : owned;
+  }
+  // Batch level-up dishes (#35): feed up to Lv.100 in one go
+  if (item.levelUpOne) {
+    return Math.min(owned, Math.max(0, MAX_LEVEL - pet.level));
+  }
+  // Batch IV stones until all 6 IVs hit 31
+  if (item.ivBoost) {
+    if (isMaxIvs(pet.ivs)) return 0;
+    const minIv = Math.min(
+      pet.ivs.hp,
+      pet.ivs.atk,
+      pet.ivs.def,
+      pet.ivs.spatk,
+      pet.ivs.spdef,
+      pet.ivs.spd,
+    );
+    const needed = Math.max(1, Math.ceil((MAX_IV - minIv) / item.ivBoost));
+    return Math.min(owned, needed);
+  }
+  return computeMaxUsableQty(item, pet, owned, evStat, costumeBonus);
+}
+
+/** Crisp 5-Crown Quality Row (4 Gold + 1 Rainbow Crystal at Grade 5 / Shiny). */
+const PetCrownRow: React.FC<{ grade: number; shiny: boolean }> = ({ grade, shiny }) => {
+  const effectiveGrade = shiny ? 5 : Math.max(1, Math.min(5, grade));
+  return (
+    <div className="v2-pt-crown-row" aria-label={`${effectiveGrade}品皇冠${shiny ? '异色' : ''}`}>
+      {[0, 1, 2, 3, 4].map((idx) => {
+        const lit = idx < effectiveGrade;
+        const isRainbow = idx === 4 && (effectiveGrade >= 5 || shiny);
+        const gradId = isRainbow ? 'v2PtCrownRainbow' : `v2PtCrownGold${idx}`;
+        return (
+          <svg
+            key={idx}
+            viewBox="0 0 28 22"
+            className={`v2-pt-crown-svg${lit ? '' : ' v2-pt-crown-svg--dim'}${isRainbow ? ' v2-pt-crown-svg--rainbow' : ''}`}
+            aria-hidden="true"
+          >
+            <defs>
+              {isRainbow ? (
+                <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#FF5E99" />
+                  <stop offset="28%" stopColor="#FFE047" />
+                  <stop offset="56%" stopColor="#4ADE80" />
+                  <stop offset="80%" stopColor="#38BDF8" />
+                  <stop offset="100%" stopColor="#A855F7" />
+                </linearGradient>
+              ) : (
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#FFF08A" />
+                  <stop offset="55%" stopColor="#FFB800" />
+                  <stop offset="100%" stopColor="#C86D05" />
+                </linearGradient>
+              )}
+            </defs>
+            <path
+              d="M3 18L1.5 6.5L8.2 11.2L14 3.2L19.8 11.2L26.5 6.5L25 18H3Z"
+              fill={lit ? `url(#${gradId})` : '#E7D5AE'}
+              stroke="#3E1F0D"
+              strokeWidth="2.1"
+              strokeLinejoin="round"
+            />
+            <rect
+              x="3.5"
+              y="17.2"
+              width="21"
+              height="3.2"
+              rx="1.4"
+              fill={lit ? (isRainbow ? '#FEF08A' : '#E08A08') : '#D4BE90'}
+              stroke="#3E1F0D"
+              strokeWidth="1.7"
+            />
+            {lit && (
+              <circle
+                cx="14"
+                cy="13.2"
+                r="2.1"
+                fill={isRainbow ? '#FFFFFF' : '#FF5A36'}
+                stroke="#3E1F0D"
+                strokeWidth="1"
+              />
+            )}
+          </svg>
+        );
+      })}
+    </div>
+  );
+};
+
+/** Luminous 6-Axis Hexagon SVG Radar Chart (honoring `modal_13_pet_bag_radar_wuyang.png`). */
+const SunnyStatRadarChart: React.FC<{ stats: Stats; ratios: Stats; evs: Stats }> = ({
+  stats,
+  ratios,
+  evs,
+}) => {
+  const cx = 178;
+  const cy = 118;
+  const radius = 74;
+  const axes: ReadonlyArray<{
+    key: StatKey;
+    label: string;
+    angle: number;
+    badgeX: number;
+    badgeY: number;
+    valY: number;
+  }> = [
+    { key: 'hp', label: 'HP', angle: -Math.PI / 2, badgeX: 178, badgeY: 13, valY: 36 },
+    { key: 'spatk', label: '特攻', angle: -Math.PI / 6, badgeX: 300, badgeY: 70, valY: 94 },
+    { key: 'spdef', label: '特防', angle: Math.PI / 6, badgeX: 300, badgeY: 158, valY: 182 },
+    { key: 'spd', label: '速度', angle: Math.PI / 2, badgeX: 178, badgeY: 206, valY: 229 },
+    { key: 'def', label: '防御', angle: (5 * Math.PI) / 6, badgeX: 56, badgeY: 158, valY: 182 },
+    { key: 'atk', label: '攻击', angle: (-5 * Math.PI) / 6, badgeX: 56, badgeY: 70, valY: 94 },
   ];
 
   const pt = (angle: number, frac: number): [number, number] => [
@@ -154,28 +322,39 @@ const SunnyStatRadarChart: React.FC<{ stats: Stats; ratios: Stats }> = ({ stats,
     cy + Math.sin(angle) * radius * frac,
   ];
 
-  const ringPolys = [1, 0.68, 0.36].map((r) =>
+  const ringPolys = [1, 0.67, 0.34].map((r) =>
     axes.map((a) => pt(a.angle, r).map((v) => v.toFixed(1)).join(',')).join(' '),
   );
 
+  const statFraction = (key: StatKey): number => {
+    const baseRatio = ratios[key] ?? 0.55;
+    const evBoost = (evs[key] / MAX_EV_SINGLE) * 0.14;
+    return Math.max(0.24, Math.min(1, baseRatio + evBoost));
+  };
+
   const dataPoly = axes
-    .map((a) => {
-      const ratio = Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55));
-      return pt(a.angle, ratio).map((v) => v.toFixed(1)).join(',');
-    })
+    .map((a) => pt(a.angle, statFraction(a.key)).map((v) => v.toFixed(1)).join(','))
     .join(' ');
 
   return (
     <svg
-      viewBox="0 0 276 212"
+      viewBox="0 0 356 236"
       className="v2-pt-radar-svg"
       role="img"
       aria-label="精灵六维能力雷达图"
     >
       <defs>
+        <radialGradient id="v2PtRadarBg" cx="50%" cy="50%" r="58%">
+          <stop offset="0%" stopColor="#FFFDF2" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#FDEAB8" stopOpacity="0.82" />
+        </radialGradient>
         <linearGradient id="v2PtRadarFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.62" />
-          <stop offset="100%" stopColor="#2563EB" stopOpacity="0.42" />
+          <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="#2563EB" stopOpacity="0.48" />
+        </linearGradient>
+        <linearGradient id="v2PtAxisBadge" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFE580" />
+          <stop offset="100%" stopColor="#F5A623" />
         </linearGradient>
       </defs>
 
@@ -183,9 +362,10 @@ const SunnyStatRadarChart: React.FC<{ stats: Stats; ratios: Stats }> = ({ stats,
         <polygon
           key={i}
           points={pts}
-          fill={i === 0 ? 'rgba(255, 245, 214, 0.72)' : 'none'}
-          stroke={i === 0 ? '#D49A3A' : 'rgba(196, 146, 62, 0.45)'}
-          strokeWidth={i === 0 ? 1.8 : 1}
+          fill={i === 0 ? 'url(#v2PtRadarBg)' : 'none'}
+          stroke={i === 0 ? '#D98E24' : 'rgba(196, 146, 62, 0.45)'}
+          strokeWidth={i === 0 ? 2.4 : 1.1}
+          strokeLinejoin="round"
         />
       ))}
 
@@ -198,8 +378,8 @@ const SunnyStatRadarChart: React.FC<{ stats: Stats; ratios: Stats }> = ({ stats,
             y1={cy}
             x2={x}
             y2={y}
-            stroke="rgba(196, 146, 62, 0.45)"
-            strokeWidth="1"
+            stroke="rgba(196, 146, 62, 0.55)"
+            strokeWidth="1.2"
           />
         );
       })}
@@ -208,28 +388,36 @@ const SunnyStatRadarChart: React.FC<{ stats: Stats; ratios: Stats }> = ({ stats,
         points={dataPoly}
         fill="url(#v2PtRadarFill)"
         stroke="#0284C7"
-        strokeWidth="2.2"
+        strokeWidth="2.4"
         strokeLinejoin="round"
       />
 
       {axes.map((a) => {
-        const ratio = Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55));
-        const [dx, dy] = pt(a.angle, ratio);
-        const [lx, ly] = pt(a.angle, 1.36);
+        const [dx, dy] = pt(a.angle, statFraction(a.key));
         return (
           <g key={a.key}>
-            <circle cx={dx} cy={dy} r="3.6" fill="#FFB800" stroke="#3E1F0D" strokeWidth="1.4" />
+            <circle cx={dx} cy={dy} r="4" fill="#FFB800" stroke="#3E1F0D" strokeWidth="1.6" />
+            <rect
+              x={a.badgeX - 24}
+              y={a.badgeY - 10}
+              width="48"
+              height="20"
+              rx="10"
+              fill="url(#v2PtAxisBadge)"
+              stroke="#6B3810"
+              strokeWidth="1.5"
+            />
             <text
-              x={lx}
-              y={ly - 4}
+              x={a.badgeX}
+              y={a.badgeY + 4}
               textAnchor="middle"
               className="v2-pt-radar-lbl"
             >
               {a.label}
             </text>
             <text
-              x={lx}
-              y={ly + 11}
+              x={a.badgeX}
+              y={a.valY}
               textAnchor="middle"
               className="v2-pt-radar-val"
             >
@@ -255,20 +443,24 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const [selectedUid, setSelectedUid] = useState<string>(
     () => save.followUid ?? save.party[0]?.uid ?? '',
   );
-  const [tab, setTab] = useState<PartyV2Tab>(initialTab);
-  const [showStorage, setShowStorage] = useState(initialView === 'storage');
-  const [awakenSlot, setAwakenSlot] = useState<number | null>(
-    initialView === 'skill_awaken' ? 0 : null,
+  // Route legacy `initialView === 'skill_awaken'` directly into the 1-step `skills` tab
+  const [tab, setTab] = useState<PartyV2Tab>(
+    initialView === 'skill_awaken' ? 'skills' : initialTab,
   );
+  const [showStorage, setShowStorage] = useState(initialView === 'storage');
   const [showSixStar, setShowSixStar] = useState(false);
+  const [hoverSixStar, setHoverSixStar] = useState(false);
+  const [heroZoomed, setHeroZoomed] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [selectedSkillSlot, setSelectedSkillSlot] = useState<number>(0);
+  const [hoverSkillId, setHoverSkillId] = useState<string | null>(null);
 
   // Items tab state
   const [itemFilter, setItemFilter] = useState<ItemSubFilter>('all');
   const [itemPage, setItemPage] = useState(1);
   const [selectedItemId, setSelectedItemId] = useState<string>('donut_small');
   const [itemQty, setItemQty] = useState(1);
+  const [qtyText, setQtyText] = useState('1');
   const [evStat, setEvStat] = useState<StatKey>('atk');
   const [targetNature, setTargetNature] = useState<string>('固执Ⅱ');
   const [feedbackPop, setFeedbackPop] = useState<{ seq: number; text: string } | null>(null);
@@ -282,10 +474,22 @@ export const PartyV2: React.FC<PartyV2Props> = ({
     audio.playSfx('pageFlip');
   }, []);
 
-  useV2FocusTrap(rootRef, !showStorage && awakenSlot === null);
+  // Sync pet-specific selections when switching party members
+  useEffect(() => {
+    if (!selected) return;
+    const sp = getSpecies(selected.speciesId);
+    const presets = buildNaturePresetChoices(selected.nature, sp.recommendedNature);
+    setTargetNature(presets[0] ?? '固执Ⅱ');
+    setSelectedSkillSlot(0);
+    setHoverSkillId(null);
+    setItemQty(1);
+    setQtyText('1');
+  }, [selected?.uid]);
+
+  useV2FocusTrap(rootRef, !showStorage);
   useV2EscapeHatch(
     'v2-party-esc',
-    !showStorage && awakenSlot === null,
+    !showStorage,
     () => {
       if (showSixStar) {
         setShowSixStar(false);
@@ -305,17 +509,20 @@ export const PartyV2: React.FC<PartyV2Props> = ({
 
   const costumeBonus = getV2CostumeBonus(save);
 
-  // Items list (all usable pet items sorted by owned desc)
+  // Usable pet items sorted with owned first
   const usableItems = useMemo(() => {
     return ALL_ITEMS.filter((it) => isUsablePartyItem(it) && matchesItemSubFilter(it, itemFilter))
       .sort((a, b) => (save.items[b.id] ?? 0) - (save.items[a.id] ?? 0));
   }, [itemFilter, save.items]);
 
-  const itemTotalPages = Math.max(1, Math.ceil(usableItems.length / 12));
+  const itemTotalPages = Math.max(1, Math.ceil(usableItems.length / ITEMS_PER_PAGE));
   const clampedItemPage = Math.min(itemPage, itemTotalPages);
   const pageItemSlots = useMemo(() => {
-    const slice = usableItems.slice((clampedItemPage - 1) * 12, clampedItemPage * 12);
-    return Array.from({ length: 12 }, (_, idx) => slice[idx] ?? null);
+    const slice = usableItems.slice(
+      (clampedItemPage - 1) * ITEMS_PER_PAGE,
+      clampedItemPage * ITEMS_PER_PAGE,
+    );
+    return Array.from({ length: ITEMS_PER_PAGE }, (_, idx) => slice[idx] ?? null);
   }, [usableItems, clampedItemPage]);
 
   const activeItem: ItemDef | null = useMemo(() => {
@@ -325,6 +532,17 @@ export const PartyV2: React.FC<PartyV2Props> = ({
     return usableItems[0] ?? null;
   }, [selectedItemId, usableItems]);
 
+  const learnableSkillIds = useMemo(() => {
+    if (!selected) return [];
+    const unlocked = Array.from(
+      new Set([
+        ...selected.learnedSkillIds,
+        ...getUnlockedSkillsAtLevel(selected.speciesId, selected.level),
+      ]),
+    );
+    return unlocked.filter((id) => !selected.skillIds.includes(id));
+  }, [selected]);
+
   if (!selected) return null;
 
   const sp = getSpecies(selected.speciesId);
@@ -333,23 +551,29 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const petName = getV2PetName(selected);
   const stats = calcStats(selected, costumeBonus);
   const cp = calcPetCp(selected, costumeBonus);
-  const nature = getNature(selected.nature);
   const expCap = expForLevel(selected.level);
   const expPct =
     selected.level >= MAX_LEVEL
       ? 100
       : Math.min(100, Math.round((selected.exp / Math.max(1, expCap)) * 100));
   const isFollowing = (save.followUid ?? save.party[0]?.uid) === selected.uid;
-  const isEvolved = sp.id !== sp.baseStageId;
-  const isShowingBase = dispId === sp.baseStageId && isEvolved;
+  const hasEarlierStage = sp.id !== sp.baseStageId;
+  const isShowingBaby = hasEarlierStage && dispId === sp.baseStageId;
   const canEvolve = Boolean(sp.evolvesTo && selected.level >= (sp.evolveLevel ?? 999));
   const sixStar = computeV2SixStarChecklist(selected);
   const totalEv = getTotalEvs(selected.evs);
-
-  const natureSummary =
-    nature.plus && nature.minus
-      ? `${BATTLE_STAT_LABEL[nature.plus] ?? nature.plus} +${Math.round((nature.plusMult - 1) * 100)}% · ${BATTLE_STAT_LABEL[nature.minus] ?? nature.minus} -${Math.round((1 - nature.minusMult) * 100)}%`
-      : '六维均衡成长';
+  const ivSum =
+    selected.ivs.hp +
+    selected.ivs.atk +
+    selected.ivs.def +
+    selected.ivs.spatk +
+    selected.ivs.spdef +
+    selected.ivs.spd;
+  const equippedCharms = selected.charms.filter(Boolean).length;
+  const naturePresets = buildNaturePresetChoices(selected.nature, sp.recommendedNature);
+  const effectiveTargetNature = naturePresets.includes(targetNature)
+    ? targetNature
+    : (naturePresets[0] ?? '固执Ⅱ');
 
   const handleSwapPartyOrder = (fromIdx: number, toIdx: number) => {
     if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
@@ -367,42 +591,45 @@ export const PartyV2: React.FC<PartyV2Props> = ({
       return next;
     });
     audio.playSfx('click');
-    onToast(toIdx === 0 || fromIdx === 0 ? '已更新首发与大世界跟随伙伴！' : '已调整随身出战顺序！');
+    onToast(toIdx === 0 || fromIdx === 0 ? '已更新首发伙伴！' : '已调整随身出战顺序！');
   };
 
-  const handleSetFollow = () => {
+  const handleToggleFollow = () => {
     if (selected.hp <= 0) {
       audio.playSfx('errorBuzz');
-      onToast(`「${petName}」体力耗尽，请先前往治疗仪恢复后再设为首发！`);
+      onToast(`「${petName}」体力耗尽，请先前往治疗仪恢复后再跟随！`);
       return;
     }
     if (isFollowing) {
-      audio.playSfx('heartPop');
-      popBadge('正在随身跟随！');
+      const leadUid = save.party[0]?.uid;
+      if (leadUid && leadUid !== selected.uid) {
+        onUpdateSave((prev) => {
+          const next = cloneV2Save(prev);
+          next.followUid = next.party[0]?.uid;
+          return next;
+        });
+        audio.playSfx('click');
+        popBadge('已恢复首发跟随');
+        onToast(`已恢复首发伙伴随身跟随。`);
+      } else {
+        audio.playSfx('heartPop');
+        popBadge('正在随身跟随！');
+      }
       return;
     }
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
-      const idx = next.party.findIndex((p) => p.uid === selected.uid);
-      if (idx > 0) {
-        const [moved] = next.party.splice(idx, 1);
-        if (moved) next.party.unshift(moved);
-      }
       next.followUid = selected.uid;
       return next;
     });
     audio.playSfx('buff');
-    popBadge('已成为首发跟随！');
-    onToast(`「${petName}」已设为首发与大世界跟随伙伴！`);
+    popBadge('已设为随身跟随！');
+    onToast(`「${petName}」已设为大世界随身跟随伙伴！`);
   };
 
   const handleToggleStage = () => {
-    if (!isEvolved) {
-      audio.playSfx('errorBuzz');
-      onToast(`「${petName}」当前已是初始形态。`);
-      return;
-    }
-    const nextToBase = !isShowingBase;
+    if (!hasEarlierStage) return;
+    const nextToBaby = !isShowingBaby;
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
       const t = next.party.find((p) => p.uid === selected.uid);
@@ -411,11 +638,11 @@ export const PartyV2: React.FC<PartyV2Props> = ({
       return next;
     });
     audio.playSfx('buff');
-    popBadge(nextToBase ? '幼体萌态！' : '最高形态！');
+    popBadge(nextToBaby ? '已切换幼体态！' : '已切换最终态！');
     onToast(
-      nextToBase
-        ? `外观已切换为「${getSpecies(sp.baseStageId).name}」幼体萌态（战力不变）！`
-        : `已恢复「${sp.name}」最高形态！`,
+      nextToBaby
+        ? `外观已切换为「${getSpecies(sp.baseStageId).name}」幼体态（实力不变）！`
+        : `已恢复「${sp.name}」最终形态！`,
     );
   };
 
@@ -432,883 +659,1377 @@ export const PartyV2: React.FC<PartyV2Props> = ({
     onToast(res.message);
   };
 
+  // 1-step direct skill add or replace into highlighted slot
+  const handleDirectSwapSkill = (newSkillId: string) => {
+    if (selected.skillIds.includes(newSkillId)) return;
+    const newSk = getSkill(newSkillId);
+    const hasOpenSlot = selected.skillIds.length < 4;
+    const targetIdx = Math.max(0, Math.min(selectedSkillSlot, Math.max(0, selected.skillIds.length - 1)));
+    const replacedId = hasOpenSlot ? null : (selected.skillIds[targetIdx] ?? null);
+
+    onUpdateSave((prev) => {
+      const next = cloneV2Save(prev);
+      const t = next.party.find((p) => p.uid === selected.uid);
+      if (!t || t.skillIds.includes(newSkillId)) return prev;
+      if (t.skillIds.length < 4) {
+        t.skillIds.push(newSkillId);
+      } else {
+        const idx = Math.max(0, Math.min(targetIdx, t.skillIds.length - 1));
+        const prevId = t.skillIds[idx];
+        if (prevId && !t.learnedSkillIds.includes(prevId)) {
+          t.learnedSkillIds.push(prevId);
+        }
+        t.skillIds[idx] = newSkillId;
+      }
+      if (!t.learnedSkillIds.includes(newSkillId)) {
+        t.learnedSkillIds.push(newSkillId);
+      }
+      if (t.skillPps[newSkillId] === undefined) {
+        t.skillPps[newSkillId] = newSk.pp;
+      }
+      return next;
+    });
+    audio.playSfx('buff');
+    popBadge(hasOpenSlot ? `装配 ${newSk.name}` : `替换 ${newSk.name}`);
+    onToast(
+      replacedId
+        ? `已用【${newSk.name}】替换【${getSkill(replacedId).name}】！`
+        : `「${petName}」已装配【${newSk.name}】！`,
+    );
+  };
+
   const activeItemOwned = activeItem ? (save.items[activeItem.id] ?? 0) : 0;
   const activeItemMaxQty = activeItem
-    ? Math.max(1, computeMaxUsableQty(activeItem, selected, activeItemOwned, evStat, costumeBonus))
-    : 1;
-  const clampedQty = Math.min(itemQty, activeItemMaxQty);
+    ? resolvePartyMaxBatchQty(activeItem, selected, activeItemOwned, evStat, costumeBonus)
+    : 0;
+  const isBatchableItem = Boolean(
+    activeItem &&
+      (activeItem.expAmount ||
+        activeItem.levelUpOne ||
+        activeItem.evBoost ||
+        activeItem.healHp ||
+        activeItem.healRatio ||
+        activeItem.ivBoost),
+  );
+  const clampedQty = Math.max(1, Math.min(itemQty, Math.max(1, activeItemMaxQty)));
   const activeItemCheck = activeItem
     ? canUseItemOnPet(activeItem.id, selected, 'bag', { targetStat: evStat, costumeBonus })
     : { ok: false, reason: '请选择道具' };
-  const resolvedNatureChoice =
-    getNextUpgradedNature(selected.nature) ?? targetNature;
+  const isNatureItem = Boolean(
+    activeItem && (activeItem.natureTonic || activeItem.id === 'nature_potion'),
+  );
+
+  const commitQty = (nextNum: number) => {
+    const cap = Math.max(1, activeItemMaxQty);
+    const safe = Math.max(1, Math.min(cap, Math.floor(Number.isFinite(nextNum) ? nextNum : 1)));
+    setItemQty(safe);
+    setQtyText(String(safe));
+  };
 
   const handleUseSelectedItem = () => {
     if (!activeItem) return;
-    const res = applyPetItemToV2Save(save, selected.uid, activeItem.id, {
-      qty: clampedQty,
-      evStat,
-      targetNature: resolvedNatureChoice,
-    });
-    if (!res.ok) {
-      audio.playSfx('errorBuzz');
+    const requested = Math.max(1, Math.min(clampedQty, Math.max(1, activeItemMaxQty)));
+
+    // Support uncapped donuts (#36) and multi-stone IV boost cleanly via chunked canonical calls
+    const needsChunkLoop =
+      (Boolean(activeItem.expAmount) && requested > 20) ||
+      (Boolean(activeItem.ivBoost) && requested > 1);
+
+    if (!needsChunkLoop) {
+      const res = applyPetItemToV2Save(save, selected.uid, activeItem.id, {
+        qty: requested,
+        evStat,
+        targetNature: effectiveTargetNature,
+      });
+      if (!res.ok) {
+        audio.playSfx('errorBuzz');
+        onToast(res.message);
+        return;
+      }
+      onUpdateSave(() => res.nextSave);
+      audio.playSfx(res.shinyUnlocked ? 'evolve' : res.levelUpGain ? 'levelUp' : 'buff');
+      if (res.feedbackBadge) popBadge(res.feedbackBadge);
       onToast(res.message);
+      commitQty(1);
       return;
     }
-    onUpdateSave(() => res.nextSave);
-    audio.playSfx(res.shinyUnlocked ? 'evolve' : res.levelUpGain ? 'levelUp' : 'buff');
-    if (res.feedbackBadge) popBadge(res.feedbackBadge);
-    onToast(res.message);
-    setItemQty(1);
+
+    let curSave = save;
+    let remaining = requested;
+    let totalUsed = 0;
+    const startLevel = selected.level;
+    let anyLevelUp = false;
+    let lastError = '';
+
+    while (remaining > 0) {
+      const chunk = activeItem.expAmount ? Math.min(remaining, 20) : 1;
+      const beforeOwned = curSave.items[activeItem.id] ?? 0;
+      const res = applyPetItemToV2Save(curSave, selected.uid, activeItem.id, {
+        qty: chunk,
+        evStat,
+        targetNature: effectiveTargetNature,
+      });
+      if (!res.ok) {
+        lastError = res.message;
+        break;
+      }
+      const afterOwned = res.nextSave.items[activeItem.id] ?? 0;
+      const consumed = Math.max(1, beforeOwned - afterOwned);
+      curSave = res.nextSave;
+      totalUsed += consumed;
+      remaining -= consumed;
+      if (res.levelUpGain) anyLevelUp = true;
+      const updatedPet = curSave.party.find((p) => p.uid === selected.uid);
+      if (!updatedPet || (activeItem.expAmount && updatedPet.level >= MAX_LEVEL)) break;
+      if (activeItem.ivBoost && isMaxIvs(updatedPet.ivs)) break;
+    }
+
+    if (totalUsed <= 0) {
+      audio.playSfx('errorBuzz');
+      onToast(lastError || '当前无法使用该道具。');
+      return;
+    }
+
+    const finalPet = curSave.party.find((p) => p.uid === selected.uid);
+    const finalLevel = finalPet?.level ?? startLevel;
+    onUpdateSave(() => curSave);
+    audio.playSfx(anyLevelUp ? 'levelUp' : 'buff');
+
+    if (activeItem.expAmount) {
+      const totalExp = activeItem.expAmount * totalUsed;
+      const msg =
+        finalLevel > startLevel
+          ? `「${petName}」吃下 ${activeItem.name} ×${totalUsed}，升至 Lv.${finalLevel}！`
+          : `「${petName}」吃下 ${activeItem.name} ×${totalUsed}，经验 +${totalExp.toLocaleString()}！`;
+      popBadge(finalLevel > startLevel ? `升至 Lv.${finalLevel}！` : `EXP +${totalExp.toLocaleString()}`);
+      onToast(msg);
+    } else if (activeItem.ivBoost) {
+      const totalBoost = activeItem.ivBoost * totalUsed;
+      popBadge(`全天赋 +${totalBoost}`);
+      onToast(`「${petName}」使用 ${activeItem.name} ×${totalUsed}，全六维个体提升！`);
+    }
+    commitQty(1);
   };
 
-  const safeSelectedSkillSlot = Math.min(selectedSkillSlot, Math.max(0, selected.skillIds.length - 1));
-  const inspectedSkill =
+  const safeSelectedSkillSlot = Math.min(
+    selectedSkillSlot,
+    Math.max(0, selected.skillIds.length - 1),
+  );
+  const inspectedSkill: SkillDef | null =
     tab === 'skills'
-      ? getSkill(selected.skillIds[safeSelectedSkillSlot] ?? selected.skillIds[0] ?? 'chongzhuang')
+      ? getSkill(
+          hoverSkillId ??
+            selected.skillIds[safeSelectedSkillSlot] ??
+            selected.skillIds[0] ??
+            'zhuangji',
+        )
       : null;
   const inspectedMatchups =
     inspectedSkill && inspectedSkill.category !== '变化'
       ? getV2MoveTypeMatchups(inspectedSkill.type)
       : null;
+  const nextLearnEntry = sp.learnset.find((e) => e.level > selected.level);
+  const sixStarOpen = showSixStar || hoverSixStar;
 
   return (
     <>
-      {!showStorage && awakenSlot === null && (
-      <div
-        ref={rootRef}
-        className="v2-pt-backdrop"
-        role="dialog"
-        aria-modal="true"
-        aria-label="精灵背包"
-        data-v2-screen="party"
-        data-v2-party-tab={tab}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
-        }}
-      >
-        <div className="v2-pt-shell v2-pt-shell--party">
-          {/* Breakout Curved Scroll Header (`sunny_arrival_ribbon.png`, exact 3.40:1) */}
-          <div className="v2-pt-ribbon-header" aria-hidden="true">
-            <img
-              src={assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png')}
-              alt=""
-              className="v2-pt-ribbon-img"
-            />
-            <h2 className="v2-pt-ribbon-title">精灵背包</h2>
-          </div>
+      {!showStorage && (
+        <div
+          ref={rootRef}
+          className="v2-pt-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="精灵背包"
+          data-v2-screen="party"
+          data-v2-party-tab={tab}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <div className="v2-pt-shell v2-pt-shell--party">
+            {/* Breakout Curved Scroll Header */}
+            <div className="v2-pt-ribbon-header" aria-hidden="true">
+              <img
+                src={assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png')}
+                alt=""
+                className="v2-pt-ribbon-img"
+              />
+              <h2 className="v2-pt-ribbon-title">精灵背包</h2>
+            </div>
 
-          {/* Breakout Painted Close Button (`btn_close_round.png`, 1:1) */}
-          <button
-            type="button"
-            className="v2-pt-close-btn"
-            aria-label="关闭精灵背包"
-            data-v2-autofocus="true"
-            onClick={() => {
-              audio.playSfx('click');
-              onClose();
-            }}
-          >
-            <img
-              src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
-              alt=""
-              className="v2-pt-close-img"
-            />
-          </button>
+            {/* Breakout Painted Close Button */}
+            <button
+              type="button"
+              className="v2-pt-close-btn"
+              aria-label="关闭精灵背包"
+              data-v2-autofocus="true"
+              onClick={() => {
+                audio.playSfx('click');
+                onClose();
+              }}
+            >
+              <img
+                src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
+                alt=""
+                className="v2-pt-close-img"
+              />
+            </button>
 
-          {/* Main 3-Column Sunlit 9-Slice Handbook Board */}
-          <div className="v2-pt-board v2-pt-board--party" style={getSunnyTile9SliceStyle(24, 18)}>
-            {/* Column 1: 6-Slot Sunlit Party Roster */}
-            <div className="v2-pt-roster-col">
-              <div className="v2-pt-roster-list" role="listbox" aria-label="随身出战队伍">
-                {Array.from({ length: MAX_PARTY_SIZE }, (_, idx) => {
-                  const pet = save.party[idx];
-                  if (!pet) {
-                    return (
-                      <button
-                        key={`empty-party-${idx}`}
-                        type="button"
-                        className="v2-pt-roster-card v2-pt-roster-card--empty"
-                        style={getSunnyTile9SliceStyle(11, 8)}
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setShowStorage(true);
-                        }}
-                      >
-                        <span className="v2-pt-roster-empty-txt">+ 从仓库补充伙伴</span>
-                      </button>
-                    );
-                  }
-                  const pDisp = getDisplaySpeciesId(pet);
-                  const pShiny = isSpriteShiny(pet);
-                  const pStats = calcStats(pet, costumeBonus);
-                  const pHpPct = Math.round((pet.hp / Math.max(1, pStats.hp)) * 100);
-                  const isSel = pet.uid === selected.uid;
-                  const isLead = idx === 0;
-
-                  return (
-                    <div
-                      key={pet.uid}
-                      role="option"
-                      aria-selected={isSel}
-                      tabIndex={0}
-                      draggable
-                      data-v2-party-slot={idx}
-                      onDragStart={() => setDragIdx(idx)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={() => {
-                        if (dragIdx !== null) handleSwapPartyOrder(dragIdx, idx);
-                        setDragIdx(null);
-                      }}
-                      className={`v2-pt-roster-card${isSel ? ' v2-pt-roster-card--active' : ''}`}
-                      style={getSunnyTile9SliceStyle(11, 8)}
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setSelectedUid(pet.uid);
-                        setShowSixStar(false);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setSelectedUid(pet.uid);
-                        }
-                      }}
-                    >
-                      <div className="v2-pt-roster-art">
-                        <span
-                          className={`v2-pt-roster-glow${isSel ? ' v2-pt-roster-glow--active' : ''}`}
-                          aria-hidden="true"
-                        />
-                        <img
-                          src={assetUrl(getSpriteAssetPath(pDisp, pShiny))}
-                          alt={getV2PetName(pet)}
-                          className="v2-pt-roster-img"
-                        />
-                      </div>
-
-                      <div className="v2-pt-roster-info">
-                        <div className="v2-pt-roster-top">
-                          <span className="v2-pt-roster-name">{getV2PetName(pet)}</span>
-                          <span className="v2-pt-roster-lv">
-                            Lv.{pet.level}
-                            <em
-                              className={
-                                pet.gender === 'F' ? 'v2-pt-gender-f' : 'v2-pt-gender-m'
-                              }
-                            >
-                              {pet.gender === 'F' ? '♀' : '♂'}
-                            </em>
-                          </span>
-                        </div>
-
-                        <div className="v2-pt-hp-track">
-                          <div
-                            className={`v2-pt-hp-fill v2-pt-hp-fill--${getHpTier(pet.hp, pStats.hp)}`}
-                            style={{ width: `${pHpPct}%` }}
-                          />
-                        </div>
-
-                        <div className="v2-pt-roster-bot">
-                          <span className="v2-pt-roster-hp">
-                            {pet.hp}/{pStats.hp}
-                          </span>
-                          {!isLead && (
-                            <button
-                              type="button"
-                              className="v2-pt-lead-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleSwapPartyOrder(idx, 0);
-                              }}
-                            >
-                              设为首发
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {isLead && (
-                        <span className="v2-pt-lead-ribbon" aria-label="首发伙伴">
+            {/* Main Sunlit 9-Slice Board: Left 6 Strips + Right Showcase & 4 Classic Bottom Tabs */}
+            <div className="v2-pt-board v2-pt-board--party" style={getSunnyTile9SliceStyle(22, 14)}>
+              {/* Left Column: 6 Party Strips + Storage CTA */}
+              <div className="v2-pt-roster-col">
+                <div className="v2-pt-roster-list" role="listbox" aria-label="随身出战队伍">
+                  {Array.from({ length: MAX_PARTY_SIZE }, (_, idx) => {
+                    const pet = save.party[idx];
+                    if (!pet) {
+                      return (
+                        <button
+                          key={`empty-party-${idx}`}
+                          type="button"
+                          className="v2-pt-roster-card v2-pt-roster-card--empty"
+                          style={getSunnyTile9SliceStyle(11, 7)}
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setShowStorage(true);
+                          }}
+                        >
                           <img
-                            src={assetUrl('./assets/v2/onboarding/sunny_name_ribbon.png')}
+                            src={assetUrl('./assets/v2/battle/hud_ball_fainted.png')}
                             alt=""
-                            className="v2-pt-lead-ribbon-img"
+                            className="v2-pt-roster-ball v2-pt-roster-ball--empty"
                             aria-hidden="true"
                           />
-                          <span className="v2-pt-lead-ribbon-txt">首发</span>
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                          <span className="v2-pt-roster-empty-txt">+ 从仓库补充伙伴</span>
+                        </button>
+                      );
+                    }
+                    const pDisp = getDisplaySpeciesId(pet);
+                    const pShiny = isSpriteShiny(pet);
+                    const pShinyFilter = getSpriteShinyFilter(pDisp, pShiny);
+                    const pStats = calcStats(pet, costumeBonus);
+                    const pHpPct = Math.min(100, Math.round((pet.hp / Math.max(1, pStats.hp)) * 100));
+                    const isSel = pet.uid === selected.uid;
+                    const isLead = idx === 0;
+                    const isFollowPet = (save.followUid ?? save.party[0]?.uid) === pet.uid;
+                    const ballAsset =
+                      pet.hp <= 0
+                        ? './assets/v2/battle/hud_ball_fainted.png'
+                        : isSel || isLead
+                          ? './assets/v2/battle/hud_ball_active.png'
+                          : './assets/v2/battle/hud_ball_alive.png';
 
-              <div className="v2-pt-roster-footer">
-                <ActionPlateButton
-                  tone="sapphire"
-                  size="sm"
-                  label={`精灵仓库 (${save.storage.length})`}
-                  dataAttrs={{ 'data-v2-open-storage': 'true' }}
-                  onClick={() => {
-                    audio.playSfx('click');
-                    setShowStorage(true);
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Column 2: Center Sunlit Pedestal Showcase */}
-            <div className="v2-pt-stage-col" style={getSunnyTile9SliceStyle(16, 12)}>
-              {/* Top Friendship & 6-Star Rating Header */}
-              <div className="v2-pt-stage-top">
-                <span className="v2-pt-friendship">
-                  亲密：{getV2FriendshipLabel(selected.friendship)}
-                </span>
-                <button
-                  type="button"
-                  className="v2-pt-stars-btn"
-                  aria-label="查看六星评定规则"
-                  data-v2-sixstar-toggle="true"
-                  onClick={() => {
-                    audio.playSfx('click');
-                    setShowSixStar((v) => !v);
-                  }}
-                >
-                  {Array.from({ length: 6 }, (_, i) => {
-                    const lit = i < sixStar.achieved;
-                    const rainbow = shiny && i === 5 && lit;
                     return (
-                      <img
-                        key={i}
-                        src={assetUrl(
-                          rainbow
-                            ? './assets/v2/battle/hud_star_rainbow.png'
-                            : './assets/v2/battle/hud_star_gold.png',
-                        )}
-                        alt=""
-                        className={`v2-pt-star-ic${lit ? '' : ' v2-pt-star-ic--dim'}`}
-                      />
-                    );
-                  })}
-                  <span className="v2-pt-star-score">{sixStar.achieved}/6</span>
-                </button>
-              </div>
-
-              {/* Upper-Left 2 Stage Controls (no duplicate Storage button!) */}
-              <div className="v2-pt-shortcuts">
-                <button
-                  type="button"
-                  className={`v2-pt-shortcut-pill v2-pt-chip--sky${isShowingBase ? ' v2-pt-shortcut-pill--on' : ''}`}
-                  disabled={!isEvolved}
-                  onClick={handleToggleStage}
-                >
-                  <span className="v2-pt-chip-art" aria-hidden="true">
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
-                  </span>
-                  <span className="v2-pt-chip-txt">✦ {isShowingBase ? '最高形态' : '幼体萌态'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`v2-pt-shortcut-pill${isFollowing ? ' v2-pt-shortcut-pill--on' : ''}`}
-                  onClick={handleSetFollow}
-                >
-                  <span className="v2-pt-chip-art" aria-hidden="true">
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
-                  </span>
-                  <span className="v2-pt-chip-txt">★ {isFollowing ? '正在跟随' : '设为跟随'}</span>
-                </button>
-              </div>
-
-              {/* Heroic Pedestal + OpticalSprite */}
-              <div className="v2-pt-hero-stage">
-                <div className="v2-pt-hero-halo" aria-hidden="true" />
-                <img
-                  src={assetUrl(resolveV2PedestalPath(sp.types[0]))}
-                  alt=""
-                  className="v2-pt-hero-pedestal"
-                  aria-hidden="true"
-                />
-                <OpticalSprite
-                  canonicalPath={getSpriteAssetPath(dispId, shiny)}
-                  alt={petName}
-                  targetHeight={170}
-                  maxCanvasHeight={196}
-                  className="v2-pt-hero-sprite"
-                />
-                {feedbackPop && (
-                  <div key={feedbackPop.seq} className="v2-pt-feedback-pop">
-                    {feedbackPop.text}
-                  </div>
-                )}
-              </div>
-
-              {/* Pet Name, Types, Combat Power & EXP Bar */}
-              <div className="v2-pt-stage-footer">
-                <div className="v2-pt-hero-title-row">
-                  <div className="v2-pt-hero-name-group">
-                    <span className="v2-pt-hero-name">{petName}</span>
-                    {shiny && <span className="v2-pt-shiny-tag">异色</span>}
-                    <div className="v2-pt-hero-types">
-                      {sp.types.map((t) => (
-                        <ElementOrbBadge key={t} element={t} size={28} />
-                      ))}
-                    </div>
-                  </div>
-                  <div className="v2-pt-cp-badge">
-                    <span className="v2-pt-cp-lbl">战力</span>
-                    <strong className="v2-pt-cp-val">{cp}</strong>
-                  </div>
-                </div>
-
-                <div className="v2-pt-exp-row">
-                  <span className="v2-pt-exp-lbl">
-                    Lv.{selected.level}{' '}
-                    {selected.level >= MAX_LEVEL
-                      ? '已满级'
-                      : `经验 ${selected.exp}/${expCap}`}
-                  </span>
-                  <div className="v2-pt-exp-track">
-                    <div className="v2-pt-exp-fill" style={{ width: `${expPct}%` }} />
-                  </div>
-                </div>
-
-                {canEvolve && (
-                  <div className="v2-pt-evolve-wrap">
-                    <ActionPlateButton
-                      tone="gold"
-                      size="sm"
-                      label={`立即进化 · ${getSpecies(sp.evolvesTo!).name}`}
-                      onClick={handleEvolve}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Column 3: Right 4-Tab Detail Folio */}
-            <div className="v2-pt-detail-col">
-              {/* 4 Painted Sunny Pill Tabs */}
-              <div className="v2-pt-tabs-bar" role="tablist" aria-label="精灵详情页签">
-                {PARTY_TABS.map((t) => {
-                  const active = tab === t.key;
-                  return (
-                    <button
-                      key={t.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      data-v2-party-tab-btn={t.key}
-                      className={`v2-pt-tab-btn${active ? ' v2-pt-tab-btn--active' : ''}`}
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setTab(t.key);
-                      }}
-                    >
-                      <span className="v2-pt-chip-art" aria-hidden="true">
-                        <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                        <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                        <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
-                      </span>
-                      <span className="v2-pt-tab-txt">{t.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Tab Content Panel */}
-              <div className="v2-pt-detail-body" style={getSunnyTile9SliceStyle(16, 12)}>
-                {/* 2014 Six-Star Rating Breakdown Overlay (anchored cleanly inside right folio — exact Cell 01!) */}
-                {showSixStar && (
-                  <div className="v2-pt-sixstar-pop" style={getSunnyTile9SliceStyle(14, 10)}>
-                    <div className="v2-pt-sixstar-head">
-                      <strong>六星养成评定（{sixStar.achieved}/6）</strong>
-                      <button
-                        type="button"
-                        className="v2-pt-chip"
-                        onClick={() => setShowSixStar(false)}
-                      >
-                        <span className="v2-pt-chip-art" aria-hidden="true">
-                          <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                          <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                          <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
-                        </span>
-                        <span className="v2-pt-chip-txt">关闭</span>
-                      </button>
-                    </div>
-                    <div className="v2-pt-sixstar-list">
-                      {sixStar.items.map((row) => (
-                        <div
-                          key={row.key}
-                          className={`v2-pt-sixstar-row${row.met ? ' v2-pt-sixstar-row--met' : ''}`}
-                        >
-                          <span className="v2-pt-sixstar-left">
-                            <img
-                              src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
-                              alt=""
-                              className={`v2-pt-sixstar-ic${row.met ? '' : ' v2-pt-sixstar-ic--off'}`}
-                            />
-                            <span className="v2-pt-sixstar-lbl">{row.label}</span>
-                          </span>
-                          <span className="v2-pt-sixstar-det">{row.detail}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {tab === 'info' && (
-                  <div className="v2-pt-info-pane">
-                    <SculptedRibbon label="编号">
-                      <span className="v2-pt-ribbon-val">
-                        No.{String(sp.dexId).padStart(3, '0')} · {sp.starTier.label}
-                      </span>
-                    </SculptedRibbon>
-
-                    <SculptedRibbon label="体型">
-                      <span className="v2-pt-ribbon-val">
-                        身高 {sp.heightM}m · 体重 {sp.weightKg}kg
-                      </span>
-                    </SculptedRibbon>
-
-                    <SculptedRibbon label="品阶">
-                      <span className="v2-pt-ribbon-val">
-                        {selected.crownGrade} 品皇冠 · 天赋和{' '}
-                        {Object.values(selected.ivs).reduce((a, b) => a + b, 0)}/186
-                      </span>
-                    </SculptedRibbon>
-
-                    <SculptedRibbon label="护符">
-                      <span className="v2-pt-ribbon-val">
-                        已装备 {selected.charms.filter(Boolean).length} / 6 枚 · 推荐性格 {sp.recommendedNature}
-                      </span>
-                    </SculptedRibbon>
-
-                    {/* 2013 signature sky-blue Nature badge */}
-                    <div className="v2-pt-nature-row">
-                      <span className="v2-pt-nature-sky">
-                        <img
-                          src={assetUrl('./assets/v2/story/story_nameplate_sky.png')}
-                          alt=""
-                          className="v2-pt-nature-sky-bg"
-                          aria-hidden="true"
-                        />
-                        <span className="v2-pt-nature-sky-txt">性格 · {selected.nature}</span>
-                      </span>
-                      <span className="v2-pt-nature-desc">{natureSummary}</span>
-                    </div>
-
-                    <div className="v2-pt-guide-card" style={getSunnyTile9SliceStyle(12, 9)}>
-                      <div className="v2-pt-guide-row">
-                        <span className="v2-pt-guide-k">进化路线</span>
-                        <span className="v2-pt-guide-v">
-                          {sp.evolvesTo
-                            ? `Lv.${sp.evolveLevel ?? '?'} 进化为【${getSpecies(sp.evolvesTo).name}】`
-                            : sp.megaTo
-                              ? `可超进化觉醒【${getSpecies(sp.megaTo).name}】`
-                              : '已达最终进化形态'}
-                        </span>
-                      </div>
-                      <div className="v2-pt-guide-row">
-                        <span className="v2-pt-guide-k">获取途径</span>
-                        <span className="v2-pt-guide-v">{sp.obtainTip}</span>
-                      </div>
-                    </div>
-
-                    <div className="v2-pt-bio-card" style={getSunnyTile9SliceStyle(12, 9)}>
-                      <div className="v2-pt-bio-meta">
-                        相遇：{selected.caughtMap ?? '源深镇'} · {formatV2CaughtDate(selected.caughtDate)}
-                      </div>
-                      <p className="v2-pt-bio-text">{sp.bio}</p>
-                    </div>
-                  </div>
-                )}
-
-                {tab === 'stats' && (
-                  <div className="v2-pt-stats-pane">
-                    <SunnyStatRadarChart stats={stats} ratios={sp.radarRatios} />
-
-                    <div className="v2-pt-ev-section">
-                      <div className="v2-pt-ev-head">
-                        <span>努力值分布（{totalEv} / {MAX_EV_TOTAL}）</span>
-                        {onOpenEvAllocator && (
-                          <button
-                            type="button"
-                            className="v2-pt-chip v2-pt-chip--sky"
-                            onClick={() => {
-                              audio.playSfx('click');
-                              onOpenEvAllocator();
-                            }}
-                          >
-                            <span className="v2-pt-chip-art" aria-hidden="true">
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
-                            </span>
-                            <span className="v2-pt-chip-txt">分配努力值</span>
-                          </button>
-                        )}
-                      </div>
-                      <div className="v2-pt-ev-grid">
-                        {V2_STAT_META.map((sm) => {
-                          const evVal = selected.evs[sm.key];
-                          const ivVal = selected.ivs[sm.key];
-                          const pct = Math.min(100, Math.round((evVal / MAX_EV_SINGLE) * 100));
-                          return (
-                            <div key={sm.key} className="v2-pt-ev-row">
-                              <div className="v2-pt-ev-meta">
-                                <span className="v2-pt-ev-lbl">{sm.label}</span>
-                                <span className="v2-pt-ev-num">
-                                  EV {evVal} · IV {ivVal}
-                                </span>
-                              </div>
-                              <div className="v2-pt-ev-track">
-                                <div className="v2-pt-ev-fill" style={{ width: `${pct}%` }} />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {tab === 'skills' && (
-                  <div className="v2-pt-skills-pane">
-                    <div className="v2-pt-skills-stack">
-                      {selected.skillIds.slice(0, 4).map((sid, slotIdx) => {
-                        const sk = getSkill(sid);
-                        const ppLeft = selected.skillPps[sid] ?? sk.pp;
-                        const fam = resolveV2SkillPlateFamily(sk.type);
-                        const shortEl = sk.type.length <= 1 ? sk.type : sk.type.slice(0, 1);
-                        const isSelectedSkill = slotIdx === safeSelectedSkillSlot;
-
-                        return (
-                          <button
-                            key={`${sid}-${slotIdx}`}
-                            type="button"
-                            data-v2-party-skill-slot={slotIdx}
-                            className={`v2-pt-skplate v2-pt-skplate--list${isSelectedSkill ? ' v2-pt-skplate--selected' : ' v2-pt-skplate--idle'}${fam === 'gold' ? ' v2-pt-skplate--gold' : ''}`}
-                            onMouseEnter={() => setSelectedSkillSlot(slotIdx)}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              if (isSelectedSkill) {
-                                setAwakenSlot(slotIdx);
-                              } else {
-                                setSelectedSkillSlot(slotIdx);
-                              }
-                            }}
-                          >
-                            <img
-                              src={assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`)}
-                              alt=""
-                              className="v2-pt-skplate-img"
-                              aria-hidden="true"
-                            />
-                            <span className="v2-pt-skplate-orb">
-                              <span className="v2-pt-skplate-el">{shortEl}</span>
-                              <span className="v2-pt-skplate-cat">{sk.category}</span>
-                            </span>
-                            <span className="v2-pt-skplate-info">
-                              <span className="v2-pt-skplate-name">{sk.name}</span>
-                              <span className="v2-pt-skplate-row">
-                                <span className="v2-pt-skplate-k">威力</span>
-                                <span className="v2-pt-skplate-v">
-                                  {sk.power > 0 ? sk.power : '—'}
-                                </span>
-                              </span>
-                              <span className="v2-pt-skplate-row">
-                                <span className="v2-pt-skplate-k">PP</span>
-                                <span className="v2-pt-skplate-v">
-                                  {ppLeft}/{sk.pp}
-                                </span>
-                              </span>
-                            </span>
-                            {isSelectedSkill && (
-                              <span className="v2-pt-skplate-selbadge">
-                                <img
-                                  src={assetUrl('./assets/v2/onboarding/sunny_name_ribbon.png')}
-                                  alt=""
-                                  className="v2-pt-skplate-eqstamp-bg"
-                                  aria-hidden="true"
-                                />
-                                <span className="v2-pt-skplate-eqstamp-txt">已选</span>
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {inspectedSkill && (
-                      <div className="v2-pt-skill-detail v2-pt-skill-detail--rich" style={getSunnyTile9SliceStyle(14, 10)}>
-                        <div className="v2-pt-skill-detail-head">
-                          <span className="v2-pt-skill-detail-left">
-                            <ElementOrbBadge element={inspectedSkill.type} size={26} />
-                            <strong>{inspectedSkill.name}</strong>
-                          </span>
-                          <span className="v2-pt-skill-detail-meta">
-                            {inspectedSkill.type}系 · {inspectedSkill.category}
-                          </span>
-                        </div>
-                        <div className="v2-pt-skill-kv-bar">
-                          <span>威力 <strong>{inspectedSkill.power > 0 ? inspectedSkill.power : '变化'}</strong></span>
-                          <span>
-                            命中{' '}
-                            <strong>
-                              {inspectedSkill.accuracy === 0 || inspectedSkill.accuracy >= 999
-                                ? '必中'
-                                : `${inspectedSkill.accuracy}%`}
-                            </strong>
-                          </span>
-                          <span>
-                            PP{' '}
-                            <strong>
-                              {selected.skillPps[inspectedSkill.id] ?? inspectedSkill.pp}/{inspectedSkill.pp}
-                            </strong>
-                          </span>
-                        </div>
-                        <p className="v2-pt-skill-detail-desc">{inspectedSkill.description}</p>
-                        {inspectedMatchups && (
-                          <div className="v2-pt-skill-matchups">
-                            <span className="v2-pt-matchup-strong">
-                              克制：{inspectedMatchups.strongAgainst.length > 0 ? inspectedMatchups.strongAgainst.join(' · ') : '无'}
-                            </span>
-                            <span className="v2-pt-matchup-weak">
-                              微弱：{inspectedMatchups.weakAgainst.length > 0 ? inspectedMatchups.weakAgainst.slice(0, 5).join(' · ') : '无'}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="v2-pt-skills-footer">
-                      <ActionPlateButton
-                        tone="gold"
-                        size="sm"
-                        label="技能替换 / 觉醒"
-                        dataAttrs={{ 'data-v2-open-awaken': 'true' }}
+                      <div
+                        key={pet.uid}
+                        role="option"
+                        aria-selected={isSel}
+                        tabIndex={0}
+                        draggable
+                        data-v2-party-slot={idx}
+                        onDragStart={() => setDragIdx(idx)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => {
+                          if (dragIdx !== null) handleSwapPartyOrder(dragIdx, idx);
+                          setDragIdx(null);
+                        }}
+                        className={`v2-pt-roster-card${isSel ? ' v2-pt-roster-card--active' : ''}`}
+                        style={getSunnyTile9SliceStyle(11, 7)}
                         onClick={() => {
                           audio.playSfx('click');
-                          setAwakenSlot(0);
+                          setSelectedUid(pet.uid);
+                          setShowSixStar(false);
                         }}
-                      />
-                    </div>
-                  </div>
-                )}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedUid(pet.uid);
+                          }
+                        }}
+                      >
+                        <img
+                          src={assetUrl(ballAsset)}
+                          alt=""
+                          className="v2-pt-roster-ball"
+                          aria-hidden="true"
+                        />
 
-                {tab === 'items' && (
-                  <div className="v2-pt-items-pane">
-                    {/* Sub-Filter Pills + Pager */}
-                    <div className="v2-pt-items-head">
-                      <div className="v2-pt-items-filters">
-                        {ITEM_FILTERS.map((f) => (
-                          <button
-                            key={f.key}
-                            type="button"
-                            className={`v2-pt-chip${itemFilter === f.key ? ' v2-pt-chip--active' : ''}`}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setItemFilter(f.key);
-                              setItemPage(1);
-                            }}
-                          >
-                            <span className="v2-pt-chip-art" aria-hidden="true">
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-pt-chip-cap" />
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-pt-chip-mid" />
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-pt-chip-cap" />
+                        <div className="v2-pt-roster-art">
+                          <span
+                            className={`v2-pt-roster-glow${isSel ? ' v2-pt-roster-glow--active' : ''}`}
+                            aria-hidden="true"
+                          />
+                          <img
+                            src={assetUrl(getSpriteAssetPath(pDisp, pShiny))}
+                            alt={getV2PetName(pet)}
+                            className="v2-pt-roster-img"
+                            style={
+                              pShinyFilter
+                                ? {
+                                    filter: `${pShinyFilter} drop-shadow(0 2px 3px rgba(62, 31, 13, 0.3))`,
+                                  }
+                                : undefined
+                            }
+                          />
+                        </div>
+
+                        <div className="v2-pt-roster-info">
+                          <div className="v2-pt-roster-top">
+                            <span className="v2-pt-roster-name">
+                              {getV2PetName(pet)}
+                              <em
+                                className={
+                                  pet.gender === 'F' ? 'v2-pt-gender-f' : 'v2-pt-gender-m'
+                                }
+                              >
+                                {pet.gender === 'F' ? '♀' : '♂'}
+                              </em>
                             </span>
-                            <span className="v2-pt-chip-txt">{f.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                      {itemTotalPages > 1 && (
-                        <div className="v2-pt-items-pager">
-                          {clampedItemPage > 1 && (
-                            <button
-                              type="button"
-                              className="v2-pt-mini-arrow"
-                              aria-label="上一页道具"
-                              onClick={() => setItemPage((p) => Math.max(1, p - 1))}
-                            >
-                              ‹
-                            </button>
-                          )}
-                          <span>
-                            第 {clampedItemPage}/{itemTotalPages} 页
+                            <span className="v2-pt-roster-lv">Lv.{pet.level}</span>
+                          </div>
+
+                          <div className="v2-pt-hp-track">
+                            <div
+                              className={`v2-pt-hp-fill v2-pt-hp-fill--${getHpTier(pet.hp, pStats.hp)}`}
+                              style={{ width: `${pHpPct}%` }}
+                            />
+                          </div>
+
+                          <div className="v2-pt-roster-bot">
+                            <span className="v2-pt-roster-hp">
+                              {Math.min(pet.hp, pStats.hp)}/{pStats.hp}
+                            </span>
+                            {isLead ? (
+                              isFollowPet && <span className="v2-pt-lead-pill">跟随中</span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="v2-pt-lead-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSwapPartyOrder(idx, 0);
+                                }}
+                              >
+                                设为首发
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {isLead && (
+                          <span className="v2-pt-lead-ribbon" aria-label="首发伙伴">
+                            <img
+                              src={assetUrl('./assets/v2/onboarding/sunny_name_ribbon.png')}
+                              alt=""
+                              className="v2-pt-lead-ribbon-img"
+                              aria-hidden="true"
+                            />
+                            <span className="v2-pt-lead-ribbon-txt">首发</span>
                           </span>
-                          {clampedItemPage < itemTotalPages && (
-                            <button
-                              type="button"
-                              className="v2-pt-mini-arrow"
-                              aria-label="下一页道具"
-                              onClick={() => setItemPage((p) => Math.min(itemTotalPages, p + 1))}
-                            >
-                              ›
-                            </button>
-                          )}
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="v2-pt-roster-footer">
+                  <ActionPlateButton
+                    tone="sapphire"
+                    size="sm"
+                    label={`精灵仓库 (${save.storage.length})`}
+                    dataAttrs={{ 'data-v2-open-storage': 'true' }}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setShowStorage(true);
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Right Main Area: Center Stage + Detail Folio above the 4 Classic Bottom Tabs */}
+              <div className="v2-pt-main-area">
+                <div className="v2-pt-main-split">
+                  {/* Center Stage: Living Animated Hero */}
+                  <div className="v2-pt-stage-col" style={getSunnyTile9SliceStyle(15, 10)}>
+                    {/* Top Strip: Intimacy + 6-Star Indicator */}
+                    <div className="v2-pt-stage-top">
+                      <span className="v2-pt-friendship">
+                        亲密：{getV2FriendshipLabel(selected.friendship)}
+                      </span>
+                      <button
+                        type="button"
+                        className="v2-pt-stars-btn"
+                        aria-label="查看六星评定规则"
+                        data-v2-sixstar-toggle="true"
+                        onMouseEnter={() => setHoverSixStar(true)}
+                        onMouseLeave={() => setHoverSixStar(false)}
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setShowSixStar((v) => !v);
+                        }}
+                      >
+                        {Array.from({ length: 6 }, (_, i) => {
+                          const lit = i < sixStar.achieved;
+                          const rainbow = shiny && i === 5 && lit;
+                          return (
+                            <img
+                              key={i}
+                              src={assetUrl(
+                                rainbow
+                                  ? './assets/v2/battle/hud_star_rainbow.png'
+                                  : './assets/v2/battle/hud_star_gold.png',
+                              )}
+                              alt=""
+                              className={`v2-pt-star-ic${lit ? '' : ' v2-pt-star-ic--dim'}`}
+                            />
+                          );
+                        })}
+                        <span className="v2-pt-star-score">{sixStar.achieved}/6</span>
+                      </button>
+                    </div>
+
+                    {/* Left Edge: ONLY 3 Chunky Controls (Stage Toggle / 跟随 / 放大·还原) */}
+                    <div className="v2-pt-shortcuts">
+                      {hasEarlierStage && (
+                        <button
+                          type="button"
+                          className={`v2-pt-shortcut-pill v2-pt-chip--sky${isShowingBaby ? ' v2-pt-shortcut-pill--on' : ''}`}
+                          data-v2-stage-toggle="true"
+                          onClick={handleToggleStage}
+                        >
+                          <span className="v2-pt-chip-art" aria-hidden="true">
+                            <img
+                              src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                              alt=""
+                              className="v2-pt-chip-cap"
+                            />
+                            <img
+                              src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                              alt=""
+                              className="v2-pt-chip-mid"
+                            />
+                            <img
+                              src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                              alt=""
+                              className="v2-pt-chip-cap"
+                            />
+                          </span>
+                          <span className="v2-pt-chip-txt">
+                            {isShowingBaby ? '切换最终态' : '切换幼体态'}
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        className={`v2-pt-shortcut-pill${isFollowing ? ' v2-pt-shortcut-pill--on' : ''}`}
+                        data-v2-follow-toggle="true"
+                        onClick={handleToggleFollow}
+                      >
+                        <span className="v2-pt-chip-art" aria-hidden="true">
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                            alt=""
+                            className="v2-pt-chip-cap"
+                          />
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                            alt=""
+                            className="v2-pt-chip-mid"
+                          />
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                            alt=""
+                            className="v2-pt-chip-cap"
+                          />
+                        </span>
+                        <span className="v2-pt-chip-txt">
+                          {isFollowing ? '已跟随' : '跟随'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`v2-pt-shortcut-pill v2-pt-chip--sky${heroZoomed ? ' v2-pt-shortcut-pill--on' : ''}`}
+                        data-v2-zoom-toggle="true"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setHeroZoomed((v) => !v);
+                        }}
+                      >
+                        <span className="v2-pt-chip-art" aria-hidden="true">
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                            alt=""
+                            className="v2-pt-chip-cap"
+                          />
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                            alt=""
+                            className="v2-pt-chip-mid"
+                          />
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                            alt=""
+                            className="v2-pt-chip-cap"
+                          />
+                        </span>
+                        <span className="v2-pt-chip-txt">
+                          {heroZoomed ? '还原' : '放大'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Living Animated Hero Pedestal + 5 Gold/Rainbow Crowns */}
+                    <div className="v2-pt-hero-stage">
+                      <div className="v2-pt-hero-halo" aria-hidden="true" />
+                      <img
+                        src={assetUrl(resolveV2PedestalPath(sp.types[0]))}
+                        alt=""
+                        className="v2-pt-hero-pedestal"
+                        aria-hidden="true"
+                      />
+                      <div
+                        className={`v2-pt-hero-zoom-wrap${heroZoomed ? ' v2-pt-hero-zoom-wrap--zoomed' : ''}`}
+                      >
+                        <div className="v2-pt-hero-breathe">
+                          <OpticalSprite
+                            canonicalPath={getSpriteAssetPath(dispId, shiny)}
+                            speciesId={dispId}
+                            isShiny={shiny}
+                            alt={petName}
+                            targetHeight={172}
+                            maxCanvasHeight={196}
+                            className="v2-pt-hero-sprite"
+                          />
+                        </div>
+                      </div>
+                      <PetCrownRow grade={selected.crownGrade} shiny={shiny} />
+                      {feedbackPop && (
+                        <div key={feedbackPop.seq} className="v2-pt-feedback-pop">
+                          {feedbackPop.text}
                         </div>
                       )}
                     </div>
 
-                    {/* Classic 2013 3x4 = 12 Sunlit Cream Item Grid */}
-                    <div className="v2-pt-item-grid">
-                      {pageItemSlots.map((it, idx) => {
-                        if (!it) {
-                          return (
-                            <div
-                              key={`empty-item-${idx}`}
-                              className="v2-pt-item-cell v2-pt-item-cell--empty"
-                              style={getSunnyTile9SliceStyle(9, 6)}
-                            />
-                          );
-                        }
-                        const owned = save.items[it.id] ?? 0;
-                        const isSel = activeItem?.id === it.id;
-                        return (
-                          <button
-                            key={it.id}
-                            type="button"
-                            data-v2-party-item={it.id}
-                            className={`v2-pt-item-cell${isSel ? ' v2-pt-item-cell--sel' : ''}${owned <= 0 ? ' v2-pt-item-cell--zero' : ''}`}
-                            style={getSunnyTile9SliceStyle(9, 6)}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setSelectedItemId(it.id);
-                              setItemQty(1);
-                            }}
-                          >
-                            <span className="v2-pt-item-qty">×{owned}</span>
-                            {it.iconPath && (
-                              <img
-                                src={assetUrl(it.iconPath)}
-                                alt={it.name}
-                                className="v2-pt-item-img"
-                              />
-                            )}
-                            <span className="v2-pt-item-nm">{it.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Bottom Selected Item Action Strip */}
-                    {activeItem && (
-                      <div className="v2-pt-item-action" style={getSunnyTile9SliceStyle(12, 8)}>
-                        <div className="v2-pt-item-action-info">
-                          <div className="v2-pt-item-action-title">
-                            <strong>{activeItem.name}</strong>
-                            <span>持有 ×{activeItemOwned}</span>
+                    {/* Bottom Hero Metadata: Name, Shiny, Orbs, CP, EXP, Evolve */}
+                    <div className="v2-pt-stage-footer">
+                      <div className="v2-pt-hero-title-row">
+                        <div className="v2-pt-hero-name-group">
+                          <span className="v2-pt-hero-name">{petName}</span>
+                          {shiny && <span className="v2-pt-shiny-tag">异色</span>}
+                          <div className="v2-pt-hero-types">
+                            {sp.types.map((t) => (
+                              <ElementOrbBadge key={t} element={t} size={26} />
+                            ))}
                           </div>
-                          <p className="v2-pt-item-action-desc">
-                            {activeItem.shortEffect || activeItem.description}
-                          </p>
-                          {activeItem.evBoost && (
-                            <div className="v2-pt-sub-picker">
-                              {V2_STAT_META.map((sm) => (
-                                <button
-                                  key={sm.key}
-                                  type="button"
-                                  className={`v2-pt-tiny-opt${evStat === sm.key ? ' v2-pt-tiny-opt--on' : ''}`}
-                                  onClick={() => setEvStat(sm.key)}
-                                >
-                                  {sm.short}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                          {activeItem.natureTonic && (
-                            <div className="v2-pt-sub-picker">
-                              <select
-                                aria-label="选择目标性格"
-                                className="v2-pt-nature-select"
-                                value={resolvedNatureChoice}
-                                onChange={(e) => setTargetNature(e.target.value)}
-                              >
-                                {V2_PRESET_NATURES.map((n) => (
-                                  <option key={n} value={n}>
-                                    {n}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          )}
                         </div>
+                        <div className="v2-pt-cp-badge">
+                          <span className="v2-pt-cp-lbl">战力</span>
+                          <strong className="v2-pt-cp-val">{cp}</strong>
+                        </div>
+                      </div>
 
-                        <div className="v2-pt-item-action-cta">
-                          {activeItemMaxQty > 1 && (
-                            <div className="v2-pt-qty-stepper">
-                              <button
-                                type="button"
-                                className="v2-pt-qty-btn"
-                                onClick={() => setItemQty((q) => Math.max(1, q - 1))}
-                              >
-                                −
-                              </button>
-                              <span className="v2-pt-qty-val">{clampedQty}</span>
-                              <button
-                                type="button"
-                                className="v2-pt-qty-btn"
-                                onClick={() => setItemQty((q) => Math.min(activeItemMaxQty, q + 1))}
-                              >
-                                +
-                              </button>
-                            </div>
-                          )}
+                      <div className="v2-pt-exp-row">
+                        <div className="v2-pt-exp-meta">
+                          <span className="v2-pt-exp-lbl">Lv.{selected.level}</span>
+                          <span className="v2-pt-exp-num">
+                            {selected.level >= MAX_LEVEL
+                              ? '已满级'
+                              : `经验 ${selected.exp}/${expCap}`}
+                          </span>
+                        </div>
+                        <div className="v2-pt-exp-track">
+                          <div className="v2-pt-exp-fill" style={{ width: `${expPct}%` }} />
+                        </div>
+                      </div>
+
+                      {canEvolve && (
+                        <div className="v2-pt-evolve-wrap">
                           <ActionPlateButton
                             tone="gold"
                             size="sm"
-                            label={activeItemOwned > 0 ? '使用道具' : '数量不足'}
-                            disabled={activeItemOwned <= 0 || !activeItemCheck.ok}
-                            dataAttrs={{ 'data-v2-party-use-item': 'true' }}
-                            onClick={handleUseSelectedItem}
+                            label={`立即进化 · ${getSpecies(sp.evolvesTo!).name}`}
+                            onClick={handleEvolve}
                           />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Right Column: 4 Clean, Filled, Zero-Void Tab Views */}
+                  <div className="v2-pt-detail-body" style={getSunnyTile9SliceStyle(15, 10)}>
+                    {/* 2014 Six-Star Rating Checklist Overlay (click or hover stars) */}
+                    {sixStarOpen && (
+                      <div className="v2-pt-sixstar-pop" style={getSunnyTile9SliceStyle(14, 10)}>
+                        <div className="v2-pt-sixstar-head">
+                          <strong>六星养成评定（{sixStar.achieved}/6）</strong>
+                          {showSixStar && (
+                            <button
+                              type="button"
+                              className="v2-pt-chip"
+                              onClick={() => setShowSixStar(false)}
+                            >
+                              <span className="v2-pt-chip-art" aria-hidden="true">
+                                <img
+                                  src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                                  alt=""
+                                  className="v2-pt-chip-cap"
+                                />
+                                <img
+                                  src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                                  alt=""
+                                  className="v2-pt-chip-mid"
+                                />
+                                <img
+                                  src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                                  alt=""
+                                  className="v2-pt-chip-cap"
+                                />
+                              </span>
+                              <span className="v2-pt-chip-txt">关闭</span>
+                            </button>
+                          )}
+                        </div>
+                        <div className="v2-pt-sixstar-list">
+                          {sixStar.items.map((row) => (
+                            <div
+                              key={row.key}
+                              className={`v2-pt-sixstar-row${row.met ? ' v2-pt-sixstar-row--met' : ''}`}
+                            >
+                              <span className="v2-pt-sixstar-left">
+                                <img
+                                  src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
+                                  alt=""
+                                  className={`v2-pt-sixstar-ic${row.met ? '' : ' v2-pt-sixstar-ic--off'}`}
+                                />
+                                <span className="v2-pt-sixstar-lbl">{row.label}</span>
+                              </span>
+                              <span className="v2-pt-sixstar-det">{row.detail}</span>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}
+
+                    {/* TAB 1: INFO (`精灵资料`) */}
+                    {tab === 'info' && (
+                      <div className="v2-pt-info-pane">
+                        <div className="v2-pt-info-ribbons">
+                          <SculptedRibbon label="编号">
+                            <span className="v2-pt-ribbon-val">
+                              No.{String(sp.dexId).padStart(3, '0')} · {sp.starTier.label} · {sp.types.join('/')}系
+                            </span>
+                          </SculptedRibbon>
+
+                          <SculptedRibbon label="体型">
+                            <span className="v2-pt-ribbon-val">
+                              {sp.heightM}m / {sp.weightKg}kg · {selected.crownGrade}品皇冠 · 天赋 {ivSum}/186
+                            </span>
+                          </SculptedRibbon>
+
+                          <SculptedRibbon label="性格">
+                            <span className="v2-pt-nature-inline-wrap">
+                              <span className="v2-pt-nature-sky-pill">
+                                <img
+                                  src={assetUrl('./assets/v2/story/story_nameplate_sky.png')}
+                                  alt=""
+                                  className="v2-pt-nature-sky-bg"
+                                  aria-hidden="true"
+                                />
+                                <span className="v2-pt-nature-sky-txt">{selected.nature}</span>
+                              </span>
+                              <span className="v2-pt-nature-meta">
+                                {formatNatureDelta(selected.nature)} · 推荐{sp.recommendedNature}
+                              </span>
+                            </span>
+                          </SculptedRibbon>
+
+                          <SculptedRibbon label="进化">
+                            <span className="v2-pt-ribbon-val">
+                              {sp.evolvesTo
+                                ? `Lv.${sp.evolveLevel ?? '?'} → ${getSpecies(sp.evolvesTo).name}`
+                                : sp.megaTo
+                                  ? `超进化 → ${getSpecies(sp.megaTo).name}`
+                                  : '已达最终形态'}
+                              {' · '}相遇 {selected.caughtMap ?? '源深镇'}
+                            </span>
+                          </SculptedRibbon>
+                        </div>
+
+                        {/* 6-Star Achievement Progress Strip */}
+                        <div className="v2-pt-sixbar-card" style={getSunnyTile9SliceStyle(11, 7)}>
+                          <div className="v2-pt-sixbar-head">
+                            <span className="v2-pt-sixbar-title">
+                              六星达成进度 <strong>{sixStar.achieved} / 6</strong>
+                            </span>
+                            <button
+                              type="button"
+                              className="v2-pt-chip v2-pt-chip--sky"
+                              onClick={() => {
+                                audio.playSfx('click');
+                                setShowSixStar(true);
+                              }}
+                            >
+                              <span className="v2-pt-chip-art" aria-hidden="true">
+                                <img
+                                  src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                                  alt=""
+                                  className="v2-pt-chip-cap"
+                                />
+                                <img
+                                  src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                                  alt=""
+                                  className="v2-pt-chip-mid"
+                                />
+                                <img
+                                  src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                                  alt=""
+                                  className="v2-pt-chip-cap"
+                                />
+                              </span>
+                              <span className="v2-pt-chip-txt">查看条件</span>
+                            </button>
+                          </div>
+                          <div className="v2-pt-sixbar-track">
+                            <div
+                              className="v2-pt-sixbar-fill"
+                              style={{ width: `${Math.round((sixStar.achieved / 6) * 100)}%` }}
+                            />
+                          </div>
+                          <div className="v2-pt-sixbar-chips">
+                            {sixStar.items.map((item) => (
+                              <span
+                                key={item.key}
+                                className={`v2-pt-sixbar-chip${item.met ? ' v2-pt-sixbar-chip--met' : ''}`}
+                              >
+                                {item.label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Bio & Obtain Card filling bottom cleanly */}
+                        <div className="v2-pt-bio-card" style={getSunnyTile9SliceStyle(12, 8)}>
+                          <div className="v2-pt-bio-meta">
+                            <span>相遇日期：{formatV2CaughtDate(selected.caughtDate)}</span>
+                            <span>护符：{equippedCharms}/6</span>
+                          </div>
+                          <p className="v2-pt-bio-text">{sp.bio}</p>
+                          <div className="v2-pt-bio-obtain">
+                            <strong>获取途径：</strong>
+                            <span>{sp.obtainTip}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 2: STATS (`精灵能力`) */}
+                    {tab === 'stats' && (
+                      <div className="v2-pt-stats-pane">
+                        <div className="v2-pt-radar-box">
+                          <SunnyStatRadarChart
+                            stats={stats}
+                            ratios={sp.radarRatios}
+                            evs={selected.evs}
+                          />
+                        </div>
+
+                        <div className="v2-pt-ev-section">
+                          <div className="v2-pt-ev-head">
+                            <span className="v2-pt-ev-title">
+                              能力与努力值（总 EV {totalEv}/{MAX_EV_TOTAL}）
+                            </span>
+                            {onOpenEvAllocator && (
+                              <button
+                                type="button"
+                                className="v2-pt-chip v2-pt-chip--sky"
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  onOpenEvAllocator();
+                                }}
+                              >
+                                <span className="v2-pt-chip-art" aria-hidden="true">
+                                  <img
+                                    src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                                    alt=""
+                                    className="v2-pt-chip-cap"
+                                  />
+                                  <img
+                                    src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                                    alt=""
+                                    className="v2-pt-chip-mid"
+                                  />
+                                  <img
+                                    src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                                    alt=""
+                                    className="v2-pt-chip-cap"
+                                  />
+                                </span>
+                                <span className="v2-pt-chip-txt">分配努力值</span>
+                              </button>
+                            )}
+                          </div>
+                          <div className="v2-pt-ev-grid">
+                            {V2_STAT_META.map((sm) => {
+                              const evVal = selected.evs[sm.key];
+                              const ivVal = selected.ivs[sm.key];
+                              const pct = Math.min(100, Math.round((evVal / MAX_EV_SINGLE) * 100));
+                              return (
+                                <div key={sm.key} className="v2-pt-ev-row">
+                                  <div className="v2-pt-ev-meta">
+                                    <span className="v2-pt-ev-lbl">
+                                      {STAT_AXIS_LABEL[sm.key]}{' '}
+                                      <strong className="v2-pt-ev-stat">{stats[sm.key]}</strong>
+                                    </span>
+                                    <span className="v2-pt-ev-num">
+                                      <em className={ivVal >= MAX_IV ? 'v2-pt-iv-max' : 'v2-pt-iv-std'}>
+                                        IV {ivVal}
+                                      </em>
+                                      {' · '}EV {evVal}
+                                    </span>
+                                  </div>
+                                  <div className="v2-pt-ev-track">
+                                    <div className="v2-pt-ev-fill" style={{ width: `${pct}%` }} />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 3: SKILLS (`精灵技能` — 1-STEP KID-PROOF DIRECT SWAP!) */}
+                    {tab === 'skills' && (
+                      <div className="v2-pt-skills-pane">
+                        <div className="v2-pt-skills-stack">
+                          {[0, 1, 2, 3].map((slotIdx) => {
+                            const sid = selected.skillIds[slotIdx];
+                            const isSelectedSkill = slotIdx === safeSelectedSkillSlot;
+                            if (!sid) {
+                              return (
+                                <button
+                                  key={`empty-sk-${slotIdx}`}
+                                  type="button"
+                                  data-v2-party-skill-slot={slotIdx}
+                                  className={`v2-pt-empty-slot${isSelectedSkill ? ' v2-pt-empty-slot--active' : ''}`}
+                                  style={getSunnyTile9SliceStyle(11, 7)}
+                                  onClick={() => {
+                                    audio.playSfx('click');
+                                    setSelectedSkillSlot(slotIdx);
+                                  }}
+                                >
+                                  <span>空招式槽 {slotIdx + 1}</span>
+                                </button>
+                              );
+                            }
+                            const sk = getSkill(sid);
+                            const ppLeft = selected.skillPps[sid] ?? sk.pp;
+                            const fam = resolveV2SkillPlateFamily(sk.type);
+                            const shortEl = sk.type.length <= 1 ? sk.type : sk.type.slice(0, 1);
+
+                            return (
+                              <button
+                                key={`${sid}-${slotIdx}`}
+                                type="button"
+                                data-v2-party-skill-slot={slotIdx}
+                                className={`v2-pt-skplate v2-pt-skplate--list${isSelectedSkill ? ' v2-pt-skplate--selected' : ' v2-pt-skplate--idle'}${fam === 'gold' ? ' v2-pt-skplate--gold' : ''}`}
+                                onMouseEnter={() => setHoverSkillId(sid)}
+                                onMouseLeave={() => setHoverSkillId(null)}
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setSelectedSkillSlot(slotIdx);
+                                }}
+                              >
+                                <img
+                                  src={assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`)}
+                                  alt=""
+                                  className="v2-pt-skplate-img"
+                                  aria-hidden="true"
+                                />
+                                <span className="v2-pt-skplate-orb">
+                                  <span className="v2-pt-skplate-el">{shortEl}</span>
+                                  <span className="v2-pt-skplate-cat">{sk.category}</span>
+                                </span>
+                                <span className="v2-pt-skplate-info">
+                                  <span className="v2-pt-skplate-name">{sk.name}</span>
+                                  <span className="v2-pt-skplate-row">
+                                    <span className="v2-pt-skplate-k">威力</span>
+                                    <span className="v2-pt-skplate-v">
+                                      {sk.power > 0 ? sk.power : '—'}
+                                    </span>
+                                  </span>
+                                  <span className="v2-pt-skplate-row">
+                                    <span className="v2-pt-skplate-k">PP</span>
+                                    <span className="v2-pt-skplate-v">
+                                      {ppLeft}/{sk.pp}
+                                    </span>
+                                  </span>
+                                </span>
+                                {isSelectedSkill && (
+                                  <span className="v2-pt-skplate-selbadge">
+                                    <img
+                                      src={assetUrl('./assets/v2/onboarding/sunny_name_ribbon.png')}
+                                      alt=""
+                                      className="v2-pt-skplate-eqstamp-bg"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="v2-pt-skplate-eqstamp-txt">替换位</span>
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Concise 1-Line Move Power / PP / Type-Matchup Strip */}
+                        {inspectedSkill && (
+                          <div className="v2-pt-skill-strip">
+                            <div className="v2-pt-skill-strip-main">
+                              <ElementOrbBadge element={inspectedSkill.type} size={20} />
+                              <strong className="v2-pt-skill-strip-nm">{inspectedSkill.name}</strong>
+                              <span className="v2-pt-skill-strip-kv">
+                                {inspectedSkill.category} · 威{inspectedSkill.power > 0 ? inspectedSkill.power : '变化'} · 命
+                                {inspectedSkill.accuracy === 0 || inspectedSkill.accuracy >= 999
+                                  ? '必中'
+                                  : `${inspectedSkill.accuracy}%`}{' '}
+                                · PP {selected.skillPps[inspectedSkill.id] ?? inspectedSkill.pp}/{inspectedSkill.pp}
+                              </span>
+                            </div>
+                            <div className="v2-pt-skill-strip-sub">
+                              {inspectedMatchups ? (
+                                <>
+                                  <span className="v2-pt-matchup-strong">
+                                    克制：
+                                    {inspectedMatchups.strongAgainst.length > 0
+                                      ? inspectedMatchups.strongAgainst.slice(0, 5).join('·')
+                                      : '无'}
+                                  </span>
+                                  <span className="v2-pt-matchup-weak">
+                                    微弱：
+                                    {inspectedMatchups.weakAgainst.length > 0
+                                      ? inspectedMatchups.weakAgainst.slice(0, 5).join('·')
+                                      : '无'}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="v2-pt-skill-strip-desc">{inspectedSkill.description}</span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Direct Scrollable Learnable Skill Pool (1-Click Add / Replace!) */}
+                        <div className="v2-pt-learn-section">
+                          <div className="v2-pt-learn-head">
+                            <span className="v2-pt-learn-title">
+                              可学技能池（点技能直接
+                              {selected.skillIds.length < 4
+                                ? '装配'
+                                : `替换第 ${safeSelectedSkillSlot + 1} 格`}
+                              ）
+                            </span>
+                            <span className="v2-pt-learn-count">{learnableSkillIds.length} 招可用</span>
+                          </div>
+
+                          {learnableSkillIds.length > 0 ? (
+                            <div className="v2-pt-learn-pool">
+                              {learnableSkillIds.map((sid) => {
+                                const sk = getSkill(sid);
+                                return (
+                                  <button
+                                    key={sid}
+                                    type="button"
+                                    data-v2-learn-skill={sid}
+                                    className="v2-pt-learn-card"
+                                    style={getSunnyTile9SliceStyle(9, 6)}
+                                    onMouseEnter={() => setHoverSkillId(sid)}
+                                    onMouseLeave={() => setHoverSkillId(null)}
+                                    onClick={() => handleDirectSwapSkill(sid)}
+                                  >
+                                    <ElementOrbBadge element={sk.type} size={24} />
+                                    <span className="v2-pt-learn-meta">
+                                      <span className="v2-pt-learn-nm">{sk.name}</span>
+                                      <span className="v2-pt-learn-stat">
+                                        {sk.category} · 威{sk.power > 0 ? sk.power : '—'} · PP{sk.pp}
+                                      </span>
+                                    </span>
+                                    <span className="v2-pt-learn-act">
+                                      {selected.skillIds.length < 4 ? '装配' : '替换'}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="v2-pt-learn-empty" style={getSunnyTile9SliceStyle(11, 7)}>
+                              <span>当前等级可学技能已全部上阵</span>
+                              {nextLearnEntry && (
+                                <span className="v2-pt-learn-next">
+                                  Lv.{nextLearnEntry.level} 将领悟【{getSkill(nextLearnEntry.skillId).name}】
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 4: ITEMS (`精灵道具` — ZERO NATIVE `<select>`, ZERO VERTICAL CRUSH!) */}
+                    {tab === 'items' && (
+                      <div className="v2-pt-items-pane">
+                        {/* Filter Pills + Crisp Non-Wrapping Pagination */}
+                        <div className="v2-pt-items-head">
+                          <div className="v2-pt-items-filters">
+                            {ITEM_FILTERS.map((f) => (
+                              <button
+                                key={f.key}
+                                type="button"
+                                className={`v2-pt-chip${itemFilter === f.key ? ' v2-pt-chip--active' : ''}`}
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setItemFilter(f.key);
+                                  setItemPage(1);
+                                }}
+                              >
+                                <span className="v2-pt-chip-art" aria-hidden="true">
+                                  <img
+                                    src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                                    alt=""
+                                    className="v2-pt-chip-cap"
+                                  />
+                                  <img
+                                    src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                                    alt=""
+                                    className="v2-pt-chip-mid"
+                                  />
+                                  <img
+                                    src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                                    alt=""
+                                    className="v2-pt-chip-cap"
+                                  />
+                                </span>
+                                <span className="v2-pt-chip-txt">{f.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                          {itemTotalPages > 1 && (
+                            <div className="v2-pt-items-pager">
+                              <button
+                                type="button"
+                                className="v2-pt-pager-btn"
+                                disabled={clampedItemPage <= 1}
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setItemPage((p) => Math.max(1, p - 1));
+                                }}
+                              >
+                                上一页
+                              </button>
+                              <span className="v2-pt-pager-num">
+                                {clampedItemPage}/{itemTotalPages}
+                              </span>
+                              <button
+                                type="button"
+                                className="v2-pt-pager-btn"
+                                disabled={clampedItemPage >= itemTotalPages}
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setItemPage((p) => Math.min(itemTotalPages, p + 1));
+                                }}
+                              >
+                                下一页
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Clean 3×3 Sunlit Item Grid */}
+                        <div className="v2-pt-item-grid">
+                          {pageItemSlots.map((it, idx) => {
+                            if (!it) {
+                              return (
+                                <div
+                                  key={`empty-item-${idx}`}
+                                  className="v2-pt-item-cell v2-pt-item-cell--empty"
+                                  style={getSunnyTile9SliceStyle(9, 6)}
+                                />
+                              );
+                            }
+                            const owned = save.items[it.id] ?? 0;
+                            const isSel = activeItem?.id === it.id;
+                            return (
+                              <button
+                                key={it.id}
+                                type="button"
+                                data-v2-party-item={it.id}
+                                className={`v2-pt-item-cell${isSel ? ' v2-pt-item-cell--sel' : ''}${owned <= 0 ? ' v2-pt-item-cell--zero' : ''}`}
+                                style={getSunnyTile9SliceStyle(9, 6)}
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setSelectedItemId(it.id);
+                                  setItemQty(1);
+                                  setQtyText('1');
+                                }}
+                              >
+                                <span className="v2-pt-item-qty">×{owned}</span>
+                                {it.iconPath && (
+                                  <img
+                                    src={assetUrl(it.iconPath)}
+                                    alt={it.name}
+                                    className="v2-pt-item-img"
+                                  />
+                                )}
+                                <span className="v2-pt-item-nm">{it.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Wide Bottom Action Bar (Editable Number Input + Painted Nature Pills) */}
+                        {activeItem && (
+                          <div className="v2-pt-item-action" style={getSunnyTile9SliceStyle(11, 7)}>
+                            {/* Horizontal Item Header Row */}
+                            <div className="v2-pt-item-action-head">
+                              <strong className="v2-pt-item-action-name">{activeItem.name}</strong>
+                              <span className="v2-pt-item-action-eff">
+                                {activeItem.shortEffect || activeItem.description}
+                              </span>
+                              <span className="v2-pt-item-action-owned">
+                                持有 ×{activeItemOwned}
+                              </span>
+                            </div>
+
+                            {/* Optional EV Stat Sub-Picker */}
+                            {activeItem.evBoost && (
+                              <div className="v2-pt-sub-picker" role="group" aria-label="选择努力值属性">
+                                {V2_STAT_META.map((sm) => (
+                                  <button
+                                    key={sm.key}
+                                    type="button"
+                                    className={`v2-pt-chip v2-pt-chip--compact${evStat === sm.key ? ' v2-pt-chip--active' : ''}`}
+                                    onClick={() => {
+                                      audio.playSfx('click');
+                                      setEvStat(sm.key);
+                                      commitQty(1);
+                                    }}
+                                  >
+                                    <span className="v2-pt-chip-art" aria-hidden="true">
+                                      <img
+                                        src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                                        alt=""
+                                        className="v2-pt-chip-cap"
+                                      />
+                                      <img
+                                        src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                                        alt=""
+                                        className="v2-pt-chip-mid"
+                                      />
+                                      <img
+                                        src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                                        alt=""
+                                        className="v2-pt-chip-cap"
+                                      />
+                                    </span>
+                                    <span className="v2-pt-chip-txt">{STAT_AXIS_LABEL[sm.key]}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Painted Preset Nature Pills (ZERO native `<select>`!) */}
+                            {isNatureItem && (
+                              <div className="v2-pt-nature-picker-wrap">
+                                <div className="v2-pt-nature-picker-hint">
+                                  目标性格：<strong>{effectiveTargetNature}</strong>（
+                                  {formatNatureDelta(effectiveTargetNature)}）
+                                </div>
+                                <div className="v2-pt-nature-grid" role="group" aria-label="选择目标性格">
+                                  {naturePresets.map((n) => (
+                                    <button
+                                      key={n}
+                                      type="button"
+                                      data-v2-nature-pill={n}
+                                      className={`v2-pt-chip v2-pt-chip--nature${effectiveTargetNature === n ? ' v2-pt-chip--active' : ''}`}
+                                      onClick={() => {
+                                        audio.playSfx('click');
+                                        setTargetNature(n);
+                                      }}
+                                    >
+                                      <span className="v2-pt-chip-art" aria-hidden="true">
+                                        <img
+                                          src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                                          alt=""
+                                          className="v2-pt-chip-cap"
+                                        />
+                                        <img
+                                          src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                                          alt=""
+                                          className="v2-pt-chip-mid"
+                                        />
+                                        <img
+                                          src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                                          alt=""
+                                          className="v2-pt-chip-cap"
+                                        />
+                                      </span>
+                                      <span className="v2-pt-chip-txt">{n}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Wide Bottom Row: Quantity Controls (- / input / + / 最大) + Use CTA */}
+                            <div className="v2-pt-item-action-bar">
+                              {isBatchableItem && activeItemOwned > 0 && activeItemCheck.ok ? (
+                                <div className="v2-pt-qty-controls">
+                                  <button
+                                    type="button"
+                                    className="v2-pt-qty-btn"
+                                    aria-label="减少使用数量"
+                                    disabled={clampedQty <= 1}
+                                    onClick={() => commitQty(clampedQty - 1)}
+                                  >
+                                    −
+                                  </button>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={Math.max(1, activeItemMaxQty)}
+                                    value={qtyText}
+                                    aria-label="道具使用数量"
+                                    data-v2-party-qty-input="true"
+                                    className="v2-pt-qty-input"
+                                    onChange={(e) => {
+                                      const raw = e.target.value;
+                                      setQtyText(raw);
+                                      const parsed = parseInt(raw, 10);
+                                      if (!Number.isNaN(parsed) && parsed >= 1) {
+                                        setItemQty(Math.min(Math.max(1, activeItemMaxQty), parsed));
+                                      }
+                                    }}
+                                    onBlur={() => commitQty(parseInt(qtyText, 10) || 1)}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="v2-pt-qty-btn"
+                                    aria-label="增加使用数量"
+                                    disabled={clampedQty >= activeItemMaxQty}
+                                    onClick={() => commitQty(clampedQty + 1)}
+                                  >
+                                    +
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="v2-pt-chip v2-pt-chip--max"
+                                    data-v2-party-qty-max="true"
+                                    disabled={activeItemMaxQty <= 1 || clampedQty >= activeItemMaxQty}
+                                    onClick={() => {
+                                      audio.playSfx('click');
+                                      commitQty(activeItemMaxQty);
+                                    }}
+                                  >
+                                    <span className="v2-pt-chip-art" aria-hidden="true">
+                                      <img
+                                        src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                                        alt=""
+                                        className="v2-pt-chip-cap"
+                                      />
+                                      <img
+                                        src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                                        alt=""
+                                        className="v2-pt-chip-mid"
+                                      />
+                                      <img
+                                        src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                                        alt=""
+                                        className="v2-pt-chip-cap"
+                                      />
+                                    </span>
+                                    <span className="v2-pt-chip-txt">最大</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="v2-pt-item-reason">
+                                  {activeItemOwned <= 0
+                                    ? '可前往道具商店补充'
+                                    : !activeItemCheck.ok
+                                      ? activeItemCheck.reason ?? '当前不可使用'
+                                      : '单次生效道具'}
+                                </span>
+                              )}
+
+                              <ActionPlateButton
+                                tone="gold"
+                                size="sm"
+                                label={activeItemOwned > 0 ? '使用道具' : '数量不足'}
+                                disabled={activeItemOwned <= 0 || !activeItemCheck.ok}
+                                dataAttrs={{ 'data-v2-party-use-item': 'true' }}
+                                onClick={handleUseSelectedItem}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                )}
+                </div>
+
+                {/* 4 Big Classic Bottom Tabs (`精灵资料 / 精灵能力 / 精灵技能 / 精灵道具`) */}
+                <div className="v2-pt-tabs-bar" role="tablist" aria-label="精灵详情页签">
+                  {PARTY_TABS.map((t) => {
+                    const active = tab === t.key;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-v2-party-tab-btn={t.key}
+                        className={`v2-pt-tab-btn${active ? ' v2-pt-tab-btn--active' : ''}`}
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setTab(t.key);
+                          setShowSixStar(false);
+                        }}
+                      >
+                        <span className="v2-pt-chip-art" aria-hidden="true">
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
+                            alt=""
+                            className="v2-pt-chip-cap"
+                          />
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')}
+                            alt=""
+                            className="v2-pt-chip-mid"
+                          />
+                          <img
+                            src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')}
+                            alt=""
+                            className="v2-pt-chip-cap"
+                          />
+                        </span>
+                        <span className="v2-pt-tab-txt">{t.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
       )}
 
-      {/* Sub-Overlay 1: Sprite Storage Vault (`SpriteStorageV2`) */}
+      {/* Sub-Overlay: Sprite Storage Vault (`SpriteStorageV2`) */}
       {showStorage && (
         <SpriteStorageV2
           save={save}
           onUpdateSave={onUpdateSave}
           onToast={onToast}
           onClose={() => setShowStorage(false)}
-        />
-      )}
-
-      {/* Sub-Overlay 2: Skill Awaken & Replacement Folio (`SkillAwakenV2`) */}
-      {awakenSlot !== null && (
-        <SkillAwakenV2
-          sprite={selected}
-          initialSlot={awakenSlot}
-          onApplySkills={(nextIds, nextPps) => {
-            onUpdateSave((prev) => {
-              const next = cloneV2Save(prev);
-              const t = next.party.find((p) => p.uid === selected.uid);
-              if (!t) return prev;
-              t.skillIds = [...nextIds];
-              t.skillPps = { ...nextPps };
-              for (const sid of nextIds) {
-                if (!t.learnedSkillIds.includes(sid)) t.learnedSkillIds.push(sid);
-              }
-              return next;
-            });
-          }}
-          onToast={onToast}
-          onClose={() => setAwakenSlot(null)}
         />
       )}
     </>

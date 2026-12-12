@@ -1209,3 +1209,75 @@
   white-space: nowrap;
   text-shadow: 0 1px 0 rgba(255, 252, 240, 0.9);
 }
+
+/* Home-Only Right-Edge 2x4 Single-Purpose Facility Rail (2014 Original Layout) */
+.v2-ow-home-rail {
+  position: absolute;
+  top: calc(96px + var(--v2-inset-y, 0px));
+  right: calc(16px + var(--v2-inset-x, 0px));
+  z-index: 12;
+  display: grid;
+  grid-template-columns: repeat(2, 62px);
+  gap: 8px;
+  scale: var(--v2-safe-fit, 1);
+  transform-origin: right top;
+  pointer-events: auto;
+}
+
+.v2-ow-home-rail-btn {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  padding: 6px 4px 5px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-family: inherit;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.v2-ow-home-rail-btn:hover {
+  transform: translateY(-3px) scale(1.06);
+  filter: drop-shadow(0 5px 10px rgba(255, 184, 0, 0.48));
+}
+
+.v2-ow-home-rail-btn:focus-visible {
+  outline: 2px solid #ffb800;
+  outline-offset: 2px;
+}
+
+.v2-ow-home-rail-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(2px 4px 0 rgba(62, 31, 13, 0.28));
+}
+
+.v2-ow-home-rail-icon {
+  position: relative;
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-ow-home-rail-label {
+  position: relative;
+  z-index: 1;
+  font-size: 12px;
+  line-height: 1.05;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255, 252, 240, 0.92);
+}

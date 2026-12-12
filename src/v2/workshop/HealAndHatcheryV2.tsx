@@ -1,16 +1,17 @@
 /**
- * Clean-Room V2 4.3 Sunlit Heal Machine (`HealMachineV2`) & Egg Hatchery (`EggHatcheryV2`).
+ * Clean-Room V2 Sunlit Heal Machine (`HealMachineV2`) & Pure Egg Hatchery (`EggHatcheryV2`).
  *
  * Strictly adheres to `docs/v2-art-bible.md`:
- * - `HealMachineV2`: Sunlit sky-and-gold recovery bay with 5-note glowing chime gems,
+ * - `HealMachineV2`: Sunlit sky-and-gold recovery bay with 6 glowing chime gems,
  *   3×2 sunlit glass healing pods, live HP/PP restoration (`healParty`), and replay scan.
- * - `EggHatcheryV2`: 3-column sunlit hatchery with Silver (`12,000`) & Gold (`28,000`) eggs,
- *   shaking nest reveal, real newborn `SpriteInstance` insertion via `addV2SpriteToSave`,
- *   and quick switch to Dual-Stump Breeding.
+ * - `EggHatcheryV2`: PURE egg incubation & hatching ONLY (ZERO egg buying!).
+ *   Up to 4 glowing warm nest slots backed by real elapsed wall-clock progress
+ *   (`egg.createdAt` / `eggStartMs_<uid>` vs `Date.now()`), ticking every second while
+ *   open and advancing naturally in the background when closed.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SpriteInstance } from '../../data/types.ts';
+import type { EggInstance } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
 import {
   ALL_SPECIES,
@@ -20,10 +21,12 @@ import {
 } from '../../data/sprites.ts';
 import { COSTUMES_BY_ID } from '../../data/world.ts';
 import {
+  calcCrownGrade,
   calcStats,
   createSpriteInstance,
   getDisplaySpeciesId,
   healParty,
+  makeUid,
 } from '../../engine/core.ts';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
@@ -36,7 +39,6 @@ import {
   addV2SpriteToSave,
   cloneV2Save,
   getV2PetName,
-  resolveV2PedestalPath,
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
 import './WorkshopV2.css';
@@ -179,7 +181,7 @@ export const HealMachineV2: React.FC<HealMachineV2Props> = ({ save, onUpdateSave
         </button>
 
         <div className="v2-wk-board v2-wk-board--heal" style={getSunnyTile9SliceStyle(24, 18)}>
-          {/* Canopy Status Strip + 5-Note Chime Gems */}
+          {/* Canopy Status Strip + 6-Note Chime Gems */}
           <div className="v2-wk-heal-canopy" style={getSunnyTile9SliceStyle(12, 8)}>
             <div className="v2-wk-heal-status">
               <span className="v2-wk-heal-cross" aria-hidden="true">+</span>
@@ -298,10 +300,9 @@ export const HealMachineV2: React.FC<HealMachineV2Props> = ({ save, onUpdateSave
   );
 };
 
-/* ==================== 2. EggHatcheryV2 (`精灵孵蛋室`) ==================== */
+/* ==================== 2. EggHatcheryV2 (`精灵孵蛋室` — PURE HATCHING ONLY!) ==================== */
 
-const EGG_SILVER_PRICE = 12000;
-const EGG_GOLD_PRICE = 28000;
+const MAX_NEST_SLOTS = 4;
 
 export interface EggHatcheryV2Props {
   save: V2SaveState;
@@ -309,6 +310,88 @@ export interface EggHatcheryV2Props {
   onOpenBreeding?: () => void;
   onToast: (msg: string) => void;
   onClose: () => void;
+}
+
+const WarmStrawNestSvg: React.FC<{ empty?: boolean; glow?: boolean; large?: boolean }> = ({
+  empty = false,
+  glow = false,
+  large = false,
+}) => (
+  <svg
+    width={large ? 156 : 108}
+    height={large ? 54 : 38}
+    viewBox="0 0 108 38"
+    aria-hidden="true"
+    className="v2-wk-hatch-nest-svg"
+  >
+    <ellipse cx="54" cy="30" rx="46" ry="7.5" fill={glow ? 'rgba(245, 158, 11, 0.34)' : 'rgba(96, 56, 16, 0.2)'} />
+    <path
+      d="M11 18 C16 34 92 34 97 18 C83 26 25 26 11 18 Z"
+      fill={empty ? '#E9D39F' : '#DFAC4E'}
+      stroke="#5C3210"
+      strokeWidth="2.4"
+      strokeLinejoin="round"
+    />
+    <ellipse
+      cx="54"
+      cy="18"
+      rx="43"
+      ry="10"
+      fill={empty ? '#F6E8C1' : '#F7D884'}
+      stroke="#5C3210"
+      strokeWidth="2.4"
+    />
+    <ellipse cx="54" cy="18" rx="28" ry="5.6" fill={empty ? '#E7CFA0' : '#E2A43B'} />
+  </svg>
+);
+
+function parseIsoStartMs(raw: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(raw)) return null;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function resolveEggStartMs(
+  egg: EggInstance,
+  flags: Record<string, string | boolean | number>,
+  fallbackNowMs: number,
+): number {
+  const flagKey = `eggStartMs_${egg.uid}`;
+  const stored = flags[flagKey];
+  if (typeof stored === 'number' && Number.isFinite(stored)) return stored;
+  const parsed = parseIsoStartMs(egg.createdAt);
+  if (parsed !== null) return parsed;
+  return fallbackNowMs - Math.max(0, egg.progress) * 1000;
+}
+
+function computeEggWallState(
+  egg: EggInstance,
+  flags: Record<string, string | boolean | number>,
+  nowMs: number,
+): {
+  current: number;
+  max: number;
+  pct: number;
+  remainSec: number;
+  ready: boolean;
+} {
+  const max = Math.max(1, egg.maxProgress);
+  if (egg.progress >= max) {
+    return { current: max, max, pct: 100, remainSec: 0, ready: true };
+  }
+  const startMs = resolveEggStartMs(egg, flags, nowMs);
+  const elapsedSec = Math.max(0, Math.floor((nowMs - startMs) / 1000));
+  const current = Math.min(max, Math.max(egg.progress, elapsedSec));
+  const remainSec = Math.max(0, max - current);
+  const pct = Math.min(100, Math.round((current / max) * 100));
+  return { current, max, pct, remainSec, ready: current >= max };
+}
+
+function formatCountdown(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
 export const EggHatcheryV2: React.FC<EggHatcheryV2Props> = ({
@@ -319,26 +402,54 @@ export const EggHatcheryV2: React.FC<EggHatcheryV2Props> = ({
   onClose,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [selectedTier, setSelectedTier] = useState<'silver' | 'gold'>('gold');
-  const [shaking, setShaking] = useState(false);
-  const [hatched, setHatched] = useState<{
-    sprite: SpriteInstance;
-    destination: 'party' | 'storage';
-  } | null>(null);
-  const shakeTimerRef = useRef<number | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [hatchingUid, setHatchingUid] = useState<string | null>(null);
+  const hatchTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     audio.playSfx('pageFlip');
     return () => {
-      if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
+      if (hatchTimerRef.current !== null) window.clearTimeout(hatchTimerRef.current);
     };
   }, []);
+
+  // Anchor any incubating eggs lacking a persisted wall-clock timestamp so progress advances naturally even while closed
+  useEffect(() => {
+    const missing = save.eggs.filter((egg) => {
+      const stored = save.flags[`eggStartMs_${egg.uid}`];
+      return !(typeof stored === 'number' && Number.isFinite(stored));
+    });
+    if (missing.length === 0) return;
+    const anchorNow = Date.now();
+    onUpdateSave((prev) => {
+      const next = cloneV2Save(prev);
+      let changed = false;
+      for (const egg of next.eggs) {
+        const key = `eggStartMs_${egg.uid}`;
+        if (typeof next.flags[key] !== 'number' || !Number.isFinite(next.flags[key])) {
+          const parsed = parseIsoStartMs(egg.createdAt);
+          next.flags[key] = parsed !== null ? parsed : anchorNow - Math.max(0, egg.progress) * 1000;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [save.eggs, save.flags, onUpdateSave]);
+
+  // Live 1-second wall-clock ticker while hatchery is open
+  useEffect(() => {
+    if (save.eggs.length === 0) return undefined;
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [save.eggs.length]);
 
   useV2FocusTrap(rootRef, true);
   useV2EscapeHatch('v2-hatchery-esc', true, onClose, 78);
 
-  const silverCount = save.items.egg_silver ?? 0;
-  const goldCount = save.items.egg_gold ?? 0;
+  const bagSilverCount = save.items.egg_silver ?? 0;
+  const bagGoldCount = save.items.egg_gold ?? 0;
 
   const silverPool = useMemo(() => {
     const list = ALL_SPECIES.filter((s) => s.starTier.metal === 'silver' && !s.isMega && !s.isLegendary);
@@ -350,68 +461,115 @@ export const EggHatcheryV2: React.FC<EggHatcheryV2Props> = ({
     return list.length > 0 ? list : ALL_SPECIES.slice(0, 20);
   }, []);
 
-  const handleBuyEgg = (tier: 'silver' | 'gold') => {
-    if (shaking) return;
-    const price = tier === 'silver' ? EGG_SILVER_PRICE : EGG_GOLD_PRICE;
-    const key = tier === 'silver' ? 'egg_silver' : 'egg_gold';
-    const label = tier === 'silver' ? '白银精灵蛋' : '黄金精灵蛋';
-    if (save.pearls < price) {
-      onToast(`珍珠不足！购买【${label}】需要 ${price.toLocaleString()} 珍珠。`);
+  /** Place an already-owned bag egg (bought in Shop or won in events) into a free warm nest — ZERO buying here! */
+  const handlePlaceBagEgg = (tier: 'silver' | 'gold') => {
+    if (hatchingUid) return;
+    if (save.eggs.length >= MAX_NEST_SLOTS) {
+      onToast('4 个孵蛋暖巢已满！请先破壳一颗精灵蛋。');
       return;
     }
-    onUpdateSave((prev) => ({
-      ...prev,
-      pearls: prev.pearls - price,
-      items: { ...prev.items, [key]: (prev.items[key] ?? 0) + 1 },
-    }));
-    setSelectedTier(tier);
-    audio.playSfx('coin');
-    onToast(`购入【${label} ×1】！点击「立即孵化」揭晓新伙伴！`);
+    const itemKey = tier === 'gold' ? 'egg_gold' : 'egg_silver';
+    if ((save.items[itemKey] ?? 0) <= 0) return;
+
+    const pool = tier === 'gold' ? goldPool : silverPool;
+    const picked = pool[Math.floor(Math.random() * pool.length)]!;
+    const isShiny = Math.random() < (tier === 'gold' ? 0.22 : 0.1);
+    const now = Date.now();
+    const newEgg: EggInstance = {
+      uid: makeUid('egg'),
+      recipeId: tier === 'gold' ? 'bag_gold' : 'bag_silver',
+      speciesId: picked.id,
+      label: tier === 'gold' ? '黄金精灵蛋' : '白银精灵蛋',
+      progress: 0,
+      maxProgress: tier === 'gold' ? 40 : 30,
+      guaranteedShiny: isShiny,
+      minIvFloor: tier === 'gold' ? 22 : 16,
+      createdAt: new Date(now).toISOString(),
+    };
+
+    onUpdateSave((prev) => {
+      if ((prev.items[itemKey] ?? 0) <= 0 || prev.eggs.length >= MAX_NEST_SLOTS) return prev;
+      const next = cloneV2Save(prev);
+      next.items[itemKey] = Math.max(0, (next.items[itemKey] ?? 1) - 1);
+      next.eggs.push(newEgg);
+      next.flags[`eggStartMs_${newEgg.uid}`] = now;
+      return next;
+    });
+    setNowMs(now);
+    audio.playSfx('heartPop');
+    onToast(`已将背包中的【${newEgg.label}】轻放入暖巢开始升温！`);
   };
 
-  const handleHatchEgg = (tier: 'silver' | 'gold') => {
-    if (shaking) return;
-    const key = tier === 'silver' ? 'egg_silver' : 'egg_gold';
-    if ((save.items[key] ?? 0) <= 0) {
-      onToast(`背包里还没有${tier === 'silver' ? '白银' : '黄金'}精灵蛋，请先购买！`);
+  const handleSpeedUpEgg = (egg: EggInstance) => {
+    if (hatchingUid) return;
+    const state = computeEggWallState(egg, save.flags, Date.now());
+    if (state.ready) return;
+    const boostSec = Math.max(20, Math.ceil(state.max * 0.35));
+    const now = Date.now();
+    onUpdateSave((prev) => {
+      const next = cloneV2Save(prev);
+      const target = next.eggs.find((e) => e.uid === egg.uid);
+      if (!target) return prev;
+      const key = `eggStartMs_${egg.uid}`;
+      const curStart = resolveEggStartMs(target, next.flags, now);
+      next.flags[key] = curStart - boostSec * 1000;
+      const nextProg = Math.min(target.maxProgress, state.current + boostSec);
+      target.progress = nextProg;
+      return next;
+    });
+    setNowMs(now);
+    audio.playSfx('buff');
+    onToast(`暖巢升温加速！${egg.label} 孵化进度大幅前进！`);
+  };
+
+  const handleHatchEgg = (egg: EggInstance) => {
+    if (hatchingUid) return;
+    const state = computeEggWallState(egg, save.flags, Date.now());
+    if (!state.ready) {
+      onToast('精灵蛋还在升温中，点击「加速孵化」可让蛋壳更快破开！');
       return;
     }
-    setSelectedTier(tier);
-    setHatched(null);
-    setShaking(true);
+    setHatchingUid(egg.uid);
     audio.playSfx('ballShake');
 
-    shakeTimerRef.current = window.setTimeout(() => {
-      shakeTimerRef.current = null;
-      const pool = tier === 'silver' ? silverPool : goldPool;
-      const picked = pool[Math.floor(Math.random() * pool.length)]!;
-      const isShiny = Math.random() < (tier === 'gold' ? 0.22 : 0.1);
-      const crown: 1 | 2 | 3 | 4 | 5 = isShiny ? 5 : tier === 'gold' ? 4 : 3;
-      const newborn = createSpriteInstance(picked.id, tier === 'gold' ? 15 : 10, {
-        crownTarget: crown,
+    hatchTimerRef.current = window.setTimeout(() => {
+      hatchTimerRef.current = null;
+      const floor = egg.minIvFloor ?? 18;
+      const rollIv = () => Math.min(31, floor + Math.floor(Math.random() * Math.max(1, 32 - floor)));
+      const ivs = {
+        hp: rollIv(),
+        atk: rollIv(),
+        def: rollIv(),
+        spatk: rollIv(),
+        spdef: rollIv(),
+        spd: rollIv(),
+      };
+      const isShiny = Boolean(egg.guaranteedShiny) || calcCrownGrade(ivs) >= 5;
+      const newborn = createSpriteInstance(egg.speciesId, 10, {
+        ivs,
         isShiny,
         caughtMap: '精灵孵蛋室',
         caughtDate: '214-03-03',
       });
       const dest: 'party' | 'storage' = save.party.length < 6 ? 'party' : 'storage';
       onUpdateSave((prev) => {
-        if ((prev.items[key] ?? 0) <= 0) return prev;
+        if (!prev.eggs.some((e) => e.uid === egg.uid)) return prev;
         const added = addV2SpriteToSave(prev, newborn);
-        return {
-          ...added.nextSave,
-          items: { ...added.nextSave.items, [key]: Math.max(0, (added.nextSave.items[key] ?? 1) - 1) },
-        };
+        const next = cloneV2Save(added.nextSave);
+        next.eggs = next.eggs.filter((e) => e.uid !== egg.uid);
+        delete next.flags[`eggStartMs_${egg.uid}`];
+        return next;
       });
-      setShaking(false);
-      setHatched({ sprite: newborn, destination: dest });
+      setHatchingUid(null);
+      const sp = getSpecies(egg.speciesId);
       audio.playSfx(isShiny ? 'victoryFanfare' : 'catchSuccess');
       onToast(
-        `咔嚓破壳！${isShiny ? '【五品异色】' : ''}${picked.name}（${crown}品）已加入${dest === 'party' ? '随身队伍' : '精灵仓库'}！`,
+        `咔嚓破壳！${isShiny ? '【五品异色】' : ''}${sp.name}（${newborn.crownGrade}品）已加入${dest === 'party' ? '随身队伍' : '精灵仓库'}！`,
       );
-    }, 520);
+    }, 420);
   };
 
-  const hatchedSp = hatched ? getSpecies(hatched.sprite.speciesId) : null;
+  const readyCount = save.eggs.filter((e) => computeEggWallState(e, save.flags, nowMs).ready).length;
 
   return (
     <div
@@ -449,164 +607,190 @@ export const EggHatcheryV2: React.FC<EggHatcheryV2Props> = ({
         </button>
 
         <div className="v2-wk-board v2-wk-board--hatchery" style={getSunnyTile9SliceStyle(24, 18)}>
-          {/* Top Currency + Quick Breeding Switch */}
-          <div className="v2-wk-nav">
-            <span className="v2-wk-sec-title">孵化白银 / 黄金稀有精灵蛋 · 最高 5 品异色觉醒</span>
-            <div className="v2-wk-currency-bar">
-              <span className="v2-wk-curr-chip">
-                <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
-                <strong>{save.pearls.toLocaleString()}</strong>
+          {/* Clean Top Strip — Pure Incubation Status + Breeding Shortcut (ZERO egg buying!) */}
+          <div className="v2-wk-topbar">
+            <div className="v2-wk-top-left">
+              <span className="v2-wk-status-chip">
+                暖巢孵蛋槽：<strong>{save.eggs.length}</strong> / {MAX_NEST_SLOTS}
               </span>
-              {onOpenBreeding && (
-                <button
-                  type="button"
-                  className="v2-wk-pill"
-                  onClick={() => {
-                    audio.playSfx('click');
-                    onOpenBreeding();
-                  }}
-                >
-                  <span className="v2-wk-pill-art" aria-hidden="true">
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-wk-pill-cap" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-wk-pill-mid" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-wk-pill-cap" />
-                  </span>
-                  <span className="v2-wk-pill-txt">去双树桩生蛋 →</span>
-                </button>
+              {readyCount > 0 && (
+                <span className="v2-wk-ready-chip">✦ {readyCount} 颗可破壳！</span>
               )}
             </div>
+            {onOpenBreeding && (
+              <button
+                type="button"
+                className="v2-wk-pill"
+                onClick={() => {
+                  audio.playSfx('click');
+                  onOpenBreeding();
+                }}
+              >
+                <span className="v2-wk-pill-art" aria-hidden="true">
+                  <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-wk-pill-cap" />
+                  <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-wk-pill-mid" />
+                  <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-wk-pill-cap" />
+                </span>
+                <span className="v2-wk-pill-txt">前往双树桩繁殖 →</span>
+              </button>
+            )}
           </div>
 
-          {/* 3-Column Hatchery Stage */}
-          <div className="v2-wk-hatch-grid">
-            {/* Left: Silver Egg */}
-            <div
-              className={`v2-wk-egg-col${selectedTier === 'silver' ? ' v2-wk-egg-col--sel' : ''}`}
-              style={getSunnyTile9SliceStyle(14, 10)}
-            >
-              <div className="v2-wk-egg-col-head">
-                <h3>白银精灵蛋</h3>
-                <span>白银稀有宠 · 10% 异色</span>
-              </div>
-              <img src={assetUrl('./assets/items/egg_silver.png')} alt="白银精灵蛋" className="v2-wk-egg-hero-ic" />
-              <div className="v2-wk-egg-owned">持有 ×<strong>{silverCount}</strong></div>
-              <div className="v2-wk-egg-btns">
-                <ActionPlateButton
-                  tone="sapphire"
-                  size="sm"
-                  label={`购入 ${EGG_SILVER_PRICE.toLocaleString()}`}
-                  disabled={save.pearls < EGG_SILVER_PRICE || shaking}
-                  onClick={() => handleBuyEgg('silver')}
-                />
-                <ActionPlateButton
-                  tone="gold"
-                  size="sm"
-                  label="立即孵化"
-                  dataAttrs={{ 'data-v2-hatch-silver': 'true' }}
-                  disabled={silverCount <= 0 || shaking}
-                  onClick={() => handleHatchEgg('silver')}
-                />
-              </div>
-            </div>
-
-            {/* Center: Warm Hatching Nest & Burst Reveal */}
-            <div className="v2-wk-hatch-center" style={getSunnyTile9SliceStyle(16, 12)}>
-              <div className="v2-wk-egg-col-head">
-                <h3>
-                  {hatched && hatchedSp
-                    ? `破壳诞生 · ${hatchedSp.name}`
-                    : selectedTier === 'gold'
-                      ? '中央暖巢 · 黄金精灵蛋'
-                      : '中央暖巢 · 白银精灵蛋'}
-                </h3>
-                <span>
-                  {hatched && hatchedSp
-                    ? `${hatched.sprite.crownGrade}品皇冠新伙伴`
-                    : selectedTier === 'gold'
-                      ? '珍稀黄金池 · 22% 异色觉醒'
-                      : '经典白银池 · 10% 异色觉醒'}
-                </span>
-              </div>
-              <div className="v2-wk-hatch-pedestal">
+          {save.eggs.length === 0 ? (
+            /* Warm Inviting Empty-Nest Centerpiece when 0 Eggs in Nests */
+            <div className="v2-wk-empty-hatch" style={getSunnyTile9SliceStyle(16, 12)}>
+              <div className="v2-wk-empty-nest-hero">
                 <div className="v2-wk-stage-halo" aria-hidden="true" />
-                <img
-                  src={assetUrl(
-                    hatchedSp ? resolveV2PedestalPath(hatchedSp.types[0]) : './assets/v2/battle/pedestal_grass.png',
-                  )}
-                  alt=""
-                  className="v2-wk-stage-pedestal"
-                  aria-hidden="true"
-                />
-                <div className="v2-wk-egg-ground-shadow" aria-hidden="true" />
-                {hatched && hatchedSp ? (
-                  <img
-                    src={assetUrl(getSpriteAssetPath(hatchedSp.id, hatched.sprite.isShiny))}
-                    alt={hatchedSp.name}
-                    className="v2-wk-stage-sprite"
-                    style={{
-                      filter: getSpriteShinyFilter(hatchedSp.id, hatched.sprite.isShiny, false) || undefined,
+                <WarmStrawNestSvg empty large />
+              </div>
+              <h3 className="v2-wk-empty-hatch-title">阳光孵蛋暖巢正空闲着呢！</h3>
+              <p className="v2-wk-empty-hatch-sub">
+                快去「双树桩繁殖」让 Lv.20+ 的精灵伙伴共鸣产蛋，蛋宝宝放入暖巢后离线也会自动升温成长！
+              </p>
+              <div className="v2-wk-btn-row">
+                {onOpenBreeding && (
+                  <ActionPlateButton
+                    tone="gold"
+                    size="md"
+                    label="前往双树桩繁殖"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      onOpenBreeding();
                     }}
-                    onError={(e) => applyLocalAssetFallback(e.currentTarget)}
                   />
-                ) : (
-                  <img
-                    src={assetUrl(
-                      selectedTier === 'gold' ? './assets/items/egg_gold.png' : './assets/items/egg_silver.png',
-                    )}
-                    alt="待孵化精灵蛋"
-                    className={`v2-wk-nest-egg${shaking ? ' v2-wk-nest-egg--shake' : ''}`}
+                )}
+                {bagGoldCount > 0 && (
+                  <ActionPlateButton
+                    tone="sapphire"
+                    size="sm"
+                    className="v2-wk-cta-wide"
+                    label={`放入黄金蛋 ×${bagGoldCount}`}
+                    onClick={() => handlePlaceBagEgg('gold')}
+                  />
+                )}
+                {bagGoldCount === 0 && bagSilverCount > 0 && (
+                  <ActionPlateButton
+                    tone="sapphire"
+                    size="sm"
+                    className="v2-wk-cta-wide"
+                    label={`放入白银蛋 ×${bagSilverCount}`}
+                    onClick={() => handlePlaceBagEgg('silver')}
                   />
                 )}
               </div>
-
-              {hatched && hatchedSp ? (
-                <div className="v2-wk-hatch-reveal">
-                  <strong>
-                    {hatched.sprite.isShiny ? '✦ 五品异色 · ' : ''}
-                    {hatchedSp.name} Lv.{hatched.sprite.level}
-                  </strong>
-                  <span>
-                    {hatched.sprite.crownGrade}品皇冠 · 已加入{hatched.destination === 'party' ? '随身队伍' : '精灵仓库'}！
-                  </span>
-                </div>
-              ) : (
-                <div className="v2-wk-hatch-reveal">
-                  <strong>{shaking ? '咔嚓咔嚓……即将破壳！' : '温暖孵蛋巢准备就绪'}</strong>
-                  <span>选择左侧白银蛋或右侧黄金蛋开启破壳惊喜！</span>
-                </div>
-              )}
             </div>
+          ) : (
+            /* 2×2 Glowing Warm Nest Grid (Up to 4 Real-Time Incubating Eggs) */
+            <>
+              <div className="v2-wk-nest-grid-4">
+                {Array.from({ length: MAX_NEST_SLOTS }).map((_, idx) => {
+                  const egg = save.eggs[idx];
+                  if (!egg) {
+                    return (
+                      <div
+                        key={`nest-empty-${idx}`}
+                        className="v2-wk-nest-card v2-wk-nest-card--empty"
+                        style={getSunnyTile9SliceStyle(12, 9)}
+                      >
+                        <div className="v2-wk-nest-visual">
+                          <WarmStrawNestSvg empty />
+                        </div>
+                        <div className="v2-wk-nest-empty-txt">
+                          <strong>空闲暖巢 {idx + 1}</strong>
+                          <span>双树桩产蛋后将自动入巢升温</span>
+                        </div>
+                        {(bagGoldCount > 0 || bagSilverCount > 0) && (
+                          <button
+                            type="button"
+                            className="v2-wk-pill"
+                            onClick={() => handlePlaceBagEgg(bagGoldCount > 0 ? 'gold' : 'silver')}
+                          >
+                            <span className="v2-wk-pill-art" aria-hidden="true">
+                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-wk-pill-cap" />
+                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-wk-pill-mid" />
+                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-wk-pill-cap" />
+                            </span>
+                            <span className="v2-wk-pill-txt">
+                              {bagGoldCount > 0 ? `放入黄金蛋 (×${bagGoldCount})` : `放入白银蛋 (×${bagSilverCount})`}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  }
 
-            {/* Right: Gold Egg */}
-            <div
-              className={`v2-wk-egg-col${selectedTier === 'gold' ? ' v2-wk-egg-col--sel' : ''}`}
-              style={getSunnyTile9SliceStyle(14, 10)}
-            >
-              <div className="v2-wk-egg-col-head">
-                <h3>黄金精灵蛋</h3>
-                <span>黄金珍稀宠 · 22% 异色</span>
+                  const st = computeEggWallState(egg, save.flags, nowMs);
+                  const isGoldVisual = Boolean(egg.guaranteedShiny) || egg.recipeId.includes('gold') || egg.recipeId === 'breed_dragon';
+                  const isShaking = hatchingUid === egg.uid;
+
+                  return (
+                    <div
+                      key={egg.uid}
+                      className={`v2-wk-nest-card${st.ready ? ' v2-wk-nest-card--ready' : ''}`}
+                      style={getSunnyTile9SliceStyle(12, 9)}
+                    >
+                      <div className="v2-wk-nest-visual">
+                        <div className={`v2-wk-nest-glow${st.ready ? ' v2-wk-nest-glow--ready' : ''}`} aria-hidden="true" />
+                        <img
+                          src={assetUrl(isGoldVisual ? './assets/items/egg_gold.png' : './assets/items/egg_silver.png')}
+                          alt={egg.label}
+                          className={`v2-wk-nest-egg-img${isShaking ? ' v2-wk-nest-egg--shake' : st.ready ? ' v2-wk-nest-egg--ready' : ''}`}
+                        />
+                        <WarmStrawNestSvg glow={st.ready} />
+                      </div>
+
+                      <div className="v2-wk-nest-info">
+                        <div className="v2-wk-nest-head">
+                          <strong>{egg.label}</strong>
+                          <span className={`v2-wk-nest-badge${st.ready ? ' v2-wk-nest-badge--ready' : ''}`}>
+                            {egg.guaranteedShiny ? '✦ 异色共鸣' : `保底天赋 ${egg.minIvFloor}+`}
+                          </span>
+                        </div>
+
+                        <div className="v2-wk-nest-prog-row">
+                          <span>{st.ready ? '暖巢满格 · 可以破壳啦！' : `升温中 · 剩余 ${formatCountdown(st.remainSec)}`}</span>
+                          <strong>{st.pct}%</strong>
+                        </div>
+
+                        <div className="v2-wk-bar-track">
+                          <div
+                            className={`v2-wk-bar-fill ${st.ready ? 'v2-wk-bar-fill--hp' : 'v2-wk-bar-fill--gold'}`}
+                            style={{ width: `${st.pct}%` }}
+                          />
+                        </div>
+
+                        <div className="v2-wk-nest-actions">
+                          {st.ready ? (
+                            <ActionPlateButton
+                              tone="gold"
+                              size="sm"
+                              label="立即破壳！"
+                              disabled={hatchingUid !== null}
+                              dataAttrs={{ 'data-v2-hatch-egg': egg.uid }}
+                              onClick={() => handleHatchEgg(egg)}
+                            />
+                          ) : (
+                            <ActionPlateButton
+                              tone="sapphire"
+                              size="sm"
+                              label="加速孵化"
+                              disabled={hatchingUid !== null}
+                              dataAttrs={{ 'data-v2-speed-egg': egg.uid }}
+                              onClick={() => handleSpeedUpEgg(egg)}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <img src={assetUrl('./assets/items/egg_gold.png')} alt="黄金精灵蛋" className="v2-wk-egg-hero-ic" />
-              <div className="v2-wk-egg-owned">持有 ×<strong>{goldCount}</strong></div>
-              <div className="v2-wk-egg-btns">
-                <ActionPlateButton
-                  tone="sapphire"
-                  size="sm"
-                  label={`购入 ${EGG_GOLD_PRICE.toLocaleString()}`}
-                  disabled={save.pearls < EGG_GOLD_PRICE || shaking}
-                  onClick={() => handleBuyEgg('gold')}
-                />
-                <ActionPlateButton
-                  tone="gold"
-                  size="sm"
-                  label="立即孵化"
-                  dataAttrs={{ 'data-v2-hatch-gold': 'true' }}
-                  disabled={goldCount <= 0 || shaking}
-                  onClick={() => handleHatchEgg('gold')}
-                />
+
+              <div className="v2-wk-tip-bar">
+                ✦ 暖巢实时恒温计时，关闭孵蛋室去冒险也会持续升温，满 100% 即可点击「立即破壳！」迎接新伙伴！
               </div>
-            </div>
-          </div>
+            </>
+          )}
         </div>
       </div>
     </div>

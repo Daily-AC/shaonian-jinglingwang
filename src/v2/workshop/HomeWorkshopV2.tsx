@@ -1,21 +1,24 @@
 /**
- * Clean-Room V2 4.3 Sunlit Home Cultivation Workshop (`HomeWorkshopV2`).
+ * Clean-Room V2 Focused 2014 Single-Purpose Home Mini-Windows (`HomeWorkshopV2`).
  *
- * Full 7-tab sunlit shonen overhaul of V1 `HomeWorkshopModal.tsx` governed strictly
- * by `docs/v2-art-bible.md`:
- *  1. `wheel`  (努力转盘): Animated 6-sector sunlit SVG roulette wheel + 6 EV bars + EV Allocator jump
- *  2. `iv`     (品质升星): 6-IV天赋 bars + 1-5 Crown showcase + IV Stone / Pearl boost + Quality Capsule 5★ Shiny
- *  3. `nature` (性格培育): Nature modifiers + random roll + Tier-II upgrade + 12-basic / Tier-III catalog
- *  4. `charm`  (六芒护符): Sunlit golden-sky 6-slot Hexagram SVG constellation + owned charm bag & instant shop
- *  5. `breed`  (双树桩繁殖): Dual Lv.20+ parent picker + `BREEDING_RECIPES` + 3-slot Warm Incubator & Hatchery jump
- *  6. `badges` (勋章墙): 6 Main Gym shields (`ALL_GYMS`) + toggleable full 24-Gym Historical Ledger (`GYMS_24_ARCHIVE`)
- *  7. `daily`  (每日福利): Sunlit Lucky Thermometer (+1,500 Pearls + full party heal) + 7-Day Sign-in Rewards
+ * Each `initialTab` opens as its OWN compact, airy, single-purpose 2014 sunlit window
+ * (ZERO 7-tab top mega-bar!), strictly aligned with `docs/v2-art-bible.md` and the
+ * original 2014 single-purpose windows:
+ *  1. `wheel`  (`大家努力转`): Grass mascot `youyalu.png` + Effort Pool + big 6-wedge spin wheel
+ *  2. `iv`     (`个体强化`):   `◀` / `▶` pet showcase + 1–5 Crown progress + 6 IV bars + Capsule
+ *  3. `nature` (`性格培育`):   `◀` / `▶` breathing pet + stacked plaques + compact `性格一览` popover
+ *  4. `charm`  (`护符探险`):   2×8 owned charm grid + 3 arrow-linked explore zones + 6-slot hex equip drawer
+ *  5. `breed`  (`双树桩繁殖`): Sunlit meadow + ♂/♀ stumps + central `接蛋口` + full scrollable Lv.20+ picker
+ *  6. `badges` (`道馆勋章墙`): 3×2 main 6-gym shields + toggleable 24-gym historical ledger
+ *  7. `daily`  (`每日福利`):   Lucky Thermometer (+1,500 Pearls + full heal) + 7-Day Sign-in stamp row
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BreedingRecipe,
+  CharmDef,
   EggInstance,
+  SpriteInstance,
   StatKey,
 } from '../../data/types.ts';
 import {
@@ -35,17 +38,12 @@ import {
   getSpriteShinyFilter,
 } from '../../data/sprites.ts';
 import {
-  applyEv,
   calcCrownGrade,
   calcStats,
-  createSpriteInstance,
   getDisplaySpeciesId,
-  getTotalEvs,
   healParty,
   isMaxIvs,
   makeUid,
-  MAX_EV_SINGLE,
-  MAX_EV_TOTAL,
   MAX_IV,
   useQualityCapsule,
 } from '../../engine/core.ts';
@@ -58,7 +56,6 @@ import {
   getSunnyTile9SliceStyle,
 } from '../postbattle/OpticalSprite.tsx';
 import {
-  addV2SpriteToSave,
   cloneV2Save,
   getV2CostumeBonus,
   getV2PetName,
@@ -85,6 +82,16 @@ export interface HomeWorkshopV2Props {
   onToast: (msg: string) => void;
   onClose: () => void;
 }
+
+const WINDOW_TITLE: Record<HomeWorkshopV2Tab, string> = {
+  wheel: '大家努力转',
+  iv: '个体强化',
+  nature: '性格培育',
+  charm: '护符探险',
+  breed: '双树桩繁殖',
+  badges: '道馆勋章墙',
+  daily: '每日福利',
+};
 
 const STAT_META: ReadonlyArray<{
   key: StatKey;
@@ -118,14 +125,80 @@ const STAT_SHORT_MAP: Record<StatKey, string> = {
   spd: '速',
 };
 
+/** 2014 Effort Wheel 6 bright sunlit wedges (`+3 / +6 / +9 / +15 大奖`) */
+interface WheelWedgeDef {
+  id: string;
+  gain: number;
+  label: string;
+  sub: string;
+  fill: string;
+  accent: string;
+  weight: number;
+  jackpot?: boolean;
+}
+
+const EFFORT_WHEEL_WEDGES: readonly WheelWedgeDef[] = [
+  { id: 'w0', gain: 3, label: '+3', sub: '努力值', fill: '#FFB800', accent: '#FFF6B8', weight: 24 },
+  { id: 'w1', gain: 6, label: '+6', sub: '努力值', fill: '#2B9AF3', accent: '#D8F1FF', weight: 20 },
+  { id: 'w2', gain: 9, label: '+9', sub: '努力值', fill: '#F97316', accent: '#FFE0B5', weight: 15 },
+  { id: 'w3', gain: 3, label: '+3', sub: '努力值', fill: '#4ADE80', accent: '#DCFCE7', weight: 24 },
+  { id: 'w4', gain: 6, label: '+6', sub: '努力值', fill: '#38BDF8', accent: '#E0F2FE', weight: 12 },
+  { id: 'w5', gain: 15, label: '+15', sub: '超级大奖', fill: '#FF5A36', accent: '#FFE499', weight: 5, jackpot: true },
+];
+
+/** 2014 3-Zone Charm Exploration (`秘林入口 → 晶洞深处 → 五毒圣窟`) */
+interface CharmZoneDef {
+  tier: 1 | 2 | 3;
+  name: string;
+  costPearls: number;
+  imagePath: string;
+  badgeText?: string;
+  desc: string;
+  advanceChance: number;
+  weights: { common: number; good: number; rare: number };
+}
+
+const CHARM_ZONES: readonly CharmZoneDef[] = [
+  {
+    tier: 1,
+    name: '秘林入口',
+    costPearls: 800,
+    imagePath: './assets/maps/map_eco_bamboo.jpg',
+    desc: '微风轻拂的翠绿林径，常藏着散落的普通与良好护符。',
+    advanceChance: 0.58,
+    weights: { common: 0.65, good: 0.3, rare: 0.05 },
+  },
+  {
+    tier: 2,
+    name: '晶洞深处',
+    costPearls: 1800,
+    imagePath: './assets/maps/map_eco_ice.jpg',
+    desc: '水晶折射阳光的奇幻岩洞，良好护符出现概率大幅提升！',
+    advanceChance: 0.48,
+    weights: { common: 0.28, good: 0.52, rare: 0.2 },
+  },
+  {
+    tier: 3,
+    name: '五毒圣窟',
+    costPearls: 3600,
+    imagePath: './assets/maps/map_shenshou.jpg',
+    badgeText: '稀有护符概率 3 倍！',
+    desc: '传说中的神秘宝窟，极易探寻到璀璨的优秀神印护符！',
+    advanceChance: 0.28,
+    weights: { common: 0.1, good: 0.35, rare: 0.55 },
+  },
+];
+
 const WHEEL_COST_PEARLS = 1200;
 const DAILY_FREE_WHEEL = 2;
 const IV_NUDGE_COST = 800;
+const NATURE_DAILY_DISCOUNT_LIMIT = 3;
+const NATURE_DISCOUNT_COST = 100;
 const NATURE_ROLL_COST = 400;
 const NATURE_T2_COST = 4500;
 const BREED_FEE_PEARLS = 3000;
-const MAX_INCUBATOR_SLOTS = 3;
-const EGG_HATCH_SECONDS = 12;
+const MAX_HATCHERY_NESTS = 4;
+const MAX_CHARM_BAG_SLOTS = 16;
 const HEX_ANGLES = [-90, -30, 30, 90, 150, 210] as const;
 
 interface SigninDayDef {
@@ -214,16 +287,6 @@ const SIGNIN_7_DAYS: readonly SigninDayDef[] = [
   },
 ];
 
-const TAB_ITEMS: ReadonlyArray<{ id: HomeWorkshopV2Tab; label: string }> = [
-  { id: 'wheel', label: '努力转盘' },
-  { id: 'iv', label: '品质升星' },
-  { id: 'nature', label: '性格培育' },
-  { id: 'charm', label: '六芒护符' },
-  { id: 'breed', label: '双树桩繁殖' },
-  { id: 'badges', label: '勋章墙' },
-  { id: 'daily', label: '每日福利' },
-];
-
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = (angleDeg * Math.PI) / 180;
   return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
@@ -241,14 +304,56 @@ function describeSectorPath(
   return `M ${cx} ${cy} L ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 0 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)} Z`;
 }
 
+function pickWeightedWedgeIndex(): number {
+  const total = EFFORT_WHEEL_WEDGES.reduce((sum, w) => sum + w.weight, 0);
+  let roll = Math.random() * total;
+  for (let i = 0; i < EFFORT_WHEEL_WEDGES.length; i++) {
+    roll -= EFFORT_WHEEL_WEDGES[i]!.weight;
+    if (roll <= 0) return i;
+  }
+  return 0;
+}
+
+function rollCharmForZone(zone: CharmZoneDef): CharmDef {
+  const r = Math.random();
+  const rarity: '普通' | '良好' | '优秀' =
+    r < zone.weights.rare
+      ? '优秀'
+      : r < zone.weights.rare + zone.weights.good
+        ? '良好'
+        : '普通';
+  const pool = CHARMS.filter((c) => c.rarity === rarity);
+  const list = pool.length > 0 ? pool : CHARMS;
+  return list[Math.floor(Math.random() * list.length)]!;
+}
+
+function areSpritesCompatible(a: SpriteInstance, b: SpriteInstance): {
+  ok: boolean;
+  recipe: BreedingRecipe | null;
+} {
+  if (a.uid === b.uid || a.level < 20 || b.level < 20) return { ok: false, recipe: null };
+  for (const r of BREEDING_RECIPES) {
+    const match =
+      (a.speciesId === r.parentA && b.speciesId === r.parentB) ||
+      (a.speciesId === r.parentB && b.speciesId === r.parentA);
+    if (match && a.level >= r.minLevel && b.level >= r.minLevel) {
+      return { ok: true, recipe: r };
+    }
+  }
+  const sameLine = getSpecies(a.speciesId).baseStageId === getSpecies(b.speciesId).baseStageId;
+  return { ok: sameLine, recipe: null };
+}
+
 const WkPill: React.FC<{
   label: string;
   active?: boolean;
+  disabled?: boolean;
   onClick: () => void;
   dataAttr?: Record<string, string>;
-}> = ({ label, active = false, onClick, dataAttr }) => (
+}> = ({ label, active = false, disabled = false, onClick, dataAttr }) => (
   <button
     type="button"
+    disabled={disabled}
     className={`v2-wk-pill${active ? ' v2-wk-pill--active' : ''}`}
     onClick={onClick}
     {...dataAttr}
@@ -262,10 +367,11 @@ const WkPill: React.FC<{
   </button>
 );
 
-const WkSpriteThumb: React.FC<{ speciesId: string; isShiny?: boolean; size: number }> = ({
+const WkSpriteThumb: React.FC<{ speciesId: string; isShiny?: boolean; size: number; flipX?: boolean }> = ({
   speciesId,
   isShiny = false,
   size,
+  flipX = false,
 }) => {
   const src = assetUrl(getSpriteAssetPath(speciesId, isShiny));
   const flt = getSpriteShinyFilter(speciesId, isShiny, false);
@@ -278,13 +384,14 @@ const WkSpriteThumb: React.FC<{ speciesId: string; isShiny?: boolean; size: numb
         height: size,
         objectFit: 'contain',
         filter: flt || undefined,
+        transform: flipX ? 'scaleX(-1)' : undefined,
       }}
       onError={(e) => applyLocalAssetFallback(e.currentTarget)}
     />
   );
 };
 
-const CrownRow: React.FC<{ grade: number; size?: number }> = ({ grade, size = 16 }) => (
+const CrownRow: React.FC<{ grade: number; size?: number }> = ({ grade, size = 18 }) => (
   <span className="v2-wk-crowns" aria-label={`${grade}品皇冠`}>
     {Array.from({ length: 5 }).map((_, i) => {
       const lit = i < grade;
@@ -305,7 +412,7 @@ const CrownRow: React.FC<{ grade: number; size?: number }> = ({ grade, size = 16
 );
 
 const GymShieldSvg: React.FC<{ color: string; earned: boolean }> = ({ color, earned }) => (
-  <svg width="52" height="58" viewBox="0 0 46 52" aria-hidden="true" className="v2-wk-shield-svg">
+  <svg width="48" height="54" viewBox="0 0 46 52" aria-hidden="true" className="v2-wk-shield-svg">
     <path
       d="M23 3 L41 10 V26 C41 37 33 44.5 23 49 C13 44.5 5 37 5 26 V10 Z"
       fill={earned ? color : '#E8D9B5'}
@@ -359,45 +466,62 @@ const CharmGemSvg: React.FC<{ color: string; stat: StatKey; size?: number }> = (
   </svg>
 );
 
-const TreeStumpSvg: React.FC = () => (
-  <svg width="116" height="44" viewBox="0 0 116 44" aria-hidden="true" className="v2-wk-stump-svg">
-    <ellipse cx="58" cy="36" rx="50" ry="7.5" fill="rgba(78, 44, 14, 0.22)" />
+const TreeStumpSvg: React.FC<{ glow?: boolean; large?: boolean }> = ({ glow = false, large = true }) => (
+  <svg
+    width={large ? 170 : 104}
+    height={large ? 66 : 44}
+    viewBox="0 0 170 66"
+    aria-hidden="true"
+    className="v2-wk-stump-svg"
+  >
+    <ellipse cx="85" cy="54" rx="74" ry="10" fill="rgba(48, 32, 10, 0.24)" />
     <path
-      d="M16 14 L22 33 C30 39 86 39 94 33 L100 14 Z"
+      d="M22 22 L30 50 C44 60 126 60 140 50 L148 22 Z"
       fill="#B87435"
       stroke="#3E1F0D"
-      strokeWidth="2.4"
+      strokeWidth="3"
       strokeLinejoin="round"
     />
-    <path d="M36 18 L34 34 M58 19 L58 36 M80 18 L82 34" stroke="#7A4416" strokeWidth="2" strokeLinecap="round" />
-    <ellipse cx="58" cy="14" rx="42" ry="11" fill="#F2D196" stroke="#3E1F0D" strokeWidth="2.4" />
-    <ellipse cx="58" cy="14" rx="28" ry="6.5" fill="none" stroke="#C58B42" strokeWidth="1.6" />
-    <ellipse cx="58" cy="14" rx="14" ry="3.2" fill="rgba(78, 44, 14, 0.22)" />
-    <path d="M18 30 Q22 22 29 29 Q24 34 18 30 Z" fill="#5CB85C" stroke="#3E1F0D" strokeWidth="1.6" />
-    <path d="M88 29 Q94 21 100 29 Q94 34 88 29 Z" fill="#5CB85C" stroke="#3E1F0D" strokeWidth="1.6" />
+    <path d="M52 28 L48 52 M85 30 L85 55 M118 28 L122 52" stroke="#7A4416" strokeWidth="2.4" strokeLinecap="round" />
+    <ellipse cx="85" cy="22" rx="64" ry="16" fill="#F8DC9E" stroke="#3E1F0D" strokeWidth="3" />
+    <ellipse
+      cx="85"
+      cy="22"
+      rx="46"
+      ry="11"
+      fill={glow ? 'rgba(255, 224, 102, 0.48)' : 'none'}
+      stroke={glow ? '#F59E0B' : '#C58B42'}
+      strokeWidth="2"
+      strokeDasharray={glow ? '6 4' : undefined}
+    />
+    <ellipse cx="85" cy="22" rx="26" ry="6" fill="none" stroke={glow ? '#FF5A36' : '#C58B42'} strokeWidth="1.6" />
+    <path d="M22 46 Q29 33 40 45 Q31 53 22 46 Z" fill="#4ADE80" stroke="#3E1F0D" strokeWidth="2" />
+    <path d="M130 45 Q141 33 149 46 Q139 53 130 45 Z" fill="#4ADE80" stroke="#3E1F0D" strokeWidth="2" />
   </svg>
 );
 
-const StrawNestSvg: React.FC<{ empty?: boolean }> = ({ empty = false }) => (
-  <svg width="64" height="24" viewBox="0 0 64 24" aria-hidden="true" className="v2-wk-nest-svg">
-    <ellipse cx="32" cy="18" rx="28" ry="5" fill="rgba(96, 56, 16, 0.18)" />
+const EggStumpSvg: React.FC<{ active: boolean }> = ({ active }) => (
+  <svg width="96" height="58" viewBox="0 0 96 58" aria-hidden="true" className="v2-wk-egg-stump-svg">
+    <ellipse cx="48" cy="49" rx="40" ry="7" fill="rgba(48, 32, 10, 0.24)" />
     <path
-      d="M7 11 C10 21 54 21 57 11 C49 16 15 16 7 11 Z"
-      fill={empty ? '#E9D39F' : '#DFAC4E'}
-      stroke="#5C3210"
-      strokeWidth="2"
+      d="M24 22 L20 45 C30 52 66 52 76 45 L72 22 Z"
+      fill="#A4622A"
+      stroke="#3E1F0D"
+      strokeWidth="2.6"
       strokeLinejoin="round"
     />
     <ellipse
-      cx="32"
-      cy="11"
-      rx="25"
-      ry="6"
-      fill={empty ? '#F6E8C1' : '#F3CE79'}
-      stroke="#5C3210"
-      strokeWidth="2"
+      cx="48"
+      cy="22"
+      rx="26"
+      ry="9"
+      fill={active ? '#FFE680' : '#EED19A'}
+      stroke="#3E1F0D"
+      strokeWidth="2.4"
     />
-    <ellipse cx="32" cy="11" rx="16" ry="3.4" fill={empty ? '#E7CFA0' : '#D99B38'} />
+    <ellipse cx="22" cy="40" rx="8" ry="5" fill="#F97316" stroke="#3E1F0D" strokeWidth="1.8" />
+    <ellipse cx="75" cy="39" rx="7" ry="4.5" fill="#FB7185" stroke="#3E1F0D" strokeWidth="1.8" />
+    <circle cx="34" cy="46" r="4" fill="#FFFDF5" stroke="#3E1F0D" strokeWidth="1.4" />
   </svg>
 );
 
@@ -418,6 +542,19 @@ const LuckyThermometerSvg: React.FC<{ full?: boolean }> = ({ full = true }) => (
   </svg>
 );
 
+const ZoneArrowSvg: React.FC<{ lit?: boolean }> = ({ lit = true }) => (
+  <svg width="26" height="34" viewBox="0 0 26 34" aria-hidden="true" className="v2-wk-zone-arrow">
+    <polygon
+      points="4,3 23,17 4,31"
+      fill={lit ? '#FFB800' : '#E5D3A8'}
+      stroke="#3E1F0D"
+      strokeWidth="2.4"
+      strokeLinejoin="round"
+    />
+    <polygon points="7,9 17,17 7,25" fill={lit ? '#FFF3B0' : '#F3E7C8'} opacity="0.7" />
+  </svg>
+);
+
 export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   save,
   initialTab = 'wheel',
@@ -427,44 +564,52 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   onToast,
   onClose,
 }) => {
+  const mode: HomeWorkshopV2Tab = initialTab;
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [tab, setTab] = useState<HomeWorkshopV2Tab>(initialTab);
-  const [selectedUid, setSelectedUid] = useState<string>(() => save.party[0]?.uid ?? '');
+  const [petIdx, setPetIdx] = useState<number>(0);
 
-  // EV Wheel state
+  // Wheel state (`大家努力转`)
   const [wheelRot, setWheelRot] = useState(0);
   const wheelRotRef = useRef(0);
   const wheelRafRef = useRef<number | null>(null);
   const [wheelSpinning, setWheelSpinning] = useState(false);
-  const [wheelHit, setWheelHit] = useState<{ stat: StatKey; added: number; rolled: number } | null>(null);
+  const [wheelResult, setWheelResult] = useState<{ gain: number; jackpot: boolean } | null>(null);
 
-  // IV state
+  // IV state (`个体强化`)
   const [ivDeltas, setIvDeltas] = useState<Partial<Record<StatKey, number>>>({});
 
-  // Nature state
+  // Nature state (`性格培育`)
+  const [naturePopoverOpen, setNaturePopoverOpen] = useState(false);
   const [natureShowT3, setNatureShowT3] = useState(false);
 
-  // Charm state
+  // Charm exploration & equip drawer state (`护符探险`)
+  const [selectedBagSlot, setSelectedBagSlot] = useState<number | null>(null);
+  const [lastFoundCharm, setLastFoundCharm] = useState<{ charm: CharmDef; advanced: boolean } | null>(null);
+  const [charmEquipOpen, setCharmEquipOpen] = useState(false);
   const [activeCharmSlot, setActiveCharmSlot] = useState<number>(0);
-  const [charmPage, setCharmPage] = useState<number>(1);
 
-  // Breeding state
+  // Breeding state (`双树桩繁殖`)
   const allSprites = useMemo(() => [...save.party, ...save.storage], [save.party, save.storage]);
-  const [parentAUid, setParentAUid] = useState<string>(() => save.party[0]?.uid ?? '');
+  const eligibleBreeders = useMemo(
+    () => allSprites.filter((s) => s.level >= 20),
+    [allSprites],
+  );
+  const [parentAUid, setParentAUid] = useState<string>(() => {
+    const first = [...save.party, ...save.storage].find((s) => s.level >= 20);
+    return first?.uid ?? '';
+  });
   const [parentBUid, setParentBUid] = useState<string>(() => {
-    const lead = save.party[0];
-    if (lead) {
-      const leadBase = getSpecies(lead.speciesId).baseStageId;
-      const kin = [...save.party, ...save.storage].find(
-        (s) => s.uid !== lead.uid && s.level >= 20 && getSpecies(s.speciesId).baseStageId === leadBase,
-      );
-      if (kin) return kin.uid;
+    const pool = [...save.party, ...save.storage].filter((s) => s.level >= 20);
+    const first = pool[0];
+    if (first) {
+      const compat = pool.find((s) => s.uid !== first.uid && areSpritesCompatible(first, s).ok);
+      if (compat) return compat.uid;
     }
-    return save.party.find((p, i) => i > 0 && p.level >= 20)?.uid ?? save.storage.find((s) => s.level >= 20)?.uid ?? '';
+    return pool[1]?.uid ?? '';
   });
   const [pickingParent, setPickingParent] = useState<'A' | 'B' | null>(null);
 
-  // Badges Wall state
+  // Badges state (`道馆勋章墙`)
   const [showAll24Gyms, setShowAll24Gyms] = useState(false);
 
   useEffect(() => {
@@ -475,49 +620,41 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   }, []);
 
   useV2FocusTrap(rootRef, true);
-  useV2EscapeHatch('v2-workshop-esc', true, onClose, 78);
+  useV2EscapeHatch('v2-workshop-esc', true, () => {
+    if (naturePopoverOpen) {
+      setNaturePopoverOpen(false);
+      return;
+    }
+    if (pickingParent) {
+      setPickingParent(null);
+      return;
+    }
+    if (charmEquipOpen) {
+      setCharmEquipOpen(false);
+      return;
+    }
+    onClose();
+  }, 78);
 
-  const sprite = useMemo(
-    () => save.party.find((p) => p.uid === selectedUid) ?? save.party[0] ?? null,
-    [save.party, selectedUid],
-  );
+  const partyLen = save.party.length;
+  const safePetIdx = partyLen > 0 ? ((petIdx % partyLen) + partyLen) % partyLen : 0;
+  const sprite = save.party[safePetIdx] ?? null;
   const costumeBonus = getV2CostumeBonus(save);
 
-  // Local 1-second warm incubator ticker while on breed tab
-  const hasGrowingEgg = save.eggs.some((e) => e.progress < e.maxProgress);
-  useEffect(() => {
-    if (tab !== 'breed' || !hasGrowingEgg) return undefined;
-    const id = window.setInterval(() => {
-      onUpdateSave((prev) => {
-        if (!prev.eggs.some((e) => e.progress < e.maxProgress)) return prev;
-        return {
-          ...prev,
-          eggs: prev.eggs.map((e) =>
-            e.progress < e.maxProgress ? { ...e, progress: Math.min(e.maxProgress, e.progress + 1) } : e,
-          ),
-        };
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [tab, hasGrowingEgg, onUpdateSave]);
+  const stepPet = (dir: -1 | 1) => {
+    if (partyLen <= 1) return;
+    audio.playSfx('click');
+    setPetIdx((cur) => (cur + dir + partyLen) % partyLen);
+    setIvDeltas({});
+  };
 
-  /* ---- Tab 1: EV Wheel Actions ---- */
+  /* ==================== 1. Effort Wheel (`大家努力转`) ==================== */
   const wheelFreeKey = `evWheelFree_${save.daily.dateKey}`;
   const wheelFreeLeft = Math.max(0, DAILY_FREE_WHEEL - Number(save.flags[wheelFreeKey] ?? 0));
   const evFruitCount = save.items.ev_fruit ?? 0;
 
   const handleSpinWheel = (useFruit: boolean) => {
-    if (!sprite || wheelSpinning) return;
-    const totalEv = getTotalEvs(sprite.evs);
-    if (totalEv >= MAX_EV_TOTAL) {
-      onToast(`${getV2PetName(sprite)} 的总努力值已达 ${MAX_EV_TOTAL} 上限！`);
-      return;
-    }
-    const eligible = STAT_META.map((m, idx) => ({ idx, val: sprite.evs[m.key] }))
-      .filter((x) => x.val < MAX_EV_SINGLE)
-      .map((x) => x.idx);
-    if (eligible.length === 0) return;
-
+    if (wheelSpinning) return;
     const isFree = !useFruit && wheelFreeLeft > 0;
     if (useFruit && evFruitCount <= 0) {
       onToast('背包里没有努力值果实了，可在道具商城购买！');
@@ -528,20 +665,15 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       return;
     }
 
-    const sectorIdx = eligible[Math.floor(Math.random() * eligible.length)]!;
-    const targetStat = STAT_META[sectorIdx]!.key;
-    const roll = Math.random();
-    const rolledGain: 12 | 18 | 24 = roll < 0.2 ? 24 : roll < 0.55 ? 18 : 12;
-
-    const baseMod = (360 - sectorIdx * 60) % 360;
-    const jitter = (Math.random() * 2 - 1) * 12;
+    const wedgeIdx = useFruit ? 5 : pickWeightedWedgeIndex();
+    const wedge = EFFORT_WHEEL_WEDGES[wedgeIdx]!;
+    const baseMod = (360 - wedgeIdx * 60) % 360;
+    const jitter = (Math.random() * 2 - 1) * 14;
     const startRot = wheelRotRef.current;
     const curMod = ((startRot % 360) + 360) % 360;
     let deltaMod = (baseMod + jitter - curMod + 720) % 360;
     if (deltaMod < 40) deltaMod += 360;
     const endRot = startRot + 360 * 4 + deltaMod;
-    const targetUid = sprite.uid;
-    const petName = getV2PetName(sprite);
 
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
@@ -556,11 +688,11 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     });
 
     setWheelSpinning(true);
-    setWheelHit(null);
+    setWheelResult(null);
     audio.playSfx('click');
 
     const startTime = performance.now();
-    const duration = 1200;
+    const duration = 1280;
     let lastTick = Math.floor(startRot / 60);
 
     const step = (now: number) => {
@@ -581,26 +713,25 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       } else {
         wheelRafRef.current = null;
         setWheelSpinning(false);
-        let added = 0;
         onUpdateSave((prev) => {
           const next = cloneV2Save(prev);
-          const target = next.party.find((m) => m.uid === targetUid);
-          if (target) {
-            added = applyEv(target, targetStat, rolledGain, getV2CostumeBonus(next));
-          }
+          next.v3.evPool = (next.v3.evPool ?? 0) + wedge.gain;
           next.stats.evWheelSpins += 1;
           return next;
         });
-        const shown = added || Math.min(rolledGain, MAX_EV_SINGLE - sprite.evs[targetStat], MAX_EV_TOTAL - totalEv);
-        setWheelHit({ stat: targetStat, added: shown, rolled: rolledGain });
+        setWheelResult({ gain: wedge.gain, jackpot: Boolean(wedge.jackpot) });
         audio.playSfx('rouletteWin');
-        onToast(`转盘停在【${STAT_LABEL_MAP[targetStat]}】！${petName} 努力值 +${shown}！`);
+        onToast(
+          wedge.jackpot
+            ? `超级大奖！努力值池 +${wedge.gain} 点，快去分配给伙伴吧！`
+            : `转盘停在【+${wedge.gain} 努力值】！已存入努力值池！`,
+        );
       }
     };
     wheelRafRef.current = requestAnimationFrame(step);
   };
 
-  /* ---- Tab 2: IV Upgrade & Quality Capsule Actions ---- */
+  /* ==================== 2. IV Upgrade (`个体强化`) ==================== */
   const ivStoneCount = save.items.iv_stone ?? 0;
   const capsuleCount = save.items.quality_capsule ?? 0;
 
@@ -608,7 +739,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     if (!sprite) return;
     const petName = getV2PetName(sprite);
     if (isMaxIvs(sprite.ivs)) {
-      onToast(`${petName} 已经是全六维 31 满天赋啦！`);
+      onToast(`${petName} 已经是全六维 31 满个体啦！`);
       return;
     }
     const useStone = ivStoneCount > 0;
@@ -672,8 +803,8 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       unlockedShiny
         ? `彩虹绽放！${petName} 晋升五品皇冠，觉醒稀有异色形态！`
         : useStone
-          ? `消耗个体修炼石，${petName} 全六维天赋 +2！`
-          : `${petName} 的天赋稳步提升了！`,
+          ? `消耗个体修炼石，${petName} 全六维个体 +2！`
+          : `${petName} 的个体天赋稳步提升了！`,
     );
   };
 
@@ -685,7 +816,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       return;
     }
     if (isMaxIvs(sprite.ivs)) {
-      onToast(`${petName} 已经是五品全满 31 天赋啦！`);
+      onToast(`${petName} 已经是五品全满 31 个体啦！`);
       return;
     }
     const preview = cloneV2Save(save);
@@ -714,25 +845,34 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     onToast(`品质胶囊生效！${petName} 跃升 ${prevTarget.crownGrade} 品皇冠${prevTarget.isShiny ? ' · 异色觉醒' : ''}！`);
   };
 
-  /* ---- Tab 3: Nature Cultivation Actions ---- */
+  /* ==================== 3. Nature Cultivation (`性格培育`) ==================== */
   const natureTonicCount = save.items.nature_tonic ?? 0;
+  const natureDiscountKey = `natureDiscount_${save.daily.dateKey}`;
+  const natureDiscountUsed = Number(save.flags[natureDiscountKey] ?? 0);
+  const natureDiscountLeft = Math.max(0, NATURE_DAILY_DISCOUNT_LIMIT - natureDiscountUsed);
+  const currentNatureRollCost = natureDiscountLeft > 0 ? NATURE_DISCOUNT_COST : NATURE_ROLL_COST;
+  const curNature = sprite ? getNature(sprite.nature) : null;
 
   const handleRollNature = () => {
     if (!sprite) return;
-    if (save.pearls < NATURE_ROLL_COST) {
-      onToast(`珍珠不足！随机培育性格需要 ${NATURE_ROLL_COST} 珍珠。`);
+    if (save.pearls < currentNatureRollCost) {
+      onToast(`珍珠不足！培育性格需要 ${currentNatureRollCost} 珍珠。`);
       return;
     }
-    const curNature = getNature(sprite.nature);
-    const baseName = curNature.name.replace(/[ⅡⅢ]/g, '');
+    const nowNature = getNature(sprite.nature);
+    const baseName = nowNature.name.replace(/[ⅡⅢ]/g, '');
     const pool = BASIC_NATURES_12.filter((n) => n.plus !== null && n.name !== baseName);
     const picked = pool[Math.floor(Math.random() * pool.length)]!;
     const targetUid = sprite.uid;
     const petName = getV2PetName(sprite);
+    const usedDiscount = natureDiscountLeft > 0;
 
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
-      next.pearls = Math.max(0, next.pearls - NATURE_ROLL_COST);
+      next.pearls = Math.max(0, next.pearls - currentNatureRollCost);
+      if (usedDiscount) {
+        next.flags[natureDiscountKey] = Number(next.flags[natureDiscountKey] ?? 0) + 1;
+      }
       const t = next.party.find((m) => m.uid === targetUid);
       if (t) t.nature = picked.name;
       return next;
@@ -745,20 +885,20 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
 
   const handleUpgradeNatureT2 = () => {
     if (!sprite) return;
-    const curNature = getNature(sprite.nature);
+    const nowNature = getNature(sprite.nature);
     const petName = getV2PetName(sprite);
-    if (curNature.tier >= 2) {
-      onToast(`${petName} 已经是进阶性格【${curNature.name}】啦！`);
+    if (nowNature.tier >= 2) {
+      onToast(`${petName} 已经是高阶性格【${nowNature.name}】啦！`);
       return;
     }
     const useTonic = natureTonicCount > 0;
     if (!useTonic && save.pearls < NATURE_T2_COST) {
-      onToast(`需要 1 瓶性格培育药剂或 ${NATURE_T2_COST.toLocaleString()} 珍珠！`);
+      onToast(`需要 1 瓶性格药剂或 ${NATURE_T2_COST.toLocaleString()} 珍珠！`);
       return;
     }
     const spDef = getSpecies(sprite.speciesId);
     const chosenBase =
-      curNature.plus !== null ? curNature.name : spDef.recommendedNature.replace('Ⅱ', '') || '固执';
+      nowNature.plus !== null ? nowNature.name : spDef.recommendedNature.replace(/[ⅡⅢ]/g, '') || '固执';
     const nextName = `${chosenBase}Ⅱ`;
     const targetUid = sprite.uid;
 
@@ -771,21 +911,25 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       return next;
     });
     audio.playSfx('levelUp');
-    onToast(`进阶成功！${petName} 领悟高级性格【${nextName}】（+14% / -8%）！`);
+    onToast(`进阶成功！${petName} 领悟高阶性格【${nextName}】（+14% / -8%）！`);
   };
 
-  /* ---- Tab 4: Hexagram Charm Board Actions ---- */
+  /* ==================== 4. Charm Exploration & Hexagram Equip (`护符探险`) ==================== */
+  const charmTier: 1 | 2 | 3 = save.v3.hunts.charm.tier ?? 1;
+  const activeZone = CHARM_ZONES.find((z) => z.tier === charmTier) ?? CHARM_ZONES[0]!;
   const charmSlots = useMemo<(string | null)[]>(
     () => Array.from({ length: 6 }, (_, i) => sprite?.charms[i] ?? null),
     [sprite],
   );
-  const ownedCharmsGrouped = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const cid of save.charmInventory) {
-      if (CHARMS_BY_ID[cid]) counts[cid] = (counts[cid] ?? 0) + 1;
-    }
-    return Object.entries(counts).map(([id, count]) => ({ charm: CHARMS_BY_ID[id]!, count }));
-  }, [save.charmInventory]);
+  const ownedBagCharms = useMemo(
+    () =>
+      save.charmInventory
+        .map((cid, idx) => ({ idx, charm: CHARMS_BY_ID[cid] ?? null }))
+        .filter((x): x is { idx: number; charm: CharmDef } => x.charm !== null),
+    [save.charmInventory],
+  );
+  const selectedBagEntry =
+    selectedBagSlot !== null ? ownedBagCharms[selectedBagSlot] ?? null : null;
 
   const charmBonusSummary = useMemo(() => {
     const flat: Partial<Record<StatKey, number>> = {};
@@ -804,12 +948,95 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     });
   }, [charmSlots]);
 
+  const handleExploreCharm = () => {
+    if (ownedBagCharms.length >= MAX_CHARM_BAG_SLOTS) {
+      onToast('16 格护符袋已满！请先点击护符装备给精灵或出售腾出空间。');
+      return;
+    }
+    if (save.pearls < activeZone.costPearls) {
+      onToast(`珍珠不足！探索【${activeZone.name}】需要 ${activeZone.costPearls.toLocaleString()} 珍珠。`);
+      return;
+    }
+    const found = rollCharmForZone(activeZone);
+    let nextTier: 1 | 2 | 3 = activeZone.tier;
+    let advanced = false;
+    if (activeZone.tier === 1) {
+      if (Math.random() < activeZone.advanceChance) {
+        nextTier = 2;
+        advanced = true;
+      }
+    } else if (activeZone.tier === 2) {
+      if (Math.random() < activeZone.advanceChance) {
+        nextTier = 3;
+        advanced = true;
+      } else {
+        nextTier = 1;
+      }
+    } else {
+      nextTier = Math.random() < activeZone.advanceChance ? 3 : 1;
+    }
+
+    onUpdateSave((prev) => {
+      const next = cloneV2Save(prev);
+      next.pearls = Math.max(0, next.pearls - activeZone.costPearls);
+      next.charmInventory.push(found.id);
+      next.v3.hunts.charm.tier = nextTier;
+      next.v3.hunts.charm.todayTries += 1;
+      return next;
+    });
+    setLastFoundCharm({ charm: found, advanced });
+    audio.playSfx(found.rarity === '优秀' ? 'rouletteWin' : 'buff');
+    onToast(
+      `在【${activeZone.name}】寻得${found.rarity === '优秀' ? '稀有' : ''}【${found.name}】（${STAT_LABEL_MAP[found.stat]} +${found.flatBonus}）${advanced ? `！发现通往【${CHARM_ZONES[nextTier - 1]!.name}】的秘道！` : '！'}`,
+    );
+  };
+
+  const handleSellCharmAtIndex = (bagIndex: number) => {
+    const entry = ownedBagCharms[bagIndex];
+    if (!entry) return;
+    const sellPrice = Math.max(300, Math.round(entry.charm.pricePearls * 0.5));
+    onUpdateSave((prev) => {
+      const next = cloneV2Save(prev);
+      if (entry.idx >= 0 && entry.idx < next.charmInventory.length) {
+        next.charmInventory.splice(entry.idx, 1);
+        next.pearls += sellPrice;
+      }
+      return next;
+    });
+    setSelectedBagSlot(null);
+    audio.playSfx('coin');
+    onToast(`出售【${entry.charm.name}】，换回 +${sellPrice.toLocaleString()} 珍珠！`);
+  };
+
+  const handleSellCommonCharms = () => {
+    const commons = ownedBagCharms.filter((e) => e.charm.rarity === '普通');
+    if (commons.length === 0) {
+      onToast('当前护符袋里没有可一键出售的普通护符！');
+      return;
+    }
+    const gain = commons.reduce((sum, e) => sum + Math.max(300, Math.round(e.charm.pricePearls * 0.5)), 0);
+    onUpdateSave((prev) => {
+      const next = cloneV2Save(prev);
+      next.charmInventory = next.charmInventory.filter((cid) => CHARMS_BY_ID[cid]?.rarity !== '普通');
+      next.pearls += gain;
+      return next;
+    });
+    setSelectedBagSlot(null);
+    audio.playSfx('coin');
+    onToast(`已一键出售 ${commons.length} 枚普通护符，共获得 +${gain.toLocaleString()} 珍珠！`);
+  };
+
   const handleEquipCharm = (charmId: string) => {
     if (!sprite) return;
     const cDef = CHARMS_BY_ID[charmId];
     if (!cDef) return;
     const targetUid = sprite.uid;
-    const slotIdx = activeCharmSlot;
+    const emptyIdx = charmSlots.findIndex((c) => !c);
+    const slotIdx = !charmSlots[activeCharmSlot]
+      ? activeCharmSlot
+      : emptyIdx >= 0
+        ? emptyIdx
+        : activeCharmSlot;
 
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
@@ -825,8 +1052,9 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       }
       return next;
     });
+    setActiveCharmSlot(slotIdx);
     audio.playSfx('buff');
-    onToast(`已在第 ${slotIdx + 1} 星槽镶嵌【${cDef.name}】！`);
+    onToast(`已为 ${getV2PetName(sprite)} 第 ${slotIdx + 1} 星槽镶嵌【${cDef.name}】！`);
   };
 
   const handleUnequipCharm = (slotIdx: number) => {
@@ -845,79 +1073,47 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     onToast(`已卸下【${CHARMS_BY_ID[cid]?.name ?? '护符'}】，放回护符袋！`);
   };
 
-  const handleBuyCharm = (charmId: string) => {
-    if (!sprite) return;
-    const cDef = CHARMS_BY_ID[charmId];
-    if (!cDef) return;
-    if (save.pearls < cDef.pricePearls) {
-      onToast(`珍珠不足！购买【${cDef.name}】需要 ${cDef.pricePearls.toLocaleString()} 珍珠。`);
-      return;
-    }
-    const autoEquip = !charmSlots[activeCharmSlot];
-    const targetUid = sprite.uid;
-    const slotIdx = activeCharmSlot;
-    onUpdateSave((prev) => {
-      const next = cloneV2Save(prev);
-      next.pearls = Math.max(0, next.pearls - cDef.pricePearls);
-      if (autoEquip) {
-        const t = next.party.find((m) => m.uid === targetUid);
-        if (t) {
-          while (t.charms.length < 6) t.charms.push(null);
-          t.charms[slotIdx] = charmId;
-        }
-      } else {
-        next.charmInventory.push(charmId);
-      }
-      return next;
-    });
-    audio.playSfx('coin');
-    onToast(
-      autoEquip
-        ? `购入并自动镶嵌【${cDef.name}】到第 ${slotIdx + 1} 星槽！`
-        : `购入【${cDef.name}】，已收入护符袋！`,
-    );
-  };
-
-  /* ---- Tab 5: Dual-Stump Breeding & Warm Incubator Actions ---- */
+  /* ==================== 5. Dual-Stump Breeding (`双树桩繁殖`) ==================== */
   const parentA = allSprites.find((s) => s.uid === parentAUid) ?? null;
   const parentB = allSprites.find((s) => s.uid === parentBUid) ?? null;
 
-  const matchedRecipe = useMemo<BreedingRecipe | null>(() => {
-    if (!parentA || !parentB) return null;
-    for (const r of BREEDING_RECIPES) {
-      const match =
-        (parentA.speciesId === r.parentA && parentB.speciesId === r.parentB) ||
-        (parentA.speciesId === r.parentB && parentB.speciesId === r.parentA);
-      if (match && parentA.level >= r.minLevel && parentB.level >= r.minLevel) return r;
-    }
-    return null;
+  const breedCheck = useMemo(() => {
+    if (!parentA || !parentB) return { ok: false, recipe: null as BreedingRecipe | null };
+    return areSpritesCompatible(parentA, parentB);
   }, [parentA, parentB]);
 
-  const canBreed = Boolean(
-    parentA &&
-      parentB &&
-      parentA.uid !== parentB.uid &&
-      parentA.level >= 20 &&
-      parentB.level >= 20 &&
-      (matchedRecipe !== null ||
-        getSpecies(parentA.speciesId).baseStageId === getSpecies(parentB.speciesId).baseStageId),
-  );
+  const matchedRecipe = breedCheck.recipe;
+  const canBreed = breedCheck.ok;
+
+  const sortedPickerSprites = useMemo(() => {
+    const otherParent = pickingParent === 'A' ? parentB : parentA;
+    const wantGender: 'M' | 'F' = pickingParent === 'B' ? 'F' : 'M';
+    return [...eligibleBreeders].sort((a, b) => {
+      const aCompat = otherParent ? areSpritesCompatible(a, otherParent).ok : false;
+      const bCompat = otherParent ? areSpritesCompatible(b, otherParent).ok : false;
+      if (aCompat !== bCompat) return aCompat ? -1 : 1;
+      const aGen = a.gender === wantGender ? 1 : 0;
+      const bGen = b.gender === wantGender ? 1 : 0;
+      if (aGen !== bGen) return bGen - aGen;
+      return b.level - a.level;
+    });
+  }, [eligibleBreeders, parentA, parentB, pickingParent]);
 
   const handleStartBreed = () => {
     if (!parentA || !parentB) {
-      onToast('请先在左右两座树桩上各选一只 Lv.20+ 的精灵！');
+      onToast('请先点击左右树桩，各选一只 Lv.20+ 的精灵！');
       return;
     }
-    if (save.eggs.length >= MAX_INCUBATOR_SLOTS) {
-      onToast('3 个暖巢孵蛋槽已满，先破壳一颗精灵蛋吧！');
+    if (save.eggs.length >= MAX_HATCHERY_NESTS) {
+      onToast('孵蛋室 4 个暖巢已满！请先前往孵蛋室破壳一颗精灵蛋。');
       return;
     }
     if (!canBreed) {
-      onToast('请选择配方组合或同一进化链的 Lv.20+ 双亲精灵！');
+      onToast('请挑选同一进化链或经典配方组合的两只 Lv.20+ 精灵！');
       return;
     }
     if (save.pearls < BREED_FEE_PEARLS) {
-      onToast(`珍珠不足！共鸣产蛋需要 ${BREED_FEE_PEARLS.toLocaleString()} 珍珠。`);
+      onToast(`珍珠不足！双树桩繁殖需要 ${BREED_FEE_PEARLS.toLocaleString()} 珍珠。`);
       return;
     }
     const resultSpeciesId = matchedRecipe
@@ -925,76 +1121,32 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       : getSpecies(parentA.speciesId).baseStageId;
     const shinyChance = matchedRecipe ? matchedRecipe.shinyBonusChance : 0.18;
     const minIvFloor = matchedRecipe ? (matchedRecipe.id === 'breed_dragon' ? 24 : 20) : 16;
+    const hatchSeconds = matchedRecipe ? Math.max(30, matchedRecipe.hatchSteps) : 45;
     const label = matchedRecipe ? matchedRecipe.resultLabel : `${getSpecies(resultSpeciesId).name} 精灵蛋`;
+    const nowMs = Date.now();
     const newEgg: EggInstance = {
       uid: makeUid('egg'),
       recipeId: matchedRecipe?.id ?? 'generic',
       speciesId: resultSpeciesId,
       label,
       progress: 0,
-      maxProgress: EGG_HATCH_SECONDS,
+      maxProgress: hatchSeconds,
       guaranteedShiny: Math.random() < shinyChance,
       minIvFloor,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(nowMs).toISOString(),
     };
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
       next.pearls = Math.max(0, next.pearls - BREED_FEE_PEARLS);
       next.eggs.push(newEgg);
+      next.flags[`eggStartMs_${newEgg.uid}`] = nowMs;
       return next;
     });
     audio.playSfx('heartPop');
-    onToast(`树桩共鸣成功！获得了【${label}】，已放入暖巢！`);
+    onToast(`树桩共鸣成功！获得【${label}】，已送往精灵孵蛋室升温！`);
   };
 
-  const handleWarmEgg = (eggUid: string) => {
-    onUpdateSave((prev) => ({
-      ...prev,
-      eggs: prev.eggs.map((e) =>
-        e.uid === eggUid ? { ...e, progress: Math.min(e.maxProgress, e.progress + 25) } : e,
-      ),
-    }));
-    audio.playSfx('buff');
-    onToast('温暖照料生效，孵化进度大幅前进！');
-  };
-
-  const handleHatchIncubatorEgg = (egg: EggInstance) => {
-    if (egg.progress < egg.maxProgress) {
-      onToast('蛋壳还在升温中，点击「温暖照料」可加速孵化！');
-      return;
-    }
-    const floor = egg.minIvFloor ?? 18;
-    const rollIv = () => Math.min(31, floor + Math.floor(Math.random() * Math.max(1, 32 - floor)));
-    const ivs = {
-      hp: rollIv(),
-      atk: rollIv(),
-      def: rollIv(),
-      spatk: rollIv(),
-      spdef: rollIv(),
-      spd: rollIv(),
-    };
-    const isShiny = Boolean(egg.guaranteedShiny) || calcCrownGrade(ivs) >= 5;
-    const newborn = createSpriteInstance(egg.speciesId, 10, {
-      ivs,
-      isShiny,
-      caughtMap: '小屋暖巢',
-      caughtDate: '214-03-03',
-    });
-    const dest: 'party' | 'storage' = save.party.length < 6 ? 'party' : 'storage';
-    onUpdateSave((prev) => {
-      const res = addV2SpriteToSave(prev, newborn);
-      return {
-        ...res.nextSave,
-        eggs: res.nextSave.eggs.filter((e) => e.uid !== egg.uid),
-      };
-    });
-    audio.playSfx(isShiny ? 'victoryFanfare' : 'catchSuccess');
-    onToast(
-      `咔嚓破壳！${isShiny ? '【五品异色】' : ''}${getSpecies(egg.speciesId).name} 已加入${dest === 'party' ? '随身队伍' : '精灵仓库'}！`,
-    );
-  };
-
-  /* ---- Tab 7: Daily Rewards Actions ---- */
+  /* ==================== 7. Daily Rewards (`每日福利`) ==================== */
   const claimedSigninDays = Math.max(0, Math.min(7, Number(save.flags.signinStreak ?? 0)));
   const nextSigninDay = claimedSigninDays >= 7 ? 7 : claimedSigninDays + 1;
 
@@ -1009,7 +1161,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       return next;
     });
     audio.playSfx('healMachine');
-    onToast('阳光满格！获赠 +1,500 珍珠，全队体力、PP 与行动力已完全回满！');
+    onToast('已领取阳光体温礼！获得 +1,500 珍珠，全队体力、PP 与行动力已回满！');
   };
 
   const handleClaimSigninDay = () => {
@@ -1029,23 +1181,25 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       return next;
     });
     audio.playSfx('badge');
-    onToast(`第 ${nextSigninDay} 天签到成功！获赠 ${reward.sub}！`);
+    onToast(`第 ${nextSigninDay} 天签到成功！获得 ${reward.sub}！`);
   };
 
-  const needsPartyRail = tab === 'wheel' || tab === 'iv' || tab === 'nature' || tab === 'charm';
-  const curNature = sprite ? getNature(sprite.nature) : null;
+  /* ---- Shared Hexagram geometry for Charm Equip Drawer ---- */
   const triA = [0, 2, 4]
     .map((i) => {
-      const p = polarToCartesian(136, 136, 98, HEX_ANGLES[i]!);
+      const p = polarToCartesian(120, 120, 86, HEX_ANGLES[i]!);
       return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
     })
     .join(' ');
   const triB = [1, 3, 5]
     .map((i) => {
-      const p = polarToCartesian(136, 136, 98, HEX_ANGLES[i]!);
+      const p = polarToCartesian(120, 120, 86, HEX_ANGLES[i]!);
       return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
     })
     .join(' ');
+
+  const showPearlCurrency = mode !== 'badges';
+  const showStampCurrency = mode === 'daily';
 
   return (
     <div
@@ -1053,29 +1207,29 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       className="v2-wk-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="小屋精灵工坊"
+      aria-label={WINDOW_TITLE[mode]}
       data-v2-screen="workshop"
-      data-v2-wk-tab={tab}
+      data-v2-wk-tab={mode}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="v2-wk-shell">
-        {/* Top Sculpted Ribbon Header */}
+      <div className={`v2-wk-shell v2-wk-shell--${mode}`}>
+        {/* Top Sculpted Single-Purpose Ribbon Header */}
         <div className="v2-wk-ribbon" aria-hidden="true">
           <img
             src={assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png')}
             alt=""
             className="v2-wk-ribbon-img"
           />
-          <h2 className="v2-wk-ribbon-title">小屋精灵工坊</h2>
+          <h2 className="v2-wk-ribbon-title">{WINDOW_TITLE[mode]}</h2>
         </div>
 
         {/* Circular Painted Close Button */}
         <button
           type="button"
           className="v2-wk-close-btn"
-          aria-label="关闭精灵工坊"
+          aria-label={`关闭${WINDOW_TITLE[mode]}`}
           data-v2-autofocus="true"
           onClick={() => {
             audio.playSfx('click');
@@ -1087,336 +1241,321 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
 
         {/* Sunlit 9-Slice Main Board */}
         <div className="v2-wk-board" style={getSunnyTile9SliceStyle(24, 18)}>
-          {/* Top Navigation Strip: 7 Painted Tabs + Live Currency Readout */}
-          <div className="v2-wk-nav">
-            <div className="v2-wk-tabs" role="tablist" aria-label="工坊分栏">
-              {TAB_ITEMS.map((t) => (
-                <WkPill
-                  key={t.id}
-                  label={t.label}
-                  active={tab === t.id}
-                  dataAttr={{ 'data-v2-wk-tab-btn': t.id }}
-                  onClick={() => {
-                    if (wheelSpinning) return;
-                    audio.playSfx('click');
-                    setTab(t.id);
-                  }}
-                />
-              ))}
-            </div>
-            <div className="v2-wk-currency-bar">
-              <span className="v2-wk-curr-chip">
-                <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
-                <strong>{save.pearls.toLocaleString()}</strong>
-              </span>
-              <span className="v2-wk-curr-chip">
-                <img src={assetUrl('./assets/v2/overworld/icon_stamp_reward.png')} alt="" className="v2-wk-curr-ic" />
-                <strong>{save.stamps}</strong>
-              </span>
-            </div>
-          </div>
-
-          {/* Main Workspace */}
-          <div className={`v2-wk-body${needsPartyRail ? ' v2-wk-body--split' : ''}`}>
-            {/* Shared Left Party Rail for Pet-Centric Tabs */}
-            {needsPartyRail && (
-              <div className="v2-wk-party-rail" style={getSunnyTile9SliceStyle(14, 10)}>
-                <div className="v2-wk-rail-head">随身伙伴 ({save.party.length}/6)</div>
-                <div className="v2-wk-rail-list">
-                  {save.party.map((sp) => {
-                    const isSel = sp.uid === sprite?.uid;
-                    const dispId = getDisplaySpeciesId(sp);
-                    return (
-                      <button
-                        key={sp.uid}
-                        type="button"
-                        className={`v2-wk-rail-card${isSel ? ' v2-wk-rail-card--sel' : ''}`}
-                        style={getSunnyTile9SliceStyle(9, 6)}
-                        onClick={() => {
-                          if (wheelSpinning) return;
-                          audio.playSfx('click');
-                          setSelectedUid(sp.uid);
-                          setWheelHit(null);
-                          setIvDeltas({});
-                        }}
-                      >
-                        <div className="v2-wk-rail-thumb">
-                          <WkSpriteThumb speciesId={dispId} isShiny={sp.isShiny} size={40} />
-                        </div>
-                        <div className="v2-wk-rail-info">
-                          <div className="v2-wk-rail-name">{getV2PetName(sp)}</div>
-                          <div className="v2-wk-rail-sub">
-                            <span>Lv.{sp.level}</span>
-                            {tab === 'wheel' && <span>EV {getTotalEvs(sp.evs)}/510</span>}
-                            {tab === 'iv' && <span>{sp.crownGrade}品</span>}
-                            {tab === 'nature' && <span>{sp.nature}</span>}
-                            {tab === 'charm' && <span>护符 {sp.charms.filter(Boolean).length}/6</span>}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+          {/* ==================== 1. 大家努力转 (`wheel`) ==================== */}
+          {mode === 'wheel' && (
+            <div className="v2-wk-pane">
+              <div className="v2-wk-topbar">
+                <div className="v2-wk-top-left">
+                  <span className="v2-wk-status-chip">
+                    今日免费：<strong>{wheelFreeLeft}</strong> 次
+                  </span>
+                  <span className="v2-wk-status-chip">
+                    努力果 ×<strong>{evFruitCount}</strong>
+                  </span>
                 </div>
+                {showPearlCurrency && (
+                  <div className="v2-wk-currency-bar">
+                    <span className="v2-wk-curr-chip">
+                      <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
+                      <strong>{save.pearls.toLocaleString()}</strong>
+                    </span>
+                  </div>
+                )}
               </div>
-            )}
 
-            {/* ==================== TAB 1: EV WHEEL (`努力转盘`) ==================== */}
-            {tab === 'wheel' && sprite && (
-              <div className="v2-wk-two-col">
-                <div className="v2-wk-wheel-stage" style={getSunnyTile9SliceStyle(16, 12)}>
-                  <div className="v2-wk-wheel-head">
-                    <span className="v2-wk-sec-title">大家努力转 · 今日免费 {wheelFreeLeft} 次</span>
-                    <span className="v2-wk-sub-badge">努力果 ×{evFruitCount}</span>
+              <div className="v2-wk-wheel-layout">
+                {/* Left: Cheerful Grass Mascot + Effort Pool + Go Allocate */}
+                <div className="v2-wk-wheel-mascot-col" style={getSunnyTile9SliceStyle(14, 10)}>
+                  <div className="v2-wk-mascot-stage">
+                    <div className="v2-wk-stage-halo" aria-hidden="true" />
+                    <img
+                      src={assetUrl('./assets/v2/battle/pedestal_grass.png')}
+                      alt=""
+                      className="v2-wk-mascot-pedestal"
+                      aria-hidden="true"
+                    />
+                    <img
+                      src={assetUrl('./assets/sprites/youyalu.png')}
+                      alt="幼芽鹿"
+                      className="v2-wk-mascot-sprite v2-wk-breathe"
+                      onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                    />
                   </div>
 
-                  <div className="v2-wk-wheel-wrap">
-                    <svg width="36" height="32" viewBox="0 0 42 38" className="v2-wk-pointer" aria-hidden="true">
+                  <div className="v2-wk-pool-plaque" style={getSunnyTile9SliceStyle(10, 7)}>
+                    <span className="v2-wk-pool-lbl">当前努力值池</span>
+                    <strong className="v2-wk-pool-num">{save.v3.evPool}</strong>
+                  </div>
+
+                  {onOpenEvAllocator && (
+                    <ActionPlateButton
+                      tone="sapphire"
+                      size="sm"
+                      label="去分配努力值"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        onOpenEvAllocator();
+                      }}
+                    />
+                  )}
+
+                  <div className="v2-wk-tip-bar">
+                    {wheelSpinning
+                      ? '转盘飞转中……好运马上降临！'
+                      : wheelResult
+                        ? `恭喜获得 +${wheelResult.gain} 努力值${wheelResult.jackpot ? '（超级大奖！）' : '！'}`
+                        : '转动转盘赢取努力值，存入努力池自由分配！'}
+                  </div>
+                </div>
+
+                {/* Right: Big Joyful 2014 Effort Wheel + Centered 开始 Orb */}
+                <div className="v2-wk-wheel-center-col" style={getSunnyTile9SliceStyle(14, 10)}>
+                  <div className="v2-wk-big-wheel-wrap">
+                    <svg width="42" height="36" viewBox="0 0 42 38" className="v2-wk-pointer" aria-hidden="true">
                       <polygon
-                        points="21,35 5,8 37,8"
-                        fill="#EE2E24"
+                        points="21,36 5,7 37,7"
+                        fill="#FF5A36"
                         stroke="#3E1F0D"
                         strokeWidth="3.2"
                         strokeLinejoin="round"
                       />
-                      <polygon points="21,27 11,11 31,11" fill="#FF7C6E" />
+                      <polygon points="21,27 11,10 31,10" fill="#FF9A7B" />
                       <circle cx="21" cy="10" r="5" fill="#FFE26A" stroke="#3E1F0D" strokeWidth="2.2" />
                     </svg>
-                    <svg width="266" height="266" viewBox="0 0 300 300" role="img" aria-label="六维努力值转盘">
+
+                    <svg width="304" height="304" viewBox="0 0 300 300" role="img" aria-label="大家努力转转盘">
                       <defs>
-                        <radialGradient id="wkHubGrad" cx="35%" cy="30%" r="70%">
-                          <stop offset="0%" stopColor="#FFFAD1" />
-                          <stop offset="55%" stopColor="#FFC83D" />
-                          <stop offset="100%" stopColor="#B85C08" />
+                        <radialGradient id="wkBigRimGrad" cx="45%" cy="22%" r="80%">
+                          <stop offset="0%" stopColor="#FFF099" />
+                          <stop offset="55%" stopColor="#F59E0B" />
+                          <stop offset="100%" stopColor="#9A4809" />
                         </radialGradient>
-                        <radialGradient id="wkRimGrad" cx="50%" cy="20%" r="80%">
-                          <stop offset="0%" stopColor="#FFE680" />
-                          <stop offset="60%" stopColor="#E08B1B" />
-                          <stop offset="100%" stopColor="#8C440C" />
+                        <radialGradient id="wkStartOrbGrad" cx="35%" cy="28%" r="72%">
+                          <stop offset="0%" stopColor="#FFFDE0" />
+                          <stop offset="48%" stopColor="#FFD13B" />
+                          <stop offset="100%" stopColor="#D96B08" />
                         </radialGradient>
                       </defs>
-                      <circle cx="150" cy="150" r="142" fill="url(#wkRimGrad)" stroke="#3E1F0D" strokeWidth="4.5" />
+                      <circle cx="150" cy="150" r="144" fill="url(#wkBigRimGrad)" stroke="#3E1F0D" strokeWidth="4.8" />
                       {Array.from({ length: 12 }).map((_, i) => {
-                        const p = polarToCartesian(150, 150, 134, i * 30 - 90);
+                        const p = polarToCartesian(150, 150, 135, i * 30 - 90);
                         return (
                           <circle
                             key={i}
                             cx={p.x}
                             cy={p.y}
-                            r="4"
-                            fill={i % 2 === 0 ? '#FFFCE0' : '#A65B12'}
+                            r="4.6"
+                            fill={i % 2 === 0 ? '#FFFDF0' : '#FFE066'}
                             stroke="#3E1F0D"
-                            strokeWidth="1.2"
+                            strokeWidth="1.4"
                           />
                         );
                       })}
+
                       <g transform={`rotate(${wheelRot.toFixed(2)} 150 150)`}>
-                        {STAT_META.map((st, idx) => {
+                        {EFFORT_WHEEL_WEDGES.map((w, idx) => {
                           const startDeg = -120 + idx * 60;
                           const endDeg = startDeg + 60;
-                          const pos = polarToCartesian(150, 150, 82, startDeg + 30);
-                          const maxed = sprite.evs[st.key] >= MAX_EV_SINGLE;
-                          const landed = !wheelSpinning && wheelHit?.stat === st.key;
+                          const pos = polarToCartesian(150, 150, 86, startDeg + 30);
                           return (
-                            <g key={st.key}>
+                            <g key={w.id}>
                               <path
-                                d={describeSectorPath(150, 150, 124, startDeg, endDeg)}
-                                fill={maxed ? '#D2C1A3' : st.color}
-                                stroke={landed ? '#FFF59D' : '#3E1F0D'}
-                                strokeWidth={landed ? '4.2' : '2.8'}
+                                d={describeSectorPath(150, 150, 125, startDeg, endDeg)}
+                                fill={w.fill}
+                                stroke="#3E1F0D"
+                                strokeWidth="3.2"
                                 strokeLinejoin="round"
                               />
                               <g transform={`rotate(${(-wheelRot).toFixed(2)} ${pos.x.toFixed(2)} ${pos.y.toFixed(2)})`}>
                                 <text
                                   x={pos.x}
-                                  y={pos.y - 7}
+                                  y={pos.y - 8}
                                   textAnchor="middle"
                                   dominantBaseline="central"
-                                  fontSize="16"
+                                  fontSize={w.jackpot ? '22' : '24'}
                                   fontWeight="900"
                                   fill="#FFFDF5"
                                   stroke="#3E1F0D"
-                                  strokeWidth="4"
+                                  strokeWidth="4.6"
                                   style={{ paintOrder: 'stroke fill' }}
                                 >
-                                  {st.label}
+                                  {w.label}
                                 </text>
                                 <text
                                   x={pos.x}
-                                  y={pos.y + 11}
+                                  y={pos.y + 14}
                                   textAnchor="middle"
                                   dominantBaseline="central"
                                   fontSize="11.5"
                                   fontWeight="900"
-                                  fill="#FFF7C2"
+                                  fill={w.accent}
                                   stroke="#3E1F0D"
-                                  strokeWidth="2.6"
+                                  strokeWidth="2.8"
                                   style={{ paintOrder: 'stroke fill' }}
                                 >
-                                  {maxed ? '已满' : '+12~24'}
+                                  {w.sub}
                                 </text>
                               </g>
                             </g>
                           );
                         })}
-                        <circle cx="150" cy="150" r="124" fill="none" stroke="#3E1F0D" strokeWidth="3.2" />
+                        <circle cx="150" cy="150" r="125" fill="none" stroke="#3E1F0D" strokeWidth="3.4" />
                       </g>
-                      <circle
-                        cx="150"
-                        cy="150"
-                        r="31"
-                        fill="url(#wkHubGrad)"
-                        stroke="#3E1F0D"
-                        strokeWidth="3.5"
+
+                      {/* Bold Centered Golden 开始 Spin Orb */}
+                      <g
+                        role="button"
+                        tabIndex={0}
+                        aria-label="开始转动大家努力转"
+                        data-v2-wk-spin="true"
                         style={{ cursor: wheelSpinning ? 'default' : 'pointer' }}
                         onClick={() => handleSpinWheel(false)}
-                      />
-                      <text
-                        x="150"
-                        y="151"
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fontSize="15"
-                        fontWeight="900"
-                        fill="#3E1F0D"
-                        style={{ pointerEvents: 'none' }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleSpinWheel(false);
+                          }
+                        }}
                       >
-                        {wheelSpinning ? '旋转中' : 'GO!'}
-                      </text>
+                        <circle
+                          cx="150"
+                          cy="150"
+                          r="38"
+                          fill="url(#wkStartOrbGrad)"
+                          stroke="#3E1F0D"
+                          strokeWidth="4"
+                        />
+                        <circle cx="150" cy="150" r="32" fill="none" stroke="#FFF8C8" strokeWidth="2" opacity="0.85" />
+                        <text
+                          x="150"
+                          y="151"
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fontSize="20"
+                          fontWeight="900"
+                          fill="#FFFDF5"
+                          stroke="#7C2D04"
+                          strokeWidth="4.2"
+                          style={{ paintOrder: 'stroke fill', pointerEvents: 'none' }}
+                        >
+                          {wheelSpinning ? '旋转' : '开始'}
+                        </text>
+                      </g>
                     </svg>
                   </div>
 
-                  <div className="v2-wk-result-strip">
-                    {wheelSpinning
-                      ? '指针飞转中……即将揭晓加成属性！'
-                      : wheelHit
-                        ? `命中【${STAT_LABEL_MAP[wheelHit.stat]}】！努力值 +${wheelHit.added}${wheelHit.rolled === 24 ? '（超级暴击！）' : ''}`
-                        : '每次转动随机 +12 / +18 / +24，已满 255 的属性自动避开！'}
-                  </div>
-
-                  <div className="v2-wk-btn-row">
-                    <ActionPlateButton
-                      tone="gold"
-                      size="sm"
-                      label={wheelFreeLeft > 0 ? `免费转动 (${wheelFreeLeft})` : `转动 (${WHEEL_COST_PEARLS})`}
-                      dataAttrs={{ 'data-v2-wk-spin': 'true' }}
-                      disabled={wheelSpinning || getTotalEvs(sprite.evs) >= MAX_EV_TOTAL}
-                      onClick={() => handleSpinWheel(false)}
-                    />
-                    <ActionPlateButton
-                      tone="sapphire"
-                      size="sm"
-                      label={`用努力果 (×${evFruitCount})`}
-                      disabled={wheelSpinning || evFruitCount <= 0 || getTotalEvs(sprite.evs) >= MAX_EV_TOTAL}
+                  <div className="v2-wk-wheel-cost-row">
+                    <span className="v2-wk-cost-pill">
+                      <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
+                      {wheelFreeLeft > 0 ? (
+                        <strong>今日免费（剩 {wheelFreeLeft} 次）</strong>
+                      ) : (
+                        <>消耗珍珠：<strong>{WHEEL_COST_PEARLS.toLocaleString()}</strong></>
+                      )}
+                    </span>
+                    <WkPill
+                      label={`努力果必中 +15 (×${evFruitCount})`}
+                      disabled={wheelSpinning || evFruitCount <= 0}
                       onClick={() => handleSpinWheel(true)}
                     />
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
 
-                {/* Right EV Gauge Column */}
-                <div className="v2-wk-gauge-col" style={getSunnyTile9SliceStyle(16, 12)}>
-                  <div className="v2-wk-pet-mini-head">
-                    <WkSpriteThumb speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={54} />
-                    <div className="v2-wk-pet-mini-meta">
-                      <strong>{getV2PetName(sprite)}</strong>
-                      <span>总努力 {getTotalEvs(sprite.evs)} / {MAX_EV_TOTAL}</span>
-                      <div className="v2-wk-bar-track">
-                        <div
-                          className="v2-wk-bar-fill v2-wk-bar-fill--gold"
-                          style={{ width: `${Math.min(100, (getTotalEvs(sprite.evs) / MAX_EV_TOTAL) * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="v2-wk-stat-list">
-                    {STAT_META.map((st) => {
-                      const val = sprite.evs[st.key];
-                      const pct = Math.min(100, (val / MAX_EV_SINGLE) * 100);
-                      const isHit = wheelHit?.stat === st.key;
-                      return (
-                        <div key={st.key} className={`v2-wk-stat-row${isHit ? ' v2-wk-stat-row--hit' : ''}`}>
-                          <div className="v2-wk-stat-top">
-                            <span className="v2-wk-stat-lbl">{st.label}</span>
-                            <span className="v2-wk-stat-val">
-                              {isHit && <em className="v2-wk-delta">+{wheelHit.added}</em>}
-                              {val} / {MAX_EV_SINGLE}
-                            </span>
-                          </div>
-                          <div className="v2-wk-bar-track">
-                            <div
-                              className="v2-wk-bar-fill"
-                              style={{
-                                width: `${pct}%`,
-                                background: `linear-gradient(90deg, ${st.color} 0%, ${st.dark} 100%)`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {onOpenEvAllocator && (
-                    <div className="v2-wk-col-foot">
-                      <span className="v2-wk-pool-note">努力池余量：{save.v3.evPool} 点</span>
-                      <ActionPlateButton
-                        tone="sapphire"
-                        size="sm"
-                        label="打开精准分配仪"
-                        onClick={onOpenEvAllocator}
-                      />
-                    </div>
-                  )}
+          {/* ==================== 2. 个体强化 (`iv`) ==================== */}
+          {mode === 'iv' && sprite && (
+            <div className="v2-wk-pane">
+              <div className="v2-wk-topbar">
+                <div className="v2-wk-top-left">
+                  <span className="v2-wk-status-chip">
+                    个体修炼石 ×<strong>{ivStoneCount}</strong>
+                  </span>
+                  <span className="v2-wk-status-chip">
+                    品质胶囊 ×<strong>{capsuleCount}</strong>
+                  </span>
+                </div>
+                <div className="v2-wk-currency-bar">
+                  <span className="v2-wk-curr-chip">
+                    <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
+                    <strong>{save.pearls.toLocaleString()}</strong>
+                  </span>
                 </div>
               </div>
-            )}
 
-            {/* ==================== TAB 2: IV CROWN UPGRADE (`品质升星`) ==================== */}
-            {tab === 'iv' && sprite && (
               <div className="v2-wk-two-col">
-                <div className="v2-wk-showcase-card" style={getSunnyTile9SliceStyle(16, 12)}>
-                  <div className="v2-wk-iv-head">
-                    <div>
+                {/* Left: ◀ [Big Breathing Pet + 1~5 Crown Progress] ▶ */}
+                <div className="v2-wk-hero-col" style={getSunnyTile9SliceStyle(14, 10)}>
+                  <div className="v2-wk-hero-top">
+                    <div className="v2-wk-hero-title-row">
+                      <ElementOrbBadge element={getSpecies(sprite.speciesId).types[0]} size={24} />
                       <h3 className="v2-wk-pet-title">{getV2PetName(sprite)}</h3>
-                      <div className="v2-wk-iv-sub">
-                        <CrownRow grade={sprite.crownGrade} size={18} />
-                        <span className="v2-wk-crown-lbl">
-                          {sprite.crownGrade} 品皇冠{sprite.isShiny ? ' · 异色形态' : ''}
-                        </span>
-                      </div>
+                      <span className="v2-wk-lv-tag">Lv.{sprite.level}</span>
                     </div>
-                    <div className="v2-wk-avg-pill">
-                      均天赋 <strong>{Math.floor(STAT_META.reduce((s, m) => s + sprite.ivs[m.key], 0) / 6)}</strong> / 31
-                    </div>
+                    <span className="v2-wk-avg-pill">
+                      均天赋 <strong>{Math.floor(STAT_META.reduce((s, m) => s + sprite.ivs[m.key], 0) / 6)}</strong>/31
+                    </span>
                   </div>
 
-                  <div className="v2-wk-pedestal-stage">
-                    <div className="v2-wk-stage-halo" aria-hidden="true" />
-                    <img
-                      src={assetUrl(resolveV2PedestalPath(getSpecies(sprite.speciesId).types[0]))}
-                      alt=""
-                      className="v2-wk-stage-pedestal"
-                      aria-hidden="true"
-                    />
-                    <div className="v2-wk-ground-shadow" aria-hidden="true" />
-                    <img
-                      src={assetUrl(getSpriteAssetPath(getDisplaySpeciesId(sprite), sprite.isShiny))}
-                      alt={getV2PetName(sprite)}
-                      className="v2-wk-stage-sprite"
-                      style={{
-                        filter: getSpriteShinyFilter(getDisplaySpeciesId(sprite), sprite.isShiny, false) || undefined,
-                      }}
-                      onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-                    />
+                  <div className="v2-wk-crown-banner">
+                    <CrownRow grade={sprite.crownGrade} size={20} />
+                    <span className="v2-wk-crown-lbl">
+                      {sprite.crownGrade} 品皇冠{sprite.isShiny ? ' · 异色觉醒' : ''}
+                    </span>
                   </div>
 
-                  <div className="v2-wk-result-strip">
-                    六维均天赋达 26 即晋升 5 品彩冠，觉醒异色形态！
+                  <div className="v2-wk-carousel-stage">
+                    <button
+                      type="button"
+                      className="v2-wk-arrow-btn"
+                      aria-label="切换上一只精灵"
+                      disabled={partyLen <= 1}
+                      onClick={() => stepPet(-1)}
+                    >
+                      ◀
+                    </button>
+
+                    <div className="v2-wk-pedestal-stage">
+                      <div className="v2-wk-stage-halo" aria-hidden="true" />
+                      <img
+                        src={assetUrl(resolveV2PedestalPath(getSpecies(sprite.speciesId).types[0]))}
+                        alt=""
+                        className="v2-wk-stage-pedestal"
+                        aria-hidden="true"
+                      />
+                      <div className="v2-wk-ground-shadow" aria-hidden="true" />
+                      <img
+                        src={assetUrl(getSpriteAssetPath(getDisplaySpeciesId(sprite), sprite.isShiny))}
+                        alt={getV2PetName(sprite)}
+                        className="v2-wk-stage-sprite v2-wk-breathe"
+                        style={{
+                          filter: getSpriteShinyFilter(getDisplaySpeciesId(sprite), sprite.isShiny, false) || undefined,
+                        }}
+                        onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      className="v2-wk-arrow-btn"
+                      aria-label="切换下一只精灵"
+                      disabled={partyLen <= 1}
+                      onClick={() => stepPet(1)}
+                    >
+                      ▶
+                    </button>
+                  </div>
+
+                  <div className="v2-wk-tip-bar">
+                    队伍 {safePetIdx + 1}/{partyLen} · 均天赋达 26 即晋升 5 品彩冠觉醒异色！
                   </div>
                 </div>
 
-                <div className="v2-wk-gauge-col" style={getSunnyTile9SliceStyle(16, 12)}>
+                {/* Right: 6 Crisp IV Progress Bars (0–31) + Action Buttons */}
+                <div className="v2-wk-gauge-col" style={getSunnyTile9SliceStyle(14, 10)}>
                   <div className="v2-wk-sec-title">六维个体天赋（0 ~ 31）</div>
+
                   <div className="v2-wk-stat-list">
                     {STAT_META.map((st) => {
                       const val = sprite.ivs[st.key];
@@ -1448,293 +1587,517 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                     })}
                   </div>
 
-                  <div className="v2-wk-iv-actions">
-                    <div className="v2-wk-mat-row">
-                      <span>修炼石 ×<strong>{ivStoneCount}</strong></span>
-                      <span>品质胶囊 ×<strong>{capsuleCount}</strong></span>
-                    </div>
-                    <div className="v2-wk-btn-row">
-                      <ActionPlateButton
-                        tone="sapphire"
-                        size="sm"
-                        label={ivStoneCount > 0 ? '修炼石全项 +2' : `强化 (${IV_NUDGE_COST})`}
-                        dataAttrs={{ 'data-v2-wk-iv-boost': 'true' }}
-                        disabled={isMaxIvs(sprite.ivs)}
-                        onClick={handleIvBoost}
-                      />
-                      <ActionPlateButton
-                        tone="gold"
-                        size="sm"
-                        label={`品质胶囊 (×${capsuleCount})`}
-                        disabled={capsuleCount <= 0 || isMaxIvs(sprite.ivs)}
-                        onClick={handleUseQualityCapsule}
-                      />
-                    </div>
+                  <div className="v2-wk-btn-row">
+                    <ActionPlateButton
+                      tone="sapphire"
+                      size="sm"
+                      label={ivStoneCount > 0 ? '修炼石 +2' : '个体强化'}
+                      dataAttrs={{ 'data-v2-wk-iv-boost': 'true' }}
+                      disabled={isMaxIvs(sprite.ivs)}
+                      onClick={handleIvBoost}
+                    />
+                    <ActionPlateButton
+                      tone="gold"
+                      size="sm"
+                      label="品质胶囊"
+                      disabled={capsuleCount <= 0 || isMaxIvs(sprite.ivs)}
+                      onClick={handleUseQualityCapsule}
+                    />
+                  </div>
+                  <div className="v2-wk-tip-bar">
+                    {ivStoneCount > 0
+                      ? '优先消耗 1 颗个体修炼石（全六维 +2）；品质胶囊直升 5 品异色'
+                      : `常规强化消耗 ${IV_NUDGE_COST} 珍珠；品质胶囊直升 5 品异色`}
                   </div>
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            {/* ==================== TAB 3: NATURE CULTIVATION (`性格培育`) ==================== */}
-            {tab === 'nature' && sprite && curNature && (
-              <div className="v2-wk-two-col">
-                <div className="v2-wk-showcase-card" style={getSunnyTile9SliceStyle(16, 12)}>
-                  <div className="v2-wk-iv-head">
-                    <div>
-                      <h3 className="v2-wk-pet-title">{getV2PetName(sprite)}</h3>
-                      <span className="v2-wk-sub-badge">
-                        推荐性格：{getSpecies(sprite.speciesId).recommendedNature}
-                      </span>
-                    </div>
-                    <div className="v2-wk-nature-badge">
-                      <strong>{curNature.name}</strong>
-                      <span>
-                        {curNature.tier === 3 ? 'Ⅲ阶传说' : curNature.tier === 2 ? 'Ⅱ阶高级' : 'Ⅰ阶基础'}
-                      </span>
-                    </div>
-                  </div>
+          {/* ==================== 3. 性格培育 (`nature`) ==================== */}
+          {mode === 'nature' && sprite && curNature && (
+            <div className="v2-wk-pane v2-wk-pane--rel">
+              <div className="v2-wk-topbar">
+                <div className="v2-wk-top-left">
+                  <span className="v2-wk-status-chip">
+                    特惠次数：<strong>{natureDiscountLeft}</strong>/{NATURE_DAILY_DISCOUNT_LIMIT}
+                  </span>
+                  <span className="v2-wk-status-chip">
+                    性格药剂 ×<strong>{natureTonicCount}</strong>
+                  </span>
+                  <WkPill
+                    label="性格一览"
+                    active={naturePopoverOpen}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setNaturePopoverOpen((v) => !v);
+                    }}
+                  />
+                </div>
+                <div className="v2-wk-currency-bar">
+                  <span className="v2-wk-curr-chip">
+                    <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
+                    <strong>{save.pearls.toLocaleString()}</strong>
+                  </span>
+                </div>
+              </div>
 
-                  <div className="v2-wk-nature-hero">
-                    <div className="v2-wk-nature-stage">
-                      <div className="v2-wk-nature-halo" aria-hidden="true" />
+              <div className="v2-wk-nature-main">
+                {/* Left: ◀ BIG Breathing Pet ▶ (Mirrors 2014 1797014255204_fdf2cff1af451e8a.jpg) */}
+                <div className="v2-wk-nature-pet-box" style={getSunnyTile9SliceStyle(14, 10)}>
+                  <div className="v2-wk-carousel-stage v2-wk-carousel-stage--tall">
+                    <button
+                      type="button"
+                      className="v2-wk-arrow-btn"
+                      aria-label="上一只精灵"
+                      disabled={partyLen <= 1}
+                      onClick={() => stepPet(-1)}
+                    >
+                      ◀
+                    </button>
+
+                    <div className="v2-wk-pedestal-stage">
+                      <div className="v2-wk-stage-halo" aria-hidden="true" />
                       <img
                         src={assetUrl(resolveV2PedestalPath(getSpecies(sprite.speciesId).types[0]))}
                         alt=""
-                        className="v2-wk-nature-pedestal"
+                        className="v2-wk-stage-pedestal"
                         aria-hidden="true"
                       />
-                      <div className="v2-wk-nature-shadow" aria-hidden="true" />
+                      <div className="v2-wk-ground-shadow" aria-hidden="true" />
                       <img
                         src={assetUrl(getSpriteAssetPath(getDisplaySpeciesId(sprite), sprite.isShiny))}
                         alt={getV2PetName(sprite)}
-                        className="v2-wk-nature-sprite"
+                        className="v2-wk-stage-sprite v2-wk-stage-sprite--big v2-wk-breathe"
                         style={{
                           filter: getSpriteShinyFilter(getDisplaySpeciesId(sprite), sprite.isShiny, false) || undefined,
                         }}
                         onError={(e) => applyLocalAssetFallback(e.currentTarget)}
                       />
                     </div>
+
+                    <button
+                      type="button"
+                      className="v2-wk-arrow-btn"
+                      aria-label="下一只精灵"
+                      disabled={partyLen <= 1}
+                      onClick={() => stepPet(1)}
+                    >
+                      ▶
+                    </button>
                   </div>
 
-                  <div className="v2-wk-nature-mods">
-                    <div className="v2-wk-mod-box v2-wk-mod-box--up">
-                      <span className="v2-wk-mod-k">优势能力</span>
-                      <strong>
-                        {curNature.plus
-                          ? `${STAT_LABEL_MAP[curNature.plus]} +${Math.round((curNature.plusMult - 1) * 100)}%`
-                          : '六维均衡无修正'}
-                      </strong>
-                    </div>
-                    <div className="v2-wk-mod-box v2-wk-mod-box--dn">
-                      <span className="v2-wk-mod-k">弱势能力</span>
-                      <strong>
-                        {curNature.minus
-                          ? `${STAT_LABEL_MAP[curNature.minus]} -${Math.round((1 - curNature.minusMult) * 100)}%`
-                          : '无减益项'}
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="v2-wk-mat-row">
-                    <span>随机培育：{NATURE_ROLL_COST} 珍珠 / 次</span>
-                    <span>性格药剂 ×<strong>{natureTonicCount}</strong></span>
-                  </div>
-
-                  <div className="v2-wk-btn-row">
-                    <ActionPlateButton
-                      tone="sapphire"
-                      size="sm"
-                      label={`随机培育 (${NATURE_ROLL_COST})`}
-                      dataAttrs={{ 'data-v2-wk-nature-roll': 'true' }}
-                      onClick={handleRollNature}
-                    />
-                    {curNature.tier >= 2 ? (
-                      <div className="v2-wk-maxed-plate">✓ 已达高阶性格</div>
-                    ) : (
-                      <ActionPlateButton
-                        tone="gold"
-                        size="sm"
-                        label={natureTonicCount > 0 ? '药剂进阶Ⅱ阶' : `进阶Ⅱ阶`}
-                        onClick={handleUpgradeNatureT2}
-                      />
-                    )}
+                  <div className="v2-wk-nature-pet-foot">
+                    <ElementOrbBadge element={getSpecies(sprite.speciesId).types[0]} size={24} />
+                    <strong>{getV2PetName(sprite)}</strong>
+                    <span className="v2-wk-lv-tag">Lv.{sprite.level}</span>
+                    <span className="v2-wk-pet-counter">{safePetIdx + 1}/{partyLen}</span>
                   </div>
                 </div>
 
-                {/* Right Nature Reference Atlas */}
-                <div className="v2-wk-gauge-col" style={getSunnyTile9SliceStyle(16, 12)}>
-                  <div className="v2-wk-wheel-head">
-                    <span className="v2-wk-sec-title">
-                      {natureShowT3 ? 'Ⅲ阶性格一览（+18% / -6%）' : '12 基础性格一览（+10% / -10%）'}
-                    </span>
-                    <WkPill
-                      label={natureShowT3 ? '看基础 12 性格' : '看 Ⅲ 阶传说性格'}
-                      active={natureShowT3}
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setNatureShowT3((v) => !v);
-                      }}
-                    />
+                {/* Right: Clean Stacked Plaques (当前性格 + 新手推荐性格 + 本次花费珍珠) */}
+                <div className="v2-wk-nature-plaques">
+                  <div className="v2-wk-plaque" style={getSunnyTile9SliceStyle(12, 9)}>
+                    <span className="v2-wk-plaque-kicker">精灵当前性格</span>
+                    <div className="v2-wk-plaque-val-row">
+                      <strong className="v2-wk-plaque-big">{curNature.name}</strong>
+                      <span className="v2-wk-tier-tag">
+                        {curNature.tier === 3 ? 'Ⅲ阶传说' : curNature.tier === 2 ? 'Ⅱ阶高阶' : 'Ⅰ阶基础'}
+                      </span>
+                    </div>
+                    <div className="v2-wk-nat-effect-row">
+                      {curNature.plus && curNature.minus ? (
+                        <>
+                          <span className="v2-wk-eff-up">
+                            ↑{STAT_LABEL_MAP[curNature.plus]} +{Math.round((curNature.plusMult - 1) * 100)}%
+                          </span>
+                          <span className="v2-wk-eff-dn">
+                            ↓{STAT_LABEL_MAP[curNature.minus]} -{Math.round((1 - curNature.minusMult) * 100)}%
+                          </span>
+                        </>
+                      ) : (
+                        <span className="v2-wk-eff-flat">六维均衡 · 无能力减益</span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="v2-wk-nature-grid">
-                    {(natureShowT3 ? ADVANCED_NATURES_T3.slice(0, 12) : BASIC_NATURES_12).map((n) => {
-                      const isCur = curNature.name.replace(/[ⅡⅢ]/g, '') === n.name.replace(/[ⅡⅢ]/g, '');
-                      return (
-                        <div
-                          key={n.name}
-                          className={`v2-wk-nat-tile${isCur ? ' v2-wk-nat-tile--cur' : ''}`}
-                          style={getSunnyTile9SliceStyle(7, 5)}
-                        >
-                          <strong>{n.name}</strong>
-                          <span>
-                            {n.plus && n.minus
-                              ? `↑${STAT_LABEL_MAP[n.plus]} ↓${STAT_LABEL_MAP[n.minus]}`
-                              : '均衡无减益'}
-                          </span>
-                        </div>
-                      );
-                    })}
+                  <div className="v2-wk-plaque v2-wk-plaque--rec" style={getSunnyTile9SliceStyle(11, 8)}>
+                    <span className="v2-wk-plaque-kicker">新手推荐性格</span>
+                    <strong className="v2-wk-rec-val">{getSpecies(sprite.speciesId).recommendedNature}</strong>
+                  </div>
+
+                  <div className="v2-wk-plaque v2-wk-plaque--cost" style={getSunnyTile9SliceStyle(11, 8)}>
+                    <span className="v2-wk-plaque-kicker">本次花费珍珠</span>
+                    <div className="v2-wk-cost-inline">
+                      <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
+                      <strong>{currentNatureRollCost.toLocaleString()}</strong>
+                      {natureDiscountLeft > 0 && <span className="v2-wk-discount-tag">今日特惠</span>}
+                    </div>
                   </div>
                 </div>
               </div>
-            )}
 
-            {/* ==================== TAB 4: HEXAGRAM CHARM BOARD (`六芒护符`) ==================== */}
-            {tab === 'charm' && sprite && (
-              <div className="v2-wk-two-col">
-                <div className="v2-wk-charm-stage" style={getSunnyTile9SliceStyle(16, 12)}>
-                  <div className="v2-wk-wheel-head">
-                    <span className="v2-wk-sec-title">{getV2PetName(sprite)} · 六芒星护符盘</span>
-                    <span className="v2-wk-sub-badge">已镶嵌 {charmSlots.filter(Boolean).length} / 6</span>
-                  </div>
+              {/* Bottom Single Focused CTA Row + 1 Concise Tip */}
+              <div className="v2-wk-bottom-cta">
+                <div className="v2-wk-btn-row">
+                  <ActionPlateButton
+                    tone="gold"
+                    size="md"
+                    label="培养性格"
+                    dataAttrs={{ 'data-v2-wk-nature-roll': 'true' }}
+                    onClick={handleRollNature}
+                  />
+                  {curNature.tier < 2 ? (
+                    <ActionPlateButton
+                      tone="sapphire"
+                      size="sm"
+                      label={natureTonicCount > 0 ? '药剂进阶Ⅱ阶' : '进阶高阶性格'}
+                      onClick={handleUpgradeNatureT2}
+                    />
+                  ) : (
+                    <span className="v2-wk-maxed-plate">✓ 已达高阶性格</span>
+                  )}
+                </div>
+                <div className="v2-wk-tip-bar">
+                  不同性格会影响精灵的能力成长；进阶Ⅱ阶高阶性格可获得 +14% / -8% 强力修正！
+                </div>
+              </div>
 
-                  <div className="v2-wk-hex-wrap">
-                    <svg width="272" height="272" viewBox="0 0 272 272" className="v2-wk-hex-svg" aria-hidden="true">
-                      <defs>
-                        <radialGradient id="wkHexGlow" cx="50%" cy="50%" r="50%">
-                          <stop offset="0%" stopColor="#FFF7CC" />
-                          <stop offset="55%" stopColor="#E1F2FF" />
-                          <stop offset="100%" stopColor="#FFFDF4" stopOpacity="0.1" />
-                        </radialGradient>
-                      </defs>
-                      <circle cx="136" cy="136" r="118" fill="url(#wkHexGlow)" stroke="#D99B43" strokeWidth="2.4" />
-                      <circle cx="136" cy="136" r="98" fill="none" stroke="#5BB5F5" strokeWidth="1.8" strokeDasharray="6 4" />
-                      <polygon points={triA} fill="rgba(255, 224, 130, 0.22)" stroke="#D97706" strokeWidth="2.2" />
-                      <polygon points={triB} fill="rgba(125, 211, 252, 0.20)" stroke="#0284C7" strokeWidth="2.2" />
-                    </svg>
-
-                    <div className="v2-wk-hex-center">
-                      <WkSpriteThumb speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={76} />
-                    </div>
-
-                    {HEX_ANGLES.map((ang, idx) => {
-                      const pos = polarToCartesian(136, 136, 98, ang);
-                      const cid = charmSlots[idx];
-                      const cDef = cid ? CHARMS_BY_ID[cid] : null;
-                      const isSel = activeCharmSlot === idx;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          className={`v2-wk-hex-node${isSel ? ' v2-wk-hex-node--sel' : ''}${cDef ? ' v2-wk-hex-node--filled' : ''}`}
-                          style={{
-                            left: `${pos.x}px`,
-                            top: `${pos.y}px`,
-                          }}
-                          aria-label={`星槽 ${idx + 1}${cDef ? `：${cDef.name}` : '（空）'}`}
+              {/* Compact Popover: 性格一览 */}
+              {naturePopoverOpen && (
+                <div
+                  className="v2-wk-submodal-mask"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setNaturePopoverOpen(false);
+                  }}
+                >
+                  <div className="v2-wk-submodal" style={getSunnyTile9SliceStyle(18, 12)}>
+                    <div className="v2-wk-wheel-head">
+                      <span className="v2-wk-sec-title">
+                        {natureShowT3 ? 'Ⅲ阶传说性格一览（+18% / -10%）' : '12 基础性格一览（+10% / -10%）'}
+                      </span>
+                      <div className="v2-wk-top-left">
+                        <WkPill
+                          label={natureShowT3 ? '基础 12 性格' : 'Ⅲ阶传说性格'}
+                          active={natureShowT3}
                           onClick={() => {
                             audio.playSfx('click');
-                            setActiveCharmSlot(idx);
+                            setNatureShowT3((v) => !v);
                           }}
-                        >
-                          {cDef ? (
-                            <>
-                              <CharmGemSvg color={cDef.color} stat={cDef.stat} size={23} />
-                              <span className="v2-wk-hex-lbl">{cDef.name.slice(0, 2)}</span>
-                            </>
-                          ) : (
-                            <span className="v2-wk-hex-empty">槽 {idx + 1}</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="v2-wk-charm-summary">
-                    {charmBonusSummary.length > 0 ? (
-                      <span>生效加成：{charmBonusSummary.join(' · ')}</span>
-                    ) : (
-                      <span>点选星槽，从右侧护符袋或商店一键镶嵌！</span>
-                    )}
-                    {charmSlots[activeCharmSlot] && (
-                      <WkPill
-                        label={`卸下槽 ${activeCharmSlot + 1}`}
-                        onClick={() => handleUnequipCharm(activeCharmSlot)}
-                      />
-                    )}
+                        />
+                        <WkPill
+                          label="关闭"
+                          onClick={() => {
+                            audio.playSfx('click');
+                            setNaturePopoverOpen(false);
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="v2-wk-nature-pop-grid">
+                      {(natureShowT3 ? ADVANCED_NATURES_T3.slice(0, 12) : BASIC_NATURES_12).map((n) => {
+                        const isCur = curNature.name.replace(/[ⅡⅢ]/g, '') === n.name.replace(/[ⅡⅢ]/g, '');
+                        return (
+                          <div
+                            key={n.name}
+                            className={`v2-wk-nat-tile${isCur ? ' v2-wk-nat-tile--cur' : ''}`}
+                            style={getSunnyTile9SliceStyle(7, 5)}
+                          >
+                            <strong>{n.name}</strong>
+                            <span>
+                              {n.plus && n.minus
+                                ? `↑${STAT_LABEL_MAP[n.plus]} ↓${STAT_LABEL_MAP[n.minus]}`
+                                : '均衡无减益'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
+              )}
+            </div>
+          )}
 
-                {/* Right Owned Charm Bag (3-per-page — zero sliced bottom row!) + Quick Shop */}
-                <div className="v2-wk-gauge-col" style={getSunnyTile9SliceStyle(16, 12)}>
-                  {(() => {
-                    const perPage = 3;
-                    const totalPages = Math.max(1, Math.ceil(ownedCharmsGrouped.length / perPage));
-                    const curPage = Math.min(charmPage, totalPages);
-                    const slice = ownedCharmsGrouped.slice((curPage - 1) * perPage, curPage * perPage);
+          {/* ==================== 4. 护符探险 (`charm`) ==================== */}
+          {mode === 'charm' && (
+            <div className="v2-wk-pane v2-wk-pane--rel">
+              <div className="v2-wk-topbar">
+                <div className="v2-wk-top-left">
+                  <span className="v2-wk-status-chip">
+                    护符袋：<strong>{ownedBagCharms.length}</strong> / {MAX_CHARM_BAG_SLOTS}
+                  </span>
+                  <WkPill label="一键售普通" onClick={handleSellCommonCharms} />
+                </div>
+                <div className="v2-wk-currency-bar">
+                  <span className="v2-wk-curr-chip">
+                    <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
+                    <strong>{save.pearls.toLocaleString()}</strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Top: 2×8 = 16 Owned Charm Inventory Slots (Mirrors 2014 xiaowu_小屋护符攻略_2_255c58.jpg) */}
+              <div className="v2-wk-charm-grid-16" style={getSunnyTile9SliceStyle(10, 7)}>
+                {Array.from({ length: MAX_CHARM_BAG_SLOTS }).map((_, idx) => {
+                  const entry = ownedBagCharms[idx];
+                  const isSel = selectedBagSlot === idx;
+                  if (!entry) {
                     return (
-                      <>
-                        <div className="v2-wk-wheel-head">
-                          <span className="v2-wk-sec-title">
-                            护符袋（点选镶嵌至星槽 {activeCharmSlot + 1}）
-                          </span>
-                          {totalPages > 1 && (
-                            <div className="v2-wk-mini-pager">
-                              {curPage > 1 && (
-                                <button
-                                  type="button"
-                                  className="v2-wk-arrow-circle"
-                                  aria-label="上一页护符"
-                                  onClick={() => {
-                                    audio.playSfx('click');
-                                    setCharmPage((p) => Math.max(1, p - 1));
-                                  }}
-                                >
-                                  ‹
-                                </button>
-                              )}
-                              <span className="v2-wk-mini-pg-txt">{curPage}/{totalPages}</span>
-                              {curPage < totalPages && (
-                                <button
-                                  type="button"
-                                  className="v2-wk-arrow-circle"
-                                  aria-label="下一页护符"
-                                  onClick={() => {
-                                    audio.playSfx('click');
-                                    setCharmPage((p) => Math.min(totalPages, p + 1));
-                                  }}
-                                >
-                                  ›
-                                </button>
-                              )}
-                            </div>
+                      <div key={`slot-${idx}`} className="v2-wk-bag-slot v2-wk-bag-slot--empty">
+                        <span className="v2-wk-bag-slot-ghost" aria-hidden="true">◇</span>
+                      </div>
+                    );
+                  }
+                  const { charm } = entry;
+                  return (
+                    <button
+                      key={`slot-${idx}-${charm.id}`}
+                      type="button"
+                      className={`v2-wk-bag-slot v2-wk-bag-slot--filled v2-wk-bag-slot--${
+                        charm.rarity === '优秀' ? 'rare' : charm.rarity === '良好' ? 'good' : 'common'
+                      }${isSel ? ' v2-wk-bag-slot--sel' : ''}`}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setSelectedBagSlot((cur) => (cur === idx ? null : idx));
+                      }}
+                    >
+                      <CharmGemSvg color={charm.color} stat={charm.stat} size={23} />
+                      <span className="v2-wk-bag-slot-name">{charm.name.slice(0, 2)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Selected Charm Quick Action Strip (or last find banner) */}
+              {selectedBagEntry ? (
+                <div className="v2-wk-charm-selbar">
+                  <div className="v2-wk-charm-sel-info">
+                    <CharmGemSvg color={selectedBagEntry.charm.color} stat={selectedBagEntry.charm.stat} size={22} />
+                    <strong>{selectedBagEntry.charm.name}</strong>
+                    <span>
+                      [{selectedBagEntry.charm.rarity}] {STAT_LABEL_MAP[selectedBagEntry.charm.stat]} +
+                      {selectedBagEntry.charm.flatBonus}
+                      {selectedBagEntry.charm.pctBonus
+                        ? ` (+${Math.round(selectedBagEntry.charm.pctBonus * 100)}%)`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="v2-wk-top-left">
+                    <WkPill
+                      label="去镶嵌"
+                      active
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setCharmEquipOpen(true);
+                      }}
+                    />
+                    <WkPill
+                      label={`出售 (+${Math.max(300, Math.round(selectedBagEntry.charm.pricePearls * 0.5))})`}
+                      onClick={() => handleSellCharmAtIndex(selectedBagSlot!)}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="v2-wk-charm-selbar v2-wk-charm-selbar--hint">
+                  {lastFoundCharm ? (
+                    <span>
+                      ✦ 刚刚寻得【{lastFoundCharm.charm.name}】（{STAT_LABEL_MAP[lastFoundCharm.charm.stat]} +
+                      {lastFoundCharm.charm.flatBonus}）！点击上方护符格可镶嵌或出售。
+                    </span>
+                  ) : (
+                    <span>点击上方护符格即可装备或出售；深入五毒圣窟，稀有护符爆率提升 3 倍！</span>
+                  )}
+                </div>
+              )}
+
+              {/* Middle: 3 Sunlit Exploration Zone Cards Connected by Golden Arrows */}
+              <div className="v2-wk-zone-track">
+                {CHARM_ZONES.map((zone, idx) => {
+                  const isActive = zone.tier === charmTier;
+                  return (
+                    <React.Fragment key={zone.tier}>
+                      <div
+                        className={`v2-wk-zone-card${isActive ? ' v2-wk-zone-card--active' : ' v2-wk-zone-card--idle'}`}
+                        style={getSunnyTile9SliceStyle(10, 7)}
+                      >
+                        {zone.badgeText && <span className="v2-wk-zone-rare-badge">{zone.badgeText}</span>}
+                        <div className="v2-wk-zone-thumb">
+                          <img
+                            src={assetUrl(zone.imagePath)}
+                            alt={zone.name}
+                            className="v2-wk-zone-img"
+                          />
+                          {isActive && (
+                            <span className="v2-wk-zone-avatar">
+                              <img src={assetUrl('./assets/sprites/youyalu.png')} alt="" />
+                            </span>
                           )}
                         </div>
-                        <div className="v2-wk-charm-bag">
-                          {slice.length > 0 ? (
-                            slice.map(({ charm, count }) => (
+                        <div className="v2-wk-zone-meta">
+                          <strong>{zone.name}</strong>
+                          <span>{zone.costPearls.toLocaleString()} 珍珠</span>
+                        </div>
+                      </div>
+                      {idx < CHARM_ZONES.length - 1 && <ZoneArrowSvg lit={charmTier > zone.tier} />}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+
+              {/* Bottom: Active Zone Hint + ONE GIANT 探险寻符 CTA + Equip Drawer Toggle */}
+              <div className="v2-wk-charm-footer">
+                <div className="v2-wk-zone-desc">
+                  <strong>当前：{activeZone.name} · 消耗 {activeZone.costPearls.toLocaleString()} 珍珠</strong>
+                  <span>{activeZone.desc}</span>
+                </div>
+                <div className="v2-wk-btn-row">
+                  <ActionPlateButton
+                    tone="gold"
+                    size="md"
+                    label="探险寻符"
+                    dataAttrs={{ 'data-v2-wk-explore-charm': 'true' }}
+                    onClick={handleExploreCharm}
+                  />
+                  <ActionPlateButton
+                    tone="sapphire"
+                    size="sm"
+                    className="v2-wk-cta-wide"
+                    label="给精灵装备护符"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setCharmEquipOpen(true);
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Clean 6-Slot Hexagram Equip Drawer Overlay */}
+              {charmEquipOpen && sprite && (
+                <div
+                  className="v2-wk-submodal-mask"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setCharmEquipOpen(false);
+                  }}
+                >
+                  <div className="v2-wk-submodal v2-wk-submodal--wide" style={getSunnyTile9SliceStyle(18, 12)}>
+                    <div className="v2-wk-wheel-head">
+                      <div className="v2-wk-top-left">
+                        <button
+                          type="button"
+                          className="v2-wk-arrow-btn v2-wk-arrow-btn--sm"
+                          aria-label="上一只精灵"
+                          disabled={partyLen <= 1}
+                          onClick={() => stepPet(-1)}
+                        >
+                          ◀
+                        </button>
+                        <span className="v2-wk-sec-title">
+                          {getV2PetName(sprite)} · 六芒星护符盘（{charmSlots.filter(Boolean).length}/6）
+                        </span>
+                        <button
+                          type="button"
+                          className="v2-wk-arrow-btn v2-wk-arrow-btn--sm"
+                          aria-label="下一只精灵"
+                          disabled={partyLen <= 1}
+                          onClick={() => stepPet(1)}
+                        >
+                          ▶
+                        </button>
+                      </div>
+                      <WkPill
+                        label="返回探险"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setCharmEquipOpen(false);
+                        }}
+                      />
+                    </div>
+
+                    <div className="v2-wk-equip-grid">
+                      {/* Left: 6-Slot Hexagram Constellation */}
+                      <div className="v2-wk-equip-left">
+                        <div className="v2-wk-hex-wrap">
+                          <svg width="240" height="240" viewBox="0 0 240 240" className="v2-wk-hex-svg" aria-hidden="true">
+                            <defs>
+                              <radialGradient id="wkHexGlow2" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stopColor="#FFF7CC" />
+                                <stop offset="55%" stopColor="#E1F2FF" />
+                                <stop offset="100%" stopColor="#FFFDF4" stopOpacity="0.1" />
+                              </radialGradient>
+                            </defs>
+                            <circle cx="120" cy="120" r="106" fill="url(#wkHexGlow2)" stroke="#D99B43" strokeWidth="2.4" />
+                            <circle cx="120" cy="120" r="86" fill="none" stroke="#5BB5F5" strokeWidth="1.8" strokeDasharray="6 4" />
+                            <polygon points={triA} fill="rgba(255, 224, 130, 0.24)" stroke="#D97706" strokeWidth="2.2" />
+                            <polygon points={triB} fill="rgba(125, 211, 252, 0.22)" stroke="#0284C7" strokeWidth="2.2" />
+                          </svg>
+
+                          <div className="v2-wk-hex-center">
+                            <WkSpriteThumb speciesId={getDisplaySpeciesId(sprite)} isShiny={sprite.isShiny} size={68} />
+                          </div>
+
+                          {HEX_ANGLES.map((ang, idx) => {
+                            const pos = polarToCartesian(120, 120, 86, ang);
+                            const cid = charmSlots[idx];
+                            const cDef = cid ? CHARMS_BY_ID[cid] : null;
+                            const isSel = activeCharmSlot === idx;
+                            return (
                               <button
-                                key={charm.id}
+                                key={idx}
+                                type="button"
+                                className={`v2-wk-hex-node${isSel ? ' v2-wk-hex-node--sel' : ''}`}
+                                style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
+                                aria-label={`星槽 ${idx + 1}${cDef ? `：${cDef.name}` : '（空）'}`}
+                                onClick={() => {
+                                  audio.playSfx('click');
+                                  setActiveCharmSlot(idx);
+                                }}
+                              >
+                                {cDef ? (
+                                  <>
+                                    <CharmGemSvg color={cDef.color} stat={cDef.stat} size={22} />
+                                    <span className="v2-wk-hex-lbl">{cDef.name.slice(0, 2)}</span>
+                                  </>
+                                ) : (
+                                  <span className="v2-wk-hex-empty">槽 {idx + 1}</span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="v2-wk-charm-summary">
+                          <span>
+                            {charmBonusSummary.length > 0
+                              ? `加成：${charmBonusSummary.join(' · ')}`
+                              : '点选左侧星槽，再点击右侧护符镶嵌！'}
+                          </span>
+                          {charmSlots[activeCharmSlot] && (
+                            <WkPill
+                              label={`卸下槽 ${activeCharmSlot + 1}`}
+                              onClick={() => handleUnequipCharm(activeCharmSlot)}
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Right: Scrollable Owned Charms List */}
+                      <div className="v2-wk-equip-right">
+                        <div className="v2-wk-sec-title">护符袋（点击镶嵌到星槽 {activeCharmSlot + 1}）</div>
+                        <div className="v2-wk-equip-list">
+                          {ownedBagCharms.length > 0 ? (
+                            ownedBagCharms.map(({ idx, charm }) => (
+                              <button
+                                key={`${idx}-${charm.id}`}
                                 type="button"
                                 className="v2-wk-charm-item"
-                                style={getSunnyTile9SliceStyle(8, 6)}
+                                style={getSunnyTile9SliceStyle(7, 5)}
                                 data-v2-wk-equip-charm={charm.id}
                                 onClick={() => handleEquipCharm(charm.id)}
                               >
-                                <CharmGemSvg color={charm.color} stat={charm.stat} size={26} />
+                                <CharmGemSvg color={charm.color} stat={charm.stat} size={24} />
                                 <div className="v2-wk-charm-txt">
-                                  <strong>{charm.name} ×{count}</strong>
+                                  <strong>{charm.name}</strong>
                                   <span>
                                     {STAT_LABEL_MAP[charm.stat]} +{charm.flatBonus}
                                     {charm.pctBonus ? ` (+${Math.round(charm.pctBonus * 100)}%)` : ''}
@@ -1744,112 +2107,223 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                               </button>
                             ))
                           ) : (
-                            <div className="v2-wk-empty-note">护符袋空空如也，可在下方直购！</div>
+                            <div className="v2-wk-empty-note">护符袋空空的，先回外面探险寻符吧！</div>
                           )}
                         </div>
-                      </>
-                    );
-                  })()}
-
-                  <div className="v2-wk-sec-title">工坊直购护符</div>
-                  <div className="v2-wk-charm-shop">
-                    {CHARMS.slice(0, 6).map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className="v2-wk-charm-shop-card"
-                        style={getSunnyTile9SliceStyle(7, 5)}
-                        onClick={() => handleBuyCharm(c.id)}
-                      >
-                        <CharmGemSvg color={c.color} stat={c.stat} size={24} />
-                        <div className="v2-wk-charm-txt">
-                          <strong>{c.name}</strong>
-                          <span>{c.pricePearls.toLocaleString()} 珍珠</span>
-                        </div>
-                      </button>
-                    ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+          )}
 
-            {/* ==================== TAB 5: DUAL-STUMP BREEDING (`双树桩繁殖`) ==================== */}
-            {tab === 'breed' && (
-              <div className="v2-wk-breed-wrap">
-                <div className="v2-wk-breed-top">
-                  {/* Left Dual-Stump Resonance Stage */}
-                  <div className="v2-wk-breed-stage" style={getSunnyTile9SliceStyle(16, 12)}>
-                    <div className="v2-wk-wheel-head">
-                      <span className="v2-wk-sec-title">双树桩共鸣产蛋（Lv.20+）</span>
-                      {onOpenHatchery && (
-                        <WkPill
-                          label="前往精灵孵蛋室 →"
-                          onClick={() => {
-                            audio.playSfx('click');
-                            onOpenHatchery();
-                          }}
-                        />
+          {/* ==================== 5. 双树桩繁殖 (`breed`) ==================== */}
+          {mode === 'breed' && (
+            <div className="v2-wk-pane v2-wk-pane--rel">
+              <div className="v2-wk-topbar">
+                <div className="v2-wk-top-left">
+                  <span className="v2-wk-preview-banner">
+                    {matchedRecipe
+                      ? `本期繁殖预览：${matchedRecipe.resultLabel}`
+                      : canBreed && parentA
+                        ? `同族共鸣预览：${getSpecies(getSpecies(parentA.speciesId).baseStageId).name} 精灵蛋`
+                        : `本期推荐配方：${BREEDING_RECIPES[0]!.resultLabel}`}
+                  </span>
+                </div>
+                <div className="v2-wk-currency-bar">
+                  <span className="v2-wk-status-chip">
+                    暖巢：<strong>{save.eggs.length}</strong>/{MAX_HATCHERY_NESTS}
+                  </span>
+                  <span className="v2-wk-curr-chip">
+                    <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
+                    <strong>{save.pearls.toLocaleString()}</strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Sunlit Green Meadow Dual-Stump Stage (Mirrors 2014 xiaowu_小屋繁殖攻略_2_a54cb8.jpg) */}
+              <div className="v2-wk-meadow-stage" style={getSunnyTile9SliceStyle(12, 8)}>
+                <img
+                  src={assetUrl('./assets/maps/bg_breed_meadow.jpg')}
+                  alt=""
+                  className="v2-wk-meadow-bg"
+                  aria-hidden="true"
+                />
+                <div className="v2-wk-meadow-scrim" aria-hidden="true" />
+
+                <div className="v2-wk-meadow-grid">
+                  {/* Left: ♂ 雄性 Tree Stump Pedestal */}
+                  <button
+                    type="button"
+                    className="v2-wk-stump-pedestal"
+                    data-v2-wk-pick-parent="A"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setPickingParent('A');
+                    }}
+                  >
+                    <span className="v2-wk-gender-badge v2-wk-gender-badge--male">♂ 雄性树桩</span>
+                    <div className="v2-wk-stump-visual">
+                      {parentA && (
+                        <div className="v2-wk-stump-pet v2-wk-breathe">
+                          <WkSpriteThumb
+                            speciesId={getDisplaySpeciesId(parentA)}
+                            isShiny={parentA.isShiny}
+                            size={108}
+                          />
+                        </div>
+                      )}
+                      <TreeStumpSvg glow={canBreed} />
+                    </div>
+                    <div className="v2-wk-stump-plate">
+                      {parentA ? (
+                        <>
+                          <strong>{getV2PetName(parentA)}</strong>
+                          <span>Lv.{parentA.level} · {parentA.crownGrade}品 · 点击更换</span>
+                        </>
+                      ) : (
+                        <>
+                          <strong>点击挑选精灵</strong>
+                          <span>需 Lv.20+</span>
+                        </>
                       )}
                     </div>
+                  </button>
 
-                    <div className="v2-wk-stump-row">
-                      {(['A', 'B'] as const).map((slot) => {
-                        const p = slot === 'A' ? parentA : parentB;
-                        return (
-                          <button
-                            key={slot}
-                            type="button"
-                            className={`v2-wk-stump-card${pickingParent === slot ? ' v2-wk-stump-card--sel' : ''}`}
-                            style={getSunnyTile9SliceStyle(12, 8)}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setPickingParent((cur) => (cur === slot ? null : slot));
-                            }}
-                          >
-                            <span className="v2-wk-stump-tag">树桩 {slot}</span>
-                            <div className="v2-wk-stump-stage">
-                              {p && (
-                                <div className="v2-wk-stump-pet">
-                                  <WkSpriteThumb speciesId={getDisplaySpeciesId(p)} isShiny={p.isShiny} size={66} />
-                                </div>
-                              )}
-                              <TreeStumpSvg />
-                            </div>
-                            {p ? (
-                              <>
-                                <strong>{getV2PetName(p)}</strong>
-                                <span className="v2-wk-stump-meta">Lv.{p.level} · {p.crownGrade}品</span>
-                              </>
-                            ) : (
-                              <span className="v2-wk-empty-note">点击挑选双亲</span>
-                            )}
-                          </button>
-                        );
-                      })}
+                  {/* Center: Glowing 接蛋口 Egg Stump */}
+                  <div className="v2-wk-egg-port">
+                    <span className="v2-wk-port-title">接蛋口</span>
+                    <div className="v2-wk-egg-port-stage">
+                      {canBreed && (
+                        <img
+                          src={assetUrl(
+                            matchedRecipe ? './assets/items/egg_gold.png' : './assets/items/egg_silver.png',
+                          )}
+                          alt="待产出精灵蛋"
+                          className="v2-wk-port-egg v2-wk-breathe"
+                        />
+                      )}
+                      <EggStumpSvg active={canBreed} />
+                    </div>
+                    <div className="v2-wk-port-note">
+                      {matchedRecipe
+                        ? `异色率 ${Math.round(matchedRecipe.shinyBonusChance * 100)}%`
+                        : canBreed
+                          ? '同族共鸣 · 18% 异色'
+                          : '选同族或配方双亲'}
+                    </div>
+                  </div>
+
+                  {/* Right: ♀ 雌性 Tree Stump Pedestal */}
+                  <button
+                    type="button"
+                    className="v2-wk-stump-pedestal"
+                    data-v2-wk-pick-parent="B"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setPickingParent('B');
+                    }}
+                  >
+                    <span className="v2-wk-gender-badge v2-wk-gender-badge--female">♀ 雌性树桩</span>
+                    <div className="v2-wk-stump-visual">
+                      {parentB && (
+                        <div className="v2-wk-stump-pet v2-wk-breathe">
+                          <WkSpriteThumb
+                            speciesId={getDisplaySpeciesId(parentB)}
+                            isShiny={parentB.isShiny}
+                            size={108}
+                            flipX
+                          />
+                        </div>
+                      )}
+                      <TreeStumpSvg glow={canBreed} />
+                    </div>
+                    <div className="v2-wk-stump-plate">
+                      {parentB ? (
+                        <>
+                          <strong>{getV2PetName(parentB)}</strong>
+                          <span>Lv.{parentB.level} · {parentB.crownGrade}品 · 点击更换</span>
+                        </>
+                      ) : (
+                        <>
+                          <strong>点击挑选精灵</strong>
+                          <span>需 Lv.20+</span>
+                        </>
+                      )}
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Bottom CTA: Fee + ONE GIANT 开始繁殖 CTA + 前往孵蛋室 */}
+              <div className="v2-wk-breed-footer">
+                <span className="v2-wk-cost-pill">
+                  <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
+                  繁殖费用：<strong>{BREED_FEE_PEARLS.toLocaleString()}</strong>
+                </span>
+                <div className="v2-wk-btn-row">
+                  <ActionPlateButton
+                    tone="gold"
+                    size="md"
+                    label="开始繁殖"
+                    dataAttrs={{ 'data-v2-wk-start-breed': 'true' }}
+                    disabled={!canBreed || save.eggs.length >= MAX_HATCHERY_NESTS}
+                    onClick={handleStartBreed}
+                  />
+                  {onOpenHatchery && (
+                    <ActionPlateButton
+                      tone="sapphire"
+                      size="sm"
+                      label="前往孵蛋室"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        onOpenHatchery();
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Full Scrollable Lv.20+ Parent Picker (ALL party & storage pets — ZERO truncation!) */}
+              {pickingParent && (
+                <div
+                  className="v2-wk-submodal-mask"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setPickingParent(null);
+                  }}
+                >
+                  <div className="v2-wk-submodal v2-wk-submodal--wide" style={getSunnyTile9SliceStyle(18, 12)}>
+                    <div className="v2-wk-wheel-head">
+                      <span className="v2-wk-sec-title">
+                        挑选{pickingParent === 'A' ? '雄性树桩' : '雌性树桩'}精灵（全部 Lv.20+ 共 {sortedPickerSprites.length} 只）
+                      </span>
+                      <WkPill
+                        label="返回"
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setPickingParent(null);
+                        }}
+                      />
                     </div>
 
-                    {!pickingParent && (
-                      <div className="v2-wk-recipe-bar">
-                        <span className="v2-wk-recipe-lbl">经典秘方</span>
-                        {BREEDING_RECIPES.slice(0, 3).map((r) => (
-                          <span key={r.id} className="v2-wk-recipe-chip">
-                            {getSpecies(r.parentA).name} + {getSpecies(r.parentB).name} → {r.resultLabel}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {pickingParent ? (
-                      <div className="v2-wk-parent-picker">
-                        {allSprites
-                          .filter((s) => s.level >= 20)
-                          .slice(0, 8)
-                          .map((s) => (
+                    <div className="v2-wk-picker-scroll">
+                      {sortedPickerSprites.length > 0 ? (
+                        sortedPickerSprites.map((s) => {
+                          const otherParent = pickingParent === 'A' ? parentB : parentA;
+                          const compat = otherParent ? areSpritesCompatible(s, otherParent).ok : false;
+                          const inParty = save.party.some((p) => p.uid === s.uid);
+                          const isOther = otherParent?.uid === s.uid;
+                          const isPicked =
+                            (pickingParent === 'A' && s.uid === parentAUid) ||
+                            (pickingParent === 'B' && s.uid === parentBUid);
+                          return (
                             <button
                               key={s.uid}
                               type="button"
-                              className="v2-wk-pick-chip"
-                              style={getSunnyTile9SliceStyle(7, 5)}
+                              disabled={isOther}
+                              className={`v2-wk-pick-card${isPicked ? ' v2-wk-pick-card--sel' : ''}${compat ? ' v2-wk-pick-card--compat' : ''}`}
+                              style={getSunnyTile9SliceStyle(8, 6)}
                               onClick={() => {
                                 audio.playSfx('click');
                                 if (pickingParent === 'A') setParentAUid(s.uid);
@@ -1857,273 +2331,220 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                                 setPickingParent(null);
                               }}
                             >
-                              <WkSpriteThumb speciesId={getDisplaySpeciesId(s)} isShiny={s.isShiny} size={32} />
-                              <span>{getV2PetName(s)}</span>
+                              <div className="v2-wk-pick-top">
+                                <span className={`v2-wk-pick-gen${s.gender === 'F' ? ' v2-wk-pick-gen--f' : ''}`}>
+                                  {s.gender === 'F' ? '♀' : '♂'}
+                                </span>
+                                <span className="v2-wk-pick-src">{inParty ? '随身' : '仓库'}</span>
+                              </div>
+                              <WkSpriteThumb speciesId={getDisplaySpeciesId(s)} isShiny={s.isShiny} size={46} />
+                              <strong className="v2-wk-pick-name">{getV2PetName(s)}</strong>
+                              <span className="v2-wk-pick-lv">Lv.{s.level} · {s.crownGrade}品</span>
+                              {compat && <span className="v2-wk-pick-tag">✦ 可共鸣</span>}
                             </button>
-                          ))}
-                      </div>
-                    ) : (
-                      <div className="v2-wk-result-strip">
-                        {matchedRecipe
-                          ? `✦ 触发稀有配方：${matchedRecipe.resultLabel}（异色率 ${Math.round(matchedRecipe.shinyBonusChance * 100)}%）`
-                          : canBreed
-                            ? `✦ 同族共鸣：可产下 ${getSpecies(getSpecies(parentA!.speciesId).baseStageId).name} 精灵蛋`
-                            : '点击树桩挑选同一进化链或经典配方组合的双亲精灵！'}
-                      </div>
-                    )}
-
-                    <div className="v2-wk-btn-row">
-                      <span className="v2-wk-breed-fee">共鸣费用：{BREED_FEE_PEARLS.toLocaleString()} 珍珠</span>
-                      <ActionPlateButton
-                        tone="gold"
-                        size="sm"
-                        label="共鸣产蛋"
-                        disabled={!canBreed || save.eggs.length >= MAX_INCUBATOR_SLOTS}
-                        onClick={handleStartBreed}
-                      />
+                          );
+                        })
+                      ) : (
+                        <div className="v2-wk-empty-note">暂无 Lv.20+ 的精灵，快去野外历练升级吧！</div>
+                      )}
                     </div>
                   </div>
+                </div>
+              )}
+            </div>
+          )}
 
-                  {/* Right 3-Slot Warm Incubator Nest */}
-                  <div className="v2-wk-nest-col" style={getSunnyTile9SliceStyle(16, 12)}>
-                    <div className="v2-wk-wheel-head">
-                      <span className="v2-wk-sec-title">暖巢孵蛋槽 ({save.eggs.length} / {MAX_INCUBATOR_SLOTS})</span>
-                      <span className="v2-wk-sub-badge">自动升温中</span>
-                    </div>
+          {/* ==================== 6. 道馆勋章墙 (`badges`) ==================== */}
+          {mode === 'badges' && (
+            <div className="v2-wk-pane">
+              <div className="v2-wk-topbar">
+                <span className="v2-wk-sec-title">
+                  趣丸岛主线道馆勋章 · 已点亮 {save.badges.length} / {ALL_GYMS.length} 枚
+                </span>
+                <WkPill
+                  label={showAll24Gyms ? '返回6馆勋章墙' : '查看24道馆历史名录'}
+                  active={showAll24Gyms}
+                  onClick={() => {
+                    audio.playSfx('click');
+                    setShowAll24Gyms((v) => !v);
+                  }}
+                />
+              </div>
 
-                    <div className="v2-wk-egg-list">
-                      {Array.from({ length: MAX_INCUBATOR_SLOTS }).map((_, i) => {
-                        const egg = save.eggs[i];
-                        if (!egg) {
+              {!showAll24Gyms ? (
+                <>
+                  <div className="v2-wk-gym-grid">
+                    {ALL_GYMS.map((gym) => {
+                      const earned = save.badges.includes(gym.badgeId);
+                      return (
+                        <div
+                          key={gym.id}
+                          className={`v2-wk-gym-card${earned ? ' v2-wk-gym-card--earned' : ''}`}
+                          style={getSunnyTile9SliceStyle(12, 8)}
+                        >
+                          <GymShieldSvg color={gym.badgeColor} earned={earned} />
+                          <div className="v2-wk-gym-info">
+                            <div className="v2-wk-gym-head">
+                              <strong>{gym.badgeName}</strong>
+                              <ElementOrbBadge element={gym.element} size={20} />
+                            </div>
+                            <div className="v2-wk-gym-leader">
+                              {gym.name.replace(/^极英团·/, '')} · Lv.{gym.recommendedLevel}
+                            </div>
+                            <div className="v2-wk-gym-city">
+                              {gym.leaderTitle} <strong>{gym.leaderName}</strong>
+                            </div>
+                            <div className={`v2-wk-gym-status${earned ? ' v2-wk-gym-status--ok' : ''}`}>
+                              {earned ? '✓ 已点亮' : '待挑战'}
+                            </div>
+                          </div>
+                          <div className="v2-wk-gym-ace" aria-hidden="true">
+                            <WkSpriteThumb speciesId={gym.aceSpeciesId} size={46} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="v2-wk-badges-foot" style={getSunnyTile9SliceStyle(9, 6)}>
+                    <span>✦ 集齐 6 枚趣丸岛主线道馆勋章，即可踏入「王者之战」巅峰荣誉殿堂！</span>
+                    <strong>{save.badges.length} / {ALL_GYMS.length}</strong>
+                  </div>
+                </>
+              ) : (
+                <div className="v2-wk-24-grid">
+                  {[
+                    { title: '光照会 · 初代 12 馆', list: GYMS_24_ARCHIVE.filter((g) => g.faction === '光照会·初代') },
+                    { title: '极英团 · 二代 12 馆', list: GYMS_24_ARCHIVE.filter((g) => g.faction === '极英团·二代') },
+                  ].map((grp) => (
+                    <div key={grp.title} className="v2-wk-24-col" style={getSunnyTile9SliceStyle(12, 8)}>
+                      <div className="v2-wk-sec-title">{grp.title}</div>
+                      <div className="v2-wk-24-list">
+                        {grp.list.map((g) => {
+                          const playable = g.playableGymId
+                            ? ALL_GYMS.find((x) => x.id === g.playableGymId)
+                            : undefined;
+                          const won = playable ? save.badges.includes(playable.badgeId) : false;
                           return (
-                            <div key={`empty-${i}`} className="v2-wk-egg-card v2-wk-egg-card--empty" style={getSunnyTile9SliceStyle(10, 7)}>
-                              <div className="v2-wk-nest-holder">
-                                <StrawNestSvg empty />
-                              </div>
-                              <div className="v2-wk-egg-empty-copy">
-                                <strong>空闲暖巢槽位 {i + 1}</strong>
-                                <span>共鸣产蛋后将自动安放入巢升温</span>
-                              </div>
+                            <div key={g.order} className="v2-wk-24-row">
+                              <span className="v2-wk-24-num">#{g.order}</span>
+                              <ElementOrbBadge element={g.element} size={18} />
+                              <strong>{g.badgeName}</strong>
+                              <span className="v2-wk-24-city">{g.city} · {g.leader}</span>
+                              <span className={`v2-wk-24-st${won ? ' v2-wk-24-st--ok' : ''}`}>
+                                {won ? '已获' : playable ? '可挑战' : '巡礼中'}
+                              </span>
                             </div>
                           );
-                        }
-                        const pct = Math.min(100, Math.round((egg.progress / Math.max(1, egg.maxProgress)) * 100));
-                        const ready = egg.progress >= egg.maxProgress;
-                        return (
-                          <div key={egg.uid} className="v2-wk-egg-card" style={getSunnyTile9SliceStyle(10, 7)}>
-                            <div className="v2-wk-nest-holder">
-                              <img
-                                src={assetUrl(egg.guaranteedShiny ? './assets/items/egg_gold.png' : './assets/items/egg_silver.png')}
-                                alt={egg.label}
-                                className="v2-wk-egg-ic"
-                              />
-                              <StrawNestSvg />
-                            </div>
-                            <div className="v2-wk-egg-meta">
-                              <div className="v2-wk-egg-top">
-                                <strong>{egg.label}</strong>
-                                <span>{ready ? '可以破壳！' : `${pct}%`}</span>
-                              </div>
-                              <div className="v2-wk-bar-track">
-                                <div className="v2-wk-bar-fill v2-wk-bar-fill--gold" style={{ width: `${pct}%` }} />
-                              </div>
-                            </div>
-                            <div className="v2-wk-egg-act">
-                              {ready ? (
-                                <ActionPlateButton
-                                  tone="gold"
-                                  size="sm"
-                                  label="立即破壳"
-                                  dataAttrs={{ 'data-v2-wk-hatch-egg': egg.uid }}
-                                  onClick={() => handleHatchIncubatorEgg(egg)}
-                                />
-                              ) : (
-                                <WkPill
-                                  label="温暖 +25%"
-                                  dataAttr={{ 'data-v2-wk-warm-egg': egg.uid }}
-                                  onClick={() => handleWarmEgg(egg.uid)}
-                                />
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ==================== TAB 6: BADGES WALL (`勋章荣誉墙`) ==================== */}
-            {tab === 'badges' && (
-              <div className="v2-wk-badges-wrap">
-                <div className="v2-wk-wheel-head">
-                  <span className="v2-wk-sec-title">
-                    趣丸岛道馆勋章陈列墙 · 已点亮 {save.badges.length} / {ALL_GYMS.length}（历史 24 馆）
-                  </span>
-                  <WkPill
-                    label={showAll24Gyms ? '返回 6 馆勋章陈列' : '展开全部 24 馆历史名录'}
-                    active={showAll24Gyms}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setShowAll24Gyms((v) => !v);
-                    }}
-                  />
-                </div>
-
-                {!showAll24Gyms ? (
-                  <>
-                    <div className="v2-wk-gym-grid">
-                      {ALL_GYMS.map((gym) => {
-                        const earned = save.badges.includes(gym.badgeId);
-                        return (
-                          <div
-                            key={gym.id}
-                            className={`v2-wk-gym-card${earned ? ' v2-wk-gym-card--earned' : ''}`}
-                            style={getSunnyTile9SliceStyle(14, 10)}
-                          >
-                            <GymShieldSvg color={gym.badgeColor} earned={earned} />
-                            <div className="v2-wk-gym-info">
-                              <div className="v2-wk-gym-head">
-                                <strong>{gym.badgeName}</strong>
-                                <ElementOrbBadge element={gym.element} size={22} />
-                              </div>
-                              <div className="v2-wk-gym-leader v2-wk-nowrap">
-                                {gym.name.replace(/^极英团·/, '')} · {gym.city.replace(/（逆袭线）/, '（逆袭）')} Lv.{gym.recommendedLevel}
-                              </div>
-                              <div className="v2-wk-gym-city">
-                                {gym.leaderTitle} <strong className="v2-wk-nowrap">{gym.leaderName}</strong>
-                              </div>
-                              <div className={`v2-wk-gym-status${earned ? ' v2-wk-gym-status--ok' : ''}`}>
-                                {earned ? '✓ 已点亮 · 荣誉加冕' : '待挑战 · 前往摘星'}
-                              </div>
-                            </div>
-                            <div className="v2-wk-gym-ace" aria-hidden="true">
-                              <WkSpriteThumb speciesId={gym.aceSpeciesId} size={50} />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div className="v2-wk-badges-foot" style={getSunnyTile9SliceStyle(10, 7)}>
-                      <span>✦ 集齐全部 6 枚趣丸岛主线道馆勋章，即可踏入「王者之战」巅峰荣誉殿堂！</span>
-                      <strong>当前荣誉进度：{save.badges.length} / {ALL_GYMS.length}</strong>
-                    </div>
-                  </>
-                ) : (
-                  <div className="v2-wk-24-grid">
-                    {[
-                      { title: '光照会 · 初代 12 馆', list: GYMS_24_ARCHIVE.filter((g) => g.faction === '光照会·初代') },
-                      { title: '极英团 · 二代 12 馆', list: GYMS_24_ARCHIVE.filter((g) => g.faction === '极英团·二代') },
-                    ].map((grp) => (
-                      <div key={grp.title} className="v2-wk-24-col" style={getSunnyTile9SliceStyle(14, 10)}>
-                        <div className="v2-wk-sec-title">{grp.title}</div>
-                        <div className="v2-wk-24-list">
-                          {grp.list.map((g) => {
-                            const playable = g.playableGymId
-                              ? ALL_GYMS.find((x) => x.id === g.playableGymId)
-                              : undefined;
-                            const won = playable ? save.badges.includes(playable.badgeId) : false;
-                            return (
-                              <div key={g.order} className="v2-wk-24-row">
-                                <span className="v2-wk-24-num">#{g.order}</span>
-                                <ElementOrbBadge element={g.element} size={18} />
-                                <strong>{g.badgeName}</strong>
-                                <span className="v2-wk-24-city">{g.city} · {g.leader}</span>
-                                <span className={`v2-wk-24-st${won ? ' v2-wk-24-st--ok' : ''}`}>
-                                  {won ? '已获' : playable ? '可挑战' : '巡礼中'}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ==================== TAB 7: DAILY REWARDS (`每日福利`) ==================== */}
-            {tab === 'daily' && (
-              <div className="v2-wk-daily-wrap">
-                {/* Sunlit Lucky Thermometer Banner */}
-                <div className="v2-wk-thermo-card" style={getSunnyTile9SliceStyle(14, 10)}>
-                  <div className="v2-wk-thermo-left">
-                    <LuckyThermometerSvg full={!save.daily.thermometerClaimed} />
-                    <div>
-                      <div className="v2-wk-sec-title">阳光幸运体温计 · 每日必领</div>
-                      <div className="v2-wk-thermo-sub">
-                        每日一键领取 +1,500 珍珠，并立刻回满全队体力、招式 PP 与今日行动力！
+                        })}
                       </div>
                     </div>
-                  </div>
-                  <div className="v2-wk-thermo-right">
-                    {save.daily.thermometerClaimed ? (
-                      <span className="v2-wk-done-seal">✓ 今日已测满格</span>
-                    ) : (
-                      <ActionPlateButton
-                        tone="gold"
-                        size="sm"
-                        label="领取体温礼"
-                        dataAttrs={{ 'data-v2-wk-claim-thermo': 'true' }}
-                        onClick={handleClaimThermometer}
-                      />
-                    )}
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ==================== 7. 每日福利 (`daily`) ==================== */}
+          {mode === 'daily' && (
+            <div className="v2-wk-pane">
+              <div className="v2-wk-topbar">
+                <span className="v2-wk-sec-title">
+                  7 日阳光签到 · 已累计 {claimedSigninDays} / 7 天
+                </span>
+                <div className="v2-wk-currency-bar">
+                  <span className="v2-wk-curr-chip">
+                    <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-wk-curr-ic" />
+                    <strong>{save.pearls.toLocaleString()}</strong>
+                  </span>
+                  {showStampCurrency && (
+                    <span className="v2-wk-curr-chip">
+                      <img src={assetUrl('./assets/v2/overworld/icon_stamp_reward.png')} alt="" className="v2-wk-curr-ic" />
+                      <strong>{save.stamps}</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Top: Lucky Thermometer (+1,500 Pearls + Full Party Heal) */}
+              <div className="v2-wk-thermo-card" style={getSunnyTile9SliceStyle(12, 9)}>
+                <div className="v2-wk-thermo-left">
+                  <LuckyThermometerSvg full={!save.daily.thermometerClaimed} />
+                  <div>
+                    <div className="v2-wk-sec-title">阳光幸运体温计 · 每日必领</div>
+                    <div className="v2-wk-thermo-sub">
+                      领取 +1,500 珍珠，并立刻回满全队体力、技能 PP 与行动力！
+                    </div>
                   </div>
                 </div>
-
-                {/* 7-Day Sign-in Grid */}
-                <div className="v2-wk-signin-head">
-                  <span className="v2-wk-sec-title">
-                    7 日启程签到豪礼（已累计 {claimedSigninDays} / 7 天）
-                  </span>
-                  {save.daily.signedIn ? (
-                    <span className="v2-wk-done-seal">✓ 今日已签到</span>
+                <div className="v2-wk-thermo-right">
+                  {save.daily.thermometerClaimed ? (
+                    <span className="v2-wk-done-seal">✓ 今日已领取</span>
                   ) : (
                     <ActionPlateButton
                       tone="gold"
                       size="sm"
-                      label={`领取第 ${nextSigninDay} 天`}
-                      dataAttrs={{ 'data-v2-wk-claim-signin': 'true' }}
-                      onClick={handleClaimSigninDay}
+                      label="领取体温礼"
+                      dataAttrs={{ 'data-v2-wk-claim-thermo': 'true' }}
+                      onClick={handleClaimThermometer}
                     />
                   )}
                 </div>
-
-                <div className="v2-wk-signin-grid">
-                  {SIGNIN_7_DAYS.map((d) => {
-                    const done = d.day <= claimedSigninDays;
-                    const isNext = d.day === nextSigninDay && !save.daily.signedIn;
-                    return (
-                      <div
-                        key={d.day}
-                        className={`v2-wk-day-card${d.highlight ? ' v2-wk-day-card--hero' : ''}${isNext ? ' v2-wk-day-card--next' : ''}${done ? ' v2-wk-day-card--done' : ''}`}
-                        style={getSunnyTile9SliceStyle(11, 8)}
-                      >
-                        <span className="v2-wk-day-num">第 {d.day} 天</span>
-                        <img src={assetUrl(d.iconPath)} alt={d.title} className="v2-wk-day-ic" />
-                        <strong className="v2-wk-day-title">{d.title}</strong>
-                        <div className="v2-wk-day-lines">
-                          <span>{d.lines[0]}</span>
-                          <span>{d.lines[1]}</span>
-                        </div>
-                        <div className="v2-wk-day-foot">
-                          {done ? (
-                            <span className="v2-wk-day-tag">✓ 已领</span>
-                          ) : isNext ? (
-                            <span className="v2-wk-day-tag v2-wk-day-tag--hot">今日可领</span>
-                          ) : (
-                            <span className="v2-wk-day-tag v2-wk-day-tag--wait">第 {d.day} 日解锁</span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
               </div>
-            )}
-          </div>
+
+              {/* Bottom: 7-Day Sign-in Stamp Row */}
+              <div className="v2-wk-signin-head">
+                <span className="v2-wk-sec-title">每日签到盖章领豪礼</span>
+                {save.daily.signedIn ? (
+                  <span className="v2-wk-done-seal">✓ 今日已签到</span>
+                ) : (
+                  <ActionPlateButton
+                    tone="gold"
+                    size="sm"
+                    label={`第 ${nextSigninDay} 天签到`}
+                    dataAttrs={{ 'data-v2-wk-claim-signin': 'true' }}
+                    onClick={handleClaimSigninDay}
+                  />
+                )}
+              </div>
+
+              <div className="v2-wk-signin-grid">
+                {SIGNIN_7_DAYS.map((d) => {
+                  const done = d.day <= claimedSigninDays;
+                  const isNext = d.day === nextSigninDay && !save.daily.signedIn;
+                  return (
+                    <button
+                      key={d.day}
+                      type="button"
+                      disabled={!isNext}
+                      className={`v2-wk-day-card${d.highlight ? ' v2-wk-day-card--hero' : ''}${isNext ? ' v2-wk-day-card--next' : ''}${done ? ' v2-wk-day-card--done' : ''}`}
+                      style={getSunnyTile9SliceStyle(10, 7)}
+                      onClick={() => {
+                        if (isNext) handleClaimSigninDay();
+                      }}
+                    >
+                      <span className="v2-wk-day-num">第 {d.day} 天</span>
+                      <img src={assetUrl(d.iconPath)} alt={d.title} className="v2-wk-day-ic" />
+                      <strong className="v2-wk-day-title">{d.title}</strong>
+                      <div className="v2-wk-day-lines">
+                        <span>{d.lines[0]}</span>
+                        <span>{d.lines[1]}</span>
+                      </div>
+                      <div className="v2-wk-day-foot">
+                        {done ? (
+                          <span className="v2-wk-day-tag">✓ 已签</span>
+                        ) : isNext ? (
+                          <span className="v2-wk-day-tag v2-wk-day-tag--hot">点击签到</span>
+                        ) : (
+                          <span className="v2-wk-day-tag v2-wk-day-tag--wait">第 {d.day} 日</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

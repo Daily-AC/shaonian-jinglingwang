@@ -1,18 +1,28 @@
 /**
- * Clean-Room V2 4.2 Sunlit Pokedex Handbook (`PokedexV2`).
+ * Clean-Room V2 Sunlit Single-Screen Pokedex (`PokedexV2`).
  *
- * Faithful sunny shonen re-creation of 2013 `29_pokedex_ui.jpg` (Cell 08 of
- * `sheet_ref_pet_and_shops.jpg`):
- * - Tab 1 (`wiki`): 166 playable species with search, ownership/special/element filters,
- *   3×5 sunlit card grid, 6-axis sunny radar chart, OpticalSprite pedestal showcase with
- *   Normal / Shiny / Hurt posture toggles, interactive evolution chain & featured moves
- * - Tab 2 (`archive`): Full 462 historical archive (#001 ~ #488) with instant jump to playable entry
- * - Tab 3 (`helper`): Interactive 17-element type matchup calculator + innate status immunities
- * - Built-in Milestone Rewards sheet (`POKEDEX_MILESTONES`) claiming real pearls & items into `V2SaveState`
+ * Faithful sunny shonen re-creation of 2014 `xiaowu_小屋图鉴攻略_2_182913.jpg`
+ * governed by `docs/v2-art-bible.md`:
+ * - Single-screen 3-column showcase (NO cluttered 4-tab mega-header):
+ *   - Top compact counter strip: `已拥有种类: X / 462`, `可遇 Y / 166`,
+ *     accurately deduplicated `5品异色收藏: S / 166`, plus ONLY 2 auxiliary
+ *     popover triggers (`属性克制速查` & `收集奖励`).
+ *   - Left (~29%): Compact meta strip (`No.XXX`, element orbs, weight/height) +
+ *     BIG luminous 6-axis SVG hexagon radar (`HP / 攻击 / 防御 / 特攻 / 特防 / 速度`).
+ *   - Center (~38%): Clean form toggle (`普通形态 | 异色形态` + `受击态` when
+ *     available), bold name + clickable evolution chain chips, huge breathing
+ *     sprite on painted elemental pedestal + tilted `尚未捕获` comic stamp when
+ *     unowned, and bottom star tier medallion (`黄金 / 白银 / 青铜`).
+ *   - Right (~33%): 3 sunlit painted sections (`精灵简介`, `获得途径`, `特色技能`
+ *     with 2 big hand-painted elemental `skill_plate_*.png` cards or classic
+ *     archive note for archive-only entries).
+ *   - Bottom: Horizontal 9-portrait carousel (`◀` / `▶` + keyboard ArrowLeft/Right)
+ *     and single clean filter strip (`全部 / 未拥有 / 黄金级别 / 白银级别 / 青铜级别 /
+ *     按系别筛选` 17-type popover + search input).
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { ElementType, SpeciesDef, StatKey, Stats } from '../../data/types.ts';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ElementType, SkillDef, SpeciesDef, StatKey, Stats } from '../../data/types.ts';
 import { FULL_DEX_ARCHIVE, FULL_DEX_TOTAL } from '../../data/fullDexArchive.ts';
 import { getSkill, getSkillsByType } from '../../data/skills.ts';
 import {
@@ -27,6 +37,7 @@ import { V3_BONUS_SHINY_PATCH } from '../../data/spritesV3Imported.ts';
 import { ALL_TYPES, getTypeEffectiveness, TYPE_META } from '../../data/typeChart.ts';
 import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
+import { isSpriteShiny } from '../../engine/core.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import {
@@ -37,6 +48,7 @@ import {
 import {
   cloneV2Save,
   resolveV2PedestalPath,
+  resolveV2SkillPlateFamily,
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
 import './PokedexV2.css';
@@ -107,10 +119,24 @@ export interface PokedexV2Props {
   onClose: () => void;
 }
 
-type OwnershipFilter = 'all' | 'owned' | 'unowned';
-type SpecialFilter = 'all' | 'legend' | 'shiny' | 'hurt';
+type DexScopeMode = 'playable' | 'archive';
+type DexOwnershipFilter = 'all' | 'unowned';
+type DexTierFilter = 'all' | 'gold' | 'silver' | 'bronze';
+type DexAuxOverlay = null | 'helper' | 'milestones';
 
-const FILTER_TYPES: ReadonlyArray<ElementType | 'ALL'> = ['ALL', ...ALL_TYPES];
+interface UnifiedDexEntry {
+  key: string;
+  dexId: number;
+  name: string;
+  types: readonly ElementType[];
+  metal: 'bronze' | 'silver' | 'gold';
+  stars: 1 | 2 | 3;
+  starLabel: string;
+  archiveNote: string;
+  species?: SpeciesDef;
+}
+
+const CAROUSEL_PAGE_SIZE = 9;
 
 const TYPE_INNATE_NOTE: Partial<Record<ElementType, string>> = {
   火: '火系天生免疫「烧伤」状态',
@@ -121,8 +147,65 @@ const TYPE_INNATE_NOTE: Partial<Record<ElementType, string>> = {
   鬼: '鬼·火双系同时免疫「烧伤」与「入魔」',
 };
 
-const WIKI_PAGE_SIZE = 12;
-const ARCHIVE_PAGE_SIZE = 24;
+const UNIFIED_DEX_CATALOG: readonly UnifiedDexEntry[] = (() => {
+  const seenSpeciesIds = new Set<string>();
+  const list: UnifiedDexEntry[] = [];
+
+  for (const arch of FULL_DEX_ARCHIVE) {
+    const sp = arch.playableKey ? SPECIES[arch.playableKey] : undefined;
+    if (sp) {
+      seenSpeciesIds.add(sp.id);
+      list.push({
+        key: sp.id,
+        dexId: arch.id,
+        name: sp.name,
+        types: sp.types,
+        metal: sp.starTier.metal,
+        stars: sp.starTier.stars,
+        starLabel: sp.starTier.label,
+        archiveNote: arch.note,
+        species: sp,
+      });
+    } else {
+      list.push({
+        key: `arch_${arch.id}`,
+        dexId: arch.id,
+        name: arch.name,
+        types: arch.types,
+        metal: arch.metal,
+        stars: arch.stars,
+        starLabel: arch.star,
+        archiveNote: arch.note,
+      });
+    }
+  }
+
+  for (const sp of ALL_SPECIES) {
+    if (seenSpeciesIds.has(sp.id)) continue;
+    list.push({
+      key: sp.id,
+      dexId: sp.dexId,
+      name: sp.name,
+      types: sp.types,
+      metal: sp.starTier.metal,
+      stars: sp.starTier.stars,
+      starLabel: sp.starTier.label,
+      archiveNote: '-',
+      species: sp,
+    });
+  }
+
+  list.sort((a, b) => a.dexId - b.dexId);
+  return list;
+})();
+
+const UNIFIED_BY_KEY: Readonly<Record<string, UnifiedDexEntry>> = Object.fromEntries(
+  UNIFIED_DEX_CATALOG.map((e) => [e.key, e]),
+);
+
+const PLAYABLE_DEX_CATALOG: readonly UnifiedDexEntry[] = UNIFIED_DEX_CATALOG.filter(
+  (e) => e.species !== undefined,
+);
 
 function buildEvoChain(sp: SpeciesDef): SpeciesDef[] {
   const group = ALL_SPECIES.filter((s) => s.baseStageId === sp.baseStageId);
@@ -139,10 +222,6 @@ function buildEvoChain(sp: SpeciesDef): SpeciesDef[] {
   walk(SPECIES[sp.baseStageId] ?? group[0]);
   for (const r of group) if (!seen.has(r.id)) out.push(r);
   return out;
-}
-
-function hasShinyArt(sp: SpeciesDef): boolean {
-  return Boolean(sp.hasShinyAsset || V3_BONUS_SHINY_PATCH[sp.id]);
 }
 
 function hasHurtArt(sp: SpeciesDef): boolean {
@@ -171,75 +250,219 @@ const DexPill: React.FC<{
     </span>
     <span className="v2-dx-pill-txt">{label}</span>
     {typeof badgeCount === 'number' && badgeCount > 0 && (
-      <span className="v2-dx-pill-dot" aria-label={`可领 ${badgeCount} 项`}>
+      <span className="v2-dx-pill-dot v2-dx-pill-dot--glow" aria-label={`可领 ${badgeCount} 项`}>
         {badgeCount}
       </span>
     )}
   </button>
 );
 
-const DexRadarSvg: React.FC<{ baseStats: Stats; ratios: Stats }> = ({ baseStats, ratios }) => {
-  const cx = 104;
-  const cy = 84;
-  const r = 52;
-  const axes: ReadonlyArray<{ key: StatKey; label: string; angle: number }> = [
-    { key: 'hp', label: '体力', angle: -Math.PI / 2 },
-    { key: 'spatk', label: '特攻', angle: -Math.PI / 6 },
-    { key: 'spdef', label: '特防', angle: Math.PI / 6 },
-    { key: 'spd', label: '速度', angle: Math.PI / 2 },
-    { key: 'def', label: '防御', angle: (5 * Math.PI) / 6 },
-    { key: 'atk', label: '攻击', angle: (-5 * Math.PI) / 6 },
+const DexHexRadarSvg: React.FC<{
+  baseStats?: Stats;
+  ratios?: Stats;
+  archiveTier?: { metal: 'bronze' | 'silver' | 'gold'; stars: 1 | 2 | 3 };
+}> = ({ baseStats, ratios, archiveTier }) => {
+  const cx = 132;
+  const cy = 123;
+  const r = 70;
+
+  const axes: ReadonlyArray<{
+    key: StatKey;
+    label: string;
+    angle: number;
+    badgeX: number;
+    badgeY: number;
+    valY: number;
+    accent: string;
+  }> = [
+    { key: 'hp', label: 'HP', angle: -Math.PI / 2, badgeX: 132, badgeY: 16, valY: 34, accent: '#E04F33' },
+    { key: 'spatk', label: '特攻', angle: -Math.PI / 6, badgeX: 232, badgeY: 75, valY: 93, accent: '#D97706' },
+    { key: 'spdef', label: '特防', angle: Math.PI / 6, badgeX: 232, badgeY: 158, valY: 176, accent: '#0D9488' },
+    { key: 'spd', label: '速度', angle: Math.PI / 2, badgeX: 132, badgeY: 213, valY: 231, accent: '#0284C7' },
+    { key: 'def', label: '防御', angle: (5 * Math.PI) / 6, badgeX: 32, badgeY: 158, valY: 176, accent: '#16A34A' },
+    { key: 'atk', label: '攻击', angle: (-5 * Math.PI) / 6, badgeX: 32, badgeY: 75, valY: 93, accent: '#EA580C' },
   ];
+
   const pt = (ang: number, f: number): [number, number] => [
     cx + Math.cos(ang) * r * f,
     cy + Math.sin(ang) * r * f,
   ];
-  const rings = [1, 0.66, 0.34].map((frac) =>
+
+  const rings = [1, 0.68, 0.36].map((frac) =>
     axes.map((a) => pt(a.angle, frac).map((v) => v.toFixed(1)).join(',')).join(' '),
   );
-  const poly = axes
-    .map((a) => pt(a.angle, Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55))).map((v) => v.toFixed(1)).join(','))
+
+  const fallbackFrac = archiveTier
+    ? (archiveTier.metal === 'gold' ? 0.72 : archiveTier.metal === 'silver' ? 0.58 : 0.44) +
+      archiveTier.stars * 0.04
+    : 0.55;
+
+  const statPoly = axes
+    .map((a) => {
+      const frac = ratios ? Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55)) : fallbackFrac;
+      return pt(a.angle, frac).map((v) => v.toFixed(1)).join(',');
+    })
     .join(' ');
 
   return (
-    <svg viewBox="0 0 208 170" className="v2-dx-radar-svg" role="img" aria-label="种族六维分布">
+    <svg viewBox="0 0 264 246" className="v2-dx-hex-svg" role="img" aria-label="精灵六维能力分布">
       <defs>
-        <linearGradient id="v2DxRadarGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.64" />
-          <stop offset="100%" stopColor="#2563EB" stopOpacity="0.42" />
+        <radialGradient id="v2DxHexBackdrop" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stopColor="#FFF7D6" stopOpacity="0.96" />
+          <stop offset="72%" stopColor="#FCE7A8" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="#F5C75E" stopOpacity="0.48" />
+        </radialGradient>
+        <linearGradient id="v2DxHexFill" x1="0" y1="0" x2="0.2" y2="1">
+          <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.78" />
+          <stop offset="55%" stopColor="#2563EB" stopOpacity="0.62" />
+          <stop offset="100%" stopColor="#1D4ED8" stopOpacity="0.54" />
         </linearGradient>
       </defs>
+
+      {/* Luminous warm gold outer aura ring */}
+      <polygon
+        points={rings[0]}
+        fill="none"
+        stroke="rgba(255, 184, 0, 0.45)"
+        strokeWidth="6"
+        strokeLinejoin="round"
+      />
+
+      {/* Concentric hexagon web */}
       {rings.map((pts, i) => (
         <polygon
           key={i}
           points={pts}
-          fill={i === 0 ? 'rgba(255, 245, 214, 0.72)' : 'none'}
-          stroke={i === 0 ? '#D49A3A' : 'rgba(196, 146, 62, 0.45)'}
-          strokeWidth={i === 0 ? 1.6 : 1}
+          fill={i === 0 ? 'url(#v2DxHexBackdrop)' : 'none'}
+          stroke={i === 0 ? '#D97706' : 'rgba(180, 118, 28, 0.42)'}
+          strokeWidth={i === 0 ? 2.2 : 1.15}
+          strokeLinejoin="round"
         />
       ))}
+
+      {/* 6 radial spokes */}
       {axes.map((a) => {
         const [x, y] = pt(a.angle, 1);
-        return <line key={a.key} x1={cx} y1={cy} x2={x} y2={y} stroke="rgba(196, 146, 62, 0.42)" strokeWidth="1" />;
+        return (
+          <line
+            key={a.key}
+            x1={cx}
+            y1={cy}
+            x2={x}
+            y2={y}
+            stroke="rgba(180, 118, 28, 0.44)"
+            strokeWidth="1.2"
+          />
+        );
       })}
-      <polygon points={poly} fill="url(#v2DxRadarGrad)" stroke="#0284C7" strokeWidth="2" strokeLinejoin="round" />
+
+      {/* Luminous filled stat polygon */}
+      <polygon
+        points={statPoly}
+        fill={baseStats ? 'url(#v2DxHexFill)' : 'rgba(245, 158, 11, 0.24)'}
+        stroke={baseStats ? '#0284C7' : '#D97706'}
+        strokeWidth="2.4"
+        strokeDasharray={baseStats ? undefined : '5 3'}
+        strokeLinejoin="round"
+      />
+
+      {/* Vertex gems & bold readable axis pills + numeric values */}
       {axes.map((a) => {
-        const frac = Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55));
+        const frac = ratios ? Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55)) : fallbackFrac;
         const [dx, dy] = pt(a.angle, frac);
-        const [lx, ly] = pt(a.angle, 1.38);
+        const valText = baseStats ? String(baseStats[a.key]) : '—';
         return (
           <g key={a.key}>
-            <circle cx={dx} cy={dy} r="3.2" fill="#FFB800" stroke="#3E1F0D" strokeWidth="1.2" />
-            <text x={lx} y={ly - 3} textAnchor="middle" className="v2-dx-radar-lbl">
+            <circle cx={dx} cy={dy} r="3.8" fill="#FFB800" stroke="#3E1F0D" strokeWidth="1.5" />
+            <rect
+              x={a.badgeX - 22}
+              y={a.badgeY - 10}
+              width="44"
+              height="19"
+              rx="9.5"
+              fill={a.accent}
+              stroke="#3E1F0D"
+              strokeWidth="1.4"
+            />
+            <text x={a.badgeX} y={a.badgeY + 3.8} textAnchor="middle" className="v2-dx-hex-lbl">
               {a.label}
             </text>
-            <text x={lx} y={ly + 10} textAnchor="middle" className="v2-dx-radar-val">
-              {baseStats[a.key]}
+            <text x={a.badgeX} y={a.valY + 4} textAnchor="middle" className="v2-dx-hex-val">
+              {valText}
             </text>
           </g>
         );
       })}
     </svg>
+  );
+};
+
+const UnownedComicStamp: React.FC<{ text: string; variant?: 'unowned' | 'archive' }> = ({
+  text,
+  variant = 'unowned',
+}) => (
+  <div
+    className={`v2-dx-stamp-wrap${variant === 'archive' ? ' v2-dx-stamp-wrap--archive' : ''}`}
+    aria-label={text}
+  >
+    <svg viewBox="0 0 128 58" className="v2-dx-stamp-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id={variant === 'archive' ? 'v2DxStampArch' : 'v2DxStampLime'} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={variant === 'archive' ? '#FFE57F' : '#D9F99D'} />
+          <stop offset="100%" stopColor={variant === 'archive' ? '#F59E0B' : '#84CC16'} />
+        </linearGradient>
+      </defs>
+      <ellipse
+        cx="64"
+        cy="29"
+        rx="58"
+        ry="23"
+        fill={`url(#${variant === 'archive' ? 'v2DxStampArch' : 'v2DxStampLime'})`}
+        stroke="#3E1F0D"
+        strokeWidth="3.2"
+      />
+      <ellipse
+        cx="64"
+        cy="29"
+        rx="51"
+        ry="17"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="1.8"
+        strokeDasharray="6 3"
+        opacity="0.88"
+      />
+      <text x="64" y="35" textAnchor="middle" className="v2-dx-stamp-txt">
+        {text}
+      </text>
+    </svg>
+  </div>
+);
+
+const DexSkillPlate: React.FC<{ skill: SkillDef }> = ({ skill }) => {
+  const fam = resolveV2SkillPlateFamily(skill.type);
+  const plateSrc = assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`);
+  return (
+    <div className={`v2-dx-sk-plate${fam === 'gold' ? ' v2-dx-sk-plate--gold' : ''}`}>
+      <img src={plateSrc} alt="" className="v2-dx-sk-plate-bg" aria-hidden="true" />
+      <div className="v2-dx-sk-orb-col">
+        <ElementOrbBadge element={skill.type} size={28} />
+        <span className="v2-dx-sk-cat">{skill.category}</span>
+      </div>
+      <div className="v2-dx-sk-info-col">
+        <strong className="v2-dx-sk-name">{skill.name}</strong>
+        <div className="v2-dx-sk-stat-line">
+          <span>威力</span>
+          <strong>{skill.power > 0 ? skill.power : '变化'}</strong>
+        </div>
+        <div className="v2-dx-sk-stat-line">
+          <span>PP</span>
+          <strong>
+            {skill.pp}/{skill.pp}
+          </strong>
+        </div>
+      </div>
+    </div>
   );
 };
 
@@ -251,22 +474,29 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
   onClose,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [tab, setTab] = useState<PokedexV2Tab>(initialTab);
-  const [query, setQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [scopeMode, setScopeMode] = useState<DexScopeMode>(() =>
+    initialTab === 'archive' ? 'archive' : 'playable',
+  );
+  const [activeOverlay, setActiveOverlay] = useState<DexAuxOverlay>(() =>
+    initialTab === 'helper' ? 'helper' : initialTab === 'milestones' ? 'milestones' : null,
+  );
+
+  // Filter state
+  const [ownershipFilter, setOwnershipFilter] = useState<DexOwnershipFilter>('all');
+  const [tierFilter, setTierFilter] = useState<DexTierFilter>('all');
   const [typeFilter, setTypeFilter] = useState<ElementType | 'ALL'>('ALL');
-  const [ownerFilter, setOwnerFilter] = useState<OwnershipFilter>('all');
-  const [specialFilter, setSpecialFilter] = useState<SpecialFilter>('all');
-  const [wikiPage, setWikiPage] = useState(1);
-  const [selectedSpeciesId, setSelectedSpeciesId] = useState<string>('huobaotu');
-  const [showShiny, setShowShiny] = useState(false);
-  const [showHurt, setShowHurt] = useState(false);
+  const [query, setQuery] = useState('');
+  const [typePopoverOpen, setTypePopoverOpen] = useState(false);
 
-  // Archive tab state
-  const [archiveQuery, setArchiveQuery] = useState('');
-  const [archiveType, setArchiveType] = useState<ElementType | 'ALL'>('ALL');
-  const [archivePage, setArchivePage] = useState(1);
+  // Selected creature + posture + carousel page
+  const [selectedKey, setSelectedKey] = useState<string>('huobaotu');
+  const [carouselPage, setCarouselPage] = useState<number>(1);
+  const [showShiny, setShowShiny] = useState<boolean>(false);
+  const [showHurt, setShowHurt] = useState<boolean>(false);
 
-  // Helper tab state
+  // Matchup helper state
   const [helperType, setHelperType] = useState<ElementType>('火');
 
   useEffect(() => {
@@ -275,9 +505,56 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
 
   useV2FocusTrap(rootRef, true);
   useV2EscapeHatch('v2-pokedex-esc', true, onClose, 78);
+  useV2EscapeHatch(
+    'v2-pokedex-sub-esc',
+    activeOverlay !== null,
+    () => setActiveOverlay(null),
+    80,
+  );
+  useV2EscapeHatch(
+    'v2-pokedex-type-pop-esc',
+    typePopoverOpen,
+    () => setTypePopoverOpen(false),
+    82,
+  );
 
-  const caughtSet = useMemo(() => new Set(save.caughtSpecies), [save.caughtSpecies]);
-  const seenSet = useMemo(() => new Set(save.seenSpecies), [save.seenSpecies]);
+  // Accurately deduplicated owned species across caughtSpecies + party + storage
+  const ownedSpeciesSet = useMemo(() => {
+    const out = new Set<string>();
+    for (const id of save.caughtSpecies) {
+      if (SPECIES[id]) out.add(id);
+    }
+    for (const inst of save.party) {
+      if (SPECIES[inst.speciesId]) out.add(inst.speciesId);
+    }
+    for (const inst of save.storage) {
+      if (SPECIES[inst.speciesId]) out.add(inst.speciesId);
+    }
+    return out;
+  }, [save.caughtSpecies, save.party, save.storage]);
+
+  // Accurately deduplicated 5-crown shiny collection across party + storage + flags (#68)
+  const ownedShinySpeciesSet = useMemo(() => {
+    const out = new Set<string>();
+    for (const inst of save.party) {
+      if (isSpriteShiny(inst) && SPECIES[inst.speciesId]) out.add(inst.speciesId);
+    }
+    for (const inst of save.storage) {
+      if (isSpriteShiny(inst) && SPECIES[inst.speciesId]) out.add(inst.speciesId);
+    }
+    for (const [flagKey, flagVal] of Object.entries(save.flags)) {
+      if (!flagVal) continue;
+      if (flagKey.startsWith('shiny_caught_') || flagKey.startsWith('dex_shiny_')) {
+        const spId = flagKey.replace(/^(?:shiny_caught_|dex_shiny_)/, '');
+        if (SPECIES[spId]) out.add(spId);
+      }
+    }
+    return out;
+  }, [save.party, save.storage, save.flags]);
+
+  const ownedCount = ownedSpeciesSet.size;
+  const shinyOwnedCount = ownedShinySpeciesSet.size;
+
   const claimedSet = useMemo(() => {
     const out = new Set<number>();
     for (const m of V2_POKEDEX_MILESTONES) {
@@ -286,70 +563,153 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
     return out;
   }, [save.flags]);
 
-  const claimableMilestoneCount = useMemo(
-    () =>
-      V2_POKEDEX_MILESTONES.filter(
-        (m) => save.caughtSpecies.length >= m.count && !claimedSet.has(m.count),
-      ).length,
-    [save.caughtSpecies.length, claimedSet],
+  const claimableMilestones = useMemo(
+    () => V2_POKEDEX_MILESTONES.filter((m) => ownedCount >= m.count && !claimedSet.has(m.count)),
+    [ownedCount, claimedSet],
   );
 
-  const filteredWiki = useMemo(() => {
+  // Filtered carousel entries (search spans all 462+ entries automatically so any creature is found)
+  const filteredEntries = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ALL_SPECIES.filter((sp) => {
-      if (typeFilter !== 'ALL' && !sp.types.includes(typeFilter)) return false;
-      if (ownerFilter === 'owned' && !caughtSet.has(sp.id)) return false;
-      if (ownerFilter === 'unowned' && caughtSet.has(sp.id)) return false;
-      if (specialFilter === 'legend' && !sp.isLegendary) return false;
-      if (specialFilter === 'shiny' && !hasShinyArt(sp)) return false;
-      if (specialFilter === 'hurt' && !hasHurtArt(sp)) return false;
-      if (q) {
-        const dexStr = String(sp.dexId);
-        if (!sp.name.toLowerCase().includes(q) && !dexStr.includes(q)) return false;
+    const basePool = q || scopeMode === 'archive' ? UNIFIED_DEX_CATALOG : PLAYABLE_DEX_CATALOG;
+
+    return basePool.filter((entry) => {
+      if (typeFilter !== 'ALL' && !entry.types.includes(typeFilter)) return false;
+      if (tierFilter !== 'all' && entry.metal !== tierFilter) return false;
+      if (ownershipFilter === 'unowned') {
+        const isOwned = entry.species ? ownedSpeciesSet.has(entry.species.id) : false;
+        if (isOwned) return false;
       }
-      return true;
-    }).sort((a, b) => a.dexId - b.dexId);
-  }, [query, typeFilter, ownerFilter, specialFilter, caughtSet]);
-
-  const wikiTotalPages = Math.max(1, Math.ceil(filteredWiki.length / WIKI_PAGE_SIZE));
-  const clampedWikiPage = Math.min(wikiPage, wikiTotalPages);
-  const wikiPageItems = filteredWiki.slice(
-    (clampedWikiPage - 1) * WIKI_PAGE_SIZE,
-    clampedWikiPage * WIKI_PAGE_SIZE,
-  );
-
-  const activeSpecies = useMemo(() => {
-    if (SPECIES[selectedSpeciesId]) return SPECIES[selectedSpeciesId]!;
-    return filteredWiki[0] ?? ALL_SPECIES[0]!;
-  }, [selectedSpeciesId, filteredWiki]);
-
-  const evoChain = useMemo(() => buildEvoChain(activeSpecies), [activeSpecies]);
-  const featuredSkills = useMemo(() => {
-    const picks = activeSpecies.learnset.slice(-2).reverse();
-    return picks.map((l) => getSkill(l.skillId));
-  }, [activeSpecies]);
-
-  const filteredArchive = useMemo(() => {
-    const q = archiveQuery.trim().toLowerCase();
-    return FULL_DEX_ARCHIVE.filter((entry) => {
-      if (archiveType !== 'ALL' && !entry.types.includes(archiveType)) return false;
       if (q) {
-        const idStr = String(entry.id);
-        if (!entry.name.toLowerCase().includes(q) && !idStr.includes(q) && !entry.note.toLowerCase().includes(q)) {
+        const numStr = String(entry.dexId);
+        const padStr = numStr.padStart(3, '0');
+        if (
+          !entry.name.toLowerCase().includes(q) &&
+          !numStr.includes(q) &&
+          !padStr.includes(q) &&
+          !entry.archiveNote.toLowerCase().includes(q)
+        ) {
           return false;
         }
       }
       return true;
     });
-  }, [archiveQuery, archiveType]);
+  }, [query, scopeMode, typeFilter, tierFilter, ownershipFilter, ownedSpeciesSet]);
 
-  const archiveTotalPages = Math.max(1, Math.ceil(filteredArchive.length / ARCHIVE_PAGE_SIZE));
-  const clampedArchivePage = Math.min(archivePage, archiveTotalPages);
-  const archivePageItems = filteredArchive.slice(
-    (clampedArchivePage - 1) * ARCHIVE_PAGE_SIZE,
-    clampedArchivePage * ARCHIVE_PAGE_SIZE,
+  const totalPages = Math.max(1, Math.ceil(filteredEntries.length / CAROUSEL_PAGE_SIZE));
+  const clampedPage = Math.min(Math.max(1, carouselPage), totalPages);
+  const pageEntries = useMemo(
+    () =>
+      filteredEntries.slice(
+        (clampedPage - 1) * CAROUSEL_PAGE_SIZE,
+        clampedPage * CAROUSEL_PAGE_SIZE,
+      ),
+    [filteredEntries, clampedPage],
   );
 
+  const activeEntry: UnifiedDexEntry = useMemo(() => {
+    const inFiltered = filteredEntries.find((e) => e.key === selectedKey);
+    if (inFiltered) return inFiltered;
+    if (filteredEntries[0]) return filteredEntries[0];
+    return UNIFIED_BY_KEY[selectedKey] ?? PLAYABLE_DEX_CATALOG[0]!;
+  }, [filteredEntries, selectedKey]);
+
+  const activeSpecies = activeEntry.species;
+  const isActiveOwned = activeSpecies ? ownedSpeciesSet.has(activeSpecies.id) : false;
+  const isActiveShinyOwned = activeSpecies ? ownedShinySpeciesSet.has(activeSpecies.id) : false;
+
+  const evoChain = useMemo(
+    () => (activeSpecies ? buildEvoChain(activeSpecies) : []),
+    [activeSpecies],
+  );
+
+  const featuredSkills = useMemo(() => {
+    if (!activeSpecies) return [];
+    const picks = activeSpecies.learnset.slice(-2).reverse();
+    return picks.map((l) => getSkill(l.skillId));
+  }, [activeSpecies]);
+
+  const archiveSameTypeSamples = useMemo(() => {
+    if (activeSpecies) return [];
+    const primary = activeEntry.types[0];
+    return ALL_SPECIES.filter((s) => s.types.includes(primary)).slice(0, 2);
+  }, [activeSpecies, activeEntry.types]);
+
+  const selectEntryAndSync = useCallback(
+    (targetKey: string, list: readonly UnifiedDexEntry[]) => {
+      setSelectedKey(targetKey);
+      setShowHurt(false);
+      const idx = list.findIndex((e) => e.key === targetKey);
+      if (idx >= 0) {
+        setCarouselPage(Math.floor(idx / CAROUSEL_PAGE_SIZE) + 1);
+      }
+    },
+    [],
+  );
+
+  const jumpToSpeciesId = useCallback(
+    (speciesId: string) => {
+      audio.playSfx('click');
+      setShowHurt(false);
+      setShowShiny(false);
+      setActiveOverlay(null);
+      const idxInCur = filteredEntries.findIndex((e) => e.key === speciesId);
+      if (idxInCur >= 0) {
+        setSelectedKey(speciesId);
+        setCarouselPage(Math.floor(idxInCur / CAROUSEL_PAGE_SIZE) + 1);
+        return;
+      }
+      // Reset blocking filters so the target species appears cleanly in the carousel
+      setOwnershipFilter('all');
+      setTierFilter('all');
+      setTypeFilter('ALL');
+      setQuery('');
+      setScopeMode('playable');
+      setSelectedKey(speciesId);
+      const idx = PLAYABLE_DEX_CATALOG.findIndex((e) => e.key === speciesId);
+      setCarouselPage(idx >= 0 ? Math.floor(idx / CAROUSEL_PAGE_SIZE) + 1 : 1);
+    },
+    [filteredEntries],
+  );
+
+  const stepPage = useCallback(
+    (delta: number) => {
+      if (totalPages <= 1) return;
+      audio.playSfx('click');
+      setCarouselPage((prev) => {
+        const next = prev + delta;
+        if (next < 1) return totalPages;
+        if (next > totalPages) return 1;
+        return next;
+      });
+    },
+    [totalPages],
+  );
+
+  // Keyboard ArrowLeft / ArrowRight carousel navigation
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (activeOverlay !== null || typePopoverOpen) return;
+      if (document.activeElement === searchInputRef.current) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (filteredEntries.length === 0) return;
+
+      e.preventDefault();
+      const curIdx = filteredEntries.findIndex((item) => item.key === activeEntry.key);
+      const delta = e.key === 'ArrowRight' ? 1 : -1;
+      const baseIdx = curIdx >= 0 ? curIdx : 0;
+      const nextIdx = (baseIdx + delta + filteredEntries.length) % filteredEntries.length;
+      const nextItem = filteredEntries[nextIdx];
+      if (!nextItem) return;
+      audio.playSfx('click');
+      selectEntryAndSync(nextItem.key, filteredEntries);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeOverlay, typePopoverOpen, filteredEntries, activeEntry.key, selectEntryAndSync]);
+
+  // Matchup helper computations
   const helperAnalysis = useMemo(() => {
     const atkStrong: ElementType[] = [];
     const atkWeak: ElementType[] = [];
@@ -393,7 +753,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
   }, [helperAnalysis, helperType]);
 
   const handleClaimMilestone = (m: V2DexMilestone) => {
-    if (save.caughtSpecies.length < m.count || claimedSet.has(m.count)) return;
+    if (ownedCount < m.count || claimedSet.has(m.count)) return;
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
       if (next.flags[`dex_milestone_${m.count}`]) return prev;
@@ -405,19 +765,77 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
       return next;
     });
     audio.playSfx('badge');
-    onToast(`领取图鉴里程碑【${m.title}】！获赠 ${m.summary}！`);
+    onToast(`已领取图鉴收集奖励【${m.title}】！获赠 ${m.summary}！`);
   };
 
-  // Resolve showcase image (normal / shiny / hurt) cleanly
-  const showcaseHurt = showHurt && hasHurtArt(activeSpecies);
-  const hurtPath = showcaseHurt ? getHurtSpriteAssetPath(activeSpecies.id, showShiny) : null;
-  const bonusShiny = showShiny ? V3_BONUS_SHINY_PATCH[activeSpecies.id] : undefined;
-  const showcaseSrc = hurtPath
+  const handleClaimAllMilestones = () => {
+    if (claimableMilestones.length === 0) return;
+    const targets = [...claimableMilestones];
+    let pearlsTotal = 0;
+    onUpdateSave((prev) => {
+      const next = cloneV2Save(prev);
+      for (const m of targets) {
+        if (next.flags[`dex_milestone_${m.count}`]) continue;
+        next.flags[`dex_milestone_${m.count}`] = true;
+        next.pearls += m.pearls;
+        pearlsTotal += m.pearls;
+        for (const it of m.items) {
+          next.items[it.itemId] = (next.items[it.itemId] ?? 0) + it.count;
+        }
+      }
+      return next;
+    });
+    audio.playSfx('badge');
+    const pSum = pearlsTotal || targets.reduce((acc, m) => acc + m.pearls, 0);
+    onToast(`已领取 ${targets.length} 项图鉴收集奖励！共获赠 ${pSum.toLocaleString()} 珍珠与限定好礼！`);
+  };
+
+  // Resolve showcase sprite source & shiny CSS filter
+  const canHurt = Boolean(activeSpecies && hasHurtArt(activeSpecies));
+  const showcaseHurt = Boolean(showHurt && canHurt && activeSpecies);
+  const hurtPath =
+    showcaseHurt && activeSpecies ? getHurtSpriteAssetPath(activeSpecies.id, showShiny) : null;
+  const bonusShiny =
+    showShiny && activeSpecies ? V3_BONUS_SHINY_PATCH[activeSpecies.id] : undefined;
+  const showcaseSrc = activeSpecies
     ? hurtPath
-    : bonusShiny
-      ? bonusShiny.shinyPath
-      : getSpriteAssetPath(activeSpecies.id, showShiny);
-  const showcaseFilter = hurtPath || bonusShiny ? undefined : getSpriteShinyFilter(activeSpecies.id, showShiny);
+      ? hurtPath
+      : bonusShiny
+        ? bonusShiny.shinyPath
+        : getSpriteAssetPath(activeSpecies.id, showShiny)
+    : null;
+  const showcaseFilter =
+    activeSpecies && !hurtPath && !bonusShiny
+      ? getSpriteShinyFilter(activeSpecies.id, showShiny)
+      : undefined;
+
+  const baseStatTotal = activeSpecies
+    ? activeSpecies.baseStats.hp +
+      activeSpecies.baseStats.atk +
+      activeSpecies.baseStats.def +
+      activeSpecies.baseStats.spatk +
+      activeSpecies.baseStats.spdef +
+      activeSpecies.baseStats.spd
+    : null;
+
+  const effectiveTabAttr: PokedexV2Tab =
+    activeOverlay === 'helper'
+      ? 'helper'
+      : activeOverlay === 'milestones'
+        ? 'milestones'
+        : scopeMode === 'archive'
+          ? 'archive'
+          : 'wiki';
+
+  const resetFilters = () => {
+    audio.playSfx('click');
+    setOwnershipFilter('all');
+    setTierFilter('all');
+    setTypeFilter('ALL');
+    setQuery('');
+    setTypePopoverOpen(false);
+    setCarouselPage(1);
+  };
 
   return (
     <div
@@ -425,9 +843,9 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
       className="v2-dx-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="精灵宝典"
+      aria-label="精灵图鉴"
       data-v2-screen="pokedex"
-      data-v2-dex-tab={tab}
+      data-v2-dex-tab={effectiveTabAttr}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -440,14 +858,14 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
             alt=""
             className="v2-dx-ribbon-img"
           />
-          <h2 className="v2-dx-ribbon-title">462 精灵宝典</h2>
+          <h2 className="v2-dx-ribbon-title">精灵图鉴</h2>
         </div>
 
         {/* Breakout Painted Close Button */}
         <button
           type="button"
           className="v2-dx-close-btn"
-          aria-label="关闭精灵宝典"
+          aria-label="关闭精灵图鉴"
           data-v2-autofocus="true"
           onClick={() => {
             audio.playSfx('click');
@@ -462,748 +880,928 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
         </button>
 
         {/* Sunlit 9-Slice Main Board */}
-        <div className="v2-dx-board" style={getSunnyTile9SliceStyle(24, 18)}>
-          {/* Top Navigation Strip: 4 Painted Tabs + Collection Progress Summary */}
-          <div className="v2-dx-nav-bar">
-            <div className="v2-dx-tabs" role="tablist" aria-label="图鉴分栏">
-              <DexPill
-                label={`精灵百科 (${ALL_SPECIES.length})`}
-                active={tab === 'wiki'}
+        <div className="v2-dx-board v2-dx-board--single" style={getSunnyTile9SliceStyle(24, 18)}>
+          {/* 1. Top Compact Counter Strip + ONLY 2 Auxiliary Popover Triggers */}
+          <div className="v2-dx-top-strip">
+            <div className="v2-dx-counters" role="group" aria-label="图鉴收集统计">
+              <button
+                type="button"
+                className={`v2-dx-counter-chip${scopeMode === 'archive' ? ' v2-dx-counter-chip--active' : ''}`}
+                data-v2-dex-scope="archive"
                 onClick={() => {
                   audio.playSfx('click');
-                  setTab('wiki');
+                  setScopeMode('archive');
+                  setCarouselPage(1);
                 }}
-                dataAttr={{ 'data-v2-dex-tab-btn': 'wiki' }}
-              />
-              <DexPill
-                label={`历史全典 (${FULL_DEX_TOTAL})`}
-                active={tab === 'archive'}
+              >
+                <span className="v2-dx-counter-k">已拥有种类:</span>
+                <strong className="v2-dx-counter-v">
+                  {ownedCount} / {FULL_DEX_TOTAL}
+                </strong>
+              </button>
+
+              <button
+                type="button"
+                className={`v2-dx-counter-chip v2-dx-counter-chip--sky${scopeMode === 'playable' ? ' v2-dx-counter-chip--active-sky' : ''}`}
+                data-v2-dex-scope="playable"
                 onClick={() => {
                   audio.playSfx('click');
-                  setTab('archive');
+                  setScopeMode('playable');
+                  setCarouselPage(1);
                 }}
-                dataAttr={{ 'data-v2-dex-tab-btn': 'archive' }}
-              />
+              >
+                <span className="v2-dx-counter-k">可遇:</span>
+                <strong className="v2-dx-counter-v">
+                  {ownedCount} / {ALL_SPECIES.length}
+                </strong>
+              </button>
+
+              <div className="v2-dx-counter-chip v2-dx-counter-chip--shiny">
+                <img
+                  src={assetUrl('./assets/v2/battle/hud_star_rainbow.png')}
+                  alt=""
+                  className="v2-dx-counter-ic"
+                  aria-hidden="true"
+                />
+                <span className="v2-dx-counter-k">5品异色收藏:</span>
+                <strong className="v2-dx-counter-v">
+                  {shinyOwnedCount} / {ALL_SPECIES.length}
+                </strong>
+              </div>
+            </div>
+
+            <div className="v2-dx-aux-triggers">
               <DexPill
-                label="属性克制助手"
-                active={tab === 'helper'}
+                label="属性克制速查"
+                tone="sky"
+                active={activeOverlay === 'helper'}
                 onClick={() => {
                   audio.playSfx('click');
-                  setTab('helper');
+                  setTypePopoverOpen(false);
+                  setActiveOverlay((cur) => (cur === 'helper' ? null : 'helper'));
                 }}
                 dataAttr={{ 'data-v2-dex-tab-btn': 'helper' }}
               />
               <DexPill
-                label="收集里程碑"
-                active={tab === 'milestones'}
-                badgeCount={claimableMilestoneCount}
+                label="收集奖励"
+                active={activeOverlay === 'milestones'}
+                badgeCount={claimableMilestones.length}
                 onClick={() => {
                   audio.playSfx('click');
-                  setTab('milestones');
+                  setTypePopoverOpen(false);
+                  setActiveOverlay((cur) => (cur === 'milestones' ? null : 'milestones'));
                 }}
                 dataAttr={{ 'data-v2-dex-tab-btn': 'milestones' }}
               />
             </div>
-
-            <div className="v2-dx-progress-badge">
-              <span>已收服 <strong>{save.caughtSpecies.length}</strong> / {ALL_SPECIES.length}</span>
-              <span>·</span>
-              <span>已遇见 <strong>{save.seenSpecies.length}</strong></span>
-            </div>
           </div>
 
-          {/* TAB 1: Playable Species Encyclopedia (Faithful 2013 Cell 08!) */}
-          {tab === 'wiki' && (
-            <div className="v2-dx-wiki-wrap">
-              {/* Airy 2-Row Filter Bar */}
-              <div className="v2-dx-filter-block">
-                <div className="v2-dx-filter-row">
-                  <div className="v2-dx-search">
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-dx-pill-cap" aria-hidden="true" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-dx-pill-mid" aria-hidden="true" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-dx-pill-cap" aria-hidden="true" />
-                    <input
-                      type="text"
-                      value={query}
-                      onChange={(e) => {
-                        setQuery(e.target.value);
-                        setWikiPage(1);
+          {/* 2. Main 3-Column Single-Screen Showcase */}
+          <div className="v2-dx-stage-grid">
+            {/* LEFT COLUMN (~29%): Compact Meta Strip + BIG Luminous 6-Axis Hexagon Radar */}
+            <div className="v2-dx-col-left" style={getSunnyTile9SliceStyle(12, 8)}>
+              <div className="v2-dx-meta-strip">
+                <span className="v2-dx-meta-no">
+                  No.{String(activeEntry.dexId).padStart(3, '0')}
+                </span>
+                <div className="v2-dx-meta-orbs">
+                  {activeEntry.types.map((t) => (
+                    <ElementOrbBadge key={t} element={t} size={24} />
+                  ))}
+                </div>
+                <span className="v2-dx-meta-size">
+                  {activeSpecies
+                    ? `${activeSpecies.weightKg}kg / ${activeSpecies.heightM}m`
+                    : '原典档案'}
+                </span>
+              </div>
+
+              <div className="v2-dx-radar-head">
+                <span className="v2-dx-radar-title">能力分布</span>
+                <span className="v2-dx-radar-sum">
+                  {baseStatTotal !== null ? `种族总和 ${baseStatTotal}` : activeEntry.starLabel}
+                </span>
+              </div>
+
+              <div className="v2-dx-hex-wrap">
+                <DexHexRadarSvg
+                  baseStats={activeSpecies?.baseStats}
+                  ratios={activeSpecies?.radarRatios}
+                  archiveTier={
+                    activeSpecies
+                      ? undefined
+                      : { metal: activeEntry.metal, stars: activeEntry.stars }
+                  }
+                />
+              </div>
+            </div>
+
+            {/* CENTER COLUMN (~38%): Form Toggles + Name/Evo + Huge Pedestal Sprite + Star Tier */}
+            <div className="v2-dx-col-center">
+              <div className="v2-dx-posture-row">
+                {activeSpecies ? (
+                  <>
+                    <DexPill
+                      label="普通形态"
+                      active={!showShiny && !showHurt}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setShowShiny(false);
+                        setShowHurt(false);
                       }}
-                      placeholder="搜精灵名 / 图鉴号"
-                      aria-label="搜索图鉴精灵"
-                      className="v2-dx-search-input"
+                      dataAttr={{ 'data-v2-dex-posture': 'normal' }}
                     />
-                  </div>
-
-                  <div className="v2-dx-chip-group">
-                    {(
-                      [
-                        { k: 'all', l: '全部' },
-                        { k: 'owned', l: '已收服' },
-                        { k: 'unowned', l: '未收服' },
-                      ] as const
-                    ).map((o) => (
+                    <DexPill
+                      label={isActiveShinyOwned ? '异色形态 ✦' : '异色形态'}
+                      active={showShiny}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setShowShiny((v) => !v);
+                      }}
+                      dataAttr={{ 'data-v2-dex-posture': 'shiny' }}
+                    />
+                    {canHurt && (
                       <DexPill
-                        key={o.k}
-                        label={o.l}
-                        active={ownerFilter === o.k}
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setOwnerFilter(o.k);
-                          setWikiPage(1);
-                        }}
-                      />
-                    ))}
-                  </div>
-
-                  <div className="v2-dx-chip-group">
-                    {(
-                      [
-                        { k: 'all', l: '不限题材' },
-                        { k: 'legend', l: '传说神兽' },
-                        { k: 'shiny', l: '异色立绘' },
-                        { k: 'hurt', l: '残血姿态' },
-                      ] as const
-                    ).map((s) => (
-                      <DexPill
-                        key={s.k}
-                        label={s.l}
-                        active={specialFilter === s.k}
+                        label="受击态"
                         tone="sky"
+                        active={showHurt}
                         onClick={() => {
                           audio.playSfx('click');
-                          setSpecialFilter(s.k);
-                          setWikiPage(1);
+                          setShowHurt((v) => !v);
                         }}
+                        dataAttr={{ 'data-v2-dex-posture': 'hurt' }}
                       />
+                    )}
+                  </>
+                ) : (
+                  <span className="v2-dx-archive-ribbon">2013–2014 历史图鉴原典</span>
+                )}
+              </div>
+
+              <div className="v2-dx-identity-block">
+                <div className="v2-dx-name-row">
+                  <span className="v2-dx-name-k">名字</span>
+                  <h3 className="v2-dx-name-main">{activeEntry.name}</h3>
+                  {isActiveShinyOwned ? (
+                    <span className="v2-dx-status-tag v2-dx-status-tag--shiny">5品异色</span>
+                  ) : isActiveOwned ? (
+                    <span className="v2-dx-status-tag v2-dx-status-tag--owned">已拥有</span>
+                  ) : null}
+                </div>
+
+                {activeSpecies && evoChain.length > 1 ? (
+                  <div className="v2-dx-evo-strip" aria-label="进化链快速切换">
+                    {evoChain.map((node, idx) => (
+                      <React.Fragment key={node.id}>
+                        {idx > 0 && <span className="v2-dx-evo-sep" aria-hidden="true">▸</span>}
+                        <button
+                          type="button"
+                          className={`v2-dx-evo-pill${node.id === activeSpecies.id ? ' v2-dx-evo-pill--cur' : ''}`}
+                          onClick={() => jumpToSpeciesId(node.id)}
+                        >
+                          <img
+                            src={assetUrl(getSpriteAssetPath(node.id, false))}
+                            alt=""
+                            className="v2-dx-evo-ico"
+                            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                          />
+                          <span>{node.name}</span>
+                        </button>
+                      </React.Fragment>
                     ))}
                   </div>
-                </div>
+                ) : (
+                  <div className="v2-dx-evo-note">
+                    {activeSpecies
+                      ? `${activeSpecies.isLegendary ? '传说神兽' : '独立形态'} · 推荐性格【${activeSpecies.recommendedNature}】`
+                      : `历史编号 #${String(activeEntry.dexId).padStart(3, '0')} · ${activeEntry.types.map((t) => TYPE_META[t].fullName).join(' / ')}`}
+                  </div>
+                )}
+              </div>
 
-                <div className="v2-dx-filter-row v2-dx-filter-row--elements">
-                  {FILTER_TYPES.map((el) => (
-                    <DexPill
-                      key={el}
-                      label={el === 'ALL' ? '全系' : el}
-                      active={typeFilter === el}
-                      compact
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setTypeFilter(el);
-                        setWikiPage(1);
-                      }}
+              {/* HUGE Breathing Showcase Sprite on Painted Pedestal */}
+              <div className="v2-dx-pedestal-stage">
+                <div
+                  className={`v2-dx-pedestal-halo${showShiny ? ' v2-dx-pedestal-halo--shiny' : ''}`}
+                  aria-hidden="true"
+                />
+                <img
+                  src={assetUrl(resolveV2PedestalPath(activeEntry.types[0]))}
+                  alt=""
+                  className="v2-dx-pedestal-base"
+                  aria-hidden="true"
+                />
+
+                {!isActiveOwned && (
+                  <UnownedComicStamp
+                    text={activeSpecies ? '尚未捕获' : '历史原典'}
+                    variant={activeSpecies ? 'unowned' : 'archive'}
+                  />
+                )}
+
+                {showcaseSrc ? (
+                  <img
+                    key={`${activeEntry.key}-${showShiny ? 's' : 'n'}-${showcaseHurt ? 'h' : 'i'}`}
+                    src={assetUrl(showcaseSrc)}
+                    alt={activeEntry.name}
+                    className={`v2-dx-hero-sprite${showcaseHurt ? ' v2-dx-hero-sprite--hurt' : ''}`}
+                    style={showcaseFilter ? { filter: showcaseFilter } : undefined}
+                    onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                  />
+                ) : (
+                  <div className="v2-dx-archive-emblem">
+                    <ElementOrbBadge element={activeEntry.types[0]} size={72} />
+                    <span>经典原典收录</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom Star Tier Medallion */}
+              <div className={`v2-dx-star-plate v2-dx-star-plate--${activeEntry.metal}`}>
+                <span className="v2-dx-star-icons" aria-hidden="true">
+                  {Array.from({ length: activeEntry.stars }).map((_, idx) => (
+                    <img
+                      key={idx}
+                      src={assetUrl('./assets/v2/battle/hud_star_gold.png')}
+                      alt=""
+                      className={`v2-dx-star-ic v2-dx-star-ic--${activeEntry.metal}`}
                     />
                   ))}
+                </span>
+                <strong className="v2-dx-star-lbl">{activeEntry.starLabel}</strong>
+                {activeSpecies?.isMega && <span className="v2-dx-star-sub">超进化</span>}
+                {activeSpecies?.isLegendary && <span className="v2-dx-star-sub">传说</span>}
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN (~33%): 3 Sunlit Painted Sections (简介 / 获得途径 / 特色技能) */}
+            <div className="v2-dx-col-right">
+              <div className="v2-dx-rsec v2-dx-rsec--bio" style={getSunnyTile9SliceStyle(10, 6)}>
+                <div className="v2-dx-rsec-rail">精灵简介</div>
+                <div className="v2-dx-rsec-body">
+                  <p className="v2-dx-rsec-text">
+                    {activeSpecies
+                      ? activeSpecies.bio
+                      : `2013–2014《少年精灵王》官方图鉴原典成员（No.${String(activeEntry.dexId).padStart(3, '0')} · ${activeEntry.starLabel}），属${activeEntry.types.map((t) => TYPE_META[t].fullName).join('与')}。${activeEntry.archiveNote !== '-' ? `原版典藏标注：${activeEntry.archiveNote}。` : ''}`}
+                  </p>
                 </div>
               </div>
 
-              {/* 2-Column Split: 3x5 Grid Left + Hero Showcase Right */}
-              <div className="v2-dx-wiki-body">
-                <div className="v2-dx-grid-pane">
-                  <div className="v2-dx-card-grid">
-                    {wikiPageItems.map((sp) => {
-                      const owned = caughtSet.has(sp.id);
-                      const seen = seenSet.has(sp.id) || owned;
-                      const isSel = activeSpecies.id === sp.id;
-                      return (
-                        <button
-                          key={sp.id}
-                          type="button"
-                          data-v2-dex-species={sp.id}
-                          className={`v2-dx-species-card${isSel ? ' v2-dx-species-card--sel' : ''}`}
-                          style={getSunnyTile9SliceStyle(10, 7)}
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setSelectedSpeciesId(sp.id);
-                            setShowShiny(false);
-                            setShowHurt(false);
-                          }}
-                        >
-                          <div className="v2-dx-card-top">
-                            <span className="v2-dx-card-num">
-                              #{String(sp.dexId).padStart(3, '0')}
-                            </span>
-                            {owned ? (
-                              <span className="v2-dx-owned-tag">已收</span>
-                            ) : seen ? (
-                              <span className="v2-dx-seen-tag">见过</span>
-                            ) : null}
-                          </div>
-                          <img
-                            src={assetUrl(getSpriteAssetPath(sp.id, false))}
-                            alt={sp.name}
-                            className={`v2-dx-card-img${!seen ? ' v2-dx-card-img--unseen' : ''}`}
-                            onError={(e) => {
-                              applyLocalAssetFallback(e.currentTarget);
-                            }}
-                          />
-                          <span className="v2-dx-card-name">{sp.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {wikiTotalPages > 1 && (
-                    <div className="v2-dx-pager">
-                      {clampedWikiPage > 1 && (
-                        <DexPill
-                          label="‹ 上一页"
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setWikiPage((p) => Math.max(1, p - 1));
-                          }}
-                        />
-                      )}
-                      <span className="v2-dx-page-info">
-                        第 {clampedWikiPage} / {wikiTotalPages} 页
-                      </span>
-                      {clampedWikiPage < wikiTotalPages && (
-                        <DexPill
-                          label="下一页 ›"
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setWikiPage((p) => Math.min(wikiTotalPages, p + 1));
-                          }}
-                        />
-                      )}
-                    </div>
-                  )}
+              <div className="v2-dx-rsec v2-dx-rsec--obtain" style={getSunnyTile9SliceStyle(10, 6)}>
+                <div className="v2-dx-rsec-rail v2-dx-rsec-rail--sky">获得途径</div>
+                <div className="v2-dx-rsec-body">
+                  <p className="v2-dx-rsec-text v2-dx-rsec-text--obtain">
+                    {activeSpecies
+                      ? activeSpecies.obtainTip
+                      : activeEntry.archiveNote !== '-'
+                        ? `原版记载：${activeEntry.archiveNote}（收录于 462 历史全典，后续版本陆续实装回归）。`
+                        : '收录于 2013–2014 历史全典档案，后续版本将陆续实装野外邂逅与进化线。'}
+                  </p>
                 </div>
+              </div>
 
-                {/* Right Species Showcase Folio (Exact 2013 Cell 08 Hierarchy!) */}
-                <div className="v2-dx-detail-pane" style={getSunnyTile9SliceStyle(16, 12)}>
-                  <div className="v2-dx-detail-head">
-                    <div className="v2-dx-detail-title">
-                      <span className="v2-dx-detail-num">
-                        No.{String(activeSpecies.dexId).padStart(3, '0')}
-                      </span>
-                      <h3>{activeSpecies.name}</h3>
-                      <span className="v2-dx-detail-tier">{activeSpecies.starTier.label}</span>
-                      <div className="v2-dx-detail-orbs">
-                        {activeSpecies.types.map((t) => (
-                          <ElementOrbBadge key={t} element={t} size={26} />
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="v2-dx-form-toggles">
-                      <DexPill
-                        label="普通"
-                        active={!showShiny && !showHurt}
-                        dataAttr={{ 'data-v2-dex-posture': 'normal' }}
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setShowShiny(false);
-                          setShowHurt(false);
-                        }}
-                      />
-                      <DexPill
-                        label="异色"
-                        active={showShiny}
-                        dataAttr={{ 'data-v2-dex-posture': 'shiny' }}
-                        onClick={() => {
-                          audio.playSfx('click');
-                          setShowShiny((v) => !v);
-                        }}
-                      />
-                      {hasHurtArt(activeSpecies) && (
-                        <DexPill
-                          label="残血"
-                          active={showHurt}
-                          tone="sky"
-                          dataAttr={{ 'data-v2-dex-posture': 'hurt' }}
-                          onClick={() => {
-                            audio.playSfx('click');
-                            setShowHurt((v) => !v);
-                          }}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Upper Split: 6-Axis Radar Left + Hero Pedestal Showcase Right */}
-                  <div className="v2-dx-showcase-split">
-                    <div className="v2-dx-radar-box">
-                      <DexRadarSvg
-                        baseStats={activeSpecies.baseStats}
-                        ratios={activeSpecies.radarRatios}
-                      />
-                    </div>
-                    <div className="v2-dx-stage-box">
-                      <div className="v2-dx-stage-halo" aria-hidden="true" />
-                      <img
-                        src={assetUrl(resolveV2PedestalPath(activeSpecies.types[0]))}
-                        alt=""
-                        className="v2-dx-stage-pedestal"
-                        aria-hidden="true"
-                      />
-                      <img
-                        src={assetUrl(showcaseSrc)}
-                        alt={activeSpecies.name}
-                        className="v2-dx-stage-sprite"
-                        style={showcaseFilter ? { filter: showcaseFilter } : undefined}
-                        onError={(e) => {
-                          applyLocalAssetFallback(e.currentTarget);
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Evolution Chain Strip */}
-                  <div className="v2-dx-evo-bar">
-                    <span className="v2-dx-evo-lbl">进化链</span>
-                    <div className="v2-dx-evo-nodes">
-                      {evoChain.map((node, i) => (
-                        <React.Fragment key={node.id}>
-                          {i > 0 && <span className="v2-dx-evo-arrow">▸</span>}
-                          <button
-                            type="button"
-                            className={`v2-dx-evo-chip${node.id === activeSpecies.id ? ' v2-dx-evo-chip--cur' : ''}`}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setSelectedSpeciesId(node.id);
-                            }}
-                          >
-                            <img
-                              src={assetUrl(getSpriteAssetPath(node.id, false))}
-                              alt=""
-                              className="v2-dx-evo-thumb"
-                            />
-                            <span>{node.name}</span>
-                          </button>
-                        </React.Fragment>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Bio, Obtain Tip & 2 Signature Skills */}
-                  <div className="v2-dx-lore-footer">
-                    <div className="v2-dx-lore-text-col">
-                      <div className="v2-dx-lore-meta">
-                        身高 {activeSpecies.heightM}m · 体重 {activeSpecies.weightKg}kg · 推荐性格{' '}
-                        <strong>{activeSpecies.recommendedNature}</strong>
-                      </div>
-                      <p className="v2-dx-lore-bio">{activeSpecies.bio}</p>
-                      <div className="v2-dx-lore-obtain">获取：{activeSpecies.obtainTip}</div>
-                    </div>
-
-                    <div className="v2-dx-sig-skills">
-                      <span className="v2-dx-sig-lbl">招牌招式</span>
+              <div className="v2-dx-rsec v2-dx-rsec--skills" style={getSunnyTile9SliceStyle(10, 6)}>
+                <div className="v2-dx-rsec-rail v2-dx-rsec-rail--gold">特色技能</div>
+                <div className="v2-dx-rsec-body v2-dx-rsec-body--skills">
+                  {activeSpecies ? (
+                    <div className="v2-dx-sk-stack">
                       {featuredSkills.map((sk) => (
-                        <div key={sk.id} className="v2-dx-sig-row">
-                          <ElementOrbBadge element={sk.type} size={22} />
-                          <strong>{sk.name}</strong>
-                          <span className="v2-dx-sig-pwr">威力 {sk.power > 0 ? sk.power : '变化'}</span>
-                        </div>
+                        <DexSkillPlate key={sk.id} skill={sk} />
                       ))}
                     </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: Full 462 Historical Archive (#001 ~ #488) */}
-          {tab === 'archive' && (
-            <div className="v2-dx-archive-wrap">
-              <div className="v2-dx-filter-block">
-                <div className="v2-dx-filter-row">
-                  <div className="v2-dx-search">
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-dx-pill-cap" aria-hidden="true" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-dx-pill-mid" aria-hidden="true" />
-                    <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-dx-pill-cap" aria-hidden="true" />
-                    <input
-                      type="text"
-                      value={archiveQuery}
-                      onChange={(e) => {
-                        setArchiveQuery(e.target.value);
-                        setArchivePage(1);
-                      }}
-                      placeholder="搜全典 462 条精灵 / 编号"
-                      aria-label="搜索462历史图鉴"
-                      className="v2-dx-search-input"
-                    />
-                  </div>
-                  <span className="v2-dx-archive-hint">
-                    共匹配 {filteredArchive.length} 条记录
-                  </span>
-                </div>
-                <div className="v2-dx-filter-row v2-dx-filter-row--elements">
-                  {FILTER_TYPES.map((el) => (
-                    <DexPill
-                      key={el}
-                      label={el === 'ALL' ? '全系' : el}
-                      active={archiveType === el}
-                      compact
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setArchiveType(el);
-                        setArchivePage(1);
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="v2-dx-archive-grid">
-                {archivePageItems.map((entry) => {
-                  const playable = entry.playableKey ? SPECIES[entry.playableKey] : undefined;
-                  return (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      className={`v2-dx-arch-card${playable ? ' v2-dx-arch-card--live' : ''}`}
-                      style={getSunnyTile9SliceStyle(10, 7)}
-                      disabled={!playable}
-                      onClick={() => {
-                        if (!playable) return;
-                        audio.playSfx('click');
-                        setSelectedSpeciesId(playable.id);
-                        setTab('wiki');
-                      }}
-                    >
-                      <div className="v2-dx-arch-top">
-                        <span className="v2-dx-card-num">#{String(entry.id).padStart(3, '0')}</span>
-                        <ElementOrbBadge element={entry.types[0]} size={20} />
-                      </div>
-                      <div className="v2-dx-arch-mid">
-                        {playable ? (
-                          <img
-                            src={assetUrl(getSpriteAssetPath(playable.id, false))}
-                            alt={entry.name}
-                            className="v2-dx-arch-thumb"
-                          />
-                        ) : (
-                          <span className="v2-dx-arch-star">{entry.star}</span>
-                        )}
-                        <div className="v2-dx-arch-info">
-                          <strong>{entry.name}</strong>
-                          <span>{playable ? '已实装 · 点看详情' : entry.note !== '-' ? entry.note : '历史原典'}</span>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {archiveTotalPages > 1 && (
-                <div className="v2-dx-pager">
-                  {clampedArchivePage > 1 && (
-                    <DexPill
-                      label="‹ 上一页"
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setArchivePage((p) => Math.max(1, p - 1));
-                      }}
-                    />
-                  )}
-                  <span className="v2-dx-page-info">
-                    第 {clampedArchivePage} / {archiveTotalPages} 页（共 {filteredArchive.length} 条）
-                  </span>
-                  {clampedArchivePage < archiveTotalPages && (
-                    <DexPill
-                      label="下一页 ›"
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setArchivePage((p) => Math.min(archiveTotalPages, p + 1));
-                      }}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 3: Interactive 17-Type Matchup Helper */}
-          {tab === 'helper' && (
-            <div className="v2-dx-helper-wrap">
-              <div className="v2-dx-helper-picker" role="group" aria-label="选择查询属性">
-                {ALL_TYPES.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    className={`v2-dx-type-btn${helperType === t ? ' v2-dx-type-btn--sel' : ''}`}
-                    style={getSunnyTile9SliceStyle(8, 6)}
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setHelperType(t);
-                    }}
-                  >
-                    <ElementOrbBadge element={t} size={32} />
-                    <span>{TYPE_META[t].fullName}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="v2-dx-helper-panels">
-                <div className="v2-dx-helper-card" style={getSunnyTile9SliceStyle(16, 12)}>
-                  <div className="v2-dx-helper-head">
-                    <ElementOrbBadge element={helperType} size={32} />
-                    <h3>{TYPE_META[helperType].fullName} · 进攻相性</h3>
-                  </div>
-                  <div className="v2-dx-helper-rows">
-                    <div className="v2-dx-helper-row">
-                      <span className="v2-dx-hl-tag v2-dx-hl-tag--strong">2× 效果拔群</span>
-                      <div className="v2-dx-hl-orbs">
-                        {helperAnalysis.atkStrong.length > 0 ? (
-                          helperAnalysis.atkStrong.map((e) => (
-                            <ElementOrbBadge key={e} element={e} size={28} />
-                          ))
-                        ) : (
-                          <span className="v2-dx-hl-none">无克制属性</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="v2-dx-helper-row">
-                      <span className="v2-dx-hl-tag v2-dx-hl-tag--weak">0.5× 伤害微弱</span>
-                      <div className="v2-dx-hl-orbs">
-                        {helperAnalysis.atkWeak.length > 0 ? (
-                          helperAnalysis.atkWeak.map((e) => (
-                            <ElementOrbBadge key={e} element={e} size={28} />
-                          ))
-                        ) : (
-                          <span className="v2-dx-hl-none">无微弱属性</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="v2-dx-helper-row">
-                      <span className="v2-dx-hl-tag v2-dx-hl-tag--imm">固定 1 伤</span>
-                      <div className="v2-dx-hl-orbs">
-                        {helperAnalysis.atkImmune.length > 0 ? (
-                          helperAnalysis.atkImmune.map((e) => (
-                            <ElementOrbBadge key={e} element={e} size={28} />
-                          ))
-                        ) : (
-                          <span className="v2-dx-hl-none">无无效对象</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="v2-dx-coverage-strip" style={getSunnyTile9SliceStyle(7, 5)}>
-                    <div className="v2-dx-coverage-col">
-                      <span className="v2-dx-coverage-k">打击覆盖</span>
-                      <strong className="v2-dx-coverage-v">
-                        克制 {helperCoverage.strongCount} 系 · 盲点 {helperCoverage.blockedCount} 系
-                      </strong>
-                    </div>
-                    <div className="v2-dx-coverage-partners">
-                      <span className="v2-dx-coverage-k">最佳补盲搭档</span>
-                      <div className="v2-dx-hl-orbs">
-                        {helperCoverage.partners.length > 0 ? (
-                          helperCoverage.partners.map((p) => (
-                            <ElementOrbBadge key={p.type} element={p.type} size={24} />
-                          ))
-                        ) : (
-                          <span className="v2-dx-hl-none">全系等倍覆盖</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="v2-dx-helper-samples">
-                    <div className="v2-dx-helper-samples-lbl">
-                      {TYPE_META[helperType].fullName}代表精灵（点看档案）
-                    </div>
-                    <div className="v2-dx-helper-samples-grid">
-                      {ALL_SPECIES.filter((sp) => sp.types.includes(helperType))
-                        .slice(0, 4)
-                        .map((sp) => (
+                  ) : (
+                    <div className="v2-dx-arch-skill-note">
+                      <p className="v2-dx-arch-note-copy">
+                        本条目为 462 经典全典档案，暂未在本版实装战斗技能表。可先查看同系可遇伙伴：
+                      </p>
+                      <div className="v2-dx-arch-jump-row">
+                        {archiveSameTypeSamples.map((sp) => (
                           <button
                             key={sp.id}
                             type="button"
-                            className="v2-dx-sample-chip"
-                            style={getSunnyTile9SliceStyle(8, 6)}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setSelectedSpeciesId(sp.id);
-                              setShowShiny(false);
-                              setShowHurt(false);
-                              setTab('wiki');
-                            }}
+                            className="v2-dx-arch-jump-btn"
+                            style={getSunnyTile9SliceStyle(8, 5)}
+                            onClick={() => jumpToSpeciesId(sp.id)}
                           >
                             <img
                               src={assetUrl(getSpriteAssetPath(sp.id, false))}
-                              alt={sp.name}
-                              className="v2-dx-sample-img"
+                              alt=""
+                              className="v2-dx-arch-jump-img"
                               onError={(e) => applyLocalAssetFallback(e.currentTarget)}
                             />
                             <span>{sp.name}</span>
                           </button>
                         ))}
+                      </div>
                     </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Bottom Horizontal 9-Portrait Carousel */}
+          <div className="v2-dx-carousel-bar">
+            <button
+              type="button"
+              className="v2-dx-arrow-btn"
+              style={getSunnyTile9SliceStyle(11, 7)}
+              aria-label="上一页精灵"
+              disabled={totalPages <= 1}
+              onClick={() => stepPage(-1)}
+            >
+              <span className="v2-dx-arrow-glyph" aria-hidden="true">◀</span>
+            </button>
+
+            {pageEntries.length > 0 ? (
+              <div className="v2-dx-strip-grid" role="listbox" aria-label="精灵头像列表">
+                {pageEntries.map((entry) => {
+                  const isSel = activeEntry.key === entry.key;
+                  const owned = entry.species ? ownedSpeciesSet.has(entry.species.id) : false;
+                  const shinyOwned = entry.species
+                    ? ownedShinySpeciesSet.has(entry.species.id)
+                    : false;
+                  return (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      role="option"
+                      aria-selected={isSel}
+                      data-v2-dex-species={entry.key}
+                      className={`v2-dx-slot${isSel ? ' v2-dx-slot--active' : ''}${owned ? ' v2-dx-slot--owned' : ''}`}
+                      style={getSunnyTile9SliceStyle(9, 6)}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setSelectedKey(entry.key);
+                        setShowHurt(false);
+                      }}
+                    >
+                      <div className="v2-dx-slot-head">
+                        <span className="v2-dx-slot-no">
+                          #{String(entry.dexId).padStart(3, '0')}
+                        </span>
+                        {shinyOwned ? (
+                          <img
+                            src={assetUrl('./assets/v2/battle/hud_star_rainbow.png')}
+                            alt="异色已藏"
+                            className="v2-dx-slot-shiny"
+                          />
+                        ) : owned ? (
+                          <span className="v2-dx-slot-own-dot">已</span>
+                        ) : !entry.species ? (
+                          <span className="v2-dx-slot-arch-dot">典</span>
+                        ) : null}
+                      </div>
+
+                      {entry.species ? (
+                        <img
+                          src={assetUrl(getSpriteAssetPath(entry.species.id, false))}
+                          alt={entry.name}
+                          className={`v2-dx-slot-img${!owned ? ' v2-dx-slot-img--unowned' : ''}`}
+                          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                        />
+                      ) : (
+                        <div className="v2-dx-slot-orb">
+                          <ElementOrbBadge element={entry.types[0]} size={30} />
+                        </div>
+                      )}
+
+                      <span className="v2-dx-slot-name">{entry.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="v2-dx-strip-empty">
+                <span>没有找到符合筛选条件的精灵</span>
+                <DexPill label="重置筛选" onClick={resetFilters} />
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="v2-dx-arrow-btn"
+              style={getSunnyTile9SliceStyle(11, 7)}
+              aria-label="下一页精灵"
+              disabled={totalPages <= 1}
+              onClick={() => stepPage(1)}
+            >
+              <span className="v2-dx-arrow-glyph" aria-hidden="true">▶</span>
+            </button>
+          </div>
+
+          {/* 4. Bottom Clean Filter & Search Strip */}
+          <div className="v2-dx-filter-strip">
+            <div className="v2-dx-filter-btns" role="group" aria-label="图鉴筛选">
+              <DexPill
+                label="全部"
+                active={ownershipFilter === 'all' && tierFilter === 'all' && typeFilter === 'ALL' && !query}
+                onClick={resetFilters}
+                dataAttr={{ 'data-v2-dex-filter': 'all' }}
+              />
+              <DexPill
+                label="未拥有"
+                active={ownershipFilter === 'unowned'}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setOwnershipFilter((cur) => (cur === 'unowned' ? 'all' : 'unowned'));
+                  setCarouselPage(1);
+                }}
+                dataAttr={{ 'data-v2-dex-filter': 'unowned' }}
+              />
+              <DexPill
+                label="黄金级别"
+                active={tierFilter === 'gold'}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setTierFilter((cur) => (cur === 'gold' ? 'all' : 'gold'));
+                  setCarouselPage(1);
+                }}
+                dataAttr={{ 'data-v2-dex-filter': 'gold' }}
+              />
+              <DexPill
+                label="白银级别"
+                active={tierFilter === 'silver'}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setTierFilter((cur) => (cur === 'silver' ? 'all' : 'silver'));
+                  setCarouselPage(1);
+                }}
+                dataAttr={{ 'data-v2-dex-filter': 'silver' }}
+              />
+              <DexPill
+                label="青铜级别"
+                active={tierFilter === 'bronze'}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setTierFilter((cur) => (cur === 'bronze' ? 'all' : 'bronze'));
+                  setCarouselPage(1);
+                }}
+                dataAttr={{ 'data-v2-dex-filter': 'bronze' }}
+              />
+              <DexPill
+                label={typeFilter === 'ALL' ? '按系别筛选 ▾' : `系别: ${typeFilter} ▾`}
+                tone="sky"
+                active={typeFilter !== 'ALL' || typePopoverOpen}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setTypePopoverOpen((v) => !v);
+                }}
+                dataAttr={{ 'data-v2-dex-filter': 'type-picker' }}
+              />
+            </div>
+
+            <div className="v2-dx-filter-right">
+              <span className="v2-dx-page-readout">
+                第 {clampedPage} / {totalPages} 页
+              </span>
+
+              <div className="v2-dx-search-box">
+                <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-dx-pill-cap" aria-hidden="true" />
+                <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-dx-pill-mid" aria-hidden="true" />
+                <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-dx-pill-cap" aria-hidden="true" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setCarouselPage(1);
+                  }}
+                  placeholder="搜索精灵名或编号"
+                  aria-label="搜索精灵名或编号"
+                  className="v2-dx-search-input"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="v2-dx-search-clear"
+                    aria-label="清空搜索"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setQuery('');
+                      setCarouselPage(1);
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 17-Type Filter Popover (ZERO raw <select>) */}
+          {typePopoverOpen && (
+            <div
+              className="v2-dx-pop-scrim"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setTypePopoverOpen(false);
+              }}
+            >
+              <div
+                className="v2-dx-type-popover"
+                style={getSunnyTile9SliceStyle(16, 12)}
+                role="dialog"
+                aria-label="按系别筛选精灵"
+              >
+                <div className="v2-dx-pop-head">
+                  <strong>选择精灵系别（17系）</strong>
+                  <div className="v2-dx-pop-actions">
+                    <DexPill
+                      label="显示全系"
+                      active={typeFilter === 'ALL'}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setTypeFilter('ALL');
+                        setTypePopoverOpen(false);
+                        setCarouselPage(1);
+                      }}
+                    />
+                    <DexPill
+                      label="收起"
+                      tone="sky"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setTypePopoverOpen(false);
+                      }}
+                    />
                   </div>
                 </div>
+                <div className="v2-dx-type-pop-grid">
+                  {ALL_TYPES.map((el) => (
+                    <button
+                      key={el}
+                      type="button"
+                      className={`v2-dx-type-btn${typeFilter === el ? ' v2-dx-type-btn--sel' : ''}`}
+                      style={getSunnyTile9SliceStyle(8, 5)}
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setTypeFilter(el);
+                        setTypePopoverOpen(false);
+                        setCarouselPage(1);
+                      }}
+                    >
+                      <ElementOrbBadge element={el} size={28} />
+                      <span>{TYPE_META[el].fullName}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
-                <div className="v2-dx-helper-card" style={getSunnyTile9SliceStyle(16, 12)}>
-                  <div className="v2-dx-helper-head">
-                    <ElementOrbBadge element={helperType} size={32} />
-                    <h3>{TYPE_META[helperType].fullName} · 防守弱点与抗性</h3>
+          {/* Auxiliary Sub-Overlay 1: Type Matchup Quick-Reference (`属性克制速查`) */}
+          {activeOverlay === 'helper' && (
+            <div
+              className="v2-dx-sub-scrim"
+              data-v2-dex-overlay="helper"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setActiveOverlay(null);
+              }}
+            >
+              <div className="v2-dx-sub-sheet" style={getSunnyTile9SliceStyle(20, 14)}>
+                <div className="v2-dx-sub-head">
+                  <div className="v2-dx-sub-title-row">
+                    <ElementOrbBadge element={helperType} size={28} />
+                    <h3>属性克制速查 · {TYPE_META[helperType].fullName}</h3>
                   </div>
-                  <div className="v2-dx-helper-rows">
-                    <div className="v2-dx-helper-row">
-                      <span className="v2-dx-hl-tag v2-dx-hl-tag--danger">2× 怕被克制</span>
-                      <div className="v2-dx-hl-orbs">
-                        {helperAnalysis.defWeak.length > 0 ? (
-                          helperAnalysis.defWeak.map((e) => (
-                            <ElementOrbBadge key={e} element={e} size={28} />
-                          ))
-                        ) : (
-                          <span className="v2-dx-hl-none">无属性弱点</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="v2-dx-helper-row">
-                      <span className="v2-dx-hl-tag v2-dx-hl-tag--resist">0.5× 受到减半</span>
-                      <div className="v2-dx-hl-orbs">
-                        {helperAnalysis.defResist.length > 0 ? (
-                          helperAnalysis.defResist.map((e) => (
-                            <ElementOrbBadge key={e} element={e} size={28} />
-                          ))
-                        ) : (
-                          <span className="v2-dx-hl-none">无抗性属性</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="v2-dx-helper-row">
-                      <span className="v2-dx-hl-tag v2-dx-hl-tag--imm">只受 1 伤</span>
-                      <div className="v2-dx-hl-orbs">
-                        {helperAnalysis.defImmune.length > 0 ? (
-                          helperAnalysis.defImmune.map((e) => (
-                            <ElementOrbBadge key={e} element={e} size={28} />
-                          ))
-                        ) : (
-                          <span className="v2-dx-hl-none">无免疫来袭</span>
-                        )}
-                      </div>
-                    </div>
+                  <DexPill
+                    label="返回图鉴"
+                    tone="sky"
+                    onClick={() => {
+                      audio.playSfx('click');
+                      setActiveOverlay(null);
+                    }}
+                  />
+                </div>
+
+                <div className="v2-dx-helper-wrap">
+                  <div className="v2-dx-helper-picker" role="group" aria-label="选择查询属性">
+                    {ALL_TYPES.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        className={`v2-dx-type-btn${helperType === t ? ' v2-dx-type-btn--sel' : ''}`}
+                        style={getSunnyTile9SliceStyle(8, 5)}
+                        onClick={() => {
+                          audio.playSfx('click');
+                          setHelperType(t);
+                        }}
+                      >
+                        <ElementOrbBadge element={t} size={26} />
+                        <span>{TYPE_META[t].fullName}</span>
+                      </button>
+                    ))}
                   </div>
-                  <div className="v2-dx-helper-skills">
-                    <div className="v2-dx-helper-samples-lbl">
-                      {TYPE_META[helperType].fullName}招牌招式一览
-                    </div>
-                    <div className="v2-dx-helper-skills-grid">
-                      {getSkillsByType(helperType)
-                        .slice()
-                        .sort((a, b) => b.power - a.power)
-                        .slice(0, 3)
-                        .map((sk) => (
-                          <div
-                            key={sk.id}
-                            className="v2-dx-helper-sk-card"
-                            style={getSunnyTile9SliceStyle(7, 5)}
-                          >
-                            <div className="v2-dx-helper-sk-top">
-                              <ElementOrbBadge element={sk.type} size={20} />
-                              <strong>{sk.name}</strong>
-                            </div>
-                            <span className="v2-dx-helper-sk-meta">
-                              {sk.category} · {sk.power > 0 ? `威力 ${sk.power}` : `PP ${sk.pp}`}
-                            </span>
+
+                  <div className="v2-dx-helper-panels">
+                    <div className="v2-dx-helper-card" style={getSunnyTile9SliceStyle(14, 10)}>
+                      <div className="v2-dx-helper-head">
+                        <ElementOrbBadge element={helperType} size={28} />
+                        <h3>{TYPE_META[helperType].fullName} · 进攻相性</h3>
+                      </div>
+                      <div className="v2-dx-helper-rows">
+                        <div className="v2-dx-helper-row">
+                          <span className="v2-dx-hl-tag v2-dx-hl-tag--strong">2× 效果拔群</span>
+                          <div className="v2-dx-hl-orbs">
+                            {helperAnalysis.atkStrong.length > 0 ? (
+                              helperAnalysis.atkStrong.map((e) => (
+                                <ElementOrbBadge key={e} element={e} size={25} />
+                              ))
+                            ) : (
+                              <span className="v2-dx-hl-none">无克制属性</span>
+                            )}
                           </div>
-                        ))}
+                        </div>
+                        <div className="v2-dx-helper-row">
+                          <span className="v2-dx-hl-tag v2-dx-hl-tag--weak">0.5× 伤害微弱</span>
+                          <div className="v2-dx-hl-orbs">
+                            {helperAnalysis.atkWeak.length > 0 ? (
+                              helperAnalysis.atkWeak.map((e) => (
+                                <ElementOrbBadge key={e} element={e} size={25} />
+                              ))
+                            ) : (
+                              <span className="v2-dx-hl-none">无微弱属性</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="v2-dx-helper-row">
+                          <span className="v2-dx-hl-tag v2-dx-hl-tag--imm">固定 1 伤</span>
+                          <div className="v2-dx-hl-orbs">
+                            {helperAnalysis.atkImmune.length > 0 ? (
+                              helperAnalysis.atkImmune.map((e) => (
+                                <ElementOrbBadge key={e} element={e} size={25} />
+                              ))
+                            ) : (
+                              <span className="v2-dx-hl-none">无无效对象</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="v2-dx-coverage-strip" style={getSunnyTile9SliceStyle(7, 5)}>
+                        <div className="v2-dx-coverage-col">
+                          <span className="v2-dx-coverage-k">打击覆盖</span>
+                          <strong className="v2-dx-coverage-v">
+                            克制 {helperCoverage.strongCount} 系 · 盲点 {helperCoverage.blockedCount} 系
+                          </strong>
+                        </div>
+                        <div className="v2-dx-coverage-partners">
+                          <span className="v2-dx-coverage-k">最佳补盲搭档</span>
+                          <div className="v2-dx-hl-orbs">
+                            {helperCoverage.partners.length > 0 ? (
+                              helperCoverage.partners.map((p) => (
+                                <ElementOrbBadge key={p.type} element={p.type} size={22} />
+                              ))
+                            ) : (
+                              <span className="v2-dx-hl-none">全系等倍覆盖</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="v2-dx-helper-samples">
+                        <div className="v2-dx-helper-samples-lbl">
+                          {TYPE_META[helperType].fullName}代表精灵（点看图鉴）
+                        </div>
+                        <div className="v2-dx-helper-samples-grid">
+                          {ALL_SPECIES.filter((sp) => sp.types.includes(helperType))
+                            .slice(0, 4)
+                            .map((sp) => (
+                              <button
+                                key={sp.id}
+                                type="button"
+                                className="v2-dx-sample-chip"
+                                style={getSunnyTile9SliceStyle(8, 5)}
+                                onClick={() => jumpToSpeciesId(sp.id)}
+                              >
+                                <img
+                                  src={assetUrl(getSpriteAssetPath(sp.id, false))}
+                                  alt={sp.name}
+                                  className="v2-dx-sample-img"
+                                  onError={(e) => applyLocalAssetFallback(e.currentTarget)}
+                                />
+                                <span>{sp.name}</span>
+                              </button>
+                            ))}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  {TYPE_INNATE_NOTE[helperType] && (
-                    <div className="v2-dx-innate-note">✦ {TYPE_INNATE_NOTE[helperType]}</div>
-                  )}
-                  <div className="v2-dx-tactic-tip">
-                    <strong>✦ 实战配队要点：</strong>
-                    {helperAnalysis.atkStrong.length > 0
-                      ? `面对 ${helperAnalysis.atkStrong.map((t) => `${t}系`).join('、')} 可打出 2× 压制`
-                      : '主打稳定等倍输出'}
-                    {helperAnalysis.defWeak.length > 0
-                      ? `；注意联防 ${helperAnalysis.defWeak.map((t) => `${t}系`).join('、')} 招式。`
-                      : '；属性弱点极少，适合作为队伍联防核心。'}
+
+                    <div className="v2-dx-helper-card" style={getSunnyTile9SliceStyle(14, 10)}>
+                      <div className="v2-dx-helper-head">
+                        <ElementOrbBadge element={helperType} size={28} />
+                        <h3>{TYPE_META[helperType].fullName} · 防守弱点与抗性</h3>
+                      </div>
+                      <div className="v2-dx-helper-rows">
+                        <div className="v2-dx-helper-row">
+                          <span className="v2-dx-hl-tag v2-dx-hl-tag--danger">2× 怕被克制</span>
+                          <div className="v2-dx-hl-orbs">
+                            {helperAnalysis.defWeak.length > 0 ? (
+                              helperAnalysis.defWeak.map((e) => (
+                                <ElementOrbBadge key={e} element={e} size={25} />
+                              ))
+                            ) : (
+                              <span className="v2-dx-hl-none">无属性弱点</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="v2-dx-helper-row">
+                          <span className="v2-dx-hl-tag v2-dx-hl-tag--resist">0.5× 受到减半</span>
+                          <div className="v2-dx-hl-orbs">
+                            {helperAnalysis.defResist.length > 0 ? (
+                              helperAnalysis.defResist.map((e) => (
+                                <ElementOrbBadge key={e} element={e} size={25} />
+                              ))
+                            ) : (
+                              <span className="v2-dx-hl-none">无抗性属性</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="v2-dx-helper-row">
+                          <span className="v2-dx-hl-tag v2-dx-hl-tag--imm">只受 1 伤</span>
+                          <div className="v2-dx-hl-orbs">
+                            {helperAnalysis.defImmune.length > 0 ? (
+                              helperAnalysis.defImmune.map((e) => (
+                                <ElementOrbBadge key={e} element={e} size={25} />
+                              ))
+                            ) : (
+                              <span className="v2-dx-hl-none">无免疫来袭</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="v2-dx-helper-skills">
+                        <div className="v2-dx-helper-samples-lbl">
+                          {TYPE_META[helperType].fullName}招牌招式一览
+                        </div>
+                        <div className="v2-dx-helper-skills-grid">
+                          {getSkillsByType(helperType)
+                            .slice()
+                            .sort((a, b) => b.power - a.power)
+                            .slice(0, 3)
+                            .map((sk) => (
+                              <div
+                                key={sk.id}
+                                className="v2-dx-helper-sk-card"
+                                style={getSunnyTile9SliceStyle(7, 5)}
+                              >
+                                <div className="v2-dx-helper-sk-top">
+                                  <ElementOrbBadge element={sk.type} size={18} />
+                                  <strong>{sk.name}</strong>
+                                </div>
+                                <span className="v2-dx-helper-sk-meta">
+                                  {sk.category} · {sk.power > 0 ? `威力 ${sk.power}` : `PP ${sk.pp}`}
+                                </span>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                      {TYPE_INNATE_NOTE[helperType] && (
+                        <div className="v2-dx-innate-note">✦ {TYPE_INNATE_NOTE[helperType]}</div>
+                      )}
+                      <div className="v2-dx-tactic-tip">
+                        <strong>✦ 实战配队要点：</strong>
+                        {helperAnalysis.atkStrong.length > 0
+                          ? `面对 ${helperAnalysis.atkStrong.map((t) => `${t}系`).join('、')} 可打出 2× 压制`
+                          : '主打稳定等倍输出'}
+                        {helperAnalysis.defWeak.length > 0
+                          ? `；注意联防 ${helperAnalysis.defWeak.map((t) => `${t}系`).join('、')} 招式。`
+                          : '；属性弱点极少，适合作为队伍联防核心。'}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* TAB 4: Collection Milestones & Real Reward Claiming */}
-          {tab === 'milestones' && (
-            <div className="v2-dx-milestones-wrap">
-              <div className="v2-dx-ms-list">
-                {V2_POKEDEX_MILESTONES.map((m) => {
-                  const progress = Math.min(save.caughtSpecies.length, m.count);
-                  const pct = Math.round((progress / m.count) * 100);
-                  const claimed = claimedSet.has(m.count);
-                  const canClaim = save.caughtSpecies.length >= m.count && !claimed;
+          {/* Auxiliary Sub-Overlay 2: Collection Milestones (`收集奖励`) */}
+          {activeOverlay === 'milestones' && (
+            <div
+              className="v2-dx-sub-scrim"
+              data-v2-dex-overlay="milestones"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setActiveOverlay(null);
+              }}
+            >
+              <div className="v2-dx-sub-sheet" style={getSunnyTile9SliceStyle(20, 14)}>
+                <div className="v2-dx-sub-head">
+                  <div className="v2-dx-sub-title-row">
+                    <img
+                      src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')}
+                      alt=""
+                      className="v2-dx-sub-ic"
+                      aria-hidden="true"
+                    />
+                    <h3>图鉴收集奖励</h3>
+                    <span className="v2-dx-sub-progress">
+                      当前已收服 <strong>{ownedCount}</strong> / {ALL_SPECIES.length} 种
+                    </span>
+                  </div>
+                  <div className="v2-dx-sub-actions">
+                    {claimableMilestones.length >= 2 && (
+                      <ActionPlateButton
+                        tone="gold"
+                        size="sm"
+                        label={`一键领取 (${claimableMilestones.length})`}
+                        onClick={handleClaimAllMilestones}
+                      />
+                    )}
+                    <DexPill
+                      label="返回图鉴"
+                      tone="sky"
+                      onClick={() => {
+                        audio.playSfx('click');
+                        setActiveOverlay(null);
+                      }}
+                    />
+                  </div>
+                </div>
 
-                  return (
-                    <div
-                      key={m.count}
-                      className={`v2-dx-ms-card${canClaim ? ' v2-dx-ms-card--ready' : ''}`}
-                      style={getSunnyTile9SliceStyle(11, 8)}
-                    >
-                      <div className="v2-dx-ms-left">
-                        <div className="v2-dx-ms-head">
-                          <strong>{m.title}</strong>
-                          <span className="v2-dx-ms-req">
-                            收服 {progress} / {m.count} 种精灵
-                          </span>
-                        </div>
-                        <div className="v2-dx-bar-track">
-                          <div className="v2-dx-bar-fill" style={{ width: `${pct}%` }} />
-                        </div>
-                        <div className="v2-dx-ms-rewards">
-                          <span className="v2-dx-ms-reward-pill">
-                            <img
-                              src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')}
-                              alt=""
-                              className="v2-dx-ms-ic"
-                            />
-                            {m.pearls.toLocaleString()} 珍珠
-                          </span>
-                          {m.items.map((it) => {
-                            const def = ITEMS[it.itemId];
-                            return (
-                              <span key={it.itemId} className="v2-dx-ms-reward-pill">
-                                {def?.iconPath && (
-                                  <img
-                                    src={assetUrl(def.iconPath)}
-                                    alt=""
-                                    className="v2-dx-ms-ic"
-                                  />
-                                )}
-                                {def?.name ?? it.itemId} ×{it.count}
+                <div className="v2-dx-milestones-wrap">
+                  <div className="v2-dx-ms-list">
+                    {V2_POKEDEX_MILESTONES.map((m) => {
+                      const progress = Math.min(ownedCount, m.count);
+                      const pct = Math.round((progress / m.count) * 100);
+                      const claimed = claimedSet.has(m.count);
+                      const canClaim = ownedCount >= m.count && !claimed;
+
+                      return (
+                        <div
+                          key={m.count}
+                          className={`v2-dx-ms-card${canClaim ? ' v2-dx-ms-card--ready' : ''}`}
+                          style={getSunnyTile9SliceStyle(11, 8)}
+                        >
+                          <div className="v2-dx-ms-left">
+                            <div className="v2-dx-ms-head">
+                              <strong>{m.title}</strong>
+                              <span className="v2-dx-ms-req">
+                                收服 {progress} / {m.count} 种精灵
                               </span>
-                            );
-                          })}
-                        </div>
-                      </div>
+                            </div>
+                            <div className="v2-dx-bar-track">
+                              <div className="v2-dx-bar-fill" style={{ width: `${pct}%` }} />
+                            </div>
+                            <div className="v2-dx-ms-rewards">
+                              <span className="v2-dx-ms-reward-pill">
+                                <img
+                                  src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')}
+                                  alt=""
+                                  className="v2-dx-ms-ic"
+                                />
+                                {m.pearls.toLocaleString()} 珍珠
+                              </span>
+                              {m.items.map((it) => {
+                                const def = ITEMS[it.itemId];
+                                return (
+                                  <span key={it.itemId} className="v2-dx-ms-reward-pill">
+                                    {def?.iconPath && (
+                                      <img
+                                        src={assetUrl(def.iconPath)}
+                                        alt=""
+                                        className="v2-dx-ms-ic"
+                                      />
+                                    )}
+                                    {def?.name ?? it.itemId} ×{it.count}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
 
-                      <div className="v2-dx-ms-right">
-                        {claimed ? (
-                          <div className="v2-dx-seal v2-dx-seal--done">
-                            <span className="v2-dx-pill-art" aria-hidden="true">
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-dx-pill-cap" />
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-dx-pill-mid" />
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-dx-pill-cap" />
-                            </span>
-                            <span className="v2-dx-seal-txt">✓ 已领取</span>
+                          <div className="v2-dx-ms-right">
+                            {claimed ? (
+                              <div className="v2-dx-seal v2-dx-seal--done">
+                                <span className="v2-dx-pill-art" aria-hidden="true">
+                                  <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-dx-pill-cap" />
+                                  <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-dx-pill-mid" />
+                                  <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-dx-pill-cap" />
+                                </span>
+                                <span className="v2-dx-seal-txt">✓ 已领取</span>
+                              </div>
+                            ) : canClaim ? (
+                              <ActionPlateButton
+                                tone="gold"
+                                size="sm"
+                                label="领取奖励"
+                                dataAttrs={{ 'data-v2-dex-claim': String(m.count) }}
+                                onClick={() => handleClaimMilestone(m)}
+                              />
+                            ) : (
+                              <div className="v2-dx-seal v2-dx-seal--lock">
+                                <span className="v2-dx-pill-art" aria-hidden="true">
+                                  <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-dx-pill-cap" />
+                                  <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-dx-pill-mid" />
+                                  <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-dx-pill-cap" />
+                                </span>
+                                <span className="v2-dx-seal-txt">差 {m.count - progress} 种</span>
+                              </div>
+                            )}
                           </div>
-                        ) : canClaim ? (
-                          <ActionPlateButton
-                            tone="gold"
-                            size="sm"
-                            label="领取奖励"
-                            dataAttrs={{ 'data-v2-dex-claim': String(m.count) }}
-                            onClick={() => handleClaimMilestone(m)}
-                          />
-                        ) : (
-                          <div className="v2-dx-seal v2-dx-seal--lock">
-                            <span className="v2-dx-pill-art" aria-hidden="true">
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-dx-pill-cap" />
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-dx-pill-mid" />
-                              <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-dx-pill-cap" />
-                            </span>
-                            <span className="v2-dx-seal-txt">待达成 · 差 {m.count - progress} 种</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           )}

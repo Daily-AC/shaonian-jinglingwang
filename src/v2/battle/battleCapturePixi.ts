@@ -406,7 +406,7 @@ function spawnCalloutRibbon(
   reduced: boolean,
 ): void {
   const group = new Container();
-  group.position.set(reduced ? 360 : -220, 150);
+  group.position.set(reduced ? 360 : -220, 204);
   group.alpha = 0;
   layer.addChild(group);
 

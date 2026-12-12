@@ -70,6 +70,9 @@ export interface OverworldV2Props {
   hideHud?: boolean;
   onStartWildBattle: (enc: WildOverworldEncounter) => void;
   onOpenEvWorkshop: () => void;
+  onOpenHomeFeature?: (
+    feature: 'wheel' | 'iv' | 'nature' | 'charm' | 'breed' | 'badges' | 'daily' | 'hatchery',
+  ) => void;
   onOpenHealMachine?: () => void;
   onOpenHatchery?: () => void;
   onOpenDailyRewards?: () => void;
@@ -78,6 +81,7 @@ export interface OverworldV2Props {
   onOpenCostume?: () => void;
   onOpenStampShop?: () => void;
   onGainPearls?: (amount: number) => void;
+  onGainStamps?: (amount: number) => void;
   onExitToHub: () => void;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
 }
@@ -154,6 +158,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   hideHud = false,
   onStartWildBattle,
   onOpenEvWorkshop,
+  onOpenHomeFeature,
   onOpenHealMachine,
   onOpenHatchery,
   onOpenDailyRewards,
@@ -162,6 +167,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   onOpenCostume,
   onOpenStampShop,
   onGainPearls,
+  onGainStamps,
   onExitToHub,
   onStageReady,
 }) => {
@@ -366,6 +372,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onOpenCostume,
     onOpenStampShop,
     onGainPearls,
+    onGainStamps,
     showToast,
     claimedEggs,
     markSpotClaimed,
@@ -383,6 +390,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onOpenCostume,
     onOpenStampShop,
     onGainPearls,
+    onGainStamps,
     showToast,
     claimedEggs,
     markSpotClaimed,
@@ -500,6 +508,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
             });
           }
           if (spot.rewardStamps && spot.rewardStamps > 0) {
+            callbacksRef.current.onGainStamps?.(spot.rewardStamps);
             items.push({ kind: 'stamp', label: '邮票', amountText: `+${spot.rewardStamps}` });
           }
           setActiveReward({
@@ -1572,6 +1581,53 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           </div>
         )}
       </div>
+
+      {/* ==================== HOME RIGHT-EDGE SINGLE-PURPOSE ICON RAIL (2014 AUTHENTIC) ==================== */}
+      {isHome && !hideHud && !isDialogueOpen && onOpenHomeFeature && (
+        <aside
+          className="v2-ow-home-rail"
+          aria-label="我的小屋快捷设施"
+          data-testid="v2-ow-home-rail"
+        >
+          {(
+            [
+              { key: 'wheel', label: '努力转', icon: './assets/items/ev_fruit.png' },
+              { key: 'iv', label: '个体', icon: './assets/items/iv_stone.png' },
+              { key: 'nature', label: '性格', icon: './assets/items/nature_tonic.png' },
+              { key: 'charm', label: '护符', icon: './assets/items/quality_capsule.png' },
+              { key: 'breed', label: '繁殖', icon: './assets/items/egg_silver.png' },
+              { key: 'hatchery', label: '孵蛋', icon: './assets/items/egg_gold.png' },
+              { key: 'badges', label: '勋章', icon: './assets/v2/overworld/icon_top_events.png' },
+              { key: 'daily', label: '福利', icon: './assets/v2/overworld/icon_pearl_reward.png' },
+            ] as const
+          ).map((entry) => (
+            <button
+              key={entry.key}
+              type="button"
+              className="v2-ow-home-rail-btn"
+              data-testid={`v2-ow-home-${entry.key}`}
+              onClick={() => {
+                try {
+                  audio.playSfx('click');
+                } catch {
+                  // ignore
+                }
+                setOpenDrawer(null);
+                onOpenHomeFeature(entry.key);
+              }}
+            >
+              <img
+                src={assetUrl('./assets/v2/overworld/sunny_drawer_tile.png')}
+                alt=""
+                className="v2-ow-home-rail-bg"
+                aria-hidden="true"
+              />
+              <img src={assetUrl(entry.icon)} alt="" className="v2-ow-home-rail-icon" aria-hidden="true" />
+              <span className="v2-ow-home-rail-label">{entry.label}</span>
+            </button>
+          ))}
+        </aside>
+      )}
 
       {/* ==================== SINGLE-LINE PICKUP / STATUS TOAST (NEVER FOR NPC DIALOGUE) ==================== */}
       {toastMsg && !isDialogueOpen && (
