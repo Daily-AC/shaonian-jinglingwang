@@ -142,8 +142,13 @@ type V2ScreenMode =
   | 'hub'
   | 'phase0';
 
+function isProdLockdown(): boolean {
+  return import.meta.env.VITE_PROD_LOCKDOWN === '1';
+}
+
 function readInitialV2Mode(): V2ScreenMode {
   if (typeof window === 'undefined') return 'battle';
+  if (isProdLockdown()) return 'splash';
   const raw = new URLSearchParams(window.location.search).get('screen');
   if (raw === 'splash') return 'splash';
   if (raw === 'login') return 'login';
@@ -186,7 +191,7 @@ function readInitialV2Mode(): V2ScreenMode {
 }
 
 function readIsQaMode(): boolean {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined' || isProdLockdown()) return false;
   const params = new URLSearchParams(window.location.search);
   const screen = params.get('screen');
   return params.get('qa') === '1' || screen === 'hub' || screen === 'phase0';
@@ -197,7 +202,7 @@ function readInitialPartyOverlay(): {
   view: 'party' | 'storage' | 'skill_awaken';
   tab: PartyV2Tab;
 } {
-  if (typeof window === 'undefined') return { open: false, view: 'party', tab: 'info' };
+  if (typeof window === 'undefined' || isProdLockdown()) return { open: false, view: 'party', tab: 'info' };
   const params = new URLSearchParams(window.location.search);
   const rawScreen = params.get('screen');
   const rawTab = params.get('tab');
@@ -213,7 +218,7 @@ function readInitialDexOverlay(): {
   kind: 'none' | 'pokedex' | 'goals' | 'guide' | 'museum';
   tab: PokedexV2Tab;
 } {
-  if (typeof window === 'undefined') return { kind: 'none', tab: 'wiki' };
+  if (typeof window === 'undefined' || isProdLockdown()) return { kind: 'none', tab: 'wiki' };
   const params = new URLSearchParams(window.location.search);
   const rawScreen = params.get('screen');
   const rawTab = params.get('tab');
@@ -230,7 +235,7 @@ function readInitialWorkshopOverlay(): {
   kind: 'none' | 'workshop' | 'heal' | 'hatchery';
   tab: HomeWorkshopV2Tab;
 } {
-  if (typeof window === 'undefined') return { kind: 'none', tab: 'wheel' };
+  if (typeof window === 'undefined' || isProdLockdown()) return { kind: 'none', tab: 'wheel' };
   const params = new URLSearchParams(window.location.search);
   const rawScreen = params.get('screen');
   const rawTab = params.get('tab');
@@ -254,7 +259,7 @@ function readInitialShopOverlay(): {
   shopTab: 'supply' | 'growth' | 'sell';
   costumePreviewId?: string;
 } {
-  if (typeof window === 'undefined') return { kind: 'none', shopTab: 'supply' };
+  if (typeof window === 'undefined' || isProdLockdown()) return { kind: 'none', shopTab: 'supply' };
   const params = new URLSearchParams(window.location.search);
   const rawScreen = params.get('screen');
   const rawTab = params.get('tab');
