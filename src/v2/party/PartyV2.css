@@ -2197,6 +2197,11 @@
   filter: drop-shadow(0 6px 14px rgba(48, 28, 8, 0.34));
 }
 
+.v2-pt-toast--overworld {
+  bottom: auto;
+  top: calc(18px + var(--v2-inset-y, 0px));
+}
+
 .v2-pt-toast-cap {
   position: relative;
   height: 100%;

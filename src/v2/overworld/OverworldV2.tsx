@@ -51,6 +51,7 @@ export interface OverworldV2Props {
   playerName: string;
   playerGender: 'boy' | 'girl';
   followSpeciesId: string;
+  equippedCostumeId?: string;
   pearls: number;
   badgeCount: number;
   storyState: V2StoryState;
@@ -72,6 +73,10 @@ export interface OverworldV2Props {
   onOpenHealMachine?: () => void;
   onOpenHatchery?: () => void;
   onOpenDailyRewards?: () => void;
+  onOpenBag?: () => void;
+  onOpenShop?: () => void;
+  onOpenCostume?: () => void;
+  onOpenStampShop?: () => void;
   onGainPearls?: (amount: number) => void;
   onExitToHub: () => void;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
@@ -130,6 +135,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   playerName,
   playerGender,
   followSpeciesId,
+  equippedCostumeId,
   pearls,
   badgeCount,
   storyState,
@@ -151,6 +157,10 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   onOpenHealMachine,
   onOpenHatchery,
   onOpenDailyRewards,
+  onOpenBag,
+  onOpenShop,
+  onOpenCostume,
+  onOpenStampShop,
   onGainPearls,
   onExitToHub,
   onStageReady,
@@ -327,10 +337,21 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   useV2EscapeHatch('v2-ow-popovers-esc', hasPopoverOpen, closePopovers, 60);
   useV2EscapeHatch('v2-ow-exit-esc', true, onExitToHub, 36);
 
-  const avatarSrc =
-    playerGender === 'girl'
+  const costumeAvatarMap: Record<string, { boy: string; girl: string }> = {
+    cute_duck: { boy: './assets/npcs/costumes/boy_duck.png', girl: './assets/npcs/costumes/girl_duck.png' },
+    cool_guy: { boy: './assets/npcs/costumes/boy_cool.png', girl: './assets/npcs/costumes/girl_cool.png' },
+    sprite_knight: { boy: './assets/npcs/costumes/boy_knight.png', girl: './assets/npcs/costumes/girl_knight.png' },
+    ice_penguin: { boy: './assets/npcs/costumes/boy_penguin.png', girl: './assets/npcs/costumes/girl_penguin.png' },
+    king_crown: { boy: './assets/npcs/costumes/boy_king.png', girl: './assets/npcs/costumes/girl_king.png' },
+  };
+  const customAvatarEntry = equippedCostumeId ? costumeAvatarMap[equippedCostumeId] : undefined;
+  const avatarSrc = customAvatarEntry
+    ? customAvatarEntry[playerGender]
+    : playerGender === 'girl'
       ? './assets/v2/onboarding/trainer_girl_v2.png'
       : './assets/v2/onboarding/trainer_boy_v2.png';
+  const equippedCostumeRef = useRef(equippedCostumeId);
+  equippedCostumeRef.current = equippedCostumeId;
 
   // Latest callbacks in refs so PixiJS stage never remounts unnecessarily
   const callbacksRef = useRef({
@@ -340,6 +361,10 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onOpenHealMachine,
     onOpenHatchery,
     onOpenDailyRewards,
+    onOpenBag,
+    onOpenShop,
+    onOpenCostume,
+    onOpenStampShop,
     onGainPearls,
     showToast,
     claimedEggs,
@@ -353,6 +378,10 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onOpenHealMachine,
     onOpenHatchery,
     onOpenDailyRewards,
+    onOpenBag,
+    onOpenShop,
+    onOpenCostume,
+    onOpenStampShop,
     onGainPearls,
     showToast,
     claimedEggs,
@@ -373,6 +402,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       playerGender,
       playerName,
       followSpeciesId,
+      equippedCostumeId: equippedCostumeRef.current,
       quality: getV2QualityState(),
       onEnterPortal: (portal: PortalDef) => {
         try {
@@ -418,14 +448,25 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           callbacksRef.current.onOpenEvWorkshop();
           return;
         }
+        const alreadyClaimed = callbacksRef.current.claimedEggs.has(spot.id);
+        const hasRewards = Boolean((spot.rewardPearls ?? 0) > 0 || (spot.rewardStamps ?? 0) > 0);
+        if (spot.id === 'egg_home_wardrobe' || spot.action === 'costume') {
+          if (!alreadyClaimed && spot.rewardPearls && spot.rewardPearls > 0) {
+            callbacksRef.current.markSpotClaimed(spot.id);
+            callbacksRef.current.onGainPearls?.(spot.rewardPearls);
+            stageCtrlRef.current?.playRewardFlyToHud(7);
+          }
+          if (callbacksRef.current.onOpenCostume) {
+            callbacksRef.current.onOpenCostume();
+            return;
+          }
+        }
         const isHealingFacility =
           spot.id === 'egg_home_bed' ||
           spot.id === 'egg_sb_heal_machine' ||
           spot.id === 'egg_r15_sign' ||
           spot.action === 'heal' ||
           spot.action === 'hotspring';
-        const alreadyClaimed = callbacksRef.current.claimedEggs.has(spot.id);
-        const hasRewards = Boolean((spot.rewardPearls ?? 0) > 0 || (spot.rewardStamps ?? 0) > 0);
 
         // Unified healing feedback across ALL maps (Home Bed, Shanbei Heal Machine, Route 15 Hotspring)
         if (isHealingFacility) {
@@ -506,6 +547,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         return;
       }
       stageCtrlRef.current = ctrl;
+      void ctrl.setHeroCostume(equippedCostumeRef.current);
     });
 
     return () => {
@@ -527,6 +569,10 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   useEffect(() => {
     void stageCtrlRef.current?.setFollowPet(followSpeciesId);
   }, [followSpeciesId]);
+
+  useEffect(() => {
+    void stageCtrlRef.current?.setHeroCostume(equippedCostumeId);
+  }, [equippedCostumeId]);
 
   useEffect(() => {
     stageCtrlRef.current?.setQuality(quality);
@@ -694,7 +740,11 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         onSelect: () => {
           setActiveDialogueNpc(null);
           stageCtrlRef.current?.setDialogueActive(false);
-          showToast('邮票兑换所将在 5.1 商城模块开放，继续收集邮票吧！', 3400);
+          if (onOpenStampShop) {
+            onOpenStampShop();
+          } else {
+            showToast('比尔邮票屋即将开放！', 3000);
+          }
         },
       });
     }
@@ -787,6 +837,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onMapChange,
     onOpenEvWorkshop,
     onOpenHealMachine,
+    onOpenStampShop,
     onPlayStoryEpisode,
     showToast,
   ]);
@@ -1032,7 +1083,13 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         label: '背包',
         iconPath: './assets/v2/overworld/dock_bag.png',
         testId: 'v2-ow-dock-bag',
-        onClick: () => showToast('随身背包将在 5.1 道具商城模块开放！'),
+        onClick: () => {
+          if (onOpenBag) {
+            onOpenBag();
+          } else {
+            showToast('随身背包即将开放！');
+          }
+        },
       },
       {
         id: 'dex',
@@ -1052,18 +1109,30 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         label: '装扮',
         iconPath: './assets/v2/overworld/dock_costume.png',
         testId: 'v2-ow-dock-costume',
-        onClick: () => showToast('时尚制衣间将在 5.2 换装模块开放！'),
+        onClick: () => {
+          if (onOpenCostume) {
+            onOpenCostume();
+          } else {
+            showToast('时尚制衣间即将开放！');
+          }
+        },
       },
       {
         id: 'shop',
         label: '商城',
         iconPath: './assets/v2/overworld/dock_shop.png',
         testId: 'v2-ow-dock-shop',
-        onClick: () => showToast('趣丸岛道具商城将在 5.1 模块开放！'),
+        onClick: () => {
+          if (onOpenShop) {
+            onOpenShop();
+          } else {
+            showToast('趣丸道具商城即将开放！');
+          }
+        },
       },
       slot6,
     ];
-  }, [isHome, onMapChange, onOpenParty, onOpenPokedex, showToast]);
+  }, [isHome, onMapChange, onOpenBag, onOpenCostume, onOpenParty, onOpenPokedex, onOpenShop, showToast]);
 
   const questTag = activeEpisode.chapter === 0 ? activeEpisode.label : activeEpisode.code;
   const questLabel =

@@ -1,0 +1,1497 @@
+/* ============================================================================
+   Clean-Room V2 5.1-5.2 Sunlit Bag, Item Shop, Bill Stamp House & Costume Room
+   (`ShopBagV2.css`). Strict `.v2-sh-*` namespace. ZERO `backdrop-filter`,
+   ZERO `transition: all`, ZERO pure-CSS box chrome triplets, bright `#EFE4C6`
+   troughs, 100% Art Bible sunlit shonen daylight palette.
+   ============================================================================ */
+
+.v2-sh-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 68;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(18px + var(--v2-inset-y, 0px)) calc(24px + var(--v2-inset-x, 0px));
+  background: rgba(24, 72, 134, 0.3);
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', sans-serif;
+  user-select: none;
+}
+
+.v2-sh-shell {
+  position: relative;
+  width: min(1112px, calc(100% - 16px));
+  height: min(614px, calc(100% - 24px));
+  padding-top: 24px;
+  filter: drop-shadow(0 18px 34px rgba(48, 28, 8, 0.3));
+}
+
+.v2-sh-ribbon {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 316px;
+  height: 93px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.v2-sh-ribbon-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 10px rgba(48, 28, 8, 0.28));
+}
+
+.v2-sh-ribbon-title {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding-bottom: 14px;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #3e1f0d;
+  text-shadow: 0 1px 0 rgba(255, 253, 240, 0.94);
+  white-space: nowrap;
+}
+
+.v2-sh-close-btn {
+  position: absolute;
+  top: 8px;
+  right: -12px;
+  z-index: 9;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.v2-sh-close-btn:hover {
+  transform: scale(1.08);
+  filter: brightness(1.06);
+}
+
+.v2-sh-close-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-sh-board {
+  width: 100%;
+  height: 100%;
+  padding: 38px 12px 10px;
+  color: #3e1f0d;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ==================== Shared Painted 3-Slice Pill ==================== */
+
+.v2-sh-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0 12px;
+  min-width: 46px;
+  height: 29px;
+  transition: transform 110ms ease, filter 110ms ease;
+}
+
+.v2-sh-pill:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.v2-sh-pill:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.v2-sh-pill-art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  pointer-events: none;
+}
+
+.v2-sh-pill-cap {
+  flex: 0 0 auto;
+  height: 100%;
+  width: auto;
+  display: block;
+}
+
+.v2-sh-pill-mid {
+  flex: 1 1 0;
+  min-width: 4px;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+}
+
+.v2-sh-pill-txt {
+  position: relative;
+  z-index: 2;
+  font-size: 13px;
+  font-weight: 900;
+  color: #4a2a0d;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.v2-sh-pill--active .v2-sh-pill-art {
+  filter: sepia(0.35) saturate(2.5) hue-rotate(-14deg) brightness(1.04);
+}
+
+.v2-sh-pill--active .v2-sh-pill-txt {
+  color: #9a3412;
+}
+
+.v2-sh-pill--compact {
+  height: 26px;
+  padding: 0 10px;
+  min-width: 36px;
+}
+
+.v2-sh-pill--compact .v2-sh-pill-txt {
+  font-size: 12px;
+}
+
+/* ==================== Top Bar & Currency Pills ==================== */
+
+.v2-sh-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 0 4px;
+}
+
+.v2-sh-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.v2-sh-right-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.v2-sh-right-tools .v2-sh-curr-pill {
+  margin-left: 10px;
+}
+
+.v2-sh-currencies {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.v2-sh-curr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffdf4 0%, #f5e6bf 100%);
+  box-shadow: inset 0 0 0 1.6px #cfa256, 0 2px 4px rgba(62, 31, 13, 0.12);
+  font-size: 13px;
+  font-weight: 900;
+  color: #4a2a0d;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v2-sh-curr-pill--sky {
+  background: linear-gradient(180deg, #eef9ff 0%, #d2eeff 100%);
+  box-shadow: inset 0 0 0 1.6px #3894d8, 0 2px 4px rgba(12, 74, 110, 0.12);
+  color: #0c4a6e;
+}
+
+.v2-sh-curr-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-sh-nowrap {
+  white-space: nowrap;
+}
+
+.v2-sh-sec-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+}
+
+/* ==================== Comic Sticker Seals & Inline Toast ==================== */
+
+.v2-sh-comic-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #dcfce7 0%, #86efac 100%);
+  color: #14532d;
+  box-shadow:
+    inset 0 0 0 2px #3e1f0d,
+    inset 0 2px 0 rgba(255, 255, 255, 0.65),
+    0 3px 0 #3e1f0d;
+}
+
+.v2-sh-comic-seal--sm {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  box-shadow:
+    inset 0 0 0 1.8px #3e1f0d,
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 2px 0 #3e1f0d;
+}
+
+.v2-sh-comic-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 0 14px;
+  height: 30px;
+  background: linear-gradient(180deg, #ffe27a 0%, #f59e0b 100%);
+  box-shadow: inset 0 0 0 1.8px #3e1f0d, 0 2px 0 #3e1f0d;
+  color: #3e1f0d;
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+
+.v2-sh-comic-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.v2-sh-comic-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.v2-sh-comic-btn--sky {
+  background: linear-gradient(180deg, #e0f4ff 0%, #7dd3fc 100%);
+  color: #0c4a6e;
+}
+
+.v2-sh-comic-btn--coral {
+  background: linear-gradient(180deg, #fde68a 0%, #fb923c 100%);
+  color: #431407;
+}
+
+.v2-sh-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  box-shadow: inset 0 0 0 1.2px #d97706;
+  color: #92400e;
+  font-size: 11.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.v2-sh-tag--hot {
+  background: linear-gradient(180deg, #ff7849 0%, #e11d48 100%);
+  box-shadow: inset 0 0 0 1.4px #3e1f0d;
+  color: #fffdf4;
+}
+
+.v2-sh-tag--sky {
+  background: #e0f2fe;
+  box-shadow: inset 0 0 0 1.2px #0284c7;
+  color: #075985;
+}
+
+.v2-sh-tag--ok {
+  background: #dcfce7;
+  box-shadow: inset 0 0 0 1.2px #16a34a;
+  color: #166534;
+}
+
+.v2-sh-tag--muted {
+  background: #f5ecd7;
+  box-shadow: inset 0 0 0 1.2px #c2a577;
+  color: #7c5c36;
+}
+
+.v2-sh-inline-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 15;
+  padding: 7px 20px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffdf4 0%, #fde68a 100%);
+  box-shadow:
+    inset 0 0 0 2px #3e1f0d,
+    0 6px 16px rgba(62, 31, 13, 0.25);
+  color: #3e1f0d;
+  font-size: 13.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Inline High-Spend / Rare-Sell Confirmation Strip (ZERO native confirm!) */
+
+.v2-sh-confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fff7d6 0%, #fde08d 100%);
+  box-shadow: inset 0 0 0 2px #d97706, 0 3px 8px rgba(62, 31, 13, 0.14);
+  flex-shrink: 0;
+}
+
+.v2-sh-confirm-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #5a2a08;
+}
+
+.v2-sh-confirm-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+.v2-sh-confirm-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ==================== 1. BAG V2 (`随身背包`) ==================== */
+
+.v2-sh-bag-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 458px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.v2-sh-bag-left,
+.v2-sh-bag-right {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.v2-sh-bag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.v2-sh-bag-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.v2-sh-bag-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px 5px;
+  cursor: pointer;
+  color: #3e1f0d;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+
+.v2-sh-bag-slot:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+}
+
+.v2-sh-bag-slot--sel {
+  box-shadow: inset 0 0 0 2.5px #e67e22, 0 0 12px rgba(245, 158, 11, 0.35);
+  border-radius: 10px;
+}
+
+.v2-sh-bag-slot--empty {
+  border-radius: 10px;
+  background: rgba(239, 228, 198, 0.45);
+  box-shadow: inset 0 0 0 1.4px rgba(186, 152, 92, 0.38);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #b49a6c;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.v2-sh-slot-micro {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #fef3c7;
+  box-shadow: inset 0 0 0 1px #d97706;
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.v2-sh-slot-qty {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #3e1f0d;
+  color: #fff6cf;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-sh-slot-icon {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  display: block;
+  margin-top: 10px;
+  filter: drop-shadow(0 3px 4px rgba(62, 31, 13, 0.2));
+}
+
+.v2-sh-slot-name {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #3e1f0d;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-sh-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.v2-sh-pager-info {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #6b451c;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v2-sh-detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  flex-shrink: 0;
+}
+
+.v2-sh-detail-top {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.v2-sh-detail-well {
+  width: 66px;
+  height: 66px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 42% 35%, #fffef8 0%, #f7e4b4 100%);
+  box-shadow: inset 0 0 0 2px #d4a654, 0 3px 6px rgba(62, 31, 13, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v2-sh-detail-icon {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 3px 4px rgba(62, 31, 13, 0.22));
+}
+
+.v2-sh-detail-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v2-sh-detail-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v2-sh-detail-title-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.v2-sh-detail-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+}
+
+.v2-sh-detail-stack {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #92400e;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v2-sh-detail-desc {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #5c3a1a;
+  line-height: 1.38;
+}
+
+.v2-sh-ctrl-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(178, 132, 66, 0.4);
+  flex-wrap: wrap;
+}
+
+.v2-sh-ctrl-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: #6b451c;
+  white-space: nowrap;
+}
+
+.v2-sh-qty-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.v2-sh-step-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffe27a 0%, #f59e0b 100%);
+  box-shadow: inset 0 0 0 1.6px #3e1f0d;
+  color: #3e1f0d;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-sh-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.v2-sh-qty-val {
+  min-width: 34px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #3e1f0d;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-sh-chip-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.v2-sh-pet-sec {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-sh-pet-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.v2-sh-pet-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  text-align: left;
+  color: #3e1f0d;
+  cursor: pointer;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+
+.v2-sh-pet-card:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+}
+
+.v2-sh-pet-card--disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.v2-sh-pet-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fffef7 0%, #f5e2b5 100%);
+  box-shadow: inset 0 0 0 1.6px #cfa256;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v2-sh-pet-avatar img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-sh-pet-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.v2-sh-pet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.v2-sh-pet-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+}
+
+.v2-sh-pet-lv {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #8c5218;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v2-sh-bar-trough {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #efe4c6;
+  box-shadow: inset 0 1px 2px rgba(62, 31, 13, 0.16);
+  overflow: hidden;
+}
+
+.v2-sh-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22c55e 0%, #4ade80 100%);
+}
+
+.v2-sh-bar-fill--exp {
+  background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 100%);
+}
+
+.v2-sh-bar-fill--amber {
+  background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%);
+}
+
+.v2-sh-pet-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #6b451c;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-sh-pet-pop {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  z-index: 3;
+}
+
+/* ==================== 2. ITEM SHOP V2 (`趣丸道具商城`) ==================== */
+
+.v2-sh-shop-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v2-sh-shop-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.v2-sh-shop-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 11px;
+}
+
+.v2-sh-shop-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.v2-sh-shop-name {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+}
+
+.v2-sh-shop-card-mid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+}
+
+.v2-sh-shop-well {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 42% 35%, #fffef8 0%, #f6e4b4 100%);
+  box-shadow: inset 0 0 0 1.6px #d4a654;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v2-sh-shop-icon {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-sh-shop-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.v2-sh-shop-desc {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5c3a1a;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.v2-sh-shop-stock {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #8c5218;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-sh-shop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v2-sh-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #9a3412;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v2-sh-sell-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v2-sh-empty-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #7c5c36;
+}
+
+/* ==================== 3. BILL STAMP SHOP V2 (`比尔邮票屋`) ==================== */
+
+.v2-sh-bill-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 274px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.v2-sh-bill-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 10px 12px;
+}
+
+.v2-sh-bill-stage {
+  position: relative;
+  width: 100%;
+  height: 208px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v2-sh-bill-pedestal {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 214px;
+  height: 68px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.v2-sh-bill-shadow {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 112px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(94, 52, 16, 0.34) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.v2-sh-bill-portrait {
+  position: absolute;
+  bottom: 38px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-height: 164px;
+  width: auto;
+  object-fit: contain;
+  z-index: 2;
+  filter: drop-shadow(0 5px 8px rgba(62, 31, 13, 0.24));
+}
+
+.v2-sh-bill-name {
+  padding: 3px 16px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffdf4 0%, #f4e2b8 100%);
+  box-shadow: inset 0 0 0 1.6px #b58038;
+  color: #5a2e0a;
+  font-size: 13.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.v2-sh-bill-quote {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #fbf2d8;
+  box-shadow: inset 0 0 0 1.4px rgba(186, 138, 66, 0.55);
+  font-size: 12px;
+  font-weight: 800;
+  color: #5a3414;
+  line-height: 1.38;
+  text-align: center;
+}
+
+.v2-sh-blessing-card {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdf4 0%, #f6e7c2 100%);
+  box-shadow: inset 0 0 0 1.8px #d4a654;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-sh-blessing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #3e1f0d;
+}
+
+.v2-sh-blessing-desc {
+  font-size: 12px;
+  font-weight: 800;
+  color: #6b451c;
+  line-height: 1.32;
+}
+
+.v2-sh-bill-right {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v2-sh-lottery-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  flex-shrink: 0;
+}
+
+.v2-sh-lottery-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.v2-sh-lottery-well {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fffdf4 0%, #fde68a 100%);
+  box-shadow: inset 0 0 0 2px #d97706;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v2-sh-lottery-icon {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-sh-lottery-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.v2-sh-lottery-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #3e1f0d;
+}
+
+.v2-sh-lottery-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b451c;
+}
+
+.v2-sh-stamp-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.v2-sh-stamp-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+}
+
+.v2-sh-stamp-well {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 40% 35%, #fffdf4 0%, #f6e4b4 100%);
+  box-shadow: inset 0 0 0 1.6px #d4a654;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v2-sh-stamp-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v2-sh-stamp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v2-sh-stamp-name {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+}
+
+.v2-sh-stamp-desc {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5c3a1a;
+  line-height: 1.28;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-sh-stamp-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #9a3412;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-sh-stamp-owned {
+  color: #7c5c36;
+  font-weight: 800;
+}
+
+/* ==================== 4. COSTUME ROOM V2 (`时尚制衣间`) ==================== */
+
+.v2-sh-costume-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 332px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.v2-sh-mirror-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.v2-sh-mirror-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.v2-sh-gender-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.v2-sh-mirror-stage {
+  position: relative;
+  width: 100%;
+  height: 248px;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 42%, #fffef8 0%, #eaf6ff 56%, #d4ecff 100%);
+  box-shadow: inset 0 0 0 1.8px rgba(72, 148, 212, 0.35);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.v2-sh-mirror-pedestal {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 224px;
+  height: 68px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.v2-sh-mirror-shadow {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 104px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(62, 31, 13, 0.32) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.v2-sh-mirror-hero {
+  position: absolute;
+  bottom: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-height: 168px;
+  width: auto;
+  object-fit: contain;
+  z-index: 2;
+  filter: drop-shadow(0 6px 10px rgba(48, 28, 8, 0.24));
+}
+
+.v2-sh-mirror-charm {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 3;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff5b8 0%, #f59e0b 100%);
+  box-shadow: inset 0 0 0 1.6px #3e1f0d;
+  color: #3e1f0d;
+  font-size: 11.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-sh-mirror-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.v2-sh-mirror-name {
+  font-size: 17px;
+  font-weight: 900;
+  color: #3e1f0d;
+}
+
+.v2-sh-mirror-bonus {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  box-shadow: inset 0 0 0 1.4px #0284c7;
+  color: #075985;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.v2-sh-mirror-desc {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5c3a1a;
+  line-height: 1.35;
+}
+
+.v2-sh-mirror-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.v2-sh-mirror-cost {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #9a3412;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v2-sh-rack-grid {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.v2-sh-costume-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 9px;
+  cursor: pointer;
+  color: #3e1f0d;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+
+.v2-sh-costume-card:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+}
+
+.v2-sh-costume-card--sel {
+  box-shadow:
+    inset 0 0 0 3px #d97706,
+    0 0 0 2px #fff7d6,
+    0 5px 14px rgba(217, 119, 6, 0.38);
+  border-radius: 12px;
+  filter: saturate(1.08);
+}
+
+.v2-sh-costume-card--eq {
+  box-shadow:
+    inset 0 0 0 3px #16a34a,
+    0 0 0 2px #ecfdf5,
+    0 4px 12px rgba(22, 163, 74, 0.28);
+  border-radius: 12px;
+}
+
+.v2-sh-costume-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.v2-sh-costume-stage {
+  position: relative;
+  width: 100%;
+  height: 132px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.v2-sh-costume-pedestal {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 124px;
+  height: 36px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.v2-sh-costume-shadow {
+  position: absolute;
+  bottom: 21px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(62, 31, 13, 0.3) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.v2-sh-costume-img {
+  position: absolute;
+  bottom: 23px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-height: 104px;
+  width: auto;
+  object-fit: contain;
+  z-index: 2;
+  filter: drop-shadow(0 4px 6px rgba(62, 31, 13, 0.2));
+}
+
+.v2-sh-costume-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+}
+
+.v2-sh-costume-bonus {
+  font-size: 11px;
+  font-weight: 800;
+  color: #0369a1;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-sh-costume-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #9a3412;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v2-sh-starburst {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.v2-sh-starburst-txt {
+  position: relative;
+  z-index: 2;
+  font-size: 11.5px;
+  font-weight: 900;
+  line-height: 1;
+}

@@ -85,6 +85,7 @@ export interface MountOverworldStageOptions {
   playerGender: 'boy' | 'girl';
   playerName: string;
   followSpeciesId: string;
+  equippedCostumeId?: string;
   quality: V2QualityState;
   onEnterPortal: (portal: PortalDef) => void;
   onInteractNpc: (npc: NpcDef) => void;
@@ -96,6 +97,14 @@ export interface MountOverworldStageOptions {
 const HERO_TARGET_H = 150;
 const NPC_TARGET_H = 152;
 const WILD_TARGET_H = 88;
+
+const OVERWORLD_COSTUME_SPRITES: Record<string, { boy: string; girl: string }> = {
+  cute_duck: { boy: './assets/npcs/costumes/boy_duck.png', girl: './assets/npcs/costumes/girl_duck.png' },
+  cool_guy: { boy: './assets/npcs/costumes/boy_cool.png', girl: './assets/npcs/costumes/girl_cool.png' },
+  sprite_knight: { boy: './assets/npcs/costumes/boy_knight.png', girl: './assets/npcs/costumes/girl_knight.png' },
+  ice_penguin: { boy: './assets/npcs/costumes/boy_penguin.png', girl: './assets/npcs/costumes/girl_penguin.png' },
+  king_crown: { boy: './assets/npcs/costumes/boy_king.png', girl: './assets/npcs/costumes/girl_king.png' },
+};
 
 function resolveFollowPetTargetHeight(speciesId: string): number {
   const sp = getSpecies(speciesId);
@@ -110,6 +119,7 @@ export interface OverworldStageController {
   readonly backend: V2RendererBackend;
   setMap: (mapId: MapId, spawnX?: number, spawnY?: number) => Promise<void>;
   setFollowPet: (speciesId: string) => Promise<void>;
+  setHeroCostume: (costumeId?: string) => Promise<void>;
   walkToLogicPoint: (lx: number, ly: number, onArrive?: () => void) => void;
   walkToPortal: (targetMap: MapId) => boolean;
   walkToNearestWild: () => boolean;
@@ -405,6 +415,7 @@ export async function mountOverworldStage(
       backend: 'canvas_fallback',
       setMap: async () => {},
       setFollowPet: async () => {},
+      setHeroCostume: async () => {},
       walkToLogicPoint: () => {},
       walkToPortal: () => false,
       walkToNearestWild: () => false,
@@ -442,6 +453,7 @@ export async function mountOverworldStage(
       backend: stageHandle.backend,
       setMap: async () => {},
       setFollowPet: async () => {},
+      setHeroCostume: async () => {},
       walkToLogicPoint: () => {},
       walkToPortal: () => false,
       walkToNearestWild: () => false,
@@ -509,6 +521,7 @@ export async function mountOverworldStage(
       backend: stageHandle.backend,
       setMap: async () => {},
       setFollowPet: async () => {},
+      setHeroCostume: async () => {},
       walkToLogicPoint: () => {},
       walkToPortal: () => false,
       walkToNearestWild: () => false,
@@ -601,6 +614,7 @@ export async function mountOverworldStage(
         backend: stageHandle.backend,
         setMap: async () => {},
         setFollowPet: async () => {},
+        setHeroCostume: async () => {},
         walkToLogicPoint: () => {},
         walkToPortal: () => false,
         walkToNearestWild: () => false,
@@ -660,6 +674,34 @@ export async function mountOverworldStage(
     heroNameLabel.position.set(placement.headX, placement.headTopY - 14);
   };
   updateHeroFrame(heroFrames.fIdle);
+
+  let customCostumeFrame: { tex: Texture; path: string } | null = null;
+  let costumeLoadSeq = 0;
+
+  const loadHeroCostumeVisual = async (costumeId?: string): Promise<void> => {
+    const seq = ++costumeLoadSeq;
+    const entry = costumeId ? OVERWORLD_COSTUME_SPRITES[costumeId] : undefined;
+    if (!entry) {
+      customCostumeFrame = null;
+      if (heroRig) {
+        heroRig.container.visible = true;
+        heroSprite.visible = false;
+      } else {
+        heroSprite.visible = true;
+        updateHeroFrame(heroFrames.fIdle);
+      }
+      return;
+    }
+    const path = entry[opts.playerGender];
+    const tex = await loadV2Texture(path);
+    if (destroyed || seq !== costumeLoadSeq || !tex) return;
+    customCostumeFrame = { tex, path };
+    if (heroRig) heroRig.container.visible = false;
+    heroSprite.visible = true;
+    updateHeroFrame(customCostumeFrame);
+  };
+
+  await loadHeroCostumeVisual(opts.equippedCostumeId);
 
   const loadFollowPetVisual = async (speciesId: string): Promise<void> => {
     const targetH = resolveFollowPetTargetHeight(speciesId);
@@ -1416,6 +1458,7 @@ export async function mountOverworldStage(
       backend: stageHandle.backend,
       setMap: async () => {},
       setFollowPet: async () => {},
+      setHeroCostume: async () => {},
       walkToLogicPoint: () => {},
       walkToPortal: () => false,
       walkToNearestWild: () => false,
@@ -1509,9 +1552,26 @@ export async function mountOverworldStage(
     const heroVx = (heroLx - prevHeroLx) / Math.max(0.001, dt);
     const heroVy = (heroLy - prevHeroLy) / Math.max(0.001, dt);
 
-    // Unified 360-degree 60 FPS side-front Rig2D (or complete 3-frame sprite walk) —
+    // Unified 360-degree 60 FPS side-front Rig2D, live equipped costume sprite, or 3-frame walk —
     // ZERO jarring 2-frame back-walk pop, ZERO 1-leg limping, ZERO 180-deg stop snap!
-    if (heroRig) {
+    if (customCostumeFrame) {
+      if (heroRig) heroRig.container.visible = false;
+      heroSprite.visible = true;
+      updateHeroFrame(customCostumeFrame);
+      if (moving) {
+        walkCyclePhase += dt * 9.0;
+        heroSprite.position.y = !quality.reducedMotionActive
+          ? -Math.abs(Math.sin(walkCyclePhase * Math.PI * 0.5)) * 5
+          : 0;
+      } else {
+        const breath = !quality.reducedMotionActive ? Math.sin(elapsed * 2.6) * 0.015 : 0;
+        heroSprite.scale.set(
+          (heroFacingLeft ? -heroScaleXBase : heroScaleXBase) * (1 - breath * 0.5),
+          heroScaleYBase * (1 + breath),
+        );
+        heroSprite.position.y = 0;
+      }
+    } else if (heroRig) {
       heroRig.container.visible = true;
       heroSprite.visible = false;
       heroRig.update({
@@ -1742,6 +1802,10 @@ export async function mountOverworldStage(
       if (destroyed) return;
       followSpeciesId = speciesId;
       await loadFollowPetVisual(speciesId);
+    },
+    setHeroCostume: async (costumeId) => {
+      if (destroyed) return;
+      await loadHeroCostumeVisual(costumeId);
     },
     walkToLogicPoint,
     walkToPortal: (targetMap) => {

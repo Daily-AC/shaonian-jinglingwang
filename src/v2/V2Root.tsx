@@ -92,6 +92,8 @@ import { PokedexV2, type PokedexV2Tab } from './dex/PokedexV2.tsx';
 import { GoalsV2, GuideV2, MuseumV2 } from './dex/GoalsAndGuideV2.tsx';
 import { HomeWorkshopV2, type HomeWorkshopV2Tab } from './workshop/HomeWorkshopV2.tsx';
 import { EggHatcheryV2, HealMachineV2 } from './workshop/HealAndHatcheryV2.tsx';
+import { BagV2, BillStampShopV2, ItemShopV2 } from './shop/BagAndShopV2.tsx';
+import { CostumeRoomV2 } from './shop/CostumeRoomV2.tsx';
 import {
   createV2ActiveSave,
   getV2FollowSpeciesId,
@@ -147,7 +149,11 @@ function readInitialV2Mode(): V2ScreenMode {
     raw === 'museum' ||
     raw === 'workshop' ||
     raw === 'heal' ||
-    raw === 'hatchery'
+    raw === 'hatchery' ||
+    raw === 'bag' ||
+    raw === 'shop' ||
+    raw === 'stamp_shop' ||
+    raw === 'costume'
   ) {
     return 'home_hud';
   }
@@ -217,6 +223,25 @@ function readInitialWorkshopOverlay(): {
   if (rawScreen === 'heal') return { kind: 'heal', tab: 'wheel' };
   if (rawScreen === 'hatchery') return { kind: 'hatchery', tab: 'wheel' };
   return { kind: 'none', tab: 'wheel' };
+}
+
+function readInitialShopOverlay(): {
+  kind: 'none' | 'bag' | 'shop' | 'stamp_shop' | 'costume';
+  shopTab: 'supply' | 'growth' | 'sell';
+  costumePreviewId?: string;
+} {
+  if (typeof window === 'undefined') return { kind: 'none', shopTab: 'supply' };
+  const params = new URLSearchParams(window.location.search);
+  const rawScreen = params.get('screen');
+  const rawTab = params.get('tab');
+  const shopTab: 'supply' | 'growth' | 'sell' =
+    rawTab === 'growth' || rawTab === 'sell' ? rawTab : 'supply';
+  const preview = params.get('preview') ?? undefined;
+  if (rawScreen === 'bag') return { kind: 'bag', shopTab };
+  if (rawScreen === 'shop') return { kind: 'shop', shopTab };
+  if (rawScreen === 'stamp_shop') return { kind: 'stamp_shop', shopTab };
+  if (rawScreen === 'costume') return { kind: 'costume', shopTab, costumePreviewId: preview };
+  return { kind: 'none', shopTab: 'supply' };
 }
 
 function readInitialMapId(mode: V2ScreenMode): MapId {
@@ -371,6 +396,7 @@ export const V2Root: React.FC = () => {
   const [partyOverlay, setPartyOverlay] = useState(() => readInitialPartyOverlay());
   const [dexOverlay, setDexOverlay] = useState(() => readInitialDexOverlay());
   const [workshopOverlay, setWorkshopOverlay] = useState(() => readInitialWorkshopOverlay());
+  const [shopOverlay, setShopOverlay] = useState(() => readInitialShopOverlay());
   const [v2ToastMsg, setV2ToastMsg] = useState<string | null>(null);
   const v2ToastTimerRef = useRef<number | null>(null);
   const showV2Toast = useCallback((msg: string) => {
@@ -968,6 +994,7 @@ export const V2Root: React.FC = () => {
             playerName={activeTrainer?.playerName ?? v2Save.playerName}
             playerGender={playerGender}
             followSpeciesId={followSpeciesId}
+            equippedCostumeId={v2Save.equippedCostumeId}
             pearls={v2Save.pearls}
             badgeCount={v2Save.badges.length + storyState.earnedBadges.length}
             storyState={storyState}
@@ -997,6 +1024,7 @@ export const V2Root: React.FC = () => {
               partyOverlay.open ||
               dexOverlay.kind !== 'none' ||
               workshopOverlay.kind !== 'none' ||
+              shopOverlay.kind !== 'none' ||
               worldMapOverlayOpen
             }
             onStartWildBattle={() => {
@@ -1009,6 +1037,10 @@ export const V2Root: React.FC = () => {
             onOpenHealMachine={() => setWorkshopOverlay({ kind: 'heal', tab: 'wheel' })}
             onOpenHatchery={() => setWorkshopOverlay({ kind: 'hatchery', tab: 'wheel' })}
             onOpenDailyRewards={() => setWorkshopOverlay({ kind: 'workshop', tab: 'daily' })}
+            onOpenBag={() => setShopOverlay({ kind: 'bag', shopTab: 'supply' })}
+            onOpenShop={() => setShopOverlay({ kind: 'shop', shopTab: 'supply' })}
+            onOpenCostume={() => setShopOverlay({ kind: 'costume', shopTab: 'supply' })}
+            onOpenStampShop={() => setShopOverlay({ kind: 'stamp_shop', shopTab: 'supply' })}
             onGainPearls={(amt) => setV2Save((prev) => ({ ...prev, pearls: prev.pearls + amt }))}
             onExitToHub={() => {
               setWorldMapOverlayOpen(false);
@@ -1251,8 +1283,67 @@ export const V2Root: React.FC = () => {
           />
         )}
 
+        {shopOverlay.kind === 'bag' && (
+          <BagV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onOpenParty={() => {
+              setShopOverlay({ kind: 'none', shopTab: 'supply' });
+              setPartyOverlay({ open: true, view: 'party', tab: 'info' });
+            }}
+            onOpenHatchery={() => {
+              setShopOverlay({ kind: 'none', shopTab: 'supply' });
+              setWorkshopOverlay({ kind: 'hatchery', tab: 'wheel' });
+            }}
+            onToast={showV2Toast}
+            onClose={() => setShopOverlay({ kind: 'none', shopTab: 'supply' })}
+          />
+        )}
+
+        {shopOverlay.kind === 'shop' && (
+          <ItemShopV2
+            key={`shop-${shopOverlay.shopTab}`}
+            save={v2Save}
+            initialTab={shopOverlay.shopTab}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onClose={() => setShopOverlay({ kind: 'none', shopTab: 'supply' })}
+          />
+        )}
+
+        {shopOverlay.kind === 'stamp_shop' && (
+          <BillStampShopV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onClose={() => setShopOverlay({ kind: 'none', shopTab: 'supply' })}
+          />
+        )}
+
+        {shopOverlay.kind === 'costume' && (
+          <CostumeRoomV2
+            save={v2Save}
+            initialPreviewId={shopOverlay.costumePreviewId}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onClose={() => setShopOverlay({ kind: 'none', shopTab: 'supply' })}
+          />
+        )}
+
         {v2ToastMsg && (
-          <div className="v2-pt-toast" role="status" aria-live="polite">
+          <div
+            className={`v2-pt-toast${
+              partyOverlay.open ||
+              dexOverlay.kind !== 'none' ||
+              workshopOverlay.kind !== 'none' ||
+              shopOverlay.kind !== 'none' ||
+              worldMapOverlayOpen
+                ? ''
+                : ' v2-pt-toast--overworld'
+            }`}
+            role="status"
+            aria-live="polite"
+          >
             <img
               src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')}
               alt=""
