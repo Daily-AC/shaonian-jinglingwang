@@ -304,6 +304,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const caughtBallIdRef = useRef<string | undefined>(undefined);
   const settlementRef = useRef<{
     outcome: 'win' | 'caught';
+    preExpHeroPet: SpriteInstance;
     updatedParty: SpriteInstance[];
     earnedExp: number;
     earnedPearls: number;
@@ -1092,6 +1093,15 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       skillPps: { ...pet.skillPps },
       charms: [...pet.charms],
     }));
+    const preExpLead = updatedParty[playerIdxRef.current] ?? updatedParty[0] ?? playerFighterRef.current.instance;
+    const preExpHeroPet: SpriteInstance = {
+      ...preExpLead,
+      ivs: { ...preExpLead.ivs },
+      evs: { ...preExpLead.evs },
+      skillIds: [...preExpLead.skillIds],
+      skillPps: { ...preExpLead.skillPps },
+      charms: [...preExpLead.charms],
+    };
 
     const pendingEvolveUids: string[] = [];
     let anyLeveledUp = false;
@@ -1118,6 +1128,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
     const computed = {
       outcome: (isCaught ? 'caught' : 'win') as 'win' | 'caught',
+      preExpHeroPet,
       updatedParty,
       earnedExp,
       earnedPearls,
@@ -1983,13 +1994,15 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         );
         const victorySummary: V2VictorySummary = {
           kind: outcome === 'captured' ? 'captured' : 'victory',
-          heroPet: s.heroPet,
+          heroPet: s.preExpHeroPet,
           enemyName: eSp.name,
           expGained: s.earnedExp,
           pearlsGained: s.earnedPearls,
           evPoolGained,
-          levelUp: s.leadLevelUp,
+          levelUp: null,
+          costumeBonus: playerCostumeBonus,
           capturedSpeciesId: outcome === 'captured' ? enemyFighter.instance.speciesId : undefined,
+          capturedLevel: outcome === 'captured' ? enemyFighter.instance.level : undefined,
           capturedIsShiny: outcome === 'captured' ? isSpriteShiny(enemyFighter.instance) : undefined,
           capturedBallPath: capturedBallPath ?? undefined,
           megaEligible: Boolean(matchedMega),

@@ -219,7 +219,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
     <BattleV2ErrorBoundary onError={() => onFallbackClassic?.()}>
       <div
         className="v2-viewport"
-        style={{ zIndex: 55 }}
+        style={{ zIndex: 1200 }}
         data-v2-root="1"
         data-v2-battle-bridge="1"
       >

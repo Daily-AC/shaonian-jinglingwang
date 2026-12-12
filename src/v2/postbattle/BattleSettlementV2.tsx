@@ -88,13 +88,14 @@ function resolveVictoryModel(summary: V2VictorySummary): ResolvedVictoryModel {
   }
 
   const beforePet = cloneSpriteInstance(summary.heroPet);
-  const beforeStats = calcStats(beforePet);
+  const beforeStats = calcStats(beforePet, summary.costumeBonus);
   const beforeNeed = Math.max(1, expForLevel(beforePet.level));
   const beforeExpRatio = Math.min(1, beforePet.exp / beforeNeed);
 
   const afterPet = cloneSpriteInstance(summary.heroPet);
-  const levelUp = summary.expGained > 0 ? addExp(afterPet, summary.expGained) : null;
-  const afterStats = calcStats(afterPet);
+  const levelUp =
+    summary.expGained > 0 ? addExp(afterPet, summary.expGained, summary.costumeBonus) : null;
+  const afterStats = calcStats(afterPet, summary.costumeBonus);
   const afterNeed = Math.max(1, expForLevel(afterPet.level));
   const afterExpRatio = Math.min(1, afterPet.exp / afterNeed);
 
@@ -363,26 +364,37 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
                 )}
               </div>
 
-              {/* Hero Name + Big Element Orb + Shiny Crown */}
+              {/* Hero / Captured Name + Big Element Orb + Shiny Crown */}
               <div className="v2-pb-hero-meta">
                 <ElementOrbBadge element={primaryEl} size={34} />
-                <span className="v2-pb-hero-name">{heroSp.name}</span>
+                <span className="v2-pb-hero-name">
+                  {summary.kind === 'captured' && summary.capturedSpeciesId
+                    ? displaySp.name
+                    : heroSp.name}
+                </span>
                 <img
                   src={assetUrl(
-                    heroShiny
+                    displayShiny
                       ? './assets/v2/battle/hud_star_rainbow.png'
                       : './assets/v2/battle/hud_star_gold.png',
                   )}
                   alt=""
                   className="v2-pb-crown-star"
                 />
-                <span className="v2-pb-hero-lv">Lv.{shownLevel}</span>
+                <span className="v2-pb-hero-lv">
+                  Lv.
+                  {summary.kind === 'captured' && summary.capturedLevel
+                    ? summary.capturedLevel
+                    : shownLevel}
+                </span>
               </div>
 
               {/* Animated EXP Bar */}
               <div className="v2-pb-exp-block">
                 <div className="v2-pb-exp-header">
-                  <span className="v2-pb-exp-label">经验值 EXP</span>
+                  <span className="v2-pb-exp-label">
+                    {summary.kind === 'captured' ? `${heroSp.name} 经验` : '经验值 EXP'}
+                  </span>
                   <span className="v2-pb-exp-gain">+{summary.expGained}</span>
                 </div>
                 <div className="v2-pb-exp-track">

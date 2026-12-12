@@ -45,7 +45,9 @@ export interface V2VictorySummary {
   pearlsGained: number;
   evPoolGained: number;
   levelUp: LevelUpGain | null;
+  costumeBonus?: import('../../data/types.ts').CostumeBonus;
   capturedSpeciesId?: string;
+  capturedLevel?: number;
   capturedIsShiny?: boolean;
   capturedBallPath?: string;
   megaEligible?: boolean;
