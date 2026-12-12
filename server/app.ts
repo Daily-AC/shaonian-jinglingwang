@@ -58,6 +58,7 @@ import {
 } from './quota/index.ts';
 import { AuthoritativeActionsEngine, createActionsRouteHandler } from './actions/index.ts';
 import { WorldPresenceHub, type WsTransport } from './wsHub.ts';
+import { createBotDiagRouteHandler } from './botDiag.ts';
 
 const AUTH_BODY_LIMIT_BYTES = 64 * 1024;
 const SAVE_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
@@ -301,6 +302,8 @@ export interface AppServerOptions {
   feedbackRateLimitWindowMs?: number;
   botFeedbackRateLimitMax?: number;
   botFeedbackRateLimitWindowMs?: number;
+  botDiagRateLimitMax?: number;
+  botDiagRateLimitWindowMs?: number;
   telemetryRateLimitMax?: number;
   telemetryRateLimitWindowMs?: number;
   heartbeatIntervalMs?: number;
@@ -435,6 +438,51 @@ function isAuthorizedAdmin(req: http.IncomingMessage): boolean {
   }
 
   return timingSafeSecretMatch(expected, candidate);
+}
+
+function isAuthorizedDiagBot(req: http.IncomingMessage): boolean {
+  const diagToken = process.env.SNJLW_DIAG_BOT_TOKEN;
+  const botToken = process.env.SNJLW_FEEDBACK_BOT_TOKEN;
+  const adminToken = process.env.SNJLW_ADMIN_TOKEN;
+  const configuredSecrets: string[] = [];
+  if (typeof diagToken === 'string' && diagToken.trim().length > 0) {
+    configuredSecrets.push(diagToken);
+  }
+  if (typeof botToken === 'string' && botToken.trim().length > 0) {
+    configuredSecrets.push(botToken);
+  }
+  if (typeof adminToken === 'string' && adminToken.trim().length > 0) {
+    configuredSecrets.push(adminToken);
+  }
+  if (configuredSecrets.length === 0) {
+    return false;
+  }
+
+  let candidate: string | null = null;
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string') {
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (match?.[1]) {
+      candidate = match[1].trim();
+    }
+  }
+  if (!candidate) {
+    const tokenHeader = req.headers['x-bot-token'];
+    if (typeof tokenHeader === 'string' && tokenHeader.trim().length > 0) {
+      candidate = tokenHeader.trim();
+    }
+  }
+  if (!candidate) {
+    return false;
+  }
+
+  let matched = false;
+  for (const secret of configuredSecrets) {
+    if (timingSafeSecretMatch(secret, candidate)) {
+      matched = true;
+    }
+  }
+  return matched;
 }
 
 function isAuthorizedFeedbackBot(req: http.IncomingMessage): boolean {
@@ -995,6 +1043,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   const feedbackRateLimitWindowMs = options.feedbackRateLimitWindowMs ?? 10 * 60_000;
   const botFeedbackRateLimitMax = options.botFeedbackRateLimitMax ?? 30;
   const botFeedbackRateLimitWindowMs = options.botFeedbackRateLimitWindowMs ?? 5 * 60_000;
+  const botDiagRateLimitMax = options.botDiagRateLimitMax ?? 60;
+  const botDiagRateLimitWindowMs = options.botDiagRateLimitWindowMs ?? 60_000;
   const telemetryRateLimitMax = options.telemetryRateLimitMax ?? 60;
   const telemetryRateLimitWindowMs = options.telemetryRateLimitWindowMs ?? 60_000;
   const heartbeatIntervalMs = options.heartbeatIntervalMs ?? 20_000;
@@ -1034,6 +1084,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     botFeedbackRateLimitWindowMs,
     now,
   );
+  const botDiagRateLimiter = new SlidingWindowRateLimiter(
+    botDiagRateLimitMax,
+    botDiagRateLimitWindowMs,
+    now,
+  );
   const telemetryRateLimiter = new SlidingWindowRateLimiter(
     telemetryRateLimitMax,
     telemetryRateLimitWindowMs,
@@ -1049,6 +1104,17 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     startedAtMs,
     dbPath,
     collector: opsMetrics,
+    now,
+    getWsOnlineCount: () => hub.getOnlineCount(),
+    getBuildId: () => buildId,
+  });
+
+  const handleBotDiagRoute = createBotDiagRouteHandler({
+    rawDb,
+    isAuthorized: isAuthorizedDiagBot,
+    consumeRateLimit: (req) => botDiagRateLimiter.consume(`bot-diag:${getClientIp(req)}`),
+    sendJson,
+    startedAtMs,
     now,
     getWsOnlineCount: () => hub.getOnlineCount(),
     getBuildId: () => buildId,
@@ -1857,6 +1923,18 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         },
       });
       return;
+    }
+
+    if (pathname.startsWith('/api/bot/diag/')) {
+      let searchParams: URLSearchParams;
+      try {
+        searchParams = new URL(req.url ?? pathname, 'http://localhost').searchParams;
+      } catch {
+        searchParams = new URLSearchParams();
+      }
+      if (handleBotDiagRoute(req, res, method, pathname, searchParams)) {
+        return;
+      }
     }
 
     if (method === 'POST' && pathname === '/api/telemetry') {
