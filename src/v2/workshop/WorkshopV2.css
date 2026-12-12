@@ -1694,8 +1694,20 @@
   filter: drop-shadow(0 0 6px rgba(248, 168, 18, 0.55));
 }
 
-.v2-wk-shield-svg {
-  flex: 0 0 auto;
+.v2-wk-badge-emblem {
+  flex: 0 0 60px;
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-wk-badge-emblem--earned {
+  filter: drop-shadow(0 3px 5px rgba(120, 62, 10, 0.34));
+}
+
+.v2-wk-badge-emblem--locked {
+  filter: grayscale(1) opacity(0.46) contrast(0.92);
 }
 
 .v2-wk-gym-info {

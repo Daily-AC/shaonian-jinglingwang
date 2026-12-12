@@ -1224,6 +1224,10 @@
   pointer-events: auto;
 }
 
+.v2-ow-home-rail--single {
+  grid-template-columns: 60px;
+}
+
 .v2-ow-home-rail-btn {
   position: relative;
   width: 62px;

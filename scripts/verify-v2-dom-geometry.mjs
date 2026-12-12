@@ -320,6 +320,17 @@ const ALL_ROUTES = [
   { id: 'shop_growth', url: '/?v2=1&screen=shop&tab=growth' },
   { id: 'stamp_shop', url: '/?v2=1&screen=stamp_shop' },
   { id: 'costume', url: '/?v2=1&screen=costume' },
+  { id: 'manor_hud', url: '/?v2=1&screen=world_hud&map=manor' },
+  { id: 'summon_circle', url: '/?v2=1&screen=summon_circle' },
+  { id: 'manor_farm', url: '/?v2=1&screen=manor_farm' },
+  { id: 'manor_cook', url: '/?v2=1&screen=manor_cook' },
+  { id: 'manor_flip', url: '/?v2=1&screen=manor_flip' },
+  { id: 'battle_center_hud', url: '/?v2=1&screen=world_hud&map=battle_center' },
+  { id: 'dream_tower', url: '/?v2=1&screen=dream_tower' },
+  { id: 'king_war', url: '/?v2=1&screen=king_war' },
+  { id: 'tianji', url: '/?v2=1&screen=tianji' },
+  { id: 'illusion', url: '/?v2=1&screen=illusion' },
+  { id: 'brawl', url: '/?v2=1&screen=brawl' },
 ];
 
 const VIEWPORTS = [

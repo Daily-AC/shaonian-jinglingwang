@@ -411,28 +411,28 @@ const CrownRow: React.FC<{ grade: number; size?: number }> = ({ grade, size = 18
   </span>
 );
 
-const GymShieldSvg: React.FC<{ color: string; earned: boolean }> = ({ color, earned }) => (
-  <svg width="48" height="54" viewBox="0 0 46 52" aria-hidden="true" className="v2-wk-shield-svg">
-    <path
-      d="M23 3 L41 10 V26 C41 37 33 44.5 23 49 C13 44.5 5 37 5 26 V10 Z"
-      fill={earned ? color : '#E8D9B5'}
-      stroke={earned ? '#3E1F0D' : '#9E7C4E'}
-      strokeWidth="2.4"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M23 7.5 L36.5 12.8 V25.4 C36.5 34.2 30.2 40.3 23 44 C15.8 40.3 9.5 34.2 9.5 25.4 V12.8 Z"
-      fill={earned ? '#FFFFFF' : '#F4E9CE'}
-      opacity={earned ? 0.24 : 0.45}
-    />
-    <polygon
-      points="23,14 25.6,20.5 32.5,21.1 27.3,25.6 28.9,32.3 23,28.7 17.1,32.3 18.7,25.6 13.5,21.1 20.4,20.5"
-      fill={earned ? '#FFE76B' : '#CBB386'}
-      stroke={earned ? '#5A2604' : '#9E7C4E'}
-      strokeWidth="1.5"
-      strokeLinejoin="round"
-    />
-  </svg>
+const GYM_BADGE_ART: Record<string, string> = {
+  badge_victory: './assets/v2/badges/badge_victory.png',
+  badge_flame: './assets/v2/badges/badge_flame.png',
+  badge_earth: './assets/v2/badges/badge_earth.png',
+  badge_forest: './assets/v2/badges/badge_forest.png',
+  badge_steel: './assets/v2/badges/badge_steel.png',
+  badge_elite_earth: './assets/v2/badges/badge_elite_earth.png',
+};
+
+const GymBadgeEmblem: React.FC<{ badgeId: string; badgeName: string; earned: boolean }> = ({
+  badgeId,
+  badgeName,
+  earned,
+}) => (
+  <img
+    src={assetUrl(GYM_BADGE_ART[badgeId] ?? './assets/v2/badges/badge_victory.png')}
+    alt={badgeName}
+    width={60}
+    height={60}
+    draggable={false}
+    className={`v2-wk-badge-emblem${earned ? ' v2-wk-badge-emblem--earned' : ' v2-wk-badge-emblem--locked'}`}
+  />
 );
 
 const CharmGemSvg: React.FC<{ color: string; stat: StatKey; size?: number }> = ({
@@ -2382,7 +2382,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                           className={`v2-wk-gym-card${earned ? ' v2-wk-gym-card--earned' : ''}`}
                           style={getSunnyTile9SliceStyle(12, 8)}
                         >
-                          <GymShieldSvg color={gym.badgeColor} earned={earned} />
+                          <GymBadgeEmblem badgeId={gym.badgeId} badgeName={gym.badgeName} earned={earned} />
                           <div className="v2-wk-gym-info">
                             <div className="v2-wk-gym-head">
                               <strong>{gym.badgeName}</strong>

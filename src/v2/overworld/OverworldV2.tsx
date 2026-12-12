@@ -73,6 +73,8 @@ export interface OverworldV2Props {
   onOpenHomeFeature?: (
     feature: 'wheel' | 'iv' | 'nature' | 'charm' | 'breed' | 'badges' | 'daily' | 'hatchery',
   ) => void;
+  onOpenManorFeature?: (feature: 'summon' | 'farm' | 'cook' | 'flip') => void;
+  onOpenBattleCenter?: (mode: 'king_war' | 'dream_tower' | 'tianji' | 'illusion' | 'brawl') => void;
   onOpenHealMachine?: () => void;
   onOpenHatchery?: () => void;
   onOpenDailyRewards?: () => void;
@@ -159,6 +161,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
   onStartWildBattle,
   onOpenEvWorkshop,
   onOpenHomeFeature,
+  onOpenManorFeature,
+  onOpenBattleCenter,
   onOpenHealMachine,
   onOpenHatchery,
   onOpenDailyRewards,
@@ -364,6 +368,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onMapChange,
     onStartWildBattle,
     onOpenEvWorkshop,
+    onOpenManorFeature,
+    onOpenBattleCenter,
     onOpenHealMachine,
     onOpenHatchery,
     onOpenDailyRewards,
@@ -382,6 +388,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     onMapChange,
     onStartWildBattle,
     onOpenEvWorkshop,
+    onOpenManorFeature,
+    onOpenBattleCenter,
     onOpenHealMachine,
     onOpenHatchery,
     onOpenDailyRewards,
@@ -454,6 +462,22 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         }
         if (spot.action === 'ev_workshop') {
           callbacksRef.current.onOpenEvWorkshop();
+          return;
+        }
+        if (spot.action === 'summon_altar' && callbacksRef.current.onOpenManorFeature) {
+          callbacksRef.current.onOpenManorFeature('summon');
+          return;
+        }
+        if (spot.action === 'manor_farm' && callbacksRef.current.onOpenManorFeature) {
+          callbacksRef.current.onOpenManorFeature('farm');
+          return;
+        }
+        if (spot.action === 'manor_cook' && callbacksRef.current.onOpenManorFeature) {
+          callbacksRef.current.onOpenManorFeature('cook');
+          return;
+        }
+        if (spot.action === 'manor_games' && callbacksRef.current.onOpenManorFeature) {
+          callbacksRef.current.onOpenManorFeature('flip');
           return;
         }
         const alreadyClaimed = callbacksRef.current.claimedEggs.has(spot.id);
@@ -809,12 +833,38 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     }
 
     if (
-      npc.action === 'boss_challenge' ||
       npc.action === 'king_war' ||
       npc.action === 'brawl' ||
       npc.action === 'tower' ||
+      npc.action === 'tianji' ||
       npc.action === 'illusion'
     ) {
+      const modeMap: Record<
+        'king_war' | 'brawl' | 'tower' | 'tianji' | 'illusion',
+        { mode: 'king_war' | 'dream_tower' | 'tianji' | 'illusion' | 'brawl'; label: string }
+      > = {
+        king_war: { mode: 'king_war', label: '进入王者之战' },
+        tower: { mode: 'dream_tower', label: '进入梦幻之塔' },
+        tianji: { mode: 'tianji', label: '进入田忌赛马' },
+        illusion: { mode: 'illusion', label: '进入幻象大作战' },
+        brawl: { mode: 'brawl', label: '进入精灵大乱斗' },
+      };
+      const target = modeMap[npc.action];
+      list.push({
+        id: `arena_${target.mode}`,
+        label: target.label,
+        primary: true,
+        onSelect: () => {
+          setActiveDialogueNpc(null);
+          stageCtrlRef.current?.setDialogueActive(false);
+          if (onOpenBattleCenter) {
+            onOpenBattleCenter(target.mode);
+          } else {
+            showToast('对战中心挑战即将开启！', 2800);
+          }
+        },
+      });
+    } else if (npc.action === 'boss_challenge') {
       list.push({
         id: 'challenge',
         label: '挑战切磋',
@@ -822,7 +872,11 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         onSelect: () => {
           setActiveDialogueNpc(null);
           stageCtrlRef.current?.setDialogueActive(false);
-          showToast('挑战赛与高难试炼将在 4.3 道馆与挑战大厅开放！', 3200);
+          if (onOpenBattleCenter) {
+            onOpenBattleCenter('king_war');
+          } else {
+            showToast('强敌挑战即将开启！', 2800);
+          }
         },
       });
     }
@@ -845,6 +899,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     mapId,
     onMapChange,
     onOpenEvWorkshop,
+    onOpenBattleCenter,
     onOpenHealMachine,
     onOpenStampShop,
     onPlayStoryEpisode,
@@ -1614,6 +1669,93 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
                 }
                 setOpenDrawer(null);
                 onOpenHomeFeature(entry.key);
+              }}
+            >
+              <img
+                src={assetUrl('./assets/v2/overworld/sunny_drawer_tile.png')}
+                alt=""
+                className="v2-ow-home-rail-bg"
+                aria-hidden="true"
+              />
+              <img src={assetUrl(entry.icon)} alt="" className="v2-ow-home-rail-icon" aria-hidden="true" />
+              <span className="v2-ow-home-rail-label">{entry.label}</span>
+            </button>
+          ))}
+        </aside>
+      )}
+
+      {/* ==================== MANOR RIGHT-EDGE SINGLE-PURPOSE ICON RAIL ==================== */}
+      {mapId === 'manor' && !hideHud && !isDialogueOpen && onOpenManorFeature && (
+        <aside
+          className="v2-ow-home-rail v2-ow-home-rail--single"
+          aria-label="精灵庄园快捷设施"
+          data-testid="v2-ow-manor-rail"
+        >
+          {(
+            [
+              { key: 'summon', label: '召唤阵', icon: './assets/items/quality_capsule.png' },
+              { key: 'farm', label: '种植田', icon: './assets/items/ev_fruit.png' },
+              { key: 'cook', label: '厨房', icon: './assets/items/donut_mid.png' },
+              { key: 'flip', label: '翻牌', icon: './assets/v2/overworld/icon_top_events.png' },
+            ] as const
+          ).map((entry) => (
+            <button
+              key={entry.key}
+              type="button"
+              className="v2-ow-home-rail-btn"
+              data-testid={`v2-ow-manor-${entry.key}`}
+              onClick={() => {
+                try {
+                  audio.playSfx('click');
+                } catch {
+                  // ignore
+                }
+                setOpenDrawer(null);
+                onOpenManorFeature(entry.key);
+              }}
+            >
+              <img
+                src={assetUrl('./assets/v2/overworld/sunny_drawer_tile.png')}
+                alt=""
+                className="v2-ow-home-rail-bg"
+                aria-hidden="true"
+              />
+              <img src={assetUrl(entry.icon)} alt="" className="v2-ow-home-rail-icon" aria-hidden="true" />
+              <span className="v2-ow-home-rail-label">{entry.label}</span>
+            </button>
+          ))}
+        </aside>
+      )}
+
+      {/* ==================== BATTLE CENTER RIGHT-EDGE SINGLE-PURPOSE ICON RAIL ==================== */}
+      {mapId === 'battle_center' && !hideHud && !isDialogueOpen && onOpenBattleCenter && (
+        <aside
+          className="v2-ow-home-rail v2-ow-home-rail--single"
+          aria-label="对战中心五大赛事"
+          data-testid="v2-ow-arena-rail"
+        >
+          {(
+            [
+              { key: 'king_war', label: '王者战', icon: './assets/v2/badges/badge_victory.png' },
+              { key: 'dream_tower', label: '梦幻塔', icon: './assets/v2/badges/badge_elite_earth.png' },
+              { key: 'tianji', label: '田忌赛', icon: './assets/v2/badges/badge_earth.png' },
+              { key: 'illusion', label: '幻象战', icon: './assets/v2/badges/badge_steel.png' },
+              { key: 'brawl', label: '大乱斗', icon: './assets/v2/badges/badge_flame.png' },
+            ] as const
+          ).map((entry) => (
+            <button
+              key={entry.key}
+              type="button"
+              className="v2-ow-home-rail-btn"
+              data-testid={`v2-ow-arena-${entry.key}`}
+              onClick={() => {
+                try {
+                  audio.playSfx('click');
+                } catch {
+                  // ignore
+                }
+                setOpenDrawer(null);
+                onOpenBattleCenter(entry.key);
               }}
             >
               <img

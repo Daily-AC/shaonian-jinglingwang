@@ -101,6 +101,19 @@ import { HomeWorkshopV2, type HomeWorkshopV2Tab } from './workshop/HomeWorkshopV
 import { EggHatcheryV2, HealMachineV2 } from './workshop/HealAndHatcheryV2.tsx';
 import { BagV2, BillStampShopV2, ItemShopV2 } from './shop/BagAndShopV2.tsx';
 import { CostumeRoomV2 } from './shop/CostumeRoomV2.tsx';
+import { SummonCircleV2 } from './manor/SummonCircleV2.tsx';
+import { ManorCookV2, ManorFarmV2 } from './manor/ManorFarmCookV2.tsx';
+import { ManorFlipCardV2 } from './manor/ManorFlipCardV2.tsx';
+import {
+  BrawlArenaV2,
+  DreamTowerV2,
+  IllusionSpaceV2,
+  KingBattleV2,
+  TianjiRaceV2,
+  type BattleCenterLaunchPayload,
+  type BattleCenterModeId,
+} from './arena/BattleCenterV2.tsx';
+import { getDreamTowerFloorBonusExp } from './arena/battleCenterPresets.ts';
 import {
   createV2ActiveSave,
   getV2FollowSpeciesId,
@@ -177,6 +190,19 @@ function readInitialV2Mode(): V2ScreenMode {
     raw === 'costume'
   ) {
     return 'home_hud';
+  }
+  if (
+    raw === 'summon_circle' ||
+    raw === 'manor_farm' ||
+    raw === 'manor_cook' ||
+    raw === 'manor_flip' ||
+    raw === 'dream_tower' ||
+    raw === 'king_war' ||
+    raw === 'tianji' ||
+    raw === 'illusion' ||
+    raw === 'brawl'
+  ) {
+    return 'world_hud';
   }
   if (raw === 'story_player') return 'story_player';
   if (raw === 'phase0') return 'phase0';
@@ -273,11 +299,49 @@ function readInitialShopOverlay(): {
   return { kind: 'none', shopTab: 'supply' };
 }
 
+type ManorOverlayKind = 'none' | 'summon' | 'farm' | 'cook' | 'flip';
+type ArenaOverlayKind = 'none' | BattleCenterModeId;
+
+function readInitialManorOverlay(): ManorOverlayKind {
+  if (typeof window === 'undefined' || isProdLockdown()) return 'none';
+  const raw = new URLSearchParams(window.location.search).get('screen');
+  if (raw === 'summon_circle') return 'summon';
+  if (raw === 'manor_farm') return 'farm';
+  if (raw === 'manor_cook') return 'cook';
+  if (raw === 'manor_flip') return 'flip';
+  return 'none';
+}
+
+function readInitialArenaOverlay(): ArenaOverlayKind {
+  if (typeof window === 'undefined' || isProdLockdown()) return 'none';
+  const raw = new URLSearchParams(window.location.search).get('screen');
+  if (
+    raw === 'dream_tower' ||
+    raw === 'king_war' ||
+    raw === 'tianji' ||
+    raw === 'illusion' ||
+    raw === 'brawl'
+  ) {
+    return raw;
+  }
+  return 'none';
+}
+
 function readInitialMapId(mode: V2ScreenMode): MapId {
   if (mode === 'home_hud') return 'home';
   if (typeof window !== 'undefined') {
-    const raw = new URLSearchParams(window.location.search).get('map');
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('map');
     if (raw && raw in MAPS) return raw as MapId;
+    if (!isProdLockdown()) {
+      const sc = params.get('screen');
+      if (sc === 'summon_circle' || sc === 'manor_farm' || sc === 'manor_cook' || sc === 'manor_flip') {
+        return 'manor';
+      }
+      if (sc === 'dream_tower' || sc === 'king_war' || sc === 'tianji' || sc === 'illusion' || sc === 'brawl') {
+        return 'battle_center';
+      }
+    }
   }
   return mode === 'world_hud' ? 'shanbei' : 'shanbei';
 }
@@ -514,6 +578,9 @@ export const V2Root: React.FC = () => {
   const [dexOverlay, setDexOverlay] = useState(() => readInitialDexOverlay());
   const [workshopOverlay, setWorkshopOverlay] = useState(() => readInitialWorkshopOverlay());
   const [shopOverlay, setShopOverlay] = useState(() => readInitialShopOverlay());
+  const [manorOverlay, setManorOverlay] = useState<ManorOverlayKind>(() => readInitialManorOverlay());
+  const [arenaOverlay, setArenaOverlay] = useState<ArenaOverlayKind>(() => readInitialArenaOverlay());
+  const [activeArenaBattle, setActiveArenaBattle] = useState<BattleCenterLaunchPayload | null>(null);
   const [v2ToastMsg, setV2ToastMsg] = useState<string | null>(null);
   const [activeReward, setActiveReward] = useState<RewardCelebrationPayload | null>(null);
   const v2ToastTimerRef = useRef<number | null>(null);
@@ -1240,10 +1307,13 @@ export const V2Root: React.FC = () => {
               dexOverlay.kind !== 'none' ||
               workshopOverlay.kind !== 'none' ||
               shopOverlay.kind !== 'none' ||
+              manorOverlay !== 'none' ||
+              arenaOverlay !== 'none' ||
               worldMapOverlayOpen
             }
             onStartWildBattle={(enc) => {
               setStoryBattleEpisodeId(null);
+              setActiveArenaBattle(null);
               setBattleReturnScreen(screenMode === 'home_hud' ? 'home_hud' : 'world_hud');
               setLiveBattlePreset(buildLiveWildBattlePreset(v2SaveRef.current, currentMapId, enc));
               setBattleMode('wild');
@@ -1258,6 +1328,8 @@ export const V2Root: React.FC = () => {
                 setWorkshopOverlay({ kind: 'workshop', tab: feature });
               }
             }}
+            onOpenManorFeature={(feature) => setManorOverlay(feature)}
+            onOpenBattleCenter={(mode) => setArenaOverlay(mode)}
             onOpenHealMachine={() => setWorkshopOverlay({ kind: 'heal', tab: 'wheel' })}
             onOpenHatchery={() => setWorkshopOverlay({ kind: 'hatchery', tab: 'wheel' })}
             onOpenDailyRewards={() => setWorkshopOverlay({ kind: 'workshop', tab: 'daily' })}
@@ -1314,7 +1386,70 @@ export const V2Root: React.FC = () => {
                   res,
                   { isStoryBattle: isStory },
                 );
-                setV2Save(nextSave);
+                let finalSave = nextSave;
+                const wonArena = Boolean(activeArenaBattle) && (res.outcome === 'win' || res.outcome === 'caught');
+                if (wonArena && activeArenaBattle) {
+                  const meta = activeArenaBattle.meta;
+                  const nextFlags = { ...finalSave.flags };
+                  let extraPearls = meta.bonusPearls ?? 0;
+                  let extraRep = meta.bonusReputation ?? 0;
+                  const extraEv = meta.bonusEvPool ?? 0;
+
+                  if (activeArenaBattle.modeId === 'king_war' && meta.kingRound !== undefined) {
+                    if (meta.kingRound >= 3) {
+                      nextFlags.v2KingRound = 0;
+                      nextFlags.v2KingTitles = Number(nextFlags.v2KingTitles ?? 0) + 1;
+                      extraPearls += 30000;
+                      extraRep += 200;
+                      setActiveReward({
+                        heading: '王者之战 · 世界总冠军！',
+                        subtitle: '恭喜登上趣丸岛世界总冠军宝座！',
+                        items: [
+                          { kind: 'pearl', label: '冠军奖金珍珠', amountText: '+30,000' },
+                          { kind: 'gift', label: '王者声望', amountText: '+200' },
+                        ],
+                      });
+                    } else {
+                      nextFlags.v2KingRound = meta.kingRound + 1;
+                      showV2Toast('晋级成功！已闯入下一轮王者之战！');
+                    }
+                  } else if (activeArenaBattle.modeId === 'dream_tower' && meta.towerFloor !== undefined) {
+                    const gainedFloorExp = getDreamTowerFloorBonusExp(meta.towerFloor);
+                    const nextBank = Number(nextFlags.v2DreamTowerBankExp ?? 0) + gainedFloorExp;
+                    if (meta.towerFloor >= 7) {
+                      nextFlags.v2DreamTowerFloor = 1;
+                      nextFlags.v2DreamTowerClears = Number(nextFlags.v2DreamTowerClears ?? 0) + 1;
+                      nextFlags.v2DreamTowerBankExp = nextBank + 25000;
+                      extraPearls += 8000;
+                      setActiveReward({
+                        heading: '梦幻之塔 · 七层通关！',
+                        subtitle: '已斩获塔顶终极经验池与 8,000 珍珠，回塔内即可一键领走！',
+                        items: [
+                          { kind: 'pearl', label: '塔顶珍珠奖', amountText: '+8,000' },
+                          { kind: 'gift', label: '累计塔池经验', amountText: `+${(nextBank + 25000).toLocaleString()}` },
+                        ],
+                      });
+                    } else {
+                      nextFlags.v2DreamTowerFloor = meta.towerFloor + 1;
+                      nextFlags.v2DreamTowerBankExp = nextBank;
+                      showV2Toast(`第 ${meta.towerFloor} 层已通过！累计经验 +${gainedFloorExp.toLocaleString()}！`);
+                    }
+                  } else if (activeArenaBattle.modeId === 'brawl' && extraEv > 0) {
+                    showV2Toast(`精灵大乱斗大获全胜！获得 +${extraEv} 努力值池与 +${extraPearls.toLocaleString()} 珍珠！`);
+                  }
+
+                  finalSave = {
+                    ...finalSave,
+                    pearls: finalSave.pearls + extraPearls,
+                    reputation: finalSave.reputation + extraRep,
+                    flags: nextFlags,
+                    v3: {
+                      ...finalSave.v3,
+                      evPool: finalSave.v3.evPool + extraEv,
+                    },
+                  };
+                }
+                setV2Save(finalSave);
                 if (res.outcome === 'caught' && caughtToStorage) {
                   showV2Toast('随身背包已满，新收服的精灵已安全送入精灵仓库！');
                 }
@@ -1341,8 +1476,13 @@ export const V2Root: React.FC = () => {
                 openStoryEpisode(returnEpId, 'battle_prompt');
                 return;
               }
+              const returnArenaMode = activeArenaBattle?.modeId ?? null;
+              setActiveArenaBattle(null);
               setLiveBattlePreset(null);
               setScreenMode(isLiveOverworld || !isQaMode ? battleReturnScreen : 'hub');
+              if (returnArenaMode) {
+                setArenaOverlay(returnArenaMode);
+              }
             }}
             onExit={() => {
               if (activeStoryBattleEpisode) {
@@ -1352,8 +1492,13 @@ export const V2Root: React.FC = () => {
                 return;
               }
               const wasLive = Boolean(liveBattlePreset);
+              const returnArenaMode = activeArenaBattle?.modeId ?? null;
+              setActiveArenaBattle(null);
               setLiveBattlePreset(null);
               setScreenMode(wasLive || !isQaMode ? battleReturnScreen : 'hub');
+              if (returnArenaMode) {
+                setArenaOverlay(returnArenaMode);
+              }
             }}
             onRetry={() => setBattleRunSeq((n) => n + 1)}
             onOpenEvAllocator={(partySnapshot, gainedPool) => {
@@ -1578,6 +1723,146 @@ export const V2Root: React.FC = () => {
           />
         )}
 
+        {manorOverlay === 'summon' && (
+          <SummonCircleV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onRewardCelebration={setActiveReward}
+            onClose={() => setManorOverlay('none')}
+          />
+        )}
+
+        {manorOverlay === 'farm' && (
+          <ManorFarmV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onRewardCelebration={setActiveReward}
+            onClose={() => setManorOverlay('none')}
+          />
+        )}
+
+        {manorOverlay === 'cook' && (
+          <ManorCookV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onRewardCelebration={setActiveReward}
+            onClose={() => setManorOverlay('none')}
+          />
+        )}
+
+        {manorOverlay === 'flip' && (
+          <ManorFlipCardV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onRewardCelebration={setActiveReward}
+            onClose={() => setManorOverlay('none')}
+          />
+        )}
+
+        {arenaOverlay === 'dream_tower' && (
+          <DreamTowerV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onRewardCelebration={setActiveReward}
+            onLaunchBattle={(payload) => {
+              setArenaOverlay('none');
+              setStoryBattleEpisodeId(null);
+              setActiveArenaBattle(payload);
+              setBattleReturnScreen('world_hud');
+              setLiveBattlePreset(payload.preset);
+              setBattleMode(payload.preset.mode);
+              setBattleRunSeq((n) => n + 1);
+              setScreenMode('battle');
+            }}
+            onClose={() => setArenaOverlay('none')}
+          />
+        )}
+
+        {arenaOverlay === 'king_war' && (
+          <KingBattleV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onRewardCelebration={setActiveReward}
+            onLaunchBattle={(payload) => {
+              setArenaOverlay('none');
+              setStoryBattleEpisodeId(null);
+              setActiveArenaBattle(payload);
+              setBattleReturnScreen('world_hud');
+              setLiveBattlePreset(payload.preset);
+              setBattleMode(payload.preset.mode);
+              setBattleRunSeq((n) => n + 1);
+              setScreenMode('battle');
+            }}
+            onClose={() => setArenaOverlay('none')}
+          />
+        )}
+
+        {arenaOverlay === 'tianji' && (
+          <TianjiRaceV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onRewardCelebration={setActiveReward}
+            onLaunchBattle={(payload) => {
+              setArenaOverlay('none');
+              setStoryBattleEpisodeId(null);
+              setActiveArenaBattle(payload);
+              setBattleReturnScreen('world_hud');
+              setLiveBattlePreset(payload.preset);
+              setBattleMode(payload.preset.mode);
+              setBattleRunSeq((n) => n + 1);
+              setScreenMode('battle');
+            }}
+            onClose={() => setArenaOverlay('none')}
+          />
+        )}
+
+        {arenaOverlay === 'illusion' && (
+          <IllusionSpaceV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onRewardCelebration={setActiveReward}
+            onLaunchBattle={(payload) => {
+              setArenaOverlay('none');
+              setStoryBattleEpisodeId(null);
+              setActiveArenaBattle(payload);
+              setBattleReturnScreen('world_hud');
+              setLiveBattlePreset(payload.preset);
+              setBattleMode(payload.preset.mode);
+              setBattleRunSeq((n) => n + 1);
+              setScreenMode('battle');
+            }}
+            onClose={() => setArenaOverlay('none')}
+          />
+        )}
+
+        {arenaOverlay === 'brawl' && (
+          <BrawlArenaV2
+            save={v2Save}
+            onUpdateSave={setV2Save}
+            onToast={showV2Toast}
+            onRewardCelebration={setActiveReward}
+            onLaunchBattle={(payload) => {
+              setArenaOverlay('none');
+              setStoryBattleEpisodeId(null);
+              setActiveArenaBattle(payload);
+              setBattleReturnScreen('world_hud');
+              setLiveBattlePreset(payload.preset);
+              setBattleMode(payload.preset.mode);
+              setBattleRunSeq((n) => n + 1);
+              setScreenMode('battle');
+            }}
+            onClose={() => setArenaOverlay('none')}
+          />
+        )}
+
         {activeReward && (
           <RewardCelebrationV2
             reward={activeReward}
@@ -1594,6 +1879,8 @@ export const V2Root: React.FC = () => {
               dexOverlay.kind !== 'none' ||
               workshopOverlay.kind !== 'none' ||
               shopOverlay.kind !== 'none' ||
+              manorOverlay !== 'none' ||
+              arenaOverlay !== 'none' ||
               worldMapOverlayOpen
                 ? ''
                 : ' v2-pt-toast--overworld'
