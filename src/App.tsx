@@ -129,7 +129,6 @@ import {
   markServerMailRead,
   onServerBuildChanged,
   onSessionReplaced,
-  sendDuelInviteApi,
   startServerTimer,
   type AuthoritativeActionBridge,
   type ServerPlayerMail,
@@ -825,12 +824,6 @@ export default function App() {
     nickname: string;
   } | null>(null);
   const [pendingDuelInvite, setPendingDuelInvite] = useState<FriendRealtimeEvent | null>(null);
-  const [duelInviteTarget, setDuelInviteTarget] = useState<{
-    quwanId: string;
-    nickname: string;
-  } | null>(null);
-  const duelInviteTargetRef = useRef<{ quwanId: string; nickname: string } | null>(null);
-  duelInviteTargetRef.current = duelInviteTarget;
   const prevJoinedPublicMapRef = useRef<MapId | null>(null);
   const chatWrapRef = useRef<HTMLDivElement | null>(null);
   const [tianjiMatch, setTianjiMatch] = useState<TianjiMatchState | null>(null);
@@ -923,7 +916,6 @@ export default function App() {
       setShowChatDrawer(false);
       setUnreadWorldChatCount(0);
       setPendingDuelInvite(null);
-      setDuelInviteTarget(null);
       if (!authUser) {
         setIncomingFriendCount(0);
         setSelectedRemoteTrainer(null);
@@ -932,12 +924,6 @@ export default function App() {
       }
     }
   }, [authUser, screen]);
-
-  useEffect(() => {
-    if (activeModal?.kind !== 'pvp') {
-      setDuelInviteTarget(null);
-    }
-  }, [activeModal?.kind]);
 
   useEffect(() => {
     return () => {
@@ -1988,34 +1974,13 @@ export default function App() {
     const unsubCustom = mpClient.subscribeCustomMessages((msg) => {
       if (isPvpServerMessage(msg)) {
         pvpController.handleServerMessage(msg);
-        if (
-          msg.type === 'pvp_room_created' &&
-          duelInviteTargetRef.current &&
-          authUserRef.current
-        ) {
-          const target = duelInviteTargetRef.current;
-          duelInviteTargetRef.current = null;
-          setDuelInviteTarget(null);
-          void sendDuelInviteApi(target.quwanId, msg.roomCode)
-            .then((res) => {
-              showToast(
-                res.delivered
-                  ? `已把好友房号 ${msg.roomCode} 实时发给「${target.nickname}」啦！`
-                  : `好友房 ${msg.roomCode} 已创建，可以把房号发给「${target.nickname}」一起切磋哦！`,
-                3600,
-              );
-            })
-            .catch(() => {
-              // Ignore transient duel invite delivery failure; room code is still shown in arena
-            });
-        }
       }
     });
     return () => {
       unsubCustom();
       pvpController.attachSender(null);
     };
-  }, [mpClient, pvpController, showToast]);
+  }, [mpClient, pvpController]);
 
   // Subscribe to live social notifications & chat rate-limit notices
   useEffect(() => {
@@ -2096,7 +2061,6 @@ export default function App() {
   const handleChallengeFriendDuel = useCallback(
     (quwanId: string, nickname: string) => {
       audio.playSfx('click');
-      setDuelInviteTarget({ quwanId, nickname });
       setDialogue(null);
       const openArena = () => {
         setActiveModal({
@@ -5235,7 +5199,7 @@ export default function App() {
             incomingFriendCount,
             selectedRemoteTrainer,
             pendingDuelInvite,
-            duelInviteTarget,
+            duelInviteTarget: activeModal?.kind === 'pvp' ? activeModal.autoCreateFriendTarget ?? null : null,
           },
         };
       },
@@ -5475,7 +5439,6 @@ export default function App() {
     incomingFriendCount,
     selectedRemoteTrainer,
     pendingDuelInvite,
-    duelInviteTarget,
     handleSlotPearlsCredited,
   ]);
 
@@ -8501,17 +8464,14 @@ export default function App() {
                   initialMode={activeModal.initialMode}
                   initialTab={activeModal.initialTab}
                   autoJoinRoomCode={activeModal.autoJoinRoomCode}
-                  autoCreateFriendTarget={activeModal.autoCreateFriendTarget ?? duelInviteTarget}
+                  autoCreateFriendTarget={activeModal.autoCreateFriendTarget}
                   onFlushSaveBeforePvp={async () => {
                     if (authUser && saveRef.current) {
                       await saveSync.flushSave(saveRef.current).catch(() => false);
                     }
                   }}
                   onToast={showToast}
-                  onClose={() => {
-                    setDuelInviteTarget(null);
-                    setActiveModal(null);
-                  }}
+                  onClose={() => setActiveModal(null)}
                 />
               )}
 

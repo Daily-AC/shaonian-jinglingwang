@@ -168,11 +168,10 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     autoCreateFriendTarget,
   );
   const [inviteDelivered, setInviteDelivered] = useState<boolean | null>(null);
-  const [inviteResending, setInviteResending] = useState(false);
+  const [inviteAttempt, setInviteAttempt] = useState(0);
   const [actionBusy, setActionBusy] = useState(false);
   const actionBusyRef = useRef(false);
   const autoCreateFiredRef = useRef<string | null>(null);
-  const duelInviteSentRef = useRef<string | null>(null);
   const autoJoinFiredRef = useRef<string | null>(null);
   const joinInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -491,39 +490,25 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     state.view,
   ]);
 
-  // LIVE-#33: Dispatch real-time duel invite when created room code arrives (standalone fallback; shared socket handled by App.tsx)
+  // Both transports use the same invitation endpoint. Room creation alone
+  // tells us nothing about whether the friend is still connected.
+  const roomCode = state.createdRoom?.roomCode;
+  const inviteeId = invitedFriend?.quwanId;
   useEffect(() => {
-    const code = state.createdRoom?.roomCode;
-    if (!code || !invitedFriend) return;
-    const key = `${invitedFriend.quwanId}:${code}`;
-    if (duelInviteSentRef.current === key) return;
-    duelInviteSentRef.current = key;
-
-    if (externalController) {
-      setInviteDelivered(true);
-      return;
-    }
-
+    if (!roomCode || !inviteeId) return;
     let cancelled = false;
-    void sendDuelInviteApi(invitedFriend.quwanId, code)
-      .then((res) => {
-        if (cancelled) return;
-        setInviteDelivered(res.delivered);
-        onToastRef.current?.(
-          res.delivered
-            ? `已向「${invitedFriend.nickname}」发出约战邀请（房号 ${code}）！`
-            : `好友房 ${code} 已创建，可以把房号复制发给「${invitedFriend.nickname}」哦！`,
-        );
+    setInviteDelivered(null);
+    void sendDuelInviteApi(inviteeId, roomCode)
+      .then(({ delivered }) => {
+        if (!cancelled) setInviteDelivered(delivered);
       })
       .catch(() => {
-        if (!cancelled) {
-          setInviteDelivered(false);
-        }
+        if (!cancelled) setInviteDelivered(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [externalController, invitedFriend, state.createdRoom?.roomCode]);
+  }, [inviteeId, roomCode, inviteAttempt]);
 
   // LIVE-#46: Auto-join friend room once when opened from duel invite notification
   useEffect(() => {
@@ -547,27 +532,6 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     state.queuedMode,
     state.view,
   ]);
-
-  const handleResendDuelInvite = async () => {
-    const code = state.createdRoom?.roomCode;
-    if (!code || !invitedFriend || inviteResending) return;
-    setInviteResending(true);
-    try {
-      const res = await sendDuelInviteApi(invitedFriend.quwanId, code);
-      setInviteDelivered(res.delivered);
-      audio.playSfx('coin');
-      onToastRef.current?.(
-        res.delivered
-          ? `已再次向「${invitedFriend.nickname}」发出约战提醒（房号 ${code}）！`
-          : `对方暂未在线，可以把房号 ${code} 复制发给 TA 哦！`,
-      );
-    } catch {
-      audio.playSfx('errorBuzz');
-      onToastRef.current?.(`提醒发送稍有延迟，房号 ${code} 仍可直接加入！`);
-    } finally {
-      setInviteResending(false);
-    }
-  };
 
   const handleCopyCode = async (code: string) => {
     audio.playSfx('coin');
@@ -1014,9 +978,11 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
                     </span>
                     <span className="pvp-gh-friend-sub">
                       {state.createdRoom && invitedFriend
-                        ? `已向「${invitedFriend.nickname}」发出约战邀请（房号 ${state.createdRoom.roomCode}）· 等待对方加入…${
-                            inviteDelivered === false ? '（对方暂离线，可复制房号发送）' : ''
-                          }`
+                        ? inviteDelivered === null
+                          ? '正在发送约战邀请…'
+                          : inviteDelivered
+                            ? '已发出邀请，等待好友加入…'
+                            : '邀请未送达，可以复制房号给好友。'
                         : state.createdRoom
                           ? `等待加入 · ${MODE_DISPLAY[state.createdRoom.mode].title}`
                           : cleanedAutoJoinCode && actionBusy
@@ -1046,10 +1012,10 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
                         <button
                           type="button"
                           className="pvp-gh-btn pvp-gh-btn--gold"
-                          disabled={inviteResending}
-                          onClick={() => void handleResendDuelInvite()}
+                          disabled={inviteDelivered === null}
+                          onClick={() => setInviteAttempt((attempt) => attempt + 1)}
                         >
-                          {inviteResending ? '发送中…' : '再次提醒'}
+                          {inviteDelivered === null ? '发送中…' : '再次提醒'}
                         </button>
                       )}
                       <button
