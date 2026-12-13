@@ -260,8 +260,7 @@ const DexPill: React.FC<{
 const DexHexRadarSvg: React.FC<{
   baseStats?: Stats;
   ratios?: Stats;
-  archiveTier?: { metal: 'bronze' | 'silver' | 'gold'; stars: 1 | 2 | 3 };
-}> = ({ baseStats, ratios, archiveTier }) => {
+}> = ({ baseStats, ratios }) => {
   const cx = 132;
   const cy = 123;
   const r = 70;
@@ -292,14 +291,9 @@ const DexHexRadarSvg: React.FC<{
     axes.map((a) => pt(a.angle, frac).map((v) => v.toFixed(1)).join(',')).join(' '),
   );
 
-  const fallbackFrac = archiveTier
-    ? (archiveTier.metal === 'gold' ? 0.72 : archiveTier.metal === 'silver' ? 0.58 : 0.44) +
-      archiveTier.stars * 0.04
-    : 0.55;
-
   const statPoly = axes
     .map((a) => {
-      const frac = ratios ? Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55)) : fallbackFrac;
+      const frac = ratios ? Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55)) : 0.55;
       return pt(a.angle, frac).map((v) => v.toFixed(1)).join(',');
     })
     .join(' ');
@@ -356,24 +350,24 @@ const DexHexRadarSvg: React.FC<{
         );
       })}
 
-      {/* Luminous filled stat polygon */}
-      <polygon
-        points={statPoly}
-        fill={baseStats ? 'url(#v2DxHexFill)' : 'rgba(245, 158, 11, 0.24)'}
-        stroke={baseStats ? '#0284C7' : '#D97706'}
-        strokeWidth="2.4"
-        strokeDasharray={baseStats ? undefined : '5 3'}
-        strokeLinejoin="round"
-      />
+      {baseStats && (
+        <polygon
+          points={statPoly}
+          fill="url(#v2DxHexFill)"
+          stroke="#0284C7"
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+      )}
 
       {/* Vertex gems & bold readable axis pills + numeric values */}
       {axes.map((a) => {
-        const frac = ratios ? Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55)) : fallbackFrac;
+        const frac = ratios ? Math.max(0.24, Math.min(1, ratios[a.key] ?? 0.55)) : 0.55;
         const [dx, dy] = pt(a.angle, frac);
         const valText = baseStats ? String(baseStats[a.key]) : '—';
         return (
           <g key={a.key}>
-            <circle cx={dx} cy={dy} r="3.8" fill="#FFB800" stroke="#3E1F0D" strokeWidth="1.5" />
+            {baseStats && <circle cx={dx} cy={dy} r="3.8" fill="#FFB800" stroke="#3E1F0D" strokeWidth="1.5" />}
             <rect
               x={a.badgeX - 22}
               y={a.badgeY - 10}
@@ -972,12 +966,12 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                 <span className="v2-dx-meta-size">
                   {activeSpecies
                     ? `${activeSpecies.weightKg}kg / ${activeSpecies.heightM}m`
-                    : '原典档案'}
+                    : '体型未知'}
                 </span>
               </div>
 
               <div className="v2-dx-radar-head">
-                <span className="v2-dx-radar-title">能力分布</span>
+                <span className="v2-dx-radar-title">{activeSpecies ? '能力分布' : '能力未知'}</span>
                 <span className="v2-dx-radar-sum">
                   {baseStatTotal !== null ? `种族总和 ${baseStatTotal}` : activeEntry.starLabel}
                 </span>
@@ -987,11 +981,6 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                 <DexHexRadarSvg
                   baseStats={activeSpecies?.baseStats}
                   ratios={activeSpecies?.radarRatios}
-                  archiveTier={
-                    activeSpecies
-                      ? undefined
-                      : { metal: activeEntry.metal, stars: activeEntry.stars }
-                  }
                 />
               </div>
             </div>
@@ -1034,7 +1023,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                     )}
                   </>
                 ) : (
-                  <span className="v2-dx-archive-ribbon">2013–2014 历史图鉴原典</span>
+                  <span className="v2-dx-archive-ribbon">精灵图鉴手记</span>
                 )}
               </div>
 
@@ -1074,7 +1063,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   <div className="v2-dx-evo-note">
                     {activeSpecies
                       ? `${activeSpecies.isLegendary ? '传说神兽' : '独立形态'} · 推荐性格【${activeSpecies.recommendedNature}】`
-                      : `历史编号 #${String(activeEntry.dexId).padStart(3, '0')} · ${activeEntry.types.map((t) => TYPE_META[t].fullName).join(' / ')}`}
+                      : activeEntry.types.map((t) => TYPE_META[t].fullName).join(' / ')}
                   </div>
                 )}
               </div>
@@ -1094,7 +1083,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
 
                 {!isActiveOwned && (
                   <UnownedComicStamp
-                    text={activeSpecies ? '尚未捕获' : '历史原典'}
+                    text={activeSpecies ? '尚未捕获' : '暂不可得'}
                     variant={activeSpecies ? 'unowned' : 'archive'}
                   />
                 )}
@@ -1111,7 +1100,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                 ) : (
                   <div className="v2-dx-archive-emblem">
                     <ElementOrbBadge element={activeEntry.types[0]} size={72} />
-                    <span>经典原典收录</span>
+                    <span>暂无画像</span>
                   </div>
                 )}
               </div>
@@ -1142,7 +1131,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   <p className="v2-dx-rsec-text">
                     {activeSpecies
                       ? activeSpecies.bio
-                      : `2013–2014《少年精灵王》官方图鉴原典成员（No.${String(activeEntry.dexId).padStart(3, '0')} · ${activeEntry.starLabel}），属${activeEntry.types.map((t) => TYPE_META[t].fullName).join('与')}。${activeEntry.archiveNote !== '-' ? `原版典藏标注：${activeEntry.archiveNote}。` : ''}`}
+                      : `${activeEntry.name}属于${activeEntry.types.map((t) => TYPE_META[t].fullName).join('和')}，是${activeEntry.starLabel}精灵。${activeEntry.archiveNote !== '-' ? `图鉴笔记：${activeEntry.archiveNote}。` : ''}`}
                   </p>
                 </div>
               </div>
@@ -1153,9 +1142,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   <p className="v2-dx-rsec-text v2-dx-rsec-text--obtain">
                     {activeSpecies
                       ? activeSpecies.obtainTip
-                      : activeEntry.archiveNote !== '-'
-                        ? `原版记载：${activeEntry.archiveNote}（收录于 462 历史全典，后续版本陆续实装回归）。`
-                        : '收录于 2013–2014 历史全典档案，后续版本将陆续实装野外邂逅与进化线。'}
+                      : `现在还不能获得${activeEntry.name}。`}
                   </p>
                 </div>
               </div>
@@ -1172,7 +1159,9 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   ) : (
                     <div className="v2-dx-arch-skill-note">
                       <p className="v2-dx-arch-note-copy">
-                        本条目为 462 经典全典档案，暂未在本版实装战斗技能表。可先查看同系可遇伙伴：
+                        {archiveSameTypeSamples.length > 0
+                          ? '招式还是个谜，看看同系伙伴吧！'
+                          : '还不知道它会哪些招式。'}
                       </p>
                       <div className="v2-dx-arch-jump-row">
                         {archiveSameTypeSamples.map((sp) => (

@@ -5,7 +5,7 @@
  *   - Full-bleed zero-black-bar responsive layout using `--v2-inset-x` / `--v2-inset-y` safe insets
  *   - Top-Center: 100% OPEN by default; graceful 2.2s Transient Arrival Title on map entry
  *   - Top-Left: Interactive Trainer Identity Bar + actionable Quest Guide pill + compact Story Scroll
- *   - Top-Right: 2-icon Progressive Disclosure (`活动` + red dot & `菜单` Social/System drawers, ZERO dev junk)
+ *   - Top-Right: 2-icon Progressive Disclosure (`活动` and `菜单`)
  *   - Bottom-Left: Quiet 3-slice beveled metallic Chat Bar + Quick-Emote Popover (`chat_emotes`)
  *   - Bottom-Center-Left: Iconic Circular `世界地图` Nautical Compass
  *   - Bottom-Right: Fixed 6-slot freestanding silhouette Dock (`精灵 / 背包 / 图鉴 / 装扮 / 商城 / 小屋↔出门`)
@@ -77,7 +77,7 @@ export interface OverworldV2Props {
   onOpenBattleCenter?: (mode: 'king_war' | 'dream_tower' | 'tianji' | 'illusion' | 'brawl') => void;
   onOpenHealMachine?: () => void;
   onOpenHatchery?: () => void;
-  onOpenDailyRewards?: () => void;
+  onOpenDailyRewards: () => void;
   onOpenBag?: () => void;
   onOpenShop?: () => void;
   onOpenCostume?: () => void;
@@ -101,7 +101,6 @@ interface DrawerTileSpec {
   readonly label: string;
   readonly iconPath: string;
   readonly testId?: string;
-  readonly highlight?: boolean;
   readonly onClick: () => void;
 }
 
@@ -205,7 +204,6 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     },
     [onClaimSpot],
   );
-  const [dailyCheckedIn, setDailyCheckedIn] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // 3.2 Interactive overlays: Dialogue Theater (NPC or claimed landmark lore), Story Journal, Reward Celebration, Drawers, Emotes
@@ -514,7 +512,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
             callbacksRef.current.onOpenHealMachine();
             return;
           }
-          callbacksRef.current.showToast(`${spot.label} · 全队体力与 PP 已回满！`, 3000);
+          callbacksRef.current.showToast('暂时无法打开精灵治疗仪。', 3000);
           return;
         }
 
@@ -705,27 +703,6 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     showToast(`画面质量已切换为：${QUALITY_LABEL[nextPref].replace('画质：', '')}`, 2400);
   }, [quality.preference, showToast]);
 
-  const handleDailyCheckIn = useCallback(() => {
-    setOpenDrawer(null);
-    if (dailyCheckedIn) {
-      showToast('今日已签到，明天记得再来领取 500 珍珠！', 2600);
-      return;
-    }
-    try {
-      audio.playSfx('badge');
-    } catch {
-      // ignore
-    }
-    setDailyCheckedIn(true);
-    setToastMsg(null);
-    onGainPearls?.(500);
-    setActiveReward({
-      heading: '每日签到奖励',
-      subtitle: '今日打卡达成 · 冒险基金已入袋！',
-      items: [{ kind: 'pearl', label: '珍珠', amountText: '+500' }],
-    });
-  }, [dailyCheckedIn, onGainPearls, showToast]);
-
   const handleOpenTrainerCard = useCallback(() => {
     try {
       audio.playSfx('click');
@@ -757,9 +734,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenHealMachine) {
             onOpenHealMachine();
           } else {
-            stageCtrlRef.current?.playHealSparkle();
-            stageCtrlRef.current?.showSpeechBubble('全队活力满满！');
-            showToast('全队精灵体力与技能 PP 已完全恢复！', 3200);
+            showToast('暂时无法打开精灵治疗仪。', 3200);
           }
         },
       });
@@ -776,7 +751,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenStampShop) {
             onOpenStampShop();
           } else {
-            showToast('比尔邮票屋即将开放！', 3000);
+            showToast('暂时无法打开比尔邮票屋。', 3000);
           }
         },
       });
@@ -860,14 +835,14 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenBattleCenter) {
             onOpenBattleCenter(target.mode);
           } else {
-            showToast('对战中心挑战即将开启！', 2800);
+            showToast('暂时无法打开对战中心。', 2800);
           }
         },
       });
     } else if (npc.action === 'boss_challenge') {
       list.push({
         id: 'challenge',
-        label: '挑战切磋',
+        label: '进入王者之战',
         primary: true,
         onSelect: () => {
           setActiveDialogueNpc(null);
@@ -875,7 +850,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenBattleCenter) {
             onOpenBattleCenter('king_war');
           } else {
-            showToast('强敌挑战即将开启！', 2800);
+            showToast('暂时无法进入王者之战。', 2800);
           }
         },
       });
@@ -911,17 +886,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
     () => [
       {
         id: 'daily_checkin',
-        label: dailyCheckedIn ? '每日福利' : '每日签到',
+        label: '每日福利',
         iconPath: './assets/v2/overworld/mini_daily.png',
         testId: 'v2-ow-daily-checkin',
-        highlight: !dailyCheckedIn,
         onClick: () => {
-          if (onOpenDailyRewards) {
-            setOpenDrawer(null);
-            onOpenDailyRewards();
-          } else {
-            handleDailyCheckIn();
-          }
+          setOpenDrawer(null);
+          onOpenDailyRewards();
         },
       },
       {
@@ -934,7 +904,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenGoals) {
             onOpenGoals();
           } else {
-            showToast('训练师目标即将开放！');
+            showToast('暂时无法打开训练师目标。');
           }
         },
       },
@@ -948,70 +918,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenHatchery) {
             onOpenHatchery();
           } else {
-            showToast('精灵孵蛋室即将开放！', 3000);
+            showToast('暂时无法打开精灵孵蛋室。', 3000);
           }
         },
       },
-      {
-        id: 'quwan_news',
-        label: '趣丸时报',
-        iconPath: './assets/v2/overworld/mini_news.png',
-        onClick: () => {
-          setOpenDrawer(null);
-          showToast('《趣丸时报》周刊将在 6.2 社区资讯开放！', 3000);
-        },
-      },
-      {
-        id: 'quiz',
-        label: '百科答题',
-        iconPath: './assets/v2/overworld/mini_quiz.png',
-        onClick: () => {
-          setOpenDrawer(null);
-          showToast('精灵百科有奖问答将在 6.1 趣味玩法模块开放！', 3000);
-        },
-      },
     ],
-    [dailyCheckedIn, handleDailyCheckIn, onOpenDailyRewards, onOpenGoals, onOpenHatchery, showToast],
-  );
-
-  // Top-Right Progressive Disclosure: Menu Drawer tiles (Social + System, ZERO dev jargon)
-  const socialTiles: readonly DrawerTileSpec[] = useMemo(
-    () => [
-      {
-        id: 'card',
-        label: '训练师名片',
-        iconPath: avatarSrc,
-        onClick: handleOpenTrainerCard,
-      },
-      {
-        id: 'friends',
-        label: '伙伴好友',
-        iconPath: './assets/v2/overworld/npc_xiaowu_v2.png',
-        onClick: () => {
-          setOpenDrawer(null);
-          showToast('好友列表与拜访小屋将在 6.2 社交模块开放！', 3000);
-        },
-      },
-      {
-        id: 'rank',
-        label: '排行榜',
-        iconPath: './assets/v2/overworld/mini_rank.png',
-        onClick: () => {
-          setOpenDrawer(null);
-          showToast('全服战力与图鉴排行榜将在 6.2 模块开放！', 3000);
-        },
-      },
-      {
-        id: 'mail',
-        label: '信箱',
-        iconPath: './assets/v2/overworld/mini_mail.png',
-        onClick: () => {
-          setOpenDrawer(null);
-          showToast('训练师信箱暂无未读来信！', 2600);
-        },
-      },
-    ],
-    [avatarSrc, handleOpenTrainerCard, showToast],
+    [onOpenDailyRewards, onOpenGoals, onOpenHatchery, showToast],
   );
 
   const systemTiles: readonly DrawerTileSpec[] = useMemo(
@@ -1042,7 +954,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenGuide) {
             onOpenGuide();
           } else {
-            showToast('冒险指引即将开放！');
+            showToast('暂时无法打开冒险指引。');
           }
         },
       },
@@ -1056,7 +968,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenMuseum) {
             onOpenMuseum();
           } else {
-            showToast('时光记忆馆即将开放！');
+            showToast('暂时无法打开时光记忆馆。');
           }
         },
       },
@@ -1069,17 +981,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenGoals) {
             onOpenGoals();
           } else {
-            showToast('训练师目标即将开放！');
+            showToast('暂时无法打开训练师目标。');
           }
-        },
-      },
-      {
-        id: 'feedback',
-        label: '反馈箱',
-        iconPath: './assets/v2/overworld/mini_feedback.png',
-        onClick: () => {
-          setOpenDrawer(null);
-          showToast('反馈箱将在 6.3 系统设置中连通云端建议提交！', 3000);
         },
       },
     ],
@@ -1138,7 +1041,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenParty) {
             onOpenParty();
           } else {
-            showToast('精灵背包即将开放！');
+            showToast('暂时无法打开精灵背包。');
           }
         },
       },
@@ -1151,7 +1054,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenBag) {
             onOpenBag();
           } else {
-            showToast('随身背包即将开放！');
+            showToast('暂时无法打开随身背包。');
           }
         },
       },
@@ -1164,7 +1067,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenPokedex) {
             onOpenPokedex();
           } else {
-            showToast('462 精灵宝典即将开放！');
+            showToast('暂时无法打开精灵宝典。');
           }
         },
       },
@@ -1177,7 +1080,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenCostume) {
             onOpenCostume();
           } else {
-            showToast('时尚制衣间即将开放！');
+            showToast('暂时无法打开时尚制衣间。');
           }
         },
       },
@@ -1190,7 +1093,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           if (onOpenShop) {
             onOpenShop();
           } else {
-            showToast('趣丸道具商城即将开放！');
+            showToast('暂时无法打开趣丸道具商城。');
           }
         },
       },
@@ -1366,13 +1269,6 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
                 className="v2-ow-top-icon"
                 aria-hidden="true"
               />
-              {!dailyCheckedIn && (
-                <span
-                  className="v2-ow-top-dot"
-                  data-testid="v2-ow-events-dot"
-                  aria-label="有可领取签到奖励"
-                />
-              )}
             </span>
             <span className="v2-ow-top-label">
               <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-badge-pill-bg" aria-hidden="true" />
@@ -1437,16 +1333,12 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
                   <button
                     type="button"
                     role="menuitem"
-                    className={`v2-ow-hero-tile${eventsTiles[0].highlight ? ' v2-ow-hero-tile--hot' : ''}`}
+                    className="v2-ow-hero-tile"
                     data-testid={eventsTiles[0].testId}
                     onClick={eventsTiles[0].onClick}
                   >
                     <img
-                      src={assetUrl(
-                        eventsTiles[0].highlight
-                          ? './assets/v2/story/story_cta_amber.png'
-                          : './assets/v2/overworld/sunny_drawer_tile.png',
-                      )}
+                      src={assetUrl('./assets/v2/story/story_cta_amber.png')}
                       alt=""
                       className="v2-ow-hero-tile-bg"
                       aria-hidden="true"
@@ -1458,16 +1350,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
                       aria-hidden="true"
                     />
                     <span className="v2-ow-hero-tile-label">{eventsTiles[0].label}</span>
-                    {eventsTiles[0].highlight && (
-                      <span className="v2-ow-hero-bonus">+500 珍珠</span>
-                    )}
-                    {eventsTiles[0].highlight && (
-                      <span
-                        className="v2-ow-tile-dot"
-                        data-testid={`${eventsTiles[0].testId ?? 'daily'}-dot`}
-                        aria-label="可领取"
-                      />
-                    )}
+                    <span className="v2-ow-hero-bonus">体温礼 · 签到</span>
                   </button>
                 </div>
               )}
@@ -1505,7 +1388,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
           <div
             className="v2-ow-drawer v2-ow-drawer--menu"
             role="menu"
-            aria-label="社交与系统菜单"
+            aria-label="训练师菜单"
             data-testid="v2-ow-menu-drawer"
           >
             <div className="v2-ow-drawer-chrome" aria-hidden="true">
@@ -1513,66 +1396,28 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
               <img src={assetUrl('./assets/v2/overworld/sunny_drawer_mid.png')} alt="" className="v2-ow-drawer-band-mid" />
               <img src={assetUrl('./assets/v2/overworld/sunny_drawer_bot.png')} alt="" className="v2-ow-drawer-band-bot" />
             </div>
-            <div className="v2-ow-drawer-header">社交与系统</div>
+            <div className="v2-ow-drawer-header">训练师菜单</div>
             <div className="v2-ow-drawer-body">
-              <div className="v2-ow-section-tag">
-                <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-section-tag-bg" aria-hidden="true" />
-                <span className="v2-ow-section-tag-text">社交广场</span>
+              <div className="v2-ow-hero-tile-wrap">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="v2-ow-hero-tile v2-ow-hero-tile--sky"
+                  onClick={handleOpenTrainerCard}
+                >
+                  <img
+                    src={assetUrl('./assets/v2/story/story_choice_sky.png')}
+                    alt=""
+                    className="v2-ow-hero-tile-bg"
+                    aria-hidden="true"
+                  />
+                  <span className="v2-ow-menu-bust">
+                    <img src={assetUrl(avatarSrc)} alt="" className="v2-ow-menu-bust-img" aria-hidden="true" />
+                  </span>
+                  <span className="v2-ow-hero-tile-label v2-ow-hero-tile-label--sky">训练师名片</span>
+                  <span className="v2-ow-hero-bonus">{badgeCount} 徽章</span>
+                </button>
               </div>
-              {socialTiles[0] && (
-                <div className="v2-ow-hero-tile-wrap">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="v2-ow-hero-tile v2-ow-hero-tile--sky"
-                    onClick={socialTiles[0].onClick}
-                  >
-                    <img
-                      src={assetUrl('./assets/v2/story/story_choice_sky.png')}
-                      alt=""
-                      className="v2-ow-hero-tile-bg"
-                      aria-hidden="true"
-                    />
-                    <span className="v2-ow-menu-bust">
-                      <img src={assetUrl(socialTiles[0].iconPath)} alt="" className="v2-ow-menu-bust-img" aria-hidden="true" />
-                    </span>
-                    <span className="v2-ow-hero-tile-label v2-ow-hero-tile-label--sky">{socialTiles[0].label}</span>
-                    <span className="v2-ow-hero-bonus">{badgeCount} 徽章</span>
-                  </button>
-                </div>
-              )}
-              <div className="v2-ow-drawer-grid v2-ow-drawer-grid--three">
-                {socialTiles.slice(1).map((tile, idx) => (
-                  <div
-                    key={tile.id}
-                    className={`v2-ow-tile-tilt ${idx % 2 === 0 ? 'v2-ow-tile-tilt--l' : 'v2-ow-tile-tilt--r'}`}
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="v2-ow-drawer-tile v2-ow-drawer-tile--compact"
-                      data-testid={tile.testId}
-                      onClick={tile.onClick}
-                    >
-                      <img
-                        src={assetUrl('./assets/v2/overworld/sunny_drawer_tile.png')}
-                        alt=""
-                        className="v2-ow-tile-bg"
-                        aria-hidden="true"
-                      />
-                      {tile.id === 'friends' ? (
-                        <span className="v2-ow-mini-bust">
-                          <img src={assetUrl(tile.iconPath)} alt="" className="v2-ow-mini-bust-img" aria-hidden="true" />
-                        </span>
-                      ) : (
-                        <img src={assetUrl(tile.iconPath)} alt="" className="v2-ow-tile-icon" aria-hidden="true" />
-                      )}
-                      <span className="v2-ow-tile-label">{tile.label}</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-
               <div className="v2-ow-section-tag v2-ow-section-tag--gap">
                 <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-section-tag-bg" aria-hidden="true" />
                 <span className="v2-ow-section-tag-text">冒险偏好</span>
@@ -1594,6 +1439,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
                     <div
                       key={tile.id}
                       className={`v2-ow-tile-tilt ${idx % 2 === 0 ? 'v2-ow-tile-tilt--r' : 'v2-ow-tile-tilt--l'}`}
+                      style={tile.id === 'goals_sys' ? { gridColumn: '1 / -1', width: '50%', justifySelf: 'center' } : undefined}
                     >
                       <button
                         type="button"
@@ -1638,7 +1484,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       </div>
 
       {/* ==================== HOME RIGHT-EDGE SINGLE-PURPOSE ICON RAIL (2014 AUTHENTIC) ==================== */}
-      {isHome && !hideHud && !isDialogueOpen && onOpenHomeFeature && (
+      {isHome && !openDrawer && !hideHud && !isDialogueOpen && onOpenHomeFeature && (
         <aside
           className="v2-ow-home-rail"
           aria-label="我的小屋快捷设施"
@@ -1685,7 +1531,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       )}
 
       {/* ==================== MANOR RIGHT-EDGE SINGLE-PURPOSE ICON RAIL ==================== */}
-      {mapId === 'manor' && !hideHud && !isDialogueOpen && onOpenManorFeature && (
+      {mapId === 'manor' && !openDrawer && !hideHud && !isDialogueOpen && onOpenManorFeature && (
         <aside
           className="v2-ow-home-rail v2-ow-home-rail--single"
           aria-label="精灵庄园快捷设施"
@@ -1728,7 +1574,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
       )}
 
       {/* ==================== BATTLE CENTER RIGHT-EDGE SINGLE-PURPOSE ICON RAIL ==================== */}
-      {mapId === 'battle_center' && !hideHud && !isDialogueOpen && onOpenBattleCenter && (
+      {mapId === 'battle_center' && !openDrawer && !hideHud && !isDialogueOpen && onOpenBattleCenter && (
         <aside
           className="v2-ow-home-rail v2-ow-home-rail--single"
           aria-label="对战中心五大赛事"
@@ -1858,8 +1704,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               maxLength={26}
-              placeholder="说句话或喊话…"
-              aria-label="城镇气泡发言"
+              placeholder="头顶气泡，仅自己可见"
+              aria-label="头顶气泡，仅自己可见"
               className="v2-ow-chat-input"
               data-testid="v2-ow-chat-input"
             />
@@ -1868,7 +1714,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
               className="v2-ow-chat-send"
               data-testid="v2-ow-chat-send"
             >
-              {chatInput.trim() ? '发送' : '喊话'}
+              {chatInput.trim() ? '展示' : '加油'}
             </button>
           </form>
         </div>
