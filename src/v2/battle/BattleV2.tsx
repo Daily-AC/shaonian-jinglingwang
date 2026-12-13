@@ -55,6 +55,7 @@ import {
 } from '../runtime/qualityManager.ts';
 import { mountBattleStage, type BattleStageController } from './battleStagePixi.ts';
 import {
+  captureHpFloor,
   createBattleFighter,
   resolveSafeV2HurtAssetPath,
   type V2BattleBagSlot,
@@ -534,14 +535,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     [playerCostumeBonus],
   );
 
-  // Match the classic first-catch lesson. Once the last ball has been spent,
-  // either side must be able to finish the fight normally.
-  const minimumHp = useCallback(() => {
-    if (preset.tutorialMode !== 'capture' || !canCatchEnemy || preset.forbidItems) return 0;
-    return preset.initialBag.some(({ itemId, count }) =>
-      ITEMS[itemId]?.category === 'ball' && count > (consumedItemsRef.current[itemId] ?? 0),
-    ) ? 1 : 0;
-  }, [canCatchEnemy, preset]);
+  const minimumHp = useCallback(() => captureHpFloor(preset, consumedItemsRef.current), [preset]);
 
   const executeSingleAction = useCallback(
     async (attackerSide: 'player' | 'enemy', skill: SkillDef): Promise<'ok' | 'defender_fainted'> => {

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createFreshSave, ensureV3State } from '../src/engine/save.ts';
 import { createSpriteInstance } from '../src/engine/core.ts';
+import { captureHpFloor } from '../src/v2/battle/battleTypes.ts';
 import { STORY_EPISODES } from '../src/data/storyEpisodes.ts';
 import { buildStoryBattlePreset } from '../src/v2/overworld/storyRuntime.ts';
 import {
@@ -69,6 +70,12 @@ for (const count of [1, 6]) {
     });
   }
   const wild = buildLiveWildBattlePreset(save, 'route11', { speciesId: 'bobo', level: 5, name: 'Sample' });
+  const lesson = { ...wild, tutorialMode: 'capture' };
+  assert.equal(captureHpFloor(wild, {}), 0);
+  assert.equal(captureHpFloor(lesson, {}), 1);
+  assert.equal(captureHpFloor(lesson, save.items), 0);
+  assert.equal(captureHpFloor({ ...lesson, canCatch: false }, {}), 0);
+  assert.equal(captureHpFloor({ ...lesson, forbidItems: true }, {}), 0);
   const catchResult = {
     ...outcome(wild.buildPlayerParty(), 'caught'), caughtSprite: wild.buildEnemyParty()[0],
     caughtBallId: 'ball_normal', consumedItems: { ball_normal: 1, potion_mid: 1 },

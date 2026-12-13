@@ -18,6 +18,7 @@ import type {
   WeatherType,
 } from '../../data/types.ts';
 import { getHurtSpriteAssetPath, getSpecies, SHINY_HURT_SPRITE_IDS } from '../../data/sprites.ts';
+import { ITEMS } from '../../data/world.ts';
 import { createDefaultStages, createSpriteInstance } from '../../engine/core.ts';
 
 export type V2BattleMode = 'wild' | 'gym' | 'boss' | 'pvp';
@@ -115,6 +116,18 @@ export interface V2BattlePreset {
   buildPlayerParty: () => SpriteInstance[];
   buildEnemyParty: () => SpriteInstance[];
   initialBag: readonly V2BattleBagSlot[];
+}
+
+// The first-catch lesson protects both participants only while a capture
+// is possible. Consult actual consumption even within the current turn.
+export function captureHpFloor(
+  preset: V2BattlePreset,
+  consumed: Readonly<Record<string, number>>,
+): 0 | 1 {
+  if (preset.tutorialMode !== 'capture' || !(preset.canCatch ?? preset.mode === 'wild') || preset.forbidItems) return 0;
+  return preset.initialBag.some(({ itemId, count }) =>
+    ITEMS[itemId]?.category === 'ball' && count > (consumed[itemId] ?? 0),
+  ) ? 1 : 0;
 }
 
 export interface V2BattleAttackCue {

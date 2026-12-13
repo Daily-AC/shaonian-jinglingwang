@@ -454,7 +454,7 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
       }
     }
 
-    // Stamina strip right-edge clipping check (diagonal clip-path takes ~12px on bottom-right)
+    // Stamina strip right-edge clipping check (the clip-path is 14 CSS pixels before stage scaling)
     const strip = document.querySelector('.hud-stamina-strip');
     let staminaCheck = { present: false };
     if (strip && isVisible(strip)) {
@@ -462,11 +462,12 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
       const numEl = [...strip.querySelectorAll('span')].find((s) => /\\d+\\/\\d+/.test(s.innerText || ''));
       if (numEl) {
         const numR = numEl.getBoundingClientRect();
-        const rightMargin = Math.round((stripR.right - numR.right) * 10) / 10;
+        const scale = stripR.width / strip.offsetWidth;
+        const rightMargin = Math.round((stripR.right - numR.right) / scale * 10) / 10;
         staminaCheck = {
           present: true,
           text: numEl.innerText.trim(),
-          stripWidth: Math.round(stripR.width),
+          stripWidth: strip.offsetWidth,
           rightMargin,
           ok: rightMargin >= 14,
         };
@@ -497,10 +498,8 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
 
     // Check p_home_to_r11 blue ring via actual rendered <canvas> pixels around the 11号公路 portal + DOM check
     let homePortalBlueOk = false;
-    const worldCanvas = [...document.querySelectorAll('.game-stage canvas')].find((c) => {
-      const r = c.getBoundingClientRect();
-      return r.width >= 600 && r.height >= 350;
-    });
+    const worldCanvas = [...stage.querySelectorAll('canvas[aria-label*="探索场景"]')]
+      .find((c) => isVisible(c) && c.width >= 600 && c.height >= 350);
     if (worldCanvas) {
       try {
         const ctx = worldCanvas.getContext('2d');
@@ -725,57 +724,68 @@ async function main() {
   report.steps.push(s0);
   assertCheck('bbox_step0_home_welcome', s0.pass, s0);
 
-  // Fight real Xiaowu warmup battle so battle_start + battle_win fire organically and tutorialStep -> 1!
-  await evalJs(`window.__SNJLW__.startSampleBattle('youyalu', 5, false, 'xiaowu')`);
-  const inBattle = await waitFor(
-    evalJs,
-    `[...document.querySelectorAll('button')].some((b) => /火花|撞击|抓|出招|战斗|威力/.test(b.innerText || ''))`,
-    10000,
-  );
-  assertCheck('xiaowu_warmup_battle_started', inBattle);
-  let victory = null;
-  for (let turn = 0; turn < 18; turn++) {
-    const backInWorld = await evalJs(`Boolean(document.querySelector('.hud-map-pill'))`);
-    if (backInWorld) break;
-    // The parent clock ticks every second. A resolved victory must stay open
-    // without replaying its entrance while the trainer reads the rewards.
-    if (!victory && await evalJs(`Boolean(document.querySelector('[data-v2-outcome="victory"]'))`)) {
-      victory = await evalJs(`(async () => {
-        const selector = '[data-v2-outcome="victory"] .v2-pb-frame-wrap';
-        const card = document.querySelector(selector);
-        if (!card) return null;
-        const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-        await delay(600);
-        const start = performance.now();
-        let minOpacity = 1;
-        let replaced = false;
-        do {
-          replaced ||= card !== document.querySelector(selector);
-          minOpacity = Math.min(minOpacity, Number(getComputedStyle(card).opacity));
-          await delay(40);
-        } while (performance.now() - start < 2200);
-        return { minOpacity, replaced };
-      })()`);
-      await snapStage('step0_victory.png');
+  // Exercise player input through the first catch. Only the post-tutorial
+  // layout checks below may jump to an advanced save.
+  const clickAt = async ({ x, y }) => {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
     }
-    await evalJs(`(() => {
-      const btns = [...document.querySelectorAll('.game-stage button')].filter((b) => {
-        const r = b.getBoundingClientRect();
-        return r.width > 12 && r.height > 12 && !b.disabled && getComputedStyle(b).pointerEvents !== 'none';
-      });
-      const finish = btns.find((b) => /确定|继续冒险|返回|收下|离开|下一步|继续/.test((b.innerText || '').trim()));
-      if (finish) {
-        if (!${Boolean(victory)} && finish.closest('[data-v2-outcome="victory"]')) return 'wait';
-        finish.click();
-        return 'finish';
-      }
-      const skill = btns.find((b) => /火花|火苗|撞击|抓|电光|叫声|威力/.test((b.innerText || '').trim()));
-      if (skill) { skill.click(); return 'skill'; }
-      return null;
+  };
+  const clickMap = async (label, x, y) => {
+    const point = await evalJs(`(() => {
+      const rect = document.querySelector('canvas[aria-label*="${label}"]').getBoundingClientRect();
+      return { x: rect.left + rect.width * ${x} / 960, y: rect.top + rect.height * ${y} / 560 };
     })()`);
-    await sleep(650);
+    await clickAt(point);
+  };
+  const requireScreen = async (query, label, timeout = 12000) => {
+    if (!await waitFor(evalJs, query, timeout)) {
+      await snapStage(label + '.png');
+      throw new Error('Fresh account stopped at ' + label);
+    }
+  };
+  await clickMap('小屋', 585, 306);
+  await requireScreen(`document.querySelector('.w24-dlg-box')`, 'xiaowu_dialogue');
+  for (let line = 0; line < 6; line++) {
+    if (await clickByText(evalJs, '立刻切磋')) break;
+    await evalJs(`document.querySelector('.w24-dlg-box')?.click()`);
+    await sleep(320);
   }
-  await waitFor(evalJs, `Boolean(document.querySelector('.hud-map-pill'))`, 10000);
+  const available = `document.querySelector('[data-v2-skill]:not(:disabled)')`;
+  const victoryCard = `document.querySelector('[data-v2-outcome="victory"] .v2-pb-frame-wrap')`;
+  await requireScreen(available, 'xiaowu_first_turn');
+  assertCheck('xiaowu_warmup_battle_started', await evalJs(`Boolean(${available})`));
+  const useSkill = async () => {
+    await evalJs(`[...document.querySelectorAll('[data-v2-skill]:not(:disabled)')]
+      .find(b => Number(b.querySelector('.v2-bat-skill-v')?.innerText) > 0)?.click()`);
+    await sleep(400);
+  };
+  for (let turn = 0; turn < 12; turn++) {
+    await requireScreen(`${available} || ${victoryCard}`, 'xiaowu_next_turn');
+    if (await evalJs(`Boolean(${victoryCard})`)) break;
+    await useSkill();
+  }
+  await requireScreen(victoryCard, 'xiaowu_victory');
+  // Wait through two parent clock ticks before clicking Continue.
+  const victory = await evalJs(`(async () => {
+    const selector = '[data-v2-outcome="victory"] .v2-pb-frame-wrap';
+    const card = document.querySelector(selector);
+    if (!card) return null;
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    await delay(600);
+    const start = performance.now();
+    let minOpacity = 1;
+    let replaced = false;
+    do {
+      replaced ||= card !== document.querySelector(selector);
+      minOpacity = Math.min(minOpacity, Number(getComputedStyle(card).opacity));
+      await delay(40);
+    } while (performance.now() - start < 2200);
+    return { minOpacity, replaced };
+  })()`);
+  await snapStage('step0_victory.png');
+  await clickByText(evalJs, '继续冒险');
+  await requireScreen(`document.querySelector('.hud-map-pill')`, 'xiaowu_return');
   await sleep(600);
   await dismissAllDialogues(evalJs);
   await sleep(500);
@@ -793,7 +803,8 @@ async function main() {
   assertCheck('bbox_step1_home_go_r11', s1.pass, { curStep1, ...s1 });
 
   // STEP 2 (tutorialStep=1 on Route 11 capture tutorial)
-  await evalJs(`window.__SNJLW__.gotoMap('route11')`);
+  await clickMap('小屋', 758, 428);
+  await requireScreen(`document.querySelector('canvas[aria-label*="公路"]')`, 'route11_portal', 25000);
   await sleep(600);
   await dismissAllDialogues(evalJs);
   await sleep(350);
@@ -809,22 +820,31 @@ async function main() {
       const ctx = document.querySelector('canvas[aria-label*="公路"]')?.getContext('2d');
       if (!ctx) return null;
       const draw = ctx.fillText;
-      let targets = 0, badges = 0;
+      let targets = 0, badges = 0, target = null;
       ctx.fillText = function(text, ...args) {
-        if (text.includes('棉棉球 Lv.')) targets++;
+        if (text.includes('棉棉球 Lv.')) {
+          targets++;
+          const rect = this.canvas.getBoundingClientRect();
+          const point = this.getTransform().transformPoint({ x: args[0], y: args[1] - 57 });
+          target = {
+            x: rect.left + point.x * rect.width / this.canvas.width,
+            y: rect.top + point.y * rect.height / this.canvas.height,
+          };
+        }
         if (text === '教学') badges++;
         return draw.call(this, text, ...args);
       };
       try {
         const end = performance.now() + 2500;
         while (targets < 4 && performance.now() < end) await new Promise(r => setTimeout(r, 50));
-        return { targets, badges, hint: Boolean(document.querySelector('[aria-label="新手冒险指引"]')) };
+        return { targets, badges, target, hint: Boolean(document.querySelector('[aria-label="新手冒险指引"]')) };
       } finally {
         delete ctx.fillText;
       }
     })()`);
     assertCheck(label, observed?.targets >= 4 && observed.hint === expected &&
       observed.badges === (expected ? observed.targets : 0), observed);
+    return observed?.target;
   };
   await checkCaptureGuide('capture_guide_active', true);
   await clickByText(evalJs, '跳过指引');
@@ -834,10 +854,34 @@ async function main() {
   await waitFor(evalJs, `document.body.innerText.includes('重新开启教学指引')`, 3000);
   await clickByText(evalJs, '重新开启教学指引');
   await waitFor(evalJs, `document.querySelector('[aria-label="新手冒险指引"]')`, 3000);
-  await checkCaptureGuide('capture_guide_restarted', true);
+  const cotton = await checkCaptureGuide('capture_guide_restarted', true);
+  if (!cotton) throw new Error('No visible first-catch target');
+  await clickAt(cotton);
+  await requireScreen(available, 'first_encounter');
+  const readHp = () => evalJs(`document.querySelector('[data-v2-hp=enemy]').textContent.split('/').map(Number)`);
+  const [initialHp] = await readHp();
+  for (let turn = 0; turn < 6; turn++) {
+    await useSkill();
+    await requireScreen(available, 'capture_lesson_attack');
+    const [hp] = await readHp();
+    if (hp > 0 && hp <= initialHp / 2) break;
+  }
+  const [hp] = await readHp();
+  assertCheck('first_catch_weakened_and_alive', hp >= 1 && hp <= initialHp / 2, { initialHp, hp });
+  await evalJs(`document.querySelector('[data-v2-hex=bag]').click()`);
+  await requireScreen(`document.querySelector('[data-v2-bag-item=ball_normal]:not(:disabled)')`, 'first_ball');
+  await evalJs(`document.querySelector('[data-v2-bag-item=ball_normal]').click()`);
+  await requireScreen(`document.querySelector('[data-v2-outcome=captured]')`, 'first_capture');
+  await sleep(1400);
+  await snapStage('step2_first_capture.png');
+  await clickByText(evalJs, '继续冒险');
+  await requireScreen(`document.querySelector('.hud-map-pill')`, 'capture_return');
+  await sleep(750);
+  await dismissAllDialogues(evalJs);
 
-  // STEP 3 (tutorialStep=2 on Shanbei Town heal + gym guide)
-  await evalJs(`window.__SNJLW__.gotoMap('shanbei')`);
+  // STEP 3: Travel via the town portal with the newly captured partner.
+  await clickMap('公路', 825, 332);
+  await requireScreen(`document.querySelector('canvas[aria-label*="扇贝镇"]')`, 'town_portal', 25000);
   await sleep(650);
   await dismissAllDialogues(evalJs);
   await sleep(350);
@@ -889,15 +933,8 @@ async function main() {
   await evalJs(`window.__SNJLW__.closeModal()`);
   await sleep(250);
 
-  // The next step used to re-enable the badge. Walk back via the town portal
-  // instead of manufacturing a capture or adding another debug teleport.
-  const returnPortal = await evalJs(`(() => {
-    const rect = document.querySelector('canvas[aria-label*="扇贝镇"]').getBoundingClientRect();
-    return { x: rect.left + rect.width * 125 / 960, y: rect.top + rect.height * 435 / 560 };
-  })()`);
-  for (const type of ['mousePressed', 'mouseReleased']) {
-    await cdp('Input.dispatchMouseEvent', { type, ...returnPortal, button: 'left', clickCount: 1 });
-  }
+  // Return through the portal and make sure the captured species has no marker.
+  await clickMap('扇贝镇', 125, 435);
   await waitFor(evalJs, `document.querySelector('canvas[aria-label*="公路"]')`, 20000);
   await checkCaptureGuide('capture_guide_after_shanbei', false);
 
@@ -944,7 +981,7 @@ async function main() {
     { fbRows },
   );
 
-  const requiredEvents = ['splash_view', 'register_ok', 'starter_pick', 'ftue_step', 'map_enter', 'battle_start', 'feedback_open'];
+  const requiredEvents = ['splash_view', 'register_ok', 'starter_pick', 'ftue_step', 'map_enter', 'battle_start', 'battle_catch', 'feedback_open'];
   const missingEvents = requiredEvents.filter((e) => !telMap[e]);
   assertCheck('sqlite_telemetry_funnel_persisted', missingEvents.length === 0, { telMap, missingEvents });
 
