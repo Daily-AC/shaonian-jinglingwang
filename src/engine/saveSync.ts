@@ -496,6 +496,43 @@ export class SaveSyncManager {
     }
   }
 
+  // Mail and visit credits also advance the save version. Let ordinary
+  // debounced saves wait for their receipt, just as they wait for another PUT.
+  // The callback must merge synchronously; flush only after this method returns.
+  async runSlotCredit<T>(request: () => Promise<T>, accept: (result: T) => void): Promise<T> {
+    if (this.inFlight || !this.enabled || this.frozen || this.conflict) {
+      throw new Error('请稍后再试。');
+    }
+    const epoch = this.resetEpoch;
+    const checkSession = () => {
+      if (!this.enabled || this.frozen || this.resetEpoch !== epoch) throw new Error('训练师已切换。');
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reply = Promise.race([
+      Promise.resolve().then(() => {
+        checkSession();
+        return request();
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('等待回信超时。')), 15_000);
+      }),
+    ]);
+    const pending = reply.then(() => true, () => false);
+    this.inFlight = pending;
+    try {
+      const result = await reply;
+      checkSession();
+      accept(result);
+      return result;
+    } finally {
+      clearTimeout(timer);
+      if (this.inFlight === pending) {
+        this.inFlight = null;
+        this.scheduleFollowUp();
+      }
+    }
+  }
+
   async flushSave(
     explicitSlot?: SaveSlot | null,
     opts?: { keepalive?: boolean },

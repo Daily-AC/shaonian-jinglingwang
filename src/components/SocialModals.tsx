@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  BlessFriendHomeResponse,
   ChatChannel,
   ChatMessagePayload,
   FriendListItem,
@@ -18,7 +19,6 @@ import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../data/sp
 import type { MapId, SaveSlot } from '../data/types.ts';
 import { MAPS } from '../data/world.ts';
 import {
-  blessFriendHomeApi,
   fetchFriends,
   fetchFriendVisit,
   fetchGlobalLeaderboards,
@@ -826,7 +826,6 @@ export const OnlineTrainerCardModal: React.FC<OnlineTrainerCardModalProps> = ({
 // ==================== 2. FriendsAndVisitModal ====================
 
 export interface FriendsAndVisitModalProps {
-  save: SaveSlot;
   isAuthenticated: boolean;
   initialTab?: 'friends' | 'requests' | 'visit';
   initialVisitQuwanId?: string | null;
@@ -834,17 +833,11 @@ export interface FriendsAndVisitModalProps {
   onToast: (msg: string) => void;
   onOpenTrainerCard: (quwanId: string) => void;
   onChallengeDuel: (quwanId: string, nickname: string) => void;
-  onSlotPearlsCredited?: (updatedSlot: {
-    slotIndex: 0 | 1 | 2;
-    version: number;
-    pearls: number;
-    stamps: number;
-  }) => void;
+  onBlessHome: (quwanId: string, action: 'water_farm' | 'like_home') => Promise<BlessFriendHomeResponse | null>;
   onPendingCountChange?: (incomingCount: number) => void;
 }
 
 export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
-  save,
   isAuthenticated,
   initialTab = 'friends',
   initialVisitQuwanId = null,
@@ -852,7 +845,7 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
   onToast,
   onOpenTrainerCard,
   onChallengeDuel,
-  onSlotPearlsCredited,
+  onBlessHome,
   onPendingCountChange,
 }) => {
   const [tab, setTab] = useState<'friends' | 'requests' | 'visit'>(
@@ -1047,10 +1040,8 @@ export const FriendsAndVisitModal: React.FC<FriendsAndVisitModalProps> = ({
     if (!visitQuwanId || blessBusy || !visitData) return;
     setBlessBusy(true);
     try {
-      const res = await blessFriendHomeApi(visitQuwanId, action, save.slotIndex);
-      if (res.newlyBlessed && res.updatedSlot) {
-        onSlotPearlsCredited?.(res.updatedSlot);
-      }
+      const res = await onBlessHome(visitQuwanId, action);
+      if (!res) return;
       setVisitData((prev) => {
         if (!prev) return prev;
         const exists = prev.visitorLogs.some((l) => l.id === res.log.id);

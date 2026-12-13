@@ -530,6 +530,15 @@ function requestSlotEffect<T>(slotIndex: 0 | 1 | 2 | undefined, url: string, ini
   return withSlotVersion(slotIndex, (headers) => requestJson<T>(url, { ...init, headers }));
 }
 
+// A verification read is not a character selection: do not rebind the
+// selected slot to a newer generation after a lost response.
+export function readSlotForCredit(slotIndex: 0 | 1 | 2): Promise<GetSaveResponse> {
+  return requestSlotEffect<GetSaveResponse>(slotIndex, `/api/save/${slotIndex}`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
 export function claimServerMail(
   id: number,
   slotIndex?: 0 | 1 | 2,

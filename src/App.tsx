@@ -114,6 +114,7 @@ import {
 } from './engine/assetCache.ts';
 import {
   actionPetMegaEvolve,
+  blessFriendHomeApi,
   cancelServerTimer,
   claimServerMail,
   claimServerTimer,
@@ -131,9 +132,12 @@ import {
   onSessionReplaced,
   startServerTimer,
   type AuthoritativeActionBridge,
+  type ClaimServerMailResponse,
+  type ClaimServerMailUpdatedSlot,
   type ServerPlayerMail,
 } from './engine/api.ts';
 import { bindPageAccount } from './engine/pageAccount.ts';
+import { creditReceipt, mergeSlotCredit, type SlotCredit } from './engine/slotCredit.ts';
 import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
 import {
   applyCloudSlotToSync,
@@ -150,6 +154,7 @@ import {
 import { WorldMultiplayerClient, type MultiplayerSnapshot } from './engine/multiplayer.ts';
 import { createTabLock, type TabLockController } from './engine/tabLock.ts';
 import type {
+  BlessFriendHomeResponse,
   MilestoneMailRefKey,
   PvpMatchEndReason,
   PvpMode,
@@ -2104,27 +2109,62 @@ export default function App() {
   );
 
   const handleSlotPearlsCredited = useCallback(
-    (
-      updatedSlot: { slotIndex: 0 | 1 | 2; version: number; pearls: number; stamps: number } | null,
-    ) => {
-      if (!updatedSlot) return;
+    (receipt: ClaimServerMailUpdatedSlot, award: SlotCredit) => {
       const cur = saveRef.current;
-      if (cur && cur.slotIndex === updatedSlot.slotIndex) {
-        const next: SaveSlot = {
-          ...cur,
-          pearls: updatedSlot.pearls,
-          stamps: updatedSlot.stamps,
-          updatedAt: new Date().toISOString(),
-        };
-        saveRef.current = next;
-        setSave(next);
-        putMemorySlot(next);
-        saveSync.adoptServerVersion(updatedSlot.slotIndex, updatedSlot.version, next);
-      } else {
-        saveSync.adoptServerVersion(updatedSlot.slotIndex, updatedSlot.version);
-      }
+      if (!cur || !award || sessionLockRef.current) return;
+      const next = mergeSlotCredit(saveSync, cur, receipt, award);
+      if (!next) return;
+      saveRef.current = next;
+      setSave(next);
+      putMemorySlot(next);
     },
     [saveSync, putMemorySlot],
+  );
+
+  const runCredit = useCallback(
+    async <T extends ClaimServerMailResponse | BlessFriendHomeResponse>(
+      request: (index: SaveSlot['slotIndex']) => Promise<T>,
+    ): Promise<T | null> => {
+      const start = saveRef.current;
+      if (!start || !authUserRef.current || sessionLockRef.current || connectionLostRef.current) return null;
+      if (actionInFlightRef.current || returningToRosterRef.current || saveSync.hasConflict()) {
+        showToast('请稍等一下，再试一次。', 2200);
+        return null;
+      }
+      const epoch = slotEntryEpochRef.current;
+      const stillActive = () => !sessionLockRef.current && epoch === slotEntryEpochRef.current &&
+        saveRef.current?.slotIndex === start.slotIndex;
+      actionInFlightRef.current = true;
+      try {
+        if (!(await saveSync.flushIfDirty(start))) {
+          if (stillActive()) showToast('进度还没保存好，请稍后再试。', 2600);
+          return null;
+        }
+        if (!stillActive()) return null;
+        const { result, receipt } = await saveSync.runSlotCredit(async () => {
+          const reply = await request(start.slotIndex);
+          return { result: reply, ...await creditReceipt(reply, start) };
+        }, (credit) => {
+          if (stillActive() && credit.receipt && credit.award) {
+            handleSlotPearlsCredited(credit.receipt, credit.award);
+          }
+        });
+        const current = saveRef.current;
+        if (!current || !stillActive()) return null;
+        const known = saveSync.getSnapshot().versions[current.slotIndex];
+        if (receipt && known !== undefined && receipt.version > known) {
+          // A version was missed: use the regular version-checked save path,
+          // even if this local snapshot had previously been acknowledged.
+          await saveSync.flushSave({ ...current });
+          return null;
+        }
+        await saveSync.flushIfDirty(current);
+        return stillActive() ? result : null;
+      } finally {
+        actionInFlightRef.current = false;
+      }
+    },
+    [handleSlotPearlsCredited, saveSync, showToast],
   );
 
   useEffect(() => {
@@ -2472,35 +2512,14 @@ export default function App() {
         return false;
       }
       try {
-        const res = await claimServerMail(mail.id, saveRef.current?.slotIndex);
-        if (sessionLockRef.current) {
+        const res = await runCredit((index) => claimServerMail(mail.id, index));
+        if (!res) {
           return false;
         }
         setServerMails((prev) => prev.map((m) => (m.id === res.mail.id ? res.mail : m)));
         if (res.newlyClaimed) {
           const { pearls, stamps, vouchers } = res.granted;
-          if (res.updatedSlot) {
-            const updated = res.updatedSlot;
-            const cur = saveRef.current;
-            if (cur && cur.slotIndex === updated.slotIndex) {
-              const next: SaveSlot = {
-                ...cur,
-                pearls: updated.pearls,
-                stamps: updated.stamps,
-                updatedAt: new Date().toISOString(),
-              };
-              saveRef.current = next;
-              setSave(next);
-              putMemorySlot(next);
-              const adopted = saveSync.adoptServerVersion(updated.slotIndex, updated.version, next);
-              if (!adopted) {
-                // 服务端版本号存在跨度（别处有未同步更新），立刻触发一次带旧版本号的校验拉回完整云端进度
-                void saveSync.flushSave(next);
-              }
-            } else {
-              saveSync.adoptServerVersion(updated.slotIndex, updated.version);
-            }
-          } else if (pearls > 0 || stamps > 0) {
+          if (!res.updatedSlot && (pearls > 0 || stamps > 0)) {
             updateSave((prev) => ({
               ...prev,
               pearls: prev.pearls + pearls,
@@ -2558,7 +2577,7 @@ export default function App() {
         return false;
       }
     },
-    [enqueueRewardCelebration, quotaHook, saveSync, showToast, updateSave],
+    [enqueueRewardCelebration, quotaHook, runCredit, saveSync, showToast, updateSave],
   );
   const [storyFeatureMod, setStoryFeatureMod] = useState<
     typeof import('./features/story/index.ts') | null
@@ -8810,7 +8829,6 @@ export default function App() {
 
               {activeModal?.kind === 'friends' && (
                 <FriendsAndVisitModal
-                  save={save}
                   isAuthenticated={Boolean(authUser)}
                   initialTab={activeModal.visitQuwanId ? 'visit' : incomingFriendCount > 0 ? 'requests' : 'friends'}
                   initialVisitQuwanId={activeModal.visitQuwanId ?? null}
@@ -8820,7 +8838,9 @@ export default function App() {
                     setActiveModal({ kind: 'trainer_card', quwanId, nickname: '训练师' })
                   }
                   onChallengeDuel={handleChallengeFriendDuel}
-                  onSlotPearlsCredited={handleSlotPearlsCredited}
+                  onBlessHome={(friend, action) =>
+                    runCredit((index) => blessFriendHomeApi(friend, action, index))
+                  }
                   onPendingCountChange={(count) => setIncomingFriendCount(count)}
                 />
               )}
