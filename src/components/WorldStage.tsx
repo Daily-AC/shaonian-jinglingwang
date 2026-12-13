@@ -185,6 +185,8 @@ const WALK_SEQUENCE: readonly ('idle' | 'step1' | 'idle' | 'step2')[] = [
 const MAX_PARTICLES = 100;
 const INTERACT_RANGE = 96;
 const WALK_TRIGGER_RANGE = 66;
+const PORTAL_ASPECT = 0.44;
+const PORTAL_INNER_RING = 0.62;
 const HOT_SPRING_TICK_SEC = 3.5;
 const HOT_SPRING_SOAK_POS = { x: 612, y: 366 } as const;
 const HOT_SPRING_FOLLOWER_DECK_POS = { x: 486, y: 268 } as const;
@@ -2884,7 +2886,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         const rimHex = isQuestBlue ? '#0EA5E9' : portal.color;
         const pulse = 1 + (isQuestBlue ? 0.1 : 0.08) * Math.sin(st.time * (isQuestBlue ? 3.8 : 3.4));
         const rx = portal.radius * s * (isHover ? 1.12 : 1) * pulse;
-        const ry = rx * 0.44;
+        const ry = rx * PORTAL_ASPECT;
 
         ctx.save();
         // 任务/11号公路蓝色传送阵额外外层青蓝光晕，确保与「蓝色传送阵」指引 100% 一致
@@ -2927,7 +2929,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.ellipse(ptHd.x, ptHd.y, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
+        ctx.ellipse(ptHd.x, ptHd.y, rx * PORTAL_INNER_RING, ry * PORTAL_INNER_RING, 0, 0, Math.PI * 2);
         ctx.strokeStyle = isQuestBlue ? '#E0F2FE' : '#FFFDE0';
         ctx.lineWidth = (isQuestBlue ? 2.0 : 1.5) * s;
         ctx.stroke();
@@ -3887,12 +3889,22 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         return { kind: 'wild', id: w.id };
       }
     }
-    // 4. 跟随首宠（点击摸头冒爱心！）
+    const isFtueHit = (p.tutorialStep ?? 6) < 6;
+    const portal = p.map.portals.find((pt) => {
+      if (p.map.id === 'home') {
+        if (pt.id === 'p_home_to_manor') return false;
+        if (isFtueHit && pt.id === 'p_home_to_bc') return false;
+      }
+      return Math.hypot(x - pt.x, (y - pt.y) * 1.45) <= pt.radius + 10;
+    });
+    // Only the inner ring takes precedence over petting. Keep the larger
+    // walking target and facility hit order unchanged, even while it pulses.
+    const insideRing = portal &&
+      Math.hypot(x - portal.x, (y - portal.y) / PORTAL_ASPECT) <= portal.radius * PORTAL_INNER_RING;
     const lead = p.save.party.find((s) => s.uid === p.save.followUid) ?? p.save.party[0];
-    if (lead && Math.hypot(x - st.fx, y - (st.fy - 34)) <= 38) {
+    if (!insideRing && lead && Math.hypot(x - st.fx, y - (st.fy - 34)) <= 38) {
       return { kind: 'follower' };
     }
-    const isFtueHit = (p.tutorialStep ?? 6) < 6;
     // 5. 小屋家具快捷点（新手期隐藏，避免干扰主线；解锁后保持原像素热区一触即开）
     if (p.map.id === 'home' && !isFtueHit && (p.onHomeShortcut || p.onOpenHomeFeature)) {
       for (const sc of HOME_SHORTCUTS) {
@@ -3928,15 +3940,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
     }
     // 9. 传送阵
-    for (const portal of p.map.portals) {
-      if (p.map.id === 'home') {
-        if (portal.id === 'p_home_to_manor') continue;
-        if (isFtueHit && portal.id === 'p_home_to_bc') continue;
-      }
-      if (Math.hypot(x - portal.x, (y - portal.y) * 1.45) <= portal.radius + 10) {
-        return { kind: 'portal', id: portal.id };
-      }
-    }
+    if (portal) return { kind: 'portal', id: portal.id };
     // 9.5 同图真实在线训练师（仅在显示其他训练师且非个人私密地图时可点，排在 NPC/传送阵之后避免挡路，排在空地行走之前）
     if (p.hideMode === 0 && !isPrivateSoloMap(p.map.id)) {
       let pickedId: string | null = null;
