@@ -620,7 +620,7 @@ async function main() {
     telemetryStatus: adminTelRes.status,
   });
 
-  const { on, evalJs, snapStage } = await launchChrome(baseUrl);
+  const { cdp, on, evalJs, snapStage } = await launchChrome(baseUrl);
   const reqUrlById = new Map();
   on('Runtime.exceptionThrown', (p) => {
     report.pageErrors.push(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || 'exception');
@@ -802,6 +802,40 @@ async function main() {
   report.steps.push(s2);
   assertCheck('bbox_step2_route11_capture', s2.pass, s2);
 
+  // Observe real canvas draw calls without changing the save or capture odds.
+  // Require the target to be drawn even when its badge should be absent.
+  const checkCaptureGuide = async (label, expected) => {
+    const observed = await evalJs(`(async () => {
+      const ctx = document.querySelector('canvas[aria-label*="公路"]')?.getContext('2d');
+      if (!ctx) return null;
+      const draw = ctx.fillText;
+      let targets = 0, badges = 0;
+      ctx.fillText = function(text, ...args) {
+        if (text.includes('棉棉球 Lv.')) targets++;
+        if (text === '教学') badges++;
+        return draw.call(this, text, ...args);
+      };
+      try {
+        const end = performance.now() + 2500;
+        while (targets < 4 && performance.now() < end) await new Promise(r => setTimeout(r, 50));
+        return { targets, badges, hint: Boolean(document.querySelector('[aria-label="新手冒险指引"]')) };
+      } finally {
+        delete ctx.fillText;
+      }
+    })()`);
+    assertCheck(label, observed?.targets >= 4 && observed.hint === expected &&
+      observed.badges === (expected ? observed.targets : 0), observed);
+  };
+  await checkCaptureGuide('capture_guide_active', true);
+  await clickByText(evalJs, '跳过指引');
+  await waitFor(evalJs, `!document.querySelector('[aria-label="新手冒险指引"]')`, 3000);
+  await checkCaptureGuide('capture_guide_skipped', false);
+  await clickByText(evalJs, '新手指引');
+  await waitFor(evalJs, `document.body.innerText.includes('重新开启教学指引')`, 3000);
+  await clickByText(evalJs, '重新开启教学指引');
+  await waitFor(evalJs, `document.querySelector('[aria-label="新手冒险指引"]')`, 3000);
+  await checkCaptureGuide('capture_guide_restarted', true);
+
   // STEP 3 (tutorialStep=2 on Shanbei Town heal + gym guide)
   await evalJs(`window.__SNJLW__.gotoMap('shanbei')`);
   await sleep(650);
@@ -854,6 +888,18 @@ async function main() {
   assertCheck('settings_copy_clean', Object.values(settingsCheck).every(Boolean), settingsCheck);
   await evalJs(`window.__SNJLW__.closeModal()`);
   await sleep(250);
+
+  // The next step used to re-enable the badge. Walk back via the town portal
+  // instead of manufacturing a capture or adding another debug teleport.
+  const returnPortal = await evalJs(`(() => {
+    const rect = document.querySelector('canvas[aria-label*="扇贝镇"]').getBoundingClientRect();
+    return { x: rect.left + rect.width * 125 / 960, y: rect.top + rect.height * 435 / 560 };
+  })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await cdp('Input.dispatchMouseEvent', { type, ...returnPortal, button: 'left', clickCount: 1 });
+  }
+  await waitFor(evalJs, `document.querySelector('canvas[aria-label*="公路"]')`, 20000);
+  await checkCaptureGuide('capture_guide_after_shanbei', false);
 
   // Check intermediate FTUE step 4/5 & STEP 6 (post-FTUE My Home with sparkle dots + compact campfire 庄园 icon)
   await evalJs(`window.__SNJLW__.loadDemoNow()`);

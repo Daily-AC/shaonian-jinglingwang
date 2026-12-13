@@ -128,6 +128,7 @@ export interface WorldStageProps {
   onClickDisplaySprite?: (ds: MapDisplaySprite) => void;
   onPetFollower?: (speciesName: string) => void;
   tutorialStep?: number;
+  captureGuideSpeciesId?: string;
   onHomeShortcut?: (kind: HomeShortcutKind) => void;
   onOpenHomeFeature?: (feature: HomeFeatureId) => void;
   hotSpringSoak?: HotSpringSoakState;
@@ -1873,14 +1874,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     const others = st.wilds.filter((_, i) => i !== slotIndex);
     const visibleSpecies = new Set(others.map((w) => w.speciesId));
 
-    // 新手第 2 步 11 号公路保底绵绵球不缺席
+    // Keep the highlighted target available only while the capture guide is active.
     let nextDef: WildSpawnDef | null = null;
-    if (
-      map.id === 'route11' &&
-      (props.tutorialStep ?? 6) === 2 &&
-      !visibleSpecies.has('mianmianqiu')
-    ) {
-      nextDef = map.wildSpawns.find((s) => s.speciesId === 'mianmianqiu') ?? null;
+    const target = props.captureGuideSpeciesId;
+    if (target && !visibleSpecies.has(target)) {
+      nextDef = map.wildSpawns.find((s) => s.speciesId === target) ?? null;
     }
     if (!nextDef) {
       nextDef = pickRespawnWildSpawn(map.wildSpawns, visibleSpecies, rec.speciesId, Math.random);
@@ -1923,7 +1921,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     props.save.stats.battlesWon,
     props.save.stats.wildCaught,
     props.save.stamina,
-    props.tutorialStep,
+    props.captureGuideSpeciesId,
   ]);
 
   const engageWildEntity = (w: WildEntity) => {
@@ -2171,10 +2169,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     triggerFirstWild: () => {
       const st = stateRef.current;
       const p = propsRef.current;
-      const target =
-        p.tutorialStep === 2 && p.map.id === 'route11'
-          ? st.wilds.find((w) => w.speciesId === 'mianmianqiu') ?? st.wilds[0]
-          : st.wilds[0];
+      const target = st.wilds.find((w) => w.speciesId === p.captureGuideSpeciesId) ?? st.wilds[0];
       if (!target) return false;
       engageWildEntity(target);
       return true;
@@ -2805,6 +2800,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         hoverId: st.hover && 'id' in st.hover ? st.hover.id : null,
         bgImg: bg.status === 'loaded' ? bg.img : null,
         tutorialStep: p.tutorialStep ?? 6,
+        captureGuideSpeciesId: p.captureGuideSpeciesId,
         wilds: st.wilds,
       };
 
@@ -3531,8 +3527,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               activeRenderer.drawWildOverlay(sceneCtx, w, distToPlayer);
             }
 
-            // 新手教学第 2 步：在 11 号公路绵绵球头顶绘制紫金「教学」标牌！
-            if (p.tutorialStep === 2 && p.map.id === 'route11' && w.speciesId === 'mianmianqiu') {
+            if (w.speciesId === sceneCtx.captureGuideSpeciesId) {
               const by = wHd.y - size - 10 * s + Math.sin(st.time * 4.6) * 4 * s;
               ctx.save();
               ctx.beginPath();

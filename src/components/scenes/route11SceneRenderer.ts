@@ -722,6 +722,9 @@ export function createRoute11SceneRenderer(): SceneHooks & {
         wildAlerts.set(w.id, state);
       }
 
+      const hasTutBadge = w.speciesId === rc.captureGuideSpeciesId;
+      const bx = hasTutBadge ? wHd.x + 36 * s : wHd.x;
+      const by = hasTutBadge ? wHd.y - 68 * s : wHd.y - 78 * s;
       if (distToPlayer <= ALERT_RANGE_WORLD) {
         const nextMode: 'curious' | 'alert' =
           distToPlayer <= ALERT_CLOSE_WORLD ? 'alert' : 'curious';
@@ -746,10 +749,6 @@ export function createRoute11SceneRenderer(): SceneHooks & {
             ? 1 - Math.pow(1 - t, 3) * (1 - Math.sin(t * Math.PI * 1.4) * 0.35)
             : 1;
 
-        const hasTutBadge = rc.tutorialStep === 2 && w.speciesId === 'mianmianqiu';
-        const bx = hasTutBadge ? wHd.x + 36 * s : wHd.x;
-        const by = hasTutBadge ? wHd.y - 68 * s : wHd.y - 78 * s;
-
         drawAlertBubble(
           ctx,
           bx,
@@ -762,9 +761,6 @@ export function createRoute11SceneRenderer(): SceneHooks & {
         state.inRange = false;
         state.mode = 'none';
       } else if (state.inRange && state.mode !== 'none') {
-        const hasTutBadge = rc.tutorialStep === 2 && w.speciesId === 'mianmianqiu';
-        const bx = hasTutBadge ? wHd.x + 36 * s : wHd.x;
-        const by = hasTutBadge ? wHd.y - 68 * s : wHd.y - 78 * s;
         drawAlertBubble(ctx, bx, by, state.mode === 'alert' ? '!' : '?', 1, time);
       }
     },

@@ -22,6 +22,7 @@ export interface SceneRenderContext {
   hoverId: string | null;
   bgImg: HTMLImageElement | null;
   tutorialStep: number;
+  captureGuideSpeciesId?: string;
   wilds: SceneWildEntity[];
 }
 

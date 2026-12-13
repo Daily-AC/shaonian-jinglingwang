@@ -2647,6 +2647,10 @@ export default function App() {
   const unlockedSet = useMemo(() => getUnlockedFeatures(tutorialStep), [tutorialStep]);
   const seenBadges = useMemo(() => (save ? readSeenBadges(save.flags) : new Set<string>()), [save]);
   const guidesSkipped = Boolean(save?.flags.skipGuides);
+  const captureGuideSpeciesId =
+    !guidesSkipped && tutorialStep === 1 && save?.mapId === 'route11' && save.stats.wildCaught === 0
+      ? 'mianmianqiu'
+      : undefined;
   const claimableGoals = useMemo(() => countClaimableGoals(save), [save]);
 
   const activeQuest: QuestStepDef | null = useMemo(() => {
@@ -5993,7 +5997,7 @@ export default function App() {
         message: '真棒！走到右下角蓝色传送阵，前往「11号公路」吧！',
       };
     }
-    if (tutorialStep === 1 && save.mapId === 'route11' && save.stats.wildCaught === 0) {
+    if (captureGuideSpeciesId) {
       return {
         target: null,
         message: '点击头顶「教学」的棉棉球，打到半血以下扔球收服！',
@@ -6006,7 +6010,7 @@ export default function App() {
       };
     }
     return null;
-  }, [screen, save, guidesSkipped, activeModal, dialogue, battle, megaCinema, loadingState, tutorialStep]);
+  }, [screen, save, guidesSkipped, activeModal, dialogue, battle, megaCinema, loadingState, tutorialStep, captureGuideSpeciesId]);
 
   const currentTutDef = TUTORIAL_STEPS[Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, tutorialStep))];
 
@@ -6568,7 +6572,8 @@ export default function App() {
                 save={save}
                 activeQuest={activeQuest}
                 hideMode={hideMode}
-                tutorialStep={tutorialStep === 1 && save.stats.wildCaught === 0 ? 2 : tutorialStep}
+                tutorialStep={tutorialStep}
+                captureGuideSpeciesId={captureGuideSpeciesId}
                 remoteFeed={authUser && !PRIVATE_SOLO_MAPS.has(save.mapId) ? mpClient : undefined}
                 selfPlayerId={mpSnap.selfPlayerId}
                 onClickRemotePlayer={handleClickRemotePlayer}
