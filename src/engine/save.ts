@@ -19,6 +19,7 @@ import {
   HONOR_VIP_TIERS,
   QUWAN_TIMES_ISSUES,
 } from '../data/world.ts';
+import { getAuthoritativeIslandClock } from '../features/quota/quotaMeta.ts';
 import { createSpriteInstance } from './core.ts';
 import { clearPendingSync } from './pendingSync.ts';
 
@@ -60,7 +61,7 @@ export function getVirtualDayKey(save?: Pick<SaveSlot, 'v3'> | null): string {
 
 /**
  * 归一化读取每日活跃度状态：
- * - 统一以真实自然日（在线优先服务端日期，否则本机真实日期）为真源，彻底消除 `simDayOffset` 漂移清零 Bug (#43)。
+ * - 优先使用指定日期，其余任务跟随服务器日期，未同步时按趣丸岛 UTC+8 计算。
  * - 对历史存档中因 `simDayOffset` 写入未来日期的当日活跃进度做无损迁移，绝不清空玩家已完成任务。
  */
 export function resolveDailyActivityState(
@@ -69,7 +70,7 @@ export function resolveDailyActivityState(
 ): V3SaveExtension['dailyActivity'] {
   const targetDay = (canonicalDay && /^\d{4}-\d{2}-\d{2}$/.test(canonicalDay))
     ? canonicalDay
-    : getRealTodayKey();
+    : getAuthoritativeIslandClock().serverDate;
   const raw = save.v3?.dailyActivity;
   if (!raw) {
     return { day: targetDay, score: 0, completedIds: [], claimedChests: [] };
