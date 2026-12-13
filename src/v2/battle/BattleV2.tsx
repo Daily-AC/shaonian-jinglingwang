@@ -534,6 +534,15 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     [playerCostumeBonus],
   );
 
+  // Match the classic first-catch lesson. Once the last ball has been spent,
+  // either side must be able to finish the fight normally.
+  const minimumHp = useCallback(() => {
+    if (preset.tutorialMode !== 'capture' || !canCatchEnemy || preset.forbidItems) return 0;
+    return preset.initialBag.some(({ itemId, count }) =>
+      ITEMS[itemId]?.category === 'ball' && count > (consumedItemsRef.current[itemId] ?? 0),
+    ) ? 1 : 0;
+  }, [canCatchEnemy, preset]);
+
   const executeSingleAction = useCallback(
     async (attackerSide: 'player' | 'enemy', skill: SkillDef): Promise<'ok' | 'defender_fainted'> => {
       const defenderSide: 'player' | 'enemy' = attackerSide === 'player' ? 'enemy' : 'player';
@@ -562,7 +571,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       if (!preCheck.canAct) {
         setNarration(preCheck.message || `【${atkSp.name}】因异常状态无法行动！`);
         if (preCheck.selfDamage > 0) {
-          updateFighterHp(attackerSide, Math.max(0, atk.instance.hp - preCheck.selfDamage));
+          updateFighterHp(attackerSide, Math.max(minimumHp(), atk.instance.hp - preCheck.selfDamage));
         }
         await new Promise((r) => setTimeout(r, 520));
         return 'ok';
@@ -644,8 +653,12 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         appliedStatus = skill.status.effect;
       }
 
+      const floor = minimumHp();
+      const damage = floor ? Math.min(dmgRes.damage, def.instance.hp - floor) : dmgRes.damage;
       const headline =
-        dmgRes.damage > 0
+        dmgRes.damage > damage && defenderSide === 'enemy'
+          ? '留住了 1 点体力！快从道具里选一颗精灵球吧！'
+          : damage > 0
           ? `【${atkSp.name}】使用了【${skill.name}】${dmgRes.isCrit ? ' · 暴击！' : ''}${dmgRes.effectivenessLabel ? ` ${dmgRes.effectivenessLabel}` : ''}`
           : healAmt > 0
             ? `【${atkSp.name}】使用了【${skill.name}】，恢复了 ${healAmt} 点体力！`
@@ -654,9 +667,9 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
       audio.playSfx('attack');
 
-      const targetHpAfter = Math.max(0, def.instance.hp - dmgRes.damage);
+      const targetHpAfter = Math.max(0, def.instance.hp - damage);
       const attackerHpAfter = Math.max(
-        0,
+        floor,
         Math.min(atkMaxHp, atk.instance.hp + healAmt - dmgRes.recoilDamage),
       );
 
@@ -697,8 +710,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           ...(defenderSide === 'player' ? playerFighterRef.current : enemyFighterRef.current),
           stages: nextDefStages,
           status: appliedStatus ?? def.status,
-          lastTakenDamage: dmgRes.damage > 0 ? dmgRes.damage : def.lastTakenDamage,
-          lastTakenCategory: dmgRes.damage > 0 ? skill.category : def.lastTakenCategory,
+          lastTakenDamage: damage > 0 ? damage : def.lastTakenDamage,
+          lastTakenCategory: damage > 0 ? skill.category : def.lastTakenCategory,
         };
 
         if (attackerSide === 'player') {
@@ -725,7 +738,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             defenderMaxHp: defMaxHp,
             defenderHurtAssetPath: defHurtPath,
             skill,
-            damage: dmgRes.damage,
+            damage,
             healAmount: healAmt,
             isCrit: dmgRes.isCrit,
             effectivenessTag: dmgRes.tag,
@@ -745,7 +758,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       }
       return 'ok';
     },
-    [playerCostumeBonus, preset.weather, updateFighterHp],
+    [minimumHp, playerCostumeBonus, preset.weather, updateFighterHp],
   );
 
   const resolveAfterKnockout = useCallback(async (faintedSide: 'player' | 'enemy'): Promise<boolean> => {
@@ -797,8 +810,9 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       const tick = calcEndOfTurnStatus(maxHp, f.status);
       if (tick.damage > 0) {
         const sp = getSpecies(f.instance.speciesId);
-        setNarration(`【${sp.name}】${tick.label}，损失 ${tick.damage} 点体力！`);
-        const nextHp = Math.max(0, f.instance.hp - tick.damage);
+        const nextHp = Math.max(minimumHp(), f.instance.hp - tick.damage);
+        if (nextHp === f.instance.hp) continue;
+        setNarration(`【${sp.name}】${tick.label}，损失 ${f.instance.hp - nextHp} 点体力！`);
         updateFighterHp(side, nextHp);
         if (tick.healOpponent > 0) {
           const oppSide = side === 'player' ? 'enemy' : 'player';
@@ -816,7 +830,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       }
     }
     return false;
-  }, [playerCostumeBonus, resolveAfterKnockout, updateFighterHp]);
+  }, [minimumHp, playerCostumeBonus, resolveAfterKnockout, updateFighterHp]);
 
   const handleUseSkill = useCallback(
     (skillId: string) => {
