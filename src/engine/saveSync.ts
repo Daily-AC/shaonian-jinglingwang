@@ -639,8 +639,11 @@ export class SaveSyncManager {
 
     if (this.inFlight) {
       // 等在途的请求结束，再看自己这份有没有被（更新的一份）带上去；没有就把最新的一份传上去
+      const epoch = this.resetEpoch;
+      const generation = this.slotGen.get(target.slotIndex);
       while (this.inFlight) {
         await this.inFlight.catch(() => false);
+        if (epoch !== this.resetEpoch || generation !== this.slotGen.get(target.slotIndex)) return false;
       }
       if (!this.enabled || this.frozen || this.conflict) return false;
       if (this.isAcked(target)) return true;

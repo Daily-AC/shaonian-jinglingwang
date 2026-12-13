@@ -205,6 +205,7 @@ node scripts/verify-css-collisions.mjs
 node scripts/verify-slot-delete.mjs
 node scripts/verify-retired-slot.mjs
 node --experimental-strip-types scripts/verify-slot-effects.mjs
+node scripts/verify-slot-credits.mjs
 node --import tsx scripts/verify-v2-battle-save.mjs
 node --import tsx scripts/verify-story-slots.mjs
 if ! command -v proof >/dev/null 2>&1; then
