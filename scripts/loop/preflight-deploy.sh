@@ -144,7 +144,7 @@ echo "Repo: $REPO_ROOT | Branch: ${CUR_BRANCH:-DETACHED} | HEAD: $HEAD_SHA | Bas
 
 UI_CHANGED_FILES=""
 if [[ -n "$BASE_REF" ]]; then
-  UI_CHANGED_FILES="$(git diff --name-only "${BASE_REF}..HEAD" -- src/components src/ui src/styles src/features src/App.tsx index.html || true)"
+  UI_CHANGED_FILES="$(git diff --name-only "${BASE_REF}..HEAD" -- src/components src/ui src/styles src/features src/v2 src/App.tsx index.html || true)"
 fi
 if [[ -n "$UI_CHANGED_FILES" ]]; then
   UI_CHANGED_COUNT="$(printf '%s\n' "$UI_CHANGED_FILES" | wc -l | tr -d ' ')"
