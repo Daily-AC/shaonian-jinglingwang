@@ -572,7 +572,7 @@ function getTodayEventText(serverDate?: string): string {
 }
 
 interface SessionLockState {
-  kind: 'account_replaced' | 'tab_superseded';
+  kind: 'account_replaced' | 'tab_superseded' | 'slot_retired';
   message: string;
 }
 
@@ -1055,10 +1055,13 @@ export default function App() {
     (kind: SessionLockState['kind'], message: string) => {
       slotEntryEpochRef.current += 1;
       preloadAbortRef.current?.abort();
-      saveSync.freeze(kind === 'account_replaced' ? 'SESSION_REPLACED' : 'TAB_SUPERSEDED');
-      mpClient.disconnect(1000, kind === 'account_replaced' ? 'SESSION_REPLACED' : 'TAB_SUPERSEDED');
+      const reason =
+        kind === 'account_replaced' ? 'SESSION_REPLACED' :
+        kind === 'slot_retired' ? 'SLOT_RETIRED' : 'TAB_SUPERSEDED';
+      if (kind !== 'slot_retired') saveSync.freeze(reason);
+      mpClient.disconnect(1000, reason);
       audio.stopBgm(0.15);
-      if (kind === 'account_replaced') {
+      if (kind !== 'tab_superseded') {
         tabLockRef.current?.release();
       }
       setSessionLock((prev) => {
@@ -1095,6 +1098,19 @@ export default function App() {
     setLoginInitialMode('login');
     setScreen('login');
   }, [mpClient, saveSync]);
+
+  const reselectAfterRetirement = useCallback(async () => {
+    const epoch = ++slotEntryEpochRef.current;
+    const me = await fetchMe().catch(() => null);
+    if (epoch !== slotEntryEpochRef.current || sessionLockRef.current?.kind !== 'slot_retired') return;
+    handleReloginFromLock();
+    setStore(createEmptyMemoryStore());
+    if (!me?.authenticated || !me.user) return;
+    setAuthUser(me.user);
+    setServerSlots(me.slots as SaveSlotsTuple);
+    saveSync.setEnabled(true);
+    saveSync.seedSlotVersions(me.slots as SaveSlotsTuple);
+  }, [handleReloginFromLock, saveSync]);
 
   // Same-browser multi-tab single-active lock (New-Kicks-Old)
   useEffect(() => {
@@ -1151,7 +1167,12 @@ export default function App() {
 
   // Subscribe to SaveSyncManager & WorldMultiplayerClient and bootstrap session via GET /api/auth/me
   useEffect(() => {
-    const unsubSync = saveSync.subscribe(setSyncSnap);
+    const unsubSync = saveSync.subscribe((snap) => {
+      setSyncSnap(snap);
+      if (snap.retiredSlot !== undefined && !sessionLockRef.current) {
+        triggerSessionLock('slot_retired', '原来的角色已删除或替换，本页已暂停保存。');
+      }
+    });
     const unsubSessionReplaced = onSessionReplaced((msg) => {
       triggerSessionLock('account_replaced', msg);
     });
@@ -2325,6 +2346,13 @@ export default function App() {
           }
           if (isApiError(err)) {
             if (err.code === 'SESSION_REPLACED') {
+              return null;
+            }
+            if (err.code === 'SLOT_RETIRED' && actionSlotSave) {
+              if (saveRef.current?.slotIndex === actionSlotSave.slotIndex &&
+                  saveSync.getSnapshot().versions[actionSlotSave.slotIndex] === actionExpectedVersion) {
+                saveSync.handleRetiredSlot(err, actionSlotSave.slotIndex);
+              }
               return null;
             }
             if (err.status === 409 && err.conflict) {
@@ -9250,25 +9278,29 @@ export default function App() {
                     <HandPaintedIcon name="warningSign" size={19} color="#2B1002" />
                   </span>
                   <h2 id="sguard-lock-title" className="sguard-gh-title">
-                    {sessionLock.kind === 'account_replaced' ? '账号已在别处登录' : '已在其他页面打开'}
+                    {sessionLock.kind === 'slot_retired'
+                      ? '角色已变更'
+                      : sessionLock.kind === 'account_replaced' ? '账号已在别处登录' : '已在其他页面打开'}
                   </h2>
                 </div>
 
                 <div className="sguard-gh-parchment">
                   <p id="sguard-lock-desc" className="sguard-gh-body">
-                    {sessionLock.kind === 'account_replaced'
-                      ? '你的账号刚刚在另一台设备登录，当前连接已自动断开，以保护你的冒险进度不被覆盖。'
-                      : '你已在另一个页面打开了《少年精灵王》。为了防止进度冲突，当前页面已暂停保存。'}
+                    {sessionLock.kind === 'slot_retired'
+                      ? sessionLock.message
+                      : sessionLock.kind === 'account_replaced'
+                        ? '你的账号刚刚在另一台设备登录，当前连接已自动断开，以保护你的冒险进度不被覆盖。'
+                        : '你已在另一个页面打开了《少年精灵王》。为了防止进度冲突，当前页面已暂停保存。'}
                   </p>
                   <div className="sguard-gh-actions">
-                    {sessionLock.kind === 'account_replaced' ? (
+                    {sessionLock.kind !== 'tab_superseded' ? (
                       <button
                         type="button"
                         className="sguard-gh-cta sguard-gh-cta--gold"
-                        onClick={handleReloginFromLock}
+                        onClick={sessionLock.kind === 'slot_retired' ? reselectAfterRetirement : handleReloginFromLock}
                       >
                         <HandPaintedIcon name="exitDoor" size={18} color="#2B1002" />
-                        <span>重新登录</span>
+                        <span>{sessionLock.kind === 'slot_retired' ? '重新选择训练师' : '重新登录'}</span>
                       </button>
                     ) : (
                       <button

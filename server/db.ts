@@ -43,6 +43,7 @@ import {
 } from '../shared/protocol.ts';
 import type { VerifiedWsProfile } from './wsHub.ts';
 import { initOpsSchema } from './ops/schema.ts';
+import { retiredSlotVersion } from './slotVersions.ts';
 import { initPvpSchema } from './pvp/store.ts';
 import { initQuotaSchema } from './quota/store.ts';
 
@@ -103,7 +104,8 @@ export interface ClaimPlayerMailWithSaveCreditResult {
 
 export type UpsertSaveResult =
   | { ok: true; slotIndex: 0 | 1 | 2; version: number; updatedAt: string }
-  | { ok: false; conflict: SaveConflictResponse };
+  | { ok: false; conflict: SaveConflictResponse }
+  | { ok: false; error: 'SLOT_RETIRED' };
 
 export type FeedbackStatus = 'open' | 'closed';
 
@@ -779,7 +781,7 @@ interface SaveFullRow {
   payload_json: string;
 }
 
-// Slot indexes and version numbers are reused after deletion. Include the exact
+// A slot index can be reused for another character. Include the exact
 // stored payload (notably the starter UID) even when names and timestamps match.
 function slotDeleteTag(userId: number, index: number, row: SaveFullRow): string {
   const digest = crypto.createHash('sha256')
@@ -840,6 +842,13 @@ export class AppDatabase {
         badge_count INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL,
         payload_json TEXT NOT NULL,
+        PRIMARY KEY (user_id, slot_index)
+      );
+
+      CREATE TABLE IF NOT EXISTS retired_save_slots (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        slot_index INTEGER NOT NULL CHECK (slot_index IN (0, 1, 2)),
+        last_version INTEGER NOT NULL CHECK (last_version > 0),
         PRIMARY KEY (user_id, slot_index)
       );
 
@@ -1397,6 +1406,7 @@ export class AppDatabase {
     slotIndex: 0 | 1 | 2,
     save: SaveSlot,
     expectedVersion?: number,
+    operation: 'put' | 'create' = 'put',
   ): UpsertSaveResult {
     const updatedAt = new Date(this.now()).toISOString();
     const payloadJson = JSON.stringify(save);
@@ -1415,7 +1425,24 @@ export class AppDatabase {
         )
         .get(userId, slotIndex) as SaveFullRow | undefined;
 
-      if (existing && (expectedVersion === undefined || existing.version !== expectedVersion)) {
+      const retired = retiredSlotVersion(this.db, userId, slotIndex);
+      const stored = existing ? (JSON.parse(existing.payload_json) as SaveSlot) : null;
+      if (operation === 'put') {
+        // A different tab may have switched the shared session cookie. Check
+        // immutable fields before returning any conflict snapshot. Old imports
+        // retain their stored identity even if it predates the current account.
+        const differentRole = stored &&
+          (stored.quwanId !== save.quwanId || stored.createdAt !== save.createdAt);
+        // Legacy first writes may omit the version or send 0. Only /create
+        // may reuse a slot once it has been deleted.
+        const version = expectedVersion ?? 0;
+        if (differentRole || (!existing && version > 0) || (retired > 0 && version <= retired)) {
+          this.db.exec('ROLLBACK');
+          return { ok: false, error: 'SLOT_RETIRED' };
+        }
+      }
+
+      if (existing && (operation === 'create' || existing.version !== expectedVersion)) {
         this.db.exec('ROLLBACK');
         return {
           ok: false,
@@ -1423,12 +1450,12 @@ export class AppDatabase {
             error: 'VERSION_CONFLICT',
             serverVersion: existing.version,
             updatedAt: existing.updated_at,
-            save: JSON.parse(existing.payload_json) as SaveSlot,
+            save: stored!,
           },
         };
       }
 
-      const nextVersion = existing ? existing.version + 1 : 1;
+      const nextVersion = (existing?.version ?? retired) + 1;
 
       if (existing) {
         this.db
@@ -1525,6 +1552,13 @@ export class AppDatabase {
         this.db.exec('ROLLBACK');
         return false;
       }
+      // Retain only the retired version, never the deleted character's payload.
+      this.db.prepare(`
+        INSERT INTO retired_save_slots (user_id, slot_index, last_version)
+        VALUES (?, ?, ?)
+        ON CONFLICT(user_id, slot_index) DO UPDATE
+          SET last_version = MAX(last_version, excluded.last_version)
+      `).run(userId, slotIndex, row.version);
       const info = this.db
         .prepare('DELETE FROM saves WHERE user_id = ? AND slot_index = ?')
         .run(userId, slotIndex);

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import { RETIRED_SLOT_MESSAGE, retiredSlotVersion } from '../slotVersions.ts';
 import {
   ALL_SPECIES,
   SPECIES,
@@ -725,6 +726,10 @@ export class AuthoritativeActionsEngine {
     this.rawDb.exec('BEGIN IMMEDIATE');
     try {
       const row = this.stmtGetSave.get(userId, slotIndex) as SaveRow | undefined;
+      const retired = retiredSlotVersion(this.rawDb, userId, slotIndex);
+      if (retired > 0 && (!row || (expectedVersion ?? 0) <= retired)) {
+        throw new ActionError(412, 'SLOT_RETIRED', RETIRED_SLOT_MESSAGE);
+      }
       if (!row) {
         throw new ActionError(404, 'SLOT_EMPTY', '这个冒险存档还是空的，请先创建角色哦！');
       }

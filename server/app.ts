@@ -39,6 +39,7 @@ import {
   type TelemetryBatchItem,
 } from './db.ts';
 import { loadChangelog, renderUpdatesHtml } from './changelog.ts';
+import { RETIRED_SLOT_MESSAGE } from './slotVersions.ts';
 import {
   OpsMetricsCollector,
   createAdminOpsSummaryHandler,
@@ -1612,7 +1613,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
 
-      const result = db.upsertSaveSlot(user.id, slotIndex, validated.save, 0);
+      const result = db.upsertSaveSlot(user.id, slotIndex, validated.save, 0, 'create');
       if (!result.ok) {
         sendJson(res, 409, { error: 'SLOT_OCCUPIED', message: '该存档槽位已有角色' });
         return;
@@ -1674,7 +1675,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
 
         const result = db.upsertSaveSlot(user.id, slotIndex, validated.save, expectedVersion);
         if (!result.ok) {
-          sendJson(res, 409, result.conflict);
+          if ('error' in result) {
+            sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
+          } else {
+            sendJson(res, 409, result.conflict);
+          }
           return;
         }
 

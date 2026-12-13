@@ -25,6 +25,7 @@ export interface SaveSyncSnapshot {
   lastSyncedAt: string | null;
   lastError: string | null;
   conflict: SaveConflictInfo | null;
+  retiredSlot?: 0 | 1 | 2;
   versions: Partial<Record<0 | 1 | 2, number>>;
 }
 
@@ -42,6 +43,7 @@ export class SaveSyncManager {
   private lastSyncedAt: string | null = null;
   private lastError: string | null = null;
   private conflict: SaveConflictInfo | null = null;
+  private retiredSlot?: 0 | 1 | 2;
   private readonly versions = new Map<0 | 1 | 2, number>();
   private debounceTimer: number | null = null;
   private dirtySlot: SaveSlot | null = null;
@@ -169,8 +171,37 @@ export class SaveSyncManager {
     this.emit();
   }
 
+  /** A deleted character can never be reconciled with its replacement. */
+  handleRetiredSlot(
+    err: unknown,
+    slotIndex: 0 | 1 | 2,
+    sentGen = this.slotGen.get(slotIndex) ?? 0,
+  ): boolean {
+    if (!isApiError(err) || err.status !== 412 || err.code !== 'SLOT_RETIRED') return false;
+    if (this.frozen) return true;
+    if ((this.slotGen.get(slotIndex) ?? 0) !== sentGen) {
+      // A new character was loaded while this write was in flight. Discard
+      // only the old queue, otherwise reconnect would freeze the new one too.
+      const pending = this.dirtySlot;
+      if (pending?.slotIndex === slotIndex && this.snapshotBase.get(pending)?.gen === sentGen) {
+        this.clearTimers();
+        this.dirtySlot = null;
+        this.syncPendingStore(slotIndex);
+      }
+      if (this.status === 'syncing') {
+        this.status = this.versions.has(slotIndex) ? 'synced' : 'idle';
+        this.emit();
+      }
+      return true;
+    }
+    this.retiredSlot = slotIndex;
+    this.status = 'idle';
+    this.freeze(err.message);
+    return true;
+  }
+
   unfreeze(): void {
-    if (!this.frozen) return;
+    if (!this.frozen || this.retiredSlot !== undefined) return;
     this.frozen = false;
     this.frozenReason = null;
     this.emit();
@@ -181,6 +212,7 @@ export class SaveSyncManager {
   }
 
   setEnabled(enabled: boolean): void {
+    if (enabled && this.retiredSlot !== undefined) return;
     this.enabled = enabled;
     if (enabled) {
       this.frozen = false;
@@ -208,6 +240,7 @@ export class SaveSyncManager {
       lastSyncedAt: this.lastSyncedAt,
       lastError: this.lastError,
       conflict: this.conflict,
+      ...(this.retiredSlot !== undefined ? { retiredSlot: this.retiredSlot } : {}),
       versions,
     };
   }
@@ -348,6 +381,7 @@ export class SaveSyncManager {
 
   reset(): void {
     this.resetEpoch += 1;
+    this.retiredSlot = undefined;
     this.clearTimers();
     ([0, 1, 2] as const).forEach((idx) => this.bumpSlotGen(idx));
     this.versions.clear();
@@ -524,6 +558,7 @@ export class SaveSyncManager {
         } catch (err) {
           if (this.frozen || this.resetEpoch !== epoch) return false;
           if (isApiError(err)) {
+            if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
             if (err.status === 401) {
               this.handleUnauthorized(err.message);
               return false;
@@ -614,6 +649,7 @@ export class SaveSyncManager {
       } catch (err) {
         if (this.frozen || this.resetEpoch !== epoch) return false;
         if (isApiError(err)) {
+          if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
           if (err.status === 409 && err.conflict) {
             if ((this.slotGen.get(target.slotIndex) ?? 0) !== sentGen) {
               return false;
@@ -687,6 +723,7 @@ export class SaveSyncManager {
     this.lastError = null;
     this.emit();
 
+    const sentGen = this.slotGen.get(slotIndex) ?? 0;
     const epoch = this.resetEpoch;
     try {
       this.recordSentUpdatedAt(save.updatedAt);
@@ -711,6 +748,7 @@ export class SaveSyncManager {
         return { ok: false, error: this.frozenReason ?? '当前页面已暂停保存' };
       }
       if (isApiError(err)) {
+        if (this.handleRetiredSlot(err, slotIndex, sentGen)) return { ok: false, error: err.message };
         if (err.status === 409 && err.conflict) {
           const conflictInfo: SaveConflictInfo = {
             slotIndex,
@@ -814,6 +852,7 @@ export class SaveSyncManager {
     if (this.frozen) return null;
     const active = this.conflict;
     if (!active) return null;
+    const sentGen = this.slotGen.get(active.slotIndex) ?? 0;
     const epoch = this.resetEpoch;
     const candidate =
       latestSave && latestSave.slotIndex === active.slotIndex
@@ -848,6 +887,7 @@ export class SaveSyncManager {
       return candidate;
     } catch (err) {
       if (this.frozen || this.resetEpoch !== epoch) return null;
+      if (this.handleRetiredSlot(err, active.slotIndex, sentGen)) return null;
       if (isApiError(err) && err.status === 401) {
         this.handleUnauthorized(err.message);
         return null;
