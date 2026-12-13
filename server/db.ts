@@ -43,7 +43,7 @@ import {
 } from '../shared/protocol.ts';
 import type { VerifiedWsProfile } from './wsHub.ts';
 import { initOpsSchema } from './ops/schema.ts';
-import { retiredSlotVersion } from './slotVersions.ts';
+import { assertSlotEffect, retiredSlotVersion } from './slotVersions.ts';
 import { initPvpSchema } from './pvp/store.ts';
 import { initQuotaSchema } from './quota/store.ts';
 
@@ -1974,6 +1974,7 @@ export class AppDatabase {
     userId: number,
     quwanId: string | null,
     preferredSlotIndex?: 0 | 1 | 2,
+    selectedVersion?: number,
   ): ClaimPlayerMailWithSaveCreditResult | null {
     if (!Number.isInteger(mailId) || mailId <= 0 || !Number.isInteger(userId) || userId <= 0) {
       return null;
@@ -1983,6 +1984,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      assertSlotEffect(this.db, userId, preferredSlotIndex, selectedVersion);
       const info = this.db
         .prepare(
           `
@@ -2026,7 +2028,7 @@ export class AppDatabase {
             )
             .get(userId, preferredSlotIndex) as (SaveFullRow & { slot_index: number }) | undefined;
         }
-        if (!saveRow) {
+        if (preferredSlotIndex === undefined) {
           saveRow = this.db
             .prepare(
               'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? ORDER BY updated_at DESC, slot_index ASC LIMIT 1',
@@ -2179,10 +2181,12 @@ export class AppDatabase {
     userId: number,
     slotIndex: 0 | 1 | 2,
     kind?: ServerTimerKind,
+    selectedVersion?: number,
   ): ServerTimerRecord[] {
     if (!Number.isInteger(userId) || userId <= 0) {
       return [];
     }
+    assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
     const rows = kind
       ? (this.db
           .prepare(
@@ -2211,6 +2215,7 @@ export class AppDatabase {
     userId: number,
     slotIndex: 0 | 1 | 2,
     items: StartUserTimerInput[],
+    selectedVersion?: number,
   ): { serverTime: number; timers: ServerTimerRecord[] } {
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -2240,6 +2245,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
       const timers: ServerTimerRecord[] = [];
       for (const item of capped) {
         const cleanRefKey = sanitizeTimerRefKey(item.refKey);
@@ -2274,6 +2280,7 @@ export class AppDatabase {
     slotIndex: 0 | 1 | 2,
     kind: ServerTimerKind,
     refKey: string,
+    selectedVersion?: number,
   ): ClaimUserTimerResult {
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -2297,6 +2304,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
       const row = selectStmt.get(userId, slotIndex, kind, cleanRefKey) as UserTimerRow | undefined;
       if (!row) {
         this.db.exec('ROLLBACK');
@@ -2374,6 +2382,7 @@ export class AppDatabase {
     userId: number,
     slotIndex: 0 | 1 | 2,
     items: Array<{ kind: ServerTimerKind; refKey: string }>,
+    selectedVersion?: number,
   ): BatchClaimUserTimersResult {
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -2395,6 +2404,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
       for (const item of capped) {
         const cleanRefKey = sanitizeTimerRefKey(item.refKey);
         if (!cleanRefKey) {
@@ -2450,6 +2460,7 @@ export class AppDatabase {
     slotIndex: 0 | 1 | 2,
     kind: 'farm_plot' | 'egg_hatch',
     refKey: string,
+    selectedVersion?: number,
   ): SpeedupUserTimerResult {
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -2473,6 +2484,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
       const row = selectTimerStmt.get(userId, slotIndex, kind, cleanRefKey) as
         | UserTimerRow
         | undefined;
@@ -2568,17 +2580,22 @@ export class AppDatabase {
     slotIndex: 0 | 1 | 2,
     kind: ServerTimerKind,
     refKey: string,
+    selectedVersion?: number,
   ): void {
     const cleanRefKey = sanitizeTimerRefKey(refKey);
     if (!cleanRefKey) return;
-    this.db
-      .prepare(
-        `
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
+      this.db.prepare(`
         DELETE FROM user_timers
         WHERE user_id = ? AND slot_index = ? AND kind = ? AND ref_key = ? AND claimed_at IS NULL
-      `,
-      )
-      .run(userId, slotIndex, kind, cleanRefKey);
+      `).run(userId, slotIndex, kind, cleanRefKey);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
   }
 
   insertTelemetryBatch(input: InsertTelemetryBatchInput): number {
@@ -3314,6 +3331,7 @@ export class AppDatabase {
     visitorSlotIndex: 0 | 1 | 2 | undefined,
     action: 'water_farm' | 'like_home',
     serverDate: string,
+    selectedVersion?: number,
   ): BlessFriendHomeResult {
     const qidCheck = validateQuwanId(hostQuwanId);
     if (!qidCheck.ok) {
@@ -3357,6 +3375,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      assertSlotEffect(this.db, visitorUserId, visitorSlotIndex, selectedVersion);
       const existing = this.db
         .prepare(
           `
@@ -3433,7 +3452,7 @@ export class AppDatabase {
           )
           .get(visitorUserId, visitorSlotIndex) as (SaveFullRow & { slot_index: number }) | undefined;
       }
-      if (!saveRow) {
+      if (visitorSlotIndex === undefined) {
         saveRow = this.db
           .prepare(
             'SELECT slot_index, version, updated_at, payload_json FROM saves WHERE user_id = ? ORDER BY updated_at DESC, slot_index ASC LIMIT 1',

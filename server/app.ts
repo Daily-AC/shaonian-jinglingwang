@@ -39,7 +39,7 @@ import {
   type TelemetryBatchItem,
 } from './db.ts';
 import { loadChangelog, renderUpdatesHtml } from './changelog.ts';
-import { RETIRED_SLOT_MESSAGE } from './slotVersions.ts';
+import { RETIRED_SLOT_MESSAGE, RetiredSlotError } from './slotVersions.ts';
 import {
   OpsMetricsCollector,
   createAdminOpsSummaryHandler,
@@ -1413,6 +1413,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     pathname: string,
   ): Promise<void> => {
     const method = (req.method ?? 'GET').toUpperCase();
+    const slotHeader = req.headers['x-slot-version'];
+    const selectedVersion = slotHeader === undefined
+      ? undefined
+      : typeof slotHeader === 'string' && /^[1-9]\d*$/.test(slotHeader) ? Number(slotHeader) : NaN;
+
 
     if (method === 'GET' && pathname === '/api/health') {
       sendJson(res, 200, {
@@ -2198,7 +2203,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const claimRes = measureSql(
         rawDb,
         'mails.claim',
-        () => db.claimPlayerMailWithSaveCredit(mailId, user.id, user.quwanId, preferredSlotIndex),
+        () => db.claimPlayerMailWithSaveCredit(mailId, user.id, user.quwanId, preferredSlotIndex, selectedVersion),
         now,
       );
       if (!claimRes) {
@@ -2291,7 +2296,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const timers = measureSql(
         rawDb,
         'timers.list',
-        () => db.listUserTimers(user.id, slotIndex, kind),
+        () => db.listUserTimers(user.id, slotIndex, kind, selectedVersion),
         now,
       );
       sendJson(res, 200, { ok: true, serverTime: now(), timers });
@@ -2315,7 +2320,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const started = measureSql(
         rawDb,
         'timers.start',
-        () => db.startUserTimers(user.id, slotIndex, [parsed.item]),
+        () => db.startUserTimers(user.id, slotIndex, [parsed.item], selectedVersion),
         now,
       );
       sendJson(res, 200, {
@@ -2351,7 +2356,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const started = measureSql(
         rawDb,
         'timers.batchStart',
-        () => db.startUserTimers(user.id, slotIndex, items),
+        () => db.startUserTimers(user.id, slotIndex, items, selectedVersion),
         now,
       );
       sendJson(res, 200, {
@@ -2384,7 +2389,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const claimed = measureSql(
         rawDb,
         'timers.claim',
-        () => db.claimUserTimer(user.id, slotIndex, kind, refKey),
+        () => db.claimUserTimer(user.id, slotIndex, kind, refKey, selectedVersion),
         now,
       );
       if (!claimed.ok) {
@@ -2438,7 +2443,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const claimed = measureSql(
         rawDb,
         'timers.batchClaim',
-        () => db.batchClaimUserTimers(user.id, slotIndex, items),
+        () => db.batchClaimUserTimers(user.id, slotIndex, items, selectedVersion),
         now,
       );
       sendJson(res, 200, {
@@ -2475,7 +2480,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const sped = measureSql(
         rawDb,
         'timers.speedup',
-        () => db.speedupUserTimer(user.id, slotIndex, kind, refKey),
+        () => db.speedupUserTimer(user.id, slotIndex, kind, refKey, selectedVersion),
         now,
       );
       if (!sped.ok) {
@@ -2519,7 +2524,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       measureSql(
         rawDb,
         'timers.cancel',
-        () => db.cancelUserTimer(user.id, slotIndex, kind, refKey),
+        () => db.cancelUserTimer(user.id, slotIndex, kind, refKey, selectedVersion),
         now,
       );
       sendJson(res, 200, { ok: true });
@@ -2820,6 +2825,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
             slotIndex,
             action,
             serverDate,
+            selectedVersion,
           ),
         now,
       );
@@ -3017,6 +3023,10 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       // 每个接口响应都带当前前端版本号：没连联机的玩家也能从存档、遥测请求里知道换了新版本
       if (buildId) res.setHeader('X-Build-Id', buildId);
       void handleApi(req, res, pathname).catch((err: unknown) => {
+        if (err instanceof RetiredSlotError) {
+          if (!res.headersSent) sendJson(res, 412, { error: 'SLOT_RETIRED', message: err.message });
+          return;
+        }
         if (err instanceof PayloadTooLargeError) {
           if (!res.headersSent) {
             sendJson(res, 413, { error: 'PAYLOAD_TOO_LARGE', message: '请求体大小超出限制' });

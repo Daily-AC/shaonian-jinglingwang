@@ -44,7 +44,9 @@ try {
   const roster = async () => (await request('GET', '/api/saves', 200)).slots[0];
   const remove = (tag, status) =>
     request('DELETE', '/api/save/0', status, undefined, { 'If-Match': tag });
-  const timers = async () => (await request('GET', '/api/timers?slotIndex=0', 200)).timers;
+  const timers = async (version) => (await request('GET', '/api/timers?slotIndex=0', 200, undefined, {
+    'X-Slot-Version': String(version),
+  })).timers;
 
   await create();
   const first = await roster();
@@ -53,7 +55,7 @@ try {
   const replacement = await create();
   await request('POST', '/api/timers/start', 200, {
     slotIndex: 0, kind: 'farm_plot', refKey: 'plot_0', durationMs: 60_000,
-  });
+  }, { 'X-Slot-Version': String(replacement.version) });
 
   // Reading the replacement in tab B must not renew tab A's confirmation.
   const current = await roster();
@@ -66,7 +68,7 @@ try {
   await remove('*', 412);
   const preserved = await request('GET', '/api/save/0', 200);
   assert.deepEqual(preserved.save, replacement.save);
-  assert.equal((await timers()).length, 1);
+  assert.equal((await timers(replacement.version)).length, 1);
 
   // A write invalidates even an otherwise identical snapshot of the same role.
   await request('PUT', '/api/save/0', 200, {
@@ -74,10 +76,11 @@ try {
     save: preserved.save,
   });
   await remove(current.deleteTag, 412);
-  assert.equal((await timers()).length, 1);
+  assert.equal((await timers(replacement.version)).length, 1);
   await remove((await roster()).deleteTag, 200);
   await request('GET', '/api/save/0', 404);
-  assert.equal((await timers()).length, 0);
+  const fresh = await create();
+  assert.equal((await timers(fresh.version)).length, 0);
   console.log('PASS  slot delete: stale confirmation, slot reuse, timer isolation, and fresh retry');
 } finally {
   await app.close();

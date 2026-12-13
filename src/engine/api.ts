@@ -66,6 +66,7 @@ import type {
   TimersListResponse,
   TrainerPublicCard,
 } from '../../shared/protocol.ts';
+import { selectSlotForEffects, withSlotVersion } from './slotEffects.ts';
 import type { SaveSlot } from '../data/types.ts';
 import { readClientBuildId } from '../utils/buildId.ts';
 
@@ -350,10 +351,10 @@ export function fetchSaves(): Promise<GetSavesResponse> {
 }
 
 export function fetchSaveSlot(slotIndex: 0 | 1 | 2): Promise<GetSaveResponse> {
-  return requestJson<GetSaveResponse>(`/api/save/${slotIndex}`, {
+  return selectSlotForEffects(slotIndex, requestJson<GetSaveResponse>(`/api/save/${slotIndex}`, {
     method: 'GET',
     cache: 'no-store',
-  });
+  }));
 }
 
 /** 大于这个体积的存档压缩后上传（存档 JSON 压缩比约 4~10 倍） */
@@ -415,10 +416,10 @@ export function createServerSaveSlot(
   slotIndex: 0 | 1 | 2,
   input: CreateServerSaveSlotRequest,
 ): Promise<CreateServerSaveSlotResponse> {
-  return requestJson<CreateServerSaveSlotResponse>(`/api/save/${slotIndex}/create`, {
+  return selectSlotForEffects(slotIndex, requestJson<CreateServerSaveSlotResponse>(`/api/save/${slotIndex}/create`, {
     method: 'POST',
     body: JSON.stringify(input),
-  });
+  }));
 }
 
 export async function deleteSaveSlot(
@@ -523,11 +524,15 @@ export function markServerMailRead(id: number): Promise<MarkServerMailReadRespon
   });
 }
 
+function requestSlotEffect<T>(slotIndex: 0 | 1 | 2 | undefined, url: string, init: RequestInit): Promise<T> {
+  return withSlotVersion(slotIndex, (headers) => requestJson<T>(url, { ...init, headers }));
+}
+
 export function claimServerMail(
   id: number,
   slotIndex?: 0 | 1 | 2,
 ): Promise<ClaimServerMailResponse> {
-  return requestJson<ClaimServerMailResponse>(`/api/mails/${id}/claim`, {
+  return requestSlotEffect<ClaimServerMailResponse>(slotIndex, `/api/mails/${id}/claim`, {
     method: 'POST',
     body: JSON.stringify(slotIndex !== undefined ? { slotIndex } : {}),
   });
@@ -561,14 +566,14 @@ export function fetchServerTimers(
   if (kind) {
     qs.set('kind', kind);
   }
-  return requestJson<TimersListResponse>(`/api/timers?${qs.toString()}`, {
+  return requestSlotEffect<TimersListResponse>(slotIndex, `/api/timers?${qs.toString()}`, {
     method: 'GET',
     cache: 'no-store',
   });
 }
 
 export function startServerTimer(req: TimerStartRequest): Promise<TimerStartResponse> {
-  return requestJson<TimerStartResponse>('/api/timers/start', {
+  return requestSlotEffect<TimerStartResponse>(req.slotIndex, '/api/timers/start', {
     method: 'POST',
     body: JSON.stringify(req),
   });
@@ -577,14 +582,14 @@ export function startServerTimer(req: TimerStartRequest): Promise<TimerStartResp
 export function batchStartServerTimers(
   req: TimerBatchStartRequest,
 ): Promise<TimerBatchStartResponse> {
-  return requestJson<TimerBatchStartResponse>('/api/timers/batch-start', {
+  return requestSlotEffect<TimerBatchStartResponse>(req.slotIndex, '/api/timers/batch-start', {
     method: 'POST',
     body: JSON.stringify(req),
   });
 }
 
 export function claimServerTimer(req: TimerClaimRequest): Promise<TimerClaimResponse> {
-  return requestJson<TimerClaimResponse>('/api/timers/claim', {
+  return requestSlotEffect<TimerClaimResponse>(req.slotIndex, '/api/timers/claim', {
     method: 'POST',
     body: JSON.stringify(req),
   });
@@ -593,21 +598,21 @@ export function claimServerTimer(req: TimerClaimRequest): Promise<TimerClaimResp
 export function batchClaimServerTimers(
   req: TimerBatchClaimRequest,
 ): Promise<TimerBatchClaimResponse> {
-  return requestJson<TimerBatchClaimResponse>('/api/timers/batch-claim', {
+  return requestSlotEffect<TimerBatchClaimResponse>(req.slotIndex, '/api/timers/batch-claim', {
     method: 'POST',
     body: JSON.stringify(req),
   });
 }
 
 export function speedupServerTimer(req: TimerSpeedupRequest): Promise<TimerSpeedupResponse> {
-  return requestJson<TimerSpeedupResponse>('/api/timers/speedup', {
+  return requestSlotEffect<TimerSpeedupResponse>(req.slotIndex, '/api/timers/speedup', {
     method: 'POST',
     body: JSON.stringify(req),
   });
 }
 
 export function cancelServerTimer(req: TimerClaimRequest): Promise<{ ok: true }> {
-  return requestJson<{ ok: true }>('/api/timers/cancel', {
+  return requestSlotEffect<{ ok: true }>(req.slotIndex, '/api/timers/cancel', {
     method: 'POST',
     body: JSON.stringify(req),
   });
@@ -689,7 +694,8 @@ export function blessFriendHomeApi(
   action: 'water_farm' | 'like_home',
   slotIndex?: 0 | 1 | 2,
 ): Promise<BlessFriendHomeResponse> {
-  return requestJson<BlessFriendHomeResponse>(
+  return requestSlotEffect<BlessFriendHomeResponse>(
+    slotIndex,
     `/api/visit/${encodeURIComponent(quwanId)}/bless`,
     {
       method: 'POST',
