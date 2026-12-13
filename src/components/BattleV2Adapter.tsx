@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import type { SpriteInstance } from '../data/types.ts';
+import { MAX_PARTY_SIZE } from '../engine/core.ts';
 import { GYMS, ITEMS } from '../data/world.ts';
 import { BattleV2 } from '../v2/battle/BattleV2.tsx';
 import {
@@ -135,9 +136,20 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
   const isOverrideTeam = Boolean(config.playerOverrideTeam && config.playerOverrideTeam.length > 0);
   const sourcePlayerParty = isOverrideTeam ? config.playerOverrideTeam! : party;
   const gym = config.gymId ? GYMS[config.gymId] : undefined;
-  const firstGymLevel = gym?.order === 1 && gymBadgeCount === 0 &&
-    party.every(pet => pet.level < gym.recommendedLevel)
-    ? gym.recommendedLevel : undefined;
+  let firstGymTip: string | undefined;
+  if (gym?.order === 1 && gymBadgeCount === 0) {
+    if (party.every(pet => pet.level < gym.recommendedLevel)) {
+      firstGymTip = `回 11 号公路，把首发伙伴练到 ${gym.recommendedLevel} 级再来挑战！`;
+    } else if (inventory.donut_small > 0) {
+      firstGymTip = '打开背包，给伙伴喂一颗小甜甜圈，增加经验！';
+    } else if (party.length < MAX_PARTY_SIZE && Object.entries(inventory).some(
+      ([id, count]) => count > 0 && ITEMS[id]?.category === 'ball',
+    )) {
+      firstGymTip = '回扇贝镇收服新伙伴，带上它一起挑战吧！';
+    } else {
+      firstGymTip = '回 11 号公路，轮流让伙伴出战练级吧！';
+    }
+  }
 
   const preset = useMemo<V2BattlePreset>(
     () => ({
@@ -147,7 +159,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
       subtitle: config.introLine ?? '',
       mode: resolveV2Mode(config.mode),
       battleKind: config.mode,
-      firstGymLevel,
+      firstGymTip,
       terrain: mapDomainTerrainToV2(config.terrain),
       bgImage: config.bgImage || './assets/maps/map_route11.jpg',
       weather: config.weather ?? 'clear',

@@ -54,7 +54,7 @@ export interface BattleVictoryPlateProps {
 
 export interface BattleDefeatPlateProps {
   summary: V2DefeatSummary;
-  firstGymLevel?: number;
+  firstGymTip?: string;
   standalone?: boolean;
   onReturn: () => void;
   onRetry?: () => void;
@@ -615,7 +615,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
 
 export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
   summary,
-  firstGymLevel,
+  firstGymTip,
   standalone = false,
   onReturn,
   onRetry,
@@ -627,7 +627,7 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
   useV2FocusTrap(modalRef, true);
   useV2EscapeHatch('v2-pb-defeat-esc', true, onReturn, 48);
 
-  const suggestTraining = firstGymLevel !== undefined && !summary.recommendedOwnedInParty;
+  const suggestTraining = firstGymTip !== undefined && !summary.recommendedOwnedInParty;
   const enemySp = getSpecies(summary.defeatingEnemy.speciesId);
   const enemyShiny = isSpriteShiny(summary.defeatingEnemy);
   const enemySpritePath = getSpriteAssetPath(enemySp.id, enemyShiny);
@@ -713,7 +713,7 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
 
         <div className="v2-pb-board-sub">
           {suggestTraining
-            ? `还没有${counterPrimaryEl}系伙伴？先练练自己的精灵吧！`
+            ? `还没有${counterPrimaryEl}系伙伴？试试这样准备吧！`
             : `面对 Lv.${summary.defeatingEnemy.level} 【${enemySp.name}】，切换克制属性立刻反击！`}
         </div>
 
@@ -789,7 +789,7 @@ export const BattleDefeatPlate: React.FC<BattleDefeatPlateProps> = ({
         <div className="v2-pb-defeat-footer">
           <div className="v2-pb-defeat-tip">
             {suggestTraining
-              ? `回 11 号公路，把首发伙伴练到 ${firstGymLevel} 级再来挑战！`
+              ? firstGymTip
               : `优先派出【${counterPrimaryEl}】系精灵迎战【${enemySp.name}】，特训后再战！`}
           </div>
           <div className="v2-pb-cp-readout">

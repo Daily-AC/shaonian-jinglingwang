@@ -2101,7 +2101,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           <div data-v2-outcome="defeat">
             <BattleDefeatPlate
               summary={defeatSummary}
-              firstGymLevel={preset.firstGymLevel}
+              firstGymTip={preset.firstGymTip}
               onReturn={() => emitBattleResult('lose')}
               onRetry={onRetry}
             />

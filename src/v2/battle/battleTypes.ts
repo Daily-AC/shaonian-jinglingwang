@@ -96,7 +96,7 @@ export interface V2BattlePreset {
   subtitle: string;
   mode: V2BattleMode;
   battleKind?: V2BattleKind;
-  firstGymLevel?: number;
+  firstGymTip?: string;
   terrain: V2BattleTerrain;
   bgImage: string;
   weather: WeatherType;
