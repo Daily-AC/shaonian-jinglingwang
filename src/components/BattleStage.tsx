@@ -1081,6 +1081,27 @@ const BattleVfxLayer: React.FC<{ vfx: VfxOverlayState | null }> = ({ vfx }) => {
 
 // ==================== Main BattleStage Component ====================
 
+const BATTLE_SPEED_PREFERENCE = 'snjlw_battle_speed_v1';
+let sessionSpeed: 1 | 2 | undefined;
+
+function initialBattleSpeed(): 1 | 2 {
+  if (sessionSpeed !== undefined) return sessionSpeed;
+  try {
+    return window.localStorage.getItem(BATTLE_SPEED_PREFERENCE) === '2' ? 2 : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function rememberBattleSpeed(speed: 1 | 2): void {
+  sessionSpeed = speed;
+  try {
+    window.localStorage.setItem(BATTLE_SPEED_PREFERENCE, String(speed));
+  } catch {
+    // The page still remembers the choice when storage is blocked or full.
+  }
+}
+
 export const BattleStage: React.FC<BattleStageProps> = ({
   config,
   party,
@@ -1144,7 +1165,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const [dockMode, setDockMode] = useState<DockMode>('log');
   const [turnCount, setTurnCount] = useState(1);
   const [weather, setWeather] = useState<WeatherType>(config.weather);
-  const [speedMult, setSpeedMult] = useState<1 | 2>(1);
+  const [speedMult, setSpeedMult] = useState(initialBattleSpeed);
   const [localTimerOn, setLocalTimerOn] = useState<boolean>(
     config.forcedTimerEnabled ?? battleTimerEnabled ?? timerEnabled ?? true,
   );
@@ -1225,7 +1246,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const turnRef = useRef(1);
   const phaseRef = useRef<BattlePhase>('intro');
   const dockRef = useRef<DockMode>('log');
-  const speedRef = useRef<1 | 2>(1);
+  const speedRef = useRef(speedMult);
   const tieToggleRef = useRef(false);
   const lastTakenRef = useRef<LastTakenRecord>({
     player: { dmg: 0, cat: null },
@@ -1254,9 +1275,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const effectiveTimerEnabled =
     config.forcedTimerEnabled ?? battleTimerEnabled ?? timerEnabled ?? localTimerOn;
 
-  useEffect(() => {
-    speedRef.current = speedMult;
-  }, [speedMult]);
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
@@ -3259,7 +3277,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         speedMult={speedMult}
         onToggleSpeed={() => {
           audio.playSfx('cardSnap');
-          setSpeedMult((v) => (v === 1 ? 2 : 1));
+          const next = speedRef.current === 1 ? 2 : 1;
+          speedRef.current = next;
+          setSpeedMult(next);
+          rememberBattleSpeed(next);
         }}
         effectiveTimerEnabled={effectiveTimerEnabled}
         showTimerToggle={!tutorialMode && config.forcedTimerEnabled === undefined}
