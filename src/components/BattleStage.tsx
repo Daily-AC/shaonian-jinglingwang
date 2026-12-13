@@ -1855,6 +1855,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         const defShield = side === 'player' ? eShieldRef.current : pShieldRef.current;
         const atkShield = side === 'player' ? pShieldRef.current : eShieldRef.current;
         const res = calcDamage(attacker, defender, sk, weatherRef.current, atkStages, defStages, {
+          protectLastHp: tutorialMode === 'capture',
           attackerStatus: atkStatus,
           defenderStatus: defStatus,
           defenderShieldReduce: defShield?.reduceRatio,

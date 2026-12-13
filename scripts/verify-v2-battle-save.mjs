@@ -1,7 +1,8 @@
 // Run with node --import tsx scripts/verify-v2-battle-save.mjs.
 import assert from 'node:assert/strict';
 import { createFreshSave, ensureV3State } from '../src/engine/save.ts';
-import { createSpriteInstance } from '../src/engine/core.ts';
+import { getSkill } from '../src/data/skills.ts';
+import { calcDamage, createDefaultStages, createSpriteInstance } from '../src/engine/core.ts';
 import { captureHpFloor } from '../src/v2/battle/battleTypes.ts';
 import { STORY_EPISODES } from '../src/data/storyEpisodes.ts';
 import { buildStoryBattlePreset } from '../src/v2/overworld/storyRuntime.ts';
@@ -20,6 +21,18 @@ function outcome(updatedParty, result = 'win') {
     playerDeaths: 0, anyLeveledUp: false,
   };
 }
+
+// A grass opponent must not heal from damage the starter never took.
+const grass = createSpriteInstance('mianmianqiu', 5, { rng: () => 0.5 });
+const water = createSpriteInstance('boboxiong', 6, { rng: () => 0.5 });
+const drain = (hp, protectLastHp) => calcDamage(
+  grass, { ...water, hp }, getSkill('xiaoye_xiqu'), 'clear',
+  createDefaultStages(), createDefaultStages(), { rng: () => 0.5, protectLastHp },
+);
+assert.equal(drain(1, true).drainHeal, 0);
+assert.equal(drain(5, true).drainHeal, 2);
+assert.deepEqual(drain(water.hp, true), drain(water.hp, false));
+assert.equal(drain(1, false).drainHeal, drain(water.hp, false).drainHeal);
 
 const checks = [];
 function check(label, fn) {

@@ -596,6 +596,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         });
       }
 
+      const floor = minimumHp();
       const dmgRes = calcDamage(
         atk.instance,
         def.instance,
@@ -604,6 +605,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         atk.stages,
         def.stages,
         {
+          protectLastHp: floor === 1,
           attackerStatus: atk.status,
           defenderStatus: def.status,
           defenderShieldReduce: def.shieldReduce,
@@ -647,7 +649,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         appliedStatus = skill.status.effect;
       }
 
-      const floor = minimumHp();
       const damage = floor ? Math.min(dmgRes.damage, def.instance.hp - floor) : dmgRes.damage;
       const headline =
         dmgRes.damage > damage && defenderSide === 'enemy'

@@ -1066,6 +1066,8 @@ export interface CalcDamageOptions {
   attackerCostume?: CostumeBonus;
   defenderCostume?: CostumeBonus;
   forceNoCrit?: boolean;
+  /** The capture lesson caps actual HP loss after the damage roll. */
+  protectLastHp?: boolean;
 }
 
 /**
@@ -1301,7 +1303,10 @@ export function calcDamage(
   }
 
   const totalDrainRatio = (skill.drain ?? 0) + extraDrain;
-  let drainHeal = totalDrainRatio > 0 ? Math.max(1, Math.floor(dmg * totalDrainRatio)) : 0;
+  const drainDamage = opts.protectLastHp ? Math.min(dmg, Math.max(0, defender.hp - 1)) : dmg;
+  let drainHeal = totalDrainRatio > 0 && (!opts.protectLastHp || drainDamage > 0)
+    ? Math.max(1, Math.floor(drainDamage * totalDrainRatio))
+    : 0;
   // 【瘀伤】原版特色：削弱 50% 回复效果
   if (drainHeal > 0 && opts.attackerStatus === 'bruise') {
     drainHeal = Math.max(1, Math.floor(drainHeal * 0.5));
