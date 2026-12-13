@@ -3250,7 +3250,7 @@ export class AppDatabase {
 
     const timerReadyByKey = new Map<string, number>();
     if (latestSlot) {
-      const timers = this.listUserTimers(hostUserId, latestSlot.slotIndex, 'farm_plot');
+      const timers = this.listUserTimers(hostUserId, latestSlot.slotIndex, 'farm_plot', latestSlot.version);
       for (const t of timers) {
         timerReadyByKey.set(t.refKey, t.readyAtMs);
       }

@@ -76,11 +76,16 @@ try {
   await post(visit, { action: 'like_home' }, 412);
 
   // Another tab has created a role. Reading the roster must not rebind this page.
+  now += 1000;
   const replacement = await post('save/0/create', draft, 201);
   const current = { 'X-Slot-Version': String(replacement.version) };
   assert.ok(replacement.version > first.version);
   await api.fetchSaves();
   await post('timers/start', plot, 200, current);
+  // Visiting the new home reads the current owner's timers, not the visitor's.
+  const visitNewHome = await host.send('/api/visit/' + user.quwanId);
+  assert.equal(visitNewHome.status, 200);
+  await visitNewHome.body.cancel();
   db.prepare('INSERT OR REPLACE INTO user_quota_wallets(user_id, voucher_balance, updated_at) VALUES (?, 1, ?)')
     .run(user.id, new Date(now).toISOString());
   await assert.rejects(api.claimServerMail(mail.id, 0), retired);
