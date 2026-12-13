@@ -389,6 +389,10 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
       addOne('spotlight_banner_' + i, el, 'spotlight_' + i);
     });
 
+    // Reward notices share the stage with the tutorial and the map compass.
+    addOne('world_notice', stage.querySelector('.sn-toast'));
+    addOne('unlock_notice', stage.querySelector('.sn-unlock-banner-wrap'));
+
     // 6. Bottom-right GO cluster + 2013 outdoor chat / VIP badge
     addOne('go_cluster', document.querySelector('.hud-go-cluster'), 'go_cluster');
     addOne('h13_vip_badge', document.querySelector('.h13-vip-badge'), 'h13_vip');

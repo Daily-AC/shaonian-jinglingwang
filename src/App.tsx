@@ -9384,6 +9384,11 @@ export default function App() {
                   return { bottom: hasLeftToast ? 250 : 186 };
                 }
                 if (screen === 'world') {
+                  // During outdoor guidance the lower path contains wild
+                  // nameplates and the map compass. Clear both top banners.
+                  if (!isRoomMap && worldSpotlight) {
+                    return { top: 152, bottom: 'auto' };
+                  }
                   if (hasLeftToast) {
                     return { bottom: isRoomMap ? 156 : 132 };
                   }
