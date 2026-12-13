@@ -1196,7 +1196,9 @@ export const V2Root: React.FC = () => {
                     setScreenMode('server_select');
                   })
                   .catch(() => {
-                    showV2Toast('冒险进度读取失败，请检查网络后重试。');
+                    if (!syncMgrRef.current?.isFrozen()) {
+                      showV2Toast('冒险进度读取失败，请检查网络后重试。');
+                    }
                   })
                   .finally(() => setLoadingRole(false));
               } else {
@@ -1999,7 +2001,7 @@ export const V2Root: React.FC = () => {
           />
         )}
 
-        {v2ToastMsg && (
+        {guard.kind === 'none' && v2ToastMsg && (
           <div
             className={`v2-pt-toast${
               screenMode === 'char_select' || screenMode === 'starter_select'
@@ -2432,7 +2434,7 @@ export const V2Root: React.FC = () => {
         )}
 
         <V2SystemGuards
-          offlineMessage={offlineMsg}
+          offlineMessage={guard.kind === 'none' ? offlineMsg : null}
           onRetryOnline={() => {
             if (rosterUnavailable) {
               void leaveRole();
@@ -2456,7 +2458,7 @@ export const V2Root: React.FC = () => {
                 }
               : null
           }
-          lazyLoadingLabel={leavingRole && guard.kind === 'none' ? '正在保存冒险进度…' : lazyMsg}
+          lazyLoadingLabel={guard.kind !== 'none' ? null : leavingRole ? '正在保存冒险进度…' : lazyMsg}
           guard={guard}
         />
       </div>
