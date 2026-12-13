@@ -112,9 +112,11 @@ async function launchChrome(url) {
   const proc = spawn(
     CHROME_BIN,
     buildHeadlessChromeArgs({ userDir, url, width: 1280, height: 720 }),
-    { stdio: ['ignore', 'pipe', 'pipe'] },
+    { stdio: ['ignore', 'ignore', 'pipe'] },
   );
   activeProc = proc;
+  // Chrome helpers can inherit stderr and keep Node alive after Chrome exits.
+  proc.once('exit', () => proc.stderr.destroy());
 
   let debugPort = null;
   await new Promise((resolve, reject) => {
