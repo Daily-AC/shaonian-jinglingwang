@@ -173,18 +173,40 @@ export function buildLiveWildBattlePreset(
   };
 }
 
+// A battle may put conscious partners first, but only the roster screen can
+// change the party order. Reject stale, partial and duplicate results as a unit.
+export function alignPartyUpdate(
+  original: readonly SpriteInstance[],
+  updated: readonly SpriteInstance[],
+): SpriteInstance[] | null {
+  if (!original.length || updated.length !== original.length) return null;
+  const byUid = new Map(updated.map((pet) => [pet.uid, pet]));
+  const ordered: SpriteInstance[] = [];
+  for (const pet of original) {
+    const next = byUid.get(pet.uid);
+    if (!next || next.speciesId !== pet.speciesId) return null;
+    byUid.delete(pet.uid);
+    ordered.push(next);
+  }
+  return ordered;
+}
+
 export function applyV2BattleResultToSave(
   prev: V2SaveState,
   result: V2BattleCompleteResult,
-  opts?: { isStoryBattle?: boolean },
+  opts: { isStoryBattle: boolean; isOverrideTeam: boolean },
 ): {
   nextSave: V2SaveState;
   caughtToStorage: boolean;
-} {
+} | null {
+  // Story and rental battles borrow both the roster and the item bag.
+  const borrowed = opts.isStoryBattle || opts.isOverrideTeam;
+  const party = borrowed ? prev.party : alignPartyUpdate(prev.party, result.updatedParty);
+  if (!party) return null;
   const nextItems: Record<string, number> = { ...prev.items };
-  for (const [id, used] of Object.entries(result.consumedItems)) {
-    if (used > 0) {
-      nextItems[id] = Math.max(0, (nextItems[id] ?? 0) - used);
+  if (!borrowed) {
+    for (const [id, used] of Object.entries(result.consumedItems)) {
+      if (used > 0) nextItems[id] = Math.max(0, (nextItems[id] ?? 0) - used);
     }
   }
   for (const drop of result.earnedItems) {
@@ -193,33 +215,27 @@ export function applyV2BattleResultToSave(
     }
   }
 
-  let nextParty = cloneParty(result.updatedParty);
+  const nextParty = cloneParty(party);
   const nextStorage = cloneParty(prev.storage);
   const nextSeen = [...prev.seenSpecies];
   const nextCaught = [...prev.caughtSpecies];
   let caughtToStorage = false;
 
-  if (result.outcome === 'caught' && result.caughtSprite) {
-    const caught = {
-      ...result.caughtSprite,
-      ivs: { ...result.caughtSprite.ivs },
-      evs: { ...result.caughtSprite.evs },
-      skillIds: [...result.caughtSprite.skillIds],
-      skillPps: { ...result.caughtSprite.skillPps },
-      charms: [...result.caughtSprite.charms],
-    };
+  if (result.outcome === 'caught') {
+    const caught = result.caughtSprite;
+    if (!caught || [...party, ...prev.storage].some((p) => p.uid === caught.uid)) return null;
     if (!nextSeen.includes(caught.speciesId)) nextSeen.push(caught.speciesId);
     if (!nextCaught.includes(caught.speciesId)) nextCaught.push(caught.speciesId);
     if (nextParty.length < MAX_PARTY_SIZE) {
-      nextParty = [...nextParty, caught];
+      nextParty.push(...cloneParty([caught]));
     } else {
-      nextStorage.push(caught);
+      nextStorage.push(...cloneParty([caught]));
       caughtToStorage = true;
     }
   }
 
   const won = result.outcome === 'win' || result.outcome === 'caught';
-  const evGain = won ? (opts?.isStoryBattle ? 30 : 20) : 0;
+  const evGain = won ? (opts.isStoryBattle ? 30 : 20) : 0;
 
   const nextStats = {
     ...prev.stats,

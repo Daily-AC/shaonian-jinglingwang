@@ -120,6 +120,7 @@ import {
   type V2SaveState,
 } from './runtime/v2SaveKernel.ts';
 import {
+  alignPartyUpdate,
   applyV2BattleResultToSave,
   buildLiveWildBattlePreset,
   createV2CloudStarterSlot,
@@ -1096,6 +1097,7 @@ export const V2Root: React.FC = () => {
                   .then((loaded) => {
                     setV2SaveRaw(loaded);
                     v2SaveRef.current = loaded;
+                    setStarterChoice(loaded.starterId);
                     setPlayerGender(loaded.gender === 'F' ? 'girl' : 'boy');
                     const targetMap = loaded.mapId in MAPS ? loaded.mapId : 'home';
                     setCurrentMapId(targetMap);
@@ -1399,11 +1401,19 @@ export const V2Root: React.FC = () => {
               const isStory = Boolean(activeStoryBattleEpisode);
               const isLiveOverworld = Boolean(liveBattlePreset);
               if (isStory || isLiveOverworld) {
-                const { nextSave, caughtToStorage } = applyV2BattleResultToSave(
-                  v2SaveRef.current,
-                  res,
-                  { isStoryBattle: isStory },
-                );
+                const settlement = applyV2BattleResultToSave(v2SaveRef.current, res, {
+                  isStoryBattle: isStory,
+                  isOverrideTeam: Boolean((activeStoryBattlePreset ?? liveBattlePreset)?.isOverrideTeam),
+                });
+                if (!settlement) {
+                  setActiveArenaBattle(null);
+                  setLiveBattlePreset(null);
+                  setStoryBattleEpisodeId(null);
+                  setScreenMode(battleReturnScreen);
+                  showV2Toast('队伍已变化，保留了你原来的伙伴。');
+                  return;
+                }
+                const { nextSave, caughtToStorage } = settlement;
                 let finalSave = nextSave;
                 const wonArena = Boolean(activeArenaBattle) && (res.outcome === 'win' || res.outcome === 'caught');
                 if (wonArena && activeArenaBattle) {
@@ -1519,12 +1529,12 @@ export const V2Root: React.FC = () => {
               }
             }}
             onRetry={() => setBattleRunSeq((n) => n + 1)}
-            onOpenEvAllocator={(partySnapshot, gainedPool) => {
-              setEvParty(partySnapshot);
-              setEvPool(v2SaveRef.current.v3.evPool + gainedPool);
+            onOpenEvAllocator={activeStoryBattleEpisode ? undefined : () => {
+              setArenaOverlay('none');
               setScreenMode('ev_allocator');
             }}
-            onOpenMegaEvo={(candId) => {
+            onOpenMegaEvo={activeStoryBattleEpisode || liveBattlePreset?.isOverrideTeam ? undefined : (candId) => {
+              setArenaOverlay('none');
               setMegaCandidateId(candId);
               setScreenMode('mega_evo');
             }}
@@ -1560,18 +1570,25 @@ export const V2Root: React.FC = () => {
 
         {screenMode === 'ev_allocator' && (
           <EvAllocatorV2
-            party={evParty}
-            initialEvPool={evPool}
+            party={isRealAuth ? v2Save.party : evParty}
+            initialEvPool={isRealAuth ? v2Save.v3.evPool : evPool}
             standalone
             onClose={() => setScreenMode(isQaMode ? 'hub' : battleReturnScreen)}
             onCommit={(updatedParty, remainingPool) => {
+              const party = alignPartyUpdate(v2SaveRef.current.party, updatedParty);
+              if (!party && isRealAuth) {
+                showV2Toast('队伍已变化，请重新选择伙伴。');
+                return;
+              }
               setEvParty(updatedParty);
               setEvPool(remainingPool);
-              setV2Save((prev) => ({
-                ...prev,
-                party: updatedParty,
-                v3: { ...prev.v3, evPool: remainingPool },
-              }));
+              if (party) {
+                setV2Save((prev) => ({
+                  ...prev,
+                  party,
+                  v3: { ...prev.v3, evPool: remainingPool },
+                }));
+              }
             }}
           />
         )}

@@ -617,6 +617,7 @@ export function buildStoryBattlePreset(
     forbidItems: forbid,
     forbidRun: forbid,
     turnTimerSec: null,
+    isOverrideTeam: true,
     buildPlayerParty: () => buildStoryPlayerParty(starterId, recommended),
     buildEnemyParty: () => {
       const source = hook.team.length > 0 ? hook.team : [{ speciesId: 'bobo', level: recommended }];

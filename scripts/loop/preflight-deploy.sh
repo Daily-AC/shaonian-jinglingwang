@@ -202,6 +202,7 @@ npm run build
 
 echo "=== [4/7] Run 5-layer safety net (proof net --all) & CSS collision gate ==="
 node scripts/verify-css-collisions.mjs
+node --import tsx scripts/verify-v2-battle-save.mjs
 if ! command -v proof >/dev/null 2>&1; then
   echo "Error: 'proof' CLI not found in PATH." >&2
   exit 1

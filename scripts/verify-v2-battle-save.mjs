@@ -1,0 +1,82 @@
+// Run with node --import tsx scripts/verify-v2-battle-save.mjs.
+import assert from 'node:assert/strict';
+import { createFreshSave, ensureV3State } from '../src/engine/save.ts';
+import { createSpriteInstance } from '../src/engine/core.ts';
+import { STORY_EPISODES } from '../src/data/storyEpisodes.ts';
+import { buildStoryBattlePreset } from '../src/v2/overworld/storyRuntime.ts';
+import {
+  buildBrawlBattlePayload, buildThreeMemberPlayerTeam, buildTianjiBattlePayload,
+  buildTianjiOpponentLineup, rollBrawlMatchup, buildKingWarBattlePayload,
+  buildIllusionBattlePayload, buildDreamTowerBattlePayload, DREAM_TOWER_WEDGES,
+} from '../src/v2/arena/battleCenterPresets.ts';
+import { applyV2BattleResultToSave, buildLiveWildBattlePreset } from '../src/v2/runtime/v2CloudBridge.ts';
+
+function outcome(updatedParty, result = 'win') {
+  return {
+    updatedParty, outcome: result, consumedItems: { potion_mid: 1 },
+    earnedPearls: result === 'win' ? 42 : 0, earnedStamps: 0, earnedItems: [],
+    earnedExp: 0, pendingEvolveUids: [], turns: 1, turnsPlayed: 1,
+    playerDeaths: 0, anyLeveledUp: false,
+  };
+}
+
+const checks = [];
+function check(label, fn) {
+  try { fn(); } catch (e) { checks.push([label, e.message.slice(0, 80)]); }
+}
+
+let cases = 0;
+for (const count of [1, 6]) {
+  const save = ensureV3State(createFreshSave(0, 'Sample', 'F', 'Test', 'boboxiong'));
+  while (save.party.length < count) save.party.push(createSpriteInstance('bobo', 14));
+  save.storage.push(createSpriteInstance('kele', 9));
+  save.items.potion_mid = 3;
+  const original = structuredClone(save);
+  const presets = STORY_EPISODES.filter(ep => ep.playable && ep.battleHook)
+    .map(ep => [ep.id, buildStoryBattlePreset(ep, save.starterId), true]);
+  presets.push(['tianji', buildTianjiBattlePayload(save,
+    buildThreeMemberPlayerTeam(save.party, 10, 'test').team, buildTianjiOpponentLineup(10)).preset, false]);
+  presets.push(['brawl', buildBrawlBattlePayload(save, rollBrawlMatchup(save, 42)).preset, false]);
+  for (const [name, preset, isStoryBattle] of presets) {
+    for (const result of ['win', 'lose', 'escape']) {
+      cases++;
+      check(`${name}/${count}/${result}`, () => {
+        const { nextSave } = applyV2BattleResultToSave(save, outcome(preset.buildPlayerParty(), result),
+          { isStoryBattle, isOverrideTeam: preset.isOverrideTeam });
+        assert.deepEqual(nextSave.party, original.party);
+        assert.deepEqual(nextSave.storage, original.storage);
+        assert.deepEqual(nextSave.items, original.items);
+        assert.equal(nextSave.pearls, original.pearls + (result === 'win' ? 42 : 0));
+        assert.equal(preset.isOverrideTeam, true);
+        assert.deepEqual(save, original);
+      });
+    }
+  }
+
+  if (count === 6) save.party[0].hp = 0;
+  const opts = { isStoryBattle: false, isOverrideTeam: false };
+  for (const { preset } of [
+    buildKingWarBattlePayload(save, 0),
+    buildDreamTowerBattlePayload(save, 1, DREAM_TOWER_WEDGES[0]),
+    buildIllusionBattlePayload(save, save.party.filter(p => p.hp > 0)),
+  ]) {
+    check(preset.id, () => {
+      const party = preset.buildPlayerParty();
+      party[0].hp = 1;
+      const { nextSave } = applyV2BattleResultToSave(save, outcome(party), opts);
+      assert.deepEqual(nextSave.party.map(p => p.uid), save.party.map(p => p.uid));
+      assert.equal(nextSave.party.find(p => p.uid === party[0].uid).hp, 1);
+    });
+  }
+  const wild = buildLiveWildBattlePreset(save, 'route11', { speciesId: 'bobo', level: 5, name: 'Sample' });
+  const catchResult = { ...outcome(wild.buildPlayerParty(), 'caught'), caughtSprite: wild.buildEnemyParty()[0] };
+  const { nextSave, caughtToStorage } = applyV2BattleResultToSave(save, catchResult, opts);
+  assert.equal(caughtToStorage, count === 6);
+  assert.equal(nextSave.items.potion_mid, 2);
+  assert.equal((caughtToStorage ? nextSave.storage : nextSave.party).at(-1).uid, catchResult.caughtSprite.uid);
+  for (const bad of [[], [...save.party, save.party[0]], save.party.map(() => createSpriteInstance('bobo', 6))]) {
+    check('stale party', () => assert.equal(applyV2BattleResultToSave(save, outcome(bad), opts), null));
+  }
+}
+console.log({ temporaryCases: cases, failed: checks.length, sample: checks.slice(0, 2) });
+assert.equal(checks.length, 0);

@@ -85,7 +85,7 @@ export interface BattleV2Props {
   onComplete?: (result: V2BattleCompleteResult) => void;
   onVictoryContinue?: () => void;
   onRetry?: () => void;
-  onOpenEvAllocator?: (party: SpriteInstance[], evPoolGained: number) => void;
+  onOpenEvAllocator?: () => void;
   onOpenMegaEvo?: (candidateId?: string) => void;
   onStageReady?: (info: { backend: string }) => void;
   onStageError?: (reason: string) => void;
@@ -2054,12 +2054,18 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               onContinue={() => emitBattleResult(outcome === 'captured' ? 'caught' : 'win')}
               onOpenEvAllocator={
                 onOpenEvAllocator
-                  ? () => onOpenEvAllocator(s.updatedParty, evPoolGained)
+                  ? () => {
+                      emitBattleResult(outcome === 'captured' ? 'caught' : 'win');
+                      onOpenEvAllocator();
+                    }
                   : undefined
               }
               onOpenMegaEvo={
                 matchedMega && onOpenMegaEvo
-                  ? () => onOpenMegaEvo(matchedMega.id)
+                  ? () => {
+                      emitBattleResult(outcome === 'captured' ? 'caught' : 'win');
+                      onOpenMegaEvo(matchedMega.id);
+                    }
                   : undefined
               }
               onUpdateHeroSkills={(nextSkillIds) => {
