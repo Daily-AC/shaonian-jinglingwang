@@ -667,6 +667,7 @@ export default function App() {
   pendingIsNewRef.current = pendingIsNew;
   const pendingLoadedSaveRef = useRef<SaveSlot | null>(null);
   const slotEntryEpochRef = useRef<number>(0);
+  const returningToRosterRef = useRef(false);
   const [starterSubmitting, setStarterSubmitting] = useState<boolean>(false);
   const [starterInitialStep, setStarterInitialStep] = useState<'register' | 'starter'>('register');
   const [globalFeedbackOpen, setGlobalFeedbackOpen] = useState<boolean>(false);
@@ -1414,6 +1415,7 @@ export default function App() {
         sessionLockRef.current ||
         connectionLostRef.current ||
         saveSync.hasConflict() ||
+        returningToRosterRef.current ||
         actionInFlightRef.current
       ) {
         return;
@@ -6220,7 +6222,10 @@ export default function App() {
                 const uidBefore = authUserRef.current?.id;
                 const entryEpoch = ++slotEntryEpochRef.current;
                 // 先把还在路上、还没传上去的进度传完再读云端
-                await saveSync.flushIfDirty();
+                if (!(await saveSync.flushIfDirty())) {
+                  if (!sessionLockRef.current) showToast('进度还没保存，请稍后再试。', 3000);
+                  return;
+                }
                 if (
                   sessionLockRef.current ||
                   slotEntryEpochRef.current !== entryEpoch ||
@@ -8405,30 +8410,39 @@ export default function App() {
                       soakStateRef.current = stopped;
                       setHotSpringSoak(stopped);
                     }
+                    if (returningToRosterRef.current || actionInFlightRef.current) return;
                     void (async () => {
-                      if (!(await flushSaveNow())) {
-                        showToast('网络有点慢，进度还没存好，等一会儿再回登录页吧', 3200);
-                        return;
-                      }
-                      slotEntryEpochRef.current += 1;
-                      preloadAbortRef.current?.abort();
-                      tabLockRef.current?.release();
-                      mpClient.disconnect(1000, 'RETURN_LOGIN');
-                      if (authUserRef.current) {
-                        try {
-                          const r = await fetchSaves();
-                          setServerSlots(r.slots);
-                        } catch {
-                          // ignore summary refresh failure
+                      returningToRosterRef.current = true;
+                      const current = saveRef.current;
+                      const epoch = slotEntryEpochRef.current;
+                      try {
+                        if (!(await flushSaveNow())) {
+                          showToast('网络有点慢，进度还没存好，等一会儿再回登录页吧', 3200);
+                          return;
                         }
+                        const roster = await fetchSaves();
+                        if (sessionLockRef.current || epoch !== slotEntryEpochRef.current) return;
+                        if (current !== saveRef.current || actionInFlightRef.current) {
+                          showToast('冒险进度有变化，请再确认一次。', 3000);
+                          return;
+                        }
+                        slotEntryEpochRef.current += 1;
+                        preloadAbortRef.current?.abort();
+                        tabLockRef.current?.release();
+                        mpClient.disconnect(1000, 'RETURN_LOGIN');
+                        setServerSlots(roster.slots);
+                        pendingLoadedSaveRef.current = null;
+                        saveRef.current = null;
+                        setSave(null);
+                        setActiveModal(null);
+                        setDialogue(null);
+                        setBattle(null);
+                        setScreen('login');
+                      } catch {
+                        if (!sessionLockRef.current) showToast('没能读取角色列表，请稍后再试。', 3200);
+                      } finally {
+                        returningToRosterRef.current = false;
                       }
-                      pendingLoadedSaveRef.current = null;
-                      saveRef.current = null;
-                      setSave(null);
-                      setActiveModal(null);
-                      setDialogue(null);
-                      setBattle(null);
-                      setScreen('login');
                     })();
                   }}
                   onOpenUpdates={() => setActiveModal({ kind: 'updates' })}

@@ -456,6 +456,7 @@ export const V2Root: React.FC = () => {
   const [isRealAuth, setIsRealAuth] = useState(false);
   const [loadingRole, setLoadingRole] = useState(false);
   const [leavingRole, setLeavingRole] = useState(false);
+  const [rosterUnavailable, setRosterUnavailable] = useState(false);
   const accountId = useRef<number | null>(null);
   const initialProbeActive = useRef(true);
   const [charSlots, setCharSlots] = useState<SaveSlotsTuple>(() => {
@@ -533,6 +534,7 @@ export const V2Root: React.FC = () => {
     setV2SaveRaw(empty);
     setActiveTrainer(null);
     setOfflineMsg(null);
+    setRosterUnavailable(false);
     setPendingStarterCeremony(false);
     setLastOutdoorMapId('route11');
     setClaimedSpots(new Set());
@@ -575,6 +577,7 @@ export const V2Root: React.FC = () => {
       if (snap.status === 'offline' && snap.lastError) {
         setOfflineMsg('进度还没保存，请保持页面打开，恢复连接后再试。');
       } else if (snap.status === 'synced') {
+        setRosterUnavailable(false);
         setOfflineMsg(null);
       }
       if (snap.status === 'conflict' && snap.conflict) {
@@ -719,6 +722,8 @@ export const V2Root: React.FC = () => {
       if (current !== v2SaveRef.current) return;
       const me = await probeV2CloudSession();
       if (!me) {
+        if (manager.isFrozen()) return;
+        setRosterUnavailable(true);
         setOfflineMsg('没能读取角色列表，请检查网络再试。');
         return;
       }
@@ -2429,6 +2434,10 @@ export const V2Root: React.FC = () => {
         <V2SystemGuards
           offlineMessage={offlineMsg}
           onRetryOnline={() => {
+            if (rosterUnavailable) {
+              void leaveRole();
+              return;
+            }
             if (!isRealAuthRef.current) {
               setOfflineMsg(null);
               return;
