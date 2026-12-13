@@ -31,6 +31,7 @@ import {
 } from '../shared/protocol.ts';
 import {
   AppDatabase,
+  hashSessionToken,
   type FeedbackStatus,
   type FeedbackStatusFilter,
   type RankedLeaderboardRow,
@@ -1682,7 +1683,21 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       if (method === 'DELETE') {
-        db.deleteSaveSlot(user.id, slotIndex);
+        const ifMatch = req.headers['if-match'];
+        // Browsers share session cookies across tabs. A fresh login in one tab
+        // must not let an older page delete the current account's character.
+        const browser = req.headers.origin !== undefined || req.headers['sec-fetch-site'] !== undefined;
+        if (!ifMatch && (browser || ifMatch !== undefined)) {
+          sendJson(res, 428, { error: 'SLOT_CHECK_REQUIRED', message: '请刷新页面，再选择要删除的角色。' });
+          return;
+        }
+        const deleted = db.deleteSaveSlot(user.id, slotIndex, ifMatch
+          ? { ifMatch }
+          : { legacySessionHash: hashSessionToken(extractAuthToken(req)!) });
+        if (!deleted) {
+          sendJson(res, 412, { error: 'SLOT_CHANGED', message: '角色有变化，未删除。请刷新后重试。' });
+          return;
+        }
         sendJson(res, 200, { ok: true });
         return;
       }

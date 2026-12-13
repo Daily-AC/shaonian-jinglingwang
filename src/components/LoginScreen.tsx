@@ -24,7 +24,7 @@ export interface LoginScreenProps {
   onLogout: () => Promise<void> | void;
   onSelectSlot: (slotIndex: 0 | 1 | 2) => Promise<void> | void;
   onCreateNew: (slotIndex: 0 | 1 | 2, quwanId: string) => void;
-  onDeleteSlot: (slotIndex: 0 | 1 | 2) => Promise<void> | void;
+  onDeleteSlot: (slot: SaveSlotSummary) => Promise<void> | void;
   onBack: () => void;
 }
 
@@ -250,7 +250,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [busySlotIdx, setBusySlotIdx] = useState<0 | 1 | 2 | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
-  const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<0 | 1 | 2 | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<SaveSlotSummary | null>(null);
   const [copiedQuwan, setCopiedQuwan] = useState<boolean>(false);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -399,17 +399,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
-  const handleDeleteConfirm = async (idx: 0 | 1 | 2) => {
-    if (busySlotIdx !== null) return;
+  const handleDeleteConfirm = async () => {
+    if (busySlotIdx !== null || !confirmDelete || serverSlots[selectedIdx] !== confirmDelete) return;
     setErrorMsg(null);
-    setBusySlotIdx(idx);
+    setBusySlotIdx(selectedIdx);
     try {
-      await onDeleteSlot(idx);
-      setConfirmDeleteIdx(null);
+      await onDeleteSlot(confirmDelete);
     } catch (err) {
       audio.playSfx('errorBuzz');
       setErrorMsg(isApiError(err) ? err.message : '删除角色失败');
     } finally {
+      setConfirmDelete(null);
       setBusySlotIdx(null);
     }
   };
@@ -450,7 +450,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       ? (MAPS[activeSlotSummary.mapId as MapId]?.name ?? activeSlotSummary.mapId)
       : '';
     const activeStarterSpecies = activeSlotSummary ? getSpecies(activeSlotSummary.starterId) : null;
-    const isConfirmingActiveDelete = Boolean(activeSlotSummary && confirmDeleteIdx === selectedIdx);
+    const isConfirmingActiveDelete = Boolean(activeSlotSummary && confirmDelete === activeSlotSummary);
 
     return (
       <div className="j92-shell csel-gh-stage">
@@ -599,7 +599,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                             aria-label={`删除角色 ${activeSlotSummary.playerName}`}
                             onClick={() => {
                               audio.playSfx('click');
-                              setConfirmDeleteIdx(selectedIdx);
+                              setConfirmDelete(activeSlotSummary);
                             }}
                           >
                             删除角色
@@ -731,7 +731,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                             variant="copper"
                             onClick={() => {
                               audio.playSfx('click');
-                              setConfirmDeleteIdx(null);
+                              setConfirmDelete(null);
                             }}
                             style={{ padding: '6px 18px', fontSize: 13 }}
                           >
@@ -740,7 +740,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           <J92Button
                             variant="danger"
                             disabled={activeSlotBusy}
-                            onClick={() => void handleDeleteConfirm(selectedIdx)}
+                            onClick={() => void handleDeleteConfirm()}
                             style={{ padding: '6px 18px', fontSize: 13 }}
                           >
                             {activeSlotBusy && <InlineSpinner size={14} tone="light" />}
@@ -898,7 +898,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         if (busySlotIdx !== null) return;
                         audio.playSfx('click');
                         setSelectedIdx(idx);
-                        setConfirmDeleteIdx(null);
+                        setConfirmDelete(null);
                       }}
                       onDoubleClick={() => {
                         if (busySlotIdx !== null) return;
@@ -917,7 +917,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           if (busySlotIdx !== null) return;
                           audio.playSfx('click');
                           setSelectedIdx(idx);
-                          setConfirmDeleteIdx(null);
+                          setConfirmDelete(null);
                         }
                       }}
                       aria-label={

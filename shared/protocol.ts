@@ -63,6 +63,8 @@ export interface SaveSlotPartyPreviewItem {
 
 export interface SaveSlotSummary {
   slotIndex: 0 | 1 | 2;
+  /** Opaque If-Match value for deleting this exact roster entry. Absent on local previews. */
+  deleteTag?: string;
   version: number;
   playerName: string;
   serverName: string;

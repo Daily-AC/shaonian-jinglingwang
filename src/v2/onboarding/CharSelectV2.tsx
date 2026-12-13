@@ -301,7 +301,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
     setDeleteError(null);
     try {
       if (authenticated) {
-        await deleteSaveSlot(deletingSlot.slotIndex);
+        await deleteSaveSlot(deletingSlot.slotIndex, deletingSlot);
       }
       onDeleteSlotLocal?.(deletingSlot.slotIndex);
       setDeletingSlot(null);

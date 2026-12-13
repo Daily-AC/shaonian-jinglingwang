@@ -6257,15 +6257,17 @@ export default function App() {
                 setPendingIsNew(true);
                 setScreen('server');
               }}
-              onDeleteSlot={async (idx) => {
-                await saveSync.syncDeleteSlot(idx);
+              onDeleteSlot={async (slot) => {
+                const idx = slot.slotIndex;
                 const uid = authUserRef.current?.id;
+                if (!uid || !(await saveSync.syncDeleteSlot(idx, slot)) || uid !== authUserRef.current?.id) return;
                 setStore((prev) => {
                   const next = removeSlotFromMemoryStore(prev, idx);
                   writeLastSlotPref(next.lastSlotIndex, uid);
                   return next;
                 });
                 setServerSlots((prev) => {
+                  if (prev[idx] !== slot) return prev;
                   const next: SaveSlotsTuple = [...prev] as SaveSlotsTuple;
                   next[idx] = null;
                   return next;

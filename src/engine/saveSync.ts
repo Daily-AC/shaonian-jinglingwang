@@ -1,4 +1,4 @@
-import type { SaveSlotsTuple } from '../../shared/protocol.ts';
+import type { SaveSlotSummary, SaveSlotsTuple } from '../../shared/protocol.ts';
 import type { SaveSlot } from '../data/types.ts';
 import {
   deleteSaveSlot,
@@ -758,16 +758,15 @@ export class SaveSyncManager {
     this.scheduleRetry();
   }
 
-  async syncDeleteSlot(slotIndex: 0 | 1 | 2): Promise<void> {
-    if (this.frozen) return;
+  async syncDeleteSlot(slotIndex: 0 | 1 | 2, expected?: SaveSlotSummary): Promise<boolean> {
+    if (this.frozen) return false;
     const epoch = this.resetEpoch;
-    if (this.dirtySlot?.slotIndex === slotIndex) {
-      this.clearTimers();
-    }
-    await deleteSaveSlot(slotIndex);
-    if (this.frozen || this.resetEpoch !== epoch) return;
+    const generation = this.slotGen.get(slotIndex);
+    await deleteSaveSlot(slotIndex, expected);
+    if (this.frozen || this.resetEpoch !== epoch || generation !== this.slotGen.get(slotIndex)) return false;
     this.bumpSlotGen(slotIndex);
     if (this.dirtySlot?.slotIndex === slotIndex) {
+      this.clearTimers();
       this.dirtySlot = null;
     }
     if (this.queuedSlot?.slotIndex === slotIndex) {
@@ -783,6 +782,7 @@ export class SaveSyncManager {
     this.lastAckedBySlot.delete(slotIndex);
     this.pendingStore?.clear(slotIndex);
     this.emit();
+    return true;
   }
 
   resolveConflictUseServer(): SaveSlot | null {

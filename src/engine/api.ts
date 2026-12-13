@@ -42,6 +42,7 @@ import type {
   PutSaveRequest,
   PutSaveResponse,
   RegisterRequest,
+  SaveSlotSummary,
   SaveConflictResponse,
   ServerTimerKind,
   ShopBuyCostumeRequest,
@@ -420,10 +421,22 @@ export function createServerSaveSlot(
   });
 }
 
-export async function deleteSaveSlot(slotIndex: 0 | 1 | 2): Promise<void> {
-  await requestJson<{ ok: true }>(`/api/save/${slotIndex}`, {
+export async function deleteSaveSlot(
+  slotIndex: 0 | 1 | 2,
+  expected?: SaveSlotSummary,
+): Promise<void> {
+  // Never obtain a fresh tag during confirmation. It might already refer to
+  // a *different* trainer in this slot, even with the same name and version.
+  if (expected && (expected.slotIndex !== slotIndex || !expected.deleteTag)) {
+    throw new ApiError({ status: 428, code: 'SLOT_CHECK_REQUIRED', message: '请刷新页面，再选择要删除的角色。' });
+  }
+  const reply = await requestJson<{ ok: true }>(`/api/save/${slotIndex}`, {
     method: 'DELETE',
+    headers: { 'If-Match': expected?.deleteTag ?? '""' },
   });
+  if (reply?.ok !== true) {
+    throw new ApiError({ status: 0, code: 'NETWORK_ERROR', message: '请刷新页面，查看角色是否已删除。' });
+  }
 }
 
 export function submitFeedbackApi(

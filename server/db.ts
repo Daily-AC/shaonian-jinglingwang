@@ -779,6 +779,16 @@ interface SaveFullRow {
   payload_json: string;
 }
 
+// Slot indexes and version numbers are reused after deletion. Include the exact
+// stored payload (notably the starter UID) even when names and timestamps match.
+function slotDeleteTag(userId: number, index: number, row: SaveFullRow): string {
+  const digest = crypto.createHash('sha256')
+    .update(`${userId}:${index}:${row.version}:${row.updated_at}:`)
+    .update(row.payload_json)
+    .digest('base64url');
+  return `"${digest}"`;
+}
+
 export class AppDatabase {
   private readonly db: DatabaseSync;
   private readonly now: () => number;
@@ -1258,7 +1268,7 @@ export class AppDatabase {
         ORDER BY slot_index ASC
       `,
       )
-      .all(userId) as unknown as Array<SaveMetaRow & { payload_json?: string }>;
+      .all(userId) as unknown as Array<SaveMetaRow & SaveFullRow>;
 
     const tuple: SaveSlotsTuple = [null, null, null];
     for (const row of rows) {
@@ -1310,6 +1320,7 @@ export class AppDatabase {
       }
       const summary: SaveSlotSummary = {
         slotIndex: idx,
+        deleteTag: slotDeleteTag(userId, idx, row),
         version: row.version,
         playerName: row.player_name,
         serverName: row.server_name,
@@ -1491,9 +1502,29 @@ export class AppDatabase {
     }
   }
 
-  deleteSaveSlot(userId: number, slotIndex: 0 | 1 | 2): boolean {
+  deleteSaveSlot(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    condition: { ifMatch: string } | { legacySessionHash: string },
+  ): boolean {
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      const row = this.db
+        .prepare('SELECT version, updated_at, payload_json FROM saves WHERE user_id = ? AND slot_index = ?')
+        .get(userId, slotIndex) as SaveFullRow | undefined;
+      // Older direct API clients delete after signing in. Only accept the exact
+      // login-era slot: a subsequent GET must never reauthorize a replacement.
+      const matches = row && ('ifMatch' in condition
+        ? slotDeleteTag(userId, slotIndex, row) === condition.ifMatch
+        : this.db.prepare(`
+            SELECT 1 FROM sessions
+            WHERE token_hash = ? AND user_id = ? AND replaced_at IS NULL
+              AND created_at > ? AND expires_at > ?
+          `).get(condition.legacySessionHash, userId, row.updated_at, new Date(this.now()).toISOString()));
+      if (!matches) {
+        this.db.exec('ROLLBACK');
+        return false;
+      }
       const info = this.db
         .prepare('DELETE FROM saves WHERE user_id = ? AND slot_index = ?')
         .run(userId, slotIndex);
