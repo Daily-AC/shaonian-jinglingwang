@@ -204,7 +204,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
   // Safe Delete 2-step confirmation state
   const [deletingSlot, setDeletingSlot] = useState<SaveSlotSummary | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<{ message: string; refresh: boolean } | null>(null);
   const deleteModalRef = useRef<HTMLDivElement | null>(null);
 
   // If selected slot becomes empty after deletion, keep selection stable (or move cleanly)
@@ -306,7 +306,10 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
       onDeleteSlotLocal?.(deletingSlot.slotIndex);
       setDeletingSlot(null);
     } catch (err) {
-      setDeleteError(isApiError(err) ? err.message : '删除角色失败，请稍后重试。');
+      setDeleteError({
+        message: isApiError(err) ? err.message : '删除角色失败，请稍后重试。',
+        refresh: isApiError(err) && [401, 412, 428].includes(err.status),
+      });
     } finally {
       setDeleteBusy(false);
     }
@@ -491,7 +494,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
               <p className="v2-ob-modal-desc">
                 该槽位（{deletingSlot.badgeCount} 枚徽章）的全部精灵与冒险进度将被永久清空，无法找回。
               </p>
-              {deleteError && <p className="v2-ob-error-line">⚠ {deleteError}</p>}
+              {deleteError && <p role="alert" className="v2-ob-error-line">{deleteError.message}</p>}
               <div className="v2-ob-modal-actions">
                 <ActionPlateButton
                   tone="sapphire"
@@ -502,12 +505,17 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                   dataAttrs={{ 'data-testid': 'v2-char-delete-cancel' }}
                 />
                 <ActionPlateButton
-                  tone="crimson"
+                  tone={deleteError?.refresh ? 'gold' : 'crimson'}
                   size="sm"
-                  label={deleteBusy ? '删除中…' : '确认删除'}
+                  label={deleteError?.refresh ? '刷新页面' : deleteBusy ? '删除中…' : '确认删除'}
                   disabled={deleteBusy}
-                  onClick={() => void handleConfirmDelete()}
-                  dataAttrs={{ 'data-testid': 'v2-char-delete-confirm' }}
+                  onClick={() => {
+                    // Other tabs may have switched accounts. Recheck both the
+                    // account and roster instead of retrying a stale deletion.
+                    if (deleteError?.refresh) window.location.reload();
+                    else void handleConfirmDelete();
+                  }}
+                  dataAttrs={{ 'data-testid': deleteError?.refresh ? 'v2-char-refresh' : 'v2-char-delete-confirm' }}
                 />
               </div>
             </div>
