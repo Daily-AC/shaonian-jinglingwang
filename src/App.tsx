@@ -2001,14 +2001,6 @@ export default function App() {
       } else if (evt.kind === 'duel_invite') {
         audio.playSfx('turnBanner');
         setPendingDuelInvite(evt);
-        const codeHint =
-          evt.roomCode && !(evt.message || '').includes(evt.roomCode)
-            ? `（房间号：${evt.roomCode}）`
-            : '';
-        showToast(
-          `${evt.message || `「${evt.fromNickname}」邀请你来切磋对战！`}${codeHint}`,
-          4800,
-        );
       }
     });
     return () => {
@@ -2068,7 +2060,6 @@ export default function App() {
           initialTab: 'friend',
           autoCreateFriendTarget: { quwanId, nickname },
         });
-        showToast(`正在为「${nickname}」创建好友约战房并发送邀请…`, 3000);
       };
       if (!isPackMarkedReady('multiplayer')) {
         runRealPreload({
@@ -2083,7 +2074,7 @@ export default function App() {
       }
       openArena();
     },
-    [runRealPreload, showToast],
+    [runRealPreload],
   );
 
   const handleSlotPearlsCredited = useCallback(
