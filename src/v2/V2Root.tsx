@@ -1893,15 +1893,17 @@ export const V2Root: React.FC = () => {
         {v2ToastMsg && (
           <div
             className={`v2-pt-toast${
-              partyOverlay.open ||
-              dexOverlay.kind !== 'none' ||
-              workshopOverlay.kind !== 'none' ||
-              shopOverlay.kind !== 'none' ||
-              manorOverlay !== 'none' ||
-              arenaOverlay !== 'none' ||
-              worldMapOverlayOpen
-                ? ''
-                : ' v2-pt-toast--overworld'
+              screenMode === 'char_select' || screenMode === 'starter_select'
+                ? ' v2-pt-toast--selection'
+                : partyOverlay.open ||
+                  dexOverlay.kind !== 'none' ||
+                  workshopOverlay.kind !== 'none' ||
+                  shopOverlay.kind !== 'none' ||
+                  manorOverlay !== 'none' ||
+                  arenaOverlay !== 'none' ||
+                  worldMapOverlayOpen
+                    ? ''
+                    : ' v2-pt-toast--overworld'
             }`}
             role="status"
             aria-live="polite"

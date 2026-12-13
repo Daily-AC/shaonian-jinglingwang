@@ -2702,6 +2702,13 @@
   top: calc(18px + var(--v2-inset-y, 0px));
 }
 
+/* The selection halls leave a clear strip below the crest, above the pedestals. */
+.v2-pt-toast--selection {
+  bottom: auto;
+  top: 40%;
+  transform: translate(-50%, -50%);
+}
+
 .v2-pt-toast-cap {
   position: relative;
   height: 100%;
