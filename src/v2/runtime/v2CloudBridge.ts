@@ -12,7 +12,6 @@ import type { MapId, SaveSlot, SpriteInstance } from '../../data/types.ts';
 import { ITEMS, MAPS } from '../../data/world.ts';
 import {
   createServerSaveSlot,
-  deleteSaveSlot,
   fetchMe,
   fetchSaves,
   fetchSaveSlot,
@@ -112,14 +111,6 @@ export async function createV2CloudStarterSlot(opts: {
     ),
   );
   return localFresh;
-}
-
-export async function deleteV2CloudSlot(
-  slotIndex: 0 | 1 | 2,
-  authenticated: boolean,
-): Promise<void> {
-  if (!authenticated) return;
-  await deleteSaveSlot(slotIndex);
 }
 
 function buildV2BagFromSave(items: Record<string, number>, canCatch: boolean): V2BattleBagSlot[] {

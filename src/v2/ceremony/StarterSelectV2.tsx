@@ -41,7 +41,7 @@ import './CeremonyV2.css';
 export interface StarterSelectV2Props {
   trainerName?: string;
   initialStarter?: StarterId;
-  onConfirmStarter: (starterId: StarterId) => void;
+  onConfirmStarter: (starterId: StarterId) => Promise<void>;
   onBackToPrologue: () => void;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
 }
@@ -276,14 +276,18 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
       // ignore
     }
 
-    const ctrl = pixiCtrlRef.current;
-    if (ctrl) {
-      await ctrl.playPactCelebration(selectedId);
-    } else {
-      await new Promise((r) => window.setTimeout(r, 320));
+    try {
+      const ctrl = pixiCtrlRef.current;
+      if (ctrl) {
+        await ctrl.playPactCelebration(selectedId);
+      } else {
+        await new Promise((r) => window.setTimeout(r, 320));
+      }
+      await onConfirmStarter(selectedId);
+    } finally {
+      confirmLockRef.current = false;
+      setConfirming(false);
     }
-
-    onConfirmStarter(selectedId);
   }, [selectedId, onConfirmStarter]);
 
   return (

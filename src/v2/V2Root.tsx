@@ -123,7 +123,6 @@ import {
   applyV2BattleResultToSave,
   buildLiveWildBattlePreset,
   createV2CloudStarterSlot,
-  deleteV2CloudSlot,
   loadV2CloudSlot,
   probeV2CloudSession,
   refreshV2CloudSlots,
@@ -1131,18 +1130,12 @@ export const V2Root: React.FC = () => {
                   { uid: `new-starter-${draft.slotIndex}`, speciesId: 'huoxintu', level: 5, isShiny: false },
                 ],
               };
-              setCharSlots((prev) => {
-                const next: SaveSlotsTuple = [prev[0], prev[1], prev[2]];
-                next[draft.slotIndex] = newSummary;
-                return next;
-              });
               setActiveTrainer(newSummary);
               setPlayerGender(draft.gender === 'F' ? 'girl' : 'boy');
               setPendingStarterCeremony(true);
               setScreenMode('server_select');
             }}
             onDeleteSlotLocal={(slotIdx) => {
-              void deleteV2CloudSlot(slotIdx, isRealAuth).catch(() => {});
               setCharSlots((prev) => {
                 const next: SaveSlotsTuple = [prev[0], prev[1], prev[2]];
                 next[slotIdx] = null;
@@ -1193,42 +1186,58 @@ export const V2Root: React.FC = () => {
           <StarterSelectV2
             trainerName={activeTrainer?.playerName ?? '星焰少年'}
             initialStarter={starterChoice}
-            onConfirmStarter={(pickedId) => {
-              setStarterChoice(pickedId);
-              setPendingStarterCeremony(false);
-              setCurrentMapId('home');
-              const slotIndex = (activeTrainer?.slotIndex ?? 0) as 0 | 1 | 2;
-              const trainerName = activeTrainer?.playerName ?? '星焰少年';
-              const gender: 'M' | 'F' = playerGender === 'girl' ? 'F' : 'M';
-              if (syncMgrRef.current) {
-                void createV2CloudStarterSlot({
+            onConfirmStarter={async (pickedId) => {
+              const syncMgr = syncMgrRef.current;
+              if (!syncMgr || !activeTrainer) return;
+              const { slotIndex, playerName } = activeTrainer;
+              let created: V2SaveState;
+              try {
+                created = await createV2CloudStarterSlot({
                   slotIndex,
-                  playerName: trainerName,
-                  gender,
+                  playerName,
+                  gender: playerGender === 'girl' ? 'F' : 'M',
                   serverName: selectedServerLabel,
                   starterId: pickedId,
                   authenticated: isRealAuth,
-                  syncMgr: syncMgrRef.current,
-                })
-                  .then((created) => {
-                    setV2SaveRaw(created);
-                    v2SaveRef.current = created;
-                  })
-                  .catch(() => {
-                    showV2Toast('创建角色失败，请稍后重试。');
-                  });
+                  syncMgr,
+                });
+              } catch {
+                // The server may have created the slot before the reply was lost.
+                // Never enter the world with a demo save or overwrite that slot.
+                const slots = isRealAuth
+                  ? await refreshV2CloudSlots(syncMgr).catch(() => null)
+                  : null;
+                if (slots?.[slotIndex]) {
+                  setCharSlots(slots);
+                  setPendingStarterCeremony(false);
+                  setScreenMode('char_select');
+                  showV2Toast('这里已有训练师，请选择角色继续冒险。');
+                } else {
+                  showV2Toast('还没能确认结伴，请稍后再试。');
+                }
+                return;
               }
-              setActiveTrainer((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      starterId: pickedId,
-                      partyPreview: [
-                        { uid: `starter-${prev.slotIndex}`, speciesId: pickedId, level: 5, isShiny: false },
-                      ],
-                    }
-                  : prev,
-              );
+              setV2SaveRaw(created);
+              v2SaveRef.current = created;
+              setStarterChoice(pickedId);
+              setPendingStarterCeremony(false);
+              setCurrentMapId('home');
+              const trainer: SaveSlotSummary = {
+                ...activeTrainer,
+                serverName: created.serverName,
+                starterId: pickedId,
+                pearls: created.pearls,
+                updatedAt: created.updatedAt,
+                partyPreview: created.party.map(({ uid, speciesId, level, isShiny }) => ({
+                  uid, speciesId, level, isShiny,
+                })),
+              };
+              setActiveTrainer(trainer);
+              setCharSlots((prev) => {
+                const next: SaveSlotsTuple = [prev[0], prev[1], prev[2]];
+                next[slotIndex] = trainer;
+                return next;
+              });
               setLoadingPreset('live');
               setLoadingTargetMap('home');
               setLoadingBackdrop('./assets/maps/map_home_ghibli.jpg');
