@@ -3021,7 +3021,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
         if (isHealMachine) {
           ctx.save();
-          ctx.translate(eggHd.x, eggHd.y - 12 * s + bob);
+          ctx.translate(eggHd.x, eggHd.y + bob);
           ctx.beginPath();
           ctx.arc(0, 0, (isHover ? 16 : 14) * s, 0, Math.PI * 2);
           ctx.fillStyle = '#22C55E';
@@ -3035,9 +3035,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           ctx.restore();
           drawOutlinedText(
             ctx,
-            '精灵治疗仪',
+            egg.label,
             eggHd.x,
-            eggHd.y + 14 * s,
+            eggHd.y - 32 * s,
             isHover ? '#FFE85E' : '#DCFCE7',
             '900 15px "PingFang SC","Microsoft YaHei",sans-serif',
             4,
