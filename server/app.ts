@@ -1537,6 +1537,20 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       return;
     }
 
+    // A login in another tab changes cookies even on an old game's page.
+    // Never use the hint for authentication or as a database lookup key.
+    const expectedAccount = req.headers['x-page-account'];
+    if (expectedAccount !== undefined && !pathname.startsWith('/api/admin/')) {
+      const session = db.getSessionState(extractAuthToken(req));
+      if (session.status === 'active' && String(session.user.id) !== expectedAccount) {
+        sendJson(res, 401, {
+          error: 'SESSION_REPLACED',
+          message: '这个窗口的账号已切换，请重新进入游戏。',
+        });
+        return;
+      }
+    }
+
     if (method === 'POST' && pathname === '/api/auth/logout') {
       const token = extractAuthToken(req);
       db.deleteSession(token);
@@ -3091,9 +3105,12 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
 
     const token = extractAuthToken(req);
     const sessionState = db.getSessionState(token);
-    if (sessionState.status !== 'active') {
+    const protocol = req.headers['sec-websocket-protocol'];
+    const switched = sessionState.status === 'active' && protocol?.startsWith('snjlw.account.')
+      && protocol !== 'snjlw.account.' + sessionState.user.id;
+    if (sessionState.status !== 'active' || switched) {
       const errBody =
-        sessionState.status === 'replaced'
+        switched || sessionState.status === 'replaced'
           ? '{"error":"SESSION_REPLACED"}'
           : '{"error":"UNAUTHORIZED"}';
       socket.write(

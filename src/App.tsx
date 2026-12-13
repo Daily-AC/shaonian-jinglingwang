@@ -133,6 +133,7 @@ import {
   type AuthoritativeActionBridge,
   type ServerPlayerMail,
 } from './engine/api.ts';
+import { bindPageAccount } from './engine/pageAccount.ts';
 import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
 import {
   applyCloudSlotToSync,
@@ -1227,12 +1228,14 @@ export default function App() {
     if (reviewSandboxActiveRef.current) {
       setAuthLoading(false);
     } else {
+      const authEpoch = slotEntryEpochRef.current;
       void fetchMe()
         .then((res) => {
-          if (cancelled || reviewSandboxActiveRef.current) return;
+          if (cancelled || reviewSandboxActiveRef.current || authEpoch !== slotEntryEpochRef.current) return;
           if (res.authenticated && res.user) {
             // 主动清扫历史单机版本遗留在浏览器的 localStorage 存档与 pendingSync 缓存
             clearUserLocalCache(res.user.id);
+            bindPageAccount(res.user.id);
             setAuthUser(res.user);
             setServerSlots(res.slots as SaveSlotsTuple);
             saveSync.setEnabled(true);
@@ -1248,7 +1251,7 @@ export default function App() {
           }
         })
         .catch(() => {
-          if (cancelled || reviewSandboxActiveRef.current) return;
+          if (cancelled || reviewSandboxActiveRef.current || authEpoch !== slotEntryEpochRef.current) return;
           setAuthUser(null);
           setServerSlots([null, null, null]);
         })
@@ -6173,6 +6176,7 @@ export default function App() {
                 sessionLockRef.current = null;
                 // 主动清扫历史遗留的 localStorage 业务存档与 pendingSync，确立纯云端唯一真源
                 clearUserLocalCache(user.id);
+                bindPageAccount(user.id);
                 setAuthUser(user);
                 setServerSlots(slots);
                 saveSync.reset();
@@ -6201,6 +6205,7 @@ export default function App() {
                 clearUserLocalCache(uid);
                 clearLastSlotPref(uid);
                 saveSync.reset();
+                bindPageAccount(null);
                 setAuthUser(null);
                 setServerSlots([null, null, null]);
                 setStore(createEmptyMemoryStore());

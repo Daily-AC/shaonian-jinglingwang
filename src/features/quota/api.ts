@@ -8,6 +8,7 @@ import type {
   S0CatchupClaimResponse,
   S0CatchupMailPayload,
 } from '../../../shared/protocol.ts';
+import { pageAccountHeaders } from '../../engine/pageAccount.ts';
 import { ApiError } from '../../engine/api.ts';
 
 async function requestQuotaJson<T>(url: string, init: RequestInit = {}): Promise<T> {
@@ -17,6 +18,7 @@ async function requestQuotaJson<T>(url: string, init: RequestInit = {}): Promise
       credentials: 'same-origin',
       ...init,
       headers: {
+        ...pageAccountHeaders(),
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers ?? {}),
       },

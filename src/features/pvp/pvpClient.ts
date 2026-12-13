@@ -1,3 +1,4 @@
+import { openPageSocket, pageAccountHeaders } from '../../engine/pageAccount.ts';
 import { SPECIES, getSpecies } from '../../data/sprites.ts';
 import { NATURES } from '../../data/world.ts';
 import type { SpriteInstance } from '../../data/types.ts';
@@ -735,7 +736,7 @@ export function createStandalonePvpTransport(
     }
     controller.setConnectionStatus('connecting');
     try {
-      socket = new WebSocket(resolveUrl());
+      socket = wsUrl ? new WebSocket(wsUrl) : openPageSocket(resolveUrl());
     } catch {
       controller.setConnectionStatus('disconnected');
       return;
@@ -808,6 +809,7 @@ export async function fetchPvpLeaderboard(
   const params = new URLSearchParams({ mode, season, limit: String(limit) });
   const res = await fetch(`/api/pvp/leaderboard?${params.toString()}`, {
     credentials: 'include',
+    headers: pageAccountHeaders(),
     cache: 'no-store',
   });
   if (!res.ok) {
@@ -827,6 +829,7 @@ export async function fetchPvpHistory(options?: {
   params.set('limit', String(options?.limit ?? 25));
   const res = await fetch(`/api/pvp/history?${params.toString()}`, {
     credentials: 'include',
+    headers: pageAccountHeaders(),
     cache: 'no-store',
   });
   if (!res.ok) {
@@ -845,6 +848,7 @@ export async function fetchCloudFairTeam(): Promise<PvpFairBuildEntry[] | null> 
     const res = await fetch('/api/pvp/fair-team', {
       method: 'GET',
       credentials: 'include',
+      headers: pageAccountHeaders(),
       cache: 'no-store',
     });
     if (!res.ok) {
@@ -886,7 +890,7 @@ export async function saveCloudFairTeam(
       method: 'PUT',
       credentials: 'include',
       cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...pageAccountHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ builds: sanitized }),
     });
     return res.ok;

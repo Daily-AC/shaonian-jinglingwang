@@ -2,6 +2,7 @@
 // Run after npm run build. Exercise the real HTTP and SQLite boundary, including
 // a restart between deletion and reuse. No existing database or session is used.
 import assert from 'node:assert/strict';
+import WebSocket from 'ws';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,7 +35,7 @@ async function register() {
   assert.equal(res.status, 201);
   const cookie = res.headers.get('set-cookie').split(';')[0];
   await res.body.cancel();
-  return async (method, path, status, body, headers = {}) => {
+  const request = async (method, path, status, body, headers = {}) => {
     const response = await fetch(url + path, {
       method,
       headers: { Cookie: cookie, 'Content-Type': 'application/json', ...headers },
@@ -48,6 +49,22 @@ async function register() {
     }
     return data;
   };
+  request.connectAs = (id) => new Promise((resolve, reject) => {
+    const ws = new WebSocket(url.replace('http:', 'ws:') + '/ws', 'snjlw.account.' + id, {
+      headers: { Cookie: cookie }, handshakeTimeout: 4000,
+    });
+    ws.once('error', reject);
+    ws.once('open', () => {
+      ws.close();
+      resolve(101);
+    });
+    ws.once('unexpected-response', (req, res) => {
+      res.resume();
+      req.destroy();
+      resolve(res.statusCode);
+    });
+  });
+  return request;
 }
 
 try {
@@ -68,6 +85,23 @@ try {
   assert.equal(first.version, 1);
   assert.equal(first.save.createdAt, other.save.createdAt);
   assert.notEqual(first.save.quwanId, other.save.quwanId);
+
+  // Another tab has changed the browser cookie while this page still shows A.
+  const aId = (await a('GET', '/api/auth/me', 200)).user.id;
+  const bId = (await b('GET', '/api/auth/me', 200)).user.id;
+  const stalePage = { 'X-Page-Account': String(aId) };
+  for (const [method, path, body] of [
+    ['GET', slot], ['GET', '/api/saves'], ['GET', '/api/auth/me'],
+    ['POST', '/api/actions/shop/buy-item', { slotIndex: 0, itemId: 'potion_small', expectedVersion: 1 }],
+    ['POST', '/api/auth/logout'],
+  ]) {
+    const error = await b(method, path, 401, body, stalePage);
+    assert.equal(error.error, 'SESSION_REPLACED');
+    assert.ok(!('save' in error) && !('slots' in error));
+  }
+  assert.equal(await b.connectAs(aId), 401);
+  assert.equal(await b.connectAs(bId), 101);
+  assert.equal((await b('GET', slot, 200, undefined, { 'X-Page-Account': String(bId) })).version, 1);
 
   // Simulate a background tab sending its old save with a newly shared cookie.
   for (const expectedVersion of [1, 2]) {

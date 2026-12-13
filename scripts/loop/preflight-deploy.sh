@@ -202,6 +202,8 @@ npm run build
 
 echo "=== [4/7] Run 5-layer safety net (proof net --all) & CSS collision gate ==="
 node scripts/verify-css-collisions.mjs
+node scripts/verify-slot-delete.mjs
+node scripts/verify-retired-slot.mjs
 node --import tsx scripts/verify-v2-battle-save.mjs
 node --import tsx scripts/verify-story-slots.mjs
 if ! command -v proof >/dev/null 2>&1; then

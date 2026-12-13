@@ -68,6 +68,7 @@ import type {
 } from '../../shared/protocol.ts';
 import { selectSlotForEffects, withSlotVersion } from './slotEffects.ts';
 import type { SaveSlot } from '../data/types.ts';
+import { pageAccountHeaders } from './pageAccount.ts';
 import { readClientBuildId } from '../utils/buildId.ts';
 
 export type ApiErrorCode =
@@ -213,6 +214,7 @@ async function requestJson<T>(
       credentials: 'same-origin',
       ...init,
       headers: {
+        ...(url === '/api/auth/login' || url === '/api/auth/register' ? {} : pageAccountHeaders()),
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers ?? {}),
       },

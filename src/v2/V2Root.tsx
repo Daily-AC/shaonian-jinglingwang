@@ -14,6 +14,7 @@ import type { StarterId } from '../data/sprites.ts';
 import { getStoryEpisode, STORY_EPISODES } from '../data/storyEpisodes.ts';
 import { MAIN_QUESTS, MAPS } from '../data/world.ts';
 import { SaveSyncManager } from '../engine/saveSync.ts';
+import { bindPageAccount } from '../engine/pageAccount.ts';
 import { exportSaveJson } from '../engine/save.ts';
 import { onSessionReplaced } from '../engine/api.ts';
 import { isStoryBattleWon, markStoryBattleWon, recordStoryChoice } from '../engine/storyProgress.ts';
@@ -454,8 +455,9 @@ export const V2Root: React.FC = () => {
   const [authUserLabel, setAuthUserLabel] = useState('趣丸号 100086 · 演示账号');
   const [isRealAuth, setIsRealAuth] = useState(false);
   const [loadingRole, setLoadingRole] = useState(false);
-  const leavingRole = useRef(false);
+  const [leavingRole, setLeavingRole] = useState(false);
   const accountId = useRef<number | null>(null);
+  const initialProbeActive = useRef(true);
   const [charSlots, setCharSlots] = useState<SaveSlotsTuple>(() => {
     const qState =
       typeof window !== 'undefined'
@@ -534,6 +536,18 @@ export const V2Root: React.FC = () => {
     setPendingStarterCeremony(false);
     setLastOutdoorMapId('route11');
     setClaimedSpots(new Set());
+    setActiveArenaBattle(null);
+    setLiveBattlePreset(null);
+    setStoryBattleEpisodeId(null);
+    setPendingStoryPearlBurst(false);
+    setActiveReward(null);
+    setPartyOverlay({ open: false, view: 'party', tab: 'info' });
+    setDexOverlay({ kind: 'none', tab: 'wiki' });
+    setWorkshopOverlay({ kind: 'none', tab: 'wheel' });
+    setShopOverlay({ kind: 'none', shopTab: 'supply' });
+    setArenaOverlay('none');
+    setManorOverlay('none');
+    setWorldMapOverlayOpen(false);
     setCurrentMapId('home');
   }, []);
 
@@ -554,7 +568,7 @@ export const V2Root: React.FC = () => {
     syncMgr.setUnauthorizedHandler(onExpired);
     const unsubscribeSession = onSessionReplaced(onExpired);
     const unsubSync = syncMgr.subscribe((snap) => {
-      if ('retiredSlot' in snap && snap.retiredSlot !== undefined) {
+      if (snap.retiredSlot !== undefined) {
         requireReload('这个角色已经被删除或替换，请重新选择训练师。');
         return;
       }
@@ -595,7 +609,8 @@ export const V2Root: React.FC = () => {
       typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('screen');
     if (!hasExplicitPreviewScreen && !isLabPublic()) {
       void probeV2CloudSession().then((me) => {
-        if (cancelled || !me?.user || accountId.current !== null) return;
+        if (cancelled || !initialProbeActive.current || !me?.user) return;
+        bindPageAccount(me.user.id);
         accountId.current = me.user.id;
         const normalizedSlots: SaveSlotsTuple = [
           me.slots[0] ?? null,
@@ -691,12 +706,12 @@ export const V2Root: React.FC = () => {
   }), [v2Save]);
   const leaveRole = useCallback(async () => {
     const manager = syncMgrRef.current;
-    if (leavingRole.current || guard.kind !== 'none' || !manager) return;
+    if (leavingRole || guard.kind !== 'none' || !manager) return;
     if (!isRealAuthRef.current) {
       setScreenMode(isQaMode ? 'hub' : 'char_select');
       return;
     }
-    leavingRole.current = true;
+    setLeavingRole(true);
     const current = v2SaveRef.current;
     try {
       if (!await manager.flushIfDirty(current)) return;
@@ -717,12 +732,11 @@ export const V2Root: React.FC = () => {
       setCharSlots(me.slots);
       manager.seedSlotVersions(me.slots);
       manager.setEnabled(true);
-      setWorldMapOverlayOpen(false);
       setScreenMode('char_select');
     } finally {
-      leavingRole.current = false;
+      setLeavingRole(false);
     }
-  }, [guard.kind, isQaMode, resetRole]);
+  }, [guard.kind, isQaMode, leavingRole, resetRole]);
 
   const [activeStoryEpisodeId, setActiveStoryEpisodeId] = useState<string>(() =>
     readInitialStoryEpisodeId(),
@@ -1074,6 +1088,7 @@ export const V2Root: React.FC = () => {
     <div className="v2-viewport" data-v2-root="1">
       <div
         className="v2-stage"
+        inert={leavingRole && guard.kind === 'none'}
         style={
           {
             transform: `scale(${stageScale})`,
@@ -1114,6 +1129,8 @@ export const V2Root: React.FC = () => {
             onSwitchMode={(next) => setScreenMode(next)}
             onAuthSuccess={(auth: AuthResponse) => {
               resetRole();
+              initialProbeActive.current = false;
+              bindPageAccount(auth.user.id);
               accountId.current = auth.user.id;
               setIsRealAuth(true);
               setAuthUserLabel(`趣丸号 ${auth.user.quwanId} · ${auth.user.username}`);
@@ -1124,6 +1141,8 @@ export const V2Root: React.FC = () => {
             }}
             onGuestContinue={() => {
               resetRole();
+              initialProbeActive.current = false;
+              bindPageAccount(null);
               accountId.current = null;
               setIsRealAuth(false);
               setAuthUserLabel('趣丸号 100086 · 演示账号');
@@ -1215,6 +1234,8 @@ export const V2Root: React.FC = () => {
             onSwitchAccount={() => {
               if (loadingRole) return;
               resetRole();
+              initialProbeActive.current = false;
+              bindPageAccount(null);
               accountId.current = null;
               setIsRealAuth(false);
               setCharSlots([null, null, null]);
@@ -2426,7 +2447,7 @@ export const V2Root: React.FC = () => {
                 }
               : null
           }
-          lazyLoadingLabel={lazyMsg}
+          lazyLoadingLabel={leavingRole && guard.kind === 'none' ? '正在保存冒险进度…' : lazyMsg}
           guard={guard}
         />
       </div>

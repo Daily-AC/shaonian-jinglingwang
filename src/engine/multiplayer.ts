@@ -8,6 +8,7 @@ import type {
   ServerWsMessage,
 } from '../../shared/protocol.ts';
 import { isPrivateSoloMap, sanitizeChatText } from '../../shared/protocol.ts';
+import { openPageSocket } from './pageAccount.ts';
 import { readClientBuildId } from '../utils/buildId.ts';
 import type { MapId } from '../data/types.ts';
 
@@ -672,7 +673,7 @@ export class WorldMultiplayerClient {
     this.status = 'connecting';
     this.emit();
 
-    const socket = new WebSocket(this.buildWsUrl());
+    const socket = openPageSocket(this.buildWsUrl());
     this.ws = socket;
 
     socket.addEventListener('open', () => {
