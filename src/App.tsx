@@ -3894,32 +3894,14 @@ export default function App() {
             .then((mod) => {
               setStoryFeatureMod((prevMod) => prevMod ?? mod);
               updateSave((prevSave) => {
-                let parsed: unknown = null;
-                const raw = prevSave.flags.story_progress_v1;
-                if (typeof raw === 'string' && raw.length > 0) {
-                  try {
-                    parsed = JSON.parse(raw);
-                  } catch {
-                    parsed = null;
-                  }
-                }
-                const base = mod.seedStoryProgressFromLegacy(
-                  prevSave.completedQuests,
-                  parsed ? mod.normalizeStoryProgress(parsed) : undefined,
-                );
+                const base = mod.readSlotStory(prevSave);
                 const nextProg = mod.markStoryBattleWon(
                   base,
                   episodeId,
                   hookId,
                   new Date().toISOString(),
                 );
-                return {
-                  ...prevSave,
-                  flags: {
-                    ...prevSave.flags,
-                    story_progress_v1: JSON.stringify(nextProg),
-                  },
-                };
+                return mod.writeSlotStory(prevSave, nextProg);
               });
               setActiveModal({
                 kind: 'story',
@@ -8623,21 +8605,7 @@ export default function App() {
 
               {activeModal?.kind === 'story' && storyFeatureMod && (() => {
                 const mod = storyFeatureMod;
-                const readProg = (s: SaveSlot): StoryProgressState => {
-                  const raw = s.flags.story_progress_v1;
-                  let parsed: unknown = null;
-                  if (typeof raw === 'string' && raw.length > 0) {
-                    try {
-                      parsed = JSON.parse(raw);
-                    } catch {
-                      parsed = null;
-                    }
-                  }
-                  return mod.seedStoryProgressFromLegacy(
-                    s.completedQuests,
-                    parsed ? mod.normalizeStoryProgress(parsed) : undefined,
-                  );
-                };
+                const readProg = mod.readSlotStory;
                 const storyProgress = readProg(save);
                 const activeEpisode = activeModal.episodeId
                   ? mod.getStoryEpisode(activeModal.episodeId)
@@ -8696,58 +8664,7 @@ export default function App() {
                     if (!claim.granted) {
                       return { progress: curProg };
                     }
-                    const nextItems = { ...prevSave.items };
-                    for (const it of reward.items ?? []) {
-                      nextItems[it.itemId] = (nextItems[it.itemId] ?? 0) + it.count;
-                    }
-                    const nextBadges = [...prevSave.badges];
-                    if (reward.badgeId && !nextBadges.includes(reward.badgeId)) {
-                      nextBadges.push(reward.badgeId);
-                    }
-                    const nextParty = prevSave.party.map((p) => ({
-                      ...p,
-                      ivs: { ...p.ivs },
-                      evs: { ...p.evs },
-                      skillIds: [...p.skillIds],
-                      learnedSkillIds: [...p.learnedSkillIds],
-                      skillPps: { ...p.skillPps },
-                      charms: [...p.charms],
-                    }));
-                    const nextStorage = [...prevSave.storage];
-                    const nextSeen = [...prevSave.seenSpecies];
-                    const nextCaught = [...prevSave.caughtSpecies];
-                    if (reward.expAll && reward.expAll > 0) {
-                      for (const pet of nextParty) {
-                        addExp(pet, reward.expAll);
-                      }
-                    }
-                    if (reward.grantCounterStarter && !prevSave.flags.counterStarterGranted) {
-                      const counterId = getStarterCounter(prevSave.starterId);
-                      const counterPet = createSpriteInstance(counterId, 10, {
-                        crownTarget: 3,
-                        caughtMap: prevSave.mapId,
-                      });
-                      if (nextParty.length < MAX_PARTY_SIZE) nextParty.push(counterPet);
-                      else nextStorage.push(counterPet);
-                      if (!nextSeen.includes(counterId)) nextSeen.push(counterId);
-                      if (!nextCaught.includes(counterId)) nextCaught.push(counterId);
-                    }
-                    return {
-                      progress: claim.progress,
-                      patch: {
-                        pearls: prevSave.pearls + (reward.pearls ?? 0),
-                        stamps: prevSave.stamps + (reward.stamps ?? 0),
-                        items: nextItems,
-                        badges: nextBadges,
-                        party: nextParty,
-                        storage: nextStorage,
-                        seenSpecies: nextSeen,
-                        caughtSpecies: nextCaught,
-                        flags: reward.grantCounterStarter
-                          ? { ...prevSave.flags, counterStarterGranted: true }
-                          : prevSave.flags,
-                      },
-                    };
+                    return { progress: claim.progress, patch: mod.storyRewardPatch(prevSave, reward) };
                   });
                   if (willGrantToast) {
                     audio.playSfx('pickupSweep');

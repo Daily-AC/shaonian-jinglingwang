@@ -21,7 +21,7 @@ import {
   isEpisodeRewardClaimed,
   isStoryBattleWon,
   normalizeStoryProgress,
-} from './storyProgress.ts';
+} from '../../engine/storyProgress.ts';
 import {
   MOOD_META,
   StoryBadgeMedal,

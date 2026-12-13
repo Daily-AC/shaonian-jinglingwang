@@ -25,7 +25,7 @@ import {
   getOverallStoryProgress,
   isEpisodeCompleted,
   normalizeStoryProgress,
-} from './storyProgress.ts';
+} from '../../engine/storyProgress.ts';
 import {
   ARC_PALETTES,
   StoryBadgeMedal,

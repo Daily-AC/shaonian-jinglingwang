@@ -36,7 +36,7 @@ export {
   type StoryChapterProgress,
   type StoryEpisodeStatus,
   type StoryOverallProgress,
-} from './storyProgress.ts';
+} from '../../engine/storyProgress.ts';
 
 export {
   StoryLogModal,
@@ -76,3 +76,5 @@ export {
   type ArcPalette,
   type StoryGlyphName,
 } from './storyVisuals.tsx';
+
+export { readSlotStory, writeSlotStory, storyRewardPatch } from '../../engine/storySave.ts';

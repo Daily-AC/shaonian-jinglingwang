@@ -14,6 +14,8 @@ import type { StarterId } from '../data/sprites.ts';
 import { getStoryEpisode, STORY_EPISODES } from '../data/storyEpisodes.ts';
 import { MAIN_QUESTS, MAPS } from '../data/world.ts';
 import { SaveSyncManager } from '../engine/saveSync.ts';
+import { isStoryBattleWon, markStoryBattleWon, recordStoryChoice } from '../engine/storyProgress.ts';
+import { readSlotStory, writeSlotStory } from '../engine/storySave.ts';
 import { assetUrl } from '../utils/assetUrl.ts';
 import {
   createV2PixiStage,
@@ -73,11 +75,6 @@ import {
 import {
   buildStoryBattlePreset,
   completeV2StoryEpisode,
-  isV2StoryBattleWon,
-  loadV2StoryState,
-  markV2StoryBattleWon,
-  recordV2StoryChoice,
-  saveV2StoryState,
   type V2StoryCompletionResult,
   type V2StoryState,
 } from './overworld/storyRuntime.ts';
@@ -506,14 +503,18 @@ export const V2Root: React.FC = () => {
 
   const setV2Save = useCallback(
     (updater: React.SetStateAction<V2SaveState>) => {
-      setV2SaveRaw((prev) => {
-        const next = typeof updater === 'function' ? updater(prev) : updater;
-        v2SaveRef.current = next;
-        if (isRealAuthRef.current && !next.isDemoMemory) {
-          syncMgrRef.current?.scheduleSave(next);
-        }
-        return next;
-      });
+      // A dialogue choice and its final reward can arrive in the same event.
+      // Update the snapshot immediately and schedule exactly one write per
+      // mutation, outside React's replayable state updater.
+      const prev = v2SaveRef.current;
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      if (next === prev) return;
+      const snapshot = { ...next, updatedAt: new Date().toISOString() };
+      v2SaveRef.current = snapshot;
+      setV2SaveRaw(snapshot);
+      if (isRealAuthRef.current && !snapshot.isDemoMemory) {
+        syncMgrRef.current?.scheduleSave(snapshot);
+      }
     },
     [],
   );
@@ -646,9 +647,10 @@ export const V2Root: React.FC = () => {
   const [playerGender, setPlayerGender] = useState<'boy' | 'girl'>('boy');
   const [simulateMapError, setSimulateMapError] = useState<string | null>(null);
   const [loadedLandmarks, setLoadedLandmarks] = useState(0);
-  const [storyState, setStoryState] = useState<V2StoryState>(() => loadV2StoryState());
-  const storyStateRef = useRef<V2StoryState>(storyState);
-  storyStateRef.current = storyState;
+  const storyState = useMemo<V2StoryState>(() => ({
+    progress: readSlotStory(v2Save),
+    earnedBadges: v2Save.badges,
+  }), [v2Save]);
   const [activeStoryEpisodeId, setActiveStoryEpisodeId] = useState<string>(() =>
     readInitialStoryEpisodeId(),
   );
@@ -659,10 +661,6 @@ export const V2Root: React.FC = () => {
     readInitialMapId(readInitialV2Mode()) === 'home' ? 'home_hud' : 'world_hud',
   );
   const [storyBattleEpisodeId, setStoryBattleEpisodeId] = useState<string | null>(null);
-
-  useEffect(() => {
-    saveV2StoryState(storyState);
-  }, [storyState]);
 
   const openStoryEpisode = useCallback(
     (episodeId: string, entryMode: StoryPlayerEntryMode = 'start') => {
@@ -678,26 +676,20 @@ export const V2Root: React.FC = () => {
   );
 
   const handleRecordStoryChoice = useCallback((flag: string, value: string) => {
-    setStoryState((prev) => {
-      const next = recordV2StoryChoice(prev, flag, value);
-      storyStateRef.current = next;
-      return next;
+    setV2Save((prev) => {
+      const progress = recordStoryChoice(readSlotStory(prev), flag, value, new Date().toISOString());
+      return writeSlotStory(prev, progress);
     });
-  }, []);
+  }, [setV2Save]);
 
   const handleCompleteStoryEpisode = useCallback(
     (episodeId: string): V2StoryCompletionResult => {
-      const result = completeV2StoryEpisode(storyStateRef.current, episodeId);
-      storyStateRef.current = result.nextState;
-      setStoryState(result.nextState);
-      saveV2StoryState(result.nextState);
-      if (result.grantedPearls > 0) {
-        setV2Save((prev) => ({ ...prev, pearls: prev.pearls + result.grantedPearls }));
-        setPendingStoryPearlBurst(true);
-      }
+      const { nextSave, result } = completeV2StoryEpisode(v2SaveRef.current, episodeId);
+      setV2Save(nextSave);
+      if (result.grantedPearls > 0) setPendingStoryPearlBurst(true);
       return result;
     },
-    [],
+    [setV2Save],
   );
 
   const closeStoryPlayerToOverworld = useCallback(() => {
@@ -738,10 +730,7 @@ export const V2Root: React.FC = () => {
     void prewarmWorldMapTextures(playerGender);
   }, [screenMode, loadingTargetMap, currentMapId, playerGender, followSpeciesId]);
 
-  const ownedBadges = useMemo(
-    () => Array.from(new Set([...v2Save.badges, ...storyState.earnedBadges])),
-    [v2Save.badges, storyState.earnedBadges],
-  );
+  const ownedBadges = v2Save.badges;
   const activeQuestTargetMapId: MapId =
     MAIN_QUESTS[v2Save.questIndex]?.targetMap ?? 'shanbei';
   const anchorCount = useMemo(() => getAnchorCatalogCount(), []);
@@ -1298,7 +1287,7 @@ export const V2Root: React.FC = () => {
             followSpeciesId={followSpeciesId}
             equippedCostumeId={v2Save.equippedCostumeId}
             pearls={v2Save.pearls}
-            badgeCount={v2Save.badges.length + storyState.earnedBadges.length}
+            badgeCount={ownedBadges.length}
             storyState={storyState}
             pendingPearlBurst={pendingStoryPearlBurst}
             onConsumePearlBurst={handleConsumePearlBurst}
@@ -1377,7 +1366,7 @@ export const V2Root: React.FC = () => {
             reducedMotion={quality.reducedMotionActive}
             battleAlreadyWon={
               activeStoryEpisode.battleHook
-                ? isV2StoryBattleWon(storyState, activeStoryEpisode.battleHook.id)
+                ? isStoryBattleWon(storyState.progress, activeStoryEpisode.id)
                 : false
             }
             entryMode={storyPlayerEntryMode}
@@ -1477,6 +1466,11 @@ export const V2Root: React.FC = () => {
                     },
                   };
                 }
+                if (activeStoryBattleEpisode && (res.outcome === 'win' || res.outcome === 'caught')) {
+                  finalSave = writeSlotStory(finalSave, markStoryBattleWon(
+                    readSlotStory(finalSave), activeStoryBattleEpisode.id, undefined, new Date().toISOString(),
+                  ));
+                }
                 setV2Save(finalSave);
                 if (res.outcome === 'caught' && caughtToStorage) {
                   showV2Toast('随身背包已满，新收服的精灵已安全送入精灵仓库！');
@@ -1485,15 +1479,6 @@ export const V2Root: React.FC = () => {
               if (activeStoryBattleEpisode) {
                 const won = res.outcome === 'win' || res.outcome === 'caught';
                 if (won) {
-                  const hookId = activeStoryBattleEpisode.battleHook?.id;
-                  if (hookId) {
-                    setStoryState((prev) => {
-                      const next = markV2StoryBattleWon(prev, hookId);
-                      storyStateRef.current = next;
-                      saveV2StoryState(next);
-                      return next;
-                    });
-                  }
                   const returnEpId = activeStoryBattleEpisode.id;
                   setStoryBattleEpisodeId(null);
                   openStoryEpisode(returnEpId, 'after_battle_victory');

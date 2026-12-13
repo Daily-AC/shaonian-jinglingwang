@@ -2,14 +2,14 @@ import type {
   StoryEpisode,
   StoryProgressState,
   StoryReward,
-} from '../../../shared/protocol.ts';
+} from '../../shared/protocol.ts';
 import {
   STORY_CHAPTERS,
   STORY_EPISODE_BY_ID,
   STORY_EPISODES,
   STORY_LEGACY_QUEST_MAP,
   getStoryChapterEpisodes,
-} from '../../data/storyEpisodes.ts';
+} from '../data/storyEpisodes.ts';
 
 const BATTLE_WON_PREFIX = '__battle_won__:';
 const FIRST_EPISODE_ID = STORY_EPISODES[0]?.id ?? 'ep-01';

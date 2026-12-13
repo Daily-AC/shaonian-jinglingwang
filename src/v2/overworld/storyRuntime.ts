@@ -1,11 +1,10 @@
-/**
- * Clean-Room V2 Story Runtime & Battle-Hook Adapter (`storyRuntime.ts`).
- *
- * Strictly imports read-only domain data (`src/data/*`, `shared/protocol.ts`) and pure engine
- * helpers (`src/engine/core.ts`). Persists progression cleanly in `localStorage` with idempotent
- * first-clear rewards and zero leakage of V2-internal fields into `StoryProgressState.choices`.
+/** Story presentation for the active character. Progress and rewards use the
+ * same slot as the classic client. Older browser-only records cannot be
+ * attributed safely, so leave those records untouched.
  */
-
+import { completeStoryEpisode, getEpisodeStatus, isStoryBattleWon } from '../../engine/storyProgress.ts';
+import { readSlotStory, storyRewardPatch, writeSlotStory } from '../../engine/storySave.ts';
+import type { V2SaveState } from '../runtime/v2SaveKernel.ts';
 import type {
   MapId,
   NpcKey,
@@ -16,7 +15,6 @@ import type { StoryEpisode, StoryProgressState } from '../../../shared/protocol.
 import type { StarterId } from '../../data/sprites.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import {
-  STORY_CHAPTERS,
   STORY_EPISODE_BY_ID,
   STORY_EPISODES,
   STORY_PLAYABLE_EPISODES,
@@ -34,18 +32,14 @@ import type {
 } from '../battle/battleTypes.ts';
 import { getNpcAssetPath } from '../runtime/scenePrewarmer.ts';
 
-export const V2_STORY_STORAGE_KEY = 'snjlw_v2_story_progress_v1';
-
 export type V2EpisodeStatus = 'completed' | 'available' | 'locked' | 'preview';
 
 export interface V2StoryState {
   readonly progress: StoryProgressState;
-  readonly wonBattleIds: readonly string[];
   readonly earnedBadges: readonly string[];
 }
 
 export interface V2StoryCompletionResult {
-  readonly nextState: V2StoryState;
   readonly firstClear: boolean;
   readonly isPreview: boolean;
   readonly grantedPearls: number;
@@ -72,7 +66,6 @@ export interface V2OverallStoryStats {
 }
 
 const DEFAULT_FALLBACK_BG = './assets/maps/map_shanbei.jpg';
-const DEFAULT_FIRST_EP_ID = STORY_EPISODES[0]?.id ?? 'ep-01';
 
 const STORY_BATTLE_BAG: readonly V2BattleBagSlot[] = [
   { itemId: 'ball_normal', count: 6 },
@@ -82,274 +75,42 @@ const STORY_BATTLE_BAG: readonly V2BattleBagSlot[] = [
   { itemId: 'status_cure', count: 4 },
 ];
 
-export function createInitialV2StoryState(): V2StoryState {
-  return {
-    progress: {
-      completedEpisodeIds: [],
-      claimedRewardEpisodeIds: [],
-      unlockedEpisodeIds: [DEFAULT_FIRST_EP_ID],
-      activeEpisodeId: DEFAULT_FIRST_EP_ID,
-      lastViewedChapter: 0,
-      choices: {},
-    },
-    wonBattleIds: [],
-    earnedBadges: [],
-  };
-}
-
-function uniqueValidStrings(raw: unknown, allowSet?: ReadonlySet<string>): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of raw) {
-    if (typeof item !== 'string' || !item) continue;
-    if (allowSet && !allowSet.has(item)) continue;
-    if (seen.has(item)) continue;
-    seen.add(item);
-    out.push(item);
-  }
-  return out;
-}
-
-function sanitizeChoices(raw: unknown): Record<string, string> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const out: Record<string, string> = {};
-  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof key === 'string' && typeof val === 'string') {
-      out[key] = val;
-    }
-  }
-  return out;
-}
-
-const VALID_EPISODE_IDS = new Set<string>(STORY_EPISODES.map((ep) => ep.id));
-
-export function loadV2StoryState(): V2StoryState {
-  const fallback = createInitialV2StoryState();
-  if (typeof window === 'undefined') return fallback;
-  try {
-    const raw = window.localStorage.getItem(V2_STORY_STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<{
-      progress: Partial<StoryProgressState>;
-      wonBattleIds: unknown;
-      earnedBadges: unknown;
-    }>;
-    const prog = parsed?.progress;
-    if (!prog || typeof prog !== 'object') return fallback;
-
-    const completedEpisodeIds = uniqueValidStrings(prog.completedEpisodeIds, VALID_EPISODE_IDS);
-    const claimedRewardEpisodeIds = uniqueValidStrings(
-      prog.claimedRewardEpisodeIds,
-      VALID_EPISODE_IDS,
-    );
-    const unlockedSet = new Set<string>(
-      uniqueValidStrings(prog.unlockedEpisodeIds, VALID_EPISODE_IDS),
-    );
-    unlockedSet.add(DEFAULT_FIRST_EP_ID);
-
-    for (const ep of STORY_EPISODES) {
-      if (ep.playable && ep.prevEpisodeId && completedEpisodeIds.includes(ep.prevEpisodeId)) {
-        unlockedSet.add(ep.id);
-      }
-    }
-
-    const activeEpisodeId =
-      typeof prog.activeEpisodeId === 'string' && VALID_EPISODE_IDS.has(prog.activeEpisodeId)
-        ? prog.activeEpisodeId
-        : DEFAULT_FIRST_EP_ID;
-
-    const lastViewedChapter =
-      typeof prog.lastViewedChapter === 'number' &&
-      Number.isInteger(prog.lastViewedChapter) &&
-      prog.lastViewedChapter >= 0 &&
-      prog.lastViewedChapter < STORY_CHAPTERS.length
-        ? prog.lastViewedChapter
-        : 0;
-
-    return {
-      progress: {
-        completedEpisodeIds,
-        claimedRewardEpisodeIds,
-        unlockedEpisodeIds: [...unlockedSet],
-        activeEpisodeId,
-        lastViewedChapter,
-        choices: sanitizeChoices(prog.choices),
-        updatedAt: typeof prog.updatedAt === 'string' ? prog.updatedAt : undefined,
-      },
-      wonBattleIds: uniqueValidStrings(parsed.wonBattleIds),
-      earnedBadges: uniqueValidStrings(parsed.earnedBadges),
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-export function saveV2StoryState(state: V2StoryState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(V2_STORY_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota or private browsing errors gracefully
-  }
-}
-
 export function getV2EpisodeStatus(state: V2StoryState, episode: StoryEpisode): V2EpisodeStatus {
-  if (!episode.playable) return 'preview';
-  if (state.progress.completedEpisodeIds.includes(episode.id)) return 'completed';
-  if (
-    episode.id === DEFAULT_FIRST_EP_ID ||
-    state.progress.unlockedEpisodeIds.includes(episode.id) ||
-    !episode.prevEpisodeId ||
-    state.progress.completedEpisodeIds.includes(episode.prevEpisodeId)
-  ) {
-    return 'available';
-  }
-  return 'locked';
-}
-
-export function recordV2StoryChoice(
-  state: V2StoryState,
-  flag: string,
-  value: string,
-): V2StoryState {
-  if (!flag || state.progress.choices[flag] === value) return state;
-  return {
-    ...state,
-    progress: {
-      ...state.progress,
-      choices: {
-        ...state.progress.choices,
-        [flag]: value,
-      },
-      updatedAt: new Date().toISOString(),
-    },
-  };
-}
-
-export function isV2StoryBattleWon(state: V2StoryState, hookId: string): boolean {
-  return state.wonBattleIds.includes(hookId);
-}
-
-export function markV2StoryBattleWon(state: V2StoryState, hookId: string): V2StoryState {
-  if (!hookId || state.wonBattleIds.includes(hookId)) return state;
-  return {
-    ...state,
-    wonBattleIds: [...state.wonBattleIds, hookId],
-    progress: {
-      ...state.progress,
-      updatedAt: new Date().toISOString(),
-    },
-  };
+  return getEpisodeStatus(state.progress, episode);
 }
 
 export function completeV2StoryEpisode(
-  state: V2StoryState,
+  save: V2SaveState,
   episodeId: string,
-): V2StoryCompletionResult {
+): { nextSave: V2SaveState; result: V2StoryCompletionResult } {
   const episode = getStoryEpisode(episodeId);
-  if (!episode) {
-    return {
-      nextState: state,
-      firstClear: false,
-      isPreview: false,
-      grantedPearls: 0,
-      grantedStamps: 0,
-      expAll: 0,
-      badgeName: null,
-      rewardTitle: null,
-    };
-  }
-
-  if (!episode.playable) {
-    const nextState: V2StoryState = {
-      ...state,
-      progress: {
-        ...state.progress,
-        lastViewedChapter: episode.chapter,
-        updatedAt: new Date().toISOString(),
-      },
-    };
-    return {
-      nextState,
-      firstClear: false,
-      isPreview: true,
-      grantedPearls: 0,
-      grantedStamps: 0,
-      expAll: 0,
-      badgeName: null,
-      rewardTitle: null,
-    };
-  }
-
-  const completedSet = new Set(state.progress.completedEpisodeIds);
-  completedSet.add(episode.id);
-
-  const claimedSet = new Set(state.progress.claimedRewardEpisodeIds);
-  const firstClear = !claimedSet.has(episode.id);
-
-  const unlockedSet = new Set(state.progress.unlockedEpisodeIds);
-  unlockedSet.add(DEFAULT_FIRST_EP_ID);
-  unlockedSet.add(episode.id);
-
-  const nextSeqEpisode = STORY_EPISODES.find((cand) => cand.seq === episode.seq + 1);
-  if (nextSeqEpisode?.playable) {
-    unlockedSet.add(nextSeqEpisode.id);
-  }
-
-  let grantedPearls = 0;
-  let grantedStamps = 0;
-  let expAll = 0;
-  let badgeName: string | null = null;
-  let rewardTitle: string | null = null;
-  const badgeSet = new Set(state.earnedBadges);
-
-  if (firstClear) {
-    claimedSet.add(episode.id);
-    grantedPearls = Math.max(0, episode.reward?.pearls ?? 0);
-    grantedStamps = Math.max(0, episode.reward?.stamps ?? 0);
-    expAll = Math.max(0, episode.reward?.expAll ?? 0);
-    badgeName = episode.reward?.badgeName ?? episode.badgeAwarded ?? null;
-    rewardTitle = episode.reward?.title ?? null;
-    if (badgeName) {
-      badgeSet.add(badgeName);
-    }
-  }
-
-  const nextActive =
-    STORY_EPISODES.find((cand) => cand.playable && !completedSet.has(cand.id)) ??
-    STORY_EPISODES.find((cand) => cand.id === episode.id) ??
-    STORY_EPISODES[0]!;
-
-  const nextState: V2StoryState = {
-    progress: {
-      ...state.progress,
-      completedEpisodeIds: [...completedSet],
-      claimedRewardEpisodeIds: [...claimedSet],
-      unlockedEpisodeIds: [...unlockedSet],
-      activeEpisodeId: nextActive.id,
-      lastViewedChapter: episode.chapter,
-      updatedAt: new Date().toISOString(),
-    },
-    wonBattleIds: state.wonBattleIds,
-    earnedBadges: [...badgeSet],
-  };
-
+  const progress = readSlotStory(save);
+  const playable = episode?.playable && getEpisodeStatus(progress, episode) !== 'locked'
+    && isStoryBattleWon(progress, episodeId);
+  const completion = playable
+    ? completeStoryEpisode(progress, episodeId, { nowIso: new Date().toISOString() })
+    : null;
+  const reward = completion?.reward;
+  const updated = reward ? { ...save, ...storyRewardPatch(save, reward) } : save;
   return {
-    nextState,
-    firstClear,
-    isPreview: false,
-    grantedPearls,
-    grantedStamps,
-    expAll,
-    badgeName,
-    rewardTitle,
+    nextSave: completion && (!completion.alreadyCompleted || completion.rewardGranted)
+      ? writeSlotStory(updated, completion.progress)
+      : save,
+    result: {
+      firstClear: Boolean(reward),
+      isPreview: !playable,
+      grantedPearls: reward?.pearls ?? 0,
+      grantedStamps: reward?.stamps ?? 0,
+      expAll: reward?.expAll ?? 0,
+      badgeName: reward?.badgeName ?? (reward && episode?.badgeAwarded) ?? null,
+      rewardTitle: reward?.title ?? null,
+    },
   };
 }
 
 export function getV2NextPlayableEpisode(state: V2StoryState): StoryEpisode {
   const pending = STORY_EPISODES.find(
-    (ep) => ep.playable && !state.progress.completedEpisodeIds.includes(ep.id),
+    (ep) => getV2EpisodeStatus(state, ep) === 'available',
   );
   if (pending) return pending;
   const lastPlayable = [...STORY_EPISODES].reverse().find((ep) => ep.playable);
