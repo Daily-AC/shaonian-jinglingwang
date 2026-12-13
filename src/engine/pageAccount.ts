@@ -1,8 +1,11 @@
+import { clearSlotEffects } from './slotEffects.ts';
+
 // The cookie belongs to the browser, the selected account belongs to this page.
 // The server still authenticates the session. This hint can only reject work.
 let accountId: number | null = null;
 
 export function bindPageAccount(id: number | null): void {
+  if (id !== accountId) clearSlotEffects();
   accountId = id;
 }
 
