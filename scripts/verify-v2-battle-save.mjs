@@ -69,11 +69,25 @@ for (const count of [1, 6]) {
     });
   }
   const wild = buildLiveWildBattlePreset(save, 'route11', { speciesId: 'bobo', level: 5, name: 'Sample' });
-  const catchResult = { ...outcome(wild.buildPlayerParty(), 'caught'), caughtSprite: wild.buildEnemyParty()[0] };
+  const catchResult = {
+    ...outcome(wild.buildPlayerParty(), 'caught'), caughtSprite: wild.buildEnemyParty()[0],
+    caughtBallId: 'ball_normal', consumedItems: { ball_normal: 1, potion_mid: 1 },
+  };
   const { nextSave, caughtToStorage } = applyV2BattleResultToSave(save, catchResult, opts);
   assert.equal(caughtToStorage, count === 6);
   assert.equal(nextSave.items.potion_mid, 2);
   assert.equal((caughtToStorage ? nextSave.storage : nextSave.party).at(-1).uid, catchResult.caughtSprite.uid);
+  const storyWild = STORY_EPISODES.find(ep => ep.playable && ep.battleHook?.kind === 'wild');
+  const storyOpts = { isStoryBattle: true, isOverrideTeam: true };
+  const noBalls = { ...save, items: {} };
+  const empty = buildStoryBattlePreset(storyWild, save.starterId, noBalls.items);
+  assert.ok(!empty.initialBag.some(item => item.itemId.startsWith('ball_')));
+  const storyCatch = { ...catchResult, updatedParty: empty.buildPlayerParty() };
+  assert.equal(applyV2BattleResultToSave(noBalls, storyCatch, storyOpts), null);
+  const storyResult = applyV2BattleResultToSave(save, storyCatch, storyOpts);
+  assert.equal(storyResult.nextSave.items.ball_normal, save.items.ball_normal - 1);
+  assert.equal(storyResult.nextSave.items.potion_mid, save.items.potion_mid);
+  assert.deepEqual(storyResult.nextSave.party.slice(0, count), save.party);
   for (const bad of [[], [...save.party, save.party[0]], save.party.map(() => createSpriteInstance('bobo', 6))]) {
     check('stale party', () => assert.equal(applyV2BattleResultToSave(save, outcome(bad), opts), null));
   }

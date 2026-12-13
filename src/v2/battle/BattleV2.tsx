@@ -82,7 +82,7 @@ import './BattleV2.css';
 export interface BattleV2Props {
   preset: V2BattlePreset;
   onExit: () => void;
-  onComplete?: (result: V2BattleCompleteResult) => void;
+  onComplete?: (result: V2BattleCompleteResult) => void | false;
   onVictoryContinue?: () => void;
   onRetry?: () => void;
   onOpenEvAllocator?: () => void;
@@ -1185,7 +1185,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
   const emitBattleResult = useCallback(
     (finalOutcome: 'win' | 'lose' | 'caught' | 'escape') => {
-      if (emittedCompleteRef.current) return;
+      if (emittedCompleteRef.current) return false;
       emittedCompleteRef.current = true;
       const turnsPlayed = turnRef.current;
       const playerDeaths = playerDeathsRef.current;
@@ -1229,10 +1229,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           legendRank,
           anyLeveledUp: s.anyLeveledUp,
         };
-        if (onComplete) {
-          onComplete(result);
-          return;
-        }
+        if (onComplete) return onComplete(result) !== false;
         if (onVictoryContinue) {
           onVictoryContinue();
           return;
@@ -2055,16 +2052,14 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               onOpenEvAllocator={
                 onOpenEvAllocator
                   ? () => {
-                      emitBattleResult(outcome === 'captured' ? 'caught' : 'win');
-                      onOpenEvAllocator();
+                      if (emitBattleResult(outcome === 'captured' ? 'caught' : 'win')) onOpenEvAllocator();
                     }
                   : undefined
               }
               onOpenMegaEvo={
                 matchedMega && onOpenMegaEvo
                   ? () => {
-                      emitBattleResult(outcome === 'captured' ? 'caught' : 'win');
-                      onOpenMegaEvo(matchedMega.id);
+                      if (emitBattleResult(outcome === 'captured' ? 'caught' : 'win')) onOpenMegaEvo(matchedMega.id);
                     }
                   : undefined
               }

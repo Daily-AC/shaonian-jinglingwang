@@ -199,15 +199,15 @@ export function applyV2BattleResultToSave(
   nextSave: V2SaveState;
   caughtToStorage: boolean;
 } | null {
-  // Story and rental battles borrow both the roster and the item bag.
+  // Borrowed teams never replace a player's party, even after a loss or escape.
   const borrowed = opts.isStoryBattle || opts.isOverrideTeam;
   const party = borrowed ? prev.party : alignPartyUpdate(prev.party, result.updatedParty);
   if (!party) return null;
   const nextItems: Record<string, number> = { ...prev.items };
-  if (!borrowed) {
-    for (const [id, used] of Object.entries(result.consumedItems)) {
-      if (used > 0) nextItems[id] = Math.max(0, (nextItems[id] ?? 0) - used);
-    }
+  for (const [id, used] of Object.entries(result.consumedItems)) {
+    if (borrowed && (!opts.isStoryBattle || ITEMS[id]?.category !== 'ball')) continue;
+    if (used > (nextItems[id] ?? 0)) return null;
+    if (used > 0) nextItems[id] -= used;
   }
   for (const drop of result.earnedItems) {
     if (drop.count > 0) {
@@ -222,6 +222,9 @@ export function applyV2BattleResultToSave(
   let caughtToStorage = false;
 
   if (result.outcome === 'caught') {
+    const ball = result.caughtBallId;
+    if (!ball || ITEMS[ball]?.category !== 'ball' || !(result.consumedItems[ball] > 0)) return null;
+    if (borrowed && !opts.isStoryBattle) return null;
     const caught = result.caughtSprite;
     if (!caught || [...party, ...prev.storage].some((p) => p.uid === caught.uid)) return null;
     if (!nextSeen.includes(caught.speciesId)) nextSeen.push(caught.speciesId);

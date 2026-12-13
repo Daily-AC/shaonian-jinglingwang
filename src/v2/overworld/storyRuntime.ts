@@ -22,7 +22,7 @@ import {
   getStoryChapterEpisodes,
   getStoryEpisode,
 } from '../../data/storyEpisodes.ts';
-import { MAPS } from '../../data/world.ts';
+import { ITEMS, MAPS } from '../../data/world.ts';
 import { createSpriteInstance } from '../../engine/core.ts';
 import type {
   V2BattleBagSlot,
@@ -348,6 +348,7 @@ function buildStoryPlayerParty(starterId: StarterId, targetLevel: number): Sprit
 export function buildStoryBattlePreset(
   episode: StoryEpisode,
   starterId: StarterId = 'huoxintu',
+  items: Readonly<Record<string, number>> = {},
 ): V2BattlePreset | null {
   const hook = episode.battleHook;
   if (!hook) return null;
@@ -389,6 +390,12 @@ export function buildStoryBattlePreset(
         }),
       );
     },
-    initialBag: forbid ? [] : STORY_BATTLE_BAG,
+    // A permanent catch must use a ball from this character. Other supplies
+    // are borrowed with the story team and never debited from their bag.
+    initialBag: forbid ? [] : STORY_BATTLE_BAG.flatMap((slot) => {
+      if (ITEMS[slot.itemId]?.category !== 'ball') return [slot];
+      const count = items[slot.itemId] ?? 0;
+      return mode === 'wild' && count > 0 ? [{ ...slot, count }] : [];
+    }),
   };
 }

@@ -806,9 +806,9 @@ export const V2Root: React.FC = () => {
   const activeStoryBattlePreset = useMemo(
     () =>
       activeStoryBattleEpisode
-        ? buildStoryBattlePreset(activeStoryBattleEpisode, starterChoice)
+        ? buildStoryBattlePreset(activeStoryBattleEpisode, starterChoice, v2Save.items)
         : null,
-    [activeStoryBattleEpisode, starterChoice],
+    [activeStoryBattleEpisode, starterChoice, v2Save.items],
   );
 
   const followSpeciesId = getV2FollowSpeciesId(v2Save);
@@ -1506,8 +1506,8 @@ export const V2Root: React.FC = () => {
                   setLiveBattlePreset(null);
                   setStoryBattleEpisodeId(null);
                   setScreenMode(battleReturnScreen);
-                  showV2Toast('队伍已变化，保留了你原来的伙伴。');
-                  return;
+                  showV2Toast('冒险进度有变化，已保留你原来的伙伴和道具。');
+                  return false;
                 }
                 const { nextSave, caughtToStorage } = settlement;
                 let finalSave = nextSave;
