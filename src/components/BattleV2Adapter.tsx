@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import type { SpriteInstance } from '../data/types.ts';
-import { ITEMS } from '../data/world.ts';
+import { GYMS, ITEMS } from '../data/world.ts';
 import { BattleV2 } from '../v2/battle/BattleV2.tsx';
 import {
   mapDomainTerrainToV2,
@@ -125,6 +125,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
   timerEnabled,
   tutorialMode,
   hideItems,
+  gymBadgeCount,
   onFinish,
   onFallbackClassic,
 }) => {
@@ -133,6 +134,10 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
   const forbidRun = Boolean(config.forbidItemsAndRun || config.canEscape === false);
   const isOverrideTeam = Boolean(config.playerOverrideTeam && config.playerOverrideTeam.length > 0);
   const sourcePlayerParty = isOverrideTeam ? config.playerOverrideTeam! : party;
+  const gym = config.gymId ? GYMS[config.gymId] : undefined;
+  const firstGymLevel = gym?.order === 1 && gymBadgeCount === 0 &&
+    party.every(pet => pet.level < gym.recommendedLevel)
+    ? gym.recommendedLevel : undefined;
 
   const preset = useMemo<V2BattlePreset>(
     () => ({
@@ -142,6 +147,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
       subtitle: config.introLine ?? '',
       mode: resolveV2Mode(config.mode),
       battleKind: config.mode,
+      firstGymLevel,
       terrain: mapDomainTerrainToV2(config.terrain),
       bgImage: config.bgImage || './assets/maps/map_route11.jpg',
       weather: config.weather ?? 'clear',

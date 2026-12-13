@@ -137,9 +137,8 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
 
       const dropFinishMs = isReplay ? 0 : Math.max(220, save.party.length * 85 + 140);
 
-      const beginHealing = () => {
-        setPhase('healing');
-        audio.playSfx('healMachine');
+      // Dismissing the animation immediately must not cancel treatment.
+      if (snap.some(pet => pet.neededHeal)) {
         onUpdateSave((prev) => {
           const nextParty = prev.party.map((m) => ({
             ...m,
@@ -148,7 +147,11 @@ export const HealMachineModal: React.FC<HealMachineModalProps> = ({
           healParty(nextParty, COSTUMES_BY_ID[prev.equippedCostumeId]?.bonus);
           return { ...prev, party: nextParty };
         });
+      }
 
+      const beginHealing = () => {
+        setPhase('healing');
+        audio.playSfx('healMachine');
         for (let step = 1; step <= 5; step++) {
           const ct = window.setTimeout(() => setChimeStep(step), (step - 1) * 125);
           timersRef.current.push(ct);
