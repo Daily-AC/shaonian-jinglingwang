@@ -59,6 +59,28 @@
   color: #f9f2e4;
 }
 
+.v2-guard-save {
+  width: 490px;
+  background: #fff5d8;
+  background-clip: padding-box;
+  text-align: center;
+}
+
+.v2-guard-save .v2-guard-title {
+  color: #4b230d;
+  font-size: 24px;
+}
+
+.v2-guard-save .v2-guard-body {
+  font-size: 16px;
+  color: #673b18;
+  font-weight: 700;
+}
+
+.v2-guard-save .v2-guard-actions {
+  justify-content: center;
+}
+
 .v2-guard-kicker {
   font-size: 12px;
   font-weight: 800;

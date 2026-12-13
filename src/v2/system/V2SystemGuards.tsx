@@ -4,16 +4,15 @@
  */
 
 import React, { useRef } from 'react';
+import { ActionPlateButton, getSunnyTile9SliceStyle } from '../postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 
 export type V2SystemGuardState =
   | { kind: 'none' }
+  | { kind: 'role_changed'; message: string }
   | {
       kind: 'sync_conflict';
-      localUpdatedAt?: string;
-      serverUpdatedAt?: string;
       onUseServer: () => void;
-      onKeepLocal: () => void;
       onExportBackup?: () => void;
     }
   | {
@@ -56,12 +55,11 @@ export const V2SystemGuards: React.FC<V2SystemBannerProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const isModalOpen = guard.kind !== 'none';
-  const canEscDismiss = guard.kind === 'reward_celebration';
 
   useV2FocusTrap(dialogRef, isModalOpen);
   useV2EscapeHatch(
     'v2_system_guard',
-    canEscDismiss,
+    isModalOpen,
     () => {
       if (guard.kind === 'reward_celebration') guard.onDismiss();
     },
@@ -108,32 +106,28 @@ export const V2SystemGuards: React.FC<V2SystemBannerProps> = ({
         </div>
       )}
 
-      {guard.kind === 'sync_conflict' && (
-        <div className="v2-guard-backdrop" role="dialog" aria-modal="true" aria-label="存档同步冲突">
-          <div ref={dialogRef} className="v2-guard-dialog">
-            <div className="v2-guard-kicker">存档保护</div>
-            <h2 className="v2-guard-title">检测到云端进度更新</h2>
+      {(guard.kind === 'role_changed' || guard.kind === 'sync_conflict') && (
+        <div className="v2-guard-backdrop" role="dialog" aria-modal="true" aria-labelledby="v2-save-heading">
+          <div ref={dialogRef} className="v2-guard-dialog v2-guard-save" style={getSunnyTile9SliceStyle()}>
+            <h2 id="v2-save-heading" className="v2-guard-title">
+              {guard.kind === 'role_changed' ? '冒险已暂停' : '另一处有新的冒险进度'}
+            </h2>
             <p className="v2-guard-body">
-              另一台设备或窗口已更新了本槽位进度。为防止覆盖数据，请选择要保留的版本：
-              {guard.serverUpdatedAt ? `（云端时间：${guard.serverUpdatedAt}）` : ''}
+              {guard.kind === 'role_changed'
+                ? guard.message
+                : '重新进入会使用最新进度。想保留这一页的冒险记录，可以先下载副本。'}
             </p>
             <div className="v2-guard-actions">
-              {guard.onExportBackup && (
-                <button type="button" className="v2-btn v2-btn--secondary" onClick={guard.onExportBackup}>
-                  导出本地备份
-                </button>
+              {guard.kind === 'sync_conflict' && guard.onExportBackup && (
+                <ActionPlateButton tone="sapphire" size="sm" label="下载本页副本" onClick={guard.onExportBackup} />
               )}
-              <button type="button" className="v2-btn v2-btn--secondary" onClick={guard.onKeepLocal}>
-                继续用本地
-              </button>
-              <button
-                type="button"
-                data-v2-autofocus="true"
-                className="v2-btn v2-btn--primary"
-                onClick={guard.onUseServer}
-              >
-                载入云端最新
-              </button>
+              <ActionPlateButton
+                tone="gold"
+                size="sm"
+                label="重新进入游戏"
+                dataAttrs={{ 'data-v2-autofocus': 'true', 'data-testid': 'v2-save-reload' }}
+                onClick={guard.kind === 'role_changed' ? () => window.location.reload() : guard.onUseServer}
+              />
             </div>
           </div>
         </div>

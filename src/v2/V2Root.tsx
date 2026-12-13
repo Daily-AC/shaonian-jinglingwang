@@ -14,6 +14,8 @@ import type { StarterId } from '../data/sprites.ts';
 import { getStoryEpisode, STORY_EPISODES } from '../data/storyEpisodes.ts';
 import { MAIN_QUESTS, MAPS } from '../data/world.ts';
 import { SaveSyncManager } from '../engine/saveSync.ts';
+import { exportSaveJson } from '../engine/save.ts';
+import { onSessionReplaced } from '../engine/api.ts';
 import { isStoryBattleWon, markStoryBattleWon, recordStoryChoice } from '../engine/storyProgress.ts';
 import { readSlotStory, writeSlotStory } from '../engine/storySave.ts';
 import { assetUrl } from '../utils/assetUrl.ts';
@@ -451,6 +453,9 @@ export const V2Root: React.FC = () => {
   const [authDraftUsername, setAuthDraftUsername] = useState('');
   const [authUserLabel, setAuthUserLabel] = useState('趣丸号 100086 · 演示账号');
   const [isRealAuth, setIsRealAuth] = useState(false);
+  const [loadingRole, setLoadingRole] = useState(false);
+  const leavingRole = useRef(false);
+  const accountId = useRef<number | null>(null);
   const [charSlots, setCharSlots] = useState<SaveSlotsTuple>(() => {
     const qState =
       typeof window !== 'undefined'
@@ -519,34 +524,63 @@ export const V2Root: React.FC = () => {
     [],
   );
 
+  const resetRole = useCallback(() => {
+    syncMgrRef.current?.reset();
+    const empty = createV2ActiveSave();
+    v2SaveRef.current = empty;
+    setV2SaveRaw(empty);
+    setActiveTrainer(null);
+    setOfflineMsg(null);
+    setPendingStarterCeremony(false);
+    setLastOutdoorMapId('route11');
+    setClaimedSpots(new Set());
+    setCurrentMapId('home');
+  }, []);
+
   // Probe active cloud session on boot + subscribe to SaveSyncManager offline/conflict guards
   useEffect(() => {
     const syncMgr = syncMgrRef.current;
     if (!syncMgr) return undefined;
+    let cancelled = false;
+    const requireReload = (message: string) => {
+      setOfflineMsg(null);
+      setGuard({ kind: 'role_changed', message });
+    };
+    const onExpired = () => {
+      if (!isRealAuthRef.current) return;
+      syncMgr.freeze();
+      requireReload('登录状态变了，请重新进入游戏。');
+    };
+    syncMgr.setUnauthorizedHandler(onExpired);
+    const unsubscribeSession = onSessionReplaced(onExpired);
     const unsubSync = syncMgr.subscribe((snap) => {
+      if ('retiredSlot' in snap && snap.retiredSlot !== undefined) {
+        requireReload('这个角色已经被删除或替换，请重新选择训练师。');
+        return;
+      }
       if (snap.status === 'offline' && snap.lastError) {
-        setOfflineMsg(snap.lastError);
+        setOfflineMsg('进度还没保存，请保持页面打开，恢复连接后再试。');
       } else if (snap.status === 'synced') {
         setOfflineMsg(null);
       }
       if (snap.status === 'conflict' && snap.conflict) {
         const conflict = snap.conflict;
+        setOfflineMsg(null);
         setGuard({
           kind: 'sync_conflict',
-          serverUpdatedAt: conflict.updatedAt,
           onUseServer: () => {
-            const srv = syncMgr.resolveConflictUseServer();
-            if (srv) {
-              setV2SaveRaw(srv as V2SaveState);
-            }
-            setGuard({ kind: 'none' });
-          },
-          onKeepLocal: () => {
-            syncMgr.dismissConflict(conflict.slotIndex);
-            setGuard({ kind: 'none' });
+            // Discard the obsolete UI as well as the outdated save. An open
+            // battle or workshop must not write back after a conflict.
+            syncMgr.freeze();
+            window.location.reload();
           },
           onExportBackup: () => {
-            setGuard({ kind: 'none' });
+            const data = new Blob([exportSaveJson(conflict.localSave)], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(data);
+            link.download = 'adventure-backup.json';
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
           },
         });
       }
@@ -561,7 +595,8 @@ export const V2Root: React.FC = () => {
       typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('screen');
     if (!hasExplicitPreviewScreen && !isLabPublic()) {
       void probeV2CloudSession().then((me) => {
-        if (!me?.user) return;
+        if (cancelled || !me?.user || accountId.current !== null) return;
+        accountId.current = me.user.id;
         const normalizedSlots: SaveSlotsTuple = [
           me.slots[0] ?? null,
           me.slots[1] ?? null,
@@ -576,6 +611,9 @@ export const V2Root: React.FC = () => {
     }
 
     return () => {
+      cancelled = true;
+      syncMgr.setUnauthorizedHandler(undefined);
+      unsubscribeSession();
       unsubSync();
       detachLifecycle();
     };
@@ -651,6 +689,41 @@ export const V2Root: React.FC = () => {
     progress: readSlotStory(v2Save),
     earnedBadges: v2Save.badges,
   }), [v2Save]);
+  const leaveRole = useCallback(async () => {
+    const manager = syncMgrRef.current;
+    if (leavingRole.current || guard.kind !== 'none' || !manager) return;
+    if (!isRealAuthRef.current) {
+      setScreenMode(isQaMode ? 'hub' : 'char_select');
+      return;
+    }
+    leavingRole.current = true;
+    const current = v2SaveRef.current;
+    try {
+      if (!await manager.flushIfDirty(current)) return;
+      // Do not discard a newer edit made while the request was in flight.
+      if (current !== v2SaveRef.current) return;
+      const me = await probeV2CloudSession();
+      if (!me) {
+        setOfflineMsg('没能读取角色列表，请检查网络再试。');
+        return;
+      }
+      if (!me.authenticated || me.user?.id !== accountId.current || me.slots.length !== 3) {
+        manager.freeze();
+        setGuard({ kind: 'role_changed', message: '登录状态变了，请重新进入游戏。' });
+        return;
+      }
+      if (current !== v2SaveRef.current || manager.isFrozen() || manager.hasConflict()) return;
+      resetRole();
+      setCharSlots(me.slots);
+      manager.seedSlotVersions(me.slots);
+      manager.setEnabled(true);
+      setWorldMapOverlayOpen(false);
+      setScreenMode('char_select');
+    } finally {
+      leavingRole.current = false;
+    }
+  }, [guard.kind, isQaMode, resetRole]);
+
   const [activeStoryEpisodeId, setActiveStoryEpisodeId] = useState<string>(() =>
     readInitialStoryEpisodeId(),
   );
@@ -1040,6 +1113,8 @@ export const V2Root: React.FC = () => {
             onDraftUsernameChange={setAuthDraftUsername}
             onSwitchMode={(next) => setScreenMode(next)}
             onAuthSuccess={(auth: AuthResponse) => {
+              resetRole();
+              accountId.current = auth.user.id;
               setIsRealAuth(true);
               setAuthUserLabel(`趣丸号 ${auth.user.quwanId} · ${auth.user.username}`);
               setCharSlots(auth.slots);
@@ -1048,6 +1123,8 @@ export const V2Root: React.FC = () => {
               setScreenMode('char_select');
             }}
             onGuestContinue={() => {
+              resetRole();
+              accountId.current = null;
               setIsRealAuth(false);
               setAuthUserLabel('趣丸号 100086 · 演示账号');
               setCharSlots(buildDemoCharSlots());
@@ -1064,7 +1141,7 @@ export const V2Root: React.FC = () => {
             accountLabel={authUserLabel}
             slots={charSlots}
             authenticated={isRealAuth}
-            loadingSlots={charPreviewMode === 'loading'}
+            loadingSlots={loadingRole || charPreviewMode === 'loading'}
             loadError={charPreviewMode === 'error' ? '角色列表读取超时，请检查网络后重试。' : null}
             onRetryLoad={() => {
               if (isRealAuth && syncMgrRef.current) {
@@ -1082,6 +1159,7 @@ export const V2Root: React.FC = () => {
               const code = slot.serverName.slice(0, 4);
               if (/^\d{4}$/.test(code)) setSelectedServerCode(code);
               if (isRealAuth && syncMgrRef.current) {
+                setLoadingRole(true);
                 void loadV2CloudSlot(slot.slotIndex, syncMgrRef.current)
                   .then((loaded) => {
                     setV2SaveRaw(loaded);
@@ -1095,7 +1173,8 @@ export const V2Root: React.FC = () => {
                   })
                   .catch(() => {
                     showV2Toast('冒险进度读取失败，请检查网络后重试。');
-                  });
+                  })
+                  .finally(() => setLoadingRole(false));
               } else {
                 setV2SaveRaw((prev) => ({
                   ...prev,
@@ -1133,7 +1212,14 @@ export const V2Root: React.FC = () => {
                 return next;
               });
             }}
-            onSwitchAccount={() => setScreenMode('login')}
+            onSwitchAccount={() => {
+              if (loadingRole) return;
+              resetRole();
+              accountId.current = null;
+              setIsRealAuth(false);
+              setCharSlots([null, null, null]);
+              setScreenMode('login');
+            }}
             onStageReady={handleBattleReady}
           />
         )}
@@ -1270,9 +1356,7 @@ export const V2Root: React.FC = () => {
               setScreenMode(currentMapId === 'home' ? 'home_hud' : 'world_hud');
             }}
             onExit={() => {
-              setLoadingTargetMap(null);
-              setLoadingTitle(undefined);
-              setScreenMode(isQaMode ? 'hub' : 'char_select');
+              void leaveRole();
             }}
             onStageReady={handleBattleReady}
           />
@@ -1348,10 +1432,7 @@ export const V2Root: React.FC = () => {
             onOpenStampShop={() => setShopOverlay({ kind: 'stamp_shop', shopTab: 'supply' })}
             onGainPearls={(amt) => setV2Save((prev) => ({ ...prev, pearls: prev.pearls + amt }))}
             onGainStamps={(amt) => setV2Save((prev) => ({ ...prev, stamps: prev.stamps + amt }))}
-            onExitToHub={() => {
-              setWorldMapOverlayOpen(false);
-              setScreenMode(isQaMode ? 'hub' : 'char_select');
-            }}
+            onExitToHub={() => void leaveRole()}
             onStageReady={handleBattleReady}
           />
         )}
@@ -2274,9 +2355,7 @@ export const V2Root: React.FC = () => {
                   onClick={() =>
                     setGuard({
                       kind: 'sync_conflict',
-                      serverUpdatedAt: '刚刚',
                       onUseServer: () => setGuard({ kind: 'none' }),
-                      onKeepLocal: () => setGuard({ kind: 'none' }),
                       onExportBackup: () => setGuard({ kind: 'none' }),
                     })
                   }
@@ -2328,7 +2407,15 @@ export const V2Root: React.FC = () => {
 
         <V2SystemGuards
           offlineMessage={offlineMsg}
-          onRetryOnline={() => setOfflineMsg(null)}
+          onRetryOnline={() => {
+            if (!isRealAuthRef.current) {
+              setOfflineMsg(null);
+              return;
+            }
+            void syncMgrRef.current?.flushIfDirty(v2SaveRef.current).then((ok) => {
+              if (ok) setOfflineMsg(null);
+            });
+          }}
           duelInvite={
             duelVisible
               ? {
