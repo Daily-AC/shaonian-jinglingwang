@@ -71,7 +71,9 @@ interface ResolvedVictoryModel {
   afterExpNeed: number;
 }
 
-function resolveVictoryModel(summary: V2VictorySummary): ResolvedVictoryModel {
+function resolveVictoryModel(
+  summary: Pick<V2VictorySummary, 'heroPet' | 'levelUp' | 'expGained' | 'costumeBonus'>,
+): ResolvedVictoryModel {
   if (summary.levelUp) {
     const afterPet = cloneSpriteInstance(summary.heroPet);
     const need = Math.max(1, expForLevel(afterPet.level));
@@ -124,7 +126,13 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
   const expFillRef = useRef<HTMLDivElement | null>(null);
   const levelFlashRef = useRef<HTMLDivElement | null>(null);
 
-  const model = useMemo(() => resolveVictoryModel(summary), [summary]);
+  // The world clock rebuilds the summary wrapper every second. Only a new
+  // settlement should restart the animation or reset an open skill picker.
+  const { heroPet, levelUp, expGained, costumeBonus } = summary;
+  const model = useMemo(
+    () => resolveVictoryModel({ heroPet, levelUp, expGained, costumeBonus }),
+    [heroPet, levelUp, expGained, costumeBonus],
+  );
   const [animProgress, setAnimProgress] = useState(0);
   const [leveledFlash, setLeveledFlash] = useState(false);
   const [equippedSkillIds, setEquippedSkillIds] = useState<string[]>(() => [

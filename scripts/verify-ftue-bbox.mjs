@@ -731,16 +731,42 @@ async function main() {
     10000,
   );
   assertCheck('xiaowu_warmup_battle_started', inBattle);
+  let victory = null;
   for (let turn = 0; turn < 18; turn++) {
     const backInWorld = await evalJs(`Boolean(document.querySelector('.hud-map-pill'))`);
     if (backInWorld) break;
+    // The parent clock ticks every second. A resolved victory must stay open
+    // without replaying its entrance while the trainer reads the rewards.
+    if (!victory && await evalJs(`Boolean(document.querySelector('[data-v2-outcome="victory"]'))`)) {
+      victory = await evalJs(`(async () => {
+        const selector = '[data-v2-outcome="victory"] .v2-pb-frame-wrap';
+        const card = document.querySelector(selector);
+        if (!card) return null;
+        const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+        await delay(600);
+        const start = performance.now();
+        let minOpacity = 1;
+        let replaced = false;
+        do {
+          replaced ||= card !== document.querySelector(selector);
+          minOpacity = Math.min(minOpacity, Number(getComputedStyle(card).opacity));
+          await delay(40);
+        } while (performance.now() - start < 2200);
+        return { minOpacity, replaced };
+      })()`);
+      await snapStage('step0_victory.png');
+    }
     await evalJs(`(() => {
       const btns = [...document.querySelectorAll('.game-stage button')].filter((b) => {
         const r = b.getBoundingClientRect();
         return r.width > 12 && r.height > 12 && !b.disabled && getComputedStyle(b).pointerEvents !== 'none';
       });
       const finish = btns.find((b) => /确定|继续冒险|返回|收下|离开|下一步|继续/.test((b.innerText || '').trim()));
-      if (finish) { finish.click(); return 'finish'; }
+      if (finish) {
+        if (!${Boolean(victory)} && finish.closest('[data-v2-outcome="victory"]')) return 'wait';
+        finish.click();
+        return 'finish';
+      }
       const skill = btns.find((b) => /火花|火苗|撞击|抓|电光|叫声|威力/.test((b.innerText || '').trim()));
       if (skill) { skill.click(); return 'skill'; }
       return null;
@@ -751,6 +777,8 @@ async function main() {
   await sleep(600);
   await dismissAllDialogues(evalJs);
   await sleep(500);
+
+  assertCheck('xiaowu_victory_stays_visible', victory !== null && !victory.replaced && victory.minOpacity >= 0.99, victory);
 
   // STEP 1: My Home (AFTER Xiaowu warmup — EXACT match of user's annotated screenshot!)
   const curStep1 = await evalJs(`(() => {
