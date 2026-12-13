@@ -2869,6 +2869,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         }
       }
 
+      // Queue only labels that need to clear a local foot ring with the actors.
+      const drawables: Array<{ y: number; draw: () => void }> = [];
+
       // 传送阵光环（底层地面）
       const isFtueWorld = (p.tutorialStep ?? 6) < 6;
       for (const portal of p.map.portals) {
@@ -2956,15 +2959,24 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         }
         const tagPrefix =
           portal.kind === 'gym' ? '道馆 · ' : portal.kind === 'vs' ? 'VS · ' : '';
-        drawOutlinedText(
-          ctx,
-          `${tagPrefix}${portal.label}`,
-          ptHd.x,
-          ptHd.y + ry + 13 * s,
-          isHover ? '#FFE85E' : isQuestBlue ? '#E0F2FE' : '#FFFDF5',
-          '900 15.5px "PingFang SC","Microsoft YaHei",sans-serif',
-          4.2,
+        const label = tagPrefix + portal.label;
+        const labelY = ptHd.y + ry + 13 * s;
+        const font = '900 15.5px "PingFang SC","Microsoft YaHei",sans-serif';
+        const color = isHover ? '#FFE85E' : isQuestBlue ? '#E0F2FE' : '#FFFDF5';
+        const drawLabel = () => drawOutlinedText(ctx, label, ptHd.x, labelY, color, font, 4.2);
+        const overlapsFeet = (x: number, y: number, rx: number, ry: number) => {
+          const foot = worldToHd(x, y);
+          if (Math.abs(foot.y - labelY) > ry * s + 10) return false;
+          ctx.font = font;
+          return Math.abs(foot.x - ptHd.x) <= rx * s + ctx.measureText(label).width / 2 + 2.1;
+        };
+        // Draw just after the overlapping feet, never above nearer heads or the HUD.
+        const depth = Math.max(
+          !isSoakingActive && overlapsFeet(st.px, st.py, 25, 9.5) ? st.py : -1,
+          overlapsFeet(st.fx, st.fy, 28, 10.5) ? st.fy : -1,
         );
+        if (depth >= 0) drawables.push({ y: depth + 0.01, draw: drawLabel });
+        else drawLabel();
       }
 
       // 地面绿色星点点击涟漪
@@ -3056,9 +3068,6 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           }
         }
       }
-
-      // 构建 Y 轴深度排序渲染队列
-      const drawables: Array<{ y: number; draw: () => void }> = [];
 
       // 15 号公路池畔温泉小猴
       if (p.map.id === 'route15') {
