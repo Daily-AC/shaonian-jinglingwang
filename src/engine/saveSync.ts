@@ -59,6 +59,7 @@ export class SaveSyncManager {
   private readonly snapshotSeq = new WeakMap<SaveSlot, number>();
   private snapshotCounter = 0;
   private resetEpoch = 0;
+  private rejectedSave: SaveSlot | null = null;
   private retryAttempt = 0;
   private timerDueAt = 0;
   private lastPutStartedAt = Number.NEGATIVE_INFINITY;
@@ -219,6 +220,7 @@ export class SaveSyncManager {
       this.frozenReason = null;
     } else {
       this.clearTimers();
+      this.emit();
     }
   }
 
@@ -331,12 +333,16 @@ export class SaveSyncManager {
 
   /** 上传失败后退避重试，直到传上去；真冲突、未登录、已退出或冻结时不重试 */
   private scheduleRetry(): void {
-    if (!this.enabled || this.frozen || this.conflict || this.dirtySlot === null || this.debounceTimer !== null) return;
+    if (!this.enabled || this.frozen || this.conflict || this.dirtySlot === null) return;
     if (typeof window === 'undefined') return;
     const base = Math.min(SAVE_SYNC_RETRY_MAX_MS, SAVE_SYNC_RETRY_BASE_MS * 2 ** this.retryAttempt);
-    this.retryAttempt += 1;
     const delay = base * (1 + Math.random() * 0.2);
-    this.timerDueAt = Date.now() + delay;
+    const retryAt = Date.now() + delay;
+    // A playtime tick during the PUT may have scheduled a much later lazy save.
+    if (this.debounceTimer !== null && this.timerDueAt <= retryAt) return;
+    this.clearTimers();
+    this.retryAttempt += 1;
+    this.timerDueAt = retryAt;
     this.debounceTimer = window.setTimeout(() => {
       this.debounceTimer = null;
       void this.flushSave();
@@ -381,6 +387,7 @@ export class SaveSyncManager {
 
   reset(): void {
     this.resetEpoch += 1;
+    this.rejectedSave = null;
     this.retiredSlot = undefined;
     this.clearTimers();
     ([0, 1, 2] as const).forEach((idx) => this.bumpSlotGen(idx));
@@ -727,9 +734,11 @@ export class SaveSyncManager {
         } else {
           this.lastError = '网络有点慢，进度已暂时留在这台电脑上啦';
         }
+        const retry = SaveSyncManager.isTransient(err);
+        this.rejectedSave = retry ? null : target;
         this.status = 'offline';
         this.emit();
-        if (SaveSyncManager.isTransient(err)) this.scheduleRetry();
+        if (retry) this.scheduleRetry();
         return false;
       } finally {
         if (this.inFlight === promise) {
@@ -951,6 +960,34 @@ export class SaveSyncManager {
       this.emit();
       return null;
     }
+  }
+
+  /** Wait through transient failures only. A newer snapshot may come from a
+   * different operation, so its sequence alone cannot prove this change. */
+  async confirmCheckpoint(slot: SaveSlot, includes: (saved: SaveSlot) => boolean): Promise<boolean> {
+    const epoch = this.resetEpoch;
+    const gen = this.slotGen.get(slot.slotIndex);
+    const invalid = () => this.frozen || !this.enabled || this.conflict !== null ||
+      this.resetEpoch !== epoch || this.slotGen.get(slot.slotIndex) !== gen;
+    if (invalid()) return false;
+    const seq = this.seqOf(slot);
+    return new Promise(resolve => {
+      const finish = (ok: boolean) => {
+        this.listeners.delete(inspect);
+        resolve(ok);
+      };
+      const inspect = () => {
+        if (invalid()) return finish(false);
+        const ack = this.lastAckedBySlot.get(slot.slotIndex);
+        if (ack && this.seqOf(ack) >= seq) return finish(includes(ack));
+        if (this.rejectedSave?.slotIndex === slot.slotIndex && this.seqOf(this.rejectedSave) >= seq) {
+          return finish(false);
+        }
+        if (this.dirtySlot?.slotIndex !== slot.slotIndex || !includes(this.dirtySlot)) finish(false);
+      };
+      this.listeners.add(inspect);
+      void this.flushSave(slot).then(inspect, () => finish(false));
+    });
   }
 
   async flushSaveNow(explicitSlot?: SaveSlot | null): Promise<boolean> {

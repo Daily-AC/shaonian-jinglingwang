@@ -131,6 +131,10 @@ try {
   const lateEdit = { ...once, pearls: once.pearls + 4 };
   sync.scheduleSave(lateEdit);
   const lateFlush = sync.flushIfDirty(lateEdit);
+  // An unresolved checkpoint should fail the test rather than hang this local server.
+  const watchdog = setTimeout(() => { throw new Error('Save confirmation stalled'); }, 15000);
+  watchdog.unref();
+  const lateConfirmation = sync.confirmCheckpoint(lateEdit, save => save.pearls === lateEdit.pearls);
   sync.reset();
   const replacement = await api.createServerSaveSlot(1, draft);
   sync.setEnabled(true);
@@ -140,6 +144,7 @@ try {
   await assert.rejects(stale);
   assert.equal(accepted, false);
   assert.equal(await lateFlush, false, 'a queued save must not outlive its session');
+  assert.equal(await lateConfirmation, false, 'a new role cannot confirm an old reward');
   assert.equal((await api.fetchSaveSlot(0)).save.pearls, once.pearls);
   assert.deepEqual((await api.fetchSaveSlot(1)).save, replacement.save);
   let sent = false;
@@ -148,6 +153,38 @@ try {
   await assert.rejects(canceled);
   assert.equal(sent, false);
   console.log('PASS  slot credits: pending rewards and spending, idempotent retry, ordering, and re-entry');
+
+  // Use an actual test slot. Drop the first request, then either retry it or
+  // substitute an authoritative snapshot that lacks the pending reward.
+  const rewardSave = { ...replacement.save, stamps: replacement.save.stamps + 2 };
+  const credited = save => save.stamps === rewardSave.stamps;
+  for (const substitute of [true, false]) {
+    sync.reset();
+    sync.setEnabled(true);
+    sync.setSlotVersion(1, replacement.version);
+    sync.markLoadedClean(replacement.save);
+    const offline = Promise.withResolvers();
+    const unsubscribe = sync.subscribe(snap => { if (snap.status === 'offline') offline.resolve(); });
+    globalThis.fetch = async () => { throw new Error('test connection lost'); };
+    const confirmed = sync.confirmCheckpoint({ ...rewardSave }, credited);
+    await offline.promise;
+    unsubscribe();
+    globalThis.fetch = send;
+    if (substitute) {
+      const remote = await api.fetchSaveSlot(1);
+      assert.ok(sync.adoptServerVersion(1, remote.version, remote.save));
+    } else {
+      sync.retryNow();
+    }
+    assert.equal(await confirmed, !substitute);
+    assert.equal(credited((await api.fetchSaveSlot(1)).save), !substitute);
+  }
+  const invalid = { ...rewardSave, pearls: -1 };
+  assert.equal(await sync.confirmCheckpoint(invalid, save => save.pearls === -1), false);
+  assert.equal((await api.fetchSaveSlot(1)).save.pearls, rewardSave.pearls);
+  sync.reset();
+  clearTimeout(watchdog);
+  console.log('PASS  checkpoint: retry, superseded reward, rejected save and role change');
 } finally {
   globalThis.fetch = http;
   await app.close();
