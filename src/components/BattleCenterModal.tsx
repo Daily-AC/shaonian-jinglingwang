@@ -1105,6 +1105,12 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
   quota,
 }) => {
   const [launching, setLaunching] = useState(false);
+  // The previous modal must not start a fight after a new encounter or login.
+  const activePanel = useRef(false);
+  useEffect(() => {
+    activePanel.current = true;
+    return () => { activePanel.current = false; };
+  }, []);
   const [retrying, setRetrying] = useState(false);
 
   const lead = save.party[0];
@@ -1217,6 +1223,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
       setLaunching(true);
       try {
         const qRes = await quota!.consume('illusion', 1);
+        if (!activePanel.current) return;
         if (!qRes) {
           onToast('今日幻象大作战次数不足，可使用重置券补充次数哦！');
           return;

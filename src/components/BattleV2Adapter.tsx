@@ -36,6 +36,7 @@ function cloneParty(list: readonly SpriteInstance[]): SpriteInstance[] {
     ivs: { ...p.ivs },
     evs: { ...p.evs },
     skillIds: [...p.skillIds],
+    learnedSkillIds: [...p.learnedSkillIds],
     skillPps: { ...p.skillPps },
     charms: [...p.charms],
   }));
@@ -128,6 +129,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
   hideItems,
   gymBadgeCount,
   onFinish,
+  confirmCapture,
   onFallbackClassic,
 }) => {
   const canCatch = config.canCatch ?? config.mode === 'wild';
@@ -217,7 +219,8 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
           width: '100%',
           height: '100%',
           overflow: 'hidden',
-          zIndex: 1200,
+          // Above map HUD/toasts (95), below conflict and reconnect controls (120+).
+          zIndex: 110,
           userSelect: 'none',
           fontFamily:
             "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif",
@@ -235,7 +238,8 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
           <BattleV2
             preset={preset}
             onComplete={handleComplete}
-            onStageError={() => onFallbackClassic?.()}
+            confirmCapture={confirmCapture}
+            onStageError={onFallbackClassic}
             onExit={() =>
               handleComplete({
                 outcome: 'escape',

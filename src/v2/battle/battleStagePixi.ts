@@ -143,6 +143,7 @@ export async function mountBattleStage(
   props: BattleStageMountProps,
 ): Promise<BattleStageController> {
   let destroyed = false;
+  const lifetime = new AbortController();
   let qualityState: V2QualityState = getV2QualityState();
   props.onProgress?.(12, '正在初始化战斗舞台…');
 
@@ -761,6 +762,7 @@ export async function mountBattleStage(
             calloutLayer,
             vfxAtlas,
             captureAtlas,
+            signal: lifetime.signal,
             quality: qualityState,
             getDefender: () => enemySlot?.visual ?? null,
             loadBallTexture: (p) => loadV2Texture(p),
@@ -799,6 +801,7 @@ export async function mountBattleStage(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      lifetime.abort();
       transientHurtSides.clear();
       turnBannerTl?.kill();
       gsap.killTweensOf([cameraRig, cameraRig.scale, cameraRoot]);

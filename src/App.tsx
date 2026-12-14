@@ -24,6 +24,7 @@ import {
 } from '../shared/protocol.ts';
 import type {
   BgmSource,
+  CaptureReceipt,
   DialogueChoice,
   DialogueLine,
   FeatureGateKey,
@@ -578,7 +579,7 @@ function getTodayEventText(serverDate?: string): string {
 }
 
 interface SessionLockState {
-  kind: 'account_replaced' | 'tab_superseded' | 'slot_retired';
+  kind: 'account_replaced' | 'tab_superseded' | 'slot_retired' | 'unconfirmed';
   message: string;
 }
 
@@ -643,6 +644,62 @@ function buildRemoteAvatar(save: SaveSlot): RemoteAvatar {
   };
 }
 
+function grantQuestRewards(prev: SaveSlot, quest: QuestStepDef): { save: SaveSlot; giftedName: string | null } {
+  if (prev.completedQuests.includes(quest.id)) return { save: prev, giftedName: null };
+  let giftedName: string | null = null;
+  let nextParty = prev.party.map((p) => ({ ...p }));
+  const nextStorage = prev.storage.map((p) => ({ ...p }));
+  let nextSeen = [...prev.seenSpecies];
+  let nextCaught = [...prev.caughtSpecies];
+
+  if (quest.rewards.expAll && quest.rewards.expAll > 0) {
+    nextParty = nextParty.map((p) => {
+      const copy = { ...p, skillIds: [...p.skillIds], learnedSkillIds: [...p.learnedSkillIds], skillPps: { ...p.skillPps } };
+      addExp(copy, quest.rewards.expAll!);
+      return copy;
+    });
+  }
+
+  if (quest.rewards.grantCounterStarter && !prev.flags.counterStarterGranted) {
+    const counterId = getStarterCounter(prev.starterId);
+    const counterDef = getSpecies(counterId);
+    giftedName = counterDef.name;
+    const secondStarter = createSpriteInstance(counterId, 12, {
+      crownTarget: 4,
+      nature: '平常',
+      caughtMap: '蓝星镇·协会嘉奖',
+      caughtDate: formatQuwanDate(false),
+    });
+    if (nextParty.length < MAX_PARTY_SIZE) {
+      nextParty.push(secondStarter);
+    } else {
+      nextStorage.push(secondStarter);
+    }
+    nextSeen = addUnique(nextSeen, counterId);
+    nextCaught = addUnique(nextCaught, counterId);
+  }
+
+  const nextFlags: SaveSlot['flags'] = {
+    ...prev.flags,
+    ...(quest.rewards.grantCounterStarter ? { counterStarterGranted: true } : {}),
+  };
+
+  const save = {
+    ...prev,
+    pearls: prev.pearls + quest.rewards.pearls,
+    stamps: prev.stamps + (quest.rewards.stamps ?? 0),
+    items: addItemsToInventory(prev.items, quest.rewards.items),
+    party: nextParty,
+    storage: nextStorage,
+    seenSpecies: nextSeen,
+    caughtSpecies: nextCaught,
+    completedQuests: [...prev.completedQuests, quest.id],
+    questIndex: Math.min(MAIN_QUESTS.length, prev.questIndex + 1),
+    flags: nextFlags,
+  };
+  return { save, giftedName };
+}
+
 export default function App() {
   const initialPrefs = useMemo(() => loadUiPrefs(), []);
 
@@ -693,7 +750,7 @@ export default function App() {
     saveSyncRef.current = new SaveSyncManager();
   }
   const saveSync = saveSyncRef.current;
-  const actionInFlightRef = useRef<boolean>(false);
+  const actionInFlightRef = useRef<symbol | null>(null);
 
   const mpClientRef = useRef<WorldMultiplayerClient | null>(null);
   if (!mpClientRef.current) {
@@ -781,6 +838,7 @@ export default function App() {
   const [battle, setBattle] = useState<ActiveBattleWrap | null>(null);
   const battleRef = useRef<ActiveBattleWrap | null>(null);
   battleRef.current = battle;
+  const captures = useRef(new WeakMap<ActiveBattleWrap, Promise<CaptureReceipt | undefined>>());
   const [megaCinema, setMegaCinema] = useState<PendingMegaCinema | null>(null);
   const [rewardQueue, setRewardQueue] = useState<RewardCelebrationPayload[]>([]);
   const activeReward = rewardQueue[0] ?? null;
@@ -1064,6 +1122,7 @@ export default function App() {
       preloadAbortRef.current?.abort();
       const reason =
         kind === 'account_replaced' ? 'SESSION_REPLACED' :
+        kind === 'unconfirmed' ? 'SAVE_UNCONFIRMED' :
         kind === 'slot_retired' ? 'SLOT_RETIRED' : 'TAB_SUPERSEDED';
       if (kind !== 'slot_retired') saveSync.freeze(reason);
       mpClient.disconnect(1000, reason);
@@ -1091,6 +1150,8 @@ export default function App() {
     mpClient.disconnect(1000, 'RELOGIN_FROM_LOCK');
     saveSync.reset();
     saveSync.unfreeze();
+    actionInFlightRef.current = null;
+    setTianjiMatch(null);
     setAuthUser(null);
     setServerSlots([null, null, null]);
     saveRef.current = null;
@@ -1106,10 +1167,10 @@ export default function App() {
     setScreen('login');
   }, [mpClient, saveSync]);
 
-  const reselectAfterRetirement = useCallback(async () => {
+  const reselectFromServer = useCallback(async () => {
     const epoch = ++slotEntryEpochRef.current;
     const me = await fetchMe().catch(() => null);
-    if (epoch !== slotEntryEpochRef.current || sessionLockRef.current?.kind !== 'slot_retired') return;
+    if (epoch !== slotEntryEpochRef.current || !sessionLockRef.current) return;
     handleReloginFromLock();
     setStore(createEmptyMemoryStore());
     if (!me?.authenticated || !me.user) return;
@@ -1224,9 +1285,7 @@ export default function App() {
 
     saveSync.setUnauthorizedHandler(() => {
       if (sessionLockRef.current) return;
-      mpClient.disconnect(1000, 'SESSION_EXPIRED');
-      setAuthUser(null);
-      setServerSlots([null, null, null]);
+      handleReloginFromLock();
       setToastMsg('离开太久啦，请重新登录继续冒险哦！');
     });
 
@@ -1317,7 +1376,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onHidden);
       mpClient.disconnect(1000, 'APP_UNMOUNT');
     };
-  }, [saveSync, mpClient, triggerSessionLock]);
+  }, [saveSync, mpClient, triggerSessionLock, handleReloginFromLock]);
 
   // Multiplayer lifecycle: keep WS presence alive across public maps and private 'home' (for World Chat & live social notices)
   // On private solo maps ('home'), leave any public map room and call setPresence so friends see you online without showing strangers in your room.
@@ -2134,7 +2193,8 @@ export default function App() {
       const epoch = slotEntryEpochRef.current;
       const stillActive = () => !sessionLockRef.current && epoch === slotEntryEpochRef.current &&
         saveRef.current?.slotIndex === start.slotIndex;
-      actionInFlightRef.current = true;
+      const action = Symbol();
+      actionInFlightRef.current = action;
       try {
         if (!(await saveSync.flushIfDirty(start))) {
           if (stillActive()) showToast('进度还没保存好，请稍后再试。', 2600);
@@ -2161,7 +2221,7 @@ export default function App() {
         await saveSync.flushIfDirty(current);
         return stillActive() ? result : null;
       } finally {
-        actionInFlightRef.current = false;
+        if (actionInFlightRef.current === action) actionInFlightRef.current = null;
       }
     },
     [handleSlotPearlsCredited, saveSync, showToast],
@@ -2333,7 +2393,7 @@ export default function App() {
         if (!authUserRef.current || sessionLockRef.current || connectionLostRef.current || !saveRef.current) {
           return null;
         }
-        if (actionInFlightRef.current) {
+        if (actionInFlightRef.current || battleRef.current?.config.canCatch) {
           return null;
         }
         const beforeSnap = saveSync.getSnapshot();
@@ -2343,12 +2403,19 @@ export default function App() {
           return null;
         }
 
-        actionInFlightRef.current = true;
+        const action = Symbol();
+        actionInFlightRef.current = action;
+        const start = saveRef.current;
+        const owner = authUserRef.current.id;
+        const epoch = slotEntryEpochRef.current;
+        const stillActive = () => !sessionLockRef.current && actionInFlightRef.current === action &&
+          authUserRef.current?.id === owner && epoch === slotEntryEpochRef.current &&
+          saveRef.current?.slotIndex === start.slotIndex && saveRef.current.createdAt === start.createdAt;
         let actionSlotSave: SaveSlot | null = null;
         let actionExpectedVersion: number | undefined;
         try {
-          const flushed = await saveSync.flushIfDirty(saveRef.current);
-          if (sessionLockRef.current || !authUserRef.current || !saveRef.current) {
+          const flushed = await saveSync.flushIfDirty(start);
+          if (!stillActive() || !saveRef.current) {
             return null;
           }
           if (!flushed) {
@@ -2372,21 +2439,21 @@ export default function App() {
           actionExpectedVersion = expectedVersion;
 
           const res = await exec({ slotIndex: cur.slotIndex, expectedVersion });
-          if (sessionLockRef.current) {
+          if (!stillActive() || res.slotIndex !== cur.slotIndex || res.save.createdAt !== cur.createdAt) {
             return null;
           }
 
           const nextSave = ensureV3State(res.save);
+          if (!saveSync.adoptServerVersion(res.slotIndex, res.version, nextSave)) return null;
           saveRef.current = nextSave;
           setSave(nextSave);
           putMemorySlot(nextSave);
-          saveSync.adoptServerVersion(res.slotIndex, res.version, nextSave);
           if (res.quotaState) {
             quotaHookRef.current.adoptSnapshot(res.quotaState);
           }
           return res;
         } catch (err) {
-          if (sessionLockRef.current) {
+          if (!stillActive()) {
             return null;
           }
           if (isApiError(err)) {
@@ -2431,11 +2498,11 @@ export default function App() {
           showToast('网络开小差啦，请稍后再试！', 2600);
           return null;
         } finally {
-          actionInFlightRef.current = false;
+          if (actionInFlightRef.current === action) actionInFlightRef.current = null;
         }
       },
     };
-  }, [authUser, sessionLock, saveSync, showToast]);
+  }, [authUser, sessionLock, saveSync, showToast, putMemorySlot]);
 
   const effectiveBattleConfig = useMemo<BattleConfig | null>(() => {
     if (!battle) return null;
@@ -2604,10 +2671,18 @@ export default function App() {
     };
   }, [activeModal?.kind, storyFeatureMod, storyLoadRetrySeq, showToast]);
 
+  // An outstanding full-save response must not overwrite a new encounter.
+  const canEnterCapture = useCallback(() => {
+    if (battleRef.current || sessionLockRef.current || connectionLostRef.current || saveSync.hasConflict()) return false;
+    if (!actionInFlightRef.current && !returningToRosterRef.current) return true;
+    showToast('正在保存进度，请稍后再试。', 2200);
+    return false;
+  }, [saveSync, showToast]);
+
   const handleTriggerStoryBattle = useCallback(
     (hook: StoryBattleHook, episode: StoryEpisode) => {
       const cur = saveRef.current;
-      if (!cur) return;
+      if (!cur || (hook.kind === 'wild' && !canEnterCapture())) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('先恢复伙伴体力再来挑战剧情对手吧！');
         setActiveModal({ kind: 'heal_machine' });
@@ -2657,7 +2732,7 @@ export default function App() {
         storyBattle: { episodeId: episode.id, hookId: hook.id },
       });
     },
-    [showToast],
+    [canEnterCapture, showToast],
   );
 
   const currentMap = save ? MAPS[save.mapId] : MAPS.home;
@@ -2739,62 +2814,16 @@ export default function App() {
 
   // Complete a main quest step & grant authentic rewards (incl. Ch.2-7 counter starter!)
   const completeQuestStep = useCallback(
-    (quest: QuestStepDef, showLines = true) => {
+    (quest: QuestStepDef, rewards: 'pending' | 'granted' = 'pending') => {
       const applyRewards = () => {
         let giftedName: string | null = null;
-        updateSave((prev) => {
-          if (prev.completedQuests.includes(quest.id)) return prev;
-          let nextParty = prev.party.map((p) => ({ ...p }));
-          const nextStorage = prev.storage.map((p) => ({ ...p }));
-          let nextSeen = [...prev.seenSpecies];
-          let nextCaught = [...prev.caughtSpecies];
-
-          if (quest.rewards.expAll && quest.rewards.expAll > 0) {
-            nextParty = nextParty.map((p) => {
-              const copy = { ...p };
-              addExp(copy, quest.rewards.expAll!);
-              return copy;
-            });
-          }
-
-          if (quest.rewards.grantCounterStarter && !prev.flags.counterStarterGranted) {
-            const counterId = getStarterCounter(prev.starterId);
-            const counterDef = getSpecies(counterId);
-            giftedName = counterDef.name;
-            const secondStarter = createSpriteInstance(counterId, 12, {
-              crownTarget: 4,
-              nature: '平常',
-              caughtMap: '蓝星镇·协会嘉奖',
-              caughtDate: formatQuwanDate(false),
-            });
-            if (nextParty.length < MAX_PARTY_SIZE) {
-              nextParty.push(secondStarter);
-            } else {
-              nextStorage.push(secondStarter);
-            }
-            nextSeen = addUnique(nextSeen, counterId);
-            nextCaught = addUnique(nextCaught, counterId);
-          }
-
-          const nextFlags: SaveSlot['flags'] = {
-            ...prev.flags,
-            ...(quest.rewards.grantCounterStarter ? { counterStarterGranted: true } : {}),
-          };
-
-          return {
-            ...prev,
-            pearls: prev.pearls + quest.rewards.pearls,
-            stamps: prev.stamps + (quest.rewards.stamps ?? 0),
-            items: addItemsToInventory(prev.items, quest.rewards.items),
-            party: nextParty,
-            storage: nextStorage,
-            seenSpecies: nextSeen,
-            caughtSpecies: nextCaught,
-            completedQuests: [...prev.completedQuests, quest.id],
-            questIndex: Math.min(MAIN_QUESTS.length, prev.questIndex + 1),
-            flags: nextFlags,
-          };
-        });
+        if (rewards === 'pending') {
+          updateSave((prev) => {
+            const grant = grantQuestRewards(prev, quest);
+            giftedName = grant.giftedName;
+            return grant.save;
+          });
+        }
         audio.playSfx('badge');
         const bonusTxt = giftedName ? ` · 获赠克制副主宠【${giftedName}】Lv.12！` : '';
         showToast(`主线完成「${quest.title}」${bonusTxt}`, 4000);
@@ -2805,7 +2834,7 @@ export default function App() {
         );
       };
 
-      if (showLines && quest.completeDialogue.length > 0) {
+      if (quest.completeDialogue.length > 0) {
         setDialogue({
           lines: quest.completeDialogue,
           onDone: applyRewards,
@@ -2829,7 +2858,7 @@ export default function App() {
       if (cond.type === 'mega_evolve' && cur.stats.megaEvolutions > 0) ok = true;
       if (cond.type === 'defeat_boss' && cur.stats.bossesDefeated.includes(cond.speciesId)) ok = true;
       if (cond.type === 'choice' && Boolean(cur.flags[cond.flag])) ok = true;
-      if (ok) completeQuestStep(q, true);
+      if (ok) completeQuestStep(q);
     },
     [completeQuestStep],
   );
@@ -2970,7 +2999,7 @@ export default function App() {
   const handleEngageWild = useCallback(
     (payload: WildEncounterPayload) => {
       const cur = saveRef.current;
-      if (!cur) return;
+      if (!cur || !canEnterCapture()) return;
       const alive = cur.party.some((p) => p.hp > 0);
       if (!alive) {
         showToast('队伍体力耗尽啦，先打开治疗仪休息一下吧！');
@@ -3005,7 +3034,7 @@ export default function App() {
       setDialogue(null);
       setBattle({ config, tutorialMode: isCaptureTutorial ? 'capture' : undefined });
     },
-    [showToast, updateSave],
+    [canEnterCapture, showToast, updateSave],
   );
 
   const launchGymBattle = useCallback((gym: GymDef) => {
@@ -3043,7 +3072,7 @@ export default function App() {
   const launchBossBattle = useCallback(
     (speciesId: string, level: number, label?: string, isShiny = false) => {
       const cur = saveRef.current;
-      if (!cur) return;
+      if (!cur || !canEnterCapture()) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('先恢复全队体力再挑战传说精灵吧！');
         setActiveModal({ kind: 'heal_machine' });
@@ -3074,7 +3103,7 @@ export default function App() {
       setDialogue(null);
       setBattle({ config, bossSpeciesId: speciesId });
     },
-    [showToast],
+    [canEnterCapture, showToast],
   );
 
   // Direct click on hovering legendary displaySprites on Shenshou altar!
@@ -3113,6 +3142,7 @@ export default function App() {
   // Battle Center coach launch handler (returns false when blocked so callers skip daily-count deduction)
   const handleLaunchCenterMatch = useCallback(
     (payload: BattleCenterLaunchPayload): boolean => {
+      if (battleRef.current || sessionLockRef.current) return false;
       const hasOverride = Boolean(payload.playerOverrideTeam?.length);
       const cur = saveRef.current;
       const hasAlive = hasOverride
@@ -3246,7 +3276,7 @@ export default function App() {
   const handleStartDreamBattle = useCallback(
     (opts: { speciesId: string; level: number; weakenRatio: number }) => {
       const cur = saveRef.current;
-      if (!cur) return;
+      if (!cur || !canEnterCapture()) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('先用治疗仪恢复伙伴体力再进入幻梦空间吧！');
         setActiveModal({ kind: 'heal_machine' });
@@ -3279,11 +3309,12 @@ export default function App() {
         v3Activity: { kind: 'dream', speciesId: opts.speciesId },
       });
     },
-    [showToast],
+    [canEnterCapture, showToast],
   );
 
   const handleStartKingRoadBattle = useCallback(
     (stageIndex: number) => {
+      if (battleRef.current || sessionLockRef.current) return;
       const cur = saveRef.current;
       if (!cur) return;
       if (!cur.party.some((p) => p.hp > 0)) {
@@ -3383,10 +3414,10 @@ export default function App() {
   // Battle finish handler — pure state computation, ALL side effects outside setSave!
   // Also fixes V2 bug: never unconditionally blasts levelUp SFX on battle exit.
   const handleBattleFinish = useCallback(
-    (result: BattleResult) => {
+    (result: BattleResult, confirmCapture = false) => {
       const wrap = battle;
-      setBattle(null);
-      if (!wrap || sessionLockRef.current) return;
+      if (!wrap || battleRef.current !== wrap || sessionLockRef.current || captures.current.has(wrap)) return;
+      if (confirmCapture && (!authUserRef.current || !result.caughtSprite || saveSync.isFrozen() || saveSync.hasConflict())) return;
 
       const prev = saveRef.current;
       if (!prev) return;
@@ -3395,7 +3426,7 @@ export default function App() {
       const won = result.outcome === 'win' || result.outcome === 'caught';
       const usedOverride = Boolean(wrap.config.playerOverrideTeam);
       const prevStep = computeTutorialStep(hydratedPrev);
-      if (result.outcome === 'caught') {
+      if (result.outcome === 'caught' && !confirmCapture) {
         trackEvent('battle_catch', {
           mapId: hydratedPrev.mapId,
           tutorialStep: prevStep,
@@ -3798,158 +3829,223 @@ export default function App() {
         if (resHonor.leveledUp) vipLeveledTo = resHonor.newLevel;
       }
 
-      // Single pure write + immediate server sync (strict-mode safe!)
+      // The first catch, ball use, quest and rewards belong to the same save.
+      // Nothing about this transaction depends on dismissing a card or a line of dialogue.
+      const quest = MAIN_QUESTS[updated.questIndex];
+      const firstQuest = result.caughtSprite && quest?.id === 'q1_depart' &&
+        quest.condition.type === 'catch_count' && updated.caughtSpecies.length >= quest.condition.count &&
+        !updated.completedQuests.includes(quest.id) ? quest : null;
+      if (firstQuest) updated = grantQuestRewards(updated, firstQuest).save;
+
       saveRef.current = updated;
       setSave(updated);
       putMemorySlot(updated);
-      flushSaveNow(updated);
+      const account = authUserRef.current?.id;
+      const epoch = slotEntryEpochRef.current;
+      const sameCharacter = () => !sessionLockRef.current && slotEntryEpochRef.current === epoch &&
+        authUserRef.current?.id === account && saveRef.current?.createdAt === updated.createdAt &&
+        saveRef.current?.slotIndex === updated.slotIndex;
+      let closed = false;
+      const canFinish = () => !closed && battleRef.current === wrap && sameCharacter() && !saveSync.hasConflict();
+      const dismiss = (pendingEvolutions = result.pendingEvolveUids) => {
+        if (!canFinish()) return;
+        closed = true;
+        setBattle(null);
 
-      if (pendingMilestoneMails.length > 0 && authUserRef.current && !sessionLockRef.current) {
-        void Promise.allSettled(
-          pendingMilestoneMails.map((m) =>
-            deliverMilestoneMail(m.refKey, {
-              ...(m.title ? { title: m.title } : {}),
-              ...(m.body ? { body: m.body } : {}),
-            }),
-          ),
-        )
-          .then(() => refreshServerMails())
-          .catch(() => {});
-      }
+        if (pendingMilestoneMails.length > 0 && authUserRef.current && !sessionLockRef.current) {
+          void Promise.allSettled(
+            pendingMilestoneMails.map((m) =>
+              deliverMilestoneMail(m.refKey, {
+                ...(m.title ? { title: m.title } : {}),
+                ...(m.body ? { body: m.body } : {}),
+              }),
+            ),
+          )
+            .then(() => refreshServerMails())
+            .catch(() => {});
+        }
 
-      if (nextTianjiMatch !== undefined) {
-        setTianjiMatch(nextTianjiMatch);
-      }
+        if (nextTianjiMatch !== undefined) {
+          setTianjiMatch(nextTianjiMatch);
+        }
 
-      // Play levelUp ONLY for override battles where BattleStage didn't level the real party
-      // (fixes V2 bug where levelUp always blasted unconditionally on battle exit!).
-      if (won && usedOverride && overrideLeveledUp) {
-        audio.playSfx('levelUp');
-      }
-      if (playBadgeSfx) {
-        audio.playSfx('badge');
-      }
-
-      if (!pendingPickup && won && result.earnedItems.length > 0) {
-        const firstDrop = result.earnedItems[0];
-        pendingPickup = {
-          itemId: firstDrop.itemId,
-          itemName: ITEMS[firstDrop.itemId]?.name ?? firstDrop.itemId,
-          count: firstDrop.count,
-          destination: 'bag',
-        };
-      }
-
-      if (pendingPickup) {
-        showPickupToast(pendingPickup, 2600);
-      } else if (result.earnedPearls > 0 || result.earnedStamps > 0) {
-        showLootToast(
-          `${result.earnedPearls > 0 ? `+${result.earnedPearls.toLocaleString()} 珍珠` : ''}${result.earnedStamps > 0 ? ` · +${result.earnedStamps} 邮票` : ''} 已放入背包！`,
-          'bag',
-          3200,
-        );
-      }
-
-      if (unlockMsg) {
-        showUnlockBanner(unlockMsg, 3200);
-      } else if (vipLeveledTo !== null) {
-        showUnlockBanner(`荣誉特权晋升至 VIP ${vipLeveledTo}！`, 3000);
-      }
-
-      if (won && doubleGrowthActiveRef.current && result.earnedExp > 0) {
-        const dgNote = `双倍成长祝福生效（战斗经验 ×2，共 +${result.earnedExp.toLocaleString()} EXP）！`;
-        extraToast = extraToast ? `${extraToast} · ${dgNote}` : dgNote;
-      }
-
-      if (extraToast) {
-        showToast(extraToast, 3600);
-      } else if (result.outcome === 'lose') {
-        showToast('伙伴们已经免费休整完毕，整装再战吧！', 3000);
-      } else if (result.outcome === 'escape') {
-        showToast('顺利撤离战斗。', 1700);
-      }
-
-      window.setTimeout(() => {
-        if (completedWarmup) {
-          setDialogue({
-            lines: [
-              {
-                speaker: '小武',
-                speakerTitle: '邻居好友',
-                npcKey: 'xiaowu',
-                text: '哇，居然真的输给你了！我已经帮你的伙伴回满体力啦！',
-                mood: 'happy',
-              },
-              {
-                speaker: '小武',
-                speakerTitle: '邻居好友',
-                npcKey: 'xiaowu',
-                text: '快踩右下角的传送阵走出小屋，去 11 号公路收服你的第一只野生精灵吧！',
-              },
-            ],
-            onDone: () => checkAutoQuest(updated),
-          });
-        } else if (newBadgeEarned) {
-          const g = newBadgeEarned;
+        // Play levelUp ONLY for override battles where BattleStage didn't level the real party
+        // (fixes V2 bug where levelUp always blasted unconditionally on battle exit!).
+        if (won && usedOverride && overrideLeveledUp) {
+          audio.playSfx('levelUp');
+        }
+        if (playBadgeSfx) {
           audio.playSfx('badge');
-          setDialogue({
-            lines: g.victoryLines,
-            onDone: () => {
-              showToast(`获得【${g.badgeName}】！已挂上小屋勋章墙！`, 3800);
-              checkAutoQuest(updated);
-            },
-          });
-        } else {
-          checkAutoQuest(updated);
         }
 
-        if (result.pendingEvolveUids.length > 0 && !usedOverride) {
-          setEvolvePromptUid(result.pendingEvolveUids[0]);
+        if (!pendingPickup && won && result.earnedItems.length > 0) {
+          const firstDrop = result.earnedItems[0];
+          pendingPickup = {
+            itemId: firstDrop.itemId,
+            itemName: ITEMS[firstDrop.itemId]?.name ?? firstDrop.itemId,
+            count: firstDrop.count,
+            destination: 'bag',
+          };
         }
-      }, 120);
 
-      if (wrap.centerMeta && typeof wrap.centerMeta.subMode === 'string') {
-        const sub = wrap.centerMeta.subMode as BattleCenterMode;
-        if (sub === 'tianji' || sub === 'tower' || sub === 'king') {
-          window.setTimeout(() => setActiveModal({ kind: 'battle_center', mode: sub }), 240);
+        if (pendingPickup) {
+          showPickupToast(pendingPickup, 2600);
+        } else if (result.earnedPearls > 0 || result.earnedStamps > 0) {
+          showLootToast(
+            `${result.earnedPearls > 0 ? `+${result.earnedPearls.toLocaleString()} 珍珠` : ''}${result.earnedStamps > 0 ? ` · +${result.earnedStamps} 邮票` : ''} 已放入背包！`,
+            'bag',
+            3200,
+          );
         }
-      }
 
-      if (wrap.storyBattle) {
-        const { episodeId, hookId } = wrap.storyBattle;
-        if (won) {
-          void loadStoryFeature()
-            .then((mod) => {
-              setStoryFeatureMod((prevMod) => prevMod ?? mod);
-              updateSave((prevSave) => {
-                const base = mod.readSlotStory(prevSave);
-                const nextProg = mod.markStoryBattleWon(
-                  base,
+        if (unlockMsg) {
+          showUnlockBanner(unlockMsg, 3200);
+        } else if (vipLeveledTo !== null) {
+          showUnlockBanner(`荣誉特权晋升至 VIP ${vipLeveledTo}！`, 3000);
+        }
+
+        if (won && doubleGrowthActiveRef.current && result.earnedExp > 0) {
+          const dgNote = `双倍成长祝福生效（战斗经验 ×2，共 +${result.earnedExp.toLocaleString()} EXP）！`;
+          extraToast = extraToast ? `${extraToast} · ${dgNote}` : dgNote;
+        }
+
+        if (extraToast) {
+          showToast(extraToast, 3600);
+        } else if (result.outcome === 'lose') {
+          showToast('伙伴们已经免费休整完毕，整装再战吧！', 3000);
+        } else if (result.outcome === 'escape') {
+          showToast('顺利撤离战斗。', 1700);
+        }
+
+        window.setTimeout(() => {
+          if (!sameCharacter() || battleRef.current) return;
+          if (completedWarmup) {
+            setDialogue({
+              lines: [
+                {
+                  speaker: '小武',
+                  speakerTitle: '邻居好友',
+                  npcKey: 'xiaowu',
+                  text: '哇，居然真的输给你了！我已经帮你的伙伴回满体力啦！',
+                  mood: 'happy',
+                },
+                {
+                  speaker: '小武',
+                  speakerTitle: '邻居好友',
+                  npcKey: 'xiaowu',
+                  text: '快踩右下角的传送阵走出小屋，去 11 号公路收服你的第一只野生精灵吧！',
+                },
+              ],
+              onDone: () => checkAutoQuest(updated),
+            });
+          } else if (newBadgeEarned) {
+            const g = newBadgeEarned;
+            audio.playSfx('badge');
+            setDialogue({
+              lines: g.victoryLines,
+              onDone: () => {
+                showToast(`获得【${g.badgeName}】！已挂上小屋勋章墙！`, 3800);
+                checkAutoQuest(updated);
+              },
+            });
+          } else if (firstQuest) {
+            completeQuestStep(firstQuest, 'granted');
+          } else {
+            checkAutoQuest(updated);
+          }
+
+          if (pendingEvolutions.length > 0 && !usedOverride) {
+            setEvolvePromptUid(pendingEvolutions[0]);
+          }
+        }, 120);
+
+        if (wrap.centerMeta && typeof wrap.centerMeta.subMode === 'string') {
+          const sub = wrap.centerMeta.subMode as BattleCenterMode;
+          if (sub === 'tianji' || sub === 'tower' || sub === 'king') {
+            window.setTimeout(() => {
+              if (sameCharacter() && !battleRef.current) setActiveModal({ kind: 'battle_center', mode: sub });
+            }, 240);
+          }
+        }
+
+        if (wrap.storyBattle) {
+          const { episodeId, hookId } = wrap.storyBattle;
+          if (won) {
+            void loadStoryFeature()
+              .then((mod) => {
+                if (!sameCharacter()) return;
+                setStoryFeatureMod((prevMod) => prevMod ?? mod);
+                updateSave((prevSave) => {
+                  const base = mod.readSlotStory(prevSave);
+                  const nextProg = mod.markStoryBattleWon(
+                    base,
+                    episodeId,
+                    hookId,
+                    new Date().toISOString(),
+                  );
+                  return mod.writeSlotStory(prevSave, nextProg);
+                });
+                setActiveModal({
+                  kind: 'story',
                   episodeId,
-                  hookId,
-                  new Date().toISOString(),
-                );
-                return mod.writeSlotStory(prevSave, nextProg);
+                  initialPhase: 'post_battle',
+                });
+              })
+              .catch(() => {
+                showToast('剧情画卷加载有点慢，点右下角「冒险故事」即可继续哦！', 3200);
               });
+          } else {
+            window.setTimeout(() => {
+              if (!sameCharacter() || battleRef.current) return;
               setActiveModal({
                 kind: 'story',
                 episodeId,
-                initialPhase: 'post_battle',
+                initialPhase: 'battle',
               });
-            })
-            .catch(() => {
-              showToast('剧情画卷加载有点慢，点右下角「冒险故事」即可继续哦！', 3200);
-            });
-        } else {
-          window.setTimeout(() => {
-            setActiveModal({
-              kind: 'story',
-              episodeId,
-              initialPhase: 'battle',
-            });
-          }, 260);
+            }, 260);
+          }
         }
+      };
+
+      if (!confirmCapture) {
+        void flushSaveNow(updated);
+        dismiss();
+        return;
       }
+
+      const uid = result.caughtSprite!.uid;
+      const hasCapture = (slot: SaveSlot) => slot.createdAt === updated.createdAt &&
+        slot.stats.wildCaught >= updated.stats.wildCaught &&
+        (slot.party.some(p => p.uid === uid) || slot.storage.some(p => p.uid === uid)) &&
+        (!firstQuest || slot.completedQuests.includes(firstQuest.id));
+      return saveSync.confirmCheckpoint(updated, hasCapture).then(ok => {
+        if (!sameCharacter() || battleRef.current !== wrap || saveSync.hasConflict() || saveSync.isFrozen()) return;
+        if (!ok || !saveRef.current || !hasCapture(saveRef.current)) {
+          triggerSessionLock('unconfirmed', '收服还没确认，请重新选择训练师查看进度。');
+          return;
+        }
+        trackEvent('battle_catch', {
+          mapId: updated.mapId, tutorialStep: prevStep, meta: { mode: wrap.config.mode },
+        });
+        const updatePet: CaptureReceipt['updatePet'] = (petUid, change) => {
+          if (!canFinish()) return;
+          updateSave(prev => {
+            const index = prev.party.findIndex(pet => pet.uid === petUid);
+            if (index < 0) return prev;
+            const party = [...prev.party];
+            const pet = structuredClone(party[index]);
+            change(pet);
+            party[index] = pet;
+            return {
+              ...prev, party,
+              seenSpecies: addUnique(prev.seenSpecies, pet.speciesId),
+              caughtSpecies: addUnique(prev.caughtSpecies, pet.speciesId),
+            };
+          });
+          void flushSaveNow();
+        };
+        return { dismiss, updatePet };
+      });
     },
     [
       battle,
@@ -3959,9 +4055,25 @@ export default function App() {
       showPickupToast,
       showUnlockBanner,
       checkAutoQuest,
+      completeQuestStep,
+      saveSync,
+      flushSaveNow,
+      putMemorySlot,
+      updateSave,
+      triggerSessionLock,
       refreshServerMails,
     ],
   );
+
+  const confirmFirstCapture = battle?.config.canCatch && save?.stats.wildCaught === 0 && authUser && !reviewSandboxActive
+    ? (result: BattleResult) => {
+        const pending = captures.current.get(battle);
+        if (pending) return pending;
+        const checkpoint = handleBattleFinish(result, true) ?? Promise.resolve(undefined);
+        captures.current.set(battle, checkpoint);
+        return checkpoint;
+      }
+    : undefined;
 
   // Trigger Mega Evolution Cinema with TRUE signed stat deltas (zero fake Math.max(1)!)
   const handleRequestMegaEvo = useCallback(
@@ -4063,7 +4175,7 @@ export default function App() {
         if (q.condition.type === 'talk' && q.condition.npcId === npc.id) {
           setDialogue({
             lines: q.introDialogue,
-            onDone: () => completeQuestStep(q, true),
+            onDone: () => completeQuestStep(q),
           });
           return;
         }
@@ -4088,11 +4200,11 @@ export default function App() {
               if (ch.replyLines && ch.replyLines.length > 0) {
                 setDialogue({
                   lines: ch.replyLines,
-                  onDone: () => completeQuestStep(q, true),
+                  onDone: () => completeQuestStep(q),
                 });
               } else {
                 setDialogue(null);
-                completeQuestStep(q, true);
+                completeQuestStep(q);
               }
             },
           });
@@ -6418,6 +6530,7 @@ export default function App() {
                       setActiveModal(null);
                       setDialogue(null);
                       setBattle(null);
+                      setTianjiMatch(null);
                       setScreen('world');
                     },
                   });
@@ -6562,6 +6675,7 @@ export default function App() {
                         setSave(createdSave);
                         setActiveModal(null);
                         setBattle(null);
+                        setTianjiMatch(null);
                         setScreen('world');
                         showUnlockBanner(`获得初始伙伴【${starterName}】Lv.5！`, 2800);
                         showLootToast(
@@ -7903,7 +8017,22 @@ export default function App() {
                     battleMode={battle.config.mode}
                     hideItems={battle.config.hideItems}
                     onFinish={handleBattleFinish}
+                    confirmCapture={confirmFirstCapture}
                     onFallbackClassic={() => {
+                      if (battleRef.current !== battle || sessionLockRef.current) return;
+                      const pending = captures.current.get(battle);
+                      if (pending) {
+                        // A context loss must not restart a battle already being saved.
+                        void pending.then(receipt => {
+                          if (!receipt || battleRef.current !== battle || sessionLockRef.current || saveSync.hasConflict()) return;
+                          receipt.dismiss();
+                          setV2BattleEnabled(false);
+                        });
+                        return;
+                      }
+                      // Retire the old view before letting classic handle this encounter.
+                      battleRef.current = { ...battle };
+                      setBattle(battleRef.current);
                       setV2BattleEnabled(false);
                       showToast('当前设备图形环境受限，已自动切回经典轻量战斗画面。', 2800);
                     }}
@@ -7931,6 +8060,7 @@ export default function App() {
                     battleMode={battle.config.mode}
                     hideItems={battle.config.hideItems}
                     onFinish={handleBattleFinish}
+                    confirmCapture={confirmFirstCapture}
                     battleDebugRef={
                       import.meta.env.VITE_PROD_LOCKDOWN !== '1' ? battleDebugRef : undefined
                     }
@@ -8461,6 +8591,7 @@ export default function App() {
                         setActiveModal(null);
                         setDialogue(null);
                         setBattle(null);
+                        setTianjiMatch(null);
                         setScreen('login');
                       } catch {
                         if (!sessionLockRef.current) showToast('没能读取角色列表，请稍后再试。', 3200);
@@ -9139,7 +9270,9 @@ export default function App() {
 
                 <div className="sguard-gh-parchment">
                   <p id="sguard-reconnect-desc" className="sguard-gh-body">
-                    网络暂时断开了，已暂停冒险操作以保护你的进度不丢失。连接恢复后会自动回到游戏哦！
+                    {battle && captures.current.has(battle)
+                      ? '还在保存收服结果。先别关页面，连上后会自动重试。'
+                      : '网络暂时断开了，已暂停冒险操作以保护你的进度不丢失。连接恢复后会自动回到游戏哦！'}
                   </p>
                   <div className="sguard-gh-note">
                     <span className="sguard-gh-note-dot sguard-gh-note-dot--guard" aria-hidden="true" />
@@ -9239,7 +9372,7 @@ export default function App() {
                     <HandPaintedIcon name="warningSign" size={19} color="#2B1002" />
                   </span>
                   <h2 id="sguard-lock-title" className="sguard-gh-title">
-                    {sessionLock.kind === 'slot_retired'
+                    {sessionLock.kind === 'unconfirmed' ? '请核对冒险进度' : sessionLock.kind === 'slot_retired'
                       ? '角色已变更'
                       : sessionLock.kind === 'account_replaced' ? '账号已在别处登录' : '已在其他页面打开'}
                   </h2>
@@ -9247,7 +9380,7 @@ export default function App() {
 
                 <div className="sguard-gh-parchment">
                   <p id="sguard-lock-desc" className="sguard-gh-body">
-                    {sessionLock.kind === 'slot_retired'
+                    {sessionLock.kind === 'slot_retired' || sessionLock.kind === 'unconfirmed'
                       ? sessionLock.message
                       : sessionLock.kind === 'account_replaced'
                         ? '你的账号刚刚在另一台设备登录，当前连接已自动断开，以保护你的冒险进度不被覆盖。'
@@ -9258,10 +9391,10 @@ export default function App() {
                       <button
                         type="button"
                         className="sguard-gh-cta sguard-gh-cta--gold"
-                        onClick={sessionLock.kind === 'slot_retired' ? reselectAfterRetirement : handleReloginFromLock}
+                        onClick={sessionLock.kind === 'account_replaced' ? handleReloginFromLock : reselectFromServer}
                       >
                         <HandPaintedIcon name="exitDoor" size={18} color="#2B1002" />
-                        <span>{sessionLock.kind === 'slot_retired' ? '重新选择训练师' : '重新登录'}</span>
+                        <span>{sessionLock.kind === 'account_replaced' ? '重新登录' : '重新选择训练师'}</span>
                       </button>
                     ) : (
                       <button
