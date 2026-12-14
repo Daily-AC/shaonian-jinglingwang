@@ -1,5 +1,6 @@
 import type React from 'react';
 import type {
+  CaptureReceipt,
   ElementType,
   GymRank,
   LegendRank,
@@ -132,6 +133,8 @@ export interface BattleStageProps {
   timerEnabled?: boolean;
   onToggleTimer?: () => void;
   onFinish: (result: BattleResult) => void;
+  /** Commit once before celebrating a first capture. */
+  confirmCapture?: (result: BattleResult) => Promise<CaptureReceipt | undefined>;
   battleDebugRef?: React.MutableRefObject<BattleDebugHandle | null>;
   debugRef?: React.Ref<BattleDebugHandle>;
   tutorialMode?: 'xiaowu' | 'capture';

@@ -9,6 +9,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  CaptureReceipt,
   ElementType,
   LevelUpGain,
   SkillDef,
@@ -86,6 +87,7 @@ export interface BattleV2Props {
   preset: V2BattlePreset;
   onExit: () => void;
   onComplete?: (result: V2BattleCompleteResult) => void | false;
+  confirmCapture?: (result: V2BattleCompleteResult) => Promise<CaptureReceipt | undefined>;
   onVictoryContinue?: () => void;
   onRetry?: () => void;
   onOpenEvAllocator?: () => void;
@@ -232,6 +234,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   preset,
   onExit,
   onComplete,
+  confirmCapture,
   onVictoryContinue,
   onRetry,
   onOpenEvAllocator,
@@ -342,6 +345,9 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     heroPet: SpriteInstance;
   } | null>(null);
   const emittedCompleteRef = useRef(false);
+  const captureReceipt = useRef<CaptureReceipt | null>(null);
+  const stageFailed = useRef(false);
+  const [waitingForSave, setWaitingForSave] = useState(false);
 
   const [bag, setBag] = useState<V2BattleBagSlot[]>(() => preset.initialBag.map((b) => ({ ...b })));
   const [turn, setTurn] = useState(1);
@@ -357,7 +363,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const [pvpSecondsLeft, setPvpSecondsLeft] = useState<number | null>(preset.turnTimerSec);
   const skipCaptureRef = useRef<(() => void) | null>(null);
 
-  const { busy: animating, runLocked } = useV2ActionLock();
+  const { busy, runLocked } = useV2ActionLock();
+  const animating = busy || waitingForSave;
 
   // Mutable refs for sequential async turn resolution without stale closures
   const playerPartyRef = useRef(playerParty);
@@ -393,9 +400,11 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     setLoadProgress({ percent: 10, label: '正在准备战斗舞台…' });
     setErrorMsg(null);
 
+    stageFailed.current = false;
     const reportStageError = (reason: string) => {
       if (cancelled || errorReported) return;
       errorReported = true;
+      stageFailed.current = true;
       bootSettled = true;
       window.clearTimeout(bootWatchdog);
       setStageStatus('error');
@@ -978,6 +987,128 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     ],
   );
 
+  // Compute victory/capture EXP, level-ups, and reward payload ONCE when battle resolves
+  const ensureVictorySettlement = useCallback((isCaught = outcome === 'captured') => {
+    if (settlementRef.current) return settlementRef.current;
+    const baseExp = enemyPartyRef.current.reduce(
+      (sum, ep) => sum + calcBattleExpReward(ep, preset.mode === 'gym', preset.mode === 'boss'),
+      0,
+    );
+    const earnedExp = Math.max(1, Math.round(baseExp * (preset.rewardExpMult ?? 1)));
+    const earnedPearls =
+      preset.rewardPearls !== undefined
+        ? preset.rewardPearls
+        : calcPearlReward(enemyFighterRef.current.instance.level, preset.mode === 'boss');
+    const earnedStamps = preset.rewardStamps ?? 0;
+    const earnedItems = preset.rewardItems ? preset.rewardItems.map((it) => ({ ...it })) : [];
+
+    const updatedParty = playerPartyRef.current.map((pet) => ({
+      ...pet,
+      ivs: { ...pet.ivs },
+      evs: { ...pet.evs },
+      skillIds: [...pet.skillIds],
+      learnedSkillIds: [...pet.learnedSkillIds],
+      skillPps: { ...pet.skillPps },
+      charms: [...pet.charms],
+    }));
+    const preExpLead = updatedParty[playerIdxRef.current] ?? updatedParty[0] ?? playerFighterRef.current.instance;
+    const preExpHeroPet: SpriteInstance = {
+      ...preExpLead,
+      ivs: { ...preExpLead.ivs },
+      evs: { ...preExpLead.evs },
+      skillIds: [...preExpLead.skillIds],
+      learnedSkillIds: [...preExpLead.learnedSkillIds],
+      skillPps: { ...preExpLead.skillPps },
+      charms: [...preExpLead.charms],
+    };
+
+    const pendingEvolveUids: string[] = [];
+    let anyLeveledUp = false;
+    let leadLevelUp: LevelUpGain | null = null;
+
+    if (!preset.isOverrideTeam) {
+      for (let i = 0; i < updatedParty.length; i += 1) {
+        const pet = updatedParty[i]!;
+        if (pet.hp <= 0) continue;
+        const share = i === playerIdxRef.current ? earnedExp : Math.max(1, Math.round(earnedExp * 0.4));
+        const gain = addExp(pet, share, playerCostumeBonus);
+        if (gain) {
+          anyLeveledUp = true;
+          if (i === playerIdxRef.current) {
+            leadLevelUp = gain;
+          }
+          const petSp = getSpecies(pet.speciesId);
+          if (petSp.evolvesTo && petSp.evolveLevel && pet.level >= petSp.evolveLevel) {
+            pendingEvolveUids.push(pet.uid);
+          }
+        }
+      }
+    }
+
+    const computed = {
+      outcome: (isCaught ? 'caught' : 'win') as 'win' | 'caught',
+      preExpHeroPet,
+      updatedParty,
+      earnedExp,
+      earnedPearls,
+      earnedStamps,
+      earnedItems,
+      pendingEvolveUids,
+      anyLeveledUp,
+      leadLevelUp,
+      heroPet: updatedParty[playerIdxRef.current] ?? updatedParty[0] ?? playerFighterRef.current.instance,
+    };
+    settlementRef.current = computed;
+    return computed;
+  }, [outcome, playerCostumeBonus, preset]);
+
+  const victoryResult = useCallback(
+    (finalOutcome: 'win' | 'caught'): V2BattleCompleteResult => {
+      const turnsPlayed = turnRef.current;
+      const playerDeaths = playerDeathsRef.current;
+      const consumedItems = { ...consumedItemsRef.current };
+      const kind = preset.battleKind ?? preset.mode;
+
+      const s = ensureVictorySettlement(finalOutcome === 'caught');
+      const gymRank =
+        kind === 'gym'
+          ? turnsPlayed <= 5 && playerDeaths === 0
+            ? ('3A' as const)
+            : turnsPlayed <= 10
+              ? ('2A' as const)
+              : ('A' as const)
+          : undefined;
+      const legendRank =
+        kind === 'legend'
+          ? playerDeaths === 0
+            ? 'S'
+            : playerDeaths <= 2
+              ? 'A'
+              : 'B'
+          : undefined;
+      return {
+        outcome: finalOutcome,
+        updatedParty: s.updatedParty,
+        caughtSprite:
+          finalOutcome === 'caught' ? { ...enemyFighterRef.current.instance } : undefined,
+        caughtBallId: finalOutcome === 'caught' ? caughtBallIdRef.current : undefined,
+        consumedItems,
+        earnedPearls: s.earnedPearls,
+        earnedStamps: s.earnedStamps,
+        earnedExp: s.earnedExp,
+        earnedItems: s.earnedItems,
+        pendingEvolveUids: s.pendingEvolveUids,
+        turnsPlayed,
+        turns: turnsPlayed,
+        playerDeaths,
+        gymRank,
+        legendRank,
+        anyLeveledUp: s.anyLeveledUp,
+      };
+    },
+    [ensureVictorySettlement, preset.battleKind, preset.mode],
+  );
+
   const handleUseBattleItem = useCallback(
     (itemId: string) => {
       if (outcome !== 'none' || !stageRef.current || preset.forbidItems) return;
@@ -1009,6 +1140,16 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             status: target.status,
             guaranteed: Boolean(item.guaranteedCatch || tutorialGuarantee),
           });
+          if (catchRes.caught && confirmCapture) {
+            // Even the animation announces success. Wait before starting it.
+            caughtBallIdRef.current = item.id;
+            setNarration('正在记录新伙伴，请稍等…');
+            setWaitingForSave(true);
+            const receipt = await confirmCapture(victoryResult('caught'));
+            if (!receipt || !stageRef.current || stageFailed.current) return;
+            setWaitingForSave(false);
+            captureReceipt.current = receipt;
+          }
           setCapturing(true);
           setNarration(
             item.guaranteedCatch || tutorialGuarantee
@@ -1038,6 +1179,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             setCapturing(false);
           }
 
+          if (stageFailed.current || !stageRef.current) return;
           if (catchRes.caught) {
             caughtBallIdRef.current = item.id;
             setCapturedBallPath(item.iconPath ?? './assets/items/ball_normal.png');
@@ -1122,6 +1264,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     [
       bag,
       canCatchEnemy,
+      confirmCapture,
+      victoryResult,
       executeSingleAction,
       outcome,
       playerCostumeBonus,
@@ -1135,126 +1279,20 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     ],
   );
 
-  // Compute victory/capture EXP, level-ups, and reward payload ONCE when battle resolves
-  const ensureVictorySettlement = useCallback(() => {
-    if (settlementRef.current) return settlementRef.current;
-    const isCaught = outcome === 'captured';
-    const baseExp = enemyPartyRef.current.reduce(
-      (sum, ep) => sum + calcBattleExpReward(ep, preset.mode === 'gym', preset.mode === 'boss'),
-      0,
-    );
-    const earnedExp = Math.max(1, Math.round(baseExp * (preset.rewardExpMult ?? 1)));
-    const earnedPearls =
-      preset.rewardPearls !== undefined
-        ? preset.rewardPearls
-        : calcPearlReward(enemyFighterRef.current.instance.level, preset.mode === 'boss');
-    const earnedStamps = preset.rewardStamps ?? 0;
-    const earnedItems = preset.rewardItems ? preset.rewardItems.map((it) => ({ ...it })) : [];
-
-    const updatedParty = playerPartyRef.current.map((pet) => ({
-      ...pet,
-      ivs: { ...pet.ivs },
-      evs: { ...pet.evs },
-      skillIds: [...pet.skillIds],
-      skillPps: { ...pet.skillPps },
-      charms: [...pet.charms],
-    }));
-    const preExpLead = updatedParty[playerIdxRef.current] ?? updatedParty[0] ?? playerFighterRef.current.instance;
-    const preExpHeroPet: SpriteInstance = {
-      ...preExpLead,
-      ivs: { ...preExpLead.ivs },
-      evs: { ...preExpLead.evs },
-      skillIds: [...preExpLead.skillIds],
-      skillPps: { ...preExpLead.skillPps },
-      charms: [...preExpLead.charms],
-    };
-
-    const pendingEvolveUids: string[] = [];
-    let anyLeveledUp = false;
-    let leadLevelUp: LevelUpGain | null = null;
-
-    if (!preset.isOverrideTeam) {
-      for (let i = 0; i < updatedParty.length; i += 1) {
-        const pet = updatedParty[i]!;
-        if (pet.hp <= 0) continue;
-        const share = i === playerIdxRef.current ? earnedExp : Math.max(1, Math.round(earnedExp * 0.4));
-        const gain = addExp(pet, share, playerCostumeBonus);
-        if (gain) {
-          anyLeveledUp = true;
-          if (i === playerIdxRef.current) {
-            leadLevelUp = gain;
-          }
-          const petSp = getSpecies(pet.speciesId);
-          if (petSp.evolvesTo && petSp.evolveLevel && pet.level >= petSp.evolveLevel) {
-            pendingEvolveUids.push(pet.uid);
-          }
-        }
-      }
-    }
-
-    const computed = {
-      outcome: (isCaught ? 'caught' : 'win') as 'win' | 'caught',
-      preExpHeroPet,
-      updatedParty,
-      earnedExp,
-      earnedPearls,
-      earnedStamps,
-      earnedItems,
-      pendingEvolveUids,
-      anyLeveledUp,
-      leadLevelUp,
-      heroPet: updatedParty[playerIdxRef.current] ?? updatedParty[0] ?? playerFighterRef.current.instance,
-    };
-    settlementRef.current = computed;
-    return computed;
-  }, [outcome, playerCostumeBonus, preset]);
-
   const emitBattleResult = useCallback(
     (finalOutcome: 'win' | 'lose' | 'caught' | 'escape') => {
       if (emittedCompleteRef.current) return false;
       emittedCompleteRef.current = true;
+      if (finalOutcome === 'caught' && captureReceipt.current) {
+        captureReceipt.current.dismiss();
+        return true;
+      }
       const turnsPlayed = turnRef.current;
       const playerDeaths = playerDeathsRef.current;
       const consumedItems = { ...consumedItemsRef.current };
-      const kind = preset.battleKind ?? preset.mode;
 
       if (finalOutcome === 'win' || finalOutcome === 'caught') {
-        const s = ensureVictorySettlement();
-        const gymRank =
-          kind === 'gym'
-            ? turnsPlayed <= 5 && playerDeaths === 0
-              ? ('3A' as const)
-              : turnsPlayed <= 10
-                ? ('2A' as const)
-                : ('A' as const)
-            : undefined;
-        const legendRank =
-          kind === 'legend'
-            ? playerDeaths === 0
-              ? 'S'
-              : playerDeaths <= 2
-                ? 'A'
-                : 'B'
-            : undefined;
-        const result: V2BattleCompleteResult = {
-          outcome: finalOutcome,
-          updatedParty: s.updatedParty,
-          caughtSprite:
-            finalOutcome === 'caught' ? { ...enemyFighterRef.current.instance } : undefined,
-          caughtBallId: finalOutcome === 'caught' ? caughtBallIdRef.current : undefined,
-          consumedItems,
-          earnedPearls: s.earnedPearls,
-          earnedStamps: s.earnedStamps,
-          earnedExp: s.earnedExp,
-          earnedItems: s.earnedItems,
-          pendingEvolveUids: s.pendingEvolveUids,
-          turnsPlayed,
-          turns: turnsPlayed,
-          playerDeaths,
-          gymRank,
-          legendRank,
-          anyLeveledUp: s.anyLeveledUp,
-        };
+        const result = victoryResult(finalOutcome);
         if (onComplete) return onComplete(result) !== false;
         if (onVictoryContinue) {
           onVictoryContinue();
@@ -1284,7 +1322,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       }
       onExit();
     },
-    [ensureVictorySettlement, onComplete, onExit, onVictoryContinue, preset.battleKind, preset.mode],
+    [onComplete, onExit, onVictoryContinue, victoryResult],
   );
 
   // ESC Escape Hatch stack: 1. Close confirm dialog -> 2. Skip capture anim -> 3. Return Bag/Party to Fight -> 4. Open exit confirm
@@ -1305,7 +1343,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   );
   useV2EscapeHatch(
     'v2-battle-exit-prompt',
-    !confirmExitOpen && !capturing && trayTab === 'fight' && outcome === 'none',
+    !confirmExitOpen && !capturing && !animating && trayTab === 'fight' && outcome === 'none',
     () => setConfirmExitOpen(true),
     28,
   );
@@ -2083,6 +2121,11 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                   : undefined
               }
               onUpdateHeroSkills={(nextSkillIds) => {
+                captureReceipt.current?.updatePet(s.heroPet.uid, pet => {
+                  // Keep skills learned from the quest after the battle reward.
+                  const extra = pet.skillIds.slice(nextSkillIds.length).filter(id => !nextSkillIds.includes(id));
+                  pet.skillIds = [...nextSkillIds, ...extra].slice(0, 4);
+                });
                 if (settlementRef.current) {
                   settlementRef.current = {
                     ...settlementRef.current,
@@ -2158,7 +2201,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       )}
 
       {/* Graceful Degradation & Recovery Overlay */}
-      {stageStatus === 'error' && errorMsg && (
+      {stageStatus === 'error' && errorMsg && !onStageError && (
         <div className="v2-bat-modal-backdrop" role="alertdialog" aria-modal="true">
           <div className="v2-bat-modal-shell">
             <div className="v2-bat-modal-ribbon" aria-hidden="true">

@@ -6594,6 +6594,12 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   const [tab, setTab] = useState<ActivityHubTab>(initialTab);
   const [weakenBoss, setWeakenBoss] = useState(false);
   const [kingRoadBusy, setKingRoadBusy] = useState(false);
+  // The previous modal must not start a fight after a new encounter or login.
+  const activePanel = useRef(false);
+  useEffect(() => {
+    activePanel.current = true;
+    return () => { activePanel.current = false; };
+  }, []);
   const [flipBusy, setFlipBusy] = useState(false);
   const [dreamBusy, setDreamBusy] = useState(false);
   const [dragonBusy, setDragonBusy] = useState(false);
@@ -6757,6 +6763,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       setKingRoadBusy(true);
       try {
         const res = await quota!.consume('king_road_300k', 1);
+        if (!activePanel.current) return;
         if (!res) {
           onToast('本周精灵王之路历练次数不足，可使用重置券补充次数哦！');
           return;

@@ -6,6 +6,7 @@
  * All feedback and telemetry are confined to a temporary local SQLite instance.
  */
 import fs from 'node:fs';
+import { calcBattleExpReward, calcPearlReward, expForLevel } from '../src/engine/core.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -885,13 +886,46 @@ async function main() {
   assertCheck('first_catch_weakened_and_alive', hp >= 1 && hp <= initialHp / 2, { initialHp, hp });
   await evalJs(`document.querySelector('[data-v2-hex=bag]').click()`);
   await requireScreen(`document.querySelector('[data-v2-bag-item=ball_normal]:not(:disabled)')`, 'first_ball');
+  // The very first visible success must be safe to reload. Do not wait for
+  // Continue or a later autosave, and do not read the local React snapshot.
+  const readCheckpoint = () => evalJs(`(async () => {
+    const response = await fetch('/api/save/0', {cache: 'no-store'});
+    if (!response.ok) throw new Error('Cannot read back the first catch');
+    const {save} = await response.json();
+    return {
+      team: save.party.map(p => [p.uid, p.speciesId, p.level, p.exp]),
+      dex: save.caughtSpecies, count: save.stats.wildCaught, balls: save.items.ball_normal,
+      potions: save.items.potion_small, pearls: save.pearls, stamps: save.stamps, quest: save.questIndex,
+      grants: save.completedQuests.filter(id => id === 'q1_depart').length,
+    };
+  })()`);
+  const beforeCatch = await readCheckpoint();
+  const level = await evalJs(`Number(document.querySelector('.v2-bat-tab-socket--enemy .v2-bat-lv').textContent.slice(3))`);
   await evalJs(`document.querySelector('[data-v2-bag-item=ball_normal]').click()`);
   await requireScreen(`document.querySelector('[data-v2-outcome=captured]')`, 'first_capture');
+  const atCard = await readCheckpoint();
+  assertCheck('capture_committed_before_continue', atCard.team.length === 2 &&
+    atCard.team[0][0] === starter[0]?.uid && atCard.count === 1 && atCard.dex.includes(atCard.team[1][1]) &&
+    atCard.grants === 1 && atCard.quest === 1 && atCard.balls === 9,
+    { members: atCard.team.length, count: atCard.count, grants: atCard.grants, balls: atCard.balls });
+  const totalExp = ([, , lv, exp]) => {
+    for (let i = 1; i < lv; i++) exp += expForLevel(i);
+    return exp;
+  };
+  const caught = atCard.team[1];
+  const battleExp = calcBattleExpReward({ speciesId: 'mianmianqiu', level });
+  assertCheck('first_catch_rewards_once', caught?.[1] === 'mianmianqiu' &&
+    atCard.pearls - beforeCatch.pearls === 2000 + calcPearlReward(level) &&
+    atCard.stamps - beforeCatch.stamps === 2 && atCard.potions - beforeCatch.potions === 3 &&
+    totalExp(atCard.team[0]) - totalExp(beforeCatch.team[0]) === battleExp + 260 &&
+    totalExp(caught) - totalExp([null, null, level, 0]) === 260);
   await sleep(1400);
   await snapStage('step2_first_capture.png');
   await clickByText(evalJs, '继续冒险');
   await requireScreen(`document.querySelector('.hud-map-pill')`, 'capture_return');
-  await sleep(750);
+  await requireScreen(`document.querySelector('.w24-dlg-box')?.innerText.includes('干得漂亮')`, 'first_congratulations');
+  assertCheck('first_grant_during_dialogue', JSON.stringify(await readCheckpoint()) === JSON.stringify(atCard));
+  await snapStage('step2_first_dialogue.png');
   await dismissAllDialogues(evalJs);
 
   const party = await readParty();
@@ -1009,6 +1043,8 @@ async function main() {
   await clickByText(evalJs, '快速进入');
   await requireScreen(`document.querySelector('canvas[aria-label*="公路"]')`, 'reload_world', 25000);
   const reloaded = await readParty();
+  assertCheck('first_catch_and_grant_stable_after_reload',
+    JSON.stringify(await readCheckpoint()) === JSON.stringify(atCard));
   assertCheck('first_catch_restored_after_reload', JSON.stringify(reloaded) === JSON.stringify(party));
   await dismissAllDialogues(evalJs);
   await checkCaptureGuide('capture_guide_after_reload', false);

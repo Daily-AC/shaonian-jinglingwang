@@ -17,6 +17,7 @@ import {
 } from '../data/typeChart.ts';
 import { getNature, ITEMS } from '../data/world.ts';
 import type {
+  CaptureReceipt,
   BattleStatKey,
   ElementType,
   GymRank,
@@ -1110,6 +1111,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   timerEnabled,
   onToggleTimer,
   onFinish,
+  confirmCapture,
   battleDebugRef,
   debugRef,
   tutorialMode,
@@ -1262,6 +1264,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const skipWaitRef = useRef<(() => void) | null>(null);
   const introFastFwdRef = useRef(false);
   const finishedOnceRef = useRef(false);
+  const captureReceipt = useRef<CaptureReceipt | null>(null);
+  const dexBeforeBattle = useRef(caughtSpecies ?? party.map(pet => pet.speciesId));
   const evoIntervalRef = useRef<number | null>(null);
   const prevLowHpRef = useRef({ player: false, enemy: false });
   const pSleepTurnsRef = useRef(0);
@@ -1518,6 +1522,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     [config.playerOverrideTeam, config.rewardExpMult, costumeBonus, isTrainerOrGym, syncTeams],
   );
 
+  const victoryPearls = useCallback(() => {
+    const avgLv = eTeamRef.current.reduce((a, s) => a + s.level, 0) / Math.max(1, eTeamRef.current.length);
+    return config.rewardPearls ?? calcPearlReward(avgLv, isTrainerOrGym);
+  }, [config.rewardPearls, isTrainerOrGym]);
+
   const openResultScreen = useCallback(
     (finalOutcome: 'win' | 'lose' | 'caught' | 'escape', caught?: SpriteInstance) => {
       resetCamera();
@@ -1548,7 +1557,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       }
 
       const won = finalOutcome === 'win' || finalOutcome === 'caught';
-      const avgLv = eTeamRef.current.reduce((a, s) => a + s.level, 0) / Math.max(1, eTeamRef.current.length);
       const computedGymRank = won && isGymBattle ? evaluateGymRank(turnRef.current, playerDeathsRef.current) : undefined;
       const computedLegendRank = won && isLegendBattle ? evaluateLegendRank(turnRef.current, playerDeathsRef.current) : undefined;
 
@@ -1558,7 +1566,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       setCaughtSprite(caught);
       setResultGymRank(computedGymRank);
       setResultLegendRank(computedLegendRank);
-      setEarnedPearls(won ? (config.rewardPearls ?? calcPearlReward(avgLv, isTrainerOrGym)) : 0);
+      setEarnedPearls(won ? victoryPearls() : 0);
       setEarnedStamps(won ? (config.rewardStamps ?? 0) : 0);
       setEarnedExpTotal(expTotalRef.current);
       setEarnedItems(won ? (config.rewardItems ?? []) : []);
@@ -1612,7 +1620,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         }, finalOutcome === 'win' ? 280 : 120);
       }
     },
-    [config, isGymBattle, isLegendBattle, isTrainerOrGym, onFinish, resetCamera],
+    [config, isGymBattle, isLegendBattle, victoryPearls, onFinish, resetCamera],
   );
 
   const commitFinish = useCallback(
@@ -1620,6 +1628,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       if (finishedOnceRef.current || !outcome) return;
       finishedOnceRef.current = true;
       audio.playSfx('click');
+      if (captureReceipt.current) {
+        captureReceipt.current.dismiss(evoUidsOverride ?? pendingEvolveUids);
+        return;
+      }
       const anyLeveledUp = mergedGains.some((g) => g.gain !== null);
       onFinish({
         outcome,
@@ -2448,6 +2460,28 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         }
 
         if (roll.caught) {
+          awardExpForEnemy(eCur, true);
+          if (confirmCapture) {
+            setLogText('正在记录新伙伴，请稍等…');
+            const receipt = await confirmCapture({
+              outcome: 'caught',
+              updatedParty: pTeamRef.current.map(cloneSprite),
+              caughtSprite: cloneSprite(eCur),
+              caughtBallId: item.id,
+              consumedItems: { ...consumedRef.current },
+              earnedPearls: victoryPearls(),
+              earnedStamps: config.rewardStamps ?? 0,
+              earnedExp: expTotalRef.current,
+              earnedItems: config.rewardItems ?? [],
+              pendingEvolveUids: Array.from(pendingEvoSetRef.current),
+              turnsPlayed: turnRef.current,
+              turns: turnRef.current,
+              playerDeaths: playerDeathsRef.current,
+              anyLeveledUp: Object.values(gainsMapRef.current).some(g => g.gain !== null),
+            });
+            if (!receipt || !mountedRef.current) return;
+            captureReceipt.current = receipt;
+          }
           audio.playSfx('catchSuccess');
           addTrauma(0.24);
           setCaptureVis((p) => (p ? { ...p, stage: 'caught', flash: true } : p));
@@ -2456,7 +2490,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               ? `队伍已满，【${eName}】已安全送入精灵仓库！`
               : `太棒了！成功收服了【${eName}】！`,
           );
-          awardExpForEnemy(eCur, true);
           await wait(860);
           openResultScreen('caught', cloneSprite(eCur));
           return;
@@ -2477,7 +2510,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (!(err instanceof AbortWaitError)) throw err;
       }
     },
-    [addTrauma, awardExpForEnemy, canCatchNow, consumeOneItem, finishEnemyReplyTurn, openResultScreen, resetCamera, tutorialMode, wait],
+    [addTrauma, awardExpForEnemy, canCatchNow, confirmCapture, config.rewardItems, config.rewardStamps,
+      consumeOneItem, finishEnemyReplyTurn, openResultScreen, resetCamera, tutorialMode, victoryPearls, wait],
   );
 
   const handleApplyItemToAlly = useCallback(
@@ -2884,8 +2918,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       if (head && replaceIdx !== null) {
         const sp = pTeamRef.current.find((m) => m.uid === head.uid);
         if (sp && replaceIdx >= 0 && replaceIdx < sp.skillIds.length) {
-          sp.skillIds[replaceIdx] = head.newSkillId;
-          sp.skillPps[head.newSkillId] = getSkill(head.newSkillId).pp;
+          const apply = (pet: SpriteInstance) => {
+            pet.skillIds[replaceIdx] = head.newSkillId;
+            pet.skillPps[head.newSkillId] = getSkill(head.newSkillId).pp;
+          };
+          apply(sp);
+          captureReceipt.current?.updatePet(sp.uid, apply);
           syncTeams();
         }
         audio.playSfx('levelUp');
@@ -2921,7 +2959,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       let beforeStats: Stats | undefined;
       let afterStats: Stats | undefined;
       if (sp) {
-        const res = evolveSprite(sp, activeEvo.toSpeciesId, costumeBonus);
+        const apply = (pet: SpriteInstance) => evolveSprite(pet, activeEvo.toSpeciesId, costumeBonus);
+        const res = apply(sp);
+        captureReceipt.current?.updatePet(sp.uid, apply);
         beforeStats = res.before;
         afterStats = res.after;
         syncTeams();
@@ -4167,9 +4207,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             const capSp = getSpecies(caughtSprite.speciesId);
             const caughtIsShiny = isSpriteShiny(caughtSprite);
             const ballDef = ITEMS[lastThrownBallId] ?? ITEMS.ball_normal;
-            const isNewDex = caughtSpecies
-              ? !caughtSpecies.includes(caughtSprite.speciesId)
-              : !party.some((p) => p.speciesId === caughtSprite.speciesId);
+            const isNewDex = !dexBeforeBattle.current.includes(caughtSprite.speciesId);
             const sentToStorage = playerTeam.length >= MAX_PARTY_SIZE;
             const natDelta = formatNatureDelta(caughtSprite.nature);
             return (

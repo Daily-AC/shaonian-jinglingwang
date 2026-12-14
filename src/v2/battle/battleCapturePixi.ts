@@ -74,6 +74,7 @@ export interface BattleCaptureContext {
   getDefender: () => FighterVisualRef | null;
   loadBallTexture: (path: string) => Promise<Texture | null>;
   onTimelineReady?: (skipFn: () => void) => void;
+  signal: AbortSignal;
 }
 
 // ============================================================================
@@ -502,7 +503,7 @@ export async function playBattleCaptureChoreography(
 ): Promise<void> {
   const defender = ctx.getDefender();
   const ballTex = await ctx.loadBallTexture(cue.ballAssetPath);
-  if (!defender || !ballTex) return;
+  if (ctx.signal.aborted || !defender || !ballTex) return;
 
   const reduced = ctx.quality.reducedMotionActive;
   const lowTier = ctx.quality.tier === 'low';
@@ -537,8 +538,13 @@ export async function playBattleCaptureChoreography(
   };
 
   await new Promise<void>((resolve) => {
+    const cancel = () => {
+      tl.kill();
+      resolve();
+    };
     const tl = createV2Timeline({
       onComplete: () => {
+        ctx.signal.removeEventListener('abort', cancel);
         clearLayers();
         ctx.cameraRig.scale.set(1);
         ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
@@ -558,6 +564,9 @@ export async function playBattleCaptureChoreography(
         resolve();
       },
     });
+
+    // Nested tweens must stop before the retiring renderer destroys their targets.
+    ctx.signal.addEventListener('abort', cancel, { once: true });
 
     // Expose clean skip/fast-forward Escape Hatch to React host
     ctx.onTimelineReady?.(() => {
