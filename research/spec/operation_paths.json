@@ -102,7 +102,7 @@
       "steps": [
         { "step": 1, "screen": "SPLASH", "action": "点击居中发光金齿轮「开始 START」", "targetControl": "btn_start_gear", "outcome": "进入登录选槽页", "feedback": "齿轮微转+开场音效" },
         { "step": 2, "screen": "LOGIN", "action": "选空存档槽或已有 8 位趣丸号", "targetControl": "save_slot_card", "outcome": "进入选服页", "feedback": "槽位高亮" },
-        { "step": 3, "screen": "SERVER", "action": "选择 0001~0008 服务器", "targetControl": "server_btn", "outcome": "9 球平滑遮罩加载", "feedback": "9 球依次点亮 0→100%" },
+        { "step": 3, "screen": "SERVER", "action": "选择 0001~0008 服务器", "targetControl": "server_btn", "outcome": "加载地图", "feedback": "九格精灵球与百分比，91% 帧最后一格部分填充" },
         { "step": 4, "screen": "PROLOGUE", "action": "观看星空地球开场动画（可跳过）", "targetControl": "prologue_video", "outcome": "进入创角盖章页", "feedback": "H3 原声" },
         { "step": 5, "screen": "REGISTER", "action": "选男女形象 + 输入昵称 → 盖章领趣丸号", "targetControl": "btn_stamp", "outcome": "进入三选一主宠", "feedback": "盖章动效" },
         { "step": 6, "screen": "STARTER", "action": "点选 幼芽鹿 / 火芯兔 / 波波熊（预览进化表）→ 确认", "targetControl": "starter_card", "outcome": "进入源深镇·我的小屋", "feedback": "欢呼立绘" },
