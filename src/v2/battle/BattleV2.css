@@ -149,7 +149,7 @@
   height: 100%;
   object-fit: fill;
   pointer-events: none;
-  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 2px 0 rgba(26, 12, 12, 0.68));
 }
 
 /* Live HP bar trough sitting strictly BEHIND the punched-out chrome bezel */
@@ -200,7 +200,7 @@
 }
 
 .v2-bat-hp-fill--high {
-  background: linear-gradient(180deg, #86efac 0%, #22c55e 45%, #15803d 100%);
+  background: linear-gradient(180deg, #eaffab 0 9%, #a1ed2c 10%, #71c318 54%, #59ad0f 55%, #9ade25);
 }
 
 .v2-bat-hp-fill--mid {
@@ -591,7 +591,7 @@
   color: #ffe45e;
   -webkit-text-stroke: 6px #7c1c0c;
   paint-order: stroke fill;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.85));
+  filter: drop-shadow(0 2px 0 #40160c);
 }
 
 .v2-bat-pvp-numeral--urgent {
@@ -600,7 +600,7 @@
 }
 
 /* ============================================================================
-   Bottom Sunlit Cream-Gold Command Console (16:10 inset-aware, bright sunny deck!)
+   Bottom lacquered command console (16:10 inset-aware)
    ============================================================================ */
 
 .v2-bat-console {
@@ -619,8 +619,8 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(140px + var(--v2-inset-y, 0px));
-  background: linear-gradient(90deg, #ffe7a6 0%, #d89228 48%, #ffe7a6 100%);
+  height: calc(120px + var(--v2-inset-y, 0px));
+  background: linear-gradient(90deg, #8895a1, #fff4cc 32%, #a19a8d 62%, #e9e6d5);
   clip-path: polygon(
     0 18px,
     26px 0,
@@ -631,13 +631,13 @@
     0 100%
   );
   pointer-events: auto;
-  filter: drop-shadow(0 -6px 14px rgba(46, 26, 8, 0.28));
+  filter: drop-shadow(0 -2px 0 #241619);
 }
 
 .v2-bat-deck-bg-inner {
   position: absolute;
   inset: 3.5px 0 0 0;
-  background: linear-gradient(180deg, #fff9ea 0%, #f5e3be 56%, #e5c991 100%);
+  background: linear-gradient(180deg, #241313 0 3px, #94451d 3px, #592215 23%, #411911 24%, #270c09 83%, #732b11 98%, #31120b);
   clip-path: polygon(
     0 17px,
     25px 0,
@@ -654,7 +654,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(140px + var(--v2-inset-y, 0px));
+  height: calc(120px + var(--v2-inset-y, 0px));
   padding: 16px 292px calc(12px + var(--v2-inset-y, 0px)) 22px;
   display: flex;
   align-items: center;
@@ -707,7 +707,7 @@
 .v2-bat-skill-btn:hover:not(:disabled),
 .v2-bat-skill-btn--lit {
   transform: translateY(-4px);
-  filter: brightness(1.09) saturate(1.1) drop-shadow(0 0 11px rgba(255, 198, 36, 0.94)) drop-shadow(0 6px 10px rgba(62, 31, 13, 0.36));
+  filter: brightness(1.16) drop-shadow(0 0 3px #ffde70);
 }
 
 .v2-bat-skill-btn:active:not(:disabled) {
@@ -726,7 +726,7 @@
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  filter: drop-shadow(0 4px 6px rgba(62, 31, 13, 0.36));
+  filter: drop-shadow(0 2px 0 #180806);
 }
 
 /* Left circular metallic medallion socket inside parallelogram skill plate */

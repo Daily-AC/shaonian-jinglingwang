@@ -12,6 +12,7 @@
  *   big 38px `(属性) 克 (属性)` gemstone orbs, concise tactical tip & 34px Combat Power.
  */
 
+import { WINDMILL_ARENA } from '../../data/scenery.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getSkill } from '../../data/skills.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
@@ -266,7 +267,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
     >
       {standalone && (
         <img
-          src={assetUrl('./assets/maps/battle_route11_ghibli.jpg')}
+          src={assetUrl(WINDMILL_ARENA)}
           alt=""
           className="v2-pb-standalone-bg"
           aria-hidden="true"

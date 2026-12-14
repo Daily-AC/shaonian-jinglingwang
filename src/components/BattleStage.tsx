@@ -1,3 +1,4 @@
+import { battleBackdrop } from '../data/scenery.ts';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { getSkill } from '../data/skills.ts';
 import {
@@ -2964,9 +2965,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const pHpRatio = Math.max(0, Math.min(1, activePlayer.hp / Math.max(1, pStats.hp)));
   const eHpRatio = Math.max(0, Math.min(1, activeEnemy.hp / Math.max(1, eStats.hp)));
 
-  const resolvedBattleBg = /map_route11(?:_ghibli)?\.jpg$/i.test(config.bgImage)
-    ? './assets/maps/battle_route11_ghibli.jpg'
-    : config.bgImage;
+  const resolvedBattleBg = battleBackdrop(config.bgImage);
 
   // Pre-decode battle backdrop + party/enemy sprites into LRU assetCache so frame 1 paints with zero pop-in (LIVE-#37-2)
   useEffect(() => {

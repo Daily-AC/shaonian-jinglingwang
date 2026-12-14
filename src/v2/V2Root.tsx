@@ -7,6 +7,7 @@
  * milestone launcher & QA state controls (quality tiers, reduced motion, locked/error states).
  */
 
+import { HARBOR_SCENE } from '../data/scenery.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { MapId, ServerDef, SpriteInstance } from '../data/types.ts';
@@ -877,7 +878,7 @@ export const V2Root: React.FC = () => {
       }
       const nextDef = MAPS[nextMapId];
       setLoadingPreset('live');
-      setLoadingBackdrop(nextDef?.bgImage ?? './assets/maps/map_shanbei.jpg');
+      setLoadingBackdrop(nextDef?.bgImage ?? HARBOR_SCENE);
       setLoadingTitle(`正在前往【${nextDef?.name ?? nextMapId}】……`);
       setLoadingAutoProceed(true);
       setLoadingTargetMap(nextMapId);

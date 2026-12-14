@@ -862,6 +862,21 @@ async function main() {
   if (!cotton) throw new Error('No visible first-catch target');
   await clickAt(cotton);
   await requireScreen(available, 'first_encounter');
+  // A programmatic click can bypass overlays. Check the real pointer targets
+  // while the turn banner is up, including the bag needed for the first catch.
+  const encounter = await evalJs(`(() => {
+    const enabled = [...document.querySelectorAll('[data-v2-skill]:not(:disabled), [data-v2-hex]:not(:disabled)')];
+    const blocked = enabled.filter(button => {
+      const { left, top, width, height } = button.getBoundingClientRect();
+      return !width || !height || !button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    });
+    return {
+      canThrow: enabled.some(button => button.dataset.v2Hex === 'bag'),
+      blocked: blocked.map(button => button.dataset.v2Skill || button.dataset.v2Hex),
+    };
+  })()`);
+  assertCheck('first_encounter_controls_reachable', encounter.canThrow && !encounter.blocked.length, encounter);
+  await snapStage('step2_first_encounter.png');
   const readHp = () => evalJs(`document.querySelector('[data-v2-hp=enemy]').textContent.split('/').map(Number)`);
   const [initialHp] = await readHp();
   for (let turn = 0; turn < 6; turn++) {

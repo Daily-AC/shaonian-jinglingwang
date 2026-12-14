@@ -7,6 +7,7 @@
  * and zero native browser `title` tooltips).
  */
 
+import { battleBackdrop } from '../../data/scenery.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ElementType,
@@ -413,7 +414,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       try {
         const ctrl = await mountBattleStage({
           hostEl: host,
-          bgImage: preset.bgImage,
+          bgImage: battleBackdrop(preset.bgImage),
           terrain: preset.terrain,
           weather: preset.weather,
           player: playerFighterRef.current.instance,

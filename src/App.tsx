@@ -7539,8 +7539,8 @@ export default function App() {
                                 authUser
                                   ? chatChannel === 'world'
                                     ? '世界喊话，回车发送...'
-                                    : '同图聊天，回车发气泡...'
-                                  : '说点什么，回车发气泡...'
+                                    : '同图聊天…'
+                                  : '说点什么…'
                               }
                               aria-label="聊天输入框"
                               style={

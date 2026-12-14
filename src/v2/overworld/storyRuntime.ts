@@ -2,6 +2,7 @@
  * same slot as the classic client. Older browser-only records cannot be
  * attributed safely, so leave those records untouched.
  */
+import { HARBOR_SCENE } from '../../data/scenery.ts';
 import { completeStoryEpisode, getEpisodeStatus, isStoryBattleWon } from '../../engine/storyProgress.ts';
 import { readSlotStory, storyRewardPatch, writeSlotStory } from '../../engine/storySave.ts';
 import type { V2SaveState } from '../runtime/v2SaveKernel.ts';
@@ -65,7 +66,7 @@ export interface V2OverallStoryStats {
   readonly badgeCount: number;
 }
 
-const DEFAULT_FALLBACK_BG = './assets/maps/map_shanbei.jpg';
+const DEFAULT_FALLBACK_BG = HARBOR_SCENE;
 
 const STORY_BATTLE_BAG: readonly V2BattleBagSlot[] = [
   { itemId: 'ball_normal', count: 6 },

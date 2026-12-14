@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { WINDMILL_ARENA } from './src/data/scenery.ts';
 
 export interface AssetManifestEntry {
   path: string; // canonical './assets/...'
@@ -30,7 +31,7 @@ const BOOT_MAP_FILES = new Set([
   'map_home_ghibli.jpg',
   'map_home.jpg',
   'map_route11_ghibli.jpg',
-  'battle_route11_ghibli.jpg',
+  path.basename(WINDMILL_ARENA),
   'world_map.jpg',
   'splash_cover.jpg',
   'story_prologue_ghibli.jpg',
