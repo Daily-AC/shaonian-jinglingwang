@@ -970,6 +970,35 @@ async function main() {
   })()`);
   assertCheck('first_catch_saved_on_server', stored);
   if (!stored) throw new Error('Server did not persist the captured partner');
+
+  // Telemetry is batched for up to 15 seconds. Let the real flush complete
+  // before navigating. Otherwise the old page can disappear mid-request, or
+  // events from the next page could mask missing first-session events.
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const fbRows = db.prepare('SELECT category, nickname, map_id FROM feedback_items').all();
+    assertCheck(
+      'sqlite_feedback_persisted',
+      fbRows.length === 1 && fbRows[0].category === 'suggestion' && fbRows[0].nickname === '小趣' && fbRows[0].map_id === 'shanbei',
+      { fbRows },
+    );
+    const required = ['splash_view', 'register_ok', 'starter_pick', 'ftue_step', 'map_enter', 'battle_start', 'battle_catch', 'feedback_open'];
+    const events = db.prepare('SELECT event_name, COUNT(*) as cnt FROM telemetry_events GROUP BY event_name');
+    const start = Date.now();
+    for (;;) {
+      const telMap = Object.fromEntries(events.all().map(r => [r.event_name, r.cnt]));
+      const missingEvents = required.filter(name => !telMap[name]);
+      const waitedMs = Date.now() - start;
+      if (missingEvents.length === 0 || waitedMs >= 20000) {
+        assertCheck('sqlite_telemetry_funnel_persisted', !missingEvents.length, { telMap, missingEvents, waitedMs });
+        break;
+      }
+      await sleep(250);
+    }
+  } finally {
+    db.close();
+  }
+
   await cdp('Page.reload', { ignoreCache: true });
   await requireScreen(`document.querySelector('button[aria-label="开始游戏"]')`, 'reload_splash');
   await sleep(800);
@@ -984,23 +1013,6 @@ async function main() {
   await dismissAllDialogues(evalJs);
   await checkCaptureGuide('capture_guide_after_reload', false);
   await snapStage('fresh_after_reload.png');
-
-  // Inspect SQLite directly (read-only query)
-  const db = new DatabaseSync(dbPath, { readOnly: true });
-  const fbRows = db.prepare('SELECT id, category, nickname, map_id, tutorial_step, viewport, message FROM feedback_items').all();
-  const telRows = db.prepare('SELECT event_name, COUNT(*) as cnt FROM telemetry_events GROUP BY event_name ORDER BY event_name').all();
-  db.close();
-
-  const telMap = Object.fromEntries(telRows.map((r) => [r.event_name, Number(r.cnt)]));
-  assertCheck(
-    'sqlite_feedback_persisted',
-    fbRows.length === 1 && fbRows[0].category === 'suggestion' && fbRows[0].nickname === '小趣' && fbRows[0].map_id === 'shanbei',
-    { fbRows },
-  );
-
-  const requiredEvents = ['splash_view', 'register_ok', 'starter_pick', 'ftue_step', 'map_enter', 'battle_start', 'battle_catch', 'feedback_open'];
-  const missingEvents = requiredEvents.filter((e) => !telMap[e]);
-  assertCheck('sqlite_telemetry_funnel_persisted', missingEvents.length === 0, { telMap, missingEvents });
 
   // State injection begins here and cannot contribute to any fresh-account assertion.
   scenario = 'fixture';
