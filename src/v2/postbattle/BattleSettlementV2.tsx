@@ -434,15 +434,17 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
                   <span className="v2-pb-loot-name">珍珠</span>
                   <span className="v2-pb-loot-val">+{summary.pearlsGained}</span>
                 </div>
-                <div className="v2-pb-loot-item">
-                  <img
-                    src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
-                    alt=""
-                    className="v2-pb-loot-icon"
-                  />
-                  <span className="v2-pb-loot-name">努力值</span>
-                  <span className="v2-pb-loot-val">+{summary.evPoolGained}</span>
-                </div>
+                {summary.evPoolGained > 0 && (
+                  <div className="v2-pb-loot-item">
+                    <img
+                      src={assetUrl('./assets/v2/postbattle/settle_ev_shield.png')}
+                      alt=""
+                      className="v2-pb-loot-icon"
+                    />
+                    <span className="v2-pb-loot-name">努力值</span>
+                    <span className="v2-pb-loot-val">+{summary.evPoolGained}</span>
+                  </div>
+                )}
               </div>
             </div>
 

@@ -238,6 +238,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
           <BattleV2
             preset={preset}
             onComplete={handleComplete}
+            evPoolReward={0}
             confirmCapture={confirmCapture}
             onStageError={onFallbackClassic}
             onExit={() =>
