@@ -1,8 +1,6 @@
 #!/usr/bin/env node
-/**
- * Real Google Chrome CDP visual & gameplay acceptance suite for 《少年精灵王 · 重逢版》.
- * Uses Node 22 built-in http + WebSocket (zero external deps).
- */
+// Historical fixture probes. Direct scene changes and demo data are used.
+// This output cannot establish uninterrupted play or authorize a release.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -138,7 +136,7 @@ async function main() {
     { stdio: 'ignore' },
   );
 
-  const report = { shots: [], checks: {}, consoleErrors: [], pageErrors: [], brokenImgs: [], failed404: [] };
+  const report = { scope: 'legacy-fixtures', shots: [], checks: {}, consoleErrors: [], pageErrors: [], brokenImgs: [], failed404: [] };
 
   try {
     const wsUrl = await waitForCdp(cdpPort);
@@ -339,7 +337,7 @@ async function main() {
   }
 
   fs.writeFileSync(path.join(SHOTS, 'report.json'), JSON.stringify(report, null, 2));
-  console.log('\n=== ACCEPTANCE REPORT ===');
+  console.log('\n=== LEGACY FIXTURE DIAGNOSTICS ===');
   console.log(JSON.stringify(report, null, 2));
 
   const ok =

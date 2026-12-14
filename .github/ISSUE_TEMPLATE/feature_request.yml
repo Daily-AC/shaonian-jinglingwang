@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        我们遵循 **「先 1:1 还原原版，再渐进优化」** 的原则。维护者会对照 `research/spec/` 与现有系统做批判性评估，并非所有建议都会照单全收，感谢理解！
+        请区分亲自遇到的问题、你记得的旧版体验和希望新增的变化。若有出处，请标明版本或时间点，方便核实。
   - type: dropdown
     id: origin
     attributes:

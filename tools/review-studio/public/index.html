@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>少年精灵王 · 实机画面审查与框选批注</title>
+  <title>少年精灵王 · 旧版画面批注</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -19,7 +19,7 @@
             <path d="M10 6.5h4M17.5 10v4" />
           </svg>
         </div>
-        <h1 class="brand-title">少年精灵王 · 画面审查</h1>
+        <h1 class="brand-title">少年精灵王 · 旧版批注</h1>
         <span class="progress-badge" id="progressSummary">加载中…</span>
       </div>
 
@@ -57,7 +57,7 @@
     </header>
 
     <!-- Full-Viewport Infinite Visual Flow Canvas -->
-    <main class="canvas-workspace" aria-label="全路径实机画面有向图">
+    <main class="canvas-workspace" aria-label="旧版场景图">
       <div class="graph-viewport" id="graphViewport">
         <div class="graph-stage" id="graphStage">
           <div class="lane-layer" id="laneLayer"></div>
@@ -80,7 +80,7 @@
       </div>
 
       <!-- Compact Canvas Tip -->
-      <div class="canvas-tip">双指滑动平移 · 双指捏合或 ⌘+滚轮缩放 · 点击任意画面实机操作与框选批注</div>
+      <div class="canvas-tip">双指滑动平移 · 双指捏合或 ⌘+滚轮缩放 · 点击任意画面预览操作与框选批注</div>
     </main>
   </div>
 
@@ -101,7 +101,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m4 4 7.07 17 2.51-7.39L21 11.07z" />
               </svg>
-              <span>实机操作</span>
+              <span>预览操作</span>
             </button>
             <button type="button" class="mode-btn" id="btnModeAnnotate" role="tab" aria-selected="false">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -121,7 +121,7 @@
               <circle cx="8.5" cy="9.5" r="1.5" />
               <path d="m21 15-5-5L5 20" />
             </svg>
-            <span id="refToggleText">看原版参考</span>
+            <span id="refToggleText">看参考图</span>
           </button>
           <button type="button" class="icon-btn" id="btnCloseFocus" title="返回大图 (Esc)" aria-label="返回大图">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
@@ -137,7 +137,7 @@
             <div class="live-stage-frame" id="liveStageFrame">
               <iframe
                 id="liveGameFrame"
-                title="少年精灵王实机画面"
+                title="少年精灵王预览画面"
                 sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups"
               ></iframe>
 
@@ -160,7 +160,7 @@
               </div>
             </div>
             <div class="stage-caption-row">
-              <span class="stage-hint" id="stageModeHint">当前为实机操作模式，可直接点击游戏按钮；按 B 切到框选批注。</span>
+              <span class="stage-hint" id="stageModeHint">场景直达预览，可能使用示例档。按 B 框选批注。</span>
               <span class="save-state" id="saveStateText">已同步到本地 JSON</span>
             </div>
           </div>
@@ -168,7 +168,7 @@
           <!-- Progressive Disclosure: Official 2013-2014 Reference Compare Pane (Hidden by Default) -->
           <div class="ref-column is-hidden" id="refColumn">
             <div class="ref-column-head">
-              <span class="ref-column-title">2013–2014 官方原版参考</span>
+              <span class="ref-column-title">历史参考图 · 待核实</span>
               <div class="ref-column-actions">
                 <span class="ref-counter" id="refCounter">1 / 1</span>
                 <button type="button" class="mini-btn" id="btnZoomRef">原图放大</button>
@@ -182,11 +182,11 @@
         <!-- Compact Right Annotation Rail -->
         <aside class="annot-rail" aria-label="批注面板">
           <div class="rail-status-bar">
-            <span class="rail-label">审查结论</span>
-            <div class="status-pills" id="statusPills" role="radiogroup" aria-label="页面审查状态">
-              <button type="button" class="status-pill" data-status="pending"><i class="dot dot-pending"></i>待改</button>
+            <span class="rail-label">人工标记</span>
+            <div class="status-pills" id="statusPills" role="radiogroup" aria-label="页面批注状态">
+              <button type="button" class="status-pill" data-status="pending"><i class="dot dot-pending"></i>待看</button>
               <button type="button" class="status-pill" data-status="needs_fix"><i class="dot dot-needs_fix"></i>需修改</button>
-              <button type="button" class="status-pill" data-status="passed"><i class="dot dot-passed"></i>已通过</button>
+              <button type="button" class="status-pill" data-status="passed"><i class="dot dot-passed"></i>已看</button>
             </div>
           </div>
 
@@ -204,7 +204,7 @@
 
           <!-- Deep Progressive Disclosure: Advanced Tools Folded by Default -->
           <details class="more-disclosure" id="moreDisclosure">
-            <summary class="more-summary">更多工具（快照 / 白边资产 / 源码）</summary>
+            <summary class="more-summary">更多工具（快照 / 透明通道 / 源码）</summary>
             <div class="more-body">
               <div class="more-actions-row">
                 <button type="button" class="mini-btn" id="btnRefreshSnap">刷新此页画布快照</button>
@@ -220,7 +220,7 @@
                   <button type="button" class="mini-btn matte-opt is-active" data-matte="magenta">品红</button>
                   <button type="button" class="mini-btn matte-opt" data-matte="white">纯白</button>
                   <button type="button" class="mini-btn matte-opt" data-matte="dark">深灰</button>
-                  <button type="button" class="mini-btn" id="btnRunAlpha">Alpha 质检</button>
+                  <button type="button" class="mini-btn" id="btnRunAlpha">检查透明通道</button>
                 </div>
                 <div class="alpha-result is-hidden" id="alphaResult"></div>
                 <div class="mini-asset-grid" id="miniAssetGrid"></div>
@@ -239,7 +239,7 @@
   <!-- Export Brief Modal -->
   <dialog class="studio-dialog" id="exportDialog" aria-labelledby="exportTitle">
     <div class="dialog-head">
-      <h3 id="exportTitle">导出修改单（已同步本地结构化文件）</h3>
+      <h3 id="exportTitle">导出旧版批注</h3>
       <button type="button" class="icon-btn" id="btnCloseExport" aria-label="关闭导出窗口">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
       </button>
@@ -257,7 +257,7 @@
   <!-- Full-Screen Reference Lightbox -->
   <dialog class="studio-dialog lightbox-dialog" id="lightboxDialog" aria-labelledby="lightboxTitle">
     <div class="dialog-head">
-      <h3 id="lightboxTitle">官方原版参考</h3>
+      <h3 id="lightboxTitle">历史参考图</h3>
       <button type="button" class="icon-btn" id="btnCloseLightbox" aria-label="关闭原图放大">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
       </button>

@@ -4,7 +4,7 @@
  * Localhost-only Visual Review & Spatial Box-Annotation Studio for 《少年精灵王》.
  * Zero npm dependencies; completely isolated from production server/ and dist/.
  *
- * Structured local files written for agent-driven UI reconstruction:
+ * Local notes only. Neither the graph nor saved annotations approve a build:
  *   local/review-annotations/index.json              (master summary index)
  *   local/review-annotations/nodes/<nodeId>.json     (per-screen boxes & notes, 1280x720 coords)
  *   local/review-annotations/snapshots/<nodeId>.jpg  (live-captured 16:9 screen thumbnails)
@@ -167,8 +167,7 @@ function rebuildMasterIndex(graph) {
 
   for (const node of graph.nodes) {
     const saved = readNodeReview(node.id);
-    const rawStatus = saved?.status ?? (node.status === 'in_progress' ? 'needs_fix' : node.status);
-    const status = VALID_STATUSES.has(rawStatus) ? rawStatus : 'pending';
+    const status = VALID_STATUSES.has(saved?.status) ? saved.status : 'pending';
     const generalNote = typeof saved?.generalNote === 'string' ? saved.generalNote.trim() : '';
     const annotations = Array.isArray(saved?.annotations) ? saved.annotations : [];
     const nodeOpenBoxes = annotations.filter((a) => !a.resolved).length;
@@ -200,6 +199,7 @@ function rebuildMasterIndex(graph) {
 
   const indexDoc = {
     schemaVersion: 2,
+    scope: graph.meta.scope,
     stageResolution: { width: STAGE_W, height: STAGE_H },
     updatedAt: new Date().toISOString(),
     summary: {
@@ -304,8 +304,7 @@ function buildEnrichedGraph() {
 
   const enrichedNodes = graph.nodes.map((node) => {
     const saved = readNodeReview(node.id);
-    const defaultStatus = node.status === 'in_progress' ? 'needs_fix' : node.status;
-    const status = VALID_STATUSES.has(saved?.status) ? saved.status : defaultStatus;
+    const status = VALID_STATUSES.has(saved?.status) ? saved.status : 'pending';
     const annotations = Array.isArray(saved?.annotations) ? saved.annotations : [];
     const generalNote = typeof saved?.generalNote === 'string' ? saved.generalNote : '';
 
@@ -372,7 +371,7 @@ function buildEnrichedGraph() {
 }
 
 function buildMarkdownBrief(graphData, scope = 'annotated') {
-  const statusLabel = { passed: '已通过', needs_fix: '需修改', pending: '待重构' };
+  const statusLabel = { passed: '已看', needs_fix: '需修改', pending: '待看' };
   let selected = graphData.nodes;
   if (scope === 'annotated') {
     selected = graphData.nodes.filter(
@@ -380,12 +379,14 @@ function buildMarkdownBrief(graphData, scope = 'annotated') {
     );
   }
   const lines = [
-    '# 少年精灵王 · 页面框选批注与修改单',
+    '# 少年精灵王 · 旧版页面批注',
+    '',
+    '这里记录旧版场景的人工标记。场景通过调试入口打开，可能使用示例档。批注不代表当前版本已验收，历史参考图需核实。',
     '',
     `- 生成时间：${new Date().toLocaleString('zh-CN', { hour12: false })}`,
     `- 结构化数据目录：\`local/review-annotations/index.json\`（单页明细在 \`local/review-annotations/nodes/<id>.json\`）`,
     `- 基准舞台坐标系：\`1280×720\``,
-    `- 进度汇总：已通过 ${graphData.summary.passed}/${graphData.summary.total} · 需修改 ${graphData.summary.needs_fix} · 未解决框选批注 ${graphData.summary.openBoxes} 处`,
+    `- 人工标记已看  ${graphData.summary.passed}/${graphData.summary.total} · 需修改 ${graphData.summary.needs_fix} · 未解决框选批注 ${graphData.summary.openBoxes} 处`,
     '',
   ];
   if (selected.length === 0) {
@@ -393,8 +394,8 @@ function buildMarkdownBrief(graphData, scope = 'annotated') {
     return lines.join('\n');
   }
   for (const n of selected) {
-    lines.push(`## [Wave ${n.wave}] ${n.title} (\`${n.id}\`) — ${statusLabel[n.status] || n.status}`);
-    lines.push(`- 批注文件：\`${n.annotationFile}\` · 实机直达：\`?reviewNode=${n.reviewNodeId}\``);
+    lines.push(`## [分组 ${n.wave}] ${n.title} (\`${n.id}\`) — ${statusLabel[n.status] || n.status}`);
+    lines.push(`- 批注文件：\`${n.annotationFile}\` · 场景直达：\`?reviewNode=${n.reviewNodeId}\``);
     if (n.generalNote.trim()) {
       lines.push(`- 整页批注：${n.generalNote.trim()}`);
     }
@@ -407,7 +408,7 @@ function buildMarkdownBrief(graphData, scope = 'annotated') {
       }
     }
     if (n.officialRefs.length > 0) {
-      lines.push(`- 官方参考图：${n.officialRefs.map((r) => `\`${r.path}\``).join(', ')}`);
+      lines.push(`- 待核对参考图：${n.officialRefs.map((r) => `\`${r.path}\``).join(', ')}`);
     }
     if (n.sourceFiles.length > 0) {
       lines.push(`- 关联源码：${n.sourceFiles.map((s) => `\`${s.path}\``).join(', ')}`);
@@ -420,25 +421,30 @@ function buildMarkdownBrief(graphData, scope = 'annotated') {
 function runAssetReportForNode(node) {
   return new Promise((resolve) => {
     const pngAssets = (node.assets || []).filter((a) => a.ext === '.png');
-    if (pngAssets.length === 0) {
-      resolve({ ok: true, checkedCount: 0, message: '该页面暂无独立 PNG 透明切片' });
-      return;
-    }
-    const absFiles = pngAssets.slice(0, 40).map((a) => path.join(WORKTREE_ROOT, a.relPath));
-    if (!fs.existsSync(ASSET_REPORT_SCRIPT)) {
-      resolve({ ok: true, checkedCount: absFiles.length, message: 'PNG 尺寸与通道校验完成' });
-      return;
-    }
+    const totalCount = pngAssets.length;
+    const skipped = error => resolve({ok: false, checkedCount: 0, totalCount, error});
+    if (!totalCount) return skipped('未检查，当前页没有独立 PNG');
+    if (!fs.existsSync(ASSET_REPORT_SCRIPT)) return skipped('未检查，找不到透明通道检查工具');
+    const absFiles = pngAssets.slice(0, 40).map(a => path.join(WORKTREE_ROOT, a.relPath));
     execFile(
       'python3',
       [ASSET_REPORT_SCRIPT, '--require-alpha', '--json', ...absFiles],
       { timeout: 15000, maxBuffer: 4 * 1024 * 1024 },
-      (err, stdout, stderr) => {
+      (err, stdout) => {
         try {
-          const parsed = JSON.parse(stdout);
-          resolve({ ok: Boolean(parsed.ok), checkedCount: absFiles.length, report: parsed });
+          const { ok, assets } = JSON.parse(stdout);
+          if (!Array.isArray(assets) || assets.length !== absFiles.length ||
+              assets.some((a, i) => a.path !== absFiles[i] || !Array.isArray(a.problems))) {
+            return skipped('未检查，透明通道报告与文件不符');
+          }
+          const failed = assets.filter(a => a.problems.length > 0).length;
+          if (!failed && (err || ok !== true)) return skipped('未检查，工具未正常完成');
+          resolve({
+            ok: !failed && absFiles.length === totalCount,
+            totalCount, checkedCount: absFiles.length, failed,
+          });
         } catch {
-          resolve({ ok: false, checkedCount: absFiles.length, error: (stderr || err?.message || 'parse error').trim() });
+          skipped('未检查，透明通道报告不可用');
         }
       },
     );
@@ -581,9 +587,7 @@ const server = http.createServer(async (req, res) => {
         ? body.status
         : VALID_STATUSES.has(prev.status)
           ? prev.status
-          : node.status === 'in_progress'
-            ? 'needs_fix'
-            : node.status;
+          : 'pending';
       const generalNote =
         typeof body.generalNote === 'string'
           ? body.generalNote.slice(0, 4000)

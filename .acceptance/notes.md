@@ -1,36 +1,39 @@
-# 《少年精灵王》Acceptance Notes
+# 玩家体验与验收
 
-## 1. 被测实例启动命令（Milestone 2 起统一服务端入口）
-- 构建前端与服务端：`npm run build`
-- 开发态联调（Vite `:5173` 代理 `/api` 与 `/ws` 到 `:8795`）：`npm run dev`
-- 临时隔离实例（验收推荐，使用临时 SQLite 文件，勿污染开发/生产库）：
-  - `TMP_DB=$(mktemp -d)/snjlw.sqlite`
-  - `PORT=8795 BIND=127.0.0.1 SNJLW_DB_PATH="$TMP_DB" node dist-server/server/index.js`
-- 线上只读地址（已写入 `ends.json` 的 `live`，`proof` 禁止对其发写请求）：`https://snjlw.z10.dev`
+## 1. 验收对象
 
-## 2. 关键路由与界面入口
-- 单页 960×560 固定舞台（`.game-stage`），无多页面路由，通过状态机切换：`splash` → `login` → `server` → `starter` → `world` / `battle`。
-- `SplashScreen`：
-  - 主入口：`button[aria-label="开始游戏"]`（中央金色齿轮 `开始 / START`）
-  - 注册直达：`button[aria-label="注册账号"]`
-  - 画质切换：`[role="radiogroup"][aria-label="画面品质"]`
-- `LoginScreen`：
-  - 登录/注册切换、账号/密码输入框、3 个角色存档槽位（`槽位 1` / `槽位 2` / `槽位 3`）
-- `ServerSelectScreen`：
-  - `button` 「快速进入」（直接进入 `0001 源深镇`）或「进入服务器」
-- `StarterSelectScreen`：
-  - Step A（训练师登记表）→ Step B（选择 `youyalu` / `huoxintu` / `boboxiong`）→ 进入 `world`（`mapId: 'home'`）
-- 调试/只读检查钩子：`window.__SNJLW__`（仅用于断言与状态核查，不用于绕过用户流程）。
+先写清客户端、入口、提交、起始存档、实际操作和预期结果。证据只对相同对象和已走到的状态有效。旧客户端通过的检查不能给独立新前端背书。不要把本地验证、合并、已部署、玩家确认混写成「完成」。
 
-## 3. 已知注意事项与坑
-- 舞台内严禁使用 `backdrop-filter: blur(...)` 与 UI emoji；文案禁止触发 `scripts/test-engine.ts` 中的 `forbiddenMeta` 正则。
-- `node --experimental-strip-types --test` 在 Node v22.23.4 上执行时，必须传 glob（如 `'tests/unit/*.test.ts'`）而非目录名；同时 `L1`/`L2`/`L3.golden`/`L4.pbt`/`L4.dst` 均使用 `"count": "node-test"` 以保证 `proof net` 精确计数。
-- `eslint --format unix .` 依赖 `eslint-formatter-unix`（ESLint 10 已将其从核心拆出）。
-- 隔离测试时始终使用独立临时 SQLite 文件，测完按 PID 终止临时服务进程，不使用 `pkill -f`。
+核对历史行为时注明原始出处、年代、渠道与可见状态。截图能说明画面，不能推断点击后发生什么。整理稿、文件名和任务单可能有误。缺资料就写未知，临时素材、演示数据或设计变更单列。历史资料的使用遵循 [NOTICE](../NOTICE)。
 
-## 4. 产品与工程铁律（用户明确要求）
-1. **先 1:1 还原原版，再渐进优化**：先忠实复刻 2013–2014 原版布局、样式与 UX，再做克制的渐进体验优化，禁止脱离原版自造花哨改版。
-2. **先跑起来，再跑好，再跑快**：按「可运行 → 体验好 → 性能优」推进，避免未验证闭环前堆叠复杂工程。
-3. **过早优化是万恶之源**：拒绝无实测依据的提前抽象、冗余状态同步 UI 与过度包装。
-4. **面向 10 岁真实玩家，严禁开发者视角污染**：所有可见界面仅保留 2013 年 10 岁玩家能自然读懂的沉浸式文案，严禁暴露开发者视角文字、云端同步/缓存状态胶囊、底层数值公式、`单机/原版/零氪/重逢版` 等元叙事标签与多余提示（详见 [09_player_copy_purge_audit.md](../research/bible/09_player_copy_purge_audit.md)）。
-5. **新号 HUD 零重叠门禁**：每次 UI 改动必须通过真实新号 `step 0~6` 全流程 HUD 包围盒零重叠门禁校验（`node scripts/verify-ftue-bbox.mjs`，产出 `.shots/ftue_hotfix/report.json` 与截图），确认无遮挡、无截断、无双重重复提示、埋点与意见信箱落库后方可放行。
+## 2. 现有客户端的本地检查
+
+Node.js 22，先 `npm run build`。运行 `proof net --all`，有基线记录时加 `--base <commit>`。检查范围见 [layers.json](layers.json)。L3 golden 检查数据样例，不检查浏览器画面。浏览器验收用本地资源构建，不带 `VITE_CDN_BASE`。手动复验时只用隔离实例：
+
+```sh
+TMP_DB=$(mktemp -d)/test.sqlite
+PORT=8795 BIND=127.0.0.1 SNJLW_DB_PATH="$TMP_DB" node dist-server/server/index.js
+```
+
+| 检查 | 可以说明什么 | 不能据此断言 |
+| --- | --- | --- |
+| `node scripts/verify-ftue-bbox.mjs` | 新账号注册、选伙伴、教学战、首捕、队伍持久化及重新进入，指定画面的 HUD、反馈与遥测 | 全程无提示通关、所有玩家能玩懂 |
+| 同一脚本的示例档布局检查 | 已解锁状态下小屋与城镇的控件位置 | 新号自然走过中间道馆 |
+| `node scripts/verify-ui-gallery.mjs`、`node scripts/verify-modals-l3.mjs` | 指定状态的入口、弹窗、遮挡和交互回归，含直接打开场景 | 从开局自然到达这些状态 |
+| `npm run verify:v2` | 旧 V2 的静态资源、样式冲突和 HUD 坐标检查 | 美术质量、操作手感、实机可玩性 |
+
+以 `src/App.tsx` 的 `computeTutorialStep` 判断真实进度。截图序号不等于游戏阶段。当前新号自动路线只覆盖进度 0 至 2，示例档单测进度 6 的布局。进度 3 至 5 仍需另验。不得把混合报告写成新号全程通过。
+
+旧版批注工具和 `verify-v2-dom-geometry.mjs` 使用场景直达。它们能定位局部问题，人工标记、透明通道检查或单帧无溢出都不能作为独立发布凭据。
+
+## 3. 什么证据支持什么结论
+
+- **连续试玩**。从正常入口开始，使用同一测试角色和同一版本，记录关键操作、实际画面、结果和第一个断点。涉及存档时核对重进前后的角色、队伍与奖励。不得改等级、塞道具、注入存档、直接调场景或拼接多次测试冒充一局。调试接口限只读观察。自动操作仍是脚本，实际玩家感受要有试玩反馈。
+- **局部回归**。为复现边界可用夹具、预置档、调试跳转或模拟响应。注明从何处进入、干预了什么、覆盖哪些状态。画面要结合触发操作检查。单张截图、接口成功、零异常或测试计数不足以证明玩家路径。
+- **独立复核**。未参与实现的审查者按原始要求寻找反例，在同一提交复走受影响的路径，核实前后状态。标明未覆盖部分。影响目标的缺陷或缺证据均不能放行。见[审查手册](../agents/skills/ui-ux-reviewer/SKILL.md)。
+
+## 4. 保留的产品约束
+
+- 先核实原有体验，再单独讨论优化。先跑通再打磨，性能改动要有测量依据。
+- 让低龄玩家读得懂、看得清、知道下一步。保持大字、低信息密度。避免开发者术语、元叙事、重复提示、原生 UI emoji 和舞台背景模糊。按[历史用语核查](../research/bible/09_player_copy_purge_audit.md)复查实际文案。
+- 新号进度 0 至 6 的 HUD 都要求无遮挡、无截断、操作可达。每次 UI 改动跑上表浏览器检查，另实测改动涉及且自动检查没走到的状态。保留旧档兼容、账号隔离和未授权管理接口 403 检查。

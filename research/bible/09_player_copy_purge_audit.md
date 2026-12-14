@@ -1,5 +1,7 @@
 # 09 · 《少年精灵王》玩家视角文案净化与去开发噪音全量审计
 
+> 旧客户端的历史抽查。以下行号、待办和清零状态仅对应当时版本。只作措辞参考，需回查当前界面，不直接执行旧清单。
+
 > **审计基准**：站在 **2013 年 10 岁普通玩家（非开发者、不知道这是复刻版、不关心云端/缓存/公式）** 的视角，使用 TypeScript 编译器 AST 提取并逐行审阅全部用户可见字符串。
 > **审计范围**：`index.html`（1 份）、`src/**/*.tsx`（19 份，含新增 `FeedbackModal.tsx`）、`src/data/*.ts`（7 份）、以及直接透出至 Toast / 弹窗报错的 `src/engine/*.ts`（7 份），共计 **8,290+** 条字符串/JSX 文本节点。
 > **快照对齐**：已与工作区最新落盘改动同步（`src/App.tsx`、`src/components/WorldStage.tsx`、`src/components/TutorialSpotlight.tsx`、`src/components/FeedbackModal.tsx`、`src/data/world.ts`、`src/engine/api.ts`）。同批并行刚修掉的 HUD 项单独归入 **§1.1 ⚡ 并行已修核验表**，避免重复派单；正文 Tier 1–3 **全部为当前磁盘上仍真实存在的待清洗项**。

@@ -1,169 +1,137 @@
 #!/usr/bin/env node
 /**
- * Independent UI/UX Reviewer Verdict Recorder & Verifier — 《少年精灵王》
+ * Release review for this checkout's HEAD. The record preserves the reviewer's
+ * statement and the PNGs they saw. It cannot establish independence or playability.
  *
- * Binds an independent ui-ux-reviewer PASS/VETO verdict to the exact git HEAD
- * commit SHA and requires >=1 real existing PNG/JPG screenshot file on disk.
- * Consumed by scripts/loop/preflight-deploy.sh to turn Gate B from a doc-only
- * promise into a fail-closed release gate.
- *
- * Usage:
- *   # Write a verdict for current HEAD:
- *   node scripts/loop/record-review-verdict.mjs write \
- *     --verdict PASS \
- *     --reviewer ui-ux-reviewer \
- *     --summary "Round 2 verified 19/19 checks across 14 screenshots" \
- *     --shot .shots/modals_l3/party_960.png --shot .shots/ftue_hotfix/step6_home_post_ftue.png
- *
- *   # Verify current HEAD has a fresh valid PASS verdict:
- *   node scripts/loop/record-review-verdict.mjs check [--head <sha>] [--max-age-hours 48]
+ * write --base <deployed-commit> --reviewer <review-id> --verdict PASS --path <steps> --summary <result> --shot <png> ...
+ * write --reviewer <review-id> --verdict VETO --path <steps> --summary <blocker>
+ * check --base <deployed-commit>
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { crc32, inflateSync } from 'node:zlib';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, '../..');
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+const dir = path.resolve(git('rev-parse', '--path-format=absolute', '--git-common-dir'), '../.shots/loop_reports');
+const head = git('rev-parse', 'HEAD');
+const record = path.join(dir, 'ui-review-' + head.slice(0, 7) + '.json');
+const evidence = hash => path.join(dir, 'evidence', hash + '.png');
+const digest = data => createHash('sha256').update(data).digest('hex');
 
-function git(args) {
-  return execFileSync('git', ['-C', REPO_ROOT, ...args], { encoding: 'utf8' }).trim();
+function requireThat(ok, message) {
+  if (!ok) throw new Error(message);
 }
 
-function getReportDir() {
-  const gitCommon = git(['rev-parse', '--path-format=absolute', '--git-common-dir']);
-  const commonRoot = path.resolve(gitCommon, '..');
-  return path.join(commonRoot, '.shots', 'loop_reports');
-}
-
-function verdictPathFor(shortSha) {
-  return path.join(getReportDir(), `ui-review-${shortSha}.json`);
-}
-
-function parseFlags(args) {
-  const opts = { shots: [] };
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === '--verdict') opts.verdict = String(args[++i] || '').toUpperCase();
-    else if (a === '--reviewer') opts.reviewer = String(args[++i] || '').trim();
-    else if (a === '--summary') opts.summary = String(args[++i] || '').trim();
-    else if (a === '--head') opts.head = String(args[++i] || '').trim();
-    else if (a === '--max-age-hours') opts.maxAgeHours = Number(args[++i] || 48);
-    else if (a === '--shot') opts.shots.push(String(args[++i] || '').trim());
-    else if (a === '--report') opts.reportRef = String(args[++i] || '').trim();
-    else {
-      console.error(`Unknown argument: ${a}`);
-      process.exit(2);
+// CDP exports non-interlaced 8-bit RGB/RGBA PNGs. Verify the image data,
+// not just the filename, file length, or an eight-byte header.
+function readShot(file) {
+  requireThat(fs.lstatSync(file).isFile(), 'Expected a regular screenshot file');
+  const buf = fs.readFileSync(file);
+  requireThat(buf.length > 33 && buf.toString('hex', 0, 8) === '89504e470d0a1a0a', 'Expected a PNG screenshot');
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  const channels = buf[25] === 2 ? 3 : buf[25] === 6 ? 4 : 0;
+  requireThat(buf.readUInt32BE(8) === 13 && buf.toString('ascii', 12, 16) === 'IHDR' &&
+    width > 0 && height > 0 && buf[24] === 8 && channels && buf.readUIntBE(26, 3) === 0,
+    'Expected a non-interlaced RGB/RGBA browser screenshot');
+  const parts = [];
+  for (let pos = 8; pos + 12 <= buf.length;) {
+    const end = pos + 8 + buf.readUInt32BE(pos);
+    requireThat(end + 4 <= buf.length && crc32(buf.subarray(pos + 4, end)) === buf.readUInt32BE(end),
+      'Truncated or damaged screenshot');
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    if (type === 'IDAT') parts.push(buf.subarray(pos + 8, end));
+    if (type === 'IEND') {
+      requireThat(pos + 12 === buf.length && parts.length, 'Invalid PNG end or missing image data');
+      const stride = 1 + width * channels;
+      const pixels = inflateSync(Buffer.concat(parts), { maxOutputLength: 256 * 1024 * 1024 });
+      requireThat(pixels.length === height * stride, 'Incomplete PNG scanlines');
+      for (let row = 0; row < height; row++) requireThat(pixels[row * stride] <= 4, 'Invalid PNG filter');
+      return buf;
     }
+    pos = end + 4;
   }
-  return opts;
+  throw new Error('Missing PNG end');
 }
 
-function resolveShot(p) {
-  return path.isAbsolute(p) ? p : path.resolve(REPO_ROOT, p);
+function resolveBase(ref) {
+  requireThat(ref, 'Specify the verified deployment base with --base');
+  const base = git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}');
+  requireThat(base !== head, 'Expected the previous deployment, not the candidate itself');
+  git('merge-base', '--is-ancestor', base, head);
+  return base;
 }
 
-const [cmd, ...rest] = process.argv.slice(2);
-if (!cmd || cmd === '-h' || cmd === '--help') {
-  console.log('Usage: record-review-verdict.mjs <write|check> [options]');
-  process.exit(0);
+function validate(doc, base) {
+  requireThat(doc.schemaVersion === 2 && doc.scope === 'maintenance-ui' && doc.head === head,
+    'Expected a maintenance UI review of this exact commit');
+  const age = Date.now() - Date.parse(doc.createdAt);
+  requireThat(age >= 0 && age <= 48 * 3600_000, 'Review missing a valid timestamp, stale or future-dated');
+  for (const key of ['reviewer', 'path', 'summary']) {
+    requireThat(typeof doc[key] === 'string' && doc[key].trim(), 'Missing review ' + key);
+  }
+  const reviewer = doc.reviewer.trim();
+  requireThat(!/^(author|self|same|agent|reviewer|ui-ux-reviewer|unknown|n\/a)$/i.test(reviewer),
+    'Use a traceable independent reviewer ID, not a role name');
+  requireThat(['PASS', 'VETO'].includes(doc.verdict), 'Expected PASS or VETO');
+  if (doc.verdict === 'PASS') {
+    requireThat(doc.base === base, 'Review covers a different baseline');
+    const authors = git('log', '--format=%(trailers:key=Agent-Session,valueonly)', base + '..' + head)
+      .toLowerCase().split(/\s+/);
+    requireThat(!authors.includes(reviewer.toLowerCase()), 'Implementation session cannot approve its own commit');
+    requireThat(!git('status', '--porcelain'), 'Review requires a clean checkout');
+    requireThat(Array.isArray(doc.screenshots) && doc.screenshots.length, 'Missing screenshot');
+  }
 }
 
-const opts = parseFlags(rest);
-const fullHead = git(['rev-parse', opts.head || 'HEAD']);
-const shortHead = fullHead.slice(0, 7);
-const outFile = verdictPathFor(shortHead);
-
-if (cmd === 'write') {
-  if (opts.verdict !== 'PASS' && opts.verdict !== 'VETO') {
-    console.error('Error: --verdict must be PASS or VETO.');
-    process.exit(1);
-  }
-  if (!opts.reviewer || /^(author|self|same)$/i.test(opts.reviewer)) {
-    console.error('Error: --reviewer must identify an independent reviewer (cannot be author/self).');
-    process.exit(1);
-  }
-  if (!opts.shots.length) {
-    console.error('Error: pass at least one verified screenshot path via --shot <file.png>.');
-    process.exit(1);
-  }
-  const verifiedShots = [];
-  for (const s of opts.shots) {
-    const abs = resolveShot(s);
-    if (!fs.existsSync(abs) || fs.statSync(abs).size < 256) {
-      console.error(`Error: screenshot missing or empty: ${abs}`);
-      process.exit(1);
-    }
-    verifiedShots.push(abs);
-  }
-
-  const record = {
-    schemaVersion: 1,
-    head: fullHead,
-    shortHead,
-    verdict: opts.verdict,
-    reviewer: opts.reviewer,
-    independent: true,
-    summary: opts.summary || '',
-    reportRef: opts.reportRef || null,
-    screenshots: verifiedShots,
-    createdAt: new Date().toISOString(),
-  };
-
-  fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  fs.writeFileSync(outFile, JSON.stringify(record, null, 2) + '\n', 'utf8');
-  console.log(`VERDICT_WRITTEN=${outFile} verdict=${record.verdict} head=${shortHead} shots=${verifiedShots.length}`);
-  process.exit(0);
+function write(args) {
+  const { values } = parseArgs({ args, options: {
+    base: { type: 'string' }, reviewer: { type: 'string' }, verdict: { type: 'string' }, path: { type: 'string' },
+    summary: { type: 'string' }, shot: { type: 'string', multiple: true, default: [] },
+  } });
+  const { shot, base: ref, ...details } = values;
+  const base = details.verdict === 'PASS' ? resolveBase(ref) : null;
+  // Use immutable copies: preflight regenerates the working screenshot directories.
+  const images = shot.map(file => readShot(path.resolve(root, file)));
+  const doc = { schemaVersion: 2, scope: 'maintenance-ui', head, base, ...details,
+    screenshots: images.map(digest), createdAt: new Date().toISOString() };
+  validate(doc, base);
+  fs.mkdirSync(path.join(dir, 'evidence'), { recursive: true, mode: 0o700 });
+  images.forEach((buf, i) => {
+    const dest = evidence(doc.screenshots[i]);
+    if (!fs.existsSync(dest)) fs.writeFileSync(dest, buf, { flag: 'wx', mode: 0o600 });
+    else requireThat(digest(readShot(dest)) === doc.screenshots[i], 'Stored screenshot changed');
+  });
+  const temp = record + '.' + process.pid + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify(doc, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+  fs.renameSync(temp, record);
+  console.log('VERDICT_WRITTEN', doc.verdict, head, 'screenshots:', doc.screenshots.length);
 }
 
-if (cmd === 'check') {
-  const maxAgeHours = Number.isFinite(opts.maxAgeHours) && opts.maxAgeHours > 0 ? opts.maxAgeHours : 48;
-  if (!fs.existsSync(outFile)) {
-    console.error(`UI_REVIEW_MISSING: expected independent ui-ux-reviewer verdict at ${outFile}`);
-    console.error('Run an independent ui-ux-reviewer subagent (agents/skills/ui-ux-reviewer/SKILL.md), then record:');
-    console.error(`  node scripts/loop/record-review-verdict.mjs write --verdict PASS --reviewer <reviewer-id> --summary "..." --shot <png>`);
-    process.exit(1);
+function check(ref) {
+  requireThat(fs.existsSync(record), 'Missing independent maintenance UI review for ' + head);
+  const doc = JSON.parse(fs.readFileSync(record, 'utf8'));
+  validate(doc, resolveBase(ref));
+  requireThat(doc.verdict === 'PASS', 'Reviewer vetoed this release');
+  for (const hash of doc.screenshots) {
+    requireThat(typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash), 'Invalid evidence reference');
+    requireThat(digest(readShot(evidence(hash))) === hash, 'Screenshot digest mismatch');
   }
-
-  let doc;
-  try {
-    doc = JSON.parse(fs.readFileSync(outFile, 'utf8'));
-  } catch (err) {
-    console.error(`UI_REVIEW_INVALID: failed to parse ${outFile}: ${err.message}`);
-    process.exit(1);
-  }
-
-  const errs = [];
-  if (doc.head !== fullHead) errs.push(`head mismatch (file=${doc.head}, expected=${fullHead})`);
-  if (doc.verdict !== 'PASS') errs.push(`verdict is '${doc.verdict}', expected 'PASS'`);
-  if (!doc.independent || !doc.reviewer || /^(author|self|same)$/i.test(String(doc.reviewer))) {
-    errs.push(`reviewer '${doc.reviewer}' is not marked independent`);
-  }
-  if (!Array.isArray(doc.screenshots) || doc.screenshots.length === 0) {
-    errs.push('screenshots[] must contain at least one verified screenshot path');
-  } else {
-    const missing = doc.screenshots.filter((p) => !fs.existsSync(p));
-    if (missing.length > 0) errs.push(`missing screenshot file(s): ${missing.slice(0, 3).join(', ')}`);
-  }
-  const ts = Date.parse(doc.createdAt || '');
-  if (!Number.isFinite(ts)) {
-    errs.push('invalid createdAt timestamp');
-  } else {
-    const ageHours = (Date.now() - ts) / 3600000;
-    if (ageHours > maxAgeHours) {
-      errs.push(`verdict is stale (${ageHours.toFixed(1)}h > ${maxAgeHours}h limit)`);
-    }
-  }
-
-  if (errs.length > 0) {
-    console.error(`UI_REVIEW_REJECTED (${outFile}):`);
-    for (const e of errs) console.error(`  - ${e}`);
-    process.exit(1);
-  }
-
-  console.log(`UI_REVIEW_OK: verdict=PASS head=${shortHead} reviewer=${doc.reviewer} shots=${doc.screenshots.length} at=${doc.createdAt}`);
-  process.exit(0);
+  console.log('UI_REVIEW_RECORD_OK', head, 'screenshots:', doc.screenshots.length);
 }
 
-console.error(`Unknown subcommand: ${cmd} (expected 'write' or 'check')`);
-process.exit(2);
+try {
+  const [cmd, ...args] = process.argv.slice(2);
+  if (cmd === 'write') write(args);
+  else if (cmd === 'check' && args.length === 2 && args[0] === '--base') check(args[1]);
+  else if (cmd === '--help') console.log('See agents/skills/ui-ux-reviewer/SKILL.md for write and check usage.');
+  else throw new Error('Usage: record-review-verdict.mjs write <options> | check --base <deployed-commit>');
+} catch (err) {
+  console.error('UI_REVIEW_REJECTED:', err.message);
+  process.exitCode = 1;
+}

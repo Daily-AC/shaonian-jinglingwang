@@ -1,5 +1,7 @@
 # V2 Rig2D 60fps 骨骼与物理动画管线（Nano Banana 3 原生透明拆件 SOP）
 
+> 仅描述旧 V2 的工具链。新项目不继承这套实现、依赖和验收结论。
+
 > **一句话原则**：不再让生图模型画容易抖动、帧数受限的逐帧序列图，也不跑重型视频生成；用 **Nano Banana 3 原生真透明 RGBA PNG + 全画布坐标锁定** 把一张标准立绘拆成像素对齐的独立部件，在 PixiJS v8 中用 **统一前向运动学（FK）+ 耦合弹簧摆物理（Physics3）+ `MeshPlane` 顶点波形变形** 实时 60fps 驱动。大世界、小屋、战斗舞台全部复用同一套资产与运行时。
 
 ## 1. 适用范围与现成资产
@@ -62,4 +64,4 @@ python3 scripts/rig2d-pack.py --spec /path/to/rig_spec.json
 
 1. 在 `src/v2/runtime/scenePrewarmer.ts` 的 `HERO_RIG_MANIFESTS` 或 `SPECIES_RIG_MANIFESTS` 注册 `./assets/v2/rigs/<id>/rig.json`。
 2. 舞台仅需每帧传入真实逻辑速度 `(vx, vy)`、`facingLeft`、`dt` 与 `reducedMotion`，`Rig2DInstance.update()` 自动驱动步态前倾、双腿交替摆动、双臂反相摆动、耳朵/尾巴弹簧摆惯性、平滑转身以及火焰 `MeshPlane` 实时 S 形波浪。
-3. 跑完 `npm run verify:v2 && npm run typecheck && npm run build` 后，用无头 Chrome DPR=2 抓拍至少 4–6 帧「待机 → 向右跑 → 折返向左跑」定格条并测量实时 rAF FPS（目标 60 FPS，0 控制台报错）。
+3. 维护旧 V2 时完成静态检查和构建后，用无头 Chrome DPR=2 抓拍至少 4–6 帧「待机 → 向右跑 → 折返向左跑」定格条并测量实时 rAF FPS（目标 60 FPS，0 控制台报错）。

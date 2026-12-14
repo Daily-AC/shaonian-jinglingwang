@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * L3 Real-Browser Full-Modal Geometry & Critical Path Regression Gate — 《少年精灵王》
+ * Browser modal geometry and direct-state regression checks — 《少年精灵王》
  *
  * Closes the blind spot where pure-Node tests + FTUE HUD bbox passed while broken
  * modals shipped to production:
@@ -490,6 +490,7 @@ const MEASURE_MODAL_EXPR = `((opts) => {
 
 async function main() {
   const report = {
+    scope: 'maintenance-modal-fixtures',
     startedAt: new Date().toISOString(),
     assertions: {},
     consoleErrors: [],
@@ -1038,7 +1039,7 @@ async function main() {
   report.summary = { total, passed, failed: total - passed };
   report.finishedAt = new Date().toISOString();
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
-  console.log(`\nL3 MODALS GATE SUMMARY: ${passed}/${total} PASSED (${OUT})`);
+  console.log(`\nMODAL FIXTURE CHECKS: ${passed}/${total} PASSED (${OUT})`);
   if (passed !== total) process.exitCode = 1;
 }
 

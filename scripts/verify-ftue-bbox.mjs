@@ -1,16 +1,9 @@
 #!/usr/bin/env node
 /**
- * Real Fresh-Account FTUE (step 0~6) HUD Bounding-Box Zero-Overlap +
- * Telemetry & Feedback Box E2E Gate — 《少年精灵王》
- *
- * Uses an isolated temporary SQLite database on 127.0.0.1:4182, walks a brand-new
- * registered trainer through splash -> register -> server -> starter -> step 0..6,
- * verifies pairwise bounding-box intersections (0 overlap) across all visible HUD
- * clusters, checks stamina text non-clipping, portal ring color, dev-copy purge,
- * submits a real postcard via 「意见信箱」, and verifies SQLite rows for both
- * `feedback_items` and `telemetry_events` plus fail-closed `403` admin endpoints.
- *
- * Zero external dependencies (Node 22 built-in node:sqlite + WebSocket).
+ * Maintenance client only. Scripted fresh account through the first catch,
+ * server persistence and re-entry (progress 0–2). Separately sample unlocked
+ * HUD geometry on a demo save (progress 6). No continuous playthrough of 3–6.
+ * All feedback and telemetry are confined to a temporary local SQLite instance.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -600,6 +593,12 @@ async function auditHudBbox(evalJs, stepLabel, opts = {}) {
 async function main() {
   const report = {
     startedAt: new Date().toISOString(),
+    client: 'maintenance',
+    coverage: {
+      fresh: 'Scripted DOM and pointer input, registration through first catch and reload',
+      fixture: 'Demo save and direct map changes for layout only',
+      untested: 'Continuous progression through gyms and tutorial steps 3–6',
+    },
     steps: [],
     assertions: {},
     consoleErrors: [],
@@ -607,8 +606,9 @@ async function main() {
     failedRequests: [],
     httpErrors: [],
   };
+  let scenario = 'fresh';
   const assertCheck = (name, ok, detail = {}) => {
-    report.assertions[name] = { ok: Boolean(ok), detail };
+    report.assertions[name] = { scenario, ok: Boolean(ok), detail };
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : ' :: ' + JSON.stringify(detail)}`);
   };
 
@@ -655,6 +655,17 @@ async function main() {
       report.httpErrors.push({ url, status });
     }
   });
+
+  const checkHud = async (label, mapId, tutorialStep, options) => {
+    const { mapId: map, tutorialStep: progress } = await evalJs('window.__SNJLW__.stats()');
+    const shot = (scenario === 'fixture' ? 'fixture_' : '') + label + '.png';
+    await snapStage(shot);
+    const result = await auditHudBbox(evalJs, label, options);
+    const screen = { ...result, scenario, shot, map, progress };
+    report.steps.push(screen);
+    assertCheck('bbox_' + label, result.pass && map === mapId && progress === tutorialStep, screen);
+  };
+  const readParty = () => evalJs(`window.__SNJLW__.getSave().party.map(({uid, speciesId}) => ({uid, speciesId}))`);
 
   // Wait for splash screen
   const splashReady = await waitFor(evalJs, `document.querySelector('button[aria-label="注册账号"]')`, 15000);
@@ -722,11 +733,9 @@ async function main() {
   await dismissAllDialogues(evalJs);
   await sleep(450);
 
-  // STEP 0: My Home (before Xiaowu warmup)
-  await snapStage('step0_home_welcome.png');
-  const s0 = await auditHudBbox(evalJs, 'step0_home_welcome', { expectFtue: true, expectHomeBluePortal: true });
-  report.steps.push(s0);
-  assertCheck('bbox_step0_home_welcome', s0.pass, s0);
+  await checkHud('step0_home_welcome', 'home', 0, { expectFtue: true, expectHomeBluePortal: true });
+  const starter = await readParty();
+  assertCheck('fresh_starter', starter.length === 1 && starter[0].speciesId === 'huoxintu' && starter[0].uid);
 
   // Exercise player input through the first catch. Only the post-tutorial
   // layout checks below may jump to an advanced save.
@@ -796,28 +805,15 @@ async function main() {
 
   assertCheck('xiaowu_victory_stays_visible', victory !== null && !victory.replaced && victory.minOpacity >= 0.99, victory);
 
-  // STEP 1: My Home (AFTER Xiaowu warmup — EXACT match of user's annotated screenshot!)
-  const curStep1 = await evalJs(`(() => {
-    const st = window.__SNJLW__?.stats?.();
-    return st ? { mapId: st.mapId, tutorialStep: st.tutorialStep, warmup: st.xiaowuWarmupDone } : null;
-  })()`);
-  await snapStage('step1_home_go_r11.png');
-  const s1 = await auditHudBbox(evalJs, 'step1_home_go_r11', { expectFtue: true, expectHomeBluePortal: true });
-  report.steps.push(s1);
-  assertCheck('bbox_step1_home_go_r11', s1.pass, { curStep1, ...s1 });
+  await checkHud('step1_home_go_r11', 'home', 1, { expectFtue: true, expectHomeBluePortal: true });
 
-  // STEP 2 (tutorialStep=1 on Route 11 capture tutorial)
   await clickMap('小屋', 758, 428);
   await requireScreen(`document.querySelector('canvas[aria-label*="公路"]')`, 'route11_portal', 25000);
   await sleep(600);
   await dismissAllDialogues(evalJs);
   await sleep(350);
-  await snapStage('step2_route11_capture.png');
-  const s2 = await auditHudBbox(evalJs, 'step2_route11_capture', { expectFtue: true, expectOutdoorStamina: true });
-  report.steps.push(s2);
-  assertCheck('bbox_step2_route11_capture', s2.pass, s2);
+  await checkHud('route11_before_capture', 'route11', 1, { expectFtue: true, expectOutdoorStamina: true });
 
-  // Observe real canvas draw calls without changing the save or capture odds.
   // Require the target to be drawn even when its badge should be absent.
   const checkCaptureGuide = async (label, expected) => {
     const observed = await evalJs(`(async () => {
@@ -898,16 +894,16 @@ async function main() {
   await sleep(750);
   await dismissAllDialogues(evalJs);
 
-  // STEP 3: Travel via the town portal with the newly captured partner.
+  const party = await readParty();
+  assertCheck('fresh_catch_joined_party', party.length === 2 && party[0].uid === starter[0]?.uid &&
+    party[1].uid && party[1].uid !== party[0].uid && party[1].speciesId !== party[0].speciesId);
+  // Travel via the town portal with the same two partners.
   await clickMap('公路', 825, 332);
   await requireScreen(`document.querySelector('canvas[aria-label*="扇贝镇"]')`, 'town_portal', 25000);
   await sleep(650);
   await dismissAllDialogues(evalJs);
   await sleep(350);
-  await snapStage('step3_shanbei_heal.png');
-  const s3 = await auditHudBbox(evalJs, 'step3_shanbei_heal', { expectFtue: true, expectOutdoorStamina: true });
-  report.steps.push(s3);
-  assertCheck('bbox_step3_shanbei_heal', s3.pass, s3);
+  await checkHud('shanbei_after_capture', 'shanbei', 2, { expectFtue: true, expectOutdoorStamina: true });
 
   // Test real in-game 「意见信箱」 modal from fresh player's .hud-map-pill!
   const clickedFb = await evalJs(`(() => {
@@ -949,43 +945,45 @@ async function main() {
   })()`);
   await snapStage('settings_clean.png');
   assertCheck('settings_copy_clean', Object.values(settingsCheck).every(Boolean), settingsCheck);
-  await evalJs(`window.__SNJLW__.closeModal()`);
+  for (const type of ['keyDown', 'keyUp']) {
+    await cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape' });
+  }
   await sleep(250);
 
   // Return through the portal and make sure the captured species has no marker.
   await clickMap('扇贝镇', 125, 435);
-  await waitFor(evalJs, `document.querySelector('canvas[aria-label*="公路"]')`, 20000);
+  await requireScreen(`document.querySelector('canvas[aria-label*="公路"]')`, 'return_to_route', 20000);
   await checkCaptureGuide('capture_guide_after_shanbei', false);
 
-  // Check intermediate FTUE step 4/5 & STEP 6 (post-FTUE My Home with sparkle dots + compact campfire 庄园 icon)
-  await evalJs(`window.__SNJLW__.loadDemoNow()`);
-  await sleep(750);
-  await evalJs(`window.__SNJLW__.gotoMap('home')`);
-  await sleep(600);
+  // Read the isolated server copy before re-entry. Do not settle the save via a test hook.
+  const stored = await evalJs(`(async () => {
+    const expected = ${JSON.stringify(party)};
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const res = await fetch('/api/save/0', {cache: 'no-store'});
+      if (!res.ok) return false;
+      const { save } = await res.json();
+      if (save?.mapId === 'route11' && save.party.length === expected.length &&
+          save.party.every(({uid, speciesId}, i) => uid === expected[i].uid && speciesId === expected[i].speciesId)) return true;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    return false;
+  })()`);
+  assertCheck('first_catch_saved_on_server', stored);
+  if (!stored) throw new Error('Server did not persist the captured partner');
+  await cdp('Page.reload', { ignoreCache: true });
+  await requireScreen(`document.querySelector('button[aria-label="开始游戏"]')`, 'reload_splash');
+  await sleep(800);
+  await evalJs(`document.querySelector('button[aria-label="开始游戏"]').click()`);
+  await requireScreen(`document.querySelector('button[aria-label="进入冒险"]')`, 'reload_roster');
+  await evalJs(`document.querySelector('button[aria-label="进入冒险"]').click()`);
+  await requireScreen(`document.body.innerText.includes('快速进入')`, 'reload_server');
+  await clickByText(evalJs, '快速进入');
+  await requireScreen(`document.querySelector('canvas[aria-label*="公路"]')`, 'reload_world', 25000);
+  const reloaded = await readParty();
+  assertCheck('first_catch_restored_after_reload', JSON.stringify(reloaded) === JSON.stringify(party));
   await dismissAllDialogues(evalJs);
-  await sleep(450);
-  await snapStage('step6_home_post_ftue.png');
-  const s6 = await auditHudBbox(evalJs, 'step6_home_post_ftue', {
-    expectFtue: false,
-    expectHomeBluePortal: true,
-    expectPostFtueManor: true,
-  });
-  report.steps.push(s6);
-  assertCheck('bbox_step6_home_post_ftue', s6.pass, s6);
-
-  // Also check outdoor town ticker + zero overlap post-FTUE (shanbei)
-  await evalJs(`window.__SNJLW__.gotoMap('shanbei')`);
-  await sleep(550);
-  await dismissAllDialogues(evalJs);
-  await sleep(300);
-  await snapStage('step6_shanbei_post_ftue.png');
-  const s6Town = await auditHudBbox(evalJs, 'step6_shanbei_post_ftue', { expectFtue: false, expectOutdoorStamina: true });
-  report.steps.push(s6Town);
-  assertCheck('bbox_step6_shanbei_post_ftue', s6Town.pass, s6Town);
-
-  // Trigger pagehide telemetry flush and wait briefly for SQLite write
-  await evalJs(`window.dispatchEvent(new Event('pagehide'))`);
-  await sleep(4600);
+  await checkCaptureGuide('capture_guide_after_reload', false);
+  await snapStage('fresh_after_reload.png');
 
   // Inspect SQLite directly (read-only query)
   const db = new DatabaseSync(dbPath, { readOnly: true });
@@ -1004,6 +1002,22 @@ async function main() {
   const missingEvents = requiredEvents.filter((e) => !telMap[e]);
   assertCheck('sqlite_telemetry_funnel_persisted', missingEvents.length === 0, { telMap, missingEvents });
 
+  // State injection begins here and cannot contribute to any fresh-account assertion.
+  scenario = 'fixture';
+  await evalJs('window.__SNJLW__.loadDemoNow()');
+  await sleep(750);
+  for (const map of ['home', 'shanbei']) {
+    await evalJs(`window.__SNJLW__.gotoMap('${map}')`);
+    await requireScreen(`window.__SNJLW__.stats().mapId === '${map}'`, 'fixture_' + map);
+    await sleep(600);
+    await dismissAllDialogues(evalJs);
+    await sleep(300);
+    await checkHud('step6_' + map + '_post_ftue', map, 6, map === 'home'
+      ? { expectFtue: false, expectHomeBluePortal: true, expectPostFtueManor: true }
+      : { expectFtue: false, expectOutdoorStamina: true });
+  }
+
+  scenario = 'both';
   assertCheck('zero_console_errors', report.consoleErrors.length === 0, { errors: report.consoleErrors });
   assertCheck('zero_page_errors', report.pageErrors.length === 0, { errors: report.pageErrors });
   assertCheck('zero_failed_requests', report.failedRequests.length === 0, { failed: report.failedRequests });
@@ -1014,7 +1028,11 @@ async function main() {
   report.summary = { total, passed, failed: total - passed };
   report.finishedAt = new Date().toISOString();
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
-  console.log(`\nFTUE BBOX GATE SUMMARY: ${passed}/${total} PASSED (${OUT})`);
+  for (const [scope, label] of [['fresh', report.coverage.fresh], ['fixture', report.coverage.fixture], ['both', 'Browser errors across both runs']]) {
+    const checks = Object.values(report.assertions).filter(a => a.scenario === scope);
+    console.log(`${label}: ${checks.filter(a => a.ok).length}/${checks.length} checks`);
+  }
+  console.log(`NOT TESTED: ${report.coverage.untested}. Report: ${OUT}`);
   if (passed !== total) {
     process.exitCode = 1;
   }

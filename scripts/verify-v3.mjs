@@ -1,13 +1,6 @@
 #!/usr/bin/env node
-/**
- * V3 Exhaustive Interactive Google Chrome CDP QA Suite — 《少年精灵王》
- * Serves `dist/` on temporary 127.0.0.1:4181, launches headless Google Chrome at 1280x720,
- * executes real end-to-end interactive assertions across all Phase 1 + Phase 2 V3 flows,
- * writes crisp PNGs + 4 labeled contact sheets + numeric report.json into `.shots/v3/`,
- * and strictly tears down server + Chrome in try/finally + signal handlers.
- *
- * Zero external Node dependencies (Node 22 built-in http + WebSocket).
- */
+// Historical fixture probes. Direct scene changes and demo data are used.
+// This output cannot establish uninterrupted play or authorize a release.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -396,7 +389,7 @@ make_sheet(
 }
 
 async function main() {
-  const report = {
+  const report = { scope: 'legacy-fixtures',
     timestamp: new Date().toISOString(),
     port: PORT,
     viewport: '1280x720',
@@ -2075,7 +2068,7 @@ async function main() {
     console.log('\n=== Building 4 Contact Sheets ===');
     buildContactSheets();
 
-    console.log('\n=== SUMMARY ===');
+    console.log('\n=== LEGACY FIXTURE DIAGNOSTICS ===');
     console.log(JSON.stringify(report.summary, null, 2));
     if (report.failures.length > 0) {
       console.log('FAILURES:', JSON.stringify(report.failures, null, 2));

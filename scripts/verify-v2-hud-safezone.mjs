@@ -126,5 +126,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `V2 HUD SAFE-ZONE GATE PASS: ${Object.keys(MAPS).length} maps × ${VIEWPORTS.length} viewports (${checkedEntities} entity checks), 0 HUD overlaps.`,
+  `V2 HUD static coordinate check: ${Object.keys(MAPS).length} maps × ${VIEWPORTS.length} viewports (${checkedEntities} entity checks), 0 predicted intersections with the modeled zones. No rendered frames inspected.`,
 );

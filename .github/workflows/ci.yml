@@ -46,7 +46,7 @@ jobs:
       - name: L2 — Contract tests
         run: npm run test:contract
 
-      - name: L3 — Golden tests
+      - name: L3 — Data snapshots
         run: npm run test:golden
 
       - name: L4 — Property-based tests (PBT)
@@ -94,7 +94,7 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18795/api/admin/feedback)" = "403"
 
   browser-l3:
-    name: L3 — Real-Browser FTUE, Gallery & Full-Modal Geometry
+    name: Maintenance browser checks — first catch and separate fixtures
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: safety-net
@@ -121,13 +121,16 @@ jobs:
       - name: Build frontend & server
         run: npm run build
 
-      - name: L3 — Fresh-user FTUE HUD zero-overlap gate
+      - name: Fresh account through first catch and reload, then unlocked HUD fixture
         run: node scripts/verify-ftue-bbox.mjs
 
-      - name: L3 — UI gallery & J92 primitive regression gate
+      - name: Verify review rejection and screenshot integrity in an isolated repository
+        run: node scripts/loop/verify-review-gate.mjs
+
+      - name: Entry and demo-save layout checks
         run: node scripts/verify-ui-gallery.mjs
 
-      - name: L3 — Full-modal geometry & critical path gate
+      - name: Modal geometry and direct-state regression checks
         run: node scripts/verify-modals-l3.mjs
 
       - name: Upload screenshots & reports on failure
