@@ -2,7 +2,7 @@
   "$schemaVersion": "1.0.0",
   "generatedAt": "2026-12-07",
   "nativeCanvas": { "width": 960, "height": 560, "aspectRatio": "12:7 (1.7143)" },
-  "designMandate": "Eliminate V2's 29/29 monotonous dark-brown flat SaaS boxes, 0 real item PNGs, 17/17 truncated bag descriptions, and dead '—' victory cards. Restore authentic 2013–2014 4-family Flash visual hierarchy with zero backdrop-filter blur.",
+  "designMandate": "Retired design proposal, not an acceptance standard. Eliminate V2's 29/29 monotonous dark-brown flat SaaS boxes, 0 real item PNGs, 17/17 truncated bag descriptions, and dead '—' victory cards. Restore authentic 2013–2014 4-family Flash visual hierarchy with zero backdrop-filter blur.",
   "materialFamilies": {
     "crimson_mahogany_chamfer": {
       "usage": "Core RPG system modals (EXP victory card, Pet Bag, Skill Replace, Pokedex, Shops, Mail, Tactics Analysis, EV Allocation, Goal Titles, Hunt Engine)",
@@ -127,7 +127,7 @@
         "Inline floating toast appears inside dock whenever an unusable item is clicked (never writes to unmounted parchment log!)",
         "PP 活力剂 disabled when ALL 4 skills of target pet are at full PP"
       ],
-      "animationsAndSfx": ["Bottle pour sparkle on target", "Error buzz SFX on disabled tap", "55° ball lid open + golden triangle beam"]
+      "animationsAndSfx": ["Bottle pour sparkle on target", "Error buzz SFX on disabled tap", "Ball opening was a design proposal, unverified in original footage"]
     },
     {
       "screenId": "SCREEN_PARTY_FEED_TAB",
