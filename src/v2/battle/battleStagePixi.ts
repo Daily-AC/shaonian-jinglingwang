@@ -24,8 +24,8 @@ import {
   type Texture,
 } from 'pixi.js';
 import type { CostumeBonus, SpriteInstance, WeatherType } from '../../data/types.ts';
-import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
-import { calcStats, isSpriteShiny } from '../../engine/core.ts';
+import { getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
+import { calcStats, getDisplaySpeciesId, isSpriteShiny } from '../../engine/core.ts';
 import { createV2PixiStage, loadV2Texture, type V2PixiStageHandle } from '../runtime/pixiApp.ts';
 import { createV2Timeline, getV2QualityState, type V2QualityState } from '../runtime/qualityManager.ts';
 import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
@@ -96,21 +96,40 @@ interface ActiveSlotRuntime {
 }
 
 function resolveBattleAsset(inst: SpriteInstance, costumeBonus?: CostumeBonus): string {
+  const displayId = getDisplaySpeciesId(inst);
   const shiny = isSpriteShiny(inst);
   const maxHp = Math.max(1, calcStats(inst, costumeBonus).hp);
   const lowHp = inst.hp / maxHp <= 0.3;
   if (lowHp) {
-    const hurtPath = resolveSafeV2HurtAssetPath(inst.speciesId, shiny);
+    const hurtPath = resolveSafeV2HurtAssetPath(displayId, shiny);
     if (hurtPath) return hurtPath;
   }
-  return getSpriteAssetPath(inst.speciesId, shiny);
+  return getSpriteAssetPath(displayId, shiny);
 }
 
-function buildPixiShinyFilter(inst: SpriteInstance): ColorMatrixFilter | null {
+// Special poses and dedicated shiny art are optional. A missing image must
+// not leave a blank slot, which would also bypass the entire damage sequence.
+async function loadFighterArt(inst: SpriteInstance, preferred: string) {
+  const displayId = getDisplaySpeciesId(inst);
+  const shiny = isSpriteShiny(inst);
+  const paths = new Set([
+    preferred,
+    getSpriteAssetPath(displayId, shiny),
+    getSpriteAssetPath(displayId),
+    resolveSafeV2HurtAssetPath(displayId, shiny),
+  ]);
+  for (const assetPath of paths) {
+    if (!assetPath) continue;
+    const texture = await loadV2Texture(assetPath);
+    if (texture) return { texture, assetPath };
+  }
+  return null;
+}
+
+function buildPixiShinyFilter(inst: SpriteInstance, assetPath: string): ColorMatrixFilter | null {
   if (!isSpriteShiny(inst)) return null;
-  const sp = getSpecies(inst.speciesId);
-  if (sp.hasShinyAsset) return null;
-  const cssFilter = getSpriteShinyFilter(inst.speciesId, true);
+  const displayId = getDisplaySpeciesId(inst);
+  const cssFilter = getSpriteShinyFilter(displayId, true, assetPath === getSpriteAssetPath(displayId));
   if (!cssFilter) return null;
   const hueMatch = cssFilter.match(/hue-rotate\(\s*(-?\d+(?:\.\d+)?)deg\s*\)/i);
   const deg = hueMatch ? Number(hueMatch[1]) : 180;
@@ -358,6 +377,8 @@ export async function mountBattleStage(
       slot.visual.flipX,
     );
     slot.visual.sprite.texture = tex;
+    const shiny = buildPixiShinyFilter(slot.latestInst, assetPath);
+    slot.visual.sprite.filters = shiny ? [shiny] : [];
     slot.visual.sprite.anchor.set(placement.pixiFeetAnchorX, placement.pixiFeetAnchorY);
     const nextScaleX = (placement.drawWidth / Math.max(1, tex.width)) * (slot.visual.flipX ? -1 : 1);
     const nextScaleY = placement.drawHeight / Math.max(1, tex.height);
@@ -387,9 +408,9 @@ export async function mountBattleStage(
       side === 'player' ? props.playerCostumeBonus : undefined,
     );
     if (slot.assetPath !== expectedPath) {
-      const tex = await loadV2Texture(expectedPath);
-      if (!destroyed && tex && (side === 'player' ? playerSlot : enemySlot) === slot) {
-        applySlotTextureInPlace(slot, tex, expectedPath);
+      const art = await loadFighterArt(slot.latestInst, expectedPath);
+      if (!destroyed && art && (side === 'player' ? playerSlot : enemySlot) === slot) {
+        applySlotTextureInPlace(slot, art.texture, art.assetPath);
       }
     }
     if (!destroyed && (side === 'player' ? playerSlot : enemySlot) === slot) {
@@ -419,7 +440,7 @@ export async function mountBattleStage(
     animateSwitchIn = false,
   ): Promise<void> => {
     if (destroyed) return;
-    const assetPath = resolveBattleAsset(
+    const preferred = resolveBattleAsset(
       inst,
       side === 'player' ? props.playerCostumeBonus : undefined,
     );
@@ -430,17 +451,22 @@ export async function mountBattleStage(
       if (transientHurtSides.has(side) && !animateSwitchIn) {
         return;
       }
-      if (prev.assetPath === assetPath && !animateSwitchIn) {
+      if (prev.assetPath === preferred && !animateSwitchIn) {
         return;
       }
     }
 
-    const tex: Texture | null = await loadV2Texture(assetPath);
-    if (destroyed || !tex) return;
+    const art = await loadFighterArt(inst, preferred);
+    if (destroyed) return;
+    if (!art) {
+      if (prev?.uid !== inst.uid) props.onError('精灵图片加载失败，请重试。');
+      return;
+    }
+    const { texture: tex, assetPath } = art;
 
     const baseX = side === 'player' ? PLAYER_BASE_X : ENEMY_BASE_X;
     const baseY = FIGHTER_FEET_Y;
-    const flipX = resolveBattleSpriteFlip(inst.speciesId, side);
+    const flipX = resolveBattleSpriteFlip(getDisplaySpeciesId(inst), side);
     const placement = resolveSpritePlacement(assetPath, baseX, baseY, FIGHTER_TARGET_H, flipX);
 
     // In-place texture swap when the SAME fighter swaps normal <-> low-HP hurt sprite
@@ -474,7 +500,7 @@ export async function mountBattleStage(
     const baseScaleX = (placement.drawWidth / Math.max(1, tex.width)) * (flipX ? -1 : 1);
     const baseScaleY = placement.drawHeight / Math.max(1, tex.height);
     sprite.scale.set(baseScaleX, baseScaleY);
-    const shinyCm = buildPixiShinyFilter(inst);
+    const shinyCm = buildPixiShinyFilter(inst, assetPath);
     if (shinyCm) {
       sprite.filters = [shinyCm];
     }
@@ -544,13 +570,14 @@ export async function mountBattleStage(
     mountOrUpdateFighter('player', props.player, true),
     mountOrUpdateFighter('enemy', props.enemy, true),
   ]);
-  props.onProgress?.(96, '战斗准备就绪…');
-
-  if (destroyed) {
+  if (destroyed || !playerSlot || !enemySlot) {
+    disposeSlot(playerSlot);
+    disposeSlot(enemySlot);
     stageHandle.destroy();
     return createNoopBattleController();
   }
 
+  props.onProgress?.(96, '战斗准备就绪…');
   let turnBannerTl: gsap.core.Timeline | null = null;
   const playTurnBanner = (label: string) => {
     if (destroyed) return;

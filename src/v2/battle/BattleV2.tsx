@@ -18,7 +18,7 @@ import type {
   WeatherType,
 } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
-import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
+import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import {
   getTypeEffectiveness,
   isImmuneToStatus,
@@ -37,6 +37,7 @@ import {
   calcPearlReward,
   calcStats,
   checkPreActionStatus,
+  getDisplaySpeciesId,
   getEffectiveSpeed,
   isSpriteShiny,
   pickAiSkill,
@@ -71,6 +72,7 @@ import {
 import {
   ActionPlateButton,
   getSunnyTile9SliceStyle,
+  useSpritePortrait,
 } from '../postbattle/OpticalSprite.tsx';
 import {
   buildDefeatSummary,
@@ -210,6 +212,21 @@ const BattleSunnyPill: React.FC<{ children: React.ReactNode; className?: string 
     <span className="v2-bat-sunny-pill-content">{children}</span>
   </span>
 );
+
+function BattlePortrait({ pet }: { pet: SpriteInstance }) {
+  const displayId = getDisplaySpeciesId(pet);
+  const shiny = isSpriteShiny(pet);
+  const { path, filter, onError } = useSpritePortrait(getSpriteAssetPath(displayId, shiny), displayId, shiny);
+  return (
+    <img
+      src={assetUrl(path)}
+      alt={getSpecies(pet.speciesId).name}
+      className="v2-bat-pet-portrait-img"
+      style={{ filter }}
+      onError={onError}
+    />
+  );
+}
 
 export const BattleV2: React.FC<BattleV2Props> = ({
   preset,
@@ -670,7 +687,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
       const defMaxHp = calcStats(def.instance, defCostume).hp;
       const defShiny = isSpriteShiny(def.instance);
-      const defHurtPath = resolveSafeV2HurtAssetPath(def.instance.speciesId, defShiny);
+      const defHurtPath = resolveSafeV2HurtAssetPath(getDisplaySpeciesId(def.instance), defShiny);
 
       const applyImpact = () => {
         if (dmgRes.damage > 0) {
@@ -1743,8 +1760,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                   const petMaxHp = calcStats(pet, playerCostumeBonus).hp;
                   const hpPct = Math.round((pet.hp / Math.max(1, petMaxHp)) * 100);
                   const hpTier = getHpTier(pet.hp, petMaxHp);
-                  const petShiny = isSpriteShiny(pet);
-                  const petShinyFilter = getSpriteShinyFilter(pet.speciesId, petShiny);
 
                   return (
                     <button
@@ -1763,12 +1778,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                             className={`v2-bat-pet-stage-glow${isActive ? ' v2-bat-pet-stage-glow--active' : ''}`}
                             aria-hidden="true"
                           />
-                          <img
-                            src={assetUrl(getSpriteAssetPath(pet.speciesId, petShiny))}
-                            alt={sp.name}
-                            className="v2-bat-pet-portrait-img"
-                            style={petShinyFilter ? { filter: petShinyFilter } : undefined}
-                          />
+                          <BattlePortrait pet={pet} />
                         </div>
 
                         {/* Right Typography & Tactile HP Gauge Column */}

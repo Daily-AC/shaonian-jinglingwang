@@ -22,6 +22,7 @@ import {
   calcPetCp,
   calcStats,
   expForLevel,
+  getDisplaySpeciesId,
   isSpriteShiny,
 } from '../../engine/core.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
@@ -156,7 +157,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
   const displaySpeciesId =
     summary.kind === 'captured' && summary.capturedSpeciesId
       ? summary.capturedSpeciesId
-      : model.afterPet.speciesId;
+      : getDisplaySpeciesId(model.afterPet);
   const displayShiny =
     summary.kind === 'captured' && summary.capturedSpeciesId
       ? Boolean(summary.capturedIsShiny)

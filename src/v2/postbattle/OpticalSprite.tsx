@@ -9,8 +9,8 @@
 
 import React from 'react';
 import type { ElementType } from '../../data/types.ts';
-import { getSpriteShinyFilter } from '../../data/sprites.ts';
-import { assetUrl } from '../../utils/assetUrl.ts';
+import { getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
+import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { computeNormalizedDisplaySize, getSpriteAnchor } from '../runtime/spriteAnchors.ts';
 import { resolveOrbFamily } from './postBattleTypes.ts';
 
@@ -35,6 +35,19 @@ export function getSunnyTile9SliceStyle(
   };
 }
 
+// Keep ordinary sprites tinted when a dedicated shiny portrait cannot be loaded.
+export function useSpritePortrait(canonicalPath: string, speciesId?: string, isShiny = false) {
+  const [failedPath, setFailedPath] = React.useState<string | null>(null);
+  const fallback = isShiny && failedPath === canonicalPath;
+  const path = speciesId && fallback ? getSpriteAssetPath(speciesId) : canonicalPath;
+  const filter = speciesId ? getSpriteShinyFilter(speciesId, isShiny, fallback) : undefined;
+  const onError: React.ReactEventHandler<HTMLImageElement> = (event) => {
+    if (applyLocalAssetFallback(event.currentTarget)) return;
+    if (speciesId && isShiny && path !== getSpriteAssetPath(speciesId)) setFailedPath(path);
+  };
+  return { path, filter, onError };
+}
+
 export interface OpticalSpriteProps {
   canonicalPath: string;
   alt: string;
@@ -56,8 +69,8 @@ export const OpticalSprite: React.FC<OpticalSpriteProps> = ({
   isShiny = false,
   className = '',
 }) => {
-  const shinyFilter = speciesId && isShiny ? getSpriteShinyFilter(speciesId, true) : undefined;
-  const anchor = getSpriteAnchor(canonicalPath);
+  const { path, filter: shinyFilter, onError } = useSpritePortrait(canonicalPath, speciesId, isShiny);
+  const anchor = getSpriteAnchor(path);
   const { drawWidth, drawHeight } = computeNormalizedDisplaySize(
     anchor,
     targetHeight,
@@ -83,7 +96,8 @@ export const OpticalSprite: React.FC<OpticalSpriteProps> = ({
         aria-hidden="true"
       />
       <img
-        src={assetUrl(canonicalPath)}
+        src={assetUrl(path)}
+        onError={onError}
         alt={alt}
         draggable={false}
         className="v2-pb-optical-img"

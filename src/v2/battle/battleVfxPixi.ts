@@ -564,27 +564,26 @@ function spawnArtDamagePopup(
         ? createDigitTierFilter('normal')
         : null;
 
-  for (let i = 0; i < digitStr.length; i += 1) {
-    const ch = digitStr[i]!;
-    const key = ch === '-' ? 'minus' : ch === '+' ? 'plus' : ch;
-    const tex = ctx.atlas.digits[key] ?? null;
-    if (!tex || tex.destroyed) continue;
-    const sp = new Sprite(tex);
-    sp.anchor.set(0.5, 0.5);
-    const drawW = tex.width * glyphScale;
-    const drawH = tex.height * glyphScale;
-    sp.scale.set(glyphScale);
-    sp.position.set(cursorX + drawW / 2, ch === '-' ? 4 : 0);
-    if (digitFilter) sp.filters = [digitFilter];
-    row.addChild(sp);
-    digitSprites.push(sp);
-    // Tight comic kerning
-    cursorX += drawW * (ch === '-' ? 0.94 : 0.86);
-    void drawH;
-  }
-
-  // Fallback comic text numeral if background bitmap digits are still streaming in
-  if (digitSprites.length === 0) {
+  // Render the complete value or use text for the entire number. Never
+  // show just a sign or a truncated amount while the atlas is streaming.
+  const glyphs = Array.from(digitStr, (ch) =>
+    ctx.atlas.digits[ch === '-' ? 'minus' : ch === '+' ? 'plus' : ch],
+  );
+  if (glyphs.every((tex): tex is Texture => !!tex && !tex.destroyed)) {
+    glyphs.forEach((tex, i) => {
+      const ch = digitStr[i]!;
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5, 0.5);
+      const drawW = tex.width * glyphScale;
+      sp.scale.set(glyphScale);
+      sp.position.set(cursorX + drawW / 2, ch === '-' ? 4 : 0);
+      if (digitFilter) sp.filters = [digitFilter];
+      row.addChild(sp);
+      digitSprites.push(sp);
+      // Tight comic kerning
+      cursorX += drawW * (ch === '-' ? 0.94 : 0.86);
+    });
+  } else {
     const fallbackNum = new Text({
       text: digitStr,
       style: new TextStyle({
@@ -713,17 +712,18 @@ function applyHitReaction(
   }
 
   // 2. True 100% Pure-White Silhouette Flash -> Crimson Hit Flash + Instant Hurt-Pose Swap
+  // Flash on the wrapper so clearing it preserves the sprite's permanent shiny palette.
   const whiteFilter = createWhiteSilhouetteFilter();
   const redFilter = createHitRedFilter();
   tl.add(() => {
     ctx.swapFighterToHurt(defenderSide, hurtTex, hurtPath ?? null);
-    target.sprite.filters = [whiteFilter];
+    target.visualWrap.filters = [whiteFilter];
   }, impactAt);
   tl.add(() => {
-    target.sprite.filters = [redFilter];
+    target.visualWrap.filters = [redFilter];
   }, impactAt + 0.045);
   tl.add(() => {
-    target.sprite.filters = [];
+    target.visualWrap.filters = [];
   }, impactAt + 0.105);
 
   // 3. Camera trauma shake
@@ -1031,7 +1031,7 @@ export async function playBattleAttackChoreography(
         defender.visualWrap.position.set(0, 0);
         defender.visualWrap.rotation = 0;
         defender.visualWrap.scale.set(1, 1);
-        defender.sprite.filters = [];
+        defender.visualWrap.filters = [];
         defender.sprite.scale.set(defender.baseScaleX, defender.baseScaleY);
         defender.shadow.scale.set(1, 1);
         defender.shadow.alpha = 0.46;
