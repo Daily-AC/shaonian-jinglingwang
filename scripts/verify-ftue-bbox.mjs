@@ -666,6 +666,29 @@ async function main() {
     report.steps.push(screen);
     assertCheck('bbox_' + label, result.pass && map === mapId && progress === tutorialStep, screen);
   };
+  const readCheckpoint = () => evalJs(`(async () => {
+    const response = await fetch('/api/save/0', {cache: 'no-store'});
+    if (!response.ok) throw new Error('Cannot read the test role');
+    const {save} = await response.json();
+    return {
+      team: save.party.map(p => [p.uid, p.speciesId, p.level, p.exp]),
+      dex: save.caughtSpecies, count: save.stats.wildCaught, balls: save.items.ball_normal,
+      potions: save.items.potion_small, pearls: save.pearls, stamps: save.stamps, quest: save.questIndex,
+      evPool: save.v3.evPool, trained: save.party.map(p => Object.values(p.evs).reduce((n, v) => n + v, 0)),
+      grants: save.completedQuests.filter(id => id === 'q1_depart').length,
+    };
+  })()`);
+  const totalExp = ([, , lv, exp]) => {
+    for (let i = 1; i < lv; i++) exp += expForLevel(i);
+    return exp;
+  };
+  const readPlate = () => evalJs(`(() => {
+    const card = document.querySelector('[data-v2-outcome]');
+    const loot = [...card.querySelectorAll('.v2-pb-loot-item')].map(item => [
+      item.querySelector('.v2-pb-loot-name').innerText, Number(item.querySelector('.v2-pb-loot-val').innerText),
+    ]);
+    return { exp: Number(card.querySelector('.v2-pb-exp-gain').innerText), loot };
+  })()`);
   const readParty = () => evalJs(`window.__SNJLW__.getSave().party.map(({uid, speciesId}) => ({uid, speciesId}))`);
 
   // Wait for splash screen
@@ -736,6 +759,7 @@ async function main() {
 
   await checkHud('step0_home_welcome', 'home', 0, { expectFtue: true, expectHomeBluePortal: true });
   const starter = await readParty();
+  const beforeWarmup = await readCheckpoint();
   assertCheck('fresh_starter', starter.length === 1 && starter[0].speciesId === 'huoxintu' && starter[0].uid);
 
   // Exercise player input through the first catch. Only the post-tutorial
@@ -797,6 +821,7 @@ async function main() {
     } while (performance.now() - start < 2200);
     return { minOpacity, replaced };
   })()`);
+  const warmup = await readPlate();
   await snapStage('step0_victory.png');
   await clickByText(evalJs, '继续冒险');
   await requireScreen(`document.querySelector('.hud-map-pill')`, 'xiaowu_return');
@@ -886,32 +911,20 @@ async function main() {
   assertCheck('first_catch_weakened_and_alive', hp >= 1 && hp <= initialHp / 2, { initialHp, hp });
   await evalJs(`document.querySelector('[data-v2-hex=bag]').click()`);
   await requireScreen(`document.querySelector('[data-v2-bag-item=ball_normal]:not(:disabled)')`, 'first_ball');
-  // The very first visible success must be safe to reload. Do not wait for
-  // Continue or a later autosave, and do not read the local React snapshot.
-  const readCheckpoint = () => evalJs(`(async () => {
-    const response = await fetch('/api/save/0', {cache: 'no-store'});
-    if (!response.ok) throw new Error('Cannot read back the first catch');
-    const {save} = await response.json();
-    return {
-      team: save.party.map(p => [p.uid, p.speciesId, p.level, p.exp]),
-      dex: save.caughtSpecies, count: save.stats.wildCaught, balls: save.items.ball_normal,
-      potions: save.items.potion_small, pearls: save.pearls, stamps: save.stamps, quest: save.questIndex,
-      grants: save.completedQuests.filter(id => id === 'q1_depart').length,
-    };
-  })()`);
   const beforeCatch = await readCheckpoint();
+  assertCheck('warmup_only_shows_awarded_loot', warmup.loot.length === 1 &&
+    warmup.loot[0][0] === '珍珠' && warmup.loot[0][1] === beforeCatch.pearls - beforeWarmup.pearls &&
+    warmup.exp === totalExp(beforeCatch.team[0]) - totalExp(beforeWarmup.team[0]) &&
+    beforeCatch.evPool === beforeWarmup.evPool && beforeCatch.trained[0] === beforeWarmup.trained[0], warmup);
   const level = await evalJs(`Number(document.querySelector('.v2-bat-tab-socket--enemy .v2-bat-lv').textContent.slice(3))`);
   await evalJs(`document.querySelector('[data-v2-bag-item=ball_normal]').click()`);
   await requireScreen(`document.querySelector('[data-v2-outcome=captured]')`, 'first_capture');
+  // Read the server at the first visible success, before Continue or a later autosave.
   const atCard = await readCheckpoint();
   assertCheck('capture_committed_before_continue', atCard.team.length === 2 &&
     atCard.team[0][0] === starter[0]?.uid && atCard.count === 1 && atCard.dex.includes(atCard.team[1][1]) &&
     atCard.grants === 1 && atCard.quest === 1 && atCard.balls === 9,
     { members: atCard.team.length, count: atCard.count, grants: atCard.grants, balls: atCard.balls });
-  const totalExp = ([, , lv, exp]) => {
-    for (let i = 1; i < lv; i++) exp += expForLevel(i);
-    return exp;
-  };
   const caught = atCard.team[1];
   const battleExp = calcBattleExpReward({ speciesId: 'mianmianqiu', level });
   assertCheck('first_catch_rewards_once', caught?.[1] === 'mianmianqiu' &&
@@ -920,6 +933,13 @@ async function main() {
     totalExp(atCard.team[0]) - totalExp(beforeCatch.team[0]) === battleExp + 260 &&
     totalExp(caught) - totalExp([null, null, level, 0]) === 260);
   await sleep(1400);
+  const capturePlate = await readPlate();
+  // The card lists battle rewards. The quest pays another 2,000 pearls and 260 EXP per partner.
+  assertCheck('first_catch_plate_matches_save', capturePlate.loot.length === 1 &&
+    capturePlate.loot[0][0] === '珍珠' && capturePlate.loot[0][1] === atCard.pearls - beforeCatch.pearls - 2000 &&
+    capturePlate.exp === battleExp && beforeCatch.evPool === atCard.evPool &&
+    atCard.trained[0] === beforeCatch.trained[0] && atCard.trained[1] === 0,
+    { ...capturePlate, evPoolDelta: atCard.evPool - beforeCatch.evPool, trained: atCard.trained });
   await snapStage('step2_first_capture.png');
   await clickByText(evalJs, '继续冒险');
   await requireScreen(`document.querySelector('.hud-map-pill')`, 'capture_return');

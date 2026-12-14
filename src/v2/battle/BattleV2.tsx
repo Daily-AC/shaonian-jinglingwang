@@ -87,6 +87,8 @@ export interface BattleV2Props {
   preset: V2BattlePreset;
   onExit: () => void;
   onComplete?: (result: V2BattleCompleteResult) => void | false;
+  /** Pooled training points belong to the caller's settlement rules. */
+  evPoolReward?: number;
   confirmCapture?: (result: V2BattleCompleteResult) => Promise<CaptureReceipt | undefined>;
   onVictoryContinue?: () => void;
   onRetry?: () => void;
@@ -234,6 +236,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   preset,
   onExit,
   onComplete,
+  evPoolReward,
   confirmCapture,
   onVictoryContinue,
   onRetry,
@@ -2082,7 +2085,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       {/* 1.4 Battle Settlement Plates — Victory / Captured (`victory_02/09`) & Defeat Tactical Analysis (`defeat_02b`) */}
       {(outcome === 'victory' || outcome === 'captured') && (() => {
         const s = ensureVictorySettlement();
-        const evPoolGained = preset.mode === 'boss' ? 40 : preset.mode === 'gym' ? 30 : 20;
+        // Preserve the legacy preview defaults only when the caller supplies no reward.
+        const evPoolGained = evPoolReward ?? (preset.mode === 'boss' ? 40 : preset.mode === 'gym' ? 30 : 20);
         const matchedMega = V2_MEGA_CANDIDATES.find(
           (c) => c.fromSpeciesId === s.heroPet.speciesId,
         );
