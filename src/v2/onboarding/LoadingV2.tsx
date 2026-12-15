@@ -209,16 +209,24 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
     return () => window.clearInterval(id);
   }, [status]);
 
+  // All three progress drivers share one transition. A live request can
+  // finish just before its route unmounts, while the fade is still pending.
+  const cancelTransition = useCallback(() => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    if (exitFadeTimerRef.current !== null) window.clearTimeout(exitFadeTimerRef.current);
+    if (autoProceedTimerRef.current !== null) window.clearTimeout(autoProceedTimerRef.current);
+    rafRef.current = exitFadeTimerRef.current = autoProceedTimerRef.current = null;
+  }, []);
+
   // Helper to finalize loading cleanly — auto-enters directly after golden wave unless statically pinned
   const markComplete = useCallback(
-    (finalMeta = '') => {
+    (finalMeta: string) => {
       setPercent(100);
       setStatus('complete');
       setStatusLabel('精灵世界已准备就绪！');
       setMetaText(finalMeta);
       if (autoProceedOnComplete) {
-        if (exitFadeTimerRef.current) window.clearTimeout(exitFadeTimerRef.current);
-        if (autoProceedTimerRef.current) window.clearTimeout(autoProceedTimerRef.current);
+        cancelTransition();
         const holdMs = quality.reducedMotionActive ? 220 : 540;
         const fadeMs = quality.reducedMotionActive ? 60 : 220;
         exitFadeTimerRef.current = window.setTimeout(() => {
@@ -229,14 +237,12 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
         }, holdMs + fadeMs);
       }
     },
-    [autoProceedOnComplete, onComplete, quality.reducedMotionActive],
+    [autoProceedOnComplete, cancelTransition, onComplete, quality.reducedMotionActive],
   );
 
   // Main progress driver: live `preloadAssets` OR smooth interactive demo / pinned review state
   useEffect(() => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    if (exitFadeTimerRef.current) window.clearTimeout(exitFadeTimerRef.current);
-    if (autoProceedTimerRef.current) window.clearTimeout(autoProceedTimerRef.current);
+    cancelTransition();
     setIsExiting(false);
     runAbortRef.current?.abort();
 
@@ -312,7 +318,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
 
       return () => {
         aborted = true;
-        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        cancelTransition();
       };
     }
 
@@ -378,7 +384,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
 
       return () => {
         ac.abort();
-        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        cancelTransition();
       };
     }
 
@@ -410,12 +416,8 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
     };
 
     rafRef.current = requestAnimationFrame(tickDemo);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      if (exitFadeTimerRef.current) window.clearTimeout(exitFadeTimerRef.current);
-      if (autoProceedTimerRef.current) window.clearTimeout(autoProceedTimerRef.current);
-    };
-  }, [presetState, initialProgress, pack, statusHeading, hasCustomLoader, runKey, markComplete, quality.reducedMotionActive]);
+    return cancelTransition;
+  }, [cancelTransition, presetState, initialProgress, pack, statusHeading, hasCustomLoader, runKey, markComplete, quality.reducedMotionActive]);
 
   // Keyboard support: Space hops companion while loading, or confirms when 100% ready
   useEffect(() => {
@@ -423,6 +425,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
       if (ev.key === ' ' || ev.key === 'Enter') {
         if (status === 'complete') {
           ev.preventDefault();
+          cancelTransition();
           onComplete();
         } else if (status === 'loading' && ev.key === ' ') {
           ev.preventDefault();
@@ -432,7 +435,7 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [status, onComplete]);
+  }, [status, onComplete, cancelTransition]);
 
   const handleReplayOrRetry = useCallback(() => {
     try {

@@ -29,3 +29,35 @@ export const loginAccount = request => call('login', request);
 export const registerAccount = request => call('register', request);
 export const deleteSaveSlot = (index, slot) => call('delete', index, slot);
 export const fetchChannelStats = () => call('stats');
+
+export async function mountLoadingPixiStage(opts) {
+  state.stages.push(opts);
+  if (state.delay) await state.delay;
+  opts.onBackendReady('webgl');
+  return {
+    destroy() { state.destroyed++; },
+    setProgress(...values) { state.motion.push(values); },
+    setQuality(q) { state.quality=q; },
+    triggerCompanionCheer() { state.cheers = (state.cheers ?? 0) + 1; },
+    reset() { state.restarts = (state.restarts ?? 0) + 1; },
+  };
+}
+export function preloadAssets(options) {
+  const pending=Promise.withResolvers();
+  state.requests.push({ ...options, ...pending });
+  return pending.promise;
+}
+
+export function getPwaInstallState(){return state.install;}
+export async function triggerNativeInstallPrompt(){state.requests.push('prompt');return state.decision;}
+export function createV2Timeline(){
+  const clip={fromTo(...args){state.motion.push(args);},kill(){state.killed++;}};
+  return clip;
+}
+export function mountSplashLiveFx(...layers){
+  state.stages.push(layers);
+  return {
+    setQuality(q){state.quality=q;},setOrbHovered(value){state.selected.push(value);},
+    triggerBurst(){state.sparkles.push(1);},destroy(){state.destroyed++;},
+  };
+}

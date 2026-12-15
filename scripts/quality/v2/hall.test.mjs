@@ -1,3 +1,4 @@
+import { expectRender } from '../rendered.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiError } from '../../../src/engine/api.ts';
@@ -31,9 +32,11 @@ test('the hall restores the login name, routes guest and registration actions an
   localStorage.setItem(remembered,'旅人-1');
   const q=open(t);
   assert.deepEqual(q.calls('draft'),[['旅人-1']]);
+  expectRender(one('#root'), '8045eff52bc6052cd2942ca110d3188e2589987ddec5541e81d663261e4dc41c', 'login-blank');
   assert.deepEqual(q.calls('ready'),[[{backend:'canvas'}]]);
   tap(auth('submit')); assert.equal(element(auth('error')).textContent,'⚠ 请输入你的账号或趣丸号。');
   assert.ok(document.activeElement===element(auth('username')));
+  expectRender(one('#root'), 'f7166c16a8a0d17dcf556a7d9cf617a31fb5b68f96203dbb4fc1e139db2ef8c1', 'login-error');
   input(element(auth('username')),'user-2');
   assert.deepEqual(q.calls('draft').at(-1),['user-2']);
   q.update({draftUsername:'  user-2  '});
@@ -45,6 +48,7 @@ test('the hall restores the login name, routes guest and registration actions an
   state.reply=()=>pending.promise;
   tap(auth('submit'));
   assert.ok(element(auth('username')).disabled);
+  expectRender(one('#root'), 'c724865e2b3a36780aa75e95b59dce72497c43660e491c8b6b69cdaf8b915a2c', 'login-busy');
   assert.ok(trigger(one('form'),'submit'));
   assert.equal(state.requests.length,1);
   assert.equal(state.requests[0][0],'login');
@@ -68,6 +72,7 @@ test('the hall restores the login name, routes guest and registration actions an
 test('registration checks both passwords and either assigns a number or sends a bounded numeric preference', async t=>{
   const q=open(t,'register',{initialError:'不可用'});
   assert.equal(element(auth('error')).textContent,'⚠ 不可用');
+  expectRender(one('#root'), '813c43680595f986f7ae31a178ec0d32a267dd8b5fc5992aae7fae9b9d39203e', 'register-ready');
   tap(auth('submit'));assert.match(copy(),/2 至 20/);
   q.update({draftUsername:'新旅人'});
   input(element(auth('password')),secret); tap(auth('submit'));
@@ -81,6 +86,7 @@ test('registration checks both passwords and either assigns a number or sends a 
   assert.equal(state.requests.length,0);
   input(preferred,'A1234567_890');
   assert.equal(preferred.value,'123456789');
+  expectRender(one('#root'), '284949159d88290bdf45b6a99b55ea509eb58302622ce15b3a44d4e833266a01', 'register-choice');
   state.reply=async()=>profile;
   await press(auth('submit'));
   assert.equal(state.requests[0][1].preferredQuwanId,'123456789');
@@ -133,6 +139,7 @@ test('channel heat follows the live thresholds, including zero and missing count
   const rows=()=>all('[role=option]');
   assert.equal(rows().length,SERVERS.length);
   assert.ok(element('v2-server-0004').ariaSelected==='true');
+  expectRender(one('#root'), 'd222b5efbfac7a9d625e76df5c6037f3da9b736d0705ec8b6987beb3d98c9a35', 'default-server');
   const heat=i=>Number(rows()[i].querySelector('[aria-label^=当前热度]').ariaLabel.match(/\d+/)[0]);
   for(let p=0;p<stats.length;p+=SERVERS.length){
     const current=stats.slice(p,p+SERVERS.length);
@@ -143,6 +150,7 @@ test('channel heat follows the live thresholds, including zero and missing count
   }
   hover(rows()[1]);tap('v2-server-quick-enter');
   assert.deepEqual(q.calls('enter').at(-1),[SERVERS[1]]);
+  expectRender(one('#root'), 'd61e8da9a5157fd01809246e28c4bb44ddbca743a8d9a89255ededf94cf37a96', 'second-channel');
   focus(rows()[2]);tap('v2-server-quick-enter');
   assert.deepEqual(q.calls('enter').at(-1),[SERVERS[2]]);
   q.sounds.mock.mockImplementation(()=>{throw Error('no audio');});
@@ -152,6 +160,7 @@ test('channel heat follows the live thresholds, including zero and missing count
   mount(ServerSelectV2,{...config,initialServerCode:'gone',playerGender:'girl',trainerName:undefined});
   await flush(); assert.equal(rows()[0].ariaSelected,'true');
   assert.equal(heat(0),SERVERS[0].stars);
+  expectRender(one('#root'), 'c8f1fdb45c329d6168bb6c2938ed322ca64138bf62a7b9d782f1afd90e4f5bc6', 'fallback-channel');
   const delayed=Promise.withResolvers();
   state.reply=()=>delayed.promise;
   mount(ServerSelectV2,config);unmount();await act(async()=>delayed.resolve({channels:[],totalOnline:1}));
@@ -178,6 +187,7 @@ test('occupied slots enter the displayed trainer and an empty slot creates only 
   const [a,b]=q.slots;
   assert.deepEqual(q.calls('stage'),[[{backend:'canvas'}]]);
   assert.equal(element(char('account-tag')).textContent,'本地账号');
+  expectRender(one('#root'), '75332756c7866fa653a83d9d3380a1128b467d3db7bccd7f9aa17d6fb55aca9e', 'party-first');
   assert.equal(one('[role=option][aria-selected=true]').parentElement.dataset.testid,char('slot-0'));
   trigger(one('.v2-ob-bg'),'error');
   trigger(one('.v2-ob-actor-img'),'error');
@@ -187,6 +197,7 @@ test('occupied slots enter the displayed trainer and an empty slot creates only 
   hover(pedestal(1));assert.ok(element(char('enter-cta')).textContent.includes(b.playerName));
   hover(pedestal(1));
   assert.deepEqual(state.sparkles,[1]);
+  expectRender(one('#root'), '7636d511cb862553c1b452f82b110853819d10e6fa8e1c6c229894ee55c59ab8', 'party-second');
   tap(char('enter-cta'));
   focus(pedestal(0).querySelector('button'));enter(0);
   assert.deepEqual(q.calls('enter'),[[b],[a]]);
@@ -195,6 +206,7 @@ test('occupied slots enter the displayed trainer and an empty slot creates only 
   click(element(char('create-modal')));
   tap(char('create-confirm'));
   assert.match(copy(),/2~10 个字/);
+  expectRender(one('#root'), '98020ff770d3574154f8e3dcdc34880f9e5b3ca1c716d9480c404bd773b52fdf', 'trainer-invalid');
   choose('随机'); const field=element(char('create-name'));
   assert.ok(field.value.length>1);
   tap(char('gender-f'));choose('随机');
@@ -215,18 +227,21 @@ test('occupied slots enter the displayed trainer and an empty slot creates only 
 test('roster retries and missing party previews preserve usable selection even when the audio context fails', async t=>{
   const q=await characters(t,{slots:[null,null,null]});
   assert.ok(one('[aria-label="三大初始伙伴"]'));
+  expectRender(one('#root'), '4e0dadd68577df5a0b24d4f37e57a70f83a866fe3a5e8e6fe9f8c04e47aeec11', 'trainer-new');
   q.sounds.mock.mockImplementation(()=>{throw Error('muted');});
   tap(char('create-cta'));input(element(char('create-name')),'老友');tap(char('create-confirm'));
   assert.equal(q.calls('create')[0][0].slotIndex,0);
   const [old]=buildDemoCharSlots();
   q.update({slots:[{...old,partyPreview:undefined,starterId:'',mapId:'retired'},null,null]});
   assert.match(copy(),/源深镇/);
+  expectRender(one('#root'), 'b7c1d8e7486cc702dbd2b9f192220e1b959342f0ca25d6cf4cafa63c64c7cb91', 'trainer-missing');
   tap(char('enter-cta')); assert.equal(q.calls('enter').length,1);
   remove(0);tap(char('delete-cancel'));
   tap(char('switch-account'));
   q.update({loadingSlots:true}); assert.ok(exists(char('loading')));
   assert.equal(exists(char('enter-cta')), false);
   assert.equal(all('.v2-ob-pedestal-trigger').length, 0);
+  expectRender(one('#root'), 'f6e5132c3386bb6f61e862cbfda71652d5eef140c86d2ab6449dfa4de63ac9d8', 'trainer-loading');
   q.update({loadingSlots:false,loadError:'离线'}); assert.ok(exists(char('error')));
   choose('重新读取角色'); assert.equal(q.calls('retry').length,1);
   q.update({onRetryLoad:undefined}); choose('返回登录');assert.equal(q.calls('switch').length,2);
@@ -243,8 +258,10 @@ test('deletion waits for a server receipt tied to the original slot, and closing
   const pending=Promise.withResolvers();state.reply=()=>pending.promise;
   remove(0);
   const confirm = element(char('delete-confirm'));
+  expectRender(one('#root'), '61f444672eebff32bca9e57c65c0e2985314354a6aa538385f65f392225c962b', 'delete-confirm');
   act(()=>{ confirm.click(); confirm.click(); });
   assert.ok(element(char('delete-confirm')).disabled);
+  expectRender(one('#root'), '86ee32ed99fe07adb7f24006fba540a9903d6dc86f2d544ab40f45e8b0db697d', 'trainer-deleting');
   key('Escape');click('.v2-ob-modal-backdrop');
   assert.ok(exists(char('delete-modal')));
   assert.deepEqual(state.requests,[['delete',0,q.slots[0]]]);
@@ -285,6 +302,7 @@ test('a renderer returned after the player leaves is disposed without becoming t
   unmount();
   await act(async()=>pending.resolve());
   assert.equal(ref.current,null);assert.equal(state.destroyed,1);
+
 });
 
 test('first launch with no stored name, field blur and alternate button layouts keep the screen usable',async t=>{
