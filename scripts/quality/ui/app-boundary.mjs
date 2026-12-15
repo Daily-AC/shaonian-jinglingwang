@@ -36,3 +36,5 @@ export async function preloadAssets({pack}){
   return {active:false,pack,totalFiles:2,doneFiles:2,cachedHits:2,failedFiles:0,
     networkBytes:0,downloadedBytes:2,totalBytes:2,percent:100,failedPaths:[]};
 }
+
+export { getAssetCacheSignal } from '../../../src/engine/assetPreloader.ts';
