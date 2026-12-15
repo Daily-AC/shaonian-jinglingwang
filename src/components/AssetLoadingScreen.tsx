@@ -567,7 +567,7 @@ export const MobilePortraitBar: React.FC<MobilePortraitBarProps> = ({
               onClick={handleSaveToDesktop}
               aria-expanded={guideOpen}
             >
-              <HomeShortcutIcon color="#FFFDF2" />
+              <HomeShortcutIcon />
               <span>存到桌面</span>
             </button>
           )}

@@ -70,9 +70,10 @@ test('the strip clamps the bar and changes its color at the two health threshold
 test('keyboard selection, hover hints and the reorder control stay independent', async t => {
   const b = game(t);
   const pet = { ...b.save.party[0], nickname:'  小灯  ', gender:'M' };
+  const select = b.action('select');
   const update = mount(PartySpriteStrip, {
     inst:pet, idx:0, isActive:true, isLead:true, maxHp:230, canDrag:true,
-    onStartSwap:b.action('swap'), onSelect:b.action('select'), onHoverTip:b.action('hint'),
+    onStartSwap:b.action('swap'), onSelect:() => select(), onHoverTip:b.action('hint'),
   });
   const root = one('[data-party-slot="0"]');
   assert.equal(root.tabIndex, 0);
