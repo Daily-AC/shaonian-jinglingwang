@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { globals } from './globals.mjs';
 export { router } from './load-router.mjs';
 
 export const PREF = 'snjlw_asset_mirror_pref';
@@ -74,20 +75,10 @@ export function browser(t, { local = storage(), session = storage(), images = tr
     },
   };
   const win = { ...clock, location, localStorage: local, sessionStorage: session };
-  const globals = { window: win, document, HTMLImageElement: Img, Image: images ? Img : undefined,
-    performance: highRes ? { now: () => now - START } : undefined };
-  const previous = Object.fromEntries(
-    Object.keys(globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
-  );
-  t.after(() => {
-    for (const name of Object.keys(globals)) {
-      if (previous[name]) Object.defineProperty(globalThis, name, previous[name]);
-      else delete globalThis[name];
-    }
+  globals(t, {
+    window: win, document, HTMLImageElement: Img, Image: images ? Img : undefined,
+    performance: highRes ? { now: () => now - START } : undefined,
   });
-  for (const [name, value] of Object.entries(globals)) {
-    Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
-  }
   t.mock.method(Date, 'now', () => Math.floor(now));
   return {
     win, local, session, listeners, requests, Img,

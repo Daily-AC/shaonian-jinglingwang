@@ -1,23 +1,36 @@
 import { registerHooks } from 'node:module';
 
-// Every import sees a new Vite configuration and gets a private set of router
-// caches. The loader only supplies import.meta.env, passing through all code
-// produced by preceding Node transforms.
+// All production modules, including their instrumentation, are loaded through
+// nextLoad. Each fixture gets its own singleton state, like a fresh page load.
 let nextConfig = 0;
-export async function router(env = {}) {
-  const target = new URL('../../../src/utils/assetUrl.ts', import.meta.url);
-  target.searchParams.set('config', String(++nextConfig));
+export function moduleUrl(relative) {
+  const url = new URL(relative, import.meta.url);
+  url.searchParams.set('config', String(++nextConfig));
+  return url.href;
+}
+
+export async function configuredModule(url, env = {}, imports = {}) {
   const hook = registerHooks({
-    load(url, context, nextLoad) {
-      const result = nextLoad(url, context);
-      if (url !== target.href) return result;
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL === url && Object.hasOwn(imports, specifier)) {
+        return nextResolve(new URL(imports[specifier], import.meta.url).href, context);
+      }
+      return nextResolve(specifier, context);
+    },
+    load(id, context, nextLoad) {
+      const result = nextLoad(id, context);
+      if (id !== url) return result;
       const source = typeof result.source === 'string' ? result.source : Buffer.from(result.source).toString();
       return { ...result, source: 'import.meta.env=' + JSON.stringify(env) + ';' + source };
     },
   });
   try {
-    return await import(target.href);
+    return await import(url);
   } finally {
     hook.deregister();
   }
+}
+
+export function router(env = {}) {
+  return configuredModule(moduleUrl('../../../src/utils/assetUrl.ts'), env);
 }

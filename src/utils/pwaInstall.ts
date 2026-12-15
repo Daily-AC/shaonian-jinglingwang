@@ -38,19 +38,13 @@ let initialized = false;
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
 let installedInSession = false;
 
-function detectIsIos(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
+function detectIsIos(ua: string): boolean {
   if (/iPhone|iPad|iPod/i.test(ua)) return true;
   // iPadOS 13+ reports Macintosh in UA with multi-touch support.
-  const platform = navigator.platform || '';
-  const touchPoints = navigator.maxTouchPoints || 0;
-  return platform === 'MacIntel' && touchPoints > 1;
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
 }
 
-function detectIsMobileUa(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
+function detectIsMobileUa(ua: string): boolean {
   return /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|MicroMessenger|QQ\//i.test(ua);
 }
 
@@ -86,7 +80,7 @@ export function isStandaloneDisplayMode(): boolean {
 export function detectHomeScreenGuideKind(): HomeScreenGuideKind {
   if (typeof navigator === 'undefined') return 'desktop_generic';
   const ua = navigator.userAgent || '';
-  const isIos = detectIsIos();
+  const isIos = detectIsIos(ua);
 
   if (/MicroMessenger|QQ\//i.test(ua)) {
     return 'inapp_browser';
@@ -98,7 +92,7 @@ export function detectHomeScreenGuideKind(): HomeScreenGuideKind {
     return isSafari ? 'ios_safari' : 'ios_other';
   }
 
-  if (detectIsMobileUa()) {
+  if (detectIsMobileUa(ua)) {
     return 'android_generic';
   }
 
