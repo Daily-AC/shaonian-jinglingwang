@@ -102,7 +102,7 @@ export function isNoiseClientError(input: NoiseCheckInput): boolean {
 }
 
 function normalizeUrlToStablePath(rawUrl: string): string {
-  const noQuery = rawUrl.split(/[?#]/)[0] ?? rawUrl;
+  const [noQuery] = rawUrl.split(/[?#]/, 1);
   const cleaned = noQuery.replace(/^https?:\/\/[^/]+/i, '');
   const segs = cleaned.split('/').filter(Boolean);
   const tail = segs.slice(-2).join('/');
@@ -157,7 +157,7 @@ function sanitizeSourceLocation(raw: string | undefined | null): string | undefi
   if (!raw) return undefined;
   const trimmed = stripSensitiveTokens(raw).trim();
   if (!trimmed) return undefined;
-  const withoutQuery = trimmed.split(/[?#]/)[0] ?? trimmed;
+  const [withoutQuery] = trimmed.split(/[?#]/, 1);
   if (/^https?:\/\//i.test(withoutQuery)) {
     const noHost = withoutQuery.replace(/^https?:\/\/[^/]+/i, '');
     const segs = noHost.split('/').filter(Boolean);
@@ -269,9 +269,6 @@ function extractRejectionInfo(reason: unknown): {
     const name = reason.name || 'Error';
     const msg = reason.message ? `${name}: ${reason.message}` : name;
     return { name, message: msg, stack: reason.stack };
-  }
-  if (typeof reason === 'string') {
-    return { message: reason };
   }
   if (typeof reason === 'object' && reason !== null) {
     const obj = reason as Record<string, unknown>;

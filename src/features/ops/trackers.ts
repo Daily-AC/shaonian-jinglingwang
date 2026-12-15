@@ -95,16 +95,18 @@ function clampNonNegInt(value: number, max = Number.MAX_SAFE_INTEGER): number {
 /** Extract only the lowercase host (stripping scheme, path, query params, and secrets). */
 export function extractSafeHost(rawUrlOrHost: string): string {
   const trimmed = rawUrlOrHost.trim();
-  if (!trimmed) return 'unknown';
+  let host: string;
   if (/^https?:\/\//i.test(trimmed)) {
     try {
-      return new URL(trimmed).host.toLowerCase().slice(0, 64) || 'unknown';
+      host = new URL(trimmed).host;
     } catch {
       return 'unknown';
     }
+  } else {
+    const [head] = trimmed.split(/[/?#]/, 1);
+    host = stripSensitiveTokens(head);
   }
-  const head = trimmed.split(/[/?#]/)[0] ?? '';
-  return stripSensitiveTokens(head).toLowerCase().slice(0, 64) || 'unknown';
+  return host.toLowerCase().slice(0, 64) || 'unknown';
 }
 
 /**
