@@ -58,6 +58,49 @@
   justify-content: center;
 }
 
+/* Keep the notice outside the scaled game canvas so portrait phones can read it. */
+.free-play-notice {
+  position: absolute;
+  z-index: 1;
+  top: 52%;
+  left: 1.6%;
+  padding: 0.35em 0.75em;
+  border: 0.1em solid #ffda7c;
+  border-radius: 0.6em;
+  background: linear-gradient(#a62218, #72100d);
+  box-shadow: 0 0 0 0.12em #421208, 0 0.18em 0.3em #26050066;
+  color: #fff9e8;
+  font: 600 min(1.8vw, 3.2vh)/1.25 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: min(1.8vw, 3.2dvh);
+  text-align: center;
+  pointer-events: none;
+}
+
+.free-play-notice strong {
+  margin-right: 0.5em;
+  color: #ffec94;
+  font-size: 1.18em;
+  font-weight: 900;
+}
+
+@media (orientation: portrait) {
+  /* Reserve room above the stage even when the rotate hint takes a second grid row. */
+  .stage-scaler[data-screen="splash"] {
+    margin-top: min(22vw, 104px);
+  }
+
+  .free-play-notice {
+    top: auto;
+    bottom: calc(100% + min(2.5vw, 16px));
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 94%;
+    font-size: min(4.4vw, 20px);
+    padding: 0.5em 0.8em;
+  }
+}
+
 .game-stage {
   width: var(--stage-w);
   height: var(--stage-h);
