@@ -114,10 +114,12 @@ export async function flush() {
 // Images and timers only run when a test fires them. Once their microtasks
 // drain, a winning probe must already have made its decision visible to callers.
 export async function readyAfterEvents(router, startup) {
-  await flush();
-  const visible = router.getAssetRouterSnapshot();
-  assert.equal(visible.initialized, true, 'the router must be ready without another image or timer');
-  const announced = await startup;
+  const checkpoint = flush().then(() => {
+    const snapshot = router.getAssetRouterSnapshot();
+    assert.equal(snapshot.initialized, true, 'the router must be ready without another image or timer');
+    return snapshot;
+  });
+  const [announced, visible] = await Promise.all([startup, checkpoint]);
   assert.deepEqual(announced, visible);
   return announced;
 }

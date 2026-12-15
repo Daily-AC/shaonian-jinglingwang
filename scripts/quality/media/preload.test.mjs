@@ -235,12 +235,16 @@ for (const phase of ['before', 'between', 'inflight', 'failed-candidate']) {
     };
     const request = b.app.preloadAssets({ pack: 'multiplayer', concurrency: 1, signal: source.signal,
       onProgress(e) { if (e.currentFile && phase === 'between') source.abort(); } });
+    await flush();
+    if (phase === 'before' || phase === 'between') {
+      assert.deepEqual(b.mediaUrls(), [], 'cancelling before transfer must not start a download');
+    }
     if (phase === 'inflight') {
-      await flush();
       assert.deepEqual(b.delays(), [12000]);
       source.abort();
       assert.equal(b.calls.at(-1).init.signal.aborted, true);
     }
+    assert.equal(source.signal.aborted, true, 'the selected cancellation point must be reached');
     const result = await request;
     assert.equal(result.failedFiles, 0);
     assert.equal(result.doneFiles, 0);
