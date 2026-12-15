@@ -337,6 +337,10 @@ test('ManorFarmV2 crop durations stay aligned with server/db.ts authoritative ti
       `ManorFarmCookV2.tsx must match server/db.ts duration (${sec}s) for ${cropId}`,
     );
   }
+  assert.ok(
+    farmSrc.includes('className="v2-mn-plot-growing-tag"'),
+    'Authenticated growing plot label must use non-100%-width .v2-mn-plot-growing-tag beside progress bar',
+  );
 
   const { EvAllocatorV2 } = await import('../../../src/v2/postbattle/EvAllocatorV2.tsx');
   const p = preview(t, (s) => {

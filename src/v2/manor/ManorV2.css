@@ -1040,6 +1040,15 @@
   min-width: 0;
 }
 
+.v2-mn-plot-growing-tag {
+  flex: 0 0 auto;
+  width: auto;
+  font-size: 11px;
+  font-weight: 900;
+  color: #15803d;
+  white-space: nowrap;
+}
+
 .v2-mn-seed-bar {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

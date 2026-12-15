@@ -743,7 +743,7 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
                             onClick={(e) => handleWater(plot.plotId, e)}
                           />
                         ) : (
-                          <span className="v2-mn-plot-empty-cta">阳光生长中</span>
+                          <span className="v2-mn-plot-growing-tag">阳光生长中</span>
                         )}
                       </>
                     )}
