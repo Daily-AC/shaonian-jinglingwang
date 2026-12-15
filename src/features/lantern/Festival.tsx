@@ -146,7 +146,7 @@ export function Festival({
     setSpark(null);
   }, []);
   const close = () => {
-    if (settling.current) return;
+    // Pending play and retry screens both go through the guarded home action.
     if (view === 'encore') setView('win');
     else if (choosing) setChoosing(false);
     else if (showMenu) onClose();
@@ -451,15 +451,13 @@ export function Festival({
                 <p>等伙伴把灯会手册盖好章。</p>
               </div>
             )}
-            {view === 'error' && (
+            {view === 'error' && performed && (
               <div className="lf-panel">
                 <h2>灯会手册还没盖好章</h2>
                 <p>网络恢复后再试，已经结伴的精灵不会重复加入。</p>
                 <button
                   className="lf-action"
-                  onClick={() => {
-                    if (performed) void finish(performed);
-                  }}
+                  onClick={() => void finish(performed)}
                 >
                   再试一次
                 </button>
@@ -542,9 +540,7 @@ export function Festival({
                         key={i}
                         data-open={ok}
                         aria-disabled={!ok}
-                        onClick={() => {
-                          if (ok) visit(i);
-                        }}
+                        onClick={() => visit(i)}
                       >
                         <span
                           className="lf-scene-thumb"
