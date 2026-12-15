@@ -71,7 +71,7 @@ export function Duet({slotIndex,version,uid,companion,street,back,sound,selectPe
     {error&&<div className="lf-sync-hint" role="alert">{error}</div>}
     {!room&&<div className="lf-panel lf-duet">
       <h2>两个人，一起守灯</h2>
-      <p>约上另一位训练师，各带一只伙伴。五回合里，把三盏灯都点满。</p>
+      <p>五回合内点满三盏灯。一个人守起风的灯，另一个人补亮别的灯。同点一盏只算一次。</p>
       <button className="lf-action" disabled={busy} onClick={()=>void create(uid)}><Users/>开房间</button>
       <form onSubmit={e=>{e.preventDefault();if(!busy&&code.length===6)void join(code,uid)}}>
         <input value={code} maxLength={6} inputMode="numeric" autoComplete="off" placeholder="输入六位房号"

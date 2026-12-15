@@ -17,6 +17,7 @@ import {BACKDROPS,Friend,LanternRow,portraitOf,ReadyStreet,Silk,Storm, type Port
 import {FestivalSky,type Spark} from './FestivalSky.tsx';
 import {Echo,SoloWatch,TUNE_RULES,type Mood} from './Play.tsx';
 import {Duet} from './Duet.tsx';
+import {Finale} from './Finale.tsx';
 import {Stars} from './Stars.tsx';
 import {TrailBook} from './TrailBook.tsx';
 import type {Invitation} from './trail.ts';
@@ -33,7 +34,7 @@ interface Props {
   onToggleMute: () => void;
   onClose: () => void;
 }
-type View='trail'|'street'|'echo'|'watch'|'watchIntro'|'duet'|'album'|'win'|'loss'|'pending'|'error';
+type View='encore'|'trail'|'street'|'echo'|'watch'|'watchIntro'|'duet'|'album'|'win'|'loss'|'pending'|'error';
 const host:Portrait={speciesId:FESTIVAL_REWARD,isShiny:false};
 const greeting=[
   '阿嚏！我把街上的灯吹灭了。跟着灯光敲一敲，把藏起来的电咩咩引出来吧。',
@@ -69,7 +70,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
   const showMenu=view==='street';
   const success=view==='win';
   const song=view==='echo';
-  const showActors=!isDuet&&!choosing&&view!=='album'&&view!=='trail';
+  const showActors=view!=='encore'&&!isDuet&&!choosing&&view!=='album'&&view!=='trail';
   const sound=useCallback((lamp:Lamp)=>{
     audio.playChime(lamp);setSpark(s=>({lamp,serial:(s?.serial??0)+1}));
   },[]);
@@ -79,7 +80,8 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
   },[]);
   const close=()=>{
     if(settling.current)return;
-    if(choosing)setChoosing(false);
+    if(view==='encore')setView('win');
+    else if(choosing)setChoosing(false);
     else if(showMenu)onClose();
     else home();
   };
@@ -101,8 +103,10 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
       const r=await bridge.run(slot=>finishFestivalPlay(slot,play));
       if(!live.current)return;
       if(!r){setView('error');return}
-      setReceipt(r.result);setView('win');setMood(3);
-      audio.playSfx('victoryFanfare');
+      setReceipt(r.result);
+      const celebrate=play.kind==='song' && r.result.first && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setView(celebrate?'encore':'win');setMood(3);
+      if(!celebrate)audio.playSfx('victoryFanfare');
     }finally{settling.current=false}
   };
   const common={petUid:partner?.uid??'',variation,onEnd:finish,sound,mood:setMood};
@@ -110,16 +114,18 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
   const totalStars=book.songs.reduce((v,n)=>v+n,0)+book.watch;
   const fallback=!partner||!bridge.enabled;
   const currentPetName=partner?getSpecies(partner.speciesId).name:'';
-  const pair:[Portrait,Portrait]=[act,sheep];
+  const partnerOfSheep=save.party.find(p=>p.uid!==partner?.uid);
+  const pair:[Portrait,Portrait]=[act,
+    act.speciesId===sheep.speciesId&&partnerOfSheep?portraitOf(partnerOfSheep):sheep];
 
   return <div ref={root} className="lf-world" role="dialog" aria-modal="true" aria-label="春雷灯会"
     data-lantern-view={view} data-street={street}>
     <ReadyStreet key={street} street={street} onClose={onClose}>
       <div className="lf-setting" style={{backgroundImage:'url('+BACKDROPS[street]+')'}}/>
       <div className="lf-dusk" data-dark={!earned&&view!=='win'} />
-      <FestivalSky street={street} bright={success||(!song&&earned&&showMenu)} spark={spark}/>
+      <FestivalSky street={street} bright={success||view==='encore'||(!song&&earned&&showMenu)} spark={spark}/>
       <header className="lf-head">
-        <button className="lf-link" onClick={close} disabled={view==='pending'}>
+        <button className="lf-link" onClick={close} disabled={view==='pending'} hidden={view==='encore'}>
           {showMenu&& !choosing?<><X/>回到岛上</>:<><ArrowLeft/>{choosing?'收起':isDuet?'暂离':'回街口'}</>}
         </button>
         <div className="lf-head-right">
@@ -164,6 +170,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
               :<button className="lf-action lf-secondary" onClick={()=>setChoosing(true)}><RefreshCw/>换个搭档</button>}
           </div>
         </>}
+        {view==='encore'&&<Finale street={street} pair={pair} onDone={()=>setView('win')}/>}
         {view==='trail'&&<TrailBook save={save} progress={book} street={street} canTravel={canTravel} onMeet={onMeet} back={home}/>}
         {song&&<Echo street={street} {...common}/>}
         {view==='watchIntro'&&<div className="lf-panel">
@@ -188,7 +195,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
           <h2>{performed.kind==='watch'?'守住了九格灯火！':STREET_NAMES[street]+'亮起来了！'}</h2>
           <p>{receipt.joined==='party'?'电咩咩加入了随身队伍。带它去春雷市，走过的街灯会一盏盏亮起来。':
             receipt.joined==='storage'?'随身队伍满了。电咩咩已经在精灵仓库等你。':
-            performed.kind==='song'&&street===0&&receipt.first?'你熟悉的伙伴认出了这阵风铃声。它的等级和培养都保留着。':
+            performed.kind==='song'&&street===0&&receipt.first?'老朋友认出了风铃的声音，开心地蹭了蹭你。':
             receipt.newPortrait?currentPetName+'在灯会手册里留下了脚印。':'本次获得 '+receipt.stars+' 颗星，最好记录是 '+receipt.best+' 颗星。'}</p>
           {performed.kind==='song'&&receipt.first&&nextStreet!==null&&<p>通往{STREET_NAMES[nextStreet]}的路也亮了。</p>}
           {performed.kind==='song'&&receipt.first&&street===2&&<p>三条街都亮了！回到春雷市，咕噜会跟着你一起走。</p>}
