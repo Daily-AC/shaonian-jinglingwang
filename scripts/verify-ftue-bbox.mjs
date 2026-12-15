@@ -1053,7 +1053,17 @@ async function main() {
     db.close();
   }
 
+  // Page.reload acknowledges the command before replacing the old document.
+  // Wait for the new page before evaluating the first re-entry assertion.
+  const reloadedPage = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('New document did not load')), 20000);
+    on('Page.loadEventFired', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
   await cdp('Page.reload', { ignoreCache: true });
+  await reloadedPage;
   await requireScreen(`document.querySelector('button[aria-label="开始游戏"]')`, 'reload_splash');
   await sleep(800);
   await evalJs(`document.querySelector('button[aria-label="开始游戏"]').click()`);

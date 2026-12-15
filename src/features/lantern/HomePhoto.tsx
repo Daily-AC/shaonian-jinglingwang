@@ -9,12 +9,14 @@ import './festival.css';
 export function HomePhoto({
   photo,
   expanded,
+  conflict,
   onOpen,
   onClose,
   bridge,
 }: {
   photo: FestivalPhoto;
   expanded: boolean;
+  conflict: boolean;
   onOpen: () => void;
   onClose: () => void;
   bridge: AuthoritativeActionBridge;
@@ -29,7 +31,7 @@ export function HomePhoto({
   const [confirming, setConfirming] = useState(false);
   const [retry, setRetry] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  useV2FocusTrap(box, expanded);
+  useV2FocusTrap(box, expanded && !conflict);
   useV2EscapeHatch(
     'home-photo',
     expanded,
@@ -79,7 +81,7 @@ export function HomePhoto({
     );
   return (
     <div ref={box} className="lf-world lf-framed" role="dialog" aria-modal="true" aria-label="小屋合照">
-      <div className="lf-photo">
+      <div className="lf-photo" data-conflict={conflict}>
         {url ? (
           <img src={url} alt="双人守灯纪念照" />
         ) : failed ? (
@@ -100,7 +102,7 @@ export function HomePhoto({
               保存合照
             </a>
           )}
-          <button className="lf-link" disabled={removing} onClick={remove}>
+          <button className="lf-link" disabled={removing || conflict} onClick={remove}>
             {removing ? '取下中…' : confirming ? '确认取下这张合照' : '取下合照'}
           </button>
         </div>

@@ -6216,6 +6216,12 @@ export default function App() {
     showUnlockBanner(`恭喜！【${fromDef.name}】成功进化为【${toDef.name}】！`, 3400);
   }, [evolveTarget, updateSave, showUnlockBanner]);
 
+  // Keep release text at reading size when the game itself is scaled down.
+  // Blocking account and update notices must always remain in front.
+  const bulletinHost = activeModal?.kind === 'updates' && stageScale < 0.92 &&
+    !sessionLock && !showMandatoryUpdateModal && !showReconnectOverlay && !syncSnap.conflict
+    ? stageWrapRef.current
+    : null;
   const staminaPct = save ? Math.max(0, Math.min(100, Math.round((save.stamina / save.maxStamina) * 100))) : 100;
   const onlineHereCount = save
     ? 1 + mpSnap.remotePlayers.filter((rp) => rp.playerId !== mpSnap.selfPlayerId && rp.mapId === save.mapId).length
@@ -6308,7 +6314,7 @@ export default function App() {
           )}
 
           {screen === 'splash' && activeModal?.kind === 'updates' && (
-            <UpdatesModal onClose={() => setActiveModal(null)} />
+            <UpdatesModal viewport={bulletinHost} onClose={() => setActiveModal(null)} />
           )}
 
           {/* 2. PROLOGUE CINEMA */}
@@ -8039,6 +8045,7 @@ export default function App() {
                   photo={festivalRecord.photo}
                   bridge={authoritativeAction}
                   expanded={activeModal?.kind === 'festival_photo'}
+                  conflict={Boolean(syncSnap.conflict)}
                   onClose={() => setActiveModal(null)}
                   onOpen={() => setActiveModal({ kind: 'festival_photo' })}
                 />
@@ -8694,6 +8701,7 @@ export default function App() {
 
               {activeModal?.kind === 'updates' && (
                 <UpdatesModal
+                  viewport={bulletinHost}
                   onOpenFeedback={() => {
                     trackEvent('feedback_open', { mapId: save.mapId, tutorialStep });
                     setActiveModal({ kind: 'feedback' });
@@ -9263,6 +9271,7 @@ export default function App() {
               <button
                 type="button"
                 className="sguard-gh-conflict-btn"
+                autoFocus={activeModal?.kind === 'festival_photo'}
                 onClick={() => {
                   const resolved = applyConflictResolutionUseServer({
                     saveSync,

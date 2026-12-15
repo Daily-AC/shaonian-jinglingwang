@@ -867,6 +867,12 @@
   align-items: center;
   background: #0e1535f3;
 }
+.lf-framed .lf-photo[data-conflict='true'] {
+  padding-bottom: 88px;
+}
+.lf-framed .lf-photo[data-conflict='true'] img {
+  width: 920px;
+}
 .lf-photo img {
   width: 1000px;
   max-height: 565px;

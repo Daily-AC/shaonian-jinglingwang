@@ -275,6 +275,28 @@
   background: rgba(5, 20, 42, 0.46);
 }
 
+/* The bulletin can use the whole viewport even while the game stays landscape. */
+.w56-upd-reader {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-modal, 62);
+}
+.w56-upd-reader .ghibli-backdrop {
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.w56-upd-reader .ghibli-modal-foot {
+  padding: 6px 14px;
+}
+.w56-upd-reader .ghibli-modal-foot button,
+.w56-upd-reader .ghibli-modal-foot a {
+  min-height: 36px;
+}
+.w56-upd-reader .ghibli-modal-close {
+  width: 40px;
+  height: 40px;
+}
+
 .ghibli-section {
   background: linear-gradient(180deg, rgba(255, 247, 223, 0.96) 0%, rgba(246, 226, 173, 0.96) 100%);
   border: 2px solid var(--gh-ink);
