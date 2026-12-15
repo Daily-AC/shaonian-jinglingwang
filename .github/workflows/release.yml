@@ -10,7 +10,37 @@ permissions:
   actions: read
 
 jobs:
+  repository-quality:
+    name: Full game coverage and mutation checks
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked application and test dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix scripts/quality --ignore-scripts --no-audit --no-fund
+      - name: Reject lint warnings and build both applications
+        run: |
+          npm run lint -- --max-warnings=0
+          npm run build
+      - name: Require 100 percent coverage including legacy screens and V2
+        run: node --max-old-space-size=6144 scripts/quality/cover.mjs --v2 --jobs 2
+      - name: Require over 95 percent strict mutation kills for every source directory combined
+        run: node --max-old-space-size=8192 scripts/quality/mutate.mjs --jobs 2
+      - name: Verify both reports belong to this exact source tree
+        run: node scripts/quality/check-results.mjs
+
   github-release:
+    needs: repository-quality
     name: Publish GitHub Release from changelog.json
     runs-on: ubuntu-latest
     timeout-minutes: 10

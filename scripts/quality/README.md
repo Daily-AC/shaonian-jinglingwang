@@ -11,6 +11,12 @@ set -o pipefail
 node --experimental-strip-types --import ./scripts/quality/hooks.mjs --test --test-timeout=120000 --test-concurrency=4 --test-reporter=tap 'scripts/quality/**/*.test.mjs' | node scripts/quality/check-tap.mjs
 ```
 
+## 发布要求
+
+发布检查按全仓验收。四项覆盖率必须全部达到 100%，严格变异检出率必须大于 95%，Lint 不允许有警告。旧版和 V2 预览都保留。增量命令仅用于定位回归，不能替代全仓检查。未到线时，即使原五层网、自动化试玩和独立审查已通过，也不得发版。
+
+默认从本机 `.shots/quality/coverage` 和 `.shots/quality/mutation` 读取同一份代码的完整报告。放在其它目录时可向发布预检传入 `SNJLW_COVERAGE_DIR` 和 `SNJLW_MUTATION_DIR`，验收范围始终为全仓。
+
 ## 测量范围
 
 全仓包含 `src`、`server`、`shared` 中所有 JS、TS、JSX、TSX，含旧页面、V2、数据表和服务端脚本。声明文件不执行。未加载的文件保留零命中，空模块不会增加分母。Istanbul 在编译前插桩，按整数检查行、语句、函数、分支是否全部执行。
@@ -27,7 +33,7 @@ node scripts/quality/check-results.mjs
 
 ## 与线上版本比较
 
-将基线替换为实际部署提交。下面用 v0.4.13 举例，命令会保留全仓覆盖报告并单独验收变更。
+将基线替换为实际部署提交。下面用 v0.4.13 举例，命令会保留全仓覆盖报告并单独检查变更。
 
 ```sh
 base=5b36760916ac9400e8c118bea6df514bb8787d04

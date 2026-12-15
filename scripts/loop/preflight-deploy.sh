@@ -185,6 +185,16 @@ node scripts/verify-ui-gallery.mjs
 node scripts/verify-modals-l3.mjs
 check_checkout
 
+echo "=== Repository quality: no lint warnings, four 100% coverage metrics and >95% killed ==="
+npm run lint -- --max-warnings=0
+if ! node scripts/quality/check-results.mjs \
+  --coverage "${SNJLW_COVERAGE_DIR:-.shots/quality/coverage}" \
+  --mutation "${SNJLW_MUTATION_DIR:-.shots/quality/mutation}"; then
+  echo "RELEASE_BLOCKED: full repository results must match this checkout. See scripts/quality/README.md." >&2
+  exit 1
+fi
+check_checkout
+
 if [[ "$CUR_BRANCH" != "$MAIN_BRANCH" ]]; then
   echo "BRANCH_CHECKS_ONLY: local automated checks completed for $HEAD_SHA. No release review or deployment."
   exit 0
