@@ -6240,8 +6240,17 @@ export default function App() {
 
       <div
         className="stage-scaler"
+        data-screen={screen}
         style={{ width: HD_WIDTH * stageScale, height: HD_HEIGHT * stageScale }}
       >
+        {screen === 'splash' && !activeModal && (
+          <div className="free-play-notice" role="note" aria-label="免费游玩声明">
+            <strong>粉丝制作，完全免费</strong>
+            <span>snjlw.z10.dev</span>
+            <div>未授权代售。已付款可申请退款并举报。</div>
+          </div>
+        )}
+
         <div
           className={`game-stage${isFullscreen || isMobileDevice ? ' is-fullscreen' : ''}`}
           style={{ transform: `scale(${stageScale})` }}
