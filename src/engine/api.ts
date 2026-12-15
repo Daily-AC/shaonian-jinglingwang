@@ -207,7 +207,7 @@ function checkServerBuild(res: Response): void {
 
 async function requestJson<T>(
   url: string,
-  init: RequestInit = {},
+  init: RequestInit,
 ): Promise<T> {
   let res: Response;
   try {
