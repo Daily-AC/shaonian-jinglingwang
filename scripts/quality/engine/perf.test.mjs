@@ -357,3 +357,66 @@ test('legacy media query listeners and broken WebView APIs tear down cleanly', a
     p.initPerfProfile()();
   }
 });
+
+test('stage padding also applies when height is limiting', () => {
+  assert.equal(computeStageScale(1920, 736, 16), 1);
+  assert.equal(computeStageScale(1920, 736), 1);
+});
+
+test('an SSR preference preserves the non-browser DPR and can hydrate from storage later', async (t) => {
+  browserGlobals(t, { window: undefined });
+  const p = await import('../../../src/engine/perfProfile.ts?hydration');
+  assert.equal(p.setPerfPreference('saver').effectiveDpr, 2);
+  globalThis.window = {
+    innerWidth: 900,
+    innerHeight: 500,
+    devicePixelRatio: 2,
+    localStorage: { getItem: () => 'auto' },
+  };
+  assert.equal(p.getPerfPreference(), 'auto');
+  globalThis.window.localStorage = undefined;
+  assert.equal(p.setPerfPreference('balanced').effectiveDpr, 1.375);
+  globalThis.window.localStorage = { getItem: () => 'auto' };
+  assert.equal(p.getPerfPreference(), 'auto');
+});
+
+test('initial and explicit notifications are synchronous, resize listeners are passive and failed bindings do not detach', async (t) => {
+  const { window, storage } = browser(t);
+  const p = await import('../../../src/engine/perfProfile.ts?subscriptions');
+  const added = [];
+  const attach = window.addEventListener;
+  window.addEventListener = (name, fn, options) => {
+    added.push([name, options]);
+    attach(name, fn, options);
+  };
+  let detached = 0;
+  window.matchMedia = () => ({
+    matches: false,
+    addEventListener() {
+      throw new Error('blocked');
+    },
+    removeEventListener() {
+      detached++;
+    },
+  });
+  const seen = [];
+  const off = p.subscribePerfProfile((s) => seen.push(s.preference));
+  const release = p.initPerfProfile();
+  assert.deepEqual(seen, ['auto']);
+  assert.deepEqual(added, [
+    ['resize', { passive: true }],
+    ['orientationchange', { passive: true }],
+    ['storage', undefined],
+  ]);
+  const profile = p.setPerfPreference('saver');
+  assert.equal(profile.effectiveDpr, 1.375);
+  assert.equal(profile.isMobile, false);
+  assert.deepEqual(seen, ['auto', 'saver']);
+  storage.set(p.PERF_STORAGE_KEY, '');
+  assert.equal(p.getPerfPreference(), 'saver');
+  storage.set(p.PERF_STORAGE_KEY, 'auto');
+  assert.equal(p.getPerfPreference(), 'auto');
+  release();
+  off();
+  assert.equal(detached, 0);
+});
