@@ -28,7 +28,8 @@ export type LanternCommand =
   | { action: 'create'; uid: string; requestId: string }
   | { action: 'join'; code: string; uid: string; requestId: string }
   | { action: 'choose'; gameId: string; turn: number; lamp: Lamp }
-  | { action: 'rematch' | 'leave'; gameId: string };
+  | { action: 'rematch'; gameId: string }
+  | { action: 'leave'; gameId: string };
 
 export interface LanternReply {
   ok: true;

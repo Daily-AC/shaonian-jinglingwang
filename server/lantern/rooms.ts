@@ -118,15 +118,20 @@ export class LanternRooms {
     }
   }
 
+  // A former participant may already be waiting in a different room.
+  private releaseSeat(room: Game, userId: number): void {
+    if (this.byUser.get(userId) === room) this.byUser.delete(userId);
+  }
+
   private discard(room: Game): void {
     this.byCode.delete(room.code);
     for (const seat of room.seats) {
-      if (seat && this.byUser.get(seat.actor.userId) === room) this.byUser.delete(seat.actor.userId);
+      if (seat) this.releaseSeat(room, seat.actor.userId);
     }
   }
 
   private detach(room: Game, userId: number): void {
-    if (this.byUser.get(userId) === room) this.byUser.delete(userId);
+    this.releaseSeat(room, userId);
     // The second confirmation may arrive one poll before the partner sees it.
     // Never replace a finished board with an early departure.
     if (room.phase === 'won' || room.phase === 'lost') room.peerLeft = true;
@@ -336,7 +341,6 @@ export class LanternRooms {
       }
       return this.snapshot(room, side);
     }
-    if (cmd.action !== 'choose') throw stale();
     if (cmd.turn !== room.moves.length || room.phase !== 'playing') {
       if (room.moves[cmd.turn]?.[side] === cmd.lamp) return this.snapshot(room, side);
       throw stale();
