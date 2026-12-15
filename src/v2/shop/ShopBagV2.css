@@ -74,6 +74,7 @@
   height: 42px;
   padding: 0;
   border: none;
+  border-radius: 50%;
   background: transparent;
   cursor: pointer;
   transition: transform 120ms ease, filter 120ms ease;

@@ -317,6 +317,55 @@ test('ManorFlipCardV2 routes flips through authoritativeAction and renders serve
   assert.equal(p.writes.length, 0, 'authenticated flip card must rely on server action instead of local mutation');
 });
 
+test('ManorFarmV2 crop durations stay aligned with server/db.ts authoritative timers and EvAllocatorV2 batches rapid clicks', async (t) => {
+  const farmSrc = fs.readFileSync(path.join(ROOT, 'src/v2/manor/ManorFarmCookV2.tsx'), 'utf8');
+  const dbSrc = fs.readFileSync(path.join(ROOT, 'server/db.ts'), 'utf8');
+  for (const [cropId, sec] of [
+    ['berry_exp', 15],
+    ['pearl_melon', 20],
+    ['iv_peach', 30],
+    ['shiny_herb', 40],
+  ]) {
+    assert.match(
+      dbSrc,
+      new RegExp(`cropId === '${cropId}'\\) return ${sec}_000;`),
+      `server/db.ts expected ${cropId} = ${sec}_000 ms`,
+    );
+    assert.match(
+      farmSrc,
+      new RegExp(`id:\\s*'${cropId}'[\\s\\S]{0,120}growSeconds:\\s*${sec},`),
+      `ManorFarmCookV2.tsx must match server/db.ts duration (${sec}s) for ${cropId}`,
+    );
+  }
+
+  const { EvAllocatorV2 } = await import('../../../src/v2/postbattle/EvAllocatorV2.tsx');
+  const p = preview(t, (s) => {
+    s.party[0].evs = { hp: 0, atk: 0, def: 0, spatk: 0, spdef: 0, spd: 0 };
+  });
+  let committed = null;
+  p.draw(EvAllocatorV2, {
+    party: p.read().party,
+    initialEvPool: 50,
+    onCommit: (nextParty, nextPool) => {
+      committed = { nextParty, nextPool };
+    },
+  });
+  const addAtk = one('[data-v2-ev-add="atk"]');
+  // Two clicks inside a single React act batch must both apply cleanly (no stale activePet drop)
+  act(() => {
+    addAtk.click();
+    addAtk.click();
+  });
+  const confirmBtn = [...all('button')].find((b) => (b.textContent || '').includes('确认写入'));
+  assert.ok(confirmBtn, 'EvAllocatorV2 should render 确认写入 button');
+  await act(async () => {
+    click(confirmBtn);
+  });
+  assert.ok(committed, 'EvAllocatorV2 should invoke onCommit');
+  assert.equal(committed.nextParty[0].evs.atk, 10, 'two +5 clicks in one batch must add 10 EVs');
+  assert.equal(committed.nextPool, 40, 'evPool must drop from 50 to 40 after two +5 clicks');
+});
+
 test('App.tsx lazy-loads V2LiveModals without static bloat and keeps V2 clean-room boundary intact', () => {
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
   assert.match(appSrc, /import\(['"]\.\/components\/V2LiveModals\.tsx['"]\)/, 'App.tsx must dynamically import V2LiveModals.tsx');

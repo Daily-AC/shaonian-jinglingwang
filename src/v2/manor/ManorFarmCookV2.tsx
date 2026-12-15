@@ -57,7 +57,7 @@ const FARM_CROPS: readonly FarmCropDef[] = [
   {
     id: 'berry_exp',
     name: '经验莓',
-    growSeconds: 60,
+    growSeconds: 15,
     seedCost: 120,
     iconPath: './assets/items/donut_mid.png',
     yieldLabel: '中甜甜圈 ×2',
@@ -68,7 +68,7 @@ const FARM_CROPS: readonly FarmCropDef[] = [
   {
     id: 'pearl_melon',
     name: '珍珠瓜',
-    growSeconds: 90,
+    growSeconds: 20,
     seedCost: 150,
     iconPath: './assets/v2/overworld/icon_pearl_reward.png',
     yieldLabel: '800 珍珠',
@@ -78,7 +78,7 @@ const FARM_CROPS: readonly FarmCropDef[] = [
   {
     id: 'iv_peach',
     name: '天赋桃',
-    growSeconds: 120,
+    growSeconds: 30,
     seedCost: 300,
     iconPath: './assets/items/iv_stone.png',
     yieldLabel: '个体修炼石 ×1',
@@ -89,7 +89,7 @@ const FARM_CROPS: readonly FarmCropDef[] = [
   {
     id: 'shiny_herb',
     name: '闪光草',
-    growSeconds: 180,
+    growSeconds: 40,
     seedCost: 500,
     iconPath: './assets/items/ev_fruit.png',
     yieldLabel: '努力果 ×2 + 300珠',
@@ -108,7 +108,7 @@ const FARM_CROP_BY_ID: Record<CropId, FarmCropDef> = {
 };
 
 const WATER_COST_PEARLS = 50;
-const WATER_REDUCE_MS = 30_000;
+const WATER_REDUCE_MS = 10_000;
 const FARM_PLOT_COUNT = 6;
 
 function normalizeFarmPlots(plots: readonly FarmPlotState[] | undefined): FarmPlotState[] {
@@ -400,7 +400,8 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
     } catch {
       // ignore
     }
-    onToast(`在 ${plotId + 1} 号田播下了【${crop.name}】，${crop.growSeconds} 秒后即可收获！`);
+    const actualWaitSec = Math.max(1, Math.round((readyAt - plantedAt) / 1000));
+    onToast(`在 ${plotId + 1} 号田播下了【${crop.name}】，${actualWaitSec} 秒后即可收获！`);
   };
 
   const handleWater = (plotId: number, e: React.MouseEvent<HTMLButtonElement>) => {
@@ -441,7 +442,7 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
     onToast(
       becameRipe
         ? `${plotId + 1} 号田浇水后立刻成熟啦，点击就能收获！`
-        : `给 ${plotId + 1} 号田浇了晴光泉水，生长倒计时减少 30 秒！`,
+        : `给 ${plotId + 1} 号田浇了晴光泉水，生长倒计时减少 ${Math.round(WATER_REDUCE_MS / 1000)} 秒！`,
     );
   };
 
@@ -647,11 +648,12 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
                 ? Math.max(0, Math.ceil((plot.readyAt - now) / 1000))
                 : 0;
               const isRipe = Boolean(crop && remainingSec <= 0);
-              const totalMs = crop ? crop.growSeconds * 1000 : 1;
+              const recordedSpanMs = plot.readyAt > plot.plantedAt ? plot.readyAt - plot.plantedAt : 0;
+              const totalMs = recordedSpanMs > 0 ? recordedSpanMs : crop ? crop.growSeconds * 1000 : 1;
               const elapsedMs = crop ? Math.max(0, totalMs - Math.max(0, plot.readyAt - now)) : 0;
               const pct = isRipe
                 ? 100
-                : Math.min(99, Math.max(6, Math.round((elapsedMs / totalMs) * 100)));
+                : Math.min(99, Math.max(0, Math.round((elapsedMs / totalMs) * 100)));
               const stage: 'empty' | 'sprout' | 'growing' | 'ripe' = !crop
                 ? 'empty'
                 : isRipe
@@ -667,7 +669,9 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
                   harvestPlotIds([plot.plotId]);
                 } else {
                   onToast(
-                    `${plot.plotId + 1} 号田【${crop.name}】还需 ${formatCountdown(remainingSec)}，可点浇水加速！`,
+                    isAuthenticated
+                      ? `${plot.plotId + 1} 号田【${crop.name}】正在阳光下生长，还需 ${formatCountdown(remainingSec)} 成熟！`
+                      : `${plot.plotId + 1} 号田【${crop.name}】还需 ${formatCountdown(remainingSec)}，可点浇水加速！`,
                   );
                 }
               };
@@ -733,10 +737,14 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
                             />
                           </div>
                         </div>
-                        <MnPillButton
-                          label="浇水 -30秒 (50珠)"
-                          onClick={(e) => handleWater(plot.plotId, e)}
-                        />
+                        {!isAuthenticated ? (
+                          <MnPillButton
+                            label={`浇水 -${Math.round(WATER_REDUCE_MS / 1000)}秒 (50珠)`}
+                            onClick={(e) => handleWater(plot.plotId, e)}
+                          />
+                        ) : (
+                          <span className="v2-mn-plot-empty-cta">阳光生长中</span>
+                        )}
                       </>
                     )}
                   </div>

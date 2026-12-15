@@ -159,33 +159,46 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
     tl.fromTo(el, { scale: 1.09 }, { scale: 1, duration: 0.24, ease: 'back.out(2)' });
   }, []);
 
+  const draftRef = useRef({ party: draftParty, pool: evPool });
+  draftRef.current = { party: draftParty, pool: evPool };
+
   const handleAllocate = useCallback(
     (statKey: StatKey) => {
-      if (!activePet || evPool <= 0) return;
-      const roomStat = Math.max(0, MAX_EV_SINGLE - Math.trunc(activePet.evs[statKey]));
-      const roomTotal = Math.max(0, MAX_EV_TOTAL - getTotalEvs(activePet.evs));
+      const { party: curParty, pool: curPool } = draftRef.current;
+      const pet = curParty[selectedIdx] ?? curParty[0];
+      if (!pet || curPool <= 0) return;
+      const roomStat = Math.max(0, MAX_EV_SINGLE - Math.trunc(pet.evs[statKey]));
+      const roomTotal = Math.max(0, MAX_EV_TOTAL - getTotalEvs(pet.evs));
       const want =
-        stepChoice === 'max' ? Math.min(evPool, roomStat, roomTotal) : Math.min(evPool, stepChoice);
+        stepChoice === 'max'
+          ? Math.min(curPool, roomStat, roomTotal)
+          : Math.min(curPool, stepChoice);
       if (want <= 0) return;
 
-      const cloned = cloneSpriteInstance(activePet);
+      const cloned = cloneSpriteInstance(pet);
       const actuallyAdded = applyEv(cloned, statKey, want);
       if (actuallyAdded <= 0) return;
 
+      const nextParty = curParty.map((p, i) => (i === selectedIdx ? cloned : p));
+      const nextPool = Math.max(0, curPool - actuallyAdded);
+      draftRef.current = { party: nextParty, pool: nextPool };
+
       audio.playSfx(actuallyAdded >= 5 ? 'buff' : 'coin');
-      setDraftParty((prev) => prev.map((p, i) => (i === selectedIdx ? cloned : p)));
-      setEvPool((p) => Math.max(0, p - actuallyAdded));
+      setDraftParty(nextParty);
+      setEvPool(nextPool);
       setLastBoostKey(statKey);
       setStatusNotice(null);
       pulseShield();
     },
-    [activePet, evPool, pulseShield, selectedIdx, stepChoice],
+    [pulseShield, selectedIdx, stepChoice],
   );
 
   const handleUndo = useCallback(() => {
     if (totalSpent <= 0) return;
     audio.playSfx('click');
-    setDraftParty(baselineParty.map(cloneSpriteInstance));
+    const resetParty = baselineParty.map(cloneSpriteInstance);
+    draftRef.current = { party: resetParty, pool: baselinePool };
+    setDraftParty(resetParty);
     setEvPool(baselinePool);
     setLastBoostKey(null);
     setStatusNotice('已撤回本次未保存的努力值分配。');

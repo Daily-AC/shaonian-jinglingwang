@@ -218,6 +218,7 @@
   height: 44px;
   padding: 0;
   border: none;
+  border-radius: 50%;
   background: transparent;
   cursor: pointer;
   display: grid;
@@ -1803,20 +1804,22 @@
 
 .v2-pb-plate-btn {
   position: relative;
-  width: 196px;
+  min-width: 196px;
+  width: auto;
   height: 60px;
   padding: 0;
   border: none;
   background: transparent;
   cursor: pointer;
-  display: grid;
+  display: inline-grid;
   place-items: center;
   filter: drop-shadow(0 5px 10px rgba(48, 22, 8, 0.34));
   transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
 }
 
 .v2-pb-plate-btn--sm {
-  width: 158px;
+  min-width: 158px;
+  width: auto;
   height: 50px;
 }
 
@@ -1851,8 +1854,12 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 0 18px 2px;
+  padding: 0 26px 2px;
   white-space: nowrap;
+}
+
+.v2-pb-plate-btn--sm .v2-pb-plate-btn-content {
+  padding: 0 22px 2px;
 }
 
 .v2-pb-plate-btn-icon {

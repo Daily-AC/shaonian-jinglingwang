@@ -465,6 +465,19 @@ const MEASURE_MODAL_EXPR = `((opts) => {
         text: (btn.innerText || btn.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
         ...vr,
       });
+    } else if (btn.classList.contains('v2-pb-plate-btn')) {
+      const content = btn.querySelector('.v2-pb-plate-btn-content');
+      const br = btn.getBoundingClientRect();
+      const cr = content ? content.getBoundingClientRect() : br;
+      if (btn.scrollWidth > btn.clientWidth + 2 || cr.left < br.left - 1 || cr.right > br.right + 1) {
+        clippedCtas.push({
+          text: (btn.innerText || btn.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
+          plateOverflow: true,
+          btnW: Math.round(br.width),
+          contentW: Math.round(cr.width),
+          scrollW: btn.scrollWidth,
+        });
+      }
     }
   }
 

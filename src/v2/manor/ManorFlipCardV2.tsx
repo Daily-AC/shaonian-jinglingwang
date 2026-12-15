@@ -589,7 +589,11 @@ export const ManorFlipCardV2: React.FC<ManorFlipCardV2Props> = ({
                 <span className="v2-mn-rules-title">玩法说明</span>
                 <ol className="v2-mn-rules-list">
                   <li>点击左侧任意金卡，立即翻出藏在后面的奖励。</li>
-                  <li>奖池包含闪亮珍珠、经验甜甜圈与高级精灵球。</li>
+                  <li>
+                    {authoritativeAction?.enabled
+                      ? '奖池包含海量首宠成长经验与惊喜经验甜甜圈。'
+                      : '奖池包含闪亮珍珠、经验甜甜圈与高级精灵球。'}
+                  </li>
                   <li>今日还有剩余次数时，可随时点击「重新洗牌」。</li>
                 </ol>
               </div>

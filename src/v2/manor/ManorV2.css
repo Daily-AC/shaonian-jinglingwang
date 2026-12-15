@@ -104,6 +104,7 @@
   min-width: 48px;
   padding: 0;
   border: none;
+  border-radius: 50%;
   background: transparent;
   cursor: pointer;
   white-space: nowrap;
