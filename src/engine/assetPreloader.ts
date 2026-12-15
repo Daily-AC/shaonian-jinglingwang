@@ -480,15 +480,14 @@ function warmDecodedImage(url: string): Promise<void> {
 async function fetchAndCacheAsset(
   canonPath: string,
   cache: Cache | null,
-  cachedPathnames: Set<string>,
   opts: { signal?: AbortSignal; decodeImage?: boolean; timeoutMs?: number } = {},
-): Promise<{ ok: boolean; aborted: boolean; networkBytes: number; cachedPathname: string | null }> {
+): Promise<{ ok: boolean; aborted: boolean; networkBytes: number; stored: boolean }> {
   const candidates = getAssetCandidates(canonPath);
   const timeoutMs = opts.timeoutMs ?? FILE_FETCH_TIMEOUT_MS;
 
   for (const url of candidates) {
     if (opts.signal?.aborted) {
-      return { ok: false, aborted: true, networkBytes: 0, cachedPathname: null };
+      return { ok: false, aborted: true, networkBytes: 0, stored: false };
     }
     const mirrorId = identifyMirrorFromUrl(url);
     const isExternal = Boolean(mirrorId && mirrorId !== 'origin');
@@ -527,7 +526,7 @@ async function fetchAndCacheAsset(
 
       const contentType = rawContentType.trim() || inferFallbackMime(url);
       const cacheReq = toSameOriginCacheRequest(url);
-      const storedPathname = cacheReq ? toSameOriginPathname(cacheReq.url) : null;
+      let stored = false;
 
       if (cache && cacheReq) {
         try {
@@ -538,7 +537,7 @@ async function fetchAndCacheAsset(
             'Content-Length': String(buf.byteLength),
           });
           await cache.put(cacheReq, new Response(buf, { status: 200, headers }));
-          if (storedPathname) cachedPathnames.add(storedPathname);
+          stored = true;
         } catch {
           // QuotaExceededError or private mode write failure — keep going smoothly.
         }
@@ -548,10 +547,10 @@ async function fetchAndCacheAsset(
         await warmDecodedImage(url);
       }
 
-      return { ok: true, aborted: false, networkBytes: buf.byteLength, cachedPathname: storedPathname };
+      return { ok: true, aborted: false, networkBytes: buf.byteLength, stored };
     } catch {
       if (linked.wasOuterAborted()) {
-        return { ok: false, aborted: true, networkBytes: 0, cachedPathname: null };
+        return { ok: false, aborted: true, networkBytes: 0, stored: false };
       }
       if (isExternal) {
         recordAssetLoadFailure(url);
@@ -561,7 +560,7 @@ async function fetchAndCacheAsset(
     }
   }
 
-  return { ok: false, aborted: Boolean(opts.signal?.aborted), networkBytes: 0, cachedPathname: null };
+  return { ok: false, aborted: Boolean(opts.signal?.aborted), networkBytes: 0, stored: false };
 }
 
 function wakeIdleWaiters(): void {
@@ -866,6 +865,7 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
   let currentFile = '';
   const failedPaths: string[] = [];
   const verifiedManifestBytes = new Map<string, number>();
+  const unpersisted = new Set<'boot' | 'multiplayer'>();
   const speedSamples: Array<{ ts: number; bytes: number }> = [];
   let lastEmitTs = 0;
   const emitEveryItem = totalFiles <= SMALL_SET_THRESHOLD;
@@ -964,7 +964,7 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
           currentFile = displayLabelForPath(item.path);
           maybeEmitProgress(false);
 
-          const res = await fetchAndCacheAsset(item.path, cache, cachedPathnames, {
+          const res = await fetchAndCacheAsset(item.path, cache, {
             signal,
             decodeImage: decodeImages,
           });
@@ -975,8 +975,14 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
             networkBytes += res.networkBytes;
             downloadedBytes += item.bytes > 0 ? item.bytes : res.networkBytes;
             speedSamples.push({ ts: nowMs(), bytes: res.networkBytes });
-            if (item.fromManifest && item.bytes > 0) {
-              verifiedManifestBytes.set(item.path, item.bytes);
+            // A usable download may still have failed to replace an older
+            // cached response. Only verified storage advances offline metadata.
+            if (res.stored) {
+              if (item.fromManifest && item.bytes > 0) verifiedManifestBytes.set(item.path, item.bytes);
+            } else if (cache) {
+              const group = manifestByPath.get(item.path)?.pack;
+              if (group === 'multiplayer') unpersisted.add('multiplayer');
+              if (group === 'boot' || SPLASH_BOOT_ASSET_PATHS.includes(item.path)) unpersisted.add('boot');
             }
           } else {
             failedFiles += 1;
@@ -993,14 +999,12 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
       saveCachedEntryBytes(verifiedManifestBytes);
     }
 
-    if (manifest && cache && !signal?.aborted && failedFiles === 0) {
-      if (pack === 'boot') {
-        setPackReadyMarker('boot', manifest.version);
-      } else if (pack === 'multiplayer') {
-        setPackReadyMarker('multiplayer', manifest.version);
-      } else if (pack === 'all') {
-        setPackReadyMarker('boot', manifest.version);
-        setPackReadyMarker('multiplayer', manifest.version);
+    if (manifest && cache && !signal?.aborted) {
+      for (const group of ['boot', 'multiplayer'] as const) {
+        if (unpersisted.has(group)) setPackReadyMarker(group, null);
+        else if (failedFiles === 0 && (pack === group || pack === 'all')) {
+          setPackReadyMarker(group, manifest.version);
+        }
       }
     }
 
@@ -1121,6 +1125,7 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
       const workerCount = Math.max(1, Math.min(4, requested, missing.length));
       let cursor = 0;
       let failures = 0;
+      let writeFailed = false;
       const verifiedBytes = new Map<string, number>();
 
       const runWorker = async () => {
@@ -1132,13 +1137,14 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
           const entry = missing[idx];
           if (!entry) return;
 
-          const res = await fetchAndCacheAsset(entry.path, cache, cachedPathnames, {
+          const res = await fetchAndCacheAsset(entry.path, cache, {
             signal: abortController.signal,
             decodeImage: false,
           });
           if (cancelled || res.aborted) return;
           if (res.ok) {
-            if (entry.bytes > 0) verifiedBytes.set(entry.path, entry.bytes);
+            if (!res.stored) writeFailed = true;
+            else if (entry.bytes > 0) verifiedBytes.set(entry.path, entry.bytes);
           } else {
             failures += 1;
           }
@@ -1153,8 +1159,8 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
       if (verifiedBytes.size > 0) {
         saveCachedEntryBytes(verifiedBytes);
       }
-      if (!cancelled && failures === 0) {
-        setPackReadyMarker('multiplayer', manifest.version);
+      if (!cancelled && (writeFailed || failures === 0)) {
+        setPackReadyMarker('multiplayer', writeFailed ? null : manifest.version);
       }
     } finally {
       cleanup();
