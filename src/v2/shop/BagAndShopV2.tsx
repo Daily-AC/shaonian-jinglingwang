@@ -81,18 +81,16 @@ const POPULAR_T2_NATURES: ReadonlyArray<{ name: string; tip: string }> = [
   { name: '慎重Ⅱ', tip: '+特盾' },
 ];
 
-interface StampOffer {
+type StampOffer = {
   id: string;
-  kind: 'item' | 'charm';
   targetId: string;
   name: string;
   count: number;
   stamps: number;
   badge: string;
   accent: string;
-  statLabel?: string;
   desc: string;
-}
+} & ({ kind: 'item' } | { kind: 'charm'; statLabel: string });
 
 const DONUT_LARGE_EXP = ITEMS.donut_large?.expAmount ?? 10000;
 
@@ -206,6 +204,10 @@ const STAMP_LOTTERY_POOL: readonly LotteryPrize[] = [
   { itemId: 'donut_large', count: 4, label: '大甜甜圈 ×4', weight: 13 },
 ];
 
+function itemCount(items: V2SaveState['items'], id: string): number {
+  return items[id] ?? 0;
+}
+
 function resolveItemIcon(item: ItemDef): string {
   return item.iconPath ?? `./assets/items/${item.id}.png`;
 }
@@ -307,7 +309,7 @@ function formatShortReason(reason?: string): string {
   return reason.length > 6 ? `${reason.slice(0, 6)}…` : reason;
 }
 
-const ShPill: React.FC<{
+export const ShopPill: React.FC<{
   label: string;
   active?: boolean;
   compact?: boolean;
@@ -334,7 +336,7 @@ const ShPill: React.FC<{
 const ShopCharmGemSvg: React.FC<{ color: string; glyph: string; size?: number }> = ({
   color,
   glyph,
-  size = 42,
+  size = 38,
 }) => (
   <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" style={{ flexShrink: 0 }}>
     <polygon
@@ -369,8 +371,8 @@ const ShopCharmGemSvg: React.FC<{ color: string; glyph: string; size?: number }>
 
 const ShSpriteThumb: React.FC<{
   speciesId: string;
-  isShiny?: boolean;
-}> = ({ speciesId, isShiny = false }) => {
+  isShiny: boolean;
+}> = ({ speciesId, isShiny }) => {
   const [fallback, setFallback] = useState(false);
   const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !fallback));
   const filter = getSpriteShinyFilter(speciesId, isShiny, fallback);
@@ -427,7 +429,7 @@ export const BagV2: React.FC<BagV2Props> = ({
   const costumeBonus = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
 
   const ownedItems = useMemo(
-    () => ALL_ITEMS.filter((it) => (save.items[it.id] ?? 0) > 0),
+    () => ALL_ITEMS.filter((it) => itemCount(save.items, it.id) > 0),
     [save.items],
   );
 
@@ -464,7 +466,7 @@ export const BagV2: React.FC<BagV2Props> = ({
   useEffect(() => {
     if (
       selectedId &&
-      (save.items[selectedId] ?? 0) > 0 &&
+      itemCount(save.items, selectedId) > 0 &&
       filteredItems.some((it) => it.id === selectedId)
     ) {
       return;
@@ -478,8 +480,8 @@ export const BagV2: React.FC<BagV2Props> = ({
   }, [tab]);
 
   const activeItem =
-    selectedId && (save.items[selectedId] ?? 0) > 0 ? (ITEMS[selectedId] ?? null) : null;
-  const activeOwned = activeItem ? (save.items[activeItem.id] ?? 0) : 0;
+    selectedId && itemCount(save.items, selectedId) > 0 ? (ITEMS[selectedId] ?? null) : null;
+  const activeOwned = activeItem ? itemCount(save.items, activeItem.id) : 0;
   const numericQty =
     qtyMode === 'fill' ? Math.max(1, activeOwned) : Math.max(1, Math.min(activeOwned || 1, qtyMode));
 
@@ -535,11 +537,9 @@ export const BagV2: React.FC<BagV2Props> = ({
     flashToast(res.message);
   };
 
-  const handleExchangeOnsenEgg = (
-    itemId: 'hotspring_egg_red' | 'hotspring_egg_white',
-    qty: number,
-  ) => {
-    const owned = save.items[itemId] ?? 0;
+  const handleExchangeOnsenEgg = (item: ItemDef, qty: number) => {
+    const itemId = item.id;
+    const owned = itemCount(save.items, itemId);
     const take = Math.min(qty, owned);
     if (take <= 0) return;
     const unit = itemId === 'hotspring_egg_red' ? 2500 : 1200;
@@ -558,10 +558,10 @@ export const BagV2: React.FC<BagV2Props> = ({
     } catch {
       // ignore
     }
-    flashToast(`兑换【${ITEMS[itemId]?.name ?? '温泉蛋'}】×${take}，获得 +${total.toLocaleString()} 珍珠！`);
+    flashToast(`兑换【${item.name}】×${take}，获得 +${total.toLocaleString()} 珍珠！`);
   };
 
-  const dragonOrbCount = save.items.dragon_orb ?? 0;
+  const dragonOrbCount = itemCount(save.items, 'dragon_orb');
 
   return (
     <div className="v2-sh-backdrop" data-v2-modal="bag" role="dialog" aria-modal="true" aria-label="随身背包">
@@ -607,7 +607,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                   ['special', `特殊 (${tabCounts.special})`],
                 ] as const
               ).map(([id, label]) => (
-                <ShPill
+                <ShopPill
                   key={id}
                   label={label}
                   active={tab === id}
@@ -653,7 +653,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                       </div>
                     );
                   }
-                  const qty = save.items[it.id] ?? 0;
+                  const qty = itemCount(save.items, it.id);
                   const sel = activeItem?.id === it.id;
                   return (
                     <button
@@ -684,7 +684,7 @@ export const BagV2: React.FC<BagV2Props> = ({
               </div>
 
               <div className="v2-sh-pager">
-                <ShPill
+                <ShopPill
                   label="上一页"
                   compact
                   disabled={safePage <= 1}
@@ -696,7 +696,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                 <span className="v2-sh-pager-info">
                   {safePage} / {totalPages}
                 </span>
-                <ShPill
+                <ShopPill
                   label="下一页"
                   compact
                   disabled={safePage >= totalPages}
@@ -777,7 +777,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                         </div>
                         <div className="v2-sh-chip-row">
                           {([1, 5, 10] as const).map((q) => (
-                            <ShPill
+                            <ShopPill
                               key={q}
                               label={`×${q}`}
                               compact
@@ -788,7 +788,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                               }}
                             />
                           ))}
-                          <ShPill
+                          <ShopPill
                             label={activeItem.expAmount ? '一键喂饱' : '补满'}
                             compact
                             active={qtyMode === 'fill'}
@@ -807,7 +807,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                         <span className="v2-sh-ctrl-label">注入方向：</span>
                         <div className="v2-sh-chip-row">
                           {V2_STAT_META.map((s) => (
-                            <ShPill
+                            <ShopPill
                               key={s.key}
                               label={s.label}
                               compact
@@ -826,7 +826,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                     {activeItem.natureTonic && (
                       <div className="v2-sh-ctrl-strip">
                         <div className="v2-sh-chip-row">
-                          <ShPill
+                          <ShopPill
                             label="升阶当前"
                             compact
                             active={natureMode === 'upgrade'}
@@ -835,7 +835,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                               setNatureMode('upgrade');
                             }}
                           />
-                          <ShPill
+                          <ShopPill
                             label="定向Ⅱ阶"
                             compact
                             active={natureMode === 'preset'}
@@ -848,7 +848,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                         {natureMode === 'preset' && (
                           <div className="v2-sh-chip-row">
                             {POPULAR_T2_NATURES.map((n) => (
-                              <ShPill
+                              <ShopPill
                                 key={n.name}
                                 label={`${n.name}`}
                                 compact
@@ -876,12 +876,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                             type="button"
                             className="v2-sh-comic-btn"
                             data-v2-bag-exchange-egg="1"
-                            onClick={() =>
-                              handleExchangeOnsenEgg(
-                                activeItem.id as 'hotspring_egg_red' | 'hotspring_egg_white',
-                                1,
-                              )
-                            }
+                            onClick={() => handleExchangeOnsenEgg(activeItem, 1)}
                           >
                             兑换 1 枚
                           </button>
@@ -889,12 +884,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                             <button
                               type="button"
                               className="v2-sh-comic-btn v2-sh-comic-btn--sky"
-                              onClick={() =>
-                                handleExchangeOnsenEgg(
-                                  activeItem.id as 'hotspring_egg_red' | 'hotspring_egg_white',
-                                  activeOwned,
-                                )
-                              }
+                              onClick={() => handleExchangeOnsenEgg(activeItem, activeOwned)}
                             >
                               全兑 ×{activeOwned}
                             </button>
@@ -1117,7 +1107,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
   );
 
   const sellableItems = useMemo(
-    () => ALL_ITEMS.filter((i) => (save.items[i.id] ?? 0) > 0 && getItemSellPrice(i) > 0),
+    () => ALL_ITEMS.filter((i) => itemCount(save.items, i.id) > 0 && getItemSellPrice(i) > 0),
     [save.items],
   );
 
@@ -1162,7 +1152,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
   };
 
   const requestBuy = (item: ItemDef, qty: number) => {
-    const owned = save.items[item.id] ?? 0;
+    const owned = itemCount(save.items, item.id);
     const cap = item.stackCap ?? item.stackLimit;
     if (owned >= cap) {
       audio.playSfx('errorBuzz');
@@ -1206,7 +1196,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
   };
 
   const requestSell = (item: ItemDef, qty: number) => {
-    const owned = save.items[item.id] ?? 0;
+    const owned = itemCount(save.items, item.id);
     if (owned <= 0) return;
     const actual = Math.min(qty, owned);
     const total = getItemSellPrice(item) * actual;
@@ -1260,7 +1250,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
                   ['sell', `背包回收 (${sellableItems.length})`],
                 ] as const
               ).map(([id, label]) => (
-                <ShPill
+                <ShopPill
                   key={id}
                   label={label}
                   active={cat === id}
@@ -1276,7 +1266,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
             <div className="v2-sh-right-tools">
               <span className="v2-sh-ctrl-label">{cat === 'sell' ? '单次卖出：' : '快捷数量：'}</span>
               {([1, 5] as const).map((q) => (
-                <ShPill
+                <ShopPill
                   key={q}
                   label={`×${q}`}
                   compact
@@ -1327,7 +1317,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
                 >
                   确认
                 </button>
-                <ShPill
+                <ShopPill
                   label="取消"
                   compact
                   onClick={() => {
@@ -1348,7 +1338,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
             ) : (
               <div className="v2-sh-shop-grid">
                 {pageItems.map((item) => {
-                  const owned = save.items[item.id] ?? 0;
+                  const owned = itemCount(save.items, item.id);
                   const cap = item.stackCap ?? item.stackLimit;
                   if (cat !== 'sell') {
                     const cost = item.pricePearls * buyQty;
@@ -1483,7 +1473,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
 
             {totalPages > 1 && (
               <div className="v2-sh-pager">
-                <ShPill
+                <ShopPill
                   label="上一页"
                   compact
                   disabled={safePage <= 1}
@@ -1495,7 +1485,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
                 <span className="v2-sh-pager-info">
                   第 {safePage} / {totalPages} 页
                 </span>
-                <ShPill
+                <ShopPill
                   label="下一页"
                   compact
                   disabled={safePage >= totalPages}
@@ -1612,13 +1602,12 @@ export const BillStampShopV2: React.FC<BillStampShopV2Props> = ({
   };
 
   const handleClaimBlessing = () => {
-    if (blessingActive) {
-      flashToast(`今日「大善人祝福」（全队攻/特攻 +${blessingStages} 级）已生效！`);
-      return;
-    }
     onUpdateSave((prev) => {
+      // A second claim can already have landed in the same daily period.
+      const day = getVirtualDayKey(prev);
+      if (prev.v3.billBlessingDay === day) return prev;
       const next = cloneV2Save(prev);
-      next.v3.billBlessingDay = todayKey;
+      next.v3.billBlessingDay = day;
       return next;
     });
     try {
@@ -1768,7 +1757,7 @@ export const BillStampShopV2: React.FC<BillStampShopV2Props> = ({
                   const owned =
                     offer.kind === 'charm'
                       ? (charmCounts[offer.targetId] ?? 0)
-                      : (save.items[offer.targetId] ?? 0);
+                      : itemCount(save.items, offer.targetId);
                   const canAfford = save.stamps >= offer.stamps;
                   const featured = offer.targetId === 'quality_capsule';
                   const itemIcon =
@@ -1786,8 +1775,7 @@ export const BillStampShopV2: React.FC<BillStampShopV2Props> = ({
                         {offer.kind === 'charm' ? (
                           <ShopCharmGemSvg
                             color={offer.accent}
-                            glyph={offer.statLabel ?? '印'}
-                            size={38}
+                            glyph={offer.statLabel}
                           />
                         ) : (
                           <img

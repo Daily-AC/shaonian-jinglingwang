@@ -21,6 +21,7 @@ import {
   getSunnyTile9SliceStyle,
 } from '../postbattle/OpticalSprite.tsx';
 import { cloneV2Save, type V2SaveState } from '../runtime/v2SaveKernel.ts';
+import { ShopPill } from './BagAndShopV2.tsx';
 import './ShopBagV2.css';
 
 export interface CostumeRoomV2Props {
@@ -91,28 +92,6 @@ const CostumeStarburstTag: React.FC<{ tag: CostumeDef['tag'] }> = ({ tag }) => {
   );
 };
 
-const ShPill: React.FC<{
-  label: string;
-  active?: boolean;
-  compact?: boolean;
-  dataAttr?: Record<string, string>;
-  onClick: () => void;
-}> = ({ label, active = false, compact = false, dataAttr, onClick }) => (
-  <button
-    type="button"
-    className={`v2-sh-pill${active ? ' v2-sh-pill--active' : ''}${compact ? ' v2-sh-pill--compact' : ''}`}
-    onClick={onClick}
-    {...dataAttr}
-  >
-    <span className="v2-sh-pill-art" aria-hidden="true">
-      <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-sh-pill-cap" draggable={false} />
-      <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-sh-pill-mid" draggable={false} />
-      <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-sh-pill-cap" draggable={false} />
-    </span>
-    <span className="v2-sh-pill-txt">{label}</span>
-  </button>
-);
-
 export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
   save,
   initialPreviewId,
@@ -137,7 +116,7 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
   };
 
   const ownedSet = useMemo(() => {
-    const s = new Set(save.ownedCostumes.length > 0 ? save.ownedCostumes : ['starter_cap']);
+    const s = new Set(save.ownedCostumes);
     s.add('starter_cap');
     return s;
   }, [save.ownedCostumes]);
@@ -157,75 +136,46 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
   const canBuyStamps = Boolean(activeCostume.priceStamps && save.stamps >= activeCostume.priceStamps);
 
   const handleEquipOrBuy = (costume: CostumeDef, useStamps = false) => {
-    if (save.equippedCostumeId === costume.id) return;
+    const owned = ownedSet.has(costume.id) || costume.pricePearls === 0;
+    const byStamp = useStamps && Boolean(costume.priceStamps);
+    const currency = byStamp ? 'stamps' : 'pearls';
+    const cost = byStamp ? costume.priceStamps! : costume.pricePearls;
 
-    if (ownedSet.has(costume.id) || costume.pricePearls === 0) {
-      onUpdateSave((prev) => {
-        const next = cloneV2Save(prev);
-        if (!next.ownedCostumes.includes(costume.id)) next.ownedCostumes.push(costume.id);
-        next.equippedCostumeId = costume.id;
-        return next;
-      });
-      try {
-        audio.playSfx('buff');
-      } catch {
-        // ignore
-      }
-      flashToast(`已换上【${costume.name}】！（${costume.bonusLabel}）`);
-      return;
-    }
-
-    if (useStamps && costume.priceStamps) {
-      if (save.stamps < costume.priceStamps) {
-        try {
-          audio.playSfx('errorBuzz');
-        } catch {
-          // ignore
-        }
-        flashToast(`邮票不足！兑换【${costume.name}】需要 ${costume.priceStamps} 张邮票。`);
-        return;
-      }
-      onUpdateSave((prev) => {
-        if (prev.stamps < costume.priceStamps!) return prev;
-        const next = cloneV2Save(prev);
-        next.stamps -= costume.priceStamps!;
-        if (!next.ownedCostumes.includes(costume.id)) next.ownedCostumes.push(costume.id);
-        next.equippedCostumeId = costume.id;
-        return next;
-      });
-      try {
-        audio.playSfx('rouletteWin');
-      } catch {
-        // ignore
-      }
-      flashToast(`用 ${costume.priceStamps} 张邮票兑换并穿戴【${costume.name}】！`);
-      return;
-    }
-
-    if (save.pearls < costume.pricePearls) {
+    if (!owned && save[currency] < cost) {
       try {
         audio.playSfx('errorBuzz');
       } catch {
-        // ignore
+        // Audio may be unavailable in embedded browsers.
       }
-      flashToast(`珍珠不足！购买【${costume.name}】需要 ${costume.pricePearls.toLocaleString()} 珍珠。`);
+      flashToast(byStamp
+        ? `邮票不足！兑换【${costume.name}】需要 ${cost} 张邮票。`
+        : `珍珠不足！购买【${costume.name}】需要 ${cost.toLocaleString()} 珍珠。`);
       return;
     }
 
+    // A second queued click can observe a purchase made by the first one.
+    // Ownership, equipped outfit and balance must all come from the same save.
     onUpdateSave((prev) => {
-      if (prev.pearls < costume.pricePearls) return prev;
+      if (prev.equippedCostumeId === costume.id) return prev;
+      const unlock = !prev.ownedCostumes.includes(costume.id);
+      if (unlock && prev[currency] < cost) return prev;
       const next = cloneV2Save(prev);
-      next.pearls -= costume.pricePearls;
-      if (!next.ownedCostumes.includes(costume.id)) next.ownedCostumes.push(costume.id);
+      if (unlock) {
+        next[currency] -= cost;
+        next.ownedCostumes.push(costume.id);
+      }
       next.equippedCostumeId = costume.id;
       return next;
     });
+
     try {
-      audio.playSfx('rouletteWin');
+      audio.playSfx(owned ? 'buff' : 'rouletteWin');
     } catch {
-      // ignore
+      // The wardrobe remains usable without audio.
     }
-    flashToast(`成功购买并穿戴【${costume.name}】！装扮战力 +${Math.floor(costume.charmValue * 0.2)}`);
+    if (owned) flashToast(`已换上【${costume.name}】！（${costume.bonusLabel}）`);
+    else if (byStamp) flashToast(`用 ${cost} 张邮票兑换并穿戴【${costume.name}】！`);
+    else flashToast(`成功购买并穿戴【${costume.name}】！装扮战力 +${Math.floor(costume.charmValue * 0.2)}`);
   };
 
   return (
@@ -306,7 +256,7 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
               <div className="v2-sh-mirror-top">
                 <span className="v2-sh-sec-title">阳光试衣镜</span>
                 <div className="v2-sh-gender-row">
-                  <ShPill
+                  <ShopPill
                     label="少年款"
                     compact
                     active={previewGender === 'boy'}
@@ -316,7 +266,7 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
                       setPreviewGender('boy');
                     }}
                   />
-                  <ShPill
+                  <ShopPill
                     label="少女款"
                     compact
                     active={previewGender === 'girl'}
