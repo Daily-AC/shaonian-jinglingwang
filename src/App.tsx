@@ -4043,7 +4043,10 @@ export default function App() {
           });
           void flushSaveNow();
         };
-        return { dismiss, updatePet };
+        return {
+          dismiss, updatePet,
+          destination: updated.party.some(pet => pet.uid === uid) ? 'party' : 'storage',
+        } satisfies CaptureReceipt;
       });
     },
     [
@@ -8017,7 +8020,6 @@ export default function App() {
                     heroCostumeId={save.equippedCostumeId}
                     heroGender={heroGender}
                     playerName={save.playerName}
-                    storageCount={save.storage.length}
                     storage={save.storage}
                     caughtSpecies={save.caughtSpecies}
                     gymBadgeCount={save.badges.length}
@@ -8060,7 +8062,6 @@ export default function App() {
                     heroCostumeId={save.equippedCostumeId}
                     heroGender={heroGender}
                     playerName={save.playerName}
-                    storageCount={save.storage.length}
                     storage={save.storage}
                     caughtSpecies={save.caughtSpecies}
                     gymBadgeCount={save.badges.length}

@@ -1253,6 +1253,7 @@ export interface QuwanTimesIssueDef {
 // A post-battle choice can change one saved partner. It must never replay
 // the capture or overwrite the experience and items granted by the quest.
 export interface CaptureReceipt {
+  destination: 'party' | 'storage';
   dismiss: (pendingEvolutions?: string[]) => void;
   updatePet: (uid: string, change: (pet: SpriteInstance) => void) => void;
 }

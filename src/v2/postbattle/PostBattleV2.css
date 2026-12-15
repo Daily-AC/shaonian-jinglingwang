@@ -406,15 +406,19 @@
 
 /* ── Victory Two-Column Layout (2014 Classic Sunny) ─────────────────── */
 
+.v2-pb-catch-heading,
+.v2-pb-victory-grid {
+  display: grid;
+  grid-template-columns: 356px 1fr;
+  gap: 26px;
+  align-items: center;
+}
+
 .v2-pb-victory-grid {
   position: relative;
   z-index: 2;
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 356px 1fr;
-  gap: 26px;
-  align-items: center;
 }
 
 .v2-pb-hero-col {

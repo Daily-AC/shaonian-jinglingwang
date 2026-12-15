@@ -144,7 +144,6 @@ export interface BattleStageProps {
   heroCostumeId?: string;
   heroGender?: 'boy' | 'girl';
   playerName?: string;
-  storageCount?: number;
   hideItems?: boolean;
   battleMode?: BattleMode;
   gymBadgeCount?: number;

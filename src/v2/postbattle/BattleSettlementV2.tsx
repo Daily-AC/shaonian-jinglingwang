@@ -334,11 +334,18 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
             />
           </button>
 
-          <div className="v2-pb-board-sub">
-            {summary.kind === 'captured'
-              ? `【${displaySp.name}】已收入精灵球并登记图鉴`
-              : `击败了【${summary.enemyName}】 · 当前战力 ${cpAfter}`}
-          </div>
+          {summary.kind === 'captured' ? (
+            <div className="v2-pb-board-sub v2-pb-catch-heading">
+              <span>{summary.captureDestination === 'storage'
+                ? '队伍已满，新伙伴已送入精灵仓库'
+                : summary.captureDestination === 'party'
+                  ? `${displaySp.name}已加入随身队伍`
+                  : `${displaySp.name}已登记图鉴`}</span>
+              <span>{heroSp.name}的战斗成长</span>
+            </div>
+          ) : (
+            <div className="v2-pb-board-sub">击败了【{summary.enemyName}】 · 当前战力 {cpAfter}</div>
+          )}
 
           {/* Two-Column 2014 Classic Layout: Left Spotlight + Right 7 Sunny 3-Slice Stat Strips */}
           <div className="v2-pb-victory-grid">
@@ -361,7 +368,7 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
                     className="v2-pb-captured-ball-badge"
                   />
                 )}
-                {leveledFlash && (
+                {leveledFlash && summary.kind !== 'captured' && (
                   <div ref={levelFlashRef} className="v2-pb-lvlup-stamp">
                     <img
                       src={assetUrl('./assets/v2/story/story_choice_fire.png')}

@@ -2102,6 +2102,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           capturedSpeciesId: outcome === 'captured' ? enemyFighter.instance.speciesId : undefined,
           capturedLevel: outcome === 'captured' ? enemyFighter.instance.level : undefined,
           capturedIsShiny: outcome === 'captured' ? isSpriteShiny(enemyFighter.instance) : undefined,
+          captureDestination: captureReceipt.current?.destination,
           capturedBallPath: capturedBallPath ?? undefined,
           megaEligible: Boolean(matchedMega),
         };

@@ -1121,7 +1121,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   heroCostumeId,
   heroGender = 'boy',
   playerName = '少年训练师',
-  storageCount,
   hideItems,
   battleMode,
   gymBadgeCount = 0,
@@ -4208,7 +4207,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             const caughtIsShiny = isSpriteShiny(caughtSprite);
             const ballDef = ITEMS[lastThrownBallId] ?? ITEMS.ball_normal;
             const isNewDex = !dexBeforeBattle.current.includes(caughtSprite.speciesId);
-            const sentToStorage = playerTeam.length >= MAX_PARTY_SIZE;
+            const sentToStorage = captureReceipt.current
+              ? captureReceipt.current.destination === 'storage'
+              : playerTeam.length >= MAX_PARTY_SIZE;
             const natDelta = formatNatureDelta(caughtSprite.nature);
             return (
               <div
@@ -4385,7 +4386,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                         }}
                       >
                         {sentToStorage
-                          ? `已送入随身仓库${storageCount !== undefined ? `（第 ${storageCount + 1} 只）` : ''}`
+                          ? '队伍已满，已送入精灵仓库'
                           : '已加入出战队伍'}
                       </span>
                     </div>
