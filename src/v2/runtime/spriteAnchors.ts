@@ -54,7 +54,7 @@ const table = (rawAnchorTable as unknown as RawAnchorPayload).anchors;
 
 /** Normalize `./assets/...` or `/assets/...` paths into canonical anchor keys. */
 export function normalizeAnchorKey(path: string): string {
-  const clean = (path.split(/[?#]/)[0] ?? path).trim();
+  const clean = path.split(/[?#]/, 1)[0].trim();
   if (clean.startsWith('./assets/')) return clean;
   if (clean.startsWith('/assets/')) return `.${clean}`;
   if (clean.startsWith('assets/')) return `./${clean}`;
