@@ -165,7 +165,7 @@ function readRawDevicePixelRatio(): number {
     : 2;
 }
 
-function getTierSpec(tier: PerfTier, isMobile: boolean, rawDpr = 2): PerfTierSpec {
+function getTierSpec(tier: PerfTier, isMobile: boolean, rawDpr: number): PerfTierSpec {
   const isHiDpi = rawDpr >= 2;
   if (tier === 'saver') {
     return {
