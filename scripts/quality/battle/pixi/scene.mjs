@@ -167,9 +167,22 @@ export function scene({
     },
     actionTimeline(vars) {
       driver.timeline = gsap.timeline({ ...vars, paused: true });
+      // New turns must remain bounded even if an asset is missing.
+      const timeline = driver.timeline;
+      const add = timeline.add;
+      timeline.add = function (child, at) {
+        if (typeof at === 'number') assert.ok(Math.abs(at) < 16, 'action exceeded sixteen seconds');
+        return add.call(this, child, at);
+      };
       return driver.timeline;
     },
   };
+  // Enforce a finite effect budget even if a particle or shake loop regresses.
+  for (const key of layers) {
+    ctx[key].on('childAdded', () => {
+      assert.ok(ctx[key].children.length <= 512, 'unbounded particles in ' + key);
+    });
+  }
   ctx.cameraRig.position.set(640, 360);
   ctx.cameraRig.pivot.set(640, 360);
   driver.ctx = ctx;

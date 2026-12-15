@@ -1,0 +1,37 @@
+// Full, low and reduced profiles; the second fighter also attacks from right to left.
+export const captureCases = {
+  newFriend: [{}, true, 3, 'ball_master'],
+  dizzyEscape: [{}, false, 2, 'ball_ultra'],
+  dustyRing: [
+    { tier: 'low', density: 0.25, playerWidth: 420, enemyWidth: 155, shake: false },
+    true,
+    1,
+    'ball_great',
+  ],
+  silentFailure: [{ shake: false, shiny: false }, false, 3, 'ball_normal'],
+  quietSuccess: [{ reduced: true }, true, 3, 'ball_normal'],
+  quietFailure: [{ reduced: true }, false, 1, 'ball_master'],
+};
+export const attackCases = {
+  basic: [{}, 'zhuangji', {}],
+  soft: [{ gentle: true, playerWidth: 135, enemyWidth: 140 }, 'zhuangji', {}],
+  strong: [{ playerWidth: 348, enemyWidth: 412 }, 'zhuangji', { effectivenessTag: 'strong' }],
+  reverse: [{}, 'zhuanao', { attackerSide: 'enemy', isCrit: true }],
+  swift: [{ tier: 'low' }, 'dianguang_shihuo', {}],
+  fire: [{}, 'huohua', { isCrit: true }],
+  water: [{}, 'shuiqiang', { attackerSide: 'enemy', effectivenessTag: 'weak' }],
+  leaf: [{}, 'xiaoye_xiqu', { effectivenessTag: 'immune' }],
+  bolt: [{}, 'dianji', {}],
+  ice: [{}, 'bingzhui', {}],
+  earth: [{}, 'xiaodiji', {}],
+  arcane: [{}, 'anying_qiu', {}],
+  light: [{ gentle: true }, 'diyu_zhanche', { isCrit: true }],
+  blaze: [{}, 'diyu_zhanche', { attackerIsShiny: true }],
+  combo: [{}, 'geshan_daniu', { damage: 166, isCrit: true }],
+  beam: [{}, 'lizi_chongji', { damage: 100 }],
+  judge: [{}, 'zhicai', { damage: 79 }],
+  faint: [{ tier: 'low', shake: false }, 'diyu_zhanche', {}],
+  recover: [{ reduced: true }, 'guanghe_zuoyong', { damage: 0, healAmount: 38 }],
+  status: [{ reduced: true }, 'xuqi', { damage: 0, statDeltaSummary: '攻击 +1' }],
+  reduced: [{ reduced: true }, 'huohua', { damage: 107 }],
+};
