@@ -46,7 +46,7 @@ import { initOpsSchema } from './ops/schema.ts';
 import { assertSlotEffect, retiredSlotVersion } from './slotVersions.ts';
 import { FESTIVAL_FLAG } from '../shared/festival.ts';
 import { initPvpSchema } from './pvp/store.ts';
-import { initQuotaSchema } from './quota/store.ts';
+import { creditVouchersInTransaction, initQuotaSchema } from './quota/store.ts';
 
 const SCRYPT_KEY_LEN = 64;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -100,6 +100,7 @@ export interface ClaimedMailSaveSlotCredit {
 export interface ClaimPlayerMailWithSaveCreditResult {
   mail: PlayerMailRecord;
   newlyClaimed: boolean;
+  voucherBalance: number;
   updatedSlot: ClaimedMailSaveSlotCredit | null;
 }
 
@@ -1987,7 +1988,7 @@ export class AppDatabase {
     quwanId: string | null,
     preferredSlotIndex?: 0 | 1 | 2,
     selectedVersion?: number,
-  ): ClaimPlayerMailWithSaveCreditResult | null {
+  ): ClaimPlayerMailWithSaveCreditResult | { error: 'SLOT_EMPTY' } | null {
     if (!Number.isInteger(mailId) || mailId <= 0 || !Number.isInteger(userId) || userId <= 0) {
       return null;
     }
@@ -2068,7 +2069,7 @@ export class AppDatabase {
             parsedSave.stamps = nextStamps;
             parsedSave.updatedAt = nowIso;
 
-            this.db
+            const credit = this.db
               .prepare(
                 `
                 UPDATE saves
@@ -2087,6 +2088,7 @@ export class AppDatabase {
                 userId,
                 targetSlotIndex,
               );
+            if (credit.changes !== 1) throw new Error('Mail save credit was not applied');
 
             updatedSlot = {
               slotIndex: targetSlotIndex,
@@ -2096,14 +2098,20 @@ export class AppDatabase {
             };
           }
         }
+        // Legacy clients may omit the slot. A character reward still needs a
+        // destination, otherwise the mail must remain available for later.
+        if (!updatedSlot) {
+          this.db.exec('ROLLBACK');
+          return { error: 'SLOT_EMPTY' };
+        }
       }
 
+      const voucherBalance = newlyClaimed && mail.rewardVouchers > 0
+        ? creditVouchersInTransaction(this.db, userId, mail.rewardVouchers, nowIso)
+        : (this.db.prepare('SELECT voucher_balance FROM user_quota_wallets WHERE user_id = ?')
+            .get(userId) as { voucher_balance: number } | undefined)?.voucher_balance ?? 0;
       this.db.exec('COMMIT');
-      return {
-        mail,
-        newlyClaimed,
-        updatedSlot,
-      };
+      return { mail, newlyClaimed, updatedSlot, voucherBalance };
     } catch (err) {
       try {
         this.db.exec('ROLLBACK');

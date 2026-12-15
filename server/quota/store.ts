@@ -163,6 +163,29 @@ function assertValidUserId(userId: number): void {
   }
 }
 
+/** Use the caller's connection so a mail claim and its credit commit together. */
+export function creditVouchersInTransaction(
+  db: DatabaseSync,
+  userId: number,
+  amount: number,
+  updatedAt: string,
+): number {
+  assertValidUserId(userId);
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new QuotaError(400, 'INVALID_AMOUNT', '发放数量必须为正整数');
+  }
+  const row = db.prepare(`
+    INSERT INTO user_quota_wallets (user_id, voucher_balance, double_growth_until, updated_at)
+    VALUES (?, ?, NULL, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      voucher_balance = user_quota_wallets.voucher_balance + excluded.voucher_balance,
+      updated_at = excluded.updated_at
+    RETURNING voucher_balance
+  `).get(userId, amount, updatedAt) as { voucher_balance: number } | undefined;
+  if (!row) throw new Error('Voucher credit was not applied');
+  return row.voucher_balance;
+}
+
 function assertValidActivityKey(activityKey: unknown): asserts activityKey is QuotaActivityKey {
   if (!isQuotaActivityKey(activityKey)) {
     throw new QuotaError(400, 'INVALID_ACTIVITY', '未知的活动类型');
@@ -200,7 +223,6 @@ export class QuotaStore {
   private readonly stmtGetUsage: StatementSync;
   private readonly stmtAddUsage: StatementSync;
   private readonly stmtGetWallet: StatementSync;
-  private readonly stmtAddWalletVouchers: StatementSync;
   private readonly stmtDeductWalletVouchers: StatementSync;
   private readonly stmtUpsertWalletCatchup: StatementSync;
   private readonly stmtGetCatchupClaim: StatementSync;
@@ -242,13 +264,6 @@ export class QuotaStore {
     this.stmtGetWallet = this.db.prepare(
       'SELECT voucher_balance, double_growth_until FROM user_quota_wallets WHERE user_id = ?',
     );
-    this.stmtAddWalletVouchers = this.db.prepare(`
-      INSERT INTO user_quota_wallets (user_id, voucher_balance, double_growth_until, updated_at)
-      VALUES (?, ?, NULL, ?)
-      ON CONFLICT(user_id) DO UPDATE SET
-        voucher_balance = user_quota_wallets.voucher_balance + excluded.voucher_balance,
-        updated_at = excluded.updated_at
-    `);
     this.stmtDeductWalletVouchers = this.db.prepare(`
       UPDATE user_quota_wallets
       SET voucher_balance = voucher_balance - ?, updated_at = ?
@@ -614,15 +629,10 @@ export class QuotaStore {
 
   /** Atomically credits positive integer reset vouchers to a user wallet and returns the new balance. */
   grantVouchers(userId: number, amount: number, nowMs: number = this.now()): number {
-    assertValidUserId(userId);
-    if (!Number.isInteger(amount) || amount <= 0) {
-      throw new QuotaError(400, 'INVALID_AMOUNT', '发放数量必须为正整数');
-    }
     const updatedAt = new Date(nowMs).toISOString();
-    return this.runInImmediateTransaction(() => {
-      this.stmtAddWalletVouchers.run(userId, amount, updatedAt);
-      return this.readWallet(userId).voucher_balance;
-    });
+    return this.runInImmediateTransaction(() =>
+      creditVouchersInTransaction(this.db, userId, amount, updatedAt),
+    );
   }
 
   /** Atomically deducts positive integer reset vouchers from a user wallet, throwing 409 if short. */

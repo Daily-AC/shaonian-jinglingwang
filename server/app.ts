@@ -2262,11 +2262,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         sendJson(res, 404, { error: 'NOT_FOUND', message: '未找到对应邮件' });
         return;
       }
-      const { mail, newlyClaimed, updatedSlot } = claimRes;
-      const voucherBalance =
-        newlyClaimed && mail.rewardVouchers > 0
-          ? quotaStore.grantVouchers(user.id, mail.rewardVouchers, now())
-          : quotaStore.getQuotaState(user.id, now()).voucherBalance;
+      if ('error' in claimRes) {
+        sendJson(res, 409, { error: claimRes.error, message: '请先创建训练师，再来领取这封信的奖励。' });
+        return;
+      }
+      const { mail, newlyClaimed, updatedSlot, voucherBalance } = claimRes;
       const granted = newlyClaimed
         ? {
             pearls: mail.rewardPearls,
