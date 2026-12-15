@@ -60,9 +60,9 @@ export function host(t) {
     onError: (message) => server.order.push('error:' + message),
     onImpactHudShake: (side, heavy) => server.calls.push(['shake', side, heavy]),
   };
-  async function mount(config = {}) {
-    setV2QualityPreference('high');
-    setV2ReducedMotionPref('off');
+  async function mount(config = {}, { tier = 'high', reduced = false } = {}) {
+    setV2QualityPreference(tier);
+    setV2ReducedMotionPref(reduced ? 'on' : 'off');
     const loading = mountBattleStage({ ...options, ...config });
     await settle();
     for (const tl of timelines) if (tl.repeat() === 0) tl.progress(1, false);
