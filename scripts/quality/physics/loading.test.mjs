@@ -261,3 +261,43 @@ test('an unavailable GPU or missing images do not block the loading screen contr
   next.destroy();
   h.release();
 });
+
+test('preloaded completion is silent; a later retry celebrates once and quality changes preserve ongoing taps', async (t) => {
+  const { h, ctrl, lights } = await open(t, {}, { initialStatus: 'complete', initialPercent: 100 });
+  assert.equal(h.later.length, 0);
+  ctrl.setProgress(100, 'complete');
+  assert.equal(h.later.length, 0);
+  ctrl.triggerOrbBurst(4);
+  assert.equal(lights.children.length, 23);
+  const burst = lights.children.slice(-7);
+  ctrl.setQuality(quality('medium'));
+  assert.equal(lights.children.length, 15);
+  assert.ok(burst.every((s) => s.parent === lights));
+  h.view.step(50, 25);
+  assert.equal(lights.children.length, 8);
+  ctrl.reset();
+  ctrl.setProgress(100, 'loading');
+  assert.equal(h.later.length, 10);
+  ctrl.setProgress(100, 'complete');
+  assert.equal(h.later.length, 10);
+  ctrl.destroy();
+  h.trigger();
+  h.release();
+});
+
+test('an owner that left before the companion loaded can still dispose the completed stage', async (t) => {
+  const gate = Promise.withResolvers();
+  const h = host(t, { load: () => gate.promise });
+  let delivered = false;
+  const pending = mount({ ...h.stageOptions, initialPercent: 0, initialStatus: 'loading' }).then((ctrl) => {
+    delivered = true;
+    ctrl.destroy();
+  });
+  await settle();
+  assert.deepEqual(h.ready, ['webgl']);
+  assert.equal(delivered, false);
+  gate.resolve(null);
+  await pending;
+  assert.equal(delivered, true);
+  h.release();
+});

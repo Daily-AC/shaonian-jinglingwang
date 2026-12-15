@@ -9,7 +9,7 @@
 
 import gsap from 'gsap';
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { createV2PixiStage, loadV2Texture, type V2PixiStageHandle, type V2RendererBackend } from '../runtime/pixiApp.ts';
+import { createV2PixiStage, loadV2Texture, type V2RendererBackend } from '../runtime/pixiApp.ts';
 import type { V2QualityState } from '../runtime/qualityManager.ts';
 import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
 
@@ -104,7 +104,6 @@ export async function mountLoadingPixiStage(
   opts: MountLoadingPixiOptions,
 ): Promise<LoadingPixiController> {
   let destroyed = false;
-  let stageHandle: V2PixiStageHandle | null = null;
   let quality = opts.quality;
   let currentPercent = Math.max(0, Math.min(100, opts.initialPercent));
   let currentStatus: LoadingStageStatus = opts.initialStatus;
@@ -128,24 +127,11 @@ export async function mountLoadingPixiStage(
   const particles: SparkParticle[] = [];
   const activeTweens: gsap.core.Tween[] = [];
 
-  stageHandle = await createV2PixiStage(opts.host, {
+  const stageHandle = await createV2PixiStage(opts.host, {
     width: LOADING_STAGE_W,
     height: LOADING_STAGE_H,
     backgroundAlpha: 0,
   });
-
-  if (destroyed) {
-    stageHandle.destroy();
-    return {
-      backend: stageHandle.backend,
-      setProgress: () => {},
-      setQuality: () => {},
-      triggerCompanionCheer: () => {},
-      triggerOrbBurst: () => {},
-      reset: () => {},
-      destroy: () => {},
-    };
-  }
 
   opts.onBackendReady?.(stageHandle.backend);
 
@@ -158,7 +144,7 @@ export async function mountLoadingPixiStage(
       triggerCompanionCheer: () => {},
       triggerOrbBurst: () => {},
       reset: () => {},
-      destroy: () => stageHandle?.destroy(),
+      destroy: () => stageHandle.destroy(),
     };
   }
 
@@ -170,19 +156,6 @@ export async function mountLoadingPixiStage(
     loadV2Texture(ASSET_SPARK),
     ...LOADING_COMPANIONS.map((c) => loadV2Texture(c.path)),
   ]);
-
-  if (destroyed) {
-    stageHandle.destroy();
-    return {
-      backend: stageHandle.backend,
-      setProgress: () => {},
-      setQuality: () => {},
-      triggerCompanionCheer: () => {},
-      triggerOrbBurst: () => {},
-      reset: () => {},
-      destroy: () => {},
-    };
-  }
 
   const root = new Container();
   app.stage.addChild(root);
@@ -249,7 +222,7 @@ export async function mountLoadingPixiStage(
     cx: number,
     cy: number,
     count: number,
-    options?: { tint?: number; homingToOrb?: number; speed?: number },
+    { tint, homingToOrb, speed: initialSpeed }: { tint: number; homingToOrb?: number; speed: number },
   ): void => {
     if (!texSpark || quality.reducedMotionActive) return;
     const cap = quality.tier === 'low' ? 12 : quality.tier === 'medium' ? 32 : 68;
@@ -262,14 +235,14 @@ export async function mountLoadingPixiStage(
       sp.blendMode = 'add';
       sp.x = cx;
       sp.y = cy;
-      sp.tint = options?.tint ?? 0xffe49a;
+      sp.tint = tint;
       const angle = (Math.PI * 2 * i) / actualCount + (Math.random() - 0.5) * 0.6;
-      const speed = (options?.speed ?? 120) * (0.65 + Math.random() * 0.65);
+      const speed = initialSpeed * (0.65 + Math.random() * 0.65);
       const baseScale = 0.16 + Math.random() * 0.18;
       sp.scale.set(baseScale);
       particleLayer.addChild(sp);
 
-      const homing = typeof options?.homingToOrb === 'number';
+      const homing = typeof homingToOrb === 'number';
       particles.push({
         sprite: sp,
         x: cx,
@@ -281,7 +254,7 @@ export async function mountLoadingPixiStage(
         baseScale,
         spin: (Math.random() - 0.5) * 4.5,
         homing,
-        targetX: homing ? getLoadingOrbX(options?.homingToOrb ?? 0) : cx,
+        targetX: homing ? getLoadingOrbX(homingToOrb) : cx,
         targetY: ORB_Y,
         ambient: false,
       });
@@ -645,7 +618,7 @@ export async function mountLoadingPixiStage(
     });
   };
 
-  const syncProgressVisuals = (pct: number, status: LoadingStageStatus, immediate = false): void => {
+  const syncProgressVisuals = (pct: number, status: LoadingStageStatus, immediate: boolean): void => {
     const clamped = Math.max(0, Math.min(100, pct));
     currentPercent = clamped;
     currentStatus = status;
@@ -691,7 +664,7 @@ export async function mountLoadingPixiStage(
 
     if ((status === 'complete' || clamped >= 100) && !celebratedComplete) {
       celebratedComplete = true;
-      if (!immediate) runCompleteWave();
+      runCompleteWave();
     }
   };
 
@@ -832,7 +805,7 @@ export async function mountLoadingPixiStage(
       } catch {
         // Ignore teardown race
       }
-      stageHandle?.destroy();
+      stageHandle.destroy();
     },
   };
 }
