@@ -250,7 +250,7 @@ export type BlessFriendHomeResult =
     }
   | {
       ok: false;
-      status: 400 | 404;
+      status: 400 | 404 | 409;
       error: string;
       message: string;
     };
@@ -3455,6 +3455,7 @@ export class AppDatabase {
           nowIso,
         );
 
+      if (info.changes !== 1) throw new Error('Visit was not recorded');
       const log: HomeVisitLogEntry = {
         id: Number(info.lastInsertRowid),
         visitorQuwanId,
@@ -3499,7 +3500,7 @@ export class AppDatabase {
           parsedSave.pearls = nextPearls;
           parsedSave.updatedAt = nowIso;
 
-          this.db
+          const credit = this.db
             .prepare(
               `
               UPDATE saves
@@ -3518,6 +3519,7 @@ export class AppDatabase {
               visitorUserId,
               targetSlotIndex,
             );
+          if (credit.changes !== 1) throw new Error('Visit save credit was not applied');
 
           updatedSlot = {
             slotIndex: targetSlotIndex,
@@ -3526,6 +3528,18 @@ export class AppDatabase {
             stamps: curStamps,
           };
         }
+      }
+
+      if (!updatedSlot) {
+        // A legacy call without a slot must not consume the day's visit if
+        // the account has no character to receive its pearls.
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          error: 'SLOT_EMPTY',
+          message: '请先创建训练师，再来好友家浇水或点赞。',
+        };
       }
 
       this.db.exec('COMMIT');
