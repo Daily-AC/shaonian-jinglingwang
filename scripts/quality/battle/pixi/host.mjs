@@ -20,6 +20,7 @@ export function resetHost() {
 export async function createV2PixiStage(hostEl, options) {
   const data = current;
   data.options = options;
+  if (data.unavailable) return { backend: 'canvas_fallback', app: null, destroy() {} };
   const handle = {
     backend: 'memory',
     app: {

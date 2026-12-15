@@ -319,6 +319,7 @@ test('an already removed fighter is not repositioned by the return animation', a
   );
   s.abort.abort();
   await settle();
+  assert.equal(getEventListeners(s.abort.signal, 'abort').length, 0, 'remove the canceled action listener');
   assert.equal(s.completed, true);
   assert.ok(!s.timeline.parent);
 });
@@ -393,4 +394,35 @@ test('the final reset also normalizes a displaced layer and inherited transforms
     await resting(s);
     assert.equal(enemy.visualWrap.filters?.length ?? 0, 0);
   }
+});
+
+test('static status mode keeps its label still while full motion lifts it above the fighter', async () => {
+  const full = scene(),
+    quiet = scene({ reduced: true });
+  for (const s of [full, quiet]) await s.attack('xuqi', { damage: 0, statDeltaSummary: '攻击 +1' });
+  for (const s of [full, quiet]) {
+    const [group] = s.ctx.popupLayer.children;
+    const y = group.y;
+    s.at(0.66);
+    if (s === quiet) close(group.y, y);
+    else assert.ok(group.y < y - 25, 'status text must float clear of the fighter');
+    await resting(s);
+  }
+});
+
+test('a low-quality bolt still draws a continuous rounded three-stroke path', async () => {
+  const s = scene({ tier: 'low' });
+  await s.attack('dianji');
+  const bolt = s.ctx.vfxLayer.children.find((c) => c.context?.instructions?.length === 3);
+  assert.ok(bolt);
+  assert.deepEqual(
+    bolt.context.instructions.map(({ data }) => [data.style.width, data.style.join, data.style.cap]),
+    [
+      [20, 'round', 'round'],
+      [12, 'round', 'round'],
+      [5, 'round', 'round'],
+    ],
+  );
+  assert.notEqual(art(s, 'chargeStar').blendMode, 'add');
+  await resting(s);
 });
