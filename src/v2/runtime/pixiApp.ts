@@ -103,16 +103,16 @@ function loadImageFallbackTexture(url: string, timeoutMs: number): Promise<Textu
 function touchTexture(key: string, tex: Texture): void {
   textureLru.delete(key);
   textureLru.set(key, tex);
-  while (textureLru.size > MAX_CACHED_TEXTURES) {
-    const oldestKey = textureLru.keys().next().value;
-    if (oldestKey === undefined) break;
-    const oldTex = textureLru.get(oldestKey);
+  if (textureLru.size <= MAX_CACHED_TEXTURES) return;
+  // A touch adds at most one entry. Map iteration starts at the least recent.
+  for (const [oldestKey, oldTex] of textureLru) {
     textureLru.delete(oldestKey);
     try {
-      oldTex?.destroy(false);
+      oldTex.destroy(false);
     } catch {
       // Ignore already-destroyed texture
     }
+    break;
   }
 }
 
