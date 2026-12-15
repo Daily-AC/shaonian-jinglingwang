@@ -1458,24 +1458,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           : `流畅 ${m.rttMs}ms`
         : '流畅';
 
-  useEffect(() => {
-    if (!showInstallGuide) return undefined;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        setShowInstallGuide(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [showInstallGuide]);
-
+  // The modal captures Escape before nested window listeners. Close its
+  // install instructions first and leave the player's settings open.
   return (
     <J92Modal
       title="游戏设置"
       icon="gearBronze"
-      onClose={onClose}
+      onClose={showInstallGuide ? () => setShowInstallGuide(false) : onClose}
       width={960}
       height={656}
       bodyStyle={{
