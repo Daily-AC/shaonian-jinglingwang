@@ -1413,7 +1413,7 @@ const MAP_LIST: MapDef[] = [
     showOnWorldMap: true,
     worldMapCategory: 'home',
     maxVisibleWild: 0,
-    arrivalTip: '欢迎来到精灵庄园！左侧发光石碑是「精灵召唤阵」，每天免费召唤 1 只随机精灵！',
+    arrivalTip: '左边的石碑就是精灵召唤阵。升到 2 级，还能寻找没收服过的青铜伙伴！',
     portals: [
       {
         id: 'p_manor_to_home',
@@ -1434,7 +1434,7 @@ const MAP_LIST: MapDef[] = [
       {
         id: 'summon_altar',
         label: '精灵召唤阵',
-        subtitle: '每日免费契约 1 只精灵',
+        subtitle: '召唤伙伴，免费契约',
         x: 205,
         y: 315,
         w: 150,
@@ -3823,7 +3823,7 @@ export const QUWAN_TIMES_ISSUES: readonly QuwanTimesIssueDef[] = [
   {
     issueNo: 1,
     headline: '庄园精灵召唤阵盛大开启！',
-    subHeadline: '每天免费召唤一只随机精灵，五品彩冠一眼可见',
+    subHeadline: '法阵升到 2 级，试试青铜寻踪吧',
     starName: '南瓜娃娃',
     featuredSpeciesId: 'nanguawawa',
     archiveDexId: 294,

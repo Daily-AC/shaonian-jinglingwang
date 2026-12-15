@@ -8,7 +8,7 @@ import {
 } from '../data/sprites.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import { trackEvent } from '../engine/telemetry.ts';
-import { V3_ROUTE_ENCOUNTER_POOLS } from '../data/spritesV3Imported.ts';
+import { buildSummonPoolForLevel, missingBronzeSpecies } from '../engine/summonPool.ts';
 import { TYPE_META } from '../data/typeChart.ts';
 import type {
   ElementType,
@@ -221,23 +221,6 @@ function addSpriteToSave(
       },
     },
   };
-}
-
-function buildSummonPoolForLevel(level: number): string[] {
-  const lv1 = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_lv1 ?? [];
-  const lv2 = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_lv2 ?? [];
-  const lv3 = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_lv3 ?? [];
-  const legend = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_legend ?? [];
-  const raw =
-    level >= 4
-      ? [...lv1, ...lv2, ...lv3, ...legend]
-      : level >= 3
-        ? [...lv1, ...lv2, ...lv3, ...legend.slice(0, 4)]
-        : level >= 2
-          ? [...lv1, ...lv2]
-          : [...lv1, ...lv2.slice(0, 6)];
-  const unique = Array.from(new Set(raw)).filter((id) => Boolean(SPECIES[id]));
-  return unique.length > 0 ? unique : ['xiaoxiaoya', 'dukuoyu', 'akuyao', 'dianmiemie'];
 }
 
 async function copyQuwanIdToClipboard(text: string): Promise<boolean> {
@@ -807,8 +790,13 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
     ? Boolean(!hasActiveOffer && (isExhausted || offerFinished))
     : isExhausted || canRollNext;
 
-  const handleRollFreshOffer = async (tier: 'free' | 'pearl' = 'free') => {
-    if (summonBusy) return;
+  const missingBronze = useMemo(
+    () => missingBronzeSpecies(hydrated.caughtSpecies),
+    [hydrated.caughtSpecies],
+  );
+  const handleRollFreshOffer = async (mode: 'free' | 'pearl' | 'discover' = 'free') => {
+    if (summonBusy || hasActiveOffer) return;
+    const tier = mode === 'discover' ? 'free' : mode;
     if (tier === 'free' && isQuotaUnready) {
       audio.playSfx('errorBuzz');
       onToast(getQuotaBlockingMessage(quota));
@@ -831,7 +819,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
           actionGachaSummonRoll({
             slotIndex,
             expectedVersion,
-            action: 'roll',
+            action: mode === 'discover' ? 'discover' : 'roll',
             tier,
           }),
         );
@@ -1282,7 +1270,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
             gap: 6,
           }}
         >
-          {offer && sp ? (
+          {offer && sp && (hasActiveOffer || !isAuthoritative) ? (
             <>
               <GoldStatRow
                 label="百科ID"
@@ -1388,7 +1376,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                   {quotaAct
                     ? isUnlimited
                       ? '当前不限次数召唤'
-                      : `每日免费召唤 ${quotaAct.limit ?? 10} 次`
+                      : `免费召唤还剩 ${quotaAct.remaining ?? 0} 次`
                     : '每日 00:00 刷新'}
                 </div>
               </div>
@@ -1407,47 +1395,40 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                 textAlign: 'center',
               }}
             >
-              <span
-                style={{
-                  padding: '3px 12px',
-                  borderRadius: 999,
-                  background: '#220903',
-                  border: '1.5px solid #FFD34F',
-                  color: '#FFE878',
-                  fontSize: 13,
-                  fontWeight: 900,
-                }}
-              >
-                法阵已就绪 · 召唤阵 Lv.{circle.level}
-              </span>
-              <div style={{ fontSize: 14, fontWeight: 900, color: '#FFF6D6', lineHeight: 1.55 }}>
-                {isQuotaUnready
-                  ? quota?.status === 'loading'
-                    ? '正在为你连接今日召唤法阵，稍等片刻就能见到新伙伴啦！'
-                    : '暂未连上今日法阵，点上方「重试」即可唤醒伙伴～'
-                  : isServerExhausted
-                    ? '今日免费召唤次数已用完，可使用上方重置券加次，或花费 1,500 珍珠立刻召唤！'
-                    : '点击右侧「唤醒今日法阵」开启召唤，伙伴降临后可先预览属性、性格与皇冠品阶！'}
+              <div style={{ fontSize: 18, fontWeight: 900, color: '#FFE88A' }}>
+                {circle.level < 2 ? '初遇青铜伙伴' : missingBronze.length ? '青铜寻踪' : '青铜伙伴到齐啦'}
               </div>
-              <div
-                className="parchment-box"
-                style={{
-                  width: '100%',
-                  padding: '9px 11px',
-                  background: 'linear-gradient(180deg, #F0C76A 0%, #E6B654 58%, #D6A13E 100%)',
-                  color: '#2B1203',
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  lineHeight: 1.5,
-                  textAlign: 'left',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 3,
-                }}
-              >
-                <div>• 满意直接免费契约带走，不满意可放弃转化为 +{SUMMON_ABANDON_EXP_GAIN} 法阵经验</div>
-                <div>• 当前四品概率 {q4RatePct}% · 五品异色概率 {shinyRatePct}%</div>
-                <div>• 扩建法阵升级可解锁更多白银、黄金与传说伙伴！</div>
+              {missingBronze.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'end', justifyContent: 'center', gap: 6 }}>
+                  {missingBronze.slice(0, 3).map(id => (
+                    <div key={id} style={{ fontSize: 13, fontWeight: 800, color: '#FFF6D6' }}>
+                      <img width={66} height={66} style={{ display: 'block', objectFit: 'contain' }}
+                        alt="" src={assetUrl(getSpriteAssetPath(id))} onError={event => applyLocalAssetFallback(event.currentTarget)} />
+                      {getSpecies(id).name}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div style={{ fontSize: 14, fontWeight: 800, color: '#FFF6D6', lineHeight: 1.5 }}>
+                {missingBronze.length === 0 ? '继续唤醒法阵，看看还有谁会来吧！'
+                  : circle.level < 2 ? '把法阵扩建到 2 级，就能专门寻找还没收服的青铜伙伴。'
+                  : `还差 ${missingBronze.length} 种青铜伙伴。寻踪必遇一种没收服过的。`}
+              </div>
+              {circle.level >= 2 && missingBronze.length > 0 && (
+                <button type="button" data-summon-discovery className="sn-btn-slant"
+                  style={{ minHeight: 40, fontSize: 14, padding: '6px 14px' }}
+                  disabled={summonBusy || isQuotaUnready || isServerExhausted}
+                  onClick={() => void handleRollFreshOffer('discover')}>
+                  <span>{summonBusy ? '正在召唤…' : isQuotaUnready ? getQuotaBlockingButtonLabel(quota)
+                    : isServerExhausted ? '免费次数已用完' : '寻踪 · 用 1 次免费召唤'}</span>
+                </button>
+              )}
+              <div className="parchment-box" style={{
+                width: '100%', padding: '9px 8px', color: '#2B1203', fontSize: 13,
+                background: '#F1CA80', fontWeight: 800, lineHeight: 1.55,
+              }}>
+                <div>四品 {q4RatePct}% · 五品异色 {shinyRatePct}%</div>
+                <div>契约免费，挥别可得 {SUMMON_ABANDON_EXP_GAIN} 点法阵经验</div>
               </div>
             </div>
           ) : (
@@ -1808,7 +1789,7 @@ export const SummonCircleModal: React.FC<SummonCircleModalProps> = ({
                     }}
                   >
                     {offer?.claimed
-                      ? `已成功契约【${sp.name}】！法阵魔力充沛，可继续召唤下一位伙伴！`
+                      ? `已经和${sp.name}缔结契约，可以继续召唤啦！`
                       : `已挥别【${sp.name}】并收获 +${SUMMON_ABANDON_EXP_GAIN} 经验！`}
                   </div>
                 )}

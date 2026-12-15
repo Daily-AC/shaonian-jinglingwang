@@ -2010,7 +2010,7 @@ export interface ShopStampDrawResult {
 
 export interface GachaSummonRollRequest extends AuthoritativeActionRequestBase {
   tier?: 'free' | 'pearl';
-  action?: 'roll' | 'expand';
+  action?: 'roll' | 'expand' | 'discover';
   useVoucher?: boolean;
 }
 

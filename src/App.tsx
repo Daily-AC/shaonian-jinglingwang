@@ -1928,13 +1928,6 @@ export default function App() {
     [v3, serverMailRefKeys, unreadServerMailCount],
   );
 
-  const hasDailySummonReady = useMemo(() => {
-    if (!v3) return false;
-    const sc = v3.summonCircle;
-    if (sc.lastSummonDay !== virtualDay || !sc.todayOffer) return true;
-    return !sc.todayOffer.claimed && !sc.todayOffer.abandoned;
-  }, [v3, virtualDay]);
-
   const canSoakHotSpringToday = useMemo(() => {
     if (!v3) return false;
     return v3.hotSpring.lastSoakDay !== virtualDay && v3.hotSpring.monthlyRemaining > 0;
@@ -2336,6 +2329,15 @@ export default function App() {
     onQuotaHit: handleQuotaHitTelemetry,
     onRollover: handleQuotaRollover,
   });
+  const summonQuota = quotaHook.state?.activities.summon_free;
+  const summonOffer = v3?.summonCircle.todayOffer;
+  const hasDailySummonReady = Boolean(v3 && (
+    (summonOffer && !summonOffer.claimed && !summonOffer.abandoned) ||
+    (authUser
+      ? quotaHook.status === 'ready' && summonQuota &&
+        (summonQuota.remaining === null || summonQuota.remaining > 0)
+      : v3.summonCircle.lastSummonDay !== virtualDay || !summonOffer)
+  ));
   const quotaHookRef = useRef(quotaHook);
   quotaHookRef.current = quotaHook;
 

@@ -329,6 +329,7 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
             | undefined;
           const action = parseOptionalString(body.action, '召唤操作') as
             | 'roll'
+            | 'discover'
             | 'expand'
             | undefined;
           const useVoucher = parseOptionalBoolean(body.useVoucher, '重置券选项');

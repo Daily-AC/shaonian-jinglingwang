@@ -6,7 +6,7 @@ import {
   SPECIES,
   getSpecies,
 } from '../../src/data/sprites.ts';
-import { V3_ROUTE_ENCOUNTER_POOLS } from '../../src/data/spritesV3Imported.ts';
+import { buildSummonPoolForLevel, missingBronzeSpecies } from '../../src/engine/summonPool.ts';
 import type {
   HuntKind,
   HuntModuleState,
@@ -225,23 +225,6 @@ function cloneSprite(s: SpriteInstance): SpriteInstance {
 
 function addUnique(list: readonly string[], id: string): string[] {
   return list.includes(id) ? [...list] : [...list, id];
-}
-
-function buildSummonPoolForLevel(level: number): string[] {
-  const lv1 = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_lv1 ?? [];
-  const lv2 = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_lv2 ?? [];
-  const lv3 = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_lv3 ?? [];
-  const legend = V3_ROUTE_ENCOUNTER_POOLS.manor_summon_legend ?? [];
-  const raw =
-    level >= 4
-      ? [...lv1, ...lv2, ...lv3, ...legend]
-      : level >= 3
-        ? [...lv1, ...lv2, ...lv3, ...legend.slice(0, 4)]
-        : level >= 2
-          ? [...lv1, ...lv2]
-          : [...lv1, ...lv2.slice(0, 6)];
-  const unique = Array.from(new Set(raw)).filter((id) => Boolean(SPECIES[id]));
-  return unique.length > 0 ? unique : ['xiaoxiaoya', 'dukuoyu', 'akuyao', 'dianmiemie'];
 }
 
 function isDoubleGrowthActive(untilIso: string | null, nowMs: number): boolean {
@@ -1179,7 +1162,7 @@ export class AuthoritativeActionsEngine {
     req: GachaSummonRollRequest,
   ): AuthoritativeActionResponse<GachaSummonRollResult> {
     const action = req.action ?? 'roll';
-    if (action !== 'roll' && action !== 'expand') {
+    if (action !== 'roll' && action !== 'expand' && action !== 'discover') {
       throw new ActionError(400, 'INVALID_ACTION', '召唤阵操作方式无效哦！');
     }
 
@@ -1232,6 +1215,26 @@ export class AuthoritativeActionsEngine {
       { includeQuotaState: true },
       ({ save, serverDate, consumeQuotaInTx }) => {
         const circle = save.v3.summonCircle;
+        const pending = circle.todayOffer;
+        if (pending && !pending.claimed && !pending.abandoned) {
+          throw new ActionError(409, 'OFFER_PENDING', '还有伙伴在等你，先缔结契约或挥别它吧！');
+        }
+
+        let pool: string[];
+        if (action === 'discover') {
+          if (tier !== 'free' || useVoucher) {
+            throw new ActionError(400, 'INVALID_TIER', '青铜寻踪只使用现有的免费召唤次数。');
+          }
+          if (circle.level < 2) {
+            throw new ActionError(409, 'DISCOVERY_LOCKED', '把召唤阵升到 2 级，就能寻找青铜伙伴了。');
+          }
+          pool = missingBronzeSpecies(save.caughtSpecies);
+          if (!pool.length) {
+            throw new ActionError(409, 'DISCOVERY_COMPLETE', '召唤阵里的青铜伙伴都收服过啦！');
+          }
+        } else {
+          pool = buildSummonPoolForLevel(circle.level);
+        }
         let pearlsSpent = 0;
 
         if (tier === 'pearl') {
@@ -1254,7 +1257,6 @@ export class AuthoritativeActionsEngine {
           );
         }
 
-        const pool = buildSummonPoolForLevel(circle.level);
         const offer = rollDailySummonOffer(circle.level, pool, cryptoRng);
         const sp = getSpecies(offer.speciesId);
 
