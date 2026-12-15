@@ -3185,10 +3185,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
         const next = cloneSave(prev);
         const t = next.party.find((p) => p.uid === selected.uid);
         if (!t || (next.items[activeItem.id] ?? 0) < useCount) return prev;
-        const mBefore = calcStats(t, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus).hp;
-        applyEv(t, evStat, boostTotal);
-        const mAfter = calcStats(t, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus).hp;
-        if (mAfter > mBefore) t.hp = Math.min(mAfter, t.hp + (mAfter - mBefore));
+        applyEv(t, evStat, boostTotal, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus);
         next.items[activeItem.id] -= useCount;
         return next;
       });
