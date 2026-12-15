@@ -4863,3 +4863,30 @@
 @media (prefers-reduced-motion: reduce) {
   .festival-door span { animation: none; }
 }
+
+/* Anchor touch controls in stage coordinates; viewport corners can contain
+   the quick-enter, sign-out, gifts and phone-only guide buttons. */
+.entry-fullscreen {
+  position: absolute;
+  top: 5px;
+  left: 405px;
+  z-index: var(--z-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 104px;
+  height: 45px;
+  color: #fff3bb;
+  font-size: 19px;
+  font-weight: 900;
+  background: #542918;
+  border: 2px solid #ffc86e;
+  border-radius: 24px;
+  box-shadow: 0 2px 0 #2b160e;
+}
+.h13-pill-sat.world-fullscreen {
+  width: 44px;
+  height: 40px;
+  margin-top: -2px;
+}

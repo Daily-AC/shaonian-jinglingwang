@@ -6261,6 +6261,13 @@ export default function App() {
           className={`game-stage${isFullscreen || isMobileDevice ? ' is-fullscreen' : ''}`}
           style={{ transform: `scale(${stageScale})` }}
         >
+          {isMobileDevice && !isPortrait && !isFullscreen && !activeModal && !assetLoading &&
+            (screen === 'server' || screen === 'login') && (
+            <button className="entry-fullscreen" type="button" onClick={handleToggleFullscreen} aria-label="全屏游玩">
+              <HandPaintedIcon name="fullscreenEnter" size={22} color="#FFF3A8" />全屏
+            </button>
+          )}
+
           {/* 1. SPLASH SCREEN */}
           {screen === 'splash' && (
             <SplashScreen
@@ -7032,15 +7039,15 @@ export default function App() {
                               <img src={assetUrl(UI_ICONS.gearBronze)} alt="设置" draggable={false} />
                             </button>
                           )}
-                          {isFullscreen && (
+                          {(isFullscreen || (isMobileDevice && !isPortrait && !activeModal && !assetLoading)) && (
                             <button
                               type="button"
-                              className="h13-pill-sat"
+                              className="h13-pill-sat world-fullscreen"
                               onClick={handleToggleFullscreen}
-                              aria-label="退出全屏"
-                              title="退出全屏"
+                              aria-label={isFullscreen ? '退出全屏' : '全屏游玩'}
+                              title={isFullscreen ? '退出全屏' : '全屏游玩'}
                             >
-                              <HandPaintedIcon name="fullscreenExit" size={11.5} />
+                              <HandPaintedIcon name={isFullscreen ? 'fullscreenExit' : 'fullscreenEnter'} size={21} color="#35200F" />
                             </button>
                           )}
                         </div>
@@ -9610,7 +9617,8 @@ export default function App() {
       </div>
 
       {/* Mobile landscape quick fullscreen corner pill (safe-area aware, desktop hidden) */}
-      {isMobileDevice && !isPortrait && !isFullscreen && !battle && !activeModal && !assetLoading && (
+      {isMobileDevice && !isPortrait && !isFullscreen && !battle && !activeModal && !assetLoading &&
+        screen !== 'login' && screen !== 'server' && (screen !== 'world' || save?.mapId === 'home') && (
         <div className="mob-gh-corner-tools" aria-label="手机全屏快捷栏">
           <button
             type="button"
