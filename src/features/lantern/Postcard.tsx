@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useV2EscapeHatch } from '../../v2/runtime/interactionGuards.ts';
+import { useV2ActionLock, useV2EscapeHatch } from '../../v2/runtime/interactionGuards.ts';
 import { Camera, Download, X } from 'lucide-react';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import { resolveBattleSpriteFlip } from '../../v2/battle/battleTypes.ts';
@@ -109,22 +109,18 @@ export function TakePhoto({
   caption: string;
 }) {
   const [data, setData] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, runLocked } = useV2ActionLock();
   const [failed, setFailed] = useState(false);
   useV2EscapeHatch('lantern-photo', Boolean(data), () => setData(null), 95);
   const stage = document.querySelector('.lf-world');
-  const take = async () => {
-    if (busy) return;
-    setBusy(true);
+  const take = () => runLocked(async () => {
     setFailed(false);
     try {
       setData(await paintPhoto(street, pair, caption));
     } catch {
       setFailed(true);
-    } finally {
-      setBusy(false);
     }
-  };
+  });
   return (
     <>
       <button className="lf-action lf-secondary" onClick={take} disabled={busy}>

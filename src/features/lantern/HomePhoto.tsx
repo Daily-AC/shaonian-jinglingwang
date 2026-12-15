@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import type { FestivalPhoto } from '../../../shared/festival.ts';
 import { setFestivalPhoto, type AuthoritativeActionBridge } from '../../engine/api.ts';
-import { useV2EscapeHatch, useV2FocusTrap } from '../../v2/runtime/interactionGuards.ts';
+import { useV2ActionLock, useV2EscapeHatch, useV2FocusTrap } from '../../v2/runtime/interactionGuards.ts';
 import { paintPhoto } from './Postcard.tsx';
 import './festival.css';
 
@@ -27,7 +27,7 @@ export function HomePhoto({
   const [image, setImage] = useState<{ identity: string; width: number; url: string } | null>(null);
   const url = image?.identity === identity && image.width === width ? image.url : '';
   const [failed, setFailed] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const { busy: removing, runLocked } = useV2ActionLock();
   const [confirming, setConfirming] = useState(false);
   const [retry, setRetry] = useState(0);
   const box = useRef<HTMLDivElement>(null);
@@ -65,13 +65,10 @@ export function HomePhoto({
       setConfirming(true);
       return;
     }
-    setRemoving(true);
-    try {
+    await runLocked(async () => {
       const response = await bridge.run((slot) => setFestivalPhoto(slot, { action: 'remove' }));
       if (response) onClose();
-    } finally {
-      setRemoving(false);
-    }
+    });
   };
   if (!expanded)
     return (
