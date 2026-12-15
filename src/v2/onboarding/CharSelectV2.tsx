@@ -17,7 +17,7 @@ import { deleteSaveSlot, isApiError } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { ActionPlateButton } from '../postbattle/OpticalSprite.tsx';
-import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
+import { useV2ActionLock, useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import type { V2RendererBackend } from '../runtime/pixiApp.ts';
 import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
 import {
@@ -203,7 +203,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
 
   // Safe Delete 2-step confirmation state
   const [deletingSlot, setDeletingSlot] = useState<SaveSlotSummary | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
+  const { busy: deleteBusy, runLocked: deleteOnce } = useV2ActionLock();
   const [deleteError, setDeleteError] = useState<{ message: string; refresh: boolean } | null>(null);
   const deleteModalRef = useRef<HTMLDivElement | null>(null);
 
@@ -254,9 +254,9 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
     setCreatingSlot(idx);
   }, []);
 
+  // The loading screen replaces both the pedestals and their entry button.
   const handleEnterDirect = useCallback(
     (slot: SaveSlotSummary) => {
-      if (loadingSlots) return;
       try {
         audio.playSfx('badge');
       } catch {
@@ -264,11 +264,10 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
       }
       onEnterSlot(slot);
     },
-    [loadingSlots, onEnterSlot],
+    [onEnterSlot],
   );
 
-  const handleConfirmCreate = useCallback(() => {
-    if (creatingSlot === null) return;
+  const handleConfirmCreate = useCallback((slotIndex: 0 | 1 | 2) => {
     const trimmed = createName.trim();
     if (trimmed.length < 2 || trimmed.length > 10) {
       setCreateError('训练师昵称需为 2~10 个字。');
@@ -280,13 +279,13 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
       // ignore
     }
     const draft: NewTrainerDraft = {
-      slotIndex: creatingSlot,
+      slotIndex,
       playerName: trimmed,
       gender: createGender,
     };
     setCreatingSlot(null);
     onCreateTrainer(draft);
-  }, [creatingSlot, createName, createGender, onCreateTrainer]);
+  }, [createName, createGender, onCreateTrainer]);
 
   const handleRandomName = useCallback(() => {
     const pool = createGender === 'M' ? RANDOM_NAMES_M : RANDOM_NAMES_F;
@@ -295,25 +294,20 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
     setCreateError(null);
   }, [createGender]);
 
-  const handleConfirmDelete = useCallback(async () => {
-    if (!deletingSlot || deleteBusy) return;
-    setDeleteBusy(true);
-    setDeleteError(null);
-    try {
-      if (authenticated) {
-        await deleteSaveSlot(deletingSlot.slotIndex, deletingSlot);
+  const handleConfirmDelete = (slot: SaveSlotSummary) =>
+    deleteOnce(async () => {
+      setDeleteError(null);
+      try {
+        if (authenticated) await deleteSaveSlot(slot.slotIndex, slot);
+        onDeleteSlotLocal?.(slot.slotIndex);
+        setDeletingSlot(null);
+      } catch (err) {
+        setDeleteError({
+          message: isApiError(err) ? err.message : '删除角色失败，请稍后重试。',
+          refresh: isApiError(err) && [401, 412, 428].includes(err.status),
+        });
       }
-      onDeleteSlotLocal?.(deletingSlot.slotIndex);
-      setDeletingSlot(null);
-    } catch (err) {
-      setDeleteError({
-        message: isApiError(err) ? err.message : '删除角色失败，请稍后重试。',
-        refresh: isApiError(err) && [401, 412, 428].includes(err.status),
-      });
-    } finally {
-      setDeleteBusy(false);
-    }
-  }, [deletingSlot, deleteBusy, authenticated, onDeleteSlotLocal]);
+    });
 
   const allEmpty = slots.every((s) => s === null);
   const modalOpen = creatingSlot !== null || deletingSlot !== null;
@@ -447,7 +441,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
             <div className="v2-ob-sanctuary-orb-dock v2-ob-sanctuary-orb-dock--modal">
               <SunnyOrbButton
                 label="创建"
-                onClick={handleConfirmCreate}
+                onClick={() => handleConfirmCreate(creatingSlot)}
                 dataTestId="v2-char-create-confirm"
               />
             </div>
@@ -513,7 +507,7 @@ export const CharSelectV2: React.FC<CharSelectV2Props> = ({
                     // Other tabs may have switched accounts. Recheck both the
                     // account and roster instead of retrying a stale deletion.
                     if (deleteError?.refresh) window.location.reload();
-                    else void handleConfirmDelete();
+                    else void handleConfirmDelete(deletingSlot);
                   }}
                   dataAttrs={{ 'data-testid': deleteError?.refresh ? 'v2-char-refresh' : 'v2-char-delete-confirm' }}
                 />

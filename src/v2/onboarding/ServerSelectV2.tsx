@@ -10,7 +10,7 @@
  *   - One-click `快速进入` & double-click direct entry straight into 2.2 Loading Screen
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { ServerChannelStat } from '../../../shared/protocol.ts';
 import type { ServerDef } from '../../data/types.ts';
 import { SERVERS } from '../../data/world.ts';
@@ -53,10 +53,9 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
   onBackToCharSelect,
   onStageReady,
 }) => {
-  const [hoveredCode, setHoveredCode] = useState<string>(() => {
-    const match = SERVERS.find((s) => s.code === initialServerCode);
-    return match ? match.code : SERVERS[0].code;
-  });
+  const [quickServer, setQuickServer] = useState<ServerDef>(
+    () => SERVERS.find(s => s.code === initialServerCode) ?? SERVERS[0],
+  );
   const [channelStats, setChannelStats] = useState<ReadonlyMap<string, ServerChannelStat>>(
     () => new Map(),
   );
@@ -84,11 +83,6 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
     };
   }, []);
 
-  const quickServer = useMemo(
-    () => SERVERS.find((s) => s.code === hoveredCode) ?? SERVERS[0],
-    [hoveredCode],
-  );
-
   const handleEnter = useCallback(
     (srv: ServerDef) => {
       try {
@@ -100,10 +94,6 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
     },
     [onSelectAndEnter],
   );
-
-  const handleHoverRow = useCallback((code: string) => {
-    setHoveredCode(code);
-  }, []);
 
   return (
     <OnboardingHallShell
@@ -173,7 +163,7 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
 
         <div className="v2-ob-server-grid" role="listbox" aria-label="服务器频道列表">
           {SERVERS.map((srv) => {
-            const isHighlighted = srv.code === hoveredCode;
+            const isHighlighted = srv.code === quickServer.code;
             const live = channelStats.get(srv.code);
             const starCount = live
               ? starsFromOnlineCount(live.onlineCount, srv.stars)
@@ -187,8 +177,8 @@ export const ServerSelectV2: React.FC<ServerSelectV2Props> = ({
                 aria-selected={isHighlighted}
                 className={`v2-ob-server-bar${isHighlighted ? ' is-selected' : ''}`}
                 data-testid={`v2-server-${srv.code}`}
-                onMouseEnter={() => handleHoverRow(srv.code)}
-                onFocus={() => handleHoverRow(srv.code)}
+                onMouseEnter={() => setQuickServer(srv)}
+                onFocus={() => setQuickServer(srv)}
                 onClick={() => handleEnter(srv)}
               >
                 <img
