@@ -446,3 +446,69 @@ test('one tap on low quality creates two particles and switching reduced motion 
   ctrl.setQuality(quality('medium'));
   h.release();
 });
+
+test('restarting while the companion is in flight cannot land on the old progress marker', async (t) => {
+  const { h, ctrl, pet, shadow, interactions } = await open(t, {}, { initialPercent: 90 });
+  const scale = [pet.scale.x, pet.scale.y];
+  ctrl.setProgress(38, 'loading');
+  h.tweens.at(-1).progress(0.45, false);
+  assert.ok(pet.x > 546 && pet.x < 1016 && pet.scale.x < 0);
+  ctrl.triggerCompanionCheer();
+  const jump = h.tweens.at(-1);
+  jump.progress(0.25, false);
+  assert.ok(pet.y < 327);
+  ctrl.reset();
+  assert.equal(pet.x, 264);
+  for (const task of h.active) task.totalProgress(0.68, false);
+  assert.deepEqual([pet.x, pet.y, shadow.x], [264, 342, 264]);
+  h.play();
+  assert.deepEqual([pet.x, pet.y, pet.scale.x, pet.scale.y], [264, 342, ...scale]);
+  ctrl.setProgress(23, 'loading');
+  h.play();
+  assert.equal(pet.x, 452);
+  ctrl.triggerCompanionCheer();
+  assert.deepEqual(
+    interactions.map((e) => e.starCount),
+    [1, 2],
+  );
+  ctrl.destroy();
+  h.release();
+});
+test('an instant retarget before takeoff or under reduced motion cannot resume a superseded hop', async (t) => {
+  const { h, ctrl, pet } = await open(t);
+  const base = pet.scale.x;
+  ctrl.setProgress(15, 'loading');
+  h.tweens.at(-1).progress(0.002, false);
+  ctrl.setProgress(0, 'loading');
+  h.play();
+  assert.equal(pet.x, 264);
+  ctrl.setProgress(65, 'loading');
+  h.tweens.at(-1).progress(0.31, false);
+  ctrl.setQuality(quality('medium', true));
+  ctrl.setProgress(44, 'loading');
+  h.play();
+  assert.deepEqual([pet.x, pet.y, pet.scale.x], [546, 342, base]);
+  ctrl.destroy();
+  h.release();
+});
+test('restarting while completion is queued discards the old wave and preserves one new celebration', async (t) => {
+  const { h, ctrl, pet, interactions } = await open(t);
+  ctrl.setProgress(100, 'complete');
+  assert.equal(h.later.length, 10);
+  ctrl.reset();
+  h.play();
+  const count = h.tweens.length;
+  h.trigger();
+  assert.equal(h.tweens.length, count);
+  assert.equal(pet.x, 264);
+  ctrl.setProgress(100, 'complete');
+  assert.equal(h.later.length, 10);
+  const current = h.tweens.length;
+  h.trigger();
+  assert.ok(h.tweens.length > current);
+  h.play();
+  assert.equal(pet.x, 1016);
+  assert.deepEqual(interactions, []);
+  ctrl.destroy();
+  h.release();
+});

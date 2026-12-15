@@ -108,6 +108,7 @@ export async function mountLoadingPixiStage(
   let currentPercent = Math.max(0, Math.min(100, opts.initialPercent));
   let currentStatus: LoadingStageStatus = opts.initialStatus;
   let celebratedComplete = currentStatus === 'complete' || currentPercent >= 100;
+  let waveGeneration = 0;
   let starCount = 0;
   let companionIdx = 0;
   let companionTaps = 0;
@@ -436,17 +437,15 @@ export async function mountLoadingPixiStage(
     const targetX = getLoadingOrbX(clamped);
     const prevIdx = companionOrbIdx;
     companionOrbIdx = clamped;
+    activeHopTween?.kill();
+    activeHopTween = null;
 
     if (quality.reducedMotionActive || Math.abs(targetX - companionHopX) < 1) {
       companionHopX = targetX;
       companionHopY = 0;
+      companionSprite.scale.set(companionBaseScaleX, companionBaseScaleY);
       positionCompanion();
       return;
-    }
-
-    if (activeHopTween) {
-      activeHopTween.kill();
-      activeHopTween = null;
     }
 
     const hopState = { t: 0 };
@@ -608,13 +607,14 @@ export async function mountLoadingPixiStage(
 
   const runCompleteWave = (): void => {
     if (quality.reducedMotionActive) return;
+    const generation = waveGeneration;
     orbs.forEach((node, idx) => {
       gsap.delayedCall(idx * 0.055, () => {
-        if (!destroyed) pulseOrb(idx, false);
+        if (!destroyed && generation === waveGeneration) pulseOrb(idx, false);
       });
     });
     gsap.delayedCall(0.32, () => {
-      if (!destroyed) cheerCompanion(false);
+      if (!destroyed && generation === waveGeneration) cheerCompanion(false);
     });
   };
 
@@ -788,6 +788,13 @@ export async function mountLoadingPixiStage(
     reset: () => {
       if (destroyed) return;
       celebratedComplete = false;
+      // A retry owns the companion and must not inherit the previous completion wave.
+      waveGeneration += 1;
+      activeHopTween?.kill();
+      activeHopTween = null;
+      activeCheerTween?.kill();
+      activeCheerTween = null;
+      companionSprite.scale.set(companionBaseScaleX, companionBaseScaleY);
       orbs.forEach((o) => {
         o.wasLit = false;
       });
