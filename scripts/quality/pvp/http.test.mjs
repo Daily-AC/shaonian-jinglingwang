@@ -69,6 +69,10 @@ test('only supported PvP endpoints and verbs are dispatched; team and mine route
   for (const route of [fairRoute, leaders, history, stats]) {
     assert.deepEqual(await call(route, 'DELETE', undefined, 405), { error: 'METHOD_NOT_ALLOWED' });
   }
+  assert.equal((await call(fairRoute, 'GET', undefined, 401)).error, 'UNAUTHORIZED');
+  assert.equal((await call(history + '?mine=1', 'GET', undefined, 401)).error, 'UNAUTHORIZED');
+  assert.equal((await call(leaders, 'GET', {})).selfRating, null);
+  assert.equal((await call(stats, 'GET', {})).activeRooms, 0);
   for (const method of ['GET', 'PUT']) {
     assert.deepEqual(await call(fairRoute, method, {}, 401), { error: 'UNAUTHORIZED', message: '请先登录账号' });
   }
@@ -116,7 +120,7 @@ test('fair-team uploads are bounded before and after decompression', async (t) =
   assert.deepEqual(await put(413, { headers: { 'content-length': '32769' }, resumed: true }), tooLarge);
   assert.deepEqual(await put(413, { headers: gzip, chunks: [gzipSync(exact + ' ')] }), tooLarge);
   assert.deepEqual(await put(413, { chunks: [exact, ' '], paused: true }), tooLarge);
-  assert.deepEqual(await put(400, { headers: { 'content-encoding': 'broken' }, resumed: true }), invalidJson);
+  assert.deepEqual(await put(400, { headers: { 'content-encoding': 'broken' }, resumed: true, chunks: [exact] }), invalidJson);
   assert.deepEqual(await put(400, { headers: gzip, chunks: [Buffer.from('bad')] }), invalidJson);
   assert.deepEqual(await put(400, { chunks: ['['], interrupt: true }), invalidJson);
   for (const value of ['', '  ', '[]', 'null', 'text', '10', '{']) {
@@ -156,6 +160,7 @@ test('leaderboard and history validate public reads, cap limits and preserve the
   assert.deepEqual(await call(history + '?mode=casual_free&userId=2'), {
     mode: 'casual_free', matches: store.getRecentMatches({ mode: 'casual_free', userId: 2 }),
   });
+  assert.deepEqual((await call(history + '?mode=ranked_fair')).matches.map((m) => m.id), ['next']);
   assert.deepEqual((await call(history + '?limit=1')).matches.map((m) => m.id), ['next']);
   db.exec(
     "WITH RECURSIVE v(n) AS (VALUES(10) UNION ALL SELECT n+1 FROM v WHERE n<120) " +

@@ -72,6 +72,7 @@ test('leaderboards use stable tiebreaks, public aliases and rounded win percenta
     insert.run(...row, createdAt);
   }
   const rows = store.getLeaderboard(ranked);
+  assert.ok(rows.every((row) => row.mode === ranked));
   assert.deepEqual(rows.map(({ userId, rank, winRate }) => [userId, rank, winRate]), [
     [4, 1, 0], [3, 2, 42.9], [2, 3, 50], [1, 4, 33.3], [5, 5, 33.3],
   ]);
@@ -91,6 +92,7 @@ test('match history is newest first and filters both seats without leaking other
   store.recordMatchAndUpdateRatings({ ...record, id: 'b', winnerUserId: 2, mode: casual });
   store.recordMatchAndUpdateRatings({ ...record, id: 'c', winnerUserId: null, p1UserId: 3, p2UserId: 4 });
   const matches = store.getRecentMatches();
+  assert.deepEqual(matches.map((m) => m.mode), [ranked, casual, ranked]);
   assert.deepEqual(matches.map((m) => m.id), ['c', 'b', 'match-a']);
   assert.deepEqual(matches[1], {
     ...record, id: 'b', winnerUserId: 2, mode: casual, createdAt, p1Nickname: '训练师 #1', p2Nickname: '训练师 #2',

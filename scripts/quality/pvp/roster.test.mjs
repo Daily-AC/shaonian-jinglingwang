@@ -65,6 +65,9 @@ test('ranked normalization ignores inventory and level advantages while casual b
   assert.deepEqual(ranked.learnedSkillIds, ['zhuanao']);
   const fallback = free({ displaySpeciesId: 'youyalu', nickname: '  ', uid: ' ', level: 100 });
   assert.equal(fallback.uid, 'pvp_0_huoxintu');
+  assert.equal(fallback.gender, 'M');
+  assert.equal(free({ nature: '谨慎' }).nature, '谨慎');
+  assert.equal(free({ charms: [['charm_hp_1']] }).charms[0], null);
   assert.equal('displaySpeciesId' in fallback, false);
   assert.equal('nickname' in fallback, false);
   assert.deepEqual(fallback.charms, Array(6).fill(null));
@@ -75,6 +78,7 @@ test('ranked normalization ignores inventory and level advantages while casual b
 
 test('ranked builders use valid default moves and reject out-of-family appearances', () => {
   const defaults = buildDefaultFairTeam();
+  assert.ok(defaults.every((entry) => entry.gender === 'M'));
   const actors = valid(validateFairBuilds(defaults), fair);
   assert.deepEqual(actors.map((p) => [p.uid, p.speciesId, p.nature, p.hp, p.level, p.gender, p.isShiny]), [
     ['fair_0_caojingshou', 'caojingshou', '谨慎', 356, 100, 'M', false],
@@ -124,7 +128,7 @@ test('invalid slot, breed, mode, level or nature never yields a partial team', (
     for (const speciesId of ['bad', 1, undefined]) {
       check(fn([companion({ speciesId })]), issue('SPECIES_UNKNOWN', 'speciesId', '第 1 只精灵物种不存在'), mode);
     }
-    for (const nature of [null, 'fake']) {
+    for (const nature of [null, 'fake', ['平常']]) {
       check(fn([companion({ nature })]), issue('NATURE_UNKNOWN', 'nature', '第 1 只精灵的性格无效'), mode);
     }
   }
@@ -159,7 +163,7 @@ test('species-specific move counts, duplicates and level requirements are enforc
   for (const skillIds of [[], 'zhuanao', Array(5).fill('zhuanao')]) {
     check(casualTeam([companion({ skillIds })]), issue('SKILL_COUNT_INVALID', 'skillIds', '第 1 只精灵需要携带 1~4 个招式'));
   }
-  for (const skillIds of [[true], ['unknown']]) {
+  for (const skillIds of [[true], ['unknown'], [['zhuanao']]]) {
     check(casualTeam([companion({ skillIds })]), issue('SKILL_UNKNOWN', 'skillIds', '第 1 只精灵包含未知招式'));
   }
   check(casualTeam([companion({ skillIds: ['zhuanao', 'zhuanao'] })]),
@@ -185,6 +189,11 @@ test('a partially available catalog still gives a legal default team or a clear 
       [['yanjingtu', '固执'], ['shuijingxiong', '谨慎']]);
     SPECIES.huoxintu = { ...previous.huoxintu, learnset: [{ level: 9, skillId: 'huohua' }] };
     assert.deepEqual(getLegalSkillPool('huoxintu', 1), ['huohua']);
+    SPECIES.huoxintu = {
+      ...previous.huoxintu,
+      learnset: [{ level: 20, skillId: 'huohua' }, { level: 1, skillId: 'zhuanao' }],
+    };
+    assert.deepEqual(getLegalSkillPool('huoxintu', 1), ['zhuanao']);
     SPECIES.huoxintu = { ...previous.huoxintu, learnset: [{ level: 1, skillId: 'unknown' }] };
     assert.deepEqual(getLegalSkillPool('huoxintu', 5), []);
     delete SPECIES.huoweitu;

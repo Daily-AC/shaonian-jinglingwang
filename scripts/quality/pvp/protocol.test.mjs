@@ -92,3 +92,12 @@ test('actions are strictly bounded; reconnect alone allows an omitted room ID', 
     }
   }
 });
+
+test('a nonfatal decoder replaces an invalid nickname byte while still checking the frame envelope', () => {
+  const frame = Buffer.concat([
+    Buffer.from('{"type":"pvp_room_join","roomCode":"abcd","nickname":"'),
+    Buffer.from([255]),
+    Buffer.from('"}'),
+  ]);
+  assert.deepEqual(parse(frame), { type: 'pvp_room_join', roomCode: 'ABCD', nickname: '\uFFFD' });
+});
