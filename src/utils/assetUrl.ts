@@ -173,12 +173,12 @@ export function setAssetTelemetryHooks(hooks: AssetTelemetryHooks): void {
 
 function hostForMirrorId(id: string): string {
   if (id === ORIGIN_ID) return 'origin';
-  return MIRROR_BY_ID.get(id)?.baseUrl ?? id;
+  return MIRROR_BY_ID.get(id)!.baseUrl;
 }
 
 function emitCdnPick(reason: 'probe' | 'cache' | 'manual' | 'origin_fallback'): void {
   if (!telemetryHooks.onPick) return;
-  const activeId = getEffectiveOrder()[0] ?? ORIGIN_ID;
+  const activeId = getEffectiveOrder()[0];
   try {
     telemetryHooks.onPick({
       host: hostForMirrorId(activeId),
@@ -197,7 +197,7 @@ let initPromise: Promise<AssetRouterSnapshot> | null = null;
 let globalListenersInstalled = false;
 let supportsLosslessWebp = false;
 let preferredMirrorId = 'auto';
-let rankedIds: string[] = [...CONFIGURED_MIRRORS.map((m) => m.id), ORIGIN_ID];
+let rankedIds = normalizeRankedOrder([]);
 const rttById = new Map<string, number | null>();
 const okById = new Map<string, boolean>();
 const consecutiveFailuresById = new Map<string, number>();
@@ -207,17 +207,17 @@ function isSafeMediaAsset(canonicalPath: string): boolean {
   return MEDIA_PATH_RE.test(canonicalPath) && SAFE_MEDIA_EXT_RE.test(canonicalPath);
 }
 
+function normalizePreference(id: string | null): string {
+  return id && (id === ORIGIN_ID || MIRROR_BY_ID.has(id)) ? id : 'auto';
+}
+
 function readStoredPreference(): string {
   if (typeof window === 'undefined') return 'auto';
   try {
-    const v = window.localStorage.getItem(PREF_STORAGE_KEY);
-    if (!v || v === 'auto' || v === ORIGIN_ID || MIRROR_BY_ID.has(v)) {
-      return v || 'auto';
-    }
+    return normalizePreference(window.localStorage.getItem(PREF_STORAGE_KEY));
   } catch {
-    // Ignore storage errors (private mode / sandbox)
+    return 'auto';
   }
-  return 'auto';
 }
 
 interface CachedProbePayload {
@@ -230,7 +230,6 @@ interface CachedProbePayload {
 }
 
 function readProbeStorageRaw(): string | null {
-  if (typeof window === 'undefined') return null;
   try {
     const localVal = window.localStorage.getItem(PROBE_CACHE_KEY);
     if (localVal) return localVal;
@@ -331,49 +330,30 @@ function toWebpRel(rel: string): string {
   return rel.replace(/\.png$/i, '.webp');
 }
 
+// Every ranking contains each configured mirror and the origin exactly once.
+// Invalid cache entries are filtered before they can reach a URL or a label.
 function normalizeRankedOrder(ids: string[]): string[] {
-  const seen = new Set<string>();
-  const valid: string[] = [];
-  for (const id of ids) {
-    if ((id === ORIGIN_ID || MIRROR_BY_ID.has(id)) && !seen.has(id)) {
-      seen.add(id);
-      valid.push(id);
-    }
-  }
-  for (const m of CONFIGURED_MIRRORS) {
-    if (!seen.has(m.id)) {
-      seen.add(m.id);
-      valid.push(m.id);
-    }
-  }
-  if (!seen.has(ORIGIN_ID)) valid.push(ORIGIN_ID);
-  return valid;
+  const order = new Set(ids.filter(id => id === ORIGIN_ID || MIRROR_BY_ID.has(id)));
+  for (const id of MIRROR_BY_ID.keys()) order.add(id);
+  order.add(ORIGIN_ID);
+  return [...order];
 }
 
 function getEffectiveOrder(): string[] {
-  const base = normalizeRankedOrder(rankedIds);
-  const isUnhealthyExternal = (id: string) =>
-    id !== ORIGIN_ID && (demotedIds.has(id) || okById.get(id) === false);
-  const healthy = base.filter((id) => !isUnhealthyExternal(id));
-  const unhealthy = base.filter((id) => isUnhealthyExternal(id));
-  const combined = [...healthy, ...unhealthy];
-
-  if (preferredMirrorId !== 'auto' && (preferredMirrorId === ORIGIN_ID || MIRROR_BY_ID.has(preferredMirrorId))) {
-    return [preferredMirrorId, ...combined.filter((id) => id !== preferredMirrorId)];
+  const healthy: string[] = [];
+  const unhealthy: string[] = [];
+  for (const id of rankedIds) {
+    if (id === preferredMirrorId && preferredMirrorId !== 'auto') continue;
+    const down = id !== ORIGIN_ID && (demotedIds.has(id) || okById.get(id) === false);
+    (down ? unhealthy : healthy).push(id);
   }
-  return combined;
+  if (preferredMirrorId !== 'auto') healthy.unshift(preferredMirrorId);
+  return healthy.concat(unhealthy);
 }
 
-function buildMirrorUrl(mirrorId: string, rel: string, useWebp: boolean): string {
-  const isPng = /\.png$/i.test(rel);
-  const outRel = isPng && useWebp ? toWebpRel(rel) : rel;
-  if (mirrorId === ORIGIN_ID) {
-    return appendVersionQuery(`./assets/${outRel}`);
-  }
-  const m = MIRROR_BY_ID.get(mirrorId);
-  if (!m) return appendVersionQuery(`./assets/${rel}`);
-  const full = `${m.baseUrl}/${outRel}`;
-  return m.queryVer ? appendVersionQuery(full) : full;
+function buildMirrorUrl(mirror: AssetMirrorConfig, rel: string): string {
+  const full = `${mirror.baseUrl}/${rel}`;
+  return mirror.queryVer ? appendVersionQuery(full) : full;
 }
 
 /**
@@ -382,8 +362,8 @@ function buildMirrorUrl(mirrorId: string, rel: string, useWebp: boolean): string
 export function identifyMirrorFromUrl(url: string): string | null {
   if (!url) return null;
   const clean = stripQueryAndHash(url);
-  for (const m of CONFIGURED_MIRRORS) {
-    if (clean.startsWith(`${m.baseUrl}/`)) return m.id;
+  for (const [id, mirror] of MIRROR_BY_ID) {
+    if (clean.startsWith(`${mirror.baseUrl}/`)) return id;
   }
   if (clean.startsWith('./assets/') || clean.startsWith('/assets/')) return ORIGIN_ID;
   if (typeof window !== 'undefined' && window.location?.origin) {
@@ -440,63 +420,25 @@ export function getAssetCandidates(path: string): string[] {
   const rel = path.slice('./assets/'.length);
   const isPng = /\.png$/i.test(rel);
   const isStream = STREAM_MEDIA_EXT_RE.test(rel);
-  const order = getEffectiveOrder();
+  const candidates = new Set<string>();
 
-  const candidates: string[] = [];
-  const pushUnique = (u: string) => {
-    if (!candidates.includes(u)) candidates.push(u);
-  };
-
-  // Fast path: when origin is healthy and every external mirror failed/demoted (typical mainland phone),
-  // route straight to origin at index 0 with zero wasted hops unless the user pinned a mirror.
-  const allExternalsDown =
-    CONFIGURED_MIRRORS.length > 0 &&
-    CONFIGURED_MIRRORS.every((m) => demotedIds.has(m.id) || okById.get(m.id) === false);
-  if (preferredMirrorId === 'auto' && okById.get(ORIGIN_ID) === true && allExternalsDown) {
-    if (isPng && supportsLosslessWebp && LOCAL_WEBP_ENABLED) {
-      pushUnique(buildMirrorUrl(ORIGIN_ID, rel, true));
-    }
-    pushUnique(buildMirrorUrl(ORIGIN_ID, rel, false));
-    return candidates;
-  }
-
-  for (const id of order) {
-    if (id === ORIGIN_ID) {
-      if (isPng && supportsLosslessWebp && LOCAL_WEBP_ENABLED) {
-        pushUnique(buildMirrorUrl(ORIGIN_ID, rel, true));
-      }
-      pushUnique(buildMirrorUrl(ORIGIN_ID, rel, false));
-      continue;
-    }
-    const m = MIRROR_BY_ID.get(id);
-    if (!m) continue;
-    // Skip mirrors known dead or circuit-broken unless explicitly chosen by the user.
-    if (
-      preferredMirrorId !== id &&
-      (demotedIds.has(id) || okById.get(id) === false)
-    ) {
-      continue;
-    }
-    // Skip non-Range mirrors for streaming MP4/MP3 unless user explicitly chose this mirror,
-    // so iOS Safari HTTP 206 playback stays reliable.
-    if (isStream && !m.range && preferredMirrorId !== id) continue;
-    if (isPng && m.webp && supportsLosslessWebp) {
-      pushUnique(buildMirrorUrl(id, rel, true));
-    } else if (!isPng || !m.webp) {
-      pushUnique(buildMirrorUrl(id, rel, false));
+  // A healthy origin or a faster local route ends the cascade. Unhealthy
+  // mirrors always follow it, except for an explicitly pinned mirror.
+  for (const id of getEffectiveOrder()) {
+    if (id === ORIGIN_ID) break;
+    const mirror = MIRROR_BY_ID.get(id)!;
+    if (isStream && !mirror.range && preferredMirrorId !== id) continue;
+    if (isPng && mirror.webp) {
+      if (supportsLosslessWebp) candidates.add(buildMirrorUrl(mirror, toWebpRel(rel)));
+    } else {
+      candidates.add(buildMirrorUrl(mirror, rel));
     }
   }
-
-  // Always guarantee canonical same-origin fallback strictly at the tail
-  const localCanonical = buildMirrorUrl(ORIGIN_ID, rel, false);
-  const existingIdx = candidates.indexOf(localCanonical);
-  if (existingIdx >= 0 && existingIdx !== candidates.length - 1) {
-    // Only stop at origin if origin was ranked first (slow mirrors after origin aren't worth retrying)
-    candidates.splice(existingIdx + 1);
-  } else {
-    pushUnique(localCanonical);
+  if (isPng && supportsLosslessWebp && LOCAL_WEBP_ENABLED) {
+    candidates.add(appendVersionQuery(toWebpRel(path)));
   }
-  return candidates;
+  candidates.add(appendVersionQuery(path));
+  return [...candidates];
 }
 
 /**
@@ -504,13 +446,11 @@ export function getAssetCandidates(path: string): string[] {
  * or, when `cdnBase` is omitted, to the active router's fastest mirror.
  */
 export function resolveAssetUrl(path: string, cdnBase?: string): string {
+  if (cdnBase === undefined) return getAssetCandidates(path)[0];
   if (!path.startsWith('./assets/') || !isSafeMediaAsset(path)) return path;
-  if (cdnBase !== undefined) {
-    const cleanBase = cdnBase.replace(/\/+$/, '');
-    if (!cleanBase) return appendVersionQuery(path);
-    return `${cleanBase}/${path.slice('./assets/'.length)}`;
-  }
-  return getAssetCandidates(path)[0] ?? path;
+  const cleanBase = cdnBase.replace(/\/+$/, '');
+  if (!cleanBase) return appendVersionQuery(path);
+  return `${cleanBase}/${path.slice('./assets/'.length)}`;
 }
 
 /** Resolve canonical `./assets/...` media path via the active network-aware mirror router. */
@@ -568,7 +508,7 @@ export function getNextAssetFallback(currentSrc: string, canonicalHint?: string)
   // If `currentSrc` is an external mirror URL not in the active subset, fall straight to same-origin.
   const id = identifyMirrorFromUrl(currentSrc);
   if (id && id !== ORIGIN_ID) {
-    return candidates[candidates.length - 1] ?? null;
+    return candidates[candidates.length - 1];
   }
   return null;
 }
@@ -767,7 +707,7 @@ export function getAssetRouterSnapshot(): AssetRouterSnapshot {
   ];
   return {
     initialized: routerInitialized,
-    activeMirrorId: order[0] ?? ORIGIN_ID,
+    activeMirrorId: order[0],
     preferredMirrorId,
     losslessWebp: supportsLosslessWebp,
     assetVersion: ASSET_VERSION,
@@ -778,7 +718,7 @@ export function getAssetRouterSnapshot(): AssetRouterSnapshot {
 
 export function getMirrorHealthSummary(): MirrorHealthSummary {
   const order = getEffectiveOrder();
-  const activeId = order[0] ?? ORIGIN_ID;
+  const activeId = order[0];
   const healthyExternalCount = CONFIGURED_MIRRORS.filter(
     (m) => okById.get(m.id) === true && !demotedIds.has(m.id),
   ).length;
@@ -788,9 +728,9 @@ export function getMirrorHealthSummary(): MirrorHealthSummary {
   const workingCount = healthyExternalCount + (originHealthy ? 1 : 0);
   const originOnly =
     activeId === ORIGIN_ID &&
-    (!hasHealthyExternal || preferredMirrorId === ORIGIN_ID || CONFIGURED_MIRRORS.length === 0);
+    (!hasHealthyExternal || preferredMirrorId === ORIGIN_ID);
   const activeLabel =
-    activeId === ORIGIN_ID ? '直连源' : (MIRROR_BY_ID.get(activeId)?.label ?? activeId);
+    activeId === ORIGIN_ID ? '直连源' : MIRROR_BY_ID.get(activeId)!.label;
 
   return {
     hasHealthyExternal,
@@ -806,7 +746,7 @@ export function reprobeAssetMirrors(timeoutMs = 2400): Promise<AssetRouterSnapsh
 }
 
 export function setPreferredMirror(id: string): AssetRouterSnapshot {
-  const next = id === 'auto' || id === ORIGIN_ID || MIRROR_BY_ID.has(id) ? id : 'auto';
+  const next = normalizePreference(id);
   preferredMirrorId = next;
   demotedIds.delete(next);
   consecutiveFailuresById.set(next, 0);
@@ -971,7 +911,7 @@ export function initAssetRouter(opts?: {
     // If all probes were still pending or failed at boot timeout, prefer origin until background probes finish
     const hasAnyOk = Array.from(okById.values()).some(Boolean);
     if (!hasAnyOk && preferredMirrorId === 'auto') {
-      rankedIds = normalizeRankedOrder([ORIGIN_ID, ...CONFIGURED_MIRRORS.map((m) => m.id)]);
+      rankedIds = normalizeRankedOrder([ORIGIN_ID]);
     }
 
     routerInitialized = true;
@@ -984,10 +924,10 @@ export function initAssetRouter(opts?: {
 
     // Let slower mirrors finish in background to complete fallback ranking & persist to localStorage
     void allSettledPromise.then(() => {
-      const prevActive = getEffectiveOrder()[0] ?? ORIGIN_ID;
+      const prevActive = getEffectiveOrder()[0];
       recomputeRankingFromRtts();
       writeCachedProbe();
-      const nextActive = getEffectiveOrder()[0] ?? ORIGIN_ID;
+      const nextActive = getEffectiveOrder()[0];
       if (nextActive !== prevActive) {
         emitCdnPick('probe');
       }

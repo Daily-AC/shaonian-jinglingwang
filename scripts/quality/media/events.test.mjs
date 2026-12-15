@@ -152,3 +152,79 @@ test('telemetry preserves an unrecognized gateway URL without inventing a mirror
     fromHost: EDGE, toHost: img.attr, fromMirrorId: 'edge', toMirrorId: undefined, failures: 1, demoted: false,
   }]);
 });
+
+test('a changed preference during a retry never sends an image back to its failed primary', async t => {
+  const r = await router({ VITE_ASSET_MIRRORS: CONFIG.VITE_ASSET_MIRRORS + ',extra|https://third.invalid' });
+  const b = browser(t);
+  const img = new b.Img(EDGE + '/maps/cloud.png');
+  assert.equal(r.applyLocalAssetFallback(img), true);
+  assert.equal(img.attr, reserve);
+  r.setPreferredMirror('backup');
+  assert.equal(r.applyLocalAssetFallback(img), true);
+  assert.equal(img.attr, 'https://third.invalid/maps/cloud.png');
+  r.setPreferredMirror('auto');
+  r.recordAssetLoadSuccess(EDGE + '/maps/other.png');
+  img.src = EDGE + '/maps/other.png';
+  assert.equal(r.applyLocalAssetFallback(img), true);
+  assert.equal(img.attr, BACKUP + '/maps/other.png');
+  assert.equal(img.dataset.assetFallbackIdx, '1');
+});
+
+test('an incomplete cursor or stale element attribute cannot send a request to a known failed URL', async t => {
+  const { r, b } = await session(t);
+  const first = new b.Img(current);
+  first.dataset.assetCanon = imgPath;
+  assert.equal(r.applyLocalAssetFallback(first), true);
+  assert.equal(first.attr, reserve);
+  const last = new b.Img(current);
+  last.getAttribute = name => name === 'src' ? reserve : null;
+  assert.equal(r.applyLocalAssetFallback(last), true);
+  assert.equal(last.attr, direct);
+});
+
+test('canonical failures always reach the element handler, including before versions are attached', async t => {
+  const { b, r, events } = await session(t);
+  for (const src of [imgPath, direct, 'https://game.invalid/assets/ui/card.png']) {
+    const img = new b.Img(src);
+    assert.equal(b.fire('error', img), 0);
+    assert.deepEqual(img.dataset, {});
+    assert.equal(img.attr, src);
+    r.recordAssetLoadFailure(src);
+  }
+  for (const src of ['https://unrelated.invalid/card.webp', '', 'https://outside.invalid/card.png']) {
+    const img = new b.Img(current);
+    img.getAttribute = () => src;
+    assert.equal(b.fire('error', img), 0);
+    assert.equal(img.attr, current);
+    r.recordAssetLoadFailure(src);
+  }
+  assert.deepEqual(events, []);
+  assert.deepEqual(b.urls(), []);
+  assert.deepEqual(b.local.writes, []);
+});
+
+test('origin success is not counted as a mirror failure reset in telemetry', async t => {
+  const { r, b, events } = await session(t);
+  r.recordAssetLoadSuccess(imgPath);
+  const img = new b.Img(current);
+  img.getAttribute = name => name === 'src' ? imgPath : null;
+  assert.equal(r.applyLocalAssetFallback(img), true);
+  assert.deepEqual(events, [{
+    fromHost: 'origin', toHost: BACKUP, fromMirrorId: 'origin', toMirrorId: 'backup',
+    failures: undefined, demoted: false,
+  }]);
+});
+
+test('a listener prefers the supplied attribute when the resolved URL no longer matches', async t => {
+  const { r, b } = await session(t);
+  const img = new b.Img(current);
+  img.getAttribute = name => name === 'src' ? direct : null;
+  assert.equal(b.fire('error', img), 0);
+  assert.equal(img.attr, current);
+  r.recordAssetLoadFailure(current);
+  b.fire('load', img);
+  assert.equal(r.getAssetRouterSnapshot().mirrors[0].failures, 1);
+  img.getAttribute = () => null;
+  b.fire('load', img);
+  assert.equal(r.getAssetRouterSnapshot().mirrors[0].failures, 0);
+});

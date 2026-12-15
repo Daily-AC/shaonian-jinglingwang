@@ -147,3 +147,81 @@ test('browser comparisons use fully resolved URLs and handle malformed URLs', as
   assert.equal(media.applyLocalAssetFallback(img), false);
   assert.deepEqual(img.dataset, { assetCanon: png, assetFallbackIdx: '3', cdnFallbackApplied: '1' });
 });
+
+test('rejects unrelated prefixes, nested asset-like names and executable suffixes', async () => {
+  const r = await router(CONFIG);
+  assert.deepEqual(r.parseMirrorSpecs('xhttps://example.invalid'), []);
+  assert.deepEqual(r.parseMirrorSpecs('', '//archive.invalid/https://other.invalid'), []);
+  assert.deepEqual(r.parseMirrorSpecs('one|https://archive.invalid/https://other.invalid'), [
+    { id: 'one', label: 'one', baseUrl: 'https://archive.invalid/https://other.invalid', webp: false, range: false, queryVer: false },
+  ]);
+  for (const name of [
+    'other./assets/maps/festival-air.webp', './assets/drafts/./assets/maps/festival-air.webp',
+    './ASSETS/ui/logo.png', './assets/ui/logo.png.exe', './assets/ui/movie.mp4.json',
+  ]) {
+    assert.deepEqual(r.getAssetCandidates(name), [name]);
+    assert.equal(r.resolveAssetUrl(name, 'https://proxy.invalid/'), name);
+  }
+  const poster = './assets/video/landing.mp4.png';
+  assert.deepEqual(r.getAssetCandidates(poster), [
+    EDGE + '/video/landing.mp4.png?v=r7', BACKUP + '/video/landing.mp4.png', poster + '?v=r7',
+  ]);
+  for (const name of ['cloud.webp.png', 'cloud.png.jpg', 'cloud.webp.jpg']) {
+    const path = './assets/ui/' + name;
+    assert.equal(r.extractCanonicalAssetPath(path), path);
+  }
+  assert.equal(r.extractCanonicalAssetPath('./assets/ui/cloud.webp.webp'), './assets/ui/cloud.webp.png');
+});
+
+test('honors an explicit legacy default, but disables routing on invalid explicit mirror syntax', async () => {
+  const legacy = await router({ VITE_CDN_BASE: 'https://legacy.invalid////' });
+  assert.equal(legacy.assetUrl(png), 'https://legacy.invalid/maps/cloud.png');
+  const disabled = await router({ VITE_ASSET_MIRRORS: 'invalid', VITE_CDN_BASE: ' https://legacy.invalid//// ' });
+  assert.equal(disabled.CDN_BASE, 'https://legacy.invalid');
+  assert.equal(disabled.assetUrl(png), png);
+});
+
+test('a media context without a document location still handles relative aliases', async t => {
+  const r = await router(CONFIG);
+  const b = browser(t);
+  delete b.win.location;
+  assert.equal(r.getNextAssetFallback(EDGE + '/maps/cloud.png#unused'), backupPng);
+  assert.equal(r.identifyMirrorFromUrl('https://game.invalid/assets/ui/icon.png'), null);
+  assert.equal(r.extractCanonicalAssetPath('https://game.invalid/assets/ui/icon.png'), null);
+  assert.equal(r.identifyMirrorFromUrl('/assets/ui/icon.png'), 'origin');
+});
+
+test('neither the shape nor the length of an unrelated origin implies membership', async t => {
+  const r = await router(CONFIG);
+  browser(t);
+  assert.equal(r.extractCanonicalAssetPath('https://fake.invalid/assets/maps/cloud.png'), null);
+  assert.equal(r.extractCanonicalAssetPath('https://game.invalid/others/maps/cloud.png'), null);
+  assert.equal(r.extractCanonicalAssetPath('https://game.invalid/assets/maps/cloud.png'), png);
+});
+
+test('only the terminal PNG extension can be upgraded', async (t) => {
+  const r = await router({ VITE_ASSET_LOCAL_WEBP: '1' });
+  const b = browser(t);
+  const ready = r.initAssetRouter();
+  b.requests[0].succeed();
+  await ready;
+  const path = './assets/maps/scene.png.png';
+  assert.deepEqual(r.getAssetCandidates(path), ['./assets/maps/scene.png.webp', path]);
+  assert.deepEqual(r.getAssetCandidates('./assets/maps/scene.png.jpg'), ['./assets/maps/scene.png.jpg']);
+});
+
+test('an explicitly pinned mirror can be restored to automatic ranking without dropping any IDs', async () => {
+  const r = await router({ VITE_ASSET_MIRRORS: 'edge|' + EDGE + ', auto|' + BACKUP });
+  assert.deepEqual(r.getAssetRouterSnapshot().rankedOrder, ['edge', 'auto', 'origin']);
+  assert.deepEqual(r.setPreferredMirror('origin').rankedOrder, ['origin', 'edge', 'auto']);
+  assert.deepEqual(r.setPreferredMirror('auto').rankedOrder, ['edge', 'auto', 'origin']);
+});
+
+test('a malformed mirror URL can advance on an exact match but cannot alias another request', async t => {
+  const bad = 'https://[invalid';
+  const r = await router({ VITE_ASSET_MIRRORS: 'one|' + bad + ',backup|' + BACKUP });
+  browser(t);
+  const invalid = bad + '/maps/cloud.png';
+  assert.equal(r.getNextAssetFallback(invalid), backupPng);
+  assert.equal(r.getNextAssetFallback(invalid + '?alternate=true'), png);
+});

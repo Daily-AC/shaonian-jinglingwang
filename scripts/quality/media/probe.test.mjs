@@ -102,10 +102,13 @@ test('the first mirror can unblock startup while slower probes settle and persis
   assert.deepEqual(b.delays(), [120, 650, 2200, 2200]);
   assert.ok(b.requests.every(img => img.decoding === 'async'));
   const [edge, backup] = b.requests;
+  const clear = t.mock.method(b.win, 'clearTimeout');
   const duplicate = backup.onerror;
   b.advance(33.7);
   backup.succeed();
-  duplicate(); // A queued error must not replace the first measurement.
+  assert.equal(clear.mock.callCount(), 1);
+  duplicate(); // A queued error must not clear a timer whose ID may have been reused.
+  assert.equal(clear.mock.callCount(), 1);
   const ready = await wait;
   assert.deepEqual(ready, {
     initialized: true,
@@ -333,4 +336,45 @@ test('a finished recheck announces a new winner after overlapping delayed origin
   firstMirror.succeed();
   await flush();
   assert.deepEqual(b.delays(), []);
+});
+
+test('a failed first response cannot win the startup race', async t => {
+  const r = await router(CONFIG);
+  const b = browser(t);
+  const ready = r.initAssetRouter();
+  b.requests[0].fail();
+  await flush();
+  assert.equal(r.getAssetRouterSnapshot().initialized, false);
+  b.advance(42);
+  b.requests[1].succeed();
+  assert.equal((await ready).activeMirrorId, 'backup');
+  b.advance(120);
+  b.requests[2].fail();
+  await flush();
+  assert.deepEqual(b.delays(), []);
+});
+
+test('a worker with an Image shim but no window cannot initiate a WebP DOM check', async t => {
+  const prev = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+  t.after(() => {
+    if (prev) Object.defineProperty(globalThis, 'Image', prev);
+    else delete globalThis.Image;
+  });
+  globalThis.Image = class { constructor() { throw Error('unexpected browser request'); } };
+  const r = await router(webpEnv);
+  assert.deepEqual(await r.initAssetRouter(), expectedOrigin);
+});
+
+test('the origin is ranked during an in-progress manual probe as soon as it answers', async t => {
+  const r = await router({ ...CONFIG, VITE_ASSET_ORIGIN_HANDICAP_MS: '0' });
+  const b = browser(t);
+  const done = r.reprobeAssetMirrors();
+  b.advance(14);
+  b.requests[2].succeed();
+  await flush();
+  assert.equal(r.getAssetRouterSnapshot().activeMirrorId, 'origin');
+  b.advance(6);
+  b.requests[0].succeed();
+  b.requests[1].fail();
+  assert.equal((await done).activeMirrorId, 'origin');
 });

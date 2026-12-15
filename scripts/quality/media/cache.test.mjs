@@ -111,8 +111,8 @@ test('no WebP support skips WebP-only mirror PNG requests and keeps its JPEGs av
   assert.equal((await r.initAssetRouter()).losslessWebp, false);
   assert.deepEqual(b.urls(), []);
   assert.deepEqual(r.getAssetCandidates(sample), [edge, local]);
-  assert.deepEqual(r.getAssetCandidates('./assets/ui/a.jpg'), [
-    BACKUP + '/ui/a.jpg', EDGE + '/ui/a.jpg?v=r7', './assets/ui/a.jpg?v=r7',
+  assert.deepEqual(r.getAssetCandidates('./assets/ui/a.png.jpg'), [
+    BACKUP + '/ui/a.png.jpg', EDGE + '/ui/a.png.jpg?v=r7', './assets/ui/a.png.jpg?v=r7',
   ]);
 });
 
@@ -200,4 +200,70 @@ test('an unsuccessful cache serialization cannot undo a circuit break', async (t
   assert.deepEqual(b.local.writes, []);
   assert.deepEqual(b.session.writes, []);
   assert.equal(r.getAssetRouterSnapshot().activeMirrorId, 'edge');
+});
+
+test('re-saved probe data omits malformed or retired demotion records', async t => {
+  const r = await router(CONFIG);
+  const b = browser(t, { local: storage({ [CACHE]: cached({
+    ranked: ['origin', 'backup', 'edge', 'backup'],
+    demoted: ['edge', 'origin', 'removed', 17],
+  }) }) });
+  r.recordAssetLoadFailure(backup);
+  r.recordAssetLoadFailure(backup);
+  assert.deepEqual(b.local.writes, []);
+  const state = await r.initAssetRouter();
+  assert.equal(state.mirrors[1].demoted, false);
+  assert.deepEqual(state.rankedOrder, ['origin', 'backup', 'edge']);
+  assert.deepEqual(b.win.__SNJLW_ASSETS__.snapshot(), state);
+  r.recordAssetLoadFailure(backup);
+  const rewritten = JSON.parse(b.local.getItem(CACHE));
+  assert.deepEqual(rewritten.demoted, ['edge', 'backup']);
+  assert.deepEqual(rewritten.ranked, ['origin', 'backup', 'edge']);
+});
+
+test('a new probe drops stale RTTs and immediately caches partial measurements when its deadline expires', async t => {
+  const r = await router(CONFIG);
+  const b = browser(t, { local: storage({ [CACHE]: cached() }) });
+  await r.initAssetRouter();
+  const retry = r.reprobeAssetMirrors(200);
+  const measuring = r.getAssetRouterSnapshot();
+  assert.deepEqual(measuring.mirrors.map(m => [m.ok, m.rttMs]), [[false, null], [false, null], [true, null]]);
+  b.advance(70);
+  b.requests[0].succeed();
+  await flush();
+  assert.equal(r.getAssetRouterSnapshot().activeMirrorId, 'edge');
+  b.advance(130);
+  assert.equal((await retry).activeMirrorId, 'edge');
+  assert.deepEqual(JSON.parse(b.local.getItem(CACHE)).rtts, { edge: 70 });
+  b.advance(1200);
+  await flush();
+  assert.deepEqual(JSON.parse(b.local.getItem(CACHE)).rtts, { edge: 70, backup: null, origin: null });
+});
+
+test('a failed manual recheck preserves the preceding mirror order while origin is pinned', async t => {
+  const r = await router(CONFIG);
+  const b = browser(t, { local: storage({ [CACHE]: cached(), [PREF]: 'origin' }) });
+  await r.initAssetRouter();
+  const retry = r.reprobeAssetMirrors();
+  b.advance(120);
+  for (const img of b.requests) img.fail();
+  const state = await retry;
+  assert.deepEqual(state.rankedOrder, ['origin', 'backup', 'edge']);
+  assert.equal(r.getMirrorHealthSummary().workingCount, 0);
+  assert.deepEqual(b.local.writes, []);
+});
+
+test('a pinned failing mirror is tried first but never counted as a healthy connection', async t => {
+  const r = await router(CONFIG);
+  browser(t, { local: storage({ [PREF]: 'edge', [CACHE]: cached({
+    rtts: { edge: null, backup: null, origin: 9 },
+  }) }) });
+  await r.initAssetRouter();
+  assert.deepEqual(r.getAssetCandidates(sample), [edge, local]);
+  assert.deepEqual(r.getMirrorHealthSummary(), {
+    activeLabel: 'Edge', hasHealthyExternal: false, workingCount: 1, totalCount: 3, originOnly: false,
+  });
+  r.setPreferredMirror('auto');
+  assert.deepEqual(r.getAssetCandidates(sample), [local]);
+  assert.equal(r.getMirrorHealthSummary().originOnly, true);
 });
