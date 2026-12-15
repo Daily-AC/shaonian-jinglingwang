@@ -20,7 +20,7 @@ const keyFor = (userId: number) => `${KEY_PREFIX}${userId}`;
 
 function getStorage(): Storage | null {
   try {
-    return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+    return globalThis.window?.localStorage ?? null;
   } catch {
     return null;
   }
