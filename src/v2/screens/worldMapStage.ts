@@ -148,7 +148,6 @@ export async function prewarmWorldMapTextures(
 export async function mountWorldMapStage(
   props: WorldMapStageProps,
 ): Promise<WorldMapStageController> {
-  let destroyed = false;
   let previewMapId: MapId | null = null;
   let currentMapId: MapId = props.currentMapId;
   let questTargetMapId: MapId | null = props.activeQuestTargetMapId;
@@ -163,11 +162,6 @@ export async function mountWorldMapStage(
     height: STAGE_H,
     backgroundAlpha: 0,
   });
-
-  if (destroyed) {
-    stageHandle.destroy();
-    return createNoopController(currentMapId);
-  }
 
   const app: Application | null = stageHandle.app;
   if (!app) {
@@ -190,11 +184,6 @@ export async function mountWorldMapStage(
     loadV2Texture(avatarPath),
     ...WORLD_MAP_LANDMARKS.map((lm) => loadV2Texture(lm.assetPath)),
   ]);
-
-  if (destroyed) {
-    stageHandle.destroy();
-    return createNoopController(currentMapId);
-  }
 
   if (!scrollTex) {
     props.onError('世界地图卷轴底图载入失败，请检查网络后重试。');
@@ -672,6 +661,8 @@ export async function mountWorldMapStage(
     });
   }
 
+  // Until the controller is returned, the mounting owner handles cancellation.
+  let destroyed = false;
   let elapsed = 0;
   const onTick = (ticker: { deltaMS: number }) => {
     if (destroyed) return;
@@ -749,9 +740,7 @@ export async function mountWorldMapStage(
     },
     applyQuality(q) {
       qualityState = q;
-      if (app) {
-        app.ticker.maxFPS = q.targetFps;
-      }
+      app.ticker.maxFPS = q.targetFps;
       if (q.reducedMotionActive) {
         pinBobTl.pause(0);
       } else {
