@@ -57,7 +57,7 @@ function renderSkillPlateCard(
   const fam = resolveV2SkillPlateFamily(skill.type);
   const plateSrc = assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`);
   const ppShow = opts.ppLeft ?? skill.pp;
-  const shortEl = skill.type.length <= 1 ? skill.type : skill.type.slice(0, 1);
+  const shortEl = skill.type.slice(0, 1);
 
   return (
     <button
@@ -194,22 +194,21 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
     onToast?.(`「${petName}」已装配【${sk.name}】！`);
   };
 
-  const confirmRemove = () => {
-    if (pendingRemoveSlot === null) return;
+  const confirmRemove = (slot: number) => {
     if (sprite.skillIds.length <= 1) {
       audio.playSfx('errorBuzz');
       onToast?.('至少需要保留 1 个出战招式！');
       setPendingRemoveSlot(null);
       return;
     }
-    const sid = sprite.skillIds[pendingRemoveSlot];
+    const sid = sprite.skillIds[slot];
     if (!sid) {
       setPendingRemoveSlot(null);
       return;
     }
-    const nextIds = sprite.skillIds.filter((_, i) => i !== pendingRemoveSlot);
+    const nextIds = sprite.skillIds.filter((_, i) => i !== slot);
     onApplySkills(nextIds, { ...sprite.skillPps });
-    setActiveSlot(Math.max(0, Math.min(pendingRemoveSlot, nextIds.length - 1)));
+    setActiveSlot(Math.max(0, Math.min(slot, nextIds.length - 1)));
     setPendingRemoveSlot(null);
     audio.playSfx('click');
     onToast?.(`已卸下【${getSkill(sid).name}】。`);
@@ -435,7 +434,7 @@ export const SkillAwakenV2: React.FC<SkillAwakenV2Props> = ({
                   tone="crimson"
                   size="sm"
                   label="确认卸下"
-                  onClick={confirmRemove}
+                  onClick={() => confirmRemove(pendingRemoveSlot)}
                 />
               </div>
             </div>

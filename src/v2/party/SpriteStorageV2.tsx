@@ -204,8 +204,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
       const next = cloneV2Save(prev);
       const idx = next.storage.findIndex((s) => s.uid === uid);
       if (idx === -1) return prev;
-      const [pulled] = next.storage.splice(idx, 1);
-      if (pulled) next.party.push(pulled);
+      next.party.push(...next.storage.splice(idx, 1));
       return next;
     });
     setSelectedRef({ zone: 'party', uid });
@@ -230,16 +229,17 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
     const sName = getV2PetName(sPet);
     const pName = getV2PetName(pPet);
     onUpdateSave((prev) => {
+      // A drag may finish after the roster is refreshed. Never exchange a
+      // different companion or normalize away a protection flag before checking.
+      const current = prev.party[targetIdx];
+      const sIdx = prev.storage.findIndex((s) => s.uid === storageUid);
+      if (!current || current.uid !== pPet.uid || current.isStarter || sIdx === -1) return prev;
       const next = cloneV2Save(prev);
-      const sIdx = next.storage.findIndex((s) => s.uid === storageUid);
-      if (sIdx === -1 || targetIdx < 0 || targetIdx >= next.party.length) return prev;
       const outgoing = next.party[targetIdx];
-      const incoming = next.storage[sIdx];
-      if (!outgoing || !incoming || outgoing.isStarter) return prev;
-      next.party[targetIdx] = incoming;
+      next.party[targetIdx] = next.storage[sIdx];
       next.storage[sIdx] = outgoing;
       if (targetIdx === 0 || next.followUid === outgoing.uid) {
-        next.followUid = next.party[0]?.uid;
+        next.followUid = next.party[0].uid;
       }
       return next;
     });
@@ -261,17 +261,16 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
     const chk = canMoveToStorage(pPet, save.party);
     if (!chk.ok) {
       audio.playSfx('errorBuzz');
-      onToast(chk.reason ?? '随身队伍至少保留 1 只伙伴！');
+      onToast(chk.reason);
       return;
     }
     onUpdateSave((prev) => {
+      const idx = prev.party.findIndex(p => p.uid === uid);
+      if (idx === -1 || prev.party.length <= 1 || prev.party[idx].isStarter) return prev;
       const next = cloneV2Save(prev);
-      const idx = next.party.findIndex((p) => p.uid === uid);
-      if (idx === -1 || next.party.length <= 1 || next.party[idx]?.isStarter) return prev;
-      const [moved] = next.party.splice(idx, 1);
-      if (moved) next.storage.unshift(moved);
-      if (moved && next.followUid === moved.uid) {
-        next.followUid = next.party[0]?.uid;
+      next.storage.unshift(...next.party.splice(idx, 1));
+      if (next.followUid === uid) {
+        next.followUid = next.party[0].uid;
       }
       return next;
     });
@@ -280,47 +279,33 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
     onToast(`「${nm}」已存入精灵仓库。`);
   };
 
-  const handleConfirmSingleRelease = () => {
-    if (!pendingRelease) return;
-    const protectReason = getReleaseProtectionReason(pendingRelease);
-    if (protectReason) {
-      audio.playSfx('errorBuzz');
-      onToast(protectReason);
-      setPendingRelease(null);
-      return;
-    }
-    const uid = pendingRelease.uid;
-    const nm = getV2PetName(pendingRelease);
-    onUpdateSave((prev) => {
-      const next = cloneV2Save(prev);
-      next.storage = next.storage.filter((s) => s.uid !== uid);
-      return next;
-    });
-    setPendingRelease(null);
-    audio.playSfx('click');
-    onToast(`已温柔放生「${nm}」，愿它在野外自由成长。`);
-  };
-
-  const handleConfirmBulkRelease = () => {
-    const validUids = bulkReleaseUids.filter((uid) => {
-      const pet = save.storage.find((s) => s.uid === uid);
-      return Boolean(pet && !getReleaseProtectionReason(pet));
-    });
-    if (validUids.length === 0) {
-      setPendingBulkRelease(false);
-      return;
-    }
-    const dropSet = new Set(validUids);
-    onUpdateSave((prev) => {
-      const next = cloneV2Save(prev);
-      next.storage = next.storage.filter((s) => !dropSet.has(s.uid));
-      return next;
-    });
-    setBulkReleaseUids([]);
-    setReleaseMode(false);
+  const confirmRelease = () => {
+    const requested = pendingRelease ? [pendingRelease.uid] : bulkReleaseUids;
+    const targets = new Set(requested.filter((uid) => {
+      const current = save.storage.find(s => s.uid === uid);
+      return current && !getReleaseProtectionReason(current);
+    }));
     setPendingBulkRelease(false);
+    setPendingRelease(null);
+    if (targets.size === 0) {
+      audio.playSfx('errorBuzz');
+      onToast('伙伴或保护状态已变化，请重新选择。');
+      return;
+    }
+
+    onUpdateSave((prev) => {
+      const storage = prev.storage.filter(s => !targets.has(s.uid) || getReleaseProtectionReason(s));
+      if (storage.length === prev.storage.length) return prev;
+      return cloneV2Save({ ...prev, storage });
+    });
+    if (!pendingRelease) {
+      setBulkReleaseUids([]);
+      setReleaseMode(false);
+    }
     audio.playSfx('click');
-    onToast(`已放生 ${validUids.length} 只仓库精灵。`);
+    onToast(pendingRelease
+      ? `已温柔放生「${getV2PetName(pendingRelease)}」，愿它在野外自由成长。`
+      : `已放生 ${targets.size} 只仓库精灵。`);
   };
 
   const targetSwapPartyPet = save.party[safePartyIdx] ?? null;
@@ -384,7 +369,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                       style={getSunnyTile9SliceStyle(10, 7)}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={() => {
-                        if (dragItem?.zone === 'storage') handleWithdraw(dragItem.uid);
+                        if (dragItem?.zone === 'storage') handleSwapWithPartySlot(dragItem.uid, idx);
                         setDragItem(null);
                       }}
                       onClick={() => setActivePartyIdx(idx)}
@@ -879,9 +864,7 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
                   tone="crimson"
                   size="sm"
                   label="确认放生"
-                  onClick={() =>
-                    pendingRelease ? handleConfirmSingleRelease() : handleConfirmBulkRelease()
-                  }
+                  onClick={confirmRelease}
                 />
               </div>
             </div>
