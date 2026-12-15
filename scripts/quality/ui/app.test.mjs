@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import { registerHooks } from 'node:module';
 import { act, all, click, clock, key, mount, one, unmount } from '../dom.mjs';
 import { createSpriteInstance } from '../../../src/engine/core.ts';
@@ -488,19 +489,27 @@ test('a newer server receipt at the cottage is usable even when all modals are c
   assert.ok(one('.festival-door'));
 });
 
-async function startWinningRoom(t) {
+async function startWinningRoom(t, dirty = false) {
   const { default: component } = await import(appURL + '?duet');
   const q = await start(t, { component });
   q.slots[0].storage = [{ ...createSpriteInstance('bobo', 8, { crownTarget: 2, isShiny: false }), nickname: '小浪' }];
   q.slots[0].flags.windchimeFestival = JSON.stringify({ ...book, photo: { street: 1, pair } });
   await q.world();
   const pin = Promise.withResolvers();
+  const receipt = Promise.withResolvers();
+  const writes = [];
   const posted = [];
   const next = globalThis.fetch;
   const room = { code: '671235', gameId: 'game-1', seed: 0, side: 0, phase: 'won', members: pair,
     moves: [[1, 0], [2, 1], [0, 2]], pending: [null, null], rematchReady: [false, false] };
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === '/api/lantern/room') return Response.json({ ok: true, room });
+    if (dirty && url === '/api/save/0' && options.method === 'PUT') {
+      const sent = JSON.parse(typeof options.body === 'string' ? options.body : gunzipSync(Buffer.from(options.body)).toString());
+      writes.push(sent);
+      await receipt.promise;
+      return Response.json({ ok: true, slotIndex: 0, version: sent.expectedVersion + 1, updatedAt: sent.save.updatedAt });
+    }
     if (url !== '/api/actions/festival/photo') return next(url, options);
     const body = JSON.parse(options.body);
     const save = structuredClone(child.world.save);
@@ -518,15 +527,20 @@ async function startWinningRoom(t) {
   globalThis.requestAnimationFrame = () => 41;
   globalThis.cancelAnimationFrame = () => {};
   window.matchMedia = query => ({ matches: query.includes('reduced-motion'), media: query });
+  if (dirty) await press(() => child.world.onMotionChange({ x: 232, y: 253, facing: 'right', dirY: 0, moving: false }));
   await press(() => one('.festival-door').click());
   for (let i = 0; i < 100 && !all('.lf-menu button').length; i++) await flush();
   choose('双人守灯'); await flush();
   const action = one('[data-hang-photo]');
   act(() => { action.click(); action.click(); });
   await flush();
-  assert.deepEqual(posted, [{ action: 'hang', gameId: room.gameId, street: 0, slotIndex: 0, expectedVersion: 7 }]);
+  if (dirty) {
+    for (let i = 0; i < 100 && !writes.length; i++) await flush();
+    assert.equal(writes.length, 1);
+    assert.deepEqual(posted, []);
+  } else assert.deepEqual(posted, [{ action: 'hang', gameId: room.gameId, street: 0, slotIndex: 0, expectedVersion: 7 }]);
   assert.equal(action.textContent, '正在挂好…');
-  return { ...q, pin, posted };
+  return { ...q, pin, posted, writes, receipt };
 }
 
 test('a pending duet portrait cannot be left by button or keyboard before a subsequent storage release', async t => {
@@ -579,4 +593,36 @@ test('a stalled photo unlocks the street after the room deadline and never repla
   choose('暂离'); await flush();
   choose('回到岛上'); await flush();
   assert.equal(child.photo.photo.street, 1);
+});
+
+test('a blocked save before the photo cannot lock the player indefinitely or post the frame after leaving', async t => {
+  const { receipt, posted, tick, writes } = await startWinningRoom(t, true);
+  assert.equal(writes[0].expectedVersion, 7);
+  tick(9999); await flush();
+  assert.equal(button('暂离').disabled, true);
+  tick(1); await flush();
+  assert.equal(button('暂离').disabled, false);
+  key('Escape'); key('Escape'); await flush();
+  assert.equal(child.world.disabled, false);
+  assert.equal(child.photo.photo.street, 1);
+  await press(() => receipt.resolve());
+  assert.deepEqual(posted, []);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(child.world.save.pos, { x: 232, y: 253 });
+  assert.equal(child.photo.photo.street, 1);
+});
+
+test('a photo waits for a pending movement save and uses its newer version if it finishes in time', async t => {
+  const { pin, receipt, posted, tick, writes } = await startWinningRoom(t, true);
+  tick(9000); await flush();
+  assert.equal(posted.length, 0);
+  await press(() => receipt.resolve());
+  assert.equal(writes.length, 1);
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].expectedVersion, 8);
+  tick(1500); await flush();
+  assert.equal(button('暂离').disabled, true);
+  await press(() => pin.resolve('ok'));
+  assert.equal(button('暂离').disabled, false);
+  assert.equal(button('已挂在小屋').disabled, true);
 });

@@ -2428,7 +2428,14 @@ export default function App() {
         let actionSlotSave: SaveSlot | null = null;
         let actionExpectedVersion: number | undefined;
         try {
-          const flushed = await saveSync.flushIfDirty(start);
+          // Bound only the wait for the previous save. Never abandon a PUT or
+          // let a late receipt start a purchase or photo after the player leaves.
+          let timer: number | undefined;
+          const deadline = new Promise<false>((resolve) => {
+            timer = window.setTimeout(() => resolve(false), 10_000);
+          });
+          const flushed = await Promise.race([saveSync.flushIfDirty(start), deadline])
+            .finally(() => window.clearTimeout(timer));
           if (!stillActive() || !saveRef.current) {
             return null;
           }
