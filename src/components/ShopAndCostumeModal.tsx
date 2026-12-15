@@ -542,7 +542,6 @@ const ShopPetSpriteImg: React.FC<{
   maxHeight: number;
   className?: string;
   extraFilter?: string;
-  overrideFilter?: string;
   style?: React.CSSProperties;
 }> = ({
   speciesId,
@@ -552,7 +551,6 @@ const ShopPetSpriteImg: React.FC<{
   maxHeight,
   className,
   extraFilter,
-  overrideFilter,
   style,
 }) => {
   const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
@@ -560,7 +558,7 @@ const ShopPetSpriteImg: React.FC<{
   const useFallback = failedKey === activeKey;
   const src = assetUrl(getSpriteAssetPath(speciesId, isShiny && !useFallback));
   const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, useFallback);
-  const computedFilter = overrideFilter ?? ([shinyFilter, extraFilter].filter(Boolean).join(' ') || undefined);
+  const computedFilter = [shinyFilter, extraFilter].filter(Boolean).join(' ') || undefined;
 
   return (
     <img
@@ -2835,7 +2833,7 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                           boxShadow: valid
                             ? 'inset 0 1px 0 rgba(255,234,166,0.32), 0 2px 0 #1B0904'
                             : 'none',
-                          opacity: valid ? 1 : 0.62,
+                          opacity: valid || activeItem.qualityUpgrade ? 1 : 0.62,
                           cursor: valid ? 'pointer' : 'not-allowed',
                           transition: 'border-color 80ms ease, transform 70ms ease',
                         }}
@@ -2859,7 +2857,7 @@ export const BagModal: React.FC<SingleShopModalProps> = ({
                             alt={nm}
                             maxWidth={38}
                             maxHeight={38}
-                            overrideFilter={!valid || isFainted ? 'grayscale(0.9) brightness(0.75)' : undefined}
+                            extraFilter={isFainted ? 'brightness(0.75)' : undefined}
                           />
                         </div>
 

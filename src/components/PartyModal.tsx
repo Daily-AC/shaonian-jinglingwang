@@ -49,6 +49,7 @@ import {
   type GhibliSelectOption,
 } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
+import { CollectionPortrait, PortraitButton } from './CollectionPortrait.tsx';
 import { ElementalCrestGlyph, ElementalPedestal } from './party/ElementalPedestal.tsx';
 import { PartySpriteStrip } from './party/PartySpriteStrip.tsx';
 import '../styles/wave24-2013.css';
@@ -2580,6 +2581,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   );
   const [tab, setTab] = useState<InternalTab>(() => normalizeTab(initialTab));
   const [showStorage, setShowStorage] = useState(false);
+  const [showPortrait, setShowPortrait] = useState(false);
   const [skillModalSlot, setSkillModalSlot] = useState<number | null>(null);
 
   // Drag-and-drop + tap-to-swap left-column reorder state
@@ -2615,7 +2617,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
 
   // Capture-phase Escape ONLY active when main PartyModal itself is rendered
   useEffect(() => {
-    if (showStorage || skillModalSlot !== null) return;
+    if (showStorage || showPortrait || skillModalSlot !== null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.key !== 'Escape' || e.defaultPrevented) return;
       e.preventDefault();
@@ -2634,7 +2636,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [showStorage, skillModalSlot, levelUpData, itemPopSlot, showSixStarDrawer, swapSourceIdx, onClose]);
+  }, [showStorage, showPortrait, skillModalSlot, levelUpData, itemPopSlot, showSixStarDrawer, swapSourceIdx, onClose]);
 
   useEffect(() => {
     if (initialTab) setTab(normalizeTab(initialTab));
@@ -2795,6 +2797,26 @@ export const PartyModal: React.FC<PartyModalProps> = ({
   const isFollowing = selectedIndex === 0 && save.followUid === selected.uid;
   const effectiveShiny = isSpriteShiny(selected);
   const isPrismatic = effectiveShiny;
+
+  if (showPortrait) {
+    return (
+      <CollectionPortrait
+        name={displayName}
+        caption={`Lv.${selected.level} · ${selected.crownGrade}品${effectiveShiny ? '异色' : ''} · ${getSpecies(displaySpeciesId).name}`}
+        onClose={() => setShowPortrait(false)}
+      >
+        <ElementalPedestal
+          speciesId={displaySpeciesId}
+          petName={displayName}
+          primaryType={primaryType}
+          isShiny={effectiveShiny}
+          crownGrade={selected.crownGrade}
+          maxSpriteSize={352}
+          centered
+        />
+      </CollectionPortrait>
+    );
+  }
 
   const sixStars = evaluateSixStars(selected);
   const litStarCount = sixStars.filter((s) => s.lit).length;
@@ -3571,7 +3593,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                       </div>
                     )}
 
-                    <div className="party-hd-hero-body">
+                    <div className="party-hd-hero-body collection-party-stage">
                       {/* Dedicated Non-Overlapping Action Medallions Rail */}
                       <div className="party-hd-medallions">
                         <button
@@ -3640,6 +3662,7 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                         centered
                         motionKey={`${selected.uid}:${displaySpeciesId}:${effectiveShiny ? 1 : 0}`}
                       />
+                      <PortraitButton name={displayName} onOpen={() => setShowPortrait(true)} />
                     </div>
 
                     {/* Floating action pop */}

@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FULL_DEX_ARCHIVE, FULL_DEX_TOTAL } from '../data/fullDexArchive.ts';
-import { ALL_SPECIES, SPECIES, getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../data/sprites.ts';
+import { ALL_SPECIES, SPECIES, getSpriteAssetPath, getSpriteShinyFilter } from '../data/sprites.ts';
 import { V3_BONUS_SHINY_PATCH } from '../data/spritesV3Imported.ts';
 import { ALL_TYPES, CORE_TYPES_16, TYPE_MATRIX, TYPE_META } from '../data/typeChart.ts';
 import type { ElementType, SpeciesDef } from '../data/types.ts';
@@ -17,6 +17,7 @@ import {
 } from './FlashChrome.tsx';
 import { StarTierBadge, StatRadarChart } from './Icons.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import { CollectionPortrait, PortraitButton } from './CollectionPortrait.tsx';
 import '../styles/wave24-2013.css';
 
 export interface PokedexMilestone {
@@ -36,7 +37,7 @@ export const POKEDEX_MILESTONES: readonly PokedexMilestone[] = [
 ] as const;
 
 export type DexTab = 'wiki' | 'archive' | 'helper';
-type OwnershipFilter = 'all' | 'owned' | 'unowned';
+type OwnershipFilter = 'all' | 'owned' | 'unowned' | 'missingShiny' | 'archiveOnly';
 type WikiFilterChip = 'all' | 'legend' | 'sanguo' | 'shiny' | 'hurt';
 type MetalFilter = 'all' | 'bronze' | 'silver' | 'gold';
 
@@ -57,6 +58,16 @@ export interface PokedexModalProps {
 const WIKI_PAGE_SIZE = 18; // 3 cols × 6 rows — keeps DOM ultra-light (< 600 nodes!)
 const ARCHIVE_PAGE_SIZE = 30;
 const SHINY_BONUS_PEARLS = 5000;
+
+const SORTED_PLAYABLE = [...ALL_SPECIES].sort((a, b) => a.dexId - b.dexId);
+const PLAYABLE_BY_NUMBER = new Map(SORTED_PLAYABLE.map((entry) => [entry.dexId, entry.id]));
+const resolvePlayable = (entry: (typeof FULL_DEX_ARCHIVE)[number]) =>
+  (entry.playableKey && SPECIES[entry.playableKey] ? entry.playableKey : undefined) ??
+  PLAYABLE_BY_NUMBER.get(entry.id);
+const ARCHIVE_PLAYABLE = new Set(
+  FULL_DEX_ARCHIVE.map(resolvePlayable).filter((key): key is string => Boolean(key)),
+);
+const SPECIAL_SPECIES = SORTED_PLAYABLE.filter((sp) => !ARCHIVE_PLAYABLE.has(sp.id));
 
 const SANGUO_IDS = new Set(['zhugeliang', 'simayi']);
 const SANGUO_REGEX = /三国|诸葛|司马|赵云|赵子龙|关羽|张飞|吕布|刘备|曹操|周瑜|貂蝉|孙权|马超|黄忠/;
@@ -209,12 +220,15 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   const [metalFilter, setMetalFilter] = useState<MetalFilter>('all');
   const [typeFilter, setTypeFilter] = useState<ElementType | 'ALL'>('ALL');
   const [wikiPage, setWikiPage] = useState(1);
+  const selectedCardRef = useRef<HTMLButtonElement>(null);
   const [selectedId, setSelectedId] = useState<string>(
     caughtIds[0] && SPECIES[caughtIds[0]] ? caughtIds[0] : ALL_SPECIES[0].id,
   );
   const [showShiny, setShowShiny] = useState(false);
   const [showHurt, setShowHurt] = useState(false);
   const [showRewards, setShowRewards] = useState(false);
+  const [showPortrait, setShowPortrait] = useState(false);
+  const [archiveFilter, setArchiveFilter] = useState<OwnershipFilter>('all');
 
   const [archiveQuery, setArchiveQuery] = useState('');
   const [archiveType, setArchiveType] = useState<ElementType | 'ALL'>('ALL');
@@ -241,85 +255,43 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
     () => ALL_SPECIES.filter((s) => caughtSet.has(s.id)).length,
     [caughtSet],
   );
-  const ownedShinyCount = ownedShinySet.size;
-  const unclaimedShinyCount = Math.max(0, ownedShinyCount - claimedShinyCount);
-
-  const playableLookup = useMemo(() => {
-    const byDex = new Map<number, string>();
-    for (const sp of ALL_SPECIES) {
-      if (!byDex.has(sp.dexId)) byDex.set(sp.dexId, sp.id);
-    }
-    return { byDex };
-  }, []);
-
-  const resolvePlayable = (e: (typeof FULL_DEX_ARCHIVE)[number]) =>
-    (e.playableKey && SPECIES[e.playableKey] ? e.playableKey : undefined) ??
-    playableLookup.byDex.get(e.id);
-
-  const archivePlayableCount = useMemo(
-    () =>
-      new Set(
-        FULL_DEX_ARCHIVE.map((e) => resolvePlayable(e)).filter((k): k is string => Boolean(k)),
-      ).size,
-    [playableLookup],
+  // Lifetime captures, current five-crown species and unique illustration assets
+  // answer different questions. Reward redemption still uses the App's high-water mark.
+  const missingShiny = useMemo(
+    () => SORTED_PLAYABLE.filter((sp) => !ownedShinySet.has(sp.id)),
+    [ownedShinySet],
   );
-
-  const archiveOwnCounts = useMemo(() => {
-    const pool = archivePlayableOnly
-      ? FULL_DEX_ARCHIVE.filter((e) => Boolean(resolvePlayable(e)))
-      : FULL_DEX_ARCHIVE;
-    let owned = 0;
-    for (const e of pool) {
-      const pid = resolvePlayable(e);
-      if (pid && caughtSet.has(pid)) owned += 1;
-    }
-    return { all: pool.length, owned, unowned: pool.length - owned };
-  }, [archivePlayableOnly, caughtSet, playableLookup]);
-
-  const selected = getSpecies(selectedId);
-  const selectedHasHurt = hasRealHurtArt(selected);
-  const selectedHasShinyPng = hasRealShinyArt(selected);
-  const selectedHasShinyHurt = SHINY_HURT_SPRITE_IDS.has(selected.spriteKey);
-  useEffect(() => {
-    if (!selectedHasHurt && showHurt) {
-      setShowHurt(false);
-    } else if (showShiny && showHurt && !selectedHasShinyHurt) {
-      setShowHurt(false);
-    }
-  }, [selectedHasHurt, selectedHasShinyHurt, showHurt, showShiny]);
-
-  const sortedPlayable = useMemo(
-    () => [...ALL_SPECIES].sort((a, b) => a.dexId - b.dexId),
-    [],
+  const heldCount = SORTED_PLAYABLE.length - missingShiny.length;
+  const unclaimedShinyCount = Math.max(0, ownedShinySet.size - claimedShinyCount);
+  const archiveCaught = useMemo(
+    () => [...ARCHIVE_PLAYABLE].filter((id) => caughtSet.has(id)).length,
+    [caughtSet],
   );
 
   const chipCounts = useMemo(() => {
-    let owned = 0;
     let legend = 0;
     let sanguo = 0;
     let shiny = 0;
     let hurt = 0;
-    for (const sp of sortedPlayable) {
-      if (caughtSet.has(sp.id)) owned += 1;
+    for (const sp of SORTED_PLAYABLE) {
       if (sp.isLegendary) legend += 1;
       if (isThreeKingdomsSpecies(sp)) sanguo += 1;
       if (hasRealShinyArt(sp)) shiny += 1;
       if (hasRealHurtArt(sp)) hurt += 1;
     }
     return {
-      all: sortedPlayable.length,
-      owned,
-      unowned: sortedPlayable.length - owned,
+      all: SORTED_PLAYABLE.length,
       legend,
       sanguo,
       shiny,
       hurt,
     };
-  }, [sortedPlayable, caughtSet]);
+  }, []);
 
   const filteredWiki = useMemo(() => {
     const q = wikiQuery.trim().toLowerCase();
-    return sortedPlayable.filter((sp) => {
+    return SORTED_PLAYABLE.filter((sp) => {
+      if (ownershipFilter === 'missingShiny' && ownedShinySet.has(sp.id)) return false;
       if (ownershipFilter === 'owned' && !caughtSet.has(sp.id)) return false;
       if (ownershipFilter === 'unowned' && caughtSet.has(sp.id)) return false;
       if (chip === 'legend' && !sp.isLegendary) return false;
@@ -335,11 +307,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         fmtDex(sp.dexId).includes(q)
       );
     });
-  }, [sortedPlayable, wikiQuery, ownershipFilter, chip, metalFilter, typeFilter, caughtSet]);
-
-  useEffect(() => {
-    setWikiPage(1);
-  }, [wikiQuery, ownershipFilter, chip, metalFilter, typeFilter]);
+  }, [wikiQuery, ownershipFilter, chip, metalFilter, typeFilter, caughtSet, ownedShinySet]);
 
   const wikiTotalPages = Math.max(1, Math.ceil(filteredWiki.length / WIKI_PAGE_SIZE));
   const safeWikiPage = Math.min(wikiPage, wikiTotalPages);
@@ -348,22 +316,57 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
     [filteredWiki, safeWikiPage],
   );
 
-  const jumpToWikiSpecies = (speciesId: string, resetFilters = false) => {
-    setSelectedId(speciesId);
+  // The detail belongs to the displayed page, including after searching, paging
+  // or jumping from the archive. An empty result has no stale selection.
+  const selected = pagedWiki.find((sp) => sp.id === selectedId) ?? pagedWiki[0] ?? SORTED_PLAYABLE[0];
+  const selectedIndex = filteredWiki.indexOf(selected);
+  const selectedHasHurt = hasRealHurtArt(selected);
+  const selectedHasShinyPng = hasRealShinyArt(selected);
+  const selectedHasShinyHurt = SHINY_HURT_SPRITE_IDS.has(selected.spriteKey);
+  const selectedHeld = ownedShinySet.has(selected.id);
+  const viewingHurt = showHurt && selectedHasHurt && (!showShiny || selectedHasShinyHurt);
+  const selectedStatus = selectedHeld
+    ? '现有五品'
+    : caughtSet.has(selected.id)
+      ? (ownedShinySpeciesIds ? '已收服 · 缺五品' : '已收服')
+      : seenSet.has(selected.id) ? '已遇见 · 未收服' : '未收服';
+
+  useEffect(() => {
+    selectedCardRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [selected.id, safeWikiPage, tab, showPortrait, showRewards]);
+
+  const resetWikiFilters = () => {
+    setWikiQuery('');
+    setOwnershipFilter('all');
+    setChip('all');
+    setMetalFilter('all');
+    setTypeFilter('ALL');
     setShowShiny(false);
     setShowHurt(false);
-    if (resetFilters) {
-      setWikiQuery('');
-      setOwnershipFilter('all');
-      setChip('all');
-      setMetalFilter('all');
-      setTypeFilter('ALL');
-      const idx = sortedPlayable.findIndex((s) => s.id === speciesId);
-      if (idx >= 0) setWikiPage(Math.floor(idx / WIKI_PAGE_SIZE) + 1);
-    } else {
-      const idx = filteredWiki.findIndex((s) => s.id === speciesId);
-      if (idx >= 0) setWikiPage(Math.floor(idx / WIKI_PAGE_SIZE) + 1);
-    }
+    setWikiPage(1);
+  };
+
+  const previewShiny = chip === 'shiny' || (ownershipFilter === 'missingShiny' && chip !== 'hurt');
+
+  const jumpToWikiSpecies = (speciesId: string, resetFilters = false) => {
+    const filteredIndex = filteredWiki.findIndex((sp) => sp.id === speciesId);
+    const reset = resetFilters || filteredIndex < 0;
+    if (reset) resetWikiFilters();
+    const index = reset ? SORTED_PLAYABLE.findIndex((sp) => sp.id === speciesId) : filteredIndex;
+    setSelectedId(speciesId);
+    setShowShiny(!reset && previewShiny);
+    setShowHurt(!reset && chip === 'hurt');
+    setWikiPage(Math.floor(index / WIKI_PAGE_SIZE) + 1);
+    setTab('wiki');
+  };
+
+  const openMissingShiny = () => {
+    audio.playSfx('pageFlip');
+    resetWikiFilters();
+    setSelectedId(missingShiny[0]?.id ?? '');
+    setOwnershipFilter('missingShiny');
+    setShowShiny(true);
+    setShowRewards(false);
     setTab('wiki');
   };
 
@@ -373,8 +376,9 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       const pid = resolvePlayable(e);
       const isOwned = Boolean(pid && caughtSet.has(pid));
       if (archivePlayableOnly && !pid) return false;
-      if (ownershipFilter === 'owned' && !isOwned) return false;
-      if (ownershipFilter === 'unowned' && isOwned) return false;
+      if (archiveFilter === 'owned' && !isOwned) return false;
+      if (archiveFilter === 'unowned' && (!pid || isOwned)) return false;
+      if (archiveFilter === 'archiveOnly' && pid) return false;
       if (archiveType !== 'ALL' && !e.types.includes(archiveType)) return false;
       return (
         !q ||
@@ -384,11 +388,11 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         e.note.toLowerCase().includes(q)
       );
     });
-  }, [archiveQuery, archiveType, archivePlayableOnly, ownershipFilter, caughtSet, playableLookup]);
+  }, [archiveQuery, archiveType, archivePlayableOnly, archiveFilter, caughtSet]);
 
   useEffect(() => {
     setArchivePage(1);
-  }, [archiveQuery, archiveType, archivePlayableOnly, ownershipFilter]);
+  }, [archiveQuery, archiveType, archivePlayableOnly, archiveFilter]);
 
   const totalArchivePages = Math.max(1, Math.ceil(filteredArchive.length / ARCHIVE_PAGE_SIZE));
   const safeArchivePage = Math.min(archivePage, totalArchivePages);
@@ -431,12 +435,85 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
   const totalPendingRewards = claimableCount + (onClaimShinyBonus && unclaimedShinyCount > 0 ? 1 : 0);
 
+  const choices: Array<[OwnershipFilter, string, number]> = tab === 'wiki'
+    ? [['all', '全部', ALL_SPECIES.length], ['owned', '已收服', caughtCount],
+       ['unowned', '未收服', ALL_SPECIES.length - caughtCount]]
+    : [['all', '全部', archivePlayableOnly ? ARCHIVE_PLAYABLE.size : FULL_DEX_TOTAL],
+       ['owned', '已收服', archiveCaught], ['unowned', '未收服', ARCHIVE_PLAYABLE.size - archiveCaught]];
+  if (tab === 'wiki' && ownedShinySpeciesIds) choices.push(['missingShiny', '缺五品', missingShiny.length]);
+  if (tab === 'archive' && !archivePlayableOnly) choices.push(['archiveOnly', '仅资料', FULL_DEX_TOTAL - ARCHIVE_PLAYABLE.size]);
+
+  const forms = (
+    <div className="collection-forms" role="group" aria-label="查看形态">
+      <button
+        type="button"
+        aria-pressed={!showShiny && !viewingHurt}
+        onClick={() => {
+          audio.playSfx('click');
+          setShowShiny(false);
+          setShowHurt(false);
+        }}
+      >
+        普通
+      </button>
+      <button
+        type="button"
+        aria-pressed={showShiny}
+        onClick={() => {
+          audio.playSfx('click');
+          setShowShiny(!showShiny);
+          if (!selectedHasShinyHurt) setShowHurt(false);
+        }}
+      >
+        异色形态
+      </button>
+      {selectedHasHurt && (
+        <button
+          type="button"
+          aria-pressed={viewingHurt}
+          onClick={() => {
+            audio.playSfx('click');
+            setShowHurt(!viewingHurt);
+            if (!selectedHasShinyHurt) setShowShiny(false);
+          }}
+        >
+          残血姿态
+        </button>
+      )}
+    </div>
+  );
+  const formCaption = showShiny
+    ? `异色预览 · ${selectedHasShinyPng ? '专属立绘' : '特别配色'}${viewingHurt ? ' · 残血' : ''}`
+    : viewingHurt
+      ? '体力较低 · 疲惫姿态'
+      : `身高 ${selected.heightM}m · 体重 ${selected.weightKg}kg · 推荐${selected.recommendedNature}`;
+
+  if (showPortrait && selectedIndex >= 0) {
+    const browse = (index: number) => {
+      audio.playSfx('pageFlip');
+      setSelectedId(filteredWiki[index].id);
+      setWikiPage(Math.floor(index / WIKI_PAGE_SIZE) + 1);
+    };
+    return (
+      <CollectionPortrait
+        name={selected.name}
+        caption={`${selectedStatus} · ${formCaption}`}
+        controls={forms}
+        onClose={() => setShowPortrait(false)}
+        onPrevious={selectedIndex > 0 ? () => browse(selectedIndex - 1) : undefined}
+        onNext={selectedIndex < filteredWiki.length - 1 ? () => browse(selectedIndex + 1) : undefined}
+      >
+        <DexSpriteStageImg species={selected} isShiny={showShiny} isHurt={viewingHurt} maxSize={400} />
+      </CollectionPortrait>
+    );
+  }
+
   return (
     <FlashModal
       title="精灵图鉴"
       icon="pokedex"
       variant="blue_steel"
-      bodyClassName="w24-dex-body"
+      bodyClassName="w24-dex-body collection-guide"
       width={912}
       height={522}
       headerLeft={
@@ -446,7 +523,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             audio.playSfx('click');
             setShowRewards(true);
           }}
-          title="极品收集奖励：每收服 1 只 5 品异色精灵奖励 +5,000 珍珠！"
+          title="查看五品收集进度和奖励"
+          disabled={showRewards}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -464,12 +542,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
           }}
         >
           <PearlDot size={13} />
-          <span>极品收集 · 5品异色 +5,000</span>
+          <span>{ownedShinySpeciesIds ? `现有五品 ${heldCount} / ${ALL_SPECIES.length}` : '收集奖励'}</span>
         </button>
       }
       headerRight={
         <span className="flash-currency-pill tabular">
-          已收服 {caughtCount} / {ALL_SPECIES.length}
+          曾收服 {caughtCount} / {ALL_SPECIES.length}
         </span>
       }
       onClose={() => {
@@ -488,8 +566,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         position: 'relative',
       }}
     >
-      {/* Top 3 tabs + 1-click [全部 | 已拥有 | 未拥有] segmented filter + contextual action */}
-      <div className="w24-dex-topbar">
+      {/* Keep ownership filters scoped to their catalogue. */}
+      <div className="w24-dex-topbar" style={{ display: showRewards ? 'none' : undefined }}>
         <div className="sn-tabs">
           <button
             type="button"
@@ -509,7 +587,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               setTab('archive');
             }}
           >
-            {FULL_DEX_TOTAL} 全图鉴档案
+            全岛档案 ({FULL_DEX_TOTAL})
           </button>
           <button
             type="button"
@@ -525,40 +603,30 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
         {(tab === 'wiki' || tab === 'archive') && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            <div className="w24-dex-own-seg" role="tablist" aria-label="按拥有状态筛选">
-              {(
-                [
-                  [
-                    'all',
-                    '全部',
-                    tab === 'wiki' ? chipCounts.all : archiveOwnCounts.all,
-                  ],
-                  [
-                    'owned',
-                    '已拥有',
-                    tab === 'wiki' ? chipCounts.owned : archiveOwnCounts.owned,
-                  ],
-                  [
-                    'unowned',
-                    '未拥有',
-                    tab === 'wiki' ? chipCounts.unowned : archiveOwnCounts.unowned,
-                  ],
-                ] as const
-              ).map(([id, label, count]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={ownershipFilter === id}
-                  className={`w24-dex-own-btn ${ownershipFilter === id ? 'is-active' : ''}`}
-                  onClick={() => {
-                    audio.playSfx('click');
-                    setOwnershipFilter(id);
-                  }}
-                >
-                  {label} <span className="tabular">({count})</span>
-                </button>
-              ))}
+            <div className="w24-dex-own-seg collection-scope" role="group" aria-label="按收服情况筛选">
+              {choices.map(([id, label, count]) => {
+                const active = (tab === 'wiki' ? ownershipFilter : archiveFilter) === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    className={`w24-dex-own-btn ${active ? 'is-active' : ''}`}
+                    onClick={() => {
+                      audio.playSfx('click');
+                      if (tab === 'archive') setArchiveFilter(id);
+                      else {
+                        setOwnershipFilter(id);
+                        setWikiPage(1);
+                        setShowShiny(chip === 'shiny' || (id === 'missingShiny' && chip !== 'hurt'));
+                        setShowHurt(chip === 'hurt');
+                      }
+                    }}
+                  >
+                    {label} <span className="tabular">({count})</span>
+                  </button>
+                );
+              })}
             </div>
 
             {tab === 'wiki' && (
@@ -579,7 +647,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   WebkitTextStroke: '0',
                 }}
               >
-                收集奖励{totalPendingRewards > 0 ? ` (${totalPendingRewards}可领!)` : ''}
+                收集奖励{totalPendingRewards > 0 ? ` (${totalPendingRewards})` : ''}
               </button>
             )}
           </div>
@@ -625,7 +693,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       </div>
 
       {/* TAB 1: 可玩图鉴 (ALL_SPECIES.length = 166) — PAGINATED 18/page */}
-      {tab === 'wiki' && (
+      {tab === 'wiki' && !showRewards && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 10, overflow: 'hidden' }}>
           {/* Left filter + paginated 3-col sprite grid */}
           <div
@@ -646,13 +714,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 type="text"
                 className="w24-dex-input"
                 value={wikiQuery}
-                onChange={(e) => setWikiQuery(e.target.value)}
+                aria-label="搜索精灵名或编号"
+                onChange={(e) => { setWikiQuery(e.target.value); setWikiPage(1); }}
                 placeholder="搜名字 / 编号..."
                 style={{ flex: 1, minWidth: 0 }}
               />
               <GhibliSelect
                 value={typeFilter}
-                onChange={(val) => setTypeFilter(val as ElementType | 'ALL')}
+                onChange={(val) => { setTypeFilter(val as ElementType | 'ALL'); setWikiPage(1); }}
                 ariaLabel="按属性筛选"
                 style={{ minWidth: 88, width: 88 }}
                 options={[
@@ -662,7 +731,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               />
               <GhibliSelect
                 value={metalFilter}
-                onChange={(val) => setMetalFilter(val as MetalFilter)}
+                onChange={(val) => { setMetalFilter(val as MetalFilter); setWikiPage(1); }}
                 ariaLabel="按星级筛选"
                 style={{ minWidth: 72, width: 72 }}
                 options={[
@@ -678,7 +747,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+                gridTemplateColumns: '1fr 1fr 1fr 1.24fr 1fr',
                 gap: 4,
                 flexShrink: 0,
               }}
@@ -688,7 +757,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   ['all', '全类', chipCounts.all],
                   ['legend', '传说', chipCounts.legend],
                   ['sanguo', '三国', chipCounts.sanguo],
-                  ['shiny', '异色', chipCounts.shiny],
+                  ['shiny', '异色图', chipCounts.shiny],
                   ['hurt', '残血', chipCounts.hurt],
                 ] as const
               ).map(([id, label, count]) => {
@@ -697,16 +766,19 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   <button
                     key={id}
                     type="button"
+                    aria-pressed={active}
+                    title={id === 'shiny' ? '只看有专属异色图的精灵，不限是否拥有' : undefined}
                     onClick={() => {
                       audio.playSfx('click');
                       setChip(id);
-                      setShowShiny(id === 'shiny');
+                      setWikiPage(1);
+                      setShowShiny(id === 'shiny' || (ownershipFilter === 'missingShiny' && id !== 'hurt'));
                       setShowHurt(id === 'hurt');
                     }}
                     style={{
                       padding: '3px 2px',
                       borderRadius: 6,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: 900,
                       background: active
                         ? id === 'shiny'
@@ -720,7 +792,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     }}
                   >
                     {label}
-                    <span className="tabular" style={{ opacity: active ? 0.85 : 0.72, marginLeft: 1 }}>
+                    <span className="tabular" style={{ marginLeft: 2 }}>
                       {count}
                     </span>
                   </button>
@@ -728,8 +800,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               })}
             </div>
 
-            {/* Paginated 3-col sprite grid (larger +35% sprite thumbnails!) */}
             <div
+              className="collection-grid"
               style={{
                 flex: 1,
                 minHeight: 0,
@@ -756,12 +828,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   <button
                     key={sp.id}
                     type="button"
-                    className={`w24-dex-card ${isSel ? 'is-selected' : ''}`}
+                    aria-pressed={isSel}
+                    ref={isSel ? selectedCardRef : null}
+                    className={`w24-dex-card collection-entry ${isSel ? 'is-selected' : ''}`}
                     onClick={() => {
                       audio.playSfx('click');
                       setSelectedId(sp.id);
                       setShowHurt(chip === 'hurt' && hasRealHurtArt(sp));
-                      setShowShiny(chip === 'shiny');
+                      setShowShiny(previewShiny);
                     }}
                     style={
                       !isSel && isCaught
@@ -780,34 +854,18 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         padding: '0 2px',
                       }}
                     >
-                      <span className="tabular" style={{ fontSize: 10.5, fontWeight: 800, color: '#8CCEF4' }}>
+                      <span className="tabular" style={{ fontSize: 12, fontWeight: 800, color: '#8CCEF4' }}>
                         #{sp.dexId}
                       </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                        {hasRealShinyArt(sp) && (
-                          <span
-                            title="五品异色形态"
-                            style={{
-                              width: 7,
-                              height: 7,
-                              borderRadius: '50%',
-                              background: '#4CE8FF',
-                              boxShadow: '0 0 5px #4CE8FF',
-                              display: 'inline-block',
-                            }}
-                          />
-                        )}
-                        {isCaught && (
-                          <svg width="10" height="9" viewBox="0 0 12 11" aria-label="已收服">
-                            <polygon points="6,0.8 11.2,10 0.8,10" fill="#FFD24C" stroke="#160502" strokeWidth="1.4" />
-                          </svg>
-                        )}
+                      <span className="collection-card-status">
+                        {ownedShinySet.has(sp.id) ? '五品' : isCaught ? '已收服' : ''}
                       </span>
                     </div>
                     <div
                       style={{
                         width: 68,
-                        height: 58,
+                        height: '100%',
+                        minHeight: 0,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -824,12 +882,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         onError={(e) => {
                           applyLocalAssetFallback(e.currentTarget);
                         }}
-                        style={{ maxWidth: 62, maxHeight: 56, objectFit: 'contain' }}
+                        style={{ maxWidth: 62, maxHeight: '100%', objectFit: 'contain' }}
                       />
                     </div>
                     <span
                       style={{
-                        fontSize: 11.5,
+                        fontSize: 13,
                         fontWeight: 900,
                         color: isSel ? '#FFF8CC' : isSeen ? '#EDF8FF' : '#8EB5D6',
                         lineHeight: 1.15,
@@ -852,6 +910,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   onClick={() => {
                     audio.playSfx('click');
                     setArchiveQuery('三国');
+                    setArchiveFilter('all');
                     setArchivePlayableOnly(false);
                     setTab('archive');
                   }}
@@ -872,15 +931,6 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 </button>
               )}
 
-              {pagedWiki.length === 0 && (
-                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 26, color: '#9BD4F6', fontSize: 13, fontWeight: 700 }}>
-                  {ownershipFilter === 'unowned'
-                    ? '当前筛选下没有未拥有的精灵！'
-                    : ownershipFilter === 'owned'
-                      ? '当前筛选下还没有已收服的精灵'
-                      : '没有找到匹配的精灵'}
-                </div>
-              )}
             </div>
 
             {/* Wiki Pagination bar */}
@@ -908,7 +958,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 ‹ 上页
               </button>
               <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: '#BCEEFF' }}>
-                {safeWikiPage}/{wikiTotalPages} 页 · 共 {filteredWiki.length} 只
+                {safeWikiPage}/{wikiTotalPages} 页 · 共 {filteredWiki.length} 种
               </span>
               <button
                 type="button"
@@ -925,7 +975,25 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             </div>
           </div>
 
-          {/* Right cobalt blue-steel hero spotlight card + <StatRadarChart> */}
+          {pagedWiki.length === 0 ? (
+            <div className="w24-dex-panel collection-empty">
+              <strong>
+                {ownershipFilter === 'missingShiny' && !missingShiny.length
+                  ? '所有五品都集齐啦！'
+                  : ownershipFilter === 'unowned' && caughtCount === ALL_SPECIES.length
+                    ? '趣丸图鉴全收服啦！'
+                    : '没有符合条件的精灵'}
+              </strong>
+              {ownershipFilter === 'unowned' && ownedShinySpeciesIds && missingShiny.length > 0 && (
+                <button type="button" className="flash-btn-green" onClick={openMissingShiny}>
+                  查看还缺的 {missingShiny.length} 种五品
+                </button>
+              )}
+              <button type="button" className="flash-btn-blue" onClick={resetWikiFilters}>
+                查看全部精灵
+              </button>
+            </div>
+          ) : (
           <div
             className="w24-dex-panel"
             style={{
@@ -994,7 +1062,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       : '#9AC2E4',
                 }}
               >
-                {caughtSet.has(selected.id) ? '已收服' : seenSet.has(selected.id) ? '已遇见' : '未拥有'}
+                {selectedStatus}
               </span>
             </div>
 
@@ -1006,7 +1074,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   width: 266,
                   flexShrink: 0,
                   padding: '5px 8px 5px',
-                  borderColor: showShiny ? '#6CEEFF' : showHurt ? '#FF7566' : '#3AA8F0',
+                  borderColor: showShiny ? '#6CEEFF' : viewingHurt ? '#FF7566' : '#3AA8F0',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
@@ -1014,114 +1082,17 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   gap: 2,
                 }}
               >
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center', flexShrink: 0, zIndex: 2 }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audio.playSfx('click');
-                      setShowShiny(false);
-                      setShowHurt(false);
-                    }}
-                    style={{
-                      padding: '2px 9px',
-                      borderRadius: 99,
-                      fontSize: 11.5,
-                      fontWeight: 900,
-                      background: !showShiny && !showHurt ? '#FFD24C' : '#082344',
-                      color: !showShiny && !showHurt ? '#1F0B02' : '#B8E8FF',
-                      border: '1.5px solid #041020',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    普通
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audio.playSfx('click');
-                      const next = !showShiny;
-                      setShowShiny(next);
-                      if (next && !selectedHasShinyHurt) {
-                        setShowHurt(false);
-                      }
-                    }}
-                    style={{
-                      padding: '2px 9px',
-                      borderRadius: 99,
-                      fontSize: 11.5,
-                      fontWeight: 900,
-                      background: showShiny
-                        ? 'linear-gradient(90deg, #FF74C7, #4CE8FF)'
-                        : '#082344',
-                      color: showShiny ? '#160502' : '#94EEFF',
-                      border: '1.5px solid #041020',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ★ 异色形态
-                  </button>
-                  {selectedHasHurt && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        audio.playSfx('click');
-                        const next = !showHurt;
-                        setShowHurt(next);
-                        if (next && !selectedHasShinyHurt) {
-                          setShowShiny(false);
-                        }
-                      }}
-                      style={{
-                        padding: '2px 9px',
-                        borderRadius: 99,
-                        fontSize: 11.5,
-                        fontWeight: 900,
-                        background: showHurt ? '#FF6B57' : '#082344',
-                        color: showHurt ? '#FFFDF6' : '#FFC2BA',
-                        border: '1.5px solid #041020',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      残血姿态
-                    </button>
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minHeight: 0,
-                    width: '100%',
-                    zIndex: 2,
-                  }}
-                >
+                {forms}
+                <div className="collection-small-art">
                   <DexSpriteStageImg
                     species={selected}
                     isShiny={showShiny}
-                    isHurt={showHurt}
+                    isHurt={viewingHurt}
                     maxSize={216}
                   />
+                  <PortraitButton name={selected.name} onOpen={() => setShowPortrait(true)} />
                 </div>
-
-                <div
-                  style={{
-                    fontSize: 11.5,
-                    fontWeight: 800,
-                    color: showShiny ? '#9AF2FF' : showHurt ? '#FFC2B8' : '#BCE6FF',
-                    textAlign: 'center',
-                    lineHeight: 1.25,
-                    zIndex: 2,
-                  }}
-                >
-                  {showHurt
-                    ? '体力较低 · 疲惫姿态'
-                    : showShiny
-                      ? `${selectedHasShinyPng ? '五品异色 · ' : ''}${selected.shinyNote ?? '五品彩虹皇冠'}`
-                      : `身高 ${selected.heightM}m · 体重 ${selected.weightKg}kg · 推荐${selected.recommendedNature}`}
-                </div>
+                <span className="collection-form-caption">{formCaption}</span>
               </div>
 
               {/* Official shared <StatRadarChart> */}
@@ -1236,13 +1207,16 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             {/* Deep Cobalt Bio & Obtain Tip Plate */}
             <div className="w24-dex-bio-plate">
               <div style={{ fontSize: 12.5, fontWeight: 700, lineHeight: 1.38, color: '#E8F6FF' }}>
-                {selected.bio}
+                {ownershipFilter === 'missingShiny'
+                  ? `想收集五品${selected.name}？已有伙伴可在「精灵道具」里使用品质胶囊，每颗升一品。`
+                  : selected.bio}
               </div>
               <div style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE478' }}>
-                栖息获取：{selected.obtainTip}
+                {selected.obtainTip}
               </div>
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -1250,9 +1224,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       {showRewards && (
         <div
           style={{
-            position: 'absolute',
-            inset: 8,
-            zIndex: 14,
+            flex: 1,
+            minHeight: 0,
             background: 'linear-gradient(180deg, #0C325E 0%, #05172E 100%)',
             border: '3px solid #6EE4FF',
             borderRadius: 10,
@@ -1269,7 +1242,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 图鉴收集奖励
               </span>
               <span className="tabular" style={{ fontSize: 13, fontWeight: 800, color: '#BCEEFF' }}>
-                已收服 {caughtCount} / {ALL_SPECIES.length} 种精灵
+                曾收服 {caughtCount} / {ALL_SPECIES.length} 种，进化或放生后仍保留记录
               </span>
             </div>
             <button
@@ -1282,70 +1255,56 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             </button>
           </div>
 
-          {/* 极品收集奖励 featured card: 每收服 1 只 5 品异色 +5,000 珍珠 */}
-          <div
-            className="w24-dex-panel"
-            style={{
-              padding: '10px 14px',
-              borderColor: '#4CE8FF',
-              background: 'linear-gradient(90deg, #321552 0%, #114378 52%, #24194A 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexShrink: 0,
-            }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 15, fontWeight: 900, color: '#8BF2FF' }}>
-                  极品收集奖励
-                </span>
-                <CrownStrip quality={5} isShiny size={15} />
+          {ownedShinySpeciesIds && (
+            <div className="w24-dex-panel collection-rewards">
+              <div>
+                <div className="collection-reward-count">
+                  <CrownStrip quality={5} isShiny size={15} />
+                  现有五品 {heldCount} / {ALL_SPECIES.length} 种
+                </div>
+                <div>随身和仓库一起算，同一种只算一次。</div>
+                <div>
+                  {claimedShinyCount >= ALL_SPECIES.length
+                    ? '所有五品收集奖励均已领取。'
+                    : `${claimedShinyCount > 0 ? `已领到 ${claimedShinyCount} 种，超过后` : ''}每多一种得 ${SHINY_BONUS_PEARLS.toLocaleString()} 珍珠。`}
+                </div>
               </div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: '#FFF4D6' }}>
-                每收服 1 只 5 品异色精灵，奖励{' '}
-                <strong style={{ color: '#FFE85E' }}>+{SHINY_BONUS_PEARLS.toLocaleString()} 珍珠</strong>！
-                {ownedShinySpeciesIds !== undefined && (
-                  <span className="tabular" style={{ marginLeft: 8, color: '#9FF2FF' }}>
-                    （当前拥有 {ownedShinyCount} 只五品异色）
+              {missingShiny.length > 0 ? (
+                <button
+                  type="button"
+                  className="collection-missing"
+                  onClick={openMissingShiny}
+                >
+                  查看还缺的 {missingShiny.length} 种
+                  <span>
+                    {missingShiny.slice(0, 2).map((sp) => sp.name).join('、')}
+                    {missingShiny.length > 2 && '…'}
                   </span>
-                )}
-              </div>
+                </button>
+              ) : (
+                <span className="collection-complete">五品已集齐</span>
+              )}
+              {onClaimShinyBonus && unclaimedShinyCount > 0 ? (
+                <button
+                  type="button"
+                  className="sn-btn-slant"
+                  onClick={() => {
+                    audio.playSfx('badge');
+                    onClaimShinyBonus();
+                  }}
+                  style={{ padding: '6px 16px', fontSize: 13, flexShrink: 0 }}
+                >
+                  领取 +{(unclaimedShinyCount * SHINY_BONUS_PEARLS).toLocaleString()}
+                </button>
+              ) : (
+                <span className="collection-redeemed">
+                  {claimedShinyCount > heldCount && claimedShinyCount < ALL_SPECIES.length
+                    ? '尚未超过已领种数'
+                    : claimedShinyCount > 0 ? '已领取' : '等你来收集'}
+                </span>
+              )}
             </div>
-            {onClaimShinyBonus && unclaimedShinyCount > 0 ? (
-              <button
-                type="button"
-                className="sn-btn-slant"
-                onClick={() => {
-                  audio.playSfx('badge');
-                  onClaimShinyBonus();
-                }}
-                style={{ padding: '6px 16px', fontSize: 13, flexShrink: 0 }}
-              >
-                领取 +{(unclaimedShinyCount * SHINY_BONUS_PEARLS).toLocaleString()}
-              </button>
-            ) : (
-              <span
-                className="tabular"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '5px 12px',
-                  borderRadius: 99,
-                  background: '#081B34',
-                  border: '1.5px solid #6FE6FF',
-                  color: '#D4F8FF',
-                  fontSize: 13,
-                  fontWeight: 900,
-                  flexShrink: 0,
-                }}
-              >
-                <PearlDot size={14} /> +5,000 / 只
-              </span>
-            )}
-          </div>
+          )}
 
           <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {POKEDEX_MILESTONES.map((m) => {
@@ -1356,7 +1315,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   key={m.count}
                   className="w24-dex-panel"
                   style={{
-                    padding: '9px 14px',
+                    padding: '6px 14px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -1442,7 +1401,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       )}
 
       {/* TAB 2: 462 全图鉴档案 — PAGINATED 30 rows/page, deep cobalt blue-steel table */}
-      {tab === 'archive' && (
+      {tab === 'archive' && !showRewards && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, overflow: 'hidden' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'nowrap' }}>
             <input
@@ -1450,6 +1409,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               className="w24-dex-input"
               value={archiveQuery}
               onChange={(e) => setArchiveQuery(e.target.value)}
+              aria-label="搜索档案名、编号或备注"
               placeholder="搜精灵名 / 编号 / 备注（如：三国）..."
               style={{ flex: 1, minWidth: 180, maxWidth: 280, height: 32 }}
             />
@@ -1469,20 +1429,22 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               onClick={() => {
                 audio.playSfx('click');
                 setArchivePlayableOnly((v) => !v);
+                if (archiveFilter === 'archiveOnly') setArchiveFilter('all');
               }}
-              title={`462 全图鉴档案中有 ${archivePlayableCount} 种岛上已实装精灵（另含 2 只特别编号名将，总计 ${ALL_SPECIES.length} 种）`}
+              aria-pressed={archivePlayableOnly}
               style={{ height: 32, padding: '0 12px', fontSize: 12.5, whiteSpace: 'nowrap' }}
             >
-              {archivePlayableOnly
-                ? `仅看岛上现身 (${archivePlayableCount})`
-                : `岛上现身 (${archivePlayableCount}/${FULL_DEX_TOTAL})`}
+              {archivePlayableOnly ? '查看全部档案' : `只看已登场 (${ARCHIVE_PLAYABLE.size})`}
             </button>
             <span className="tabular" style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 800, color: '#BCEEFF', whiteSpace: 'nowrap' }}>
               共 {filteredArchive.length} 条
             </span>
           </div>
 
-          <div className="w24-dex-panel" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+          <div className="collection-archive-note">
+            档案中有 {ARCHIVE_PLAYABLE.size} 种已登场{SPECIAL_SPECIES.length > 0 && `，另有 ${SPECIAL_SPECIES.length} 种特别编号（${SPECIAL_SPECIES.map((sp) => sp.name).join('、')}）`}，共可收服 {ALL_SPECIES.length} 种。仅有资料的不算入未收服。
+          </div>
+          <div key={safeArchivePage} className="w24-dex-panel" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr
@@ -1560,7 +1522,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         {e.star}
                       </td>
                       <td style={{ padding: '6px 10px', color: pid ? '#E2F3FF' : '#95BADB' }}>
-                        {e.note === '-' ? '趣丸岛精灵档案' : e.note}
+                        {e.note === '-' ? '趣丸岛精灵' : e.note}
                       </td>
                       <td style={{ padding: '6px 10px', textAlign: 'right' }}>
                         {pid ? (
@@ -1580,7 +1542,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                           </span>
                         ) : (
                           <span style={{ fontSize: 12, fontWeight: 700, color: '#6E95B8' }}>
-                            档案收录
+                            仅有资料
                           </span>
                         )}
                       </td>
@@ -1631,7 +1593,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       )}
 
       {/* TAB 3: 交互式属性小助手 */}
-      {tab === 'helper' && !showFullMatrix && (
+      {tab === 'helper' && !showRewards && !showFullMatrix && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10, overflow: 'hidden' }}>
           <div className="w24-dex-panel" style={{ padding: '10px 12px', flexShrink: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: '#BCEEFF', marginBottom: 8 }}>
@@ -1771,7 +1733,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       )}
 
       {/* Optional Full Matrix */}
-      {tab === 'helper' && showFullMatrix && (
+      {tab === 'helper' && !showRewards && showFullMatrix && (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 6, overflow: 'hidden' }}>
           <div
             style={{
