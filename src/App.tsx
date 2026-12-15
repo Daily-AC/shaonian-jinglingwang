@@ -104,6 +104,7 @@ import {
   grantHonorPoints,
   recordDailyTask,
   refreshDailyIfNeeded,
+  refreshSummonDay,
   resolveDailyActivityState,
   type SaveStore,
 } from './engine/save.ts';
@@ -2282,11 +2283,7 @@ export default function App() {
               train: { ...refreshed.v3.hunts.train, todayTries: 0, lastDay: nextDate },
               feast: { ...refreshed.v3.hunts.feast, todayTries: 0, lastDay: nextDate },
             },
-            summonCircle: {
-              ...refreshed.v3.summonCircle,
-              todayOffer: null,
-              lastSummonDay: '',
-            },
+            summonCircle: refreshSummonDay(refreshed.v3.summonCircle, nextDate),
             hotSpring: {
               ...refreshed.v3.hotSpring,
               monkeyCaughtToday: 0,

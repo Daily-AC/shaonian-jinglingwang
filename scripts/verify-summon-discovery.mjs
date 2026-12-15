@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAppServer } from '../dist-server/server/app.js';
+import { refreshDailyIfNeeded, refreshSummonDay } from '../src/engine/save.ts';
 import { V3_ROUTE_ENCOUNTER_POOLS } from '../dist-server/src/data/spritesV3Imported.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'island-discovery-'));
@@ -43,6 +44,18 @@ try {
   assert.equal(regular.result.mode, 'free');
   const used = r => r.quotaState.activities.summon_free.usedCount;
   assert.equal(used(regular), 1);
+  // An already-paid offer survives real midnight, including a page reopened
+  // after midnight. A completed or declined offer no longer occupies the circle.
+  const previous = structuredClone(regular.save);
+  previous.daily.dateKey = '2025-01-01';
+  previous.v3.summonCircle.lastSummonDay = previous.daily.dateKey;
+  const pending = previous.v3.summonCircle;
+  assert.deepEqual(refreshDailyIfNeeded(previous).v3.summonCircle, pending);
+  assert.deepEqual(refreshSummonDay(pending, '2025-01-02'), pending);
+  for (const flag of ['claimed', 'abandoned']) {
+    const finished = { ...pending, todayOffer: { ...pending.todayOffer, [flag]: true } };
+    assert.equal(refreshSummonDay(finished, '2025-01-02').todayOffer, null);
+  }
   assert.equal((await roll(regular.version, {}, 409)).error, 'OFFER_PENDING');
   assert.equal((await roll(regular.version, { tier: 'pearl' }, 409)).error, 'OFFER_PENDING');
   assert.deepEqual((await read()).save.v3.summonCircle.todayOffer, regular.result.offer);

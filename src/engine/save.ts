@@ -477,6 +477,14 @@ export function ensureV3State(save: SaveSlot): SaveSlot & { v3: V3SaveExtension 
 /** 兼容别名：迁移旧档至最新 V3 结构 */
 export const migrateSave = ensureV3State;
 
+// The server already debited this offer. A real calendar boundary must
+// refresh today's quota without replacing a pending partner from yesterday.
+export function refreshSummonDay(circle: V3SaveExtension['summonCircle'], nextDay: string) {
+  const offer = circle.todayOffer;
+  if (circle.lastSummonDay === nextDay || (offer && !offer.claimed && !offer.abandoned)) return circle;
+  return { ...circle, todayOffer: null, lastSummonDay: '' };
+}
+
 /** 将每日/每周/每月配额同步到目标虚拟日期 */
 function resetQuotasForDay(
   base: SaveSlot & { v3: V3SaveExtension },
@@ -550,10 +558,9 @@ function resetQuotasForDay(
     v3: {
       ...v3,
       hunts,
-      summonCircle:
-        forceSleepReset || v3.summonCircle.lastSummonDay !== nextDay
-          ? { ...v3.summonCircle, todayOffer: null, lastSummonDay: '' }
-          : v3.summonCircle,
+      summonCircle: forceSleepReset
+        ? { ...v3.summonCircle, todayOffer: null, lastSummonDay: '' }
+        : refreshSummonDay(v3.summonCircle, nextDay),
       hotSpring: {
         ...v3.hotSpring,
         monthKey: nextMonth,
