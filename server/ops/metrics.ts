@@ -135,17 +135,12 @@ export function normalizeRoute(rawPathOrRoute: string, method?: string): string 
     }
   }
 
-  const collapsed = rawPath.replace(/\/{2,}/g, '/');
-  const trimmed = collapsed.length > 1 ? collapsed.replace(/\/+$/, '') : collapsed || '/';
-  const parts = trimmed.split('/').filter(Boolean);
-
-  if (parts.length === 0) {
-    return resolvedMethod ? `${resolvedMethod} /` : '/';
-  }
-
+  // Only nonempty slash-delimited segments enter the classifier. The join
+  // below supplies the root slash even when the path contains no segments.
+  const parts = rawPath.split(/\/+/).filter(Boolean);
   const normalized: string[] = [];
-  for (let i = 0; i < parts.length && normalized.length < 8; i++) {
-    const rawSeg = parts[i] ?? '';
+  for (const [i, rawSeg] of parts.entries()) {
+    if (normalized.length >= 8) break;
     const seg = rawSeg.trim();
     const prev = (normalized[i - 1] ?? '').toLowerCase();
     const prev2 = (normalized[i - 2] ?? '').toLowerCase();
