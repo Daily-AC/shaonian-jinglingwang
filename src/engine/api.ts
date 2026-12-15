@@ -66,6 +66,7 @@ import type {
   TimersListResponse,
   TrainerPublicCard,
 } from '../../shared/protocol.ts';
+import type { LanternCommand, LanternReply } from '../../shared/lanternRoom.ts';
 import { selectSlotForEffects, withSlotVersion } from './slotEffects.ts';
 import type { SaveSlot } from '../data/types.ts';
 import { pageAccountHeaders } from './pageAccount.ts';
@@ -528,6 +529,18 @@ export function markServerMailRead(id: number): Promise<MarkServerMailReadRespon
 
 function requestSlotEffect<T>(slotIndex: 0 | 1 | 2 | undefined, url: string, init: RequestInit): Promise<T> {
   return withSlotVersion(slotIndex, (headers) => requestJson<T>(url, { ...init, headers }));
+}
+
+export function requestLanternRoom(
+  slotIndex: 0 | 1 | 2,
+  command: LanternCommand,
+  signal?: AbortSignal,
+): Promise<LanternReply> {
+  return requestSlotEffect(slotIndex, '/api/lantern/room', {
+    method: 'POST',
+    body: JSON.stringify({ ...command, slotIndex }),
+    signal,
+  });
 }
 
 // A verification read is not a character selection: do not rebind the

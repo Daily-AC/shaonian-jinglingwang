@@ -38,6 +38,7 @@ import {
   type StartUserTimerInput,
   type TelemetryBatchItem,
 } from './db.ts';
+import { LanternError, LanternRooms } from './lantern/rooms.ts';
 import { loadChangelog, renderUpdatesHtml } from './changelog.ts';
 import { RETIRED_SLOT_MESSAGE, RetiredSlotError } from './slotVersions.ts';
 import {
@@ -1137,6 +1138,10 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     now,
   });
 
+  const lantern = new LanternRooms(db, now);
+  const lanternPolls = new SlidingWindowRateLimiter(180, 60_000, now);
+  const lanternEntries = new SlidingWindowRateLimiter(12, 60_000, now);
+
   const pvpStore = new PvpStore(rawDb, { now });
   const pvpRooms = new PvpRoomManager({
     store: pvpStore,
@@ -1549,6 +1554,36 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         });
         return;
       }
+    }
+
+    if (method === 'POST' && pathname === '/api/lantern/room') {
+      // Read first so even a session replaced mid-upload cannot act on the room.
+      const body = await readJsonBody(req, 2048);
+      const user = requireActiveSession(req, res);
+      if (!user) return;
+      const slotIndex = parseSlotIndex(body.slotIndex);
+      if (expectedAccount !== String(user.id) || slotIndex === null || selectedVersion === undefined) {
+        sendJson(res, 412, { error: 'SLOT_RETIRED', message: RETIRED_SLOT_MESSAGE });
+        return;
+      }
+      const limits = body.action === 'create' || body.action === 'join' ? lanternEntries : lanternPolls;
+      const limit = limits.consume(String(user.id));
+      if (!limit.allowed) {
+        sendJson(res, 429, { error: 'RATE_LIMITED', message: '先休息一会儿再试吧。' },
+          { 'Retry-After': String(limit.retryAfterSec) });
+        return;
+      }
+      try {
+        const room = lantern.handle({
+          userId: user.id, sessionHash: hashSessionToken(extractAuthToken(req)!),
+          slotIndex, version: selectedVersion,
+        }, body);
+        sendJson(res, 200, { ok: true, room });
+      } catch (error) {
+        if (!(error instanceof LanternError)) throw error;
+        sendJson(res, error.status, { error: error.code, message: error.message });
+      }
+      return;
     }
 
     if (method === 'POST' && pathname === '/api/auth/logout') {
@@ -3235,6 +3270,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     }
     hub.announceShutdown();
     pvpRooms.dispose();
+    lantern.dispose();
     for (const [connId, ws] of activeSockets) {
       activeSockets.delete(connId);
       hub.removeClient(connId);
