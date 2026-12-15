@@ -15,16 +15,8 @@ import { assetUrl, extractCanonicalAssetPath, recordAssetLoadFailure, recordAsse
 const MAX_DECODED_IMAGES = 160;
 const IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|gif)$/i;
 
-interface DecodedEntry {
-  key: string;
-  img: HTMLImageElement;
-  resolvedUrl: string;
-  width: number;
-  height: number;
-  decodedAt: number;
-}
-
-const lruCache = new Map<string, DecodedEntry>();
+// Keys are canonical and the image itself owns its dimensions and source URL.
+const lruCache = new Map<string, HTMLImageElement>();
 const inflightMap = new Map<string, Promise<HTMLImageElement | null>>();
 
 let cacheHits = 0;
@@ -34,24 +26,20 @@ let decodeFailures = 0;
 
 function normalizeCacheKey(rawPathOrUrl: string): string {
   if (!rawPathOrUrl) return '';
-  const canonical = extractCanonicalAssetPath(rawPathOrUrl, true);
-  if (canonical) return canonical;
-  const clean = rawPathOrUrl.split(/[?#]/)[0] ?? rawPathOrUrl;
-  return clean;
+  return extractCanonicalAssetPath(rawPathOrUrl, true) ?? rawPathOrUrl.split(/[?#]/, 1)[0];
 }
 
-function isImagePath(rawPathOrUrl: string): boolean {
-  const clean = (rawPathOrUrl.split(/[?#]/)[0] ?? rawPathOrUrl).trim();
-  return IMAGE_EXT_RE.test(clean);
+function isImagePath(key: string): boolean {
+  return IMAGE_EXT_RE.test(key.trim());
 }
 
-function touchEntry(key: string, entry: DecodedEntry): void {
+function touchEntry(key: string, image: HTMLImageElement): void {
   lruCache.delete(key);
-  lruCache.set(key, entry);
-  while (lruCache.size > MAX_DECODED_IMAGES) {
-    const oldestKey = lruCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    lruCache.delete(oldestKey);
+  lruCache.set(key, image);
+  // Each insertion grows this bounded map by at most one entry.
+  if (lruCache.size > MAX_DECODED_IMAGES) {
+    const [oldest] = lruCache.keys();
+    lruCache.delete(oldest);
   }
 }
 
@@ -63,10 +51,10 @@ export function getDecodedImage(pathOrUrl: string): HTMLImageElement | null {
   const key = normalizeCacheKey(pathOrUrl);
   if (!key) return null;
   const hit = lruCache.get(key);
-  if (hit && hit.img.complete && hit.img.naturalWidth > 0) {
+  if (hit && hit.complete && hit.naturalWidth > 0) {
     cacheHits += 1;
     touchEntry(key, hit);
-    return hit.img;
+    return hit;
   }
   cacheMisses += 1;
   return null;
@@ -75,9 +63,8 @@ export function getDecodedImage(pathOrUrl: string): HTMLImageElement | null {
 /** Check if an image path is already decoded and hot in memory without altering stats. */
 export function hasDecodedImage(pathOrUrl: string): boolean {
   const key = normalizeCacheKey(pathOrUrl);
-  if (!key) return false;
   const hit = lruCache.get(key);
-  return Boolean(hit && hit.img.complete && hit.img.naturalWidth > 0);
+  return Boolean(hit && hit.complete && hit.naturalWidth > 0);
 }
 
 /**
@@ -87,14 +74,7 @@ export function rememberDecodedImage(pathOrUrl: string, img: HTMLImageElement): 
   if (typeof window === 'undefined' || !img.complete || img.naturalWidth <= 0) return;
   const key = normalizeCacheKey(pathOrUrl);
   if (!key || !isImagePath(key)) return;
-  touchEntry(key, {
-    key,
-    img,
-    resolvedUrl: img.currentSrc || img.src,
-    width: img.naturalWidth,
-    height: img.naturalHeight,
-    decodedAt: Date.now(),
-  });
+  touchEntry(key, img);
 }
 
 /**
@@ -111,10 +91,10 @@ export function predecodeImage(pathOrUrl: string): Promise<HTMLImageElement | nu
   }
 
   const existing = lruCache.get(key);
-  if (existing && existing.img.complete && existing.img.naturalWidth > 0) {
+  if (existing && existing.complete && existing.naturalWidth > 0) {
     cacheHits += 1;
     touchEntry(key, existing);
-    return Promise.resolve(existing.img);
+    return Promise.resolve(existing);
   }
 
   const inflight = inflightMap.get(key);
@@ -134,14 +114,7 @@ export function predecodeImage(pathOrUrl: string): Promise<HTMLImageElement | nu
       }
       recordAssetLoadSuccess(img.currentSrc || resolvedUrl);
       decodeSuccesses += 1;
-      touchEntry(key, {
-        key,
-        img,
-        resolvedUrl: img.currentSrc || resolvedUrl,
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-        decodedAt: Date.now(),
-      });
+      touchEntry(key, img);
       resolve(img);
     };
 
@@ -155,14 +128,7 @@ export function predecodeImage(pathOrUrl: string): Promise<HTMLImageElement | nu
           const finalize = () => {
             if (retry.naturalWidth > 0) {
               decodeSuccesses += 1;
-              touchEntry(key, {
-                key,
-                img: retry,
-                resolvedUrl: retry.currentSrc || key,
-                width: retry.naturalWidth,
-                height: retry.naturalHeight,
-                decodedAt: Date.now(),
-              });
+              touchEntry(key, retry);
               resolve(retry);
             } else {
               decodeFailures += 1;
@@ -208,7 +174,7 @@ export async function predecodeBatch(
   paths: readonly string[],
   concurrency = 4,
 ): Promise<number> {
-  if (typeof window === 'undefined' || paths.length === 0) return 0;
+  if (typeof window === 'undefined') return 0;
   const unique: string[] = [];
   const seen = new Set<string>();
   for (const p of paths) {
@@ -219,15 +185,12 @@ export async function predecodeBatch(
   }
   if (unique.length === 0) return 0;
 
-  let cursor = 0;
+  // A shared iterator reserves each request synchronously before a worker awaits it.
+  const pending = unique.values();
   let loaded = 0;
   const workerCount = Math.max(1, Math.min(concurrency, unique.length));
   const workers = Array.from({ length: workerCount }, async () => {
-    while (cursor < unique.length) {
-      const idx = cursor;
-      cursor += 1;
-      const item = unique[idx];
-      if (!item) continue;
+    for (const item of pending) {
       const img = await predecodeImage(item);
       if (img) loaded += 1;
     }
@@ -338,9 +301,9 @@ export function getPerfSnapshot(): PerfSnapshot {
   const sum = frameDeltas.reduce((acc, v) => acc + v, 0);
   const avg = sum / frameDeltas.length;
   const sorted = [...frameDeltas].sort((a, b) => a - b);
-  const p95Idx = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95));
-  const p95 = sorted[p95Idx] ?? avg;
-  const fps = avg > 0 ? Math.min(120, Math.round(1000 / avg)) : 60;
+  // Only finite, positive deltas enter this nonempty frame window.
+  const p95 = sorted[Math.floor(sorted.length * 0.95)];
+  const fps = Math.min(120, Math.round(1000 / avg));
   return {
     running: perfRunning,
     fps,
