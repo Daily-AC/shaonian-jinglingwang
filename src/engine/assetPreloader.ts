@@ -15,6 +15,7 @@ import { SPECIES, getSpriteAssetPath } from '../data/sprites.ts';
 import { predecodeImage } from './assetCache.ts';
 import {
   ASSET_VERSION,
+  assetUrl,
   extractCanonicalAssetPath,
   getAssetCandidates,
   getMirrorHealthSummary,
@@ -292,11 +293,14 @@ function saveCachedEntryBytes(updates: Map<string, number>): void {
   }
 }
 
+function stripMediaSuffix(path: string): string {
+  return path.split(/[?#]/, 1)[0];
+}
+
 function normalizeCanonicalPath(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const qIdx = trimmed.search(/[?#]/);
-  const clean = qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed;
+  const clean = stripMediaSuffix(trimmed);
   if (clean.startsWith('./assets/')) return clean;
   if (clean.startsWith('/assets/')) return `.${clean}`;
   const recovered = extractCanonicalAssetPath(clean, false);
@@ -305,7 +309,7 @@ function normalizeCanonicalPath(raw: string): string | null {
 
 function toSameOriginPathname(urlOrPath: string): string | null {
   if (typeof window === 'undefined' || !window.location?.href) {
-    const clean = urlOrPath.split(/[?#]/)[0] ?? '';
+    const clean = stripMediaSuffix(urlOrPath);
     if (clean.startsWith('./assets/')) return clean.slice(1);
     if (clean.startsWith('/assets/')) return clean;
     return null;
@@ -335,7 +339,7 @@ function toSameOriginCacheRequest(urlOrPath: string): Request | null {
 }
 
 function inferFallbackMime(urlOrPath: string): string {
-  const clean = (urlOrPath.split(/[?#]/)[0] ?? '').toLowerCase();
+  const clean = stripMediaSuffix(urlOrPath).toLowerCase();
   const dot = clean.lastIndexOf('.');
   if (dot >= 0) {
     const mime = FALLBACK_MIME_BY_EXT[clean.slice(dot)];
@@ -345,7 +349,7 @@ function inferFallbackMime(urlOrPath: string): string {
 }
 
 function displayLabelForPath(canonPath: string): string {
-  return canonPath.startsWith('./assets/') ? canonPath.slice('./assets/'.length) : canonPath;
+  return canonPath.replace(/^\.\/assets\//, '');
 }
 
 function notifySwAssetVersion(version: string): void {
@@ -433,9 +437,7 @@ function isEntryCached(
   ) {
     return false;
   }
-  const candidates = getAssetCandidates(canonPath);
-  const primaryCand = candidates[0] ?? canonPath;
-  const primaryPathname = toSameOriginPathname(primaryCand);
+  const primaryPathname = toSameOriginPathname(assetUrl(canonPath));
   const canonicalPathname = toSameOriginPathname(canonPath);
   return Boolean(
     (primaryPathname && cachedPathnames.has(primaryPathname)) ||
@@ -457,7 +459,7 @@ function linkAbortSignals(
     }
   }
   const timer =
-    typeof globalThis.setTimeout === 'function'
+    !controller.signal.aborted && typeof globalThis.setTimeout === 'function'
       ? globalThis.setTimeout(() => controller.abort(), timeoutMs)
       : null;
 
@@ -472,7 +474,7 @@ function linkAbortSignals(
 }
 
 function warmDecodedImage(url: string): Promise<void> {
-  if (typeof Image === 'undefined' || !IMAGE_EXT_RE.test(url.split(/[?#]/)[0] ?? '')) {
+  if (typeof Image === 'undefined' || !IMAGE_EXT_RE.test(stripMediaSuffix(url))) {
     return Promise.resolve();
   }
   return predecodeImage(url).then(() => undefined);
@@ -481,20 +483,20 @@ function warmDecodedImage(url: string): Promise<void> {
 async function fetchAndCacheAsset(
   canonPath: string,
   cache: Cache | null,
-  opts: { signal?: AbortSignal; decodeImage?: boolean; timeoutMs?: number } = {},
+  opts: { signal?: AbortSignal; decodeImage?: boolean; timeoutMs?: number },
 ): Promise<{ ok: boolean; aborted: boolean; networkBytes: number; stored: boolean }> {
   const candidates = getAssetCandidates(canonPath);
   const timeoutMs = opts.timeoutMs ?? FILE_FETCH_TIMEOUT_MS;
 
   for (const url of candidates) {
-    if (opts.signal?.aborted) {
-      return { ok: false, aborted: true, networkBytes: 0, stored: false };
-    }
     const mirrorId = identifyMirrorFromUrl(url);
     const isExternal = Boolean(mirrorId && mirrorId !== 'origin');
     const linked = linkAbortSignals(timeoutMs, opts.signal);
 
     try {
+      if (linked.controller.signal.aborted) {
+        return { ok: false, aborted: true, networkBytes: 0, stored: false };
+      }
       const res = await fetch(url, {
         method: 'GET',
         mode: isExternal ? 'cors' : 'same-origin',
@@ -880,13 +882,13 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
   const computeSpeedBps = (ts: number): number => {
     if (networkBytes === 0) return 0;
     const cutoff = ts - SPEED_WINDOW_MS;
-    while (speedSamples.length > 0 && (speedSamples[0]?.ts ?? 0) < cutoff) {
+    while (speedSamples.length > 0 && speedSamples[0].ts < cutoff) {
       speedSamples.shift();
     }
     if (speedSamples.length === 0) return 0;
     let sum = 0;
     for (const s of speedSamples) sum += s.bytes;
-    const oldest = speedSamples[0]?.ts ?? ts;
+    const oldest = speedSamples[0].ts;
     const spanSec = Math.max(0.25, (ts - oldest) / 1000);
     return Math.round(sum / spanSec);
   };
@@ -922,7 +924,7 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
     };
   };
 
-  const maybeEmitProgress = (force = false) => {
+  const maybeEmitProgress = (force: boolean) => {
     if (!onProgress) return;
     const ts = nowMs();
     if (force || emitEveryItem || ts - lastEmitTs >= PROGRESS_THROTTLE_MS) {
@@ -962,10 +964,7 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
 
       const runWorker = async () => {
         while (!signal?.aborted && !cacheSignal.aborted) {
-          const idx = cursor;
-          cursor += 1;
-          if (idx >= toFetch.length) return;
-          const item = toFetch[idx];
+          const item = toFetch[cursor++];
           if (!item) return;
 
           currentFile = displayLabelForPath(item.path);
@@ -1004,7 +1003,7 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
 
     // A pending Cache.put can succeed on a detached cache after deletion.
     if (cacheSignal.aborted) return makeSnapshot(false);
-    if (verifiedManifestBytes.size > 0 && cache) {
+    if (cache) {
       saveCachedEntryBytes(verifiedManifestBytes);
     }
 
@@ -1054,10 +1053,6 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
 
   const sleep = (ms: number): Promise<void> =>
     new Promise((resolve) => {
-      if (cancelled) {
-        resolve();
-        return;
-      }
       const wake = () => {
         clearTimeout(timer);
         pendingTimers.delete(timer);
@@ -1141,10 +1136,7 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
       const runWorker = async () => {
         while (!cancelled) {
           if (!(await waitUntilResumed())) return;
-          const idx = cursor;
-          cursor += 1;
-          if (idx >= missing.length) return;
-          const entry = missing[idx];
+          const entry = missing[cursor++];
           if (!entry) return;
 
           const res = await fetchAndCacheAsset(entry.path, cache, {
@@ -1168,9 +1160,7 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
 
       // A cache clear may have cancelled a worker during its idle yield.
       if (cancelled) return;
-      if (verifiedBytes.size > 0) {
-        saveCachedEntryBytes(verifiedBytes);
-      }
+      saveCachedEntryBytes(verifiedBytes);
       if (writeFailed || failures === 0) {
         setPackReadyMarker('multiplayer', writeFailed ? null : manifest.version);
       }
