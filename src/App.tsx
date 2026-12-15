@@ -3037,6 +3037,7 @@ export default function App() {
         weather: m.weather,
         bgImage: m.bgImage,
         canCatch: true,
+        allowGentleStrike: !isCaptureTutorial,
         canEscape: !isCaptureTutorial,
       };
       setActiveModal(null);
