@@ -4816,3 +4816,50 @@
   background: linear-gradient(180deg, #FFFDF0 0%, #FFE07D 100%);
   border-color: #9E1F10;
 }
+
+/* One in-world door after a trainer has befriended a wild companion. */
+.festival-door {
+  position: absolute;
+  z-index: var(--z-float);
+  left: 13px;
+  top: 236px;
+  width: 96px;
+  min-height: 108px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #fff7c8;
+  pointer-events: auto;
+}
+.festival-door span {
+  width: 77px;
+  height: 77px;
+  background: no-repeat 0 50% / 300% 100%;
+  filter: drop-shadow(0 3px 1px #190f3e) drop-shadow(0 0 7px #ffdc78);
+  transform-origin: 50% 5%;
+  animation: island-windchime 3.8s ease-in-out infinite;
+}
+.festival-door span[data-lit="true"] { background-position-x: 100%; }
+.festival-door b {
+  margin-top: -6px;
+  padding: 3px 10px;
+  border-radius: 17px;
+  position: relative;
+  background: #482452;
+  border: 2px solid #ffda70;
+  box-shadow: 0 2px 0 #201331;
+  line-height: 1.2;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: .5px;
+  white-space: nowrap;
+}
+.festival-door:hover span { filter: brightness(1.22) drop-shadow(0 0 12px #ffdc78); }
+@keyframes island-windchime {
+  0%,100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .festival-door span { animation: none; }
+}

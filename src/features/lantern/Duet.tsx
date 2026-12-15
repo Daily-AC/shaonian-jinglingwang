@@ -1,0 +1,109 @@
+import React, {useEffect,useState} from 'react';
+import {Copy, Users} from 'lucide-react';
+import type {Lamp} from '../../../shared/lanternGame.ts';
+import {lanternWatch} from '../../../shared/lanternGame.ts';
+import type {LanternRoom} from '../../../shared/lanternRoom.ts';
+import type {Street} from '../../../shared/festival.ts';
+import {getSpecies} from '../../data/sprites.ts';
+import {audio} from '../../engine/audio.ts';
+import {useLanternRoom} from './useLanternRoom.ts';
+import {WatchBoard} from './Play.tsx';
+import {TakePhoto} from './Postcard.tsx';
+import {Friend,Storm, type Portrait} from './FestivalArt.tsx';
+import {Stars} from './Stars.tsx';
+
+interface Props {
+  slotIndex: 0 | 1 | 2;
+  version?: number;
+  uid: string;
+  companion: Portrait;
+  street: Street;
+  back: () => void;
+  sound: (n:Lamp) => void;
+  selectPet: () => void;
+}
+
+function PairStage({room, companion, selectPet}: {room: LanternRoom | null; companion:Portrait;selectPet:()=>void}) {
+  const me=room?.members[room.side]??companion;
+  const partner=room?.members[room.side===1?0:1];
+  return <>
+    <div className="lf-actor lf-player">
+      <Friend pet={me} height={163}/>
+      {room?<b>你 · {getSpecies(me.speciesId).name}</b>:<button className="lf-label" onClick={selectPet}>换搭档</button>}
+    </div>
+    <div className="lf-actor lf-visitor">
+      {partner?<><Friend pet={partner} height={163} right/><b>同伴 · {getSpecies(partner.speciesId).name}</b></>:<Storm/>}
+    </div>
+  </>;
+}
+
+export function Duet({slotIndex,version,uid,companion,street,back,sound,selectPet}:Props) {
+  const {room,busy,error,create,join,choose,leave,rematch}=useLanternRoom({slotIndex,version,enabled:true});
+  const [code,setCode]=useState('');
+  const [copied,setCopied]=useState('');
+  const [leaving,setLeaving]=useState(false);
+  const waiting=room?.phase==='waiting';
+  const playing=room?.phase==='playing';
+  const won=room?.phase==='won';
+  const done=won||room?.phase==='lost';
+  const mine=room?.pending[room.side]??null;
+  const theirs=room?.pending[room.side===0?1:0]??null;
+  const rematched=room?.rematchReady?.[room.side];
+  useEffect(()=>{
+    if(leaving&&!busy){
+      setLeaving(false);
+      if(!room)back();
+    }
+  },[leaving,busy,room,back]);
+  useEffect(()=>{
+    if(won)audio.playSfx('victoryFanfare');
+  },[won]);
+  const exit=()=>{
+    if(!room){back();return;}
+    setLeaving(true);void leave();
+  };
+  const copy=async()=>{
+    if(!room)return;
+    try{await navigator.clipboard.writeText(room.code);setCopied('房号已复制')}catch{setCopied('记下这六位数字吧')}
+  };
+  return <>
+    <PairStage room={room} companion={companion} selectPet={selectPet}/>
+    {error&&<div className="lf-sync-hint" role="alert">{error}</div>}
+    {!room&&<div className="lf-panel lf-duet">
+      <h2>两个人，一起守灯</h2>
+      <p>约上另一位训练师，各带一只伙伴。五回合里，把三盏灯都点满。</p>
+      <button className="lf-action" disabled={busy} onClick={()=>void create(uid)}><Users/>开房间</button>
+      <form onSubmit={e=>{e.preventDefault();if(!busy&&code.length===6)void join(code,uid)}}>
+        <input value={code} maxLength={6} inputMode="numeric" autoComplete="off" placeholder="输入六位房号"
+          aria-label="六位房号" onChange={e=>setCode(e.currentTarget.value.replace(/[^0-9]/g,'').slice(0,6))}/>
+        <button className="lf-action lf-secondary" disabled={busy || code.length!==6}>加入</button>
+      </form>
+      <button className="lf-plain" onClick={back}>回街口</button>
+    </div>}
+    {room&&waiting&&<div className="lf-panel lf-duet">
+      <h2>把房号告诉搭档</h2>
+      <strong className="lf-code" data-room-code>{room.code}</strong>
+      <p>让朋友打开「春雷灯会」里的「双人守灯」，输入房号。十分钟没动静，房间就会散场。</p>
+      <div className="lf-actions"><button className="lf-action lf-secondary" disabled={busy} onClick={exit}>离开房间</button>
+        <button className="lf-action" onClick={copy}><Copy/>{copied||'复制房号'}</button></div>
+    </div>}
+    {room&&playing&&<WatchBoard seed={room.seed} moves={room.moves} key={room.gameId} mine={mine}
+      theirs={theirs} busy={busy} pair onTap={i=>{sound(i);void choose(i)}}
+      extra={<button className="lf-link" onClick={exit} disabled={busy}>离开房间</button>}/>}
+    {room&&done&&<div className="lf-panel lf-duet" data-duet-result={room.phase}>
+      <h2>{won?'整条街都亮啦！':'风又吹来了'}</h2>
+      {won&&<Stars count={lanternWatch(room.seed,room.moves).stars}/>}
+      <p>{room.peerLeft?'搭档已经先回去了。':rematched?'等搭档也准备好，就能再守一轮。':
+        room.rematchReady?.[room.side===0?1:0]?'搭档想再来一局！':won?'挂好最后一盏灯，和搭档一起留个影吧。':'分开点，照顾好起风的那一盏。'}</p>
+      <div className="lf-actions">
+        {won&&room.members[1]&&<TakePhoto street={street} pair={[room.members[0],room.members[1]]} caption="双人守灯"/>}
+        {!room.peerLeft&&<button className="lf-action" disabled={busy || rematched} onClick={()=>void rematch()}>{rematched?'已准备':'再来一局'}</button>}
+      </div>
+      <button className="lf-plain" onClick={exit} disabled={busy}>离开房间</button>
+    </div>}
+    {room?.phase==='left'&&<div className="lf-panel lf-duet"><h2>搭档已经离开</h2>
+      <p>可以回去找另一位朋友，也能和自己的伙伴一起守灯。</p>
+      <button className="lf-action" onClick={exit} disabled={busy}>回街口</button>
+    </div>}
+  </>;
+}

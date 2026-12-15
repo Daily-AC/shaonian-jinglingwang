@@ -11,6 +11,7 @@ declare global {
 }
 import { HandPaintedIcon } from './components/Icons.tsx';
 import { HomeHud, type ActiveModal } from './components/HomeHud.tsx';
+import { canVisitFestival, festivalProgress } from '../shared/festival.ts';
 import { HD_HEIGHT, HD_WIDTH, computeStageScale } from './engine/stageScale.ts';
 import {
   PRIVATE_SOLO_MAPS,
@@ -234,6 +235,10 @@ import {
 } from './components/RewardCelebrationModal.tsx';
 
 // 首屏（启动页、登录、选服、选宠、大地图）之外的界面按需加载，首屏画出来后空闲时预取
+const Festival = lazyComponent(
+  () => import('./features/lantern/Festival.tsx').then(m => m.Festival),
+  { label: '正在前往春雷灯会', sublabel: '电咩咩在桥边等你' },
+);
 const loadBattleStage = () => import('./components/BattleStage.tsx');
 const loadBattleV2Adapter = () => import('./components/BattleV2Adapter.tsx');
 const loadWorldMapModal = () => import('./components/WorldMapModal.tsx');
@@ -602,7 +607,7 @@ type SocialActiveModal =
   | { kind: 'friends'; visitQuwanId?: string; visitNickname?: string }
   | { kind: 'leaderboard' };
 
-type AppActiveModal = ActiveModal | SocialActiveModal;
+type AppActiveModal = ActiveModal | SocialActiveModal | { kind: 'lantern' };
 
 /** App 只关心联机状态、同图人数与聊天消息流变化；别人走路的位置变化不重渲染整棵树 */
 function isSameMultiplayerShape(a: MultiplayerSnapshot, b: MultiplayerSnapshot): boolean {
@@ -2739,6 +2744,7 @@ export default function App() {
   );
 
   const currentMap = save ? MAPS[save.mapId] : MAPS.home;
+  const festivalRecord = useMemo(() => save ? festivalProgress(save) : null, [save]);
 
   const tutorialStep = useMemo(() => computeTutorialStep(save), [save]);
   const unlockedSet = useMemo(() => getUnlockedFeatures(tutorialStep), [tutorialStep]);
@@ -5195,7 +5201,7 @@ export default function App() {
   // Global keyboard shortcuts inside world view
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (sessionLock || showMandatoryUpdateModal) return;
+      if (sessionLock || showMandatoryUpdateModal || activeModal?.kind === 'lantern') return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
@@ -7998,6 +8004,21 @@ export default function App() {
                   </>
                 );
               })()}
+
+              {authUser && !sessionLock && !battle && !dialogue && !activeModal && !loadingState &&
+                !assetLoading && !megaCinema && !showChatDrawer && !save.isDemoMemory && canVisitFestival(save) && (
+                <button className="festival-door" type="button" aria-label="春雷灯会" title="和伙伴一起点亮春雷市"
+                  onClick={() => { audio.playSfx('pageFlip'); setActiveModal({ kind: 'lantern' }); }}>
+                  <span aria-hidden="true" data-lit={Boolean(festivalRecord?.songs[0])} style={{ backgroundImage: 'url(./assets/sprites/festival-lanterns.webp)' }} />
+                  <b>春雷灯会</b>
+                </button>
+              )}
+
+              {activeModal?.kind === 'lantern' && authUser && !sessionLock && canVisitFestival(save) && (
+                <Festival key={save.createdAt + '-' + save.slotIndex} save={save}
+                  version={syncSnap.versions[save.slotIndex]} bridge={authoritativeAction}
+                  muted={muted} onToggleMute={handleToggleMute} onClose={() => setActiveModal(null)} />
+              )}
 
               {/* HIGH-JUICE BATTLE STAGE (V2 PixiJS+GSAP unified upgrade across all 12 modes, with instant classic fallback) */}
               {battle && effectiveBattleConfig && (
