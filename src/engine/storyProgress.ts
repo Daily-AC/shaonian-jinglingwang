@@ -366,7 +366,8 @@ export function completeStoryEpisode(
 
   const alreadyCompleted = progress.completedEpisodeIds.includes(episodeId);
   const alreadyClaimed = progress.claimedRewardEpisodeIds.includes(episodeId);
-  const shouldClaim = opts?.markRewardClaimed !== false && Boolean(ep.reward) && !alreadyClaimed;
+  const reward = ep.reward ?? null;
+  const shouldClaim = opts?.markRewardClaimed !== false && Boolean(reward) && !alreadyClaimed;
 
   const completedSet = new Set([...progress.completedEpisodeIds, episodeId]);
   const claimedSet = new Set(progress.claimedRewardEpisodeIds);
@@ -410,7 +411,7 @@ export function completeStoryEpisode(
   return {
     progress: updated,
     rewardGranted: shouldClaim,
-    reward: shouldClaim ? ep.reward ?? null : null,
+    reward: shouldClaim ? reward : null,
     alreadyCompleted,
     alreadyClaimed,
     nextEpisodeId: nextEp?.id ?? null,
