@@ -273,9 +273,7 @@ export async function createRig2DInstance(
     if (visited.has(id)) return;
     const rt = partMap.get(id);
     if (!rt) return;
-    if (rt.spec.parent && partMap.has(rt.spec.parent)) {
-      visit(rt.spec.parent);
-    }
+    if (rt.spec.parent) visit(rt.spec.parent);
     visited.add(id);
     topoOrder.push(rt);
   };
@@ -301,7 +299,6 @@ export async function createRig2DInstance(
   let destroyed = false;
 
   const localAngles = new Map<string, number>();
-  const localOffsetX = new Map<string, number>();
   const localOffsetY = new Map<string, number>();
   const localScaleX = new Map<string, number>();
   const localScaleY = new Map<string, number>();
@@ -423,7 +420,6 @@ export async function createRig2DInstance(
 
       // Clear local pose tables
       localAngles.clear();
-      localOffsetX.clear();
       localOffsetY.clear();
       localScaleX.clear();
       localScaleY.clear();
@@ -521,7 +517,6 @@ export async function createRig2DInstance(
       for (const rt of topoOrder) {
         const id = rt.spec.id;
         const lRot = localAngles.get(id) ?? 0;
-        const lOffX = localOffsetX.get(id) ?? 0;
         const lOffY = localOffsetY.get(id) ?? 0;
         const lSx = localScaleX.get(id) ?? 1;
         const lSy = localScaleY.get(id) ?? 1;
@@ -535,7 +530,7 @@ export async function createRig2DInstance(
           const pSy = localScaleY.get(parentId) ?? 1;
           const cos = Math.cos(pRot);
           const sin = Math.sin(pRot);
-          const rx = (rt.restLocalX + lOffX) * pSx;
+          const rx = rt.restLocalX * pSx;
           const ry = (rt.restLocalY + lOffY) * pSy;
           const wx = px + rx * cos - ry * sin;
           const wy = py + rx * sin + ry * cos;
@@ -549,7 +544,7 @@ export async function createRig2DInstance(
           rt.node.rotation = wRot;
           rt.node.scale.set(lSx, lSy);
         } else {
-          const wx = rt.restLocalX + lOffX;
+          const wx = rt.restLocalX;
           const wy = rt.restLocalY + lOffY;
           worldX.set(id, wx);
           worldY.set(id, wy);
