@@ -777,7 +777,7 @@ export async function mountBattleStage(
             shake: props.getScreenShake() && !qualityState.reducedMotionActive,
             actionTimeline,
             getDefender: () => enemySlot?.visual ?? null,
-            getPartner: () => playerSlot?.visual ?? null,
+            getPartner: () => playerSlot && playerSlot.visual,
             loadBallTexture: (p) => loadV2Texture(p),
             onTimelineReady,
           },

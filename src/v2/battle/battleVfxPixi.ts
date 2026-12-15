@@ -202,6 +202,7 @@ function addCameraTraumaShake(
   tl.to(cameraRoot, { x: 0, y: 0, duration: 0.05, ease: 'power2.out' }, atSec + steps * stepDur);
 }
 
+// Only close-ups and signature attacks reach this point. Both require full motion and additive blending.
 function spawnAnimeSpeedlines(
   layer: Container,
   tl: gsap.core.Timeline,
@@ -210,10 +211,7 @@ function spawnAnimeSpeedlines(
   cy: number,
   color: number,
   duration: number,
-  reduced: boolean,
-  useAddBlend: boolean,
 ): void {
-  if (reduced || !useAddBlend) return;
   const lines = new Graphics();
   const rays = 16;
   for (let i = 0; i < rays; i += 1) {
@@ -232,7 +230,7 @@ function spawnAnimeSpeedlines(
       ])
       .fill({ color: i % 3 === 0 ? 0xffffff : color, alpha: 0.23 });
   }
-  if (useAddBlend) lines.blendMode = 'add';
+  lines.blendMode = 'add';
   lines.alpha = 0;
   layer.addChild(lines);
 
@@ -1103,7 +1101,7 @@ export async function playBattleAttackChoreography(
 
       // Colossal 5-frame nuclear inferno detonation sequence (Frames 3..7) right on real defender
       spawnChariot8FrameBurst(ctx, tl, impactAt, dx, dy - 12, 1.56, isShinyPurpleFire, 3, 7, 0.086);
-      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, colors.mid, 0.48, reduced, useAddBlend);
+      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, colors.mid, 0.48);
       spawnPedestalShock(ctx, tl, impactAt, dbX, dbY, 1.14, colors.mid);
       spawnEmberParticles(ctx.vfxLayer, tl, impactAt, dx, dy, colors, Math.max(10, Math.round(28 * particleScale)), 180, useAddBlend);
 
@@ -1216,7 +1214,7 @@ export async function playBattleAttackChoreography(
         tl.to(finB, { x: dx + 20, duration: 0.09, ease: 'power3.in' }, hit3 - 0.09);
         tl.to([finR, finB], { alpha: 0, duration: 0.24 }, hit3 + 0.24);
       }
-      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, hit3 - 0.02, dx, dy, 0xf97316, 0.48, reduced, useAddBlend);
+      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, hit3 - 0.02, dx, dy, 0xf97316, 0.48);
       spawnPedestalShock(ctx, tl, hit3, dbX, dbY, 1.16, 0xf97316);
       spawnEmberParticles(ctx.vfxLayer, tl, hit3, dx, dy, colors, Math.max(10, Math.round(24 * particleScale)), 165, useAddBlend);
 
@@ -1279,7 +1277,7 @@ export async function playBattleAttackChoreography(
         tl.to(beam, { alpha: 0, duration: 0.16 }, impactAt + 0.42);
       }
 
-      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, 0x38bdf8, 0.52, reduced, useAddBlend);
+      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, 0x38bdf8, 0.52);
       spawnPedestalShock(ctx, tl, impactAt, dbX, dbY, 1.16, 0x38bdf8);
       spawnEmberParticles(ctx.vfxLayer, tl, impactAt, dx, dy, FAMILY_COLORS.ice, Math.max(10, Math.round(26 * particleScale)), 185, useAddBlend);
 
@@ -1359,7 +1357,7 @@ export async function playBattleAttackChoreography(
         tl.to(whirl, { rotation: dir * Math.PI * 2.8, alpha: 0, duration: 0.4, ease: 'power2.out' }, impactAt + 0.08);
       }
 
-      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, 0x4ade80, 0.48, reduced, useAddBlend);
+      spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, 0x4ade80, 0.48);
       spawnEmberParticles(ctx.vfxLayer, tl, impactAt, dx, dy, FAMILY_COLORS.grass, Math.max(10, Math.round(22 * particleScale)), 165, useAddBlend);
 
       tl.add(() => {
@@ -1541,8 +1539,6 @@ export async function playBattleAttackChoreography(
           dy,
           cue.isCrit ? 0x38bdf8 : colors.mid,
           0.42,
-          reduced,
-          useAddBlend,
         );
       }
 
