@@ -301,3 +301,148 @@ test('an owner that left before the companion loaded can still dispose the compl
   assert.equal(delivered, true);
   h.release();
 });
+
+test('short frames show the hover ramp, hop curves, breathing and the return to a quiet state', async (t) => {
+  const { h, ctrl, pet, shadow, orbs, lights, glows, rail } = await open(t, {}, { initialPercent: 33 });
+  assert.deepEqual(h.view.opts, { width: 1280, height: 720, backgroundAlpha: 0 });
+  assert.equal(pet.eventMode, 'static');
+  assert.equal(pet.cursor, 'pointer');
+  const trace = frames();
+  const take = (fraction, delta = 17) => {
+    if (fraction !== null) for (const tw of h.active) tw.totalProgress(fraction, false);
+    h.view.step(delta);
+    trace.frame(h.view.stage);
+  };
+  ctrl.setProgress(35, 'loading');
+  assert.equal(h.later.length, 0);
+  const target = orbs[3];
+  signal(target, 'pointerover');
+  take(0.35);
+  take(1);
+  const hover = h.tweens.at(-1);
+  const released = t.mock.method(hover, 'kill');
+  signal(target);
+  take(0.04);
+  take(0.38);
+  take(0.83);
+  take(1);
+  signal(target, 'pointerout');
+  take(0.38);
+  take(1);
+  ctrl.setProgress(55, 'error');
+  take(0.2);
+  take(0.47);
+  take(0.75);
+  take(1);
+  assert.equal(glows[4].tint, 0xff7040);
+  assert.ok(pet.scale.x > 0);
+  close(shadow.scale.x, 1);
+  ctrl.setProgress(40, 'loading');
+  take(0.12);
+  take(0.28);
+  take(0.67);
+  take(1);
+  signal(pet);
+  take(0.2);
+  take(0.38);
+  take(0.72);
+  take(1);
+  ctrl.setProgress(100, 'complete');
+  assert.equal(h.later.length, 10);
+  trace.add(h.later.map((tween) => tween.delay()));
+  const [cheer] = h.later.splice(-1);
+  const before = h.tweens.length;
+  cheer.totalTime(0.001, false);
+  assert.ok(h.tweens.length > before);
+  take(0.18);
+  h.trigger();
+  take(0.5);
+  take(1);
+  for (let i = 0; i < 28; i++) h.view.step(50);
+  assert.equal(lights.children.length, 16);
+  ctrl.setProgress(98, 'loading');
+  take(null);
+  ctrl.reset();
+  assert.equal(pet.x, 264);
+  ctrl.setProgress(25 / 94, 'loading');
+  assert.equal(rail.children[1].context.instructions.length, 0);
+  ctrl.setProgress(0.27, 'loading');
+  assert.equal(rail.children[1].context.instructions.length, 2);
+  ctrl.setProgress(50, 'loading');
+  take(0.35);
+  ctrl.reset();
+  assert.equal(pet.x, 264);
+  assert.equal(rail.children[1].context.instructions.length, 0);
+  ctrl.destroy();
+  assert.equal(released.mock.callCount(), 0);
+  h.release();
+  assert.equal(trace.digest(), '3f397a683fbc34161d2f1d834a6148f02911fae4711221aedd7568d132b255f5');
+});
+
+test('wave effects are silent on warm entry and stop immediately on exit; absent optional art preserves the prior skin', async (t) => {
+  const h = host(t, { missing: (path) => path.endsWith('youyalu.png') });
+  for (const [initialPercent, initialStatus] of [
+    [100, 'loading'],
+    [0, 'complete'],
+    [47, 'complete'],
+  ]) {
+    const ctrl = await mount({ host: {}, quality: quality(), initialPercent, initialStatus });
+    assert.equal(h.later.length, 0);
+    const stage = h.view.stage;
+    const [, glows, orbs, actors] = stage.children[0].children;
+    const current = actors.children[1];
+    const first = current.texture;
+    for (let i = 0; i < 3; i++) signal(current);
+    assert.ok(current.texture === first);
+    ctrl.reset();
+    h.play();
+    ctrl.setProgress(100, 'loading');
+    assert.equal(h.later.length, 10);
+    signal(stage, 'pointertap', 500, 200);
+    for (const node of orbs.children) assert.equal(node.children[1].alpha, 1);
+    const count = h.tweens.length;
+    ctrl.destroy();
+    h.trigger();
+    assert.equal(h.tweens.length, count);
+    assert.ok(glows.destroyed);
+  }
+  h.release();
+});
+
+test('one tap on low quality creates two particles and switching reduced motion during loading removes the ambient layer', async (t) => {
+  const { h, ctrl, orbs, pet, lights, glows } = await open(t, { tier: 'low' });
+  ctrl.triggerOrbBurst(3);
+  assert.equal(lights.children.length, 2);
+  h.play();
+  h.view.step(50, 25);
+  ctrl.setQuality(quality('high'));
+  assert.equal(lights.children.length, 16);
+  const before = lights.children[0];
+  ctrl.setQuality(quality('high'));
+  assert.ok(before === lights.children[0]);
+  ctrl.setQuality(quality('high', true));
+  assert.equal(lights.children.length, 0);
+  const count = h.tweens.length;
+  ctrl.triggerCompanionCheer();
+  ctrl.triggerOrbBurst(2);
+  ctrl.setProgress(66, 'loading');
+  const original = glows.map((glow) => [glow.x, glow.y, glow.rotation]);
+  h.view.step(17, 40);
+  assert.equal(h.tweens.length, count);
+  assert.equal(pet.x, 734);
+  assert.deepEqual(
+    glows.map((glow) => [glow.x, glow.y, glow.rotation]),
+    original,
+  );
+  assert.ok(orbs.every((node) => Number.isFinite(node.x)));
+  ctrl.setQuality(quality());
+  ctrl.setProgress(90, 'loading');
+  const hop = h.tweens.at(-1);
+  hop.progress(0.001, false);
+  const previous = h.tweens.length;
+  ctrl.setProgress(66, 'loading');
+  assert.equal(h.tweens.length, previous);
+  ctrl.destroy();
+  ctrl.setQuality(quality('medium'));
+  h.release();
+});
