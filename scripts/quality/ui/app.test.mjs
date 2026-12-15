@@ -41,6 +41,16 @@ after(()=>swap.deregister());
 const App=(await import(appURL)).default;
 const flush=()=>act(async()=>{await new Promise(r=>setImmediate(r));});
 const press=async handler=>{await act(async()=>{await handler()});await flush();};
+// An immediate conflict must produce a refusal without waiting for another
+// input or a clock tick. Check that the client settled, even on a failed action.
+async function refused(bridge, exec) {
+  let response;
+  await act(async () => {
+    void bridge.run(exec).then(result => { response = result; });
+    await new Promise(done => setImmediate(done));
+  });
+  assert.equal(response, null);
+}
 const page=()=>one('[data-screen]').dataset.screen;
 const has=name=>!!document.querySelector('[data-child="'+name+'"]');
 const pair=[{speciesId:'huoxintu',isShiny:false},{speciesId:'youyalu',isShiny:false}];
@@ -177,6 +187,31 @@ test('the mobile entry and home use exactly one fullscreen control and reopen bu
   assert.ok(has('photo'));
 });
 
+test('the pending-save timer is released before a server action starts on an already synced slot', async t => {
+  const q = await start(t);
+  await q.world();
+  const response = Promise.withResolvers();
+  const requests = [];
+  let running;
+  await act(async () => {
+    running = child.photo.bridge.run(slot => {
+      requests.push(slot);
+      return response.promise;
+    });
+    await new Promise(done => setImmediate(done));
+  });
+  assert.deepEqual(requests, [{ slotIndex: 0, expectedVersion: 7 }]);
+  const { calls } = window.setTimeout.mock;
+  const cleared = new Set(window.clearTimeout.mock.calls.map(c => c.arguments[0]));
+  const waiting = calls.filter(c => c.arguments[1] === 10000 && !cleared.has(c.result));
+  assert.equal(waiting.length, 0);
+  await press(async () => {
+    response.resolve({ slotIndex: 0, version: 8, save: structuredClone(child.world.save), result: { hung: true } });
+    const result = await running;
+    assert.equal(result.version, 8);
+  });
+});
+
 test('a reloaded character can open a frame and recover from a removal made in another window', async t=>{
   const q=await start(t);
   await q.world();
@@ -196,10 +231,10 @@ test('a reloaded character can open a frame and recover from a removal made in a
   await press(()=>child.photo.onOpen());
   const save=structuredClone(child.world.save);
   delete save.flags.windchimeFestival;
-  await press(()=>child.photo.bridge.run(async()=>{
+  await refused(child.photo.bridge, async()=>{
     throw new ApiError({status:409,code:'VERSION_CONFLICT',message:'slot advanced',
       conflict:{slotIndex:0,serverVersion:8,updatedAt:save.updatedAt,save}});
-  }));
+  });
   assert.equal(child.photo.conflict,true);
   assert.ok(document.activeElement===one('.sguard-gh-conflict-btn'));
   await press(()=>one('.sguard-gh-conflict-btn').click());
@@ -350,10 +385,10 @@ test('loading a newer receipt during a song keeps its recovery panel open, and b
   await press(()=>one('.festival-door').click());
   const save=structuredClone(child.world.save);
   save.flags.windchimeFestival=JSON.stringify({...book,songs:[3,0,0]});
-  await press(()=>child.festival.bridge.run(async()=>{
+  await refused(child.festival.bridge, async()=>{
     throw new ApiError({status:409,code:'VERSION_CONFLICT',message:'newer receipt',
       conflict:{slotIndex:0,serverVersion:8,updatedAt:save.updatedAt,save}});
-  }));
+  });
   const guest={street:0,map:'route11',speciesId:'baibaicao',level:4};
   await press(()=>child.festival.onMeet(guest));
   assert.equal(has('festival'),true);
@@ -476,10 +511,10 @@ test('a newer server receipt at the cottage is usable even when all modals are c
   await q.world();
   const save = structuredClone(child.world.save);
   save.pearls += 101;
-  await press(() => child.photo.bridge.run(async () => {
+  await refused(child.photo.bridge, async () => {
     throw new ApiError({ status: 409, code: 'VERSION_CONFLICT', message: 'changed',
       conflict: { slotIndex: 0, serverVersion: 8, updatedAt: save.updatedAt, save } });
-  }));
+  });
   assert.equal(child.photo.expanded, false);
   assert.ok(document.activeElement !== one('.sguard-gh-conflict-btn'));
   await press(() => one('.sguard-gh-conflict-btn').click());
