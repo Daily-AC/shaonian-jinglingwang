@@ -24,6 +24,8 @@ export interface PvpLogItem {
   id: number;
   turn: number;
   kind: PvpTurnEvent['kind'] | 'turn_header' | 'system';
+  side?: PvpTurnEvent['side'];
+  damage?: number;
   text: string;
 }
 
@@ -604,6 +606,8 @@ export class PvpClientController {
             turn: msg.turn,
             kind: ev.kind,
             text: ev.text,
+            side: ev.side,
+            damage: ev.damage,
           })),
         ];
         this.update({

@@ -73,8 +73,10 @@ export interface PvpBattleViewProps {
 
 const BATTLE_STATS: readonly BattleStatKey[] = ['atk', 'def', 'spatk', 'spdef', 'spd'];
 const ARENA_BG_PATH = './assets/maps/battle_pvp_arena_ghibli.jpg';
-const PVP_LEFT_HIT = { x: 316, y: 374 } as const;
-const PVP_RIGHT_HIT = { x: 964, y: 374 } as const;
+const PVP_HIT = {
+  self: { x: 316, y: 374 },
+  opp: { x: 964, y: 374 },
+} as const;
 
 const SKILL_BY_NAME: ReadonlyMap<string, SkillDef> = new Map(
   ALL_SKILLS.map((sk) => [sk.name, sk]),
@@ -809,7 +811,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
 
         if (item.kind === 'damage') {
           const dmgMatch = item.text.match(/(?:造成了?|承受了|损失了)\s*(\d+)\s*点/);
-          const dmgVal = dmgMatch ? Number(dmgMatch[1]) : 0;
+          const legacyAmount = dmgMatch ? Number(dmgMatch[1]) : 1;
           const isCrit = /会心一击|暴击/.test(item.text);
           const isQuad = /超级克制/.test(item.text);
           const isStrong = isQuad || /效果拔群/.test(item.text);
@@ -819,7 +821,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
           const defMatch = item.text.match(/对【([^】]+)】/);
           const namedTarget = defMatch?.[1] ?? '';
 
-          const targetSide: 'self' | 'opp' = isRecoil
+          const legacyTarget: 'self' | 'opp' = isRecoil
             ? (lastActor ?? 'self')
             : namedTarget && namedTarget === selfPetName && namedTarget !== oppPetName
               ? 'self'
@@ -829,6 +831,9 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                   ? 'opp'
                   : 'self';
 
+          // Counter and recoil text can omit the target or use different
+          // number formats. The settled event identifies the pet that lost HP.
+          const targetSide = item.side ? (item.side === snapshot.yourSide ? 'self' : 'opp') : legacyTarget;
           const elemType: ElementType = lastSkill?.type ?? '普';
           const tMeta = TYPE_META[elemType];
           const family = resolveElementalVfxFamily(lastSkill?.vfx ?? 'impact', elemType);
@@ -892,7 +897,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                     : isWeak
                       ? '微弱'
                       : undefined;
-            pushPvpPopup(targetSide, dmgVal > 0 ? `-${dmgVal}` : '-1', tone, badge);
+            pushPvpPopup(targetSide, String(-(item.damage ?? legacyAmount)), tone, badge);
           }, impactAt + hitstopMs);
 
           scheduleAnim(() => {
@@ -1000,6 +1005,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
     selfActiveFull?.hp,
     selfPetName,
     snapshot.turn,
+    snapshot.yourSide,
   ]);
 
   // Hotkeys 1-4 for skills, Escape cancels inline forfeit confirm / log drawer
@@ -1222,8 +1228,8 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
             <ElementalVfxBurst
               id={vfxBurst.id}
               family={vfxBurst.family}
-              x={vfxBurst.side === 'self' ? PVP_LEFT_HIT.x : PVP_RIGHT_HIT.x}
-              y={vfxBurst.side === 'self' ? PVP_LEFT_HIT.y : PVP_RIGHT_HIT.y}
+              x={PVP_HIT[vfxBurst.side].x}
+              y={PVP_HIT[vfxBurst.side].y}
               color={vfxBurst.color}
               accent={vfxBurst.accent}
               isCrit={vfxBurst.isCrit}
@@ -1238,7 +1244,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
 
       {/* 2013 Comic Pop-Art Floating Damage / Heal / Miss Popups */}
       {popups.map((p) => {
-        const anchor = p.side === 'self' ? PVP_LEFT_HIT : PVP_RIGHT_HIT;
+        const anchor = PVP_HIT[p.side];
         const badgeCls =
           p.tone === 'crit'
             ? 'bf13-dmg-badge--crit'
