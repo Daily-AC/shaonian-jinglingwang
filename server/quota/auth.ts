@@ -29,26 +29,15 @@ export function isAuthorizedQuotaAdmin(
     return false;
   }
 
-  let candidate: string | null = null;
   const authHeader = req.headers.authorization;
-  if (typeof authHeader === 'string') {
-    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-    if (match?.[1]) {
-      const trimmed = match[1].trim();
-      if (trimmed.length > 0) {
-        candidate = trimmed;
-      }
-    }
-  }
-
+  // Trim the whole header first. The capture requires a nonempty value;
+  // a nonempty but incorrect bearer must not fall back to another header.
+  let candidate = typeof authHeader === 'string'
+    ? /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1]
+    : undefined;
   if (!candidate) {
     const tokenHeader = req.headers['x-admin-token'];
-    if (typeof tokenHeader === 'string') {
-      const trimmed = tokenHeader.trim();
-      if (trimmed.length > 0) {
-        candidate = trimmed;
-      }
-    }
+    if (typeof tokenHeader === 'string') candidate = tokenHeader.trim();
   }
 
   if (!candidate) {
