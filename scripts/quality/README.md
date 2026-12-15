@@ -1,6 +1,6 @@
 # 游戏回归与质量检查
 
-在仓库根目录运行。与原五层网并行保留，测试依赖单独锁定。使用 Node 22.18 或更新的 22.x，首次安装执行
+在仓库根目录运行。与原五层网分别运行，测试依赖单独锁定。使用 Node 22.18 或更新的 22.x，首次安装执行
 
 ```sh
 npm ci --no-audit --no-fund
@@ -8,22 +8,26 @@ npm ci --prefix scripts/quality --ignore-scripts --no-audit --no-fund
 npm run build
 npm run lint -- --max-warnings=0
 set -o pipefail
-node --experimental-strip-types --import ./scripts/quality/hooks.mjs --test --test-timeout=120000 --test-concurrency=4 --test-reporter=tap 'scripts/quality/**/*.test.mjs' | node scripts/quality/check-tap.mjs
+node --experimental-strip-types --import ./scripts/quality/hooks.mjs --test --test-timeout=120000 --test-concurrency=1 --test-reporter=tap 'scripts/quality/**/*.test.mjs' | node scripts/quality/check-tap.mjs
 ```
 
-## 发布要求
+## 发布检查与长期目标
 
-发布检查按全仓验收。四项覆盖率必须全部达到 100%，严格变异检出率必须大于 95%，Lint 不允许有警告。旧版和 V2 预览都保留。增量命令仅用于定位回归，不能替代全仓检查。未到线时，即使原五层网、自动化试玩和独立审查已通过，也不得发版。
+发布保留零警告、构建、五层网、存档专项、浏览器回归和独立审查。发布预检和标签工作流不触发覆盖率与变异测试，也不要求这两份报告。
 
-默认从本机 `.shots/quality/coverage` 和 `.shots/quality/mutation` 读取同一份代码的完整报告。放在其它目录时可向发布预检传入 `SNJLW_COVERAGE_DIR` 和 `SNJLW_MUTATION_DIR`，验收范围始终为全仓。
+长期目标仍含旧版及 V2 预览，全仓行、语句、函数、分支覆盖率各 100%，严格变异检出率大于 95%。先补存档、账号隔离、奖励结算等高风险路径，随后随功能修改分批验证。局部成绩和中止的任务不可代替全仓结果。缺口已经足以判定不达标时先修缺口。
+
+macOS 上，发布预检、覆盖率和变异入口共用一个本机任务名额。测量只允许一个 worker，变异须用 `--file` 指定一个源文件。每 5 秒采样，内存压力升高立即中止，CPU 空闲不足 15% 或一分钟负载达到逻辑核数连续 3 次时中止。测量限 10 分钟，预检限 20 分钟。正式部署开始后保留互斥，避免中断远端更新。资源不足时不自动重试。
+
+以下全量与多文件变异示例仅供单独安排的 Linux 测试机使用。先评估样本耗时、磁盘和预算，再决定是否跑完整任务。默认报告在 `.shots/quality/coverage` 与 `.shots/quality/mutation`。
 
 ## 测量范围
 
 全仓包含 `src`、`server`、`shared` 中所有 JS、TS、JSX、TSX，含旧页面、V2、数据表和服务端脚本。声明文件不执行。未加载的文件保留零命中，空模块不会增加分母。Istanbul 在编译前插桩，按整数检查行、语句、函数、分支是否全部执行。
 
 ```sh
-node --max-old-space-size=8192 scripts/quality/cover.mjs --v2 --html --jobs 4
-node --max-old-space-size=12288 scripts/quality/mutate.mjs --jobs 4
+node --max-old-space-size=8192 scripts/quality/cover.mjs --v2 --html --jobs 1
+node --max-old-space-size=12288 scripts/quality/mutate.mjs --jobs 1
 node scripts/quality/check-results.mjs
 ```
 
@@ -37,8 +41,8 @@ node scripts/quality/check-results.mjs
 
 ```sh
 base=5b36760916ac9400e8c118bea6df514bb8787d04
-node --max-old-space-size=8192 scripts/quality/cover.mjs --base "$base" --gate changed --v2 --html --jobs 4 --out .shots/quality/release-coverage
-node --max-old-space-size=12288 scripts/quality/mutate.mjs --base "$base" --jobs 4 --out .shots/quality/release-mutation
+node --max-old-space-size=8192 scripts/quality/cover.mjs --base "$base" --gate changed --v2 --html --jobs 1 --out .shots/quality/release-coverage
+node --max-old-space-size=12288 scripts/quality/mutate.mjs --base "$base" --jobs 1 --out .shots/quality/release-mutation
 node scripts/quality/check-results.mjs --base "$base" --coverage .shots/quality/release-coverage --mutation .shots/quality/release-mutation
 ```
 

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
 export const root = process.cwd();
@@ -26,7 +27,7 @@ export function settings(name, options = {}) {
       file: { type: 'string', multiple: true },
       suite: { type: 'string', multiple: true },
       out: { type: 'string', default: '.shots/quality/' + name },
-      jobs: { type: 'string', default: '3' },
+      jobs: { type: 'string', default: '1' },
       ...options,
     },
   });
@@ -49,6 +50,20 @@ export function settings(name, options = {}) {
   }
   const jobs = Number(values.jobs);
   if (!Number.isInteger(jobs) || jobs < 1 || jobs > 32) throw Error('Invalid number of workers');
+  if (process.platform === 'darwin' && name !== 'verify') {
+    if (jobs !== 1) throw Error('Local measurements allow one worker only');
+    if (name === 'mutation' && targets.length !== 1) {
+      throw Error('Use --file with one source file on macOS. Reserve full mutations for a dedicated runner.');
+    }
+    if (process.env.SNJLW_GUARD_PID !== String(process.ppid)) {
+      const result = spawnSync(process.execPath, [
+        join(root, 'scripts/loop/local-budget.mjs'), name,
+        process.execPath, ...process.execArgv, ...process.argv.slice(1),
+      ], { stdio: 'inherit' });
+      if (result.error) throw result.error;
+      process.exit(result.status ?? 1);
+    }
+  }
   const scope = values.file || values.suite ? 'focused' : 'repository';
   const out = resolve(values.out);
   mkdirSync(out, { recursive: true });
