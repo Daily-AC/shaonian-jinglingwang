@@ -408,7 +408,7 @@ export function Score({ onBack, sound, mood }: Props) {
               type="button"
               className="lf-tool"
               disabled={Boolean(playback) || (!notes.length && !sheet.cleared)}
-              onClick={() => (notes.length ? edit([], notes) : edit(sheet.cleared ?? []))}
+              onClick={() => (sheet.cleared ? edit(sheet.cleared) : edit([], notes))}
             >
               {sheet.cleared ? (
                 <>
