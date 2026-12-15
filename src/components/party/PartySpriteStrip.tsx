@@ -18,9 +18,9 @@ function getHpBarFill(hp: number, maxHp: number): string {
 const StripThumb: React.FC<{
   speciesId: string;
   isShiny: boolean;
-  fainted?: boolean;
+  fainted: boolean;
   alt: string;
-}> = ({ speciesId, isShiny, fainted = false, alt }) => {
+}> = ({ speciesId, isShiny, fainted, alt }) => {
   const activeKey = `${speciesId}:${isShiny ? 1 : 0}`;
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const useTintFallback = isShiny && failedKey === activeKey;
@@ -51,7 +51,7 @@ const StripThumb: React.FC<{
   );
 };
 
-const SwapCycleIcon: React.FC<{ size?: number }> = ({ size = 12 }) => (
+const SwapCycleIcon: React.FC<{ size: number }> = ({ size }) => (
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 20 20">
     <path
       d="M15.5 6.5 A6.5 6.5 0 0 0 5.2 5.4 M4.5 13.5 A6.5 6.5 0 0 0 14.8 14.6"
