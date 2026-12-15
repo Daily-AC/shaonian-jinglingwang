@@ -598,7 +598,9 @@ export function applyLocalAssetFallback(img: HTMLImageElement): boolean {
   // Reset per-element step cursor if React reassigned this <img> to a different canonical asset.
   let nextIdx: number;
   if (img.dataset.assetCanon === canon && img.dataset.assetFallbackIdx !== undefined) {
-    nextIdx = Number(img.dataset.assetFallbackIdx) + 1;
+    // Demotion may have shortened the list. Check the final origin URL even
+    // if its new index is at or behind the old cursor. The loop skips repeats.
+    nextIdx = Math.min(Number(img.dataset.assetFallbackIdx) + 1, candidates.length - 1);
   } else {
     const matched = candidates.findIndex((c) => urlsMatch(c, failingUrl) || urlsMatch(c, img.src));
     nextIdx = matched >= 0 ? matched + 1 : candidates.length - 1;

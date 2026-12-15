@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { router } from './load-router.mjs';
 import {
   applyLocalAssetFallback,
   parseMirrorSpecs,
@@ -71,4 +72,28 @@ test('a canonical PNG or unrecognized image is left for component-specific error
   const unrelated = { src: 'https://unrelated.invalid/face.png', getAttribute: () => null, dataset: {} };
   assert.equal(applyLocalAssetFallback(unrelated), false);
   assert.deepEqual(unrelated.dataset, {});
+});
+
+test('a mirror demoted during a retry must not take the final origin fallback with it', async () => {
+  const r = await router({
+    VITE_ASSET_MIRRORS: 'a|https://a.invalid,b|https://b.invalid',
+    VITE_ASSET_VERSION: 'v2',
+  });
+  const img = {
+    src: 'https://a.invalid/maps/room.png',
+    getAttribute(name) { return name === 'src' ? this.src : null; },
+    dataset: {},
+  };
+  const local = './assets/maps/room.png?v=v2';
+  r.recordAssetLoadFailure('https://b.invalid/items/ticket.png');
+  assert.equal(r.applyLocalAssetFallback(img), true);
+  assert.equal(img.src, 'https://b.invalid/maps/room.png');
+  assert.equal(img.dataset.assetFallbackIdx, '1');
+  // The second failure removes B. The local URL moves from slot 2 to slot 1.
+  assert.equal(r.applyLocalAssetFallback(img), true, 'retry the same-origin copy');
+  assert.equal(img.src, local);
+  assert.deepEqual(r.getAssetCandidates('./assets/maps/room.png'), ['https://a.invalid/maps/room.png', local]);
+  assert.equal(img.dataset.cdnFallbackApplied, '1');
+  assert.equal(r.applyLocalAssetFallback(img), false);
+  assert.equal(img.src, local);
 });
