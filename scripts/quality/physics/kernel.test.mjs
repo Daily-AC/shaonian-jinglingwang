@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFreshSave } from '../../../src/engine/save.ts';
-import { calcStats, expForLevel } from '../../../src/engine/core.ts';
+import { applyEv, calcStats, expForLevel } from '../../../src/engine/core.ts';
 import { COSTUMES_BY_ID, ITEMS } from '../../../src/data/world.ts';
 import { SPECIES } from '../../../src/data/sprites.ts';
 import { SKILLS } from '../../../src/data/skills.ts';
@@ -514,4 +514,55 @@ test('a retired stat label falls back to a readable prompt before charging the i
     assert.match(r.message, /能力努力值 \+15/);
     assert.equal(r.feedbackBadge, '能力努力 +15');
   });
+});
+
+test('an EV fruit increases maximum HP exactly once and cannot revive a fainted companion', () => {
+  const s = party('huobaotu', 90),
+    pet = s.party[1],
+    bonus = save.getV2CostumeBonus(s);
+  assert.equal(calcStats(pet, bonus).hp, 303);
+  for (const [hp, expected] of [
+    [277, 280],
+    [0, 0],
+    [1, 4],
+    [303, 306],
+    [311, 306],
+  ]) {
+    pet.hp = hp;
+    const next = apply(s, 'ev_fruit', { evStat: 'hp' }).nextSave;
+    assert.equal(next.party[1].evs.hp, 15);
+    assert.equal(calcStats(next.party[1], bonus).hp, 306);
+    assert.equal(next.party[1].hp, expected);
+  }
+});
+test('EV training agrees with the shared action at every costume bonus and both EV limits', () => {
+  for (const outfit of [...Object.keys(COSTUMES_BY_ID), 'retired'])
+    for (const stat of ['hp', 'atk']) {
+      for (const [level, start, totalOther, count] of [
+        [36, 0, 0, 2],
+        [90, 254, 0, 1],
+        [90, 14, 495, 1],
+      ]) {
+        const s = party('huobaotu', level),
+          p = s.party[1];
+        s.equippedCostumeId = outfit;
+        p.evs = {
+          ...six(0),
+          [stat]: start,
+          def: Math.min(totalOther, 255),
+          spd: Math.max(totalOther - 255, 0),
+        };
+        const bonus = save.getV2CostumeBonus(s);
+        p.hp = calcStats(p, bonus).hp - 12;
+        const expected = structuredClone(p);
+        const added = applyEv(expected, stat, 15 * count, bonus);
+        const result = apply(s, 'ev_fruit', { evStat: stat, qty: 2 }, count);
+        assert.deepEqual(result.nextSave.party[1].evs, expected.evs);
+        assert.equal(result.nextSave.party[1].hp, expected.hp);
+        assert.ok(result.feedbackBadge.endsWith('+' + added));
+        assert.deepEqual(result.nextSave.v3, s.v3);
+        assert.equal(result.nextSave.pearls, s.pearls);
+        assert.equal(result.nextSave.stamina, s.stamina);
+      }
+    }
 });

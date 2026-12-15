@@ -432,13 +432,11 @@ export function applyPetItemToV2Save(
 
   if (item.evBoost) {
     const statLabel = V2_STAT_META.find((s) => s.key === evStat)?.label ?? '能力';
-    const beforeHp = calcStats(target, bonus).hp;
-    const added = applyEv(target, evStat, item.evBoost * useCount);
+    // applyEv already adjusts the HP of conscious partners using the equipped costume.
+    const added = applyEv(target, evStat, item.evBoost * useCount, bonus);
     if (added <= 0) {
       return { nextSave: prev, ok: false, message: `${statLabel}或总努力值已达上限！` };
     }
-    const afterHp = calcStats(target, bonus).hp;
-    if (afterHp > beforeHp) target.hp = Math.min(afterHp, target.hp + (afterHp - beforeHp));
     next.items[itemId] = Math.max(0, owned - useCount);
     return {
       nextSave: next,
