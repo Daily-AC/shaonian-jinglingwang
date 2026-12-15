@@ -143,7 +143,7 @@ test('critical thresholds, charge and blocked stages keep favourable boosts inta
 
 test('rain boosts defence for water, bug and steel only', () => {
   for (const [id, clear, rain] of [['bobo', 29, 15], ['wushitanglang', 29, 15],
-    ['xiaofatiao_alt', 11, 6], ['xiaoshun', 33, 33]]) {
+    ['xiaofatiao_alt', 11, 6], ['shuiyuehu', 27, 14], ['xiaoshun', 33, 33]]) {
     const defender = pet(id);
     assert.equal(hit('zhuangji', {}, {defender}).damage, clear);
     assert.equal(hit('zhuangji', {}, {defender, weather: 'rain'}).damage, rain);
@@ -156,6 +156,9 @@ test('status combos double power and count special healing only when the right s
     ...neutral, damage: 323, effectiveness: 2, tag: 'strong', effectivenessLabel: '效果拔群',
     statusBonusTriggered: 'bruise', drainHeal: 113,
   });
+  const comboWithoutBonusDrain = { ...SKILLS.du_shang_jiadu, drain: 0.5 };
+  const baseLeech = hit(comboWithoutBonusDrain, {defenderStatus: 'poison'});
+  assert.equal(baseLeech.drainHeal, Math.floor(baseLeech.damage / 2));
   const extra = { ...SKILLS.xinghong_baofu, drain: 0.25 };
   assert.equal(hit(extra, {defenderStatus: 'bruise', attackerStatus: 'bruise'}).drainHeal, 96);
   for (const [move, effect] of [
@@ -176,6 +179,9 @@ test('drain is capped by actual HP available in a capture lesson and leaves zero
       { ...neutral, damage: 74, drainHeal, statusBonusTriggered: undefined, isStab: true });
   }
   assert.equal(hit('xiaoye_xiqu', {attackerStatus: 'bruise'}).drainHeal, 18);
+  assert.equal(hit('zhuangji', {attackerStatus: 'bruise'}).drainHeal, 0);
+  assert.equal(hit('xiaoye_xiqu', {attackerStatus: 'bruise', protectLastHp: true},
+    {defender: { ...pet('xiaoshun'), hp: 1 }}).drainHeal, 0);
   assert.equal(hit('xiaoye_xiqu', {attackerStatus: 'bruise', protectLastHp: true},
     {defender: { ...pet('xiaoshun'), hp: 2 }}).drainHeal, 1);
 });
@@ -188,6 +194,9 @@ test('shields cap at 80%, hits round per strike and recoil uses actual damage', 
   });
   assert.equal(hit('zhuangji', { defenderShieldReduce: 1 }).damage, 6);
   assert.equal(hit('zhuangji', { defenderShieldReduce: -1 }).shieldBlocked, false);
+  const half = {attacker: { ...pet(), hp: 131 }};
+  assert.equal(hit('zhuangji', {}, half).damage, 33);
+  assert.equal(hit({ ...SKILLS.zhuangji, fixedDamage: -1 }, {}, half).damage, 33);
   const custom = { ...SKILLS.zhuangji, power: 1, recoil: 0.1 };
   assert.equal(hit(custom, { defenderShieldReduce: 0.8 }).damage, 1);
   assert.equal(hit(custom).recoilDamage, 1);
@@ -249,7 +258,6 @@ test('pre-action status effects, cure timers and confusion self-damage use the i
 
 test('capture odds use species, health and status, with inclusive floor and ceiling clamps', t => {
   const target = pet('youyalu');
-  const fixed = { hp: 100, maxHp: 100 };
   const baseline = 45 / 255 / 3 * 1.15;
   for (const [statuses, factor] of [
     [['none', undefined], 1], [['burn', 'poison', 'leech', 'paralyze', 'confuse', 'delay', 'bruise'], 1.4],
@@ -273,7 +281,7 @@ test('capture odds use species, health and status, with inclusive floor and ceil
   ]) {
     assert.deepEqual(calcCatchChance(target, 0, { rng: () => roll }), {chance: 0.06, caught, shakes});
   }
-  const low = calcCatchChance({ ...target, hp: 0 }, 2, {maxHp: fixed.maxHp, rng: () => 0.7});
+  const low = calcCatchChance({ ...target, hp: 0 }, 2, {maxHp: 100, rng: () => 0.7});
   assert.ok(Math.abs(low.chance - (45 / 255) * (298 / 300) * 2 * 1.15) < 1e-12);
   assert.deepEqual(calcCatchChance({ ...target, hp: 1 }, 2, {maxHp: 100, rng: () => 0.7}), low);
   t.mock.method(Math, 'random', () => 0.5);

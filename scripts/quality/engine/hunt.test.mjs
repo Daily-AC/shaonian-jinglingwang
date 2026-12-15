@@ -107,6 +107,10 @@ test('charm rarity cutoff rolls select a real charm of that rarity', () => {
       });
     }
   }
+  expectReward('charm', state(3), [0.9, 0.9999], {
+    iconId: 'charm_spatk_1', label: '星芒护符', subLabel: '普通护符 · +8',
+    rarity: 'common', payload: {charmId: 'charm_spatk_1'},
+  });
   expectReward('charm', state(3), [0.3, 0.9999], {
     iconId: 'charm_spd_3', label: '雷羽神印', subLabel: '优秀护符 · +20',
     rarity: 'rare', payload: {charmId: 'charm_spd_3'},

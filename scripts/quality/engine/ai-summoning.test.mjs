@@ -24,6 +24,9 @@ test('AI still acts when no move has PP, but uses no random draws on a single le
   t.mock.method(Math, 'random', () => 0.2);
   assert.equal(pickAiSkill({ ...enemy, skillIds: [] }, player, 'clear'), 'zhuangji');
   assert.equal(choose(['huohua'], {rolls: []}), 'huohua');
+  // Old parties did not persist a PP entry for every equipped move.
+  assert.equal(pickAiSkill({ ...enemy, skillIds: ['zhuangji', 'zhuanao'], skillPps: {zhuangji: 5} },
+    player, 'clear'), 'zhuanao');
   assert.equal(pickAiSkill({ ...enemy, skillIds: ['zhuangji', 'zhuanao'], skillPps: { zhuangji: 0, zhuanao: 0 } },
     player, 'clear'), 'zhuanao');
   assert.equal(choose(['zhuangji', 'zhuanao'], { rolls: [0.5, 0] }), 'zhuanao');
@@ -73,7 +76,14 @@ test('AI avoids redundant statuses, repeated weather, immunity and self-buffs ne
   assert.equal(choose(['moti', 'hudun'], {enemyStages}), 'hudun');
   assert.equal(choose(['picao_rouhou', 'ziwo_fuyuan'], {enemyStages}), 'picao_rouhou');
   assert.equal(choose(['yinfeng', 'hudun'], {enemyStages}), 'yinfeng');
-  // Test two legal support effects that do not have standalone stock moves.
+  // Test support effects that do not have standalone stock moves.
+  const weak = { ...SKILLS.huomiao, id: 'weak_attack', power: 10 };
+  withEntry(SKILLS, weak.id, weak, () =>
+    assert.equal(choose(['moti', weak.id], {enemyStages}), weak.id));
+  const drawback = { ...SKILLS.moti, id: 'tradeoff', statChanges: [
+    {target: 'self', stat: 'def', stages: -1}, {target: 'enemy', stat: 'atk', stages: 1},
+  ] };
+  withEntry(SKILLS, drawback.id, drawback, () => againstNeutral(drawback.id, 58, {enemyStages}));
   const cleanse = { ...SKILLS.xuanbing_jinghua, id: 'cleanse_only', healRatio: undefined };
   withEntry(SKILLS, cleanse.id, cleanse, () => {
     againstNeutral(cleanse.id, 92, {enemyStatus: 'burn'});

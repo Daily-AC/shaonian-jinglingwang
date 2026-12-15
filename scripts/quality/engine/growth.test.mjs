@@ -264,6 +264,9 @@ test('bag and battle use the same protection against wasted heals, restoratives 
   check('status_cure', '仅战斗中使用');
   check('status_cure', '当前无异常状态', 'battle');
   check('status_cure', null, 'battle', {status: 'burn'});
+  check('status_cure', null, 'bag', {status: 'poison'});
+  const snack = { ...ITEMS.donut_small, id: 'training_berry' };
+  withEntry(ITEMS, snack.id, snack, () => check(snack.id));
   check('donut_mid', '战斗中无法使用该道具', 'battle');
   check('donut_large', '61级后仅主宠可用甜甜圈（请用大餐/温泉）');
   check('donut_small', null, 'bag', {enforceDonutLv61: false});
@@ -286,6 +289,9 @@ test('bag and battle use the same protection against wasted heals, restoratives 
   check('ev_fruit', '努力值总和已达 510 上限');
   check('iv_stone');
   check('quality_capsule');
+  deer.isShiny = true;
+  check('quality_capsule');
+  deer.isShiny = false;
   deer.ivs = six(31);
   check('iv_stone', '六维个体已全部满值');
   deer.crownGrade = 5;
@@ -297,4 +303,43 @@ test('bag and battle use the same protection against wasted heals, restoratives 
   check('restore_card');
   check('dragon_orb', '请在活动中心集齐 7 颗兑换仙女龙');
   check('nature_tonic');
+});
+
+test('rejected growth paths leave a shared, read-only party snapshot entirely untouched', () => {
+  const maxed = Object.freeze({ ...pet(), exp: 1 });
+  const young = Object.freeze(pet('youyalu', 4));
+  assert.equal(addExp(maxed, 1), null);
+  assert.equal(addExp(young, 0), null);
+  assert.equal(useLevelUpDish(maxed), null);
+  assert.deepEqual(resetEvsToPool(young), {refunded: 0});
+  const capped = Object.freeze({ ...pet(), evs: Object.freeze({ ...six(0), def: 255 }) });
+  assert.equal(applyEv(capped, 'def', 1), 0);
+  assert.equal(applyEv(capped, 'spd', 0), 0);
+  // Other stats must not clamp HP from an outfit bonus when the caller is
+  // assigning points without that outfit's optional sheet.
+  const buffed = pet();
+  healSprite(buffed, {hpPct: 1});
+  assert.equal(applyEv(buffed, 'spd', 1), 1);
+  assert.equal(buffed.hp, 524);
+});
+
+test('non-promoting IV changes and incomplete shiny flags do not create duplicate rewards', () => {
+  const ordinary = pet();
+  assert.deepEqual(upgradeIv(ordinary, 'hp', 1), { before: 0, after: 1, crownedUp: false, unlockedShiny: false });
+  assert.equal(ordinary.isShiny, false);
+  assert.equal(ordinary.crownGrade, 1);
+  ordinary.hp = 0;
+  assert.equal(useQualityCapsule(ordinary).newCrown, 2);
+  assert.equal(ordinary.hp, 0);
+  const alreadyRare = pet('huaguanlu', 40, { isShiny: true, friendship: 5 });
+  assert.equal(evolveSprite(alreadyRare).promotedToShiny5P, true);
+  assert.equal(alreadyRare.crownGrade, 5);
+  const old = pet('youyalu', 80, { ivs: six(31) });
+  old.isShiny = false;
+  assert.equal(useQualityCapsule(old).unlockedShiny, true);
+  assert.equal(old.isShiny, true);
+  const evolved = pet('huaguanlu', 32, {friendship: 5});
+  assert.equal(evolveSprite(evolved, 'youyalu').promotedToShiny5P, false);
+  assert.equal(evolved.speciesId, 'youyalu');
+  assert.equal(evolved.isShiny, false);
 });
