@@ -7,6 +7,7 @@ import type { Street, FestivalPhoto } from '../../../shared/festival.ts';
 import { getSpecies } from '../../data/sprites.ts';
 import { audio } from '../../engine/audio.ts';
 import { setFestivalPhoto, type AuthoritativeActionBridge, type ApiError } from '../../engine/api.ts';
+import { useV2ActionLock } from '../../v2/runtime/interactionGuards.ts';
 import { useLanternRoom } from './useLanternRoom.ts';
 import { WatchBoard } from './Play.tsx';
 import { TakePhoto } from './Postcard.tsx';
@@ -84,8 +85,8 @@ export function Duet({
     onSessionError,
   });
   const [code, setCode] = useState('');
-  const [hanging, setHanging] = useState(false);
-  const [copied, setCopied] = useState('');
+  const { busy: hanging, runLocked } = useV2ActionLock();
+  const [copyStatus, setCopyStatus] = useState<{ gameId: string; message: string } | null>(null);
   const [leaving, setLeaving] = useState(false);
   const waiting = room?.phase === 'waiting';
   const playing = room?.phase === 'playing';
@@ -106,18 +107,12 @@ export function Duet({
         p.isShiny === q.isShiny
       );
     });
-  const pin = async () => {
-    if (!room || hanging || !won || hung) return;
-    setHanging(true);
-    try {
-      const saved = await bridge.run((slot) =>
-        setFestivalPhoto(slot, { action: 'hang', gameId: room.gameId, street }),
-      );
-      if (saved?.result.hung) audio.playSfx('badge');
-    } finally {
-      setHanging(false);
-    }
-  };
+  const pin = (gameId: string) => runLocked(async () => {
+    const saved = await bridge.run((slot) =>
+      setFestivalPhoto(slot, { action: 'hang', gameId, street }),
+    );
+    if (saved?.result.hung) audio.playSfx('badge');
+  });
   useEffect(() => {
     if (leaving && !busy) {
       setLeaving(false);
@@ -135,13 +130,13 @@ export function Duet({
     setLeaving(true);
     void leave();
   };
-  const copy = async () => {
-    if (!room) return;
+  const copy = async ({ code, gameId }: LanternRoom) => {
+    // A clipboard request can finish after the host has opened another room.
     try {
-      await navigator.clipboard.writeText(room.code);
-      setCopied('房号已复制');
+      await navigator.clipboard.writeText(code);
+      setCopyStatus({ gameId, message: '房号已复制' });
     } catch {
-      setCopied('记下这六位数字吧');
+      setCopyStatus({ gameId, message: '记下这六位数字吧' });
     }
   };
   return (
@@ -179,7 +174,7 @@ export function Duet({
               加入
             </button>
           </form>
-          <button className="lf-plain" onClick={back}>
+          <button className="lf-plain" onClick={exit}>
             回街口
           </button>
         </div>
@@ -195,9 +190,9 @@ export function Duet({
             <button className="lf-action lf-secondary" disabled={busy} onClick={exit}>
               离开房间
             </button>
-            <button className="lf-action" onClick={copy}>
+            <button className="lf-action" onClick={() => void copy(room)}>
               <Copy />
-              {copied || '复制房号'}
+              {copyStatus?.gameId === room.gameId ? copyStatus.message : '复制房号'}
             </button>
           </div>
         </div>
@@ -256,7 +251,7 @@ export function Duet({
               <button
                 data-hang-photo
                 className="lf-plain"
-                onClick={pin}
+                onClick={() => void pin(room.gameId)}
                 disabled={hanging || busy || !!hung}
               >
                 {hung ? '已挂在小屋' : hanging ? '正在挂好…' : photo ? '替换小屋合照' : '挂到小屋'}

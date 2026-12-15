@@ -34,14 +34,16 @@ async function session(t, options={}) {
     if(options.abort) init.signal.addEventListener('abort',()=>reject(Error('Aborted')), {once:true});
   }));
   let current,changes=0;
+  const snapshots=[];
   const view=mount(function Fixture(props){
     current=useLanternRoom(props);changes++;
+    snapshots.push({ busy: current.busy, room: current.room });
     return null;
   },{slotIndex:slot,version,enabled:true,onSessionError:e=>terminal.push(e),...options});
   const online=()=>apply(()=>window.dispatchEvent(new Event('online')));
   const visible=()=>apply(()=>document.dispatchEvent(new Event('visibilitychange')));
   await apply(()=>{});
-  return { tick,calls,reply,terminal,step,select,apply,view,online,visible,get state(){return current;},get changes(){return changes;} };
+  return { snapshots,tick,calls,reply,terminal,step,select,apply,view,online,visible,get state(){return current;},get changes(){return changes;} };
 }
 
 test('an invalid version cannot bind to a room, and an autosave never changes the selected owner',async t=>{
@@ -219,4 +221,55 @@ for(const status of [401,412]) test('terminal status '+status+' locks the select
   await s.step(20000);await s.online();await s.visible();
   await s.state.create('p');
   assert.equal(s.calls.length,1);
+});
+
+test('a fresh connection has no retained slot state, and cancellation detaches both listeners and polling',async t=>{
+  const offWindow=t.mock.method(window,'removeEventListener');
+  const offDocument=t.mock.method(document,'removeEventListener');
+  const s=await session(t);
+  assert.deepEqual(s.snapshots[0],{busy:false,room:null});
+  const requestTimer=window.setTimeout.mock.calls.find(call=>call.arguments[1]===10000);
+  await s.reply(ok(waitRoom));
+  assert.ok(window.clearTimeout.mock.calls.some(call=>call.arguments[0]===requestTimer.result));
+  const poll=window.setTimeout.mock.calls.findLast(call=>call.arguments[1]===1700);
+  s.view({enabled:false});
+  assert.ok(window.clearTimeout.mock.calls.some(call=>call.arguments[0]===poll.result));
+  assert.ok(offWindow.mock.calls.some(call=>call.arguments[0]==='online'));
+  assert.ok(offDocument.mock.calls.some(call=>call.arguments[0]==='visibilitychange'));
+  await s.apply(()=>poll.arguments[0]());
+  assert.equal(s.calls.length,1);
+  const mark=s.snapshots.length;
+  s.view({enabled:true});
+  assert.deepEqual(s.snapshots[mark],{busy:false,room:null});
+  await s.reply(ok(null));
+});
+
+test('an invalid success flag never opens a room and a permanent request failure stays idle',async t=>{
+  const s=await session(t);
+  await s.reply(Response.json({ok:false,room:activeRoom}));
+  assert.equal(s.state.room,null);
+  assert.equal(s.state.error,'灯阵暂时没亮，正在重连。');
+  await s.step(1600);await s.reply(Response.json(null));
+  assert.equal(s.state.error,'灯阵暂时没亮，正在重连。');
+  await s.step(3200);await s.reply(ok(null));
+  await s.apply(()=>{void s.state.join('100000','chosen')});
+  await s.reply(error(400,'BAD_ROOM'));
+  assert.equal(s.state.error,'测试提示');
+  await s.step(30000);
+  assert.equal(s.calls.length,4);
+  assert.equal(s.state.busy,false);
+});
+
+test('the request ID is exactly 12 bytes, including bytes below 16, and a late terminal error stays with the old page',async t=>{
+  const s=await session(t);
+  await s.reply(ok(null));
+  t.mock.method(crypto,'getRandomValues',bytes=>{
+    for(let i=0;i<bytes.length;i++)bytes[i]=i;
+    return bytes;
+  });
+  await s.apply(()=>{void s.state.create('my-pet');});
+  assert.equal(s.calls[1].body.requestId,'000102030405060708090a0b');
+  unmount();
+  await s.reply(error(412,'SLOT_RETIRED'));
+  assert.deepEqual(s.terminal,[]);
 });
