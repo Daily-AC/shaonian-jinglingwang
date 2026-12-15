@@ -9,12 +9,18 @@ globalThis.__stryker__ = activeMutant === undefined
   ? { currentTestId: id }
   : { activeMutant, hitCount: 0, hitLimit: Number.MAX_SAFE_INTEGER };
 // An exception thrown during module evaluation may precede the TAP header.
-let crashed = false;
-process.on('uncaughtExceptionMonitor', () => { crashed = true; });
-process.on('exit', () => {
+// node:test can rethrow a module bootstrap failure from its own exception
+// handler (Node exit code 7), bypassing normal exit listeners. Record only
+// the already executed switches and leave all exception handling to Node.
+let recorded = false;
+function report(crashed) {
+  if (recorded) return;
   const state = globalThis.__stryker__;
   const result = activeMutant === undefined
     ? state?.mutantCoverage?.perTest[id] ?? {}
     : { id: state?.activeMutant, hits: state?.hitCount, crashed };
   writeFileSync(3, JSON.stringify(result));
-});
+  recorded = true;
+}
+process.on('uncaughtExceptionMonitor', () => report(true));
+process.on('exit', () => report(false));
