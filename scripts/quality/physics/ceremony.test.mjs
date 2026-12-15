@@ -18,7 +18,7 @@ function finish(h, ctrl) {
   ctrl.destroy();
   h.release();
   tick?.({ deltaMS: 50 });
-  ctrl.setQuality(quality());
+  ctrl.setQuality(quality('medium'));
   ctrl.setAct?.(0);
   ctrl.setSpotlightSlot?.(0);
   ctrl.sparkleAtPedestal?.(2);
@@ -175,7 +175,9 @@ test('the chosen partner receives a single pact animation while other pedestals 
   await second;
   assert.equal(sparks.children.length, 37);
   ctrl.setQuality(quality('medium', true));
+  assert.equal(sparks.children.length, 25);
   ctrl.setActiveStarter('huoxintu');
+  assert.equal(pedestal.x, 299);
   h.view.step(50, 22);
   assert.equal(sparks.children.length, 0);
   const reduced = ctrl.playPactCelebration('huoxintu').then(() => ended++);
@@ -183,20 +185,26 @@ test('the chosen partner receives a single pact animation while other pedestals 
   await settle();
   assert.equal(ended, 1);
   h.tick(1);
+  await settle();
+  assert.equal(ended, 2);
   await reduced;
   assert.equal(ended, 2);
   ctrl.setQuality(quality('low'));
   ctrl.pulseEvoSwitch('huoxintu');
   ctrl.setActiveStarter('youyalu');
   assert.deepEqual([corona.alpha, seal.alpha, pedestal.x, pedestal.y], [0, 0, 981, 523]);
-  const low = ctrl.playPactCelebration('youyalu');
+  const low = ctrl.playPactCelebration('youyalu').then(() => ended++);
   h.tick(260);
+  await settle();
+  assert.equal(ended, 3);
   await low;
   ctrl.setQuality(quality());
   ctrl.setActiveStarter('boboxiong');
   finish(h, ctrl);
-  const old = ctrl.playPactCelebration('youyalu');
+  const old = ctrl.playPactCelebration('youyalu').then(() => ended++);
   h.tick(260);
+  await settle();
+  assert.equal(ended, 4);
   await old;
   assert.equal(trace.digest(), '350a3f38894bed93c31bbed2706d7538d7374bc5953d370d5c3747601c65b230');
 });
@@ -261,5 +269,115 @@ test('leaving during a texture load can dispose the completed stage without leav
   gate.resolve(null);
   await Promise.all(done);
   assert.equal(delivered, 3);
+  h.release();
+});
+
+for (const [scene, open, budget, radius] of [
+  ['intro', mountProloguePixi, 28, 0.21],
+  ['pact', mountStarterCeremonyPixi, 24, 0.22],
+  ['slots', mountOnboardingHallPixi, 20, 0.2],
+]) {
+  test(
+    scene +
+      ' keeps a fixed optical canvas, scales bursts before the first tick and releases expired sparks once',
+    async (t) => {
+      const h = host(t, { random: () => 0.5 });
+      const ctrl = await open({ ...options, quality: quality(), host: {} });
+      const [, stars] = parts(h);
+      assert.deepEqual(h.view.opts, { width: 1280, height: 720, backgroundAlpha: 0 });
+      assert.equal(stars.children.length, budget);
+      const steady = stars.children[0];
+      ctrl.setQuality(quality());
+      assert.ok(steady === stars.children[0]);
+      ctrl.setAct?.(1);
+      ctrl.pulseEvoSwitch?.('huoxintu');
+      ctrl.sparkleAtPedestal?.(1);
+      const first = stars.children[budget];
+      close(first.scale.x, radius);
+      const tear = t.mock.method(first, 'destroy');
+      const startY = steady.y;
+      h.view.step(16);
+      const delta = scene === 'intro' ? 0.24 : scene === 'pact' ? 0.7888 : 0.16;
+      close(steady.y, startY - delta);
+      const life = scene === 'intro' ? 0.925 : scene === 'pact' ? 0.79 : 0.9;
+      const ramp = scene === 'intro' ? 0.15 : scene === 'pact' ? 0.14 : 0.2;
+      close(first.alpha, 0.016 / life / ramp);
+      h.view.step(50, 30);
+      assert.equal(first.destroyed, true);
+      assert.equal(tear.mock.callCount(), 1);
+      ctrl.setQuality(quality('low'));
+      assert.equal(stars.children.length, 0);
+      ctrl.setAct?.(0);
+      ctrl.setActiveStarter?.('youyalu');
+      ctrl.sparkleAtPedestal?.(2);
+      const [support] = parts(h);
+      const ring = scene === 'pact' ? support.children[1] : support;
+      const before = ring.rotation;
+      h.view.step(50);
+      assert.equal(ring.rotation, before);
+      assert.equal(stars.children.length, 0);
+      if (scene === 'pact') assert.equal(support.x, 981);
+      ctrl.setQuality(quality('medium'));
+      h.play();
+      assert.equal(stars.children.length, budget / 2);
+      if (scene === 'pact') assert.equal(support.children[0].alpha, 0.42);
+      if (scene === 'intro') assert.equal(ring.alpha, 0.22);
+      ctrl.setQuality(quality('medium', true));
+      assert.equal(stars.children.length, 0);
+      const stable = ring.rotation;
+      h.view.step(40);
+      assert.equal(ring.rotation, stable);
+      ctrl.setQuality(quality());
+      finish(h, ctrl);
+    },
+  );
+  test(
+    scene +
+      ' cancels pending motion without re-killing finished effects or starting another animation on late input',
+    async (t) => {
+      const h = host(t);
+      const ctrl = await open({ ...options, ...h.stageOptions });
+      if (scene === 'slots') ctrl.setSpotlightSlot(0);
+      if (scene === 'pact') ctrl.setActiveStarter('boboxiong');
+      const old = h.tweens.at(-1);
+      h.play();
+      const completedKill = t.mock.method(old, 'kill');
+      ctrl.setAct?.(2);
+      ctrl.setSpotlightSlot?.(1);
+      ctrl.setActiveStarter?.('youyalu');
+      const pending = h.tweens.at(-1);
+      rewind(old);
+      if (scene === 'pact') void ctrl.playPactCelebration('youyalu');
+      const total = h.tweens.length;
+      finish(h, ctrl);
+      assert.ok(!pending.parent, 'active tween should be killed');
+      assert.equal(completedKill.mock.callCount(), 0, 'completed motion is no longer owned by the stage');
+      assert.ok(h.timelines.every((tl) => !tl.parent));
+      assert.equal(h.tweens.length, total);
+    },
+  );
+}
+
+test('a hall with no active character fades from the center rather than showing a default slot', async (t) => {
+  const h = host(t);
+  const ctrl = await mountOnboardingHallPixi({ ...h.stageOptions, spotlightSlot: null });
+  const [halo] = parts(h);
+  assert.equal(halo.alpha, 0);
+  ctrl.setSpotlightSlot(0);
+  h.tweens.at(-1).progress(0.5, false);
+  close(halo.alpha, 0.245);
+  close(halo.x, 323.25);
+  h.play();
+  ctrl.setSpotlightSlot(null);
+  h.tweens.at(-1).progress(0.5, false);
+  close(halo.alpha, 0.07);
+  h.tweens.at(-1).progress(0.95, false);
+  assert.equal(halo.alpha, 0);
+  h.play();
+  ctrl.setSpotlightSlot(1);
+  h.play();
+  ctrl.setQuality(quality('low'));
+  assert.equal(halo.alpha, 0);
+  ctrl.destroy();
   h.release();
 });
