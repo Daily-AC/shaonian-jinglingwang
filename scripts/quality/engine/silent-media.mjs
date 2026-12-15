@@ -25,6 +25,12 @@ export function silentMedia(t) {
       this.src = url;
       elements.push(this);
     }
+    // HTMLMediaElement supports both addEventListener and the onerror property.
+    set onerror(fn) {
+      if (this.handler) this.removeEventListener('error', this.handler);
+      this.handler = fn;
+      if (fn) this.addEventListener('error', fn);
+    }
     pause() {
       this.paused = true;
       this.stops++;

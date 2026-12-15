@@ -643,6 +643,7 @@ export class AudioEngine {
 
   private disposeHtmlElement(el: HTMLAudioElement): void {
     try {
+      el.onerror = null;
       el.pause();
       el.volume = 0;
       el.removeAttribute('src');
@@ -827,12 +828,19 @@ export class AudioEngine {
       !this.failedUrls.has(targetUrl!);
 
     if (canUseHtmlAudio && targetUrl) {
+      const token = ++this.htmlPlayToken;
+      // The same element can serve several scenes. Replace its error handler
+      // so a late stream failure resumes the current scene's score.
+      const watchPlayback = (el: HTMLAudioElement) => {
+        el.onerror = () => this.handleHtmlPlayError(el.error, targetUrl, track, fadeSec, token, el);
+      };
+
       // 同源文件无缝衔接（如 town ↔ route ↔ gym、splash ↔ home、battle ↔ boss）
       if (this.activeHtmlAudio && this.activeHtmlUrl === targetUrl && !this.activeHtmlAudio.error) {
         this.fadeOutSynthBgm(fadeSec);
         this.currentTrack = track;
         this.pendingTrack = null;
-        const token = ++this.htmlPlayToken;
+        watchPlayback(this.activeHtmlAudio);
         if (this.activeHtmlAudio.paused) {
           const el = this.activeHtmlAudio;
           try {
@@ -861,7 +869,6 @@ export class AudioEngine {
         return;
       }
 
-      const token = ++this.htmlPlayToken;
       this.fadeOutSynthBgm(fadeSec);
       this.fadeOutActiveHtmlAudio(fadeSec);
 
@@ -901,37 +908,19 @@ export class AudioEngine {
       this.currentTrack = track;
       this.pendingTrack = null;
 
-      el.addEventListener(
-        'error',
-        () => {
-          if (token !== this.htmlPlayToken) return;
-          this.failedUrls.add(targetUrl);
-          recordAssetLoadFailure(targetUrl);
-          if (this.activeHtmlAudio === el) {
-            this.clearActiveHtmlFadeTimer();
-            this.activeHtmlAudio = null;
-            this.activeHtmlUrl = null;
-            this.activeHtmlFade = 0;
-          }
-          this.disposeHtmlElement(el);
-          if (rawTargetUrl && getAssetCandidates(rawTargetUrl).some((u) => !this.failedUrls.has(u))) {
-            this.playBgmInternal(track, Math.min(fadeSec, 0.25), true);
-            return;
-          }
-          this.startSynthBgm(track, Math.min(fadeSec, 0.35));
-        },
-        { once: true },
-      );
+      watchPlayback(el);
 
       try {
         const playPromise = el.play();
         if (playPromise && typeof playPromise.then === 'function') {
           void playPromise
             .then(() => {
-              if (token !== this.htmlPlayToken || this.activeHtmlAudio !== el) {
+              if (this.activeHtmlAudio !== el) {
                 this.disposeHtmlElement(el);
                 return;
               }
+              // A newer scene still owns this stream and its fade.
+              if (token !== this.htmlPlayToken) return;
               recordAssetLoadSuccess(targetUrl);
               this.startHtmlFadeIn(el, effectiveFadeSec, token);
             })
@@ -962,7 +951,7 @@ export class AudioEngine {
     token: number,
     el: HTMLAudioElement,
   ): void {
-    if (token !== this.htmlPlayToken) return;
+    if (token !== this.htmlPlayToken || this.activeHtmlAudio !== el) return;
     const name =
       typeof err === 'object' && err !== null && 'name' in err
         ? String((err as { name?: unknown }).name)
@@ -976,12 +965,10 @@ export class AudioEngine {
     }
     this.failedUrls.add(url);
     recordAssetLoadFailure(url);
-    if (this.activeHtmlAudio === el) {
-      this.clearActiveHtmlFadeTimer();
-      this.activeHtmlAudio = null;
-      this.activeHtmlUrl = null;
-      this.activeHtmlFade = 0;
-    }
+    this.clearActiveHtmlFadeTimer();
+    this.activeHtmlAudio = null;
+    this.activeHtmlUrl = null;
+    this.activeHtmlFade = 0;
     this.disposeHtmlElement(el);
     const rawTargetUrl = this.bgmSource === 'original' ? ORIGINAL_BGM_URLS[track] : null;
     if (rawTargetUrl && getAssetCandidates(rawTargetUrl).some((u) => !this.failedUrls.has(u))) {
