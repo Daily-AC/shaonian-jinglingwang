@@ -10,6 +10,7 @@ import {
 import type { MapId, SaveSlot, SpeciesDef, SpriteInstance, Stats } from '../src/data/types.ts';
 import { MAPS } from '../src/data/world.ts';
 import { loadChangelog } from './changelog.ts';
+import { readCount } from './db.ts';
 
 const QUWAN_ID_RE = /^\d{8}$/;
 const MAX_MISSING_LIST = 30;
@@ -54,9 +55,9 @@ for (const sp of ALL_SPECIES) {
   }
 }
 
-for (const patch of Object.values(V3_V2_MEGA_LINK_PATCH)) {
+for (const [sourceId, patch] of Object.entries(V3_V2_MEGA_LINK_PATCH)) {
   if (!MEGA_FROM_MAP.has(patch.megaTo)) {
-    const src = SPECIES[Object.keys(V3_V2_MEGA_LINK_PATCH).find((k) => V3_V2_MEGA_LINK_PATCH[k] === patch) ?? ''];
+    const src = SPECIES[sourceId];
     if (src) {
       MEGA_FROM_MAP.set(patch.megaTo, { id: src.id, name: src.name, dexId: src.dexId });
     }
@@ -543,9 +544,9 @@ function buildPlayerDiagResponse(
     dex,
     recentFeedback,
     mails: {
-      total: Number(mailCounts?.total ?? 0),
-      unreadCount: Number(mailCounts?.unread_c ?? 0),
-      unclaimedCount: Number(mailCounts?.unclaimed_c ?? 0),
+      total: readCount(mailCounts?.total),
+      unreadCount: readCount(mailCounts?.unread_c),
+      unclaimedCount: readCount(mailCounts?.unclaimed_c),
       recent: mailRows.map((m) => ({
         id: m.id,
         kind: m.kind,
@@ -647,7 +648,7 @@ function summarizeEventMeta(eventName: string, rawMeta: string | null): string |
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     if (eventName === 'client_error') {
       const kind = cleanSingleLine(parsed.kind, 24);
-      const msg = sanitizeErrorText(parsed.message, 140);
+      const msg = sanitizeErrorText(parsed.message);
       return kind ? `[${kind}] ${msg}` : msg;
     }
     const parts: string[] = [];
@@ -657,7 +658,7 @@ function summarizeEventMeta(eventName: string, rawMeta: string | null): string |
     }
     return parts.length > 0 ? parts.join(', ') : null;
   } catch {
-    return eventName === 'client_error' ? sanitizeErrorText(rawMeta, 140) : null;
+    return eventName === 'client_error' ? sanitizeErrorText(rawMeta) : null;
   }
 }
 
@@ -725,8 +726,8 @@ function buildPlayerEventsResponse(
     quwanId,
     windowHours: hours,
     since: sinceIso,
-    totalEvents: Number(summaryRow?.total_events ?? 0),
-    distinctSessions: Number(summaryRow?.distinct_sessions ?? 0),
+    totalEvents: readCount(summaryRow?.total_events),
+    distinctSessions: readCount(summaryRow?.distinct_sessions),
     eventCounts: Object.fromEntries(groupedRows.map((r) => [r.event_name, Number(r.cnt)])),
     clientErrors: errorRows.map((r) => ({
       createdAt: r.created_at,
@@ -824,8 +825,8 @@ function buildGameLookupResponse(
       totalPlayableSpecies: ALL_SPECIES.length,
     },
     recentErrors15m: {
-      count: Number(errRow?.err_count ?? 0),
-      affectedSessions: Number(errRow?.affected_sessions ?? 0),
+      count: readCount(errRow?.err_count),
+      affectedSessions: readCount(errRow?.affected_sessions),
     },
     recentReleases: changelog.releases.slice(0, 5).map((r) => ({
       version: r.version,

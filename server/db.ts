@@ -706,7 +706,7 @@ interface UserTimerRow {
 
 // A SUM over no rows is NULL. Counts and change counts use the same
 // conversion for SQLite numbers and bigints.
-function readCount(value: number | bigint | null | undefined): number {
+export function readCount(value: number | bigint | null | undefined): number {
   return Number(value ?? 0);
 }
 
