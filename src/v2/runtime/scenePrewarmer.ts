@@ -154,7 +154,6 @@ export function scheduleIdleWorldPrefetch(
   gender: 'boy' | 'girl',
 ): () => void {
   let cancelled = false;
-  let timerId: number | null = null;
   let idleId: number | null = null;
 
   const runPrefetch = async (): Promise<void> => {
@@ -181,7 +180,7 @@ export function scheduleIdleWorldPrefetch(
     cancelIdleCallback?: (id: number) => void;
   };
 
-  timerId = window.setTimeout(() => {
+  const timerId = window.setTimeout(() => {
     if (cancelled) return;
     if (typeof w.requestIdleCallback === 'function') {
       idleId = w.requestIdleCallback(() => void runPrefetch(), { timeout: 2400 });
@@ -192,7 +191,7 @@ export function scheduleIdleWorldPrefetch(
 
   return () => {
     cancelled = true;
-    if (timerId !== null) window.clearTimeout(timerId);
+    window.clearTimeout(timerId);
     if (idleId !== null && typeof w.cancelIdleCallback === 'function') {
       w.cancelIdleCallback(idleId);
     }
