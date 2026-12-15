@@ -1,0 +1,357 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createFreshSave } from '../../../src/engine/save.ts';
+import { calcStats, expForLevel } from '../../../src/engine/core.ts';
+import { COSTUMES_BY_ID, ITEMS } from '../../../src/data/world.ts';
+import { SPECIES } from '../../../src/data/sprites.ts';
+import { SKILLS } from '../../../src/data/skills.ts';
+import { pet, six, withEntry } from '../engine/fixtures.mjs';
+import * as save from '../../../src/v2/runtime/v2SaveKernel.ts';
+import { resolveOrbFamily } from '../../../src/v2/postbattle/postBattleTypes.ts';
+
+function party(id = 'huobaotu', lv = 50) {
+  const state = createFreshSave(2, '培育样例', 'F', '测试岛', 'youyalu', '00000003');
+  state.party = [pet('youyalu', 16), pet(id, lv)];
+  state.items = Object.fromEntries(
+    [
+      'ev_fruit',
+      'dish_levelup',
+      'pp_elixir',
+      'donut_small',
+      'potion_mid',
+      'potion_small',
+      'potion_high',
+      'iv_stone',
+      'quality_capsule',
+      'restore_card',
+      'nature_tonic',
+      'ev_reset_tonic',
+      'egg_gold',
+    ].map((id) => [id, 40]),
+  );
+  // Exercise the serialized shape received on login, including absent optional fields.
+  return JSON.parse(JSON.stringify(state));
+}
+
+function apply(state, id, opts, expected = 1) {
+  const before = structuredClone(state);
+  const result = save.applyPetItemToV2Save(state, state.party[1].uid, id, opts);
+  assert.deepEqual(state, before);
+  assert.equal(result.ok, expected > 0, result.message);
+  if (expected > 0) {
+    assert.notEqual(result.nextSave, state);
+    assert.deepEqual(result.nextSave.items, { ...before.items, [id]: before.items[id] - expected });
+    assert.deepEqual(result.nextSave.party[0], before.party[0]);
+    assert.equal(result.nextSave.party[1].uid, before.party[1].uid);
+    assert.ok(result.feedbackBadge);
+  } else assert.equal(result.nextSave, state);
+  return result;
+}
+
+test('follow selection, dates, rarity and naming stay independent of stage overrides', () => {
+  const s = party();
+  const [first, other] = s.party;
+  assert.equal(save.getV2CostumeBonus(s), COSTUMES_BY_ID.starter_cap.bonus);
+  assert.equal(save.getV2CostumeBonus({ equippedCostumeId: 'removed' }), undefined);
+  other.nickname = '  晓晓  ';
+  assert.equal(save.getV2PetName(other), '晓晓');
+  assert.equal(save.getV2PetName({ ...other, nickname: '  ' }), '火爆兔');
+  for (const uid of [undefined, 'stale', first.uid])
+    assert.equal(save.getV2FollowPet({ ...s, followUid: uid }), first);
+  s.followUid = other.uid;
+  assert.equal(save.getV2FollowPet(s), other);
+  other.displaySpeciesId = 'huoxintu';
+  assert.equal(save.getV2FollowSpeciesId(s), 'huoxintu');
+  assert.equal(save.getV2FollowPet({ party: [] }), null);
+  assert.equal(save.getV2FollowPet({ party: new Array(1) }), null);
+  assert.equal(save.getV2FollowSpeciesId({ party: [] }), 'huobaotu');
+  assert.equal(save.isV2HighValuePet(other), false);
+  for (const patch of [{ isStarter: true }, { crownGrade: 5 }, { isShiny: true }, { level: 100 }])
+    assert.equal(save.isV2HighValuePet({ ...other, ...patch }), true);
+  assert.equal(save.getV2FriendshipLabel(), '友好');
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(save.getV2FriendshipLabel), [
+    '初遇',
+    '熟悉',
+    '友好',
+    '信赖',
+    '同心',
+    '同心',
+  ]);
+  assert.equal(save.formatV2CaughtDate(), '趣丸历 214-03-01');
+  assert.equal(save.formatV2CaughtDate('214-04-30'), '趣丸历 214-04-30');
+  for (const value of ['214-4-30', '2025-12-15', '200-05-10T01:00', '第六周'])
+    assert.equal(save.formatV2CaughtDate(value), value);
+});
+
+test('all elements have consistent skill plates, battle pedestals and explicit resisted or immune targets', () => {
+  for (const [kind, elements] of Object.entries({
+    ice: '冰水',
+    grass: '草虫毒',
+    sand: '地火斗',
+    lotus: '超鬼龙圣飞',
+    tech: '普钢电恶',
+  }))
+    for (const type of elements)
+      assert.equal(save.resolveV2PedestalPath(type), './assets/v2/battle/pedestal_' + kind + '.png');
+  for (const [kind, elements] of Object.entries({
+    fire: '火斗龙',
+    water: '水',
+    grass: '草虫毒',
+    gold: '电圣',
+    arcane: '冰超鬼恶飞',
+    earth: '地钢普',
+  }))
+    for (const type of elements) {
+      assert.equal(save.resolveV2SkillPlateFamily(type), kind);
+      assert.equal(resolveOrbFamily(type), kind);
+    }
+  assert.deepEqual(save.getV2MoveTypeMatchups('火'), {
+    strongAgainst: ['虫', '钢', '草', '冰'],
+    weakAgainst: ['火', '水', '龙'],
+  });
+  assert.deepEqual(save.getV2MoveTypeMatchups('普'), { strongAgainst: [], weakAgainst: ['鬼', '钢'] });
+});
+
+test('the six-star checklist lights real level, crown, EV, IV, charm and nature milestones at the exact boundaries', () => {
+  const base = pet('mianmianqiu', 39);
+  base.evs = { ...six(0), hp: 254 };
+  base.charms.fill('charm_hp_1', 0, 5);
+  const none = save.computeV2SixStarChecklist(base);
+  assert.equal(none.achieved, 0);
+  assert.equal(none.items.length, 6);
+  assert.deepEqual(
+    none.items.map((r) => r.key),
+    ['level', 'star', 'iv', 'ev', 'charm', 'nature'],
+  );
+  assert.deepEqual(
+    none.items.map((r) => r.label),
+    ['等级', '星级', '个体', '努力值', '护符', '性格'],
+  );
+  const all = save.computeV2SixStarChecklist({
+    ...base,
+    level: 40,
+    crownGrade: 4,
+    ivs: six(31),
+    charms: Array(6).fill('charm_hp_1'),
+    evs: { ...six(0), hp: 255 },
+    nature: '固执Ⅱ',
+  });
+  assert.equal(all.achieved, 6);
+  assert.ok(all.items.every((r) => r.met));
+  assert.equal(all.items[0].detail, '当前 Lv.40（Lv.40 起点亮）');
+  assert.equal(all.items[2].detail, '全项满 31 个体');
+  assert.equal(all.items[3].detail, '已分配 255 / 510（≥255 达标）');
+  assert.equal(all.items[4].detail, '已装满 6 枚护符');
+  assert.equal(all.items[5].detail, '当前性格【固执Ⅱ】');
+  const high = save.computeV2SixStarChecklist({ ...base, level: 100, crownGrade: 5, nature: '固执Ⅲ' });
+  assert.equal(high.achieved, 4);
+  assert.equal(high.items[0].detail, '已满级达成满星');
+  assert.equal(save.computeV2SixStarChecklist({ ...base, speciesId: 'huoxintu', nature: '固执' }).achieved, 2);
+});
+
+test('the quantity picker caps healing, food, EV points and unstackable items before use', () => {
+  const p = pet('huobaotu', 99);
+  const qty = (id, n = 40) => save.computeMaxUsableQty(ITEMS[id], p, n, 'atk');
+  assert.equal(qty('ev_fruit', 0), 0);
+  assert.equal(qty('ev_fruit'), 17);
+  assert.equal(qty('ev_fruit', 2), 2);
+  p.evs.atk = 226;
+  assert.equal(qty('ev_fruit'), 2);
+  p.evs.hp = 255;
+  p.evs.spd = 28;
+  assert.equal(qty('ev_fruit'), 1);
+  assert.equal(qty('dish_levelup'), 1);
+  assert.equal(qty('donut_small'), 20);
+  assert.equal(qty('donut_small', 8), 8);
+  assert.equal(qty('quality_capsule'), 1);
+  p.evs.hp = 0;
+  p.hp = calcStats(p).hp;
+  assert.equal(qty('potion_small'), 0);
+  p.hp -= 91;
+  assert.equal(qty('potion_small'), 3);
+  assert.equal(qty('potion_high'), 1);
+  assert.equal(save.computeMaxUsableQty({ healRatio: 0.25 }, p, 9, 'hp'), 2);
+  p.hp = 0;
+  assert.equal(qty('potion_mid'), 0);
+  p.level = 100;
+  assert.equal(qty('donut_small'), 0);
+});
+
+test('a rejected action never spends a unit or changes the party; a form switch changes appearance only', () => {
+  const s = party();
+  for (const [uid, id] of [
+    ['missing', 'iv_stone'],
+    [s.party[1].uid, 'removed'],
+  ]) {
+    const r = save.applyPetItemToV2Save(s, uid, id);
+    assert.equal(r.ok, false);
+    assert.equal(r.nextSave, s);
+    assert.match(r.message, /未找到/);
+  }
+  assert.match(apply(s, 'ball_normal', undefined, 0).message, /背包里没有/);
+  assert.match(apply(s, 'egg_gold', {}, 0).message, /暂不支持/);
+  assert.match(apply(party('huoxintu'), 'restore_card', {}, 0).message, /初始形态/);
+  assert.match(apply(party('huobaotu', 100), 'dish_levelup', { qty: 5 }, 0).message, /已满级/);
+  const first = apply(s, 'restore_card', { qty: 20 });
+  assert.equal(first.feedbackBadge, '幼体萌态！');
+  assert.equal(first.nextSave.party[1].displaySpeciesId, 'huoxintu');
+  const normal = apply(first.nextSave, 'restore_card');
+  assert.equal(normal.feedbackBadge, '最高形态！');
+  assert.equal(normal.nextSave.party[1].speciesId, 'huobaotu');
+  assert.equal(normal.nextSave.party[1].level, 50);
+});
+
+test('food grants exact experience or merged levels and never overspends at level 100', () => {
+  const s = party();
+  const food = apply(s, 'donut_small', { qty: 2 }, 2);
+  assert.equal(food.nextSave.party[1].exp, 800);
+  assert.equal(food.feedbackBadge, 'EXP +800');
+  assert.equal(food.levelUpGain, undefined);
+  s.party[1].exp = expForLevel(50) - 100;
+  const gain = apply(s, 'donut_small');
+  assert.equal(gain.levelUpGain.fromLevel, 50);
+  assert.equal(gain.levelUpGain.toLevel, 51);
+  assert.equal(gain.nextSave.party[1].exp, 300);
+  assert.equal(gain.feedbackBadge, '升至 Lv.51！');
+  const boosted = apply(party('huobaotu', 98), 'dish_levelup', { qty: 8 }, 2);
+  assert.deepEqual([boosted.levelUpGain.fromLevel, boosted.levelUpGain.toLevel], [98, 100]);
+  assert.equal(boosted.feedbackBadge, '直升 Lv.100！');
+  assert.equal(boosted.nextSave.party[1].exp, 0);
+});
+
+test('potions and PP restoration consume only as much as necessary and never revive a fainted partner', () => {
+  const s = party(),
+    p = s.party[1],
+    max = calcStats(p, save.getV2CostumeBonus(s)).hp;
+  p.hp = 0;
+  assert.match(apply(s, 'potion_small', {}, 0).message, /倒下/);
+  p.hp = max;
+  assert.match(apply(s, 'potion_high', {}, 0).message, /体力已满/);
+  p.hp = max - 80;
+  assert.equal(apply(s, 'potion_small', { qty: 99 }, 2).nextSave.party[1].hp, max);
+  assert.equal(apply(s, 'potion_small').nextSave.party[1].hp, max - 35);
+  assert.equal(apply(s, 'potion_high', { qty: 99 }).feedbackBadge, '体力 +80');
+  const [first, second] = p.skillIds;
+  p.skillPps[first] = 0;
+  delete p.skillPps[second];
+  const restored = apply(s, 'pp_elixir', { qty: 20 });
+  assert.equal(restored.feedbackBadge, 'PP +10');
+  assert.equal(restored.nextSave.party[1].skillPps[first], Math.min(10, SKILLS[first].pp));
+  assert.equal(restored.nextSave.party[1].skillPps[second], SKILLS[second].pp);
+});
+
+test('training respects single and combined EV limits and recycles points once', () => {
+  const s = party();
+  s.v3.evPool = 25;
+  const boosted = apply(s, 'ev_fruit', { qty: 3 }, 3);
+  assert.equal(boosted.nextSave.party[1].evs.atk, 45);
+  assert.equal(boosted.feedbackBadge, '攻击努力 +45');
+  assert.match(apply(s, 'ev_reset_tonic', {}, 0).message, /暂无努力值/);
+  s.party[1].evs = { ...six(0), atk: 254, hp: 236 };
+  const added = apply(s, 'ev_fruit', { qty: 8, evStat: 'hp' }, 2);
+  assert.equal(added.nextSave.party[1].evs.hp, 255);
+  assert.equal(added.feedbackBadge, '体力努力 +19');
+  assert.ok(added.nextSave.party[1].hp <= calcStats(added.nextSave.party[1], save.getV2CostumeBonus(s)).hp);
+  assert.match(apply(added.nextSave, 'ev_fruit', { evStat: 'hp' }, 0).message, /255/);
+  const refunded = apply(added.nextSave, 'ev_reset_tonic');
+  assert.equal(refunded.feedbackBadge, '回收 509 EV');
+  assert.equal(refunded.nextSave.v3.evPool, 534);
+  assert.deepEqual(refunded.nextSave.party[1].evs, six(0));
+});
+
+test('IV and quality upgrades honor the six-stat ceiling and unlock the fifth crown once', () => {
+  const s = party();
+  const iv = apply(s, 'iv_stone');
+  assert.deepEqual(iv.nextSave.party[1].ivs, six(2));
+  assert.equal(iv.feedbackBadge, '全天赋 +2');
+  const ordinary = apply(s, 'quality_capsule');
+  assert.equal(ordinary.feedbackBadge, '2品皇冠！');
+  assert.equal(ordinary.shinyUnlocked, false);
+  s.party[1].ivs = six(23);
+  s.party[1].crownGrade = 4;
+  const shiny = apply(s, 'quality_capsule');
+  assert.equal(shiny.shinyUnlocked, true);
+  assert.equal(shiny.feedbackBadge, '五品异色觉醒！');
+  assert.ok(shiny.nextSave.party[1].isShiny);
+  assert.equal(shiny.nextSave.party[1].crownGrade, 5);
+  assert.equal(apply(shiny.nextSave, 'quality_capsule', {}, 0).ok, false);
+  const old = party();
+  Object.assign(old.party[1], { crownGrade: 5, ivs: six(31), isShiny: false });
+  assert.equal(apply(old, 'quality_capsule', {}, 0).ok, false);
+  old.party[1].ivs.hp = 31;
+  old.party[1].ivs.spd = 16;
+  const speed = apply(old, 'iv_stone');
+  assert.equal(speed.nextSave.party[1].ivs.spd, 18);
+  assert.equal(speed.nextSave.party[1].ivs.hp, 31);
+});
+
+test('nature tonics honor explicit choices, advance known natures, and handle the last tier', () => {
+  for (const [current, next] of [
+    ['固执', '固执Ⅱ'],
+    ['固执Ⅱ', '固执Ⅲ'],
+    ['固执Ⅲ', null],
+    ['未知Ⅱ', null],
+    ['平常', null],
+  ])
+    assert.equal(save.getNextUpgradedNature(current), next);
+  const s = party();
+  assert.equal(apply(s, 'nature_tonic').nextSave.party[1].nature, '固执Ⅱ');
+  s.party[1].nature = '温和';
+  const upgraded = apply(s, 'nature_tonic');
+  assert.equal(upgraded.nextSave.party[1].nature, '温和Ⅱ');
+  assert.equal(apply(s, 'nature_tonic', { targetNature: '慎重' }).feedbackBadge, '性格 → 慎重');
+});
+
+test('evolution and acquisition protect IDs and update the dex once whether in party or storage', () => {
+  const s = party('huoxintu', 16);
+  const evolve = save.evolvePetInV2Save;
+  assert.equal(evolve(s, 'missing').nextSave, s);
+  assert.equal(evolve(s, s.party[0].uid).ok, true);
+  const target = s.party[1];
+  target.level = 15;
+  assert.equal(evolve(s, target.uid).ok, false);
+  target.level = 16;
+  const result = evolve(s, target.uid);
+  assert.equal(result.ok, true);
+  assert.equal(result.nextSave.party[1].speciesId, 'huoweitu');
+  assert.ok(result.nextSave.caughtSpecies.includes('huoweitu'));
+  assert.ok(result.nextSave.seenSpecies.includes('huoweitu'));
+  s.caughtSpecies.push('huoweitu');
+  s.seenSpecies.push('huoweitu');
+  assert.equal(evolve(s, target.uid).nextSave.caughtSpecies.filter((id) => id === 'huoweitu').length, 1);
+  assert.equal(evolve(party(), 'missing').ok, false);
+  withEntry(SPECIES, 'huoxintu', { ...SPECIES.huoxintu, evolveLevel: undefined }, () =>
+    assert.equal(evolve(s, target.uid).ok, false),
+  );
+  const base = party();
+  assert.equal(evolve(base, base.party[1].uid).ok, false);
+  const joined = save.addV2SpriteToSave(base, pet('bobo'));
+  assert.equal(joined.destination, 'party');
+  assert.equal(joined.nextSave.stats.wildCaught, 1);
+  assert.ok(joined.nextSave.caughtSpecies.includes('bobo'));
+  assert.ok(joined.nextSave.seenSpecies.includes('bobo'));
+  for (const id of ['xialulu', 'shuiyuehu', 'shandianliequan']) joined.nextSave.party.push(pet(id));
+  const sent = save.addV2SpriteToSave(joined.nextSave, pet('bobo'));
+  assert.equal(sent.destination, 'storage');
+  assert.equal(sent.nextSave.storage.length, 1);
+  assert.equal(sent.nextSave.stats.wildCaught, 2);
+  assert.equal(sent.nextSave.caughtSpecies.filter((id) => id === 'bobo').length, 1);
+});
+
+test('the V2 preview is independent on every entry, with six partners, training points and two eggs', () => {
+  const first = save.createV2ActiveSave(),
+    second = save.createV2ActiveSave();
+  assert.equal(first.party.length, 6);
+  assert.equal(first.storage.length, 9);
+  assert.equal(first.eggs.length, 2);
+  assert.equal(first.v3.evPool, 60);
+  assert.equal(first.mapId, 'home');
+  assert.deepEqual(first.party[0].evs, { hp: 80, atk: 180, def: 40, spatk: 0, spdef: 20, spd: 60 });
+  assert.ok(first.charmInventory.length >= 4);
+  first.party[0].hp = 0;
+  first.items.restore_card = 0;
+  first.eggs.pop();
+  assert.ok(second.party[0].hp > 0);
+  assert.equal(second.items.restore_card, 2);
+  assert.equal(second.eggs.length, 2);
+});
