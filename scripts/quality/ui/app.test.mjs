@@ -435,3 +435,50 @@ test('a battle and a story conversation hide the cottage frame while the player 
   assert.equal(has('photo'),false);
   assert.equal(all('.festival-door,.mob-gh-fs-pill').length,0);
 });
+
+test('a keyboard return home loads exactly once and never travels from a retired session', async t => {
+  const q = await start(t, { map: 'route11' });
+  await q.world();
+  const warps = () => audio.playSfx.mock.calls.filter(c => c.arguments[0] === 'warp').length;
+  const initial = warps();
+  for (const flags of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }]) {
+    key('h', flags);
+  }
+  assert.equal(warps(), initial);
+  key('H');
+  await flush();
+  assert.equal(warps(), initial + 1);
+  assert.ok(has('resources'));
+  q.tick(121);
+  await flush();
+  assert.equal(child.world.map.id, 'home');
+  await press(() => one('.festival-door').click());
+  const lost = child.festival.onSessionError;
+  await press(() => child.festival.onClose());
+  await press(() => lost(new ApiError({ status: 412, code: 'SLOT_RETIRED', message: 'expired' })));
+  assert.equal(one('#sguard-lock-title').textContent, '角色已变更');
+  assert.equal(key('Escape'), true);
+  key('h');
+  await flush();
+  assert.equal(warps(), initial + 1);
+  assert.equal(has('resources'), false);
+  assert.ok(one('#sguard-lock-title'));
+});
+
+test('a newer server receipt at the cottage is usable even when all modals are closed', async t => {
+  const q = await start(t);
+  await q.world();
+  const save = structuredClone(child.world.save);
+  save.pearls += 101;
+  await press(() => child.photo.bridge.run(async () => {
+    throw new ApiError({ status: 409, code: 'VERSION_CONFLICT', message: 'changed',
+      conflict: { slotIndex: 0, serverVersion: 8, updatedAt: save.updatedAt, save } });
+  }));
+  assert.equal(child.photo.expanded, false);
+  assert.ok(document.activeElement !== one('.sguard-gh-conflict-btn'));
+  await press(() => one('.sguard-gh-conflict-btn').click());
+  assert.equal(child.world.save.pearls, save.pearls);
+  assert.equal(child.photo.conflict, false);
+  assert.equal(all('.sguard-gh-conflict-btn').length, 0);
+  assert.ok(one('.festival-door'));
+});
