@@ -244,3 +244,72 @@ for (const outcome of ['dismissed','unavailable','accepted']) {
     if (outcome === 'dismissed') assert.equal(all('.spsd-popover-steps li').length, 3);
   });
 }
+
+test('the safe interval expiring after a complete first paint never reinstates a loading screen', t => {
+  const { advance, requests } = cover(t);
+  assert.ok(requests.length > 0);
+  assert.equal(pending(), 0);
+  const screen = one('.spsd-root');
+  advance(6000);
+  assert.equal(pending(), 0);
+  assert.equal(one('.spsd-root') === screen, true);
+});
+
+test('an empty optional cover pack lets the player continue without an image request', async t => {
+  const keep = [...SPLASH_BOOT_ASSET_PATHS];
+  try {
+    SPLASH_BOOT_ASSET_PATHS.length = 0;
+    const { actions, requests } = cover(t);
+    assert.equal(pending(), 0);
+    assert.deepEqual(requests, []);
+    await click(label('开始游戏'));
+    assert.deepEqual(actions, ['start']);
+  } finally {
+    SPLASH_BOOT_ASSET_PATHS.push(...keep);
+  }
+});
+
+test('missing platform information falls back to the user agent and then the default keyboard', t => {
+  const host = globalThis.navigator;
+  t.mock.method(HTMLCanvasElement.prototype, 'getContext', () => null);
+  try {
+    for (const [agent, expected] of [[{ userAgent:'Sample iPad' },'⌘ Cmd'], [{},'Ctrl'], [undefined,'Ctrl']]) {
+      globalThis.navigator = agent;
+      mount(SplashScreen, { initialInfoOpen:'fav', onStart(){}, muted:true });
+      assert.equal(one('.spsd-kbd').textContent, expected);
+      unmount();
+    }
+  } finally { globalThis.navigator = host; }
+});
+
+test('a desktop shortcut made on a page without a location uses an HTTPS landing page', async t => {
+  cover(t, { props:{ initialInfoOpen:'desktop' } });
+  const { blobs, links } = fakeShortcut(t);
+  const host = globalThis.window;
+  try {
+    globalThis.window = Object.create(host, { location:{ value:{} } });
+    await click(label('保存桌面快捷方式'));
+  } finally { globalThis.window = host; }
+  assert.equal(links.length, 1);
+  const url = new URL((await blobs[0].text()).split('URL=')[1].trim());
+  assert.equal(url.protocol, 'https:');
+  assert.equal(url.pathname, '/');
+});
+test('a disconnected cover handles pointer events without waking canvas animation', async t => {
+  const { createElement } = await import('react');
+  const { create } = await import('react-test-renderer');
+  const request = t.mock.method(window, 'requestAnimationFrame', () => 1);
+  let bare;
+  act(() => { bare = create(createElement(SplashScreen, {
+    initialInfoOpen:'fav', onStart(){}, muted:true,
+  })); });
+  try {
+    const stage = bare.root.findByProps({ 'data-splash-mode':'windchime' });
+    assert.doesNotThrow(() => stage.props.onPointerMove({ pointerType:'mouse' }));
+    assert.doesNotThrow(() => stage.props.onPointerLeave());
+    assert.equal(window.__SNJLW_SPLASH_FX__, undefined);
+    assert.equal(request.mock.callCount(), 0);
+  } finally {
+    act(() => bare.unmount());
+  }
+});

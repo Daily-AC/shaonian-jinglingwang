@@ -229,3 +229,23 @@ test('an older browser with throwing matchMedia can still animate', t => {
   standard.at(180);
   assert.equal(stats().frames, 2);
 });
+
+test('slow-moving stars leave the top of the frame, reappear below and fade out at the edges', t => {
+  const fx = scene(t);
+  const foreground = fx.surfaces[2];
+  const stars = () => foreground.fills.filter(p => p.points.length === 9 && p.points[0][0] === 'move');
+  fx.at(9000);
+  assert.equal(round(stars().at(-1).y), 65.953);
+  fx.at(11000);
+  assert.equal(round(stars().at(-1).y), 564.003);
+  fx.at(16500);
+  assert.equal(stars().length, 13);
+  assert.ok(stars().every(p => p.alpha > 0.01 && p.alpha <= 1));
+  const detached = window.__SNJLW_SPLASH_FX__.getStats;
+  unmount();
+  const host = globalThis.window;
+  try {
+    delete globalThis.window;
+    assert.equal(detached().reducedMotion, true);
+  } finally { globalThis.window = host; }
+});
