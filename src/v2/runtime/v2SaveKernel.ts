@@ -283,7 +283,7 @@ export function computeMaxUsableQty(
     const maxHp = calcStats(pet, costumeBonus).hp;
     const missing = Math.max(0, maxHp - pet.hp);
     if (missing <= 0 || pet.hp <= 0) return 0;
-    const per = item.healRatio ? Math.max(1, Math.round(maxHp * item.healRatio)) : (item.healHp ?? 1);
+    const per = item.healRatio ? Math.max(1, Math.round(maxHp * item.healRatio)) : item.healHp!;
     return Math.min(owned, Math.max(1, Math.ceil(missing / per)));
   }
   if (item.expAmount) {
@@ -307,7 +307,8 @@ export function applyPetItemToV2Save(
   } = {},
 ): PetItemApplyResult {
   const item = ITEMS[itemId];
-  const pet = prev.party.find((p) => p.uid === petUid);
+  const index = prev.party.findIndex((p) => p.uid === petUid);
+  const pet = prev.party[index];
   if (!item || !pet) {
     return { nextSave: prev, ok: false, message: '未找到目标精灵或道具。' };
   }
@@ -322,15 +323,13 @@ export function applyPetItemToV2Save(
     costumeBonus: bonus,
   });
   if (!check.ok) {
-    return { nextSave: prev, ok: false, message: check.reason ?? '当前无法使用该道具。' };
+    return { nextSave: prev, ok: false, message: check.reason };
   }
 
   const nm = getV2PetName(pet);
   const next = cloneV2Save(prev);
-  const target = next.party.find((p) => p.uid === petUid);
-  if (!target) {
-    return { nextSave: prev, ok: false, message: '未找到目标精灵。' };
-  }
+  // Cloning normalizes the entries without reordering the roster.
+  const target = next.party[index];
 
   if (item.id === 'restore_card') {
     const sp = getSpecies(target.speciesId);
@@ -401,7 +400,7 @@ export function applyPetItemToV2Save(
     if (target.hp <= 0) {
       return { nextSave: prev, ok: false, message: `「${nm}」体力耗尽，请先前往治疗仪恢复！` };
     }
-    const per = item.healRatio ? Math.round(maxHp * item.healRatio) : (item.healHp ?? 0);
+    const per = item.healRatio ? Math.round(maxHp * item.healRatio) : item.healHp!;
     const healed = Math.min(maxHp - target.hp, per * useCount);
     if (healed <= 0) {
       return { nextSave: prev, ok: false, message: `「${nm}」当前体力已满。` };
@@ -454,7 +453,7 @@ export function applyPetItemToV2Save(
     if (res.refunded <= 0) {
       return { nextSave: prev, ok: false, message: `「${nm}」当前没有可回收的努力值。` };
     }
-    next.v3.evPool = (next.v3.evPool ?? 0) + res.refunded;
+    next.v3.evPool += res.refunded;
     next.items[itemId] = Math.max(0, owned - 1);
     return {
       nextSave: next,
@@ -514,7 +513,8 @@ export function evolvePetInV2Save(
   prev: V2SaveState,
   petUid: string,
 ): { nextSave: V2SaveState; ok: boolean; message: string; nextName?: string } {
-  const pet = prev.party.find((p) => p.uid === petUid);
+  const index = prev.party.findIndex((p) => p.uid === petUid);
+  const pet = prev.party[index];
   if (!pet) return { nextSave: prev, ok: false, message: '未找到精灵。' };
   const sp = getSpecies(pet.speciesId);
   if (!sp.evolvesTo || pet.level < (sp.evolveLevel ?? 999)) {
@@ -522,8 +522,7 @@ export function evolvePetInV2Save(
   }
   const nextSp = getSpecies(sp.evolvesTo);
   const next = cloneV2Save(prev);
-  const target = next.party.find((p) => p.uid === petUid);
-  if (!target) return { nextSave: prev, ok: false, message: '未找到精灵。' };
+  const target = next.party[index];
   evolveSprite(target, sp.evolvesTo, getV2CostumeBonus(next));
   if (!next.seenSpecies.includes(nextSp.id)) next.seenSpecies.push(nextSp.id);
   if (!next.caughtSpecies.includes(nextSp.id)) next.caughtSpecies.push(nextSp.id);
@@ -565,13 +564,9 @@ export function createV2ActiveSave(): V2SaveState {
   base.playerName = '星焰少年';
   base.mapId = 'home';
 
-  // Ensure rich, immediately testable items across every Party / Bag / Workshop category
+  // The demo already supplies the starter, four charms and training materials.
   base.items = {
     ...base.items,
-    ev_fruit: Math.max(base.items.ev_fruit ?? 0, 5),
-    iv_stone: Math.max(base.items.iv_stone ?? 0, 4),
-    quality_capsule: Math.max(base.items.quality_capsule ?? 0, 2),
-    nature_tonic: Math.max(base.items.nature_tonic ?? 0, 2),
     restore_card: 2,
     ev_reset_tonic: 2,
     dish_levelup: 3,
@@ -581,24 +576,12 @@ export function createV2ActiveSave(): V2SaveState {
     egg_gold: 1,
     dragon_orb: 1,
   };
-  if (base.charmInventory.length < 4) {
-    base.charmInventory = [
-      ...base.charmInventory,
-      'charm_hp_1',
-      'charm_atk_1',
-      'charm_spdef_2',
-      'charm_spd_2',
-      'charm_atk_3',
-    ];
-  }
 
-  // Leave headroom on lead starter EVs so EV Wheel & EV Allocator are immediately active & playable
-  if (base.party[0]) {
-    base.party[0] = {
-      ...base.party[0],
-      evs: { hp: 80, atk: 180, def: 40, spatk: 0, spdef: 20, spd: 60 },
-    };
-  }
+  // Keep training headroom for the preview's starter.
+  base.party[0] = {
+    ...base.party[0],
+    evs: { hp: 80, atk: 180, def: 40, spatk: 0, spdef: 20, spd: 60 },
+  };
 
   // Enrich storage with diverse classic pets (incl. Lv.100 legend & Lv.22 same-family breeding partner)
   const extraStorage: SpriteInstance[] = [

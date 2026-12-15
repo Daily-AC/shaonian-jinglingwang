@@ -347,11 +347,46 @@ test('the V2 preview is independent on every entry, with six partners, training 
   assert.equal(first.v3.evPool, 60);
   assert.equal(first.mapId, 'home');
   assert.deepEqual(first.party[0].evs, { hp: 80, atk: 180, def: 40, spatk: 0, spdef: 20, spd: 60 });
-  assert.ok(first.charmInventory.length >= 4);
+  assert.equal(first.charmInventory.length, 4);
+  assert.deepEqual(
+    [first.items.ev_fruit, first.items.iv_stone, first.items.quality_capsule, first.items.nature_tonic],
+    [10, 6, 4, 5],
+  );
   first.party[0].hp = 0;
   first.items.restore_card = 0;
   first.eggs.pop();
   assert.ok(second.party[0].hp > 0);
   assert.equal(second.items.restore_card, 2);
   assert.equal(second.eggs.length, 2);
+});
+
+test('depleted or damaged entries and retired catalog flags cannot charge an unusable item', () => {
+  const state = party();
+  const actor = state.party[1];
+  actor.hp = NaN;
+  assert.match(apply(state, 'potion_small', {}, 0).message, /治疗仪/);
+  actor.hp = 4;
+  withEntry(ITEMS, 'potion_high', { ...ITEMS.potion_high, healRatio: 0.001 }, () => {
+    assert.equal(apply(state, 'potion_high', {}, 0).ok, false);
+  });
+  withEntry(ITEMS, 'restore_card', { ...ITEMS.restore_card, restoreBaseForm: undefined }, () => {
+    assert.match(apply(party('huoxintu'), 'restore_card', {}, 0).message, /初始形态/);
+  });
+  actor.evs.hp = NaN;
+  assert.match(apply(state, 'ev_reset_tonic', {}, 0).message, /没有可回收/);
+  actor.evs.hp = 0;
+  withEntry(ITEMS, 'ev_fruit', { ...ITEMS.ev_fruit, evBoost: -1 }, () => {
+    withEntry(save.V2_STAT_META, 1, { key: 'atk', short: '攻' }, () => {
+      assert.equal(apply(state, 'ev_fruit', {}, 0).message, '能力或总努力值已达上限！');
+    });
+  });
+  assert.equal(apply(state, 'dish_levelup', { qty: NaN }, 0).ok, false);
+});
+
+test('an older save with excess experience reaches the level ceiling before a second dish is consumed', () => {
+  const state = party('huobaotu', 98);
+  state.party[1].exp = expForLevel(98) + expForLevel(99) + 5;
+  const result = apply(state, 'dish_levelup', { qty: 2 }, 1);
+  assert.equal(result.nextSave.party[1].level, 100);
+  assert.equal(result.levelUpGain.fromLevel, 98);
 });

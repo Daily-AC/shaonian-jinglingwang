@@ -896,7 +896,7 @@ export function canUseItemOnPet(
   pet: SpriteInstance,
   context: 'bag' | 'battle',
   options?: CanUseItemOptions,
-): { ok: boolean; reason?: string } {
+): { ok: true; reason?: never } | { ok: false; reason: string } {
   const item = ITEMS[itemId];
   if (!item) {
     return { ok: false, reason: '未知道具' };
