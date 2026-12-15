@@ -585,7 +585,27 @@ export class WorldMultiplayerClient {
     return `${proto}://${window.location.host}/ws`;
   }
 
+  private clearRoom(): void {
+    this.players.clear();
+    this.mapChatMessages = [];
+    this.remoteChatBubbles.clear();
+  }
+
   connect(initialJoin: JoinMapParams): void {
+    this.intentionalClose = false;
+    this.evictionMessage = null;
+
+    // joinMap needs the previous room to decide whether to discard its chat.
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+    ) {
+      this.joinMap(initialJoin);
+      return;
+    }
+
+    // A dropped connection keeps the history for a same-room retry only.
+    if (this.currentJoin?.mapId !== initialJoin.mapId) this.clearRoom();
     this.currentPresence = null;
     this.currentJoin = {
       ...initialJoin,
@@ -593,19 +613,6 @@ export class WorldMultiplayerClient {
       y: quantizeCoord(initialJoin.y),
       avatar: { ...initialJoin.avatar },
     };
-    this.intentionalClose = false;
-    this.evictionMessage = null;
-
-    if (
-      this.ws &&
-      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
-    ) {
-      if (this.ws.readyState === WebSocket.OPEN) {
-        this.joinMap(this.currentJoin);
-      }
-      return;
-    }
-
     this.reconnectAttempt = 0;
     this.openSocket();
   }
@@ -631,9 +638,7 @@ export class WorldMultiplayerClient {
       this.pendingMove = null;
       this.pendingStopMove = null;
       this.lastSentMoving = false;
-      this.players.clear();
-      this.mapChatMessages = [];
-      this.remoteChatBubbles.clear();
+      this.clearRoom();
     }
 
     if (
@@ -990,9 +995,7 @@ export class WorldMultiplayerClient {
       params.moving,
     );
     if (mapChanged) {
-      this.players.clear();
-      this.mapChatMessages = [];
-      this.remoteChatBubbles.clear();
+      this.clearRoom();
       this.emit();
     }
     this.sendRaw(this.buildJoinMapPayload(quantizedParams));
@@ -1167,9 +1170,7 @@ export class WorldMultiplayerClient {
     this.pendingMove = null;
     this.pendingStopMove = null;
     this.lastSentMoving = false;
-    this.players.clear();
-    this.mapChatMessages = [];
-    this.remoteChatBubbles.clear();
+    this.clearRoom();
     this.sendRaw({ type: 'leave_map', mapId });
     this.emit();
   }
@@ -1183,9 +1184,7 @@ export class WorldMultiplayerClient {
     if (this.currentJoin && this.ws?.readyState === WebSocket.OPEN) {
       this.sendRaw({ type: 'leave_map', mapId: this.currentJoin.mapId });
     }
-    this.players.clear();
-    this.mapChatMessages = [];
-    this.remoteChatBubbles.clear();
+    this.clearRoom();
     this.currentJoin = null;
     this.currentPresence = null;
     const sock = this.ws;
