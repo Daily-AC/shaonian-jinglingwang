@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { island } from './island.mjs';
+
+const report = { category: 'bug', message: '测试反馈' };
+const feedback = 'admin/feedback';
+const bot = 'bot/feedback';
+const attachment = 'admin/feedback/attachments/';
+const picture = (bytes, mime = 'png', name) => ({ dataUrl: 'data:image/' + mime + ';base64,' + Buffer.from(bytes).toString('base64'), name });
+const png = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0];
+const jpeg = [255, 216, 255, 224];
+const webp = Buffer.from('RIFF....WEBP');
+
+test('only the local admin can reopen and close feedback and the contributor can claim its letter once', async (t) => {
+  const f = await island(t);
+  const a = f.user(1);
+  const other = f.user(2);
+  const slot = await a.create(1);
+  const submit = { ...report, category: 'suggestion', message: '  选伙伴\r\n找灯笼\u0000\u007f  ',
+    nickname: '  星\t\n 星 ', quwanId: '123456', tutorialStep: 2, viewport: '844x390', mapId: 'route11',
+    recentErrors: ['first', '', false, 'next', 'x'.repeat(400), '4', '5', 'ignored'] };
+  const created = await a.request('feedback', submit, 201);
+  assert.equal(created.ok, true);
+  assert.equal(created.attachmentCount, 0);
+  const route = feedback + '/' + created.id;
+  const patch = (data, status = 200) => a.request(route, data, status, { ...f.admin, method: 'PATCH' });
+  assert.equal((await a.request(feedback, undefined, 403, f.admin)).error, 'forbidden');
+  assert.equal((await patch({ status: 'closed' }, 403)).error, 'forbidden');
+  f.setup();
+  for (const opts of [f.guest, f.inbox, { ...f.guest, headers: { 'x-admin-token': 'not-authorized' } }]) {
+    assert.deepEqual(await a.request(feedback, undefined, 403, opts), { error: 'forbidden' });
+  }
+  const listed = await a.request(feedback + '?status=open&limit=1', undefined, 200, f.bearer);
+  assert.equal(listed.items.length, 1);
+  const [item] = listed.items;
+  assert.equal(item.id, created.id);
+  assert.equal(item.userId, 1);
+  assert.equal(item.quwanId, slot.save.quwanId);
+  assert.equal(item.nickname, '星 星');
+  assert.equal(item.message, '选伙伴\n找灯笼');
+  assert.equal(item.category, 'suggestion');
+  assert.equal(item.mapId, 'route11');
+  assert.equal(item.tutorialStep, 2);
+  assert.equal(item.status, 'open');
+  assert.equal(item.closedAt, null);
+  assert.deepEqual(item.attachments, []);
+  assert.deepEqual(item.recentErrors, ['first', 'next', 'x'.repeat(300), '4', '5']);
+  assert.equal((await a.request(feedback + '?status=unknown', undefined, 400, f.admin)).error, 'INVALID_STATUS');
+  assert.equal((await patch({ status: 'pending' }, 400)).error, 'INVALID_STATUS');
+  assert.equal((await patch({ status: 'closed', note: 3 }, 400)).error, 'INVALID_NOTE');
+  assert.equal((await patch({ status: 'closed', sendMail: 'false' }, 400)).error, 'INVALID_SEND_MAIL');
+  const edited = await patch({ status: 'closed', note: '  好了\n  谢谢  ', sendMail: false });
+  assert.equal(edited.item.resolutionNote, '好了 谢谢');
+  assert.equal(edited.thankYouMailSent, false);
+  assert.equal((await patch({ status: 'open', note: null })).item.closedAt, null);
+  const first = await patch({ status: 'closed', note: '已修复' });
+  assert.equal(first.thankYouMailSent, true);
+  assert.equal(first.item.status, 'closed');
+  assert.ok(first.item.closedAt);
+  const duplicate = await patch({ status: 'closed' });
+  assert.equal(duplicate.item.resolutionNote, '已修复');
+  assert.equal(duplicate.thankYouMailSent, false);
+  assert.equal((await a.request(feedback + '?status=open', undefined, 200, f.admin)).items.length, 0);
+  assert.equal((await a.request(feedback + '?status=closed', undefined, 200, f.admin)).items.length, 1);
+  assert.equal((await a.request(feedback + '?limit=bad', undefined, 200, f.admin)).items.length, 1);
+  const received = await a.request('mails');
+  const mail = received.mails.find((m) => m.kind === 'feedback_thanks');
+  assert.ok(mail.body.includes('已修复'));
+  assert.equal(received.mails.length, 2);
+  assert.equal(received.unreadCount, 2);
+  assert.equal((await other.request('mails')).mails.length, 0);
+  const path = 'mails/' + mail.id;
+  assert.equal((await other.request(path + '/read', {}, 404)).error, 'NOT_FOUND');
+  assert.equal((await other.request(path + '/claim', {}, 404)).error, 'NOT_FOUND');
+  assert.ok((await a.request(path + '/read', {})).mail.readAt);
+  assert.equal((await a.request('mails')).unreadCount, 1);
+  assert.equal((await a.request(path + '/claim', { slotIndex: 4 }, 400)).error, 'INVALID_SLOT');
+  const credit = await a.request(path + '/claim', { slotIndex: 1 }, 200, { version: slot.version });
+  assert.equal(credit.newlyClaimed, true);
+  assert.deepEqual(credit.granted, { pearls: 1000, stamps: 5, vouchers: 2 });
+  assert.equal(credit.voucherBalance, 2);
+  const paid = await a.read(1);
+  assert.equal(paid.save.pearls, slot.save.pearls + 1000);
+  assert.equal(paid.save.stamps, slot.save.stamps + 5);
+  assert.equal(paid.version, slot.version + 1);
+  const retry = await a.request(path + '/claim', { slotIndex: 1 }, 200, { version: paid.version });
+  assert.equal(retry.newlyClaimed, false);
+  assert.deepEqual(retry.granted, { pearls: 0, stamps: 0, vouchers: 0 });
+  assert.equal(retry.voucherBalance, 2);
+  assert.deepEqual(await a.read(1), paid);
+});
+
+test('feedback accepts bounded text and guest reports while malformed image submissions leave no records', async (t) => {
+  const f = await island(t, { configured: true });
+  const { request } = f.user();
+  const submit = (input, status = 400) => request('feedback', input, status, f.guest);
+  assert.equal((await submit({ category: 'other' })).error, 'INVALID_CATEGORY');
+  for (const message of [null, ' ', 'a', 'x'.repeat(1001)]) {
+    assert.equal((await submit({ ...report, message })).error, 'INVALID_MESSAGE');
+  }
+  const tooLarge = picture(Buffer.alloc(819201));
+  for (const images of ['x', [null], [1], [[]], [{}], [{ dataUrl: 'wrong' }], [picture([1, 2, 3])], [tooLarge],
+    [picture(Buffer.alloc(820001))], Array(4).fill(picture(png))]) {
+    f.tick(600_000);
+    assert.equal((await submit({ ...report, images })).error, 'INVALID_IMAGE');
+  }
+  assert.equal(f.db.listFeedback().length, 0);
+  await submit({ ...report, category: 'praise', message: 'a'.repeat(1000), tutorialStep: 999, quwanId: ' 100000 ' }, 201);
+  await submit({ ...report, message: 'xx', tutorialStep: 1000, quwanId: 'bad' }, 201);
+  await submit({ ...report, message: '', images: [picture(png)] }, 201);
+  assert.equal(f.db.listFeedback().length, 3);
+  const [first, second, third] = [1, 2, 3].map((i) => f.db.getFeedbackById(i));
+  assert.equal(first.tutorialStep, 999);
+  assert.equal(first.quwanId, '100000');
+  assert.equal(first.userId, null);
+  assert.equal(first.nickname, null);
+  assert.equal(second.tutorialStep, null);
+  assert.equal(second.quwanId, null);
+  assert.equal(third.message, '（附图反馈）');
+  assert.equal(third.attachments.length, 1);
+  const file = third.attachments[0].filename;
+  assert.equal((await request(attachment + file, undefined, 404, f.admin)).error, 'NOT_FOUND');
+  assert.equal(f.db.updateFeedbackStatus(second.id, 'closed').thankYouMailSent, false);
+  assert.equal(f.db.updateFeedbackStatus(first.id, 'closed').thankYouMailSent, true);
+  assert.equal(f.db.updateFeedbackStatus(first.id, 'open').item.resolutionNote, null);
+  assert.equal(f.db.updateFeedbackStatus(9000, 'closed'), null);
+  assert.equal(f.db.getFeedbackById(9000), null);
+  f.db.getRawDb().exec("UPDATE feedback_items SET recent_errors='[false,1]', attachments_json='[null,{}]' WHERE id=1;" +
+    "UPDATE feedback_items SET recent_errors='{', attachments_json='{' WHERE id=2");
+  assert.deepEqual(f.db.getFeedbackById(1).attachments, []);
+  assert.deepEqual(f.db.getFeedbackById(2).recentErrors, []);
+});
+
+test('private attachments are validated by content, require admin permission and persist as local files only', async (t) => {
+  const f = await island(t, { configured: true, persistent: true });
+  const a = f.user();
+  const files = [picture(png, 'png', '../capture\n.png'), picture(jpeg, 'jpeg'), picture(webp, 'webp')];
+  const uploaded = await a.request('feedback', { ...report, images: files }, 201);
+  assert.equal(uploaded.attachmentCount, 3);
+  const saved = f.db.getFeedbackById(uploaded.id);
+  assert.equal(saved.attachments[0].originalName, '..capture.png');
+  assert.equal(saved.attachments[1].originalName, null);
+  assert.deepEqual(saved.attachments.map((p) => p.mimeType), ['image/png', 'image/jpeg', 'image/webp']);
+  for (const [i, info] of saved.attachments.entries()) {
+    const route = attachment + info.filename;
+    assert.equal((await a.request(route, undefined, 403, f.guest)).error, 'forbidden');
+    const image = await fetch(f.url + '/api/' + route, { headers: f.admin.headers });
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), info.mimeType);
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), Buffer.from([png, jpeg, webp][i]));
+  }
+  assert.equal((await a.request(attachment + 'wrong', undefined, 400, f.admin)).error, 'INVALID_FILENAME');
+  const missing = '1000000000000_' + '0'.repeat(16) + '.png';
+  assert.equal((await a.request(attachment + missing, undefined, 404, f.admin)).error, 'NOT_FOUND');
+  t.mock.method(f.db, 'insertFeedback', () => { throw Error('local storage fault'); }, { times: 1 });
+  assert.equal((await a.request('feedback', { ...report, images: files }, 500)).error, 'INTERNAL_ERROR');
+  assert.equal(f.db.listFeedback().length, 1);
+});
+
+test('a bot can report and check status but cannot read the full inbox or grant an arbitrary reward', async (t) => {
+  const f = await island(t, { persistent: true });
+  const a = f.user();
+  const role = await a.create();
+  const send = (body, status = 400) => a.request(bot, body, status, f.inbox);
+  assert.deepEqual(await send(report, 403), { error: 'forbidden' });
+  f.setup();
+  assert.deepEqual(await a.request(bot, report, 403, f.guest), { error: 'forbidden' });
+  assert.equal((await send({ category: 'invalid' })).error, 'INVALID_CATEGORY');
+  assert.equal((await send({ ...report, message: 'x' })).error, 'INVALID_MESSAGE');
+  assert.equal((await send({ ...report, images: [{}] })).error, 'INVALID_IMAGE');
+  for (const quwanId of [5, '123', 'bad']) assert.equal((await send({ ...report, quwanId })).error, 'INVALID_QUWAN_ID');
+  for (const qqUserId of [5, 'bad', '1'.repeat(33)]) {
+    assert.equal((await send({ ...report, qqUserId })).error, 'INVALID_QQ_USER_ID');
+  }
+  const registered = await send({ ...report, quwanId: role.save.quwanId, qqUserId: ' 1000 ', source: 'local', nickname: '模拟' }, 201);
+  assert.equal(registered.linkedAccount, true);
+  const attached = await a.request(bot, { ...report, message: ' ', quwanId: ' ', qqUserId: '', images: [picture(png)] }, 201, f.botBearer);
+  assert.equal(attached.linkedAccount, false);
+  assert.equal(attached.attachmentCount, 1);
+  const status = bot + '/' + registered.id;
+  assert.equal((await a.request(status, undefined, 403, f.guest)).error, 'forbidden');
+  assert.equal((await a.request(bot + '/0', undefined, 400, f.inbox)).error, 'INVALID_FEEDBACK_ID');
+  assert.equal((await a.request(bot + '/999', undefined, 404, f.inbox)).error, 'NOT_FOUND');
+  const receipt = await a.request(status, undefined, 200, f.inbox);
+  assert.deepEqual(receipt.item, {
+    id: registered.id, status: 'open', category: 'bug', createdAt: receipt.item.createdAt,
+    closedAt: null, resolutionNote: null, hasQuwanId: true,
+  });
+  assert.deepEqual(await a.request(feedback, undefined, 403, f.inbox), { error: 'forbidden' });
+  t.mock.method(f.db, 'insertFeedback', () => { throw Error('local fault'); }, { times: 1 });
+  assert.equal((await send({ ...report, images: [picture(png)] }, 500)).error, 'INTERNAL_ERROR');
+});
+
+test('anonymous report volume is rate limited per time window', async (t) => {
+  const f = await island(t, { configured: true });
+  const a = f.user();
+  for (const [path, max, auth, retry] of [['feedback', 10, f.guest, 600], [bot, 30, f.inbox, 300]]) {
+    for (let i = 0; i < max; i++) assert.equal((await a.request(path, {}, 400, auth)).error, 'INVALID_CATEGORY');
+    assert.equal((await a.request(path, {}, 429, { ...auth, retry })).error, 'RATE_LIMITED');
+    f.tick(retry * 1000);
+    assert.equal((await a.request(path, report, 201, auth)).ok, true);
+  }
+});
