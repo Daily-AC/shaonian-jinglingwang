@@ -244,12 +244,20 @@ test('no WebSocket support keeps the client offline and makes reconnect a safe n
 test('an intentional logout leaves its active map once before closing and drops queued movement', (t) => {
   const { client, connect, tick, snapshot } = world(t);
   const socket = connect();
+  socket.packet({ type: 'map_snapshot', mapId: 'route11', players: [remote()] });
+  socket.packet({ type: 'chat_message', message: chat(3) });
+  assert.equal(snapshot().remotePlayers.length, 1);
+  assert.equal(snapshot().mapChatMessages.length, 1);
+  assert.equal(snapshot().remoteChatBubbles.guest.text, '示例3');
   client.sendMove(move(210));
   client.sendMove(move(211));
   client.disconnect(1000, 'USER_LOGOUT');
   assert.deepEqual(socket.sent.at(-1), { type: 'leave_map', mapId: 'route11' });
   assert.deepEqual(socket.closed, [[1000, 'USER_LOGOUT']]);
   assert.equal(snapshot().status, 'disconnected');
+  assert.deepEqual(snapshot().remotePlayers, []);
+  assert.deepEqual(snapshot().mapChatMessages, []);
+  assert.deepEqual(snapshot().remoteChatBubbles, {});
   const n = socket.sent.length;
   client.disconnect();
   tick(30000);
