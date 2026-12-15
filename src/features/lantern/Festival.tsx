@@ -6,9 +6,9 @@ import {
 import type {SaveSlot} from '../../data/types.ts';
 import {getSpecies} from '../../data/sprites.ts';
 import {audio} from '../../engine/audio.ts';
-import {finishFestivalPlay, type AuthoritativeActionBridge} from '../../engine/api.ts';
+import {finishFestivalPlay, type ApiError, type AuthoritativeActionBridge} from '../../engine/api.ts';
 import {
-  FESTIVAL_EVOLUTION, FESTIVAL_REWARD, festivalProgress, STREET_NAMES, STREETS, streetOpen,
+  FESTIVAL_EVOLUTION, FESTIVAL_REWARD, festivalProgress, STREET_NAMES, STREETS, streetOpen, scoreSong, scoreWatch,
   type FestivalPlay, type FestivalResult, type Street,
 } from '../../../shared/festival.ts';
 import {type Lamp} from '../../../shared/lanternGame.ts';
@@ -16,6 +16,7 @@ import {useV2EscapeHatch,useV2FocusTrap} from '../../v2/runtime/interactionGuard
 import {BACKDROPS,Friend,LanternRow,portraitOf,ReadyStreet,Silk,Storm, type Portrait} from './FestivalArt.tsx';
 import {FestivalSky,type Spark} from './FestivalSky.tsx';
 import {Echo,SoloWatch,TUNE_RULES,type Mood} from './Play.tsx';
+import {Score} from './Score.tsx';
 import {Duet} from './Duet.tsx';
 import {Finale} from './Finale.tsx';
 import {Stars} from './Stars.tsx';
@@ -29,12 +30,13 @@ interface Props {
   canTravel: boolean;
   onMeet: (invite: Invitation) => void;
   version?: number;
+  onSessionError:(error:ApiError)=>void;
   bridge: AuthoritativeActionBridge;
   muted: boolean;
   onToggleMute: () => void;
   onClose: () => void;
 }
-type View='encore'|'trail'|'street'|'echo'|'watch'|'watchIntro'|'duet'|'album'|'win'|'loss'|'pending'|'error';
+type View='score'|'encore'|'trail'|'street'|'echo'|'watch'|'watchIntro'|'duet'|'album'|'win'|'loss'|'pending'|'error';
 const host:Portrait={speciesId:FESTIVAL_REWARD,isShiny:false};
 const greeting=[
   '阿嚏！我把街上的灯吹灭了。跟着灯光敲一敲，把藏起来的电咩咩引出来吧。',
@@ -43,7 +45,7 @@ const greeting=[
 ];
 const plusOne=(variation:number)=>(variation+137+Math.floor(Math.random()*9001))%10000;
 
-export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTravel,onMeet}: Props) {
+export function Festival({save,version,onSessionError,bridge,muted,onToggleMute,onClose,canTravel,onMeet}: Props) {
   const root=useRef<HTMLDivElement>(null);
   const book=festivalProgress(save);
   const [view,setView]=useState<View>('street');
@@ -57,6 +59,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
   const [performed,setPerformed]=useState<FestivalPlay|null>(null);
   const [receipt,setReceipt]=useState<FestivalResult|null>(null);
   const settling=useRef(false);
+  const beforeRun=useRef<SaveSlot|null>(null);
   const live=useRef(true);
   useEffect(()=>{live.current=true;return ()=>{live.current=false}},[]);
   const earned=book.songs[street]>0;
@@ -96,14 +99,42 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
     else setVariation(mode==='watch'||earned?plusOne(0):0);
     setView(mode);setMood(0);setSpark(null);
   };
+  // A successful HTTP response may never reach this tab. When the player
+  // takes the latest server slot, recover only a provable change from it.
+  useEffect(()=>{
+    const before=beforeRun.current;
+    if(view!=='error'||!performed||!before||before.slotIndex!==save.slotIndex||
+       before.createdAt!==save.createdAt||before.quwanId!==save.quwanId)return;
+    const a=festivalProgress(before), b=festivalProgress(save);
+    const oldBest=performed.kind==='song'?a.songs[performed.street]:a.watch;
+    const best=performed.kind==='song'?b.songs[performed.street]:b.watch;
+    const stars=performed.kind==='song'?scoreSong(performed):scoreWatch(performed);
+    const buddy=before.party.find(p=>p.uid===performed.petUid);
+    if(!buddy||best<stars||!b.companions.includes(buddy.speciesId))return;
+    const newPortrait=!a.companions.includes(buddy.speciesId);
+    if(!newPortrait&&best<=oldBest)return;
+    const recovered:FestivalResult={first:oldBest===0,best,stars,newPortrait};
+    if(performed.kind==='song'&&performed.street===0&&recovered.first){
+      const existing=[...before.party,...before.storage];
+      const isNew=(p:SaveSlot['party'][number])=>p.speciesId===FESTIVAL_REWARD&&
+        p.caughtMap==='春雷市 · 风铃街'&&!existing.some(old=>old.uid===p.uid);
+      if(save.party.some(isNew))recovered.joined='party';
+      else if(save.storage.some(isNew))recovered.joined='storage';
+      else if(!existing.some(p=>p.speciesId===FESTIVAL_REWARD||p.speciesId===FESTIVAL_EVOLUTION))return;
+    }
+    beforeRun.current=null;
+    setReceipt(recovered);setView('win');setMood(3);
+  },[view,save,performed]);
+
   const finish=async(play:FestivalPlay)=>{
     if(settling.current)return;
+    if(view!=='error')beforeRun.current=save;
     settling.current=true;setPerformed(play);setView('pending');
     try{
       const r=await bridge.run(slot=>finishFestivalPlay(slot,play));
       if(!live.current)return;
       if(!r){setView('error');return}
-      setReceipt(r.result);
+      beforeRun.current=null;setReceipt(r.result);
       const celebrate=play.kind==='song' && r.result.first && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       setView(celebrate?'encore':'win');setMood(3);
       if(!celebrate)audio.playSfx('victoryFanfare');
@@ -125,12 +156,15 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
       <div className="lf-dusk" data-dark={!earned&&view!=='win'} />
       <FestivalSky street={street} bright={success||view==='encore'||(!song&&earned&&showMenu)} spark={spark}/>
       <header className="lf-head">
+        <div className="lf-head-left">
         <button className="lf-link" onClick={close} disabled={view==='pending'} hidden={view==='encore'}>
           {showMenu&& !choosing?<><X/>回到岛上</>:<><ArrowLeft/>{choosing?'收起':isDuet?'暂离':'回街口'}</>}
         </button>
+        {showMenu&&!choosing&&<button className="lf-link" onClick={()=>setView('score')}><Music2/>风铃谱</button>}
+        </div>
         <div className="lf-head-right">
-          {showMenu&&canWatch&&<button className="lf-link" onClick={()=>setView('trail')}><Compass/>灯下寻伴</button>}
-          {showMenu&&<button className="lf-link" onClick={()=>setView('album')}><BookOpen/>灯会手册</button>}
+          {showMenu&&!choosing&&canWatch&&<button className="lf-link" onClick={()=>setView('trail')}><Compass/>灯下寻伴</button>}
+          {showMenu&&!choosing&&<button className="lf-link" onClick={()=>setView('album')}><BookOpen/>灯会手册</button>}
           <button className="lf-icon" aria-label={muted?'打开声音':'关闭声音'} onClick={onToggleMute}>
             {muted?<VolumeX/>:<Volume2/>}
           </button>
@@ -180,7 +214,8 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTrav
           <button className="lf-action" onClick={()=>start('watch')}><Shield/>开始守灯</button>
         </div>}
         {view==='watch'&&<SoloWatch {...common} onLoss={()=>setView('loss')}/>}
-        {isDuet&&<Duet slotIndex={save.slotIndex} version={version} uid={partner.uid} companion={act}
+        {view==='score'&&<Score onBack={home} sound={sound} mood={setMood}/>}
+        {isDuet&&<Duet onSessionError={onSessionError} slotIndex={save.slotIndex} version={version} uid={partner.uid} companion={act}
           back={home} sound={sound} street={street} selectPet={()=>setChoosing(true)}/>}
         {view==='pending'&&<div className="lf-panel" role="status"><h2>正在收好这串灯火…</h2><p>等伙伴把灯会手册盖好章。</p></div>}
         {view==='error'&&<div className="lf-panel"><h2>灯会手册还没盖好章</h2><p>网络恢复后再试，已经结伴的精灵不会重复加入。</p>

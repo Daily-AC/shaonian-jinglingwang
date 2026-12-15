@@ -39,7 +39,7 @@
 .lf-sky{z-index:1}
 .lf-loading{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:26px;pointer-events:auto}
 .lf-head{position:absolute;left:27px;right:27px;top:24px;display:flex;justify-content:space-between;pointer-events:none;z-index:5}
-.lf-head-right,.lf-actions{display:flex;gap:18px;align-items:center;justify-content:center}
+.lf-head-left,.lf-head-right,.lf-actions{display:flex;gap:18px;align-items:center;justify-content:center}
 .lf-world .lf-icon,.lf-world .lf-link,.lf-world .lf-label,.lf-world .lf-tool,.lf-world .lf-actor>b{
   display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:58px;
   border:2px solid #ffe49a;
@@ -123,6 +123,7 @@
   text-shadow:var(--lf-type);font-size:21px;font-weight:900;
 }
 .lf-lamp-label kbd{font-size:16px;padding:0 6px;color:#fff1be;border-radius:6px;background:#ffffff26}
+.lf-world[data-lantern-view="score"] .lf-lamp:disabled:not([data-bright=true]) .lf-silk,
 .lf-world[data-lantern-view="echo"] .lf-lamp:not([data-bright=true]) .lf-silk{filter:brightness(.62) saturate(.8) drop-shadow(0 8px 5px #0d1125b5)}
 .lf-world .lf-lamp[data-bright=true] .lf-silk{filter:brightness(1.15) drop-shadow(0 0 15px #ffe8a6)}
 .lf-lamp[data-bright=true] .lf-light{opacity:1;border:4px solid #ffea87;border-radius:50%;box-shadow:inset 0 0 24px #ffdd734d,0 0 15px #fff09966}

@@ -8032,6 +8032,13 @@ export default function App() {
               {activeModal?.kind === 'lantern' && authUser && !sessionLock && canVisitFestival(save) && (
                 <Festival key={save.createdAt + '-' + save.slotIndex} save={save}
                   version={syncSnap.versions[save.slotIndex]} bridge={authoritativeAction}
+                  onSessionError={err => {
+                    if (sessionLockRef.current || saveRef.current?.slotIndex !== save.slotIndex ||
+                        saveRef.current?.createdAt !== save.createdAt) return;
+                    if (!saveSync.handleRetiredSlot(err, save.slotIndex)) {
+                      triggerSessionLock('account_replaced', '登录已失效，请先重新登录。');
+                    }
+                  }}
                   canTravel={unlockedSet.has('world_map')}
                   onMeet={guest => {
                     if (!festivalRecord?.songs[guest.street] || !canEnterCapture()) return;

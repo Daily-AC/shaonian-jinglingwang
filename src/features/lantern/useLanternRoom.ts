@@ -7,6 +7,7 @@ interface Options {
   slotIndex: 0 | 1 | 2;
   version: number | undefined;
   enabled: boolean;
+  onSessionError: (error: ApiError) => void;
 }
 
 interface State {
@@ -19,7 +20,9 @@ const EMPTY: State = { room: null, busy: false, error: null };
 const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)),
   byte => byte.toString(16).padStart(2, '0')).join('');
 
-export function useLanternRoom({ slotIndex, version, enabled }: Options) {
+export function useLanternRoom({ slotIndex, version, enabled, onSessionError }: Options) {
+  const reportSession = useRef(onSessionError);
+  reportSession.current = onSessionError;
   // The selected version is already attached by requestSlotEffect. New autosaves
   // must not tear down the room while the same character is playing.
   const active = enabled && Number.isSafeInteger(version) && (version ?? 0) > 0;
@@ -74,9 +77,14 @@ export function useLanternRoom({ slotIndex, version, enabled }: Options) {
         retryAfter = 0;
       } catch (error) {
         if (disposed || job !== controller) return;
-        if (!isApiError(error) || error.status === 401 || error.status === 412) {
+        if (!isApiError(error)) {
+          setState({ room, busy: false, error: '灯光闪了一下，稍后再试吧。' });
+          return;
+        }
+        if (error.status === 401 || error.status === 412) {
           disposed = true;
-          setState({ ...EMPTY, error: error instanceof Error ? error.message : '请重新选择训练师。' });
+          setState({ room: null, busy: true, error: error.message });
+          reportSession.current(error);
           return;
         }
         retry = error.status === 0 || error.status >= 500 ||

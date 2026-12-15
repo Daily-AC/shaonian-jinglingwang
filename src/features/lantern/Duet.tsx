@@ -6,6 +6,7 @@ import type {LanternRoom} from '../../../shared/lanternRoom.ts';
 import type {Street} from '../../../shared/festival.ts';
 import {getSpecies} from '../../data/sprites.ts';
 import {audio} from '../../engine/audio.ts';
+import type {ApiError} from '../../engine/api.ts';
 import {useLanternRoom} from './useLanternRoom.ts';
 import {WatchBoard} from './Play.tsx';
 import {TakePhoto} from './Postcard.tsx';
@@ -15,6 +16,7 @@ import {Stars} from './Stars.tsx';
 interface Props {
   slotIndex: 0 | 1 | 2;
   version?: number;
+  onSessionError:(error:ApiError)=>void;
   uid: string;
   companion: Portrait;
   street: Street;
@@ -37,8 +39,8 @@ function PairStage({room, companion, selectPet}: {room: LanternRoom | null; comp
   </>;
 }
 
-export function Duet({slotIndex,version,uid,companion,street,back,sound,selectPet}:Props) {
-  const {room,busy,error,create,join,choose,leave,rematch}=useLanternRoom({slotIndex,version,enabled:true});
+export function Duet({slotIndex,version,onSessionError,uid,companion,street,back,sound,selectPet}:Props) {
+  const {room,busy,error,create,join,choose,leave,rematch}=useLanternRoom({slotIndex,version,enabled:true,onSessionError});
   const [code,setCode]=useState('');
   const [copied,setCopied]=useState('');
   const [leaving,setLeaving]=useState(false);
