@@ -737,7 +737,7 @@ export function getStarterCounter(starterId: StarterId): StarterId {
 export function canMoveToStorage(
   inst: SpriteInstance,
   party: readonly SpriteInstance[],
-): { ok: boolean; reason?: string } {
+): { ok: true; reason?: never } | { ok: false; reason: string } {
   if (inst.isStarter) {
     return {
       ok: false,
