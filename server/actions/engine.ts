@@ -1,4 +1,9 @@
 import crypto from 'node:crypto';
+import {
+  canVisitFestival, festivalProgress, scoreSong, scoreWatch, streetOpen,
+  FESTIVAL_FLAG, FESTIVAL_EVOLUTION, FESTIVAL_REWARD,
+  type FestivalPlay, type FestivalResult,
+} from '../../shared/festival.ts';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { RETIRED_SLOT_MESSAGE, retiredSlotVersion } from '../slotVersions.ts';
 import {
@@ -479,6 +484,7 @@ function hydrateSaveForServer(
 function addSpriteToSave(
   save: SaveSlot & { v3: V3SaveExtension },
   inst: SpriteInstance,
+  countCatch = true,
 ): { destination: 'party' | 'storage' } {
   const destination: 'party' | 'storage' =
     save.party.length < MAX_PARTY_SIZE ? 'party' : 'storage';
@@ -489,7 +495,7 @@ function addSpriteToSave(
   }
   save.seenSpecies = addUnique(save.seenSpecies, inst.speciesId);
   save.caughtSpecies = addUnique(save.caughtSpecies, inst.speciesId);
-  save.stats.wildCaught += 1;
+  if (countCatch) save.stats.wildCaught += 1;
   return { destination };
 }
 
@@ -1155,6 +1161,51 @@ export class AuthoritativeActionsEngine {
   }
 
   // ==================== Group B: Gacha & Activity RNG ====================
+
+  completeFestivalPlay(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    version: number,
+    play: FestivalPlay,
+  ): AuthoritativeActionResponse<FestivalResult> {
+    return this.executeTransactional(userId, slotIndex, version, {}, ({ save, serverDate }) => {
+      if (!canVisitFestival(save)) {
+        throw new ActionError(409, 'FESTIVAL_LOCKED', '先去 11 号公路收服一只伙伴，再一起来逛灯会吧。');
+      }
+      const partner = save.party.find(pet => pet.uid === play.petUid);
+      if (!partner || !Object.hasOwn(SPECIES, partner.speciesId)) {
+        throw new ActionError(409, 'PARTNER_CHANGED', '这位伙伴不在随身队伍里了，重新选一位吧。');
+      }
+      const book = festivalProgress(save);
+      if (play.kind === 'song' ? !streetOpen(book, play.street) : !book.songs[0]) {
+        throw new ActionError(409, 'STREET_LOCKED', '先点亮前面的街道吧。');
+      }
+      const stars = play.kind === 'song' ? scoreSong(play) : scoreWatch(play);
+      if (!stars) throw new ActionError(400, 'INCOMPLETE_FESTIVAL', '灯火还没连起来，再试一次吧。');
+
+      const best = play.kind === 'song' ? book.songs[play.street] : book.watch;
+      const result: FestivalResult = {
+        first: best === 0, best: Math.max(best, stars), stars,
+        newPortrait: !book.companions.includes(partner.speciesId),
+      };
+      if (result.newPortrait) book.companions.push(partner.speciesId);
+      if (play.kind === 'watch') book.watch = result.best;
+      else book.songs[play.street] = result.best;
+
+      // Never replace a trained companion, hand out another on replay or
+      // count a festival friendship as a wild capture. Keep all old slots valid.
+      if (play.kind === 'song' && play.street === 0 && result.first &&
+          ![...save.party, ...save.storage].some(p =>
+            p.speciesId === FESTIVAL_REWARD || p.speciesId === FESTIVAL_EVOLUTION)) {
+        const guest = createSpriteInstance(FESTIVAL_REWARD, 8, {
+          crownTarget: 3, caughtMap: '春雷市 · 风铃街', caughtDate: serverDate, rng: cryptoRng,
+        });
+        result.joined = addSpriteToSave(save, guest, false).destination;
+      }
+      save.flags[FESTIVAL_FLAG] = JSON.stringify(book);
+      return result;
+    });
+  }
 
   /** 4. POST /api/actions/gacha/summon-roll */
   gachaSummonRoll(

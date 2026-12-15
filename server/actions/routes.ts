@@ -1,4 +1,5 @@
 import type http from 'node:http';
+import { isFestivalPlay } from '../../shared/festival.ts';
 import zlib from 'node:zlib';
 import type { HuntKind, StatKey } from '../../src/data/types.ts';
 import {
@@ -228,6 +229,7 @@ function sendActionError(
 }
 
 const ACTION_PATHS: ReadonlySet<string> = new Set([
+  '/api/actions/festival/play',
   '/api/actions/shop/buy-item',
   '/api/actions/shop/buy-costume',
   '/api/actions/shop/stamp-draw',
@@ -252,7 +254,7 @@ export type ActionsRouteHandler = (
 ) => Promise<boolean>;
 
 /**
- * Creates the authenticated HTTP route dispatcher for all 15 Phase 3B authoritative
+ * Creates the authenticated HTTP route dispatcher for authoritative
  * economy, gacha RNG, and pet upgrade actions (`/api/actions/*`).
  *
  * Returns `true` if `pathname` matched an action route (response written), `false` otherwise.
@@ -288,6 +290,15 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
       const base = parseBaseRequest(body);
 
       switch (pathname) {
+        case '/api/actions/festival/play': {
+          if (base.expectedVersion === undefined || base.expectedVersion < 1 || !isFestivalPlay(body.play)) {
+            throw new ActionError(400, 'INVALID_FESTIVAL', '这段灯谱没记全，重新进入灯会再试一次吧。');
+          }
+          const out = engine.completeFestivalPlay(user.id, base.slotIndex, base.expectedVersion, body.play);
+          sendJson(res, 200, out);
+          return true;
+        }
+
         case '/api/actions/shop/buy-item': {
           const itemId = parseOptionalString(body.itemId, '道具编号') ?? '';
           const count = parseOptionalNumber(body.count, '购买数量');

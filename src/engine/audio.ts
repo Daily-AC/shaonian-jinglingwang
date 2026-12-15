@@ -1313,6 +1313,15 @@ export class AudioEngine {
     osc.stop(t + dur + 0.02);
   }
 
+  /** A glass-bell partial and its octave, on the player's normal effects bus. */
+  public playChime(note: 0 | 1 | 2): void {
+    if (this.muted || !this.unlock() || !this.sfxGain) return;
+    const hz = [523.25, 659.25, 783.99][note];
+    this.tone('sine', hz, hz, 0.65, 0.16);
+    this.tone('sine', hz * 2.003, hz * 2, 0.4, 0.045);
+    this.tone('triangle', hz * 3, hz * 3, 0.18, 0.015);
+  }
+
   public getRecentSfx(): readonly AnySfxId[] {
     return this.recentSfxLog;
   }

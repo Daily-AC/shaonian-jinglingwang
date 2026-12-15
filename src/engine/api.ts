@@ -744,6 +744,13 @@ function postAuthoritativeAction<TReq, TResult>(
   });
 }
 
+export function finishFestivalPlay(
+  slot: { slotIndex: 0 | 1 | 2; expectedVersion?: number },
+  play: import('../../shared/festival.ts').FestivalPlay,
+): Promise<AuthoritativeActionResponse<import('../../shared/festival.ts').FestivalResult>> {
+  return postAuthoritativeAction('/api/actions/festival/play', { ...slot, play });
+}
+
 export function actionShopBuyItem(
   req: ShopBuyItemRequest,
 ): Promise<AuthoritativeActionResponse<ShopBuyItemResult>> {

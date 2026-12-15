@@ -44,6 +44,7 @@ import {
 import type { VerifiedWsProfile } from './wsHub.ts';
 import { initOpsSchema } from './ops/schema.ts';
 import { assertSlotEffect, retiredSlotVersion } from './slotVersions.ts';
+import { FESTIVAL_FLAG } from '../shared/festival.ts';
 import { initPvpSchema } from './pvp/store.ts';
 import { initQuotaSchema } from './quota/store.ts';
 
@@ -1409,7 +1410,6 @@ export class AppDatabase {
     operation: 'put' | 'create' = 'put',
   ): UpsertSaveResult {
     const updatedAt = new Date(this.now()).toISOString();
-    const payloadJson = JSON.stringify(save);
     const playerName = save.playerName.trim().slice(0, 24) || '小精灵师';
     const serverName = (save.serverName || '0001 源深镇').slice(0, 40);
     const mapId = save.mapId;
@@ -1455,6 +1455,18 @@ export class AppDatabase {
         };
       }
 
+      // Only the transactional festival action writes the album. An old
+      // client may not know it exists, and clearing a flag must not re-arm
+      // a first-time pet grant. A newly created role starts with no album.
+      const record = stored?.flags?.[FESTIVAL_FLAG];
+      let payload = save;
+      if (save.flags?.[FESTIVAL_FLAG] !== record) {
+        const flags = { ...save.flags };
+        if (record === undefined) delete flags[FESTIVAL_FLAG];
+        else flags[FESTIVAL_FLAG] = record;
+        payload = { ...save, flags };
+      }
+      const payloadJson = JSON.stringify(payload);
       const nextVersion = (existing?.version ?? retired) + 1;
 
       if (existing) {
