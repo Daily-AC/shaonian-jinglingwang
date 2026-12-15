@@ -6,16 +6,7 @@ import {
   rollDailySummonOffer,
   rollHunt3Tier,
 } from '../../../src/engine/core.ts';
-
-function usingRolls(values, action) {
-  let i = 0;
-  const result = action(() => {
-    assert.ok(i < values.length, 'unexpected random draw');
-    return values[i++];
-  });
-  assert.equal(i, values.length, 'the next action should start on the next roll');
-  return result;
-}
+import { usingRolls } from './fixtures.mjs';
 
 test('AI weighs healing against type matchups and ignores exhausted moves', () => {
   const rabbit = createSpriteInstance('huoxintu', 18, {
