@@ -89,6 +89,7 @@ interface LandmarkRuntimeNode {
   label: Text;
   baseScale: number;
   hoverTween: gsap.core.Tween | null;
+  zoomTween: gsap.core.Tween | null;
   shadowTween: gsap.core.Tween | null;
   glowTween: gsap.core.Tween | null;
 }
@@ -391,6 +392,7 @@ export async function mountWorldMapStage(
       label,
       baseScale,
       hoverTween: null,
+      zoomTween: null,
       shadowTween: null,
       glowTween: null,
     };
@@ -502,6 +504,7 @@ export async function mountWorldMapStage(
     for (const [id, node] of landmarkNodes.entries()) {
       const highlighted = id === nextPreviewId;
       node.hoverTween?.kill();
+      node.zoomTween?.kill();
       node.shadowTween?.kill();
       node.glowTween?.kill();
       const dur = qualityState.reducedMotionActive ? 0.01 : highlighted ? 0.2 : 0.16;
@@ -515,7 +518,7 @@ export async function mountWorldMapStage(
           duration: dur,
           ease: 'back.out(2.1)',
         });
-        gsap.to(node.sprite.scale, {
+        node.zoomTween = gsap.to(node.sprite.scale, {
           x: node.baseScale * 1.12,
           y: node.baseScale * 1.12,
           duration: dur,
@@ -537,7 +540,7 @@ export async function mountWorldMapStage(
           duration: dur,
           ease: 'power2.out',
         });
-        gsap.to(node.sprite.scale, {
+        node.zoomTween = gsap.to(node.sprite.scale, {
           x: node.baseScale,
           y: node.baseScale,
           duration: dur,
@@ -608,7 +611,10 @@ export async function mountWorldMapStage(
     pinAvatarWrap.addChild(fallbackPin);
   }
 
+  let pinMoveTween: gsap.core.Tween | null = null;
   const positionPlayerPin = (mapId: MapId, animate: boolean) => {
+    pinMoveTween?.kill();
+    pinMoveTween = null;
     const node = landmarkNodes.get(mapId);
     if (!node) {
       playerPin.visible = false;
@@ -618,7 +624,7 @@ export async function mountWorldMapStage(
     const targetX = node.spec.x + Math.round(node.spec.displayWidth * 0.44);
     const targetY = node.spec.y - 14;
     if (animate && !qualityState.reducedMotionActive) {
-      gsap.to(playerPin, {
+      pinMoveTween = gsap.to(playerPin, {
         x: targetX,
         y: targetY,
         duration: 0.34,
@@ -913,11 +919,13 @@ export async function mountWorldMapStage(
       if (destroyed) return;
       destroyed = true;
       introTimeline?.kill();
+      pinMoveTween?.kill();
       travelTimeline?.kill();
       arcFadeTween?.kill();
       for (const tl of ambientTimelines) tl.kill();
       for (const node of landmarkNodes.values()) {
         node.hoverTween?.kill();
+        node.zoomTween?.kill();
         node.shadowTween?.kill();
         node.glowTween?.kill();
       }

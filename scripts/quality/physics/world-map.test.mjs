@@ -1,8 +1,18 @@
-import { test } from 'node:test';
+import { test, before, after } from 'node:test';
+import gsap from 'gsap';
 import assert from 'node:assert/strict';
 import { WORLD_MAP_LANDMARKS } from '../../../src/v2/screens/worldMapData.ts';
 import { host, sceneModule, quality, signal, settle, art, texts, images, close } from './display.mjs';
 import { frames } from './frames.mjs';
+// applyQuality resumes the bobbing child. Advance all tweens explicitly, independent of host clock.
+before(() => {
+  gsap.globalTimeline.pause(0);
+});
+after(() => {
+  gsap.globalTimeline.resume();
+  gsap.ticker.sleep();
+});
+
 const { mountWorldMapStage: mount, prewarmWorldMapTextures: warm } = await sceneModule('screens/worldMapStage');
 function args(h, a = {}, events = []) {
   return {
@@ -536,5 +546,35 @@ test('a cancelled owner can safely dispose a map mounted after the parchment fin
   assert.equal(h.view.ticks.size, 0);
   gate.resolve(art(paths('boy')[0]));
   await late;
+  h.release();
+});
+
+test('leaving during a map change frees the moving pin and the landmark zooms before the next frame', async (t) => {
+  const { h, ctrl, pin } = await open(t);
+  h.play();
+  ctrl.setPreviewLandmark('eco_ice');
+  ctrl.setCurrentMap('route15');
+  for (const task of h.active) task.progress(0.12, false);
+  const jobs = h.active;
+  assert.ok(jobs.length > 0);
+  ctrl.destroy();
+  assert.equal(pin.destroyed, true);
+  assert.doesNotThrow(() => h.play());
+  assert.equal(jobs.filter((job) => job.parent).length, 0);
+  h.release();
+});
+
+test('a second destination with motion disabled supersedes the previous moving marker', async (t) => {
+  const { h, ctrl, pin } = await open(t);
+  h.play();
+  ctrl.setCurrentMap('route15');
+  for (const task of h.active) task.progress(0.4, false);
+  assert.notEqual(pin.x, 370);
+  ctrl.applyQuality(quality('low', true));
+  ctrl.setCurrentMap('eco_ice');
+  assert.deepEqual([pin.x, pin.y], [578, 120]);
+  h.play();
+  assert.deepEqual([pin.x, pin.y], [578, 120]);
+  ctrl.destroy();
   h.release();
 });
