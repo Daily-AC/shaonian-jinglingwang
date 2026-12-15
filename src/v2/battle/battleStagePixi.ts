@@ -356,6 +356,7 @@ export async function mountBattleStage(
   let playerSlot: ActiveSlotRuntime | null = null;
   let enemySlot: ActiveSlotRuntime | null = null;
   const transientHurtSides = new Set<'player' | 'enemy'>();
+  const latestSync = new Map<'player' | 'enemy', symbol>();
 
   const rebuildBreathTimeline = (slot: ActiveSlotRuntime) => {
     slot.breathTl?.kill();
@@ -414,8 +415,9 @@ export async function mountBattleStage(
       side === 'player' ? props.playerCostumeBonus : undefined,
     );
     if (slot.assetPath !== expectedPath) {
+      const sync = latestSync.get(side);
       const art = await loadFighterArt(slot.latestInst, expectedPath);
-      if (!destroyed && art && (side === 'player' ? playerSlot : enemySlot) === slot) {
+      if (!destroyed && art && latestSync.get(side) === sync && (side === 'player' ? playerSlot : enemySlot) === slot) {
         applySlotTextureInPlace(slot, art.texture, art.assetPath);
       }
     }
@@ -446,6 +448,10 @@ export async function mountBattleStage(
     animateSwitchIn = false,
   ): Promise<void> => {
     if (destroyed) return;
+    // A restored fighter may already have the right texture. Even that
+    // synchronous update supersedes a pending low-HP image or switch.
+    const sync = Symbol();
+    latestSync.set(side, sync);
     const preferred = resolveBattleAsset(
       inst,
       side === 'player' ? props.playerCostumeBonus : undefined,
@@ -463,7 +469,7 @@ export async function mountBattleStage(
     }
 
     const art = await loadFighterArt(inst, preferred);
-    if (destroyed) return;
+    if (destroyed || latestSync.get(side) !== sync) return;
     if (!art) {
       if (prev?.uid !== inst.uid) props.onError('精灵图片加载失败，请重试。');
       return;
