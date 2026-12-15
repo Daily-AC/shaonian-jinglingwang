@@ -84,6 +84,11 @@
 }
 
 @media (orientation: portrait) {
+  /* Reserve room above the stage even when the rotate hint takes a second grid row. */
+  .stage-scaler[data-screen="splash"] {
+    margin-top: min(22vw, 104px);
+  }
+
   .free-play-notice {
     top: auto;
     bottom: calc(100% + min(2.5vw, 16px));

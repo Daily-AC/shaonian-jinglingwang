@@ -6128,6 +6128,7 @@ export default function App() {
 
       <div
         className="stage-scaler"
+        data-screen={screen}
         style={{ width: HD_WIDTH * stageScale, height: HD_HEIGHT * stageScale }}
       >
         {screen === 'splash' && !activeModal && (
