@@ -1,4 +1,4 @@
-import { totals } from './totals.mjs';
+import { totals, interrupted } from './totals.mjs';
 // Stryker test runner for the existing node:test suites. One test ID per
 // test file. Each invocation starts a clean process, including module imports.
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -54,6 +54,12 @@ class NodeProcessRunner {
         if (run.status !== 0) throw Error('A suite failed before the mutation ran: ' + id);
       }
     }
+    if (run.status && interrupted(output)) {
+      return { elapsed, timedOut: true };
+    }
+    if (run.status && !totals(output).fail && !hits.crashed) {
+      throw Error('Child exited without a failed test or uncaught error: ' + id);
+    }
     return {
       elapsed, ok: run.status === 0,
       details: output.slice(Math.max(0, output.indexOf('not ok')), Math.max(0, output.indexOf('not ok')) + 1200),
@@ -108,19 +114,24 @@ class NodeProcessRunner {
     }
     if (!files.length) throw Error('Empty test set passed to the runner.');
     const killedBy = [];
-    let failureMessage, nrOfTests = 0, duration = 0;
+    let failureMessage, nrOfTests = 0, duration = 0, timedOut = false;
     for (const id of files) {
       if (!this.plan.suites.includes(id)) throw Error('Unexpected suite: ' + id);
       const result = this.execute(id, timeout - duration, activeMutant.id);
       nrOfTests++;
       duration += result.elapsed;
-      if (result.timedOut) return { status: MutantRunStatus.Timeout, duration };
+      if (result.timedOut) {
+        timedOut = true;
+        if (duration >= timeout) break;
+        continue;
+      }
       if (!result.ok) {
         failureMessage ??= result.details;
         killedBy.push(id);
         if (!disableBail) break;
       }
     }
+    if (!killedBy.length && timedOut) return { status: MutantRunStatus.Timeout, duration };
     return killedBy.length
       ? { status: MutantRunStatus.Killed, killedBy, failureMessage, nrOfTests, duration }
       : { status: MutantRunStatus.Survived, nrOfTests, duration };

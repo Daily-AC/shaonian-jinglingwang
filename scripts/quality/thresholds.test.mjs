@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { coverageGate, fullyCovered, mutationVerdict } from './thresholds.mjs';
-import { totals } from './totals.mjs';
+import { spawnSync } from 'node:child_process';
+import { totals, interrupted } from './totals.mjs';
 
 test('coverage keeps the repository default even when the report includes a diff', () => {
   const base = 'HEAD~1';
@@ -41,4 +42,22 @@ test('a partial, empty or incomplete test run never signs off', () => {
   assert.equal(totals(report(2, 1, 1)).passed, false);
   assert.equal(totals(report(0, 0, 0)).passed, false);
   assert.equal(totals('TAP version 13\n').passed, false);
+});
+
+test('native TAP timeout and abandoned promise are distinct from a failed assertion', () => {
+  function run(statement) {
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e',
+      "import test from 'node:test';import assert from 'node:assert/strict';" + statement],
+      { env: { PATH: process.env.PATH }, encoding: 'utf8', timeout: 5000 });
+    assert.equal(child.error, undefined);
+    assert.equal(child.status, 1);
+    return child.stdout;
+  }
+  const deadline = run("test('slow', { timeout: 15 }, () => new Promise(done => setTimeout(done, 45)));");
+  const abandoned = run("test('unresolved', () => new Promise(() => {}));");
+  const failure = run("test('timeout label', () => assert.equal('timeout', 'no reply'));");
+  assert.equal(interrupted(deadline), true);
+  assert.equal(interrupted(abandoned), true);
+  assert.equal(interrupted(failure), false);
+  assert.equal(totals(failure).fail, 1);
 });
