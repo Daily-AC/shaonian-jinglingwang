@@ -6819,6 +6819,7 @@ export default function App() {
                         muted={muted}
                         onToggleMute={handleToggleMute}
                         isFullscreen={isFullscreen}
+                        mobileFullscreen={isMobileDevice && !isPortrait && !isFullscreen && !activeModal && !assetLoading}
                         onToggleFullscreen={handleToggleFullscreen}
                         unlockedSet={unlockedSet}
                         isFreshBadge={(key) => isFreshBadge(key as FeatureGateKey)}
@@ -9618,7 +9619,7 @@ export default function App() {
 
       {/* Mobile landscape quick fullscreen corner pill (safe-area aware, desktop hidden) */}
       {isMobileDevice && !isPortrait && !isFullscreen && !battle && !activeModal && !assetLoading &&
-        screen !== 'login' && screen !== 'server' && (screen !== 'world' || save?.mapId === 'home') && (
+        screen !== 'login' && screen !== 'server' && screen !== 'world' && (
         <div className="mob-gh-corner-tools" aria-label="手机全屏快捷栏">
           <button
             type="button"
