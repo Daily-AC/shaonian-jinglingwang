@@ -56,6 +56,7 @@ import {
   readReviewNodeParam,
 } from './utils/reviewSandbox.ts';
 import {
+  getAssetCacheSignal,
   getMapAssetPaths,
   isPackMarkedReady,
   loadAssetManifest,
@@ -1451,6 +1452,8 @@ export default function App() {
   // Gently pre-cache the multiplayer pack in the background while resting inside private 'home'
   useEffect(() => {
     if (screen !== 'world' || save?.mapId !== 'home' || isAssetGateBusy || battle) return undefined;
+    // Closing a cancelled manual download must not immediately refill the cache.
+    if (preloadAbortRef.current?.signal.aborted) return undefined;
     if (isPackMarkedReady('multiplayer')) return undefined;
     let cancelWarmup: (() => void) | null = null;
     const startTimer = window.setTimeout(() => {
@@ -1775,6 +1778,15 @@ export default function App() {
       const ctrl = new AbortController();
       preloadAbortRef.current = ctrl;
 
+      // Clearing the cache cancels an explicit download, never a map transition.
+      const cacheSignal = getAssetCacheSignal();
+      const cancelDownload = () => {
+        ctrl.abort();
+        preloadActionRef.current = null;
+        setAssetLoading(null);
+      };
+      if (forceOverlay) cacheSignal.addEventListener('abort', cancelDownload, { signal: ctrl.signal });
+
       const health = getMirrorHealthSummary();
       const initialSnap: AssetPreloadSnapshot = {
         active: true,
@@ -1801,6 +1813,7 @@ export default function App() {
           await warmWorldImageCache(extraPaths);
         }
         if (ctrl.signal.aborted) return;
+        cacheSignal.removeEventListener('abort', cancelDownload);
         preloadActionRef.current = null;
         setAssetLoading(null);
         onReady();
@@ -1828,6 +1841,7 @@ export default function App() {
       const execute = async (pathsOnly?: string[]) => {
         try {
           await loadAssetManifest();
+          if (ctrl.signal.aborted) return;
           const finalSnap = await preloadAssets({
             pack: pathsOnly ? 'map' : pack,
             extraPaths: pathsOnly ?? extraPaths,

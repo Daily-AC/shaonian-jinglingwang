@@ -129,6 +129,7 @@ let swRegisterPromise: Promise<boolean> | null = null;
 let cachedManifest: AssetManifest | null = null;
 let manifestLoadPromise: Promise<AssetManifest | null> | null = null;
 let cacheVerifyStarted = false;
+let cacheLifetime = new AbortController();
 let activeForegroundCount = 0;
 let activeIdleCancel: (() => void) | null = null;
 const foregroundIdleWaiters = new Set<() => void>();
@@ -779,12 +780,18 @@ export function isPackMarkedReady(pack: 'boot' | 'multiplayer'): boolean {
   return storedVer.length > 0;
 }
 
+/** Clearing persistent media invalidates work started against the old cache. */
+export function getAssetCacheSignal(): AbortSignal {
+  return cacheLifetime.signal;
+}
+
 /**
  * Preload a manifest pack (`'boot' | 'multiplayer' | 'all' | 'map'`) and/or explicit `extraPaths`
  * directly into persistent `snjlw-media-v1` Cache Storage.
  */
 export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPreloadSnapshot> {
   const { pack, extraPaths, concurrency, signal, decodeImages = false, onProgress } = opts;
+  const cacheSignal = getAssetCacheSignal();
   const title = opts.title ?? defaultTitleForPack(pack);
   const manifest = await loadAssetManifest();
   const manifestByPath = new Map<string, AssetManifestEntry>();
@@ -954,7 +961,7 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
       let cursor = 0;
 
       const runWorker = async () => {
-        while (!signal?.aborted) {
+        while (!signal?.aborted && !cacheSignal.aborted) {
           const idx = cursor;
           cursor += 1;
           if (idx >= toFetch.length) return;
@@ -995,6 +1002,8 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
       await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
     }
 
+    // A pending Cache.put can succeed on a detached cache after deletion.
+    if (cacheSignal.aborted) return makeSnapshot(false);
     if (verifiedManifestBytes.size > 0 && cache) {
       saveCachedEntryBytes(verifiedManifestBytes);
     }
@@ -1177,6 +1186,9 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
  * Delete persistent `snjlw-media-*` Cache Storage entries and clear ready markers.
  */
 export async function clearAssetCache(): Promise<void> {
+  const previous = cacheLifetime;
+  cacheLifetime = new AbortController();
+  previous.abort();
   if (activeIdleCancel) {
     activeIdleCancel();
     activeIdleCancel = null;
