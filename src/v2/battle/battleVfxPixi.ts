@@ -66,6 +66,7 @@ export interface BattleVfxContext {
   vfxLayer: Container;
   popupLayer: Container;
   atlas: V2BattleVfxAtlas;
+  signal: AbortSignal;
   quality: V2QualityState;
   shake: boolean;
   gentle: boolean;
@@ -813,10 +814,30 @@ const SIGNATURE_VFX_REGISTRY: Readonly<Record<string, SignatureUltimateKind>> = 
   ziran_laolong: 'sanction_sigil',
 };
 
+// Killing tweens on individual sprites leaves the timeline's callbacks and
+// proxy-object animations alive. Stop the entire sequence before Pixi tears
+// down the display tree, and release the pending turn without applying a hit.
+function attackTimeline(ctx: BattleVfxContext, resolve: () => void, complete: () => void) {
+  const cancel = () => {
+    tl.kill();
+    resolve();
+  };
+  const tl = ctx.actionTimeline({
+    onComplete() {
+      ctx.signal.removeEventListener('abort', cancel);
+      complete();
+      resolve();
+    },
+  });
+  ctx.signal.addEventListener('abort', cancel, { once: true });
+  return tl;
+}
+
 export async function playBattleAttackChoreography(
   ctx: BattleVfxContext,
   cue: V2BattleAttackCue,
 ): Promise<void> {
+  if (ctx.signal.aborted) return;
   const attacker = ctx.getFighter(cue.attackerSide);
   const defender = ctx.getFighter(cue.defenderSide);
   if (!attacker || !defender) {
@@ -836,9 +857,7 @@ export async function playBattleAttackChoreography(
   // Reduced motion keeps the result and narration without travel, flash or zoom.
   if (reduced) {
     await new Promise<void>((resolve) => {
-      const tl = ctx.actionTimeline({
-        onComplete: () => { clearAllVfxLayers(ctx); resolve(); },
-      });
+      const tl = attackTimeline(ctx, resolve, () => clearAllVfxLayers(ctx));
       const healing = cue.healAmount > 0 && cue.damage <= 0;
       const anchor = healing ? attacker : defender;
       tl.add(() => ctx.onImpactApplyHp(), 0.24);
@@ -857,6 +876,7 @@ export async function playBattleAttackChoreography(
 
   // Preload defender's transient `*_hurt.png` pain-pose texture cleanly before timeline starts
   const hurtTex = cue.damage > 0 ? await ctx.loadHurtTexture(cue.defenderHurtAssetPath) : null;
+  if (ctx.signal.aborted) return;
 
   // =========================================================================
   // Branch A: Status / Heal / Stat-Buff / Weather (Stays in Wide Two-Shot)
@@ -871,16 +891,13 @@ export async function playBattleAttackChoreography(
     const target = targetsSelf ? attacker : defender;
 
     await new Promise<void>((resolve) => {
-      const tl = ctx.actionTimeline({
-        onComplete: () => {
-          clearAllVfxLayers(ctx);
-          ctx.cameraRig.scale.set(1);
-          ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
-          ctx.cameraRoot.position.set(0, 0);
-          attacker.visualWrap.position.set(0, 0);
-          attacker.visualWrap.rotation = 0;
-          resolve();
-        },
+      const tl = attackTimeline(ctx, resolve, () => {
+        clearAllVfxLayers(ctx);
+        ctx.cameraRig.scale.set(1);
+        ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
+        ctx.cameraRoot.position.set(0, 0);
+        attacker.visualWrap.position.set(0, 0);
+        attacker.visualWrap.rotation = 0;
       });
 
       const dim = new Graphics();
@@ -976,29 +993,26 @@ export async function playBattleAttackChoreography(
     (cue.defenderMaxHp ? cue.damage / Math.max(1, cue.defenderMaxHp) >= 0.3 : false);
 
   await new Promise<void>((resolve) => {
-    const tl = ctx.actionTimeline({
-      onComplete: () => {
-        clearAllVfxLayers(ctx);
-        ctx.cameraRig.scale.set(1);
-        ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
-        ctx.cameraRoot.position.set(0, 0);
-        attacker.visualWrap.position.set(0, 0);
-        attacker.visualWrap.rotation = 0;
-        attacker.visualWrap.scale.set(1, 1);
-        attacker.shadow.x = 0;
-        attacker.shadow.scale.set(1);
-        attacker.shadow.alpha = 0.46;
-        defender.shadow.x = 0;
-        attacker.sprite.scale.set(attacker.baseScaleX, attacker.baseScaleY);
-        defender.visualWrap.position.set(0, 0);
-        defender.visualWrap.rotation = 0;
-        defender.visualWrap.scale.set(1, 1);
-        defender.visualWrap.filters = [];
-        defender.sprite.scale.set(defender.baseScaleX, defender.baseScaleY);
-        defender.shadow.scale.set(1, 1);
-        defender.shadow.alpha = 0.46;
-        resolve();
-      },
+    const tl = attackTimeline(ctx, resolve, () => {
+      clearAllVfxLayers(ctx);
+      ctx.cameraRig.scale.set(1);
+      ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
+      ctx.cameraRoot.position.set(0, 0);
+      attacker.visualWrap.position.set(0, 0);
+      attacker.visualWrap.rotation = 0;
+      attacker.visualWrap.scale.set(1, 1);
+      attacker.shadow.x = 0;
+      attacker.shadow.scale.set(1);
+      attacker.shadow.alpha = 0.46;
+      defender.shadow.x = 0;
+      attacker.sprite.scale.set(attacker.baseScaleX, attacker.baseScaleY);
+      defender.visualWrap.position.set(0, 0);
+      defender.visualWrap.rotation = 0;
+      defender.visualWrap.scale.set(1, 1);
+      defender.visualWrap.filters = [];
+      defender.sprite.scale.set(defender.baseScaleX, defender.baseScaleY);
+      defender.shadow.scale.set(1, 1);
+      defender.shadow.alpha = 0.46;
     });
 
     const ax = attacker.opticalX;

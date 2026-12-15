@@ -736,6 +736,7 @@ export async function mountBattleStage(
             vfxLayer,
             popupLayer,
             atlas: vfxAtlas,
+            signal: lifetime.signal,
             quality: qualityState,
             shake: props.getScreenShake() && !qualityState.reducedMotionActive,
             actionTimeline,
