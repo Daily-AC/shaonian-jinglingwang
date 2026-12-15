@@ -1,0 +1,263 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Texture } from 'pixi.js';
+import { host, sceneModule, quality, close, settle, signal } from './display.mjs';
+import { frames } from './frames.mjs';
+
+const { mountLoadingPixiStage: mount, getLoadingOrbX } = await sceneModule('onboarding/loadingPixi');
+async function open(t, setup = {}, props = {}) {
+  const h = host(t, setup);
+  const interactions = [];
+  const ctrl = await mount({
+    ...h.stageOptions,
+    initialPercent: 0,
+    initialStatus: 'loading',
+    onContentReady: () => h.ready.push('content'),
+    onInteract: (e) => interactions.push(e),
+    ...props,
+  });
+  const [rail, glow, balls, companion, lights] = h.view.stage.children[0]?.children ?? [];
+  const [shadow, pet] = companion?.children ?? [];
+  return { h, ctrl, rail, glows: glow?.children, orbs: balls?.children, shadow, pet, lights, interactions };
+}
+
+test('backwards progress restores the facing, four landing lights and breathing motion on touchdown', async (t) => {
+  const { h, ctrl, pet, lights, shadow } = await open(t, {}, { initialPercent: 50 });
+  assert.equal(pet.x, 640);
+  assert.equal(lights.children.length, 16);
+  const original = pet.scale.x;
+  ctrl.setProgress(0, 'loading');
+  const hop = h.tweens.at(-1);
+  hop.progress(0.5, false);
+  close(pet.x, 452);
+  close(pet.y, 280);
+  assert.ok(pet.scale.x < 0);
+  close(shadow.scale.x, 0.42);
+  hop.progress(1, false);
+  close(pet.x, 264);
+  close(pet.y, 342);
+  close(pet.scale.x, original);
+  close(shadow.alpha, 0.55);
+  assert.equal(lights.children.length, 20);
+  h.view.step(50, 3);
+  assert.notEqual(pet.y, 342);
+  h.view.step(50, 23);
+  assert.equal(lights.children.length, 16);
+  ctrl.destroy();
+  h.release();
+});
+
+test('repeated cheers and jump retargets finish with a single resting pet and no ghost movement', async (t) => {
+  const { ctrl, h, pet, interactions } = await open(t);
+  ctrl.setProgress(20, 'loading');
+  const hop = h.tweens.at(-1);
+  hop.progress(0.15, false);
+  ctrl.setProgress(65, 'loading');
+  assert.ok(!hop.parent);
+  h.play();
+  close(pet.x, 734);
+  ctrl.triggerCompanionCheer();
+  const first = h.tweens.at(-1);
+  first.progress(0.35, false);
+  assert.ok(pet.y < 315);
+  ctrl.triggerCompanionCheer();
+  assert.ok(!first.parent);
+  h.play();
+  close(pet.y, 342);
+  h.view.step(50);
+  assert.ok(pet.y > 342);
+  assert.deepEqual(
+    interactions.map((i) => i.starCount),
+    [1, 2],
+  );
+  ctrl.triggerCompanionCheer();
+  ctrl.setProgress(32, 'loading');
+  const unfinished = h.active;
+  ctrl.destroy();
+  assert.ok(unfinished.every((x) => !x.parent));
+  h.release();
+});
+
+test('a nine-orb progress rail clamps both ends, distinguishes failure and can retry', async (t) => {
+  const { h, ctrl, glows, orbs, rail, pet } = await open(t, { reduced: true }, { initialPercent: -1 });
+  assert.deepEqual(h.ready, ['webgl', 'content']);
+  const positions = [264, 358, 452, 546, 640, 734, 828, 922, 1016];
+  assert.equal(getLoadingOrbX(-20), 264);
+  assert.equal(getLoadingOrbX(41), 1016);
+  assert.deepEqual(
+    orbs.map((o) => o.x),
+    positions,
+  );
+  assert.deepEqual(
+    glows.map((o) => o.x),
+    positions,
+  );
+  for (const o of orbs) {
+    assert.equal(o.y, 382);
+    assert.equal(o.cursor, 'pointer');
+    assert.equal(o.eventMode, 'static');
+    for (const sprite of o.children) close(sprite.width, 78);
+  }
+  assert.equal(rail.children[1].context.instructions.length, 0);
+  const active = orbs[4];
+  ctrl.setProgress(50, 'loading');
+  h.view.step(20);
+  assert.equal(pet.x, 640);
+  close(pet.y, 342);
+  assert.equal(active.children[0].alpha, 1);
+  close(active.children[1].alpha, 0.53);
+  close(glows[4].alpha, 0.65);
+  close(glows[0].alpha, 0.73);
+  const base = rail.children[1].context.instructions[0];
+  assert.equal(base.data.style.color, 0xffb72b);
+  assert.deepEqual(base.data.path.instructions[0].data.slice(0, 4), [264, 379, 376, 6]);
+  ctrl.setProgress(55, 'error');
+  h.view.step(20);
+  assert.equal(rail.children[1].context.instructions[0].data.style.color, 0xf97316);
+  close(active.children[1].alpha, 0.35);
+  assert.equal(glows[4].tint, 0xff7040);
+  signal(active, 'pointerover');
+  close(active.scale.x, 1.06);
+  signal(active, 'pointerout');
+  close(active.scale.x, 1);
+  ctrl.setProgress(101, 'complete');
+  h.view.step(50);
+  assert.ok(orbs.every((o) => o.children[0].alpha === 0 && o.children[1].alpha === 1));
+  assert.equal(pet.x, 1016);
+  assert.equal(h.later.length, 0);
+  ctrl.reset();
+  assert.equal(pet.x, 264);
+  assert.equal(rail.children[1].context.instructions.length, 0);
+  ctrl.destroy();
+  h.release();
+});
+
+test('orbs, the sky and a cycling companion report only user-initiated stars, even when effects complete', async (t) => {
+  const { h, ctrl, orbs, glows, lights, pet, interactions } = await open(t, {}, { initialPercent: 25 });
+  const trace = frames();
+  assert.equal(h.view.stage.eventMode, 'static');
+  trace.frame(h.view.stage);
+  h.view.step(100);
+  trace.frame(h.view.stage);
+  const first = orbs[0];
+  signal(first, 'pointerover');
+  h.play();
+  close(first.scale.x, 1.09);
+  assert.equal(signal(first).stopped, true);
+  h.view.step(50, 3);
+  trace.frame(h.view.stage);
+  h.play();
+  close(first.scale.x, 1.09);
+  signal(first, 'pointerout');
+  h.play();
+  close(first.scale.x, 1);
+  const end = h.tweens.at(-1);
+  end.progress(0.3, false);
+  end.progress(1, false);
+  ctrl.triggerOrbBurst(-1);
+  ctrl.triggerOrbBurst(8);
+  signal(h.view.stage, 'pointertap', 750, 180);
+  assert.deepEqual(interactions, [
+    { kind: 'orb', starCount: 1, orbIndex: 0 },
+    { kind: 'orb', starCount: 2, orbIndex: 8 },
+    { kind: 'sky', starCount: 3, orbIndex: 2 },
+  ]);
+  h.view.step(50, 6);
+  trace.frame(h.view.stage);
+  assert.ok(glows[1].rotation > 0 && glows[2].rotation < 0);
+  for (const [i, name] of ['幼芽鹿', '波波熊', '火心兔'].entries()) {
+    for (let k = 0; k < 3; k++) {
+      assert.equal(signal(pet).stopped, true);
+      h.play();
+    }
+    assert.deepEqual(interactions.at(-1), { kind: 'companion', companionName: name, starCount: 6 + i * 3 });
+    assert.match(pet.texture.label, [/youyalu/, /boboxiong/, /huoxintu/][i]);
+    trace.frame(h.view.stage);
+    h.view.step(50, 25);
+  }
+  assert.equal(lights.children.length, 16);
+  ctrl.setProgress(85, 'loading');
+  h.play();
+  h.view.step(50, 5);
+  ctrl.setProgress(100, 'complete');
+  assert.equal(h.later.length, 10);
+  ctrl.setProgress(100, 'complete');
+  assert.equal(h.later.length, 10);
+  h.trigger();
+  h.play();
+  h.view.step(50, 4);
+  trace.frame(h.view.stage);
+  assert.equal(interactions.length, 12);
+  assert.ok(lights.children.length <= 68);
+  ctrl.reset();
+  ctrl.setProgress(44, 'complete');
+  assert.equal(h.later.length, 10);
+  const [tick] = h.view.callbacks();
+  ctrl.destroy();
+  ctrl.destroy();
+  h.trigger();
+  tick({ deltaMS: 50 });
+  ctrl.triggerCompanionCheer();
+  ctrl.triggerOrbBurst(3);
+  ctrl.setQuality(quality());
+  ctrl.reset();
+  ctrl.setProgress(70, 'loading');
+  assert.equal(interactions.length, 12);
+  h.release();
+  assert.equal(trace.digest(), 'dfa3963f4a51907358b58ffe25f80889419dd6729e92ba7c986446e3f5432fc1');
+});
+
+test('quality switches reduce ambient counts, cap bursts and keep the held companion aligned', async (t) => {
+  const { h, ctrl, lights, pet } = await open(t, { random: () => 0 });
+  h.view.step(50, 101);
+  assert.ok(lights.children.every((p) => p.y > 590));
+  ctrl.setQuality(quality('medium'));
+  assert.equal(lights.children.length, 8);
+  ctrl.setQuality(quality('medium'));
+  ctrl.triggerOrbBurst(0);
+  assert.equal(lights.children.length, 13);
+  for (let n = 0; n < 10; n++) ctrl.triggerOrbBurst(3);
+  assert.equal(lights.children.length, 32);
+  h.view.step(50, 24);
+  ctrl.setQuality(quality('low'));
+  assert.equal(lights.children.length, 0);
+  for (let n = 0; n < 12; n++) ctrl.triggerOrbBurst(4);
+  assert.equal(lights.children.length, 12);
+  h.view.step(50, 20);
+  ctrl.setQuality(quality('low', true));
+  ctrl.triggerCompanionCheer();
+  assert.equal(lights.children.length, 0);
+  ctrl.setQuality(quality('high'));
+  ctrl.setProgress(15, 'loading');
+  h.tweens.at(-1).progress(0.002, false);
+  ctrl.setProgress(0, 'loading');
+  close(pet.x, 264);
+  ctrl.destroy();
+  h.release();
+});
+
+test('an unavailable GPU or missing images do not block the loading screen controls', async (t) => {
+  const { h, ctrl } = await open(t, { failed: true });
+  assert.deepEqual(h.ready, ['canvas_fallback']);
+  assert.equal(ctrl.backend, 'canvas_fallback');
+  ctrl.setProgress(50, 'error');
+  ctrl.triggerCompanionCheer();
+  ctrl.setQuality(quality());
+  ctrl.triggerOrbBurst(0);
+  ctrl.reset();
+  ctrl.destroy();
+  h.failed = false;
+  h.load = async () => null;
+  const next = await mount({ ...h.stageOptions, initialPercent: 100, initialStatus: 'complete' });
+  const [, glows, balls, actors, lights] = h.view.stage.children[0].children;
+  assert.equal(glows.children.length, 9);
+  assert.equal(balls.children.length, 9);
+  assert.ok(actors.children[1].texture === Texture.EMPTY);
+  next.triggerCompanionCheer();
+  next.triggerOrbBurst(0);
+  h.play();
+  h.view.step();
+  assert.equal(lights.children.length, 0);
+  next.destroy();
+  h.release();
+});

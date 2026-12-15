@@ -206,9 +206,11 @@ export async function mountLoadingPixiStage(
 
   const trackTween = (tw: gsap.core.Tween): gsap.core.Tween => {
     activeTweens.push(tw);
+    const onComplete = tw.eventCallback('onComplete');
     tw.eventCallback('onComplete', () => {
       const idx = activeTweens.indexOf(tw);
       if (idx >= 0) activeTweens.splice(idx, 1);
+      if (typeof onComplete === 'function') onComplete();
     });
     return tw;
   };

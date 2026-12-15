@@ -205,10 +205,10 @@ export function host(
       timers.tick(ms);
     },
     get active() {
-      return [...timelines, ...tweens].filter((tl) => tl.parent && tl.repeat() !== -1 && tl.progress() < 1);
+      return [...timelines, ...tweens].filter((tl) => tl.parent && tl.repeat() !== -1 && tl.totalProgress() < 1);
     },
     play() {
-      for (const tl of this.active) tl.progress(1, false);
+      for (const tl of this.active) tl.totalProgress(1, false);
       gsap.ticker.sleep();
     },
     trigger() {
