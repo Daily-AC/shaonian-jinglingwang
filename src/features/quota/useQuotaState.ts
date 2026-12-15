@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   QuotaActivityKey,
   QuotaBatchCount,
@@ -9,6 +9,7 @@ import type {
   S0CatchupMailPayload,
 } from '../../../shared/protocol.ts';
 import { isApiError } from '../../engine/api.ts';
+import { pageAccountHeaders } from '../../engine/pageAccount.ts';
 import {
   claimS0CatchupMailApi,
   consumeQuotaApi,
@@ -107,7 +108,33 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
   const lastServerDateRef = useRef<string | null>(null);
   const lastRolloverRefetchMsRef = useRef<number>(0);
   const rolloverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mountedRef = useRef(true);
+  // App keeps this hook mounted across logins. Even the same account returning
+  // to the game starts a new session, while a normal refresh keeps its receipts.
+  const account = pageAccountHeaders()['X-Page-Account'];
+  const session = useMemo(() => ({ enabled, account }), [enabled, account]);
+  const activeSession = useRef<typeof session | null>(null);
+  const isCurrent = useCallback(
+    () =>
+      session.enabled &&
+      activeSession.current === session &&
+      pageAccountHeaders()['X-Page-Account'] === session.account,
+    [session],
+  );
+
+  useLayoutEffect(() => {
+    activeSession.current = session;
+    setBusyActivity(null);
+    setClaimingMail(false);
+    anchorRef.current = null;
+    lastServerDateRef.current = null;
+    setAuthoritativeIslandClock(null);
+    setState(null);
+    setCatchupMail(null);
+    setStatus(session.enabled ? 'loading' : 'guest');
+    setErrorMessage(null);
+    return () => { activeSession.current = null; };
+  }, [session]);
+
   const refreshId = useRef(0);
   const onQuotaHitRef = useRef(onQuotaHit);
   const onRolloverRef = useRef(onRollover);
@@ -115,6 +142,7 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
   onRolloverRef.current = onRollover;
 
   const applyServerSnapshot = useCallback((next: QuotaStateResponse) => {
+    if (!isCurrent()) return;
     // A later grant or debit wins over any outstanding read of the previous quota.
     refreshId.current++;
     const clientNow = Date.now();
@@ -143,43 +171,34 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
     if (prevDate && prevDate !== next.serverDate) {
       onRolloverRef.current?.(prevDate, next.serverDate);
     }
-  }, []);
+  }, [isCurrent]);
 
   const refreshCatchupMail = useCallback(async () => {
-    if (!enabled) return;
+    if (!isCurrent()) return;
     try {
       const mail = await fetchS0CatchupMail();
-      if (mountedRef.current) {
+      if (isCurrent()) {
         setCatchupMail(mail);
       }
     } catch {
       // Non-fatal: keep existing catch-up mail snapshot on transient errors or guest state.
     }
-  }, [enabled]);
+  }, [isCurrent]);
 
   const refresh = useCallback(async () => {
+    if (!isCurrent()) return;
     const request = ++refreshId.current;
-    if (!enabled) {
-      anchorRef.current = null;
-      lastServerDateRef.current = null;
-      setAuthoritativeIslandClock(null);
-      setState(null);
-      setCatchupMail(null);
-      setStatus('guest');
-      setErrorMessage(null);
-      return;
-    }
 
     setStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
     try {
       const next = await fetchQuotaState();
-      if (!mountedRef.current || request !== refreshId.current) return;
+      if (!isCurrent() || request !== refreshId.current) return;
       applyServerSnapshot(next);
       if (loadCatchupMail) {
         void refreshCatchupMail();
       }
     } catch (err) {
-      if (!mountedRef.current || request !== refreshId.current) return;
+      if (!isCurrent() || request !== refreshId.current) return;
       if (isApiError(err) && err.status === 401) {
         anchorRef.current = null;
         lastServerDateRef.current = null;
@@ -193,13 +212,11 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
       setStatus('offline');
       setErrorMessage(isApiError(err) ? err.message : '暂时无法刷新活动次数，请稍后再试');
     }
-  }, [applyServerSnapshot, enabled, loadCatchupMail, refreshCatchupMail]);
+  }, [applyServerSnapshot, isCurrent, loadCatchupMail, refreshCatchupMail]);
 
   useEffect(() => {
-    mountedRef.current = true;
     void refresh();
     return () => {
-      mountedRef.current = false;
       if (rolloverTimerRef.current !== null) {
         clearTimeout(rolloverTimerRef.current);
         rolloverTimerRef.current = null;
@@ -251,12 +268,12 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
       count: QuotaBatchCount = 1,
       useVoucher = false,
     ): Promise<QuotaConsumeResponse | null> => {
-      if (busyActivity !== null) return null;
+      if (!isCurrent() || busyActivity !== null) return null;
       setBusyActivity(activityKey);
       setErrorMessage(null);
       try {
         const res = await consumeQuotaApi({ activityKey, count, useVoucher });
-        if (!mountedRef.current) return res;
+        if (!isCurrent()) return null;
         const clientNow = Date.now();
         const prevAnchor = anchorRef.current;
         const estimatedServerNow = prevAnchor
@@ -304,7 +321,7 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
         );
         return res;
       } catch (err) {
-        if (!mountedRef.current) return null;
+        if (!isCurrent()) return null;
         if (isApiError(err)) {
           setErrorMessage(err.message);
           const cur = stateRef.current;
@@ -345,12 +362,12 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
         }
         return null;
       } finally {
-        if (mountedRef.current) {
+        if (isCurrent()) {
           setBusyActivity(null);
         }
       }
     },
-    [busyActivity],
+    [busyActivity, isCurrent],
   );
 
   const useVoucherBatch = useCallback(
@@ -358,12 +375,12 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
       activityKey: QuotaActivityKey,
       count: QuotaBatchCount,
     ): Promise<QuotaBatchVoucherResponse | null> => {
-      if (busyActivity !== null) return null;
+      if (!isCurrent() || busyActivity !== null) return null;
       setBusyActivity(activityKey);
       setErrorMessage(null);
       try {
         const res = await consumeVoucherBatchApi({ activityKey, count });
-        if (!mountedRef.current) return res;
+        if (!isCurrent()) return null;
         setState((prev) =>
           prev
             ? {
@@ -378,7 +395,7 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
         );
         return res;
       } catch (err) {
-        if (!mountedRef.current) return null;
+        if (!isCurrent()) return null;
         if (isApiError(err)) {
           setErrorMessage(err.message);
           const cur = stateRef.current;
@@ -405,21 +422,21 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
         }
         return null;
       } finally {
-        if (mountedRef.current) {
+        if (isCurrent()) {
           setBusyActivity(null);
         }
       }
     },
-    [busyActivity],
+    [busyActivity, isCurrent],
   );
 
   const claimCatchupMail = useCallback(async (): Promise<S0CatchupClaimResponse | null> => {
-    if (claimingMail) return null;
+    if (!isCurrent() || claimingMail) return null;
     setClaimingMail(true);
     setErrorMessage(null);
     try {
       const res = await claimS0CatchupMailApi();
-      if (!mountedRef.current) return res;
+      if (!isCurrent()) return null;
       setCatchupMail(res.mail);
       const clientNow = Date.now();
       const curAnchor = anchorRef.current;
@@ -440,15 +457,15 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
       );
       return res;
     } catch (err) {
-      if (!mountedRef.current) return null;
+      if (!isCurrent()) return null;
       setErrorMessage(isApiError(err) ? err.message : '领取追赶礼失败，请稍后再试');
       return null;
     } finally {
-      if (mountedRef.current) {
+      if (isCurrent()) {
         setClaimingMail(false);
       }
     }
-  }, [claimingMail]);
+  }, [claimingMail, isCurrent]);
 
   const clearError = useCallback(() => {
     setErrorMessage(null);

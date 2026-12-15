@@ -1162,6 +1162,7 @@ export const IllusionBattleModal: React.FC<BattleCenterPanelProps> = ({
   const handleUseBatch = async (key: QuotaActivityKey, count: QuotaBatchCount) => {
     if (!quota) return;
     const res = await quota.useVoucherBatch(key, count);
+    if (!activePanel.current) return;
     if (res) {
       if (res.activity.remaining !== null) {
         const nextRem = Math.max(0, res.activity.remaining);
