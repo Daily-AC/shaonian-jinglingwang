@@ -108,6 +108,13 @@ export function host(
   t,
   { tier = 'high', reduced = false, failed = false, missing = () => false, random, load, manifests } = {},
 ) {
+  // The stage is a small fixed viewport. Reject runaway particle emitters
+  // while they are growing, before the test machine runs out of memory.
+  const attach = Container.prototype.addChild;
+  t.mock.method(Container.prototype, 'addChild', function (...children) {
+    assert.ok(this.children.length + children.length <= 1024, 'unbounded display list');
+    return attach.apply(this, children);
+  });
   const timers = t.mock.timers;
   timers.enable({ apis: ['setTimeout', 'Date'], now: 1700000000000 });
   const win = {
