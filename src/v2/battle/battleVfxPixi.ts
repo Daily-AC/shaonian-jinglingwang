@@ -1,27 +1,6 @@
-/**
- * 2014 《少年精灵王》 Continuous Pan-and-Zoom Anime Combat-Feel Engine (V2 1.2).
- *
- * Implements (verified frame-by-frame against original 2014 gameplay video):
- *   1. Single-Camera Continuous Pan & Zoom (`1.0× -> 1.40× -> 1.0×`):
- *        - Light/normal moves stay in wide two-shot with full cross-stage projectile/rush arcs.
- *        - Heavy hits / Crits / Super-Effective / 4 Signature Ultimates perform Attacker
- *          Telegraph -> Visible Cross-Stage Launch -> Continuous Camera Glide & Zoom onto the
- *          real defender's own pedestal (ZERO hard jump-cuts, ZERO duplicate pedestals!) ->
- *          Smooth Pull-Back to wide two-shot.
- *   2. Hand-Painted Bitmap Comic Damage Numerals (`digits/d_0..9, d_minus, d_plus`) with
- *      zoom-compensated crisp scaling, 3× tier hierarchy (`暴击` / `克制` / `普通` / `微弱`),
- *      staggered per-digit overshoot slam, and ZERO explanatory subtitle text in the air.
- *   3. 2D Paper-Sprite Hit-Reaction Four-Piece Suite on the REAL defender sprite:
- *        - 1–2 frame high-contrast Impact Frame on Crits & Signature Ultimates
- *        - True 100% pure-white silhouette flash (`ColorMatrixFilter`) -> crimson hit flash
- *        - Race-free in-place transient `*_hurt.png` pain-pose swap on every hit
- *        - Hit-Stop high-frequency vibration + squash + airborne launch + detached ground shadow
- *   4. Pluggable `SIGNATURE_VFX_REGISTRY` (4 Signature Ultimates: 8-frame sequential
- *      `地狱战车` with 5th-grade Shiny Dark-Purple Hellfire recolor, `熊猫流星拳` Red+Blue
- *      3-hit combo barrage, `夏鲁鲁 · 粒子冲击` full-viewport prismatic beam, and
- *      `草晶兽 · 制裁` botanical judgment rune circle + sky pillar).
+/** One combat timeline owns approach, contact, HP application and recovery.
+ * Temporary effects never replace a partner's permanent shiny palette.
  */
-
 import gsap from 'gsap';
 import {
   ColorMatrixFilter,
@@ -86,9 +65,10 @@ export interface BattleVfxContext {
   afterimageLayer: Container;
   vfxLayer: Container;
   popupLayer: Container;
-  calloutLayer: Container;
   atlas: V2BattleVfxAtlas;
   quality: V2QualityState;
+  shake: boolean;
+  gentle: boolean;
   actionTimeline: (vars: gsap.TimelineVars) => gsap.core.Timeline;
   getFighter: (side: 'player' | 'enemy') => FighterVisualRef | null;
   loadHurtTexture: (path: string | null | undefined) => Promise<Texture | null>;
@@ -115,18 +95,6 @@ const SHINY_PURPLE_FIRE = {
   glow: 0x6b21a8,
   hex: '#D946EF',
 };
-
-function createWhiteSilhouetteFilter(): ColorMatrixFilter {
-  const f = new ColorMatrixFilter();
-  f.matrix = [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0];
-  return f;
-}
-
-function createHitRedFilter(): ColorMatrixFilter {
-  const f = new ColorMatrixFilter();
-  f.matrix = [1.45, 0, 0, 0, 0.42, 0, 0.35, 0, 0, 0, 0, 0, 0.35, 0, 0, 0, 0, 0, 1, 0];
-  return f;
-}
 
 function createPurpleHellfireFilter(): ColorMatrixFilter {
   const f = new ColorMatrixFilter();
@@ -244,9 +212,9 @@ function spawnAnimeSpeedlines(
   reduced: boolean,
   useAddBlend: boolean,
 ): void {
-  if (reduced) return;
+  if (reduced || !useAddBlend) return;
   const lines = new Graphics();
-  const rays = 30;
+  const rays = 16;
   for (let i = 0; i < rays; i += 1) {
     const angle = (Math.PI * 2 * i) / rays + (i % 2 === 0 ? 0.03 : -0.02);
     const innerR = 215 + (i % 3) * 52;
@@ -261,7 +229,7 @@ function spawnAnimeSpeedlines(
         cx + Math.cos(angle + spread) * outerR,
         cy + Math.sin(angle + spread) * outerR,
       ])
-      .fill({ color: i % 3 === 0 ? 0xffffff : color, alpha: 0.36 });
+      .fill({ color: i % 3 === 0 ? 0xffffff : color, alpha: 0.23 });
   }
   if (useAddBlend) lines.blendMode = 'add';
   lines.alpha = 0;
@@ -269,52 +237,6 @@ function spawnAnimeSpeedlines(
 
   tl.to(lines, { alpha: 0.94, duration: 0.05, ease: 'power2.out' }, atSec);
   tl.to(lines, { alpha: 0, duration: Math.max(0.18, duration - 0.05), ease: 'power2.in' }, atSec + 0.08);
-}
-
-function spawnSkillCallout(
-  layer: Container,
-  tl: gsap.core.Timeline,
-  attackerSide: 'player' | 'enemy',
-  skillName: string,
-  accentHex: string,
-  accentColor: number,
-  reduced: boolean,
-): void {
-  const group = new Container();
-  const startX = attackerSide === 'player' ? -220 : STAGE_W + 220;
-  const targetX = attackerSide === 'player' ? 355 : STAGE_W - 355;
-  const exitX = attackerSide === 'player' ? 465 : STAGE_W - 465;
-  group.position.set(reduced ? targetX : startX, 152);
-  group.alpha = 0;
-  layer.addChild(group);
-
-  const ribbon = new Graphics();
-  ribbon
-    .poly([-148, -22, 160, -22, 144, 22, -164, 22])
-    .fill({ color: 0x120a06, alpha: 0.86 })
-    .stroke({ width: 3, color: accentColor, alpha: 0.95 });
-  ribbon
-    .poly([-152, 16, 146, 16, 142, 21, -156, 21])
-    .fill({ color: 0xffe484, alpha: 0.9 });
-  group.addChild(ribbon);
-
-  const label = new Text({
-    text: `${skillName}！`,
-    style: new TextStyle({
-      fontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
-      fontSize: 27,
-      fontWeight: '900',
-      fontStyle: 'italic',
-      fill: '#FFF9E6',
-      stroke: { color: '#260E04', width: 6, join: 'round' },
-      dropShadow: { color: accentHex, alpha: 0.75, blur: 8, distance: 0 },
-    }),
-  });
-  label.anchor.set(0.5, 0.5);
-  group.addChild(label);
-
-  tl.to(group, { x: targetX, alpha: 1, duration: reduced ? 0.06 : 0.13, ease: 'back.out(1.45)' }, 0.01);
-  tl.to(group, { x: exitX, alpha: 0, duration: 0.14, ease: 'power2.in' }, 0.34);
 }
 
 function spawnPedestalShock(
@@ -366,7 +288,7 @@ function spawnAfterimages(
     ctx.afterimageLayer.addChild(ghost);
 
     const t = startAt + idx * 0.038;
-    tl.set(ghost, { alpha: 0.66 - idx * 0.12 }, t);
+    tl.set(ghost, { alpha: 0.32 - idx * 0.07 }, t);
     tl.to(ghost, { alpha: 0, duration: 0.2, ease: 'power2.out' }, t + 0.02);
   });
 }
@@ -432,6 +354,7 @@ function spawnArtDamagePopup(
     cameraZoom?: number;
   },
 ): void {
+  if (!opts.amount && !opts.statSummary) return;
   const popupGroup = new Container();
   popupGroup.position.set(x, y);
   popupGroup.alpha = 0;
@@ -458,6 +381,10 @@ function spawnArtDamagePopup(
     statText.anchor.set(0.5, 0.5);
     popupGroup.addChild(statText);
     tl.set(popupGroup, { alpha: 1 }, atSec);
+    if (reduced) {
+      tl.to(popupGroup, { alpha: 0, duration: 0.2 }, atSec + 0.58);
+      return;
+    }
     tl.fromTo(popupGroup.scale, { x: 0.5, y: 0.5 }, { x: 1.08, y: 1.08, duration: 0.15, ease: 'back.out(2.2)' }, atSec);
     tl.to(popupGroup, { y: y - 58, duration: 0.65, ease: 'power1.out' }, atSec + 0.1);
     tl.to(popupGroup, { alpha: 0, duration: 0.22 }, atSec + 0.52);
@@ -471,29 +398,31 @@ function spawnArtDamagePopup(
 
   // Target digit display height (3x tier hierarchy!)
   const digitTargetH = opts.compactCombo
-    ? 60
+    ? 46
     : isCrit
-      ? 104
+      ? 78
       : isStrong
-        ? 86
+        ? 70
         : isHeal
           ? 66
           : isWeak
-            ? 54
-            : 70;
+            ? 49
+            : 62;
 
   // 1. Iconic 2014 backdrop splash behind Crit (`vfx_impact_cyan_splash`) & Super-Effective (`vfx_impact_gold_boom`)
   if (!opts.compactCombo) {
     if (isCrit && ctx.atlas.impactCyanSplash) {
       const splash = new Sprite(ctx.atlas.impactCyanSplash);
       splash.anchor.set(0.5, 0.5);
-      splash.scale.set(1.48, 1.15);
+      splash.scale.set(0.86, 0.59);
+      splash.alpha = 0.82;
       splash.position.set(-18, -2);
       popupGroup.addChild(splash);
     } else if (isStrong && ctx.atlas.impactGoldBoom) {
       const splash = new Sprite(ctx.atlas.impactGoldBoom);
       splash.anchor.set(0.5, 0.5);
-      splash.scale.set(1.22, 0.96);
+      splash.scale.set(0.75, 0.52);
+      splash.alpha = 0.8;
       splash.position.set(-10, -2);
       popupGroup.addChild(splash);
     }
@@ -633,8 +562,8 @@ function spawnArtDamagePopup(
       atSec + 0.22,
     );
   } else {
-    // Heavy Slam-In Overshoot (`2.1x -> 0.90x -> 1.06x`) + staggered per-digit pop wave!
-    const slamStart = (isCrit ? 2.15 : isStrong ? 1.85 : 1.45) * baseScale;
+    // Compact overshoot keeps the number clear of the opposing HP bar.
+    const slamStart = (isCrit ? 1.25 : isStrong ? 1.2 : 1.12) * baseScale;
     popupGroup.scale.set(slamStart);
     tl.to(popupGroup.scale, { x: 0.92 * baseScale, y: 0.92 * baseScale, duration: 0.11, ease: 'power3.in' }, atSec);
     tl.to(popupGroup.scale, { x: 1.06 * baseScale, y: 1.06 * baseScale, duration: 0.09, ease: 'back.out(2.2)' }, atSec + 0.11);
@@ -648,7 +577,7 @@ function spawnArtDamagePopup(
     });
 
     // Crit micro-tremor during readable hold
-    if (isCrit) {
+    if (isCrit && ctx.shake && !ctx.gentle) {
       for (let m = 0; m < 4; m += 1) {
         tl.to(
           popupGroup,
@@ -659,18 +588,12 @@ function spawnArtDamagePopup(
       tl.to(popupGroup, { x, duration: 0.04 }, atSec + 0.24);
     }
 
-    const holdEnd = opts.compactCombo ? atSec + 0.32 : isCrit ? atSec + 0.56 : atSec + 0.46;
+    const holdEnd = opts.compactCombo ? atSec + 0.25 : isCrit ? atSec + 0.49 : atSec + 0.38;
     tl.to(popupGroup, { y: y - 42 * baseScale, alpha: 0, duration: 0.22, ease: 'power2.in' }, holdEnd);
   }
 }
 
-/**
- * 2D Paper-Sprite Hit-Reaction Four-Piece Suite:
- *   1. High-contrast Impact Frame (Crits / Ultimates)
- *   2. True 100% Pure-White Silhouette Flash -> Hit-Red Flash (`ColorMatrixFilter`)
- *   3. Race-free In-Place Transient `*_hurt.png` Pain-Pose Swap on the REAL defender
- *   4. Hit-Stop High-Frequency Vibration + Squash + Airborne Launch + Ground Shadow Detach
- */
+/** Local recoil: an optional hurt pose, a short hold, then an arc back to the feet. */
 function applyHitReaction(
   ctx: BattleVfxContext,
   tl: gsap.core.Timeline,
@@ -685,114 +608,137 @@ function applyHitReaction(
     isStrong: boolean;
     isUltimate: boolean;
     isWeak: boolean;
-    skipImpactFrame?: boolean;
+    comboTap?: boolean;
   },
 ): void {
   const reduced = ctx.quality.reducedMotionActive;
-  const useAddBlend = ctx.quality.tier !== 'low';
-  const hitStop = reduced ? 0 : opts.isCrit ? 0.11 : opts.isStrong || opts.isUltimate ? 0.085 : 0.05;
-  const shakeMag = opts.isCrit
-    ? 16
-    : opts.isStrong || opts.isUltimate
-      ? 11
-      : opts.isWeak
-        ? 4
-        : 7;
-
-  // 1. High-contrast 2-frame Impact Frame strobe on Crit / Signature Ultimate (overscanned for 1.40× zoom!)
-  if (!reduced && !opts.skipImpactFrame && (opts.isCrit || opts.isUltimate)) {
-    const strobe = new Graphics();
-    strobe
-      .rect(-420, -260, STAGE_W + 840, STAGE_H + 520)
-      .fill({ color: opts.isCrit ? 0xe0f8ff : 0xffffff, alpha: 0.72 });
-    if (useAddBlend) strobe.blendMode = 'add';
-    strobe.alpha = 0;
-    ctx.cinemaLayer.addChild(strobe);
-    tl.set(strobe, { alpha: 1 }, impactAt);
-    tl.to(strobe, { alpha: 0, duration: 0.065, ease: 'power2.out' }, impactAt + 0.032);
-  }
-
-  // 2. True 100% Pure-White Silhouette Flash -> Crimson Hit Flash + Instant Hurt-Pose Swap
-  // Flash on the wrapper so clearing it preserves the sprite's permanent shiny palette.
-  const whiteFilter = createWhiteSilhouetteFilter();
-  const redFilter = createHitRedFilter();
-  tl.add(() => {
-    ctx.swapFighterToHurt(defenderSide, hurtTex, hurtPath ?? null);
-    target.visualWrap.filters = [whiteFilter];
-  }, impactAt);
-  tl.add(() => {
-    target.visualWrap.filters = [redFilter];
-  }, impactAt + 0.045);
-  tl.add(() => {
-    target.visualWrap.filters = [];
-  }, impactAt + 0.105);
-
-  // 3. Camera trauma shake
-  addCameraTraumaShake(ctx.cameraRoot, tl, impactAt, shakeMag, reduced);
-
+  const light = ctx.gentle || opts.isWeak || opts.comboTap;
+  const heavy = !light && (opts.isCrit || opts.isStrong || opts.isUltimate);
+  const hold = light ? 0.026 : heavy ? 0.075 : 0.045;
+  const wrap = target.visualWrap;
+  tl.add(() => ctx.swapFighterToHurt(defenderSide, hurtTex, hurtPath ?? null), impactAt);
   if (reduced) return;
 
-  // 4. Hit-Stop High-Frequency Vibration (`±7px` micro-shake while squashed!)
-  //    Tween `visualWrap.scale` (neutral 1,1) so `swapToHurt()` texture aspect changes never distort!
-  const vibSteps = opts.isCrit ? 4 : 3;
-  const vibDur = Math.max(0.018, hitStop / vibSteps);
-  tl.to(
-    target.visualWrap.scale,
-    { x: 0.84, y: 1.15, duration: 0.03, ease: 'power2.out' },
-    impactAt,
-  );
-  for (let v = 0; v < vibSteps; v += 1) {
-    tl.to(
-      target.visualWrap,
-      { x: (v % 2 === 0 ? 1 : -1) * (opts.isCrit ? 9 : 6), duration: vibDur, ease: 'none' },
-      impactAt + v * vibDur,
-    );
+  if (ctx.shake && !light) {
+    addCameraTraumaShake(ctx.cameraRoot, tl, impactAt, heavy ? 6 : 2, reduced);
   }
+  const contact = light ? 0.05 : heavy ? 0.15 : 0.1;
+  tl.to(wrap.scale, { x: 1 - contact, y: 1 + contact * 0.55, duration: 0.04, ease: 'power2.out' }, impactAt);
 
-  // 5. Airborne Launch + Ground Shadow Detach (shadow stays on pedestal & shrinks while sprite flies!)
-  const launchAt = impactAt + hitStop;
-  const kbDist = opts.isCrit ? 76 : opts.isStrong || opts.isUltimate ? 58 : opts.isWeak ? 18 : 38;
-  const kbLift = opts.isCrit ? -66 : opts.isStrong || opts.isUltimate ? -46 : opts.isWeak ? -8 : -26;
-  const tilt = opts.isWeak ? dir * 0.04 : dir * (opts.isCrit ? 0.18 : 0.13);
-
-  tl.to(
-    target.visualWrap,
-    { x: dir * kbDist, y: kbLift, rotation: tilt, duration: 0.12, ease: 'power2.out' },
-    launchAt,
-  );
-  tl.to(
-    target.shadow.scale,
-    { x: opts.isWeak ? 0.92 : 0.56, y: opts.isWeak ? 0.92 : 0.56, duration: 0.12, ease: 'power2.out' },
-    launchAt,
-  );
-  tl.to(target.shadow, { alpha: opts.isWeak ? 0.4 : 0.18, duration: 0.12 }, launchAt);
-
-  // Slam back onto pedestal with landing squash + dust puff!
-  const landAt = launchAt + 0.12;
-  tl.to(
-    target.visualWrap,
-    { x: 0, y: 0, rotation: 0, duration: 0.24, ease: 'power2.in' },
-    landAt,
-  );
-  tl.to(target.shadow.scale, { x: 1, y: 1, duration: 0.22, ease: 'power2.in' }, landAt);
-  tl.to(target.shadow, { alpha: 0.46, duration: 0.22 }, landAt);
-  tl.to(
-    target.visualWrap.scale,
-    { x: 1.13, y: 0.86, duration: 0.06, ease: 'power2.out' },
-    landAt + 0.21,
-  );
-  tl.to(
-    target.visualWrap.scale,
-    { x: 1, y: 1, duration: 0.16, ease: 'elastic.out(1, 0.55)' },
-    landAt + 0.27,
-  );
-
-  if (!opts.isWeak) {
-    spawnPedestalShock(ctx, tl, landAt + 0.2, target.baseX, target.baseY, 0.95);
-  }
+  const launch = impactAt + hold;
+  const duration = opts.comboTap ? 0.13 : light ? 0.22 : heavy ? 0.39 : 0.29;
+  const distance = light ? 14 : heavy ? 56 : 31;
+  const lift = light ? 4 : heavy ? 43 : 17;
+  const flight = { t: 0 };
+  tl.to(flight, {
+    t: 1, duration, ease: 'none',
+    onUpdate() {
+      if (wrap.destroyed) return;
+      const t = flight.t;
+      const height = 4 * t * (1 - t);
+      const lean = Math.sin(Math.PI * Math.sqrt(t));
+      wrap.position.set(dir * distance * lean, -lift * height);
+      wrap.rotation = dir * contact * lean;
+      target.shadow.position.x = dir * distance * lean;
+      target.shadow.scale.set(1 - contact * 2.4 * height);
+      target.shadow.alpha = 0.46 - contact * height;
+    },
+  }, launch);
+  tl.to(wrap.scale, { x: 1, y: 1, duration: duration * 0.58, ease: 'sine.out' }, launch);
+  const land = launch + duration;
+  tl.to(wrap.scale, { x: 1 + contact * 0.65, y: 1 - contact, duration: 0.055 }, land - 0.04);
+  tl.to(wrap.scale, { x: 1, y: 1, duration: 0.12, ease: 'power2.out' }, land + 0.015);
+  if (heavy) spawnPedestalShock(ctx, tl, land, target.baseX, target.baseY, 0.65, 0xffefc2);
 }
 
-/** Play our 8-frame sequential `地狱战车` animation strip cleanly at `(x, y)` */
+/** Ally and opponent stay in a shared world. Measure the approach from the
+ * optical centers, so a tiny starter and a large evolution both make contact. */
+function animateRush(
+  ctx: BattleVfxContext,
+  tl: gsap.core.Timeline,
+  attacker: FighterVisualRef,
+  defender: FighterVisualRef,
+  impactAt: number,
+  dir: number,
+  tint: number,
+  quick: boolean,
+): void {
+  const wrap = attacker.visualWrap;
+  const shadow = attacker.shadow;
+  const gap = Math.min(242, Math.max(164, (attacker.sprite.width + defender.sprite.width) * 0.36));
+  const reach = defender.opticalX - attacker.opticalX - dir * gap;
+  const height = Math.min(12, Math.max(-48, defender.opticalY - attacker.opticalY));
+  const launch = impactAt * 0.42;
+  const windup = quick ? 15 : 27;
+  const follow = ctx.gentle ? 0.025 : quick ? 0.04 : 0.064;
+  const travel = { t: 0 };
+  const place = (progress: number, lift: number, tilt: number) => {
+    if (wrap.destroyed) return;
+    const x = reach * progress;
+    wrap.position.set(x, height * progress - lift);
+    wrap.rotation = tilt * dir;
+    shadow.x = x;
+    shadow.scale.set(1 - Math.max(0, lift) * 0.005);
+    shadow.alpha = 0.46 - Math.max(0, lift) * 0.003;
+  };
+
+  tl.to(wrap, { x: -windup * dir, y: 6, duration: launch, ease: 'sine.inOut' }, 0);
+  tl.to(wrap.scale, { x: 1.08, y: 0.89, duration: launch, ease: 'sine.inOut' }, 0);
+  if (ctx.quality.tier !== 'low' && !ctx.gentle) {
+    spawnAfterimages(ctx, tl, attacker, launch + 0.055, reach, height, tint, false, true);
+  }
+  tl.to(travel, {
+    t: 1, duration: impactAt - launch, ease: 'power1.in',
+    onUpdate() {
+      const t = travel.t;
+      place(t - (1 - t) * windup / Math.abs(reach), Math.sin(Math.PI * t) * (quick ? 12 : 31), t * 0.09);
+    },
+  }, launch);
+  tl.to(wrap.scale, { x: 1.04, y: 0.97, duration: 0.09, ease: 'sine.out' }, launch);
+  tl.to(wrap.scale, { x: 0.94, y: 1.03, duration: follow, ease: 'power1.out' }, impactAt);
+  const returnAt = impactAt + follow;
+  const duration = quick ? 0.21 : 0.28;
+  tl.to(travel, {
+    t: 0, duration, ease: 'power1.out',
+    onUpdate() {
+      const t = travel.t;
+      place(t, Math.sin(Math.PI * t) * 31, 0.09 * t - 0.12 * Math.sin(Math.PI * t));
+    },
+  }, returnAt);
+  tl.to(wrap.scale, { x: 1.08, y: 0.92, duration: 0.065 }, returnAt + duration - 0.055);
+  tl.to(wrap.scale, { x: 1, y: 1, duration: 0.1, ease: 'sine.out' }, returnAt + duration + 0.01);
+}
+
+/** The arc grows from the caster to the target. No brightness strobe. */
+function arcDischarge(
+  ctx: BattleVfxContext,
+  tl: gsap.core.Timeline,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  impactAt: number,
+): void {
+  const bolt = new Graphics();
+  const bends = [0, -14, -7, -27, 7, -8, 18, -7, 0];
+  const trace = (width: number, color: number, alpha: number) => {
+    bolt.moveTo(0, 0);
+    for (let i = 1; i < bends.length; i++) {
+      const t = i / (bends.length - 1);
+      bolt.lineTo((dx - x) * t, (dy - y) * t + bends[i]!);
+    }
+    bolt.stroke({ color, width, alpha, join: 'round', cap: 'round' });
+  };
+  trace(20, 0x783b19, 0.42);
+  trace(12, 0xffbd19, 1);
+  trace(5, 0xfff9c1, 1);
+  bolt.position.set(x, y);
+  bolt.scale.x = 0;
+  ctx.vfxLayer.addChild(bolt);
+  tl.to(bolt.scale, { x: 1, duration: 0.105, ease: 'power2.in' }, impactAt - 0.105);
+  tl.to(bolt, { alpha: 0, duration: 0.17, ease: 'power2.out' }, impactAt + 0.02);
+}
+
 function spawnChariot8FrameBurst(
   ctx: BattleVfxContext,
   tl: gsap.core.Timeline,
@@ -840,7 +786,6 @@ function clearAllVfxLayers(ctx: BattleVfxContext): void {
     ctx.afterimageLayer,
     ctx.vfxLayer,
     ctx.popupLayer,
-    ctx.calloutLayer,
   ];
   for (const layer of layers) {
     for (const child of layer.children) {
@@ -868,13 +813,6 @@ const SIGNATURE_VFX_REGISTRY: Readonly<Record<string, SignatureUltimateKind>> = 
   ziran_laolong: 'sanction_sigil',
 };
 
-/**
- * Play full 2014 《少年精灵王》 combat choreography:
- *   - Status/Heal/Weather stays in wide two-shot.
- *   - Offensive Attacks perform Attacker Wind-Up -> Solo Hit-Cut Stage (1.46× centered
- *     defender!) -> Signature/Elemental full-stage VFX -> 2D Hit-Reaction Four-Piece Suite
- *     -> Hand-Painted Bitmap Comic Damage Numerals -> Snap back to wide two-shot.
- */
 export async function playBattleAttackChoreography(
   ctx: BattleVfxContext,
   cue: V2BattleAttackCue,
@@ -893,7 +831,29 @@ export async function playBattleAttackChoreography(
   const particleScale = ctx.quality.particleDensity;
   const useAddBlend = ctx.quality.tier !== 'low';
   const dir = cue.attackerSide === 'player' ? 1 : -1;
-  const isUltimate = cue.skill.power >= 100 || Boolean(SIGNATURE_VFX_REGISTRY[cue.skill.id]);
+  const isUltimate = !cue.gentle && (cue.skill.power >= 100 || Boolean(SIGNATURE_VFX_REGISTRY[cue.skill.id]));
+
+  // Reduced motion keeps the result and narration without travel, flash or zoom.
+  if (reduced) {
+    await new Promise<void>((resolve) => {
+      const tl = ctx.actionTimeline({
+        onComplete: () => { clearAllVfxLayers(ctx); resolve(); },
+      });
+      const healing = cue.healAmount > 0 && cue.damage <= 0;
+      const anchor = healing ? attacker : defender;
+      tl.add(() => ctx.onImpactApplyHp(), 0.24);
+      spawnArtDamagePopup(ctx, tl, 0.24, anchor.opticalX, anchor.opticalY - 95, {
+        amount: healing ? cue.healAmount : cue.damage,
+        sign: healing ? '+' : '-',
+        isCrit: cue.isCrit,
+        tag: cue.effectivenessTag,
+        statSummary: cue.statDeltaSummary,
+        dir,
+      });
+      tl.to(ctx.popupLayer, { alpha: 1, duration: 1.05 }, 0);
+    });
+    return;
+  }
 
   // Preload defender's transient `*_hurt.png` pain-pose texture cleanly before timeline starts
   const hurtTex = cue.damage > 0 ? await ctx.loadHurtTexture(cue.defenderHurtAssetPath) : null;
@@ -930,8 +890,7 @@ export async function playBattleAttackChoreography(
       tl.to(dim, { alpha: 0.34, duration: 0.14 }, 0);
       tl.to(dim, { alpha: 0, duration: 0.24 }, 0.72);
 
-      spawnSkillCallout(ctx.calloutLayer, tl, cue.attackerSide, cue.skill.name, colors.hex, colors.mid, reduced);
-      addCameraFocus(ctx.cameraRig, tl, 0, target.opticalX, target.opticalY, 1.1, 0.22, reduced);
+      addCameraFocus(ctx.cameraRig, tl, 0, target.opticalX, target.opticalY, 1.07, 0.22, reduced);
 
       if (cue.skill.weather) {
         const sunTint = cue.skill.weather === 'sunny' ? 0xffc83b : cue.skill.weather === 'snow' ? 0x7dd3fc : colors.mid;
@@ -1001,18 +960,16 @@ export async function playBattleAttackChoreography(
   }
 
   // =========================================================================
-  // Branch B: Offensive Attack — Authentic 2014 Single-Camera Cinematography
-  //   - Light/normal moves stay in wide two-shot with full cross-stage arcs.
-  //   - Heavy/Crit/Strong/Signature Ultimates pan & zoom smoothly (`1.0× -> 1.40× -> 1.0×`)
-  //     along the live projectile/rush trajectory straight onto the REAL defender!
+  // Move in for strong contact. Keep both partners visible for projectiles.
   // =========================================================================
-  const signature = SIGNATURE_VFX_REGISTRY[cue.skill.id] ?? null;
-  const usePanZoomCloseUp =
-    Boolean(signature) ||
-    cue.isCrit ||
-    cue.effectivenessTag === 'strong' ||
-    cue.skill.power >= 90;
-  const activeZoom = usePanZoomCloseUp && !reduced ? 1.4 : 1;
+  const signature = cue.gentle || !useAddBlend ? null : SIGNATURE_VFX_REGISTRY[cue.skill.id] ?? null;
+  const usePanZoomCloseUp = !cue.gentle && useAddBlend &&
+    (Boolean(signature) || cue.isCrit || cue.effectivenessTag === 'strong' || cue.skill.power >= 90);
+  const activeZoom = usePanZoomCloseUp ? (signature ? 1.27 : 1.13) : 1;
+  const contact = !signature && cue.skill.category === '物理';
+  const quick = (cue.skill.priority ?? 0) > 0 || cue.skill.vfx === 'slash';
+  const standardImpact = quick ? 0.28 : family === 'electric' ? 0.33 :
+    contact ? (usePanZoomCloseUp ? 0.44 : 0.36) : (usePanZoomCloseUp ? 0.48 : 0.43);
   const heavyHudHit =
     cue.isCrit ||
     cue.effectivenessTag === 'strong' ||
@@ -1028,6 +985,10 @@ export async function playBattleAttackChoreography(
         attacker.visualWrap.position.set(0, 0);
         attacker.visualWrap.rotation = 0;
         attacker.visualWrap.scale.set(1, 1);
+        attacker.shadow.x = 0;
+        attacker.shadow.scale.set(1);
+        attacker.shadow.alpha = 0.46;
+        defender.shadow.x = 0;
         attacker.sprite.scale.set(attacker.baseScaleX, attacker.baseScaleY);
         defender.visualWrap.position.set(0, 0);
         defender.visualWrap.rotation = 0;
@@ -1052,23 +1013,18 @@ export async function playBattleAttackChoreography(
     dim.rect(-420, -260, STAGE_W + 840, STAGE_H + 520).fill({ color: 0x050914, alpha: 1 });
     dim.alpha = 0;
     ctx.cinemaLayer.addChild(dim);
-    const dimPeak = usePanZoomCloseUp
-      ? isUltimate || family === 'electric' || cue.isCrit
-        ? 0.48
-        : 0.36
-      : 0.24;
+    const dimPeak = cue.gentle ? 0.08 : usePanZoomCloseUp ? 0.29 : 0.15;
     tl.to(dim, { alpha: dimPeak, duration: 0.12, ease: 'power2.out' }, 0);
 
-    spawnSkillCallout(ctx.calloutLayer, tl, cue.attackerSide, cue.skill.name, colors.hex, colors.mid, reduced);
     addCameraFocus(ctx.cameraRig, tl, 0, ax, ay, usePanZoomCloseUp ? 1.1 : 1.04, 0.16, reduced);
 
-    if (!reduced) {
+    if (!contact) {
       tl.to(attacker.visualWrap, { x: -dir * 26, y: 6, duration: 0.13, ease: 'power2.out' }, 0.02);
       tl.to(attacker.visualWrap.scale, { x: 1.09, y: 0.89, duration: 0.13, ease: 'power2.out' }, 0.02);
     }
-    spawnPedestalShock(ctx, tl, 0.04, attacker.baseX, attacker.baseY, 0.72, colors.mid);
+    if (!cue.gentle) spawnPedestalShock(ctx, tl, 0.04, attacker.baseX, attacker.baseY, 0.56, colors.mid);
 
-    const chargeGlint = makeSprite(ctx.atlas.chargeStar, ax, ay, 0.5, 0.5);
+    const chargeGlint = !contact && makeSprite(ctx.atlas.chargeStar, ax + dir * 102, ay + 20, 0.5, 0.5);
     if (chargeGlint) {
       chargeGlint.tint = colors.core;
       chargeGlint.scale.set(0.14);
@@ -1076,7 +1032,7 @@ export async function playBattleAttackChoreography(
       if (useAddBlend) chargeGlint.blendMode = 'add';
       ctx.vfxLayer.addChild(chargeGlint);
       tl.to(chargeGlint, { alpha: 0.95, rotation: dir * Math.PI * 0.45, duration: 0.16 }, 0.02);
-      tl.to(chargeGlint.scale, { x: 0.82, y: 0.82, duration: 0.16, ease: 'back.out(2)' }, 0.02);
+      tl.to(chargeGlint.scale, { x: 0.38, y: 0.38, duration: 0.16, ease: 'back.out(2)' }, 0.02);
       tl.to(chargeGlint, { alpha: 0, duration: 0.09 }, 0.2);
     }
 
@@ -1086,8 +1042,10 @@ export async function playBattleAttackChoreography(
         ? dir * 168
         : dir * 40;
     const lungeY = cue.skill.category === '物理' ? -16 : -6;
-    if (!reduced) {
-      if (signature === 'hell_chariot' || signature === 'panda_combo' || cue.skill.category === '物理') {
+    if (contact) {
+      animateRush(ctx, tl, attacker, defender, standardImpact, dir, colors.mid, quick);
+    } else {
+      if (useAddBlend && (signature === 'hell_chariot' || signature === 'panda_combo')) {
         spawnAfterimages(ctx, tl, attacker, 0.18, lungeX, lungeY, colors.mid, reduced, useAddBlend);
       }
       tl.to(attacker.visualWrap, { x: lungeX, y: lungeY, duration: 0.15, ease: 'power3.in' }, 0.17);
@@ -1101,7 +1059,7 @@ export async function playBattleAttackChoreography(
 
     // -----------------------------------------------------------------------
     // Signature Ultimate #1: 8-Frame Sequential `地狱战车` (+ Shiny Purple Hellfire!)
-    //   Ignites around attacker -> rockets across entire arena as camera glides `1.10× -> 1.40×`
+    //   Ignites around attacker -> rockets across entire arena as the camera follows
     //   -> detonates frames 3..7 directly on real defender!
     // -----------------------------------------------------------------------
     if (signature === 'hell_chariot') {
@@ -1160,16 +1118,16 @@ export async function playBattleAttackChoreography(
 
     // -----------------------------------------------------------------------
     // Signature Ultimate #2: `蛮斗熊猫` Red + Blue Dual Meteor Fist 3-Hit Combo (`battle_26`!)
-    //   Opening fiery fist rockets from attacker -> defender as camera glides `1.10× -> 1.40×`
+    //   Opening fiery fist rockets from attacker -> defender as the camera follows
     //   -> 3 rapid alternating punches + Twin Red/Blue Cross Smash Finisher!
     // -----------------------------------------------------------------------
     else if (signature === 'panda_combo') {
       const hit1 = 0.44;
       const hit2 = 0.64;
       const hit3 = 0.86;
-      const dmg1 = Math.max(1, Math.round(cue.damage * 0.26));
-      const dmg2 = Math.max(1, Math.round(cue.damage * 0.28));
-      const dmg3 = Math.max(1, cue.damage - dmg1 - dmg2);
+      const dmg1 = Math.round(cue.damage * 0.26);
+      const dmg2 = Math.round(cue.damage * 0.28);
+      const dmg3 = cue.damage - dmg1 - dmg2;
 
       // Punch 1: Cross-stage Crimson Meteor Fist (`ax -> dx`) guiding the camera straight in!
       const fistRed = makeSprite(ctx.atlas.energyFist, ax + dir * 40, ay - 12, 0.62, 0.5);
@@ -1190,7 +1148,7 @@ export async function playBattleAttackChoreography(
         isStrong: false,
         isUltimate: false,
         isWeak: false,
-        skipImpactFrame: true,
+        comboTap: true,
       });
       spawnArtDamagePopup(ctx, tl, hit1 + 0.02, dx - 68, dy - 64, {
         amount: dmg1,
@@ -1218,7 +1176,7 @@ export async function playBattleAttackChoreography(
         isStrong: false,
         isUltimate: false,
         isWeak: false,
-        skipImpactFrame: true,
+        comboTap: true,
       });
       spawnArtDamagePopup(ctx, tl, hit2 + 0.02, dx + 72, dy - 56, {
         amount: dmg2,
@@ -1416,58 +1374,59 @@ export async function playBattleAttackChoreography(
     // -----------------------------------------------------------------------
     // Standard Offensive Skills:
     //   - Always fly visibly from attacker -> defender across the battlefield!
-    //   - Heavy/Crit/Strong smoothly pan-zoom (`1.10× -> 1.40×`) into real defender.
-    //   - Light/Normal stay comfortably in Wide Two-Shot (`1.0×` + `1.07×` micro-kick)!
+    //   - A physical hit closes the gap between the partners.
+    //   - Ranged casts travel with a distinct arc per element.
     // -----------------------------------------------------------------------
     else {
-      const impactAt = usePanZoomCloseUp ? 0.46 : 0.42;
+      const impactAt = standardImpact;
       const travelDur = impactAt - 0.18;
       const isFlying = cue.skill.type === '飞';
-      const vfxScale = usePanZoomCloseUp ? 1.0 : 1.15;
+      const vfxScale = cue.gentle ? 0.52 : usePanZoomCloseUp ? 0.86 : 0.82;
 
-      if (usePanZoomCloseUp) {
-        panCameraToDefender(ctx.cameraRig, tl, 0.2, defender, cue.defenderSide, activeZoom, 0.24, reduced);
+      if (usePanZoomCloseUp && contact) {
+        panCameraToDefender(ctx.cameraRig, tl, 0.14, defender, cue.defenderSide, activeZoom, impactAt - 0.14, reduced);
       } else {
         // Subtle wide two-shot impact punch without pushing attacker out of frame!
-        addCameraFocus(ctx.cameraRig, tl, impactAt - 0.04, dx, dy, 1.07, 0.14, reduced);
+        addCameraFocus(ctx.cameraRig, tl, impactAt - 0.1, dx, dy, usePanZoomCloseUp ? activeZoom : 1.055, 0.14, reduced);
       }
 
-      if (family === 'fire') {
-        const fb = makeSprite(ctx.atlas.fireBurst, ax + dir * 32, ay, 0.65, 0.5);
+      if (contact && cue.skill.vfx === 'impact') {
+        const mark = makeSprite(ctx.atlas.impactGoldBoom, dx - dir * 100, dy + 28, 0.5, 0.5);
+        if (mark) {
+          mark.alpha = 0;
+          mark.scale.set(0.08);
+          mark.tint = cue.gentle ? 0x76f4c1 : 0xffefa0;
+          ctx.vfxLayer.addChild(mark);
+          const size = cue.gentle ? 0.28 : 0.5;
+          tl.to(mark, { alpha: 0.92, duration: 0.045 }, impactAt);
+          tl.to(mark.scale, { x: size, y: size, duration: 0.17, ease: 'power2.out' }, impactAt);
+          tl.to(mark, { alpha: 0, duration: 0.16 }, impactAt + 0.065);
+        }
+      } else if (family === 'fire') {
+        const fb = makeSprite(ctx.atlas.fireBurst, ax + dir * 117, ay + 18, 0.65, 0.5);
         if (fb) {
-          fb.scale.set(dir * 0.78 * vfxScale, 0.78 * vfxScale);
+          fb.scale.set(dir * 0.36 * vfxScale, 0.36 * vfxScale);
           fb.alpha = 0;
           if (isShinyPurpleFire) fb.filters = [createPurpleHellfireFilter()];
           ctx.vfxLayer.addChild(fb);
-          tl.set(fb, { alpha: 1 }, 0.18);
-          tl.to(fb, { x: dx + dir * 18, y: dy, duration: travelDur, ease: 'power2.in' }, 0.18);
-          tl.to(fb.scale, { x: dir * 1.28 * vfxScale, y: 1.28 * vfxScale, duration: 0.16, ease: 'power2.out' }, impactAt);
+          tl.to(fb, { alpha: 1, duration: 0.045 }, 0.18);
+          tl.to(fb.scale, { x: dir * 0.82 * vfxScale, y: 0.82 * vfxScale, duration: travelDur }, 0.18);
+          tl.to(fb, { x: dx + dir * 18, duration: travelDur, ease: 'power1.in' }, 0.18);
+          tl.to(fb, { y: Math.min(ay, dy) - 52, duration: travelDur * 0.48, ease: 'power1.out' }, 0.18);
+          tl.to(fb, { y: dy, duration: travelDur * 0.52, ease: 'power1.in' }, 0.18 + travelDur * 0.48);
+          tl.to(fb.scale, { x: dir * 1.05 * vfxScale, y: 1.05 * vfxScale, duration: 0.16, ease: 'power2.out' }, impactAt);
           tl.to(fb, { alpha: 0, duration: 0.22 }, impactAt + 0.12);
         }
       } else if (family === 'electric') {
-        // Leading spark orb from attacker -> defender before twin sky thunderbolts drop
-        const orb = makeSprite(ctx.atlas.chargeStar, ax, ay, 0.5, 0.5);
-        if (orb) {
-          orb.tint = 0xfef08a;
-          orb.scale.set(0.45);
-          orb.alpha = 0;
-          if (useAddBlend) orb.blendMode = 'add';
-          ctx.vfxLayer.addChild(orb);
-          tl.set(orb, { alpha: 1 }, 0.18);
-          tl.to(orb, { x: dx, y: dy - 80, rotation: Math.PI, duration: travelDur * 0.8, ease: 'power2.in' }, 0.18);
-          tl.to(orb, { alpha: 0, duration: 0.06 }, impactAt - 0.04);
-        }
-        for (let b = 0; b < 2; b += 1) {
-          const bolt = makeSprite(ctx.atlas.lightningBolt, dx + (b === 0 ? 0 : dir * 24), dbY - 10, 0.5, 0.92);
-          if (!bolt) continue;
-          bolt.scale.set((b === 0 ? 1.05 : -0.82) * vfxScale, 1.48 * vfxScale);
+        arcDischarge(ctx, tl, ax + dir * 96, ay - 14, dx - dir * 38, dy + 10, impactAt);
+        const bolt = makeSprite(ctx.atlas.lightningBolt, dx, dy + 56, 0.5, 0.92);
+        if (bolt) {
+          bolt.scale.set(0.65 * vfxScale, 0.08);
           bolt.alpha = 0;
           ctx.vfxLayer.addChild(bolt);
-          const bt = impactAt - 0.04 + b * 0.05;
-          tl.to(bolt, { alpha: 1, duration: 0.03 }, bt);
-          tl.to(bolt, { alpha: 0.22, duration: 0.03 }, bt + 0.04);
-          tl.to(bolt, { alpha: 1, duration: 0.03 }, bt + 0.08);
-          tl.to(bolt, { alpha: 0, duration: 0.2 }, bt + 0.16);
+          tl.to(bolt, { alpha: 0.96, duration: 0.06 }, impactAt - 0.01);
+          tl.to(bolt.scale, { y: vfxScale, duration: 0.095, ease: 'power2.out' }, impactAt - 0.01);
+          tl.to(bolt, { alpha: 0, duration: 0.22, ease: 'power2.out' }, impactAt + 0.07);
         }
       } else if (family === 'ice') {
         const offsets = [
@@ -1497,26 +1456,30 @@ export async function playBattleAttackChoreography(
           tl.to(rocks, { alpha: 0, duration: 0.26 }, impactAt + 0.22);
         }
       } else if (family === 'water') {
-        const wave = makeSprite(ctx.atlas.waterWave, ax + dir * 36, ay + 12, 0.5, 0.55);
+        const wave = makeSprite(ctx.atlas.waterWave, ax + dir * 108, ay + 31, 0.5, 0.55);
         if (wave) {
           wave.scale.set(dir * 0.68 * vfxScale, 0.68 * vfxScale);
           wave.alpha = 0;
           ctx.vfxLayer.addChild(wave);
           tl.set(wave, { alpha: 1 }, 0.18);
-          tl.to(wave, { x: dx, y: dy + 6, duration: travelDur, ease: 'power2.in' }, 0.18);
+          tl.to(wave, { x: dx, duration: travelDur, ease: 'sine.in' }, 0.18);
+          tl.to(wave, { y: dbY - 32, duration: travelDur * 0.5, ease: 'sine.in' }, 0.18);
+          tl.to(wave, { y: dy + 6, duration: travelDur * 0.5, ease: 'sine.out' }, 0.18 + travelDur * 0.5);
           tl.to(wave.scale, { x: dir * 1.28 * vfxScale, y: 1.2 * vfxScale, duration: 0.22 }, impactAt);
           tl.to(wave, { alpha: 0, duration: 0.22 }, impactAt + 0.14);
         }
       } else if (family === 'grass') {
-        const whirl = makeSprite(ctx.atlas.leafWhirl, ax + dir * 24, ay, 0.5, 0.5);
+        const whirl = makeSprite(ctx.atlas.leafWhirl, ax + dir * 98, ay + 16, 0.5, 0.5);
         if (whirl) {
           whirl.scale.set(0.45 * vfxScale);
           whirl.alpha = 0;
           ctx.vfxLayer.addChild(whirl);
           tl.set(whirl, { alpha: 1 }, 0.18);
-          tl.to(whirl, { x: dx, y: dy, rotation: dir * Math.PI * 1.8, duration: travelDur, ease: 'power2.in' }, 0.18);
+          tl.to(whirl, { x: dx, rotation: dir * Math.PI * 1.15, duration: travelDur, ease: 'sine.inOut' }, 0.18);
+          tl.to(whirl, { y: Math.min(ay, dy) - 75, duration: travelDur * 0.46, ease: 'sine.out' }, 0.18);
+          tl.to(whirl, { y: dy, duration: travelDur * 0.54, ease: 'sine.in' }, 0.18 + travelDur * 0.46);
           tl.to(whirl.scale, { x: 1.24 * vfxScale, y: 1.24 * vfxScale, duration: 0.2, ease: 'power2.out' }, impactAt);
-          tl.to(whirl, { rotation: dir * Math.PI * 3.8, alpha: 0, duration: 0.3 }, impactAt + 0.06);
+          tl.to(whirl, { rotation: dir * Math.PI * 1.72, alpha: 0, duration: 0.3 }, impactAt + 0.06);
         }
       } else if (isFlying) {
         const cyc = makeSprite(ctx.atlas.windCyclone, ax + dir * 36, attacker.baseY - 26, 0.5, 0.75);
@@ -1551,7 +1514,7 @@ export async function playBattleAttackChoreography(
           tl.set(vortex, { alpha: 1 }, 0.18);
           tl.to(vortex, { x: dx, y: dy, rotation: dir * Math.PI * 1.6, duration: travelDur, ease: 'power2.in' }, 0.18);
           tl.to(vortex.scale, { x: 1.32 * vfxScale, y: 1.32 * vfxScale, duration: 0.2, ease: 'power2.out' }, impactAt);
-          tl.to(vortex, { rotation: dir * Math.PI * 3.8, alpha: 0, duration: 0.28 }, impactAt + 0.08);
+          tl.to(vortex, { rotation: dir * Math.PI * 1.72, alpha: 0, duration: 0.28 }, impactAt + 0.08);
         }
       }
 
@@ -1569,16 +1532,16 @@ export async function playBattleAttackChoreography(
         );
       }
 
-      spawnPedestalShock(ctx, tl, impactAt, dbX, dbY, cue.isCrit ? 1.16 : 0.96, colors.mid);
+      spawnPedestalShock(ctx, tl, impactAt, dbX, dbY, cue.gentle ? 0.4 : cue.isCrit ? 1 : 0.75, colors.mid);
       spawnEmberParticles(
         ctx.vfxLayer,
         tl,
         impactAt,
-        dx,
-        dy,
+        contact ? dx - dir * 100 : dx,
+        contact ? dy + 28 : dy,
         colors,
-        Math.max(8, Math.round((cue.isCrit ? 24 : 15) * particleScale)),
-        cue.isCrit ? 170 : 130,
+        Math.max(3, Math.round((cue.gentle ? 6 : cue.isCrit ? 20 : 14) * particleScale)),
+        cue.gentle ? 52 : cue.isCrit ? 155 : 120,
         useAddBlend,
       );
 
@@ -1594,7 +1557,7 @@ export async function playBattleAttackChoreography(
         isWeak: cue.effectivenessTag === 'weak' || cue.effectivenessTag === 'immune',
       });
 
-      spawnArtDamagePopup(ctx, tl, impactAt + 0.03, dx, dy - (usePanZoomCloseUp ? 78 : 88), {
+      spawnArtDamagePopup(ctx, tl, impactAt + 0.075, dx - dir * 60, Math.max(227, dy - 106), {
         amount: cue.damage,
         sign: '-',
         isCrit: cue.isCrit,
@@ -1602,10 +1565,10 @@ export async function playBattleAttackChoreography(
         dir,
         cameraZoom: activeZoom,
       });
-      pullBackAt = impactAt + (usePanZoomCloseUp ? 0.66 : 0.56);
+      pullBackAt = impactAt + (usePanZoomCloseUp ? 0.53 : 0.46);
     }
 
-    // ---- Beat 4: Smooth Camera Pull-Back (`1.40× -> 1.00×`) & Cinema Dim Fade ----
+    // Settle back to the two-shot before accepting the next choice.
     pullCameraBackToWide(ctx.cameraRig, tl, pullBackAt, usePanZoomCloseUp ? 0.28 : 0.2, reduced);
     tl.to(dim, { alpha: 0, duration: 0.24, ease: 'power2.out' }, pullBackAt);
   });

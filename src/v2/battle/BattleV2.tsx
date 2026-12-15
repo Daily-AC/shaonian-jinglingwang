@@ -28,7 +28,13 @@ import {
 } from '../../data/typeChart.ts';
 import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
-import { initialBattleSpeed, rememberBattleSpeed, startingPlayerStages } from '../../engine/battleSetup.ts';
+import {
+  canChooseGentleStrike,
+  gentleRecoil,
+  initialBattleSpeed,
+  rememberBattleSpeed,
+  startingPlayerStages,
+} from '../../engine/battleSetup.ts';
 import {
   addExp,
   applyStatStage,
@@ -82,10 +88,12 @@ import {
   type V2DefeatSummary,
   type V2VictorySummary,
 } from '../postbattle/postBattleTypes.ts';
+import { CaptureChoice, useGentleStrike } from './CaptureChoice.tsx';
 import './BattleV2.css';
 
 export interface BattleV2Props {
   preset: V2BattlePreset;
+  screenShakeEnabled?: boolean;
   onExit: () => void;
   onComplete?: (result: V2BattleCompleteResult) => void | false;
   /** Pooled training points belong to the caller's settlement rules. */
@@ -174,6 +182,10 @@ function resolveElementShortLabel(el: ElementType): string {
   return el.slice(0, 1);
 }
 
+function guaranteedLessonThrow(preset: V2BattlePreset, target: SpriteInstance): boolean {
+  return preset.tutorialMode === 'capture' && target.hp <= Math.ceil(calcStats(target).hp * 0.65);
+}
+
 function firstAvailableSkill(pet: SpriteInstance): string | undefined {
   return pet.skillIds.find(id => (pet.skillPps[id] ?? getSkill(id).pp) > 0);
 }
@@ -239,6 +251,7 @@ function BattlePortrait({ pet }: { pet: SpriteInstance }) {
 
 export const BattleV2: React.FC<BattleV2Props> = ({
   preset,
+  screenShakeEnabled = true,
   onExit,
   onComplete,
   evPoolReward,
@@ -265,6 +278,9 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     }),
     [openingStages],
   );
+  const { armed, toggle: toggleGentle, take: takeGentle } = useGentleStrike();
+  const shakeRef = useRef(screenShakeEnabled);
+  shakeRef.current = screenShakeEnabled;
   const [speed, setSpeed] = useState(initialBattleSpeed);
   const speedRef = useRef(speed);
   const waitForAction = useCallback((ms: number) =>
@@ -430,6 +446,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         const ctrl = await mountBattleStage({
           hostEl: host,
           getPlaybackSpeed: () => speedRef.current,
+          getScreenShake: () => shakeRef.current,
           bgImage: preset.bgImage,
           terrain: preset.terrain,
           weather: preset.weather,
@@ -506,11 +523,12 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const blocked = stageStatus !== 'ready' || animating || confirmExitOpen || outcome !== 'none';
   const controlsLocked = blocked || mustSwitch;
   const nextTurn = useCallback(() => {
+    takeGentle();
     setTurn((t) => t + 1);
     setSecondsLeft(turnTimerSec);
     setNarration(null);
     setTrayTab('fight');
-  }, [turnTimerSec]);
+  }, [takeGentle, turnTimerSec]);
 
   // Helper to commit HP changes symmetrically into both active fighter state & party roster
   const updateFighterHp = useCallback(
@@ -553,12 +571,13 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const minimumHp = useCallback(() => captureHpFloor(preset, consumedItemsRef.current), [preset]);
 
   const executeSingleAction = useCallback(
-    async (attackerSide: 'player' | 'enemy', skill: SkillDef): Promise<void> => {
+    async (attackerSide: 'player' | 'enemy', skill: SkillDef, gentle = false): Promise<void> => {
       const defenderSide: 'player' | 'enemy' = attackerSide === 'player' ? 'enemy' : 'player';
       let atk = attackerSide === 'player' ? playerFighterRef.current : enemyFighterRef.current;
       const def = defenderSide === 'player' ? playerFighterRef.current : enemyFighterRef.current;
       if (atk.instance.hp <= 0 || def.instance.hp <= 0) return;
 
+      const actorFloor = gentle && attackerSide === 'enemy' ? 1 : minimumHp();
       const atkSp = getSpecies(atk.instance.speciesId);
       const defSp = getSpecies(def.instance.speciesId);
       const atkCostume = attackerSide === 'player' ? playerCostumeBonus : undefined;
@@ -580,7 +599,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       if (!preCheck.canAct) {
         setNarration(preCheck.message || `【${atkSp.name}】因异常状态无法行动！`);
         if (preCheck.selfDamage > 0) {
-          updateFighterHp(attackerSide, Math.max(minimumHp(), atk.instance.hp - preCheck.selfDamage));
+          updateFighterHp(attackerSide, Math.max(actorFloor, atk.instance.hp - preCheck.selfDamage));
         }
         await waitForAction(520);
         return;
@@ -611,7 +630,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         });
       }
 
-      const floor = minimumHp();
+      const floor = gentle && defenderSide === 'enemy' ? 1 : minimumHp();
       const dmgRes = calcDamage(
         atk.instance,
         def.instance,
@@ -678,9 +697,12 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       audio.playSfx('attack');
 
       const targetHpAfter = Math.max(0, def.instance.hp - damage);
+      const recoil = gentle && attackerSide === 'player'
+        ? gentleRecoil(dmgRes.recoilDamage, skill.recoil, damage)
+        : dmgRes.recoilDamage;
       const attackerHpAfter = Math.max(
-        floor,
-        Math.min(atkMaxHp, atk.instance.hp + healAmt - dmgRes.recoilDamage),
+        actorFloor,
+        Math.min(atkMaxHp, atk.instance.hp + healAmt - recoil),
       );
 
       const defMaxHp = calcStats(def.instance, defCostume).hp;
@@ -746,6 +768,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             defenderSide,
             attackerIsShiny: isSpriteShiny(atk.instance),
             defenderMaxHp: defMaxHp,
+            gentle: gentle && defenderSide === 'enemy',
             defenderHurtAssetPath: defHurtPath,
             skill,
             damage,
@@ -814,7 +837,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     return 'replaced';
   }, []);
 
-  const applyEndOfTurnTick = useCallback(async (): Promise<boolean> => {
+  const applyEndOfTurnTick = useCallback(async (gentle = false): Promise<boolean> => {
     for (const side of ['player', 'enemy'] as const) {
       const f = side === 'player' ? playerFighterRef.current : enemyFighterRef.current;
       if (f.instance.hp <= 0 || f.status === 'none') continue;
@@ -822,7 +845,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       const tick = calcEndOfTurnStatus(maxHp, f.status);
       if (tick.damage > 0) {
         const sp = getSpecies(f.instance.speciesId);
-        const nextHp = Math.max(minimumHp(), f.instance.hp - tick.damage);
+        const floor = gentle && side === 'enemy' ? 1 : minimumHp();
+        const nextHp = Math.max(floor, f.instance.hp - tick.damage);
         if (nextHp === f.instance.hp) continue;
         setNarration(`【${sp.name}】${tick.label}，损失 ${f.instance.hp - nextHp} 点体力！`);
         updateFighterHp(side, nextHp);
@@ -830,7 +854,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           const oppSide = side === 'player' ? 'enemy' : 'player';
           const opp = oppSide === 'player' ? playerFighterRef.current : enemyFighterRef.current;
           if (opp.instance.hp > 0) {
-            updateFighterHp(oppSide, opp.instance.hp + tick.healOpponent);
+            const heal = gentle ? Math.min(f.instance.hp - nextHp, tick.healOpponent) : tick.healOpponent;
+            updateFighterHp(oppSide, opp.instance.hp + heal);
           }
         }
         await waitForAction(420);
@@ -850,6 +875,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           audio.playSfx('errorBuzz');
           return;
         }
+        const gentle = takeGentle();
         setHoveredSkillId(null);
         setHoveredBagId(null);
         setTrayTab('fight');
@@ -898,15 +924,15 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               ];
 
         for (const step of order) {
-          await executeSingleAction(step.side, step.skill);
+          await executeSingleAction(step.side, step.skill, gentle);
           const result = await resolveKnockouts();
           if (result === 'stop') return;
           if (result === 'replaced') break;
         }
-        if (!(await applyEndOfTurnTick())) nextTurn();
+        if (!(await applyEndOfTurnTick(gentle))) nextTurn();
       });
     },
-    [applyEndOfTurnTick, controlsLocked, executeSingleAction, nextTurn, preset.weather, resolveKnockouts, runLocked],
+    [applyEndOfTurnTick, controlsLocked, executeSingleAction, nextTurn, preset.weather, resolveKnockouts, runLocked, takeGentle],
   );
 
   // Wall-clock seconds are independent of the animation speed. Pause while
@@ -1117,9 +1143,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         if (item.category === 'ball') {
           const target = enemyFighterRef.current;
           const targetSp = getSpecies(target.instance.speciesId);
-          const tutorialGuarantee =
-            preset.tutorialMode === 'capture' &&
-            target.instance.hp <= Math.ceil(calcStats(target.instance).hp * 0.65);
+          const tutorialGuarantee = guaranteedLessonThrow(preset, target.instance);
           const catchRes = calcCatchChance(target.instance, item.catchBonus ?? 1, {
             status: target.status,
             guaranteed: Boolean(item.guaranteedCatch || tutorialGuarantee),
@@ -1135,27 +1159,25 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             captureReceipt.current = receipt;
           }
           setCapturing(true);
-          setNarration(
-            item.guaranteedCatch || tutorialGuarantee
-              ? `投出了【${item.name}】！传说之力锁定了【${targetSp.name}】！`
-              : `投出了【${item.name}】！尝试收服【${targetSp.name}】…`,
-          );
+          setNarration(`投出了【${item.name}】，尝试收服【${targetSp.name}】…`);
 
+          let skipRequested = false;
+          skipCaptureRef.current = () => { skipRequested = true; };
           try {
             await stageRef.current?.playCapture(
               {
                 ballItemId: item.id,
-                ballName: item.name,
                 ballAssetPath: item.iconPath ?? './assets/items/ball_normal.png',
-                accentHex: item.accentColor ?? '#F59E0B',
-                catchChance: catchRes.chance,
                 caught: catchRes.caught,
+                onWelcome: () => {
+                  const friend = getSpecies(playerFighterRef.current.instance.speciesId);
+                  setNarration(`${friend.name}跳起来迎接${targetSp.name}！`);
+                },
                 shakes: catchRes.shakes,
-                guaranteed: Boolean(item.guaranteedCatch || tutorialGuarantee),
-                targetName: targetSp.name,
               },
               (skipFn) => {
                 skipCaptureRef.current = skipFn;
+                if (skipRequested) skipFn();
               },
             );
           } finally {
@@ -1224,8 +1246,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       controlsLocked,
       finishEnemyReply,
       playerCostumeBonus,
-      preset.forbidItems,
-      preset.tutorialMode,
+      preset,
       runLocked,
       updateFighterHp,
       victoryResult,
@@ -1288,6 +1309,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   useV2EscapeHatch('v2-battle-replacement', mustSwitch, focusReplacement, 33);
 
   // ESC Escape Hatch stack: 1. Close confirm dialog -> 2. Skip capture anim -> 3. Return Bag/Party to Fight -> 4. Open exit confirm
+  useV2EscapeHatch('v2-battle-gentle', armed && !controlsLocked && trayTab === 'fight', takeGentle, 33);
   useV2EscapeHatch('v2-battle-confirm', confirmExitOpen, () => setConfirmExitOpen(false), 36);
   useV2EscapeHatch(
     'v2-battle-capture-skip',
@@ -1398,6 +1420,13 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     [weatherMedallionPath],
   );
 
+  const offerGentle = canChooseGentleStrike(preset, {
+    tutorial: Boolean(preset.tutorialMode),
+    temporary: Boolean(preset.isOverrideTeam),
+    opponents: enemyParty.length,
+    canThrow: canCatchEnemy && !preset.forbidItems && bag.some(slot =>
+      slot.count > 0 && ITEMS[slot.itemId]?.category === 'ball'),
+  });
   const allPpsZero = !firstAvailableSkill(playerFighter.instance);
   const showNarration = animating || narration !== null;
   const runBtnLabel = preset.mode === 'pvp' ? '认输' : '逃跑';
@@ -1671,6 +1700,18 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         </div>
       </div>
 
+      {offerGentle && !controlsLocked && trayTab === 'fight' && (
+        <CaptureChoice
+          hp={enemyFighter.instance.hp}
+          armed={armed}
+          onToggle={toggleGentle}
+          onChooseBall={() => {
+            setHoveredSkillId(null);
+            setTrayTab('bag');
+          }}
+        />
+      )}
+
       {/* Bottom Asymmetric Comic Command Console */}
       <div className="v2-bat-console">
         <div className="v2-bat-deck-bg" aria-hidden="true">
@@ -1894,11 +1935,12 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                             <span className="v2-bat-skill-tip-name">{item.name}</span>
                             <span className="v2-bat-skill-tip-cat">
                               {isBall
-                                ? item.guaranteedCatch
+                                ? item.guaranteedCatch || guaranteedLessonThrow(preset, enemyFighter.instance)
                                   ? '100% 必中'
                                   : `预计 ${Math.round(
                                       calcCatchChance(enemyFighter.instance, item.catchBonus ?? 1, {
                                         status: enemyFighter.status,
+                                        rng: () => 1,
                                       }).chance * 100,
                                     )}%`
                                 : item.shortEffect}

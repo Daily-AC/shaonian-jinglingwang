@@ -937,8 +937,8 @@
   transform: none;
 }
 
-.v2-bat-skill-wrap:last-child .v2-bat-skill-tip,
-.v2-bat-bag-wrap--last .v2-bat-bag-tip {
+.v2-bat-skill-wrap:last-child:not(:first-child) .v2-bat-skill-tip,
+.v2-bat-bag-wrap--last:not(.v2-bat-bag-wrap--first) .v2-bat-bag-tip {
   left: auto;
   right: 0;
   transform: none;

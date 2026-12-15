@@ -72,11 +72,14 @@ import {
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import {
+  canChooseGentleStrike,
+  gentleRecoil,
   getBattleHurtPath,
   initialBattleSpeed,
   rememberBattleSpeed,
   startingPlayerStages,
 } from '../engine/battleSetup.ts';
+import { CaptureChoice, useGentleStrike } from '../v2/battle/CaptureChoice.tsx';
 import { BattleArenaCanvas } from './battle/BattleArenaCanvas.tsx';
 import { BattleUltimateCutIn } from './battle/BattleUltimateCutIn.tsx';
 import { ElementalVfxBurst, resolveElementalVfxFamily } from './battle/ElementalVfxBurst.tsx';
@@ -1141,6 +1144,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const canEscapeNow = Boolean(showEscapeHex && config.canEscape !== false && !isGymRestricted);
   const canCatchNow = Boolean(config.canCatch && canUseItemsNow && tutorialMode !== 'xiaowu');
 
+  const { armed, toggle: toggleGentle, take: takeGentle } = useGentleStrike();
   const [playerTeam, setPlayerTeam] = useState<SpriteInstance[]>(initialPlayerTeam);
   const [enemyTeam, setEnemyTeam] = useState<SpriteInstance[]>(initialEnemyTeam);
   const [pIdx, setPIdx] = useState(firstAliveIdx);
@@ -1457,6 +1461,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     (banner: boolean) => {
       if (!mountedRef.current) return;
       resetCamera();
+      takeGentle();
       setPhase('input');
       phaseRef.current = 'input';
       setDockMode('skills');
@@ -1475,7 +1480,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         }, Math.round(580 / speedRef.current));
       }
     },
-    [resetCamera],
+    [resetCamera, takeGentle],
   );
 
   const awardExpForEnemy = useCallback(
@@ -1725,12 +1730,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
   // Single-skill linear async pipeline with Ultimate Cut-In, 2.5D curves, hitstop & arc physics damage
   const executeSingleAttack = useCallback(
-    async (side: 'player' | 'enemy', skillId: string): Promise<'ok' | 'defender_fainted' | 'attacker_fainted'> => {
+    async (side: 'player' | 'enemy', skillId: string, gentle = false): Promise<'ok' | 'defender_fainted' | 'attacker_fainted'> => {
       const attacker = side === 'player' ? pTeamRef.current[pIdxRef.current] : eTeamRef.current[eIdxRef.current];
       const defender = side === 'player' ? eTeamRef.current[eIdxRef.current] : pTeamRef.current[pIdxRef.current];
       if (!attacker || !defender || attacker.hp <= 0 || defender.hp <= 0) return 'ok';
 
       const defSide: 'player' | 'enemy' = side === 'player' ? 'enemy' : 'player';
+      const spareTarget = side === 'player' && (gentle || tutorialMode === 'capture');
+      const spareActor = (side === 'enemy' && gentle) || (side === 'player' && tutorialMode === 'capture');
       const atkName = spriteLabel(attacker);
       const defName = spriteLabel(defender);
       const atkMaxHp = calcStats(attacker, side === 'player' ? costumeBonus : undefined).hp;
@@ -1785,7 +1792,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           }
           if (pre.selfDamage > 0) {
             let selfDmg = pre.selfDamage;
-            if (tutorialMode === 'capture' && side === 'player' && attacker.hp - selfDmg < 1) {
+            if (spareActor && attacker.hp - selfDmg < 1) {
               selfDmg = Math.max(0, attacker.hp - 1);
             }
             attacker.hp = Math.max(0, attacker.hp - selfDmg);
@@ -1856,7 +1863,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         const defShield = side === 'player' ? eShieldRef.current : pShieldRef.current;
         const atkShield = side === 'player' ? pShieldRef.current : eShieldRef.current;
         const res = calcDamage(attacker, defender, sk, weatherRef.current, atkStages, defStages, {
-          protectLastHp: tutorialMode === 'capture',
+          protectLastHp: tutorialMode === 'capture' || spareTarget,
           attackerStatus: atkStatus,
           defenderStatus: defStatus,
           defenderShieldReduce: defShield?.reduceRatio,
@@ -1868,7 +1875,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         });
 
         let dmg = res.damage;
-        if (tutorialMode === 'capture' && side === 'player' && defender.hp - dmg < 1) {
+        if (spareTarget && defender.hp - dmg < 1) {
           dmg = Math.max(0, defender.hp - 1);
         }
         // GAME-2: Route 11 capture tutorial NEVER KOs the player's starter (keep HP >= 1)
@@ -1951,7 +1958,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         });
 
         if (isHeavy) {
-          setImpactFlash(true);
+          if (screenShakeEnabled) setImpactFlash(true);
           audio.playSfx('hitstopBoom');
           audio.playSfx(res.isCrit ? 'crit' : res.tag === 'strong' ? 'superEffective' : 'hitHeavy');
         } else {
@@ -2001,7 +2008,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             `${res.isCrit ? '会心一击！' : ''}${res.hits > 1 ? `连击 ×${res.hits}，` : ''}对【${defName}】造成 ${dmg} 点伤害！${effTxt}${res.statusBonusTriggered ? '状态联动双倍威力！' : ''}`,
           );
         }
-        if (tutorialMode === 'capture' && side === 'player' && defender.hp === 1 && res.damage > dmg) {
+        if (spareTarget && defender.hp === 1 && res.damage > dmg) {
           parts.push('稳稳留住了 1 点体力方便收服！');
         }
         if (playerSavedByTutorial && defender.hp === 1) {
@@ -2030,8 +2037,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           }
         }
         if (res.recoilDamage > 0 && attacker.hp > 0) {
-          let recoil = res.recoilDamage;
-          if (tutorialMode === 'capture' && side === 'player' && attacker.hp - recoil < 1) {
+          let recoil = gentle && side === 'player'
+            ? gentleRecoil(res.recoilDamage, sk.recoil, dmg)
+            : res.recoilDamage;
+          if (spareActor && attacker.hp - recoil < 1) {
             recoil = Math.max(0, attacker.hp - 1);
           }
           attacker.hp = Math.max(0, attacker.hp - recoil);
@@ -2173,7 +2182,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       }
       return 'ok';
     },
-    [checkLowHpTransition, costumeBonus, isBossMode, pushPopup, resetCamera, syncTeams, triggerShake, tutorialMode, wait],
+    [checkLowHpTransition, costumeBonus, isBossMode, pushPopup, resetCamera, screenShakeEnabled, syncTeams, triggerShake, tutorialMode, wait],
   );
 
   const handleEnemyFainted = useCallback(async (): Promise<'ended' | 'continued'> => {
@@ -2233,7 +2242,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     return 'need_switch';
   }, [openResultScreen, wait]);
 
-  const runEndOfTurnTicks = useCallback(async (): Promise<'ok' | 'ended' | 'need_switch'> => {
+  const runEndOfTurnTicks = useCallback(async (gentle = false): Promise<'ok' | 'ended' | 'need_switch'> => {
     for (const side of ['player', 'enemy'] as const) {
       const sp = side === 'player' ? pTeamRef.current[pIdxRef.current] : eTeamRef.current[eIdxRef.current];
       const opp = side === 'player' ? eTeamRef.current[eIdxRef.current] : pTeamRef.current[pIdxRef.current];
@@ -2241,7 +2250,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       if (!sp || sp.hp <= 0 || st === 'none') continue;
       const tick = calcEndOfTurnStatus(calcStats(sp, side === 'player' ? costumeBonus : undefined).hp, st);
       let dmg = tick.damage;
-      if (tutorialMode === 'capture' && sp.hp - dmg < 1) dmg = Math.max(0, sp.hp - 1);
+      if ((tutorialMode === 'capture' || (gentle && side === 'enemy')) && sp.hp - dmg < 1) {
+        dmg = Math.max(0, sp.hp - 1);
+      }
       if (dmg <= 0) continue;
 
       sp.hp = Math.max(0, sp.hp - dmg);
@@ -2251,7 +2262,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       pushPopup(side, `-${dmg}`, 'weak');
       setLogText(`【${spriteLabel(sp)}】${tick.label}（-${dmg}）！`);
       if (tick.healOpponent > 0 && opp && opp.hp > 0) {
-        const h = Math.min(calcStats(opp, side === 'player' ? undefined : costumeBonus).hp - opp.hp, tick.healOpponent);
+        const heal = gentle ? Math.min(dmg, tick.healOpponent) : tick.healOpponent;
+        const h = Math.min(calcStats(opp, side === 'player' ? undefined : costumeBonus).hp - opp.hp, heal);
         if (h > 0) {
           opp.hp += h;
           syncTeams();
@@ -2315,6 +2327,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const pCur = pTeamRef.current[pIdxRef.current];
       const eCur = eTeamRef.current[eIdxRef.current];
       if (!pCur || !eCur) return;
+      const gentle = takeGentle();
       audio.playSfx('cardSnap');
       setPhase('busy');
       phaseRef.current = 'busy';
@@ -2356,7 +2369,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               ];
 
         for (const step of seq) {
-          const res = await executeSingleAttack(step.side, step.sid);
+          const res = await executeSingleAttack(step.side, step.sid, gentle);
           if (res === 'defender_fainted') {
             if (step.side === 'player') {
               if ((await handleEnemyFainted()) === 'ended') return;
@@ -2374,7 +2387,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             break;
           }
         }
-        if ((await runEndOfTurnTicks()) !== 'ok') return;
+        if ((await runEndOfTurnTicks(gentle)) !== 'ok') return;
         turnRef.current += 1;
         setTurnCount(turnRef.current);
         lastTakenRef.current = { player: { dmg: 0, cat: null }, enemy: { dmg: 0, cat: null } };
@@ -2383,7 +2396,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (!(err instanceof AbortWaitError)) throw err;
       }
     },
-    [costumeBonus, enterPlayerInput, executeSingleAttack, handleEnemyFainted, handlePlayerFainted, runEndOfTurnTicks, wait],
+    [costumeBonus, enterPlayerInput, executeSingleAttack, handleEnemyFainted, handlePlayerFainted, runEndOfTurnTicks, takeGentle, wait],
   );
 
   const handleThrowBall = useCallback(
@@ -2731,6 +2744,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'Escape' && phaseRef.current === 'input' && dockRef.current === 'skills' && takeGentle()) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === 'Escape' && phaseRef.current === 'input' && (dockRef.current === 'items' || dockRef.current === 'party')) {
         e.preventDefault();
         audio.playSfx('click');
@@ -2778,7 +2795,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [advanceFromSummary, clearDockFeedback, confirmMasterBall, handleUseSkill, pendingTargetItem, resultStep, skipIntro]);
+  }, [advanceFromSummary, clearDockFeedback, confirmMasterBall, handleUseSkill, pendingTargetItem, resultStep, skipIntro, takeGentle]);
 
   // Debug handle (supports both battleDebugRef and debugRef) — dead-code-eliminated when VITE_PROD_LOCKDOWN=1
   const buildDebugHandle = useCallback((): BattleDebugHandle | null => {
@@ -3066,6 +3083,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const hoveredItem = hoveredItemId ? (ITEMS[hoveredItemId] ?? null) : null;
 
   const totalBallsLeft = ['ball_normal', 'ball_great', 'ball_ultra', 'ball_master'].reduce((a, id) => a + getItemCount(id), 0);
+  const offerGentle = canChooseGentleStrike(config, {
+    tutorial: Boolean(tutorialMode),
+    temporary: Boolean(config.playerOverrideTeam?.length),
+    opponents: enemyTeam.length,
+    canThrow: canCatchNow && totalBallsLeft > 0,
+  });
   const hoveredSkill = hoveredSkillId ? getSkill(hoveredSkillId) : null;
   const heroSpriteSrc = assetUrl(resolveHeroCostumeSprite(heroGender, heroCostumeId));
   const enemyPortraitRaw = config.enemyNpcKey
@@ -3251,7 +3274,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {/* Impact vignette & brief warm-white flash */}
       <div className={`battle-impact-vignette ${impactCrush ? 'active' : ''}`} />
       {impactFlash && (
-        <div style={{ position: 'absolute', inset: 0, background: '#FFF7DB', opacity: 0.48, pointerEvents: 'none', zIndex: 16 }} />
+        <div style={{ position: 'absolute', inset: 0, background: '#FFF7DB', opacity: 0.12, pointerEvents: 'none', zIndex: 16 }} />
       )}
 
       {/* Parabolic Arc-Physics 2013 Comic Pop-Art Floating Damage Numbers */}
@@ -3676,6 +3699,20 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             {dockFeedback}
           </div>
         </div>
+      )}
+
+      {offerGentle && phase === 'input' && dockMode === 'skills' && (
+        <CaptureChoice
+          hp={activeEnemy.hp}
+          armed={armed}
+          onToggle={toggleGentle}
+          onChooseBall={() => {
+            setHoveredSkillId(null);
+            setItemTab('ball');
+            setItemPage(0);
+            setDockMode('items');
+          }}
+        />
       )}
 
       {/* ==================== BOTTOM CEDAR-WOOD & GOLD COMMAND DECK (hidden during Victory/Defeat plaques) ==================== */}

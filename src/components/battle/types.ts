@@ -39,6 +39,8 @@ export interface BattleConfig {
   enemyNpcKey?: NpcKey;
   playerOverrideTeam?: SpriteInstance[];
   canCatch?: boolean;
+  /** Opt in only for ordinary roaming encounters, never for bosses or scripted events. */
+  allowGentleStrike?: boolean;
   canEscape?: boolean;
   forbidItemsAndRun?: boolean;
   hideItems?: boolean;

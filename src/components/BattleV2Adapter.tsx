@@ -121,6 +121,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
   party,
   inventory,
   costumeBonus,
+  screenShakeEnabled,
   billBlessingStages = 0,
   timerEnabled,
   tutorialMode,
@@ -165,6 +166,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
       weather: config.weather ?? 'clear',
       opponentTrainerName: config.enemyTrainerName ?? null,
       canCatch,
+      allowGentleStrike: config.allowGentleStrike,
       forbidItems,
       forbidRun,
       turnTimerSec: config.forcedTimerEnabled ? 20 : timerEnabled ? 20 : null,
@@ -235,6 +237,7 @@ export const BattleV2Adapter: React.FC<BattleV2AdapterProps> = ({
         >
           <BattleV2
             preset={preset}
+            screenShakeEnabled={screenShakeEnabled}
             onComplete={handleComplete}
             evPoolReward={0}
             confirmCapture={confirmCapture}

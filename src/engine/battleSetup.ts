@@ -34,3 +34,19 @@ export function rememberBattleSpeed(speed: 1 | 2): void {
     // The page still remembers the choice when storage is blocked or full.
   }
 }
+
+/** One ordinary wild opponent, the player's team and an available ball are all required. */
+export function canChooseGentleStrike(
+  encounter: { mode: string; allowGentleStrike?: boolean; canCatch?: boolean },
+  opts: { tutorial: boolean; temporary: boolean; opponents: number; canThrow: boolean },
+): boolean {
+  return encounter.mode === 'wild' && encounter.allowGentleStrike === true &&
+    encounter.canCatch === true && !opts.tutorial && !opts.temporary &&
+    opts.opponents === 1 && opts.canThrow;
+}
+
+/** With a controlled blow, scale damage-based recoil to HP actually removed. */
+export function gentleRecoil(recoil: number, ratio: number | undefined, damage: number): number {
+  if (!ratio || !recoil) return recoil;
+  return damage > 0 ? Math.min(recoil, Math.max(1, Math.floor(damage * ratio))) : 0;
+}

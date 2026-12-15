@@ -102,6 +102,7 @@ export interface V2BattlePreset {
   weather: WeatherType;
   opponentTrainerName: string | null;
   canCatch?: boolean;
+  allowGentleStrike?: boolean;
   forbidItems: boolean;
   forbidRun: boolean;
   turnTimerSec: number | null;
@@ -136,6 +137,7 @@ export interface V2BattleAttackCue {
   defenderSide: 'player' | 'enemy';
   attackerIsShiny?: boolean;
   defenderMaxHp?: number;
+  gentle?: boolean;
   defenderHurtAssetPath?: string | null;
   skill: SkillDef;
   damage: number;

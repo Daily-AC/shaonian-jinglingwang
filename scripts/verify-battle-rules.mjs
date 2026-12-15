@@ -41,6 +41,7 @@ import { BattleStage } from '/src/components/BattleStage.tsx';
 import { BattleV2Adapter } from '/src/components/BattleV2Adapter.tsx';
 import { BattleV2 } from '/src/v2/battle/BattleV2.tsx';
 import { PvpBattleView } from '/src/features/pvp/PvpBattleView.tsx';
+import { setV2QualityPreference, setV2ReducedMotionPref } from '/src/v2/runtime/qualityManager.ts';
 import { buildBattleSnapshot, createSideState } from '/server/pvp/battleResolver.ts';
 
 const stage = document.getElementById('stage');
@@ -56,8 +57,17 @@ visualViewport.addEventListener('resize', fit);
 addEventListener('resize', fit);
 fit();
 const root = createRoot(stage);
+new MutationObserver(records => {
+  if (records.some(r => r.target.classList.contains('v2-bat-wing-frame--hit') ||
+      r.target.classList.contains('v2-bat-wing-frame--hit-heavy'))) window.hudShakes++;
+}).observe(stage, { subtree: true, attributes: true, attributeFilter: ['class'] });
 let run = 0;
 window.start = (spec) => {
+  window.hudShakes = 0;
+  if (spec.quiet) {
+    setV2QualityPreference('low');
+    setV2ReducedMotionPref('on');
+  }
   const { classic, override, pvp, timer = false, hp, skill = 'zhuangji', foeSkill = 'zhuangji',
     weather = 'clear', lead = 'huoxintu', shiny = false, level = 5, count = 3, foeLevel = 50,
     foe = 'huaguanlu', foeShiny = false, blessing = 2, form, secondHp, foeHp, foe2 } = spec;
@@ -82,14 +92,24 @@ window.start = (spec) => {
   window.expectedHp = party.map(p => p.hp);
   window.battle = { current: null };
   window.result = null;
-  const config = { mode: 'wild', title: '野生遭遇', terrain: 'grass', weather, canCatch: true,
+  window.originalParty = party;
+  window.partySnapshot = structuredClone(party);
+  const config = { mode: spec.mode ?? 'wild', title: '野生遭遇', terrain: 'grass', weather,
+    canCatch: spec.canCatch ?? true, allowGentleStrike: spec.gentle, forbidItemsAndRun: spec.blockedItems,
     bgImage: './assets/maps/battle_route11_ghibli.jpg', enemyTeam,
     playerOverrideTeam: override ? party : undefined, canEscape: !spec.forbidRun };
   const props = { key: ++run, config, party, billBlessingStages: blessing, timerEnabled: timer,
-    inventory: { pp_elixir: 1, ball_normal: 3 }, battleDebugRef: window.battle,
+    tutorialMode: spec.tutorial, screenShakeEnabled: spec.shake,
+    inventory: { pp_elixir: 1, ball_normal: spec.noBalls ? 0 : 3 }, battleDebugRef: window.battle,
     onFinish: (r) => { window.result = r; }, onFallbackClassic: () => { window.battleError = true; } };
+  if (spec.delayedSave) {
+    window.dismissals = 0;
+    props.confirmCapture = () => new Promise(resolve => {
+      window.acceptReceipt = () => resolve({ dismiss: () => window.dismissals++, updatePet: () => {} });
+    });
+  }
   const preset = { ...config, id: 'fixture', mode: 'pvp', buildPlayerParty: () => party, buildEnemyParty: () => enemyTeam,
-    turnTimerSec: spec.seconds ?? null, initialBag: [], billBlessingStages: blessing };
+    turnTimerSec: spec.seconds ?? null, initialBag: [{ itemId: 'ball_normal', count: 3 }], billBlessingStages: blessing };
   if (spec.arena) {
     const side = (side, party) => createSideState({ side, party, nickname: '测试', userId: side === 'p1' ? 1 : 2,
       quwanId: 'test-' + side, rating: 1000 });
@@ -407,9 +427,161 @@ async function check() {
   console.log('Mobile viewport, juvenile fighter and real pointer selection checked');
 }
 
+const wild = { gentle: true, level: 85, foe: 'mianmianqiu', foeLevel: 4, shake: false, roll: 0.1 };
+const gentle = '[data-wild-choice=gentle]';
+const cancel = '[data-wild-choice=cancel]';
+const selectBall = '[data-wild-choice=balls]';
+const present = (css) => 'Boolean(document.querySelector(' + JSON.stringify(css) + '))';
+const skill = (classicView) => classicView ? '.battle-hd-skill-card' : '[data-v2-skill]';
+const ball = (classicView) => classicView ? '[data-battle-item=ball_normal]' : '[data-v2-bag-item=ball_normal]';
+
+async function checkWildEncounters() {
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await cdp('Page.reload', { ignoreCache: true });
+  await wait('typeof window.start === "function"');
+
+  for (const isClassic of [false, true]) {
+    const base = { ...wild, classic: isClassic };
+    const renderer = isClassic ? 'classic' : 'hd';
+    const afterTurn = async () => isClassic
+      ? wait(classic + '.phase === "input" && ' + classic + '.turnCount === 2')
+      : expectTurn(2);
+    const readEnemy = () => read(isClassic ? classic + '.enemy.hp' : enemyHp);
+    const readPlayer = () => read(isClassic ? classic + '.player.hp' : hp);
+    const win = present(isClassic ? '[data-testid=battle-result-win]' : '[data-v2-outcome=victory]');
+    const caught = present(isClassic ? '[data-testid=capture-success-card]' : '[data-v2-outcome=captured]');
+
+    for (const excluded of [
+      { gentle: false }, { timer: true, tutorial: 'capture' }, { override: true },
+      { mode: 'boss' }, { mode: 'gym' }, { noBalls: true }, { canCatch: false },
+      { foe2: true }, { blockedItems: true },
+    ]) {
+      await start({ ...base, ...excluded });
+      assert.equal(await read(present('[data-wild-choice]')), false, JSON.stringify(excluded));
+    }
+    await start(base);
+    await click(gentle);
+    await wait(present(cancel));
+    await key('Escape', 27);
+    await wait(present(gentle));
+    await click(gentle);
+    await click(cancel);
+    await click(skill(isClassic));
+    await wait(win);
+    console.log(renderer, 'mode exclusions and manual cancellation passed');
+
+    await start(base);
+    if (!isClassic) {
+      const center = await read(`(() => {
+        const r = document.querySelector('[data-v2-skill]').getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`);
+      // The preceding fixture selected a move at the same position.
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 320 });
+      await cdp('Input.dispatchMouseEvent', { ...center, type: 'mouseMoved' });
+      await wait(present('.v2-bat-skill-tip'));
+      assert.ok(await read('document.querySelector(".v2-bat-skill-tip").getBoundingClientRect().left') >= 0);
+      await shot('single-skill-tip');
+    }
+    const originalParty = await read('window.partySnapshot');
+    await click(gentle);
+    await shot(renderer + '-gentle');
+    await click(skill(isClassic));
+    await afterTurn();
+    assert.equal(await readEnemy(), 1);
+    assert.ok(await readPlayer() < originalParty[0].hp, 'gentle mode must not protect the player');
+    assert.equal(await read('window.hudShakes'), 0);
+    await shot(renderer + '-one-hp');
+    await click(selectBall);
+    await wait(present(ball(isClassic)));
+    await click(ball(isClassic));
+    await wait(caught);
+    await pause(650);
+    await shot(renderer + '-caught');
+    await key(isClassic ? 'Enter' : 'Escape', isClassic ? 13 : 27);
+    await wait('!!window.result');
+    const result = await read('window.result');
+    assert.equal(result.outcome, 'caught');
+    assert.equal(result.caughtSprite.speciesId, 'mianmianqiu');
+    assert.equal(result.consumedItems.ball_normal, 1);
+    assert.equal(result.updatedParty[0].skillPps.zhuangji, originalParty[0].skillPps.zhuangji - 1);
+    assert.deepEqual(result.updatedParty.map(p => p.uid), originalParty.map(p => p.uid));
+    assert.deepEqual(result.updatedParty.map(p => p.skillIds), originalParty.map(p => p.skillIds));
+    assert.deepEqual(await read('window.originalParty'), originalParty);
+    console.log(renderer, 'hold, counterattack, capture and inventory passed');
+
+    await start({ ...base, hp: 50, foeHp: 5, skill: 'xiaoye_xiqu', foeSkill: 'xuqi' });
+    await click(gentle);
+    await click(skill(isClassic));
+    await afterTurn();
+    assert.equal(await readEnemy(), 1);
+    assert.equal(await readPlayer(), 52, 'drain is based on the four HP actually removed');
+    await click(skill(isClassic));
+    await wait(win);
+    await start({ ...base, foeHp: 2, skill: 'judu', foeSkill: 'xuqi' });
+    await click(gentle);
+    await click(skill(isClassic));
+    await afterTurn();
+    assert.equal(await readEnemy(), 1, 'status damage must leave the promised HP');
+    await start({ ...base, foeSkill: 'fangqi_zhiliao' });
+    await click(gentle);
+    await click(skill(isClassic));
+    await afterTurn();
+    assert.equal(await readEnemy(), 1, 'wild recoil must also preserve the last HP');
+    console.log(renderer, 'single-turn scope, drain, poison and enemy recoil passed');
+  }
+  await start({ ...wild, pvp: true });
+  assert.equal(await read(present('[data-wild-choice]')), false);
+  await start({ ...wild, foeHp: 1, delayedSave: true });
+  await click(selectBall);
+  await wait(present(ball(false)));
+  await click(ball(false));
+  await wait('typeof window.acceptReceipt === "function"');
+  await pause(400);
+  assert.equal(await read(present('[data-v2-capture-skip],[data-v2-outcome]')), false);
+  await read('window.acceptReceipt()');
+  await wait(present('[data-v2-capture-skip]'));
+  await click('[data-v2-capture-skip]');
+  await wait(present('[data-v2-outcome=captured]'));
+  await key('Escape', 27);
+  assert.equal(await read('window.dismissals'), 1);
+  assert.equal(await read('window.result'), null);
+  console.log('Saving precedes the throw. Skip dismisses one receipt without settling twice.');
+
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true });
+  for (const isClassic of [true, false]) {
+    await start({ ...wild, classic: isClassic, skill: 'huohua', roll: 0.01, quiet: true });
+    await click(gentle);
+    await shot((isClassic ? 'classic' : 'hd') + '-mobile-armed');
+    if (!isClassic) {
+      const { data } = await cdp('Page.captureScreenshot', {
+        format: 'png', clip: { x: 210, y: 146, width: 400, height: 90, scale: 1 },
+      });
+      const lit = await read(`(async () => {
+        const img = new Image();
+        img.src = "data:image/png;base64,${data}";
+        await img.decode();
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.drawImage(img, 0, 0, 160, 36);
+        return ctx.getImageData(0, 0, 160, 36).data.filter((value, i) => i % 4 !== 3 && value > 45).length;
+      })()`);
+      assert.ok(lit > 160 * 36, 'the low-motion stage must be painted before accepting input');
+    }
+    await click(skill(isClassic));
+    await wait(present(selectBall));
+    await click(selectBall);
+    await wait(present(ball(isClassic)));
+    await click(ball(isClassic));
+    await wait(present(isClassic ? '[data-testid=capture-success-card]' : '[data-v2-outcome=captured]'));
+    assert.equal(await read('window.hudShakes'), 0);
+  }
+  console.log('Both battle views caught a burned 1 HP target in a phone viewport, HD with reduced motion and low quality');
+}
+
 try {
   await boot();
   await check();
+  await checkWildEncounters();
   assert.deepEqual(errors, []);
   assert.equal(await read('Boolean(window.battleError)'), false);
 } catch (err) {

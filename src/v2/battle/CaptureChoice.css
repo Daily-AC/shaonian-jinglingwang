@@ -1,0 +1,32 @@
+/* Shared by both combat views, anchored above the command wheel. */
+.v2-capture-choice {
+  position: absolute;
+  z-index: 18;
+  right: calc(17px + var(--v2-inset-x, 0px));
+  bottom: calc(190px + var(--v2-inset-y, 0px));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 202px;
+  height: 72px;
+  padding: 0 5px;
+  border: 8px solid transparent;
+  border-image-slice: 80 fill;
+  border-image-width: 14px;
+  border-image-repeat: stretch;
+  background: transparent;
+  color: #532701;
+  font: 700 15px/1.25 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  text-align: left;
+  filter: drop-shadow(0 3px 5px rgba(51, 27, 0, .45));
+  cursor: pointer;
+}
+
+.v2-capture-choice img { width: 36px; height: 36px; }
+.v2-capture-choice span { display: block; white-space: nowrap; }
+.v2-capture-choice strong { display: block; font-size: 22px; font-weight: 900; }
+.v2-capture-choice[aria-pressed="true"] strong { color: #ac3405; }
+.v2-capture-choice[data-wild-choice="balls"] strong { color: #15643c; }
+.v2-capture-choice:focus-visible { outline: 4px solid #0a527c; outline-offset: 2px; }
+.v2-capture-choice:hover { filter: brightness(1.06) drop-shadow(0 3px 5px rgba(51, 27, 0, .45)); }

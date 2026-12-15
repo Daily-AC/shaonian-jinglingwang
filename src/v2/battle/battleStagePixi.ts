@@ -65,6 +65,7 @@ export interface BattleStageMountProps {
   enemy: SpriteInstance;
   playerCostumeBonus?: CostumeBonus;
   getPlaybackSpeed: () => 1 | 2;
+  getScreenShake: () => boolean;
   hologramEnemy?: boolean;
   onReady: (info: { backend: string }) => void;
   onProgress?: (percent: number, label: string) => void;
@@ -187,16 +188,14 @@ export async function mountBattleStage(
   const cameraRoot = new Container();
   cameraRig.addChild(cameraRoot);
 
-  // Unzoomed screen-space skill callout & banner layers
-  const calloutLayer = new Container();
+  // Keep the opening banner independent of battlefield zoom.
   const bannerLayer = new Container();
-  app.stage.addChild(calloutLayer);
   app.stage.addChild(bannerLayer);
 
   const pedestalPath = `./assets/v2/battle/pedestal_${props.terrain}.png`;
   props.onProgress?.(36, '正在加载战场场景与擂台…');
   // Non-blocking first frame: only await background + pedestal (plus 2 fighters below);
-  // the 47 VFX / chariot / signature / comic-digit / capture textures stream in-place after onReady.
+  // the VFX / chariot / signature / comic-digit / capture textures stream in-place after onReady.
   const [bgTex, pedestalTex] = await Promise.all([
     loadV2Texture(props.bgImage),
     loadV2Texture(pedestalPath),
@@ -208,7 +207,6 @@ export async function mountBattleStage(
     sealRing: null,
     starBurst: null,
     breakBurst: null,
-    percentGlyph: null,
     trailComet: null,
   };
 
@@ -641,9 +639,12 @@ export async function mountBattleStage(
   };
   app.ticker.add(onTick);
 
+  // Reduced-motion mode omits the entry tween. The first ticker frame may
+  // still be pending, particularly at 30 fps. Do not uncover an empty canvas.
+  app.render();
   props.onReady({ backend: stageHandle.backend });
 
-  // Stream the 47 VFX / chariot / signature / comic-digit / capture textures in the background
+  // Stream the VFX / chariot / signature / comic-digit / capture textures in the background
   // so first-frame battle rendering never blocks on secondary combat art.
   const loadSlot = (path: string, assign: (tex: Texture) => void): Promise<void> =>
     loadV2Texture(path).then((tex) => {
@@ -696,7 +697,6 @@ export async function mountBattleStage(
     loadSlot('./assets/v2/capture/cap_seal_ring.png', (t) => { captureAtlas.sealRing = t; }),
     loadSlot('./assets/v2/capture/cap_star_burst.png', (t) => { captureAtlas.starBurst = t; }),
     loadSlot('./assets/v2/capture/cap_break_burst.png', (t) => { captureAtlas.breakBurst = t; }),
-    loadSlot('./assets/v2/capture/cap_percent_glyph.png', (t) => { captureAtlas.percentGlyph = t; }),
     loadSlot('./assets/v2/capture/cap_trail_comet.png', (t) => { captureAtlas.trailComet = t; }),
   ]);
 
@@ -735,15 +735,17 @@ export async function mountBattleStage(
             afterimageLayer,
             vfxLayer,
             popupLayer,
-            calloutLayer,
             atlas: vfxAtlas,
             quality: qualityState,
+            shake: props.getScreenShake() && !qualityState.reducedMotionActive,
             actionTimeline,
+            gentle: Boolean(cue.gentle),
             getFighter: (s) => (s === 'player' ? playerSlot?.visual ?? null : enemySlot?.visual ?? null),
             loadHurtTexture: (path) => (path ? loadV2Texture(path) : Promise.resolve(null)),
             swapFighterToHurt,
             onImpactApplyHp,
-            onImpactHudShake: props.onImpactHudShake,
+            onImpactHudShake: props.getScreenShake() && !cue.gentle && !qualityState.reducedMotionActive
+              ? props.onImpactHudShake : undefined,
           },
           cue,
         );
@@ -767,20 +769,21 @@ export async function mountBattleStage(
             groundVfxLayer,
             vfxLayer,
             popupLayer,
-            calloutLayer,
             vfxAtlas,
             captureAtlas,
             signal: lifetime.signal,
             quality: qualityState,
+            shake: props.getScreenShake() && !qualityState.reducedMotionActive,
             actionTimeline,
             getDefender: () => enemySlot?.visual ?? null,
+            getPartner: () => playerSlot?.visual ?? null,
             loadBallTexture: (p) => loadV2Texture(p),
             onTimelineReady,
           },
           cue,
         );
       } finally {
-        if (!destroyed) {
+        if (!destroyed && !qualityState.reducedMotionActive) {
           playerSlot?.breathTl?.resume();
           if (!cue.caught) {
             enemySlot?.breathTl?.resume();
@@ -820,7 +823,6 @@ export async function mountBattleStage(
         ...afterimageLayer.children,
         ...vfxLayer.children,
         ...popupLayer.children,
-        ...calloutLayer.children,
         ...bannerLayer.children,
       ]) {
         gsap.killTweensOf([child, child.scale]);

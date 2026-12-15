@@ -1,34 +1,16 @@
-/**
- * V2 1.3 Full Multi-Stage Sprite Capture Choreography (`battle_wild` / `battle_boss`).
- *
- * Benchmarked against Palworld's kinetic tension curve & 2014 《少年精灵王》 continuous
- * single-camera language:
- *   Beat 1: Parabolic Pokéball throw arc + hand-painted comet streak (`cap_trail_comet.png`)
- *           targeting the wild sprite's EXACT optical center (`spriteAnchors.json`).
- *   Beat 2: Optical-center impact hit-stop + high-altitude hang-open (`ballOpen` SFX) as
- *           single camera smoothly pans & zooms (`1.0× -> 1.36×`) onto the real pedestal.
- *   Beat 3: Custom PixiJS v8 GLSL + WGSL `CaptureDissolveFilter` + `cap_beam_funnel.png`
- *           converging plasma vortex sucking the dissolving sprite cleanly into the sphere.
- *   Beat 4: Gravity drop & 3-stage damped physical bounce onto the pedestal surface.
- *   Beat 5: Palworld-style progressive suspension checks (`1..3` pulses) with rotating
- *           `cap_seal_ring.png` containment halo, live glowing radial gauge, creeping tension
- *           camera zoom (`1.36× -> 1.54×`), and bitmap comic `%` readout (`d_0..9` + `cap_percent_glyph`).
- *   Beat 6A/B: Golden 5-star crown lock burst (`cap_star_burst.png`) OR crimson shatter
- *           breakout (`cap_break_burst.png`) with exact sprite re-materialization onto anchor.
- *   Beat 7: Clean fast-forward skip support (Escape Hatch) + low-tier/reduced-motion fallback.
+/** Capture choreography. The caller decides the outcome before playback.
+ * The shake count drives the ring. A successful throw brings both partners
+ * onto the same pedestal without touching the roster or save.
  */
 
 import gsap from 'gsap';
 import {
-  ColorMatrixFilter,
   Container,
   Filter,
   GlProgram,
   GpuProgram,
   Graphics,
   Sprite,
-  Text,
-  TextStyle,
   UniformGroup,
   type Texture,
 } from 'pixi.js';
@@ -44,20 +26,15 @@ export interface V2CaptureAtlas {
   sealRing: Texture | null;
   starBurst: Texture | null;
   breakBurst: Texture | null;
-  percentGlyph: Texture | null;
   trailComet: Texture | null;
 }
 
 export interface V2CaptureCue {
   ballItemId: string;
-  ballName: string;
   ballAssetPath: string;
-  accentHex: string;
-  catchChance: number;
   caught: boolean;
+  onWelcome: () => void;
   shakes: 1 | 2 | 3;
-  guaranteed: boolean;
-  targetName: string;
 }
 
 export interface BattleCaptureContext {
@@ -67,10 +44,11 @@ export interface BattleCaptureContext {
   groundVfxLayer: Container;
   vfxLayer: Container;
   popupLayer: Container;
-  calloutLayer: Container;
   vfxAtlas: V2BattleVfxAtlas;
   captureAtlas: V2CaptureAtlas;
   quality: V2QualityState;
+  shake: boolean;
+  getPartner: () => FighterVisualRef | null;
   actionTimeline: (vars: gsap.TimelineVars) => gsap.core.Timeline;
   getDefender: () => FighterVisualRef | null;
   loadBallTexture: (path: string) => Promise<Texture | null>;
@@ -284,25 +262,6 @@ function tryCreateDissolveFilter(
   }
 }
 
-function createPureWhiteFilter(): ColorMatrixFilter {
-  const f = new ColorMatrixFilter();
-  f.matrix = [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0];
-  return f;
-}
-
-function createGoldTintFilter(): ColorMatrixFilter {
-  const f = new ColorMatrixFilter();
-  f.hue(22, false);
-  f.brightness(1.16, true);
-  return f;
-}
-
-function createCrimsonFailFilter(): ColorMatrixFilter {
-  const f = new ColorMatrixFilter();
-  f.matrix = [1.5, 0, 0, 0, 0.35, 0, 0.28, 0, 0, 0, 0, 0, 0.28, 0, 0, 0, 0, 0, 1, 0];
-  return f;
-}
-
 function panCameraToTarget(
   cameraRig: Container,
   tl: gsap.core.Timeline,
@@ -346,117 +305,6 @@ function addShake(
   tl.to(cameraRoot, { x: 0, y: 0, duration: 0.04 }, atSec + 6 * 0.026);
 }
 
-function renderBitmapPercentRow(
-  container: Container,
-  digits: Record<string, Texture | null>,
-  percentGlyph: Texture | null,
-  pctValue: number,
-  targetDigitH: number,
-  tintMode: 'charge' | 'gold' | 'fail',
-): void {
-  container.removeChildren();
-  const str = `${Math.max(0, Math.min(100, Math.round(pctValue)))}%`;
-  const scale = targetDigitH / 156;
-  const filter =
-    tintMode === 'gold'
-      ? createGoldTintFilter()
-      : tintMode === 'fail'
-        ? createCrimsonFailFilter()
-        : null;
-
-  const row = new Container();
-  let cursorX = 0;
-  for (let i = 0; i < str.length; i += 1) {
-    const ch = str[i]!;
-    const tex = ch === '%' ? percentGlyph : (digits[ch] ?? null);
-    if (!tex || tex.destroyed) continue;
-    const sp = new Sprite(tex);
-    sp.anchor.set(0.5, 0.5);
-    const drawW = tex.width * scale;
-    sp.scale.set(scale);
-    sp.position.set(cursorX + drawW / 2, ch === '%' ? 2 : 0);
-    if (filter) sp.filters = [filter];
-    row.addChild(sp);
-    cursorX += drawW * (ch === '%' ? 0.92 : 0.86);
-  }
-  if (row.children.length === 0) {
-    const fallbackPct = new Text({
-      text: str,
-      style: new TextStyle({
-        fontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
-        fontSize: Math.max(24, Math.round(targetDigitH * 0.72)),
-        fontWeight: '900',
-        fontStyle: 'italic',
-        fill: tintMode === 'gold' ? '#FFE55C' : tintMode === 'fail' ? '#FCA5A5' : '#FFFFFF',
-        stroke: { color: '#241004', width: 7, join: 'round' },
-      }),
-    });
-    fallbackPct.anchor.set(0, 0.5);
-    row.addChild(fallbackPct);
-    cursorX = fallbackPct.width;
-  }
-  row.position.set(-cursorX / 2, 0);
-  container.addChild(row);
-}
-
-function computePalworldStepPercentages(cue: V2CaptureCue): number[] {
-  if (cue.guaranteed) {
-    return [52, 86, 100];
-  }
-  const basePct = Math.round(cue.catchChance * 100);
-  const s1 = Math.max(16, Math.min(68, Math.round(basePct * 0.64)));
-  const s2 = Math.max(s1 + 14, Math.min(91, Math.round(basePct * 0.86 + 16)));
-  if (cue.caught) {
-    return [s1, s2, 100];
-  }
-  const s3 = Math.min(96, Math.max(s2 + 6, Math.round(basePct * 0.95 + 12)));
-  return [s1, s2, s3].slice(0, cue.shakes);
-}
-
-function spawnCalloutRibbon(
-  layer: Container,
-  tl: gsap.core.Timeline,
-  labelText: string,
-  accentHex: string,
-  accentColor: number,
-  atSec: number,
-  holdDur: number,
-  reduced: boolean,
-): void {
-  const group = new Container();
-  group.position.set(reduced ? 360 : -220, 204);
-  group.alpha = 0;
-  layer.addChild(group);
-
-  const ribbon = new Graphics();
-  ribbon
-    .poly([-168, -22, 180, -22, 164, 22, -184, 22])
-    .fill({ color: 0x120a06, alpha: 0.88 })
-    .stroke({ width: 3, color: accentColor, alpha: 0.95 });
-  ribbon
-    .poly([-172, 16, 166, 16, 162, 21, -176, 21])
-    .fill({ color: 0xffe484, alpha: 0.92 });
-  group.addChild(ribbon);
-
-  const label = new Text({
-    text: labelText,
-    style: new TextStyle({
-      fontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
-      fontSize: 25,
-      fontWeight: '900',
-      fontStyle: 'italic',
-      fill: '#FFF9E6',
-      stroke: { color: '#260E04', width: 6, join: 'round' },
-      dropShadow: { color: accentHex, alpha: 0.78, blur: 8, distance: 0 },
-    }),
-  });
-  label.anchor.set(0.5, 0.5);
-  group.addChild(label);
-
-  tl.to(group, { x: 360, alpha: 1, duration: reduced ? 0.06 : 0.14, ease: 'back.out(1.4)' }, atSec);
-  tl.to(group, { x: 460, alpha: 0, duration: 0.16, ease: 'power2.in' }, atSec + holdDur);
-}
-
 function spawnRadialMotes(
   layer: Container,
   tl: gsap.core.Timeline,
@@ -498,6 +346,85 @@ function spawnRadialMotes(
   }
 }
 
+/** The very same fighter bounds over to the player's side. This is a visual
+ * hand-off only. The battle owner decides the destination of the new partner. */
+function welcomePartner(
+  ctx: BattleCaptureContext,
+  tl: gsap.core.Timeline,
+  at: number,
+  newcomer: FighterVisualRef,
+  paletteFilters: Filter[],
+) {
+  const friend = ctx.getPartner();
+  if (!friend) return;
+  const departure = at + 0.08;
+  const travelTime = 0.66;
+  const arrival = departure + travelTime;
+  const landingX = friend.baseX + 88;
+  const delta = landingX - newcomer.baseX;
+
+  // Both sprites share a pedestal. Broader bodies need more breathing room.
+  const scale = (pet: FighterVisualRef) => Math.min(0.78, 215 / Math.max(1, pet.sprite.width));
+  const incomingScale = scale(newcomer);
+  const friendScale = scale(friend);
+  const guest = newcomer.visualWrap;
+  const host = friend.visualWrap;
+  const flight = { t: 0 };
+
+  tl.add(() => {
+    newcomer.sprite.filters = paletteFilters;
+    guest.position.set(0, -24);
+    guest.scale.set(0.1);
+    guest.alpha = 0;
+  }, departure);
+  tl.to(guest, { alpha: 1, duration: 0.095 }, departure);
+  tl.to(guest.scale, { x: incomingScale, y: incomingScale, duration: 0.32, ease: 'power2.out' }, departure);
+  tl.to(flight, {
+    t: 1, duration: travelTime, ease: 'sine.inOut',
+    onUpdate() {
+      if (ctx.signal.aborted) return;
+      const t = flight.t;
+      const arc = 4 * t * (1 - t);
+      guest.position.set(delta * t, -24 * (1 - t) - arc * 108);
+      guest.rotation = (2 * t - 1) * arc * 0.32;
+      newcomer.shadow.x = delta * t;
+      newcomer.shadow.alpha = 0.46 * Math.max(0, t * 4 - 3);
+      newcomer.shadow.scale.set(incomingScale * (1 - 0.4 * arc));
+    },
+  }, departure);
+
+  // Follow the flight, then hold long enough to see the two faces together.
+  panCameraToTarget(ctx.cameraRig, tl, departure, friend.baseX + 24, 1.24, travelTime, false);
+  tl.to(host, { x: -88, duration: 0.32, ease: 'sine.inOut' }, departure + 0.18);
+  tl.to(host.scale, { x: friendScale, y: friendScale, duration: 0.32 }, departure + 0.18);
+  tl.to(friend.shadow, { x: -88, duration: 0.32, ease: 'sine.inOut' }, departure + 0.18);
+  tl.to(friend.shadow.scale, { x: friendScale, y: friendScale, duration: 0.32 }, departure + 0.18);
+
+  // Small reciprocal bow. Keep both feet planted during the compressions.
+  tl.to(guest.scale, { x: incomingScale * 1.08, y: incomingScale * 0.86, duration: 0.07 }, arrival - 0.02);
+  tl.to(guest.scale, { x: incomingScale, y: incomingScale, duration: 0.17, ease: 'back.out(2)' }, arrival + 0.05);
+  tl.to(host, { y: -24, rotation: 0.06, duration: 0.13, ease: 'power2.out' }, arrival + 0.025);
+  tl.to(host, { y: 0, rotation: 0, duration: 0.16, ease: 'power2.in' }, arrival + 0.155);
+  tl.to(friend.shadow.scale, { x: friendScale * 0.84, y: friendScale * 0.84, duration: 0.13 }, arrival + 0.025);
+  tl.to(friend.shadow.scale, { x: friendScale, y: friendScale, duration: 0.16 }, arrival + 0.155);
+
+  if (ctx.captureAtlas.starBurst) {
+    const stars = new Sprite(ctx.captureAtlas.starBurst);
+    stars.anchor.set(0.5, 0.88);
+    stars.position.set(friend.baseX, friend.baseY - 148);
+    stars.scale.set(0.08);
+    stars.alpha = 0;
+    ctx.groundVfxLayer.addChild(stars);
+    tl.to(stars, { alpha: 1, duration: 0.12 }, arrival - 0.06);
+    tl.to(stars.scale, { x: 0.51, y: 0.51, duration: 0.24, ease: 'back.out(1.8)' }, arrival - 0.06);
+    tl.to(stars, { y: friend.baseY - 165, duration: 0.42, ease: 'sine.out' }, arrival);
+  }
+  if (ctx.quality.tier !== 'low') {
+    spawnRadialMotes(ctx.groundVfxLayer, tl, arrival, friend.baseX, friend.baseY - 80,
+      0xffcd56, Math.round(18 * ctx.quality.particleDensity), 195, false, true);
+  }
+}
+
 export async function playBattleCaptureChoreography(
   ctx: BattleCaptureContext,
   cue: V2CaptureCue,
@@ -529,10 +456,10 @@ export async function playBattleCaptureChoreography(
 
   const ballTargetPx = 56;
   const ballScale = ballTargetPx / Math.max(1, Math.max(ballTex.width, ballTex.height));
-  const stepPcts = computePalworldStepPercentages(cue);
+  const partner = ctx.getPartner();
 
   const clearLayers = () => {
-    for (const layer of [ctx.cinemaLayer, ctx.groundVfxLayer, ctx.vfxLayer, ctx.popupLayer, ctx.calloutLayer]) {
+    for (const layer of [ctx.cinemaLayer, ctx.groundVfxLayer, ctx.vfxLayer, ctx.popupLayer]) {
       for (const ch of layer.children) {
         gsap.killTweensOf([ch, ch.scale]);
       }
@@ -541,60 +468,64 @@ export async function playBattleCaptureChoreography(
   };
 
   await new Promise<void>((resolve) => {
+    let done = false;
     const cancel = () => {
+      done = true;
       tl.kill();
       resolve();
     };
-    const tl = ctx.actionTimeline({
-      onComplete: () => {
-        ctx.signal.removeEventListener('abort', cancel);
-        clearLayers();
-        ctx.cameraRig.scale.set(1);
-        ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
-        ctx.cameraRoot.position.set(0, 0);
-        defender.sprite.filters = paletteFilters;
-        defender.visualWrap.position.set(0, 0);
-        defender.visualWrap.rotation = 0;
-        defender.visualWrap.scale.set(1, 1);
-        if (cue.caught) {
-          defender.visualWrap.alpha = 0;
-          defender.shadow.alpha = 0;
-        } else {
-          defender.visualWrap.alpha = 1;
-          defender.shadow.scale.set(1, 1);
-          defender.shadow.alpha = 0.46;
-        }
-        resolve();
-      },
-    });
-
-    // Nested tweens must stop before the retiring renderer destroys their targets.
-    ctx.signal.addEventListener('abort', cancel, { once: true });
-
-    // Expose clean skip/fast-forward Escape Hatch to React host
-    ctx.onTimelineReady?.(() => {
-      if (tl.isActive()) {
-        tl.progress(0.99);
+    const finish = () => {
+      if (done) return;
+      done = true;
+      ctx.signal.removeEventListener('abort', cancel);
+      clearLayers();
+      ctx.cameraRig.scale.set(1);
+      ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
+      ctx.cameraRoot.position.set(0, 0);
+      defender.sprite.filters = paletteFilters;
+      for (const fighter of [defender, partner]) {
+        if (!fighter) continue;
+        fighter.visualWrap.position.set(0, 0);
+        fighter.visualWrap.rotation = 0;
+        fighter.visualWrap.scale.set(1);
+        fighter.shadow.x = 0;
+        fighter.shadow.scale.set(1);
+        const hide = fighter === defender && cue.caught;
+        fighter.visualWrap.alpha = hide ? 0 : 1;
+        fighter.shadow.alpha = hide ? 0 : 0.46;
       }
+      resolve();
+    };
+    const tl = ctx.actionTimeline({ onComplete: finish });
+    ctx.signal.addEventListener('abort', cancel, { once: true });
+    ctx.onTimelineReady?.(() => {
+      if (done) return;
+      // Seeking through the timeline would play throw, shakes and verdict at once.
+      tl.kill();
+      finish();
     });
+    if (done) return;
 
-    // Atmospheric cinema dim (overscanned for 1.54× pan-zoom!)
+    if (reduced) {
+      const still = new Sprite(ballTex);
+      still.anchor.set(0.5);
+      still.position.set(restX, oy);
+      still.scale.set(ballScale);
+      still.alpha = 0;
+      ctx.vfxLayer.addChild(still);
+      tl.to(defender.visualWrap, { alpha: 0.16, duration: 0.46 }, 0);
+      tl.to(still, { alpha: 1, duration: 0.46 }, 0);
+      tl.add(() => audio.playSfx(cue.caught ? 'catchSuccess' : 'ballShake'), 0.72);
+      tl.to(still, { alpha: 0, duration: 0.42 }, 1.12);
+      return;
+    }
+
+    // Cover the entire viewport while the camera travels between pedestals.
     const dim = new Graphics();
     dim.rect(-460, -280, STAGE_W + 920, STAGE_H + 560).fill({ color: 0x050914, alpha: 1 });
     dim.alpha = 0;
     ctx.cinemaLayer.addChild(dim);
-    tl.to(dim, { alpha: 0.42, duration: 0.18, ease: 'power2.out' }, 0);
-
-    spawnCalloutRibbon(
-      ctx.calloutLayer,
-      tl,
-      cue.guaranteed ? `投掷【${cue.ballName}】· 100% 必中！` : `投掷【${cue.ballName}】！`,
-      cue.accentHex,
-      palette.hex,
-      0.02,
-      0.56,
-      reduced,
-    );
+    tl.to(dim, { alpha: 0.25, duration: 0.18, ease: 'power2.out' }, 0);
 
     // Pedestal ball shadow (grows when ball lands on pedestal)
     const ballShadow = new Graphics();
@@ -642,7 +573,7 @@ export async function playBattleCaptureChoreography(
       arcState,
       {
         t: 1,
-        duration: reduced ? 0.2 : 0.42,
+        duration: 0.42,
         ease: 'power1.inOut',
         onUpdate: () => {
           const u = arcState.t;
@@ -666,24 +597,19 @@ export async function playBattleCaptureChoreography(
       0.02,
     );
 
-    const hitAt = reduced ? 0.22 : 0.44;
+    const hitAt = 0.44;
     if (comet) tl.to(comet, { alpha: 0, duration: 0.08 }, hitAt - 0.02);
 
-    // Smooth continuous camera pan & zoom tracking the ball onto the defender's real pedestal!
-    panCameraToTarget(ctx.cameraRig, tl, 0.14, baseX, 1.36, reduced ? 0.12 : 0.34, reduced);
+    // Follow the throw to the wild partner's own pedestal.
+    panCameraToTarget(ctx.cameraRig, tl, 0.14, baseX, 1.2, 0.34, reduced);
 
     // =========================================================================
     // Beat 2 (0.44s -> 0.72s): Optical-Center Hit-Stop + High Hang-Open Bounce
     // =========================================================================
-    const whiteFlash = createPureWhiteFilter();
-    tl.add(() => {
-      audio.playSfx('hit');
-      defender.sprite.filters = [whiteFlash];
-    }, hitAt);
-    tl.add(() => {
-      if (!dissolve) defender.sprite.filters = paletteFilters;
-    }, hitAt + 0.07);
-    addShake(ctx.cameraRoot, tl, hitAt, 9, reduced);
+    tl.add(() => audio.playSfx('hit'), hitAt);
+    tl.to(defender.visualWrap, { alpha: 0.78, duration: 0.055 }, hitAt);
+    tl.to(defender.visualWrap, { alpha: 1, duration: 0.105 }, hitAt + 0.055);
+    addShake(ctx.cameraRoot, tl, hitAt, 4, !ctx.shake);
 
     if (ctx.vfxAtlas.chargeStar) {
       const impactStar = new Sprite(ctx.vfxAtlas.chargeStar);
@@ -694,7 +620,7 @@ export async function playBattleCaptureChoreography(
       impactStar.alpha = 0;
       if (useAddBlend) impactStar.blendMode = 'add';
       ctx.vfxLayer.addChild(impactStar);
-      tl.set(impactStar, { alpha: 1 }, hitAt);
+      tl.to(impactStar, { alpha: 0.82, duration: 0.06 }, hitAt);
       tl.to(impactStar.scale, { x: 0.92, y: 0.92, duration: 0.16, ease: 'back.out(2)' }, hitAt);
       tl.to(impactStar, { rotation: Math.PI * 0.4, alpha: 0, duration: 0.16 }, hitAt + 0.08);
     }
@@ -746,7 +672,7 @@ export async function playBattleCaptureChoreography(
       hoverX,
       hoverY,
       palette.hex,
-      Math.max(10, Math.round(22 * particleScale)),
+      Math.max(3, Math.round(18 * particleScale)),
       165,
       true,
       useAddBlend,
@@ -840,7 +766,7 @@ export async function playBattleCaptureChoreography(
     tl.to(ballWrap, { y: restY, duration: 0.065, ease: 'power2.in' }, peak2);
 
     // =========================================================================
-    // Beat 5: Palworld-Style Progressive Capture Ring & Rising `%` Checks (1..3)
+    // Beat 5: One light per shake
     // =========================================================================
     const gaugeStart = settleAt + 0.08;
 
@@ -877,213 +803,69 @@ export async function playBattleCaptureChoreography(
     };
     tl.to(arcGfx, { alpha: 1, duration: 0.14 }, gaugeStart);
 
-    // Live hand-painted bitmap comic `%` counter hovering cleanly right above the containment ring!
-    const pctHolder = new Container();
-    pctHolder.position.set(restX, restY - 102);
-    pctHolder.alpha = 0;
-    ctx.popupLayer.addChild(pctHolder);
-    tl.to(pctHolder, { alpha: 1, duration: 0.14 }, gaugeStart);
-
-    const pulseInterval = reduced ? 0.34 : 0.64;
+    // The ring and three small lights count shakes, not a made-up probability.
     let cursor = gaugeStart + 0.06;
-
-    for (let s = 0; s < cue.shakes; s += 1) {
-      const targetPct = stepPcts[s] ?? 100;
-      const pulseZoom = 1.41 + s * 0.065; // Progressive Palworld tension creep: 1.41 -> 1.475 -> 1.54!
-      const isFinalSuccessStep = cue.caught && s === cue.shakes - 1;
+    for (let s = 0; s < cue.shakes; s++) {
       const dirSign = s % 2 === 0 ? -1 : 1;
-
-      tl.add(() => {
-        audio.playSfx('ballShake');
-        renderBitmapPercentRow(
-          pctHolder,
-          ctx.vfxAtlas.digits,
-          ctx.captureAtlas.percentGlyph,
-          targetPct,
-          64 / pulseZoom,
-          isFinalSuccessStep ? 'gold' : 'charge',
-        );
-      }, cursor);
-
-      // Pop the percentage readout cleanly on each jump!
-      tl.fromTo(
-        pctHolder.scale,
-        { x: 1.42, y: 1.42 },
-        { x: 1, y: 1, duration: 0.18, ease: 'back.out(2.2)' },
-        cursor,
-      );
-
-      // Sweep radial fill arc smoothly up to targetPct
-      tl.to(
-        arcProg,
-        {
-          pct: targetPct,
-          duration: 0.26,
-          ease: 'power2.out',
-          onUpdate: drawGaugeArc,
-        },
-        cursor,
-      );
-
-      // Creeping camera tension zoom!
-      panCameraToTarget(ctx.cameraRig, tl, cursor, baseX, pulseZoom, 0.26, reduced);
-
-      // Physical sphere rock + squash + contracting energy halo pulse
-      if (!reduced) {
-        tl.to(ballSprite, { rotation: Math.PI * 4 + dirSign * 0.44, duration: 0.09, ease: 'power2.out' }, cursor);
-        tl.to(ballWrap, { x: restX + dirSign * 9, duration: 0.09, ease: 'power2.out' }, cursor);
-        tl.to(ballWrap.scale, { x: 1.12, y: 0.89, duration: 0.07 }, cursor);
-
-        tl.to(ballSprite, { rotation: Math.PI * 4 - dirSign * 0.3, duration: 0.11, ease: 'sine.inOut' }, cursor + 0.09);
-        tl.to(ballWrap, { x: restX - dirSign * 6, duration: 0.11, ease: 'sine.inOut' }, cursor + 0.09);
-        tl.to(ballWrap.scale, { x: 0.94, y: 1.07, duration: 0.09 }, cursor + 0.09);
-
-        tl.to(ballSprite, { rotation: Math.PI * 4, duration: 0.14, ease: 'elastic.out(1, 0.5)' }, cursor + 0.2);
-        tl.to(ballWrap, { x: restX, duration: 0.14, ease: 'power2.out' }, cursor + 0.2);
-        tl.to(ballWrap.scale, { x: 1, y: 1, duration: 0.14 }, cursor + 0.2);
+      const pulseZoom = 1.22 + s * 0.04;
+      tl.add(() => audio.playSfx('ballShake'), cursor);
+      if (ctx.vfxAtlas.chargeStar) {
+        const light = new Sprite(ctx.vfxAtlas.chargeStar);
+        light.anchor.set(0.5);
+        light.position.set(restX + (s - 1) * 40, restY - 85 - (s === 1 ? 10 : 0));
+        light.alpha = 0;
+        light.scale.set(0.03);
+        light.tint = 0xffd65e;
+        ctx.popupLayer.addChild(light);
+        tl.to(light, { alpha: 1, duration: 0.08 }, cursor);
+        tl.to(light.scale, { x: 0.13, y: 0.13, duration: 0.18, ease: 'back.out(2)' }, cursor);
       }
-
+      tl.to(arcProg, { pct: (s + 1) * 30, duration: 0.25, ease: 'power2.out', onUpdate: drawGaugeArc }, cursor);
+      panCameraToTarget(ctx.cameraRig, tl, cursor, baseX, pulseZoom, 0.25, reduced);
+      tl.to(ballSprite, { rotation: Math.PI * 4 + dirSign * 0.42, duration: 0.095, ease: 'power2.out' }, cursor);
+      tl.to(ballWrap, { x: restX + dirSign * 9, duration: 0.095, ease: 'power2.out' }, cursor);
+      tl.to(ballWrap.scale, { x: 1.1, y: 0.91, duration: 0.07 }, cursor);
+      tl.to(ballSprite, { rotation: Math.PI * 4 - dirSign * 0.22, duration: 0.11, ease: 'sine.inOut' }, cursor + 0.095);
+      tl.to(ballWrap, { x: restX - dirSign * 5, duration: 0.11, ease: 'sine.inOut' }, cursor + 0.095);
+      tl.to(ballWrap.scale, { x: 0.95, y: 1.06, duration: 0.09 }, cursor + 0.095);
+      tl.to(ballSprite, { rotation: Math.PI * 4, duration: 0.14, ease: 'power1.out' }, cursor + 0.205);
+      tl.to(ballWrap, { x: restX, duration: 0.14, ease: 'power1.out' }, cursor + 0.205);
+      tl.to(ballWrap.scale, { x: 1, y: 1, duration: 0.14 }, cursor + 0.205);
       if (sealRing) {
         tl.to(sealRing, { rotation: (s + 1) * Math.PI * 0.68, duration: 0.34, ease: 'power2.out' }, cursor);
-        tl.fromTo(
-          sealRing.scale,
-          { x: 0.56, y: 0.56 },
-          { x: 0.41, y: 0.41, duration: 0.24, ease: 'power2.out' },
-          cursor,
-        );
+        tl.fromTo(sealRing.scale, { x: 0.5, y: 0.5 },
+          { x: 0.41, y: 0.41, duration: 0.24, ease: 'power2.out', immediateRender: false }, cursor);
       }
-
-      spawnRadialMotes(
-        ctx.vfxLayer,
-        tl,
-        cursor + 0.02,
-        restX,
-        restY,
-        palette.hex,
-        Math.max(6, Math.round(10 * particleScale)),
-        76,
-        true,
-        useAddBlend,
-      );
-
-      cursor += pulseInterval;
+      cursor += 0.43 + s * 0.08;
     }
-
-    // Dramatic breath-hold stillness right before verdict!
-    const verdictAt = cursor + (reduced ? 0.08 : 0.24);
-
-    // =========================================================================
-    // Beat 6A: SUCCESS / LOCKED VERDICT (`caught === true`)
-    // =========================================================================
+    const verdictAt = cursor + 0.09;
+    if (ctx.popupLayer.children.length > 0) {
+      tl.to(ctx.popupLayer.children.slice(), { alpha: 0, duration: 0.13 }, verdictAt);
+    }
     if (cue.caught) {
-      if (!reduced) {
-        const strobe = new Graphics();
-        strobe.rect(-460, -280, STAGE_W + 920, STAGE_H + 560).fill({ color: 0xfffbeb, alpha: 0.72 });
-        if (useAddBlend) strobe.blendMode = 'add';
-        strobe.alpha = 0;
-        ctx.cinemaLayer.addChild(strobe);
-        tl.set(strobe, { alpha: 1 }, verdictAt);
-        tl.to(strobe, { alpha: 0, duration: 0.12, ease: 'power2.out' }, verdictAt + 0.03);
-      }
-
       tl.add(() => {
         audio.playSfx('catchSuccess');
+        cue.onWelcome();
         arcProg.color = 0xfacc15;
         arcProg.pct = 100;
         drawGaugeArc();
-        renderBitmapPercentRow(
-          pctHolder,
-          ctx.vfxAtlas.digits,
-          ctx.captureAtlas.percentGlyph,
-          100,
-          72 / 1.48,
-          'gold',
-        );
       }, verdictAt);
-
-      // Lock ball with celebratory pop + golden 5-star crown burst (`cap_star_burst.png`)!
-      tl.to(ballWrap.scale, { x: 1.24, y: 1.24, duration: 0.09, ease: 'back.out(2.2)' }, verdictAt);
-      tl.to(ballWrap.scale, { x: 1.04, y: 1.04, duration: 0.14 }, verdictAt + 0.09);
-
-      if (ctx.captureAtlas.starBurst) {
-        const stars = new Sprite(ctx.captureAtlas.starBurst);
-        stars.anchor.set(0.5, 0.88);
-        stars.position.set(restX, restY - 14);
-        stars.scale.set(0.18);
-        stars.alpha = 0;
-        ctx.vfxLayer.addChild(stars);
-        tl.set(stars, { alpha: 1 }, verdictAt);
-        tl.to(stars.scale, { x: 0.78, y: 0.78, duration: 0.24, ease: 'back.out(2.1)' }, verdictAt);
-        tl.to(stars, { y: restY - 26, duration: 0.56, ease: 'power1.out' }, verdictAt + 0.18);
-        tl.to(stars, { alpha: 0, duration: 0.28 }, verdictAt + 0.76);
-      }
-
+      tl.to(ballWrap.scale, { x: 1.21, y: 1.21, duration: 0.085, ease: 'power2.out' }, verdictAt);
+      tl.to([ballWrap, ballShadow, arcGfx], { alpha: 0, duration: 0.15 }, verdictAt + 0.09);
       if (sealRing) {
-        tl.to(sealRing.scale, { x: 0.62, y: 0.62, duration: 0.32, ease: 'power2.out' }, verdictAt);
-        tl.to(sealRing, { alpha: 0, duration: 0.3 }, verdictAt + 0.32);
+        tl.to(sealRing.scale, { x: 0.62, y: 0.62, duration: 0.25, ease: 'power2.out' }, verdictAt);
+        tl.to(sealRing, { alpha: 0, duration: 0.2 }, verdictAt + 0.1);
       }
-      tl.to(arcGfx, { alpha: 0, duration: 0.26 }, verdictAt + 0.34);
-
-      spawnRadialMotes(
-        ctx.vfxLayer,
-        tl,
-        verdictAt,
-        restX,
-        restY - 12,
-        0xfde047,
-        Math.max(12, Math.round(26 * particleScale)),
-        155,
-        false,
-        useAddBlend,
-      );
-
-      // Crisp `收服成功！` calligraphy banner above stars
-      const winStamp = new Text({
-        text: `收服成功！`,
-        style: new TextStyle({
-          fontFamily: "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
-          fontSize: 44,
-          fontWeight: '900',
-          fontStyle: 'italic',
-          fill: '#FFE55C',
-          stroke: { color: '#5E1A04', width: 9, join: 'round' },
-          dropShadow: { color: '#000000', alpha: 0.85, blur: 6, distance: 4 },
-        }),
-      });
-      winStamp.anchor.set(0.5, 0.5);
-      winStamp.position.set(restX, restY - 166);
-      winStamp.scale.set(0.4);
-      winStamp.alpha = 0;
-      ctx.popupLayer.addChild(winStamp);
-      tl.set(winStamp, { alpha: 1 }, verdictAt + 0.04);
-      tl.to(winStamp.scale, { x: 0.78, y: 0.78, duration: 0.2, ease: 'back.out(2.2)' }, verdictAt + 0.04);
-      tl.to(pctHolder, { y: restY - 116, alpha: 0, duration: 0.26 }, verdictAt + 0.78);
-      tl.to(winStamp, { alpha: 0, duration: 0.24 }, verdictAt + 0.86);
-
-      // Gentle camera settle pull-back before handing to captured celebration overlay
-      tl.to(ctx.cameraRig.scale, { x: 1, y: 1, duration: 0.34, ease: 'power2.inOut' }, verdictAt + 0.82);
-      tl.to(ctx.cameraRig, { x: STAGE_W / 2, y: STAGE_H / 2, duration: 0.34, ease: 'power2.inOut' }, verdictAt + 0.82);
-      tl.to(dim, { alpha: 0, duration: 0.28 }, verdictAt + 0.84);
-    }
-
-    // =========================================================================
-    // Beat 6B: BREAKOUT / ESCAPE VERDICT (`caught === false`)
-    // =========================================================================
-    else {
+      welcomePartner(ctx, tl, verdictAt, defender, paletteFilters);
+      tl.to(dim, { alpha: 0, duration: 0.4, ease: 'power2.out' }, verdictAt + 1.01);
+    } else {
       tl.add(() => {
-        audio.playSfx('hitstopBoom');
+        audio.playSfx('hit');
         arcProg.color = 0xef4444;
         drawGaugeArc();
-        renderBitmapPercentRow(
-          pctHolder,
-          ctx.vfxAtlas.digits,
-          ctx.captureAtlas.percentGlyph,
-          stepPcts[stepPcts.length - 1] ?? 50,
-          64 / 1.48,
-          'fail',
-        );
+        if (sealRing) sealRing.tint = 0xef4444;
       }, verdictAt);
-      addShake(ctx.cameraRoot, tl, verdictAt, 14, reduced);
+      addShake(ctx.cameraRoot, tl, verdictAt, 5, !ctx.shake);
 
       // Shatter crimson breakout burst (`cap_break_burst.png`) right on pedestal!
       if (ctx.captureAtlas.breakBurst) {
@@ -1099,12 +881,11 @@ export async function playBattleCaptureChoreography(
       }
 
       if (sealRing) {
-        sealRing.tint = 0xef4444;
         tl.to(sealRing.scale, { x: 0.72, y: 0.72, duration: 0.18 }, verdictAt);
         tl.to(sealRing, { alpha: 0, duration: 0.16 }, verdictAt + 0.04);
       }
       tl.to([arcGfx, ballWrap, ballShadow], { alpha: 0, duration: 0.1 }, verdictAt);
-      tl.to(pctHolder, { y: restY - 72, alpha: 0, duration: 0.24 }, verdictAt + 0.14);
+
 
       spawnRadialMotes(
         ctx.vfxLayer,
@@ -1113,7 +894,7 @@ export async function playBattleCaptureChoreography(
         restX,
         restY,
         0xef4444,
-        Math.max(10, Math.round(22 * particleScale)),
+        Math.max(3, Math.round(18 * particleScale)),
         160,
         false,
         useAddBlend,
