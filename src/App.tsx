@@ -11,6 +11,7 @@ declare global {
 }
 import { HandPaintedIcon } from './components/Icons.tsx';
 import { HomeHud, type ActiveModal } from './components/HomeHud.tsx';
+import type { Invitation } from './features/lantern/trail.ts';
 import { canVisitFestival, festivalProgress } from '../shared/festival.ts';
 import { HD_HEIGHT, HD_WIDTH, computeStageScale } from './engine/stageScale.ts';
 import {
@@ -844,6 +845,8 @@ export default function App() {
   });
 
   const [activeModal, setActiveModal] = useState<AppActiveModal>(null);
+  const [invitation, setInvitation] = useState<{ guest: Invitation; epoch: number } | null>(null);
+  const finishInvite = useCallback(() => setInvitation(null), []);
   const [dialogue, setDialogue] = useState<PendingDialogue | null>(null);
   const [battle, setBattle] = useState<ActiveBattleWrap | null>(null);
   const battleRef = useRef<ActiveBattleWrap | null>(null);
@@ -6724,6 +6727,8 @@ export default function App() {
             <>
               <WorldStage
                 festival={festivalRecord}
+                invitation={invitation?.epoch === slotEntryEpochRef.current ? invitation.guest : undefined}
+                onInvitationSettled={finishInvite}
                 map={currentMap}
                 save={save}
                 activeQuest={activeQuest}
@@ -8027,6 +8032,14 @@ export default function App() {
               {activeModal?.kind === 'lantern' && authUser && !sessionLock && canVisitFestival(save) && (
                 <Festival key={save.createdAt + '-' + save.slotIndex} save={save}
                   version={syncSnap.versions[save.slotIndex]} bridge={authoritativeAction}
+                  canTravel={unlockedSet.has('world_map')}
+                  onMeet={guest => {
+                    if (!festivalRecord?.songs[guest.street] || !canEnterCapture()) return;
+                    if (guest.map !== save.mapId && !unlockedSet.has('world_map')) return;
+                    setInvitation({ guest, epoch: slotEntryEpochRef.current });
+                    setActiveModal(null);
+                    if (guest.map !== save.mapId) travelToMap(guest.map);
+                  }}
                   muted={muted} onToggleMute={handleToggleMute} onClose={() => setActiveModal(null)} />
               )}
 

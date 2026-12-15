@@ -1,3 +1,4 @@
+import { trailHint } from '../features/lantern/trail.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FULL_DEX_ARCHIVE, FULL_DEX_TOTAL } from '../data/fullDexArchive.ts';
 import { ALL_SPECIES, SPECIES, getSpriteAssetPath, getSpriteShinyFilter } from '../data/sprites.ts';
@@ -1212,7 +1213,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   : selected.bio}
               </div>
               <div style={{ fontSize: 12.5, fontWeight: 900, color: '#FFE478' }}>
-                {selected.obtainTip}
+                {trailHint(selected.id) ?? selected.obtainTip}
               </div>
             </div>
           </div>

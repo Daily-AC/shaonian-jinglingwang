@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {
   ArrowLeft, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Music2, RefreshCw,
-  Shield, Users, Volume2, VolumeX, X,
+  Shield, Users, Compass, Volume2, VolumeX, X,
 } from 'lucide-react';
 import type {SaveSlot} from '../../data/types.ts';
 import {getSpecies} from '../../data/sprites.ts';
@@ -18,18 +18,22 @@ import {FestivalSky,type Spark} from './FestivalSky.tsx';
 import {Echo,SoloWatch,TUNE_RULES,type Mood} from './Play.tsx';
 import {Duet} from './Duet.tsx';
 import {Stars} from './Stars.tsx';
+import {TrailBook} from './TrailBook.tsx';
+import type {Invitation} from './trail.ts';
 import {TakePhoto} from './Postcard.tsx';
 import './festival.css';
 
 interface Props {
   save: SaveSlot;
+  canTravel: boolean;
+  onMeet: (invite: Invitation) => void;
   version?: number;
   bridge: AuthoritativeActionBridge;
   muted: boolean;
   onToggleMute: () => void;
   onClose: () => void;
 }
-type View='street'|'echo'|'watch'|'watchIntro'|'duet'|'album'|'win'|'loss'|'pending'|'error';
+type View='trail'|'street'|'echo'|'watch'|'watchIntro'|'duet'|'album'|'win'|'loss'|'pending'|'error';
 const host:Portrait={speciesId:FESTIVAL_REWARD,isShiny:false};
 const greeting=[
   '阿嚏！我把街上的灯吹灭了。跟着灯光敲一敲，把藏起来的电咩咩引出来吧。',
@@ -38,7 +42,7 @@ const greeting=[
 ];
 const plusOne=(variation:number)=>(variation+137+Math.floor(Math.random()*9001))%10000;
 
-export function Festival({save,version,bridge,muted,onToggleMute,onClose}: Props) {
+export function Festival({save,version,bridge,muted,onToggleMute,onClose,canTravel,onMeet}: Props) {
   const root=useRef<HTMLDivElement>(null);
   const book=festivalProgress(save);
   const [view,setView]=useState<View>('street');
@@ -65,7 +69,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose}: Props
   const showMenu=view==='street';
   const success=view==='win';
   const song=view==='echo';
-  const showActors=!isDuet&&!choosing&&view!=='album';
+  const showActors=!isDuet&&!choosing&&view!=='album'&&view!=='trail';
   const sound=useCallback((lamp:Lamp)=>{
     audio.playChime(lamp);setSpark(s=>({lamp,serial:(s?.serial??0)+1}));
   },[]);
@@ -119,6 +123,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose}: Props
           {showMenu&& !choosing?<><X/>回到岛上</>:<><ArrowLeft/>{choosing?'收起':isDuet?'暂离':'回街口'}</>}
         </button>
         <div className="lf-head-right">
+          {showMenu&&canWatch&&<button className="lf-link" onClick={()=>setView('trail')}><Compass/>灯下寻伴</button>}
           {showMenu&&<button className="lf-link" onClick={()=>setView('album')}><BookOpen/>灯会手册</button>}
           <button className="lf-icon" aria-label={muted?'打开声音':'关闭声音'} onClick={onToggleMute}>
             {muted?<VolumeX/>:<Volume2/>}
@@ -159,6 +164,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose}: Props
               :<button className="lf-action lf-secondary" onClick={()=>setChoosing(true)}><RefreshCw/>换个搭档</button>}
           </div>
         </>}
+        {view==='trail'&&<TrailBook save={save} progress={book} street={street} canTravel={canTravel} onMeet={onMeet} back={home}/>}
         {song&&<Echo street={street} {...common}/>}
         {view==='watchIntro'&&<div className="lf-panel">
           <h2>咕噜的守灯挑战</h2>
@@ -192,7 +198,10 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose}: Props
               ?<button className="lf-action" onClick={()=>visit(nextStreet)}>去{STREET_NAMES[nextStreet]}<ChevronRight/></button>
               :<button className="lf-action" onClick={()=>start(performed.kind==='song'?'echo':'watch',true)}>再来一局</button>}
           </div>
-          <button className="lf-plain" onClick={()=>setView('album')}>看看灯会手册</button>
+          <div className="lf-actions">
+            <button className="lf-plain" onClick={()=>setView('trail')}>寻找灯下伙伴</button>
+            <button className="lf-plain" onClick={()=>setView('album')}>看看灯会手册</button>
+          </div>
         </div>}
         {view==='album'&&<div className="lf-panel lf-book">
           <h2>灯会手册</h2>
@@ -217,6 +226,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose}: Props
           </div>
           <div className="lf-actions">
             {canWatch&&<TakePhoto street={street} pair={pair} caption="灯会纪念"/>}
+            {canWatch&&<button className="lf-action lf-secondary" onClick={()=>setView('trail')}><Compass/>灯下寻伴</button>}
             <button className="lf-action" onClick={home}><ChevronLeft/>回街口</button>
           </div>
         </div>}

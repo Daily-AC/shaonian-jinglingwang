@@ -204,3 +204,13 @@
 @media(prefers-reduced-motion:reduce){
   .lf-world *,.lf-world *::before,.lf-world *::after{animation:none!important;transition:none!important}
 }
+
+.lf-trail-tabs,.lf-trail-pets{display:flex;gap:12px;justify-content:center;width:100%}
+.lf-trail-tabs button{border-radius:23px;background:#eed5a4;min-height:50px;min-width:170px;padding:5px 12px;color:#532a1e;font-size:21px}
+.lf-trail-tabs button[aria-pressed=true]{background:#224881;color:#fff8dc}
+.lf-trail-pets button{position:relative;width:148px;display:flex;flex-direction:column;align-items:center;
+  gap:8px;background:#fffdf4;border-radius:16px;border:3px solid #e4b878;padding:4px 0 10px;font-size:20px}
+.lf-trail-pets button[aria-pressed=true]{background:#d5f0ff;border-color:#2b85cf;box-shadow:0 3px 0 #115c9b}
+.lf-trail-pets button>svg{position:absolute;top:7px;right:7px;color:#13714d;background:#aff8cd;border-radius:50%;padding:3px}
+.lf-trail-info b{color:#324c90}
+.lf-trail>span{font-size:17px;color:#6a4519}

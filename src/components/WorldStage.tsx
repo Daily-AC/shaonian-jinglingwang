@@ -1,3 +1,4 @@
+import type { Invitation } from '../features/lantern/trail.ts';
 import type { FestivalProgress } from '../../shared/festival.ts';
 import { makeStreetLights } from './scenes/festivalLights.ts';
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -119,6 +120,8 @@ export interface WorldStageHandle {
 
 export interface WorldStageProps {
   festival?: FestivalProgress | null;
+  invitation?: Invitation;
+  onInvitationSettled?: () => void;
   map: MapDef;
   save: SaveSlot;
   activeQuest: QuestStepDef | null;
@@ -1952,6 +1955,30 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     });
   };
 
+  // A visitor uses an existing roaming position. Keep the tutorial target,
+  // the town's fixed encounter and every visible shiny partner intact.
+  useEffect(() => {
+    const invite = props.invitation;
+    if (!invite || props.disabled || props.map.id !== invite.map) return;
+    const st = stateRef.current;
+    const guestId = 'festival-guest-';
+    const fixed = getGuaranteedWildSpeciesIds(invite.map) ?? [];
+    let index = st.wilds.findIndex(w => w.id.startsWith(guestId));
+    if (index < 0) index = st.wilds.findIndex(w => !w.isShiny && !fixed.includes(w.speciesId));
+    const previous = st.wilds[index];
+    if (previous) {
+      const { speciesId, level } = invite;
+      st.wilds[index] = { ...previous, id: guestId + speciesId, speciesId, level, isShiny: false };
+      getCachedImage(getSpriteAssetPath(speciesId));
+      st.hover = null;
+      st.pending = null;
+      props.onToast?.(getSpecies(speciesId).name + '来赴约了！找一找挂着小灯笼的伙伴。');
+    } else {
+      props.onToast?.('这里有闪光精灵，先遇见它们，再邀请伙伴吧。');
+    }
+    props.onInvitationSettled?.();
+  }, [props.invitation, props.map.id, props.disabled, props.onInvitationSettled, props.onToast]);
+
   // 触发最近可交互对象（供 Space/E 键与外部句柄调用）
   const interactNearest = (): boolean => {
     const st = stateRef.current;
@@ -3551,6 +3578,16 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
               activeRenderer.drawWildOverlay(sceneCtx, w, distToPlayer);
             }
 
+            if (w.id.startsWith('festival-guest-')) {
+              const lantern = getCachedImage('./assets/sprites/festival-lanterns.webp');
+              const x = wHd.x + 32 * s;
+              const y = wHd.y - 76 * s - hop;
+              drawStarSparkle(ctx, x, y, 14 * s, '#FFF7AE');
+              if (lantern.status === 'loaded') {
+                ctx.drawImage(lantern.img, 0, 0, lantern.img.naturalWidth / 3, lantern.img.naturalHeight,
+                  x - 22 * s, y - 21 * s, 44 * s, 44 * s);
+              }
+            }
             if (w.speciesId === sceneCtx.captureGuideSpeciesId) {
               const by = wHd.y - size - 10 * s + Math.sin(st.time * 4.6) * 4 * s;
               ctx.save();
