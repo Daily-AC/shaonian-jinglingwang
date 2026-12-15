@@ -9223,6 +9223,8 @@ export default function App() {
                     saveRef.current = hydrated;
                     setActiveSlotIdx(hydrated.slotIndex);
                     setSave(hydrated);
+                    // A lost action receipt can change both the role and account allowance.
+                    void quotaHookRef.current.refresh();
                   }
                   if (shouldResetTransientWorldUi) {
                     setBattle(null);

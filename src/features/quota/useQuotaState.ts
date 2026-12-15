@@ -108,12 +108,15 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
   const lastRolloverRefetchMsRef = useRef<number>(0);
   const rolloverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
+  const refreshId = useRef(0);
   const onQuotaHitRef = useRef(onQuotaHit);
   const onRolloverRef = useRef(onRollover);
   onQuotaHitRef.current = onQuotaHit;
   onRolloverRef.current = onRollover;
 
   const applyServerSnapshot = useCallback((next: QuotaStateResponse) => {
+    // A later grant or debit wins over any outstanding read of the previous quota.
+    refreshId.current++;
     const clientNow = Date.now();
     anchorRef.current = {
       clientReceivedMs: clientNow,
@@ -155,6 +158,7 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
   }, [enabled]);
 
   const refresh = useCallback(async () => {
+    const request = ++refreshId.current;
     if (!enabled) {
       anchorRef.current = null;
       lastServerDateRef.current = null;
@@ -169,13 +173,13 @@ export function useQuotaState(options: UseQuotaStateOptions = {}): UseQuotaState
     setStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
     try {
       const next = await fetchQuotaState();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || request !== refreshId.current) return;
       applyServerSnapshot(next);
       if (loadCatchupMail) {
         void refreshCatchupMail();
       }
     } catch (err) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || request !== refreshId.current) return;
       if (isApiError(err) && err.status === 401) {
         anchorRef.current = null;
         lastServerDateRef.current = null;
