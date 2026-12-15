@@ -11,7 +11,7 @@ const serverSuites = ['slot-delete', 'retired-slot', 'slot-effects', 'slot-credi
 const serverCommands = ['server/ops/verify-ops.ts', 'server/quota/verify-quota.ts', 'server/verify-bot-diag.ts', 'server/pvp/simulate.ts'];
 const browserSuites = ['ui-gallery', 'ftue-bbox', 'modals-l3', 'collection'];
 
-export async function integrations({ instrumented, counts, out, browser }) {
+export async function integrations({ instrumented, counts, out, browser, v2 }) {
   const runs = resolve('.shots/quality');
   mkdirSync(runs, { recursive: true });
   const temp = mkdtempSync(join(runs, 'isolated-'));
@@ -73,6 +73,17 @@ export async function integrations({ instrumented, counts, out, browser }) {
         throw Error('No observations from ' + name);
       }
       console.log('Passed integration', name);
+    }
+    if (v2) {
+      const runner = join(import.meta.dirname, 'v2-views.mjs');
+      const result = spawnSync(process.execPath, ['--experimental-strip-types', '--import',
+        join(import.meta.dirname, 'hooks.mjs'), runner, join(temp, 'dist'), join(out, 'v2-layout.json')],
+        { cwd: root, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+      write(join(out, 'v2.log'), (result.stdout ?? '') + (result.stderr ?? ''));
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw Error('V2 fixtures failed, see ' + join(out, 'v2.log'));
+      suites.push('v2-dom-geometry');
+      console.log('Passed legacy V2 direct routes');
     }
     return [...serverCommands, ...suites];
   } finally {

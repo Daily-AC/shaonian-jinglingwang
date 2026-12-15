@@ -5,6 +5,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const folder = process.env.ISLAND_INSTRUMENTED;
 const root = process.cwd();
+// Node's component loader needs the public Vite build flags. A test can supply
+// a specific environment with a module hook, without exposing machine settings.
+const vite = 'import.meta.env ??= { DEV: false, PROD: true, MODE: "production", VITE_PROD_LOCKDOWN: "1" };\n';
 const require = createRequire(import.meta.url);
 registerHooks({
   resolve(specifier, context, next) {
@@ -26,14 +29,14 @@ registerHooks({
     }
     const cached = folder && join(folder, file + '.mjs');
     if (cached && existsSync(cached)) {
-      return { format: 'module', shortCircuit: true, source: readFileSync(cached, 'utf8') };
+      return { format: 'module', shortCircuit: true, source: vite + readFileSync(cached, 'utf8') };
     }
     if (file.endsWith('.css')) return { format: 'module', shortCircuit: true, source: '' };
-    if (file.endsWith('.tsx')) {
+    if (file.endsWith('.tsx') || (file.endsWith('.ts') && readFileSync(file, 'utf8').includes('import.meta.env'))) {
       const source = require('esbuild').transformSync(readFileSync(file, 'utf8'), {
-        loader: 'tsx', target: 'es2022', format: 'esm', jsx: 'automatic',
+        loader: file.endsWith('x') ? 'tsx' : 'ts', target: 'es2022', format: 'esm', jsx: 'automatic',
       }).code;
-      return { format: 'module', shortCircuit: true, source };
+      return { format: 'module', shortCircuit: true, source: vite + source };
     }
     return next(url, context);
   },

@@ -17,6 +17,7 @@ const { values, scope, out, targets, suites, all, jobs } = settings('coverage', 
   html: { type: 'boolean' },
   integration: { type: 'boolean' },
   browser: { type: 'boolean' },
+  v2: { type: 'boolean' },
   base: { type: 'string' },
   inspect: { type: 'boolean' },
 });
@@ -57,9 +58,9 @@ if (runTests.status !== 0 || !tests.passed) {
 }
 console.log('Test results', tests);
 let integrationSuites = [];
-if (values.integration || values.browser) {
+if (values.integration || values.browser || values.v2) {
   const { integrations } = await import('./integrations.mjs');
-  integrationSuites = await integrations({ instrumented, counts, out, browser: values.browser });
+  integrationSuites = await integrations({ instrumented, counts, out, browser: values.browser || values.v2, v2: values.v2 });
 }
 const loaded = new Set();
 for (const filename of readdirSync(counts)) {
