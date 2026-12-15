@@ -1,0 +1,63 @@
+div.lf-scorecard-heading { top:12px }
+.lf-scorecard-sheet,.lf-scorecard-actions {
+  position:absolute;left:50%;transform:translateX(-50%);z-index:3;
+  display:flex;align-items:center;justify-content:center;gap:18px;white-space:nowrap;
+}
+.lf-scorecard-sheet { top:405px;flex-direction:column;gap:16px }
+.lf-scorecard-track {
+  display:flex;align-items:center;justify-content:center;gap:5px;min-width:212px;
+  background:linear-gradient(180deg,#121d48f7,#241846f5);padding:11px 13px;
+  border:2px solid #e9d1a7;border-radius:40px;
+  box-shadow:0 3px #192144,inset 0 2px 5px #070925,0 0 0 2px #192144bb;
+}
+.lf-scorecard-track .lf-scorecard-note {
+  position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;padding:0;
+  background:#374469;color:#b8c4ec;border:2px solid #95a6d673;
+  font-size:24px;font-weight:900;line-height:1;text-shadow:none;
+}
+.lf-scorecard-track button::before { content:'';position:absolute;inset:-3px -2px }
+.lf-scorecard-track .lf-scorecard-note[data-tone] {
+  background:linear-gradient(#ffedaf,#ffcc50);color:#4a270a;border-color:#fff7d6;
+  box-shadow:inset 0 -3px #59312522,0 2px #160f35;
+}
+.lf-scorecard-track .lf-scorecard-note[data-tone="1"] { background:linear-gradient(#b2ffe6,#66dcb3);color:#122a43 }
+.lf-scorecard-track .lf-scorecard-note[data-tone="2"] { background:linear-gradient(#ffd5ff,#ed9df2);color:#4b215c }
+.lf-scorecard-track .lf-scorecard-note[data-next=true] { border-color:var(--lf-gold);box-shadow:0 0 9px #ffd56e99 }
+.lf-scorecard-track .lf-scorecard-note[aria-pressed=true],.lf-scorecard-track .lf-scorecard-note[data-current=true] {
+  transform:translateY(-5px);border-color:#fff;box-shadow:0 0 0 3px #ffa32f,0 0 18px #ffe289;
+  animation:lf-scorecard-lift .18s ease-out;
+}
+.lf-scorecard-track[data-won=true] .lf-scorecard-note { animation:lf-scorecard-cheer .45s ease-out }
+@keyframes lf-scorecard-cheer {
+  40% { transform:translateY(-14px);box-shadow:0 0 23px #ffdf74;border-color:white }
+}
+@keyframes lf-scorecard-lift {
+  from{transform:translateY(2px)}
+  55%{transform:translateY(-8px)}
+}
+.lf-scorecard-sheet p {
+  padding:6px 26px;border-radius:28px;background:#101a47ed;text-shadow:var(--lf-type);
+  min-width:244px;font-size:23px;color:#fff6d2;text-align:center;
+}
+.lf-scorecard-actions { bottom:47px }
+.lf-scorecard-paper .lf-scorecard-code {
+  display:block;width:386px;min-height:73px;border:3px solid #93602d;border-radius:20px;
+  background:white;box-shadow:inset 0 4px #ae83b323;padding:8px 14px;
+  color:var(--lf-blue);font-size:36px;font-weight:900;letter-spacing:3px;text-align:center;
+  font-variant-numeric:tabular-nums;user-select:text;-webkit-user-select:text;caret-color:#0d5298;
+}
+.lf-scorecard-code::placeholder { font-size:26px;font-weight:700;letter-spacing:1px;color:#646682 }
+.lf-scorecard-paper .lf-scorecard-code:read-only {
+  font-size:43px;letter-spacing:5px;color:#1456a4;cursor:text;
+}
+.lf-scorecard-paper .lf-scorecard-error { color:#932636 }
+
+/* The festival shares a 1280×720 stage. Use the free space near the lower
+   edge for larger labels and tap targets when the whole stage scales down. */
+@media (max-width:900px), (max-height:460px) {
+  .lf-scorecard-track .lf-scorecard-note,.lf-scorecard-sheet p { font-size:27px }
+  .lf-scorecard-actions button[type="button"] { min-height:74px;font-size:27px }
+  .lf-scorecard-actions button svg { width:29px;height:29px }
+  .lf-scorecard-paper > p { font-size:25px }
+  .lf-scorecard-paper .lf-scorecard-code { font-size:40px }
+}
