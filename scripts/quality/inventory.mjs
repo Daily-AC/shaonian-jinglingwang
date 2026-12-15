@@ -54,3 +54,11 @@ export function settings(name, options = {}) {
   mkdirSync(out, { recursive: true });
   return { values, scope, out, targets, suites, all, jobs };
 }
+
+export function fingerprint(files) {
+  const sha = createHash('sha256');
+  for (const file of [...new Set(files)].sort()) {
+    sha.update(file).update('\0').update(hash(readFileSync(file))).update('\0');
+  }
+  return sha.digest('hex');
+}

@@ -1,7 +1,7 @@
 import { totals } from './totals.mjs';
 // Stryker test runner for the existing node:test suites. One test ID per
 // test file. Each invocation starts a clean process, including module imports.
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { declareClassPlugin, PluginKind } from '@stryker-mutator/api/plugin';
@@ -44,10 +44,20 @@ class NodeProcessRunner {
     if (run.status && /ERR_MODULE_NOT_FOUND|EADDRINUSE|ERR_WORKER_OUT_OF_MEMORY|FATAL ERROR|ERR_UNKNOWN_FILE_EXTENSION/.test(output)) {
       throw Error('Test infrastructure failed: ' + output.slice(-1200));
     }
+    const hits = run.output[3] ? JSON.parse(run.output[3]) : {};
+    if (mutant !== undefined) {
+      if (hits.id !== String(mutant)) throw Error('Cannot verify active mutant ' + mutant);
+      if (!hits.hits) {
+        // A non-deterministic call site may have been covered only in the dry
+        // run. It is never valid to credit a failure before the mutant ran.
+        appendFileSync(join(source, '..', 'unreached.jsonl'), JSON.stringify({ id, mutant }) + '\\n');
+        if (run.status !== 0) throw Error('A suite failed before the mutation ran: ' + id);
+      }
+    }
     return {
       elapsed, ok: run.status === 0,
       details: output.slice(Math.max(0, output.indexOf('not ok')), Math.max(0, output.indexOf('not ok')) + 1200),
-      hits: mutant === undefined && run.output[3] ? JSON.parse(run.output[3]) : {},
+      hits,
     };
   }
   init() {

@@ -11,7 +11,7 @@ import coverage from 'istanbul-lib-coverage';
 import { createInstrumenter } from 'istanbul-lib-instrument';
 import libReport from 'istanbul-lib-report';
 import reports from 'istanbul-reports';
-import { settings, root, read, write, json } from './inventory.mjs';
+import { settings, root, read, write, json, fingerprint } from './inventory.mjs';
 
 const { values, scope, out, targets, suites, all, jobs } = settings('coverage', {
   html: { type: 'boolean' },
@@ -20,6 +20,8 @@ const { values, scope, out, targets, suites, all, jobs } = settings('coverage', 
   base: { type: 'string' },
   inspect: { type: 'boolean' },
 });
+const inputs = [...all, ...suites];
+const start = fingerprint(inputs);
 const run = mkdtempSync(join(out, 'run-'));
 const instrumented = join(run, 'source');
 const counts = join(run, 'counts');
@@ -64,7 +66,9 @@ for (const filename of readdirSync(counts)) {
   const fileHits = read(join(counts, filename));
   for (const [file, hit] of Object.entries(fileHits)) {
     const base = map.fileCoverageFor(file).data;
-    if (base.hash && base.hash !== hit.hash) throw Error('Changed source: ' + file);
+    for (const group of ['s','b','f']) {
+      if (Object.keys(base[group]).length !== Object.keys(hit[group]).length) throw Error('Invalid count map: ' + file);
+    }
     loaded.add(file);
     for (const k of ['s', 'f']) for (const id of Object.keys(base[k])) base[k][id] += hit[k][id];
     for (const [id, arms] of Object.entries(base.b)) {
@@ -74,6 +78,7 @@ for (const filename of readdirSync(counts)) {
 }
 if (loaded.size === 0 || map.files().length !== targets.length) throw Error('Incomplete coverage report.');
 console.log('Loaded %d of %d files. Unloaded files remain in the denominator.', loaded.size, targets.length);
+if (start !== fingerprint(inputs)) throw Error('Project inputs changed during the run.');
 const context = libReport.createContext({ dir: out, coverageMap: map, sourceFinder: (file) => readFileSync(resolve(file), 'utf8') });
 for (const report of ['json', 'json-summary', 'text-summary', 'lcovonly', ...(values.html ? ['html'] : [])]) {
   reports.create(report).execute(context);
@@ -81,7 +86,7 @@ for (const report of ['json', 'json-summary', 'text-summary', 'lcovonly', ...(va
 if (values.base) summarizeDiff(map, changed(values.base, targets), out);
 const summary = map.getCoverageSummary().toJSON();
 const ok = ['lines','statements','functions','branches'].every(k => summary[k].covered === summary[k].total);
-json(join(out, 'run.json'), { scope, targets, suites, tests, integrationSuites, loaded: [...loaded].sort(), unseen: targets.filter(t => !loaded.has(t)), summary, ok });
+json(join(out, 'run.json'), { scope, fingerprint: start, targets, suites, tests, integrationSuites, loaded: [...loaded].sort(), unseen: targets.filter(t => !loaded.has(t)), summary, ok });
 for (const file of targets.filter(() => targets.length < 12)) {
   const data = map.fileCoverageFor(file);
   const missing = data.getUncoveredLines();
@@ -95,4 +100,5 @@ for (const file of targets.filter(() => targets.length < 12)) {
   }
   console.log('Uncovered branch locations:', arms.join(',') || 'none');
 }
+console.log('Coverage target met:', ok, values.inspect ? '(report only)' : '');
 if (!ok && !values.inspect) process.exitCode = 1;

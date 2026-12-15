@@ -8,6 +8,7 @@ import { root, write } from './inventory.mjs';
 
 const serverSuites = ['slot-delete', 'retired-slot', 'slot-effects', 'slot-credits', 'v2-battle-save',
   'story-slots', 'summon-discovery', 'festival', 'lantern-room', 'lantern-scores'];
+const serverCommands = ['server/ops/verify-ops.ts', 'server/quota/verify-quota.ts', 'server/verify-bot-diag.ts', 'server/pvp/simulate.ts'];
 const browserSuites = ['ui-gallery', 'ftue-bbox', 'modals-l3', 'collection'];
 
 export async function integrations({ instrumented, counts, out, browser }) {
@@ -30,6 +31,15 @@ export async function integrations({ instrumented, counts, out, browser }) {
       ISLAND_SOURCE_SERVER: '1', GALLERY_PORT: '45641', FTUE_PORT: '45642', L3_PORT: '45643',
       COLLECTION_PORT: '45644', LANTERN_PORT: '45645',
     };
+    for (const file of serverCommands) {
+      const result = spawnSync(process.execPath, ['--experimental-strip-types', '--import',
+        join(import.meta.dirname, 'hooks.mjs'), file], { cwd: root, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+      const log = join(out, file.split('/').at(-1) + '.log');
+      write(log, (result.stdout ?? '') + (result.stderr ?? ''));
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw Error('Command failed: ' + file + ', see ' + log);
+      console.log('Passed isolated command', file);
+    }
     if (browser) {
       process.env.VITE_ASSET_MIRRORS = '';
       process.env.VITE_CDN_BASE = '';
@@ -64,7 +74,7 @@ export async function integrations({ instrumented, counts, out, browser }) {
       }
       console.log('Passed integration', name);
     }
-    return suites;
+    return [...serverCommands, ...suites];
   } finally {
     rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
   }
