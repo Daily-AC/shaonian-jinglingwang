@@ -149,13 +149,45 @@ export function isWalkableWildPoint(
   return true;
 }
 
+export interface RoadParty {
+  trainer: Point2D;
+  follower: Point2D;
+}
+
+/** All distances below use the map's 960 × 560 world coordinates, not CSS pixels. */
+export function roadFollowerSpot(
+  map: MapDef,
+  trainer: Point2D,
+  facing: 'left' | 'right',
+): Point2D {
+  // The lead is drawn in a 104-unit box beside a 98-unit trainer. Switch
+  // shoulders near the sides of the path or when Bill is standing behind us.
+  const stride = 84;
+  const bounds = map.walkBounds;
+  const behind = trainer.x + (facing === 'right' ? -stride : stride);
+  const blocked = behind < bounds.minX + 12 || behind > bounds.maxX - 70 ||
+    map.npcs.some(npc => Math.hypot((npc.x - behind) / 76, (npc.y - trainer.y) / 112) < 1);
+  const x = blocked ? 2 * trainer.x - behind : behind;
+  // At the left entrance the lantern sits above the path and the home
+  // portal below it. Walk the companion between them.
+  const y = x < 164 ? Math.max(360, Math.min(374, trainer.y - 4)) : trainer.y - 4;
+  return clampToWalkBounds(x, y, bounds);
+}
+
+export function wildPairZone(mapId: MapId, x: number, y: number): ClearanceZone {
+  return { x, y, rx: WILD_PAIR_CLEARANCE_RX, ry: mapId === 'route11' ? 117 : WILD_PAIR_CLEARANCE_RY };
+}
+
 export function buildStaticWildObstacles(
   map: MapDef,
   fellow?: { x: number; y: number } | null,
+  party?: RoadParty,
 ): ClearanceZone[] {
   const zones: ClearanceZone[] = [];
   for (const npc of map.npcs) {
-    zones.push({ x: npc.x, y: npc.y - 44, rx: 96, ry: 96 });
+    zones.push(map.id === 'route11' && party
+      ? { x: npc.x, y: npc.y - 12, rx: 102, ry: 108 }
+      : { x: npc.x, y: npc.y - 44, rx: 96, ry: 96 });
   }
   for (const ds of map.displaySprites ?? []) {
     zones.push({ x: ds.x, y: ds.y, rx: 96, ry: 68 });
@@ -176,9 +208,16 @@ export function buildStaticWildObstacles(
       ry: Math.max(66, portal.radius + 32),
     });
   }
-  // Keep player spawn point (feet at y, nameplate at y - 104) and default follower spot clear on arrival
-  zones.push({ x: map.spawnPoint.x, y: map.spawnPoint.y - 44, rx: 102, ry: 98 });
-  zones.push({ x: map.spawnPoint.x - 46, y: map.spawnPoint.y - 24, rx: 82, ry: 74 });
+  if (map.id === 'route11' && party) {
+    // Re-entered trainers are usually standing where the previous fight
+    // started, well away from the default arrival portal.
+    zones.push({ x: party.trainer.x, y: party.trainer.y - 8, rx: 96, ry: 115 });
+    zones.push({ ...party.follower, rx: 98, ry: 118 });
+    zones.push({ x: 50, y: 244, rx: 96, ry: 113 }); // left lantern and caption
+  } else {
+    zones.push({ x: map.spawnPoint.x, y: map.spawnPoint.y - 44, rx: 102, ry: 98 });
+    zones.push({ x: map.spawnPoint.x - 46, y: map.spawnPoint.y - 24, rx: 82, ry: 74 });
+  }
   if (fellow) {
     zones.push({ x: fellow.x, y: fellow.y - 42, rx: 96, ry: 94 });
   }
@@ -352,8 +391,9 @@ export function resolveWildSpawnAnchors(
   map: MapDef,
   chosen: readonly WildSpawnDef[],
   fellow?: { x: number; y: number } | null,
+  party?: RoadParty,
 ): Array<{ speciesId: string; x: number; y: number }> {
-  const zones = buildStaticWildObstacles(map, fellow);
+  const zones = buildStaticWildObstacles(map, fellow, party);
   const spanX = map.walkBounds.maxX - map.walkBounds.minX;
   const spanY = map.walkBounds.maxY - map.walkBounds.minY;
   const totalSlots = chosen.length;
@@ -367,7 +407,7 @@ export function resolveWildSpawnAnchors(
       map.walkBounds.minX + ((slotIndex + 0.5) / Math.max(1, totalSlots)) * spanX;
     const rawY = def.anchor?.y ?? map.walkBounds.minY + spanY * yFactor;
     const safe = pickClearWildAnchor(rawX, rawY, map, zones);
-    zones.push({ x: safe.x, y: safe.y, rx: WILD_PAIR_CLEARANCE_RX, ry: WILD_PAIR_CLEARANCE_RY });
+    zones.push(wildPairZone(map.id, safe.x, safe.y));
     out.push({ speciesId: def.speciesId, x: safe.x, y: safe.y });
   }
   return out;

@@ -58,8 +58,9 @@ import {
   pickClearWildAnchor,
   pickRespawnWildSpawn,
   sampleWeightedWildSpawns,
-  WILD_PAIR_CLEARANCE_RX,
-  WILD_PAIR_CLEARANCE_RY,
+  roadFollowerSpot,
+  wildPairZone,
+  type RoadParty,
   type ClearanceZone,
 } from '../engine/wildSpawns.ts';
 export { pickRespawnWildSpawn, sampleWeightedWildSpawns };
@@ -869,8 +870,41 @@ type HoverTarget =
   | { kind: 'remote_player'; id: string }
   | null;
 
-function buildStaticWildObstacles(map: MapDef): ClearanceZone[] {
-  return buildBaseStaticWildObstacles(map, FELLOW_TRAINERS[map.id]);
+type RoadState = { px: number; py: number; facing: 'left' | 'right'; wilds: WildEntity[] };
+
+function roadParty(map: MapDef, state: RoadState): RoadParty {
+  const trainer = { x: state.px, y: state.py };
+  return { trainer, follower: roadFollowerSpot(map, trainer, state.facing) };
+}
+
+function buildStaticWildObstacles(map: MapDef, party?: RoadParty): ClearanceZone[] {
+  return buildBaseStaticWildObstacles(map, FELLOW_TRAINERS[map.id], party);
+}
+
+// Free up space only when the trainer has stopped or the map is revealed.
+// Keep unaffected wilds in place and preserve each encounter's click identity.
+function settleRoadWilds(map: MapDef, state: RoadState, snap: boolean): void {
+  const zones = buildStaticWildObstacles(map, roadParty(map, state));
+  const displaced = state.wilds.filter(w => {
+    if (minClearanceRatio(w.anchorX, w.anchorY, zones) < 1 ||
+        minClearanceRatio(w.targetX, w.targetY, zones) < 1) return true;
+    zones.push(wildPairZone(map.id, w.anchorX, w.anchorY), wildPairZone(map.id, w.targetX, w.targetY));
+    return false;
+  });
+  // Wilds at the edges have fewer nearby alternatives. Reserve theirs
+  // first, without sorting the original render and hit-test list.
+  const midX = (map.walkBounds.minX + map.walkBounds.maxX) / 2;
+  displaced.sort((a, b) => Math.abs(b.anchorX - midX) - Math.abs(a.anchorX - midX));
+  for (const w of displaced) {
+    const spot = pickClearWildAnchor(w.anchorX, w.anchorY, map, zones);
+    zones.push(wildPairZone(map.id, spot.x, spot.y));
+    w.anchorX = w.targetX = spot.x;
+    w.anchorY = w.targetY = spot.y;
+    if (snap) {
+      w.x = spot.x;
+      w.y = spot.y;
+    }
+  }
 }
 
 const DEFAULT_WILD_Y_FACTORS = [0.28, 0.72, 0.34, 0.76, 0.48] as const;
@@ -899,7 +933,7 @@ function buildWildEntity(
     map.walkBounds.minX + ((slotIndex + 0.5) / Math.max(1, totalSlots)) * spanX;
   const rawY = def.anchor?.y ?? map.walkBounds.minY + spanY * yFactor;
   const safe = pickClearWildAnchor(rawX, rawY, map, zones);
-  zones.push({ x: safe.x, y: safe.y, rx: WILD_PAIR_CLEARANCE_RX, ry: WILD_PAIR_CLEARANCE_RY });
+  zones.push(wildPairZone(map.id, safe.x, safe.y));
 
   return {
     id:
@@ -921,7 +955,7 @@ function buildWildEntity(
   };
 }
 
-function createWildEntities(map: MapDef): WildEntity[] {
+function createWildEntities(map: MapDef, party?: RoadParty): WildEntity[] {
   if (!map.wildSpawns.length || map.maxVisibleWild <= 0) return [];
   const count = Math.min(map.maxVisibleWild, map.wildSpawns.length);
   // 确保 11 号公路棉棉球（新手捕捉教学）与扇贝镇狒狒头领（Feedback #18）每次进图必刷
@@ -929,7 +963,7 @@ function createWildEntities(map: MapDef): WildEntity[] {
   const chosen = sampleWeightedWildSpawns(map.wildSpawns, count, Math.random, guaranteed);
 
   const list: WildEntity[] = [];
-  const zones = buildStaticWildObstacles(map);
+  const zones = buildStaticWildObstacles(map, party);
   const islandClock = getAuthoritativeIslandClock();
   const isWeekend = islandClock.isWeekend;
 
@@ -1475,7 +1509,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     monkeyTossTimer: 0,
     soakFxAcc: 0,
     stoveSteamAcc: 0,
-    wilds: createWildEntities(props.map),
+    wilds: [] as WildEntity[],
     pending: null as PendingAction,
     hover: null as HoverTarget,
     ripple: null as ClickRipple | null,
@@ -1821,8 +1855,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     st.px = safe.x;
     st.py = safe.y;
-    st.fx = safe.x - 44;
-    st.fy = safe.y;
+    const party = map.id === 'route11' ? roadParty(map, st) : undefined;
+    st.fx = party?.follower.x ?? safe.x - 44;
+    st.fy = party?.follower.y ?? safe.y;
     st.targetX = null;
     st.targetY = null;
     st.waypoints = [];
@@ -1832,7 +1867,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     st.walkTimer = 0;
     st.inHotSpring = Boolean(map.hotSpringRect && inRect(safe.x, safe.y, map.hotSpringRect));
     st.hotSpringAcc = 0;
-    st.wilds = createWildEntities(map);
+    st.wilds = createWildEntities(map, party);
     st.ripple = null;
     st.keys.clear();
     engagedWildRef.current = null;
@@ -1893,9 +1928,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     if (!nextDef) return;
 
-    const zones = buildStaticWildObstacles(map);
+    const road = map.id === 'route11' ? roadParty(map, st) : undefined;
+    const zones = buildStaticWildObstacles(map, road);
     for (const other of others) {
-      zones.push({ x: other.anchorX, y: other.anchorY, rx: 108, ry: 58 });
+      zones.push(road ? wildPairZone(map.id, other.anchorX, other.anchorY)
+        : { x: other.anchorX, y: other.anchorY, rx: 108, ry: 58 });
     }
     wildRespawnSeqRef.current += 1;
     const isWeekend = getAuthoritativeIslandClock().isWeekend;
@@ -2327,6 +2364,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         st.fpsAcc = 0;
       }
 
+      const wasDisabled = st.wasDisabled;
       if (p.disabled) {
         st.keys.clear();
         if (touchJoyRef.current.pointerId !== null) {
@@ -2525,6 +2563,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       } else {
         st.walkSeqIdx = 0;
         st.walkTimer = 0;
+      }
+      if (p.map.id === 'route11' && !p.disabled && !isMoving && !st.pending && (st.moving || wasDisabled)) {
+        settleRoadWilds(p.map, st, wasDisabled);
       }
       st.moving = isMoving;
 
@@ -2725,12 +2766,13 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
 
       // 4. 跟随精灵弹性阻尼追踪（泡汤时乖乖在木梯平台边守护！）
+      const road = p.map.id === 'route11' ? roadParty(p.map, st) : undefined;
       const desiredFx = isSoakingActive
         ? HOT_SPRING_FOLLOWER_DECK_POS.x
-        : st.px + (st.facing === 'right' ? -44 : 44);
+        : road?.follower.x ?? st.px + (st.facing === 'right' ? -44 : 44);
       const desiredFy = isSoakingActive
         ? HOT_SPRING_FOLLOWER_DECK_POS.y
-        : st.py + (st.dirY === 'b' ? 12 : -4);
+        : road?.follower.y ?? st.py + (st.dirY === 'b' ? 12 : -4);
       const fLerp = 1 - Math.exp(-5.4 * dt);
       const prevFx = st.fx;
       const prevFy = st.fy;
@@ -2751,14 +2793,19 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           w.waitTimer -= dt;
           if (w.waitTimer <= 0) {
             w.waitTimer = 1.8 + Math.random() * 2.6;
-            const patrolZones = buildStaticWildObstacles(p.map);
+            const patrolZones = buildStaticWildObstacles(p.map, road);
             for (const other of st.wilds) {
               if (other.id !== w.id) {
-                patrolZones.push({ x: other.anchorX, y: other.anchorY, rx: 104, ry: 78 });
+                if (road) {
+                  patrolZones.push(wildPairZone(p.map.id, other.anchorX, other.anchorY));
+                  patrolZones.push(wildPairZone(p.map.id, other.targetX, other.targetY));
+                } else {
+                  patrolZones.push({ x: other.anchorX, y: other.anchorY, rx: 104, ry: 78 });
+                }
               }
             }
             const baseRatio = minClearanceRatio(w.anchorX, w.anchorY, patrolZones);
-            const minAllowed = Math.min(0.88, baseRatio * 0.92);
+            const minAllowed = road ? 1 : Math.min(0.88, baseRatio * 0.92);
             let chosen = { x: w.anchorX, y: w.anchorY };
             for (let attempt = 0; attempt < 4; attempt += 1) {
               const ang = Math.random() * Math.PI * 2;
@@ -2779,7 +2826,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
             w.targetY = chosen.y;
           }
         } else {
-          const spd = 28 * dt;
+          const spd = (road && d > 16 ? Math.min(140, 28 + (d - 16) * 4) : 28) * dt;
           w.x += (dx / d) * Math.min(spd, d);
           w.y += (dy / d) * Math.min(spd, d);
           if (Math.abs(dx) > 1) w.facing = dx < 0 ? 'left' : 'right';
