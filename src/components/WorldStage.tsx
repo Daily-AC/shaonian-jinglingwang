@@ -1,3 +1,5 @@
+import type { FestivalProgress } from '../../shared/festival.ts';
+import { makeStreetLights } from './scenes/festivalLights.ts';
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { isPrivateSoloMap, type RemotePlayerState } from '../../shared/protocol.ts';
 import type {
@@ -116,6 +118,7 @@ export interface WorldStageHandle {
 }
 
 export interface WorldStageProps {
+  festival?: FestivalProgress | null;
   map: MapDef;
   save: SaveSlot;
   activeQuest: QuestStepDef | null;
@@ -2235,6 +2238,8 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     let lastTs = performance.now();
     let lastDrawTs = 0;
     let disabledFrameDrawn = false;
+    const drawFestival = makeStreetLights();
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     const scheduleNext = () => {
       if (disposed || document.hidden) {
@@ -2817,6 +2822,12 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         grad.addColorStop(1, '#79C455');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, HD_WIDTH, HD_HEIGHT);
+      }
+
+      if (p.festival?.songs[0]) {
+        const here = worldToHd(st.px, st.py);
+        drawFestival(ctx, p.save, p.festival, here.x, here.y, st.time, dt,
+          perf.reduceParticles || reduceMotion.matches, getCachedImage);
       }
 
       // 精灵庄园：左侧发光石台八芒星魔法阵（与 map_manor.jpg 像素对齐！）

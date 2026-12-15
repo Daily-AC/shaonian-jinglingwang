@@ -6716,6 +6716,7 @@ export default function App() {
           {screen === 'world' && save && (
             <>
               <WorldStage
+                festival={festivalRecord}
                 map={currentMap}
                 save={save}
                 activeQuest={activeQuest}

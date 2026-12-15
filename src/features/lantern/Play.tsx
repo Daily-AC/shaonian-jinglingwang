@@ -13,13 +13,12 @@ interface PlayProps {
   onEnd: (result: FestivalPlay) => void;
   sound: Sound;
   mood: (n: Mood) => void;
-  back: () => void;
 }
 
 export const TUNE_RULES = ['照着亮灯的顺序敲', '从最后一盏往回敲', '星月互换，叶灯不变'];
 const TUNE_HINTS = ['留意发光的灯，还有它的声音。', '桥下有倒影，最后亮的灯要第一个敲。', '看见星灯敲月灯，看见月灯敲星灯。叶灯照常敲。'];
 
-export function Echo({street,variation,petUid,onEnd,sound,mood,back}: PlayProps & {street: Street}) {
+export function Echo({street,variation,petUid,onEnd,sound,mood}: PlayProps & {street: Street}) {
   const [round,setRound]=useState(0);
   const [step,setStep]=useState<'show'|'respond'|'miss'|'next'>('show');
   const [lit,setLit]=useState<Lamp|null>(null);
@@ -122,7 +121,6 @@ export function Echo({street,variation,petUid,onEnd,sound,mood,back}: PlayProps 
       })}
     </div>
     <div className="lf-console">
-      <button className="lf-link" onClick={back}>回街口</button>
       <div className="lf-message" role="status">{line}</div>
       <button className="lf-tool" disabled={step!=='respond'} onClick={replay}><RotateCcw/>再听</button>
       <button className="lf-tool" aria-pressed={guide} onClick={()=>setGuide(v=>!v)}><Lightbulb/>{guide?'收起提示':'提示'}</button>
@@ -151,7 +149,7 @@ export function WatchBoard({seed,moves,mine,theirs,onTap,busy,pair,extra}:{
   </>;
 }
 
-export function SoloWatch({variation,petUid,sound,mood,onEnd,back,onLoss}:PlayProps&{onLoss:()=>void}) {
+export function SoloWatch({variation,petUid,sound,mood,onEnd,onLoss}:PlayProps&{onLoss:()=>void}) {
   const [turns,setTurns]=useState<LanternMove[]>([]);
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
@@ -173,5 +171,5 @@ export function SoloWatch({variation,petUid,sound,mood,onEnd,back,onLoss}:PlayPr
     },590);
   };
   return <WatchBoard seed={variation} moves={turns} onTap={choose} busy={busy} mine={null}
-    theirs={null} pair={false} extra={<button className="lf-link" onClick={back}>回街口</button>}/>;
+    theirs={null} pair={false} extra={null}/>;
 }

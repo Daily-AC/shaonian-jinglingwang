@@ -32,7 +32,7 @@ interface Props {
 type View='street'|'echo'|'watch'|'watchIntro'|'duet'|'album'|'win'|'loss'|'pending'|'error';
 const host:Portrait={speciesId:FESTIVAL_REWARD,isShiny:false};
 const greeting=[
-  '阿嚏！我把街上的灯吹灭了。你能跟着电咩咩敲一遍吗？',
+  '阿嚏！我把街上的灯吹灭了。跟着灯光敲一敲，把藏起来的电咩咩引出来吧。',
   '萤火虫把灯谱藏进了倒影。咱们从最后一盏开始敲。',
   '摘星台的星星和月亮换了位。星灯敲月，月灯敲星，叶灯照旧。',
 ];
@@ -101,7 +101,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose}: Props
       audio.playSfx('victoryFanfare');
     }finally{settling.current=false}
   };
-  const common={petUid:partner?.uid??'',variation,onEnd:finish,sound,mood:setMood,back:home};
+  const common={petUid:partner?.uid??'',variation,onEnd:finish,sound,mood:setMood};
   const headline=(!earned&&street===0)?'春雷市停电了':STREET_NAMES[street];
   const totalStars=book.songs.reduce((v,n)=>v+n,0)+book.watch;
   const fallback=!partner||!bridge.enabled;
@@ -150,7 +150,7 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose}: Props
               {STREET_NAMES[i]}<Stars count={book.songs[i]}/></button>)}
           </nav>}
           <div className="lf-invitation">
-            <p>{earned?(street===0?'咕噜学会看守街灯了。要不要带它找下一处灯火？':'换个搭档，或试试一段新的灯谱。'):greeting[street]}</p>
+            <p>{earned?(street===0?'带电咩咩或静电羚羊回春雷市，看看街灯会怎样回应你的脚步。':'换个搭档，或试试一段新的灯谱。'):greeting[street]}</p>
           </div>
           <div className="lf-actions lf-menu">
             <button className="lf-action lf-secondary" onClick={()=>setView('duet')}><Users/>双人守灯</button>
@@ -180,12 +180,12 @@ export function Festival({save,version,bridge,muted,onToggleMute,onClose}: Props
         {success&&receipt&&performed&&<div className="lf-panel lf-complete" data-completed={performed.kind}>
           <Stars count={receipt.stars}/>
           <h2>{performed.kind==='watch'?'守住了九格灯火！':STREET_NAMES[street]+'亮起来了！'}</h2>
-          <p>{receipt.joined==='party'?'电咩咩偷偷跟了上来，已经加入随身队伍。':
+          <p>{receipt.joined==='party'?'电咩咩加入了随身队伍。带它去春雷市，走过的街灯会一盏盏亮起来。':
             receipt.joined==='storage'?'随身队伍满了。电咩咩已经在精灵仓库等你。':
             performed.kind==='song'&&street===0&&receipt.first?'你熟悉的伙伴认出了这阵风铃声。它的等级和培养都保留着。':
             receipt.newPortrait?currentPetName+'在灯会手册里留下了脚印。':'本次获得 '+receipt.stars+' 颗星，最好记录是 '+receipt.best+' 颗星。'}</p>
           {performed.kind==='song'&&receipt.first&&nextStreet!==null&&<p>通往{STREET_NAMES[nextStreet]}的路也亮了。</p>}
-          {performed.kind==='song'&&receipt.first&&street===2&&<p>三条街灯火相连，咕噜愿意陪你一起旅行了。</p>}
+          {performed.kind==='song'&&receipt.first&&street===2&&<p>三条街都亮了！回到春雷市，咕噜会跟着你一起走。</p>}
           <div className="lf-actions">
             <TakePhoto street={street} pair={pair} caption={performed.kind==='watch'?'守灯之夜':'灯下初见'}/>
             {performed.kind==='song'&&nextStreet!==null&&book.songs[nextStreet]===0
