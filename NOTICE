@@ -2,9 +2,18 @@
 
 本项目为**非商业、无盈利、无付费入口**的粉丝怀旧学习与游戏历史档案保存项目，不同类别的文件适用不同的许可协议与版权边界：
 
-## 1. 原创源代码（MIT License）
-- 适用范围：`src/`、`server/`、`shared/`、`scripts/`、`tests/`、`.github/`、`Dockerfile`、`vite.config.ts` 等原创程序代码与配置。
-- 许可协议：见根目录 [LICENSE](LICENSE)（MIT License）。
+## 1. 原创源代码（PolyForm Noncommercial 1.0.0）
+
+本版本在 `src/`、`server/`、`shared/`、`scripts/`、`tests/`、`.github/`、`Dockerfile`、`vite.config.ts` 等处的原创程序代码与配置采用 [PolyForm Noncommercial 1.0.0](LICENSE)。第三方代码、依赖及另有许可标注的内容按各自许可处理。
+
+欢迎出于非商业目的学习、修改、部署和分享。该许可不授权以营利为目的出售本版本的源码、打包游戏或修改版，也不授权用这些代码经营收费游戏服。具体范围以许可原文为准。
+
+分发本版本的代码或其修改版时，请一并提供 [许可全文](LICENSE) 或 https://polyformproject.org/licenses/noncommercial/1.0.0 ，并原样附上以下两行声明。
+
+Required Notice: Copyright (c) 2026 e0_7 (Daily-AC) and contributors
+Required Notice: 《少年精灵王》粉丝复刻项目可在 https://snjlw.z10.dev/ 免费游玩，项目方未授权任何人代售本站访问资格。
+
+此前按 MIT 许可发布的代码仍可按当时的条款使用。请查阅对应版本的 LICENSE 和 NOTICE。代码许可不代表项目方授权他人代收费用，也不授予原作或第三方素材的权利。
 
 ## 2. 原创考古文档与结构化规格（CC BY-NC-SA 4.0）
 - 适用范围：`research/bible/`、`research/spec/`、`research/*.md`、`docs/`、`agents/` 等由社区整理的原创考据文本与结构化 JSON/TS 规格。

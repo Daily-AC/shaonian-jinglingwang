@@ -1,17 +1,20 @@
-# 少年精灵王 · 开源复刻与考古档案馆（Sinomon Master）
+# 少年精灵王 · 非商业复刻与考古档案馆（Sinomon Master）
 
 [![CI](https://github.com/Daily-AC/shaonian-jinglingwang/actions/workflows/ci.yml/badge.svg)](https://github.com/Daily-AC/shaonian-jinglingwang/actions/workflows/ci.yml)
 [![QQ 交流群](https://img.shields.io/badge/QQ%E7%BE%A4-1135863747-12B7F5?logo=tencentqq&logoColor=white)](https://qm.qq.com/q/NVC2FlW1iY)
-[![Code License: MIT](https://img.shields.io/badge/Code-MIT-blue.svg)](LICENSE)
+[![Code License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/Code-PolyForm%20Noncommercial%201.0.0-blue.svg)](LICENSE)
 [![Research License: CC BY-NC-SA 4.0](https://img.shields.io/badge/Research-CC%20BY--NC--SA%204.0-orange.svg)](NOTICE)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933.svg)](package.json)
 
-> **我们的童年，值得被更多人一起保存与维护。**
+> **[免费游玩 · snjlw.z10.dev](https://snjlw.z10.dev/)**
+>
+> 这是玩家自发制作的免费复刻版。注册和游玩无需付费，也不需要购买网址、账号或激活码。我们没有授权任何人代售。
+>
+> 如果你为进入本站付过钱，请保留商品截图、聊天记录和订单，向交易平台申请退款并举报。
 >
 > 本项目是对 2012–2014 年经典中文 Flash 精灵收集页游 **《少年精灵王》（趣丸岛物语）** 的非商业怀旧复刻与全网一手考古档案馆。
 > 无论你是还记得某只精灵/某句剧情的老玩家、手里留着老截图/录屏/SWF 的收藏者、画师，还是擅长传统开发或 AI Coding 的开发者，都欢迎一起加入，让任何想复刻它的人都能在这里直接找到资料、规格与可运行底座。
 
-- **在线试玩**：[https://snjlw.z10.dev](https://snjlw.z10.dev)
 - **更新公告**：[https://snjlw.z10.dev/updates](https://snjlw.z10.dev/updates)
 - **玩家与开发交流 QQ 群**：[少年精灵王复刻（`1135863747`）](https://qm.qq.com/q/NVC2FlW1iY)
 - **考古资料总览**：[research/README.md](research/README.md)（含 519 MB 原始录屏/站点归档/贴吧原图 [GitHub Release 下载](https://github.com/Daily-AC/shaonian-jinglingwang/releases/tag/archive-2026-12)）
@@ -164,6 +167,6 @@ node scripts/verify-ftue-bbox.mjs          # 新号 step 0~6 真浏览器 HUD �
 
 ## 许可与版权声明
 
-- **原创源代码**（`src/`、`server/`、`shared/`、`scripts/`、`tests/` 等）：采用 **[MIT License](LICENSE)** 开源。
+- **原创源代码**（`src/`、`server/`、`shared/`、`scripts/`、`tests/` 等）：采用 **[PolyForm Noncommercial 1.0.0](LICENSE)**。源码公开，欢迎非商业学习、改编和分享。分发时请附上许可及 [NOTICE](NOTICE) 中的必要声明。此前按 MIT 许可发布的代码仍适用原条款。
 - **原创考古文档与结构化规格**（`research/bible/`、`research/spec/`、`research/*.md` 等）：采用 **CC BY-NC-SA 4.0**（署名-非商业性使用-相同方式共享）。
 - **第三方与原版 IP 声明**：《少年精灵王》原始游戏名称、世界观、角色/精灵设定及相关历史归档参考资料的著作权归原著作权方（上海西山居趣丸网络科技有限公司 / 相关权利方）所有。本项目为纯非商业、无付费入口的粉丝怀旧研究与学习复刻项目；**如权利人认为任何内容存在侵权，请按 [NOTICE](NOTICE) 中的联系渠道告知，我们将在核实后第一时间配合下架或移除。**
