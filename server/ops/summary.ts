@@ -265,10 +265,15 @@ function safeParseMeta(metaJson: string | null): Record<string, unknown> | null 
   }
 }
 
+function prefixBefore(value: string, delimiter: RegExp): string {
+  const index = value.search(delimiter);
+  return index < 0 ? value : value.slice(0, index);
+}
+
 function normalizeServerErrorText(raw: string): string {
   return raw
     .replace(/https?:\/\/[^\s)'"]+/gi, (url) => {
-      const noQuery = url.split(/[?#]/)[0] ?? '';
+      const noQuery = prefixBefore(url, /[?#]/);
       const segs = noQuery.split('/').filter(Boolean);
       return segs.slice(-2).join('/');
     })
@@ -426,7 +431,7 @@ function normalizeHostLabel(raw: string): string {
       return trimmed.slice(0, 64);
     }
   }
-  return (trimmed.split(/[/?#]/)[0] ?? trimmed).toLowerCase().slice(0, 64);
+  return prefixBefore(trimmed, /[/?#]/).toLowerCase().slice(0, 64);
 }
 
 /** Query daily base rollup rows (`dimension = ''`) for historical trend reporting. */
@@ -450,6 +455,18 @@ export function listDailyRollups(db: DatabaseSync, days = 30): OpsDailyRollupRow
     count: Number(row.count),
     uniqueSessions: Number(row.unique_sessions),
   }));
+}
+
+type StepTotals = { count: number } & ({ sessions: Set<string> } | { uniqueSessions: number });
+
+function buildFtueFunnel(steps: ReadonlyMap<number, StepTotals>): OpsFtueStepStat[] {
+  let previous = 0;
+  return [...steps.entries()].sort(([a], [b]) => a - b).map(([step, stat]) => {
+    const uniqueSessions = 'sessions' in stat ? stat.sessions.size : stat.uniqueSessions;
+    const dropoffRate = previous > 0 ? round4(Math.max(0, (previous - uniqueSessions) / previous)) : null;
+    previous = uniqueSessions;
+    return { step, count: stat.count, uniqueSessions, dropoffRate };
+  });
 }
 
 function buildDailyStatsFromRollup(
@@ -524,19 +541,7 @@ function buildDailyStatsFromRollup(
 
   const zeroClickModals = knownModals.filter((k) => (modalMap.get(k)?.openCount ?? 0) === 0);
 
-  const sortedSteps = [...ftueMap.entries()].sort((a, b) => a[0] - b[0]);
-  const ftueFunnel: OpsFtueStepStat[] = [];
-  for (let i = 0; i < sortedSteps.length; i++) {
-    const pair = sortedSteps[i];
-    if (!pair) continue;
-    const [step, stat] = pair;
-    const prev = i > 0 ? sortedSteps[i - 1]?.[1] : undefined;
-    const dropoffRate =
-      prev && prev.uniqueSessions > 0
-        ? round4(Math.max(0, (prev.uniqueSessions - stat.uniqueSessions) / prev.uniqueSessions))
-        : null;
-    ftueFunnel.push({ step, count: stat.count, uniqueSessions: stat.uniqueSessions, dropoffRate });
-  }
+  const ftueFunnel = buildFtueFunnel(ftueMap);
 
   const quotaHits = [...quotaMap.values()].sort(
     (a, b) => b.count - a.count || a.activityKey.localeCompare(b.activityKey),
@@ -734,23 +739,7 @@ function buildDailyStats(
 
   const zeroClickModals = knownModals.filter((kind) => (modalAcc.get(kind)?.openCount ?? 0) === 0);
 
-  const sortedSteps = [...ftueAcc.entries()].sort((a, b) => a[0] - b[0]);
-  const ftueFunnel: OpsFtueStepStat[] = [];
-  for (let i = 0; i < sortedSteps.length; i++) {
-    const pair = sortedSteps[i];
-    if (!pair) continue;
-    const [step, stat] = pair;
-    const prevCount = i > 0 ? (sortedSteps[i - 1]?.[1].sessions.size ?? 0) : 0;
-    const currCount = stat.sessions.size;
-    const dropoffRate =
-      i > 0 && prevCount > 0 ? round4(Math.max(0, (prevCount - currCount) / prevCount)) : null;
-    ftueFunnel.push({
-      step,
-      count: stat.count,
-      uniqueSessions: currCount,
-      dropoffRate,
-    });
-  }
+  const ftueFunnel = buildFtueFunnel(ftueAcc);
 
   const quotaHits: OpsQuotaHitStat[] = [...quotaAcc.entries()]
     .map(([activityKey, stat]) => ({
@@ -773,7 +762,8 @@ function buildDailyStats(
         host,
         pickCount: stat.pickCount,
         fallbackCount: stat.fallbackCount,
-        hitRate: total > 0 ? round4(stat.pickCount / total) : 0,
+        // Raw host groups are created by one pick or fallback and always have a sample.
+        hitRate: round4(stat.pickCount / total),
         avgLatencyMs,
       };
     })
