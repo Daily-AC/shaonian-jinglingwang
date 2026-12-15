@@ -704,6 +704,12 @@ interface UserTimerRow {
   updated_at: string;
 }
 
+// A SUM over no rows is NULL. Counts and change counts use the same
+// conversion for SQLite numbers and bigints.
+function readCount(value: number | bigint | null | undefined): number {
+  return Number(value ?? 0);
+}
+
 function buildFeedbackSnippet(raw: string, maxChars = 60): string {
   const cleaned = raw.replace(/\s+/g, ' ').trim();
   const chars = Array.from(cleaned);
@@ -712,7 +718,7 @@ function buildFeedbackSnippet(raw: string, maxChars = 60): string {
 }
 
 function buildFeedbackThanksBody(message: string, note: string | null): string {
-  const snippet = buildFeedbackSnippet(message, 60);
+  const snippet = buildFeedbackSnippet(message);
   const noteSentence = note
     ? `我们的处理说明：${note}。`
     : '我们已认真核实并完成处理！';
@@ -1266,7 +1272,7 @@ export class AppDatabase {
     const res = this.db
       .prepare('UPDATE sessions SET replaced_at = ? WHERE user_id = ? AND replaced_at IS NULL')
       .run(nowIso, userId);
-    return Number(res.changes ?? 0);
+    return readCount(res.changes);
   }
 
   listSaveSlots(userId: number): SaveSlotsTuple {
@@ -2713,7 +2719,7 @@ export class AppDatabase {
         eventName: row.event_name,
         count: Number(row.count),
         uniqueSessions: Number(row.unique_sessions),
-        last24hCount: Number(row.last_24h_count ?? 0),
+        last24hCount: readCount(row.last_24h_count),
       };
       byEventMap.set(stat.eventName, stat);
       return stat;
@@ -2766,9 +2772,9 @@ export class AppDatabase {
     return {
       days: clampedDays,
       since: sinceIso,
-      totalEvents: Number(totalsRow?.total_events ?? 0),
-      totalLast24h: Number(totalsRow?.total_last_24h ?? 0),
-      uniqueSessions: Number(totalsRow?.unique_sessions ?? 0),
+      totalEvents: readCount(totalsRow?.total_events),
+      totalLast24h: readCount(totalsRow?.total_last_24h),
+      uniqueSessions: readCount(totalsRow?.unique_sessions),
       byEvent,
       funnel,
       recentClientErrors,
@@ -2985,7 +2991,7 @@ export class AppDatabase {
       `,
       )
       .get(userId, userId) as { cnt: number } | undefined;
-    return Number(row?.cnt ?? 0);
+    return readCount(row?.cnt);
   }
 
   requestFriend(fromUserId: number, targetQuwanId: string): RequestFriendResult {
