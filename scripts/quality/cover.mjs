@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { compile } from './compile.mjs';
+import { coverageGate, fullyCovered } from './thresholds.mjs';
 import { totals } from './totals.mjs';
 import { changed, summarizeDiff } from './changes.mjs';
 import coverage from 'istanbul-lib-coverage';
@@ -19,10 +20,12 @@ const { values, scope, out, targets, suites, all, jobs } = settings('coverage', 
   browser: { type: 'boolean' },
   v2: { type: 'boolean' },
   base: { type: 'string' },
+  gate: { type: 'string' },
   inspect: { type: 'boolean' },
 });
-const inputs = [...all, ...suites];
-const start = fingerprint(inputs);
+const gate = coverageGate(values, scope);
+const diff = values.base ? changed(values.base, targets) : null;
+const start = fingerprint();
 const run = mkdtempSync(join(out, 'run-'));
 const instrumented = join(run, 'source');
 const counts = join(run, 'counts');
@@ -79,15 +82,15 @@ for (const filename of readdirSync(counts)) {
 }
 if (loaded.size === 0 || map.files().length !== targets.length) throw Error('Incomplete coverage report.');
 console.log('Loaded %d of %d files. Unloaded files remain in the denominator.', loaded.size, targets.length);
-if (start !== fingerprint(inputs)) throw Error('Project inputs changed during the run.');
+if (start !== fingerprint()) throw Error('Project inputs changed during the run.');
 const context = libReport.createContext({ dir: out, coverageMap: map, sourceFinder: (file) => readFileSync(resolve(file), 'utf8') });
 for (const report of ['json', 'json-summary', 'text-summary', 'lcovonly', ...(values.html ? ['html'] : [])]) {
   reports.create(report).execute(context);
 }
-if (values.base) summarizeDiff(map, changed(values.base, targets), out);
+const delta = diff ? summarizeDiff(map, diff, out) : undefined;
 const summary = map.getCoverageSummary().toJSON();
-const ok = ['lines','statements','functions','branches'].every(k => summary[k].covered === summary[k].total);
-json(join(out, 'run.json'), { scope, fingerprint: start, targets, suites, tests, integrationSuites, loaded: [...loaded].sort(), unseen: targets.filter(t => !loaded.has(t)), summary, ok });
+const ok = fullyCovered(gate === 'changed' ? delta : summary);
+json(join(out, 'run.json'), { scope, gate, base: diff?.commit, delta, fingerprint: start, targets, suites, tests, integrationSuites, loaded: [...loaded].sort(), unseen: targets.filter(t => !loaded.has(t)), summary, ok });
 for (const file of targets.filter(() => targets.length < 12)) {
   const data = map.fileCoverageFor(file);
   const missing = data.getUncoveredLines();
@@ -101,5 +104,5 @@ for (const file of targets.filter(() => targets.length < 12)) {
   }
   console.log('Uncovered branch locations:', arms.join(',') || 'none');
 }
-console.log('Coverage target met:', ok, values.inspect ? '(report only)' : '');
+console.log('Coverage target met (' + gate + '):', ok, values.inspect ? '(report only)' : '');
 if (!ok && !values.inspect) process.exitCode = 1;

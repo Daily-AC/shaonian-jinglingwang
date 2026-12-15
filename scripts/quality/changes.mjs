@@ -27,7 +27,9 @@ export function changed(base, targets) {
 
 export function summarizeDiff(map, diff, out) {
   const files = {};
-  const totals = {};
+  const totals = Object.fromEntries(['lines', 'statements', 'functions', 'branches'].map(name =>
+    [name, { covered: 0, total: 0 }]));
+
   for (const [file, ranges] of diff.ranges) {
     const matches = (line) => ranges.some(([a, b]) => a <= line && b >= line);
     const hits = map.fileCoverageFor(file);
@@ -36,7 +38,7 @@ export function summarizeDiff(map, diff, out) {
     const count = (metric, line, value) => {
       if (!matches(line)) return;
       const stat = stats[metric] ??= { covered: 0, total: 0 };
-      const total = totals[metric] ??= { covered: 0, total: 0 };
+      const total = totals[metric];
       stat.total++;
       total.total++;
       if (value > 0) {

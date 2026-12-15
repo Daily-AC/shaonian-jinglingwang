@@ -1,0 +1,38 @@
+# 游戏回归与质量检查
+
+在仓库根目录运行。与原五层网并行保留，测试依赖单独锁定。使用 Node 22.18 或更新的 22.x，首次安装执行
+
+```sh
+npm ci --no-audit --no-fund
+npm ci --prefix scripts/quality --ignore-scripts --no-audit --no-fund
+npm run build
+npm run lint -- --max-warnings=0
+node --experimental-strip-types --import ./scripts/quality/hooks.mjs --test --test-concurrency=4 'scripts/quality/**/*.test.mjs'
+```
+
+## 测量范围
+
+全仓包含 `src`、`server`、`shared` 中所有 JS、TS、JSX、TSX，含旧页面、V2、数据表和服务端脚本。声明文件不执行。未加载的文件保留零命中，空模块不会增加分母。Istanbul 在编译前插桩，按整数检查行、语句、函数、分支是否全部执行。
+
+```sh
+node --max-old-space-size=8192 scripts/quality/cover.mjs --v2 --html --jobs 4
+node --max-old-space-size=12288 scripts/quality/mutate.mjs --jobs 4
+```
+
+覆盖率默认运行原有和新增的 Node 测试。`--integration` 加入临时库和服务端验证，`--browser` 再加入本机 Chromium 的注册、首捕、重登、图鉴与弹窗回归，`--v2` 还访问旧版预览页。浏览器只采集已执行的代码，画面仍须独立验收。浏览器回归要求已构建并且检查端口空闲。
+
+变异使用 StrykerJS 的默认变异算子，每个测试文件独立启动 Node。先在未启用变异时运行所有用例，再按实际覆盖选出要重跑的文件。仅统计真实触发后被测试检出的变异，严格要求 `Killed × 100 > 全部变异 × 95`。超时、未覆盖、存活都不计检出。忽略、运行错误或未完成会阻止通过。浏览器脚本的覆盖不会折算为变异检出。
+
+## 与线上版本比较
+
+将基线替换为实际部署提交。下面用 v0.4.13 举例，命令会保留全仓覆盖报告并单独验收变更。
+
+```sh
+base=5b36760916ac9400e8c118bea6df514bb8787d04
+node --max-old-space-size=8192 scripts/quality/cover.mjs --base "$base" --gate changed --v2 --html --jobs 4 --out .shots/quality/release-coverage
+node --max-old-space-size=12288 scripts/quality/mutate.mjs --base "$base" --jobs 4 --out .shots/quality/release-mutation
+```
+
+按 Git 零上下文差异取新增和修改的源代码行。覆盖率按可执行行、语句起点、函数声明和分支各路径的起点归属，变异由 Stryker 依据源文件行范围选择。删除行、类型和 CSS 没有可执行计数。覆盖率仅传 `--base` 时照常检查全仓，`--gate changed` 必须同时指定基线并保留完整文件清单。变异指定 `--base` 时只生成变更范围的变异。
+
+报告在 `.shots/quality` 下，覆盖率看 `run.json`、`coverage-summary.json` 和 `diff.json`，变异看 `result.json` 和 `mutation.json`。按需使用 `--out` 指向新的目录，避免混用旧报告。输入变化、测试失败、跳过或空跑都会报错。`--inspect` 仅观察差距，仍记录是否达标。`--dry` 只验证变异基线。`--file` 与 `--suite` 可重复，用于局部排查，不代表完整版本的结果。

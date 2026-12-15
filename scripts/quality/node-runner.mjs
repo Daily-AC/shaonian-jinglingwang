@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { declareClassPlugin, PluginKind } from '@stryker-mutator/api/plugin';
 import { DryRunStatus, MutantRunStatus, TestStatus } from '@stryker-mutator/api/test-runner';
 import { compile } from './compile.mjs';
-import { write } from './inventory.mjs';
+import { read, write } from './inventory.mjs';
 
 const config = () => JSON.parse(readFileSync(process.env.ISLAND_MUTATION_PLAN, 'utf8'));
 const childHook = join(import.meta.dirname, 'suite-start.mjs');
@@ -92,7 +92,20 @@ class NodeProcessRunner {
     return { status: DryRunStatus.Complete, tests, mutantCoverage: { static: {}, perTest } };
   }
   async mutantRun({ activeMutant, testFilter, timeout, disableBail }) {
-    const files = testFilter ?? this.plan.suites;
+    const files = [...(testFilter ?? this.plan.suites)];
+    // Try quick, frequently exercised suites first. Never discard a covering
+    // suite: a survivor must still pass them all in fresh processes.
+    if (files.length > 1) {
+      if (!this.baseline) {
+        const { tests, perTest } = read(join(this.plan.source, '..', 'dry.json'));
+        this.baseline = new Map(tests.map(t => [t.id, { cost: Math.max(1, t.timeSpentMs), hits: perTest[t.id] }]));
+      }
+      const score = id => {
+        const { hits, cost } = this.baseline.get(id);
+        return Math.sqrt(Math.min(256, hits[activeMutant.id] ?? 1)) / cost;
+      };
+      files.sort((a, b) => score(b) - score(a));
+    }
     if (!files.length) throw Error('Empty test set passed to the runner.');
     const killedBy = [];
     let failureMessage, nrOfTests = 0, duration = 0;

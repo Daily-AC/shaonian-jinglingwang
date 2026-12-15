@@ -55,7 +55,14 @@ export function settings(name, options = {}) {
   return { values, scope, out, targets, suites, all, jobs };
 }
 
-export function fingerprint(files) {
+// Enumerate again at the end. A new module, an edited fixture or a changed
+// loader invalidates the measurement, even if the suite list stayed the same.
+export function fingerprint() {
+  const files = [
+    'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.server.json', 'releases/changelog.json',
+    ...['src', 'server', 'shared', 'tests', 'scripts'].flatMap(walk)
+      .filter(f => /\.(?:[cm]?[jt]sx?|json|css|sql)$/.test(f)),
+  ];
   const sha = createHash('sha256');
   for (const file of [...new Set(files)].sort()) {
     sha.update(file).update('\0').update(hash(readFileSync(file))).update('\0');
