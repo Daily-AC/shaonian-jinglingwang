@@ -22,12 +22,12 @@ const requestId = () =>
     '',
   );
 
-export function useLanternRoom({ slotIndex, version, enabled, onSessionError }: Options) {
+export function useLanternRoom({ slotIndex, version = 0, enabled, onSessionError }: Options) {
   const reportSession = useRef(onSessionError);
   reportSession.current = onSessionError;
   // The selected version is already attached by requestSlotEffect. New autosaves
   // must not tear down the room while the same character is playing.
-  const active = enabled && Number.isSafeInteger(version) && (version ?? 0) > 0;
+  const active = enabled && Number.isSafeInteger(version) && version > 0;
   const [state, setState] = useState<State>(EMPTY);
   const invoke = useRef<(cmd: LanternCommand) => Promise<void>>(async () => {});
 
