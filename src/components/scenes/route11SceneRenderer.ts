@@ -33,18 +33,6 @@ interface MeadowButterfly {
   trimColor: string;
 }
 
-interface GrassTuftDef {
-  x: number;
-  y: number;
-  blades: number;
-  height: number;
-  spread: number;
-  phase: number;
-  tone: 'deep' | 'mid' | 'bright';
-  hasFlower: boolean;
-  flowerColor: string;
-}
-
 interface CloudPuffDef {
   x: number;
   y: number;
@@ -119,198 +107,6 @@ function isNearRoadsideGrass(wx: number, wy: number): boolean {
   return false;
 }
 
-function buildMidgroundGrassTufts(): GrassTuftDef[] {
-  const flowerColors = ['#FFF6C7', '#FF99AD', '#FFE169', '#FFFFFF'];
-  const tufts: GrassTuftDef[] = [];
-  // Upper-left stone wall & flower border (behind walking trail)
-  const leftEdge: Array<[number, number]> = [
-    [218, 326],
-    [262, 318],
-    [308, 308],
-    [448, 286],
-    [504, 274],
-    [562, 260],
-    [618, 245],
-  ];
-  leftEdge.forEach(([x, y], i) => {
-    tufts.push({
-      x,
-      y,
-      blades: 3,
-      height: 18 + (i % 3) * 4,
-      spread: 14,
-      phase: x * 0.03,
-      tone: i % 2 === 0 ? 'mid' : 'bright',
-      hasFlower: i % 2 === 0,
-      flowerColor: flowerColors[i % flowerColors.length],
-    });
-  });
-
-  // Upper-right fence grass edge
-  const rightEdge: Array<[number, number]> = [
-    [960, 176],
-    [1018, 198],
-    [1078, 224],
-    [1142, 250],
-    [1208, 276],
-  ];
-  rightEdge.forEach(([x, y], i) => {
-    tufts.push({
-      x,
-      y,
-      blades: 3,
-      height: 16 + (i % 2) * 5,
-      spread: 13,
-      phase: x * 0.03,
-      tone: i % 2 === 0 ? 'deep' : 'mid',
-      hasFlower: i % 3 === 1,
-      flowerColor: flowerColors[(i + 1) % flowerColors.length],
-    });
-  });
-
-  return tufts;
-}
-
-function buildForegroundGrassTufts(): GrassTuftDef[] {
-  const flowerColors = ['#FFF7CC', '#FF8DA6', '#FFE259', '#F8FAFC'];
-  const tufts: GrassTuftDef[] = [];
-
-  // Lush left foreground meadow & bush silhouettes
-  for (let i = 0; i < 11; i += 1) {
-    const x = -12 + i * 44;
-    const y = HD_HEIGHT + 4 - (i < 4 ? 14 - i * 2 : 0);
-    tufts.push({
-      x,
-      y,
-      blades: 4,
-      height: 36 + (i % 3) * 10,
-      spread: 24,
-      phase: x * 0.03,
-      tone: i % 3 === 0 ? 'deep' : i % 3 === 1 ? 'mid' : 'bright',
-      hasFlower: i % 2 === 0,
-      flowerColor: flowerColors[i % flowerColors.length],
-    });
-  }
-
-  // Low subtle roadside blades along center-bottom edge (keeps trail & sign open)
-  for (let i = 0; i < 7; i += 1) {
-    const x = 472 + i * 58;
-    const y = HD_HEIGHT + 6;
-    tufts.push({
-      x,
-      y,
-      blades: 3,
-      height: 22 + (i % 2) * 7,
-      spread: 18,
-      phase: x * 0.03,
-      tone: i % 2 === 0 ? 'mid' : 'bright',
-      hasFlower: i === 1 || i === 4,
-      flowerColor: flowerColors[(i + 2) % flowerColors.length],
-    });
-  }
-
-  // Lush right foreground bush & fence grass silhouettes
-  for (let i = 0; i < 10; i += 1) {
-    const x = 882 + i * 44;
-    const y = HD_HEIGHT + 4 - (i > 6 ? (i - 6) * 6 : 0);
-    tufts.push({
-      x,
-      y,
-      blades: 4,
-      height: 34 + ((i + 1) % 3) * 11,
-      spread: 24,
-      phase: x * 0.03,
-      tone: i % 3 === 0 ? 'bright' : i % 3 === 1 ? 'mid' : 'deep',
-      hasFlower: i % 2 === 1,
-      flowerColor: flowerColors[(i + 1) % flowerColors.length],
-    });
-  }
-
-  return tufts;
-}
-
-function drawGouacheGrassTuft(
-  ctx: CanvasRenderingContext2D,
-  tuft: GrassTuftDef,
-  offsetX: number,
-  time: number,
-  scale = 1,
-): void {
-  const baseX = tuft.x + offsetX;
-  const baseY = tuft.y;
-  const primaryFill =
-    tuft.tone === 'deep'
-      ? '#348E1D'
-      : tuft.tone === 'mid'
-        ? '#4FB828'
-        : '#76D83C';
-  const highlightFill = tuft.tone === 'deep' ? '#54B82E' : '#9BF054';
-
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  for (let b = 0; b < tuft.blades; b += 1) {
-    const t = tuft.blades > 1 ? b / (tuft.blades - 1) - 0.5 : 0;
-    const bx = baseX + t * tuft.spread * scale;
-    const h = tuft.height * (1 - Math.abs(t) * 0.25) * scale;
-    const lean = t * 13 * scale;
-    const sway =
-      (Math.sin(time * 2.1 + tuft.x * 0.03 + b * 0.45) * 6.5 +
-        Math.sin(time * 3.5 + tuft.phase + b) * 1.8) *
-      scale;
-    const tipX = bx + lean + sway;
-    const tipY = baseY - h;
-    const width = (4.8 - Math.abs(t) * 1.2) * scale;
-
-    ctx.beginPath();
-    ctx.moveTo(bx - width, baseY + 2);
-    ctx.quadraticCurveTo(bx + lean * 0.35 + sway * 0.45 - width * 0.3, baseY - h * 0.56, tipX, tipY);
-    ctx.quadraticCurveTo(bx + lean * 0.5 + sway * 0.35 + width * 0.5, baseY - h * 0.48, bx + width, baseY + 2);
-    ctx.closePath();
-
-    ctx.fillStyle = b === Math.floor(tuft.blades / 2) ? highlightFill : primaryFill;
-    ctx.fill();
-    ctx.lineWidth = 1.9 * scale;
-    ctx.strokeStyle = '#1E0B03';
-    ctx.stroke();
-  }
-
-  if (tuft.hasFlower) {
-    const stemSway = Math.sin(time * 2.1 + tuft.x * 0.03 + 0.7) * 5.2 * scale;
-    const fx = baseX + 5 * scale + stemSway;
-    const fy = baseY - tuft.height * 0.84 * scale;
-
-    ctx.beginPath();
-    ctx.moveTo(baseX + 2 * scale, baseY + 1);
-    ctx.quadraticCurveTo(baseX + 3 * scale + stemSway * 0.45, baseY - tuft.height * 0.42 * scale, fx, fy);
-    ctx.lineWidth = 1.8 * scale;
-    ctx.strokeStyle = '#2E6E16';
-    ctx.stroke();
-
-    // 4-petal wildflower head
-    for (let p = 0; p < 4; p += 1) {
-      const ang = (p * Math.PI) / 2 + time * 0.3;
-      const px = fx + Math.cos(ang) * 3.1 * scale;
-      const py = fy + Math.sin(ang) * 3.1 * scale;
-      ctx.beginPath();
-      ctx.arc(px, py, 2.3 * scale, 0, Math.PI * 2);
-      ctx.fillStyle = tuft.flowerColor;
-      ctx.fill();
-      ctx.lineWidth = 1.1 * scale;
-      ctx.strokeStyle = '#1E0B03';
-      ctx.stroke();
-    }
-
-    ctx.beginPath();
-    ctx.arc(fx, fy, 2.0 * scale, 0, Math.PI * 2);
-    ctx.fillStyle = '#F7B728';
-    ctx.fill();
-  }
-
-  ctx.restore();
-}
-
 export function createRoute11SceneRenderer(): SceneHooks & {
   drawWildUnderlay(
     rc: SceneRenderContext,
@@ -324,9 +120,6 @@ export function createRoute11SceneRenderer(): SceneHooks & {
   let nextFootstepIdx = 0;
 
   const wildAlerts = new Map<string, WildAlertState>();
-  const midgroundTufts = buildMidgroundGrassTufts();
-  const foregroundTufts = buildForegroundGrassTufts();
-
   const farClouds: CloudPuffDef[] = [
     { x: 560, y: 42, w: 128, h: 32, speed: 4.5, alpha: 0.22 },
     { x: 860, y: 28, w: 146, h: 34, speed: 3.4, alpha: 0.2 },
@@ -623,9 +416,6 @@ export function createRoute11SceneRenderer(): SceneHooks & {
         ctx.fill();
       }
       ctx.restore();
-
-      // Midground foliage is natively painted in map_route11_ghibli.jpg (no stamped vector triangles)
-      void midgroundTufts;
     },
 
     drawWildUnderlay(
@@ -876,11 +666,6 @@ export function createRoute11SceneRenderer(): SceneHooks & {
         ctx.restore();
       }
       ctx.restore();
-
-      // Foreground grass, flowers & overhanging mushroom-tree canopy are hand-painted in map_route11_ghibli.jpg
-      // (removed stamped vector M-triangles & black-stroked canopy ovals).
-      void foregroundTufts;
-      void drawGouacheGrassTuft;
 
       // Soft warm sunlit canopy vignette framing without blur (subtle parallax breath)
       ctx.save();
