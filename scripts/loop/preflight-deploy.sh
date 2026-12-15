@@ -4,17 +4,15 @@
 # broken changelogs, or failed 5-layer proof net checks.
 #
 # Usage:
-#   ./scripts/loop/preflight-deploy.sh --dry-run                 # Run all local gates without touching prod
+#   ./scripts/loop/preflight-deploy.sh --dry-run --base <sha>    # Review against the verified deployed commit
 #   ./scripts/loop/preflight-deploy.sh --dry-run --allow-branch  # Preflight inside a feature worktree
-#   ./scripts/loop/preflight-deploy.sh                           # Full gate + deploy + live verification
-#   ./scripts/loop/preflight-deploy.sh --skip-ftue               # Skip browser gates (ONLY allowed when no UI files changed)
-#   ./scripts/loop/preflight-deploy.sh --allow-protected         # Skip proof --base protected-file check (authorized exam edits only)
-#   ./scripts/loop/preflight-deploy.sh --allow-untracked progress.md
+#   ./scripts/loop/preflight-deploy.sh --base <sha>              # Full gate + deploy + endpoint checks
+#   ./scripts/loop/preflight-deploy.sh --allow-protected         # Authorized protected-file updates only
 
 set -euo pipefail
 
 usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -23,10 +21,8 @@ cd "$REPO_ROOT"
 
 DRY_RUN=0
 ALLOW_BRANCH=0
-SKIP_FTUE=0
-SKIP_LIVE_CHECK=0
+DEPLOYED_BASE=""
 ALLOW_PROTECTED=0
-ALLOW_UNTRACKED=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -38,25 +34,17 @@ while [[ $# -gt 0 ]]; do
       DRY_RUN=1
       shift
       ;;
+    --base)
+      DEPLOYED_BASE="${2:?missing deployed commit}"
+      shift 2
+      ;;
     --allow-branch)
       ALLOW_BRANCH=1
-      shift
-      ;;
-    --skip-ftue)
-      SKIP_FTUE=1
-      shift
-      ;;
-    --skip-live-check)
-      SKIP_LIVE_CHECK=1
       shift
       ;;
     --allow-protected)
       ALLOW_PROTECTED=1
       shift
-      ;;
-    --allow-untracked)
-      ALLOW_UNTRACKED+=("${2:?missing filename}")
-      shift 2
       ;;
     *)
       echo "Unknown option: $1 (try --help)" >&2
@@ -126,67 +114,38 @@ cleanup_lock() {
 acquire_lock
 trap cleanup_lock EXIT
 
-echo "=== [1/7] Git branch, cleanliness & UI diff scope check ==="
+echo "=== [1/7] Git branch, cleanliness & baseline ==="
 CUR_BRANCH="$(git branch --show-current)"
-HEAD_SHA="$(git rev-parse --short HEAD)"
-PREV_TAG="$(git tag --merged HEAD --sort=-v:refname 'v*.*.*' | head -n 1 || true)"
-if [[ -n "$PREV_TAG" && "$(git rev-parse "${PREV_TAG}^{commit}" 2>/dev/null || true)" == "$(git rev-parse HEAD)" ]]; then
-  PREV_TAG="$(git tag --merged HEAD~1 --sort=-v:refname 'v*.*.*' 2>/dev/null | head -n 1 || true)"
-fi
-BASE_REF="$PREV_TAG"
-if [[ "$CUR_BRANCH" != "$MAIN_BRANCH" ]]; then
-  MB="$(git merge-base "$MAIN_BRANCH" HEAD 2>/dev/null || true)"
-  if [[ -n "$MB" ]]; then
-    BASE_REF="$MB"
-  fi
-fi
-echo "Repo: $REPO_ROOT | Branch: ${CUR_BRANCH:-DETACHED} | HEAD: $HEAD_SHA | Base: ${BASE_REF:-<none>} (tag: ${PREV_TAG:-<none>})"
-
-UI_CHANGED_FILES=""
-if [[ -n "$BASE_REF" ]]; then
-  UI_CHANGED_FILES="$(git diff --name-only "${BASE_REF}..HEAD" -- src/components src/ui src/styles src/features src/v2 src/App.tsx index.html || true)"
-fi
-if [[ -n "$UI_CHANGED_FILES" ]]; then
-  UI_CHANGED_COUNT="$(printf '%s\n' "$UI_CHANGED_FILES" | wc -l | tr -d ' ')"
-  echo "UI files changed since ${BASE_REF}: ${UI_CHANGED_COUNT}"
-  if [[ "$SKIP_FTUE" -eq 1 ]]; then
-    echo "Error: --skip-ftue is forbidden when UI files changed since ${BASE_REF}:" >&2
-    printf '  %s\n' $UI_CHANGED_FILES >&2
-    exit 1
-  fi
-fi
-
+HEAD_SHA="$(git rev-parse HEAD)"
 if [[ "$CUR_BRANCH" != "$MAIN_BRANCH" && "$ALLOW_BRANCH" -eq 0 ]]; then
   echo "Error: deploys must run from '$MAIN_BRANCH' (currently '${CUR_BRANCH:-DETACHED}')." >&2
   exit 1
 fi
 
-DIRTY_LINES=()
-while IFS= read -r line; do
-  [[ -z "$line" ]] && continue
-  status="${line:0:2}"
-  file="${line:3}"
-  if [[ "$status" == "??" ]]; then
-    allowed=0
-    for a in "${ALLOW_UNTRACKED[@]+"${ALLOW_UNTRACKED[@]}"}"; do
-      if [[ "$file" == "$a" ]]; then
-        allowed=1
-        break
-      fi
-    done
-    if [[ "$allowed" -eq 1 ]]; then
-      echo "  (ignoring explicitly allowed untracked file: $file)"
-      continue
-    fi
+check_checkout() {
+  local changes
+  changes="$(git status --porcelain)"
+  if [[ -n "$changes" || "$(git rev-parse HEAD)" != "$HEAD_SHA" || "$(git branch --show-current)" != "$CUR_BRANCH" ]]; then
+    echo "Error: checkout changed or contains uncommitted files. Restart from a clean, stable commit." >&2
+    exit 1
   fi
-  DIRTY_LINES+=("$line")
-done < <(git status --porcelain)
+}
+check_checkout
 
-if [[ "${#DIRTY_LINES[@]}" -gt 0 ]]; then
-  echo "Error: working tree is not clean. Commit/stash or remove changes before deploying:" >&2
-  printf '  %s\n' "${DIRTY_LINES[@]}" >&2
+if [[ -n "$DEPLOYED_BASE" ]]; then
+  BASE_REF="$(git rev-parse --verify --end-of-options "${DEPLOYED_BASE}^{commit}")"
+  if ! git merge-base --is-ancestor "$BASE_REF" "$HEAD_SHA" || [[ "$BASE_REF" == "$HEAD_SHA" ]]; then
+    echo "Error: the deployed base must precede the candidate." >&2
+    exit 1
+  fi
+elif [[ "$CUR_BRANCH" != "$MAIN_BRANCH" ]]; then
+  BASE_REF="$(git merge-base "$MAIN_BRANCH" HEAD)"
+else
+  echo "Error: supply --base <verified deployed commit>. A local version tag alone is not deployment evidence." >&2
   exit 1
 fi
+echo "Branch: $CUR_BRANCH | HEAD: $HEAD_SHA | Base: $BASE_REF"
+git diff --shortstat "$BASE_REF" "$HEAD_SHA"
 
 echo "=== [2/7] Validate releases/changelog.json ==="
 node scripts/loop/validate-changelog.mjs
@@ -212,44 +171,34 @@ if ! command -v proof >/dev/null 2>&1; then
   echo "Error: 'proof' CLI not found in PATH." >&2
   exit 1
 fi
-if [[ -n "$BASE_REF" && "$ALLOW_PROTECTED" -eq 0 ]]; then
+if [[ "$ALLOW_PROTECTED" -eq 0 ]]; then
   echo "Exam integrity check active (--base ${BASE_REF})"
   proof net --all --base "$BASE_REF"
 else
-  if [[ "$ALLOW_PROTECTED" -eq 1 ]]; then
-    echo "Note: --allow-protected specified; skipping proof --base protected-file check."
-  fi
+  echo "Warning: --allow-protected skips proof --base. Verify authorization."
   proof net --all
 fi
 
-if [[ "$SKIP_FTUE" -eq 0 ]]; then
-  echo "=== [5/7] Run real-browser L3 gates (FTUE bbox + UI gallery + Full-modal geometry) ==="
-  node scripts/verify-ftue-bbox.mjs
-  node scripts/verify-ui-gallery.mjs
-  node scripts/verify-modals-l3.mjs
-else
-  echo "=== [5/7] Skipped browser L3 gates (--skip-ftue; verified zero UI diff since ${BASE_REF:-init}) ==="
+echo "=== [5/7] Maintenance browser regressions (fresh and fixture results are separate) ==="
+node scripts/verify-ftue-bbox.mjs
+node scripts/verify-ui-gallery.mjs
+node scripts/verify-modals-l3.mjs
+check_checkout
+
+if [[ "$CUR_BRANCH" != "$MAIN_BRANCH" ]]; then
+  echo "BRANCH_CHECKS_ONLY: local automated checks completed for $HEAD_SHA. No release review or deployment."
+  exit 0
 fi
 
-echo "=== [6/7] Independent ui-ux-reviewer verdict check (Gate B) ==="
-if [[ -n "$UI_CHANGED_FILES" ]]; then
-  if [[ "$DRY_RUN" -eq 0 ]]; then
-    node scripts/loop/record-review-verdict.mjs check
-  else
-    if ! node scripts/loop/record-review-verdict.mjs check; then
-      echo "  [ADVISORY] --dry-run passed automated gates; before real deploy you must obtain"
-      echo "  an independent ui-ux-reviewer PASS verdict for HEAD=${HEAD_SHA}."
-    fi
-  fi
-else
-  echo "No UI files changed since ${BASE_REF:-init}; Gate B screenshot verdict not required."
+echo "=== [6/7] Independent maintenance UI review for the release commit ==="
+if ! node scripts/loop/record-review-verdict.mjs check --base "$BASE_REF"; then
+  echo "RELEASE_BLOCKED: automated checks completed, independent review is missing or invalid." >&2
+  exit 1
 fi
+check_checkout
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-  echo ""
-  echo "PREFLIGHT DRY-RUN PASSED (branch=${CUR_BRANCH:-DETACHED}, head=${HEAD_SHA}, version=${LATEST_VERSION})."
-  echo "To deploy to production from clean main (after user approval):"
-  echo "  ./scripts/loop/preflight-deploy.sh"
+  echo "PREFLIGHT DRY-RUN PASSED (branch=$CUR_BRANCH, head=$HEAD_SHA, version=$LATEST_VERSION). No deployment or announcement."
   exit 0
 fi
 
@@ -261,50 +210,46 @@ fi
 
 SNJLW_SRC="$REPO_ROOT" "$DEPLOY_SCRIPT"
 
-if [[ "$SKIP_LIVE_CHECK" -eq 0 ]]; then
-  echo "Verifying live endpoints at $BASE_URL ..."
-  health_ok=0
-  for attempt in 1 2 3 4 5; do
-    health_body="$(curl -fsS --max-time 15 "${BASE_URL%/}/api/health" 2>/dev/null || true)"
-    if [[ "$health_body" == *'"ok":true'* ]]; then
-      echo "  /api/health -> $health_body"
-      health_ok=1
-      break
-    fi
-    echo "  waiting for /api/health (attempt ${attempt}/5)..."
-    sleep 2
-  done
-  if [[ "$health_ok" -ne 1 ]]; then
-    echo "Error: live /api/health verification failed!" >&2
-    exit 1
+echo "Verifying live endpoints at $BASE_URL ..."
+health_ok=0
+for attempt in 1 2 3 4 5; do
+  health_body="$(curl -fsS --max-time 15 "${BASE_URL%/}/api/health" 2>/dev/null || true)"
+  if [[ "$health_body" == *'"ok":true'* ]]; then
+    echo "  /api/health OK"
+    health_ok=1
+    break
   fi
-
-  changelog_body="$(curl -fsS --max-time 15 "${BASE_URL%/}/api/changelog")"
-  if [[ "$changelog_body" != *"\"latestVersion\":\"${LATEST_VERSION}\""* ]]; then
-    echo "Error: live /api/changelog did not report expected latestVersion=${LATEST_VERSION}." >&2
-    exit 1
-  fi
-  echo "  /api/changelog -> latestVersion=${LATEST_VERSION} OK"
-
-  updates_code="$(curl -sS --max-time 15 -o /tmp/snjlw_updates_check.html -w '%{http_code}' "${BASE_URL%/}/updates")"
-  if [[ "$updates_code" != "200" ]] || ! grep -Fq "$LATEST_VERSION" /tmp/snjlw_updates_check.html; then
-    rm -f /tmp/snjlw_updates_check.html
-    echo "Error: live /updates check failed (HTTP ${updates_code})." >&2
-    exit 1
-  fi
-  rm -f /tmp/snjlw_updates_check.html
-  echo "  /updates -> HTTP 200 (contains ${LATEST_VERSION}) OK"
-
-  admin_code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "${BASE_URL%/}/api/admin/feedback")"
-  if [[ "$admin_code" != "403" ]]; then
-    echo "Error: /api/admin/feedback expected HTTP 403 fail-closed, got ${admin_code}!" >&2
-    exit 1
-  fi
-  echo "  /api/admin/feedback -> HTTP 403 fail-closed OK"
+  echo "  waiting for /api/health (attempt ${attempt}/5)..."
+  sleep 2
+done
+if [[ "$health_ok" -ne 1 ]]; then
+  echo "Error: live /api/health verification failed!" >&2
+  exit 1
 fi
 
+changelog_body="$(curl -fsS --max-time 15 "${BASE_URL%/}/api/changelog")"
+if [[ "$changelog_body" != *"\"latestVersion\":\"${LATEST_VERSION}\""* ]]; then
+  echo "Error: live /api/changelog did not report expected latestVersion=${LATEST_VERSION}." >&2
+  exit 1
+fi
+echo "  /api/changelog -> latestVersion=${LATEST_VERSION} OK"
+
+updates_code="$(curl -sS --max-time 15 -o /tmp/snjlw_updates_check.html -w '%{http_code}' "${BASE_URL%/}/updates")"
+if [[ "$updates_code" != "200" ]] || ! grep -Fq "$LATEST_VERSION" /tmp/snjlw_updates_check.html; then
+  rm -f /tmp/snjlw_updates_check.html
+  echo "Error: live /updates check failed (HTTP ${updates_code})." >&2
+  exit 1
+fi
+rm -f /tmp/snjlw_updates_check.html
+echo "  /updates -> HTTP 200 (contains ${LATEST_VERSION}) OK"
+
+admin_code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "${BASE_URL%/}/api/admin/feedback")"
+if [[ "$admin_code" != "403" ]]; then
+  echo "Error: /api/admin/feedback expected HTTP 403 fail-closed, got ${admin_code}!" >&2
+  exit 1
+fi
+echo "  /api/admin/feedback -> HTTP 403 fail-closed OK"
+
 echo ""
-echo "DEPLOY_VERIFIED head=${HEAD_SHA} version=${LATEST_VERSION} url=${BASE_URL%/}/updates#${LATEST_VERSION}"
-echo "Next step (after preview & user approval):"
-echo "  ./scripts/loop/announce-release.sh          # preview QQ message (dry-run)"
-echo "  ./scripts/loop/announce-release.sh --send   # send to QQ group"
+echo "DEPLOY_ENDPOINTS_OK requested_head=${HEAD_SHA} version=${LATEST_VERSION}"
+echo "Confirm live artifacts and the affected player path before reporting deployment or considering an announcement."
