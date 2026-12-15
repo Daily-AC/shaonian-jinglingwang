@@ -7,7 +7,7 @@ npm ci --no-audit --no-fund
 npm ci --prefix scripts/quality --ignore-scripts --no-audit --no-fund
 npm run build
 npm run lint -- --max-warnings=0
-node --experimental-strip-types --import ./scripts/quality/hooks.mjs --test --test-concurrency=4 'scripts/quality/**/*.test.mjs'
+node --experimental-strip-types --import ./scripts/quality/hooks.mjs --test --test-timeout=120000 --test-concurrency=4 'scripts/quality/**/*.test.mjs'
 ```
 
 ## 测量范围

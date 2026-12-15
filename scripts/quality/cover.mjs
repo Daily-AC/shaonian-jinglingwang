@@ -46,7 +46,7 @@ for (const file of targets) {
 }
 const runTests = spawnSync(process.execPath, [
   '--experimental-strip-types', '--import', join(import.meta.dirname, 'hooks.mjs'),
-  '--test', '--test-concurrency=' + jobs, ...suites,
+  '--test', '--test-timeout=120000', '--test-concurrency=' + jobs, ...suites,
 ], {
   env: { ...process.env, ISLAND_INSTRUMENTED: instrumented, ISLAND_COVERAGE: counts },
   encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, cwd: root,
@@ -70,8 +70,16 @@ for (const filename of readdirSync(counts)) {
   const fileHits = read(join(counts, filename));
   for (const [file, hit] of Object.entries(fileHits)) {
     const base = map.fileCoverageFor(file).data;
-    for (const group of ['s','b','f']) {
-      if (Object.keys(base[group]).length !== Object.keys(hit[group]).length) throw Error('Invalid count map: ' + file);
+    for (const group of ['s', 'b', 'f']) {
+      const ids = Object.keys(base[group]);
+      if (ids.length !== Object.keys(hit[group]).length) throw Error('Invalid count map: ' + file);
+      for (const id of ids) {
+        const values = group === 'b' ? hit.b[id] : [hit[group][id]];
+        if (!Array.isArray(values) || (group === 'b' && values.length !== base.b[id].length)
+            || !values.every(n => Number.isSafeInteger(n) && n >= 0)) {
+          throw Error('Invalid execution counts in ' + file + ' at ' + group + id);
+        }
+      }
     }
     loaded.add(file);
     for (const k of ['s', 'f']) for (const id of Object.keys(base[k])) base[k][id] += hit[k][id];
