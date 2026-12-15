@@ -11,6 +11,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import type { SpriteInstance, StatKey } from '../../data/types.ts';
+import {
+  actionPetEvAllocate,
+  type AuthoritativeActionBridge,
+} from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import {
   applyEv,
@@ -44,6 +48,8 @@ export interface EvAllocatorV2Props {
   initialEvPool: number;
   initialPetIndex?: number;
   standalone?: boolean;
+  authoritativeAction?: AuthoritativeActionBridge;
+  onToast?: (msg: string) => void;
   onClose: () => void;
   onCommit?: (updatedParty: SpriteInstance[], remainingPool: number) => void;
 }
@@ -62,12 +68,16 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
   initialEvPool,
   initialPetIndex = 0,
   standalone = false,
+  authoritativeAction,
+  onToast,
   onClose,
   onCommit,
 }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const shieldRef = useRef<HTMLDivElement | null>(null);
+  const commitBusyRef = useRef(false);
+  const [committing, setCommitting] = useState(false);
 
   const [baselineParty, setBaselineParty] = useState<SpriteInstance[]>(() =>
     party.map(cloneSpriteInstance),
@@ -181,7 +191,57 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
     setStatusNotice('已撤回本次未保存的努力值分配。');
   }, [baselineParty, baselinePool, totalSpent]);
 
-  const handleConfirm = useCallback(() => {
+  const handleConfirm = useCallback(async () => {
+    if (commitBusyRef.current) return;
+    if (authoritativeAction?.enabled) {
+      const ops: Array<{ spriteUid: string; stat: StatKey; amount: number }> = [];
+      for (let i = 0; i < draftParty.length; i += 1) {
+        const draft = draftParty[i];
+        const base = baselineParty[i];
+        if (!draft || !base || draft.uid !== base.uid) continue;
+        for (const row of EV_STAT_ROWS) {
+          const delta = Math.trunc(draft.evs[row.key]) - Math.trunc(base.evs[row.key]);
+          if (delta > 0) {
+            ops.push({ spriteUid: draft.uid, stat: row.key, amount: delta });
+          }
+        }
+      }
+      if (ops.length === 0) {
+        setStatusNotice('暂未新增努力值分配。');
+        return;
+      }
+      commitBusyRef.current = true;
+      setCommitting(true);
+      try {
+        let allocatedTotal = 0;
+        for (const op of ops) {
+          const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+            actionPetEvAllocate({
+              slotIndex,
+              expectedVersion,
+              spriteUid: op.spriteUid,
+              stat: op.stat,
+              amount: op.amount,
+            }),
+          );
+          if (!res) {
+            setStatusNotice('部分努力值未写入，请检查网络后重试。');
+            return;
+          }
+          allocatedTotal += res.result.allocated;
+        }
+        audio.playSfx('badge');
+        setLastBoostKey(null);
+        const msg = `已写入 ${allocatedTotal} 点努力值到精灵档案！`;
+        setStatusNotice(msg);
+        onToast?.(msg);
+      } finally {
+        commitBusyRef.current = false;
+        setCommitting(false);
+      }
+      return;
+    }
+
     audio.playSfx('badge');
     const committed = draftParty.map(cloneSpriteInstance);
     setBaselineParty(committed);
@@ -189,7 +249,7 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
     setLastBoostKey(null);
     setStatusNotice('努力值已写入精灵档案！');
     onCommit?.(committed, evPool);
-  }, [draftParty, evPool, onCommit]);
+  }, [authoritativeAction, baselineParty, draftParty, evPool, onCommit, onToast]);
 
   if (!activePet || !basePet || !statsNow || !statsBase) return null;
 
@@ -513,10 +573,11 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
           )}
           <ActionPlateButton
             tone="gold"
-            label="确认写入"
+            label={committing ? '写入中…' : '确认写入'}
+            disabled={committing}
             iconPath="./assets/v2/postbattle/settle_ev_shield.png"
             dataAttrs={{ 'data-v2-ev-action': 'confirm' }}
-            onClick={handleConfirm}
+            onClick={() => void handleConfirm()}
           />
           <ActionPlateButton
             tone="sapphire"

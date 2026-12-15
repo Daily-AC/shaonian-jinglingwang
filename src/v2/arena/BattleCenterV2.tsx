@@ -27,7 +27,16 @@ import {
   ElementOrbBadge,
   getSunnyTile9SliceStyle,
 } from '../postbattle/OpticalSprite.tsx';
-import { getV2PetName } from '../runtime/v2SaveKernel.ts';
+import {
+  getV2QuotaActivity,
+  getV2QuotaBlockingMessage,
+  isV2QuotaExhausted,
+  isV2QuotaUnready,
+} from '../runtime/v2LiveBridge.ts';
+import {
+  cloneV2Save,
+  getV2PetName,
+} from '../runtime/v2SaveKernel.ts';
 import {
   buildBrawlBattlePayload,
   buildIllusionBattlePayload,
@@ -139,6 +148,7 @@ function evaluateTianjiMatchup(
 export const KingBattleV2: React.FC<BattleCenterModalProps> = ({
   save,
   onLaunchBattle,
+  onRequireHeal,
   onClose,
   onToast,
 }) => {
@@ -156,9 +166,15 @@ export const KingBattleV2: React.FC<BattleCenterModalProps> = ({
 
   const currentRound = Math.max(
     0,
-    Math.min(KING_WAR_ROUNDS.length - 1, Math.floor(Number(save.flags.v2KingRound ?? 0))),
+    Math.min(
+      KING_WAR_ROUNDS.length - 1,
+      Math.floor(Number(save.flags.v2KingRound ?? save.flags.kingRound ?? 0)),
+    ),
   );
-  const kingTitles = Math.max(0, Math.floor(Number(save.flags.v2KingTitles ?? 0)));
+  const kingTitles = Math.max(
+    save.stats.kingWarTitles,
+    Math.floor(Number(save.flags.v2KingTitles ?? 0)),
+  );
   const roundDef = KING_WAR_ROUNDS[currentRound]!;
   const aliveParty = useMemo(() => getAlivePartySprites(save), [save]);
   const baseLv = useMemo(() => getArenaBaseLevel(save), [save]);
@@ -173,6 +189,7 @@ export const KingBattleV2: React.FC<BattleCenterModalProps> = ({
         // ignore
       }
       onToast('请先在治疗仪回复精灵体力！');
+      onRequireHeal?.();
       return;
     }
     try {
@@ -456,6 +473,7 @@ export const KingBattleV2: React.FC<BattleCenterModalProps> = ({
 export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
   save,
   onLaunchBattle,
+  onRequireHeal,
   onClose,
   onToast,
 }) => {
@@ -549,6 +567,7 @@ export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
         // ignore
       }
       onToast('请先在治疗仪回复精灵体力！');
+      onRequireHeal?.();
       return;
     }
     try {
@@ -743,11 +762,15 @@ export const TianjiRaceV2: React.FC<BattleCenterModalProps> = ({
 
 export const IllusionSpaceV2: React.FC<BattleCenterModalProps> = ({
   save,
+  quota,
+  onUpdateSave,
   onLaunchBattle,
+  onRequireHeal,
   onClose,
   onToast,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const illusionBusyRef = useRef(false);
   useV2FocusTrap(rootRef, true);
   useV2EscapeHatch('v2-bc-illusion-esc', true, onClose, 78);
 
@@ -765,7 +788,13 @@ export const IllusionSpaceV2: React.FC<BattleCenterModalProps> = ({
     return src.slice(0, 3);
   }, [aliveParty, save.party]);
 
-  const handleLaunchIllusion = () => {
+  const illusionQuotaAct = getV2QuotaActivity(quota, 'illusion');
+  const illusionQuotaUnready = isV2QuotaUnready(quota, 'illusion');
+  const illusionQuotaExhausted = isV2QuotaExhausted(quota, 'illusion');
+
+  const handleLaunchIllusion = async () => {
+    if (illusionBusyRef.current) return;
+    // Always verify alive party FIRST so all-0-HP NEVER deducts illusion quota or daily.illusionLeft!
     if (aliveParty.length === 0) {
       try {
         audio.playSfx('errorBuzz');
@@ -773,7 +802,52 @@ export const IllusionSpaceV2: React.FC<BattleCenterModalProps> = ({
         // ignore
       }
       onToast('请先在治疗仪回复精灵体力！');
+      onRequireHeal?.();
       return;
+    }
+    if (illusionQuotaUnready) {
+      try {
+        audio.playSfx('errorBuzz');
+      } catch {
+        // ignore
+      }
+      onToast(getV2QuotaBlockingMessage(quota));
+      return;
+    }
+    if (illusionQuotaExhausted || (!illusionQuotaAct && (save.daily.illusionLeft ?? 0) <= 0)) {
+      try {
+        audio.playSfx('errorBuzz');
+      } catch {
+        // ignore
+      }
+      onToast('今日幻象大作战次数已用完，明日 00:00 准时刷新哦！');
+      return;
+    }
+    if (illusionQuotaAct && quota) {
+      illusionBusyRef.current = true;
+      try {
+        const qRes = await quota.consume('illusion', 1);
+        if (!qRes) {
+          onToast('今日幻象大作战次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+        const rem = qRes.activity.remaining;
+        if (rem !== null) {
+          onUpdateSave((prev) => {
+            const next = cloneV2Save(prev);
+            next.daily.illusionLeft = Math.max(0, rem);
+            return next;
+          });
+        }
+      } finally {
+        illusionBusyRef.current = false;
+      }
+    } else {
+      onUpdateSave((prev) => {
+        const next = cloneV2Save(prev);
+        next.daily.illusionLeft = Math.max(0, (next.daily.illusionLeft ?? 1) - 1);
+        return next;
+      });
     }
     try {
       audio.playSfx('turnBanner');
@@ -916,6 +990,7 @@ export const IllusionSpaceV2: React.FC<BattleCenterModalProps> = ({
 export const BrawlArenaV2: React.FC<BattleCenterModalProps> = ({
   save,
   onLaunchBattle,
+  onRequireHeal,
   onClose,
   onToast,
 }) => {
@@ -974,6 +1049,7 @@ export const BrawlArenaV2: React.FC<BattleCenterModalProps> = ({
         // ignore
       }
       onToast('请先在治疗仪回复精灵体力！');
+      onRequireHeal?.();
       return;
     }
     try {

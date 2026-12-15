@@ -49,6 +49,7 @@ export interface WorldMapV2Props {
   onTravel: (targetMapId: MapId) => void;
   onClose: () => void;
   onStageReady?: (info: { backend: string; loadedLandmarks: number }) => void;
+  onFallbackClassic?: (reason: string) => void;
 }
 
 const NOTE_W = 282;
@@ -81,6 +82,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   onTravel,
   onClose,
   onStageReady,
+  onFallbackClassic,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
@@ -226,6 +228,10 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         },
         onError: (reason) => {
           if (cancelled) return;
+          if (onFallbackClassic) {
+            onFallbackClassic(reason);
+            return;
+          }
           setStatus('error');
           setErrorMsg(reason);
         },

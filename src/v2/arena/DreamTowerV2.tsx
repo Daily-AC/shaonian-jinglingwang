@@ -76,6 +76,7 @@ export const DreamTowerV2: React.FC<BattleCenterModalProps> = ({
   save,
   onUpdateSave,
   onLaunchBattle,
+  onRequireHeal,
   onClose,
   onToast,
   onRewardCelebration,
@@ -91,7 +92,10 @@ export const DreamTowerV2: React.FC<BattleCenterModalProps> = ({
     value: Math.max(0, Math.floor(Number(save.flags.v2DreamTowerBankExp ?? 0))),
   });
 
-  const currentFloor = Math.max(1, Math.min(7, Math.floor(Number(save.flags.v2DreamTowerFloor ?? 1))));
+  const currentFloor = Math.max(
+    1,
+    Math.min(7, Math.floor(Number(save.flags.v2DreamTowerFloor ?? save.flags.towerFloor ?? 1))),
+  );
   const bankExp = Math.max(0, Math.floor(Number(save.flags.v2DreamTowerBankExp ?? 0)));
   const clearCount = Math.max(0, Math.floor(Number(save.flags.v2DreamTowerClears ?? 0)));
 
@@ -354,6 +358,7 @@ export const DreamTowerV2: React.FC<BattleCenterModalProps> = ({
         // ignore
       }
       onToast('请先在治疗仪回复精灵体力！');
+      onRequireHeal?.();
       return;
     }
     try {

@@ -23,6 +23,7 @@ import type { V2BattlePreset } from '../battle/battleTypes.ts';
 import type { RewardCelebrationPayload } from '../overworld/RewardCelebrationV2.tsx';
 import { getV2CostumeBonus, type V2SaveState } from '../runtime/v2SaveKernel.ts';
 import { getV2BillBlessingStages } from '../runtime/v2CloudBridge.ts';
+import type { V2QuotaController } from '../runtime/v2LiveBridge.ts';
 
 export type BattleCenterModeId = 'king_war' | 'dream_tower' | 'tianji' | 'illusion' | 'brawl';
 
@@ -41,8 +42,10 @@ export interface BattleCenterLaunchPayload {
 
 export interface BattleCenterModalProps {
   save: V2SaveState;
+  quota?: V2QuotaController;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onLaunchBattle: (payload: BattleCenterLaunchPayload) => void;
+  onRequireHeal?: () => void;
   onClose: () => void;
   onToast: (msg: string) => void;
   onRewardCelebration?: (payload: RewardCelebrationPayload) => void;

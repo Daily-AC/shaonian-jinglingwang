@@ -20,7 +20,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { ItemDef, SkillDef, StatKey, Stats } from '../../data/types.ts';
+import type { ItemDef, SkillDef, SpriteInstance, StatKey, Stats } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
 import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import { ALL_ITEMS, getNature, ITEMS, NATURES } from '../../data/world.ts';
@@ -77,8 +77,10 @@ export interface PartyV2Props {
   save: V2SaveState;
   initialTab?: PartyV2Tab;
   initialView?: 'party' | 'storage' | 'skill_awaken';
+  initialSelectedUid?: string;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
-  onOpenEvAllocator?: () => void;
+  onRequestMegaEvo?: (pet: SpriteInstance) => void;
+  onOpenEvAllocator?: (petUid?: string) => void;
   onToast: (msg: string) => void;
   onClose: () => void;
 }
@@ -434,15 +436,20 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   save,
   initialTab = 'info',
   initialView = 'party',
+  initialSelectedUid,
   onUpdateSave,
+  onRequestMegaEvo,
   onOpenEvAllocator,
   onToast,
   onClose,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [selectedUid, setSelectedUid] = useState<string>(
-    () => save.followUid ?? save.party[0]?.uid ?? '',
-  );
+  const [selectedUid, setSelectedUid] = useState<string>(() => {
+    if (initialSelectedUid && save.party.some((p) => p.uid === initialSelectedUid)) {
+      return initialSelectedUid;
+    }
+    return save.followUid ?? save.party[0]?.uid ?? '';
+  });
   // Route legacy `initialView === 'skill_awaken'` directly into the 1-step `skills` tab
   const [tab, setTab] = useState<PartyV2Tab>(
     initialView === 'skill_awaken' ? 'skills' : initialTab,
@@ -560,6 +567,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const hasEarlierStage = sp.id !== sp.baseStageId;
   const isShowingBaby = hasEarlierStage && dispId === sp.baseStageId;
   const canEvolve = Boolean(sp.evolvesTo && selected.level >= (sp.evolveLevel ?? 999));
+  const canMegaEvolve = Boolean(sp.megaTo && onRequestMegaEvo);
   const sixStar = computeV2SixStarChecklist(selected);
   const totalEv = getTotalEvs(selected.evs);
   const ivSum =
@@ -846,7 +854,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
             if (e.target === e.currentTarget) onClose();
           }}
         >
-          <div className="v2-pt-shell v2-pt-shell--party">
+          <div className="v2-pt-shell v2-pt-shell--party" data-modal="party">
             {/* Breakout Curved Scroll Header */}
             <div className="v2-pt-ribbon-header" aria-hidden="true">
               <img
@@ -1244,14 +1252,25 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                         </div>
                       </div>
 
-                      {canEvolve && (
+                      {(canEvolve || canMegaEvolve) && (
                         <div className="v2-pt-evolve-wrap">
-                          <ActionPlateButton
-                            tone="gold"
-                            size="sm"
-                            label={`立即进化 · ${getSpecies(sp.evolvesTo!).name}`}
-                            onClick={handleEvolve}
-                          />
+                          {canEvolve && (
+                            <ActionPlateButton
+                              tone="gold"
+                              size="sm"
+                              label={`立即进化 · ${getSpecies(sp.evolvesTo!).name}`}
+                              onClick={handleEvolve}
+                            />
+                          )}
+                          {!canEvolve && canMegaEvolve && sp.megaTo && onRequestMegaEvo && (
+                            <ActionPlateButton
+                              tone="gold"
+                              size="sm"
+                              label={`超进化觉醒 · ${getSpecies(sp.megaTo).name}`}
+                              dataAttrs={{ 'data-v2-mega-evo-btn': 'true' }}
+                              onClick={() => onRequestMegaEvo(selected)}
+                            />
+                          )}
                         </div>
                       )}
                     </div>
@@ -1446,7 +1465,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
                                 className="v2-pt-chip v2-pt-chip--sky"
                                 onClick={() => {
                                   audio.playSfx('click');
-                                  onOpenEvAllocator();
+                                  onOpenEvAllocator(selected.uid);
                                 }}
                               >
                                 <span className="v2-pt-chip-art" aria-hidden="true">

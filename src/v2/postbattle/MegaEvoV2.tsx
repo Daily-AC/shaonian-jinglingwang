@@ -8,6 +8,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Stats } from '../../data/types.ts';
 import { getSkill } from '../../data/skills.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import { audio } from '../../engine/audio.ts';
@@ -38,16 +39,28 @@ import {
 import { SkillSwapOverlayV2 } from './SkillSwapOverlayV2.tsx';
 import './PostBattleV2.css';
 
+export interface MegaEvoV2LiveData {
+  fromSpeciesId: string;
+  toSpeciesId: string;
+  spriteName: string;
+  isShiny: boolean;
+  statDelta: Stats;
+}
+
 export interface MegaEvoV2Props {
   initialCandidateId?: string;
+  liveData?: MegaEvoV2LiveData;
   onExit: () => void;
   onStageReady?: (info: { backend: string }) => void;
+  onFallbackClassic?: (reason: string) => void;
 }
 
 export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
   initialCandidateId,
+  liveData,
   onExit,
   onStageReady,
+  onFallbackClassic,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
@@ -63,20 +76,39 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
   const [skillHoverOpen, setSkillHoverOpen] = useState<boolean>(false);
   const [skillSwapOpen, setSkillSwapOpen] = useState<boolean>(false);
 
-  const candidate: V2MegaCandidate = useMemo(
-    () => V2_MEGA_CANDIDATES.find((c) => c.id === candidateId) ?? V2_MEGA_CANDIDATES[0]!,
-    [candidateId],
-  );
+  const candidate: V2MegaCandidate = useMemo(() => {
+    if (liveData) {
+      const fromSp = getSpecies(liveData.fromSpeciesId);
+      const toSp = getSpecies(liveData.toSpeciesId);
+      const matched = V2_MEGA_CANDIDATES.find(
+        (c) => c.fromSpeciesId === liveData.fromSpeciesId || c.toSpeciesId === liveData.toSpeciesId,
+      );
+      return {
+        id: matched?.id ?? `live_${liveData.toSpeciesId}`,
+        title: `${liveData.spriteName} → ${toSp.name}`,
+        subtitle: matched?.subtitle ?? '羁绊共鸣 · 超进化觉醒',
+        fromSpeciesId: liveData.fromSpeciesId,
+        toSpeciesId: liveData.toSpeciesId,
+        level: matched?.level ?? 50,
+        element: toSp.types[0] ?? fromSp.types[0] ?? '火',
+        accentColor: matched?.accentColor ?? 0xf97316,
+        accentHex: matched?.accentHex ?? '#f97316',
+      };
+    }
+    return V2_MEGA_CANDIDATES.find((c) => c.id === candidateId) ?? V2_MEGA_CANDIDATES[0]!;
+  }, [candidateId, liveData]);
+
+  const effectiveShiny5P = liveData ? liveData.isShiny : fullFriendship;
 
   // Execute real authoritative `evolveSprite()` on a fresh pre-evolution instance to obtain exact stat deltas & skills
   const evoResult = useMemo(() => {
     const inst = createSpriteInstance(candidate.fromSpeciesId, candidate.level, {
       gender: 'M',
       isStarter: true,
-      crownTarget: fullFriendship ? 4 : 4,
+      crownTarget: 4,
       nature: '固执',
     });
-    inst.friendship = fullFriendship ? 5 : 2;
+    inst.friendship = effectiveShiny5P ? 5 : 2;
     const cpBefore = calcPetCp(inst);
     const res = evolveSprite(inst, candidate.toSpeciesId);
     const cpAfter = calcPetCp(inst);
@@ -89,7 +121,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
       toSp: getSpecies(candidate.toSpeciesId),
       newSkillDefs: res.newSkills.map((id) => getSkill(id)),
     };
-  }, [candidate, fullFriendship]);
+  }, [candidate, effectiveShiny5P]);
 
   const [equippedSkillIds, setEquippedSkillIds] = useState<string[]>(() => [
     ...evoResult.evolvedPet.skillIds,
@@ -155,8 +187,8 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
     setPhase('loading');
     setErrorMsg(null);
 
-    const fromPath = getSpriteAssetPath(candidate.fromSpeciesId, false);
-    const toPath = getSpriteAssetPath(candidate.toSpeciesId, false);
+    const fromPath = getSpriteAssetPath(candidate.fromSpeciesId, Boolean(liveData?.isShiny));
+    const toPath = getSpriteAssetPath(candidate.toSpeciesId, Boolean(liveData?.isShiny));
 
     const boot = async () => {
       const ctrl = await mountMegaEvoStage({
@@ -164,7 +196,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
         fromSpritePath: fromPath,
         toSpritePath: toPath,
         accentColor: candidate.accentColor,
-        shiny5P: fullFriendship,
+        shiny5P: effectiveShiny5P,
         onPhaseChange: (nextPhase) => {
           if (!cancelled) setPhase(nextPhase);
         },
@@ -172,7 +204,12 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
           if (!cancelled) onStageReady?.({ backend });
         },
         onError: (reason) => {
-          if (!cancelled) setErrorMsg(reason);
+          if (cancelled) return;
+          if (onFallbackClassic) {
+            onFallbackClassic(reason);
+            return;
+          }
+          setErrorMsg(reason);
         },
       });
       if (cancelled) {
@@ -190,7 +227,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
       ctrlRef.current?.destroy();
       ctrlRef.current = null;
     };
-  }, [candidate, fullFriendship, runSeq, onStageReady]);
+  }, [candidate, effectiveShiny5P, liveData?.isShiny, runSeq, onStageReady, onFallbackClassic]);
 
   const toPrimaryEl = evoResult.toSp.types[0] ?? candidate.element;
   const showQaDock = useMemo(() => {
@@ -319,20 +356,22 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
             <div className="v2-pb-mega-ribbons">
               {VICTORY_STAT_ROWS.map((row) => {
                 const before = evoResult.res.before[row.key];
-                const after = evoResult.res.after[row.key];
-                const delta = after - before;
+                const delta = liveData
+                  ? liveData.statDelta[row.key]
+                  : evoResult.res.after[row.key] - before;
+                const after = liveData ? before + delta : evoResult.res.after[row.key];
                 return (
                   <SculptedRibbon key={row.key} label={row.label} variant="stat">
-                    <span className="v2-pb-mega-stat-before">{before} →</span>
-                    <span className="v2-pb-ribbon-num">{after}</span>
-                    {delta > 0 && (
+                    {!liveData && <span className="v2-pb-mega-stat-before">{before} →</span>}
+                    {!liveData && <span className="v2-pb-ribbon-num">{after}</span>}
+                    {delta !== 0 && (
                       <span className="v2-pb-ribbon-delta">
                         <img
                           src={assetUrl('./assets/v2/battle/stat_up.png')}
                           alt=""
                           className="v2-pb-delta-arrow"
                         />
-                        +{delta}
+                        {delta > 0 ? `+${delta}` : delta}
                       </span>
                     )}
                   </SculptedRibbon>

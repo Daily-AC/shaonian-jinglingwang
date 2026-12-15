@@ -603,7 +603,7 @@ test('a pending duet portrait cannot be left by button or keyboard before a subs
   await flush();
   assert.equal(one('[data-lantern-view]').dataset.lanternView, 'duet');
   assert.equal(child.world.disabled, true);
-  assert.equal(all('.lf-frame, .festival-door, .party-hd-backdrop').length, 0);
+  assert.equal(all('.lf-frame, .festival-door, .party-hd-backdrop, .v2-pt-backdrop').length, 0);
   await press(() => pin.resolve('ok'));
   assert.equal(button('暂离').disabled, false);
   assert.equal(button('已挂在小屋').disabled, true);
@@ -612,9 +612,9 @@ test('a pending duet portrait cannot be left by button or keyboard before a subs
   assert.equal(child.world.disabled, false);
   assert.equal(child.photo.photo.street, 0);
   await press(() => child.home.onOpenModal({ kind: 'party' }));
-  for (let i = 0; i < 100 && !all('[title^="打开精灵仓库"]').length; i++) await flush();
-  choose(/^打开精灵仓库/);
-  choose(/^小浪/); choose('爱心放生'); choose('确认放生');
+  for (let i = 0; i < 100 && !all('[data-modal="party"]').length; i++) await flush();
+  choose(/^(?:打开)?精灵仓库/);
+  choose(/小浪/); choose(/^(?:爱心放生|放生精灵)$/); choose('确认放生');
   await flush();
   assert.equal(child.world.save.storage.length, 0);
   assert.equal(child.world.save.v3.releasedCount, 1);

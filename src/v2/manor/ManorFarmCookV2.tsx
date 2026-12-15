@@ -14,6 +14,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { FarmPlotState } from '../../data/types.ts';
 import { ITEMS } from '../../data/world.ts';
+import {
+  batchClaimServerTimers,
+  claimServerTimer,
+  fetchServerTimers,
+  startServerTimer,
+} from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { recordDailyTask } from '../../engine/save.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
@@ -250,14 +256,20 @@ const GardenPlotMoundSvg: React.FC<{
 
 export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
   save,
+  isAuthenticated = false,
+  onSwitchTab,
   onUpdateSave,
   onClose,
   onToast,
   onRewardCelebration,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const farmBusyRef = useRef(false);
   const [selectedCropId, setSelectedCropId] = useState<CropId>('berry_exp');
   const [now, setNow] = useState<number>(() => Date.now());
+  const serverOffsetMsRef = useRef<number>(0);
 
   useEffect(() => {
     try {
@@ -266,10 +278,50 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
       // ignore
     }
     const timer = window.setInterval(() => {
-      setNow(Date.now());
+      setNow(Date.now() + serverOffsetMsRef.current);
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    let cancelled = false;
+    void fetchServerTimers(saveRef.current.slotIndex, 'farm_plot')
+      .then((res) => {
+        if (cancelled) return;
+        if (typeof res.serverTime === 'number' && Number.isFinite(res.serverTime)) {
+          serverOffsetMsRef.current = res.serverTime - Date.now();
+          setNow(res.serverTime);
+        }
+        const byPlot = new Map<number, { startedAt: number; readyAt: number }>();
+        for (const t of res.timers) {
+          const m = /^plot_(\d+)$/.exec(t.refKey);
+          if (m) byPlot.set(Number(m[1]), { startedAt: t.startedAtMs, readyAt: t.readyAtMs });
+        }
+        if (byPlot.size === 0) return;
+        onUpdateSave((prev) => {
+          const next = cloneV2Save(prev);
+          const nextPlots = normalizeFarmPlots(next.v3.farmPlots);
+          let changed = false;
+          for (const [plotId, rec] of byPlot.entries()) {
+            const p = nextPlots[plotId];
+            if (p && p.cropId && (p.readyAt !== rec.readyAt || p.plantedAt !== rec.startedAt)) {
+              nextPlots[plotId] = { ...p, plantedAt: rec.startedAt, readyAt: rec.readyAt };
+              changed = true;
+            }
+          }
+          if (!changed) return prev;
+          next.v3.farmPlots = nextPlots;
+          return next;
+        });
+      })
+      .catch(() => {
+        // Keep local wall clock fallback when offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, save.slotIndex, onUpdateSave]);
 
   useV2FocusTrap(rootRef, true);
   useV2EscapeHatch('v2-manor-farm-esc', true, onClose, 78);
@@ -291,7 +343,8 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
     return { plantedCount: planted, ripeIds: ripe };
   }, [plots, now]);
 
-  const handlePlant = (plotId: number) => {
+  const handlePlant = async (plotId: number) => {
+    if (farmBusyRef.current) return;
     const crop = selectedCrop;
     if (save.pearls < crop.seedCost) {
       try {
@@ -302,8 +355,30 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
       onToast(`珍珠不足！播种【${crop.name}】需要 ${crop.seedCost} 珍珠。`);
       return;
     }
-    const plantedAt = Date.now();
-    const readyAt = plantedAt + crop.growSeconds * 1000;
+    let plantedAt = Date.now() + serverOffsetMsRef.current;
+    let readyAt = plantedAt + crop.growSeconds * 1000;
+    if (isAuthenticated) {
+      farmBusyRef.current = true;
+      try {
+        const res = await startServerTimer({
+          slotIndex: save.slotIndex,
+          kind: 'farm_plot',
+          refKey: `plot_${plotId}`,
+          durationMs: crop.growSeconds * 1000,
+          meta: { cropId: crop.id },
+        });
+        if (typeof res.serverTime === 'number' && Number.isFinite(res.serverTime)) {
+          serverOffsetMsRef.current = res.serverTime - Date.now();
+        }
+        plantedAt = res.timer.startedAtMs;
+        readyAt = res.timer.readyAtMs;
+      } catch {
+        onToast('网络有点波动，暂时没能播下种子，请稍后再试！');
+        return;
+      } finally {
+        farmBusyRef.current = false;
+      }
+    }
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
       const nextPlots = normalizeFarmPlots(next.v3.farmPlots);
@@ -370,9 +445,42 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
     );
   };
 
-  const harvestPlotIds = (targetIds: readonly number[]) => {
-    if (targetIds.length === 0) return;
-    const idSet = new Set(targetIds);
+  const harvestPlotIds = async (targetIds: readonly number[]) => {
+    if (targetIds.length === 0 || farmBusyRef.current) return;
+    let verifiedIds = [...targetIds];
+    if (isAuthenticated) {
+      farmBusyRef.current = true;
+      try {
+        if (targetIds.length === 1) {
+          await claimServerTimer({
+            slotIndex: save.slotIndex,
+            kind: 'farm_plot',
+            refKey: `plot_${targetIds[0]}`,
+          });
+        } else {
+          const res = await batchClaimServerTimers({
+            slotIndex: save.slotIndex,
+            items: targetIds.map((id) => ({ kind: 'farm_plot' as const, refKey: `plot_${id}` })),
+          });
+          const claimedSet = new Set(
+            (res.timers ?? [])
+              .map((rec) => {
+                const m = /^plot_(\d+)$/.exec(rec.refKey);
+                return m ? Number(m[1]) : -1;
+              })
+              .filter((n) => n >= 0),
+          );
+          if (claimedSet.size > 0) {
+            verifiedIds = targetIds.filter((id) => claimedSet.has(id));
+          }
+        }
+      } catch {
+        // Fallback smoothly for legacy locally planted plots that have no server timer row
+      } finally {
+        farmBusyRef.current = false;
+      }
+    }
+    const idSet = new Set(verifiedIds);
     let totalPearls = 0;
     const itemCounts: Record<string, number> = {};
     let harvestedNum = 0;
@@ -502,6 +610,15 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
             </div>
 
             <div className="v2-mn-top-right">
+              {onSwitchTab && (
+                <MnPillButton
+                  label="前往庄园厨房 →"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    onSwitchTab('cook');
+                  }}
+                />
+              )}
               <ActionPlateButton
                 tone="gold"
                 size="sm"
@@ -509,7 +626,7 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
                 disabled={ripeIds.length === 0}
                 className="v2-mn-cta-sm"
                 dataAttrs={{ 'data-v2-mn-harvest-all': 'true' }}
-                onClick={() => harvestPlotIds(ripeIds)}
+                onClick={() => void harvestPlotIds(ripeIds)}
               />
               <span className="v2-mn-curr-chip">
                 <img
@@ -772,6 +889,7 @@ const CampfireHearthSvg: React.FC = () => (
 
 export const ManorCookV2: React.FC<ManorCookV2Props> = ({
   save,
+  onSwitchTab,
   onUpdateSave,
   onClose,
   onToast,
@@ -908,6 +1026,15 @@ export const ManorCookV2: React.FC<ManorCookV2Props> = ({
               </span>
             </div>
             <div className="v2-mn-top-right">
+              {onSwitchTab && (
+                <MnPillButton
+                  label="前往果园种植田 →"
+                  onClick={() => {
+                    audio.playSfx('click');
+                    onSwitchTab('farm');
+                  }}
+                />
+              )}
               <span className="v2-mn-curr-chip">
                 <img
                   src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')}

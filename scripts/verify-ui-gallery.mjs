@@ -279,7 +279,7 @@ async function main() {
   await sleep(250);
   await evalJs(`[...document.querySelectorAll('[role="dialog"] button')].find(b => /^(?:五品)?异色\\s*\\(/.test((b.innerText||'').trim()))?.click()`);
   await sleep(150);
-  await evalJs(`[...document.querySelectorAll('[role="dialog"] button')].find(b => /^全部\\s*\\(/.test((b.innerText||'').trim()))?.click()`);
+  await evalJs(`[...document.querySelectorAll('[role="dialog"] button')].find(b => /^全部(?:\\s*\\(|$)/.test((b.innerText||'').trim()))?.click()`);
   await sleep(220);
   const sDex = await snap('06_pokedex_shiny_reset.png');
   ok('screen_pokedex_clean', sDex.broken.length === 0 && sDex.blur === 0, sDex);

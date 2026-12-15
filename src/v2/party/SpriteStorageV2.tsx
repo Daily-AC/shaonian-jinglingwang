@@ -295,8 +295,11 @@ export const SpriteStorageV2: React.FC<SpriteStorageV2Props> = ({
 
     onUpdateSave((prev) => {
       const storage = prev.storage.filter(s => !targets.has(s.uid) || getReleaseProtectionReason(s));
-      if (storage.length === prev.storage.length) return prev;
-      return cloneV2Save({ ...prev, storage });
+      const removed = prev.storage.length - storage.length;
+      if (removed <= 0) return prev;
+      const next = cloneV2Save({ ...prev, storage });
+      next.v3 = { ...next.v3, releasedCount: (next.v3.releasedCount ?? 0) + removed };
+      return next;
     });
     if (!pendingRelease) {
       setBulkReleaseUids([]);

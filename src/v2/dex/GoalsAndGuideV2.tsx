@@ -340,6 +340,8 @@ export const GoalsV2: React.FC<GoalsV2Props> = ({ save, onUpdateSave, onToast, o
 /* ==================== 2. GuideV2 (`冒险指引`) ==================== */
 
 export interface GuideV2Props {
+  tutorialSkipped?: boolean;
+  onRestartTutorial?: () => void;
   onClose: () => void;
 }
 
@@ -455,7 +457,11 @@ const GUIDE_CARDS: Record<
   ],
 };
 
-export const GuideV2: React.FC<GuideV2Props> = ({ onClose }) => {
+export const GuideV2: React.FC<GuideV2Props> = ({
+  tutorialSkipped = false,
+  onRestartTutorial,
+  onClose,
+}) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [tab, setTab] = useState<GuideTabKey>('start');
 
@@ -543,6 +549,18 @@ export const GuideV2: React.FC<GuideV2Props> = ({ onClose }) => {
           </div>
 
           <div className="v2-dx-footer-cta">
+            {tutorialSkipped && onRestartTutorial && (
+              <ActionPlateButton
+                tone="sapphire"
+                size="md"
+                label="重新开启教学指引"
+                onClick={() => {
+                  audio.playSfx('click');
+                  onRestartTutorial();
+                  onClose();
+                }}
+              />
+            )}
             <ActionPlateButton tone="gold" size="sm" label="我知道啦！" onClick={onClose} />
           </div>
         </div>

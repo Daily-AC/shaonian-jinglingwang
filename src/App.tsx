@@ -171,10 +171,8 @@ import type {
   PvpRoomPhase,
   S0CatchupMailPayload,
   StoryBattleHook,
-  StoryDialogueChoice,
   StoryEpisode,
   StoryProgressState,
-  StoryReward,
 } from '../shared/protocol.ts';
 import { initTelemetryErrorCapture, opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
 import {
@@ -203,8 +201,6 @@ import {
 import {
   LoadingBarOverlay,
   LoginScreen,
-  MegaEvoCinema,
-  PrologueCinema,
   ServerSelectScreen,
   SplashScreen,
   StarterSelectScreen,
@@ -222,7 +218,6 @@ import { AssetLoadingScreen, MobilePortraitBar } from './components/AssetLoading
 import { DialogueOverlay } from './components/DialogueOverlay.tsx';
 import { TutorialSpotlight, type SpotlightTarget } from './components/TutorialSpotlight.tsx';
 import type { BattleConfig, BattleDebugHandle, BattleResult } from './components/BattleStage.tsx';
-import type { PokedexMilestone } from './components/PokedexModal.tsx';
 import type { HomeWorkshopTab } from './components/HomeWorkshopModal.tsx';
 import type { ShopAndCostumeTab } from './components/ShopAndCostumeModal.tsx';
 import type {
@@ -232,10 +227,10 @@ import type {
 } from './components/BattleCenterModal.tsx';
 import type { AudioSettingsPatch } from './components/QuizAndMuseumModals.tsx';
 import type { ActivityHubTab, QuotaController, V3PickupToastPayload } from './components/V3DailyModals.tsx';
+import type { V2SaveState } from './v2/runtime/v2SaveKernel.ts';
 import { lazyComponent, prefetchLazyComponents, registerPrefetcher } from './utils/lazyComponent.tsx';
 import { LazyModalLoadingOverlay } from './components/InlineSpinner.tsx';
 import {
-  RewardCelebrationModal,
   parseRewardToastText,
   type RewardCelebrationEntry,
   type RewardCelebrationPayload,
@@ -251,14 +246,8 @@ const Festival = lazyComponent(
 );
 const loadBattleStage = () => import('./components/BattleStage.tsx');
 const loadBattleV2Adapter = () => import('./components/BattleV2Adapter.tsx');
-const loadWorldMapModal = () => import('./components/WorldMapModal.tsx');
-const loadPartyModal = () => import('./components/PartyModal.tsx');
-const loadPokedexModal = () => import('./components/PokedexModal.tsx');
-const loadHomeWorkshop = () => import('./components/HomeWorkshopModal.tsx');
-const loadShopAndCostume = () => import('./components/ShopAndCostumeModal.tsx');
-const loadBattleCenter = () => import('./components/BattleCenterModal.tsx');
+const loadV2LiveModals = () => import('./components/V2LiveModals.tsx');
 const loadQuizAndMuseum = () => import('./components/QuizAndMuseumModals.tsx');
-const loadJoyful = () => import('./components/JoyfulModals.tsx');
 const loadV3Daily = () => import('./components/V3DailyModals.tsx');
 const loadFeedback = () => import('./components/FeedbackModal.tsx');
 const loadUpdates = () => import('./components/UpdatesModal.tsx');
@@ -278,42 +267,43 @@ const loadQuotaUi = () => import('./features/quota/index.ts');
 
 const BattleStage = lazyComponent(() => loadBattleStage().then((m) => m.BattleStage));
 const BattleV2Adapter = lazyComponent(() => loadBattleV2Adapter().then((m) => m.BattleV2Adapter));
-const WorldMapModal = lazyComponent(() => loadWorldMapModal().then((m) => m.WorldMapModal));
-const PartyModal = lazyComponent(() => loadPartyModal().then((m) => m.PartyModal));
-const PokedexModal = lazyComponent(() => loadPokedexModal().then((m) => m.PokedexModal));
-const BadgesWallModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.BadgesWallModal));
-const BreedingModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.BreedingModal));
-const CharmBoardModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.CharmBoardModal));
-const DailyRewardModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.DailyRewardModal));
-const EvWheelModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.EvWheelModal));
-const IvUpgradeModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.IvUpgradeModal));
-const NatureModal = lazyComponent(() => loadHomeWorkshop().then((m) => m.NatureModal));
-const BagModal = lazyComponent(() => loadShopAndCostume().then((m) => m.BagModal));
-const BillStampShopModal = lazyComponent(() => loadShopAndCostume().then((m) => m.BillStampShopModal));
-const CostumeRoomModal = lazyComponent(() => loadShopAndCostume().then((m) => m.CostumeRoomModal));
-const ItemShopModal = lazyComponent(() => loadShopAndCostume().then((m) => m.ItemShopModal));
-const BattleCenterModal = lazyComponent(() => loadBattleCenter().then((m) => m.BattleCenterModal));
-const MuseumModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.MuseumModal));
+const V2WorldMapHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2WorldMapHost));
+const V2MegaEvoHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2MegaEvoHost));
+const V2RewardCelebrationHost = lazyComponent(
+  () => loadV2LiveModals().then((m) => m.V2RewardCelebrationHost),
+  { overlay: false },
+);
+const V2ManorFarmCookHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2ManorFarmCookHost));
+const V2BattleCenterHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2BattleCenterHost));
+const V2StoryHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2StoryHost));
+const PartyV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.PartyV2));
+const PokedexV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.PokedexV2));
+const GoalsV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.GoalsV2));
+const GuideV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.GuideV2));
+const MuseumV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.MuseumV2));
+const HomeWorkshopV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.HomeWorkshopV2));
+const EggHatcheryV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.EggHatcheryV2));
+const HealMachineV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.HealMachineV2));
+const BagV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.BagV2));
+const BillStampShopV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.BillStampShopV2));
+const CostumeRoomV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.CostumeRoomV2));
+const ItemShopV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.ItemShopV2));
+const SummonCircleV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.SummonCircleV2));
+const ManorFlipCardV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.ManorFlipCardV2));
+const EvAllocatorV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.EvAllocatorV2));
+const PrologueV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.PrologueV2));
 const PvpArenaModal = lazyComponent(() => loadPvpArena().then((m) => m.PvpArenaModal));
 const IslandCalendarWidget = lazyComponent(() => loadQuotaUi().then((m) => m.IslandCalendarWidget));
 const S0CatchupMailModal = lazyComponent(() => loadQuotaUi().then((m) => m.S0CatchupMailModal));
 const QuizModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.QuizModal));
 const SettingsModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.SettingsModal));
-const GoalsModal = lazyComponent(() => loadJoyful().then((m) => m.GoalsModal));
-const GuideScrollModal = lazyComponent(() => loadJoyful().then((m) => m.GuideScrollModal));
-const HealMachineModal = lazyComponent(() => loadJoyful().then((m) => m.HealMachineModal));
-const ManorMiniGameModal = lazyComponent(() => loadJoyful().then((m) => m.ManorMiniGameModal));
 const ActivitiesHubModal = lazyComponent(() => loadV3Daily().then((m) => m.ActivitiesHubModal));
 const ConstellationModal = lazyComponent(() => loadV3Daily().then((m) => m.ConstellationModal));
 const DailyActivityAndVipModal = lazyComponent(() => loadV3Daily().then((m) => m.DailyActivityAndVipModal));
-const EggHatcheryModal = lazyComponent(() => loadV3Daily().then((m) => m.EggHatcheryModal));
-const EvAllocatorModal = lazyComponent(() => loadV3Daily().then((m) => m.EvAllocatorModal));
 const HotSpringSignModal = lazyComponent(() => loadV3Daily().then((m) => m.HotSpringSignModal));
 const Hunt3TierModal = lazyComponent(() => loadV3Daily().then((m) => m.Hunt3TierModal));
 const MailBoxModal = lazyComponent(() => loadV3Daily().then((m) => m.MailBoxModal));
-const ManorFarmAndCookModal = lazyComponent(() => loadV3Daily().then((m) => m.ManorFarmAndCookModal));
 const QuwanTimesModal = lazyComponent(() => loadV3Daily().then((m) => m.QuwanTimesModal));
-const SummonCircleModal = lazyComponent(() => loadV3Daily().then((m) => m.SummonCircleModal));
 const FeedbackModal = lazyComponent(() => loadFeedback().then((m) => m.FeedbackModal));
 const UpdatesModal = lazyComponent(() => loadUpdates().then((m) => m.UpdatesModal));
 const loadSocialModals = () => import('./components/SocialModals.tsx');
@@ -478,13 +468,8 @@ function addItemsToInventory(
   return next;
 }
 
-function formatClaimedMilestones(flags: SaveSlot['flags']): number[] {
-  const raw = flags.pokedexMilestones;
-  if (typeof raw !== 'string' || !raw) return [];
-  return raw
-    .split(',')
-    .map((n) => Number(n))
-    .filter((n) => Number.isFinite(n) && n > 0);
+function toV2SaveState(slot: SaveSlot): V2SaveState {
+  return ensureV3State(slot) as V2SaveState;
 }
 
 /** 反向克制映射：返回被玩家主宠克制的主宠，用于小武教学战爽快体验 2x 「强」标 */
@@ -917,7 +902,7 @@ export default function App() {
   const [pendingDuelInvite, setPendingDuelInvite] = useState<FriendRealtimeEvent | null>(null);
   const prevJoinedPublicMapRef = useRef<MapId | null>(null);
   const chatWrapRef = useRef<HTMLDivElement | null>(null);
-  const [tianjiMatch, setTianjiMatch] = useState<TianjiMatchState | null>(null);
+  const [, setTianjiMatch] = useState<TianjiMatchState | null>(null);
   const [evolvePromptUid, setEvolvePromptUid] = useState<string | null>(null);
   const [isReplayPrologue, setIsReplayPrologue] = useState<boolean>(false);
 
@@ -1968,15 +1953,6 @@ export default function App() {
     if (!v3) return false;
     return v3.hotSpring.lastSoakDay !== virtualDay && v3.hotSpring.monthlyRemaining > 0;
   }, [v3, virtualDay]);
-
-  const ownedShinySpeciesIds = useMemo(() => {
-    if (!save) return [];
-    const set = new Set<string>();
-    for (const p of [...save.party, ...save.storage]) {
-      if (isSpriteShiny(p) && Boolean(SPECIES[p.speciesId])) set.add(p.speciesId);
-    }
-    return Array.from(set);
-  }, [save]);
 
   const claimedShinyCount = Number(save?.flags.claimedShinyBonusCount ?? 0);
 
@@ -3646,6 +3622,7 @@ export default function App() {
           const nextFloor = Number(meta.nextFloor ?? 1);
           const curFloor = Number(meta.towerFloor ?? 1);
           nextFlags.towerFloor = nextFloor;
+          nextFlags.v2DreamTowerFloor = nextFloor;
           nextStats.towerBestFloor = Math.max(nextStats.towerBestFloor, curFloor);
           extraToast = meta.clearsTower
             ? '恭喜登顶梦幻之塔第 7 层！丰厚奖励已放入背包！'
@@ -3653,8 +3630,10 @@ export default function App() {
         } else if (meta.subMode === 'king' && won) {
           const nextRound = Number(meta.nextKingRound ?? 0);
           nextFlags.kingRound = nextRound;
+          nextFlags.v2KingRound = nextRound;
           if (meta.isKingFinal) {
             nextStats.kingWarTitles += 1;
+            nextFlags.v2KingTitles = nextStats.kingWarTitles;
             nextFlags.kingCrownHonor = true;
             extraToast = '加冕「王者之战」总冠军！300,000 珍珠已入账！';
           } else {
@@ -3673,6 +3652,9 @@ export default function App() {
               nextStats.tianjiCleared += 1;
               extraToast = `田忌赛马 ${playerWins}:${enemyWins} 胜出！马克赠予邮票与甜甜圈！`;
             }
+          } else if (won) {
+            nextStats.tianjiCleared += 1;
+            extraToast = '田忌赛马策略获胜！马克赠予丰厚奖励与声望！';
           }
         }
       }
@@ -5162,24 +5144,6 @@ export default function App() {
     }
   }, []);
 
-  const handleClaimMilestone = useCallback(
-    (m: PokedexMilestone) => {
-      updateSave((prev) => {
-        const claimed = formatClaimedMilestones(prev.flags);
-        if (claimed.includes(m.count)) return prev;
-        return {
-          ...prev,
-          pearls: prev.pearls + m.pearls,
-          items: addItemsToInventory(prev.items, m.items),
-          flags: { ...prev.flags, pokedexMilestones: [...claimed, m.count].join(',') },
-        };
-      });
-      audio.playSfx('badge');
-      showLootToast(`图鉴里程碑（${m.count} 只）：+${m.pearls.toLocaleString()} 珍珠！`, 'goal', 3400);
-    },
-    [updateSave, showLootToast],
-  );
-
   const handleClaimShinyBonus = useCallback(() => {
     const cur = saveRef.current;
     if (!cur) return;
@@ -6356,11 +6320,10 @@ export default function App() {
             <UpdatesModal viewport={bulletinHost} onClose={() => setActiveModal(null)} />
           )}
 
-          {/* 2. PROLOGUE CINEMA */}
+          {/* 2. PROLOGUE CINEMA (V2) */}
           {screen === 'prologue' && (
-            <PrologueCinema
-              muted={muted}
-              onFinish={() => {
+            <PrologueV2
+              onComplete={() => {
                 if (isReplayPrologue) {
                   setIsReplayPrologue(false);
                   setScreen('splash');
@@ -8209,9 +8172,9 @@ export default function App() {
                 />
               )}
 
-              {/* SINGLE-PURPOSE, KID-FRIENDLY MODALS */}
+              {/* SINGLE-PURPOSE, SUNLIT V2 MODALS */}
               {activeModal?.kind === 'world_map' && (
-                <WorldMapModal
+                <V2WorldMapHost
                   currentMapId={save.mapId}
                   earnedBadges={save.badges}
                   activeQuestMapId={activeQuest?.targetMap ?? null}
@@ -8223,61 +8186,55 @@ export default function App() {
               )}
 
               {activeModal?.kind === 'party' && (
-                <PartyModal
-                  key={activeModal.initialTab ?? 'info'}
-                  save={save}
+                <PartyV2
+                  key={`${activeModal.initialTab ?? 'info'}:${activeModal.initialSelectedUid ?? ''}`}
+                  save={toV2SaveState(save)}
                   initialTab={activeModal.initialTab}
                   initialSelectedUid={activeModal.initialSelectedUid}
-                  onUpdateSave={updateSave}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onRequestMegaEvo={handleRequestMegaEvo}
-                  onOpenEvWheel={() => setActiveModal({ kind: 'home', tab: 'wheel' })}
-                  onOpenWorkshop={(tab) => setActiveModal({ kind: 'home', tab })}
+                  onOpenEvAllocator={(uid) =>
+                    setActiveModal({ kind: 'ev_allocator', initialSpriteUid: uid })
+                  }
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
               )}
 
               {activeModal?.kind === 'pokedex' && (
-                <PokedexModal
-                  seenIds={save.seenSpecies}
-                  caughtIds={save.caughtSpecies}
-                  claimedMilestones={formatClaimedMilestones(save.flags)}
-                  leadType={save.party[0] ? getSpecies(save.party[0].speciesId).types[0] : '火'}
+                <PokedexV2
+                  save={toV2SaveState(save)}
                   initialTab={activeModal.tab}
-                  ownedShinySpeciesIds={ownedShinySpeciesIds}
                   claimedShinyCount={claimedShinyCount}
                   onClaimShinyBonus={handleClaimShinyBonus}
-                  onClaimMilestone={handleClaimMilestone}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
+                  onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
               )}
 
               {activeModal?.kind === 'shop' && activeModal.tab === 'costume' && (
-                <CostumeRoomModal
-                  save={save}
-                  quwanId={authUser?.quwanId || save.quwanId}
+                <CostumeRoomV2
+                  save={toV2SaveState(save)}
                   authoritativeAction={authoritativeAction}
-                  onUpdateSave={updateSave}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
               )}
               {activeModal?.kind === 'shop' && activeModal.tab === 'shop' && (
-                <ItemShopModal
-                  save={save}
+                <ItemShopV2
+                  save={toV2SaveState(save)}
                   authoritativeAction={authoritativeAction}
-                  onUpdateSave={updateSave}
-                  onOpenParty={(uid) => setActiveModal({ kind: 'party', initialSelectedUid: uid })}
-                  onOpenHatchery={() => setActiveModal({ kind: 'egg_hatchery' })}
-                  onOpenActivities={() => setActiveModal({ kind: 'activities_hub', initialTab: 'dragon' })}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
               )}
               {activeModal?.kind === 'shop' && activeModal.tab === 'bag' && (
-                <BagModal
-                  save={save}
-                  onUpdateSave={updateSave}
+                <BagV2
+                  save={toV2SaveState(save)}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onOpenParty={(uid) => setActiveModal({ kind: 'party', initialSelectedUid: uid })}
                   onOpenHatchery={() => setActiveModal({ kind: 'egg_hatchery' })}
                   onOpenActivities={() => setActiveModal({ kind: 'activities_hub', initialTab: 'dragon' })}
@@ -8286,107 +8243,39 @@ export default function App() {
                 />
               )}
               {activeModal?.kind === 'shop' && activeModal.tab === 'stamp' && (
-                <BillStampShopModal
-                  save={save}
+                <BillStampShopV2
+                  save={toV2SaveState(save)}
                   quota={quotaController}
                   authoritativeAction={authoritativeAction}
-                  onUpdateSave={updateSave}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
               )}
 
-              {activeModal?.kind === 'home' && activeModal.tab === 'wheel' && (
-                <EvWheelModal
-                  save={save}
-                  quota={quotaController}
-                  isAuthenticated={Boolean(authUser)}
-                  onUpdateSave={updateSave}
-                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
-                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
-                  onToast={showToast}
-                  onClose={() => setActiveModal(null)}
-                />
-              )}
-              {activeModal?.kind === 'home' && activeModal.tab === 'iv' && (
-                <IvUpgradeModal
-                  save={save}
+              {activeModal?.kind === 'home' && (
+                <HomeWorkshopV2
+                  key={activeModal.tab}
+                  save={toV2SaveState(save)}
+                  initialTab={activeModal.tab}
                   quota={quotaController}
                   isAuthenticated={Boolean(authUser)}
                   authoritativeAction={authoritativeAction}
-                  onUpdateSave={updateSave}
-                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
-                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
-                  onToast={showToast}
-                  onClose={() => setActiveModal(null)}
-                />
-              )}
-              {activeModal?.kind === 'home' && activeModal.tab === 'nature' && (
-                <NatureModal
-                  save={save}
-                  quota={quotaController}
-                  isAuthenticated={Boolean(authUser)}
-                  authoritativeAction={authoritativeAction}
-                  onUpdateSave={updateSave}
-                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
-                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
-                  onToast={showToast}
-                  onClose={() => setActiveModal(null)}
-                />
-              )}
-              {activeModal?.kind === 'home' && activeModal.tab === 'charm' && (
-                <CharmBoardModal
-                  save={save}
-                  onUpdateSave={updateSave}
-                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
-                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
-                  onToast={showToast}
-                  onClose={() => setActiveModal(null)}
-                />
-              )}
-              {activeModal?.kind === 'home' && activeModal.tab === 'breed' && (
-                <BreedingModal
-                  save={save}
-                  quota={quotaController}
-                  isAuthenticated={Boolean(authUser)}
-                  onUpdateSave={updateSave}
-                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
-                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
-                  onToast={showToast}
-                  onClose={() => setActiveModal(null)}
-                />
-              )}
-              {activeModal?.kind === 'home' && activeModal.tab === 'daily' && (
-                <DailyRewardModal
-                  save={save}
-                  quota={quotaController}
-                  isAuthenticated={Boolean(authUser)}
-                  onUpdateSave={updateSave}
-                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
-                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
-                  onToast={showToast}
-                  onClose={() => setActiveModal(null)}
-                />
-              )}
-              {activeModal?.kind === 'home' && activeModal.tab === 'badges' && (
-                <BadgesWallModal
-                  save={save}
-                  onUpdateSave={updateSave}
-                  onSwitchWorkshop={(target) => setActiveModal({ kind: 'home', tab: target })}
-                  onOpenCharmHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'charm' })}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
+                  onOpenEvAllocator={() => setActiveModal({ kind: 'ev_allocator' })}
+                  onOpenHatchery={() => setActiveModal({ kind: 'egg_hatchery' })}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
               )}
 
-              {/* V3 DAILY & HOME / MANOR / ACTIVITIES MODALS (ALL 11 MOUNTED!) */}
+              {/* V3 DAILY & HOME / MANOR / ACTIVITIES MODALS */}
               {activeModal?.kind === 'summon_circle' && (
-                <SummonCircleModal
-                  save={save}
-                  onUpdateSave={updateSave}
+                <SummonCircleV2
+                  save={toV2SaveState(save)}
                   quota={quotaController}
                   authoritativeAction={authoritativeAction}
-                  onPickupToast={showPickupToast}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -8418,26 +8307,39 @@ export default function App() {
               )}
 
               {activeModal?.kind === 'ev_allocator' && (
-                <EvAllocatorModal
-                  save={save}
-                  initialSpriteUid={activeModal.initialSpriteUid}
-                  onUpdateSave={updateSave}
-                  quota={quotaController}
+                <EvAllocatorV2
+                  party={save.party}
+                  initialEvPool={v3?.evPool ?? 0}
+                  initialPetIndex={Math.max(
+                    0,
+                    activeModal.initialSpriteUid
+                      ? save.party.findIndex((p) => p.uid === activeModal.initialSpriteUid)
+                      : 0,
+                  )}
                   authoritativeAction={authoritativeAction}
-                  onOpenTrainHunt={() => setActiveModal({ kind: 'hunt_3tier', initialKind: 'train' })}
                   onToast={showToast}
+                  onCommit={(updatedParty, remainingPool) => {
+                    updateSave((prev) => {
+                      const h = ensureV3State(prev);
+                      return {
+                        ...h,
+                        party: updatedParty,
+                        v3: { ...h.v3, evPool: remainingPool },
+                      };
+                    });
+                    showToast('努力值已写入精灵档案！', 2200);
+                  }}
                   onClose={() => setActiveModal(null)}
                 />
               )}
 
               {activeModal?.kind === 'manor_farm_cook' && (
-                <ManorFarmAndCookModal
+                <V2ManorFarmCookHost
                   save={save}
                   initialTab={activeModal.initialTab}
                   isAuthenticated={Boolean(authUser)}
-                  onUpdateSave={updateSave}
                   quota={quotaController}
-                  onPickupToast={showPickupToast}
+                  onUpdateSave={updateSave}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -8497,12 +8399,10 @@ export default function App() {
               )}
 
               {activeModal?.kind === 'egg_hatchery' && (
-                <EggHatcheryModal
-                  save={save}
-                  onUpdateSave={updateSave}
-                  authoritativeAction={authoritativeAction}
-                  onPickupToast={showPickupToast}
-                  onSwitchToBreed={() => setActiveModal({ kind: 'home', tab: 'breed' })}
+                <EggHatcheryV2
+                  save={toV2SaveState(save)}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
+                  onOpenBreeding={() => setActiveModal({ kind: 'home', tab: 'breed' })}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -8522,14 +8422,13 @@ export default function App() {
               )}
 
               {activeModal?.kind === 'battle_center' && (
-                <BattleCenterModal
+                <V2BattleCenterHost
                   save={save}
                   initialMode={activeModal.mode}
                   quota={quotaController}
                   onUpdateSave={updateSave}
                   onLaunchMatch={handleLaunchCenterMatch}
-                  tianjiMatch={tianjiMatch}
-                  onChangeTianjiMatch={setTianjiMatch}
+                  onRequireHeal={() => setActiveModal({ kind: 'heal_machine' })}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -8546,36 +8445,36 @@ export default function App() {
               )}
 
               {activeModal?.kind === 'heal_machine' && (
-                <HealMachineModal
-                  save={save}
-                  onUpdateSave={updateSave}
-                  onToast={showToast}
+                <HealMachineV2
+                  save={toV2SaveState(save)}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onClose={() => setActiveModal(null)}
                 />
               )}
 
               {activeModal?.kind === 'goals' && (
-                <GoalsModal
-                  save={save}
-                  onUpdateSave={updateSave}
+                <GoalsV2
+                  save={toV2SaveState(save)}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
               )}
 
               {activeModal?.kind === 'guide' && (
-                <GuideScrollModal
+                <GuideV2
                   tutorialSkipped={guidesSkipped}
                   onRestartTutorial={handleRestartGuides}
-                  onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
               )}
 
               {activeModal?.kind === 'manor' && (
-                <ManorMiniGameModal
-                  save={save}
-                  onUpdateSave={updateSave}
+                <ManorFlipCardV2
+                  save={toV2SaveState(save)}
+                  quota={quotaController}
+                  authoritativeAction={authoritativeAction}
+                  onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onToast={showToast}
                   onClose={() => setActiveModal(null)}
                 />
@@ -8929,126 +8828,52 @@ export default function App() {
                   });
                 };
 
-                const grantStoryRewardOnce = (reward: StoryReward, ep: StoryEpisode) => {
-                  const willGrantToast =
-                    ep.playable && !mod.isEpisodeRewardClaimed(storyProgress, ep.id);
-                  const summaryParts: string[] = [];
-                  if (reward.pearls && reward.pearls > 0) {
-                    summaryParts.push(`${reward.pearls.toLocaleString()} 珍珠`);
-                  }
-                  if (reward.stamps && reward.stamps > 0) {
-                    summaryParts.push(`邮票 ×${reward.stamps}`);
-                  }
-                  if (reward.badgeName || reward.badgeId) {
-                    summaryParts.push(reward.badgeName ?? reward.badgeId!);
-                  }
-                  if (reward.expAll && reward.expAll > 0) {
-                    summaryParts.push(`全队经验 +${reward.expAll.toLocaleString()}`);
-                  }
-                  for (const it of reward.items ?? []) {
-                    const def = ITEMS[it.itemId];
-                    summaryParts.push(`${def?.name ?? it.itemId} ×${it.count}`);
-                  }
-                  if (reward.grantCounterStarter && !save.flags.counterStarterGranted) {
-                    summaryParts.push(`伙伴 ${getSpecies(getStarterCounter(save.starterId)).name}`);
-                  }
-                  persistStoryProgress((curProg, prevSave) => {
-                    const claim = mod.markStoryRewardClaimed(
-                      curProg,
-                      ep.id,
-                      new Date().toISOString(),
-                    );
-                    if (!claim.granted) {
-                      return { progress: curProg };
-                    }
-                    return { progress: claim.progress, patch: mod.storyRewardPatch(prevSave, reward) };
-                  });
-                  if (willGrantToast) {
-                    audio.playSfx('pickupSweep');
-                    showToast(
-                      `领取「${ep.title}」奖励：${summaryParts.join(' · ') || '冒险奖励已入袋'}！`,
-                      3600,
-                    );
-                  }
-                };
-
-                if (activeEpisode) {
-                  const battleWon = activeEpisode.battleHook
+                const battleWon =
+                  activeEpisode && activeEpisode.battleHook
                     ? mod.isStoryBattleWon(
                         storyProgress,
                         activeEpisode.id,
                         activeEpisode.battleHook.id,
                       )
                     : false;
-                  return (
-                    <mod.StoryEpisodePlayer
-                      episode={activeEpisode}
-                      progress={storyProgress}
-                      replayMode={activeModal.replayMode}
-                      battleWon={battleWon}
-                      initialPhase={activeModal.initialPhase}
-                      playerName={save.playerName}
-                      playerGender={save.gender}
-                      heroCostumeId={save.equippedCostumeId}
-                      onClose={() => setActiveModal(null)}
-                      onReturnToLog={() =>
-                        setActiveModal({ kind: 'story', chapter: activeEpisode.chapter })
-                      }
-                      onChoice={(choice: StoryDialogueChoice) => {
-                        if (!choice.flag || choice.value === undefined) return;
-                        persistStoryProgress((curProg) => ({
-                          progress: mod.recordStoryChoice(
-                            curProg,
-                            choice.flag!,
-                            choice.value!,
-                            new Date().toISOString(),
-                          ),
-                        }));
-                      }}
-                      onTriggerBattle={handleTriggerStoryBattle}
-                      onClaimReward={grantStoryRewardOnce}
-                      onCompleteEpisode={(ep, { isReplay }) => {
-                        if (isReplay) return;
-                        persistStoryProgress((curProg) => ({
-                          progress: mod.completeStoryEpisode(curProg, ep.id, {
-                            nowIso: new Date().toISOString(),
-                          }).progress,
-                        }));
-                      }}
-                      onSelectEpisode={(nextEp, mode) =>
-                        setActiveModal({
-                          kind: 'story',
-                          episodeId: nextEp.id,
-                          replayMode: mode === 'replay',
-                        })
-                      }
-                    />
-                  );
-                }
 
                 return (
-                  <mod.StoryLogModal
-                    progress={storyProgress}
-                    initialChapter={activeModal.chapter}
-                    onClose={() => setActiveModal(null)}
-                    onSelectChapter={(ch) =>
+                  <V2StoryHost
+                    save={save}
+                    storyProgress={storyProgress}
+                    activeEpisode={activeEpisode}
+                    initialPhase={activeModal.initialPhase}
+                    battleWon={battleWon}
+                    onUpdateSave={updateSave}
+                    onRecordChoice={(flag, value) => {
                       persistStoryProgress((curProg) => ({
-                        progress: mod.setLastViewedChapter(curProg, ch),
-                      }))
+                        progress: mod.recordStoryChoice(
+                          curProg,
+                          flag,
+                          value,
+                          new Date().toISOString(),
+                        ),
+                      }));
+                    }}
+                    onStartStoryBattle={(ep) => {
+                      if (ep.battleHook) {
+                        handleTriggerStoryBattle(ep.battleHook, ep);
+                      }
+                    }}
+                    onNavigateMap={(targetMap) => {
+                      setActiveModal(null);
+                      travelToMap(targetMap);
+                    }}
+                    onOpenEpisode={(episodeId) =>
+                      setActiveModal({ kind: 'story', episodeId })
                     }
-                    onOpenEpisode={(ep, mode) =>
-                      setActiveModal({
-                        kind: 'story',
-                        episodeId: ep.id,
-                        replayMode: mode === 'replay',
-                      })
-                    }
+                    onClose={() => setActiveModal(null)}
                   />
                 );
               })()}
 
               {activeModal?.kind === 'museum' && (
-                <MuseumModal
+                <MuseumV2
                   onClose={() => setActiveModal(null)}
                   onReplayPrologue={() => {
                     setActiveModal(null);
@@ -9246,9 +9071,9 @@ export default function App() {
                 );
               })()}
 
-              {/* MEGA EVOLUTION CINEMA */}
+              {/* MEGA EVOLUTION CINEMA (V2 with WebGL fallback) */}
               {megaCinema && (
-                <MegaEvoCinema
+                <V2MegaEvoHost
                   fromSpeciesId={megaCinema.fromSpeciesId}
                   toSpeciesId={megaCinema.toSpeciesId}
                   spriteName={megaCinema.spriteName}
@@ -9619,9 +9444,9 @@ export default function App() {
             />
           )}
 
-          {/* CELEBRATORY REWARD ACQUISITION MODAL (Feedback #19) */}
+          {/* CELEBRATORY REWARD ACQUISITION MODAL (V2 Sunny) */}
           {activeReward && (
-            <RewardCelebrationModal reward={activeReward} onClose={dismissRewardCelebration} />
+            <V2RewardCelebrationHost reward={activeReward} onClose={dismissRewardCelebration} />
           )}
 
           {/* SAFE TOAST (clears bottom dock compass, hot-spring soak pill, BagPickupToast, dialogue & battle skill bar!) */}

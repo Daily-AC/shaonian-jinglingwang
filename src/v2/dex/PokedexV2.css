@@ -35,7 +35,7 @@
 
 .v2-dx-shell--goals {
   width: min(940px, calc(100% - 24px));
-  height: min(528px, calc(100% - 26px));
+  height: min(572px, calc(100% - 26px));
 }
 
 .v2-dx-shell--guide {
@@ -1724,7 +1724,7 @@
 .v2-dx-goals-list--paged {
   overflow: visible;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 8px;
 }
 
 .v2-dx-ms-card {

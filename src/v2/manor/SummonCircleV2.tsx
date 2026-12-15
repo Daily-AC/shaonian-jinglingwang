@@ -29,6 +29,11 @@ import {
   SUMMON_EXPAND_EXP_GAIN,
   summonCircleExpCap,
 } from '../../engine/core.ts';
+import {
+  actionGachaSummonCatch,
+  actionGachaSummonRoll,
+  type AuthoritativeActionBridge,
+} from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { getVirtualDayKey, recordDailyTask } from '../../engine/save.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
@@ -41,6 +46,13 @@ import {
 } from '../postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import {
+  getV2QuotaActivity,
+  getV2QuotaBlockingMessage,
+  isV2QuotaExhausted,
+  isV2QuotaUnready,
+  type V2QuotaController,
+} from '../runtime/v2LiveBridge.ts';
+import {
   addV2SpriteToSave,
   cloneV2Save,
   type V2SaveState,
@@ -49,6 +61,10 @@ import './ManorV2.css';
 
 export interface ManorModalBaseProps {
   save: V2SaveState;
+  quota?: V2QuotaController;
+  isAuthenticated?: boolean;
+  authoritativeAction?: AuthoritativeActionBridge;
+  onSwitchTab?: (tab: 'farm' | 'cook') => void;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onClose: () => void;
   onToast: (msg: string) => void;
@@ -239,12 +255,15 @@ const SummonCrownRow: React.FC<{ quality: 1 | 2 | 3 | 4 | 5; isShiny: boolean }>
 
 export const SummonCircleV2: React.FC<SummonCircleV2Props> = ({
   save,
+  quota,
+  authoritativeAction,
   onUpdateSave,
   onClose,
   onToast,
   onRewardCelebration,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const summonBusyRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -258,12 +277,17 @@ export const SummonCircleV2: React.FC<SummonCircleV2Props> = ({
   useV2EscapeHatch('v2-manor-summon-esc', true, onClose, 78);
 
   const circle = save.v3.summonCircle;
-  const todayKey = getVirtualDayKey(save);
+  const summonQuotaAct = getV2QuotaActivity(quota, 'summon_free');
+  const summonQuotaUnready = isV2QuotaUnready(quota, 'summon_free');
+  const summonQuotaExhausted = isV2QuotaExhausted(quota, 'summon_free');
+  const todayKey = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(save);
   const expCap = summonCircleExpCap(circle.level);
   const isMaxLevel = circle.level >= SUMMON_MAX_LEVEL;
   const expPct = isMaxLevel ? 100 : Math.min(100, Math.round((circle.exp / Math.max(1, expCap)) * 100));
 
-  const freeAvailable = circle.lastSummonDay !== todayKey;
+  const freeAvailable = summonQuotaAct
+    ? !summonQuotaExhausted
+    : circle.lastSummonDay !== todayKey;
   const activeOffer =
     circle.todayOffer && !circle.todayOffer.claimed && !circle.todayOffer.abandoned
       ? circle.todayOffer
@@ -277,8 +301,17 @@ export const SummonCircleV2: React.FC<SummonCircleV2Props> = ({
     [activeOffer],
   );
 
-  const handleSummon = () => {
-    if (activeOffer) return;
+  const handleSummon = async () => {
+    if (activeOffer || summonBusyRef.current) return;
+    if (freeAvailable && summonQuotaUnready) {
+      try {
+        audio.playSfx('errorBuzz');
+      } catch {
+        // ignore
+      }
+      onToast(getV2QuotaBlockingMessage(quota));
+      return;
+    }
     if (!freeAvailable && save.pearls < RESUMMON_COST_PEARLS) {
       try {
         audio.playSfx('errorBuzz');
@@ -286,6 +319,36 @@ export const SummonCircleV2: React.FC<SummonCircleV2Props> = ({
         // ignore
       }
       onToast(`珍珠不足！再次启动召唤阵需要 ${RESUMMON_COST_PEARLS.toLocaleString()} 珍珠。`);
+      return;
+    }
+
+    if (authoritativeAction?.enabled) {
+      summonBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaSummonRoll({
+            slotIndex,
+            expectedVersion,
+            action: 'roll',
+            tier: freeAvailable ? 'free' : 'pearl',
+          }),
+        );
+        if (!res || !res.result.offer) return;
+        const rolledOffer = res.result.offer;
+        const nextName = res.result.speciesName ?? getSpecies(rolledOffer.speciesId).name;
+        try {
+          audio.playSfx(rolledOffer.isShiny ? 'rouletteWin' : 'questUnlock');
+        } catch {
+          // ignore
+        }
+        if (rolledOffer.isShiny) {
+          onToast(`光芒大盛！召唤阵唤出了五品彩冠异色【${nextName}】！`);
+        } else {
+          onToast(`法阵亮起！新伙伴【${nextName}】降临召唤阵！`);
+        }
+      } finally {
+        summonBusyRef.current = false;
+      }
       return;
     }
 
@@ -315,7 +378,8 @@ export const SummonCircleV2: React.FC<SummonCircleV2Props> = ({
     }
   };
 
-  const handleExpand = () => {
+  const handleExpand = async () => {
+    if (summonBusyRef.current) return;
     if (isMaxLevel) {
       onToast(`召唤阵已达满级 Lv.${SUMMON_MAX_LEVEL}！`);
       return;
@@ -327,6 +391,34 @@ export const SummonCircleV2: React.FC<SummonCircleV2Props> = ({
         // ignore
       }
       onToast(`珍珠不足！扩建法阵需要 ${SUMMON_EXPAND_COST_PEARLS} 珍珠。`);
+      return;
+    }
+
+    if (authoritativeAction?.enabled) {
+      summonBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaSummonRoll({
+            slotIndex,
+            expectedVersion,
+            action: 'expand',
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        try {
+          audio.playSfx(r.leveledUp ? 'levelUp' : 'buff');
+        } catch {
+          // ignore
+        }
+        onToast(
+          r.leveledUp
+            ? `扩建成功！召唤阵升至 Lv.${r.level}，五品彩冠异色概率提升！`
+            : `扩建成功！法阵经验 +${SUMMON_EXPAND_EXP_GAIN}（${r.exp}/${r.cap}）。`,
+        );
+      } finally {
+        summonBusyRef.current = false;
+      }
       return;
     }
 
@@ -355,8 +447,54 @@ export const SummonCircleV2: React.FC<SummonCircleV2Props> = ({
     );
   };
 
-  const handleContract = () => {
-    if (!activeOffer || !offerSpecies) return;
+  const handleContract = async () => {
+    if (!activeOffer || !offerSpecies || summonBusyRef.current) return;
+    if (authoritativeAction?.enabled) {
+      summonBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaSummonCatch({
+            slotIndex,
+            expectedVersion,
+            action: 'contract',
+            ballId: 'free_heart',
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        if (r.caught && r.sprite) {
+          const destLabel = r.destination === 'party' ? '已加入随身背包' : '队伍已满，已送入精灵仓库';
+          try {
+            audio.playSfx('catchSuccess');
+          } catch {
+            // ignore
+          }
+          if (onRewardCelebration) {
+            onRewardCelebration({
+              heading: r.isShiny ? '五品异色契约达成！' : '精灵契约达成！',
+              subtitle: `【${r.speciesName}】回应了召唤阵的呼唤，${destLabel}！`,
+              items: [
+                {
+                  kind: 'sprite',
+                  label: r.isShiny ? `异色 ${r.speciesName}` : r.speciesName,
+                  amountText: `Lv.${r.sprite.level} · ${r.sprite.crownGrade}品`,
+                  iconPath: getSpriteAssetPath(r.sprite.speciesId, r.isShiny),
+                  shinyFilter: getSpriteShinyFilter(r.sprite.speciesId, r.isShiny, false),
+                },
+              ],
+            });
+          } else {
+            onToast(`契约成功！获得了 Lv.${r.sprite.level} ${r.speciesName}（${destLabel}）！`);
+          }
+        } else {
+          onToast(`【${r.speciesName}】挣脱光环溜走啦，下次再来试试吧！`);
+        }
+      } finally {
+        summonBusyRef.current = false;
+      }
+      return;
+    }
+
     const isShinyOffer = activeOffer.isShiny || activeOffer.quality >= 5;
     const newborn = createSpriteInstance(activeOffer.speciesId, CONTRACT_SPRITE_LEVEL, {
       gender: activeOffer.gender === 'male' ? 'M' : 'F',
@@ -406,8 +544,36 @@ export const SummonCircleV2: React.FC<SummonCircleV2Props> = ({
     }
   };
 
-  const handleAbandon = () => {
-    if (!activeOffer || !offerSpecies) return;
+  const handleAbandon = async () => {
+    if (!activeOffer || !offerSpecies || summonBusyRef.current) return;
+    if (authoritativeAction?.enabled) {
+      summonBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaSummonCatch({
+            slotIndex,
+            expectedVersion,
+            action: 'abandon',
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        try {
+          audio.playSfx(r.circleLeveledUp ? 'levelUp' : 'coin');
+        } catch {
+          // ignore
+        }
+        onToast(
+          r.circleLeveledUp
+            ? `目送【${r.speciesName}】离开，法阵经验 +${r.expGained ?? SUMMON_ABANDON_EXP_GAIN}，升至 Lv.${r.circleLevel ?? circle.level}！`
+            : `目送【${r.speciesName}】离开，召唤阵经验 +${r.expGained ?? SUMMON_ABANDON_EXP_GAIN}！`,
+        );
+      } finally {
+        summonBusyRef.current = false;
+      }
+      return;
+    }
+
     const preview = addSummonCircleExp(circle, SUMMON_ABANDON_EXP_GAIN, SUMMON_MAX_LEVEL);
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);

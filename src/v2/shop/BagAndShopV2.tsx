@@ -28,10 +28,21 @@ import {
   isSpriteShiny,
   MAX_LEVEL,
 } from '../../engine/core.ts';
+import {
+  actionShopBuyItem,
+  actionShopStampDraw,
+  type AuthoritativeActionBridge,
+} from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { getVirtualDayKey } from '../../engine/save.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
+import {
+  getV2QuotaActivity,
+  getV2QuotaBlockingMessage,
+  isV2QuotaUnready,
+  type V2QuotaController,
+} from '../runtime/v2LiveBridge.ts';
 import {
   ActionPlateButton,
   getSunnyTile9SliceStyle,
@@ -397,6 +408,7 @@ export interface BagV2Props {
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onOpenParty?: (petUid?: string) => void;
   onOpenHatchery?: () => void;
+  onOpenActivities?: () => void;
   onToast: (msg: string) => void;
   onClose: () => void;
 }
@@ -406,6 +418,7 @@ export const BagV2: React.FC<BagV2Props> = ({
   onUpdateSave,
   onOpenParty,
   onOpenHatchery,
+  onOpenActivities,
   onToast,
   onClose,
 }) => {
@@ -932,6 +945,18 @@ export const BagV2: React.FC<BagV2Props> = ({
                         <span className="v2-sh-ctrl-label">
                           七星龙珠进度：{Math.min(7, dragonOrbCount)} / 7（集齐可召唤黄金 2 星仙女龙）
                         </span>
+                        {onOpenActivities && (
+                          <button
+                            type="button"
+                            className="v2-sh-comic-btn"
+                            onClick={() => {
+                              audio.playSfx('click');
+                              onOpenActivities();
+                            }}
+                          >
+                            前往龙珠召唤 →
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1060,6 +1085,7 @@ export const BagV2: React.FC<BagV2Props> = ({
 export interface ItemShopV2Props {
   save: V2SaveState;
   initialTab?: ShopTabKey;
+  authoritativeAction?: AuthoritativeActionBridge;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onToast: (msg: string) => void;
   onClose: () => void;
@@ -1068,11 +1094,14 @@ export interface ItemShopV2Props {
 export const ItemShopV2: React.FC<ItemShopV2Props> = ({
   save,
   initialTab = 'supply',
+  authoritativeAction,
   onUpdateSave,
   onToast,
   onClose,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const buyBusyRef = useRef(false);
+  const [buyBusy, setBuyBusy] = useState(false);
   const [cat, setCat] = useState<ShopTabKey>(initialTab);
   const [page, setPage] = useState(1);
   const [buyQty, setBuyQty] = useState<1 | 5>(1);
@@ -1124,11 +1153,40 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
     setPendingConfirm(null);
   }, [cat]);
 
-  const executeBuy = (item: ItemDef, actual: number) => {
+  const executeBuy = async (item: ItemDef, actual: number) => {
+    if (buyBusyRef.current) return;
     const cost = item.pricePearls * actual;
     if (save.pearls < cost) {
       audio.playSfx('errorBuzz');
       flashToast(`珍珠不足！购买 ${actual} 个【${item.name}】需要 ${cost.toLocaleString()} 珍珠。`);
+      return;
+    }
+    if (authoritativeAction?.enabled) {
+      buyBusyRef.current = true;
+      setBuyBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionShopBuyItem({
+            slotIndex,
+            expectedVersion,
+            itemId: item.id,
+            count: actual,
+          }),
+        );
+        if (!res) return;
+        setPendingConfirm(null);
+        try {
+          audio.playSfx('coin');
+        } catch {
+          // ignore
+        }
+        flashToast(
+          `成功购买【${res.result.itemName}】×${res.result.count}（-${res.result.totalCost.toLocaleString()} 珍珠）！`,
+        );
+      } finally {
+        buyBusyRef.current = false;
+        setBuyBusy(false);
+      }
       return;
     }
     onUpdateSave((prev) => {
@@ -1152,6 +1210,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
   };
 
   const requestBuy = (item: ItemDef, qty: number) => {
+    if (buyBusyRef.current) return;
     const owned = itemCount(save.items, item.id);
     const cap = item.stackCap ?? item.stackLimit;
     if (owned >= cap) {
@@ -1171,7 +1230,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
       setPendingConfirm({ mode: 'buy', item, qty: actual, total });
       return;
     }
-    executeBuy(item, actual);
+    void executeBuy(item, actual);
   };
 
   const executeSell = (item: ItemDef, actual: number) => {
@@ -1306,16 +1365,17 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
                 <button
                   type="button"
                   className="v2-sh-comic-btn"
+                  disabled={buyBusy}
                   data-v2-shop-confirm="1"
                   onClick={() => {
                     if (pendingConfirm.mode === 'buy') {
-                      executeBuy(pendingConfirm.item, pendingConfirm.qty);
+                      void executeBuy(pendingConfirm.item, pendingConfirm.qty);
                     } else {
                       executeSell(pendingConfirm.item, pendingConfirm.qty);
                     }
                   }}
                 >
-                  确认
+                  {buyBusy ? '处理中…' : '确认'}
                 </button>
                 <ShopPill
                   label="取消"
@@ -1389,7 +1449,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
                           <button
                             type="button"
                             className="v2-sh-comic-btn"
-                            disabled={!canAfford}
+                            disabled={!canAfford || buyBusy}
                             data-v2-shop-buy={item.id}
                             onClick={() => requestBuy(item, buyQty)}
                           >
@@ -1508,6 +1568,8 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
 
 export interface BillStampShopV2Props {
   save: V2SaveState;
+  quota?: V2QuotaController;
+  authoritativeAction?: AuthoritativeActionBridge;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onToast: (msg: string) => void;
   onClose: () => void;
@@ -1515,11 +1577,14 @@ export interface BillStampShopV2Props {
 
 export const BillStampShopV2: React.FC<BillStampShopV2Props> = ({
   save,
+  quota,
+  authoritativeAction,
   onUpdateSave,
   onToast,
   onClose,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const stampBusyRef = useRef(false);
   const [lastLottery, setLastLottery] = useState<LotteryPrize | null>(null);
 
   useV2FocusTrap(rootRef, true);
@@ -1529,8 +1594,13 @@ export const BillStampShopV2: React.FC<BillStampShopV2Props> = ({
     onToast(msg);
   };
 
-  const todayKey = getVirtualDayKey(save);
-  const blessingActive = save.v3.billBlessingDay === todayKey;
+  const billAct = getV2QuotaActivity(quota, 'bill_blessing');
+  const isBillQuotaUnready = isV2QuotaUnready(quota, 'bill_blessing');
+  const todayKey = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(save);
+  const blessingActive =
+    billAct && billAct.mode !== 'unlimited' && billAct.remaining !== null
+      ? billAct.remaining <= 0
+      : save.v3.billBlessingDay === todayKey;
   const vipLevel = save.v3.honorVip?.level ?? 0;
   const vipTier = HONOR_VIP_TIERS.find((t) => t.level === vipLevel);
   const blessingStages = vipTier?.billBlessingStages ?? 1;
@@ -1543,10 +1613,36 @@ export const BillStampShopV2: React.FC<BillStampShopV2Props> = ({
     return map;
   }, [save.charmInventory]);
 
-  const handleExchange = (offer: StampOffer) => {
+  const handleExchange = async (offer: StampOffer) => {
+    if (stampBusyRef.current) return;
     if (save.stamps < offer.stamps) {
       audio.playSfx('errorBuzz');
       flashToast(`邮票不足！兑换【${offer.name}】需要 ${offer.stamps} 张邮票。`);
+      return;
+    }
+    if (authoritativeAction?.enabled) {
+      stampBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionShopStampDraw({
+            slotIndex,
+            expectedVersion,
+            action: 'exchange',
+            offerId: offer.id,
+          }),
+        );
+        if (!res) return;
+        const rewardTargetId = res.result.targetId ?? offer.targetId;
+        const rewardName = res.result.name ?? offer.name;
+        try {
+          audio.playSfx(rewardTargetId === 'quality_capsule' ? 'badge' : 'coin');
+        } catch {
+          // ignore
+        }
+        flashToast(`成功兑换【${rewardName}】！已放入你的背包。`);
+      } finally {
+        stampBusyRef.current = false;
+      }
       return;
     }
     onUpdateSave((prev) => {
@@ -1568,11 +1664,48 @@ export const BillStampShopV2: React.FC<BillStampShopV2Props> = ({
     flashToast(`成功兑换【${offer.name}】！已放入你的背包。`);
   };
 
-  const handleLottery = () => {
+  const handleLottery = async () => {
+    if (stampBusyRef.current) return;
     const cost = 20;
     if (save.stamps < cost) {
       audio.playSfx('errorBuzz');
       flashToast(`幸运抽奖需要 ${cost} 张邮票（当前 ${save.stamps} 张）。`);
+      return;
+    }
+    if (authoritativeAction?.enabled) {
+      stampBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionShopStampDraw({
+            slotIndex,
+            expectedVersion,
+            action: 'draw',
+            mode: 'single',
+          }),
+        );
+        if (!res) return;
+        const serverPrize = res.result.prize ?? res.result.prizes?.[0] ?? null;
+        if (serverPrize) {
+          setLastLottery({
+            itemId: serverPrize.itemId,
+            count: serverPrize.count,
+            label: serverPrize.label,
+            weight: 1,
+          });
+        }
+        try {
+          audio.playSfx('rouletteWin');
+        } catch {
+          // ignore
+        }
+        flashToast(
+          serverPrize
+            ? `比尔幸运抽奖命中【${serverPrize.label}】！已放入背包！`
+            : '比尔幸运抽奖成功！奖励已放入背包！',
+        );
+      } finally {
+        stampBusyRef.current = false;
+      }
       return;
     }
     const totalW = STAMP_LOTTERY_POOL.reduce((acc, p) => acc + p.weight, 0);
@@ -1601,13 +1734,43 @@ export const BillStampShopV2: React.FC<BillStampShopV2Props> = ({
     flashToast(`比尔幸运抽奖命中【${picked.label}】！已放入背包！`);
   };
 
-  const handleClaimBlessing = () => {
+  const handleClaimBlessing = async () => {
+    if (stampBusyRef.current) return;
+    if (isBillQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      flashToast(getV2QuotaBlockingMessage(quota));
+      return;
+    }
+    if (blessingActive) {
+      if (save.v3.billBlessingDay !== todayKey) {
+        onUpdateSave((prev) => {
+          const next = cloneV2Save(prev);
+          next.v3.billBlessingDay = todayKey;
+          return next;
+        });
+      }
+      flashToast(`今日「大善人祝福」（全队攻/特攻 +${blessingStages} 级）已生效！`);
+      return;
+    }
+    let claimedDay = todayKey;
+    if (billAct && quota) {
+      stampBusyRef.current = true;
+      try {
+        const qRes = await quota.consume('bill_blessing', 1);
+        if (!qRes) {
+          flashToast('今日大善人祝福已经领过啦，明日 00:00 准时刷新哦！');
+          return;
+        }
+        claimedDay = qRes.serverDate || quota.displayDate || todayKey;
+      } finally {
+        stampBusyRef.current = false;
+      }
+    }
     onUpdateSave((prev) => {
       // A second claim can already have landed in the same daily period.
-      const day = getVirtualDayKey(prev);
-      if (prev.v3.billBlessingDay === day) return prev;
+      if (prev.v3.billBlessingDay === claimedDay) return prev;
       const next = cloneV2Save(prev);
-      next.v3.billBlessingDay = day;
+      next.v3.billBlessingDay = claimedDay;
       return next;
     });
     try {

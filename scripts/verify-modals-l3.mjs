@@ -374,7 +374,11 @@ const MEASURE_MODAL_EXPR = `((opts) => {
     modal = matches[matches.length - 1] || null;
   } else {
     const candidates = [
-      ...stage.querySelectorAll('.ghibli-modal-shell, .party-hd-shell, .j92bag-shell, .j92-win, .flash-modal-shell'),
+      ...stage.querySelectorAll(
+        '.ghibli-modal-shell, .party-hd-shell, .j92bag-shell, .j92-win, .flash-modal-shell, ' +
+        '.v2-pt-shell, .v2-dx-shell, .v2-wk-shell, .v2-sh-shell, .v2-mn-shell, .v2-bc-shell, ' +
+        '.v2-pb-frame-wrap, .v2-wmap-root, .v2-sb-shell',
+      ),
     ].filter(isVisible);
     modal = candidates[candidates.length - 1] || null;
   }
@@ -401,7 +405,11 @@ const MEASURE_MODAL_EXPR = `((opts) => {
   };
 
   // Backdrop alpha & HUD bleed-through probe
-  const backdrop = modal.closest('.ghibli-backdrop, .party-hd-backdrop, .j92-backdrop, .j92-modal-backdrop, .flash-backdrop');
+  const backdrop = modal.closest(
+    '.ghibli-backdrop, .party-hd-backdrop, .j92-backdrop, .j92-modal-backdrop, .flash-backdrop, ' +
+    '.v2-pt-backdrop, .v2-dx-backdrop, .v2-wk-backdrop, .v2-sh-backdrop, .v2-mn-backdrop, ' +
+    '.v2-bc-backdrop, .v2-pb-overlay, .v2-wmap-root, .v2-sb-backdrop',
+  );
   const backdropBg = backdrop ? getComputedStyle(backdrop).backgroundColor : null;
   const hudBleed = [];
   if (backdrop) {
@@ -421,7 +429,10 @@ const MEASURE_MODAL_EXPR = `((opts) => {
 
   // Close button check
   const closeBtn = modal.querySelector(
-    '.ghibli-modal-close, .party-hd-close, .j92-close, .j92-win-close, .flash-close-btn, .flash-close-x, button[aria-label="关闭"], button[aria-label*="关闭"]',
+    '.ghibli-modal-close, .party-hd-close, .j92-close, .j92-win-close, .flash-close-btn, .flash-close-x, ' +
+    '.v2-pt-close-btn, .v2-dx-close-btn, .v2-wk-close-btn, .v2-sh-close-btn, .v2-mn-close-btn, ' +
+    '.v2-bc-close-btn, .v2-pb-close-x, .v2-wmap-close, .v2-sb-close, ' +
+    'button[aria-label="关闭"], button[aria-label*="关闭"]',
   );
   let closeInfo = null;
   if (closeBtn && isVisible(closeBtn)) {
@@ -439,7 +450,9 @@ const MEASURE_MODAL_EXPR = `((opts) => {
   }
 
   // Clipped non-scrolling primary CTA buttons inside modal
-  const ctaSelector = '.ghibli-btn, .party-hd-btn, .flash-cta-btn, .flash-btn-primary, .flash-btn-blue, .flash-btn-green, .j92bag-btn, .j92-btn';
+  const ctaSelector =
+    '.ghibli-btn, .party-hd-btn, .flash-cta-btn, .flash-btn-primary, .flash-btn-blue, .flash-btn-green, .j92bag-btn, .j92-btn, ' +
+    '.v2-pb-plate-btn, .v2-wk-pill, .v2-mn-pill, .v2-bc-pill, .v2-sh-pill, .v2-dx-pill';
   const clippedCtas = [];
   for (const btn of modal.querySelectorAll(ctaSelector)) {
     if (!isVisible(btn)) continue;
@@ -658,10 +671,12 @@ async function main() {
     await sleep(220);
 
     const pm = await measure({ selector: '[data-modal="party"]' });
+    const pmCenterY = pm.ok ? pm.modalBox.y + pm.modalBox.h / 2 : 0;
     const pmOk =
       pm.ok &&
       Math.abs(pm.modalBox.dx) <= 3 &&
-      Math.abs(pm.modalBox.y - 100) <= 6 &&
+      pm.modalBox.y >= 16 &&
+      Math.abs(pmCenterY - 360) <= 18 &&
       pm.modalBox.position === 'relative' &&
       pm.modalBox.overflow === 'visible' &&
       !pm.modalBox.borderTop.includes('212, 132, 46') &&
@@ -718,13 +733,15 @@ async function main() {
       const btn = [...document.querySelectorAll('[data-modal="party"] button')].find((b) => /仓库/.test(b.innerText || b.getAttribute('aria-label') || ''));
       btn?.click();
     })()`);
-    const storageVis = await waitFor(evalJs, `document.querySelector('[data-modal="storage"]')`, 4000);
+    const storageVis = await waitFor(evalJs, `document.querySelector('[data-modal="storage"], .v2-pt-shell--storage')`, 4000);
     await sleep(180);
-    const stM = storageVis ? await measure({ selector: '[data-modal="storage"]' }) : { ok: false, reason: 'storage did not open' };
+    const stM = storageVis ? await measure({ selector: '[data-modal="storage"], .v2-pt-shell--storage' }) : { ok: false, reason: 'storage did not open' };
+    const stCenterY = stM.ok ? stM.modalBox.y + stM.modalBox.h / 2 : 0;
     const stOk =
       stM.ok &&
       Math.abs(stM.modalBox.dx) <= 3 &&
-      Math.abs(stM.modalBox.y - 100) <= 8 &&
+      stM.modalBox.y >= 16 &&
+      Math.abs(stCenterY - 360) <= 18 &&
       !stM.modalBox.clipOutsideStage &&
       stM.closeInfo?.ratio >= 0.99 &&
       stM.closeInfo?.hitOk &&
@@ -790,10 +807,15 @@ async function main() {
     ['battle_center', 'king'],
   ];
 
+  const ANY_MODAL_SHELL =
+    '.ghibli-modal-shell, .party-hd-shell, .j92bag-shell, .j92-win, .flash-modal-shell, ' +
+    '.v2-pt-shell, .v2-dx-shell, .v2-wk-shell, .v2-sh-shell, .v2-mn-shell, .v2-bc-shell, ' +
+    '.v2-pb-frame-wrap, .v2-wmap-root, .v2-sb-shell';
+
   for (const [kind, sub] of MODAL_SPECS) {
     const label = sub ? `${kind}_${sub}` : kind;
     await evalJs(`window.__SNJLW__.openModal(${JSON.stringify(kind)}, ${JSON.stringify(sub)})`);
-    await waitFor(evalJs, `document.querySelector('.ghibli-modal-shell, .party-hd-shell, .j92bag-shell, .j92-win, .flash-modal-shell')`, 6000);
+    await waitFor(evalJs, `document.querySelector(${JSON.stringify(ANY_MODAL_SHELL)})`, 6000);
     await sleep(160);
     const m = await measure({});
     const ok =
@@ -809,10 +831,10 @@ async function main() {
     assertCheck(`modal_${label}`, ok, ok ? { dx: m.modalBox.dx, closeVis: m.closeInfo?.ratio ?? null } : m);
     await saveShot(`modal_${label}.png`, !ok);
 
-    // Extra single-line check on IvUpgradeModal GoldStatRow values
+    // Extra single-line check on IvUpgradeModal / HomeWorkshopV2 IV stat rows
     if (kind === 'home' && sub === 'iv') {
       const ivLines = await evalJs(`(() => {
-        const rows = [...document.querySelectorAll('.sn-gold-stat-row')];
+        const rows = [...document.querySelectorAll('.sn-gold-stat-row, .v2-wk-stat-top')];
         return rows.map((r) => ({ text: r.innerText.replace(/\\s+/g, ' ').trim(), h: Math.round(r.getBoundingClientRect().height) }));
       })()`);
       assertCheck('modal_home_iv_stat_rows_single_line', ivLines.length >= 2 && ivLines.every((r) => r.h <= 34), { ivLines });
@@ -827,7 +849,7 @@ async function main() {
   for (const [kind, sub] of [['home', 'wheel'], ['home', 'iv'], ['battle_center', 'brawl'], ['battle_center', 'illusion'], ['settings']]) {
     const label = sub ? `${kind}_${sub}` : kind;
     await evalJs(`window.__SNJLW__.openModal(${JSON.stringify(kind)}, ${JSON.stringify(sub)})`);
-    await waitFor(evalJs, `document.querySelector('.ghibli-modal-shell, .party-hd-shell, .j92-win, .flash-modal-shell')`, 6000);
+    await waitFor(evalJs, `document.querySelector(${JSON.stringify(ANY_MODAL_SHELL)})`, 6000);
     await sleep(160);
     const m = await measure({});
     const ok =
@@ -874,7 +896,7 @@ async function main() {
   await sleep(260);
   const natureState = await evalJs(`(() => {
     const st = window.__SNJLW__.stats();
-    const title = document.querySelector('.ghibli-modal-shell, .flash-modal-shell')?.innerText?.slice(0, 40) || '';
+    const title = document.querySelector('.ghibli-modal-shell, .flash-modal-shell, .v2-wk-shell')?.innerText?.slice(0, 40) || '';
     return { activeModal: st.activeModal, hasParty: Boolean(document.querySelector('[data-modal="party"]')), title };
   })()`);
   assertCheck(
@@ -983,10 +1005,10 @@ async function main() {
     s.flags.tutorialStep = 6;
   });
   await evalJs(`window.__SNJLW__.openModal('home', 'wheel')`);
-  await waitFor(evalJs, `document.querySelector('.flash-modal-shell')`, 6000);
+  await waitFor(evalJs, `document.querySelector('.flash-modal-shell, .v2-wk-shell')`, 6000);
   await sleep(200);
   const wheelDual = await measure({});
-  const hasFruitBtn = await evalJs(`[...document.querySelectorAll('.flash-modal-shell button')].some((b) => /努力值果实/.test(b.innerText || ''))`);
+  const hasFruitBtn = await evalJs(`[...document.querySelectorAll('.flash-modal-shell button, .v2-wk-shell button')].some((b) => /努力值果实/.test(b.innerText || ''))`);
   const wheelDualOk = wheelDual.ok && hasFruitBtn && wheelDual.clippedCtas.length === 0 && wheelDual.overflowingCards.length === 0;
   assertCheck('guard_ev_wheel_unmaxed_dual_buttons_unclipped', wheelDualOk, { hasFruitBtn, clippedCtas: wheelDual.clippedCtas, overflowingCards: wheelDual.overflowingCards });
   await saveShot('ev_wheel_dual_960.png', !wheelDualOk);
@@ -999,9 +1021,9 @@ async function main() {
     s.flags.tutorialStep = 6;
   });
   await evalJs(`window.__SNJLW__.openModal('battle_center', 'brawl')`);
-  await waitFor(evalJs, `document.querySelector('.flash-modal-shell')`, 6000);
+  await waitFor(evalJs, `document.querySelector('.flash-modal-shell, .v2-bc-shell')`, 6000);
   await sleep(160);
-  await evalJs(`[...document.querySelectorAll('.flash-modal-shell button')].find((b) => /开始大乱斗/.test(b.innerText || ''))?.click()`);
+  await evalJs(`[...document.querySelectorAll('.flash-modal-shell button, .v2-bc-shell button')].find((b) => /开始大乱斗/.test(b.innerText || ''))?.click()`);
   await sleep(250);
   const brawl0 = await evalJs(`(() => { const st = window.__SNJLW__.stats(); return { inBattle: st.inBattle, modal: st.activeModal?.kind }; })()`);
   assertCheck('guard_battle_center_brawl_all_0hp_opens_heal', !brawl0.inBattle && brawl0.modal === 'heal_machine', brawl0);
@@ -1013,9 +1035,9 @@ async function main() {
     s.flags.tutorialStep = 6;
   });
   await evalJs(`window.__SNJLW__.openModal('battle_center', 'illusion')`);
-  await waitFor(evalJs, `document.querySelector('.flash-modal-shell')`, 6000);
+  await waitFor(evalJs, `document.querySelector('.flash-modal-shell, .v2-bc-shell')`, 6000);
   await sleep(160);
-  await evalJs(`[...document.querySelectorAll('.flash-modal-shell button')].find((b) => /挑战幻象/.test(b.innerText || ''))?.click()`);
+  await evalJs(`[...document.querySelectorAll('.flash-modal-shell button, .v2-bc-shell button')].find((b) => /挑战.*幻象/.test(b.innerText || ''))?.click()`);
   await sleep(260);
   const ill0 = await evalJs(`(() => {
     const st = window.__SNJLW__.stats();

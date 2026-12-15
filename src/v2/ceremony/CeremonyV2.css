@@ -7,8 +7,8 @@
 
 .v2-cer-root {
   position: relative;
-  width: 1280px;
-  height: 720px;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   user-select: none;
   background-color: #162c54;
@@ -24,16 +24,16 @@
 .v2-cer-pixi-host {
   position: absolute;
   inset: 0;
-  width: 1280px;
-  height: 720px;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 4;
 }
 
 .v2-cer-pixi-host canvas {
   display: block;
-  width: 1280px;
-  height: 720px;
+  width: 100%;
+  height: 100%;
 }
 
 /* ==================== 2.4A: 3-Act Opening Prologue Cinema ==================== */

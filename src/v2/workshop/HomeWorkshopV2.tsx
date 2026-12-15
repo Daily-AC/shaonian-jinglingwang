@@ -47,9 +47,22 @@ import {
   MAX_IV,
   useQualityCapsule,
 } from '../../engine/core.ts';
+import {
+  actionPetIvWash,
+  actionPetNatureRoll,
+  actionPetNatureUpgrade,
+  type AuthoritativeActionBridge,
+} from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
+import {
+  getV2QuotaActivity,
+  getV2QuotaBlockingMessage,
+  isV2QuotaExhausted,
+  isV2QuotaUnready,
+  type V2QuotaController,
+} from '../runtime/v2LiveBridge.ts';
 import {
   ActionPlateButton,
   ElementOrbBadge,
@@ -76,6 +89,9 @@ export type HomeWorkshopV2Tab =
 export interface HomeWorkshopV2Props {
   save: V2SaveState;
   initialTab?: HomeWorkshopV2Tab;
+  quota?: V2QuotaController;
+  isAuthenticated?: boolean;
+  authoritativeAction?: AuthoritativeActionBridge;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onOpenEvAllocator?: () => void;
   onOpenHatchery?: () => void;
@@ -558,6 +574,8 @@ const ZoneArrowSvg: React.FC<{ lit?: boolean }> = ({ lit = true }) => (
 export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   save,
   initialTab = 'wheel',
+  quota,
+  authoritativeAction,
   onUpdateSave,
   onOpenEvAllocator,
   onOpenHatchery,
@@ -566,6 +584,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
 }) => {
   const mode: HomeWorkshopV2Tab = initialTab;
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const actionBusyRef = useRef(false);
   const [petIdx, setPetIdx] = useState<number>(0);
 
   // Wheel state (`大家努力转`)
@@ -649,12 +668,26 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   };
 
   /* ==================== 1. Effort Wheel (`大家努力转`) ==================== */
-  const wheelFreeKey = `evWheelFree_${save.daily.dateKey}`;
+  const wheelQuotaAct = getV2QuotaActivity(quota, 'ev_wheel');
+  const wheelQuotaUnready = isV2QuotaUnready(quota, 'ev_wheel');
+  const wheelQuotaExhausted = isV2QuotaExhausted(quota, 'ev_wheel');
+  const wheelDayKey = quota?.status === 'ready' ? quota.displayDate : save.daily.dateKey;
+  const wheelFreeKey = `evWheelFree_${wheelDayKey}`;
   const wheelFreeLeft = Math.max(0, DAILY_FREE_WHEEL - Number(save.flags[wheelFreeKey] ?? 0));
   const evFruitCount = save.items.ev_fruit ?? 0;
 
-  const handleSpinWheel = (useFruit: boolean) => {
-    if (wheelSpinning) return;
+  const handleSpinWheel = async (useFruit: boolean) => {
+    if (wheelSpinning || actionBusyRef.current) return;
+    if (wheelQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getV2QuotaBlockingMessage(quota));
+      return;
+    }
+    if (wheelQuotaExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日努力值转盘次数已用完，可使用重置券加次或明日 00:00 再来哦！');
+      return;
+    }
     const isFree = !useFruit && wheelFreeLeft > 0;
     if (useFruit && evFruitCount <= 0) {
       onToast('背包里没有努力值果实了，可在道具商城购买！');
@@ -663,6 +696,19 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     if (!useFruit && !isFree && save.pearls < WHEEL_COST_PEARLS) {
       onToast(`珍珠不足！转动一次需要 ${WHEEL_COST_PEARLS.toLocaleString()} 珍珠。`);
       return;
+    }
+
+    if (wheelQuotaAct && quota) {
+      actionBusyRef.current = true;
+      try {
+        const qRes = await quota.consume('ev_wheel', 1);
+        if (!qRes) {
+          onToast('今日努力值转盘次数不足，可使用重置券补充次数哦！');
+          return;
+        }
+      } finally {
+        actionBusyRef.current = false;
+      }
     }
 
     const wedgeIdx = useFruit ? 5 : pickWeightedWedgeIndex();
@@ -732,12 +778,24 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   };
 
   /* ==================== 2. IV Upgrade (`个体强化`) ==================== */
+  const ivQuotaUnready = isV2QuotaUnready(quota, 'iv_upgrade');
+  const ivQuotaExhausted = isV2QuotaExhausted(quota, 'iv_upgrade');
   const ivStoneCount = save.items.iv_stone ?? 0;
   const capsuleCount = save.items.quality_capsule ?? 0;
 
-  const handleIvBoost = () => {
-    if (!sprite) return;
+  const handleIvBoost = async () => {
+    if (!sprite || actionBusyRef.current) return;
     const petName = getV2PetName(sprite);
+    if (ivQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getV2QuotaBlockingMessage(quota));
+      return;
+    }
+    if (ivQuotaExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日个体强化次数已用完，可使用重置券补充次数或明日 00:00 再来哦！');
+      return;
+    }
     if (isMaxIvs(sprite.ivs)) {
       onToast(`${petName} 已经是全六维 31 满个体啦！`);
       return;
@@ -750,6 +808,30 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     }
     if (!useStone && save.pearls < IV_NUDGE_COST) {
       onToast(`珍珠不足！常规强化需要 ${IV_NUDGE_COST} 珍珠。`);
+      return;
+    }
+
+    const targetUid = sprite.uid;
+    if (authoritativeAction?.enabled) {
+      actionBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionPetIvWash({ slotIndex, expectedVersion, spriteUid: targetUid }),
+        );
+        if (!res) return;
+        const r = res.result;
+        setIvDeltas(r.gains);
+        audio.playSfx(r.unlockedShiny ? 'evolve' : 'buff');
+        onToast(
+          r.unlockedShiny
+            ? `彩虹绽放！${petName} 晋升五品皇冠，觉醒稀有异色形态！`
+            : r.usedStone
+              ? `消耗个体修炼石，${petName} 全六维个体 +2！`
+              : `${petName} 的个体天赋稳步提升了！`,
+        );
+      } finally {
+        actionBusyRef.current = false;
+      }
       return;
     }
 
@@ -780,7 +862,6 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     const nextCrown = calcCrownGrade(nextIvs);
     const nextShiny = sprite.isShiny || nextCrown >= 5;
     const unlockedShiny = !sprite.isShiny && nextShiny;
-    const targetUid = sprite.uid;
 
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
@@ -846,25 +927,57 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   };
 
   /* ==================== 3. Nature Cultivation (`性格培育`) ==================== */
+  const natureQuotaUnready = isV2QuotaUnready(quota, 'nature_roll');
+  const natureQuotaExhausted = isV2QuotaExhausted(quota, 'nature_roll');
   const natureTonicCount = save.items.nature_tonic ?? 0;
-  const natureDiscountKey = `natureDiscount_${save.daily.dateKey}`;
+  const natureDayKey = quota?.status === 'ready' ? quota.displayDate : save.daily.dateKey;
+  const natureDiscountKey = `natureDiscount_${natureDayKey}`;
   const natureDiscountUsed = Number(save.flags[natureDiscountKey] ?? 0);
   const natureDiscountLeft = Math.max(0, NATURE_DAILY_DISCOUNT_LIMIT - natureDiscountUsed);
   const currentNatureRollCost = natureDiscountLeft > 0 ? NATURE_DISCOUNT_COST : NATURE_ROLL_COST;
   const curNature = sprite ? getNature(sprite.nature) : null;
 
-  const handleRollNature = () => {
-    if (!sprite) return;
+  const handleRollNature = async () => {
+    if (!sprite || actionBusyRef.current) return;
+    if (natureQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getV2QuotaBlockingMessage(quota));
+      return;
+    }
+    if (natureQuotaExhausted) {
+      audio.playSfx('errorBuzz');
+      onToast('今日性格重塑次数已用完，可使用重置券加次或明日 00:00 再来哦！');
+      return;
+    }
     if (save.pearls < currentNatureRollCost) {
       onToast(`珍珠不足！培育性格需要 ${currentNatureRollCost} 珍珠。`);
+      return;
+    }
+    const targetUid = sprite.uid;
+    const petName = getV2PetName(sprite);
+    if (authoritativeAction?.enabled) {
+      actionBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionPetNatureRoll({ slotIndex, expectedVersion, spriteUid: targetUid }),
+        );
+        if (!res) return;
+        const pickedDef = getNature(res.result.newNature);
+        audio.playSfx('buff');
+        onToast(
+          pickedDef.plus && pickedDef.minus
+            ? `${petName} 培育出新性格【${pickedDef.name}】（↑${STAT_LABEL_MAP[pickedDef.plus]} ↓${STAT_LABEL_MAP[pickedDef.minus]}）！`
+            : `${petName} 培育出新性格【${res.result.newNature}】！`,
+        );
+      } finally {
+        actionBusyRef.current = false;
+      }
       return;
     }
     const nowNature = getNature(sprite.nature);
     const baseName = nowNature.name.replace(/[ⅡⅢ]/g, '');
     const pool = BASIC_NATURES_12.filter((n) => n.plus !== null && n.name !== baseName);
     const picked = pool[Math.floor(Math.random() * pool.length)]!;
-    const targetUid = sprite.uid;
-    const petName = getV2PetName(sprite);
     const usedDiscount = natureDiscountLeft > 0;
 
     onUpdateSave((prev) => {
@@ -883,8 +996,8 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     );
   };
 
-  const handleUpgradeNatureT2 = () => {
-    if (!sprite) return;
+  const handleUpgradeNatureT2 = async () => {
+    if (!sprite || actionBusyRef.current) return;
     const nowNature = getNature(sprite.nature);
     const petName = getV2PetName(sprite);
     if (nowNature.tier >= 2) {
@@ -896,11 +1009,25 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       onToast(`需要 1 瓶性格药剂或 ${NATURE_T2_COST.toLocaleString()} 珍珠！`);
       return;
     }
+    const targetUid = sprite.uid;
+    if (authoritativeAction?.enabled) {
+      actionBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionPetNatureUpgrade({ slotIndex, expectedVersion, spriteUid: targetUid }),
+        );
+        if (!res) return;
+        audio.playSfx('levelUp');
+        onToast(`进阶成功！${petName} 领悟高阶性格【${res.result.newNature}】（+14% / -8%）！`);
+      } finally {
+        actionBusyRef.current = false;
+      }
+      return;
+    }
     const spDef = getSpecies(sprite.speciesId);
     const chosenBase =
       nowNature.plus !== null ? nowNature.name : spDef.recommendedNature.replace(/[ⅡⅢ]/g, '') || '固执';
     const nextName = `${chosenBase}Ⅱ`;
-    const targetUid = sprite.uid;
 
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
@@ -1147,16 +1274,40 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   };
 
   /* ==================== 7. Daily Rewards (`每日福利`) ==================== */
+  const thermoQuotaAct = getV2QuotaActivity(quota, 'thermometer');
+  const signinQuotaAct = getV2QuotaActivity(quota, 'daily_signin');
+  const thermoQuotaUnready = isV2QuotaUnready(quota, 'thermometer');
+  const signinQuotaUnready = isV2QuotaUnready(quota, 'daily_signin');
   const claimedSigninDays = Math.max(0, Math.min(7, Number(save.flags.signinStreak ?? 0)));
   const nextSigninDay = claimedSigninDays >= 7 ? 7 : claimedSigninDays + 1;
 
-  const handleClaimThermometer = () => {
-    if (save.daily.thermometerClaimed) return;
+  const handleClaimThermometer = async () => {
+    if (actionBusyRef.current || save.daily.thermometerClaimed) return;
+    if (thermoQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getV2QuotaBlockingMessage(quota));
+      return;
+    }
+    let claimedDateKey: string | null = null;
+    if (thermoQuotaAct && quota) {
+      actionBusyRef.current = true;
+      try {
+        const qRes = await quota.consume('thermometer', 1);
+        if (!qRes) {
+          onToast('今日幸运体温计已经领过啦，明日 00:00 准时刷新哦！');
+          return;
+        }
+        claimedDateKey = qRes.serverDate || quota.displayDate;
+      } finally {
+        actionBusyRef.current = false;
+      }
+    }
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
       healParty(next.party, COSTUMES_BY_ID[next.equippedCostumeId]?.bonus);
       next.pearls += 1500;
       next.stamina = next.maxStamina;
+      if (claimedDateKey) next.daily.dateKey = claimedDateKey;
       next.daily.thermometerClaimed = true;
       return next;
     });
@@ -1164,8 +1315,27 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     onToast('已领取阳光体温礼！获得 +1,500 珍珠，全队体力、PP 与行动力已回满！');
   };
 
-  const handleClaimSigninDay = () => {
-    if (save.daily.signedIn) return;
+  const handleClaimSigninDay = async () => {
+    if (actionBusyRef.current || save.daily.signedIn) return;
+    if (signinQuotaUnready) {
+      audio.playSfx('errorBuzz');
+      onToast(getV2QuotaBlockingMessage(quota));
+      return;
+    }
+    let claimedDateKey: string | null = null;
+    if (signinQuotaAct && quota) {
+      actionBusyRef.current = true;
+      try {
+        const qRes = await quota.consume('daily_signin', 1);
+        if (!qRes) {
+          onToast('今日签到礼已经领过啦，明日 00:00 准时刷新哦！');
+          return;
+        }
+        claimedDateKey = qRes.serverDate || quota.displayDate;
+      } finally {
+        actionBusyRef.current = false;
+      }
+    }
     const reward = SIGNIN_7_DAYS[nextSigninDay - 1]!;
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
@@ -1176,6 +1346,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
           next.items[it.itemId] = (next.items[it.itemId] ?? 0) + it.count;
         }
       }
+      if (claimedDateKey) next.daily.dateKey = claimedDateKey;
       next.daily.signedIn = true;
       next.flags.signinStreak = nextSigninDay;
       return next;
@@ -1454,9 +1625,9 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                       )}
                     </span>
                     <WkPill
-                      label={`努力果必中 +15 (×${evFruitCount})`}
+                      label={`努力值果实 +15 (×${evFruitCount})`}
                       disabled={wheelSpinning || evFruitCount <= 0}
-                      onClick={() => handleSpinWheel(true)}
+                      onClick={() => void handleSpinWheel(true)}
                     />
                   </div>
                 </div>
@@ -1606,7 +1777,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                   </div>
                   <div className="v2-wk-tip-bar">
                     {ivStoneCount > 0
-                      ? '优先消耗 1 颗个体修炼石（全六维 +2）；品质胶囊直升 5 品异色'
+                      ? '优先消耗个体修炼石（全六维 +2），品质胶囊直升 5 品异色'
                       : `常规强化消耗 ${IV_NUDGE_COST} 珍珠；品质胶囊直升 5 品异色`}
                   </div>
                 </div>

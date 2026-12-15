@@ -13,6 +13,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { CostumeDef } from '../../data/types.ts';
 import { COSTUMES, COSTUMES_BY_ID } from '../../data/world.ts';
+import {
+  actionShopBuyCostume,
+  type AuthoritativeActionBridge,
+} from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
@@ -27,6 +31,7 @@ import './ShopBagV2.css';
 export interface CostumeRoomV2Props {
   save: V2SaveState;
   initialPreviewId?: string;
+  authoritativeAction?: AuthoritativeActionBridge;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onToast: (msg: string) => void;
   onClose: () => void;
@@ -95,11 +100,14 @@ const CostumeStarburstTag: React.FC<{ tag: CostumeDef['tag'] }> = ({ tag }) => {
 export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
   save,
   initialPreviewId,
+  authoritativeAction,
   onUpdateSave,
   onToast,
   onClose,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const busyRef = useRef(false);
+  const [buyBusy, setBuyBusy] = useState(false);
   const [previewGender, setPreviewGender] = useState<'boy' | 'girl'>(
     save.gender === 'F' ? 'girl' : 'boy',
   );
@@ -135,7 +143,8 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
   const canBuyPearls = save.pearls >= activeCostume.pricePearls;
   const canBuyStamps = Boolean(activeCostume.priceStamps && save.stamps >= activeCostume.priceStamps);
 
-  const handleEquipOrBuy = (costume: CostumeDef, useStamps = false) => {
+  const handleEquipOrBuy = async (costume: CostumeDef, useStamps = false) => {
+    if (busyRef.current) return;
     const owned = ownedSet.has(costume.id) || costume.pricePearls === 0;
     const byStamp = useStamps && Boolean(costume.priceStamps);
     const currency = byStamp ? 'stamps' : 'pearls';
@@ -150,6 +159,38 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
       flashToast(byStamp
         ? `邮票不足！兑换【${costume.name}】需要 ${cost} 张邮票。`
         : `珍珠不足！购买【${costume.name}】需要 ${cost.toLocaleString()} 珍珠。`);
+      return;
+    }
+
+    if (!owned && authoritativeAction?.enabled) {
+      busyRef.current = true;
+      setBuyBusy(true);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionShopBuyCostume({
+            slotIndex,
+            expectedVersion,
+            costumeId: costume.id,
+            currency,
+          }),
+        );
+        if (!res) return;
+        try {
+          audio.playSfx('rouletteWin');
+        } catch {
+          // ignore
+        }
+        if (res.result.currency === 'stamps') {
+          flashToast(`用 ${res.result.cost} 张邮票兑换并穿戴【${res.result.costumeName}】！`);
+        } else {
+          flashToast(
+            `成功购买并穿戴【${res.result.costumeName}】！装扮战力 +${Math.floor(costume.charmValue * 0.2)}`,
+          );
+        }
+      } finally {
+        busyRef.current = false;
+        setBuyBusy(false);
+      }
       return;
     }
 
@@ -329,19 +370,19 @@ export const CostumeRoomV2: React.FC<CostumeRoomV2Props> = ({
                     <ActionPlateButton
                       tone="gold"
                       size="sm"
-                      label="珍珠购买"
-                      disabled={!canBuyPearls}
+                      label={buyBusy ? '处理中…' : '珍珠购买'}
+                      disabled={!canBuyPearls || buyBusy}
                       dataAttrs={{ 'data-v2-costume-action': 'buy-pearls' }}
-                      onClick={() => handleEquipOrBuy(activeCostume, false)}
+                      onClick={() => void handleEquipOrBuy(activeCostume, false)}
                     />
                     {activeCostume.priceStamps && (
                       <ActionPlateButton
                         tone="sapphire"
                         size="sm"
-                        label="邮票兑换"
-                        disabled={!canBuyStamps}
+                        label={buyBusy ? '处理中…' : '邮票兑换'}
+                        disabled={!canBuyStamps || buyBusy}
                         dataAttrs={{ 'data-v2-costume-action': 'buy-stamps' }}
-                        onClick={() => handleEquipOrBuy(activeCostume, true)}
+                        onClick={() => void handleEquipOrBuy(activeCostume, true)}
                       />
                     )}
                   </div>

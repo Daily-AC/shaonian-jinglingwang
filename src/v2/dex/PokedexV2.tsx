@@ -114,13 +114,15 @@ export const V2_POKEDEX_MILESTONES: readonly V2DexMilestone[] = [
 export interface PokedexV2Props {
   save: V2SaveState;
   initialTab?: PokedexV2Tab;
+  claimedShinyCount?: number;
+  onClaimShinyBonus?: () => void;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onToast: (msg: string) => void;
   onClose: () => void;
 }
 
 type DexScopeMode = 'playable' | 'archive';
-type DexOwnershipFilter = 'all' | 'unowned';
+type DexOwnershipFilter = 'all' | 'unowned' | 'shiny';
 type DexTierFilter = 'all' | 'gold' | 'silver' | 'bronze';
 type DexAuxOverlay = null | 'helper' | 'milestones';
 
@@ -463,6 +465,8 @@ const DexSkillPlate: React.FC<{ skill: SkillDef }> = ({ skill }) => {
 export const PokedexV2: React.FC<PokedexV2Props> = ({
   save,
   initialTab = 'wiki',
+  claimedShinyCount,
+  onClaimShinyBonus,
   onUpdateSave,
   onToast,
   onClose,
@@ -548,9 +552,19 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
 
   const ownedCount = ownedSpeciesSet.size;
   const shinyOwnedCount = ownedShinySpeciesSet.size;
+  const effectiveClaimedShinyCount =
+    claimedShinyCount ?? Number(save.flags.claimedShinyBonusCount ?? 0);
+  const claimableShinyDelta = Math.max(0, shinyOwnedCount - effectiveClaimedShinyCount);
 
   const claimedSet = useMemo(() => {
     const out = new Set<number>();
+    const rawCsv = String(save.flags.pokedexMilestones ?? '');
+    if (rawCsv) {
+      for (const token of rawCsv.split(',')) {
+        const n = Number(token.trim());
+        if (Number.isFinite(n) && n > 0) out.add(n);
+      }
+    }
     for (const m of V2_POKEDEX_MILESTONES) {
       if (save.flags[`dex_milestone_${m.count}`]) out.add(m.count);
     }
@@ -561,6 +575,8 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
     () => V2_POKEDEX_MILESTONES.filter((m) => ownedCount >= m.count && !claimedSet.has(m.count)),
     [ownedCount, claimedSet],
   );
+  const totalClaimableBadges =
+    claimableMilestones.length + (onClaimShinyBonus && claimableShinyDelta > 0 ? 1 : 0);
 
   // Filtered carousel entries (search spans all 462+ entries automatically so any creature is found)
   const filteredEntries = useMemo(() => {
@@ -573,6 +589,9 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
       if (ownershipFilter === 'unowned') {
         const isOwned = entry.species ? ownedSpeciesSet.has(entry.species.id) : false;
         if (isOwned) return false;
+      } else if (ownershipFilter === 'shiny') {
+        const isShinyOwned = entry.species ? ownedShinySpeciesSet.has(entry.species.id) : false;
+        if (!isShinyOwned) return false;
       }
       if (q) {
         const numStr = String(entry.dexId);
@@ -588,7 +607,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
       }
       return true;
     });
-  }, [query, scopeMode, typeFilter, tierFilter, ownershipFilter, ownedSpeciesSet]);
+  }, [query, scopeMode, typeFilter, tierFilter, ownershipFilter, ownedSpeciesSet, ownedShinySpeciesSet]);
 
   const totalPages = Math.max(1, Math.ceil(filteredEntries.length / CAROUSEL_PAGE_SIZE));
   const clampedPage = Math.min(Math.max(1, carouselPage), totalPages);
@@ -750,8 +769,13 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
     if (ownedCount < m.count || claimedSet.has(m.count)) return;
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
-      if (next.flags[`dex_milestone_${m.count}`]) return prev;
+      const existingCsv = String(next.flags.pokedexMilestones ?? '')
+        .split(',')
+        .map((x) => Number(x.trim()))
+        .filter((x) => Number.isFinite(x) && x > 0);
+      if (next.flags[`dex_milestone_${m.count}`] || existingCsv.includes(m.count)) return prev;
       next.flags[`dex_milestone_${m.count}`] = true;
+      next.flags.pokedexMilestones = Array.from(new Set([...existingCsv, m.count])).join(',');
       next.pearls += m.pearls;
       for (const it of m.items) {
         next.items[it.itemId] = (next.items[it.itemId] ?? 0) + it.count;
@@ -768,15 +792,23 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
     let pearlsTotal = 0;
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
+      const existingCsv = new Set(
+        String(next.flags.pokedexMilestones ?? '')
+          .split(',')
+          .map((x) => Number(x.trim()))
+          .filter((x) => Number.isFinite(x) && x > 0),
+      );
       for (const m of targets) {
-        if (next.flags[`dex_milestone_${m.count}`]) continue;
+        if (next.flags[`dex_milestone_${m.count}`] || existingCsv.has(m.count)) continue;
         next.flags[`dex_milestone_${m.count}`] = true;
+        existingCsv.add(m.count);
         next.pearls += m.pearls;
         pearlsTotal += m.pearls;
         for (const it of m.items) {
           next.items[it.itemId] = (next.items[it.itemId] ?? 0) + it.count;
         }
       }
+      next.flags.pokedexMilestones = Array.from(existingCsv).join(',');
       return next;
     });
     audio.playSfx('badge');
@@ -939,7 +971,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
               <DexPill
                 label="收集奖励"
                 active={activeOverlay === 'milestones'}
-                badgeCount={claimableMilestones.length}
+                badgeCount={totalClaimableBadges}
                 onClick={() => {
                   audio.playSfx('click');
                   setTypePopoverOpen(false);
@@ -1297,6 +1329,16 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   setCarouselPage(1);
                 }}
                 dataAttr={{ 'data-v2-dex-filter': 'unowned' }}
+              />
+              <DexPill
+                label={`五品异色 (${shinyOwnedCount})`}
+                active={ownershipFilter === 'shiny'}
+                onClick={() => {
+                  audio.playSfx('click');
+                  setOwnershipFilter((cur) => (cur === 'shiny' ? 'all' : 'shiny'));
+                  setCarouselPage(1);
+                }}
+                dataAttr={{ 'data-v2-dex-filter': 'shiny' }}
               />
               <DexPill
                 label="黄金级别"
@@ -1708,6 +1750,56 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
 
                 <div className="v2-dx-milestones-wrap">
                   <div className="v2-dx-ms-list">
+                    {onClaimShinyBonus && (
+                      <div
+                        className={`v2-dx-ms-card${claimableShinyDelta > 0 ? ' v2-dx-ms-card--ready' : ''}`}
+                        style={getSunnyTile9SliceStyle(11, 8)}
+                      >
+                        <div className="v2-dx-ms-left">
+                          <div className="v2-dx-ms-head">
+                            <strong>五品异色收藏赏金</strong>
+                            <span className="v2-dx-ms-req">
+                              已收藏 {shinyOwnedCount} 种 · 已领 {effectiveClaimedShinyCount} 种
+                            </span>
+                          </div>
+                          <div className="v2-dx-ms-rewards">
+                            <span className="v2-dx-ms-reward-pill">
+                              <img
+                                src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')}
+                                alt=""
+                                className="v2-dx-ms-ic"
+                              />
+                              每收藏 1 种五品异色 +5,000 珍珠
+                            </span>
+                          </div>
+                        </div>
+                        <div className="v2-dx-ms-right">
+                          {claimableShinyDelta > 0 ? (
+                            <ActionPlateButton
+                              tone="gold"
+                              size="sm"
+                              label={`领取 +${(claimableShinyDelta * 5000).toLocaleString()}`}
+                              dataAttrs={{ 'data-v2-dex-claim-shiny': 'true' }}
+                              onClick={() => {
+                                audio.playSfx('badge');
+                                onClaimShinyBonus();
+                              }}
+                            />
+                          ) : (
+                            <div className="v2-dx-seal v2-dx-seal--done">
+                              <span className="v2-dx-pill-art" aria-hidden="true">
+                                <img src={assetUrl('./assets/v2/onboarding/sunny_pill_l.png')} alt="" className="v2-dx-pill-cap" />
+                                <img src={assetUrl('./assets/v2/onboarding/sunny_pill_m.png')} alt="" className="v2-dx-pill-mid" />
+                                <img src={assetUrl('./assets/v2/onboarding/sunny_pill_r.png')} alt="" className="v2-dx-pill-cap" />
+                              </span>
+                              <span className="v2-dx-seal-txt">
+                                {shinyOwnedCount > 0 ? '✓ 已领齐' : '待收集'}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                     {V2_POKEDEX_MILESTONES.map((m) => {
                       const progress = Math.min(ownedCount, m.count);
                       const pct = Math.round((progress / m.count) * 100);

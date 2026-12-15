@@ -11,6 +11,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ITEMS } from '../../data/world.ts';
+import { actionGachaFlipCard } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
 import { getVirtualDayKey, recordDailyTask } from '../../engine/save.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
@@ -19,6 +20,12 @@ import {
   getSunnyTile9SliceStyle,
 } from '../postbattle/OpticalSprite.tsx';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
+import {
+  getV2QuotaActivity,
+  getV2QuotaBlockingMessage,
+  isV2QuotaExhausted,
+  isV2QuotaUnready,
+} from '../runtime/v2LiveBridge.ts';
 import { cloneV2Save } from '../runtime/v2SaveKernel.ts';
 import type { ManorModalBaseProps } from './SummonCircleV2.tsx';
 import './ManorV2.css';
@@ -132,7 +139,17 @@ function resolvePrizeByCode(code: number): FlipPrizeDef {
   if (code >= 0 && code < FLIP_PRIZES.length) {
     return FLIP_PRIZES[code]!;
   }
-  // Legacy fallback if an older save stored a raw EXP number in revealedValues
+  if (code >= 100) {
+    return {
+      code,
+      label: '首宠经验',
+      amountText: `+${code.toLocaleString()}`,
+      iconPath: './assets/items/donut_large.png',
+      weight: 1,
+      expValue: code,
+      jackpot: code >= 5000,
+    };
+  }
   return FLIP_PRIZES[4]!;
 }
 
@@ -228,6 +245,8 @@ const GoldenCardBackSvg: React.FC = () => (
 
 export const ManorFlipCardV2: React.FC<ManorFlipCardV2Props> = ({
   save,
+  quota,
+  authoritativeAction,
   onUpdateSave,
   onClose,
   onToast,
@@ -235,6 +254,7 @@ export const ManorFlipCardV2: React.FC<ManorFlipCardV2Props> = ({
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const shuffleTimerRef = useRef<number | null>(null);
+  const flipBusyRef = useRef(false);
   const [shuffling, setShuffling] = useState(false);
   const [lastPrize, setLastPrize] = useState<FlipPrizeDef | null>(null);
 
@@ -254,13 +274,22 @@ export const ManorFlipCardV2: React.FC<ManorFlipCardV2Props> = ({
   useV2FocusTrap(rootRef, true);
   useV2EscapeHatch('v2-manor-flip-esc', true, onClose, 78);
 
-  const todayKey = getVirtualDayKey(save);
+  const flipQuotaAct = getV2QuotaActivity(quota, 'flip_card');
+  const flipQuotaUnready = isV2QuotaUnready(quota, 'flip_card');
+  const flipQuotaExhausted = isV2QuotaExhausted(quota, 'flip_card');
+  const todayKey = quota?.status === 'ready' ? quota.displayDate : getVirtualDayKey(save);
   const vipLv = save.v3.honorVip.level;
   const dailyFreeCap = 3 + (vipLv >= 7 ? 1 : 0);
   const rawFlip = save.v3.flipCard;
   const isNewDay = rawFlip.lastDay !== todayKey;
 
-  const todayLeft = isNewDay ? dailyFreeCap : Math.max(0, rawFlip.todayLeft);
+  const todayLeft = flipQuotaAct
+    ? flipQuotaAct.mode === 'unlimited' || flipQuotaAct.remaining === null
+      ? 99
+      : Math.max(0, flipQuotaAct.remaining)
+    : isNewDay
+      ? dailyFreeCap
+      : Math.max(0, rawFlip.todayLeft);
   const flippedIndices = useMemo(
     () => (isNewDay ? [] : rawFlip.flipped),
     [isNewDay, rawFlip.flipped],
@@ -272,22 +301,64 @@ export const ManorFlipCardV2: React.FC<ManorFlipCardV2Props> = ({
 
   const prizeBySlot = useMemo(() => {
     const map = new Map<number, FlipPrizeDef>();
+    const isIndexedBySlot =
+      revealedCodes.length >= 9 &&
+      flippedIndices.some((slotIdx) => (revealedCodes[slotIdx] ?? 0) >= 100);
     flippedIndices.forEach((slotIdx, i) => {
-      map.set(slotIdx, resolvePrizeByCode(revealedCodes[i] ?? 0));
+      const rawVal = isIndexedBySlot ? (revealedCodes[slotIdx] ?? 0) : (revealedCodes[i] ?? 0);
+      map.set(slotIdx, resolvePrizeByCode(rawVal));
     });
     return map;
   }, [flippedIndices, revealedCodes]);
 
-  const handleFlipCard = (slotIdx: number) => {
-    if (shuffling) return;
+  const handleFlipCard = async (slotIdx: number) => {
+    if (shuffling || flipBusyRef.current) return;
     if (prizeBySlot.has(slotIdx)) return;
-    if (todayLeft <= 0) {
+    if (flipQuotaUnready) {
+      try {
+        audio.playSfx('errorBuzz');
+      } catch {
+        // ignore
+      }
+      onToast(getV2QuotaBlockingMessage(quota));
+      return;
+    }
+    if (todayLeft <= 0 || flipQuotaExhausted) {
       try {
         audio.playSfx('errorBuzz');
       } catch {
         // ignore
       }
       onToast('今日免费翻牌次数已用完，明天回到庄园就能再翻啦！');
+      return;
+    }
+
+    if (authoritativeAction?.enabled) {
+      flipBusyRef.current = true;
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaFlipCard({
+            slotIndex,
+            expectedVersion,
+            action: 'flip',
+            cardIndex: slotIdx,
+          }),
+        );
+        if (!res) return;
+        const r = res.result;
+        const serverPrize = resolvePrizeByCode(r.expReward);
+        setLastPrize(serverPrize);
+        try {
+          audio.playSfx(r.expReward >= 5000 ? 'rouletteWin' : 'coin');
+        } catch {
+          // ignore
+        }
+        onToast(
+          `翻开幸运金卡！首宠获得 +${r.expReward.toLocaleString()} 经验${r.doubleGrowthApplied ? '（双倍成长祝福 ×2！）' : ''}${r.bonusItems.donut_mid > 0 ? ' · 额外赠中甜甜圈 ×1！' : r.bonusItems.donut_large > 0 ? ' · 额外赠大甜甜圈 ×1！' : '！'}`,
+        );
+      } finally {
+        flipBusyRef.current = false;
+      }
       return;
     }
 
@@ -351,8 +422,34 @@ export const ManorFlipCardV2: React.FC<ManorFlipCardV2Props> = ({
     }
   };
 
-  const handleReshuffle = () => {
-    if (todayLeft <= 0 || flippedIndices.length === 0) return;
+  const handleReshuffle = async () => {
+    if (todayLeft <= 0 || flippedIndices.length === 0 || flipBusyRef.current) return;
+    if (authoritativeAction?.enabled) {
+      flipBusyRef.current = true;
+      setShuffling(true);
+      setLastPrize(null);
+      try {
+        const res = await authoritativeAction.run(({ slotIndex, expectedVersion }) =>
+          actionGachaFlipCard({
+            slotIndex,
+            expectedVersion,
+            action: 'reset',
+          }),
+        );
+        if (!res) return;
+        try {
+          audio.playSfx('pageFlip');
+        } catch {
+          // ignore
+        }
+        onToast('重新洗牌完成！选一张新的幸运金卡吧！');
+      } finally {
+        flipBusyRef.current = false;
+        if (shuffleTimerRef.current !== null) window.clearTimeout(shuffleTimerRef.current);
+        shuffleTimerRef.current = window.setTimeout(() => setShuffling(false), 260);
+      }
+      return;
+    }
     setShuffling(true);
     setLastPrize(null);
     onUpdateSave((prev) => {
