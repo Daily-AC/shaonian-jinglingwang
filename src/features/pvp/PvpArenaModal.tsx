@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   getSpecies,
   getSpriteAssetPath,
@@ -7,6 +7,7 @@ import {
 import type { SaveSlot } from '../../data/types.ts';
 import { sendDuelInviteApi } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
+import { pageAccountHeaders } from '../../engine/pageAccount.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { GhibliEmptySlot, UnifiedModal } from '../../components/FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon } from '../../components/Icons.tsx';
@@ -127,8 +128,8 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   autoConnectStandalone = true,
   initialMode = 'ranked_fair',
   initialTab = 'match',
-  autoJoinRoomCode,
-  autoCreateFriendTarget = null,
+  autoJoinRoomCode: invitationCode,
+  autoCreateFriendTarget: invitationTarget = null,
   onFlushSaveBeforePvp,
   onToast,
   onClose,
@@ -136,6 +137,12 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const internalController = useMemo(() => new PvpClientController(), []);
   const controller = externalController ?? internalController;
 
+  // An invitation belongs to the trainer who opened this screen. Changing
+  // both account and connection must not replay it on the new socket.
+  const [openingUserId] = useState(currentUserId);
+  const sameAccount = currentUserId === openingUserId;
+  const autoJoinRoomCode = sameAccount ? invitationCode : undefined;
+  const autoCreateFriendTarget = sameAccount ? invitationTarget : null;
   const cleanedAutoJoinCode = useMemo(
     () => (autoJoinRoomCode ? autoJoinRoomCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : ''),
     [autoJoinRoomCode],
@@ -151,9 +158,15 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const [mode, setMode] = useState<PvpMode>(initialMode);
   const [fairTeam, setFairTeam] = useState<PvpFairBuildEntry[]>(() => loadSavedFairTeam());
   const fairTeamDirtyRef = useRef(false);
+  const fairReadRef = useRef<{
+    ready: Promise<boolean>;
+    current: () => boolean;
+    useLocal: () => void;
+    cancel: () => void;
+  } | null>(null);
   const fairTeamRef = useRef(fairTeam);
   fairTeamRef.current = fairTeam;
-  const fairTeamSyncTimerRef = useRef<number | null>(null);
+  const fairTeamSyncTimerRef = useRef<number | undefined>(undefined);
   const saveRef = useRef(save);
   saveRef.current = save;
   const onFlushSaveBeforePvpRef = useRef(onFlushSaveBeforePvp);
@@ -164,9 +177,10 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const [joinCode, setJoinCode] = useState(cleanedAutoJoinCode);
   const [copiedCode, setCopiedCode] = useState(false);
   const [queueElapsedSec, setQueueElapsedSec] = useState(0);
-  const [invitedFriend, setInvitedFriend] = useState<{ quwanId: string; nickname: string } | null>(
+  const [selectedFriend, setInvitedFriend] = useState<{ quwanId: string; nickname: string } | null>(
     autoCreateFriendTarget,
   );
+  const invitedFriend = sameAccount ? selectedFriend : null;
   const [inviteDelivered, setInviteDelivered] = useState<boolean | null>(null);
   const [inviteAttempt, setInviteAttempt] = useState(0);
   const [actionBusy, setActionBusy] = useState(false);
@@ -194,20 +208,40 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
 
   useEffect(() => controller.subscribe(setState), [controller]);
 
-  // Hydrate cloud-synced ranked_fair preset in the background without clobbering local edits
-  useEffect(() => {
-    let cancelled = false;
-    void fetchCloudFairTeam().then((cloudBuilds) => {
-      if (cancelled || fairTeamDirtyRef.current || !cloudBuilds || cloudBuilds.length === 0) {
-        return;
-      }
-      setFairTeam(cloudBuilds);
-      saveFairTeam(cloudBuilds);
+  // Wait only for this visit's initial read. Starting a game never grants
+  // permission to overwrite a preset with a default or cached lineup.
+  // Establish ownership before any control can accept input.
+  useLayoutEffect(() => {
+    const account = pageAccountHeaders()['X-Page-Account'];
+    let closed = false;
+    const current = () => !closed && pageAccountHeaders()['X-Page-Account'] === account;
+    if (!sameAccount) setJoinCode('');
+    fairTeamDirtyRef.current = false;
+    actionBusyRef.current = false;
+    setActionBusy(false);
+
+    let useLocal!: () => void;
+    const fallback = new Promise<null>((resolve) => { useLocal = () => resolve(null); });
+    const deadline = window.setTimeout(useLocal, 3000);
+    const ready = Promise.race([fetchCloudFairTeam(), fallback]).then((team) => {
+      window.clearTimeout(deadline);
+      if (!team || fairTeamDirtyRef.current || !current()) return false;
+      fairTeamRef.current = team;
+      setFairTeam(team);
+      saveFairTeam(team);
+      return true;
     });
-    return () => {
-      cancelled = true;
+    const cancel = () => {
+      closed = true;
+      useLocal();
     };
-  }, []);
+    fairReadRef.current = { ready, current, useLocal, cancel };
+    return () => {
+      cancel();
+      window.clearTimeout(fairTeamSyncTimerRef.current);
+      fairTeamSyncTimerRef.current = undefined;
+    };
+  }, [currentUserId, sameAccount]);
 
   useEffect(() => {
     if (externalController || !autoConnectStandalone) return;
@@ -229,16 +263,6 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     setTab('match');
     setHighlightFriendBar(true);
   }, [cleanedAutoJoinCode]);
-
-  useEffect(() => {
-    return () => {
-      if (fairTeamSyncTimerRef.current !== null) {
-        window.clearTimeout(fairTeamSyncTimerRef.current);
-        fairTeamSyncTimerRef.current = null;
-        void saveCloudFairTeam(fairTeamRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (initialTab !== 'friend' && !cleanedAutoJoinCode && !autoCreateFriendTarget) return;
@@ -340,31 +364,26 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [controller, isInBattle, onToast, state.snapshot?.phase]);
 
+  const saveEditedTeam = useCallback(() => {
+    window.clearTimeout(fairTeamSyncTimerRef.current);
+    fairTeamSyncTimerRef.current = undefined;
+    if (fairReadRef.current!.current()) void saveCloudFairTeam(fairTeamRef.current);
+  }, []);
+
   const handleUpdateFairTeam = (next: PvpFairBuildEntry[]) => {
     fairTeamDirtyRef.current = true;
+    fairReadRef.current!.useLocal();
+    fairTeamRef.current = next;
     setFairTeam(next);
     saveFairTeam(next);
-    if (fairTeamSyncTimerRef.current !== null) {
-      window.clearTimeout(fairTeamSyncTimerRef.current);
-    }
-    fairTeamSyncTimerRef.current = window.setTimeout(() => {
-      fairTeamSyncTimerRef.current = null;
-      void saveCloudFairTeam(next);
-    }, 450);
+    window.clearTimeout(fairTeamSyncTimerRef.current);
+    fairTeamSyncTimerRef.current = window.setTimeout(saveEditedTeam, 450);
   };
-
-  const persistFairTeamEverywhere = useCallback((builds: readonly PvpFairBuildEntry[]) => {
-    if (fairTeamSyncTimerRef.current !== null) {
-      window.clearTimeout(fairTeamSyncTimerRef.current);
-      fairTeamSyncTimerRef.current = null;
-    }
-    saveFairTeam(builds);
-    void saveCloudFairTeam(builds);
-  }, []);
 
   const handleSaveFairTeam = () => {
     fairTeamDirtyRef.current = true;
-    persistFairTeamEverywhere(fairTeam);
+    fairReadRef.current!.useLocal();
+    saveEditedTeam();
     onToast?.('公平排位阵容已保存好啦！');
   };
 
@@ -389,8 +408,35 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     [],
   );
 
-  const handleStartQueue = async (targetMode: PvpMode = mode) => {
-    if (actionBusyRef.current) return;
+  // A room code doesn't specify the mode, so joining needs both lineups.
+  const prepareLineup = useCallback(
+    async (kind: PvpMode | 'join', send: () => void) => {
+      if (actionBusyRef.current) return;
+      const read = fairReadRef.current!;
+      actionBusyRef.current = true;
+      setActionBusy(true);
+      try {
+        if (kind !== 'casual_free') {
+          const loaded = await read.ready;
+          if (!read.current()) return;
+          if (!loaded && !fairTeamDirtyRef.current) {
+            onToastRef.current?.('本次公平对战将使用本机阵容。');
+          }
+          if (fairTeamSyncTimerRef.current !== undefined) saveEditedTeam();
+        }
+        if (kind !== 'ranked_fair') await onFlushSaveBeforePvpRef.current?.();
+        if (read.current() && controller.getState().connectionStatus === 'connected') send();
+      } finally {
+        if (read === fairReadRef.current) {
+          actionBusyRef.current = false;
+          setActionBusy(false);
+        }
+      }
+    },
+    [controller, saveEditedTeam],
+  );
+
+  const handleStartQueue = (targetMode: PvpMode) => {
     if (targetMode === 'casual_free' && saveRef.current.party.length === 0) {
       onToastRef.current?.('随身背包还没有出战精灵，先去带上伙伴吧！');
       return;
@@ -399,71 +445,43 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       onToastRef.current?.('现在是离线状态，登录联网后就能开始在线对战啦！');
       return;
     }
-    actionBusyRef.current = true;
-    setActionBusy(true);
-    try {
-      if (targetMode === 'ranked_fair') {
-        persistFairTeamEverywhere(fairTeamRef.current);
-      } else {
-        await onFlushSaveBeforePvpRef.current?.();
-      }
+    return prepareLineup(targetMode, () => {
       audio.playSfx('turnBanner');
       controller.joinQueue({ mode: targetMode, ...buildPayload(targetMode) });
-    } finally {
-      actionBusyRef.current = false;
-      setActionBusy(false);
-    }
+    });
   };
 
   const handleCreateRoom = useCallback(
-    async (targetMode: PvpMode = mode) => {
-      if (actionBusyRef.current) return;
+    (targetMode: PvpMode, invitee?: string) => {
       if (targetMode === 'casual_free' && saveRef.current.party.length === 0) {
         onToastRef.current?.('随身背包还没有出战精灵！');
         return;
       }
-      actionBusyRef.current = true;
-      setActionBusy(true);
-      try {
-        if (targetMode === 'ranked_fair') {
-          persistFairTeamEverywhere(fairTeamRef.current);
-        } else {
-          await onFlushSaveBeforePvpRef.current?.();
-        }
+      return prepareLineup(targetMode, () => {
+        // A cancelled read has not actually sent the invitation.
+        if (invitee) autoCreateFiredRef.current = invitee;
         audio.playSfx('cardSnap');
         controller.createRoom({ mode: targetMode, ...buildPayload(targetMode) });
-      } finally {
-        actionBusyRef.current = false;
-        setActionBusy(false);
-      }
+      });
     },
-    [buildPayload, controller, mode, persistFairTeamEverywhere],
+    [buildPayload, controller, prepareLineup],
   );
 
   const handleJoinRoom = useCallback(
-    async (overrideCode?: string) => {
-      if (actionBusyRef.current) return;
+    (overrideCode?: string) => {
       const targetCode = (overrideCode ?? joinCode).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (targetCode.length < 4) return;
-      actionBusyRef.current = true;
-      setActionBusy(true);
-      try {
+      return prepareLineup('join', () => {
+        if (overrideCode) autoJoinFiredRef.current = targetCode;
         audio.playSfx('cardSnap');
-        persistFairTeamEverywhere(fairTeamRef.current);
-        await onFlushSaveBeforePvpRef.current?.();
         controller.joinRoom({
           roomCode: targetCode,
           fairBuilds: fairTeamRef.current,
-          party: clampCasualPartyForPvp(saveRef.current.party),
-          nickname: saveRef.current.playerName,
-          slotIndex: saveRef.current.slotIndex,
+          ...buildPayload('casual_free'),
         });
-      } finally {
-        actionBusyRef.current = false;
-        setActionBusy(false);
-      }
+      });
     },
-    [controller, joinCode, persistFairTeamEverywhere],
+    [buildPayload, controller, joinCode, prepareLineup],
   );
 
   // LIVE-#33: Auto-create friend room once when opened via Friend Duel challenge
@@ -478,8 +496,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       return;
     }
     if (autoCreateFiredRef.current === autoCreateFriendTarget.quwanId) return;
-    autoCreateFiredRef.current = autoCreateFriendTarget.quwanId;
-    void handleCreateRoom(mode);
+    void handleCreateRoom(mode, autoCreateFriendTarget.quwanId);
   }, [
     autoCreateFriendTarget,
     handleCreateRoom,
@@ -522,7 +539,6 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       return;
     }
     if (autoJoinFiredRef.current === cleanedAutoJoinCode) return;
-    autoJoinFiredRef.current = cleanedAutoJoinCode;
     void handleJoinRoom(cleanedAutoJoinCode);
   }, [
     cleanedAutoJoinCode,
@@ -556,6 +572,8 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     if (state.createdRoom) {
       controller.leaveRoom(state.createdRoom.roomId);
     }
+    if (fairTeamSyncTimerRef.current !== undefined) saveEditedTeam();
+    fairReadRef.current!.cancel();
     onClose();
   };
 
@@ -1087,8 +1105,8 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
               if (isConnected) {
                 void handleStartQueue('ranked_fair');
               } else {
-                persistFairTeamEverywhere(fairTeam);
-                onToast?.('队伍已保存！登录联网后点「开始匹配！」就能开战～');
+                if (fairTeamSyncTimerRef.current !== undefined) saveEditedTeam();
+                onToast?.('登录联网后点「开始匹配！」就能开战～');
               }
             }}
           />
