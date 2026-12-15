@@ -33,7 +33,7 @@ import {
   type Texture,
 } from 'pixi.js';
 import { audio } from '../../engine/audio.ts';
-import { createV2Timeline, type V2QualityState } from '../runtime/qualityManager.ts';
+import type { V2QualityState } from '../runtime/qualityManager.ts';
 import type { FighterVisualRef, V2BattleVfxAtlas } from './battleVfxPixi.ts';
 
 const STAGE_W = 1280;
@@ -71,6 +71,7 @@ export interface BattleCaptureContext {
   vfxAtlas: V2BattleVfxAtlas;
   captureAtlas: V2CaptureAtlas;
   quality: V2QualityState;
+  actionTimeline: (vars: gsap.TimelineVars) => gsap.core.Timeline;
   getDefender: () => FighterVisualRef | null;
   loadBallTexture: (path: string) => Promise<Texture | null>;
   onTimelineReady?: (skipFn: () => void) => void;
@@ -510,6 +511,8 @@ export async function playBattleCaptureChoreography(
   const useAddBlend = !lowTier;
   const particleScale = ctx.quality.particleDensity;
   const palette = resolveBallEnergyPalette(cue.ballItemId);
+  // A failed throw must return the same fighter, including filter-only shiny art.
+  const paletteFilters = defender.sprite.filters?.slice() ?? [];
   const dissolve = tryCreateDissolveFilter(palette.rgb, lowTier || reduced);
 
   // Exact optical coordinates from `spriteAnchors.json`!
@@ -542,14 +545,14 @@ export async function playBattleCaptureChoreography(
       tl.kill();
       resolve();
     };
-    const tl = createV2Timeline({
+    const tl = ctx.actionTimeline({
       onComplete: () => {
         ctx.signal.removeEventListener('abort', cancel);
         clearLayers();
         ctx.cameraRig.scale.set(1);
         ctx.cameraRig.position.set(STAGE_W / 2, STAGE_H / 2);
         ctx.cameraRoot.position.set(0, 0);
-        defender.sprite.filters = [];
+        defender.sprite.filters = paletteFilters;
         defender.visualWrap.position.set(0, 0);
         defender.visualWrap.rotation = 0;
         defender.visualWrap.scale.set(1, 1);
@@ -678,7 +681,7 @@ export async function playBattleCaptureChoreography(
       defender.sprite.filters = [whiteFlash];
     }, hitAt);
     tl.add(() => {
-      if (!dissolve) defender.sprite.filters = [];
+      if (!dissolve) defender.sprite.filters = paletteFilters;
     }, hitAt + 0.07);
     addShake(ctx.cameraRoot, tl, hitAt, 9, reduced);
 
@@ -753,7 +756,7 @@ export async function playBattleCaptureChoreography(
     const dissolveState = { p: 0, time: 0 };
     if (dissolve) {
       tl.add(() => {
-        defender.sprite.filters = [dissolve.filter];
+        defender.sprite.filters = [...paletteFilters, dissolve.filter];
       }, openAt + 0.02);
       tl.to(
         dissolveState,
@@ -1123,7 +1126,7 @@ export async function playBattleCaptureChoreography(
         defender.visualWrap.scale.set(0.2, 0.2);
         defender.visualWrap.alpha = 1;
         if (dissolve) {
-          defender.sprite.filters = [dissolve.filter];
+          defender.sprite.filters = [...paletteFilters, dissolve.filter];
           dissolve.setProgress(0.85, 0);
         }
       }, verdictAt + 0.04);
@@ -1137,7 +1140,7 @@ export async function playBattleCaptureChoreography(
             ease: 'power2.out',
             onUpdate: () => dissolve.setProgress(rematState.p, rematState.time),
             onComplete: () => {
-              defender.sprite.filters = [];
+              defender.sprite.filters = paletteFilters;
             },
           },
           verdictAt + 0.04,

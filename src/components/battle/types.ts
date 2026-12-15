@@ -130,6 +130,8 @@ export interface BattleStageProps {
   party: SpriteInstance[];
   inventory: Record<string, number>;
   costumeBonus?: import('../../data/types.ts').CostumeBonus;
+  /** Active Bill blessing offensive stage boost (0 when inactive, 1..3 when blessed today). */
+  billBlessingStages?: number;
   timerEnabled?: boolean;
   onToggleTimer?: () => void;
   onFinish: (result: BattleResult) => void;

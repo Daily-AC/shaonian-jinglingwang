@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_SKILLS, getSkill } from '../../data/skills.ts';
 import {
-  SHINY_HURT_SPRITE_IDS,
-  getHurtSpriteAssetPath,
   getSpecies,
   getSpriteAssetPath,
   getSpriteShinyFilter,
@@ -31,6 +29,7 @@ import {
   resolveElementalVfxFamily,
   type ElementalVfxFamily,
 } from '../../components/battle/ElementalVfxBurst.tsx';
+import { getBattleHurtPath } from '../../engine/battleSetup.ts';
 import { useTraumaShake } from '../../components/battle/useTraumaShake.ts';
 import type { DamageTone } from '../../components/battle/types.ts';
 import {
@@ -278,15 +277,10 @@ const FighterSpriteImage: React.FC<{
   const hurtFailed = hurtFailedKey === activeKey;
   const shinyFailed = shinyFailedKey === activeKey;
 
-  const sp = getSpecies(speciesId);
-  const hurtPath = isLowHp && !hurtFailed ? getHurtSpriteAssetPath(speciesId, isShiny && !shinyFailed) : null;
+  const hurtPath = isLowHp && !hurtFailed ? getBattleHurtPath(speciesId, isShiny) : null;
   const rawPath = hurtPath ?? getSpriteAssetPath(speciesId, isShiny && !shinyFailed);
   const resolvedSrc = getDecodedImage(rawPath)?.currentSrc || assetUrl(rawPath);
-  const shinyFilter = getSpriteShinyFilter(
-    speciesId,
-    isShiny,
-    shinyFailed || (Boolean(hurtPath) && !SHINY_HURT_SPRITE_IDS.has(sp.spriteKey)),
-  );
+  const shinyFilter = getSpriteShinyFilter(speciesId, isShiny, shinyFailed);
   const hurtDesat = isLowHp && !hurtPath ? 'saturate(0.86) brightness(0.95)' : undefined;
   const combinedFilter = [shinyFilter, hurtDesat].filter(Boolean).join(' ') || undefined;
 
@@ -661,7 +655,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       const did = p.displaySpeciesId ?? p.speciesId;
       const shiny = isSpriteShiny(p);
       paths.push(getSpriteAssetPath(did, shiny));
-      const hurt = getHurtSpriteAssetPath(did, shiny);
+      const hurt = getBattleHurtPath(did, shiny);
       if (hurt) paths.push(hurt);
     }
     void predecodeBatch(paths, 6);

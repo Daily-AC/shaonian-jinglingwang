@@ -8050,6 +8050,7 @@ export default function App() {
                     party={save.party}
                     inventory={save.items}
                     costumeBonus={activeCostumeBonus}
+                    billBlessingStages={activeBillBlessingStages}
                     timerEnabled={timerEnabled}
                     battleTimerEnabled={timerEnabled}
                     screenShakeEnabled={shakeEnabled}

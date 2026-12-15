@@ -17,7 +17,7 @@ import type {
   TerrainType,
   WeatherType,
 } from '../../data/types.ts';
-import { getHurtSpriteAssetPath, getSpecies, SHINY_HURT_SPRITE_IDS } from '../../data/sprites.ts';
+import { getSpecies } from '../../data/sprites.ts';
 import { ITEMS } from '../../data/world.ts';
 import { createDefaultStages, createSpriteInstance } from '../../engine/core.ts';
 
@@ -156,18 +156,7 @@ const NATURALLY_LEFT_FACING: ReadonlySet<string> = new Set([
   'zhenyagusi',
 ]);
 
-/**
- * Resolve a hurt sprite ONLY when its palette matches the fighter's shiny state.
- * Prevents shiny fighters without dedicated `*_shiny_hurt.png` art (e.g. shiny huoxintu)
- * from briefly flipping back to their normal colorway on hit or low HP.
- */
-export function resolveSafeV2HurtAssetPath(speciesId: string, isShiny: boolean): string | null {
-  const sp = getSpecies(speciesId);
-  if (isShiny && !SHINY_HURT_SPRITE_IDS.has(sp.spriteKey)) {
-    return null;
-  }
-  return getHurtSpriteAssetPath(speciesId, isShiny);
-}
+export { getBattleHurtPath as resolveSafeV2HurtAssetPath } from '../../engine/battleSetup.ts';
 
 /** Resolve horizontal flip so left fighter always faces RIGHT and right fighter always faces LEFT. */
 export function resolveBattleSpriteFlip(speciesId: string, side: 'player' | 'enemy'): boolean {

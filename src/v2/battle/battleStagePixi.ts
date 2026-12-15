@@ -64,6 +64,7 @@ export interface BattleStageMountProps {
   player: SpriteInstance;
   enemy: SpriteInstance;
   playerCostumeBonus?: CostumeBonus;
+  getPlaybackSpeed: () => 1 | 2;
   hologramEnemy?: boolean;
   onReady: (info: { backend: string }) => void;
   onProgress?: (percent: number, label: string) => void;
@@ -144,6 +145,12 @@ export async function mountBattleStage(
 ): Promise<BattleStageController> {
   let destroyed = false;
   const lifetime = new AbortController();
+  // Apply playback speed only to the actions of this battle. The real-time
+  // decision clock, idle breathing and other scenes keep their own pace.
+  const actionTimeline = (vars: gsap.TimelineVars) => {
+    const timeline = createV2Timeline(vars);
+    return timeline.timeScale(timeline.timeScale() * props.getPlaybackSpeed());
+  };
   let qualityState: V2QualityState = getV2QualityState();
   props.onProgress?.(12, '正在初始化战斗舞台…');
 
@@ -552,7 +559,7 @@ export async function mountBattleStage(
       vfxLayer.addChild(burst);
 
       await new Promise<void>((resolve) => {
-        const tl = createV2Timeline({
+        const tl = actionTimeline({
           onComplete: () => {
             burst.removeFromParent();
             burst.destroy();
@@ -705,7 +712,7 @@ export async function mountBattleStage(
         return;
       }
       await new Promise<void>((resolve) => {
-        const tl = createV2Timeline({ onComplete: resolve });
+        const tl = actionTimeline({ onComplete: resolve });
         tl.to(slot.visual.visualWrap, { y: 44, alpha: 0, duration: 0.34, ease: 'power2.in' }, 0);
         tl.to(slot.visual.shadow, { alpha: 0, duration: 0.28 }, 0.04);
       });
@@ -731,6 +738,7 @@ export async function mountBattleStage(
             calloutLayer,
             atlas: vfxAtlas,
             quality: qualityState,
+            actionTimeline,
             getFighter: (s) => (s === 'player' ? playerSlot?.visual ?? null : enemySlot?.visual ?? null),
             loadHurtTexture: (path) => (path ? loadV2Texture(path) : Promise.resolve(null)),
             swapFighterToHurt,
@@ -764,6 +772,7 @@ export async function mountBattleStage(
             captureAtlas,
             signal: lifetime.signal,
             quality: qualityState,
+            actionTimeline,
             getDefender: () => enemySlot?.visual ?? null,
             loadBallTexture: (p) => loadV2Texture(p),
             onTimelineReady,

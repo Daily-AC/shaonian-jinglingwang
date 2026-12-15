@@ -24,8 +24,6 @@ const V2_EMBEDDED_STAGE_STYLE = {
 } as React.CSSProperties;
 
 export interface BattleV2AdapterProps extends BattleStageProps {
-  /** Active Bill blessing offensive stage boost (0 when inactive, 1..3 when blessed today). */
-  billBlessingStages?: number;
   /** Invoked when WebGL/Pixi fails and caller should fall back to classic BattleStage. */
   onFallbackClassic?: () => void;
 }

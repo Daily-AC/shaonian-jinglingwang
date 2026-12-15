@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, us
 import { getSkill } from '../data/skills.ts';
 import {
   ALL_SPECIES,
-  getHurtSpriteAssetPath,
   getSpecies,
   getSpriteAssetPath,
   getSpriteShinyFilter,
@@ -72,6 +71,12 @@ import {
 } from './FlashChrome.tsx';
 import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import {
+  getBattleHurtPath,
+  initialBattleSpeed,
+  rememberBattleSpeed,
+  startingPlayerStages,
+} from '../engine/battleSetup.ts';
 import { BattleArenaCanvas } from './battle/BattleArenaCanvas.tsx';
 import { BattleUltimateCutIn } from './battle/BattleUltimateCutIn.tsx';
 import { ElementalVfxBurst, resolveElementalVfxFamily } from './battle/ElementalVfxBurst.tsx';
@@ -492,9 +497,10 @@ const BuffChipColumn: React.FC<{
   status: StatusEffect;
   shield: ShieldState | null;
   stages: StatStages;
+  blessed?: boolean;
   weather: WeatherType;
   speciesTypes: readonly ElementType[];
-}> = ({ side, status, shield, stages, weather, speciesTypes }) => {
+}> = ({ side, status, shield, stages, blessed, weather, speciesTypes }) => {
   const entries = (Object.entries(stages) as [BattleStatKey, number][]).filter(([, v]) => v !== 0);
   const hasRainDef = weather === 'rain' && speciesTypes.some((t) => RAIN_DEF_TYPES.has(t));
   if (status === 'none' && !shield && entries.length === 0 && !hasRainDef) return null;
@@ -514,6 +520,7 @@ const BuffChipColumn: React.FC<{
         zIndex: 18,
       }}
     >
+      {blessed && <span className="sn-stat-pill is-buff">比尔祝福</span>}
       {status !== 'none' && (
         <span
           className="sn-stat-pill"
@@ -1082,32 +1089,12 @@ const BattleVfxLayer: React.FC<{ vfx: VfxOverlayState | null }> = ({ vfx }) => {
 
 // ==================== Main BattleStage Component ====================
 
-const BATTLE_SPEED_PREFERENCE = 'snjlw_battle_speed_v1';
-let sessionSpeed: 1 | 2 | undefined;
-
-function initialBattleSpeed(): 1 | 2 {
-  if (sessionSpeed !== undefined) return sessionSpeed;
-  try {
-    return window.localStorage.getItem(BATTLE_SPEED_PREFERENCE) === '2' ? 2 : 1;
-  } catch {
-    return 1;
-  }
-}
-
-function rememberBattleSpeed(speed: 1 | 2): void {
-  sessionSpeed = speed;
-  try {
-    window.localStorage.setItem(BATTLE_SPEED_PREFERENCE, String(speed));
-  } catch {
-    // The page still remembers the choice when storage is blocked or full.
-  }
-}
-
 export const BattleStage: React.FC<BattleStageProps> = ({
   config,
   party,
   inventory,
   costumeBonus,
+  billBlessingStages,
   timerEnabled,
   onToggleTimer,
   onFinish,
@@ -1185,7 +1172,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
   const [pStatus, setPStatus] = useState<StatusEffect>('none');
   const [eStatus, setEStatus] = useState<StatusEffect>('none');
-  const [pStages, setPStages] = useState<StatStages>(createDefaultStages);
+  const [openingStages] = useState(() =>
+    startingPlayerStages(billBlessingStages, Boolean(config.playerOverrideTeam?.length)),
+  );
+  const [pStages, setPStages] = useState<StatStages>(openingStages);
   const [eStages, setEStages] = useState<StatStages>(createDefaultStages);
   const [pShield, setPShield] = useState<ShieldState | null>(null);
   const [eShield, setEShield] = useState<ShieldState | null>(null);
@@ -1239,7 +1229,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const eIdxRef = useRef(0);
   const pStatusRef = useRef<StatusEffect>('none');
   const eStatusRef = useRef<StatusEffect>('none');
-  const pStagesRef = useRef<StatStages>(createDefaultStages());
+  const pStagesRef = useRef<StatStages>({ ...openingStages });
   const eStagesRef = useRef<StatStages>(createDefaultStages());
   const pShieldRef = useRef<ShieldState | null>(null);
   const eShieldRef = useRef<ShieldState | null>(null);
@@ -2681,8 +2671,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         pStatusRef.current = 'none';
         setPStatus('none');
         pSleepTurnsRef.current = 0;
-        pStagesRef.current = createDefaultStages();
-        setPStages(createDefaultStages());
+        pStagesRef.current = { ...openingStages };
+        setPStages(openingStages);
         pShieldRef.current = null;
         setPShield(null);
         prevLowHpRef.current.player = target.hp / Math.max(1, calcStats(target, costumeBonus).hp) <= LOW_HP_RATIO;
@@ -2701,7 +2691,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         if (!(err instanceof AbortWaitError)) throw err;
       }
     },
-    [costumeBonus, enterPlayerInput, finishEnemyReplyTurn, wait],
+    [costumeBonus, enterPlayerInput, finishEnemyReplyTurn, openingStages, wait],
   );
 
   const handleEscape = useCallback(async () => {
@@ -3014,7 +3004,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       const did = getDisplaySpeciesId(s);
       const shiny = isSpriteShiny(s);
       paths.push(getSpriteAssetPath(did, shiny));
-      const hurt = getHurtSpriteAssetPath(did, shiny);
+      const hurt = getBattleHurtPath(did, shiny);
       if (hurt) paths.push(hurt);
     }
     void predecodeBatch(paths, 6);
@@ -3022,13 +3012,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
   const resolveSpriteVisual = (displayId: string, isShiny: boolean, isLow: boolean): ResolvedVisual => {
     const sp = getSpecies(displayId);
-    const hurtPath = isLow ? getHurtSpriteAssetPath(displayId, isShiny) : null;
+    const hurtPath = isLow ? getBattleHurtPath(displayId, isShiny) : null;
     if (isLow && hurtPath && !failedHurtKeys[`${displayId}_${isShiny ? 's' : 'n'}`]) {
-      const needFilter = isShiny && sp.spriteKey !== 'huobaotu';
       return {
         src: getDecodedImage(hurtPath)?.currentSrc || assetUrl(hurtPath),
         hurtMode: 'custom',
-        shinyFilter: needFilter ? getSpriteShinyFilter(displayId, true, true) : undefined,
+        shinyFilter: undefined,
       };
     }
     const useFb = Boolean(failedShinyKeys[displayId]);
@@ -3341,6 +3330,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         status={pStatus}
         shield={pShield}
         stages={pStages}
+        blessed={openingStages.atk > 0 && activePlayer.hp > 0}
         weather={weather}
         speciesTypes={pSpecies.types}
       />

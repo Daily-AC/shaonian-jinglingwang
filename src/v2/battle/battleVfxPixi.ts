@@ -32,7 +32,7 @@ import {
   TextStyle,
   type Texture,
 } from 'pixi.js';
-import { createV2Timeline, type V2QualityState } from '../runtime/qualityManager.ts';
+import type { V2QualityState } from '../runtime/qualityManager.ts';
 import { resolveVfxFamily, type V2BattleAttackCue, type V2ElementVfxFamily } from './battleTypes.ts';
 
 const STAGE_W = 1280;
@@ -89,6 +89,7 @@ export interface BattleVfxContext {
   calloutLayer: Container;
   atlas: V2BattleVfxAtlas;
   quality: V2QualityState;
+  actionTimeline: (vars: gsap.TimelineVars) => gsap.core.Timeline;
   getFighter: (side: 'player' | 'enemy') => FighterVisualRef | null;
   loadHurtTexture: (path: string | null | undefined) => Promise<Texture | null>;
   swapFighterToHurt: (side: 'player' | 'enemy', hurtTex: Texture | null, hurtPath: string | null) => void;
@@ -910,7 +911,7 @@ export async function playBattleAttackChoreography(
     const target = targetsSelf ? attacker : defender;
 
     await new Promise<void>((resolve) => {
-      const tl = createV2Timeline({
+      const tl = ctx.actionTimeline({
         onComplete: () => {
           clearAllVfxLayers(ctx);
           ctx.cameraRig.scale.set(1);
@@ -1018,7 +1019,7 @@ export async function playBattleAttackChoreography(
     (cue.defenderMaxHp ? cue.damage / Math.max(1, cue.defenderMaxHp) >= 0.3 : false);
 
   await new Promise<void>((resolve) => {
-    const tl = createV2Timeline({
+    const tl = ctx.actionTimeline({
       onComplete: () => {
         clearAllVfxLayers(ctx);
         ctx.cameraRig.scale.set(1);

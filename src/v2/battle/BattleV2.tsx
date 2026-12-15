@@ -28,6 +28,7 @@ import {
 } from '../../data/typeChart.ts';
 import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
+import { initialBattleSpeed, rememberBattleSpeed, startingPlayerStages } from '../../engine/battleSetup.ts';
 import {
   addExp,
   applyStatStage,
@@ -173,6 +174,10 @@ function resolveElementShortLabel(el: ElementType): string {
   return el.slice(0, 1);
 }
 
+function firstAvailableSkill(pet: SpriteInstance): string | undefined {
+  return pet.skillIds.find(id => (pet.skillPps[id] ?? getSkill(id).pp) > 0);
+}
+
 function getHpTier(hp: number, maxHp: number): 'high' | 'mid' | 'low' {
   const pct = maxHp > 0 ? hp / maxHp : 0;
   if (pct > 0.5) return 'high';
@@ -248,25 +253,22 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const onStageErrorRef = useRef(onStageError);
   onStageErrorRef.current = onStageError;
   const playerCostumeBonus = preset.isOverrideTeam ? undefined : preset.costumeBonus;
-  const effectiveBlessingStages =
-    preset.mode !== 'pvp' && !preset.isOverrideTeam ? Math.max(0, Math.min(6, preset.billBlessingStages ?? 0)) : 0;
-  const canCatchEnemy = preset.canCatch ?? preset.mode === 'wild';
-
-  const makePlayerFighter = useCallback(
-    (inst: SpriteInstance, savedStatus: StatusEffect = 'none'): V2BattleFighter => {
-      const f = createBattleFighter(inst);
-      f.status = savedStatus;
-      if (effectiveBlessingStages > 0) {
-        f.stages = {
-          ...f.stages,
-          atk: Math.min(6, f.stages.atk + effectiveBlessingStages),
-          spatk: Math.min(6, f.stages.spatk + effectiveBlessingStages),
-        };
-      }
-      return f;
-    },
-    [effectiveBlessingStages],
+  const [openingStages] = useState(() =>
+    startingPlayerStages(preset.billBlessingStages, preset.mode === 'pvp' || preset.isOverrideTeam),
   );
+  const canCatchEnemy = preset.canCatch ?? preset.mode === 'wild';
+  const makePlayerFighter = useCallback(
+    (instance: SpriteInstance, status: StatusEffect = 'none'): V2BattleFighter => ({
+      ...createBattleFighter(instance),
+      stages: { ...openingStages },
+      status,
+    }),
+    [openingStages],
+  );
+  const [speed, setSpeed] = useState(initialBattleSpeed);
+  const speedRef = useRef(speed);
+  const waitForAction = useCallback((ms: number) =>
+    new Promise<void>((resolve) => window.setTimeout(resolve, ms / speedRef.current)), []);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<BattleStageController | null>(null);
@@ -354,6 +356,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
   const [bag, setBag] = useState<V2BattleBagSlot[]>(() => preset.initialBag.map((b) => ({ ...b })));
   const [turn, setTurn] = useState(1);
+  const [mustSwitch, setMustSwitch] = useState(false);
   const [trayTab, setTrayTab] = useState<V2BattleTrayTab>('fight');
   const [hoveredSkillId, setHoveredSkillId] = useState<string | null>(null);
   const [hoveredBagId, setHoveredBagId] = useState<string | null>(null);
@@ -363,7 +366,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const [capturedBallPath, setCapturedBallPath] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<'none' | 'victory' | 'defeat' | 'fled' | 'captured'>('none');
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
-  const [pvpSecondsLeft, setPvpSecondsLeft] = useState<number | null>(preset.turnTimerSec);
+  const turnTimerSec = preset.tutorialMode ? null : preset.turnTimerSec;
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(turnTimerSec);
   const skipCaptureRef = useRef<(() => void) | null>(null);
 
   const { busy, runLocked } = useV2ActionLock();
@@ -425,6 +429,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       try {
         const ctrl = await mountBattleStage({
           hostEl: host,
+          getPlaybackSpeed: () => speedRef.current,
           bgImage: preset.bgImage,
           terrain: preset.terrain,
           weather: preset.weather,
@@ -498,33 +503,14 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     }
   }, [outcome]);
 
-  // PVP real-time turn countdown (auto-uses first available skill on 0)
-  const triggerSkillRef = useRef<(skillId: string) => void>(() => {});
-  useEffect(() => {
-    if (
-      preset.turnTimerSec === null ||
-      stageStatus !== 'ready' ||
-      animating ||
-      outcome !== 'none' ||
-      confirmExitOpen
-    ) {
-      return undefined;
-    }
-    const timer = window.setInterval(() => {
-      setPvpSecondsLeft((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          const fallbackSkill = playerFighterRef.current.instance.skillIds[0];
-          if (fallbackSkill) {
-            window.setTimeout(() => triggerSkillRef.current(fallbackSkill), 0);
-          }
-          return preset.turnTimerSec;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [preset.turnTimerSec, stageStatus, animating, outcome, confirmExitOpen]);
+  const blocked = stageStatus !== 'ready' || animating || confirmExitOpen || outcome !== 'none';
+  const controlsLocked = blocked || mustSwitch;
+  const nextTurn = useCallback(() => {
+    setTurn((t) => t + 1);
+    setSecondsLeft(turnTimerSec);
+    setNarration(null);
+    setTrayTab('fight');
+  }, [turnTimerSec]);
 
   // Helper to commit HP changes symmetrically into both active fighter state & party roster
   const updateFighterHp = useCallback(
@@ -567,11 +553,11 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const minimumHp = useCallback(() => captureHpFloor(preset, consumedItemsRef.current), [preset]);
 
   const executeSingleAction = useCallback(
-    async (attackerSide: 'player' | 'enemy', skill: SkillDef): Promise<'ok' | 'defender_fainted'> => {
+    async (attackerSide: 'player' | 'enemy', skill: SkillDef): Promise<void> => {
       const defenderSide: 'player' | 'enemy' = attackerSide === 'player' ? 'enemy' : 'player';
-      const atk = attackerSide === 'player' ? playerFighterRef.current : enemyFighterRef.current;
+      let atk = attackerSide === 'player' ? playerFighterRef.current : enemyFighterRef.current;
       const def = defenderSide === 'player' ? playerFighterRef.current : enemyFighterRef.current;
-      if (atk.instance.hp <= 0 || def.instance.hp <= 0) return 'ok';
+      if (atk.instance.hp <= 0 || def.instance.hp <= 0) return;
 
       const atkSp = getSpecies(atk.instance.speciesId);
       const defSp = getSpecies(def.instance.speciesId);
@@ -581,14 +567,14 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
       const preCheck = checkPreActionStatus(atk.status, atkMaxHp);
       if (preCheck.clearedStatus) {
-        const clearedFighter: V2BattleFighter = { ...atk, status: 'none' };
+        atk = { ...atk, status: 'none' };
         if (attackerSide === 'player') {
           playerStatusesRef.current.set(atk.instance.uid, 'none');
-          playerFighterRef.current = clearedFighter;
-          setPlayerFighter(clearedFighter);
+          playerFighterRef.current = atk;
+          setPlayerFighter(atk);
         } else {
-          enemyFighterRef.current = clearedFighter;
-          setEnemyFighter(clearedFighter);
+          enemyFighterRef.current = atk;
+          setEnemyFighter(atk);
         }
       }
       if (!preCheck.canAct) {
@@ -596,8 +582,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
         if (preCheck.selfDamage > 0) {
           updateFighterHp(attackerSide, Math.max(minimumHp(), atk.instance.hp - preCheck.selfDamage));
         }
-        await new Promise((r) => setTimeout(r, 520));
-        return 'ok';
+        await waitForAction(520);
+        return;
       }
 
       const curPp = atk.instance.skillPps[skill.id] ?? skill.pp;
@@ -775,56 +761,58 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       } else {
         applyImpact();
       }
-
-      if (targetHpAfter <= 0) {
-        await stageRef.current?.playFaint(defenderSide);
-        return 'defender_fainted';
-      }
-      return 'ok';
     },
-    [minimumHp, playerCostumeBonus, preset.weather, updateFighterHp],
+    [minimumHp, playerCostumeBonus, preset.weather, updateFighterHp, waitForAction],
   );
 
-  const resolveAfterKnockout = useCallback(async (faintedSide: 'player' | 'enemy'): Promise<boolean> => {
-    if (faintedSide === 'enemy') {
-      const nextIdx = enemyPartyRef.current.findIndex((p, i) => i !== enemyIdxRef.current && p.hp > 0);
-      if (nextIdx < 0) {
-        setNarration('对方精灵全部失去战斗能力，战斗胜利！');
-        setOutcome('victory');
-        return true;
-      }
-      const nextPet = enemyPartyRef.current[nextIdx]!;
-      const nextSp = getSpecies(nextPet.speciesId);
-      setEnemyIdx(nextIdx);
-      enemyIdxRef.current = nextIdx;
-      const nextF = createBattleFighter(nextPet);
-      enemyFighterRef.current = nextF;
-      setEnemyFighter(nextF);
-      setNarration(`对手派出了【${nextSp.name}】！`);
-      await stageRef.current?.syncFighter('enemy', nextPet, true);
-      return false;
-    }
+  // Check both fighters after every action. Recoil, confusion and a final
+  // status tick can also leave the acting fighter at zero HP.
+  const resolveKnockouts = useCallback(async (): Promise<'none' | 'replaced' | 'stop'> => {
+    const playerDown = playerFighterRef.current.instance.hp <= 0;
+    const enemyDown = enemyFighterRef.current.instance.hp <= 0;
+    if (!playerDown && !enemyDown) return 'none';
 
-    playerDeathsRef.current += 1;
-    playerStatusesRef.current.set(playerFighterRef.current.instance.uid, 'none');
-    const nextAlive = playerPartyRef.current.findIndex((p, i) => i !== playerIdxRef.current && p.hp > 0);
-    if (nextAlive < 0) {
+    if (playerDown) {
+      playerDeathsRef.current += 1;
+      playerStatusesRef.current.delete(playerFighterRef.current.instance.uid);
+    }
+    await Promise.all([
+      playerDown && stageRef.current?.playFaint('player'),
+      enemyDown && stageRef.current?.playFaint('enemy'),
+    ]);
+    if (!stageRef.current || stageFailed.current) return 'stop';
+
+    const enemyNext = enemyPartyRef.current.findIndex((p, i) => i !== enemyIdxRef.current && p.hp > 0);
+    if (enemyDown && enemyNext < 0) {
+      setNarration('对方精灵全部失去战斗能力，战斗胜利！');
+      setOutcome('victory');
+      return 'stop';
+    }
+    if (playerDown && !playerPartyRef.current.some((p, i) => i !== playerIdxRef.current && p.hp > 0)) {
       setNarration('随身精灵全部精疲力竭，请调整阵容再战！');
       setOutcome('defeat');
-      return true;
+      return 'stop';
     }
-    const nextPet = playerPartyRef.current[nextAlive]!;
-    const nextSp = getSpecies(nextPet.speciesId);
-    setPlayerIdx(nextAlive);
-    playerIdxRef.current = nextAlive;
-    const savedSt = playerStatusesRef.current.get(nextPet.uid) ?? 'none';
-    const nextF = makePlayerFighter(nextPet, savedSt);
-    playerFighterRef.current = nextF;
-    setPlayerFighter(nextF);
-    setNarration(`去吧，【${nextSp.name}】！`);
-    await stageRef.current?.syncFighter('player', nextPet, true);
-    return false;
-  }, [makePlayerFighter]);
+    if (enemyDown) {
+      const pet = enemyPartyRef.current[enemyNext]!;
+      setEnemyIdx(enemyNext);
+      enemyIdxRef.current = enemyNext;
+      const fighter = createBattleFighter(pet);
+      enemyFighterRef.current = fighter;
+      setEnemyFighter(fighter);
+      setNarration(`对手派出了【${getSpecies(pet.speciesId).name}】！`);
+      await stageRef.current?.syncFighter('enemy', pet, true);
+    }
+    if (playerDown) {
+      setNarration(null);
+      setHoveredSkillId(null);
+      setHoveredBagId(null);
+      setTrayTab('party');
+      setMustSwitch(true);
+      return 'stop';
+    }
+    return 'replaced';
+  }, []);
 
   const applyEndOfTurnTick = useCallback(async (): Promise<boolean> => {
     for (const side of ['player', 'enemy'] as const) {
@@ -845,28 +833,26 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             updateFighterHp(oppSide, opp.instance.hp + tick.healOpponent);
           }
         }
-        await new Promise((r) => setTimeout(r, 420));
-        if (nextHp <= 0) {
-          await stageRef.current?.playFaint(side);
-          const ended = await resolveAfterKnockout(side);
-          if (ended) return true;
-        }
+        await waitForAction(420);
+        if (nextHp <= 0 && (await resolveKnockouts()) === 'stop') return true;
       }
     }
     return false;
-  }, [minimumHp, playerCostumeBonus, resolveAfterKnockout, updateFighterHp]);
+  }, [minimumHp, playerCostumeBonus, resolveKnockouts, updateFighterHp, waitForAction]);
 
   const handleUseSkill = useCallback(
     (skillId: string) => {
-      if (outcome !== 'none' || !stageRef.current) return;
+      if (controlsLocked || !stageRef.current) return;
       void runLocked(async () => {
         const pSkill = getSkill(skillId);
-        const curPp = playerFighterRef.current.instance.skillPps[skillId] ?? pSkill.pp;
-        if (curPp <= 0) {
+        const pet = playerFighterRef.current.instance;
+        if ((pet.skillPps[skillId] ?? pSkill.pp) <= 0 && firstAvailableSkill(pet)) {
           audio.playSfx('errorBuzz');
           return;
         }
         setHoveredSkillId(null);
+        setHoveredBagId(null);
+        setTrayTab('fight');
 
         const eSkillId = pickAiSkill(
           enemyFighterRef.current.instance,
@@ -912,82 +898,77 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               ];
 
         for (const step of order) {
-          const res = await executeSingleAction(step.side, step.skill);
-          if (res === 'defender_fainted') {
-            const fainted: 'player' | 'enemy' = step.side === 'player' ? 'enemy' : 'player';
-            const ended = await resolveAfterKnockout(fainted);
-            if (ended) return;
-            break;
-          }
+          await executeSingleAction(step.side, step.skill);
+          const result = await resolveKnockouts();
+          if (result === 'stop') return;
+          if (result === 'replaced') break;
         }
-
-        const endedByStatus = await applyEndOfTurnTick();
-        if (endedByStatus) return;
-
-        setTurn((t) => t + 1);
-        setPvpSecondsLeft(preset.turnTimerSec);
-        setNarration(null);
+        if (!(await applyEndOfTurnTick())) nextTurn();
       });
     },
-    [
-      applyEndOfTurnTick,
-      executeSingleAction,
-      outcome,
-      preset.turnTimerSec,
-      preset.weather,
-      resolveAfterKnockout,
-      runLocked,
-    ],
+    [applyEndOfTurnTick, controlsLocked, executeSingleAction, nextTurn, preset.weather, resolveKnockouts, runLocked],
   );
-  triggerSkillRef.current = handleUseSkill;
+
+  // Wall-clock seconds are independent of the animation speed. Pause while
+  // choosing a replacement. Never schedule a move from a state updater.
+  useEffect(() => {
+    if (controlsLocked || secondsLeft === null) return;
+    const timer = window.setTimeout(() => {
+      if (secondsLeft > 0) {
+        setSecondsLeft(secondsLeft - 1);
+        return;
+      }
+      const pet = playerFighterRef.current.instance;
+      const fallback = firstAvailableSkill(pet) ?? pet.skillIds[0];
+      if (fallback) handleUseSkill(fallback);
+    }, secondsLeft > 0 ? 1000 : 0);
+    return () => window.clearTimeout(timer);
+  }, [controlsLocked, secondsLeft, handleUseSkill]);
+
+  const finishEnemyReply = useCallback(async () => {
+    const enemy = enemyFighterRef.current;
+    const player = playerFighterRef.current;
+    const move = pickAiSkill(enemy.instance, player.instance, preset.weather, {
+      enemyStatus: enemy.status,
+      playerStatus: player.status,
+      enemyStages: enemy.stages,
+      playerStages: player.stages,
+    });
+    await executeSingleAction('enemy', getSkill(move));
+    if ((await resolveKnockouts()) === 'stop') return;
+    if (!(await applyEndOfTurnTick())) nextTurn();
+  }, [applyEndOfTurnTick, executeSingleAction, nextTurn, preset.weather, resolveKnockouts]);
 
   const handleSwitchPet = useCallback(
     (targetIdx: number) => {
-      if (outcome !== 'none' || !stageRef.current || targetIdx === playerIdxRef.current) return;
+      if (blocked || !stageRef.current || targetIdx === playerIdxRef.current) return;
       const candidate = playerPartyRef.current[targetIdx];
       if (!candidate || candidate.hp <= 0) return;
 
       void runLocked(async () => {
         audio.playSfx('click');
         setTrayTab('fight');
-        playerStatusesRef.current.set(
-          playerFighterRef.current.instance.uid,
-          playerFighterRef.current.status,
-        );
+        if (!mustSwitch) {
+          const outgoing = playerFighterRef.current;
+          playerStatusesRef.current.set(outgoing.instance.uid, outgoing.status);
+        }
         setPlayerIdx(targetIdx);
         playerIdxRef.current = targetIdx;
-        const savedSt = playerStatusesRef.current.get(candidate.uid) ?? 'none';
-        const nextF = makePlayerFighter(candidate, savedSt);
+        const nextF = makePlayerFighter(candidate, playerStatusesRef.current.get(candidate.uid));
         playerFighterRef.current = nextF;
         setPlayerFighter(nextF);
-        const sp = getSpecies(candidate.speciesId);
-        setNarration(`回来吧！上场吧，【${sp.name}】！`);
+        setNarration(`去吧，【${getSpecies(candidate.speciesId).name}】！`);
         await stageRef.current?.syncFighter('player', candidate, true);
-
-        const eSkillId = pickAiSkill(
-          enemyFighterRef.current.instance,
-          playerFighterRef.current.instance,
-          preset.weather,
-        );
-        const res = await executeSingleAction('enemy', getSkill(eSkillId));
-        if (res === 'defender_fainted') {
-          const ended = await resolveAfterKnockout('player');
-          if (ended) return;
+        if (mustSwitch) {
+          // The opponent has already had a turn. Replacing a fainted pet is free.
+          setMustSwitch(false);
+          nextTurn();
+        } else {
+          await finishEnemyReply();
         }
-        setTurn((t) => t + 1);
-        setPvpSecondsLeft(preset.turnTimerSec);
-        setNarration(null);
       });
     },
-    [
-      executeSingleAction,
-      makePlayerFighter,
-      outcome,
-      preset.turnTimerSec,
-      preset.weather,
-      resolveAfterKnockout,
-      runLocked,
-    ],
+    [blocked, finishEnemyReply, makePlayerFighter, mustSwitch, nextTurn, runLocked],
   );
 
   // Compute victory/capture EXP, level-ups, and reward payload ONCE when battle resolves
@@ -1114,7 +1095,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
   const handleUseBattleItem = useCallback(
     (itemId: string) => {
-      if (outcome !== 'none' || !stageRef.current || preset.forbidItems) return;
+      if (controlsLocked || !stageRef.current || preset.forbidItems) return;
       const item = ITEMS[itemId];
       const slot = bag.find((b) => b.itemId === itemId);
       if (!item || !slot || slot.count <= 0) return;
@@ -1192,24 +1173,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           }
 
           setNarration(`差一点！【${targetSp.name}】挣脱了【${item.name}】！`);
-          await new Promise((r) => setTimeout(r, 340));
-
-          const eSkillId = pickAiSkill(
-            enemyFighterRef.current.instance,
-            playerFighterRef.current.instance,
-            preset.weather,
-          );
-          const res = await executeSingleAction('enemy', getSkill(eSkillId));
-          if (res === 'defender_fainted') {
-            const ended = await resolveAfterKnockout('player');
-            if (ended) return;
-          }
-          const endedByStatus = await applyEndOfTurnTick();
-          if (endedByStatus) return;
-
-          setTurn((t) => t + 1);
-          setPvpSecondsLeft(preset.turnTimerSec);
-          setNarration(null);
+          await waitForAction(340);
+          await finishEnemyReply();
           return;
         }
 
@@ -1222,7 +1187,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           audio.playSfx('heal');
           setNarration(`使用了【${item.name}】，体力恢复 +${healAmt}！`);
           updateFighterHp('player', cur.instance.hp + healAmt);
-          await new Promise((r) => setTimeout(r, 560));
+          await waitForAction(560);
         } else if (item.restorePp) {
           audio.playSfx('buff');
           const nextPp: Record<string, number> = { ...cur.instance.skillPps };
@@ -1239,46 +1204,32 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             return next;
           });
           setNarration(`使用了【${item.name}】，全技能 PP +${item.restorePp}！`);
-          await new Promise((r) => setTimeout(r, 560));
+          await waitForAction(560);
         } else if (item.cureStatus) {
           audio.playSfx('heal');
           playerStatusesRef.current.set(cur.instance.uid, 'none');
           playerFighterRef.current = { ...cur, status: 'none' };
           setPlayerFighter(playerFighterRef.current);
           setNarration(`使用了【${item.name}】，异常状态已全部净化！`);
-          await new Promise((r) => setTimeout(r, 560));
+          await waitForAction(560);
         }
 
-        const eSkillId = pickAiSkill(
-          enemyFighterRef.current.instance,
-          playerFighterRef.current.instance,
-          preset.weather,
-        );
-        const res = await executeSingleAction('enemy', getSkill(eSkillId));
-        if (res === 'defender_fainted') {
-          const ended = await resolveAfterKnockout('player');
-          if (ended) return;
-        }
-        setTurn((t) => t + 1);
-        setPvpSecondsLeft(preset.turnTimerSec);
-        setNarration(null);
+        await finishEnemyReply();
       });
     },
     [
       bag,
       canCatchEnemy,
       confirmCapture,
-      victoryResult,
-      executeSingleAction,
-      outcome,
+      controlsLocked,
+      finishEnemyReply,
       playerCostumeBonus,
       preset.forbidItems,
       preset.tutorialMode,
-      preset.turnTimerSec,
-      preset.weather,
-      resolveAfterKnockout,
       runLocked,
       updateFighterHp,
+      victoryResult,
+      waitForAction,
     ],
   );
 
@@ -1328,6 +1279,14 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     [onComplete, onExit, onVictoryContinue, victoryResult],
   );
 
+  const focusReplacement = useCallback(() => {
+    rootRef.current?.querySelector<HTMLButtonElement>('[data-v2-switch-idx]:enabled')?.focus();
+  }, []);
+  useEffect(() => {
+    if (mustSwitch && !blocked) focusReplacement();
+  }, [mustSwitch, blocked, focusReplacement]);
+  useV2EscapeHatch('v2-battle-replacement', mustSwitch, focusReplacement, 33);
+
   // ESC Escape Hatch stack: 1. Close confirm dialog -> 2. Skip capture anim -> 3. Return Bag/Party to Fight -> 4. Open exit confirm
   useV2EscapeHatch('v2-battle-confirm', confirmExitOpen, () => setConfirmExitOpen(false), 36);
   useV2EscapeHatch(
@@ -1340,13 +1299,13 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   );
   useV2EscapeHatch(
     'v2-battle-subtray',
-    !confirmExitOpen && !capturing && trayTab !== 'fight' && !animating && outcome === 'none',
+    !controlsLocked && !capturing && trayTab !== 'fight',
     () => setTrayTab('fight'),
     32,
   );
   useV2EscapeHatch(
     'v2-battle-exit-prompt',
-    !confirmExitOpen && !capturing && !animating && trayTab === 'fight' && outcome === 'none',
+    !controlsLocked && !capturing && !preset.forbidRun && trayTab === 'fight',
     () => setConfirmExitOpen(true),
     28,
   );
@@ -1439,7 +1398,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     [weatherMedallionPath],
   );
 
-  const controlsLocked = stageStatus !== 'ready' || animating || outcome !== 'none';
+  const allPpsZero = !firstAvailableSkill(playerFighter.instance);
   const showNarration = animating || narration !== null;
   const runBtnLabel = preset.mode === 'pvp' ? '认输' : '逃跑';
 
@@ -1484,9 +1443,12 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   );
 
   const renderStatusAndStages = (fighter: V2BattleFighter, stagesList: typeof STAT_LABELS, isEnemy: boolean) => {
-    if (fighter.status === 'none' && stagesList.length === 0) return null;
+    if (fighter.instance.hp <= 0 || (fighter.status === 'none' && stagesList.length === 0)) return null;
     return (
       <div className={`v2-bat-status-cluster${isEnemy ? ' v2-bat-status-cluster--enemy' : ''}`}>
+        {!isEnemy && openingStages.atk > 0 && (
+          <span className="v2-bat-stat-text v2-bat-stat-text--up">比尔祝福</span>
+        )}
         {fighter.status !== 'none' && (
           <div className="v2-bat-status-plaque" role="status">
             <img
@@ -1535,6 +1497,13 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       data-v2-screen={`battle_${preset.mode}`}
       data-v2-stage-status={stageStatus}
       data-v2-turn={turn}
+      onKeyDown={(event) => {
+        if (!mustSwitch || blocked || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (/^[1-6]$/.test(event.key)) {
+          event.preventDefault();
+          handleSwitchPet(Number(event.key) - 1);
+        }
+      }}
     >
       <span className="v2-bat-sr-only" tabIndex={-1} data-v2-autofocus="true" />
       <div ref={pixiHostRef} className="v2-bat-pixi" />
@@ -1623,12 +1592,28 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             </div>
           )}
 
-          {pvpSecondsLeft !== null && outcome === 'none' && (
+          <button
+            type="button"
+            className="v2-bat-speed"
+            aria-label="切换战斗倍速"
+            aria-pressed={speed === 2}
+            disabled={controlsLocked}
+            onClick={() => {
+              const next = speedRef.current === 1 ? 2 : 1;
+              speedRef.current = next;
+              rememberBattleSpeed(next);
+              setSpeed(next);
+              audio.playSfx('click');
+            }}
+          >
+            <BattleSunnyPill className="v2-bat-speed-pill">{speed}×</BattleSunnyPill>
+          </button>
+          {secondsLeft !== null && outcome === 'none' && !mustSwitch && (
             <div
-              className={`v2-bat-pvp-numeral${pvpSecondsLeft <= 5 ? ' v2-bat-pvp-numeral--urgent' : ''}`}
-              aria-label={`剩余操作时间 ${pvpSecondsLeft} 秒`}
+              className={`v2-bat-pvp-numeral${secondsLeft <= 5 ? ' v2-bat-pvp-numeral--urgent' : ''}`}
+              aria-label={`剩余操作时间 ${secondsLeft} 秒`}
             >
-              {pvpSecondsLeft}
+              {secondsLeft}
             </div>
           )}
         </div>
@@ -1721,7 +1706,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                   const fam = resolvePlateFamily(sk.type);
                   const plateSrc = assetUrl(`./assets/v2/battle/skill_plate_${fam}.png`);
                   const isHovered = hoveredSkillId === sid;
-                  const disabled = controlsLocked || ppLeft <= 0;
+                  const disabled = controlsLocked || (ppLeft <= 0 && !allPpsZero);
 
                   return (
                     <div key={sid} className="v2-bat-skill-wrap">
@@ -1795,7 +1780,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               <div className="v2-bat-party-grid" role="group" aria-label="切换出战精灵">
                 {playerParty.map((pet, idx) => {
                   const sp = getSpecies(pet.speciesId);
-                  const isActive = idx === playerIdx;
+                  const isActive = idx === playerIdx && pet.hp > 0;
                   const fainted = pet.hp <= 0;
                   const counter = !isActive && !fainted ? getBestPartyCounterTag(pet, eSp.types) : null;
                   const petMaxHp = calcStats(pet, playerCostumeBonus).hp;
@@ -1809,7 +1794,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                       data-v2-switch-idx={idx}
                       className={`v2-bat-pet-slot${isActive ? ' v2-bat-pet-slot--active' : ''}${fainted ? ' v2-bat-pet-slot--fainted' : ''}`}
                       style={getSunnyTile9SliceStyle(10, 8)}
-                      disabled={controlsLocked || isActive || fainted}
+                      disabled={blocked || isActive || fainted}
                       onClick={() => handleSwitchPet(idx)}
                     >
                       <div className="v2-bat-pet-card-body">
@@ -1954,72 +1939,78 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           </div>
         </div>
 
-        {/* Right 27%: 4 Staggered Hand-Painted Bronze-Gold Hexagon Action Buttons (ZERO native title tooltips) */}
-        <div className="v2-bat-hex-cluster" role="group" aria-label="战斗主操作">
-          <button
-            type="button"
-            data-v2-hex="fight"
-            aria-label="战斗技能"
-            className={`v2-bat-hex-btn v2-bat-hex-btn--fight${trayTab === 'fight' ? ' v2-bat-hex-btn--active' : ''}`}
-            disabled={controlsLocked}
-            onClick={() => {
-              audio.playSfx('click');
-              setHoveredBagId(null);
-              setTrayTab('fight');
-            }}
-          >
-            <img src={art.hexFight} alt="" className="v2-bat-hex-img" />
-            <span className="v2-bat-hex-label">战斗</span>
-          </button>
+        {mustSwitch ? (
+          <div className="v2-bat-replacement" role="status">
+            <strong>下一位派谁？</strong>
+            <span>换上伙伴不耗回合</span>
+          </div>
+        ) : (
+          <div className="v2-bat-hex-cluster" role="group" aria-label="战斗主操作">
+            <button
+              type="button"
+              data-v2-hex="fight"
+              aria-label="战斗技能"
+              className={`v2-bat-hex-btn v2-bat-hex-btn--fight${trayTab === 'fight' ? ' v2-bat-hex-btn--active' : ''}`}
+              disabled={controlsLocked}
+              onClick={() => {
+                audio.playSfx('click');
+                setHoveredBagId(null);
+                setTrayTab('fight');
+              }}
+            >
+              <img src={art.hexFight} alt="" className="v2-bat-hex-img" />
+              <span className="v2-bat-hex-label">战斗</span>
+            </button>
 
-          <button
-            type="button"
-            data-v2-hex="bag"
-            aria-label={preset.forbidItems ? '当前赛制禁止使用道具' : '战斗道具与精灵球'}
-            className={`v2-bat-hex-btn v2-bat-hex-btn--bag${trayTab === 'bag' ? ' v2-bat-hex-btn--active' : ''}`}
-            disabled={controlsLocked || preset.forbidItems}
-            onClick={() => {
-              audio.playSfx('click');
-              setHoveredSkillId(null);
-              setTrayTab('bag');
-            }}
-          >
-            <img src={art.hexBag} alt="" className="v2-bat-hex-img" />
-            <span className="v2-bat-hex-label">道具</span>
-          </button>
+            <button
+              type="button"
+              data-v2-hex="bag"
+              aria-label={preset.forbidItems ? '当前赛制禁止使用道具' : '战斗道具与精灵球'}
+              className={`v2-bat-hex-btn v2-bat-hex-btn--bag${trayTab === 'bag' ? ' v2-bat-hex-btn--active' : ''}`}
+              disabled={controlsLocked || preset.forbidItems}
+              onClick={() => {
+                audio.playSfx('click');
+                setHoveredSkillId(null);
+                setTrayTab('bag');
+              }}
+            >
+              <img src={art.hexBag} alt="" className="v2-bat-hex-img" />
+              <span className="v2-bat-hex-label">道具</span>
+            </button>
 
-          <button
-            type="button"
-            data-v2-hex="party"
-            aria-label="切换出战精灵"
-            className={`v2-bat-hex-btn v2-bat-hex-btn--party${trayTab === 'party' ? ' v2-bat-hex-btn--active' : ''}`}
-            disabled={controlsLocked}
-            onClick={() => {
-              audio.playSfx('click');
-              setHoveredSkillId(null);
-              setHoveredBagId(null);
-              setTrayTab('party');
-            }}
-          >
-            <img src={art.hexParty} alt="" className="v2-bat-hex-img" />
-            <span className="v2-bat-hex-label">精灵</span>
-          </button>
+            <button
+              type="button"
+              data-v2-hex="party"
+              aria-label="切换出战精灵"
+              className={`v2-bat-hex-btn v2-bat-hex-btn--party${trayTab === 'party' ? ' v2-bat-hex-btn--active' : ''}`}
+              disabled={controlsLocked}
+              onClick={() => {
+                audio.playSfx('click');
+                setHoveredSkillId(null);
+                setHoveredBagId(null);
+                setTrayTab('party');
+              }}
+            >
+              <img src={art.hexParty} alt="" className="v2-bat-hex-img" />
+              <span className="v2-bat-hex-label">精灵</span>
+            </button>
 
-          <button
-            type="button"
-            data-v2-hex="run"
-            aria-label={runBtnLabel}
-            className="v2-bat-hex-btn v2-bat-hex-btn--run"
-            disabled={controlsLocked || preset.forbidRun}
-            onClick={() => {
-              audio.playSfx('click');
-              setConfirmExitOpen(true);
-            }}
-          >
-            <img src={art.hexRun} alt="" className="v2-bat-hex-img" />
-            <span className="v2-bat-hex-label">{runBtnLabel}</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              data-v2-hex="run"
+              aria-label={runBtnLabel}
+              className="v2-bat-hex-btn v2-bat-hex-btn--run"
+              disabled={controlsLocked || preset.forbidRun}
+              onClick={() => {
+                audio.playSfx('click');
+                setConfirmExitOpen(true);
+              }}
+            >
+              <img src={art.hexRun} alt="" className="v2-bat-hex-img" />
+              <span className="v2-bat-hex-label">{runBtnLabel}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Safety Confirm Modal (Breakout Painted Ribbon + Close Crest + Sunny 9-Slice Plaque) */}

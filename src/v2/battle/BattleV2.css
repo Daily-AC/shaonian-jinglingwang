@@ -521,6 +521,41 @@
   min-width: 108px;
 }
 
+.v2-bat-speed {
+  pointer-events: auto;
+  min-width: 84px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #482109;
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.v2-bat-speed-pill {
+  height: 40px;
+  width: 84px;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-bat-speed[aria-pressed="true"] {
+  color: #9c2c06;
+}
+
+.v2-bat-speed:disabled {
+  cursor: default;
+}
+
+.v2-bat-speed:focus-visible,
+.v2-bat-pet-slot:focus-visible {
+  outline: 4px solid #0a527c;
+  outline-offset: 2px;
+}
+
 .v2-bat-weather-crest {
   position: relative;
   display: flex;
@@ -956,6 +991,28 @@
    Mode B: 6-Slot Sunlit Party Portrait Strip (`sunny_drawer_tile.png` 9-slice)
    2-column heroic mini-cards: big portrait left + name / Lv / chunky HP gauge right
    ============================================================================ */
+
+.v2-bat-replacement {
+  position: absolute;
+  right: 18px;
+  bottom: calc(12px + var(--v2-inset-y, 0px));
+  width: 248px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 6px;
+  color: #633015;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.v2-bat-replacement strong {
+  color: #482109;
+  font-size: 24px;
+  font-weight: 900;
+}
 
 .v2-bat-party-grid {
   width: 100%;
