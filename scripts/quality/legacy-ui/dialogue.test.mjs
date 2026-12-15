@@ -37,6 +37,7 @@ test('a line reveals one character every 16 ms and carries emphasis across parti
   assert.equal(line().textContent, '看星光与火。');
   assert.deepEqual(all('strong').map(s => s.textContent), ['星光','火']);
   assert.equal(one('.tabular').textContent, '1 / 2');
+  expectRender(one('[role=dialog]'), '4513e707a1bd713ec746517553da7caa2e0b580ddf4983450993643196f90058', 'speakerless complete caption and skip control');
   assert.match(text(), /点击 \/ 空格继续/);
   await click('.w24-dlg-scrim');
   assert.equal(one('.tabular').textContent, '2 / 2');
@@ -133,9 +134,11 @@ test('speaker overrides, a missing portrait and a costume switch restore the app
   assert.match(text(), /小光新生/);
   assert.equal(image().style.transform, 'scaleX(-1)');
   const boy = image().src;
+  assert.ok(boy.endsWith('/assets/npcs/costumes/boy_cool.png'));
   assert.equal(one('.w24-dlg-box').style.paddingLeft, '184px');
   update({ speakerOverride:{npcKey:'hero'}, playerGender:'F' });
   assert.notEqual(image().src, boy);
+  assert.ok(image().src.endsWith('/assets/npcs/costumes/girl_cool.png'));
   assert.equal(image().style.transform, '');
   update({ playerGender:'M', heroCostumeId:'starter_cap' });
   assert.equal(image().style.transform, '');
@@ -163,4 +166,66 @@ test('replacing the queue cancels the old text timer and unmount releases keyboa
   assert.equal(key(' '), false);
   b.advance(1000);
   assert.equal(done.mock.callCount(), 2);
+});
+
+test('a fifth choice is still clickable but cannot be taken by a numeric key, including while typing', async t=>{
+  const choices=['一','二','三','四','五'].map(label=>({label}));
+  const {chose,done}=dialogue(t,[{text:'选一个',choices}]);
+  assert.equal(one('.w24-dlg-scrim').style.cursor,'pointer');
+  assert.equal(key('1'),false);
+  assert.equal(chose.mock.callCount(),0);
+  const downstream=t.mock.fn();
+  document.addEventListener('keydown',downstream);
+  t.after(()=>document.removeEventListener('keydown',downstream));
+  assert.equal(key(' ',{},document),true);
+  assert.equal(downstream.mock.callCount(),0);
+  assert.equal(key('5',{},document),false);
+  assert.equal(downstream.mock.callCount(),1);
+  assert.equal(chose.mock.callCount(),0);
+  await choose('5. 五');
+  assert.deepEqual(chose.mock.calls[0].arguments,[choices[4],4]);
+  assert.equal(done.mock.callCount(),1);
+});
+
+test('skipping ignores an empty response list, and a choice resets the following line to the first character', async t=>{
+  const {b,done,chose}=dialogue(t,[
+    {text:'开场'}, {text:'没有选择',choices:[]}, {text:'请选择',choices:[{label:'继续'}]}, {text:'终章'},
+  ]);
+  await choose('跳过 >>');
+  assert.equal(line().textContent,'请选择');
+  const downstream=t.mock.fn();
+  document.addEventListener('keydown',downstream);
+  t.after(()=>document.removeEventListener('keydown',downstream));
+  key('1',{},document);
+  assert.equal(chose.mock.callCount(),1);
+  assert.equal(downstream.mock.callCount(),0);
+  assert.equal(line().textContent,'');
+  b.advance(16);
+  assert.equal(line().textContent,'终');
+  assert.equal(done.mock.callCount(),0);
+});
+
+test('replacing a visible speaker recovers lost artwork and cancels the previous reveal timer',async t=>{
+  const {b,update}=dialogue(t,[{npcKey:'xiaowu',speaker:'小武',text:'原文'}]);
+  const clear=t.mock.method(window,'clearTimeout');
+  const schedule=t.mock.method(window,'setTimeout');
+  error(one('.w24-dlg-box img'));
+  update({lines:[{npcKey:'xiaowu',speaker:'小武',text:'新**句**'}]});
+  assert.equal(one('.w24-dlg-box img').alt,'小武');
+  assert.equal(clear.mock.callCount(),1);
+  b.advance(16);
+  assert.equal(all('strong').length,0);
+  const before=schedule.mock.callCount();
+  b.advance(16);
+  assert.equal(schedule.mock.callCount(),before);
+  assert.equal(one('.w24-dlg-chevron').tagName.toLowerCase(),'svg');
+  const outside=t.mock.fn();
+  document.addEventListener('click',outside);
+  t.after(()=>document.removeEventListener('click',outside));
+  await click('.w24-dlg-box');
+  assert.equal(outside.mock.callCount(),0);
+  const audio=[...b.effects];
+  update({lines:[]});
+  key('Enter');
+  assert.deepEqual(b.effects,audio);
 });

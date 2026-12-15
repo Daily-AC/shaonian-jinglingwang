@@ -184,8 +184,64 @@ test('portrait guidance, a denied offer and standalone installation use only in-
   assert.equal(all('[role=note]').length,0);
   assert.ok(!findButton('存到桌面'));
   assert.equal(all('.mob-gh-portrait-bar--dual, .mob-gh-portrait-actions--grid').length,0);
+  assert.equal(one('.mob-gh-portrait-wrap > div').className,'mob-gh-portrait-bar');
+  assert.equal(one('.mob-gh-portrait-actions').className,'mob-gh-portrait-actions');
   await choose('收起横屏提示');
   assert.equal(dismiss.mock.callCount(),2);
   patch({onDismiss:undefined});
   assert.ok(!findButton('收起横屏提示'));
+});
+
+test('all six loading hints remain readable as the player waits and replacing their list resets the rotation', t => {
+  const advance=clock(t);
+  const patch=mount(QuwanLoadingStage,{title:'候车',percent:2});
+  const copy=()=>one('.f13w-tip-text').textContent;
+  const first=copy();
+  const hints=[];
+  for(let i=0;i<6;i++){
+    hints.push(copy());
+    advance(3800);
+  }
+  assert.equal(copy(),first);
+  assert.equal(new Set(hints).size,6);
+  assert.ok(hints.every(line=>line.startsWith('小贴士：') && line.length>15));
+  patch({tips:['A','B']});
+  advance(3800);
+  assert.equal(copy(),'B');
+  advance(3800);
+  assert.equal(copy(),'A');
+});
+
+test('overlapping sky bursts keep independent lifetimes and reappear in all three colors', async t=>{
+  const b=game(t);
+  t.mock.method(Math,'random',()=>0.875);
+  mount(QuwanLoadingStage,{title:'星光',percent:30});
+  const pop=()=>choose('点亮星光球');
+  await pop();
+  b.advance(100);
+  await pop();
+  b.advance(100);
+  await pop();
+  b.advance(380);
+  assert.equal(all('.f13w-sky-burst').length,2);
+  b.advance(100);
+  assert.equal(all('.f13w-sky-burst').length,1);
+  b.advance(500);
+  assert.equal(all('.f13w-sky-burst').length,0);
+  const latest=all('.f13w-sky-orb').slice(-3);
+  assert.equal(latest.length,3);
+  assert.deepEqual(latest.map(el=>[el.style.left,el.style.top]),Array(3).fill(['80%','33%']));
+  assert.deepEqual(new Set(latest.map(el=>el.className)),new Set(['gold','ruby','aqua'].map(color=>'f13w-sky-orb f13w-sky-orb--'+color)));
+  assert.equal(one('.f13w-sky-score span').textContent,'已点亮星光 × 3');
+});
+
+test('an invalid cache counter cannot mask a real download and a local-only route is named without a speed', t=>{
+  clock(t);
+  const update=mount(AssetLoadingScreen,{title:'载入小屋',percent:10,totalFiles:9,doneFiles:1,cachedHits:Infinity,
+    originOnly:true,mirrorLabel:'外部镜像',speedBps:0});
+  for(const cachedHits of [Infinity,'8',NaN,-1,0]){
+    update({cachedHits});
+    assert.deepEqual(pills(),['已存本地 1 / 9','线路：直连源']);
+    assert.equal(one('.f13w-telemetry-pill').className,'f13w-telemetry-pill tabular');
+  }
 });

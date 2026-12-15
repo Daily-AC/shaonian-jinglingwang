@@ -1,3 +1,4 @@
+import { expectRender } from '../rendered.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { act, all, click, clock, key, label, mount, one, unmount } from '../dom.mjs';
@@ -65,14 +66,17 @@ test('both chapter images render and may fail independently without losing the s
   assert.equal(news.querySelector('span').textContent, '查看玩法');
   assert.equal(all('.spsd-top-bar-tools').length, 0);
   assert.equal(all('.spsd-notice-item').length, 8);
+  expectRender(one('.spsd-root'), '63a65639b96dc76e0108e6de020370f1346a3f4eb9369bdcb29a8f4029101770', 'festival artwork and five entry controls');
   assert.deepEqual(all('[data-psd-widget]').map(b => b.ariaLabel),
     ['收藏游戏', '桌面图标', '开始游戏', '注册账号', '家长须知']);
   await error(title);
   assert.equal(one('.spsd-festival-title strong').textContent, '春雷灯会');
   assert.equal(all('.spsd-festival-title img').length, 0);
   assert.equal(poster.isConnected, true);
+  expectRender(one('.spsd-root'), 'b58bd9dc7f19d75fcb951fb5daf213e25e2e8302628918fc82023a9857a97fd2', 'title illustration unavailable');
   await error(poster);
   assert.equal(bg.querySelectorAll('img').length, 0);
+  expectRender(one('.spsd-root'), 'f8c1e9d5f62c37d956c0bc8c542ccf878724e24d1a7a404cbb787247f2d62fa4', 'poster unavailable with functional entry controls');
   assert.equal(one('.spsd-festival-title strong').textContent, '春雷灯会');
   for (const img of all('.spsd-root img')) {
     await error(img);
@@ -94,6 +98,7 @@ test('the utility row replaces the chapter prompt and handles replay, sound and 
   assert.equal(all('.spsd-top-bar-tools').length, 1);
   for (const name of ['开场动画','更新公告','静音','全屏']) await click(label(name));
   change({ onReplayPrologue: () => actions.push('replay'), isFullscreen: true, muted: true });
+  expectRender(one('.spsd-top-bar-tools'), 'c8193773666999e2d828587222243a23612f058e1205e33e20b6acde828b74fb', 'muted fullscreen tools');
   for (const name of ['开场动画','开启声音','退出全屏']) await click(label(name));
   assert.deepEqual(actions, ['intro','news','sound','fullscreen','replay','sound','fullscreen']);
   change({ onReplayPrologue: undefined, onOpenPrologue: undefined, onOpenUpdates: undefined });
@@ -160,6 +165,7 @@ test('popovers handle repeated selections, Escape and clicks outside their conte
   const { change } = cover(t, { platform: 'MacIntel', props: { initialInfoOpen: 'fav' } });
   assert.equal(one('.spsd-kbd').textContent, '⌘ Cmd');
   assert.equal(label('收藏游戏').ariaPressed, 'true');
+  expectRender(one('[role=dialog]'), '4005f796b3055a2fa3297a64c181a9709b6f4764d6ab32771b3d1e106e418d9e', 'Mac favorite shortcut guidance');
   await click(one('[role=dialog]'));
   assert.equal(all('[role=dialog]').length, 1);
   await click(label('关闭收藏提示'));
@@ -170,12 +176,14 @@ test('popovers handle repeated selections, Escape and clicks outside their conte
   assert.equal(all('[role=dialog]').length, 0);
   await click(label('桌面图标'));
   assert.equal(all('.spsd-popover-steps li').length, 3);
+  expectRender(one('[role=dialog]'), '2b7f55b4ba9fe3acb0eced17689d2fedb0a0666b17eb8f410841e770f206094e', 'manual installation guidance');
   await click(label('关闭桌面图标提示'));
   await click(label('桌面图标'));
   await click('.spsd-root');
   assert.equal(all('[role=dialog]').length, 0);
   change({ initialInfoOpen: 'parents' });
   assert.equal(all('.spsd-modal-list li').length, 4);
+  expectRender(one('.spsd-modal-shell'), 'd24288e2b1edb80dfb5b169411cbc45c7f9328f93dc033fd5e5fc504b40ec746', 'parent notice and controls');
   assert.match(one('.spsd-modal-list').textContent, /游戏内无充值扣费/);
   assert.match(one('.spsd-modal-list').textContent, /30 分钟/);
   await click('.spsd-modal-shell');
@@ -215,6 +223,7 @@ test('desktop shortcut creation never opens an external link and frees its tempo
   assert.equal(blobs[0].type, 'application/octet-stream');
   assert.equal(await blobs[0].text(), '[InternetShortcut]\r\nURL=http://127.0.0.1/\r\n');
   assert.equal(all('a[download]').length, 0);
+  expectRender(one('[role=dialog]'), 'd3cc41c7cb0c814de84e4f449ed8face0bca30af83a3682fa3816898f6b9b24c', 'downloaded shortcut feedback');
   assert.match(one('.spsd-popover-body').textContent, /拖到桌面/);
   assert.deepEqual(revoked, []);
   await advance(1000);
