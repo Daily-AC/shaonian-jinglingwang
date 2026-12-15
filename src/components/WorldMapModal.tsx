@@ -714,7 +714,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   flexShrink: 0,
                 }}
               >
-                <GoldStarIcon size={12} />
+                <GoldStarIcon />
                 徽章 {activeGyms.filter((g) => badgeSet.has(g.badgeId)).length}/{activeGyms.length}
               </span>
             )}
