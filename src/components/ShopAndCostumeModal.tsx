@@ -3263,6 +3263,15 @@ export const BillStampShopModal: React.FC<SingleShopModalProps> = ({
       return;
     }
     if (blessingActive) {
+      if (save.v3?.billBlessingDay !== todayKey) {
+        onUpdateSave((prev) => {
+          const base = ensureV3State(prev);
+          return {
+            ...base,
+            v3: { ...base.v3, billBlessingDay: todayKey },
+          };
+        });
+      }
       audio.playSfx('click');
       onToast(`今日「大善人祝福」（全队攻/特攻 +${blessingStages} 级）已生效！`);
       return;

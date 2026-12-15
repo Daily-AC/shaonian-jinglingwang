@@ -122,8 +122,8 @@ test('the lesson badge and actual roll agree at and beyond the 65% threshold, ev
       one('[data-v2-outcome=captured]');
     } else {
       await until(
-        () => document.querySelector('[data-v2-turn="2"] [data-v2-skill]:enabled'),
-        'failed catch turn',
+        () => document.querySelector('[data-v2-turn="2"] [data-v2-bag-item=ball_normal]:enabled'),
+        'failed catch turn stays on ball bag',
       );
       assert.equal(display.attacks.length, 1);
       assert.equal(display.attacks[0].attackerSide, 'enemy');
@@ -138,8 +138,8 @@ test('the classic bag still lets the opponent answer an unsuccessful throw', asy
   await press('[data-wild-choice=balls]');
   await press('.battle-hd-item-card');
   await until(
-    () => document.body.textContent.includes('第 2 回合') && document.querySelector('[data-wild-choice=balls]'),
-    'wild reply',
+    () => document.body.textContent.includes('第 2 回合') && document.querySelector('.battle-hd-item-card'),
+    'wild reply stays on ball bag',
   );
   assert.ok(Number(one('.battle-hd-hp-val').textContent.split('/')[0]) < 247);
 });

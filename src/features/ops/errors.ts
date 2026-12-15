@@ -75,12 +75,21 @@ export interface GlobalErrorCaptureOptions {
  */
 export function isNoiseClientError(input: NoiseCheckInput): boolean {
   const message = (input.message ?? '').trim();
+  const name = (input.name ?? '').trim();
   const source = (input.source ?? '').trim();
   const stack = (input.stack ?? '').trim();
 
   if (SCRIPT_ERROR_RE.test(message)) return true;
   if (RESIZE_OBSERVER_RE.test(message)) return true;
   if (THIRD_PARTY_INJECTED_MESSAGE_RE.test(message)) return true;
+  if (
+    !stack &&
+    !source &&
+    (name === 'AbortError' || /^AbortError(?::|$)/i.test(message)) &&
+    (!message || /aborted/i.test(message))
+  ) {
+    return true;
+  }
 
   if (
     EXTENSION_URL_RE.test(source) ||

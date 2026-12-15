@@ -8,6 +8,46 @@ export function startingPlayerStages(blessing = 0, excluded = false): StatStages
   return { ...createDefaultStages(), atk: bonus, spatk: bonus };
 }
 
+export interface BillBlessingQuotaHint {
+  mode?: string;
+  remaining?: number | null;
+}
+
+/**
+ * Single source of truth for whether Bill's daily blessing ("大善人的祝福") applies
+ * and how many opening ATK/SPATK stages it grants. Keeps shop state and battle entry aligned
+ * across real-day UTC+8 quotas, multi-slot sync lag, and offline simulated days.
+ */
+export function resolveBillBlessingStages(
+  save:
+    | {
+        v3?: {
+          billBlessingDay?: string | null;
+          honorVip?: { level?: number };
+        };
+      }
+    | null
+    | undefined,
+  todayKey: string,
+  billQuota?: BillBlessingQuotaHint | null,
+): number {
+  if (!save) return 0;
+  const quotaClaimedToday = Boolean(
+    billQuota &&
+      billQuota.mode !== 'unlimited' &&
+      billQuota.remaining !== null &&
+      billQuota.remaining !== undefined &&
+      billQuota.remaining <= 0,
+  );
+  const activeToday =
+    (Boolean(todayKey) && save.v3?.billBlessingDay === todayKey) || quotaClaimedToday;
+  if (!activeToday) return 0;
+  const vipLv = save.v3?.honorVip?.level ?? 0;
+  if (vipLv >= 2) return 3;
+  if (vipLv >= 1) return 2;
+  return 1;
+}
+
 /** Keep the dedicated shiny palette even when no matching injured pose exists. */
 export function getBattleHurtPath(speciesId: string, shiny: boolean): string | null {
   if (shiny && !SHINY_HURT_SPRITE_IDS.has(getSpecies(speciesId).spriteKey)) return null;

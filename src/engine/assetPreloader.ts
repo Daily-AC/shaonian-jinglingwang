@@ -1164,6 +1164,8 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
       if (writeFailed || failures === 0) {
         setPackReadyMarker('multiplayer', writeFailed ? null : manifest.version);
       }
+    } catch {
+      // Ignore transient abort or storage cancellation errors during background idle warmup
     } finally {
       cleanup();
     }

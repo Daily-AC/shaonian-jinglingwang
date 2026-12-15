@@ -453,6 +453,21 @@ export class AudioEngine {
     }
   }
 
+  /** Whether browser autoplay lock is still holding back BGM or WebAudio resume. */
+  public needsGestureUnlock(): boolean {
+    if (this.pendingTrack !== null) return true;
+    if (this.ctx && this.ctx.state === 'suspended') return true;
+    if (
+      this.activeHtmlAudio &&
+      this.activeHtmlAudio.paused &&
+      this.currentTrack &&
+      this.bgmSource === 'original'
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   /** 在用户首次手势交互时解锁音频上下文与受限播放 */
   public unlock(): boolean {
     if (typeof window === 'undefined') return false;
@@ -514,16 +529,26 @@ export class AudioEngine {
       this.currentTrack &&
       this.bgmSource === 'original'
     ) {
+      const el = this.activeHtmlAudio;
+      const token = this.htmlPlayToken;
       try {
-        const playPromise = this.activeHtmlAudio.play();
+        const playPromise = el.play();
         if (playPromise && typeof playPromise.then === 'function') {
           void playPromise
             .then(() => {
-              this.syncHtmlVolume();
+              if (this.activeHtmlAudio === el && this.htmlPlayToken === token) {
+                if (this.activeHtmlFade <= 0.01) {
+                  this.startHtmlFadeIn(el, 0.14, token);
+                } else {
+                  this.syncHtmlVolume();
+                }
+              }
             })
             .catch(() => {
               // 忽略仍未解除的手势限制
             });
+        } else if (this.activeHtmlFade <= 0.01) {
+          this.startHtmlFadeIn(el, 0.14, token);
         } else {
           this.syncHtmlVolume();
         }
@@ -907,6 +932,12 @@ export class AudioEngine {
       this.activeHtmlFade = 0;
       this.currentTrack = track;
       this.pendingTrack = null;
+
+      // Re-warm battle/boss tracks whenever returning to non-battle BGM so Battle #2+
+      // launches immediately instead of cold-fetching the MP3 again (Feedback #37-1).
+      if (this.warmedBgmRequested && track !== 'battle' && track !== 'boss') {
+        this.prewarmBgmTracks(['battle', 'boss']);
+      }
 
       watchPlayback(el);
 

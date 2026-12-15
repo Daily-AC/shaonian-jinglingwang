@@ -14,6 +14,21 @@ export {
 } from './PvpBattleView.tsx';
 
 export {
+  PvpBattleV2,
+  type PvpBattleV2Props,
+} from './PvpBattleV2.tsx';
+
+export {
+  planPvpTurnBeats,
+  pvpPetToVisualSprite,
+  applyVisualHpDelta,
+  applyVisualSwitch,
+  applyVisualFaint,
+  type PvpChoreographyBeat,
+  type PvpVisualSide,
+} from './pvpTurnChoreography.ts';
+
+export {
   PvpFairTeamBuilder,
   type PvpFairTeamBuilderProps,
 } from './PvpFairTeamBuilder.tsx';
@@ -31,6 +46,7 @@ export {
   fetchPvpHistory,
   type PvpConnectionStatus,
   type PvpLogItem,
+  type PvpTurnResolution,
   type PvpMatchEndSummary,
   type PvpCreatedRoomInfo,
   type PvpClientState,

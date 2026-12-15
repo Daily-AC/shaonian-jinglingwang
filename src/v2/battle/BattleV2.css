@@ -259,22 +259,35 @@
   color: #ff80c2;
 }
 
-/* Hand-painted circular metallic Element Jewel Orbs seated right beside top corner tab */
-.v2-bat-el-orbs {
+/* Unified non-overlapping ledge row: circular Element Jewel Orbs + Original Crown Strip */
+.v2-bat-wing-badges {
   position: absolute;
   z-index: 4;
   top: -1%;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  pointer-events: none;
 }
 
-.v2-bat-el-orbs--player {
-  left: 24.4%;
+.v2-bat-wing-badges--player {
+  left: 24.2%;
+}
+
+.v2-bat-wing-badges--enemy {
+  right: 24.2%;
+  flex-direction: row-reverse;
+}
+
+/* Hand-painted circular metallic Element Jewel Orbs seated right beside top corner tab */
+.v2-bat-el-orbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .v2-bat-el-orbs--enemy {
-  right: 24.4%;
   flex-direction: row-reverse;
 }
 
@@ -307,35 +320,18 @@
   line-height: 1;
 }
 
-/* 5-Star Rarity Crown row resting cleanly on top metallic HP ledge */
+/* Original 1–5 Quality Crown Strip resting cleanly on top metallic HP ledge */
 .v2-bat-stars-anchor {
-  position: absolute;
-  z-index: 4;
-  top: 9.5%;
-}
-
-.v2-bat-stars-anchor--player {
-  left: 33%;
-}
-
-.v2-bat-stars-anchor--enemy {
-  right: 33%;
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  flex-shrink: 0;
 }
 
 .v2-bat-stars-row {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 2px;
-}
-
-.v2-bat-wing-wrap--enemy .v2-bat-stars-row {
-  flex-direction: row-reverse;
-}
-
-.v2-bat-star-icon {
-  width: 23px;
-  height: 23px;
-  object-fit: contain;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.72));
 }
 
@@ -1703,4 +1699,254 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* ============================================================================
+   Online PVP V2 Additions (scoped under `.v2-bat-pvp-*`, zero collisions)
+   ============================================================================ */
+
+.v2-bat-pvp-round-pill {
+  height: 24px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+}
+
+.v2-bat-pvp-trainer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(31, 14, 6, 0.78);
+  border: 1.5px solid rgba(255, 224, 128, 0.65);
+  color: #fff4d2;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.v2-bat-pvp-trainer-pill--opp {
+  border-color: rgba(138, 223, 255, 0.65);
+  color: #e0f6ff;
+}
+
+.v2-bat-pvp-ready-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.v2-bat-pvp-shield-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(30, 64, 175, 0.88);
+  border: 1.5px solid #93c5fd;
+  color: #eff6ff;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.v2-bat-pvp-stats {
+  position: absolute;
+  left: calc(var(--v2-inset-x, 0px) + 18px);
+  top: calc(var(--v2-inset-y, 0px) + 124px);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(24, 11, 5, 0.76);
+  border: 1.5px solid rgba(245, 184, 46, 0.55);
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.v2-bat-pvp-stats-nature {
+  color: #fde047;
+  font-weight: 900;
+}
+
+.v2-bat-pvp-stats-kv {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.v2-bat-pvp-stats-k {
+  color: #fcd34d;
+  font-size: 11px;
+}
+
+.v2-bat-pvp-alerts {
+  position: absolute;
+  top: calc(var(--v2-inset-y, 0px) + 132px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.v2-bat-pvp-alert-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(254, 243, 199, 0.96);
+  border: 2px solid #92400e;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  color: #3e1f0d;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.v2-bat-pvp-alert-bar--error {
+  background: rgba(254, 226, 226, 0.97);
+  border-color: #b91c1c;
+  color: #7f1d1d;
+}
+
+.v2-bat-pvp-alert-btn {
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #78350f;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 100%);
+  color: #3e1f0d;
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.v2-bat-pvp-log-drawer {
+  position: absolute;
+  right: calc(var(--v2-inset-x, 0px) + 20px);
+  bottom: calc(var(--v2-inset-y, 0px) + 198px);
+  width: 390px;
+  max-height: 270px;
+  z-index: 28;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: rgba(31, 14, 6, 0.93);
+  border: 2.5px solid #d99326;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  color: #fef3c7;
+}
+
+.v2-bat-pvp-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, #6d2e11 0%, #441a08 100%);
+  border-bottom: 1.5px solid rgba(255, 224, 128, 0.35);
+  font-size: 13.5px;
+  font-weight: 900;
+}
+
+.v2-bat-pvp-log-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.v2-bat-pvp-log-line--turn {
+  color: #fde047;
+  font-weight: 900;
+  margin-top: 4px;
+}
+
+.v2-bat-pvp-log-line--dmg {
+  color: #fca5a5;
+}
+
+.v2-bat-pvp-log-line--heal {
+  color: #86efac;
+}
+
+.v2-bat-pvp-result-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.v2-bat-pvp-result-tile {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255, 248, 224, 0.9);
+  border: 1.5px solid rgba(180, 114, 34, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.v2-bat-pvp-result-k {
+  font-size: 12px;
+  font-weight: 800;
+  color: #7c4d21;
+}
+
+.v2-bat-pvp-result-v {
+  font-size: 15px;
+  font-weight: 900;
+  color: #3e1f0d;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-bat-pvp-result-v--up {
+  color: #15803d;
+}
+
+.v2-bat-pvp-result-v--down {
+  color: #b91c1c;
+}
+
+.v2-bat-pvp-wait-banner {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 24px;
+  position: relative;
+}
+
+.v2-bat-pvp-resync-btn {
+  margin-top: 2px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 234, 150, 0.72);
+  background: rgba(44, 18, 7, 0.78);
+  color: #ffe89e;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.v2-bat-pvp-resync-btn:hover {
+  background: rgba(74, 31, 11, 0.92);
 }

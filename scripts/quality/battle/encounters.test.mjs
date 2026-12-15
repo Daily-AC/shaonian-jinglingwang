@@ -70,8 +70,8 @@ test('domain terrain, element and facing preserve the visual contract for both s
     for (const element of types) assert.equal(resolveVfxFamily(element), family);
   }
   for (const [species, left] of [
-    ['bobo', true],
-    ['zhenyagusi', true],
+    ['bobo', false],
+    ['zhenyagusi', false],
     ['huoxintu', false],
   ]) {
     assert.equal(resolveBattleSpriteFlip(species, 'player'), left);

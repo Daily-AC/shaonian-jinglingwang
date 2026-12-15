@@ -53,7 +53,8 @@ export function rig(t, { connected = true, priorTrack = 'town', save = fresh() }
   return {
     ...ui, sent, requests, tracks, client, telemetry, routes,
     show: (props) => mount(PvpArenaModal, {
-      save, controller: client, currentUserId: 1, onToast: (s) => ui.toasts.push(s),
+      save, controller: client, currentUserId: 1, v2BattleEnabled: false,
+      onToast: (s) => ui.toasts.push(s),
       onClose: ui.action('close'), ...props,
     }),
     receive: (msg) => act(() => { client.handleServerMessage(msg); }),

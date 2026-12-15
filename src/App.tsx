@@ -71,7 +71,7 @@ import {
   setCurrentStageScale,
   subscribePerfProfile,
 } from './engine/perfProfile.ts';
-import { getSpecies, getSpriteAssetPath, type StarterId } from './data/sprites.ts';
+import { getSpecies, getSpriteAssetPath, SPECIES, type StarterId } from './data/sprites.ts';
 import {
   COSTUMES_BY_ID,
   DAILY_ACTIVITY_CHESTS,
@@ -96,9 +96,11 @@ import {
   getDisplaySpeciesId,
   getStarterCounter,
   healParty,
+  isSpriteShiny,
   MAX_PARTY_SIZE,
   shouldAutoHealAfterBattle,
 } from './engine/core.ts';
+import { resolveBillBlessingStages } from './engine/battleSetup.ts';
 import {
   clearUserLocalCache,
   createDemoMemorySave,
@@ -1094,18 +1096,19 @@ export default function App() {
     };
   }, [portraitBarDismissed, reviewSandboxActive]);
 
-  // Unlock browser Web Audio / HTMLAudio on first user gesture
+  // Unlock browser Web Audio / HTMLAudio on user gesture; keep listening until playback is actually unlocked
+  // (iOS/Safari often denies HTMLAudio on the first pointerdown and requires click/touchend).
   useEffect(() => {
+    const events: ReadonlyArray<keyof WindowEventMap> = ['pointerdown', 'click', 'touchend', 'keydown'];
     const unlock = () => {
       audio.unlock();
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      if (!audio.needsGestureUnlock()) {
+        for (const ev of events) window.removeEventListener(ev, unlock);
+      }
     };
-    window.addEventListener('pointerdown', unlock, { passive: true });
-    window.addEventListener('keydown', unlock, { passive: true });
+    for (const ev of events) window.addEventListener(ev, unlock, { passive: true });
     return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      for (const ev of events) window.removeEventListener(ev, unlock);
     };
   }, []);
 
@@ -1970,7 +1973,7 @@ export default function App() {
     if (!save) return [];
     const set = new Set<string>();
     for (const p of [...save.party, ...save.storage]) {
-      if (p.isShiny || p.crownGrade === 5) set.add(p.speciesId);
+      if (isSpriteShiny(p) && Boolean(SPECIES[p.speciesId])) set.add(p.speciesId);
     }
     return Array.from(set);
   }, [save]);
@@ -2337,12 +2340,15 @@ export default function App() {
               flipped: [],
               revealedValues: [],
             },
-            dailyActivity: {
-              day: nextDate,
-              score: 0,
-              completedIds: [],
-              claimedChests: [],
-            },
+            dailyActivity:
+              refreshed.v3.dailyActivity.day >= nextDate
+                ? refreshed.v3.dailyActivity
+                : {
+                    day: nextDate,
+                    score: 0,
+                    completedIds: [],
+                    claimedChests: [],
+                  },
           },
         };
       });
@@ -2802,14 +2808,17 @@ export default function App() {
 
   const activeBillBlessingStages = useMemo(() => {
     if (!save) return 0;
-    const v3State = ensureV3State(save).v3;
-    const todayKey = canonicalActivityDayRef.current || getRealTodayKey();
-    if (!v3State.billBlessingDay || v3State.billBlessingDay !== todayKey) return 0;
-    const vipLv = v3State.honorVip?.level ?? 0;
-    if (vipLv >= 2) return 3;
-    if (vipLv >= 1) return 2;
-    return 1;
-  }, [save]);
+    const v3State = ensureV3State(save);
+    const todayKey =
+      quotaHook.status === 'ready'
+        ? quotaHook.displayDate
+        : v3State.v3.simDayOffset > 0
+          ? getVirtualDayKey(v3State)
+          : canonicalActivityDayRef.current || getRealTodayKey();
+    const billQuota =
+      quotaHook.status === 'ready' ? quotaHook.state?.activities.bill_blessing ?? null : null;
+    return resolveBillBlessingStages(v3State, todayKey, billQuota);
+  }, [save, quotaHook.status, quotaHook.displayDate, quotaHook.state]);
 
   const markFeatureSeen = useCallback(
     (key: FeatureGateKey) => {
@@ -5176,7 +5185,7 @@ export default function App() {
     if (!cur) return;
     const uniqueShiny = new Set<string>();
     for (const p of [...cur.party, ...cur.storage]) {
-      if (p.isShiny || p.crownGrade === 5) uniqueShiny.add(p.speciesId);
+      if (isSpriteShiny(p) && Boolean(SPECIES[p.speciesId])) uniqueShiny.add(p.speciesId);
     }
     const already = Number(cur.flags.claimedShinyBonusCount ?? 0);
     const delta = uniqueShiny.size - already;
@@ -8753,6 +8762,9 @@ export default function App() {
                   initialTab={activeModal.initialTab}
                   autoJoinRoomCode={activeModal.autoJoinRoomCode}
                   autoCreateFriendTarget={activeModal.autoCreateFriendTarget}
+                  v2BattleEnabled={v2BattleEnabled}
+                  screenShakeEnabled={shakeEnabled}
+                  onFallbackClassic={() => setV2BattleEnabled(false)}
                   onFlushSaveBeforePvp={async () => {
                     if (authUser && saveRef.current) {
                       await saveSync.flushSave(saveRef.current).catch(() => false);

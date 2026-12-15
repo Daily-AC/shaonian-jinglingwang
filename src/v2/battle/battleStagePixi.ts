@@ -64,6 +64,8 @@ export interface BattleStageMountProps {
   player: SpriteInstance;
   enemy: SpriteInstance;
   playerCostumeBonus?: CostumeBonus;
+  playerMaxHpOverride?: number;
+  enemyMaxHpOverride?: number;
   getPlaybackSpeed: () => 1 | 2;
   getScreenShake: () => boolean;
   hologramEnemy?: boolean;
@@ -74,7 +76,12 @@ export interface BattleStageMountProps {
 }
 
 export interface BattleStageController {
-  syncFighter: (side: 'player' | 'enemy', inst: SpriteInstance, animateSwitchIn?: boolean) => Promise<void>;
+  syncFighter: (
+    side: 'player' | 'enemy',
+    inst: SpriteInstance,
+    animateSwitchIn?: boolean,
+    maxHpOverride?: number,
+  ) => Promise<void>;
   playFaint: (side: 'player' | 'enemy') => Promise<void>;
   playTurnBanner: (text: string) => void;
   playAttack: (cue: V2BattleAttackCue, onImpactApplyHp: () => void) => Promise<void>;
@@ -93,14 +100,19 @@ interface ActiveSlotRuntime {
   uid: string;
   assetPath: string;
   latestInst: SpriteInstance;
+  maxHpOverride?: number;
   visual: FighterVisualRef;
   breathTl: gsap.core.Timeline | null;
 }
 
-function resolveBattleAsset(inst: SpriteInstance, costumeBonus?: CostumeBonus): string {
+function resolveBattleAsset(
+  inst: SpriteInstance,
+  costumeBonus?: CostumeBonus,
+  maxHpOverride?: number,
+): string {
   const displayId = getDisplaySpeciesId(inst);
   const shiny = isSpriteShiny(inst);
-  const maxHp = Math.max(1, calcStats(inst, costumeBonus).hp);
+  const maxHp = Math.max(1, maxHpOverride ?? calcStats(inst, costumeBonus).hp);
   const lowHp = inst.hp / maxHp <= 0.3;
   if (lowHp) {
     const hurtPath = resolveSafeV2HurtAssetPath(displayId, shiny);
@@ -151,6 +163,32 @@ export async function mountBattleStage(
   const actionTimeline = (vars: gsap.TimelineVars) => {
     const timeline = createV2Timeline(vars);
     return timeline.timeScale(timeline.timeScale() * props.getPlaybackSpeed());
+  };
+  // Tie transient stage timelines (switch-in, faint) to `lifetime.signal` so
+  // `destroy()` stops GSAP before Pixi nulls `container._position` (prevents `get x` null crash).
+  const runAbortableTimeline = (
+    build: (tl: gsap.core.Timeline) => void,
+    onCleanup?: () => void,
+  ): Promise<void> => {
+    if (destroyed || lifetime.signal.aborted) {
+      onCleanup?.();
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = (cancelled: boolean) => {
+        if (settled) return;
+        settled = true;
+        lifetime.signal.removeEventListener('abort', onAbort);
+        if (cancelled) tl.kill();
+        onCleanup?.();
+        resolve();
+      };
+      const onAbort = () => finish(true);
+      const tl = actionTimeline({ onComplete: () => finish(false) });
+      lifetime.signal.addEventListener('abort', onAbort, { once: true });
+      build(tl);
+    });
   };
   let qualityState: V2QualityState = getV2QualityState();
   props.onProgress?.(12, '正在初始化战斗舞台…');
@@ -413,6 +451,7 @@ export async function mountBattleStage(
     const expectedPath = resolveBattleAsset(
       slot.latestInst,
       side === 'player' ? props.playerCostumeBonus : undefined,
+      slot.maxHpOverride,
     );
     if (slot.assetPath !== expectedPath) {
       const sync = latestSync.get(side);
@@ -446,19 +485,24 @@ export async function mountBattleStage(
     side: 'player' | 'enemy',
     inst: SpriteInstance,
     animateSwitchIn = false,
+    maxHpOverride?: number,
   ): Promise<void> => {
     if (destroyed) return;
     // A restored fighter may already have the right texture. Even that
     // synchronous update supersedes a pending low-HP image or switch.
     const sync = Symbol();
     latestSync.set(side, sync);
+    const prev = side === 'player' ? playerSlot : enemySlot;
+    const effectiveMaxHpOverride =
+      maxHpOverride ?? (prev && prev.uid === inst.uid ? prev.maxHpOverride : undefined);
     const preferred = resolveBattleAsset(
       inst,
       side === 'player' ? props.playerCostumeBonus : undefined,
+      effectiveMaxHpOverride,
     );
-    const prev = side === 'player' ? playerSlot : enemySlot;
     if (prev && prev.uid === inst.uid) {
       prev.latestInst = inst;
+      prev.maxHpOverride = effectiveMaxHpOverride;
       // Preserve transient pain pose while hit-reaction animation holds it
       if (transientHurtSides.has(side) && !animateSwitchIn) {
         return;
@@ -543,6 +587,7 @@ export async function mountBattleStage(
       uid: inst.uid,
       assetPath,
       latestInst: inst,
+      maxHpOverride: effectiveMaxHpOverride,
       visual,
       breathTl: null,
     };
@@ -562,25 +607,26 @@ export async function mountBattleStage(
       burst.scale.set(0.25);
       vfxLayer.addChild(burst);
 
-      await new Promise<void>((resolve) => {
-        const tl = actionTimeline({
-          onComplete: () => {
+      await runAbortableTimeline(
+        (tl) => {
+          tl.to(burst.scale, { x: 1.65, y: 1.65, duration: 0.28, ease: 'power2.out' }, 0);
+          tl.to(burst, { alpha: 0, duration: 0.24, ease: 'power2.out' }, 0.08);
+          tl.to(visualWrap, { alpha: 1, duration: 0.14 }, 0.04);
+          tl.to(visualWrap.scale, { x: 1, y: 1, duration: 0.28, ease: 'back.out(1.75)' }, 0.04);
+        },
+        () => {
+          if (!burst.destroyed) {
             burst.removeFromParent();
             burst.destroy();
-            resolve();
-          },
-        });
-        tl.to(burst.scale, { x: 1.65, y: 1.65, duration: 0.28, ease: 'power2.out' }, 0);
-        tl.to(burst, { alpha: 0, duration: 0.24, ease: 'power2.out' }, 0.08);
-        tl.to(visualWrap, { alpha: 1, duration: 0.14 }, 0.04);
-        tl.to(visualWrap.scale, { x: 1, y: 1, duration: 0.28, ease: 'back.out(1.75)' }, 0.04);
-      });
+          }
+        },
+      );
     }
   };
 
   await Promise.all([
-    mountOrUpdateFighter('player', props.player, true),
-    mountOrUpdateFighter('enemy', props.enemy, true),
+    mountOrUpdateFighter('player', props.player, true, props.playerMaxHpOverride),
+    mountOrUpdateFighter('enemy', props.enemy, true, props.enemyMaxHpOverride),
   ]);
   if (destroyed || !playerSlot || !enemySlot) {
     disposeSlot(playerSlot);
@@ -717,8 +763,7 @@ export async function mountBattleStage(
         slot.visual.visualWrap.alpha = 0;
         return;
       }
-      await new Promise<void>((resolve) => {
-        const tl = actionTimeline({ onComplete: resolve });
+      await runAbortableTimeline((tl) => {
         tl.to(slot.visual.visualWrap, { y: 44, alpha: 0, duration: 0.34, ease: 'power2.in' }, 0);
         tl.to(slot.visual.shadow, { alpha: 0, duration: 0.28 }, 0.04);
       });
@@ -824,15 +869,25 @@ export async function mountBattleStage(
       transientHurtSides.clear();
       turnBannerTl?.kill();
       gsap.killTweensOf([cameraRig, cameraRig.scale, cameraRoot]);
-      for (const child of [
-        ...cinemaLayer.children,
-        ...groundVfxLayer.children,
-        ...afterimageLayer.children,
-        ...vfxLayer.children,
-        ...popupLayer.children,
-        ...bannerLayer.children,
+      const killTreeTweens = (node: Container) => {
+        gsap.killTweensOf([node, node.scale]);
+        for (const child of node.children) {
+          if (child instanceof Container) {
+            killTreeTweens(child);
+          } else {
+            gsap.killTweensOf([child, (child as { scale?: unknown }).scale]);
+          }
+        }
+      };
+      for (const layer of [
+        cinemaLayer,
+        groundVfxLayer,
+        afterimageLayer,
+        vfxLayer,
+        popupLayer,
+        bannerLayer,
       ]) {
-        gsap.killTweensOf([child, child.scale]);
+        killTreeTweens(layer);
       }
       disposeSlot(playerSlot);
       disposeSlot(enemySlot);

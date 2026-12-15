@@ -586,12 +586,15 @@ function resetQuotasForDay(
         flipped: [],
         revealedValues: [],
       },
-      dailyActivity: {
-        day: nextDay,
-        score: 0,
-        completedIds: [],
-        claimedChests: [],
-      },
+      dailyActivity:
+        !forceSleepReset && v3.dailyActivity.day >= nextDay
+          ? v3.dailyActivity
+          : {
+              day: nextDay,
+              score: 0,
+              completedIds: [],
+              claimedChests: [],
+            },
       honorVip: {
         ...v3.honorVip,
         weekKey: nextWeek,

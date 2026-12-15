@@ -25,8 +25,26 @@ export interface PvpLogItem {
   turn: number;
   kind: PvpTurnEvent['kind'] | 'turn_header' | 'system';
   side?: PvpTurnEvent['side'];
+  skillId?: string;
   damage?: number;
+  heal?: number;
+  effectiveness?: number;
+  effectivenessTag?: PvpTurnEvent['effectivenessTag'];
+  isCrit?: boolean;
+  hits?: number;
+  status?: PvpTurnEvent['status'];
+  petIndex?: number;
   text: string;
+}
+
+export interface PvpTurnResolution {
+  seq: number;
+  roomId: string;
+  turn: number;
+  wasSpeedTie: boolean;
+  events: PvpTurnEvent[];
+  beforeSnapshot: PvpBattleSnapshot;
+  afterSnapshot: PvpBattleSnapshot;
 }
 
 export interface PvpMatchEndSummary {
@@ -57,6 +75,7 @@ export interface PvpClientState {
   queuedAt: number | null;
   createdRoom: PvpCreatedRoomInfo | null;
   snapshot: PvpBattleSnapshot | null;
+  lastTurnResolution: PvpTurnResolution | null;
   battleLog: PvpLogItem[];
   lastMatchEnd: PvpMatchEndSummary | null;
   pendingAction: { turn: number; action: PvpActionKind; index: number } | null;
@@ -296,6 +315,7 @@ function createInitialState(): PvpClientState {
     queuedAt: null,
     createdRoom: null,
     snapshot: null,
+    lastTurnResolution: null,
     battleLog: [],
     lastMatchEnd: null,
     pendingAction: null,
@@ -317,6 +337,7 @@ export class PvpClientController {
   private readonly listeners = new Set<(snap: PvpClientState) => void>();
   private readonly onTelemetry?: PvpClientTelemetryFn;
   private logSeq = 1;
+  private turnResolutionSeq = 0;
 
   constructor(options?: { sender?: PvpClientSender; onTelemetry?: PvpClientTelemetryFn }) {
     this.sender = options?.sender ?? null;
@@ -371,6 +392,7 @@ export class PvpClientController {
       queuedAt: null,
       createdRoom: null,
       snapshot: null,
+      lastTurnResolution: null,
       battleLog: [],
       lastMatchEnd: null,
       pendingAction: null,
@@ -545,6 +567,7 @@ export class PvpClientController {
           queuedAt: null,
           createdRoom: null,
           snapshot: snap,
+          lastTurnResolution: null,
           lastMatchEnd: null,
           pendingAction: null,
           opponentDisconnectedUntil: snap.opponentDisconnectedUntil ?? null,
@@ -571,6 +594,7 @@ export class PvpClientController {
           queuedMode: null,
           createdRoom: null,
           snapshot: snap,
+          lastTurnResolution: null,
           opponentDisconnectedUntil: snap.opponentDisconnectedUntil ?? null,
           serverTimeOffsetMs: snap.serverTime - Date.now(),
           pendingAction: selfPub.submittedAction ? this.state.pendingAction : null,
@@ -594,6 +618,19 @@ export class PvpClientController {
 
       case 'pvp_turn_resolved': {
         const snap = msg.snapshot;
+        const prevSnap = this.state.snapshot;
+        const nextResolution: PvpTurnResolution | null =
+          prevSnap && prevSnap.roomId === msg.roomId
+            ? {
+                seq: ++this.turnResolutionSeq,
+                roomId: msg.roomId,
+                turn: msg.turn,
+                wasSpeedTie: msg.wasSpeedTie,
+                events: msg.events,
+                beforeSnapshot: prevSnap,
+                afterSnapshot: snap,
+              }
+            : null;
         const newItems: PvpLogItem[] = [
           {
             id: this.logSeq++,
@@ -607,11 +644,20 @@ export class PvpClientController {
             kind: ev.kind,
             text: ev.text,
             side: ev.side,
-            damage: ev.damage,
+            ...(ev.skillId !== undefined ? { skillId: ev.skillId } : {}),
+            ...(ev.damage !== undefined ? { damage: ev.damage } : {}),
+            ...(ev.heal !== undefined ? { heal: ev.heal } : {}),
+            ...(ev.effectiveness !== undefined ? { effectiveness: ev.effectiveness } : {}),
+            ...(ev.effectivenessTag !== undefined ? { effectivenessTag: ev.effectivenessTag } : {}),
+            ...(ev.isCrit !== undefined ? { isCrit: ev.isCrit } : {}),
+            ...(ev.hits !== undefined ? { hits: ev.hits } : {}),
+            ...(ev.status !== undefined ? { status: ev.status } : {}),
+            ...(ev.petIndex !== undefined ? { petIndex: ev.petIndex } : {}),
           })),
         ];
         this.update({
           snapshot: snap,
+          lastTurnResolution: nextResolution,
           pendingAction: null,
           opponentDisconnectedUntil: snap.opponentDisconnectedUntil ?? null,
           serverTimeOffsetMs: snap.serverTime - Date.now(),

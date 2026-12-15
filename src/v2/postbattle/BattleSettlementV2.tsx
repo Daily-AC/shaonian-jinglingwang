@@ -27,6 +27,7 @@ import {
   isSpriteShiny,
 } from '../../engine/core.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { CrownStripV2 } from './CrownStripV2.tsx';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import { createV2Timeline, getV2QualityState } from '../runtime/qualityManager.ts';
 import {
@@ -390,14 +391,11 @@ export const BattleVictoryPlate: React.FC<BattleVictoryPlateProps> = ({
                     ? displaySp.name
                     : heroSp.name}
                 </span>
-                <img
-                  src={assetUrl(
-                    displayShiny
-                      ? './assets/v2/battle/hud_star_rainbow.png'
-                      : './assets/v2/battle/hud_star_gold.png',
-                  )}
-                  alt=""
-                  className="v2-pb-crown-star"
+                <CrownStripV2
+                  quality={displayShiny ? 5 : model.afterPet.crownGrade ?? 3}
+                  isShiny={displayShiny}
+                  size={17}
+                  showEmpty={false}
                 />
                 <span className="v2-pb-hero-lv">
                   Lv.

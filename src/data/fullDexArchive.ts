@@ -355,7 +355,7 @@ const RAW_FULL_DEX_ARCHIVE: readonly ArchiveDexEntry[] = [
   { id: 364, name: '糙龙兽', type: '普', types: ['普'], star: '白银3星', metal: 'silver', stars: 3, note: '传说精灵17' },
   { id: 365, name: '乔巴卡', type: '超、冰', types: ['超', '冰'], star: '黄金2星', metal: 'gold', stars: 2, note: '-' },
   { id: 366, name: '乔巴', type: '超、冰', types: ['超', '冰'], star: '黄金2星', metal: 'gold', stars: 2, note: '-', playableKey: 'qiaoba' },
-  { id: 367, name: '国王乔巴', type: '超、冰', types: ['超', '冰'], star: '黄金2星', metal: 'gold', stars: 2, note: '-', playableKey: 'qiaoba' },
+  { id: 367, name: '国王乔巴', type: '超、冰', types: ['超', '冰'], star: '黄金2星', metal: 'gold', stars: 2, note: '-', playableKey: 'guowangqiaoba' },
   { id: 368, name: '毒马特', type: '毒', types: ['毒'], star: '白银1星', metal: 'silver', stars: 1, note: '-' },
   { id: 369, name: '小风火', type: '火', types: ['火'], star: '黄金1星', metal: 'gold', stars: 1, note: '100级火爆牛Ⅱ繁殖' },
   { id: 370, name: '火头牛', type: '火', types: ['火'], star: '黄金1星', metal: 'gold', stars: 1, note: '-' },

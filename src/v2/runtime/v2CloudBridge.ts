@@ -20,7 +20,8 @@ import {
   createSpriteInstance,
   MAX_PARTY_SIZE,
 } from '../../engine/core.ts';
-import { createFreshSave, ensureV3State, getRealTodayKey } from '../../engine/save.ts';
+import { createFreshSave, ensureV3State, getVirtualDayKey } from '../../engine/save.ts';
+import { resolveBillBlessingStages } from '../../engine/battleSetup.ts';
 import type { SaveSyncManager } from '../../engine/saveSync.ts';
 import type { AuthMeResponse, SaveSlotsTuple } from '../../../shared/protocol.ts';
 import {
@@ -44,12 +45,7 @@ function cloneParty(list: readonly SpriteInstance[]): SpriteInstance[] {
 }
 
 export function getV2BillBlessingStages(save: V2SaveState): number {
-  const todayKey = getRealTodayKey();
-  if (!save.v3.billBlessingDay || save.v3.billBlessingDay !== todayKey) return 0;
-  const vipLv = save.v3.honorVip?.level ?? 0;
-  if (vipLv >= 2) return 3;
-  if (vipLv >= 1) return 2;
-  return 1;
+  return resolveBillBlessingStages(save, getVirtualDayKey(save));
 }
 
 export async function probeV2CloudSession(): Promise<AuthMeResponse | null> {

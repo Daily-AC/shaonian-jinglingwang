@@ -151,13 +151,12 @@ export interface V2BattleAttackCue {
 }
 
 /**
- * Species whose raw PNG sprite art naturally faces LEFT (verified visually against sprite sheet).
- * All other sprites naturally face RIGHT.
+ * Species whose raw PNG sprite art naturally faces LEFT (verified visually against all 166
+ * base sprites + 105 shiny/hurt variants in `public/assets/sprites/`).
+ * Currently every shipped sprite naturally faces RIGHT (or front), including `bobo` and
+ * `zhenyagusi`. Keep the table empty unless a future left-facing asset is added.
  */
-const NATURALLY_LEFT_FACING: ReadonlySet<string> = new Set([
-  'bobo',
-  'zhenyagusi',
-]);
+const NATURALLY_LEFT_FACING: ReadonlySet<string> = new Set();
 
 export { getBattleHurtPath as resolveSafeV2HurtAssetPath } from '../../engine/battleSetup.ts';
 

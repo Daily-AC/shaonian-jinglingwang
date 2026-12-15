@@ -13,6 +13,7 @@ import { GhibliEmptySlot, UnifiedModal } from '../../components/FlashChrome.tsx'
 import { HandPaintedIcon, SpriteBallIcon } from '../../components/Icons.tsx';
 import { InlineSpinner } from '../../components/InlineSpinner.tsx';
 import type { PvpFairBuildEntry, PvpMode } from '../../../shared/protocol.ts';
+import { PvpBattleV2 } from './PvpBattleV2.tsx';
 import { PvpBattleView } from './PvpBattleView.tsx';
 import { PvpFairTeamBuilder } from './PvpFairTeamBuilder.tsx';
 import {
@@ -48,6 +49,12 @@ export interface PvpArenaModalProps {
   autoJoinRoomCode?: string;
   /** Optional friend target to auto-create a friend room and dispatch duel invite. */
   autoCreateFriendTarget?: { quwanId: string; nickname: string } | null;
+  /** Use the unified V2 PixiJS+GSAP battle stage for live PVP (matches PVE setting; defaults on). */
+  v2BattleEnabled?: boolean;
+  /** Respect the player's screen shake setting during PVP hits. */
+  screenShakeEnabled?: boolean;
+  /** Invoked when WebGL/Pixi fails in PVP and falls back to classic PvpBattleView. */
+  onFallbackClassic?: () => void;
   /** Flush pending local save to cloud before starting casual_free PVP so server reads latest EVs/party. */
   onFlushSaveBeforePvp?: () => Promise<void>;
   onToast?: (msg: string) => void;
@@ -130,6 +137,9 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   initialTab = 'match',
   autoJoinRoomCode: invitationCode,
   autoCreateFriendTarget: invitationTarget = null,
+  v2BattleEnabled = true,
+  screenShakeEnabled = true,
+  onFallbackClassic,
   onFlushSaveBeforePvp,
   onToast,
   onClose,
@@ -156,6 +166,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     initialTab === 'friend' || Boolean(cleanedAutoJoinCode) || Boolean(autoCreateFriendTarget),
   );
   const [mode, setMode] = useState<PvpMode>(initialMode);
+  const [v2BattleFallback, setV2BattleFallback] = useState(false);
   const [fairTeam, setFairTeam] = useState<PvpFairBuildEntry[]>(() => loadSavedFairTeam());
   const fairTeamDirtyRef = useRef(false);
   const fairReadRef = useRef<{
@@ -577,8 +588,43 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     onClose();
   };
 
-  // Full-bleed 1280x720 colosseum when inside a live PVP battle!
+  // Full-bleed 1280x720 colosseum when inside a live PVP battle (V2 PixiJS+GSAP unified with PVE, classic fallback)
   if (isInBattle && state.snapshot) {
+    const handlePlayAgain = () => {
+      const lastMode = state.snapshot?.mode ?? mode;
+      controller.returnToLobby();
+      setMode(lastMode);
+      setTab('match');
+      void handleStartQueue(lastMode);
+    };
+
+    if (v2BattleEnabled && !v2BattleFallback) {
+      return (
+        <PvpBattleV2
+          snapshot={state.snapshot}
+          lastTurnResolution={state.lastTurnResolution}
+          connectionStatus={state.connectionStatus}
+          battleLog={state.battleLog}
+          lastMatchEnd={state.lastMatchEnd}
+          pendingAction={state.pendingAction}
+          opponentDisconnectedUntil={state.opponentDisconnectedUntil}
+          serverTimeOffsetMs={state.serverTimeOffsetMs}
+          errorMessage={state.errorMessage}
+          screenShakeEnabled={screenShakeEnabled}
+          onAction={(action, idx) => controller.submitAction(action, idx)}
+          onReconnect={() => controller.requestReconnect(state.snapshot?.roomId)}
+          onReturnToLobby={() => controller.returnToLobby()}
+          onPlayAgain={handlePlayAgain}
+          onClearError={() => controller.clearError()}
+          onStageError={() => {
+            setV2BattleFallback(true);
+            onFallbackClassic?.();
+            onToast?.('当前设备图形环境受限，竞技场已自动切回经典轻量战斗画面。');
+          }}
+        />
+      );
+    }
+
     return (
       <PvpBattleView
         snapshot={state.snapshot}
@@ -589,16 +635,11 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
         opponentDisconnectedUntil={state.opponentDisconnectedUntil}
         serverTimeOffsetMs={state.serverTimeOffsetMs}
         errorMessage={state.errorMessage}
+        screenShakeEnabled={screenShakeEnabled}
         onAction={(action, idx) => controller.submitAction(action, idx)}
         onReconnect={() => controller.requestReconnect(state.snapshot?.roomId)}
         onReturnToLobby={() => controller.returnToLobby()}
-        onPlayAgain={() => {
-          const lastMode = state.snapshot?.mode ?? mode;
-          controller.returnToLobby();
-          setMode(lastMode);
-          setTab('match');
-          void handleStartQueue(lastMode);
-        }}
+        onPlayAgain={handlePlayAgain}
         onClearError={() => controller.clearError()}
       />
     );

@@ -30,6 +30,7 @@ import {
   type ElementalVfxFamily,
 } from '../../components/battle/ElementalVfxBurst.tsx';
 import { getBattleHurtPath } from '../../engine/battleSetup.ts';
+import { resolveBattleSpriteFlip } from '../../v2/battle/battleTypes.ts';
 import { useTraumaShake } from '../../components/battle/useTraumaShake.ts';
 import type { DamageTone } from '../../components/battle/types.ts';
 import {
@@ -64,6 +65,7 @@ export interface PvpBattleViewProps {
   opponentDisconnectedUntil: number | null;
   serverTimeOffsetMs: number;
   errorMessage: string | null;
+  screenShakeEnabled?: boolean;
   onAction: (action: PvpActionKind, index: number) => void;
   onReconnect: () => void;
   onReturnToLobby: () => void;
@@ -337,7 +339,7 @@ const SideTopHud: React.FC<{
           speciesId={displayId}
           isShiny={activeShiny}
           isLowHp={false}
-          facingLeft={!isSelf}
+          facingLeft={resolveBattleSpriteFlip(displayId, isSelf ? 'player' : 'enemy')}
           alt=""
           size={50}
         />
@@ -537,6 +539,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   opponentDisconnectedUntil,
   serverTimeOffsetMs,
   errorMessage,
+  screenShakeEnabled = true,
   onAction,
   onReconnect,
   onReturnToLobby,
@@ -566,7 +569,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   const animSeqRef = useRef(1);
   const animTimersRef = useRef<number[]>([]);
   const { targetRef: arenaShakeRef, addTrauma } = useTraumaShake<HTMLDivElement>({
-    enabled: true,
+    enabled: screenShakeEnabled,
     maxOffsetX: 16,
     maxOffsetY: 11,
     maxRollDeg: 1.7,
@@ -765,8 +768,12 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
           const m = item.text.match(/【([^】]+)】使出了「([^」]+)」/);
           const actorName = m?.[1] ?? '';
           const skillName = m?.[2] ?? '';
-          const sk = SKILL_BY_NAME.get(skillName) ?? null;
-          const actorSide = resolveActorSide(actorName, skillName, usedSelfSkill, lastActor);
+          const sk = (item.skillId && item.skillId !== '__struggle__' ? getSkill(item.skillId) : null)
+            ?? SKILL_BY_NAME.get(skillName)
+            ?? null;
+          const actorSide: 'self' | 'opp' = item.side
+            ? (item.side === snapshot.yourSide ? 'self' : 'opp')
+            : resolveActorSide(actorName, skillName, usedSelfSkill, lastActor);
           if (actorSide === 'self') usedSelfSkill = true;
           lastActor = actorSide;
           lastSkill = sk;
@@ -812,11 +819,12 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
         if (item.kind === 'damage') {
           const dmgMatch = item.text.match(/(?:造成了?|承受了|损失了)\s*(\d+)\s*点/);
           const legacyAmount = dmgMatch ? Number(dmgMatch[1]) : 1;
-          const isCrit = /会心一击|暴击/.test(item.text);
-          const isQuad = /超级克制/.test(item.text);
-          const isStrong = isQuad || /效果拔群/.test(item.text);
-          const isWeak = /效果微弱/.test(item.text);
-          const isImmune = /攻击无效/.test(item.text);
+          const isCrit = item.isCrit ?? /会心一击|暴击/.test(item.text);
+          const isQuad = (item.effectiveness !== undefined ? item.effectiveness >= 4 : /超级克制/.test(item.text));
+          const isStrong =
+            item.effectivenessTag === 'strong' || isQuad || /效果拔群/.test(item.text);
+          const isWeak = item.effectivenessTag === 'weak' || /效果微弱/.test(item.text);
+          const isImmune = item.effectivenessTag === 'immune' || /攻击无效/.test(item.text);
           const isRecoil = /反冲/.test(item.text);
           const defMatch = item.text.match(/对【([^】]+)】/);
           const namedTarget = defMatch?.[1] ?? '';
@@ -923,9 +931,11 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
 
         if (item.kind === 'heal') {
           const healMatch = item.text.match(/回复了\s*(\d+)\s*点/);
-          const healVal = healMatch ? Number(healMatch[1]) : 0;
+          const healVal = item.heal ?? (healMatch ? Number(healMatch[1]) : 0);
           const actorMatch = item.text.match(/【([^】]+)】/);
-          const healSide = resolveActorSide(actorMatch?.[1] ?? '', null, true, lastActor === 'self' ? 'opp' : 'self');
+          const healSide = item.side
+            ? (item.side === snapshot.yourSide ? 'self' : 'opp')
+            : resolveActorSide(actorMatch?.[1] ?? '', null, true, lastActor === 'self' ? 'opp' : 'self');
           const at = beatOffsetMs + 120;
           scheduleAnim(() => {
             setVfxBurst({
@@ -1189,7 +1199,10 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                   speciesId={selfActiveFull.displaySpeciesId ?? selfActiveFull.speciesId}
                   isShiny={selfIsShiny}
                   isLowHp={selfLowHp}
-                  facingLeft={false}
+                  facingLeft={resolveBattleSpriteFlip(
+                    selfActiveFull.displaySpeciesId ?? selfActiveFull.speciesId,
+                    'player',
+                  )}
                   alt={selfActiveFull.nickname || getSpecies(selfActiveFull.speciesId).name}
                   className="bf13-pvp-fighter-img"
                 />
@@ -1215,7 +1228,10 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                   speciesId={oppActivePub.displaySpeciesId ?? oppActivePub.speciesId}
                   isShiny={oppIsShiny}
                   isLowHp={oppLowHp}
-                  facingLeft
+                  facingLeft={resolveBattleSpriteFlip(
+                    oppActivePub.displaySpeciesId ?? oppActivePub.speciesId,
+                    'enemy',
+                  )}
                   alt={oppActivePub.nickname || getSpecies(oppActivePub.speciesId).name}
                   className="bf13-pvp-fighter-img"
                 />
@@ -1651,7 +1667,10 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                             speciesId={pet.displaySpeciesId ?? pet.speciesId}
                             isShiny={isSpriteShiny(pet)}
                             isLowHp={false}
-                            facingLeft={false}
+                            facingLeft={resolveBattleSpriteFlip(
+                              pet.displaySpeciesId ?? pet.speciesId,
+                              'player',
+                            )}
                             alt={petName}
                             size={36}
                           />

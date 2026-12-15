@@ -1459,14 +1459,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   );
 
   const enterPlayerInput = useCallback(
-    (banner: boolean) => {
+    (banner: boolean, nextDock: DockMode = 'skills') => {
       if (!mountedRef.current) return;
       resetCamera();
       takeGentle();
       setPhase('input');
       phaseRef.current = 'input';
-      setDockMode('skills');
-      dockRef.current = 'skills';
+      setDockMode(nextDock);
+      dockRef.current = nextDock;
       setTimerSec(TURN_TIMER_MAX);
       setHoveredSkillId(null);
       setHoveredItemId(null);
@@ -2298,7 +2298,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     return 'ok';
   }, [checkLowHpTransition, costumeBonus, handleEnemyFainted, handlePlayerFainted, pushPopup, syncTeams, tutorialMode, wait]);
 
-  const finishEnemyReplyTurn = useCallback(async () => {
+  const finishEnemyReplyTurn = useCallback(async (nextDock: DockMode = 'skills') => {
     const eCur = eTeamRef.current[eIdxRef.current];
     const pCur = pTeamRef.current[pIdxRef.current];
     if (eCur && pCur && eCur.hp > 0 && pCur.hp > 0) {
@@ -2319,7 +2319,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     turnRef.current += 1;
     setTurnCount(turnRef.current);
     lastTakenRef.current = { player: { dmg: 0, cat: null }, enemy: { dmg: 0, cat: null } };
-    enterPlayerInput(true);
+    enterPlayerInput(true, nextDock);
   }, [enterPlayerInput, executeSingleAttack, handleEnemyFainted, handlePlayerFainted, runEndOfTurnTicks]);
 
   const handleUseSkill = useCallback(
@@ -2508,13 +2508,21 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         setEAnim('none');
         resetCamera();
         await wait(200);
-        await finishEnemyReplyTurn();
+        const hasMoreBalls = Object.keys(inventory).some((id) => {
+          if (ITEMS[id]?.category !== 'ball') return false;
+          const total = (inventory[id] ?? 0) + (id === 'ball_normal' ? bonusBallsRef.current : 0);
+          return total - (consumedRef.current[id] ?? 0) > 0;
+        }) || bonusBallsRef.current > 0;
+        if (hasMoreBalls) {
+          setItemTab('ball');
+        }
+        await finishEnemyReplyTurn(hasMoreBalls ? 'items' : 'skills');
       } catch (err) {
         if (!(err instanceof AbortWaitError)) throw err;
       }
     },
     [addTrauma, awardExpForEnemy, canCatchNow, confirmCapture, config.rewardItems, config.rewardStamps,
-      consumeOneItem, finishEnemyReplyTurn, openResultScreen, resetCamera, tutorialMode, victoryPearls, wait],
+      consumeOneItem, finishEnemyReplyTurn, inventory, openResultScreen, resetCamera, tutorialMode, victoryPearls, wait],
   );
 
   const handleApplyItemToAlly = useCallback(

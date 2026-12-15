@@ -53,6 +53,7 @@ import {
   resolveTurnOrderByTurn,
 } from '../../engine/core.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { CrownStripV2 } from '../postbattle/CrownStripV2.tsx';
 import {
   useV2ActionLock,
   useV2EscapeHatch,
@@ -523,12 +524,12 @@ export const BattleV2: React.FC<BattleV2Props> = ({
 
   const blocked = stageStatus !== 'ready' || animating || confirmExitOpen || outcome !== 'none';
   const controlsLocked = blocked || mustSwitch;
-  const nextTurn = useCallback(() => {
+  const nextTurn = useCallback((nextTab: V2BattleTrayTab = 'fight') => {
     takeGentle();
     setTurn((t) => t + 1);
     setSecondsLeft(turnTimerSec);
     setNarration(null);
-    setTrayTab('fight');
+    setTrayTab(nextTab);
   }, [takeGentle, turnTimerSec]);
 
   // Helper to commit HP changes symmetrically into both active fighter state & party roster
@@ -952,7 +953,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     return () => window.clearTimeout(timer);
   }, [controlsLocked, secondsLeft, handleUseSkill]);
 
-  const finishEnemyReply = useCallback(async () => {
+  const finishEnemyReply = useCallback(async (nextTab: V2BattleTrayTab = 'fight') => {
     const enemy = enemyFighterRef.current;
     const player = playerFighterRef.current;
     const move = pickAiSkill(enemy.instance, player.instance, preset.weather, {
@@ -963,7 +964,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     });
     await executeSingleAction('enemy', getSkill(move));
     if ((await resolveKnockouts()) === 'stop') return;
-    if (!(await applyEndOfTurnTick())) nextTurn();
+    if (!(await applyEndOfTurnTick())) nextTurn(nextTab);
   }, [applyEndOfTurnTick, executeSingleAction, nextTurn, preset.weather, resolveKnockouts]);
 
   const handleSwitchPet = useCallback(
@@ -1195,9 +1196,12 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             return;
           }
 
+          const hasMoreBalls = bag.some(
+            (b) => ITEMS[b.itemId]?.category === 'ball' && (b.itemId === itemId ? b.count - 1 : b.count) > 0,
+          );
           setNarration(`差一点！【${targetSp.name}】挣脱了【${item.name}】！`);
           await waitForAction(340);
-          await finishEnemyReply();
+          await finishEnemyReply(hasMoreBalls ? 'bag' : 'fight');
           return;
         }
 
@@ -1392,8 +1396,6 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       ballAlive: assetUrl('./assets/v2/battle/hud_ball_alive.png'),
       ballActive: assetUrl('./assets/v2/battle/hud_ball_active.png'),
       ballFainted: assetUrl('./assets/v2/battle/hud_ball_fainted.png'),
-      starGold: assetUrl('./assets/v2/battle/hud_star_gold.png'),
-      starRainbow: assetUrl('./assets/v2/battle/hud_star_rainbow.png'),
       badgeStrong: assetUrl('./assets/v2/battle/badge_strong.png'),
       badgeWeak: assetUrl('./assets/v2/battle/badge_weak.png'),
       badgeImmune: assetUrl('./assets/v2/battle/badge_immune.png'),
@@ -1436,18 +1438,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     const grade = inst.crownGrade ?? 3;
     const shiny = isSpriteShiny(inst);
     return (
-      <div className="v2-bat-stars-row" aria-label={`${grade} 品品阶`}>
-        {Array.from({ length: grade }, (_, i) => {
-          const isRainbow = shiny && i === grade - 1;
-          return (
-            <img
-              key={i}
-              src={isRainbow ? art.starRainbow : art.starGold}
-              alt=""
-              className="v2-bat-star-icon"
-            />
-          );
-        })}
+      <div className="v2-bat-stars-row" data-v2-crowns={grade}>
+        <CrownStripV2 quality={grade} isShiny={shiny} size={19} showEmpty={false} />
       </div>
     );
   };
@@ -1565,21 +1557,23 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               </span>
             </div>
 
-            <div className="v2-bat-el-orbs v2-bat-el-orbs--player">
-              {pSp.types.map((t) => (
-                <span key={t} className="v2-bat-el-orb">
-                  <img
-                    src={assetUrl(`./assets/v2/battle/el_orb_${resolvePlateFamily(t)}.png`)}
-                    alt=""
-                    className="v2-bat-el-orb-img"
-                  />
-                  <span className="v2-bat-el-orb-char">{resolveElementShortLabel(t)}</span>
-                </span>
-              ))}
-            </div>
+            <div className="v2-bat-wing-badges v2-bat-wing-badges--player">
+              <div className="v2-bat-el-orbs v2-bat-el-orbs--player">
+                {pSp.types.map((t) => (
+                  <span key={t} className="v2-bat-el-orb">
+                    <img
+                      src={assetUrl(`./assets/v2/battle/el_orb_${resolvePlateFamily(t)}.png`)}
+                      alt=""
+                      className="v2-bat-el-orb-img"
+                    />
+                    <span className="v2-bat-el-orb-char">{resolveElementShortLabel(t)}</span>
+                  </span>
+                ))}
+              </div>
 
-            <div className="v2-bat-stars-anchor v2-bat-stars-anchor--player">
-              {renderCrownStars(playerFighter.instance)}
+              <div className="v2-bat-stars-anchor v2-bat-stars-anchor--player">
+                {renderCrownStars(playerFighter.instance)}
+              </div>
             </div>
 
             <div className="v2-bat-name-socket v2-bat-name-socket--player">{pSp.name}</div>
@@ -1670,21 +1664,23 @@ export const BattleV2: React.FC<BattleV2Props> = ({
               <span className="v2-bat-lv">Lv.{enemyFighter.instance.level}</span>
             </div>
 
-            <div className="v2-bat-el-orbs v2-bat-el-orbs--enemy">
-              {eSp.types.map((t) => (
-                <span key={t} className="v2-bat-el-orb">
-                  <img
-                    src={assetUrl(`./assets/v2/battle/el_orb_${resolvePlateFamily(t)}.png`)}
-                    alt=""
-                    className="v2-bat-el-orb-img"
-                  />
-                  <span className="v2-bat-el-orb-char">{resolveElementShortLabel(t)}</span>
-                </span>
-              ))}
-            </div>
+            <div className="v2-bat-wing-badges v2-bat-wing-badges--enemy">
+              <div className="v2-bat-el-orbs v2-bat-el-orbs--enemy">
+                {eSp.types.map((t) => (
+                  <span key={t} className="v2-bat-el-orb">
+                    <img
+                      src={assetUrl(`./assets/v2/battle/el_orb_${resolvePlateFamily(t)}.png`)}
+                      alt=""
+                      className="v2-bat-el-orb-img"
+                    />
+                    <span className="v2-bat-el-orb-char">{resolveElementShortLabel(t)}</span>
+                  </span>
+                ))}
+              </div>
 
-            <div className="v2-bat-stars-anchor v2-bat-stars-anchor--enemy">
-              {renderCrownStars(enemyFighter.instance)}
+              <div className="v2-bat-stars-anchor v2-bat-stars-anchor--enemy">
+                {renderCrownStars(enemyFighter.instance)}
+              </div>
             </div>
 
             <div className="v2-bat-name-socket v2-bat-name-socket--enemy">{eSp.name}</div>

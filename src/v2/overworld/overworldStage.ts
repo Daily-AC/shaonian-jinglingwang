@@ -1486,7 +1486,7 @@ export async function mountOverworldStage(
   opts.onReady?.({ backend: stageHandle.backend, mapId: currentMapId });
 
   const onKeyDown = (ev: KeyboardEvent): void => {
-    if (dialogueActive) return;
+    if (dialogueActive || typeof ev.key !== 'string') return;
     const tag = (ev.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     const k = ev.key.toLowerCase();
@@ -1497,6 +1497,7 @@ export async function mountOverworldStage(
     }
   };
   const onKeyUp = (ev: KeyboardEvent): void => {
+    if (typeof ev.key !== 'string') return;
     keysHeld.delete(ev.key.toLowerCase());
   };
   window.addEventListener('keydown', onKeyDown);

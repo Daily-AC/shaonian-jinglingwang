@@ -9,17 +9,19 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
+import { getSpecies, getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
 import type { SpriteInstance, StatKey } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import {
   applyEv,
   calcPetCp,
   calcStats,
+  getDisplaySpeciesId,
   getTotalEvs,
   isSpriteShiny,
 } from '../../engine/core.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
+import { CrownStripV2 } from './CrownStripV2.tsx';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';
 import { createV2Timeline, getV2QualityState } from '../runtime/qualityManager.ts';
 import {
@@ -192,8 +194,9 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
   if (!activePet || !basePet || !statsNow || !statsBase) return null;
 
   const sp = getSpecies(activePet.speciesId);
+  const activeDisplayId = getDisplaySpeciesId(activePet);
   const shiny = isSpriteShiny(activePet);
-  const spritePath = getSpriteAssetPath(activePet.speciesId, shiny);
+  const spritePath = getSpriteAssetPath(activeDisplayId, shiny);
   const primaryEl = sp.types[0] ?? '火';
   const cpDelta = cpNow - cpBase;
 
@@ -288,8 +291,8 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
                   canonicalPath={spritePath}
                   alt={sp.name}
                   targetHeight={152}
-                  speciesId={activePet.speciesId}
-                  isShiny={isSpriteShiny(activePet)}
+                  speciesId={activeDisplayId}
+                  isShiny={shiny}
                 />
               </div>
 
@@ -311,14 +314,11 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
             <div className="v2-pb-hero-meta">
               <ElementOrbBadge element={primaryEl} size={32} />
               <span className="v2-pb-hero-name">{sp.name}</span>
-              <img
-                src={assetUrl(
-                  shiny
-                    ? './assets/v2/battle/hud_star_rainbow.png'
-                    : './assets/v2/battle/hud_star_gold.png',
-                )}
-                alt=""
-                className="v2-pb-crown-star"
+              <CrownStripV2
+                quality={activePet.crownGrade ?? 3}
+                isShiny={shiny}
+                size={17}
+                showEmpty={false}
               />
               <span className="v2-pb-hero-lv">Lv.{activePet.level}</span>
             </div>
@@ -354,6 +354,8 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
               <div className="v2-pb-party-thumbs" role="tablist" aria-label="切换队伍精灵">
                 {draftParty.map((p, idx) => {
                   const pSp = getSpecies(p.speciesId);
+                  const pDisplayId = getDisplaySpeciesId(p);
+                  const pShiny = isSpriteShiny(p);
                   const active = idx === selectedIdx;
                   return (
                     <button
@@ -379,9 +381,10 @@ export const EvAllocatorV2: React.FC<EvAllocatorV2Props> = ({
                         aria-hidden="true"
                       />
                       <img
-                        src={assetUrl(getSpriteAssetPath(p.speciesId, isSpriteShiny(p)))}
+                        src={assetUrl(getSpriteAssetPath(pDisplayId, pShiny))}
                         alt={pSp.name}
                         className="v2-pb-party-thumb-sprite"
+                        style={{ filter: getSpriteShinyFilter(pDisplayId, pShiny) }}
                       />
                     </button>
                   );
