@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { coverageGate, fullyCovered, mutationVerdict } from './thresholds.mjs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beginReport } from './inventory.mjs';
 import { spawnSync } from 'node:child_process';
 import { totals, interrupted } from './totals.mjs';
 
@@ -60,4 +64,35 @@ test('native TAP timeout and abandoned promise are distinct from a failed assert
   assert.equal(interrupted(abandoned), true);
   assert.equal(interrupted(failure), false);
   assert.equal(totals(failure).fail, 1);
+});
+
+test('an empty file counted by Node cannot make CI or the coverage job green', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'empty-island-suite-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'placeholder.test.mjs');
+  writeFileSync(file, 'export const loaded = true;');
+  const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', file],
+    { env: { PATH: process.env.PATH }, encoding: 'utf8', timeout: 10000 });
+  assert.equal(run.status, 0);
+  assert.equal(totals(run.stdout).emptyFile, true);
+  assert.equal(totals(run.stdout).passed, false);
+});
+
+test('a failed or unfinished run invalidates the previous summary while preserving its evidence', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'island-checks-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const summary = path => JSON.parse(readFileSync(join(path, 'run.json'), 'utf8'));
+  const first = beginReport(dir, 'run.json');
+  first.publish({ ok: true });
+  assert.equal(summary(dir).ok, true);
+  const slow = beginReport(dir, 'run.json');
+  const newer = beginReport(dir, 'run.json');
+  assert.equal(summary(dir).ok, false);
+  assert.equal(summary(dir).status, 'incomplete');
+  slow.publish({ ok: true });
+  assert.equal(summary(dir).ok, false);
+  assert.equal(summary(first.out).ok, true);
+  newer.publish({ ok: false });
+  assert.equal(summary(dir).status, 'complete');
+  assert.equal(summary(dir).ok, false);
 });

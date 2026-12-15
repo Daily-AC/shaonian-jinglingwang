@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Instrument TypeScript before lowering so generated JSX helpers do not
 // inflate counts. Seed every file at zero, even when it was never imported.
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { compile } from './compile.mjs';
@@ -12,9 +12,9 @@ import coverage from 'istanbul-lib-coverage';
 import { createInstrumenter } from 'istanbul-lib-instrument';
 import libReport from 'istanbul-lib-report';
 import reports from 'istanbul-reports';
-import { settings, root, read, write, json, fingerprint } from './inventory.mjs';
+import { settings, root, read, write, beginReport, fingerprint } from './inventory.mjs';
 
-const { values, scope, out, targets, suites, all, jobs } = settings('coverage', {
+const { values, scope, out: destination, targets, suites, all, jobs } = settings('coverage', {
   html: { type: 'boolean' },
   integration: { type: 'boolean' },
   browser: { type: 'boolean' },
@@ -23,10 +23,10 @@ const { values, scope, out, targets, suites, all, jobs } = settings('coverage', 
   gate: { type: 'string' },
   inspect: { type: 'boolean' },
 });
+const { run, out, publish } = beginReport(destination, 'run.json');
 const gate = coverageGate(values, scope);
 const diff = values.base ? changed(values.base, targets) : null;
 const start = fingerprint();
-const run = mkdtempSync(join(out, 'run-'));
 const instrumented = join(run, 'source');
 const counts = join(run, 'counts');
 mkdirSync(counts);
@@ -98,7 +98,7 @@ for (const report of ['json', 'json-summary', 'text-summary', 'lcovonly', ...(va
 const delta = diff ? summarizeDiff(map, diff, out) : undefined;
 const summary = map.getCoverageSummary().toJSON();
 const ok = fullyCovered(gate === 'changed' ? delta : summary);
-json(join(out, 'run.json'), { scope, gate, base: diff?.commit, delta, fingerprint: start, targets, suites, tests, integrationSuites, loaded: [...loaded].sort(), unseen: targets.filter(t => !loaded.has(t)), summary, ok });
+publish({ scope, gate, base: diff?.commit, delta, fingerprint: start, targets, suites, tests, integrationSuites, loaded: [...loaded].sort(), unseen: targets.filter(t => !loaded.has(t)), summary, ok });
 for (const file of targets.filter(() => targets.length < 12)) {
   const data = map.fileCoverageFor(file);
   const missing = data.getUncoveredLines();

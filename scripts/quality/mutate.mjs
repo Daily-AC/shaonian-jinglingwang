@@ -1,19 +1,18 @@
 #!/usr/bin/env node
-import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { mutationVerdict } from './thresholds.mjs';
 import { changed } from './changes.mjs';
 import { Stryker } from '@stryker-mutator/core';
-import { json, root, settings, fingerprint } from './inventory.mjs';
+import { json, beginReport, root, settings, fingerprint } from './inventory.mjs';
 
-const { scope, targets, all, out, suites, jobs, values } = settings('mutation', {
+const { scope, targets, all, out: destination, suites, jobs, values } = settings('mutation', {
   inspect: { type: 'boolean' },
   html: { type: 'boolean' },
   base: { type: 'string' },
   dry: { type: 'boolean' },
 });
+const { run, out, publish } = beginReport(destination, 'result.json');
 const start = fingerprint();
-const run = mkdtempSync(join(out, 'run-'));
 const source = join(run, 'source');
 const diff = values.base ? changed(values.base, targets) : null;
 const selection = diff ? [...diff.ranges].flatMap(([file, ranges]) => ranges.map(([a,b]) => file + ':' + a + '-' + b)) : targets;
@@ -45,7 +44,9 @@ if (!values.dry) {
   const verdict = mutationVerdict(mutants);
   const { counts, killed, total, ok } = verdict;
   const result = { scope: plan.scope, base: plan.base, fingerprint: start, targets: selection, suites, ...verdict };
-  json(join(out, 'result.json'), result);
+  publish(result);
   console.log('Strict kills:', killed, '/', total, JSON.stringify(counts), 'pass:', ok, values.inspect ? '(report only)' : '');
   if (!ok && !values.inspect) process.exitCode = 1;
+} else {
+  publish({ scope: plan.scope, base: plan.base, fingerprint: start, ok: false }, 'dry');
 }

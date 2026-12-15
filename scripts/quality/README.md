@@ -7,7 +7,8 @@ npm ci --no-audit --no-fund
 npm ci --prefix scripts/quality --ignore-scripts --no-audit --no-fund
 npm run build
 npm run lint -- --max-warnings=0
-node --experimental-strip-types --import ./scripts/quality/hooks.mjs --test --test-timeout=120000 --test-concurrency=4 'scripts/quality/**/*.test.mjs'
+set -o pipefail
+node --experimental-strip-types --import ./scripts/quality/hooks.mjs --test --test-timeout=120000 --test-concurrency=4 --test-reporter=tap 'scripts/quality/**/*.test.mjs' | node scripts/quality/check-tap.mjs
 ```
 
 ## 测量范围
@@ -35,4 +36,4 @@ node --max-old-space-size=12288 scripts/quality/mutate.mjs --base "$base" --jobs
 
 按 Git 零上下文差异取新增和修改的源代码行。覆盖率按可执行行、语句起点、函数声明和分支各路径的起点归属，变异由 Stryker 依据源文件行范围选择。删除行、类型和 CSS 没有可执行计数。覆盖率仅传 `--base` 时照常检查全仓，`--gate changed` 必须同时指定基线并保留完整文件清单。变异指定 `--base` 时只生成变更范围的变异。
 
-报告在 `.shots/quality` 下，覆盖率看 `run.json`、`coverage-summary.json` 和 `diff.json`，变异看 `result.json` 和 `mutation.json`。按需使用 `--out` 指向新的目录，避免混用旧报告。输入变化、测试失败、跳过或空跑都会报错。`--inspect` 仅观察差距，仍记录是否达标。`--dry` 只验证变异基线。`--file` 与 `--suite` 可重复，用于局部排查，不代表完整版本的结果。
+报告在 `.shots/quality` 下，最新覆盖率看 `run.json`，变异看 `result.json`。每次运行都生成独立目录，摘要里的 `reportDir` 指向本次的 `coverage-summary.json`、`diff.json` 或 `mutation.json`。核对 `status` 为 `complete` 且 `ok` 为真，并检查命令退出码。重复运行会保留之前的原始证据。输入变化、测试失败、跳过或空跑都会报错。`--inspect` 仅观察差距，仍记录是否达标。`--dry` 只验证变异基线。`--file` 与 `--suite` 可重复，用于局部排查，不代表完整版本的结果。

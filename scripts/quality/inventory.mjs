@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -59,7 +59,7 @@ export function settings(name, options = {}) {
 // loader invalidates the measurement, even if the suite list stayed the same.
 export function fingerprint() {
   const files = [
-    'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.server.json', 'releases/changelog.json',
+    'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.server.json', 'releases/changelog.json', 'vite.config.ts', 'public/sw.js',
     ...['src', 'server', 'shared', 'tests', 'scripts'].flatMap(walk)
       .filter(f => /\.(?:[cm]?[jt]sx?|json|css|sql)$/.test(f)),
   ];
@@ -68,4 +68,24 @@ export function fingerprint() {
     sha.update(file).update('\0').update(hash(readFileSync(file))).update('\0');
   }
   return sha.digest('hex');
+}
+
+// Every invocation has its own evidence. A failed re-run must not leave
+// yesterday's success in the summary read by an operator or CI.
+export function beginReport(destination, name) {
+  const run = mkdtempSync(join(destination, 'run-'));
+  const out = join(run, 'report');
+  const latest = join(destination, name);
+  const reportDir = relative(destination, out);
+  mkdirSync(out);
+  const pending = { reportDir, status: 'incomplete', ok: false };
+  json(latest, pending);
+  console.log('Report:', out);
+  const publish = (data, status = 'complete') => {
+    const record = { ...data, reportDir, status };
+    json(join(out, name), record);
+    // Do not let an older, slower run replace the newer result.
+    if (read(latest).reportDir === reportDir) json(latest, record);
+  };
+  return { run, out, publish };
 }
