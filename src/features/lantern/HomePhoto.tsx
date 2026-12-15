@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, X } from 'lucide-react';
 import type { FestivalPhoto } from '../../../shared/festival.ts';
 import { setFestivalPhoto, type AuthoritativeActionBridge } from '../../engine/api.ts';
@@ -7,6 +8,7 @@ import { paintPhoto } from './Postcard.tsx';
 import './festival.css';
 
 export function HomePhoto({
+  viewport,
   photo,
   expanded,
   conflict,
@@ -14,6 +16,7 @@ export function HomePhoto({
   onClose,
   bridge,
 }: {
+  viewport?: HTMLElement | null;
   photo: FestivalPhoto;
   expanded: boolean;
   conflict: boolean;
@@ -76,8 +79,8 @@ export function HomePhoto({
         {url ? <img src={url} alt="" draggable={false} /> : <span>灯会合照</span>}
       </button>
     );
-  return (
-    <div ref={box} className="lf-world lf-framed" role="dialog" aria-modal="true" aria-label="小屋合照">
+  const panel = (
+    <div ref={box} className="lf-world lf-framed" data-viewport={Boolean(viewport)} role="dialog" aria-modal="true" aria-label="小屋合照">
       <div className="lf-photo" data-conflict={conflict}>
         {url ? (
           <img src={url} alt="双人守灯纪念照" />
@@ -106,4 +109,5 @@ export function HomePhoto({
       </div>
     </div>
   );
+  return viewport ? createPortal(panel, viewport) : panel;
 }

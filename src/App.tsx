@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import './styles/session-guards-ghibli.css';
 
 declare global {
@@ -6223,12 +6224,13 @@ export default function App() {
     showUnlockBanner(`恭喜！【${fromDef.name}】成功进化为【${toDef.name}】！`, 3400);
   }, [evolveTarget, updateSave, showUnlockBanner]);
 
-  // Keep release text at reading size when the game itself is scaled down.
-  // Blocking account and update notices must always remain in front.
-  const bulletinHost = activeModal?.kind === 'updates' && stageScale < 0.92 &&
-    !sessionLock && !showMandatoryUpdateModal && !showReconnectOverlay && !syncSnap.conflict
+  // The game may shrink to a quarter of its design size. Keep reading and
+  // recovery controls at viewport scale, behind mandatory notices.
+  const readingHost = stageScale < 0.92 && !sessionLock && !showMandatoryUpdateModal && !showReconnectOverlay
     ? stageWrapRef.current
     : null;
+  const bulletinHost = activeModal?.kind === 'updates' && !syncSnap.conflict ? readingHost : null;
+  const recoveryPanel = (panel: React.ReactElement) => readingHost ? createPortal(panel, readingHost) : panel;
   const staminaPct = save ? Math.max(0, Math.min(100, Math.round((save.stamina / save.maxStamina) * 100))) : 100;
   const onlineHereCount = save
     ? 1 + mpSnap.remotePlayers.filter((rp) => rp.playerId !== mpSnap.selfPlayerId && rp.mapId === save.mapId).length
@@ -8049,6 +8051,7 @@ export default function App() {
                 save.mapId === 'home' && festivalRecord?.photo &&
                 (!activeModal || activeModal.kind === 'festival_photo') && (
                 <HomePhoto
+                  viewport={readingHost}
                   photo={festivalRecord.photo}
                   bridge={authoritativeAction}
                   expanded={activeModal?.kind === 'festival_photo'}
@@ -9265,15 +9268,17 @@ export default function App() {
           )}
 
           {/* Safe 409 conflict resolution banner (authoritative server sync only; never overwrite cloud) */}
-          {syncSnap.conflict && !sessionLock && !showMandatoryUpdateModal && (
+          {syncSnap.conflict && !sessionLock && !showMandatoryUpdateModal && recoveryPanel(
             <div
               role="alertdialog"
               aria-label="进度更新提醒"
+              aria-describedby="sguard-conflict-message"
               className="sguard-gh-conflict"
+              data-viewport={Boolean(readingHost)}
             >
               <div className="sguard-gh-conflict-msg">
                 <HandPaintedIcon name="warningSign" size={16} color="#FCD34D" style={{ flexShrink: 0 }} />
-                <span>你在别处有了更新的冒险进度，点一下切换过来继续玩吧！</span>
+                <span id="sguard-conflict-message">云端有新的冒险进度。加载后，未保存的操作需要重做。</span>
               </div>
               <button
                 type="button"

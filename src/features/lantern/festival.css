@@ -1075,3 +1075,59 @@
   height: 100%;
   object-fit: cover;
 }
+
+/* The framed photograph and cloud recovery share the unscaled phone viewport. */
+.lf-framed[data-viewport='true'] .lf-photo {
+  --receipt-space: 0px;
+  --frame-buttons: 64px;
+  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    calc(max(14px, env(safe-area-inset-bottom)) + var(--receipt-space)) max(14px, env(safe-area-inset-left));
+  gap: 14px;
+  background: radial-gradient(ellipse at 50% 40%, #26396a 0%, #101936 72%);
+  font-size: 16px;
+}
+.lf-framed[data-viewport='true'] .lf-photo[data-conflict='true'] {
+  --receipt-space: 80px;
+}
+.lf-framed[data-viewport='true'] .lf-photo img {
+  width: auto;
+  height: auto;
+  max-width: min(100%, 1000px);
+  max-height: calc(100% - var(--frame-buttons));
+  object-fit: contain;
+  flex: none;
+}
+.lf-framed[data-viewport='true'] .lf-actions {
+  gap: 12px;
+  flex: none;
+}
+.lf-framed[data-viewport='true'] :is(.lf-action, .lf-link) {
+  min-height: 44px;
+  min-width: 0;
+  padding: 6px 14px;
+  gap: 5px;
+  font-size: 15px;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+.lf-framed[data-viewport='true'] .lf-actions svg {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 459px) {
+  .lf-framed[data-viewport='true'] .lf-photo {
+    --frame-buttons: 120px;
+  }
+  .lf-framed[data-viewport='true'] .lf-photo[data-conflict='true'] {
+    --receipt-space: 100px;
+  }
+  .lf-framed[data-viewport='true'] .lf-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr;
+    width: min(100%, 340px);
+    row-gap: 16px;
+  }
+  .lf-framed[data-viewport='true'] .lf-actions .lf-link {
+    grid-column: 1 / -1;
+  }
+}

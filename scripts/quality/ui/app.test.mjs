@@ -236,7 +236,23 @@ test('a reloaded character can open a frame and recover from a removal made in a
       conflict:{slotIndex:0,serverVersion:8,updatedAt:save.updatedAt,save}});
   });
   assert.equal(child.photo.conflict,true);
-  assert.ok(document.activeElement===one('.sguard-gh-conflict-btn'));
+  const alert = () => one('[aria-label="进度更新提醒"]');
+  const location = (native) => {
+    assert.ok(document.activeElement===one('.sguard-gh-conflict-btn'));
+    assert.equal(alert().getAttribute('role'), 'alertdialog');
+    assert.equal(alert().dataset.viewport, String(native));
+    assert.ok(alert().parentElement.classList.contains(native ? 'viewport-shell' : 'game-stage'));
+    assert.equal(document.getElementById(alert().getAttribute('aria-describedby')).textContent,
+      '云端有新的冒险进度。加载后，未保存的操作需要重做。');
+    assert.ok(child.photo.viewport === (native ? one('.viewport-shell') : null));
+    assert.equal(child.photo.expanded, true);
+    assert.equal(child.photo.conflict, true);
+  };
+  location(true);
+  await q.resize(1280, 720, false);
+  location(false);
+  await q.resize(390, 844);
+  location(true);
   await press(()=>one('.sguard-gh-conflict-btn').click());
   assert.equal(has('photo'),false);assert.equal(child.world.disabled,false);
   assert.equal(one('.festival-door span').dataset.lit,'false');

@@ -393,3 +393,27 @@
     animation: none;
   }
 }
+
+/* Recovery must remain legible even on a portrait phone with a 320px-wide stage. */
+.sguard-gh-conflict[data-viewport='true'] {
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: calc(100% - max(24px, env(safe-area-inset-left) * 2, env(safe-area-inset-right) * 2));
+  gap: 10px;
+  padding: 7px 10px;
+  white-space: normal;
+}
+.sguard-gh-conflict[data-viewport='true'] .sguard-gh-conflict-msg {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.sguard-gh-conflict[data-viewport='true'] .sguard-gh-conflict-btn {
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 14px;
+  touch-action: manipulation;
+}
+.sguard-gh-conflict[data-viewport='true'] .sguard-gh-conflict-btn:focus-visible {
+  outline: 2px solid #ffedb7;
+  outline-offset: 2px;
+}
