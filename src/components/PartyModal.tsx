@@ -1350,6 +1350,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
       return;
     }
     audio.playSfx('cardSnap');
+    setPendingBulkRelease(false);
     setBulkReleaseUids((prev) =>
       prev.includes(inst.uid) ? prev.filter((u) => u !== inst.uid) : [...prev, inst.uid],
     );
@@ -1368,11 +1369,10 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
     } else {
       const uidSet = new Set(validTargets.map((t) => t.uid));
       onUpdateSave((prev) => {
-        const next = ensureV3State(cloneSave(prev));
-        const before = next.storage.length;
-        next.storage = next.storage.filter((s) => !uidSet.has(s.uid) || s.isStarter);
-        const removed = before - next.storage.length;
-        if (removed <= 0) return prev;
+        const storage = prev.storage.filter((s) => !uidSet.has(s.uid) || isLockedFromRelease(s));
+        const removed = prev.storage.length - storage.length;
+        if (removed === 0) return prev;
+        const next = ensureV3State(cloneSave({ ...prev, storage }));
         next.v3.releasedCount = (next.v3.releasedCount ?? 0) + removed;
         return next;
       });
@@ -1407,24 +1407,32 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
 
   const confirmRelease = () => {
     if (!pendingRelease) return;
-    const target = pendingRelease;
+    if (
+      selectedPet?.inst.uid !== pendingRelease.uid ||
+      isLockedFromRelease(selectedPet.inst) ||
+      (selectedPet.zone === 'party' && save.party.length <= 1)
+    ) {
+      setPendingRelease(null);
+      audio.playSfx('errorBuzz');
+      onToast('伙伴或保护设置已变化，请重新选择。');
+      return;
+    }
+    const { zone, inst: target } = selectedPet;
     const nm = spriteName(target);
     if (onReleasePet) {
       onReleasePet(target.uid);
     } else {
       onUpdateSave((prev) => {
+        const index = prev[zone].findIndex((pet) => pet.uid === target.uid);
+        if (
+          index < 0 ||
+          isLockedFromRelease(prev[zone][index]) ||
+          (zone === 'party' && prev.party.length <= 1)
+        ) return prev;
         const next = ensureV3State(cloneSave(prev));
-        const pIdx = next.party.findIndex((p) => p.uid === target.uid);
-        if (pIdx !== -1) {
-          if (next.party.length <= 1 || next.party[pIdx].isStarter) return prev;
-          next.party.splice(pIdx, 1);
-          if (next.followUid === target.uid && next.party[0]) {
-            next.followUid = next.party[0].uid;
-          }
-        } else {
-          const sIdx = next.storage.findIndex((s) => s.uid === target.uid);
-          if (sIdx === -1 || next.storage[sIdx].isStarter) return prev;
-          next.storage.splice(sIdx, 1);
+        next[zone].splice(index, 1);
+        if (zone === 'party' && next.followUid === target.uid) {
+          next.followUid = next.party[0].uid;
         }
         next.v3.releasedCount = (next.v3.releasedCount ?? 0) + 1;
         return next;
@@ -1756,6 +1764,8 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                     }
                     onClick={() => {
                       audio.playSfx('cardSnap');
+                      setPendingRelease(null);
+                      setPendingBulkRelease(false);
                       setProtectHighValue((v) => !v);
                     }}
                   >
@@ -1767,6 +1777,7 @@ export const SpriteStorageModal: React.FC<SpriteStorageModalProps> = ({
                     className={`w24-store-sort-pill ${releaseMode ? 'is-active' : ''}`}
                     onClick={() => {
                       audio.playSfx('cardSnap');
+                      setPendingRelease(null);
                       setReleaseMode((v) => {
                         if (v) {
                           setBulkReleaseUids([]);
