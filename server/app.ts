@@ -1407,6 +1407,9 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   };
 
   const handleActionsRoute = createActionsRouteHandler({
+    winningPair: (req, userId, slotIndex, version, gameId) => lantern.winningPair({
+      userId, sessionHash: hashSessionToken(extractAuthToken(req)!), slotIndex, version,
+    }, gameId),
     engine: actionsEngine,
     requireAuthUser: requireActiveSession,
     sendJson,

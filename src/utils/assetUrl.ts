@@ -17,6 +17,11 @@
  *   VITE_ASSET_ORIGIN_HANDICAP_MS  Head-start (ms) given to free external mirrors over same-origin (default 120).
  */
 
+import { HARBOR_SCENE, WINDMILL_ARENA } from '../data/scenery.ts';
+
+// These media ship with the client while existing mirrors still serve the older pack.
+const NATIVE_FESTIVAL_ART = /^\.\/assets\/(?:maps|ui|sprites)\/festival-[a-z]+\.webp$/;
+
 export interface AssetMirrorConfig {
   id: string;
   label: string;
@@ -417,6 +422,7 @@ export function extractCanonicalAssetPath(url: string, restorePngExt = true): st
     }
   }
   if (!rel) return null;
+  if (NATIVE_FESTIVAL_ART.test(`./assets/${rel}`)) return `./assets/${rel}`;
   const normalizedRel = restorePngExt && /\.webp$/i.test(rel) ? rel.replace(/\.webp$/i, '.png') : rel;
   const canon = `./assets/${normalizedRel}`;
   return isSafeMediaAsset(canon) ? canon : null;
@@ -427,9 +433,7 @@ export function extractCanonicalAssetPath(url: string, restorePngExt = true): st
  * Always ends with canonical same-origin `./assets/...` (with `?v=` if ASSET_VERSION is set).
  */
 export function getAssetCandidates(path: string): string[] {
-  // These are native WebP originals, not PNG overlay files. They ship
-  // together with this client; older media mirrors have no PNG counterpart.
-  if (/^\.\/assets\/(?:maps|ui|sprites)\/festival-[a-z]+\.webp$/.test(path)) {
+  if (path === HARBOR_SCENE || path === WINDMILL_ARENA || NATIVE_FESTIVAL_ART.test(path)) {
     return [appendVersionQuery(path)];
   }
   if (!path.startsWith('./assets/') || !isSafeMediaAsset(path)) return [path];

@@ -236,6 +236,9 @@ import {
 } from './components/RewardCelebrationModal.tsx';
 
 // 首屏（启动页、登录、选服、选宠、大地图）之外的界面按需加载，首屏画出来后空闲时预取
+const HomePhoto = lazyComponent(
+  () => import('./features/lantern/HomePhoto.tsx').then(m => m.HomePhoto), { overlay:false },
+);
 const Festival = lazyComponent(
   () => import('./features/lantern/Festival.tsx').then(m => m.Festival),
   { label: '正在前往春雷灯会', sublabel: '电咩咩在桥边等你' },
@@ -608,7 +611,7 @@ type SocialActiveModal =
   | { kind: 'friends'; visitQuwanId?: string; visitNickname?: string }
   | { kind: 'leaderboard' };
 
-type AppActiveModal = ActiveModal | SocialActiveModal | { kind: 'lantern' };
+type AppActiveModal = ActiveModal | SocialActiveModal | { kind: 'lantern' } | { kind: 'festival_photo' };
 
 /** App 只关心联机状态、同图人数与聊天消息流变化；别人走路的位置变化不重渲染整棵树 */
 function isSameMultiplayerShape(a: MultiplayerSnapshot, b: MultiplayerSnapshot): boolean {
@@ -8029,6 +8032,17 @@ export default function App() {
                 </button>
               )}
 
+              {authUser && !sessionLock && !battle && !megaCinema && !dialogue && !loadingState && !assetLoading &&
+                save.mapId === 'home' && festivalRecord?.photo &&
+                (!activeModal || activeModal.kind === 'festival_photo') && (
+                <HomePhoto
+                  photo={festivalRecord.photo}
+                  bridge={authoritativeAction}
+                  expanded={activeModal?.kind === 'festival_photo'}
+                  onClose={() => setActiveModal(null)}
+                  onOpen={() => setActiveModal({ kind: 'festival_photo' })}
+                />
+              )}
               {activeModal?.kind === 'lantern' && authUser && !sessionLock && canVisitFestival(save) && (
                 <Festival key={save.createdAt + '-' + save.slotIndex} save={save}
                   version={syncSnap.versions[save.slotIndex]} bridge={authoritativeAction}
@@ -9280,6 +9294,8 @@ export default function App() {
                   if (shouldResetTransientWorldUi) {
                     setBattle(null);
                     setDialogue(null);
+                    // A lost removal receipt can leave the frame open after the saved photo is gone.
+                    if (activeModal?.kind === 'festival_photo') setActiveModal(null);
                   }
                   showToast('已切换为最新冒险进度！', 2400);
                 }}

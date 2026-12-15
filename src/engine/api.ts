@@ -757,6 +757,13 @@ function postAuthoritativeAction<TReq, TResult>(
   });
 }
 
+export function setFestivalPhoto(
+  slot: { slotIndex: 0 | 1 | 2; expectedVersion?: number },
+  choice: import('../../shared/festival.ts').PhotoChoice,
+): Promise<AuthoritativeActionResponse<{ hung: boolean }>> {
+  return postAuthoritativeAction('/api/actions/festival/photo', { ...slot, ...choice });
+}
+
 export function finishFestivalPlay(
   slot: { slotIndex: 0 | 1 | 2; expectedVersion?: number },
   play: import('../../shared/festival.ts').FestivalPlay,

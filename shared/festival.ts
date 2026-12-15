@@ -1,5 +1,6 @@
 import type { SaveSlot } from '../src/data/types.ts';
 import { isLamp, lanternWatch, WATCH_LIMIT, type Lamp, type LanternMove } from './lanternGame.ts';
+import type { LanternMember } from './lanternRoom.ts';
 
 export const FESTIVAL_FLAG = 'windchimeFestival';
 export const FESTIVAL_REWARD = 'dianmiemie';
@@ -7,9 +8,30 @@ export const FESTIVAL_EVOLUTION = 'jingdianlingyang';
 export const STREET_NAMES = ['风铃街', '流萤桥', '摘星台'] as const;
 export const CHIMES_PER_SONG = 3;
 export const STREETS = [0, 1, 2] as const;
-export type Street = typeof STREETS[number];
+export type Street = (typeof STREETS)[number];
+
+export interface FestivalPhoto {
+  pair: [LanternMember, LanternMember];
+  street: Street;
+}
+export type PhotoChoice = { action: 'remove' } | { action: 'hang'; street: Street; gameId: string };
+
+function isPortrait(value: unknown): value is LanternMember {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'speciesId' in value &&
+    typeof value.speciesId === 'string' &&
+    /^[a-zA-Z0-9_]{1,80}$/.test(value.speciesId) &&
+    'isShiny' in value &&
+    typeof value.isShiny === 'boolean' &&
+    (!('displaySpeciesId' in value) ||
+      (typeof value.displaySpeciesId === 'string' && /^[a-zA-Z0-9_]{1,80}$/.test(value.displaySpeciesId)))
+  );
+}
 
 export interface FestivalProgress {
+  photo?: FestivalPhoto;
   songs: [number, number, number];
   watch: number;
   companions: string[];
@@ -35,12 +57,43 @@ export function festivalProgress(slot: Pick<SaveSlot, 'flags'>): FestivalProgres
   if (typeof raw !== 'string') return empty;
   try {
     const p: unknown = JSON.parse(raw);
-    if (!p || typeof p !== 'object' || !('songs' in p) || !Array.isArray(p.songs) ||
-        p.songs.length !== 3 || !p.songs.every(n => Number.isInteger(n) && n >= 0 && n <= 3) ||
-        !('watch' in p) || typeof p.watch !== 'number' || !Number.isInteger(p.watch) || p.watch < 0 || p.watch > 3 ||
-        !('companions' in p) || !Array.isArray(p.companions) ||
-        !p.companions.every(v => typeof v === 'string' && v.length <= 80)) return empty;
-    return { songs: [p.songs[0], p.songs[1], p.songs[2]], watch: p.watch, companions: [...new Set<string>(p.companions)] };
+    if (
+      !p ||
+      typeof p !== 'object' ||
+      !('songs' in p) ||
+      !Array.isArray(p.songs) ||
+      p.songs.length !== 3 ||
+      !p.songs.every((n) => Number.isInteger(n) && n >= 0 && n <= 3) ||
+      !('watch' in p) ||
+      typeof p.watch !== 'number' ||
+      !Number.isInteger(p.watch) ||
+      p.watch < 0 ||
+      p.watch > 3 ||
+      !('companions' in p) ||
+      !Array.isArray(p.companions) ||
+      !p.companions.every((v) => typeof v === 'string' && v.length <= 80)
+    )
+      return empty;
+    const book: FestivalProgress = {
+      songs: [p.songs[0], p.songs[1], p.songs[2]],
+      watch: p.watch,
+      companions: [...new Set<string>(p.companions)],
+    };
+    if (
+      'photo' in p &&
+      p.photo &&
+      typeof p.photo === 'object' &&
+      'pair' in p.photo &&
+      'street' in p.photo &&
+      isLamp(p.photo.street) &&
+      Array.isArray(p.photo.pair) &&
+      p.photo.pair.length === 2 &&
+      isPortrait(p.photo.pair[0]) &&
+      isPortrait(p.photo.pair[1])
+    ) {
+      book.photo = { street: p.photo.street, pair: [p.photo.pair[0], p.photo.pair[1]] };
+    }
+    return book;
   } catch {
     return empty;
   }
@@ -59,7 +112,7 @@ export function phrase(street: Street, round: number, variation: number): Lamp[]
   const count = (street === 2 ? 3 : 2) + round;
   for (let i = 0; i < count; i++) {
     n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
-    let pick = Math.floor(n / 0x100000000 * 3) as Lamp;
+    let pick = Math.floor((n / 0x100000000) * 3) as Lamp;
     if (notes.at(-1) === pick) pick = ((pick + 1 + (n & 1)) % 3) as Lamp;
     notes.push(pick);
   }
@@ -68,23 +121,44 @@ export function phrase(street: Street, round: number, variation: number): Lamp[]
 
 export function replyTo(street: Street, notes: readonly Lamp[]): Lamp[] {
   if (street === 1) return [...notes].reverse();
-  if (street === 2) return notes.map(n => n === 0 ? 2 : n === 2 ? 0 : 1);
+  if (street === 2) return notes.map((n) => (n === 0 ? 2 : n === 2 ? 0 : 1));
   return [...notes];
 }
 
 export function isFestivalPlay(raw: unknown): raw is FestivalPlay {
-  if (!raw || typeof raw !== 'object' || !('petUid' in raw) || typeof raw.petUid !== 'string' ||
-      !raw.petUid || raw.petUid.length > 128 || !('kind' in raw) || !('variation' in raw) ||
-      typeof raw.variation !== 'number' || !Number.isInteger(raw.variation) ||
-      raw.variation < 0 || raw.variation > 9999) return false;
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    !('petUid' in raw) ||
+    typeof raw.petUid !== 'string' ||
+    !raw.petUid ||
+    raw.petUid.length > 128 ||
+    !('kind' in raw) ||
+    !('variation' in raw) ||
+    typeof raw.variation !== 'number' ||
+    !Number.isInteger(raw.variation) ||
+    raw.variation < 0 ||
+    raw.variation > 9999
+  )
+    return false;
   if (raw.kind === 'song') {
-    return 'street' in raw && isLamp(raw.street) &&
-      'rounds' in raw && Array.isArray(raw.rounds) && raw.rounds.length === CHIMES_PER_SONG &&
-      raw.rounds.every(r => Array.isArray(r) && r.length > 0 && r.length <= 48 && r.every(isLamp));
+    return (
+      'street' in raw &&
+      isLamp(raw.street) &&
+      'rounds' in raw &&
+      Array.isArray(raw.rounds) &&
+      raw.rounds.length === CHIMES_PER_SONG &&
+      raw.rounds.every((r) => Array.isArray(r) && r.length > 0 && r.length <= 48 && r.every(isLamp))
+    );
   }
-  return raw.kind === 'watch' && 'turns' in raw && Array.isArray(raw.turns) &&
-    raw.turns.length > 0 && raw.turns.length <= WATCH_LIMIT &&
-    raw.turns.every(m => Array.isArray(m) && m.length === 2 && m.every(isLamp));
+  return (
+    raw.kind === 'watch' &&
+    'turns' in raw &&
+    Array.isArray(raw.turns) &&
+    raw.turns.length > 0 &&
+    raw.turns.length <= WATCH_LIMIT &&
+    raw.turns.every((m) => Array.isArray(m) && m.length === 2 && m.every(isLamp))
+  );
 }
 
 // A wrong note restarts only the current phrase. Replays are always free.

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import {
   canVisitFestival, festivalProgress, scoreSong, scoreWatch, streetOpen,
   FESTIVAL_FLAG, FESTIVAL_EVOLUTION, FESTIVAL_REWARD,
-  type FestivalPlay, type FestivalResult,
+  type FestivalPlay, type FestivalResult, type FestivalPhoto,
 } from '../../shared/festival.ts';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { RETIRED_SLOT_MESSAGE, retiredSlotVersion } from '../slotVersions.ts';
@@ -1161,6 +1161,27 @@ export class AuthoritativeActionsEngine {
   }
 
   // ==================== Group B: Gacha & Activity RNG ====================
+
+  setFestivalPhoto(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    version: number,
+    photo: FestivalPhoto | null,
+  ): AuthoritativeActionResponse<{ hung: boolean }> {
+    return this.executeTransactional(userId, slotIndex, version, {}, ({ save }) => {
+      const book = festivalProgress(save);
+      if (photo) {
+        if (!streetOpen(book, photo.street)) {
+          throw new ActionError(409, 'STREET_LOCKED', '先点亮前面的街道吧。');
+        }
+        book.photo = photo;
+      } else {
+        delete book.photo;
+      }
+      save.flags[FESTIVAL_FLAG] = JSON.stringify(book);
+      return { hung: Boolean(photo) };
+    });
+  }
 
   completeFestivalPlay(
     userId: number,

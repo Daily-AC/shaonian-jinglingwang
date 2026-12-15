@@ -1,5 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Eraser, Lightbulb, MailOpen, Music2, Play, Repeat2, RotateCcw, Square, Undo2 } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Eraser,
+  Lightbulb,
+  MailOpen,
+  Music2,
+  Play,
+  Repeat2,
+  RotateCcw,
+  Square,
+  Undo2,
+} from 'lucide-react';
 import { LAMP_NAMES, type Lamp } from '../../../shared/lanternGame.ts';
 import { useV2EscapeHatch } from '../../v2/runtime/interactionGuards.ts';
 import { LanternRow, useLampKeys } from './FestivalArt.tsx';
@@ -33,14 +45,34 @@ function Share({ code, edit }: { code: string; edit: () => void }) {
   return (
     <div className="lf-panel lf-scorecard-paper">
       <h2>你的风铃谱</h2>
-      <input ref={field} className="lf-scorecard-code" aria-label="我的谱号" readOnly value={code}
-        onFocus={event => event.currentTarget.select()} onClick={event => event.currentTarget.select()} />
-      <p role="status">{copied === 'manual' ? '长按或选中谱号，手动复制。'
-        : '朋友在「风铃谱」点「接谱」就能听。'}</p>
+      <input
+        ref={field}
+        className="lf-scorecard-code"
+        aria-label="我的谱号"
+        readOnly
+        value={code}
+        onFocus={(event) => event.currentTarget.select()}
+        onClick={(event) => event.currentTarget.select()}
+      />
+      <p role="status">
+        {copied === 'manual' ? '长按或选中谱号，手动复制。' : '朋友在「风铃谱」点「接谱」就能听。'}
+      </p>
       <div className="lf-actions">
-        <button type="button" className="lf-action lf-secondary" onClick={edit}>继续写</button>
+        <button type="button" className="lf-action lf-secondary" onClick={edit}>
+          继续写
+        </button>
         <button type="button" className="lf-action" onClick={copy}>
-          {copied === 'done' ? <><Check />已复制</> : <><Copy />复制谱号</>}
+          {copied === 'done' ? (
+            <>
+              <Check />
+              已复制
+            </>
+          ) : (
+            <>
+              <Copy />
+              复制谱号
+            </>
+          )}
         </button>
       </div>
     </div>
@@ -95,16 +127,19 @@ export function Score({ onBack, sound, mood }: Props) {
       effects.current.sound(lamp);
       effects.current.mood(1);
       setFlash({ lamp, index });
-      timer = window.setTimeout(() => {
-        setFlash({ lamp, index, dim: true });
-        timer = window.setTimeout(() => {
-          if (isHint || index === notes.length - 1) {
-            setFlash(null);
-            setPlayback(null);
-            effects.current.mood(won ? 3 : 0);
-          } else beat(index + 1);
-        }, 165);
-      }, isHint ? 660 : playback === 'preview' ? 310 : 440);
+      timer = window.setTimeout(
+        () => {
+          setFlash({ lamp, index, dim: true });
+          timer = window.setTimeout(() => {
+            if (isHint || index === notes.length - 1) {
+              setFlash(null);
+              setPlayback(null);
+              effects.current.mood(won ? 3 : 0);
+            } else beat(index + 1);
+          }, 165);
+        },
+        isHint ? 660 : playback === 'preview' ? 310 : 440,
+      );
     };
     timer = window.setTimeout(() => beat(isHint ? matched : 0), playback === 'miss' ? 690 : 250);
     return () => clearTimeout(timer);
@@ -127,11 +162,16 @@ export function Score({ onBack, sound, mood }: Props) {
     setEditAt(null);
     setMode('write');
   };
-  useV2EscapeHatch('windchime-score', true, () => {
-    if (playback) stop();
-    else if (!writing || editAt !== null) returnToSheet();
-    else onBack();
-  }, 91);
+  useV2EscapeHatch(
+    'windchime-score',
+    true,
+    () => {
+      if (playback) stop();
+      else if (!writing || editAt !== null) returnToSheet();
+      else onBack();
+    },
+    91,
+  );
 
   const pick = (lamp: Lamp) => {
     if (!canTap) return;
@@ -167,9 +207,11 @@ export function Score({ onBack, sound, mood }: Props) {
     event.preventDefault();
     const decoded = decodeScore(input);
     if (!decoded) {
-      setError(/^\d{6}$/.test(input.trim().normalize('NFKC'))
-        ? '这是双人守灯房号。谱号以 FL- 开头。'
-        : '没认出这串谱号，和朋友核对一下吧。');
+      setError(
+        /^\d{6}$/.test(input.trim().normalize('NFKC'))
+          ? '这是双人守灯房号。谱号以 FL- 开头。'
+          : '没认出这串谱号，和朋友核对一下吧。',
+      );
       return;
     }
     setTarget(decoded);
@@ -197,37 +239,84 @@ export function Score({ onBack, sound, mood }: Props) {
       <form className="lf-panel lf-scorecard-paper" onSubmit={challenge}>
         <h2>接朋友的谱</h2>
         <p>输入谱号，听一遍，再照着灯光敲。</p>
-        <input className="lf-scorecard-code" value={input} aria-label="朋友的谱号" maxLength={32} autoFocus
-          autoCapitalize="characters" autoComplete="off" spellCheck={false}
-          placeholder="FL- 开头的谱号" onChange={event => {
+        <input
+          className="lf-scorecard-code"
+          value={input}
+          aria-label="朋友的谱号"
+          maxLength={32}
+          autoFocus
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="FL- 开头的谱号"
+          onChange={(event) => {
             setInput(event.currentTarget.value);
             setError('');
-          }} />
-        {error && <p className="lf-scorecard-error" role="alert">{error}</p>}
+          }}
+        />
+        {error && (
+          <p className="lf-scorecard-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="lf-actions">
-          <button type="button" className="lf-action lf-secondary" onClick={returnToSheet}>继续写谱</button>
-          <button className="lf-action" disabled={!input.trim()}><Play />听一遍</button>
+          <button type="button" className="lf-action lf-secondary" onClick={returnToSheet}>
+            继续写谱
+          </button>
+          <button className="lf-action" disabled={!input.trim()}>
+            <Play />
+            听一遍
+          </button>
         </div>
       </form>
     );
   }
   if (mode === 'share' && code) return <Share code={code} edit={returnToSheet} />;
 
-  const title = writing ? (sheet.replyTo ? '风铃回信' : '风铃谱') : won ? '全接上啦！'
-    : playback ? (isHint ? '再看这一拍' : '听朋友的风铃') : '轮到你敲了';
-  const subtitle = writing ? '敲 3 到 12 拍，出题考考朋友' : won
-    ? (full ? '换掉一拍，看看朋友能不能接上。' : '添一声，传回给朋友猜。')
-    : playback ? '留意亮灯的顺序' : '按刚才的顺序敲灯，不用赶时间';
-  const line = playback && flash ? `第 ${flash.index + 1} 拍　${LAMP_NAMES[flash.lamp]}`
-    : playback === 'miss' ? `第 ${matched + 1} 拍再试试，答对的都还在。`
-    : playback ? (isHint ? `看第 ${matched + 1} 拍` : `共 ${notes.length} 声风铃`)
-    : won ? `你接住了全部 ${target.length} 声风铃`
-    : !writing ? `已接住 ${matched} / ${target.length} 声`
-    : editAt !== null ? `再点一盏灯，换掉第 ${editAt + 1} 拍`
-    : notes.length < MIN_BEATS ? `再敲 ${MIN_BEATS - notes.length} 声就能生成谱号`
-    : unchanged ? (full ? '换一拍，就能回传新谱号' : '添一声或改一拍，就能回传新谱号')
-    : full ? '已经写满，点一个音就能改'
-    : `已写 ${notes.length} 声，点一个音就能改`;
+  const title = writing
+    ? sheet.replyTo
+      ? '风铃回信'
+      : '风铃谱'
+    : won
+      ? '全接上啦！'
+      : playback
+        ? isHint
+          ? '再看这一拍'
+          : '听朋友的风铃'
+        : '轮到你敲了';
+  const subtitle = writing
+    ? '敲 3 到 12 拍，出题考考朋友'
+    : won
+      ? full
+        ? '换掉一拍，看看朋友能不能接上。'
+        : '添一声，传回给朋友猜。'
+      : playback
+        ? '留意亮灯的顺序'
+        : '按刚才的顺序敲灯，不用赶时间';
+  const line =
+    playback && flash
+      ? `第 ${flash.index + 1} 拍　${LAMP_NAMES[flash.lamp]}`
+      : playback === 'miss'
+        ? `第 ${matched + 1} 拍再试试，答对的都还在。`
+        : playback
+          ? isHint
+            ? `看第 ${matched + 1} 拍`
+            : `共 ${notes.length} 声风铃`
+          : won
+            ? `你接住了全部 ${target.length} 声风铃`
+            : !writing
+              ? `已接住 ${matched} / ${target.length} 声`
+              : editAt !== null
+                ? `再点一盏灯，换掉第 ${editAt + 1} 拍`
+                : notes.length < MIN_BEATS
+                  ? `再敲 ${MIN_BEATS - notes.length} 声就能生成谱号`
+                  : unchanged
+                    ? full
+                      ? '换一拍，就能回传新谱号'
+                      : '添一声或改一拍，就能回传新谱号'
+                    : full
+                      ? '已经写满，点一个音就能改'
+                      : `已写 ${notes.length} 声，点一个音就能改`;
 
   return (
     <>
@@ -237,22 +326,40 @@ export function Score({ onBack, sound, mood }: Props) {
       </div>
       <LanternRow onPick={pick} disabled={!canTap} lit={flash?.dim ? null : flash?.lamp} />
       <div className="lf-scorecard-sheet">
-        <div className="lf-scorecard-track" data-won={won && !playback} role="group" aria-label={writing ? '我的旋律' : '朋友的旋律'}>
+        <div
+          className="lf-scorecard-track"
+          data-won={won && !playback}
+          role="group"
+          aria-label={writing ? '我的旋律' : '朋友的旋律'}
+        >
           {Array.from({ length: writing ? MAX_BEATS : target.length }, (_, i) => {
             const current = flash?.index === i && !flash.dim;
             const note = writing || i < matched || current ? notes[i] : undefined;
-            const next = !playback && i === (writing ? editAt ?? notes.length : matched);
+            const next = !playback && i === (writing ? (editAt ?? notes.length) : matched);
             const content = note === undefined ? '·' : LAMP_NAMES[note][0];
             const props = { 'data-tone': note, 'data-current': current, 'data-next': next };
             return writing && note !== undefined ? (
-              <button key={i} type="button" {...props} className="lf-scorecard-note"
-                disabled={Boolean(playback)} aria-label={`修改第 ${i + 1} 拍，${LAMP_NAMES[note]}`}
-                aria-pressed={editAt === i} onClick={() => setEditAt(editAt === i ? null : i)}>
+              <button
+                key={i}
+                type="button"
+                {...props}
+                className="lf-scorecard-note"
+                disabled={Boolean(playback)}
+                aria-label={`修改第 ${i + 1} 拍，${LAMP_NAMES[note]}`}
+                aria-pressed={editAt === i}
+                onClick={() => setEditAt(editAt === i ? null : i)}
+              >
                 {content}
               </button>
             ) : (
-              <span key={i} className="lf-scorecard-note" {...props}
-                style={won && !playback ? { animationDelay: `${i * 52}ms` } : undefined}>{content}</span>
+              <span
+                key={i}
+                className="lf-scorecard-note"
+                {...props}
+                style={won && !playback ? { animationDelay: `${i * 52}ms` } : undefined}
+              >
+                {content}
+              </span>
             );
           })}
         </div>
@@ -261,42 +368,123 @@ export function Score({ onBack, sound, mood }: Props) {
       <div className="lf-scorecard-actions">
         {writing ? (
           <>
-            <button type="button" className="lf-action lf-secondary" disabled={Boolean(playback)}
-              onClick={() => { stop(); setMode('receive'); }}>
-              <MailOpen />接谱
+            <button
+              type="button"
+              className="lf-action lf-secondary"
+              disabled={Boolean(playback)}
+              onClick={() => {
+                stop();
+                setMode('receive');
+              }}
+            >
+              <MailOpen />
+              接谱
             </button>
-            {other && <button type="button" className="lf-tool" disabled={Boolean(playback)}
-              onClick={() => { stop(); setSheet(other); setOther(sheet); setEditAt(null); }}>
-              {sheet.replyTo ? '我的谱' : '回礼谱'}
-            </button>}
-            <button type="button" className="lf-tool" disabled={!notes.length || Boolean(playback)}
-              onClick={() => edit(notes.slice(0, -1))}><Undo2 />退一拍</button>
-            <button type="button" className="lf-tool" disabled={Boolean(playback) || (!notes.length && !sheet.cleared)}
-              onClick={() => notes.length ? edit([], notes) : edit(sheet.cleared ?? [])}>
-              {sheet.cleared ? <><RotateCcw />恢复</> : <><Eraser />清空</>}
+            {other && (
+              <button
+                type="button"
+                className="lf-tool"
+                disabled={Boolean(playback)}
+                onClick={() => {
+                  stop();
+                  setSheet(other);
+                  setOther(sheet);
+                  setEditAt(null);
+                }}
+              >
+                {sheet.replyTo ? '我的谱' : '回礼谱'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="lf-tool"
+              disabled={!notes.length || Boolean(playback)}
+              onClick={() => edit(notes.slice(0, -1))}
+            >
+              <Undo2 />
+              退一拍
             </button>
-            <button type="button" className="lf-tool" disabled={!notes.length}
-              onClick={() => playback ? stop() : play('preview')}>
-              {playback ? <><Square />停止</> : <><Play />试听</>}
+            <button
+              type="button"
+              className="lf-tool"
+              disabled={Boolean(playback) || (!notes.length && !sheet.cleared)}
+              onClick={() => (notes.length ? edit([], notes) : edit(sheet.cleared ?? []))}
+            >
+              {sheet.cleared ? (
+                <>
+                  <RotateCcw />
+                  恢复
+                </>
+              ) : (
+                <>
+                  <Eraser />
+                  清空
+                </>
+              )}
             </button>
-            <button type="button" className="lf-action" disabled={!code || unchanged || Boolean(playback)}
-              onClick={() => { stop(); setMode('share'); }}>
-              <Music2 />生成谱号
+            <button
+              type="button"
+              className="lf-tool"
+              disabled={!notes.length}
+              onClick={() => (playback ? stop() : play('preview'))}
+            >
+              {playback ? (
+                <>
+                  <Square />
+                  停止
+                </>
+              ) : (
+                <>
+                  <Play />
+                  试听
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="lf-action"
+              disabled={!code || unchanged || Boolean(playback)}
+              onClick={() => {
+                stop();
+                setMode('share');
+              }}
+            >
+              <Music2 />
+              生成谱号
             </button>
           </>
         ) : (
           <>
-            <button type="button" className="lf-link" onClick={returnToSheet}>回去写谱</button>
-            <button type="button" className="lf-tool" onClick={() => playback ? stop() : play('listen')}>
-              {playback ? <><Square />停止</> : <><RotateCcw />重听全曲</>}
+            <button type="button" className="lf-link" onClick={returnToSheet}>
+              回去写谱
+            </button>
+            <button type="button" className="lf-tool" onClick={() => (playback ? stop() : play('listen'))}>
+              {playback ? (
+                <>
+                  <Square />
+                  停止
+                </>
+              ) : (
+                <>
+                  <RotateCcw />
+                  重听全曲
+                </>
+              )}
             </button>
             {won ? (
               <button type="button" className="lf-action" onClick={remix} disabled={Boolean(playback)}>
-                <Repeat2 />改写回传
+                <Repeat2 />
+                改写回传
               </button>
             ) : (
-              <button type="button" className="lf-tool" disabled={Boolean(playback)} onClick={() => play('hint')}>
-                <Lightbulb />提示下一拍
+              <button
+                type="button"
+                className="lf-tool"
+                disabled={Boolean(playback)}
+                onClick={() => play('hint')}
+              >
+                <Lightbulb />
+                提示下一拍
               </button>
             )}
           </>

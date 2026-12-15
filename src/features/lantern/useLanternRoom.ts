@@ -17,8 +17,10 @@ interface State {
 }
 
 const EMPTY: State = { room: null, busy: false, error: null };
-const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)),
-  byte => byte.toString(16).padStart(2, '0')).join('');
+const requestId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join(
+    '',
+  );
 
 export function useLanternRoom({ slotIndex, version, enabled, onSessionError }: Options) {
   const reportSession = useRef(onSessionError);
@@ -87,8 +89,11 @@ export function useLanternRoom({ slotIndex, version, enabled, onSessionError }: 
           reportSession.current(error);
           return;
         }
-        retry = error.status === 0 || error.status >= 500 ||
-          error.code === 'LANTERN_CHANGED' || error.code === 'ALREADY_SEATED';
+        retry =
+          error.status === 0 ||
+          error.status >= 500 ||
+          error.code === 'LANTERN_CHANGED' ||
+          error.code === 'ALREADY_SEATED';
         if (error.status === 429) {
           retryAfter = Date.now() + (error.retryAfterSec ?? 5) * 1000;
           retry = poll;
@@ -101,7 +106,11 @@ export function useLanternRoom({ slotIndex, version, enabled, onSessionError }: 
           controller = undefined;
           changing = false;
           if (retry || (room && room.phase !== 'left' && !room.peerLeft)) {
-            const delay = retry ? Math.min(10_000, 800 * 2 ** failures) : room?.phase === 'playing' ? 1000 : 1700;
+            const delay = retry
+              ? Math.min(10_000, 800 * 2 ** failures)
+              : room?.phase === 'playing'
+                ? 1000
+                : 1700;
             timer = window.setTimeout(refresh, Math.max(delay, retryAfter - Date.now()));
           }
         }
@@ -128,12 +137,19 @@ export function useLanternRoom({ slotIndex, version, enabled, onSessionError }: 
     busy: active && state.busy,
     error: active ? state.error : enabled ? '训练师进度还没准备好，稍后再试吧。' : null,
     create: (uid: string) => invoke.current({ action: 'create', uid, requestId: requestId() }),
-    join: (code: string, uid: string) => invoke.current({ action: 'join', code: code.trim(), uid, requestId: requestId() }),
-    choose: (lamp: Lamp) => room?.phase === 'playing' && room.pending[room.side] === null
-      ? invoke.current({ action: 'choose', gameId: room.gameId, turn: room.moves.length, lamp })
-      : Promise.resolve(),
-    rematch: () => room && !room.peerLeft && (room.phase === 'won' || room.phase === 'lost') && !room.rematchReady[room.side]
-      ? invoke.current({ action: 'rematch', gameId: room.gameId }) : Promise.resolve(),
-    leave: () => room ? invoke.current({ action: 'leave', gameId: room.gameId }) : Promise.resolve(),
+    join: (code: string, uid: string) =>
+      invoke.current({ action: 'join', code: code.trim(), uid, requestId: requestId() }),
+    choose: (lamp: Lamp) =>
+      room?.phase === 'playing' && room.pending[room.side] === null
+        ? invoke.current({ action: 'choose', gameId: room.gameId, turn: room.moves.length, lamp })
+        : Promise.resolve(),
+    rematch: () =>
+      room &&
+      !room.peerLeft &&
+      (room.phase === 'won' || room.phase === 'lost') &&
+      !room.rematchReady[room.side]
+        ? invoke.current({ action: 'rematch', gameId: room.gameId })
+        : Promise.resolve(),
+    leave: () => (room ? invoke.current({ action: 'leave', gameId: room.gameId }) : Promise.resolve()),
   };
 }

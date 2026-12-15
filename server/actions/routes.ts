@@ -1,5 +1,6 @@
 import type http from 'node:http';
-import { isFestivalPlay } from '../../shared/festival.ts';
+import { isLamp } from '../../shared/lanternGame.ts';
+import { isFestivalPlay, type FestivalPhoto } from '../../shared/festival.ts';
 import zlib from 'node:zlib';
 import type { HuntKind, StatKey } from '../../src/data/types.ts';
 import {
@@ -23,6 +24,13 @@ export type ActionsJsonSender = (
 ) => void;
 
 export interface ActionsRouteDeps {
+  winningPair: (
+    request: http.IncomingMessage,
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    version: number,
+    gameId: string,
+  ) => FestivalPhoto['pair'] | null;
   engine: AuthoritativeActionsEngine;
   /**
    * Authenticates the incoming request and returns the active `AuthUser`.
@@ -230,6 +238,7 @@ function sendActionError(
 
 const ACTION_PATHS: ReadonlySet<string> = new Set([
   '/api/actions/festival/play',
+  '/api/actions/festival/photo',
   '/api/actions/shop/buy-item',
   '/api/actions/shop/buy-costume',
   '/api/actions/shop/stamp-draw',
@@ -290,12 +299,35 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
       const base = parseBaseRequest(body);
 
       switch (pathname) {
+        case '/api/actions/festival/photo':
         case '/api/actions/festival/play': {
-          if (base.expectedVersion === undefined || base.expectedVersion < 1 || !isFestivalPlay(body.play)) {
-            throw new ActionError(400, 'INVALID_FESTIVAL', '这段灯谱没记全，重新进入灯会再试一次吧。');
+          // A different login can retire the session while the request body is in flight.
+          const current = requireAuthUser(req, res);
+          if (!current) return true;
+          const { expectedVersion, slotIndex } = base;
+          if (current.id !== user.id || req.headers['x-page-account'] !== String(current.id) ||
+              expectedVersion === undefined || expectedVersion < 1) {
+            throw new ActionError(400, 'INVALID_FESTIVAL', '请重新进入灯会再试一次吧。');
           }
-          const out = engine.completeFestivalPlay(user.id, base.slotIndex, base.expectedVersion, body.play);
-          sendJson(res, 200, out);
+          if (pathname === '/api/actions/festival/play') {
+            if (!isFestivalPlay(body.play)) {
+              throw new ActionError(400, 'INVALID_FESTIVAL', '这段灯谱没记全，重新进入灯会再试一次吧。');
+            }
+            sendJson(res, 200, engine.completeFestivalPlay(current.id, slotIndex, expectedVersion, body.play));
+            return true;
+          }
+          let photo: FestivalPhoto | null = null;
+          if (body.action === 'hang' && isLamp(body.street) &&
+              typeof body.gameId === 'string' && body.gameId.length <= 64) {
+            const pair = deps.winningPair(req, current.id, slotIndex, expectedVersion, body.gameId);
+            if (!pair) {
+              throw new ActionError(409, 'PHOTO_EXPIRED', '这一场已散场，可以先把合照保存到本机。');
+            }
+            photo = { pair, street: body.street };
+          } else if (body.action !== 'remove') {
+            throw new ActionError(400, 'INVALID_FESTIVAL', '请选择一张合照。');
+          }
+          sendJson(res, 200, engine.setFestivalPhoto(current.id, slotIndex, expectedVersion, photo));
           return true;
         }
 

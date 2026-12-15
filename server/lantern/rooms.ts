@@ -43,8 +43,13 @@ function parse(input: Record<string, unknown>): LanternCommand {
   const { action, code, requestId, uid, gameId, turn, lamp } = input;
   if (action === 'sync') return { action };
   if (action === 'create' || action === 'join') {
-    if (typeof uid !== 'string' || !uid || uid.length > 128 ||
-        typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) {
+    if (
+      typeof uid !== 'string' ||
+      !uid ||
+      uid.length > 128 ||
+      typeof requestId !== 'string' ||
+      !/^[A-Za-z0-9_-]{12,64}$/.test(requestId)
+    ) {
       throw new LanternError(400, 'INVALID_MEMBER', '选一只随身伙伴来守灯吧。');
     }
     if (action === 'create') return { action, uid, requestId };
@@ -55,8 +60,14 @@ function parse(input: Record<string, unknown>): LanternCommand {
   }
   if (typeof gameId === 'string' && gameId.length === 36) {
     if (action === 'leave' || action === 'rematch') return { action, gameId };
-    if (action === 'choose' && isLamp(lamp) &&
-        typeof turn === 'number' && Number.isInteger(turn) && turn >= 0 && turn < WATCH_LIMIT) {
+    if (
+      action === 'choose' &&
+      isLamp(lamp) &&
+      typeof turn === 'number' &&
+      Number.isInteger(turn) &&
+      turn >= 0 &&
+      turn < WATCH_LIMIT
+    ) {
       return { action, gameId, turn, lamp };
     }
   }
@@ -81,9 +92,11 @@ export class LanternRooms {
   constructor(db: AppDatabase, now: () => number = Date.now) {
     this.db = db;
     this.now = now;
-    this.liveSession = db.getRawDb().prepare(
-      'SELECT 1 FROM sessions WHERE user_id = ? AND token_hash = ? AND replaced_at IS NULL AND expires_at > ?',
-    );
+    this.liveSession = db
+      .getRawDb()
+      .prepare(
+        'SELECT 1 FROM sessions WHERE user_id = ? AND token_hash = ? AND replaced_at IS NULL AND expires_at > ?',
+      );
     this.timer = setInterval(() => this.sweep(), 30_000);
     this.timer.unref();
   }
@@ -154,8 +167,14 @@ export class LanternRooms {
   private member(actor: LanternActor, uid: string): LanternMember {
     const save = this.db.getSaveSlot(actor.userId, actor.slotIndex)?.save;
     const caught = save?.stats?.wildCaught;
-    if (!save || save.isDemoMemory || !((typeof caught === 'number' && Number.isSafeInteger(caught) && caught > 0) ||
-        save.badges.length > 0)) {
+    if (
+      !save ||
+      save.isDemoMemory ||
+      !(
+        (typeof caught === 'number' && Number.isSafeInteger(caught) && caught > 0) ||
+        save.badges.length > 0
+      )
+    ) {
       throw new LanternError(403, 'LANTERN_LOCKED', '先去野外收服一只伙伴，再来一起守灯吧。');
     }
     const pet = save.party.find((p) => p.uid === uid);
@@ -166,15 +185,22 @@ export class LanternRooms {
     return {
       speciesId: pet.speciesId,
       isShiny: isSpriteShiny(pet),
-      ...(typeof display === 'string' && Object.hasOwn(SPECIES, display) && isLegalDisplaySpecies(pet.speciesId, display)
-        ? { displaySpeciesId: display } : {}),
+      ...(typeof display === 'string' &&
+      Object.hasOwn(SPECIES, display) &&
+      isLegalDisplaySpecies(pet.speciesId, display)
+        ? { displaySpeciesId: display }
+        : {}),
     };
   }
 
   private snapshot(room: Game, side: 0 | 1): LanternRoom {
     const { code, gameId, seed, phase, seats, moves, pending, rematchReady } = room;
     return {
-      code, gameId, seed, phase, side,
+      code,
+      gameId,
+      seed,
+      phase,
+      side,
       ...(room.peerLeft ? { peerLeft: true } : {}),
       members: [{ ...seats[0].member }, seats[1] ? { ...seats[1].member } : null],
       moves: moves.map(([a, b]) => [a, b]),
@@ -185,10 +211,15 @@ export class LanternRooms {
 
   private newGame(seats: Game['seats'], code: string, previousGameId?: string): Game {
     const room: Game = {
-      code, seats, previousGameId,
-      gameId: randomUUID(), seed: randomInt(1, 2 ** 32),
+      code,
+      seats,
+      previousGameId,
+      gameId: randomUUID(),
+      seed: randomInt(1, 2 ** 32),
       phase: seats[1] ? 'playing' : 'waiting',
-      pending: [null, null], moves: [], rematchReady: [false, false],
+      pending: [null, null],
+      moves: [],
+      rematchReady: [false, false],
       expires: this.now() + IDLE_MS,
     };
     this.byCode.set(code, room);
@@ -196,7 +227,10 @@ export class LanternRooms {
     return room;
   }
 
-  private enter(actor: LanternActor, cmd: Extract<LanternCommand, { action: 'create' | 'join' }>): LanternRoom | null {
+  private enter(
+    actor: LanternActor,
+    cmd: Extract<LanternCommand, { action: 'create' | 'join' }>,
+  ): LanternRoom | null {
     const key = actor.sessionHash + ':' + actor.slotIndex + ':' + cmd.requestId;
     if ((this.entries.get(key) ?? 0) > this.now()) return null;
     if (this.entries.size >= MAX_ROOMS * 16) {
@@ -207,7 +241,8 @@ export class LanternRooms {
     let room: Game;
     if (cmd.action === 'join') {
       const host = this.current(this.byCode.get(cmd.code));
-      if (!host || host.phase !== 'waiting' || host.seats[0].actor.userId === actor.userId) throw unavailable();
+      if (!host || host.phase !== 'waiting' || host.seats[0].actor.userId === actor.userId)
+        throw unavailable();
       host.seats[1] = seat;
       host.phase = 'playing';
       host.expires = this.now() + IDLE_MS;
@@ -219,20 +254,36 @@ export class LanternRooms {
         throw new LanternError(503, 'LANTERN_BUSY', '街灯都有人守了，稍后再来吧。');
       }
       let code: string;
-      do { code = String(randomInt(100000, 1000000)); } while (this.byCode.has(code));
+      do {
+        code = String(randomInt(100000, 1000000));
+      } while (this.byCode.has(code));
       room = this.newGame([seat, null], code);
     }
     this.entries.set(key, this.now() + IDLE_MS);
     return this.snapshot(room, cmd.action === 'join' ? 1 : 0);
   }
 
-  /** Only for the live celebration. A persistent reward would need its own atomic claim. */
+  // No account, player name, room identifier or session is included in a keepsake.
+  winningPair(actor: LanternActor, gameId: string): [LanternMember, LanternMember] | null {
+    const room = this.byUser.get(actor.userId);
+    if (!room || !room.seats[1] || !this.hasWon(actor, gameId)) return null;
+    return [{ ...room.seats[0].member }, { ...room.seats[1].member }];
+  }
+
   hasWon(actor: LanternActor, gameId: string): boolean {
     const room = this.byUser.get(actor.userId);
     if (!room || room.gameId !== gameId || room.phase !== 'won' || room.expires <= this.now()) return false;
-    return this.valid(actor) && room.seats.some((seat) => seat &&
-      seat.actor.userId === actor.userId && seat.actor.sessionHash === actor.sessionHash &&
-      seat.actor.slotIndex === actor.slotIndex && this.valid(seat.actor));
+    return (
+      this.valid(actor) &&
+      room.seats.some(
+        (seat) =>
+          seat &&
+          seat.actor.userId === actor.userId &&
+          seat.actor.sessionHash === actor.sessionHash &&
+          seat.actor.slotIndex === actor.slotIndex &&
+          this.valid(seat.actor),
+      )
+    );
   }
 
   handle(actor: LanternActor, input: Record<string, unknown>): LanternRoom | null {
@@ -258,7 +309,10 @@ export class LanternRooms {
         this.detach(room, actor.userId);
         return this.enter(actor, cmd);
       }
-      if ((cmd.action === 'create' && side === 0) || (cmd.action === 'join' && side === 1 && cmd.code === room.code)) {
+      if (
+        (cmd.action === 'create' && side === 0) ||
+        (cmd.action === 'join' && side === 1 && cmd.code === room.code)
+      ) {
         return this.snapshot(room, side);
       }
       throw new LanternError(409, 'ALREADY_SEATED', '你已在守灯房间里了。');

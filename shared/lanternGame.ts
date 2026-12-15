@@ -47,7 +47,7 @@ export function lanternWatch(seed: number, moves: readonly LanternMove[]) {
       charge[lamp] = Math.min(LAMP_CAPACITY, charge[lamp] + 1);
     }
     turn++;
-    if (charge.every(n => n === LAMP_CAPACITY)) outcome = 'won';
+    if (charge.every((n) => n === LAMP_CAPACITY)) outcome = 'won';
     else if (turn === WATCH_LIMIT) outcome = 'lost';
   }
   const stars = outcome === 'won' ? WATCH_LIMIT + 1 - turn : 0;
