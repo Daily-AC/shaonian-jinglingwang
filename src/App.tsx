@@ -81,6 +81,7 @@ import {
   MAPS,
   PLAYER_GOALS,
   TUTORIAL_STEPS,
+  tutorialCallout,
 } from './data/world.ts';
 import {
   addExp,
@@ -6169,6 +6170,7 @@ export default function App() {
   }, [screen, save, guidesSkipped, activeModal, dialogue, battle, megaCinema, loadingState, tutorialStep, captureGuideSpeciesId]);
 
   const currentTutDef = TUTORIAL_STEPS[Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, tutorialStep))];
+  const callout = tutorialCallout(tutorialStep, currentTutDef.upcomingLabel);
 
   const openLockedOrModal = useCallback(
     (gate: FeatureGateKey | string | null, action: () => void) => {
@@ -7370,7 +7372,7 @@ export default function App() {
                                   letterSpacing: '0.06em',
                                 }}
                               >
-                                即将开启
+                                {callout.heading}
                               </div>
                               <div className="hud-upcoming-divider" aria-hidden="true" />
                               <div
@@ -7383,7 +7385,7 @@ export default function App() {
                                   whiteSpace: 'nowrap',
                                 }}
                               >
-                                {currentTutDef.upcomingLabel}
+                                {callout.title}
                               </div>
                               <img
                                 src={assetUrl(UI_ICONS.heli)}

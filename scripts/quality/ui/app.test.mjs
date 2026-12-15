@@ -794,3 +794,16 @@ test('a letter from the cottage uses the selected trainer’s name and the activ
   choose('继续冒险'); await flush();
   assert.equal(all('textarea[aria-label="信件内容"]').length, 0);
 });
+
+for (const [step, title] of [[1, '即将开启精灵捕捉'], [2, '即将开启世界地图'], [3, '已开启小屋工坊'],
+  [4, '已开启对战中心'], [5, '即将开启主宠超进化']]) {
+  test('the world map shows the same unlock status as the cottage at milestone ' + step, async t => {
+    const q = await start(t, { map: 'route11', progress: step });
+    await q.world();
+    const hint = one('.hud-upcoming-box');
+    assert.equal(hint.textContent.replace(/\s/g, ''), title);
+    assert.ok(hint.title.length > 0);
+    click(hint);
+    assert.equal(one('.sn-toast').textContent.trim(), hint.title);
+  });
+}

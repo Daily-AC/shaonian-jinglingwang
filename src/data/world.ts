@@ -3364,7 +3364,15 @@ export const PLAYER_GOALS: readonly GoalDef[] = [
   },
 ];
 
-// ==================== 左上角「即将开启」渐进式解锁阶梯 ====================
+// The cottage and outdoor HUD must agree about rewards already unlocked.
+export function tutorialCallout(step: number, upcomingLabel: string) {
+  return {
+    heading: step === 3 || step === 4 ? '已开启' : '即将开启',
+    title: step === 3 ? '小屋工坊' : upcomingLabel,
+  };
+}
+
+// ==================== 左上角渐进式解锁阶梯 ====================
 export const TUTORIAL_STEPS: readonly TutorialStepDef[] = [
   {
     step: 0,

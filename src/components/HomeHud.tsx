@@ -5,7 +5,7 @@ import type { PvpLobbyTab } from '../features/pvp/PvpArenaModal.tsx';
 import type { StoryPlayerPhase } from '../features/story/StoryEpisodePlayer.tsx';
 import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
-import { MAPS } from '../data/world.ts';
+import { MAPS, tutorialCallout } from '../data/world.ts';
 import { UI_ICONS } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
 import type { HomeWorkshopTab } from './HomeWorkshopModal.tsx';
@@ -186,8 +186,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   const hint = tutorialStep === 0
     ? '点小武来一场热身对战，之后再出发去 11 号公路。'
     : currentTutDef.hint;
-  const hintHeading = tutorialStep === 3 || tutorialStep === 4 ? '已开启' : '即将开启';
-  const hintTitle = tutorialStep === 3 ? '小屋工坊' : currentTutDef.upcomingLabel;
+  const callout = tutorialCallout(tutorialStep, currentTutDef.upcomingLabel);
   const target = activeQuest ? MAPS[activeQuest.targetMap].name.split(' · ').at(-1) : null;
   const destination = tutorialStep === 0 ? '和小武热身' : target ? `去${target}` : '继续冒险';
 
@@ -463,8 +462,8 @@ export const HomeHud: React.FC<HomeHudProps> = ({
             src={early ? stageIcons[tutorialStep] : illustration('icon_story_scroll')}
           />
           <span className="home-hd-next-copy">
-            <span>{early ? hintHeading : activeQuest ? '主线冒险' : '旅行手册'}</span>
-            <strong>{early ? hintTitle : activeQuest ? destination : '冒险故事'}</strong>
+            <span>{early ? callout.heading : activeQuest ? '主线冒险' : '旅行手册'}</span>
+            <strong>{early ? callout.title : activeQuest ? destination : '冒险故事'}</strong>
           </span>
         </button>
       )}
