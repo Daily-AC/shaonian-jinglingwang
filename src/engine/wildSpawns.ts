@@ -98,7 +98,7 @@ export function clampToWalkBounds(
     y = Math.max(bounds.minY, Math.min(bounds.maxY, clamped.y));
   }
 
-  const pushOut = (r: { x: number; y: number; w: number; h: number }, pad = 0) => {
+  const pushOut = (r: { x: number; y: number; w: number; h: number }, pad: number) => {
     const rx0 = r.x - pad;
     const ry0 = r.y - pad;
     const rx1 = r.x + r.w + pad;
@@ -374,7 +374,6 @@ export function pickRespawnWildSpawn(
   defeatedSpeciesId?: string | null,
   rng: () => number = Math.random,
 ): WildSpawnDef | null {
-  if (spawns.length === 0) return null;
   const notVisible = spawns.filter((s) => !visibleSpeciesIds.has(s.speciesId));
   const freshPool = defeatedSpeciesId
     ? notVisible.filter((s) => s.speciesId !== defeatedSpeciesId)
