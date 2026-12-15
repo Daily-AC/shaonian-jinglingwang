@@ -206,3 +206,18 @@ test('unsupported aggregate values and legacy event collations do not invent pla
   const overflow = read(db, { date: '2025-03-15' });
   assert.equal(overflow.cdnStats[0].hitRate, 0);
 });
+
+test('legacy host delimiters and out-of-order tutorial entries retain their original grouping', (t) => {
+  const db = metricsDb(t);
+  const push = telemetry(db);
+  for (const host of ['?missing', '/no-host', '#missing', 'MyHost/path', 'MYHOST?x', 'myhost#hint']) {
+    push(instant, 'asset_cdn_pick', 'a', { host });
+  }
+  push(instant, 'asset_fallback', 'b', { host: 'myhost' });
+  for (const [name, n] of [['a', 3], ['b', 5], ['a', 0], ['b', 0], ['c', 0]]) {
+    push(instant, 'ftue_step', name, {}, n);
+  }
+  const result = read(db);
+  assert.deepEqual(result.cdnStats, [cdn('myhost', 3, 1, 0.75), cdn('', 3, 0, 1)]);
+  assert.deepEqual(result.ftueFunnel, [step(0, 3, 3, null), step(3, 1, 1, 0.6667), step(5, 1, 1, 0)]);
+});
