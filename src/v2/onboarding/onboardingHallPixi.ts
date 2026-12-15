@@ -72,17 +72,6 @@ export async function mountOnboardingHallPixi(
     backgroundAlpha: 0,
   });
 
-  if (destroyed) {
-    stageHandle.destroy();
-    return {
-      backend: stageHandle.backend,
-      setSpotlightSlot: () => {},
-      sparkleAtPedestal: () => {},
-      setQuality: () => {},
-      destroy: () => {},
-    };
-  }
-
   opts.onBackendReady?.(stageHandle.backend);
 
   const app = stageHandle.app;
@@ -100,17 +89,6 @@ export async function mountOnboardingHallPixi(
     loadV2Texture(SPARK_ASSET),
     loadV2Texture(CORONA_ASSET),
   ]);
-  if (destroyed) {
-    stageHandle.destroy();
-    return {
-      backend: stageHandle.backend,
-      setSpotlightSlot: () => {},
-      sparkleAtPedestal: () => {},
-      setQuality: () => {},
-      destroy: () => {},
-    };
-  }
-
   const root = new Container();
   const floorHalo = new Sprite(texCorona ?? undefined);
   floorHalo.anchor.set(0.5);

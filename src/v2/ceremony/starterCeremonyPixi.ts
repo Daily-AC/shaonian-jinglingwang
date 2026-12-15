@@ -86,18 +86,6 @@ export async function mountStarterCeremonyPixi(
     backgroundAlpha: 0,
   });
 
-  if (destroyed) {
-    stageHandle.destroy();
-    return {
-      backend: stageHandle.backend,
-      setActiveStarter: () => {},
-      pulseEvoSwitch: () => {},
-      playPactCelebration: async () => {},
-      setQuality: () => {},
-      destroy: () => {},
-    };
-  }
-
   opts.onBackendReady?.(stageHandle.backend);
 
   const app = stageHandle.app;
@@ -117,18 +105,6 @@ export async function mountStarterCeremonyPixi(
     loadV2Texture(CORONA_ASSET),
     loadV2Texture(SEAL_ASSET),
   ]);
-  if (destroyed) {
-    stageHandle.destroy();
-    return {
-      backend: stageHandle.backend,
-      setActiveStarter: () => {},
-      pulseEvoSwitch: () => {},
-      playPactCelebration: async () => {},
-      setQuality: () => {},
-      destroy: () => {},
-    };
-  }
-
   const root = new Container();
 
   // Perspective-squashed rotating golden pact seal ring seated under the active pedestal

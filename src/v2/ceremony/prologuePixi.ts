@@ -66,16 +66,6 @@ export async function mountProloguePixi(
     backgroundAlpha: 0,
   });
 
-  if (destroyed) {
-    stageHandle.destroy();
-    return {
-      backend: stageHandle.backend,
-      setAct: () => {},
-      setQuality: () => {},
-      destroy: () => {},
-    };
-  }
-
   opts.onBackendReady?.(stageHandle.backend);
 
   const app = stageHandle.app;
@@ -92,16 +82,6 @@ export async function mountProloguePixi(
     loadV2Texture(SPARK_ASSET),
     loadV2Texture(CORONA_ASSET),
   ]);
-  if (destroyed) {
-    stageHandle.destroy();
-    return {
-      backend: stageHandle.backend,
-      setAct: () => {},
-      setQuality: () => {},
-      destroy: () => {},
-    };
-  }
-
   const root = new Container();
   const corona = new Sprite(texCorona ?? undefined);
   corona.anchor.set(0.5);
