@@ -1,0 +1,329 @@
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { registerHooks } from 'node:module';
+import { act, all, click, clock, key, mount, one, unmount } from '../dom.mjs';
+import { createFreshSave } from '../../../src/engine/save.ts';
+import { audio } from '../../../src/engine/audio.ts';
+import { ApiError } from '../../../src/engine/api.ts';
+import { WorldMultiplayerClient } from '../../../src/engine/multiplayer.ts';
+import { child, resources } from './app-boundary.mjs';
+
+const appURL=new URL('../../../src/App.tsx',import.meta.url).href;
+const isolated=new Set([
+  './components/WorldStage.tsx', './components/EntryScreens.tsx',
+  './components/AssetLoadingScreen.tsx','./components/HomeHud.tsx',
+  './engine/assetPreloader.ts','./components/UpdatesModal.tsx',
+  './features/lantern/Festival.tsx','./features/lantern/HomePhoto.tsx',
+  './components/BattleV2Adapter.tsx','./components/BattleStage.tsx',
+]);
+const swap=registerHooks({
+  load(url,context,next){
+    const out=next(url,context);
+    if(url===appURL+'?fixture')return {...out,source:'import.meta.env = { VITE_PROD_LOCKDOWN: "0" };\n'+out.source};
+    return out;
+  },
+  resolve(specifier,ctx,next){
+    if((ctx.parentURL===appURL||ctx.parentURL===appURL+'?fixture')&&isolated.has(specifier))return next(new URL('./app-boundary.mjs', import.meta.url).href,ctx);
+    return next(specifier,ctx);
+  },
+});
+after(()=>swap.deregister());
+const App=(await import(appURL)).default;
+const flush=()=>act(async()=>{await new Promise(r=>setImmediate(r));});
+const press=async handler=>{await act(async()=>{await handler()});await flush();};
+const page=()=>one('[data-screen]').dataset.screen;
+const has=name=>!!document.querySelector('[data-child="'+name+'"]');
+const pair=[{speciesId:'huoxintu',isShiny:false},{speciesId:'youyalu',isShiny:false}];
+const book={songs:[2,0,0],watch:0,companions:['huoxintu'],photo:{street:0,pair}};
+const server='0001 源深镇';
+const trainer={id:321,quwanId:'999001',displayName:'旅人',username:'island-test'};
+const make=(index,mapId,progress=6)=>{
+  const save=createFreshSave(index,'测试旅人','F',server,'huoxintu');
+  save.mapId=mapId;
+  save.flags.tutorialStep=progress;
+  save.flags.skipGuides=true;
+  save.flags.xiaowuWarmupDone=true;
+  if(progress>=2){
+    save.stats.wildCaught=1;
+    save.flags.windchimeFestival=JSON.stringify(book);
+    save.completedQuests=['q1_depart'];save.questIndex=1;
+  }
+  return save;
+};
+async function start(t, {map='home',progress=6,mobile=true,auth=true,component=App}={}){
+  const tick=clock(t);
+  const slots=[make(0,map,progress),make(1,'route11',progress),null];
+  const requests=[];
+  const user={mobile,auth,slots,fullscreen:0};
+  const summaries=()=>slots.map((s,i)=>s&&({slotIndex:i,version:7,playerName:s.playerName,serverName:server,
+    mapId:s.mapId,starterId:s.starterId,pearls:s.pearls,badgeCount:0,updatedAt:s.updatedAt}));
+  for(const k of Object.keys(child))delete child[k];
+  resources.hold=null;
+  Object.assign(window,{innerWidth:844,innerHeight:390,requestIdleCallback:()=>1,cancelIdleCallback:()=>{},
+    matchMedia:q=>({matches:user.mobile&&q.includes('coarse'),addEventListener(){},removeEventListener(){}})});
+  Object.defineProperty(document,'fullscreenElement',{configurable:true,writable:true,value:null});
+  function fullscreen(el){
+    document.fullscreenElement=el;
+    window.document.dispatchEvent(new Event('fullscreenchange'));
+    user.fullscreen++;
+  }
+  document.exitFullscreen=async()=>fullscreen(null);
+  HTMLElement.prototype.requestFullscreen=async function(){fullscreen(this);};
+  for(const k of ['playSfx','playBgm','unlock']) t.mock.method(audio,k,()=>false);
+  t.mock.method(WorldMultiplayerClient.prototype,'connect',()=>{});
+  t.mock.method(WorldMultiplayerClient.prototype,'setPresence',()=>{});
+  t.mock.method(globalThis,'fetch',async (url,init={})=>{
+    requests.push([url,init.method]);
+    if(url==='/api/auth/me')return Response.json({authenticated:user.auth,user:user.auth?trainer:null,slots:summaries()});
+    const m=/^\/api\/save\/(\d)$/.exec(url);
+    if(m){
+      const slotIndex=Number(m[1]);
+      return Response.json({slotIndex,save:slots[slotIndex],version:7,updatedAt:slots[slotIndex].updatedAt});
+    }
+    if(url==='/api/saves')return Response.json({slots:summaries()});
+    if(url.includes('mails'))return Response.json({mails:[],items:[]});
+    return Response.json({ok:true,slots:summaries(),items:[],events:[],timers:[],activities:{},unreadCount:0});
+  });
+  t.after(()=>{unmount();delete HTMLElement.prototype.requestFullscreen;delete document.fullscreenElement;});
+  const resize=async(width,height,mobile=true)=>{
+    user.mobile=mobile;window.innerWidth=width;window.innerHeight=height;
+    await press(()=>window.dispatchEvent(new Event('resize')));
+  };
+  mount(component);await flush();
+  const world=async (index=0)=>{
+    if(page()==='splash')await press(()=>child.splash.onStart());
+    assert.equal(page(),'login');
+    assert.equal(child.login.authLoading,false);
+    assert.equal(child.login.authUser.id,trainer.id);
+    await press(()=>child.login.onSelectSlot(index));
+    assert.equal(page(),'server');
+    if(mobile)assert.equal(all('.entry-fullscreen').length,1);
+    await press(()=>child.server.onConfirm(server));
+    tick(121);await flush();
+    assert.equal(page(),'world');
+  };
+  return {tick,resize,requests,user,slots,world};
+}
+
+test('the mobile entry and home use exactly one fullscreen control and reopen bulletins at reading scale', async t=>{
+  const q=await start(t);
+  assert.equal(page(),'splash');
+  assert.ok(child.splash);
+  await press(()=>child.splash.onOpenUpdates());
+  assert.ok(has('updates'));
+  assert.ok(child.updates.viewport?.classList.contains('viewport-shell'));
+  await q.resize(1280,720,false);
+  assert.equal(child.updates.viewport,null);
+  await q.resize(390,844);
+  assert.ok(child.updates.viewport);
+  await press(()=>child.updates.onClose());
+  await q.resize(667,375);
+  await press(()=>child.splash.onStart());
+  assert.equal(page(),'login');
+  assert.equal(all('.entry-fullscreen').length,1);
+  assert.equal(all('.mob-gh-fs-pill').length,0);
+  await press(()=>one('.entry-fullscreen').click());
+  assert.equal(q.user.fullscreen,1);
+  assert.equal(all('.entry-fullscreen').length,0);
+  await press(()=>document.exitFullscreen());
+  assert.equal(all('.entry-fullscreen').length,1);
+  await q.world();
+  assert.ok(child.home.mobileFullscreen);
+  assert.ok(has('world'));
+  assert.ok(one('.festival-door').textContent.includes('春雷灯会'));
+  assert.ok(has('photo'));
+});
+
+test('a reloaded character can open a frame and recover from a removal made in another window', async t=>{
+  const q=await start(t);
+  await q.world();
+  assert.deepEqual(child.photo.photo,book.photo);
+  assert.equal(child.photo.expanded,false);
+  await press(()=>child.photo.onOpen());
+  assert.ok(child.photo.expanded);
+  assert.equal(child.world.disabled,true);
+  assert.equal(child.home.mobileFullscreen,false);
+  assert.equal(all('.festival-door').length,0);
+  await press(()=>child.photo.onClose());
+  assert.equal(child.photo.expanded,false);
+  await press(()=>child.home.onOpenModal({kind:'updates'}));
+  assert.ok(child.updates.viewport?.classList.contains('viewport-shell'));
+  assert.equal(has('photo'),false);
+  await press(()=>child.updates.onClose());
+  await press(()=>child.photo.onOpen());
+  const save=structuredClone(child.world.save);
+  delete save.flags.windchimeFestival;
+  await press(()=>child.photo.bridge.run(async()=>{
+    throw new ApiError({status:409,code:'VERSION_CONFLICT',message:'slot advanced',
+      conflict:{slotIndex:0,serverVersion:8,updatedAt:save.updatedAt,save}});
+  }));
+  assert.equal(child.photo.conflict,true);
+  assert.ok(document.activeElement===one('.sguard-gh-conflict-btn'));
+  await press(()=>one('.sguard-gh-conflict-btn').click());
+  assert.equal(has('photo'),false);assert.equal(child.world.disabled,false);
+  assert.equal(one('.festival-door span').dataset.lit,'false');
+  await press(()=>one('.festival-door').click());
+  assert.ok(has('festival'));
+  assert.equal(child.festival.version,8);
+});
+
+test('the street stays gated before a first encounter and works after the first real capture',async t=>{
+  const q=await start(t,{map:'route11',progress:1,mobile:false});
+  await q.world();
+  assert.equal(all('.festival-door').length,0);
+  assert.equal(all('.world-fullscreen').length,0);
+  assert.equal(has('photo'),false);
+  await q.resize(390,844);
+  assert.equal(all('.world-fullscreen').length,0);
+  await q.resize(844,390);
+  assert.equal(one('.world-fullscreen').getAttribute('aria-label'),'全屏游玩');
+  assert.equal(one('.world-fullscreen').title,'全屏游玩');
+  await press(()=>one('.world-fullscreen').click());
+  assert.equal(one('.world-fullscreen').getAttribute('aria-label'),'退出全屏');
+  assert.equal(one('.world-fullscreen').title,'退出全屏');
+  await press(()=>one('.world-fullscreen').click());
+  assert.equal(q.user.fullscreen,2);
+});
+
+test('a pre-badge traveler can only meet a guest on the current road',async t=>{
+  const q=await start(t,{map:'route11',progress:2});
+  await q.world();
+  const local={street:0,speciesId:'baibaicao',map:'route11',level:4};
+  assert.equal(one('.festival-door span').dataset.lit,'true');
+  assert.equal(one('.festival-door').getAttribute('aria-label'),'春雷灯会');
+  await press(()=>one('.festival-door').click());
+  assert.equal(child.festival.canTravel,false);
+  assert.equal(child.festival.save.slotIndex,0);
+  assert.equal(all('.world-fullscreen').length,0);
+  assert.equal(one('.h13-chat-input').placeholder,'同图聊天…');
+  const old=child.festival.muted;
+  await press(()=>child.festival.onToggleMute());
+  assert.equal(child.festival.muted,!old);
+  key('b');
+  assert.equal(has('festival'),true);
+  for(const guest of [{...local,street:1},{...local,map:'shanbei'}]){
+    await press(()=>child.festival.onMeet(guest));
+    assert.ok(has('festival'));
+    assert.equal(child.world.invitation,undefined);
+  }
+  await press(()=>child.festival.onClose());
+  assert.equal(has('festival'),false);
+  await press(()=>one('.festival-door').click());
+  await press(()=>child.festival.onMeet(local));
+  assert.equal(has('festival'),false);
+  assert.deepEqual(child.world.invitation,local);
+  assert.equal(has('resources'),false);
+  await press(()=>child.world.onInvitationSettled());
+  assert.equal(child.world.invitation,undefined);
+});
+
+test('an invitation survives loading a new map but disappears after the world has seated the guest',async t=>{
+  const q=await start(t);
+  await q.world();
+  await press(()=>one('.festival-door').click());
+  assert.equal(child.festival.canTravel,true);
+  const guest={street:0,speciesId:'haidanwan',map:'shanbei',level:7};
+  await press(()=>child.festival.onMeet(guest));
+  assert.ok(has('resources'));assert.equal(all('.festival-door').length,0);
+  assert.equal(child.home.mobileFullscreen,false);
+  assert.equal(has('photo'),false);
+  q.tick(121);await flush();
+  assert.equal(child.world.map.id,'shanbei');
+  assert.equal(child.world.save.mapId,'shanbei');
+  assert.deepEqual(child.world.invitation,guest);
+  assert.deepEqual(child.world.festival.songs,[2,0,0]);
+  await press(()=>child.world.onInvitationSettled());
+  assert.equal(child.world.invitation,undefined);
+  assert.equal(has('photo'),false);
+  assert.ok(one('.festival-door'));
+});
+
+test('a retired room returns to the roster and a late callback cannot lock the replacement trainer',async t=>{
+  const q=await start(t);
+  await q.world();
+  await press(()=>one('.festival-door').click());
+  const report=child.festival.onSessionError;
+  const stale=new ApiError({status:412,code:'SLOT_RETIRED',message:'expired'});
+  await press(()=>report(stale));
+  assert.equal(one('#sguard-lock-title').textContent,'角色已变更');
+  assert.equal(has('festival'),false);
+  assert.equal(all('.festival-door').length,0);
+  await press(()=>report(new ApiError({status:401,code:'UNAUTHORIZED',message:'changed'})));
+  assert.equal(one('#sguard-lock-title').textContent,'角色已变更');
+  await press(()=>one('.sguard-gh-cta--gold').click());
+  await q.world(1);
+  assert.equal(child.world.save.slotIndex,1);
+  await press(()=>report(stale));assert.equal(all('#sguard-lock-title').length,0);
+  await press(()=>one('.festival-door').click());
+  await press(()=>child.festival.onSessionError(new ApiError({status:401,code:'UNAUTHORIZED',message:'changed'})));
+  assert.equal(one('#sguard-lock-title').textContent,'账号已在别处登录');
+  await press(()=>one('.sguard-gh-cta--gold').click());
+  assert.equal(page(),'login');
+  assert.equal(child.login.authUser,null);
+});
+
+test('a delayed retired-slot callback is also ignored after the same slot was re-created',async t=>{
+  const q=await start(t);
+  await q.world();await press(()=>one('.festival-door').click());
+  const report=child.festival.onSessionError;
+  const stale=new ApiError({status:412,code:'SLOT_RETIRED',message:'expired'});
+  await press(()=>report(stale));
+  q.slots[0]={...q.slots[0],createdAt:'2024-04-27T02:10:00Z'};
+  await press(()=>one('.sguard-gh-cta--gold').click());
+  await q.world(0);
+  await press(()=>report(stale));
+  assert.equal(all('#sguard-lock-title').length,0);
+  assert.ok(one('.festival-door'));
+});
+
+test('a keyboard shortcut is ignored only while the festival owns the screen',async t=>{
+  const q=await start(t);
+  await q.world();
+  assert.equal(window.__SNJLW__,undefined);
+  await press(()=>one('.festival-door').click());
+  key('Escape');assert.ok(has('festival'));
+  await press(()=>child.festival.onClose());
+  await press(()=>child.photo.onOpen());assert.ok(child.photo.expanded);
+  key('Escape');assert.equal(child.photo.expanded,false);
+  assert.equal(child.world.disabled,false);
+});
+
+test('the guest layout has local chat and no account-only buttons',async t=>{
+  const {default:preview}=await import(appURL+'?fixture');
+  await start(t,{auth:false,component:preview});
+  await press(()=>window.__SNJLW__.loadDemoNow());
+  assert.ok(child.world.save.isDemoMemory);
+  assert.equal(one('.h13-chat-input').placeholder,'说点什么…');
+  assert.equal(all('.h13-chat-channel-btn,.festival-door,.lf-frame').length,0);
+});
+
+test('loading a newer receipt during a song keeps its recovery panel open, and blocks an invitation while in conflict',async t=>{
+  const q=await start(t,{map:'route11'});
+  await q.world();
+  await press(()=>one('.festival-door').click());
+  const save=structuredClone(child.world.save);
+  save.flags.windchimeFestival=JSON.stringify({...book,songs:[3,0,0]});
+  await press(()=>child.festival.bridge.run(async()=>{
+    throw new ApiError({status:409,code:'VERSION_CONFLICT',message:'newer receipt',
+      conflict:{slotIndex:0,serverVersion:8,updatedAt:save.updatedAt,save}});
+  }));
+  const guest={street:0,map:'route11',speciesId:'baibaicao',level:4};
+  await press(()=>child.festival.onMeet(guest));
+  assert.equal(has('festival'),true);
+  assert.equal(child.world.invitation,undefined);
+  await press(()=>one('.sguard-gh-conflict-btn').click());
+  assert.equal(has('festival'),true);
+  assert.equal(child.festival.version,8);
+  assert.equal(child.world.festival.songs[0],3);
+});
+
+test('an ordinary fight enables the gentle strike and closes the festival shortcut until the result is settled',async t=>{
+  const q=await start(t,{map:'route11'});
+  await q.world();
+  assert.ok(has('world'));assert.ok(one('.festival-door'));
+  await press(()=>child.world.onEngageWild({speciesId:'baibaicao',level:4,isShiny:false}));
+  const fighter=child.battle??child.classic;
+  assert.ok(fighter);
+  assert.equal(fighter.config.allowGentleStrike,true);
+  assert.equal(all('.festival-door,.world-fullscreen').length,0);
+});
