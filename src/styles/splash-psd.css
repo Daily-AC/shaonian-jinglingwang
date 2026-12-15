@@ -5,7 +5,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: #001B42;
+  background: radial-gradient(ellipse at bottom, #155188, #001B42);
   user-select: none;
   -webkit-user-select: none;
   --spsd-px: 0;
@@ -953,3 +953,43 @@
 [data-snjlw-quality='smooth'] .spsd-root .spsd-bubble-btn {
   animation: none !important;
 }
+
+
+.spsd-festival-title {
+  z-index: 5;
+  left: 32%;
+  width: 36%;
+  top: 18.5%;
+  height: 25%;
+  display: grid;
+  align-items: center;
+  color: #ffe177;
+  text-align: center;
+  font-size: 64px;
+  text-shadow: 0 4px 0 #56173e;
+}
+.spsd-festival-title img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 5px 5px #16204166);
+}
+.spsd-festival-about {
+  position: absolute;
+  z-index: 11;
+  top: 46%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  min-height: 46px;
+  border: 2px solid #f5d47b;
+  border-radius: 24px;
+  background: #14275ad9;
+  box-shadow: inset 0 2px 0 #a6ceff55, 0 3px 5px #1725517a;
+  color: #fffbe2;
+  font: 800 19px/1.2 var(--font-sans);
+  white-space: nowrap;
+}
+.spsd-festival-about span { color: #ffdb67; margin-left: 10px; }
+.spsd-festival-about:hover { background: #264282; }

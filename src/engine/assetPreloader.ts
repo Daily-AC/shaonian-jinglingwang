@@ -90,12 +90,13 @@ export interface PreloadAssetsOptions {
 export const MEDIA_CACHE_NAME = 'snjlw-media-v1';
 
 /** All 15 layered Splash Cover PSD assets guaranteed in the `'boot'` preload pack. */
+export const FESTIVAL_POSTER = './assets/ui/festival-poster.webp';
+export const FESTIVAL_LETTERING = './assets/ui/festival-lettering.webp';
+
 export const SPLASH_BOOT_ASSET_PATHS: readonly string[] = [
-  SPLASH_PSD_LAYERS.background.src,
-  SPLASH_PSD_LAYERS.sideElves.src,
-  SPLASH_PSD_LAYERS.heroCast.src,
+  FESTIVAL_POSTER,
+  FESTIVAL_LETTERING,
   SPLASH_PSD_LAYERS.gameLogo.src,
-  SPLASH_PSD_LAYERS.promoTitle.src,
   SPLASH_PSD_LAYERS.dockBase.src,
   SPLASH_PSD_START_WIDGET.src,
   ...Object.values(SPLASH_PSD_SIDE_WIDGETS).flatMap((w) => [w.bubble.src, w.plaque.src]),

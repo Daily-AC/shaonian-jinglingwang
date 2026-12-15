@@ -427,6 +427,11 @@ export function extractCanonicalAssetPath(url: string, restorePngExt = true): st
  * Always ends with canonical same-origin `./assets/...` (with `?v=` if ASSET_VERSION is set).
  */
 export function getAssetCandidates(path: string): string[] {
+  // These are native WebP originals, not PNG overlay files. They ship
+  // together with this client; older media mirrors have no PNG counterpart.
+  if (/^\.\/assets\/(?:maps|ui|sprites)\/festival-[a-z]+\.webp$/.test(path)) {
+    return [appendVersionQuery(path)];
+  }
   if (!path.startsWith('./assets/') || !isSafeMediaAsset(path)) return [path];
   const rel = path.slice('./assets/'.length);
   const isPng = /\.png$/i.test(rel);

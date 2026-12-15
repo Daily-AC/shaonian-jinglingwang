@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import { Lightbulb, RotateCcw, Wind } from 'lucide-react';
-import { CHIMES_PER_SONG, phrase, replyTo, type FestivalPlay, type Street } from '../../../shared/festival.ts';
+import { CHIMES_PER_SONG, STREETS, phrase, replyTo, type FestivalPlay, type Street } from '../../../shared/festival.ts';
 import { LAMP_NAMES, lanternWatch, WATCH_LIMIT, type Lamp, type LanternMove } from '../../../shared/lanternGame.ts';
 import { audio } from '../../engine/audio.ts';
 import { LanternRow, useLampKeys } from './FestivalArt.tsx';

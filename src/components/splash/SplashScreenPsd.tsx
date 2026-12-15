@@ -7,7 +7,7 @@ import {
   type SplashPsdRect,
 } from '../../data/splashPsdManifest.ts';
 import { audio } from '../../engine/audio.ts';
-import { SPLASH_BOOT_ASSET_PATHS } from '../../engine/assetPreloader.ts';
+import { FESTIVAL_LETTERING, FESTIVAL_POSTER, SPLASH_BOOT_ASSET_PATHS } from '../../engine/assetPreloader.ts';
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { getPwaInstallState, triggerNativeInstallPrompt } from '../../utils/pwaInstall.ts';
 import { QuwanLoadingStage } from '../AssetLoadingScreen.tsx';
@@ -118,6 +118,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   useEffect(() => {
     setOpenInfo(initialInfoOpen ?? null);
   }, [initialInfoOpen]);
+  const [noTitle, setNoTitle] = useState(false);
+  const [noPoster, setNoPoster] = useState(false);
   const [desktopFeedback, setDesktopFeedback] = useState<string | null>(null);
   const [orbHovered, setOrbHovered] = useState(false);
   const [burstSeq, setBurstSeq] = useState(0);
@@ -248,68 +250,23 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     <div
       ref={rootRef}
       className="spsd-root"
-      data-splash-mode="psd-6layer-2013-live"
+      data-splash-mode="windchime"
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       onClick={() => {
         if (openInfo) setOpenInfo(null);
       }}
     >
-      {/* 开屏一瞬的 2013 Flash 漫画亮闪幕帘 */}
-      <div aria-hidden="true" className="spsd-open-flash" />
-
-      {/* L1: 1:1 复原的漫画分格 + 右侧黄白放射芒线与原始蓝色箭头背景 */}
-      <div
-        className="spsd-layer spsd-layer-bg"
-        data-psd-layer="l1_background"
-        style={boxStyle(SPLASH_PSD_LAYERS.background)}
-      >
-        <img
-          src={assetUrl(SPLASH_PSD_LAYERS.background.src)}
-          alt="少年精灵王漫画分格与放射背景"
+      <div className="spsd-layer spsd-layer-bg" style={boxStyle(SPLASH_PSD_LAYERS.background)}>
+        {!noPoster && <img
+          src={assetUrl(FESTIVAL_POSTER)}
+          alt="风铃街的夏夜，咕噜带着星光飞向训练师"
           draggable={false}
           className="spsd-layer-img"
-          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-        />
+          onError={() => setNoPoster(true)}
+        />}
       </div>
-
-      {/* 60fps Canvas 实景动效系统：右侧放射光束 + 中央开始球高频电弧闪电与 22 颗十字星芒 + 手套/Logo 闪光与漂浮星芒 */}
       <SplashLiveFx orbHovered={orbHovered} burstSeq={burstSeq} />
-
-      {/* L2: 左/中景 5 个配角与精灵（独立透明层，含元气浮跃与视差） */}
-      <div
-        className="spsd-layer spsd-layer-side"
-        data-psd-layer="l2_side_elves"
-        style={boxStyle(SPLASH_PSD_LAYERS.sideElves)}
-      >
-        <div className="spsd-layer-side-inner">
-          <img
-            src={assetUrl(SPLASH_PSD_LAYERS.sideElves.src)}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className="spsd-layer-img"
-            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-          />
-        </div>
-      </div>
-
-      {/* L3: 右侧前景主角团与核心精灵（独立透明层，含元气呼吸微倾与视差） */}
-      <div
-        className="spsd-layer spsd-layer-hero"
-        data-psd-layer="l3_hero_cast"
-        style={boxStyle(SPLASH_PSD_LAYERS.heroCast)}
-      >
-        <div className="spsd-layer-hero-inner">
-          <img
-            src={assetUrl(SPLASH_PSD_LAYERS.heroCast.src)}
-            alt="少年精灵王主角团"
-            draggable={false}
-            className="spsd-layer-img"
-            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-          />
-        </div>
-      </div>
 
       {/* L4: 顶部居中「少年精灵王」火焰书法主 Logo */}
       <div
@@ -328,22 +285,20 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         </div>
       </div>
 
-      {/* L5: 左上角「终极测试 华丽开启」独立热替换主题大字 */}
-      <div
-        className="spsd-layer spsd-layer-promo"
-        data-psd-layer="l5_promo_title"
-        style={boxStyle(SPLASH_PSD_LAYERS.promoTitle)}
-      >
+      <div className="spsd-layer spsd-festival-title">
         <div className="spsd-layer-promo-inner">
-          <img
-            src={assetUrl(SPLASH_PSD_LAYERS.promoTitle.src)}
-            alt="终极测试 华丽开启"
+          {noTitle ? <strong>春雷灯会</strong> : <img
+            src={assetUrl(FESTIVAL_LETTERING)}
+            alt="春雷灯会"
             draggable={false}
-            className="spsd-layer-img"
-            onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-          />
+            onError={() => setNoTitle(true)}
+          />}
         </div>
       </div>
+      {onOpenUpdates && !showTopTools && <button type="button" className="spsd-festival-about"
+        onClick={() => {audio.playSfx('pageFlip');onOpenUpdates();}} aria-label="查看春雷灯会更新">
+        首次收服后，点亮街灯 <span>查看玩法</span>
+      </button>}
 
       {/* 可选顶栏工具条（默认关闭以保持 1:1 纯净官方画面，URL 带 ?splashTools=1 时展示） */}
       {showTopTools && (

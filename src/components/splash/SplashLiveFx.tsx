@@ -40,15 +40,13 @@ const ORB_R = ((ORB_BOX.widthPct / 100) * HD_WIDTH) / 2;
 // Unified calm breathing period shared with CSS Start Orb & background character cast
 const ORB_BREATHE_PERIOD = 4.4;
 
-// Measured landmarks on 1344x756 canonical master mapped to 1280x720
-const GLOVE_X = 0.9265 * HD_WIDTH;
-const GLOVE_Y = 0.4118 * HD_HEIGHT;
-const FOX_FLAME_X = 0.8119 * HD_WIDTH;
-const FOX_FLAME_Y = 0.2631 * HD_HEIGHT;
+// Positions in the original festival key art, normalized to the HD stage.
+const STAR_X = 0.221 * HD_WIDTH;
+const STAR_Y = 0.59 * HD_HEIGHT;
+const SWIFT_X = 0.743 * HD_WIDTH;
+const SWIFT_Y = 0.206 * HD_HEIGHT;
 const LOGO_JEWEL_X = 0.4972 * HD_WIDTH;
 const LOGO_JEWEL_Y = 0.0326 * HD_HEIGHT;
-const SUNBURST_CX = 0.708 * HD_WIDTH;
-const SUNBURST_CY = 0.615 * HD_HEIGHT;
 
 // Deterministic hash for crisp 15fps Flash cel-animated electric spikes (pure function of frame + index)
 function hash01(seed: number): number {
@@ -191,37 +189,30 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
       const t = reduced ? 0.42 : (now - startTs) / 1000;
       const hovered = hoveredRef.current;
 
-      // ---------- PASS 1: Right-side Comic Sunburst Radiant Beams (z=1, behind characters) ----------
+      // Small firework arcs stay in the sky; they never cover play controls.
       sunCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       sunCtx.clearRect(0, 0, HD_WIDTH, HD_HEIGHT);
       if (!reduced) {
         sunCtx.save();
-        // Clip strictly to the right-side pop-art sunburst zone (right of the slanted green/coral panel border)
-        sunCtx.beginPath();
-        sunCtx.moveTo(HD_WIDTH * 0.548, HD_HEIGHT * 0.06);
-        sunCtx.lineTo(HD_WIDTH, HD_HEIGHT * 0.06);
-        sunCtx.lineTo(HD_WIDTH, HD_HEIGHT);
-        sunCtx.lineTo(HD_WIDTH * 0.478, HD_HEIGHT);
-        sunCtx.closePath();
-        sunCtx.clip();
-
-        sunCtx.translate(SUNBURST_CX, SUNBURST_CY);
-        const beamAngle = t * 0.095;
-        const beamCount = 14;
-        const maxRad = 780;
-        for (let i = 0; i < beamCount; i++) {
-          const a0 = beamAngle + (i / beamCount) * Math.PI * 2;
-          const halfW = (Math.PI / beamCount) * 0.44;
-          const grad = sunCtx.createRadialGradient(0, 0, 20, 0, 0, maxRad);
-          grad.addColorStop(0, 'rgba(255, 254, 232, 0.22)');
-          grad.addColorStop(0.55, 'rgba(255, 240, 146, 0.11)');
-          grad.addColorStop(1, 'rgba(255, 224, 96, 0)');
+        for (let j = 0; j < 3; j++) {
+          const u = (t * 0.24 + j * 0.33) % 1;
+          if (u > 0.45) continue;
+          const progress = u / 0.45;
+          const cx = [823, 306, 998][j];
+          const cy = [74, 208, 158][j];
+          const r = 80 * (1 - Math.pow(1 - progress, 3));
+          sunCtx.strokeStyle = ['#ff9db6', '#80e8ff', '#ffd378'][j];
+          sunCtx.globalAlpha = (1 - progress) * 0.94;
+          sunCtx.lineWidth = 1.9;
           sunCtx.beginPath();
-          sunCtx.moveTo(0, 0);
-          sunCtx.arc(0, 0, maxRad, a0 - halfW, a0 + halfW);
-          sunCtx.closePath();
-          sunCtx.fillStyle = grad;
-          sunCtx.fill();
+          for (let i = 0; i < 26; i++) {
+            const a = i * Math.PI * 2 / 26;
+            const dx = r * Math.cos(a);
+            const dy = r * Math.sin(a);
+            sunCtx.moveTo(cx + dx * 0.82, cy + dy * 0.82 + 32 * progress * progress);
+            sunCtx.lineTo(cx + dx, cy + dy + 45 * progress * progress);
+          }
+          sunCtx.stroke();
         }
         sunCtx.restore();
       }
@@ -406,8 +397,8 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
         if (gloveFlare > 0.04) {
           drawFourPointStar(
             fgCtx,
-            GLOVE_X,
-            GLOVE_Y,
+            STAR_X,
+            STAR_Y,
             9 + gloveFlare * 14,
             2.0 + gloveFlare * 2.0,
             t * 0.45,
@@ -416,8 +407,8 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
           );
           drawFourPointStar(
             fgCtx,
-            GLOVE_X,
-            GLOVE_Y,
+            STAR_X,
+            STAR_Y,
             5.5 + gloveFlare * 7.5,
             1.5,
             Math.PI / 4 + t * 0.45,
@@ -446,8 +437,8 @@ export const SplashLiveFx: React.FC<SplashLiveFxProps> = ({ orbHovered, burstSeq
         for (let i = 0; i < EMBER_MOTES.length; i++) {
           const em = EMBER_MOTES[i];
           const prog = (t * 0.42 + em.phase) % 1.0;
-          const ex = FOX_FLAME_X + em.offsetX + Math.sin(t * 2.2 + i * 1.9) * 4.5;
-          const ey = FOX_FLAME_Y - prog * 40;
+          const ex = SWIFT_X + em.offsetX + Math.sin(t * 2.2 + i * 1.9) * 4.5;
+          const ey = SWIFT_Y - prog * 40;
           const alpha = Math.sin(prog * Math.PI) * 0.8;
           fgCtx.save();
           fgCtx.globalAlpha = alpha;
