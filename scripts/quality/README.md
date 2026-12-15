@@ -18,6 +18,7 @@ node --experimental-strip-types --import ./scripts/quality/hooks.mjs --test --te
 ```sh
 node --max-old-space-size=8192 scripts/quality/cover.mjs --v2 --html --jobs 4
 node --max-old-space-size=12288 scripts/quality/mutate.mjs --jobs 4
+node scripts/quality/check-results.mjs
 ```
 
 覆盖率默认运行原有和新增的 Node 测试。`--integration` 加入临时库和服务端验证，`--browser` 再加入本机 Chromium 的注册、首捕、重登、图鉴与弹窗回归，`--v2` 还访问旧版预览页。浏览器只采集已执行的代码，画面仍须独立验收。浏览器回归要求已构建并且检查端口空闲。
@@ -32,8 +33,11 @@ node --max-old-space-size=12288 scripts/quality/mutate.mjs --jobs 4
 base=5b36760916ac9400e8c118bea6df514bb8787d04
 node --max-old-space-size=8192 scripts/quality/cover.mjs --base "$base" --gate changed --v2 --html --jobs 4 --out .shots/quality/release-coverage
 node --max-old-space-size=12288 scripts/quality/mutate.mjs --base "$base" --jobs 4 --out .shots/quality/release-mutation
+node scripts/quality/check-results.mjs --base "$base" --coverage .shots/quality/release-coverage --mutation .shots/quality/release-mutation
 ```
 
 按 Git 零上下文差异取新增和修改的源代码行。覆盖率按可执行行、语句起点、函数声明和分支各路径的起点归属，变异由 Stryker 依据源文件行范围选择。删除行、类型和 CSS 没有可执行计数。覆盖率仅传 `--base` 时照常检查全仓，`--gate changed` 必须同时指定基线并保留完整文件清单。变异指定 `--base` 时只生成变更范围的变异。
+
+`check-results.mjs` 校验两份报告和当前源代码、测试文件、变更范围是否一致，并按原始变异状态重新计分。不能将旧版本的高分沿用到新提交。检查程序只读报告，不会发布游戏。
 
 报告在 `.shots/quality` 下，最新覆盖率看 `run.json`，变异看 `result.json`。每次运行都生成独立目录，摘要里的 `reportDir` 指向本次的 `coverage-summary.json`、`diff.json` 或 `mutation.json`。核对 `status` 为 `complete` 且 `ok` 为真，并检查命令退出码。重复运行会保留之前的原始证据。输入变化、测试失败、跳过或空跑都会报错。`--inspect` 仅观察差距，仍记录是否达标。`--dry` 只验证变异基线。`--file` 与 `--suite` 可重复，用于局部排查，不代表完整版本的结果。
