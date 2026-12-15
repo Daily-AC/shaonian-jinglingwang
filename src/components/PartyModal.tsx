@@ -2892,9 +2892,11 @@ export const PartyModal: React.FC<PartyModalProps> = ({
           })
     : { ok: false, reason: '请选择道具' };
 
+  const actualUsed = activeItemCheck.ok
+    ? computeActualQty(activeItem, selected, clampedQty, activeItemOwned, evStat, costumeBonus)
+    : 0;
   const liveItemPreview = (() => {
     if (!activeItem || !activeItemCheck.ok) return null;
-    const actualUsed = computeActualQty(activeItem, selected, clampedQty, activeItemOwned, evStat, costumeBonus);
     if (actualUsed <= 0) return '当前已满，无需再消耗';
     if (activeItem.levelUpOne) {
       const targetLv = Math.min(MAX_LEVEL, selected.level + actualUsed);
@@ -4336,8 +4338,8 @@ export const PartyModal: React.FC<PartyModalProps> = ({
                                   onClick={handleUseItem}
                                   style={{ height: 27, padding: '0 16px', fontSize: 12 }}
                                 >
-                                  {isBatch && clampedQty > 1
-                                    ? `${getActionVerb(activeItem)} ×${clampedQty}`
+                                  {clampedQty > 1 && actualUsed > 0
+                                    ? `${getActionVerb(activeItem)} ×${actualUsed}`
                                     : getActionVerb(activeItem)}
                                 </button>
                               </div>
