@@ -1181,7 +1181,7 @@ export class WorldMultiplayerClient {
     this.pendingMove = null;
     this.pendingStopMove = null;
     this.lastSentMoving = false;
-    if (this.currentJoin && this.ws?.readyState === WebSocket.OPEN) {
+    if (this.currentJoin) {
       this.sendRaw({ type: 'leave_map', mapId: this.currentJoin.mapId });
     }
     this.clearRoom();
