@@ -13,6 +13,7 @@ declare global {
 import { HandPaintedIcon } from './components/Icons.tsx';
 import { HomeHud, type ActiveModal } from './components/HomeHud.tsx';
 import type { Invitation } from './features/lantern/trail.ts';
+import type { FeedbackDraftSnapshot } from './components/FeedbackModal.tsx';
 import { canVisitFestival, festivalProgress } from '../shared/festival.ts';
 import { HD_HEIGHT, HD_WIDTH, computeStageScale } from './engine/stageScale.ts';
 import {
@@ -748,6 +749,10 @@ export default function App() {
   const [starterSubmitting, setStarterSubmitting] = useState<boolean>(false);
   const [starterInitialStep, setStarterInitialStep] = useState<'register' | 'starter'>('register');
   const [globalFeedbackOpen, setGlobalFeedbackOpen] = useState<boolean>(false);
+  // Retain a draft only while the same person is using this page. A late
+  // submission may clear its own ref but cannot touch the next login's draft.
+  const feedbackOwner = authUser?.id;
+  const feedbackDraft = useMemo(() => React.createRef<FeedbackDraftSnapshot>(), [feedbackOwner]);
 
   useEffect(() => {
     if (screen !== 'starter') {
@@ -9560,6 +9565,8 @@ export default function App() {
           {/* GLOBAL FEEDBACK MODAL (Works across Login / Server / Starter / World / Battle — FB-9) */}
           {(globalFeedbackOpen || activeModal?.kind === 'feedback') && (
             <FeedbackModal
+              key={feedbackOwner}
+              draft={feedbackDraft}
               currentMapId={battle ? `battle:${save?.mapId ?? 'wild'}` : save?.mapId ?? screen}
               mapName={
                 battle
@@ -9575,8 +9582,8 @@ export default function App() {
                           : '趣丸岛'
               }
               tutorialStep={tutorialStep}
-              quwanId={authUser?.quwanId || save?.quwanId || pendingQuwanId}
-              nickname={save?.playerName || authUser?.displayName || authUser?.username}
+              quwanId={authUser?.quwanId}
+              nickname={authUser ? save?.playerName || authUser.displayName || authUser.username : undefined}
               onClose={() => {
                 setGlobalFeedbackOpen(false);
                 if (activeModal?.kind === 'feedback') setActiveModal(null);

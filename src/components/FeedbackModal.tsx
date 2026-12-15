@@ -17,14 +17,11 @@ interface AttachedImage {
   sizeBytes: number;
 }
 
-interface FeedbackDraftSnapshot {
+export interface FeedbackDraftSnapshot {
   category: FeedbackCategory;
   message: string;
   images: AttachedImage[];
 }
-
-// Module-level draft retention so accidental Esc / close never wipes unsent text or screenshots
-let savedFeedbackDraft: FeedbackDraftSnapshot | null = null;
 
 const MAX_IMAGE_EDGE_PX = 1280;
 const ACCEPTED_IMAGE_MIME = /^image\/(png|jpe?g|webp)$/i;
@@ -143,6 +140,7 @@ async function compressFeedbackImage(file: Blob, rawName: string): Promise<Attac
 }
 
 export interface FeedbackModalProps {
+  draft: React.RefObject<FeedbackDraftSnapshot | null>;
   onClose: () => void;
   currentMapId?: string;
   mapName?: string;
@@ -274,6 +272,7 @@ const PostcardStampSvg: React.FC<{ size?: number; sealed?: boolean }> = ({
 );
 
 export const FeedbackModal: React.FC<FeedbackModalProps> = ({
+  draft,
   onClose,
   currentMapId,
   mapName,
@@ -282,6 +281,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   nickname,
   onSubmitted,
 }) => {
+  const savedFeedbackDraft = draft.current;
   const [category, setCategory] = useState<FeedbackCategory>(
     () => savedFeedbackDraft?.category ?? 'suggestion',
   );
@@ -307,11 +307,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   useEffect(() => {
     if (submitted) return;
     if (message.trim().length > 0 || images.length > 0) {
-      savedFeedbackDraft = { category, message, images };
+      draft.current = { category, message, images };
     } else {
-      savedFeedbackDraft = null;
+      draft.current = null;
     }
-  }, [category, message, images, submitted]);
+  }, [category, message, images, submitted, draft]);
 
   // Live 429 rate-limit countdown (FB-8)
   useEffect(() => {
@@ -508,7 +508,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
         recentErrors: getRecentClientErrors(),
         images: images.map((im) => ({ dataUrl: im.dataUrl, name: im.name })),
       });
-      savedFeedbackDraft = null;
+      draft.current = null;
       audio.playSfx('coin');
       setSubmitted(true);
       onSubmitted?.();
@@ -535,7 +535,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
   const handleClearDraft = () => {
     audio.playSfx('click');
-    savedFeedbackDraft = null;
+    draft.current = null;
     setMessage('');
     setImages([]);
     imagesRef.current = [];

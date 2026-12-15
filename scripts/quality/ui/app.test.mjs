@@ -677,3 +677,120 @@ test('a photo waits for a pending movement save and uses its newer version if it
   assert.equal(button('暂离').disabled, false);
   assert.equal(button('已挂在小屋').disabled, true);
 });
+
+const startLetter = async () => {
+  await press(() => one('[aria-label="意见信箱"]').click());
+  for (let i = 0; i < 100 && !all('textarea[aria-label="信件内容"]').length; i++) await flush();
+  return one('textarea[aria-label="信件内容"]');
+};
+function writeLetter(value) {
+  const field = one('textarea[aria-label="信件内容"]');
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const blankRoster = [null, null, null];
+
+test('unsent text belongs to one login, including when the next user opens the box in the same page', async t => {
+  await start(t);
+  await press(() => child.splash.onStart());
+  assert.equal(child.login.authUser.id, trainer.id);
+  const a = await startLetter();
+  assert.equal(a.value, '');
+  writeLetter('本机测试草稿甲');
+  choose('画面遮挡');
+  choose('先存草稿'); await flush();
+  assert.equal((await startLetter()).value, '本机测试草稿甲');
+  assert.equal(one('[role=radio][aria-checked=true]').textContent.trim(), '画面遮挡');
+  choose('先存草稿'); await flush();
+  await press(() => child.login.onLogout());
+  assert.equal(child.login.authUser, null);
+  assert.equal((await startLetter()).value, '');
+  assert.equal(one('[role=radio][aria-checked=true]').textContent.trim(), '玩法建议');
+  writeLetter('本机临时游客');
+  // The form can be open while an authentication response arrives.
+  await press(() => child.login.onAuthSuccess({ ...trainer, id: 322, quwanId: '70000322', username: 'local-new' }, blankRoster));
+  assert.equal(one('textarea[aria-label="信件内容"]').value, '');
+  writeLetter('草稿乙');
+  choose('先存草稿'); await flush();
+  assert.equal((await startLetter()).value, '草稿乙');
+  choose('清空草稿');
+});
+
+test('guest feedback never reports a previous or placeholder account, even after a new-role invitation', async t => {
+  await start(t, { auth: false });
+  const sent = [];
+  const earlier = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url !== '/api/feedback') return earlier(url, init);
+    const { quwanId, nickname } = JSON.parse(init.body);
+    sent.push([quwanId, nickname]);
+    return Response.json({ ok: true });
+  });
+  await press(() => child.splash.onStart());
+  assert.equal(child.login.authUser, null);
+  const submit = async () => {
+    await startLetter();
+    writeLetter('本机验证投递边界');
+    choose('投递信件'); await flush();
+    choose('继续冒险'); await flush();
+  };
+  await submit();
+  assert.deepEqual(sent, [[null, null]]);
+  await press(() => child.login.onAuthSuccess(trainer, blankRoster));
+  await submit();
+  assert.deepEqual(sent.at(-1), [trainer.quwanId, trainer.displayName]);
+  await press(() => child.login.onCreateNew(0, trainer.quwanId));
+  await press(() => child.server.onBack());
+  assert.equal(page(), 'login');
+  await press(() => child.login.onLogout());
+  await submit();
+  assert.deepEqual(sent.at(-1), [null, null]);
+});
+
+test('a reply to an earlier session cannot clear another trainer’s letter, including when switching without closing the box', async t => {
+  await start(t);
+  const prior = globalThis.fetch;
+  const wait = Promise.withResolvers();
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url !== '/api/feedback') return prior(url, init);
+    const body = JSON.parse(init.body);
+    sent.push([body.nickname, body.quwanId]);
+    if (sent.length === 1) await wait.promise;
+    return Response.json({ ok: true });
+  });
+  await press(() => child.splash.onStart());
+  await startLetter(); writeLetter('等待回音');
+  choose('投递信件'); await flush();
+  assert.ok(one('[aria-label=正在寄出明信片]'));
+  const b = { ...trainer, id: 323, username: 'test-river', displayName: '', quwanId: '70000323' };
+  await press(() => child.login.onAuthSuccess(b, blankRoster));
+  assert.equal(one('textarea[aria-label="信件内容"]').value, '');
+  writeLetter('新草稿');
+  choose('先存草稿'); await flush();
+  await press(() => wait.resolve());
+  assert.equal((await startLetter()).value, '新草稿');
+  choose('投递信件'); await flush();
+  assert.deepEqual(sent, [[trainer.displayName, trainer.quwanId], [b.username, b.quwanId]]);
+});
+
+test('a letter from the cottage uses the selected trainer’s name and the active account', async t => {
+  const q = await start(t);
+  await q.world();
+  const earlier = globalThis.fetch;
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url !== '/api/feedback') return earlier(url, init);
+    const { mapId, quwanId, nickname } = JSON.parse(init.body);
+    sent.push([mapId, quwanId, nickname]);
+    return Response.json({ ok: true });
+  });
+  await press(() => child.home.onOpenModal({ kind: 'feedback' }));
+  writeLetter('模拟反馈');
+  choose('投递信件'); await flush();
+  assert.deepEqual(sent, [['home', trainer.quwanId, q.slots[0].playerName]]);
+  choose('继续冒险'); await flush();
+  assert.equal(all('textarea[aria-label="信件内容"]').length, 0);
+});
