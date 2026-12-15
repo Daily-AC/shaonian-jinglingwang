@@ -110,3 +110,20 @@ export function browser(t, { local = storage(), session = storage(), images = tr
 export async function flush() {
   await new Promise(resolve => setImmediate(resolve));
 }
+
+// Images and timers only run when a test fires them. Once their microtasks
+// drain, a winning probe must already have made its decision visible to callers.
+export async function readyAfterEvents(router, startup) {
+  await flush();
+  const visible = router.getAssetRouterSnapshot();
+  assert.equal(visible.initialized, true, 'the router must be ready without another image or timer');
+  const announced = await startup;
+  assert.deepEqual(announced, visible);
+  return announced;
+}
+
+export function restoreCachedRouter(router, b) {
+  const startup = router.initAssetRouter();
+  assert.deepEqual(b.urls(), [], 'a complete cache hit must not launch probes');
+  return readyAfterEvents(router, startup);
+}

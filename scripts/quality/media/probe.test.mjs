@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  BACKUP, CACHE, CONFIG, EDGE, PREF, SIGNATURE, START, browser, flush, router, storage,
+  BACKUP, CACHE, CONFIG, EDGE, PREF, SIGNATURE, START, browser, flush, readyAfterEvents, router, storage,
 } from './browser.mjs';
 
 const png = './assets/ui/cloud.PNG';
@@ -28,7 +28,7 @@ test('an origin-only build initializes once, without any timers, probes or stora
   assert.equal(r.assetUrl(png), png);
   const first = r.initAssetRouter();
   assert.equal(first, r.initAssetRouter());
-  assert.deepEqual(await first, expectedOrigin);
+  assert.deepEqual(await readyAfterEvents(r, first), expectedOrigin);
   assert.deepEqual(b.win.__SNJLW_ASSETS__.snapshot(), expectedOrigin);
   assert.deepEqual(b.win.__SNJLW_ASSETS__.candidates(png), [png]);
   assert.deepEqual(r.getMirrorHealthSummary(), {
@@ -44,9 +44,9 @@ test('an origin-only build initializes once, without any timers, probes or stora
 
 test('a non-browser import needs neither Image nor document, even during a forced reprobe', async () => {
   const localOnly = await router(webpEnv);
-  assert.deepEqual(await localOnly.initAssetRouter(), expectedOrigin);
+  assert.deepEqual(await readyAfterEvents(localOnly, localOnly.initAssetRouter()), expectedOrigin);
   const remote = await router({ ...CONFIG, ...webpEnv });
-  const result = await remote.initAssetRouter({ waitAll: true });
+  const result = await readyAfterEvents(remote, remote.initAssetRouter({ waitAll: true }));
   assert.deepEqual(result.rankedOrder, ['origin', 'edge', 'backup']);
   assert.equal(result.preferredMirrorId, 'auto');
   assert.equal(result.losslessWebp, false);
@@ -61,7 +61,7 @@ test('a non-browser import needs neither Image nor document, even during a force
 test('a browser without an image decoder uses unmodified originals', async (t) => {
   const r = await router(webpEnv);
   browser(t, { images: false });
-  assert.deepEqual(await r.initAssetRouter(), expectedOrigin);
+  assert.deepEqual(await readyAfterEvents(r, r.initAssetRouter()), expectedOrigin);
   assert.deepEqual(r.getAssetCandidates(png), [png]);
 });
 
@@ -84,7 +84,7 @@ for (const [scenario, supported] of [
     if (scenario === 'wrong-height') probe.succeed(1, 2);
     if (scenario === 'error') probe.fail();
     if (scenario === 'timeout') b.advance(180);
-    const state = await wait;
+    const state = await readyAfterEvents(r, wait);
     assert.deepEqual(state, { ...expectedOrigin, losslessWebp: supported });
     assert.deepEqual(b.delays(), []);
     assert.deepEqual(r.getAssetCandidates(png), supported ? [local, png] : [png]);
@@ -109,7 +109,7 @@ test('the first mirror can unblock startup while slower probes settle and persis
   assert.equal(clear.mock.callCount(), 1);
   duplicate(); // A queued error must not clear a timer whose ID may have been reused.
   assert.equal(clear.mock.callCount(), 1);
-  const ready = await wait;
+  const ready = await readyAfterEvents(r, wait);
   assert.deepEqual(ready, {
     initialized: true,
     activeMirrorId: 'backup', preferredMirrorId: 'auto', losslessWebp: false, assetVersion: 'r7',
@@ -154,7 +154,7 @@ test('a stalled network does not block startup or cache offline results for two 
   await flush();
   assert.equal(r.getAssetRouterSnapshot().initialized, false);
   b.advance(1);
-  const ready = await pending;
+  const ready = await readyAfterEvents(r, pending);
   assert.deepEqual(ready.rankedOrder, ['origin', 'edge', 'backup']);
   assert.deepEqual(seen, ['origin_fallback']);
   b.advance(1320);
@@ -171,7 +171,7 @@ test('late responses replace the emergency origin ranking if a mirror becomes re
   const b = browser(t);
   const ready = r.initAssetRouter({ timeoutMs: 50 });
   b.advance(50);
-  assert.equal((await ready).activeMirrorId, 'origin');
+  assert.equal((await readyAfterEvents(r, ready)).activeMirrorId, 'origin');
   b.advance(31);
   b.requests[0].succeed();
   b.advance(39);
@@ -192,7 +192,7 @@ test('zero handicap starts the origin instantly and allows it to win without pro
   const ready = r.initAssetRouter();
   assert.equal(b.requests.length, 3);
   b.requests[2].succeed();
-  const state = await ready;
+  const state = await readyAfterEvents(r, ready);
   assert.equal(state.activeMirrorId, 'origin');
   assert.equal(state.mirrors[2].rttMs, 1);
   b.advance(20);
@@ -227,7 +227,7 @@ for (const [handicap, delay, leader] of [
     b.requests[0].succeed();
     b.advance(5);
     b.requests[1].succeed();
-    const state = await done;
+    const state = await readyAfterEvents(r, done);
     assert.equal(state.activeMirrorId, leader);
     assert.deepEqual(state.mirrors.map(m => m.rttMs), [250, 255, 8]);
     assert.equal(b.local.writes[0], CACHE);
@@ -241,7 +241,7 @@ test('forced reprobes bypass previous measurements, clear failures and keep one 
   const ready = r.initAssetRouter();
   b.requests[0].succeed();
   b.requests[1].succeed();
-  assert.equal((await ready).preferredMirrorId, 'backup');
+  assert.equal((await readyAfterEvents(r, ready)).preferredMirrorId, 'backup');
   b.advance(120);
   b.requests[2].fail();
   await flush();
@@ -260,6 +260,8 @@ test('forced reprobes bypass previous measurements, clear failures and keep one 
   await flush();
   assert.equal(b.local.writes.length > 0, true);
   b.requests[5].succeed();
+  await flush();
+  assert.deepEqual(b.delays(), []);
   const state = await retry;
   assert.deepEqual(state.rankedOrder, ['backup', 'edge', 'origin']);
   assert.deepEqual(state.mirrors.map(m => [m.rttMs, m.failures, m.demoted]), [
@@ -276,7 +278,7 @@ test('startup honors a pinned external mirror even if the initial probe window e
   const b = browser(t, { local: storage({ [PREF]: 'backup' }) });
   const ready = r.initAssetRouter({ waitAll: true, timeoutMs: 60 });
   b.advance(60);
-  const state = await ready;
+  const state = await readyAfterEvents(r, ready);
   assert.equal(state.preferredMirrorId, 'backup');
   assert.deepEqual(state.rankedOrder, ['backup', 'edge', 'origin']);
   b.advance(1400);
@@ -297,7 +299,7 @@ test('WebP-enabled mirrors receive the alternate probe and origin wins when both
   b.requests[2].fail();
   b.advance(121);
   b.requests[3].succeed();
-  const state = await ready;
+  const state = await readyAfterEvents(r, ready);
   assert.equal(state.losslessWebp, true);
   assert.equal(state.activeMirrorId, 'origin');
   assert.deepEqual(r.getAssetCandidates(png), [local + '?v=r7', png + '?v=r7']);
@@ -316,7 +318,7 @@ test('a finished recheck announces a new winner after overlapping delayed origin
 
   const first = r.initAssetRouter({ timeoutMs: 15 });
   b.advance(15);
-  assert.equal((await first).activeMirrorId, 'origin');
+  assert.equal((await readyAfterEvents(r, first)).activeMirrorId, 'origin');
   const second = r.reprobeAssetMirrors(30);
   const [firstMirror, firstOrigin, secondMirror, secondOrigin] = b.requests;
   b.advance(1);
@@ -347,7 +349,7 @@ test('a failed first response cannot win the startup race', async t => {
   assert.equal(r.getAssetRouterSnapshot().initialized, false);
   b.advance(42);
   b.requests[1].succeed();
-  assert.equal((await ready).activeMirrorId, 'backup');
+  assert.equal((await readyAfterEvents(r, ready)).activeMirrorId, 'backup');
   b.advance(120);
   b.requests[2].fail();
   await flush();
@@ -362,7 +364,7 @@ test('a worker with an Image shim but no window cannot initiate a WebP DOM check
   });
   globalThis.Image = class { constructor() { throw Error('unexpected browser request'); } };
   const r = await router(webpEnv);
-  assert.deepEqual(await r.initAssetRouter(), expectedOrigin);
+  assert.deepEqual(await readyAfterEvents(r, r.initAssetRouter()), expectedOrigin);
 });
 
 test('the origin is ranked during an in-progress manual probe as soon as it answers', async t => {
@@ -376,5 +378,5 @@ test('the origin is ranked during an in-progress manual probe as soon as it answ
   b.advance(6);
   b.requests[0].succeed();
   b.requests[1].fail();
-  assert.equal((await done).activeMirrorId, 'origin');
+  assert.equal((await readyAfterEvents(r, done)).activeMirrorId, 'origin');
 });

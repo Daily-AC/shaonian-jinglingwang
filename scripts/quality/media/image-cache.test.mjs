@@ -16,6 +16,13 @@ const loaded = (image, width = 320) => {
   image.succeed(width, 180);
 };
 
+// Each image and decode callback is driven by the test. Once the final
+// callback runs, no work should be occupying a decoder slot.
+async function assertDecoderIdle(cache) {
+  await flush();
+  assert.equal(cache.getAssetCacheStats().inflight, 0);
+}
+
 test('the decoder is inert without a browser and ignores missing keys or invalid image types', async (t) => {
   const { cache: c } = await mediaGraph();
   c.rememberDecodedImage(png, bitmap());
@@ -49,7 +56,9 @@ test('cached lookups normalize CDN, absolute and local URLs; only retrieval upda
   assert.deepEqual(c.getAssetCacheStats(), { ...empty, size: 1 });
   assert.equal(c.getDecodedImage('https://game.invalid/assets/maps/cloud.png#front'), pet);
   assert.equal(c.getDecodedImage(BACKUP + '/maps/other.png'), null);
-  assert.equal(await c.predecodeImage('/assets/maps/cloud.png?v=test'), pet);
+  const hot = c.predecodeImage('/assets/maps/cloud.png?v=test');
+  assert.deepEqual(b.urls(), [], 'a warm alias must not create another image request');
+  assert.equal(await hot, pet);
   assert.deepEqual(c.getAssetCacheStats(), { ...empty, size: 1, hits: 2, misses: 1, hitRate: 0.667 });
   assert.deepEqual(b.urls(), []);
   pet.complete = false;
@@ -62,18 +71,21 @@ test('cached lookups normalize CDN, absolute and local URLs; only retrieval upda
   const refreshed = c.predecodeImage(png);
   assert.equal(b.requests.length, 1);
   loaded(b.requests[0]);
+  await assertDecoderIdle(c);
   assert.equal(await refreshed, b.requests[0]);
   assert.deepEqual(c.getAssetCacheStats(), { ...empty, size: 1, hits: 2, misses: 3, hitRate: 0.4, decodeSuccesses: 1 });
 });
 
 test('registering, reading and warm hits refresh LRU position without growing beyond 160 images', async t => {
   const { cache: c } = await mediaGraph();
-  browser(t);
+  const b = browser(t);
   const path = i => './assets/ui/item-' + i + '.jpg';
   for (let i = 0; i < 160; ++i) c.rememberDecodedImage(path(i), bitmap());
   assert.equal(c.getAssetCacheStats().size, 160);
   assert.ok(c.getDecodedImage(path(0)));
-  assert.ok(await c.predecodeImage(path(1)));
+  const cached = c.predecodeImage(path(1));
+  assert.deepEqual(b.urls(), []);
+  assert.ok(await cached);
   const replacement = bitmap(640);
   c.rememberDecodedImage(path(2), replacement);
   assert.equal(c.hasDecodedImage(path(3)), true);
@@ -109,6 +121,7 @@ test('concurrent format aliases share an in-flight request until asynchronous de
   assert.equal(c.hasDecodedImage(png), false);
   assert.equal(c.predecodeImage(png), pending);
   decoder.resolve();
+  await assertDecoderIdle(c);
   assert.equal(await pending, img);
   assert.equal(c.hasDecodedImage(png), true);
   assert.deepEqual(c.getAssetCacheStats(), { ...empty, size: 1, decodeSuccesses: 1 });
@@ -120,12 +133,14 @@ test('a failed decode after a valid load still yields the browser bitmap; a zero
   const b = browser(t);
   const failed = c.predecodeImage(png);
   loaded(b.requests[0], 0);
+  await assertDecoderIdle(c);
   assert.equal(await failed, null);
   assert.equal(c.getAssetCacheStats().inflight, 0);
   const second = c.predecodeImage(png);
   assert.notEqual(second, failed);
   b.requests[1].decode = async () => { throw Error('No explicit decode support'); };
   loaded(b.requests[1]);
+  await assertDecoderIdle(c);
   assert.equal(await second, b.requests[1]);
   assert.equal(c.getDecodedImage(png), b.requests[1]);
   assert.deepEqual(c.getAssetCacheStats(), { ...empty, hits: 1, size: 1, decodeFailures: 1, decodeSuccesses: 1 });
@@ -151,6 +166,7 @@ for (const failure of ['fallback-load', 'fallback-decode', 'empty', 'unavailable
       loaded(img, failure === 'empty' ? 0 : 128);
     }
     const ok = failure.startsWith('fallback-');
+    await assertDecoderIdle(c);
     assert.equal(await pending, ok ? img : null);
     assert.equal(c.hasDecodedImage(png), ok);
     assert.equal(router.getAssetRouterSnapshot().mirrors[0].failures, 1);
@@ -166,9 +182,13 @@ test('batch decoding deduplicates aliases, filters non-images and respects two-w
   const b = browser(t);
   const direct = 'https://other.invalid/panel.GIF?size=small';
   assert.equal(await c.predecodeBatch([]), 0);
-  assert.equal(await c.predecodeBatch(['', 'intro.mp4', 'theme.mp3']), 0);
-  assert.equal(await c.predecodeImage('theme.mp3'), null);
-  assert.equal(await c.predecodeImage(''), null);
+  const rejectedBatch = c.predecodeBatch(['', 'intro.mp4', 'theme.mp3']);
+  const audio = c.predecodeImage('theme.mp3');
+  const blank = c.predecodeImage('');
+  assert.deepEqual(b.urls(), [], 'invalid media must not enter the decode queue');
+  assert.equal(await rejectedBatch, 0);
+  assert.equal(await audio, null);
+  assert.equal(await blank, null);
   const batch = c.predecodeBatch([
     '', 'intro.mp4', png, './assets/maps/cloud.webp', '/assets/maps/cloud.png?x=3',
     direct, 'https://other.invalid/panel.GIF#again', 'portrait.JPEG', 'scene.png.js',
@@ -179,6 +199,8 @@ test('batch decoding deduplicates aliases, filters non-images and respects two-w
   assert.deepEqual(b.urls(), [png, direct, 'portrait.JPEG']);
   loaded(b.requests[1]);
   loaded(b.requests[2]);
+  await assertDecoderIdle(c);
+  assert.deepEqual(b.urls(), [png, direct, 'portrait.JPEG']);
   assert.equal(await batch, 2);
   assert.equal(c.hasDecodedImage('https://other.invalid/panel.GIF#anchor'), true);
   assert.deepEqual(c.getAssetCacheStats(), { ...empty, size: 2, decodeSuccesses: 2, decodeFailures: 1 });
@@ -192,12 +214,14 @@ test('the default batch has four workers and zero requested workers still make p
   b.requests.slice(0, 4).forEach(img => loaded(img));
   await flush();
   loaded(b.requests[4]);
+  await assertDecoderIdle(c);
   assert.equal(await batch, 5);
   const serial = c.predecodeBatch(['f.png', 'g.png'], 0);
   assert.equal(b.requests.length, 6);
   loaded(b.requests[5]);
   await flush();
   loaded(b.requests[6]);
+  await assertDecoderIdle(c);
   assert.equal(await serial, 2);
 });
 
@@ -305,6 +329,7 @@ test('noncanonical external URLs never get a second request with their query rem
   const pending = c.predecodeImage(external);
   b.requests[0].fail();
   assert.deepEqual(b.urls(), [external]);
+  await assertDecoderIdle(c);
   assert.equal(await pending, null);
   const other = '  relative.jpg  ';
   c.rememberDecodedImage(other, bitmap());
@@ -325,6 +350,7 @@ test('retry decodes remain pending until the browser releases the local bitmap',
   assert.equal(c.hasDecodedImage(png), false);
   assert.equal(c.getAssetCacheStats().inflight, 1);
   decode.resolve();
+  await assertDecoderIdle(c);
   assert.equal(await pending, retry);
   assert.equal(c.getAssetCacheStats().inflight, 0);
   assert.equal(c.getDecodedImage(png), retry);

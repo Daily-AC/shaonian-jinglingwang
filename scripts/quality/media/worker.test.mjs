@@ -164,8 +164,10 @@ test('clearing local assets removes only the media prefix and sends a message to
   navigator.serviceWorker = { controller: {
     postMessage(msg, ports) { posted.push([msg, ports]); },
   } };
-  const result = b.app.clearAssetCache();
+  const done = t.mock.fn();
+  const result = b.app.clearAssetCache().then(done);
   await flush();
+  assert.equal(done.mock.callCount(), 0, 'the worker has not acknowledged the clear yet');
   assert.deepEqual(b.deleted, [MEDIA, 'snjlw-media-old']);
   for (const place of [b.local, b.session]) {
     assert.equal(place.getItem(READY), null);
@@ -176,6 +178,8 @@ test('clearing local assets removes only the media prefix and sends a message to
   assert.deepEqual(b.delays(), [1500]);
   const reply = receiver.port1.onmessage;
   reply({ data: { ok: true } });
+  await flush();
+  assert.equal(done.mock.callCount(), 1, 'the acknowledgement must release the caller');
   await result;
   assert.equal(receiver.port1.onmessage, null);
   assert.deepEqual(b.delays(), []);
@@ -207,12 +211,16 @@ for (const response of ['timeout', 'broken', 'empty', 'unsupported', 'unsupporte
         if (response === 'empty') channel.port1.onmessage({ data: undefined });
       },
     } };
-    const cleared = b.app.clearAssetCache();
+    const done = t.mock.fn();
+    const cleared = b.app.clearAssetCache().then(done);
     await flush();
     if (response === 'timeout') {
       assert.deepEqual(b.delays(), [1500]);
+      assert.equal(done.mock.callCount(), 0);
       b.advance(1500);
+      await flush();
     }
+    assert.equal(done.mock.callCount(), 1, 'cache clearing must complete after the terminal worker event');
     await cleared;
     assert.equal(posts, 1);
     assert.deepEqual(b.delays(), []);

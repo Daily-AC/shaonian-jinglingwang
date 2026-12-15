@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BACKUP, CACHE, CONFIG, EDGE, browser, cached, router, storage } from './browser.mjs';
+import { BACKUP, CACHE, CONFIG, EDGE, browser, cached, restoreCachedRouter, router, storage } from './browser.mjs';
 
 const imgPath = './assets/maps/cloud.png';
 const current = EDGE + '/maps/cloud.png?v=r7';
@@ -14,7 +14,7 @@ async function session(t, options = {}) {
   }) });
   const events = [];
   r.setAssetTelemetryHooks({ onFallback: entry => events.push(entry) });
-  await r.initAssetRouter();
+  await restoreCachedRouter(r, b);
   return { r, b, events };
 }
 
@@ -94,7 +94,7 @@ test('a local WebP retry survives the removal of its only mirror by another imag
   const b = browser(t, { local: storage({
     [CACHE]: cached({ sig: '|edge=' + EDGE, ranked: ['edge', 'origin'], webp: true, rtts: { edge: 3, origin: 4 } }),
   }) });
-  await r.initAssetRouter();
+  await restoreCachedRouter(r, b);
   const img = new b.Img(EDGE + '/maps/cloud.png');
   assert.equal(b.fire('error', img), 1);
   assert.equal(img.attr, './assets/maps/cloud.webp');

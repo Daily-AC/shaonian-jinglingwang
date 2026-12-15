@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CONFIG, EDGE, blocked, flush, storage } from './browser.mjs';
+import { CONFIG, EDGE, blocked, flush, readyAfterEvents, storage } from './browser.mjs';
 import { BYTES, MEDIA, READY, boot, entry, manifest, moon, movie, requestKey, site, tune, version } from './site.mjs';
 
 test('a map selects only actual sprite variants and safe NPC identifiers, preserving first appearance', async t => {
@@ -103,7 +103,7 @@ test('mirror WebP and original pathnames both count as hits; cache keys stay on 
   b.requests[2].fail();
   b.advance(121);
   b.requests[3].succeed();
-  await ready;
+  await readyAfterEvents(b.router, ready);
   b.entries.set(requestKey('./assets/ui/sign.webp'), null);
   assert.equal((await b.app.inspectCacheStats()).bootCached, 1);
   b.entries.delete(requestKey('./assets/ui/sign.webp'));

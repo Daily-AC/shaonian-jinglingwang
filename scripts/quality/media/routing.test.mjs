@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BACKUP, CONFIG, EDGE, browser, router } from './browser.mjs';
+import { BACKUP, CONFIG, EDGE, browser, readyAfterEvents, router } from './browser.mjs';
 
 const png = './assets/maps/cloud.png';
 const edgePng = EDGE + '/maps/cloud.png?v=r7';
@@ -204,7 +204,7 @@ test('only the terminal PNG extension can be upgraded', async (t) => {
   const b = browser(t);
   const ready = r.initAssetRouter();
   b.requests[0].succeed();
-  await ready;
+  await readyAfterEvents(r, ready);
   const path = './assets/maps/scene.png.png';
   assert.deepEqual(r.getAssetCandidates(path), ['./assets/maps/scene.png.webp', path]);
   assert.deepEqual(r.getAssetCandidates('./assets/maps/scene.png.jpg'), ['./assets/maps/scene.png.jpg']);

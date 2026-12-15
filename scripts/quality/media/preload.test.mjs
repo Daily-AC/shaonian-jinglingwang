@@ -211,6 +211,7 @@ test('a slow media response times out independently and leaves each outer signal
   b.advance(11999);
   assert.equal(b.calls.at(-1).init.signal.aborted, false);
   b.advance(1);
+  assert.equal(b.calls.at(-1).init.signal.aborted, true);
   const result = await request;
   assert.equal(source.signal.aborted, false);
   assert.equal(result.failedFiles, 1);
