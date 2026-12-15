@@ -192,7 +192,7 @@ export const PrologueCinema: React.FC<PrologueCinemaProps> = ({ onFinish, muted 
     setAct(nextAct);
   };
 
-  const fullLine = PROLOGUE_LINES[act] ?? '';
+  const fullLine = PROLOGUE_LINES[act];
   const isTyping = chars < fullLine.length;
 
   useEffect(() => {
@@ -918,7 +918,7 @@ export const ServerSelectScreen: React.FC<ServerSelectScreenProps> = ({
                           aria-label={`${displayStars}星热度，当前${onlineCount}人在线`}
                         >
                           {[0, 1, 2, 3, 4].map((i) => (
-                            <YellowStar key={i} filled={i < displayStars} size={14} />
+                            <YellowStar key={i} filled={i < displayStars} />
                           ))}
                         </span>
 
@@ -1070,6 +1070,33 @@ export const LoadingBarOverlay: React.FC<LoadingBarOverlayProps> = ({
 
 // ==================== 7. StarterSelectScreen (Step A 登记表 + Step B 三选一) ====================
 
+// Align each starter directly on its matching elemental marble pedestal in starter_pedestal_bg
+const STARTER_PEDESTALS: ReadonlyArray<{
+  id: StarterId;
+  leftPct: number;
+  auraCss: string;
+  evoChain: readonly string[];
+}> = [
+  {
+    id: 'huoxintu',
+    leftPct: 23.2,
+    auraCss: 'radial-gradient(circle, rgba(255, 138, 52, 0.52) 0%, rgba(255, 76, 36, 0.14) 55%, transparent 74%)',
+    evoChain: ['huoxintu', 'huoweitu', 'huobaotu'],
+  },
+  {
+    id: 'boboxiong',
+    leftPct: 50.0,
+    auraCss: 'radial-gradient(circle, rgba(72, 198, 255, 0.52) 0%, rgba(28, 128, 232, 0.14) 55%, transparent 74%)',
+    evoChain: ['boboxiong', 'bonaxiong', 'liebowang'],
+  },
+  {
+    id: 'youyalu',
+    leftPct: 76.8,
+    auraCss: 'radial-gradient(circle, rgba(96, 232, 86, 0.52) 0%, rgba(36, 168, 42, 0.14) 55%, transparent 74%)',
+    evoChain: ['youyalu', 'nenyelu', 'huaguanlu'],
+  },
+];
+
 export interface StarterSelectScreenProps {
   serverName: string;
   quwanId: string;
@@ -1091,7 +1118,8 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
   const [gender, setGender] = useState<'M' | 'F'>('M');
   const [name, setName] = useState<string>(RANDOM_TRAINER_NAMES[0]);
   const [stamped, setStamped] = useState(false);
-  const [starterId, setStarterId] = useState<StarterId>('huoxintu');
+  const [activePedestal, setActivePedestal] = useState(STARTER_PEDESTALS[0]);
+  const starterId = activePedestal.id;
   const [hoveredStarter, setHoveredStarter] = useState<StarterId | null>(null);
   const stampTimerRef = useRef<number | null>(null);
 
@@ -1108,8 +1136,8 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
   const rollRandomName = () => {
     audio.playSfx('click');
     const pool = RANDOM_TRAINER_NAMES.filter((n) => n !== name);
-    const next = pool[Math.floor(Math.random() * pool.length)] ?? RANDOM_TRAINER_NAMES[0];
-    setName(next);
+    // The fixed name list always leaves at least seven alternatives.
+    setName(pool[Math.floor(Math.random() * pool.length)]);
   };
 
   const handleSignAndProceed = () => {
@@ -1126,34 +1154,6 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
 
   const activeStarterSpec = getSpecies(starterId);
 
-  // Align each starter directly on its matching elemental marble pedestal in starter_pedestal_bg
-  const pedestalOrder: ReadonlyArray<{
-    id: StarterId;
-    leftPct: number;
-    auraCss: string;
-    evoChain: readonly string[];
-  }> = [
-    {
-      id: 'huoxintu',
-      leftPct: 23.2,
-      auraCss: 'radial-gradient(circle, rgba(255, 138, 52, 0.52) 0%, rgba(255, 76, 36, 0.14) 55%, transparent 74%)',
-      evoChain: ['huoxintu', 'huoweitu', 'huobaotu'],
-    },
-    {
-      id: 'boboxiong',
-      leftPct: 50.0,
-      auraCss: 'radial-gradient(circle, rgba(72, 198, 255, 0.52) 0%, rgba(28, 128, 232, 0.14) 55%, transparent 74%)',
-      evoChain: ['boboxiong', 'bonaxiong', 'liebowang'],
-    },
-    {
-      id: 'youyalu',
-      leftPct: 76.8,
-      auraCss: 'radial-gradient(circle, rgba(96, 232, 86, 0.52) 0%, rgba(36, 168, 42, 0.14) 55%, transparent 74%)',
-      evoChain: ['youyalu', 'nenyelu', 'huaguanlu'],
-    },
-  ];
-
-  const activePedestal = pedestalOrder.find((p) => p.id === starterId) ?? pedestalOrder[0];
   const activeCopy = STARTER_COPY[starterId];
   const activeBars = [
     { label: '体力', val: activeStarterSpec.baseStats.hp, color: '#5AE848' },
@@ -1211,7 +1211,7 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
 
         {/* Center Observatory Stage: 3 Living Starters Standing Directly on Their Painted Elemental Pedestals */}
         <div className="f13w-starter-arena" aria-label="三系初始精灵圣台">
-          {pedestalOrder.map((ped) => {
+          {STARTER_PEDESTALS.map((ped) => {
             const spec = getSpecies(ped.id);
             const elMeta = TYPE_META[spec.types[0]];
             const isSelected = starterId === ped.id;
@@ -1227,7 +1227,7 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
                 onMouseLeave={() => setHoveredStarter(null)}
                 onClick={() => {
                   audio.playSfx('click');
-                  setStarterId(ped.id);
+                  setActivePedestal(ped);
                 }}
               >
                 <span className="f13w-pedestal-crest">
@@ -1649,7 +1649,7 @@ export const StarterSelectScreen: React.FC<StarterSelectScreenProps> = ({
                       aria-label="随机取名"
                       style={{ padding: '0 14px', fontSize: 13, flexShrink: 0 }}
                     >
-                      <DiceIcon size={18} />
+                      <DiceIcon />
                       <span>随机</span>
                     </button>
                   </div>
