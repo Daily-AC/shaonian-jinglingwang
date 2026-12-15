@@ -52,6 +52,9 @@ interface EvoStageEntry {
   readonly isMega?: boolean;
 }
 
+const EVOLUTION_STAGES = [0, 1, 2, 3] as const;
+type StageIndex = (typeof EVOLUTION_STAGES)[number];
+
 interface StarterLineMeta {
   readonly id: StarterId;
   readonly typeLabel: string;
@@ -59,7 +62,7 @@ interface StarterLineMeta {
   readonly mood: string;
   readonly crestPath: string;
   readonly toneClass: 'fire' | 'water' | 'grass';
-  readonly evoLine: readonly EvoStageEntry[];
+  readonly evoLine: readonly [EvoStageEntry, EvoStageEntry, EvoStageEntry, EvoStageEntry];
 }
 
 const STARTER_LINES: readonly StarterLineMeta[] = [
@@ -173,7 +176,7 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
   onStageReady,
 }) => {
   const [selectedId, setSelectedId] = useState<StarterId>(initialStarter);
-  const [previewStageIdx, setPreviewStageIdx] = useState<number>(0);
+  const [previewStageIdx, setPreviewStageIdx] = useState<StageIndex>(0);
   const [confirming, setConfirming] = useState(false);
   const [quality, setQuality] = useState<V2QualityState>(() => getV2QualityState());
 
@@ -227,7 +230,7 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
 
   const activeLine = STARTER_BY_ID[selectedId];
   const baseSpecies = getSpecies(selectedId);
-  const activeEvoEntry = activeLine.evoLine[previewStageIdx] ?? activeLine.evoLine[0];
+  const activeEvoEntry = activeLine.evoLine[previewStageIdx];
   const previewSpecies = getSpecies(activeEvoEntry.speciesId);
 
   const handleSelectStarter = useCallback(
@@ -251,7 +254,7 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
   );
 
   const handlePreviewEvo = useCallback(
-    (stageIdx: number) => {
+    (stageIdx: StageIndex) => {
       if (confirmLockRef.current) return;
       try {
         audio.playSfx('click');
@@ -372,7 +375,8 @@ export const StarterSelectV2: React.FC<StarterSelectV2Props> = ({
 
           {/* Right: Clickable 4-Stage Evolution Chain Medallions */}
           <div className="v2-cer-evo-chain" role="tablist" aria-label="进化形态预览">
-            {activeLine.evoLine.map((stage, idx) => {
+            {EVOLUTION_STAGES.map((idx) => {
+              const stage = activeLine.evoLine[idx];
               const stageSpec = getSpecies(stage.speciesId);
               const isStageActive = previewStageIdx === idx;
               return (

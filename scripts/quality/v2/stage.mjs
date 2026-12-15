@@ -61,3 +61,21 @@ export function mountSplashLiveFx(...layers){
     triggerBurst(){state.sparkles.push(1);},destroy(){state.destroyed++;},
   };
 }
+
+export const STARTER_PEDESTAL_ANCHORS = {
+  huoxintu:{x:299,y:519},boboxiong:{x:641,y:521},youyalu:{x:981,y:519},
+};
+export async function mountProloguePixi(opts){
+  state.stages.push(opts);
+  if(state.delay)await state.delay;
+  opts.onBackendReady('webgl');
+  return {
+    destroy(){state.destroyed++;},
+    setQuality(q){state.motion.push(q);},
+    setAct(i){state.selected.push(i);},
+    setActiveStarter(id){state.selected.push(id);},
+    pulseEvoSwitch(id){state.sparkles.push(id);},
+    async playPactCelebration(id){state.requests.push(id);await state.celebration;},
+  };
+}
+export const mountStarterCeremonyPixi=mountProloguePixi;
