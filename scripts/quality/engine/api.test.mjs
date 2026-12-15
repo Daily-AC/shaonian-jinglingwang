@@ -36,6 +36,11 @@ function capture(t) {
     reply = response;
     const result = await call();
     assert.equal(calls.length, 1, url);
+    if (url.startsWith('/api/actions/festival/')) {
+      assert.ok(calls[0].signal instanceof AbortSignal);
+      assert.equal(calls[0].signal.aborted, false);
+      extra = { ...extra, signal: calls[0].signal };
+    }
     assert.deepEqual(
       calls.pop(),
       {
@@ -536,4 +541,27 @@ test('foreign error markers cannot manufacture a save conflict or replace a heal
   } finally {
     off();
   }
+});
+
+test('the room request deadline also cancels a stalled score or frame change without leaking a timer after success', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const signals = [];
+  t.mock.method(globalThis, 'fetch', async (_url, { signal }) => {
+    signals.push(signal);
+    if (signals.length === 1) return Response.json({ ok: true });
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+  });
+  const slot = { slotIndex: 1, expectedVersion: 2 };
+  await api.setFestivalPhoto(slot, { action: 'remove' });
+  const pending = [
+    api.finishFestivalPlay(slot, { kind: 'song', street: 0, variation: 1, petUid: 'test', rounds: [] }),
+    api.setFestivalPhoto(slot, { action: 'remove' }),
+    api.setFestivalPhoto(slot, { action: 'hang', street: 0, gameId: 'room' }),
+  ];
+  t.mock.timers.tick(9999);
+  assert.deepEqual(signals.map(s => s.aborted), [false, false, false, false]);
+  const errors = pending.map(request => assert.rejects(request, error => api.isApiError(error) && error.code === 'NETWORK_ERROR'));
+  t.mock.timers.tick(1);
+  assert.deepEqual(signals.map(s => s.aborted), [false, true, true, true]);
+  await Promise.all(errors);
 });

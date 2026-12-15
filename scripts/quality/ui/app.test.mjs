@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { registerHooks } from 'node:module';
 import { act, all, click, clock, key, mount, one, unmount } from '../dom.mjs';
+import { createSpriteInstance } from '../../../src/engine/core.ts';
+import { button, choose } from '../menus/kit.mjs';
 import { createFreshSave } from '../../../src/engine/save.ts';
 import { audio } from '../../../src/engine/audio.ts';
 import { ApiError } from '../../../src/engine/api.ts';
@@ -26,6 +28,9 @@ const swap=registerHooks({
     if(ctx.parentURL===appURL && (specifier==='./features/lantern/Festival.tsx' || specifier==='./features/lantern/HomePhoto.tsx')){
       const component=specifier.split('/').at(-1).split('.')[0];
       return next(new URL('./app-late.mjs?component='+component,import.meta.url).href,ctx);
+    }
+    if(ctx.parentURL===appURL+'?duet' && isolated.has(specifier) && specifier!=='./features/lantern/Festival.tsx'){
+      return next(new URL('./app-boundary.mjs', import.meta.url).href,ctx);
     }
     if((ctx.parentURL===appURL||ctx.parentURL===appURL+'?fixture')&&isolated.has(specifier))return next(new URL('./app-boundary.mjs', import.meta.url).href,ctx);
     return next(specifier,ctx);
@@ -481,4 +486,97 @@ test('a newer server receipt at the cottage is usable even when all modals are c
   assert.equal(child.photo.conflict, false);
   assert.equal(all('.sguard-gh-conflict-btn').length, 0);
   assert.ok(one('.festival-door'));
+});
+
+async function startWinningRoom(t) {
+  const { default: component } = await import(appURL + '?duet');
+  const q = await start(t, { component });
+  q.slots[0].storage = [{ ...createSpriteInstance('bobo', 8, { crownTarget: 2, isShiny: false }), nickname: '小浪' }];
+  q.slots[0].flags.windchimeFestival = JSON.stringify({ ...book, photo: { street: 1, pair } });
+  await q.world();
+  const pin = Promise.withResolvers();
+  const posted = [];
+  const next = globalThis.fetch;
+  const room = { code: '671235', gameId: 'game-1', seed: 0, side: 0, phase: 'won', members: pair,
+    moves: [[1, 0], [2, 1], [0, 2]], pending: [null, null], rematchReady: [false, false] };
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/api/lantern/room') return Response.json({ ok: true, room });
+    if (url !== '/api/actions/festival/photo') return next(url, options);
+    const body = JSON.parse(options.body);
+    const save = structuredClone(child.world.save);
+    save.flags.windchimeFestival = JSON.stringify(book);
+    posted.push(body);
+    options.signal?.addEventListener('abort', () => pin.reject(new DOMException('cancelled', 'AbortError')), { once: true });
+    const result = await pin.promise;
+    if (result === 'failed') return Response.json({ error: 'PHOTO_REJECTED', message: '没有挂好' }, { status: 400 });
+    return Response.json({ ok: true, slotIndex: body.slotIndex, version: body.expectedVersion + 1, save, result: { hung: true } });
+  });
+  t.mock.method(HTMLCanvasElement.prototype, 'getContext', () => ({ clearRect() {} }));
+  const previous = { Image, requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame };
+  t.after(() => { Object.assign(globalThis, previous); });
+  globalThis.Image = class { set src(_value) { queueMicrotask(() => this.onload?.()); } };
+  globalThis.requestAnimationFrame = () => 41;
+  globalThis.cancelAnimationFrame = () => {};
+  window.matchMedia = query => ({ matches: query.includes('reduced-motion'), media: query });
+  await press(() => one('.festival-door').click());
+  for (let i = 0; i < 100 && !all('.lf-menu button').length; i++) await flush();
+  choose('双人守灯'); await flush();
+  const action = one('[data-hang-photo]');
+  act(() => { action.click(); action.click(); });
+  await flush();
+  assert.deepEqual(posted, [{ action: 'hang', gameId: room.gameId, street: 0, slotIndex: 0, expectedVersion: 7 }]);
+  assert.equal(action.textContent, '正在挂好…');
+  return { ...q, pin, posted };
+}
+
+test('a pending duet portrait cannot be left by button or keyboard before a subsequent storage release', async t => {
+  const { pin, posted } = await startWinningRoom(t);
+  assert.equal(button('暂离').disabled, true);
+  choose('暂离');
+  assert.equal(key('Escape'), true);
+  key('p');
+  await flush();
+  assert.equal(one('[data-lantern-view]').dataset.lanternView, 'duet');
+  assert.equal(child.world.disabled, true);
+  assert.equal(all('.lf-frame, .festival-door, .party-hd-backdrop').length, 0);
+  await press(() => pin.resolve('ok'));
+  assert.equal(button('暂离').disabled, false);
+  assert.equal(button('已挂在小屋').disabled, true);
+  choose('暂离'); await flush();
+  choose('回到岛上'); await flush();
+  assert.equal(child.world.disabled, false);
+  assert.equal(child.photo.photo.street, 0);
+  await press(() => child.home.onOpenModal({ kind: 'party' }));
+  for (let i = 0; i < 100 && !all('[title^="打开精灵仓库"]').length; i++) await flush();
+  choose(/^打开精灵仓库/);
+  choose(/^小浪/); choose('爱心放生'); choose('确认放生');
+  await flush();
+  assert.equal(child.world.save.storage.length, 0);
+  assert.equal(child.world.save.v3.releasedCount, 1);
+  assert.deepEqual(JSON.parse(child.world.save.flags.windchimeFestival).photo, book.photo);
+  assert.equal(posted.length, 1);
+});
+
+test('an unsuccessful portrait request unlocks the street and leaves the old photo in place', async t => {
+  const { pin } = await startWinningRoom(t);
+  await press(() => pin.resolve('failed'));
+  assert.equal(button('暂离').disabled, false);
+  assert.equal(button('替换小屋合照').disabled, false);
+  key('Escape');
+  assert.equal(one('[data-lantern-view]').dataset.lanternView, 'street');
+  key('Escape');
+  assert.equal(child.photo.photo.street, 1);
+});
+
+test('a stalled photo unlocks the street after the room deadline and never replaces the frame on failure', async t => {
+  const { tick, posted } = await startWinningRoom(t);
+  tick(9999); await flush();
+  assert.equal(button('暂离').disabled, true);
+  tick(1); await flush();
+  assert.equal(button('暂离').disabled, false);
+  assert.equal(one('[data-hang-photo]').textContent, '替换小屋合照');
+  assert.equal(posted.length, 1);
+  choose('暂离'); await flush();
+  choose('回到岛上'); await flush();
+  assert.equal(child.photo.photo.street, 1);
 });

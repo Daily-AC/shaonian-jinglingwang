@@ -19,6 +19,7 @@ interface Props {
   version?: number;
   photo?: FestivalPhoto;
   bridge: AuthoritativeActionBridge;
+  onPhotoPending: (pending: boolean) => void;
   onSessionError: (error: ApiError) => void;
   uid: string;
   companion: Portrait;
@@ -69,6 +70,7 @@ export function Duet({
   slotIndex,
   version,
   bridge,
+  onPhotoPending,
   photo,
   onSessionError,
   uid,
@@ -108,10 +110,15 @@ export function Duet({
       );
     });
   const pin = (gameId: string) => runLocked(async () => {
-    const saved = await bridge.run((slot) =>
-      setFestivalPhoto(slot, { action: 'hang', gameId, street }),
-    );
-    if (saved?.result.hung) audio.playSfx('badge');
+    onPhotoPending(true);
+    try {
+      const saved = await bridge.run((slot) =>
+        setFestivalPhoto(slot, { action: 'hang', gameId, street }),
+      );
+      if (saved?.result.hung) audio.playSfx('badge');
+    } finally {
+      onPhotoPending(false);
+    }
   });
   useEffect(() => {
     if (leaving && !busy) {

@@ -750,25 +750,42 @@ export function fetchGlobalLeaderboards(
 function postAuthoritativeAction<TReq, TResult>(
   path: string,
   req: TReq,
+  signal?: AbortSignal,
 ): Promise<AuthoritativeActionResponse<TResult>> {
   return requestJson<AuthoritativeActionResponse<TResult>>(path, {
     method: 'POST',
     body: JSON.stringify(req),
+    ...(signal && { signal }),
   });
+}
+
+// The festival keeps its exits locked until a write settles. Put the same
+// bound on these requests as on the room connection, including body reads.
+async function postFestivalAction<TResult>(
+  path: string,
+  request: unknown,
+): Promise<AuthoritativeActionResponse<TResult>> {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), 10_000);
+  try {
+    return await postAuthoritativeAction<unknown, TResult>(path, request, controller.signal);
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
 }
 
 export function setFestivalPhoto(
   slot: { slotIndex: 0 | 1 | 2; expectedVersion?: number },
   choice: import('../../shared/festival.ts').PhotoChoice,
 ): Promise<AuthoritativeActionResponse<{ hung: boolean }>> {
-  return postAuthoritativeAction('/api/actions/festival/photo', { ...slot, ...choice });
+  return postFestivalAction('/api/actions/festival/photo', { ...slot, ...choice });
 }
 
 export function finishFestivalPlay(
   slot: { slotIndex: 0 | 1 | 2; expectedVersion?: number },
   play: import('../../shared/festival.ts').FestivalPlay,
 ): Promise<AuthoritativeActionResponse<import('../../shared/festival.ts').FestivalResult>> {
-  return postAuthoritativeAction('/api/actions/festival/play', { ...slot, play });
+  return postFestivalAction('/api/actions/festival/play', { ...slot, play });
 }
 
 export function actionShopBuyItem(

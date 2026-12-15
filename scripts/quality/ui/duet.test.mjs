@@ -19,7 +19,7 @@ const perform=fn=>act(async()=>{fn();});
 const tap=name=>perform(()=>label(name).click());
 const message=()=>one('.lf-duet p').textContent;
 async function setup(t,room=null){
-  const signals=[],moves=[],doors=[],selected=[],batches=[],copies=[];
+  const signals=[],moves=[],doors=[],selected=[],batches=[],copies=[],pending=[];
   const tick=clock(t);
   await selectSlotForEffects(1,Promise.resolve({slotIndex:1,version:46}));
   const state={room,fail:false,photoResult:{result:{hung:true}},refuseCopy:false};
@@ -42,12 +42,12 @@ async function setup(t,room=null){
   });
   const bridge={run:async action=>{await action({slotIndex:1,expectedVersion:46});return state.photoResult;}};
   const update=mount(Duet,{
-    slotIndex:1,version:46,street:1,bridge,onSessionError:()=>assert.fail('unexpected expired session'),
+    slotIndex:1,version:46,street:1,bridge,onPhotoPending:value=>pending.push(value),onSessionError:()=>assert.fail('unexpected expired session'),
     uid:'traveler',companion:first,sound:n=>signals.push(n),selectPet:()=>selected.push('pick'),back:()=>doors.push('back'),
   });
   await perform(()=>{});
   const poll=async room=>{state.room=room;await perform(()=>window.dispatchEvent(new Event('online')));};
-  return {state,update,tick,batches,doors,selected,signals,moves,copies,poll,bridge};
+  return {state,update,tick,batches,pending,doors,selected,signals,moves,copies,poll,bridge};
 }
 
 test('room creation shows the code only after confirmation, supports manual copying, and leaves once',async t=>{
@@ -164,15 +164,18 @@ test('only an exact portrait match marks a picture as already hung and an in-fli
   const pin=label('替换小屋合照');
   await perform(()=>{pin.click();pin.click();});
   assert.equal(label('正在挂好…').disabled,true);
+  assert.deepEqual(q.pending,[true]);
   assert.equal(label('再来一局').disabled,true);
   assert.equal(label('离开房间').disabled,true);
   await perform(()=>settle({result:{hung:true}}));
   assert.deepEqual(q.batches,[{slotIndex:1,expectedVersion:46,action:'hang',street:1,gameId:won.gameId}]);
   assert.deepEqual(q.signals,['victoryFanfare','badge']);
+  assert.deepEqual(q.pending,[true,false]);
   q.state.photoResult=null;
   await tap('替换小屋合照');assert.equal(q.signals.length,2);
   q.state.photoResult={result:{hung:false}};
   await tap('替换小屋合照');assert.equal(q.signals.length,2);
+  assert.deepEqual(q.pending,[true,false,true,false,true,false]);
   await tap('离开房间');assert.deepEqual(q.doors,['back']);
 });
 

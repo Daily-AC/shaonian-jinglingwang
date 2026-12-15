@@ -112,6 +112,13 @@ export function Festival({
   const [performed, setPerformed] = useState<FestivalPlay | null>(null);
   const [receipt, setReceipt] = useState<FestivalResult | null>(null);
   const settling = useRef(false);
+  const [photoPending, setPhotoPending] = useState(false);
+  // A photo write returns the whole save. Keep the same synchronous guard
+  // as a score receipt until that snapshot has been applied or rejected.
+  const onPhotoPending = (pending: boolean) => {
+    settling.current = pending;
+    setPhotoPending(pending);
+  };
   const beforeRun = useRef<SaveSlot | null>(null);
   const live = useRef(true);
   useEffect(() => {
@@ -268,7 +275,7 @@ export function Festival({
             <button
               className="lf-link"
               onClick={close}
-              disabled={view === 'pending'}
+              disabled={view === 'pending' || photoPending}
               hidden={view === 'encore'}
             >
               {showMenu && !choosing ? (
@@ -434,6 +441,7 @@ export function Festival({
               <Duet
                 photo={book.photo}
                 bridge={bridge}
+                onPhotoPending={onPhotoPending}
                 onSessionError={onSessionError}
                 slotIndex={save.slotIndex}
                 version={version}
