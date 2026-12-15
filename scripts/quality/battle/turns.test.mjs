@@ -32,7 +32,7 @@ for (const classic of [false, true]) {
       { props: { inventory: {} } },
     ]) {
       await launch({ ...spec, classic });
-      assert.equal(document.querySelector('[data-wild-choice]'), null, JSON.stringify(spec));
+      assert.ok(!document.querySelector('[data-wild-choice]'), JSON.stringify(spec));
     }
   });
 
@@ -75,7 +75,7 @@ for (const classic of [false, true]) {
         assert.equal(one('.battle-hd-item-tab.is-active').textContent, '精灵球');
         assert.match(one('.battle-hd-item-card').textContent, /普通精灵球/);
       } else one('[data-v2-bag-item=ball_normal]');
-      assert.equal(document.querySelector('[data-wild-choice]'), null);
+      assert.ok(!document.querySelector('[data-wild-choice]'));
       assert.equal(key('Escape'), true);
       one(balls);
       await attack(classic);
@@ -146,13 +146,13 @@ for (const classic of [false, true]) {
       await attack(classic);
       await until(() => ready(classic), 'capture lesson');
       assert.equal(hp(classic), 1);
-      assert.equal(document.querySelector('[data-wild-choice]'), null);
+      assert.ok(!document.querySelector('[data-wild-choice]'));
       await launch({ classic, level: 5, foeLevel: 70, foeSkill: 'xuqi', skill: 'zhuangji' });
       await press(gentle);
       await attack(classic);
       await until(() => ready(classic), 'new command');
       one(gentle);
-      assert.equal(document.querySelector(cancel), null);
+      assert.ok(!document.querySelector(cancel));
     },
   );
 }

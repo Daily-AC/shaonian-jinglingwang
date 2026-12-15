@@ -32,7 +32,7 @@ test('an HD throw waits for its receipt, then honors a skip during timeline init
   assert.equal(narration(), '正在记录新伙伴，请稍等…');
   assert.deepEqual(submitted.consumedItems, { ball_normal: 1 });
   assert.equal(submitted.caughtSprite.uid, target.uid);
-  assert.equal(document.querySelector('[data-v2-outcome]'), null);
+  assert.ok(!document.querySelector('[data-v2-outcome]'));
   await act(async () => {
     receipt.resolve({
       dismiss() {
@@ -127,7 +127,7 @@ test('the lesson badge and actual roll agree at and beyond the 65% threshold, ev
       );
       assert.equal(display.attacks.length, 1);
       assert.equal(display.attacks[0].attackerSide, 'enemy');
-      assert.equal(document.querySelector('[data-v2-outcome]'), null);
+      assert.ok(!document.querySelector('[data-v2-outcome]'));
     }
   }
 });
@@ -147,7 +147,10 @@ test('the classic bag still lets the opponent answer an unsuccessful throw', asy
 test('a classic heavy hit uses a short dim flash only when shaking is enabled', async (t) => {
   const { tick } = environment(t);
   for (const enabled of [true, false]) {
-    await launch({ classic: true, props: { screenShakeEnabled: enabled } });
+    const { update } = await launch({ classic: true, props: { screenShakeEnabled: !enabled } });
+    await act(async () => {
+      update({ screenShakeEnabled: enabled });
+    });
     const seen = new Set(),
       dialogue = [];
     await press('[data-wild-choice=gentle]');
@@ -156,7 +159,10 @@ test('a classic heavy hit uses a short dim flash only when shaking is enabled', 
       const overlay = all('div').find(
         (el) => el.style.background === 'rgb(255, 247, 219)' && el.style.pointerEvents === 'none',
       );
-      if (overlay) seen.add(overlay.style.opacity);
+      if (overlay) {
+        assert.equal(overlay.style.position, 'absolute');
+        seen.add(overlay.style.opacity);
+      }
       dialogue.push(document.body.textContent);
       if (document.querySelector('[data-wild-choice=balls]')) break;
       await tick(480);
