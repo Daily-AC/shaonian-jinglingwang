@@ -45,6 +45,9 @@ test('unreadable history becomes a new, unshared album', () => {
   ]) {
     assert.deepEqual(read(bad), empty, JSON.stringify(bad));
   }
+  // JSON.parse would silently coerce an array with a single JSON string.
+  assert.deepEqual(festivalProgress({ flags: { windchimeFestival: [JSON.stringify(history)] } }), empty);
+  assert.deepEqual(read({ ...history, companions: ['huoxintu', []] }), empty);
   const a = read(undefined);
   a.companions.push('pet');
   a.songs[0] = 1;
@@ -180,4 +183,5 @@ test('a miss restarts only its phrase; missing and extra taps cannot be scored',
   assert.equal(scoreSong({ ...song, rounds: [a, b, c.slice(0, -1)] }), 0);
   assert.equal(scoreSong({ ...song, rounds: [a, [1, 2, 0, 1], c] }), 0);
   assert.equal(scoreSong({ ...song, rounds: [[...a, 2], b, c] }), 0);
+  assert.equal(scoreSong({ ...song, rounds: [[...a, 2, ...a], b, c] }), 0);
 });

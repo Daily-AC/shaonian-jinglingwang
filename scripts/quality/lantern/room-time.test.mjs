@@ -71,38 +71,91 @@ test('expired entry requests cannot resurrect an abandoned game before their tim
   assert.notEqual(fresh.gameId, room.gameId);
 });
 
+function allowDraws(t, codes, seeds) {
+  const draw = crypto.randomInt;
+  t.after(() => {
+    crypto.randomInt = draw;
+    syncBuiltinESMExports();
+  });
+  crypto.randomInt = (min, max) => {
+    if (min === 1) {
+      assert.equal(max, 2 ** 32);
+      assert.ok(seeds.length > 0);
+      return seeds.shift();
+    }
+    assert.equal(min, 100000);
+    assert.equal(max, 1000000);
+    assert.ok(codes.length > 0, 'ran out of unreserved room codes');
+    return codes.shift();
+  };
+  syncBuiltinESMExports();
+}
+
 test('a roll matching an existing code must redraw, with the entire published range reachable', (t) => {
   const { trainer } = fixture(t);
   const a = trainer(1);
   const b = trainer(2);
-  const codes = [100000, 100000, 999999];
-  const seeds = [1, 0xffff_ffff];
-  const draw = crypto.randomInt;
-  try {
-    crypto.randomInt = (min, max) => {
-      if (min === 1) {
-        assert.equal(max, 2 ** 32);
-        assert.ok(seeds.length > 0);
-        return seeds.shift();
-      }
-      assert.equal(min, 100000);
-      assert.equal(max, 1000000);
-      assert.ok(codes.length > 0);
-      return codes.shift();
-    };
-    syncBuiltinESMExports();
-    const one = a.host();
-    const two = b.host();
-    assert.deepEqual([one.code, one.seed], ['100000', 1]);
-    assert.deepEqual([two.code, two.seed], ['999999', 0xffff_ffff]);
-    assert.deepEqual(a.send(), one);
-    assert.deepEqual(b.send(), two);
-    assert.deepEqual(codes, []);
-    assert.deepEqual(seeds, []);
-  } finally {
-    crypto.randomInt = draw;
-    syncBuiltinESMExports();
-  }
+  allowDraws(t, [100000, 100000, 999999], [1, 0xffff_ffff]);
+  const one = a.host();
+  const two = b.host();
+  assert.deepEqual([one.code, one.seed], ['100000', 1]);
+  assert.deepEqual([two.code, two.seed], ['999999', 0xffff_ffff]);
+  assert.deepEqual(a.send(), one);
+  assert.deepEqual(b.send(), two);
+});
+
+test('expired codes are available immediately after the first poll, even without the periodic sweep', (t) => {
+  const { trainer, tick } = fixture(t);
+  const a = trainer(1);
+  const b = trainer(2);
+  allowDraws(t, [101010, 101010], [5, 6]);
+  const first = a.host();
+  tick(IDLE);
+  assert.equal(a.send(), null);
+  assert.equal(b.host().code, first.code);
+});
+
+test('a late poll after an automatic eviction cannot delete a new game that reused the code', (t) => {
+  let sweep;
+  t.mock.method(globalThis, 'setInterval', (callback) => {
+    sweep = callback;
+    return { unref() {} };
+  });
+  t.mock.method(globalThis, 'clearInterval', () => {});
+  const { trainer, tick } = fixture(t);
+  const a = trainer(1);
+  const b = trainer(2);
+  allowDraws(t, [202020, 202020], [10, 11]);
+  const before = a.host();
+  tick(IDLE);
+  sweep();
+  const now = b.host();
+  assert.equal(now.code, before.code);
+  assert.notEqual(now.gameId, before.gameId);
+  assert.equal(a.send(), null);
+  assert.deepEqual(b.send(), now);
+});
+
+test('after a partner leaves, starting over frees the old room and invalidates its moves', (t) => {
+  const f = fixture(t);
+  allowDraws(t, [303030, 303030], [12, 13]);
+  const { a, b, room } = f.duo();
+  assert.equal(b.send(leave(room)), null);
+  const next = a.host('fresh-room-02');
+  assert.equal(next.code, room.code);
+  assert.notEqual(next.gameId, room.gameId);
+  rejects(() => a.send(choose(room, 0)), 'LANTERN_CHANGED');
+  assert.deepEqual(a.send(), next);
+});
+
+test('closing the service immediately revokes unexpired victory receipts', (t) => {
+  const { rooms, duo } = fixture(t);
+  const match = duo();
+  const result = finish(match);
+  assert.ok(match.a.won(result));
+  rooms.dispose();
+  assert.equal(match.a.won(result), false);
+  assert.equal(match.b.pair(result), null);
 });
 
 test('full pools preserve live rooms, and a new request reclaims exactly expired seats', (t) => {
