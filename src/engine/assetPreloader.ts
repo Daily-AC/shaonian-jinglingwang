@@ -1107,6 +1107,7 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
       if (cancelled || !cache) return;
 
       const cachedPathnames = await readCachedPathnames(cache);
+      if (cancelled) return;
       const prevEntryBytes = readCachedEntryBytes();
       const missing: AssetManifestEntry[] = [];
       for (const entry of manifest.entries) {
@@ -1156,10 +1157,12 @@ export function startIdleMultiplayerWarmup(opts?: { concurrency?: number }): () 
 
       await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 
+      // A cache clear may have cancelled a worker during its idle yield.
+      if (cancelled) return;
       if (verifiedBytes.size > 0) {
         saveCachedEntryBytes(verifiedBytes);
       }
-      if (!cancelled && (writeFailed || failures === 0)) {
+      if (writeFailed || failures === 0) {
         setPackReadyMarker('multiplayer', writeFailed ? null : manifest.version);
       }
     } finally {
