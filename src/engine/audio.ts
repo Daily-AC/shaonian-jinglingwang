@@ -415,9 +415,70 @@ export class AudioEngine {
   }>();
   private failedUrls = new Set<string>();
   private warmHtmlAudioByUrl = new Map<string, HTMLAudioElement>();
+  private blobUrlBySourceUrl = new Map<string, string>();
+  private blobFetchBySourceUrl = new Map<string, Promise<string | null>>();
   private warmedBgmRequested = false;
   private htmlPlayToken = 0;
   private recentSfxLog: AnySfxId[] = [];
+
+  private canUseBlobBgmCache(): boolean {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
+    const proto = window.location?.protocol ?? '';
+    return proto === 'http:' || proto === 'https:';
+  }
+
+  /**
+   * Fetch a BGM MP3 once as a normal HTTP 200 (cacheable by Qiniu CDN + SW `snjlw-media-v1`)
+   * and turn it into an in-memory `blob:` URL so repeated battle/map switches never trigger
+   * uncacheable HTTP 206 Range refetch storms against origin.
+   */
+  private ensureBlobBgmCached(targetUrl: string): Promise<string | null> {
+    const existing = this.blobUrlBySourceUrl.get(targetUrl);
+    if (existing) return Promise.resolve(existing);
+    const inflight = this.blobFetchBySourceUrl.get(targetUrl);
+    if (inflight) return inflight;
+    if (!this.canUseBlobBgmCache()) return Promise.resolve(null);
+
+    const task = (async (): Promise<string | null> => {
+      try {
+        const res = await fetch(targetUrl, { method: 'GET', cache: 'force-cache' });
+        if (!res.ok) return null;
+        const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) return null;
+        const blob = await res.blob();
+        if (!blob || blob.size <= 0) return null;
+        const blobUrl = URL.createObjectURL(blob);
+        this.blobUrlBySourceUrl.set(targetUrl, blobUrl);
+        recordAssetLoadSuccess(targetUrl);
+        if (
+          this.bgmSource === 'original' &&
+          typeof Audio !== 'undefined' &&
+          this.activeHtmlUrl !== targetUrl &&
+          !this.warmHtmlAudioByUrl.has(targetUrl)
+        ) {
+          try {
+            const warmEl = new Audio(blobUrl);
+            warmEl.loop = true;
+            warmEl.preload = 'auto';
+            warmEl.volume = 0;
+            warmEl.load();
+            this.warmHtmlAudioByUrl.set(targetUrl, warmEl);
+          } catch {
+            // Ignore warm element error; blob URL remains cached for playBgm
+          }
+        }
+        return blobUrl;
+      } catch {
+        return null;
+      } finally {
+        this.blobFetchBySourceUrl.delete(targetUrl);
+      }
+    })();
+
+    this.blobFetchBySourceUrl.set(targetUrl, task);
+    return task;
+  }
 
   /**
    * Pre-buffer high-priority BGM MP3 elements (battle / boss / town) silently in memory
@@ -433,8 +494,15 @@ export class AudioEngine {
       if (!targetUrl || this.warmHtmlAudioByUrl.has(targetUrl) || this.activeHtmlUrl === targetUrl) {
         continue;
       }
+      // In real browsers, fetch once via HTTP 200 -> Blob URL instead of firing uncacheable HTTP 206 Range probes.
+      const cachedBlobUrl = this.blobUrlBySourceUrl.get(targetUrl);
+      if (this.canUseBlobBgmCache() && !cachedBlobUrl) {
+        void this.ensureBlobBgmCached(targetUrl);
+        continue;
+      }
+      const mediaSrc = cachedBlobUrl ?? targetUrl;
       try {
-        const el = new Audio(targetUrl);
+        const el = new Audio(mediaSrc);
         el.loop = true;
         el.preload = 'auto';
         el.volume = 0;
@@ -897,6 +965,10 @@ export class AudioEngine {
       this.fadeOutSynthBgm(fadeSec);
       this.fadeOutActiveHtmlAudio(fadeSec);
 
+      if (this.canUseBlobBgmCache() && !this.blobUrlBySourceUrl.has(targetUrl)) {
+        void this.ensureBlobBgmCached(targetUrl);
+      }
+
       let el: HTMLAudioElement;
       const warmedEl = this.warmHtmlAudioByUrl.get(targetUrl);
       const isWarmReady = Boolean(warmedEl && !warmedEl.error && warmedEl.readyState >= 1);
@@ -912,7 +984,8 @@ export class AudioEngine {
         }
       } else {
         try {
-          el = new Audio(targetUrl);
+          const mediaSrc = this.blobUrlBySourceUrl.get(targetUrl) ?? targetUrl;
+          el = new Audio(mediaSrc);
           el.loop = true;
           el.preload = 'auto';
           el.volume = 0;

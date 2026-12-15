@@ -1,10 +1,18 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { registerAssetServiceWorker } from './engine/assetPreloader.ts';
-import { initPerfProfile } from './engine/perfProfile.ts';
+import { getPerfSnapshot, initPerfProfile } from './engine/perfProfile.ts';
 import { opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
-import { trackAssetCdnPick, trackAssetFallback } from './features/ops/trackers.ts';
-import { initAssetRouter, setAssetTelemetryHooks } from './utils/assetUrl.ts';
+import {
+  scheduleClientPerfSample,
+  trackAssetCdnPick,
+  trackAssetFallback,
+} from './features/ops/trackers.ts';
+import {
+  getAssetRouterSnapshot,
+  initAssetRouter,
+  setAssetTelemetryHooks,
+} from './utils/assetUrl.ts';
 import { initPwaInstallCapture } from './utils/pwaInstall.ts';
 
 function isV2CleanRoomRequested(): boolean {
@@ -102,6 +110,7 @@ function installCanvasRoundRectPolyfill(): void {
 
 async function bootstrap(): Promise<void> {
   installCanvasRoundRectPolyfill();
+  const bootStartMs = typeof performance !== 'undefined' ? performance.now() : 0;
   initPerfProfile();
   initPwaInstallCapture();
   void registerAssetServiceWorker();
@@ -117,6 +126,18 @@ async function bootstrap(): Promise<void> {
   } catch {
     // Fail open to same-origin ./assets/
   }
+  const bootMs =
+    typeof performance !== 'undefined' ? Math.max(0, Math.round(performance.now() - bootStartMs)) : 0;
+  scheduleClientPerfSample(sendTelemetry, () => {
+    const perf = getPerfSnapshot();
+    const router = getAssetRouterSnapshot();
+    return {
+      bootMs,
+      activeMirrorId: router.activeMirrorId,
+      mobile: perf.isMobile,
+      tier: perf.tier,
+    };
+  });
   const rootEl = document.getElementById('root')!;
   if (isV2CleanRoomRequested()) {
     const { V2Root } = await import('./v2/V2Root.tsx');

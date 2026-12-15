@@ -246,7 +246,8 @@ export type TelemetryEventName =
   | 'pvp_disconnect'
   | 'quota_hit'
   | 'asset_cdn_pick'
-  | 'asset_fallback';
+  | 'asset_fallback'
+  | 'perf_sample';
 
 export const VALID_TELEMETRY_EVENTS: ReadonlySet<TelemetryEventName> = new Set<TelemetryEventName>([
   'splash_view',
@@ -273,6 +274,7 @@ export const VALID_TELEMETRY_EVENTS: ReadonlySet<TelemetryEventName> = new Set<T
   'quota_hit',
   'asset_cdn_pick',
   'asset_fallback',
+  'perf_sample',
 ]);
 
 export const TELEMETRY_FUNNEL_STEPS: readonly TelemetryEventName[] = [

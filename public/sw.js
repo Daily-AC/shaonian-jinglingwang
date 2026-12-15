@@ -2,7 +2,7 @@
  * 《少年精灵王》Safe Static Media Offline Cache Service Worker.
  *
  * Security & correctness invariants:
- * - ONLY intercepts same-origin GET requests under /assets/{maps,sprites,npcs,items,ui,audio}/.
+ * - ONLY intercepts same-origin GET requests under /assets/{maps,sprites,npcs,items,ui,audio,v2}/.
  * - NEVER intercepts /api/, /ws, /sw.js, /assets-manifest.json, probe.{png,webp},
  *   executable code/markup (.js, .mjs, .css, .html), /assets/video/, or Range (HTTP 206) requests.
  * - Normalizes cache keys to canonical same-origin origin+pathname (stripping ?v= query while
@@ -11,7 +11,7 @@
 
 const CACHE_PREFIX = 'snjlw-media-';
 const CACHE_NAME = 'snjlw-media-v1';
-const MEDIA_PATH_RE = /^\/assets\/(?:maps|sprites|npcs|items|ui|audio)\//i;
+const MEDIA_PATH_RE = /^\/assets\/(?:maps|sprites|npcs|items|ui|audio|v2)\//i;
 const FORBIDDEN_EXT_RE = /\.(?:js|mjs|css|html)$/i;
 const PROBE_PATH_RE = /\/probe\.(?:png|webp)$/i;
 

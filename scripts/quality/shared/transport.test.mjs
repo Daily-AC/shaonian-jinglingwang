@@ -27,7 +27,7 @@ test('wire data includes every supported scene, game mode, quota activity and ev
   assert.deepEqual([...VALID_QUOTA_ACTIVITY_KEYS], words('summon_free hunt_feast ev_wheel hotspring king_road_300k constellation daily_signin thermometer illusion iv_upgrade nature_roll quiz_round bill_blessing flip_card dream_space monkey_gift daily_activity_chest honor_vip_sign quwan_times_star'));
   assert.deepEqual(TELEMETRY_FUNNEL_STEPS, words('splash_view register_ok login_ok starter_pick ftue_step map_enter battle_start battle_win battle_catch'));
   for (const [items, valid, expected] of [
-    [VALID_TELEMETRY_EVENTS, isTelemetryEventName, 'splash_view register_ok login_ok starter_pick ftue_step battle_start battle_win battle_catch battle_defeat map_enter summon_use hotspring_start hotspring_done hunt_roll client_error feedback_open modal_open modal_close pvp_queue pvp_match_end pvp_disconnect quota_hit asset_cdn_pick asset_fallback'],
+    [VALID_TELEMETRY_EVENTS, isTelemetryEventName, 'splash_view register_ok login_ok starter_pick ftue_step battle_start battle_win battle_catch battle_defeat map_enter summon_use hotspring_start hotspring_done hunt_roll client_error feedback_open modal_open modal_close pvp_queue pvp_match_end pvp_disconnect quota_hit asset_cdn_pick asset_fallback perf_sample'],
     [VALID_SERVER_TIMER_KINDS, isServerTimerKind, 'farm_plot egg_hatch hotspring_soak'],
     [VALID_LEADERBOARD_KINDS, isLeaderboardKind, 'power pokedex tower honor'],
     [VALID_FEEDBACK_CATEGORIES, isFeedbackCategory, 'ui bug suggestion praise'],

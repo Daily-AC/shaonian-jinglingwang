@@ -802,6 +802,11 @@ function slotDeleteTag(userId: number, index: number, row: SaveFullRow): string 
 export class AppDatabase {
   private readonly db: DatabaseSync;
   private readonly now: () => number;
+  private readonly slotMetricsCache = new Map<
+    string,
+    { sig: string; metrics: ExtractedTrainerMetrics | null }
+  >();
+  private lastDirtyMetricsSeq = 0;
 
   constructor(dbPath: string, now: () => number = Date.now) {
     this.now = now;
@@ -852,6 +857,33 @@ export class AppDatabase {
         payload_json TEXT NOT NULL,
         PRIMARY KEY (user_id, slot_index)
       );
+
+      CREATE TEMP TABLE IF NOT EXISTS _save_metrics_dirty (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        slot_index INTEGER NOT NULL
+      );
+
+      CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_ins
+      AFTER INSERT ON saves
+      BEGIN
+        INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
+        VALUES (NEW.user_id, NEW.slot_index);
+      END;
+
+      CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_upd
+      AFTER UPDATE ON saves
+      BEGIN
+        INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
+        VALUES (NEW.user_id, NEW.slot_index);
+      END;
+
+      CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_del
+      AFTER DELETE ON saves
+      BEGIN
+        INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
+        VALUES (OLD.user_id, OLD.slot_index);
+      END;
 
       CREATE TABLE IF NOT EXISTS retired_save_slots (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2934,8 +2966,7 @@ export class AppDatabase {
     const outgoing: FriendRequestItem[] = [];
 
     for (const row of rows) {
-      const latestSlot = this.getPreferredOrLatestSaveSlot(row.peer_id);
-      const metrics = extractTrainerMetrics(latestSlot?.save ?? null, row.peer_display_name);
+      const metrics = this.getCachedLatestUserMetrics(row.peer_id, row.peer_display_name);
 
       if (row.status === 'accepted') {
         const presence = presenceLookup(row.peer_id);
@@ -3568,6 +3599,105 @@ export class AppDatabase {
     }
   }
 
+  private invalidateDirtySlotMetrics(): void {
+    const dirty = this.db
+      .prepare(
+        'SELECT seq, user_id, slot_index FROM temp._save_metrics_dirty WHERE seq > ? ORDER BY seq ASC',
+      )
+      .all(this.lastDirtyMetricsSeq) as Array<{
+      seq: number;
+      user_id: number;
+      slot_index: number;
+    }>;
+    if (dirty.length === 0) return;
+    for (const row of dirty) {
+      this.slotMetricsCache.delete(`${row.user_id}:${row.slot_index}`);
+      if (row.seq > this.lastDirtyMetricsSeq) {
+        this.lastDirtyMetricsSeq = row.seq;
+      }
+    }
+    try {
+      this.db
+        .prepare('DELETE FROM temp._save_metrics_dirty WHERE seq <= ?')
+        .run(this.lastDirtyMetricsSeq);
+    } catch {
+      // Ignore cleanup if invoked inside a read-only transaction; seq cursor already advanced.
+    }
+  }
+
+  private getCachedSlotMetrics(
+    userId: number,
+    slotIndex: number,
+    displayName: string,
+    sig: string,
+  ): ExtractedTrainerMetrics | null {
+    this.invalidateDirtySlotMetrics();
+    const key = `${userId}:${slotIndex}`;
+    const cached = this.slotMetricsCache.get(key);
+    if (cached && cached.sig === sig) {
+      return cached.metrics;
+    }
+    const row = this.db
+      .prepare('SELECT payload_json FROM saves WHERE user_id = ? AND slot_index = ?')
+      .get(userId, slotIndex) as { payload_json: string } | undefined;
+    if (!row) {
+      this.slotMetricsCache.delete(key);
+      return null;
+    }
+    let metrics: ExtractedTrainerMetrics | null = null;
+    try {
+      const save = JSON.parse(row.payload_json) as SaveSlot;
+      metrics = extractTrainerMetrics(save, displayName);
+    } catch {
+      // Corrupt save JSON stays null and is skipped on leaderboard aggregation
+    }
+    this.slotMetricsCache.set(key, { sig, metrics });
+    return metrics;
+  }
+
+  private getCachedLatestUserMetrics(
+    userId: number,
+    displayName: string,
+  ): ExtractedTrainerMetrics {
+    const row = this.db
+      .prepare(
+        `
+        SELECT
+          slot_index,
+          version,
+          updated_at,
+          player_name,
+          pearls,
+          badge_count,
+          length(payload_json) AS payload_len
+        FROM saves
+        WHERE user_id = ?
+        ORDER BY updated_at DESC, slot_index ASC
+        LIMIT 1
+      `,
+      )
+      .get(userId) as
+      | {
+          slot_index: number;
+          version: number;
+          updated_at: string;
+          player_name: string;
+          pearls: number;
+          badge_count: number;
+          payload_len: number;
+        }
+      | undefined;
+
+    if (!row) {
+      return extractTrainerMetrics(null, displayName);
+    }
+    const sig = `${row.version}|${row.updated_at}|${row.payload_len}|${row.player_name}|${row.pearls}|${row.badge_count}|${displayName}`;
+    return (
+      this.getCachedSlotMetrics(userId, row.slot_index, displayName, sig) ??
+      extractTrainerMetrics(null, displayName)
+    );
+  }
+
   getGlobalLeaderboardSnapshot(kind: LeaderboardKind): {
     updatedAt: string;
     rows: RankedLeaderboardRow[];
@@ -3580,7 +3710,12 @@ export class AppDatabase {
           u.quwan_id,
           u.display_name,
           s.slot_index,
-          s.payload_json
+          s.version,
+          s.updated_at,
+          s.player_name,
+          s.pearls,
+          s.badge_count,
+          length(s.payload_json) AS payload_len
         FROM users u
         JOIN saves s ON s.user_id = u.id
         ORDER BY u.id ASC, s.slot_index ASC
@@ -3591,7 +3726,12 @@ export class AppDatabase {
       quwan_id: string;
       display_name: string;
       slot_index: number;
-      payload_json: string;
+      version: number;
+      updated_at: string;
+      player_name: string;
+      pearls: number;
+      badge_count: number;
+      payload_len: number;
     }>;
 
     interface Candidate {
@@ -3611,15 +3751,21 @@ export class AppDatabase {
     }
 
     const bestByUser = new Map<number, Candidate>();
+    const liveKeys = new Set<string>();
 
     for (const row of rawRows) {
-      let save: SaveSlot;
-      try {
-        save = JSON.parse(row.payload_json) as SaveSlot;
-      } catch {
+      const cacheKey = `${row.user_id}:${row.slot_index}`;
+      liveKeys.add(cacheKey);
+      const sig = `${row.version}|${row.updated_at}|${row.payload_len}|${row.player_name}|${row.pearls}|${row.badge_count}|${row.display_name}`;
+      const metrics = this.getCachedSlotMetrics(
+        row.user_id,
+        row.slot_index,
+        row.display_name,
+        sig,
+      );
+      if (!metrics) {
         continue;
       }
-      const metrics = extractTrainerMetrics(save, row.display_name);
       const score =
         kind === 'power'
           ? metrics.totalPower
@@ -3655,6 +3801,12 @@ export class AppDatabase {
           candidate.totalPower > prev.totalPower)
       ) {
         bestByUser.set(row.user_id, candidate);
+      }
+    }
+
+    for (const key of this.slotMetricsCache.keys()) {
+      if (!liveKeys.has(key)) {
+        this.slotMetricsCache.delete(key);
       }
     }
 

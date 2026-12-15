@@ -353,3 +353,142 @@ export function trackAssetFallback(
   });
   send('asset_fallback', meta);
 }
+
+export interface PerfSampleTelemetryInput {
+  bootMs?: number | null;
+  fcpMs?: number | null;
+  avgFps?: number | null;
+  lowFpsPct?: number | null;
+  slowAssetCount?: number | null;
+  maxAssetMs?: number | null;
+  activeMirrorId?: string | null;
+  mobile?: boolean;
+  tier?: string | null;
+}
+
+export function trackPerfSample(
+  send: TelemetrySender,
+  payload: PerfSampleTelemetryInput,
+): void {
+  const meta: Record<string, unknown> = {};
+  if (typeof payload.bootMs === 'number' && Number.isFinite(payload.bootMs)) {
+    meta.bootMs = clampNonNegInt(payload.bootMs, 120_000);
+  }
+  if (typeof payload.fcpMs === 'number' && Number.isFinite(payload.fcpMs)) {
+    meta.fcpMs = clampNonNegInt(payload.fcpMs, 120_000);
+  }
+  if (typeof payload.avgFps === 'number' && Number.isFinite(payload.avgFps)) {
+    meta.avgFps = clampNonNegInt(payload.avgFps, 240);
+  }
+  if (typeof payload.lowFpsPct === 'number' && Number.isFinite(payload.lowFpsPct)) {
+    meta.lowFpsPct = clampNonNegInt(payload.lowFpsPct, 100);
+  }
+  if (typeof payload.slowAssetCount === 'number' && Number.isFinite(payload.slowAssetCount)) {
+    meta.slowAssetCount = clampNonNegInt(payload.slowAssetCount, 1000);
+  }
+  if (typeof payload.maxAssetMs === 'number' && Number.isFinite(payload.maxAssetMs)) {
+    meta.maxAssetMs = clampNonNegInt(payload.maxAssetMs, 300_000);
+  }
+  if (payload.activeMirrorId) {
+    meta.mirrorId = stripSensitiveTokens(payload.activeMirrorId).slice(0, 32);
+  }
+  if (typeof payload.mobile === 'boolean') meta.mobile = payload.mobile;
+  if (payload.tier) {
+    meta.tier = stripSensitiveTokens(payload.tier).slice(0, 16);
+  }
+  send('perf_sample', meta);
+}
+
+/**
+ * Emit one lightweight client performance snapshot per session (~5s after boot):
+ * FCP, boot time, 2s RAF frame-rate sample, and slow asset (>2s) count from Resource Timing.
+ */
+export function scheduleClientPerfSample(
+  send: TelemetrySender,
+  getContext: () => { bootMs: number; activeMirrorId: string; mobile: boolean; tier: string },
+  delayMs = 5_000,
+): () => void {
+  if (typeof window === 'undefined' || typeof performance === 'undefined') {
+    return () => {};
+  }
+  let cancelled = false;
+  let rafId = 0;
+  let timerId = 0;
+
+  const collectAndEmit = (avgFps: number | null, lowFpsPct: number | null) => {
+    if (cancelled) return;
+    let fcpMs: number | null = null;
+    let slowAssetCount = 0;
+    let maxAssetMs = 0;
+    try {
+      const paints = performance.getEntriesByType?.('paint') ?? [];
+      const fcp = paints.find((e) => e.name === 'first-contentful-paint');
+      if (fcp && Number.isFinite(fcp.startTime)) fcpMs = fcp.startTime;
+      const resources = performance.getEntriesByType?.('resource') ?? [];
+      for (const r of resources) {
+        const d = r.duration;
+        if (!Number.isFinite(d)) continue;
+        if (d > maxAssetMs) maxAssetMs = d;
+        if (d >= 2_000) slowAssetCount += 1;
+      }
+    } catch {
+      // Ignore restricted PerformanceTiming environments
+    }
+    const ctx = getContext();
+    trackPerfSample(send, {
+      bootMs: ctx.bootMs,
+      fcpMs,
+      avgFps,
+      lowFpsPct,
+      slowAssetCount,
+      maxAssetMs,
+      activeMirrorId: ctx.activeMirrorId,
+      mobile: ctx.mobile,
+      tier: ctx.tier,
+    });
+  };
+
+  timerId = window.setTimeout(() => {
+    if (cancelled) return;
+    if (typeof window.requestAnimationFrame !== 'function' || document.visibilityState === 'hidden') {
+      collectAndEmit(null, null);
+      return;
+    }
+    const sampleWindowMs = 2_000;
+    let startTs = 0;
+    let prevTs = 0;
+    let frames = 0;
+    let slowFrames = 0;
+    const step = (ts: number) => {
+      if (cancelled) return;
+      if (startTs === 0) {
+        startTs = ts;
+        prevTs = ts;
+      } else {
+        const dt = ts - prevTs;
+        prevTs = ts;
+        if (dt > 0 && dt < 2000) {
+          frames += 1;
+          if (dt > 40) slowFrames += 1; // < 25 FPS frame
+        }
+      }
+      if (ts - startTs >= sampleWindowMs) {
+        const elapsed = Math.max(1, ts - startTs);
+        const avgFps = frames > 0 ? Math.round((frames * 1000) / elapsed) : null;
+        const lowFpsPct = frames > 0 ? Math.round((slowFrames * 100) / frames) : null;
+        collectAndEmit(avgFps, lowFpsPct);
+        return;
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+    rafId = window.requestAnimationFrame(step);
+  }, delayMs);
+
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timerId);
+    if (rafId && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(rafId);
+    }
+  };
+}

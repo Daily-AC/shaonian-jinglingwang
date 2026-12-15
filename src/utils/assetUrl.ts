@@ -29,6 +29,7 @@ export interface AssetMirrorConfig {
   webp: boolean;
   range: boolean;
   queryVer: boolean;
+  full?: boolean;
 }
 
 export interface AssetMirrorProbeResult {
@@ -122,6 +123,7 @@ export function parseMirrorSpecs(raw: string, legacyCdnBase = ''): AssetMirrorCo
         webp: flagSet.has('webp'),
         range: flagSet.has('range') || flagSet.has('media'),
         queryVer: flagSet.has('qv') || flagSet.has('ver'),
+        ...(flagSet.has('full') ? { full: true } : {}),
       });
     }
   } else if (legacyCdnBase && /^https?:\/\//i.test(legacyCdnBase)) {
@@ -413,9 +415,8 @@ export function extractCanonicalAssetPath(url: string, restorePngExt = true): st
  * Always ends with canonical same-origin `./assets/...` (with `?v=` if ASSET_VERSION is set).
  */
 export function getAssetCandidates(path: string): string[] {
-  if (path === HARBOR_SCENE || path === WINDMILL_ARENA || NATIVE_FESTIVAL_ART.test(path)) {
-    return [appendVersionQuery(path)];
-  }
+  const requiresFullPack =
+    path === HARBOR_SCENE || path === WINDMILL_ARENA || NATIVE_FESTIVAL_ART.test(path);
   if (!path.startsWith('./assets/') || !isSafeMediaAsset(path)) return [path];
   const rel = path.slice('./assets/'.length);
   const isPng = /\.png$/i.test(rel);
@@ -427,6 +428,7 @@ export function getAssetCandidates(path: string): string[] {
   for (const id of getEffectiveOrder()) {
     if (id === ORIGIN_ID) break;
     const mirror = MIRROR_BY_ID.get(id)!;
+    if (requiresFullPack && !mirror.full) continue;
     if (isStream && !mirror.range && preferredMirrorId !== id) continue;
     if (isPng && mirror.webp) {
       if (supportsLosslessWebp) candidates.add(buildMirrorUrl(mirror, toWebpRel(rel)));
@@ -434,7 +436,7 @@ export function getAssetCandidates(path: string): string[] {
       candidates.add(buildMirrorUrl(mirror, rel));
     }
   }
-  if (isPng && supportsLosslessWebp && LOCAL_WEBP_ENABLED) {
+  if (!requiresFullPack && isPng && supportsLosslessWebp && LOCAL_WEBP_ENABLED) {
     candidates.add(appendVersionQuery(toWebpRel(path)));
   }
   candidates.add(appendVersionQuery(path));
@@ -858,16 +860,22 @@ export function initAssetRouter(opts?: {
     const bootTimer =
       typeof window !== 'undefined' ? window.setTimeout(resolveFirst, timeoutMs) : null;
 
+    let pendingExternalMirrors = CONFIGURED_MIRRORS.length;
+    let originSucceeded = false;
+
     const allProbes: Array<Promise<void>> = CONFIGURED_MIRRORS.map((m) => {
       const probeFile = m.webp ? 'probe.webp' : 'probe.png';
       const url = `${m.baseUrl}/${probeFile}?t=${cacheBust}`;
       return probeImageUrl(url, fullProbeTimeout).then((rtt) => {
+        pendingExternalMirrors = Math.max(0, pendingExternalMirrors - 1);
         rttById.set(m.id, rtt);
         okById.set(m.id, typeof rtt === 'number');
         if (typeof rtt === 'number') {
           recomputeRankingFromRtts();
           // Free external CDN succeeded fast — start rendering right away!
           if (!waitAll) resolveFirst();
+        } else if (!waitAll && pendingExternalMirrors === 0 && originSucceeded) {
+          resolveFirst();
         }
       });
     });
@@ -882,8 +890,13 @@ export function initAssetRouter(opts?: {
           rttById.set(ORIGIN_ID, rtt);
           okById.set(ORIGIN_ID, typeof rtt === 'number');
           if (typeof rtt === 'number') {
+            originSucceeded = true;
             recomputeRankingFromRtts();
-            if (!waitAll) resolveFirst();
+            // Do not let warm same-origin HTTP/2 connection hijack startup ahead of
+            // an external CDN completing cold DNS+TLS when ORIGIN_HANDICAP_MS > 0.
+            if (!waitAll && (ORIGIN_HANDICAP_MS <= 0 || pendingExternalMirrors === 0)) {
+              resolveFirst();
+            }
           }
           resolve();
         });
