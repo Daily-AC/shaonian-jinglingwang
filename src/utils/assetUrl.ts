@@ -90,9 +90,9 @@ export function parseMirrorSpecs(raw: string, legacyCdnBase = ''): AssetMirrorCo
       const trimmed = part.trim();
       if (!trimmed) continue;
       const segs = trimmed.split('|').map((s) => s.trim());
-      let id = '';
-      let label = '';
-      let baseUrl = '';
+      let id: string;
+      let label: string;
+      let baseUrl: string;
       let flagsRaw = '';
       if (segs.length === 1) {
         baseUrl = segs[0];
@@ -596,7 +596,7 @@ export function applyLocalAssetFallback(img: HTMLImageElement): boolean {
 
   const candidates = getAssetCandidates(canon);
   // Reset per-element step cursor if React reassigned this <img> to a different canonical asset.
-  let nextIdx = 0;
+  let nextIdx: number;
   if (img.dataset.assetCanon === canon && img.dataset.assetFallbackIdx !== undefined) {
     nextIdx = Number(img.dataset.assetFallbackIdx) + 1;
   } else {
