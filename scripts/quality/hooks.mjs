@@ -11,7 +11,9 @@ const vite = 'import.meta.env ??= { DEV: false, PROD: true, MODE: "production", 
 const require = createRequire(import.meta.url);
 registerHooks({
   resolve(specifier, context, next) {
-    const result = next(specifier, context);
+    // Vite resolves this directory import in the three workshop screens.
+    const resolved = specifier === '../features/quota' ? '../features/quota/index.ts' : specifier;
+    const result = next(resolved, context);
     if (process.env.ISLAND_SOURCE_SERVER !== '1' || !result.url.startsWith('file:')) return result;
     const rel = relative(root, fileURLToPath(result.url));
     if (!/^dist-server\/(?:src|server|shared)\/.+\.js$/.test(rel)) return result;

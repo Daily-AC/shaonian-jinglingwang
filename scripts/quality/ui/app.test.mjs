@@ -23,6 +23,10 @@ const swap=registerHooks({
     return out;
   },
   resolve(specifier,ctx,next){
+    if(ctx.parentURL===appURL && (specifier==='./features/lantern/Festival.tsx' || specifier==='./features/lantern/HomePhoto.tsx')){
+      const component=specifier.split('/').at(-1).split('.')[0];
+      return next(new URL('./app-late.mjs?component='+component,import.meta.url).href,ctx);
+    }
     if((ctx.parentURL===appURL||ctx.parentURL===appURL+'?fixture')&&isolated.has(specifier))return next(new URL('./app-boundary.mjs', import.meta.url).href,ctx);
     return next(specifier,ctx);
   },
@@ -97,13 +101,45 @@ async function start(t, {map='home',progress=6,mobile=true,auth=true,component=A
     assert.equal(child.login.authUser.id,trainer.id);
     await press(()=>child.login.onSelectSlot(index));
     assert.equal(page(),'server');
-    if(mobile)assert.equal(all('.entry-fullscreen').length,1);
+    assert.equal(all('.entry-fullscreen').length,user.mobile && window.innerWidth>window.innerHeight && !document.fullscreenElement ? 1:0);
+    assert.equal(all('.mob-gh-fs-pill').length,0);
     await press(()=>child.server.onConfirm(server));
     tick(121);await flush();
     assert.equal(page(),'world');
   };
   return {tick,resize,requests,user,slots,world};
 }
+
+test('only the destination modal blocks on a cold chunk, never the cottage thumbnail',async t=>{
+  const photo=Promise.withResolvers();
+  const festival=Promise.withResolvers();
+  resources.HomePhoto=photo.promise;
+  resources.Festival=festival.promise;
+  const q=await start(t);
+  try{
+    await q.world();
+    q.tick(360);await flush();
+    assert.equal(has('photo'),false);
+    assert.equal(all('.fux-lazy-backdrop').length,0);
+    await press(()=>photo.resolve());
+    assert.equal(has('photo'),true);
+    const door=one('button[aria-label=春雷灯会]');
+    assert.match(door.querySelector('span').style.backgroundImage,/festival-lanterns\.webp/);
+    await press(()=>door.click());
+    assert.equal(audio.playSfx.mock.calls.at(-1).arguments[0],'pageFlip');
+    assert.equal(has('festival'),false);
+    q.tick(360);
+    assert.equal(one('.fux-lazy-title').textContent,'正在前往春雷灯会');
+    assert.equal(one('.fux-lazy-sub').textContent,'电咩咩在桥边等你');
+    await press(()=>festival.resolve());
+    assert.equal(all('.fux-lazy-backdrop').length,0);
+    assert.ok(has('festival'));
+  }finally{
+    photo.resolve();festival.resolve();
+    delete resources.HomePhoto;delete resources.Festival;
+    await flush();
+  }
+});
 
 test('the mobile entry and home use exactly one fullscreen control and reopen bulletins at reading scale', async t=>{
   const q=await start(t);
@@ -113,10 +149,11 @@ test('the mobile entry and home use exactly one fullscreen control and reopen bu
   assert.ok(has('updates'));
   assert.ok(child.updates.viewport?.classList.contains('viewport-shell'));
   await q.resize(1280,720,false);
-  assert.equal(child.updates.viewport,null);
+  assert.ok(child.updates.viewport===null);
   await q.resize(390,844);
   assert.ok(child.updates.viewport);
   await press(()=>child.updates.onClose());
+  assert.equal(has('updates'),false);
   await q.resize(667,375);
   await press(()=>child.splash.onStart());
   assert.equal(page(),'login');
@@ -178,9 +215,11 @@ test('the street stays gated before a first encounter and works after the first 
   await q.resize(844,390);
   assert.equal(one('.world-fullscreen').getAttribute('aria-label'),'全屏游玩');
   assert.equal(one('.world-fullscreen').title,'全屏游玩');
+  assert.match(one('.world-fullscreen path').getAttribute('d'), /^M4 9V4/);
   await press(()=>one('.world-fullscreen').click());
   assert.equal(one('.world-fullscreen').getAttribute('aria-label'),'退出全屏');
   assert.equal(one('.world-fullscreen').title,'退出全屏');
+  assert.match(one('.world-fullscreen path').getAttribute('d'), /^M9 4V9/);
   await press(()=>one('.world-fullscreen').click());
   assert.equal(q.user.fullscreen,2);
 });
@@ -257,7 +296,9 @@ test('a retired room returns to the roster and a late callback cannot lock the r
   await press(()=>one('.festival-door').click());
   await press(()=>child.festival.onSessionError(new ApiError({status:401,code:'UNAUTHORIZED',message:'changed'})));
   assert.equal(one('#sguard-lock-title').textContent,'账号已在别处登录');
+  const late=child.festival.onSessionError;
   await press(()=>one('.sguard-gh-cta--gold').click());
+  await press(()=>late(stale));assert.equal(all('#sguard-lock-title').length,0);
   assert.equal(page(),'login');
   assert.equal(child.login.authUser,null);
 });
@@ -311,6 +352,7 @@ test('loading a newer receipt during a song keeps its recovery panel open, and b
   await press(()=>child.festival.onMeet(guest));
   assert.equal(has('festival'),true);
   assert.equal(child.world.invitation,undefined);
+  assert.ok(document.activeElement!==one('.sguard-gh-conflict-btn'));
   await press(()=>one('.sguard-gh-conflict-btn').click());
   assert.equal(has('festival'),true);
   assert.equal(child.festival.version,8);
@@ -326,4 +368,70 @@ test('an ordinary fight enables the gentle strike and closes the festival shortc
   assert.ok(fighter);
   assert.equal(fighter.config.allowGentleStrike,true);
   assert.equal(all('.festival-door,.world-fullscreen').length,0);
+});
+
+test('mobile fullscreen follows the active screen, orientation, overlay and asset loading state',async t=>{
+  const q=await start(t);
+  const buttons=()=>[all('.mob-gh-fs-pill').length,all('.entry-fullscreen').length,all('.world-fullscreen').length];
+  assert.deepEqual(buttons(),[1,0,0]);
+  await press(()=>one('.mob-gh-fs-pill').click());
+  assert.deepEqual(buttons(),[0,0,0]);
+  await press(()=>document.exitFullscreen());assert.deepEqual(buttons(),[1,0,0]);
+  await q.resize(390,844);assert.deepEqual(buttons(),[0,0,0]);
+  await q.resize(1440,900,false);assert.deepEqual(buttons(),[0,0,0]);
+  await q.resize(844,390);
+  await press(()=>child.splash.onOpenUpdates());assert.deepEqual(buttons(),[0,0,0]);
+  await press(()=>child.updates.onClose());assert.deepEqual(buttons(),[1,0,0]);
+  await press(()=>child.splash.onStart());assert.deepEqual(buttons(),[0,1,0]);
+  await q.resize(390,844);assert.deepEqual(buttons(),[0,0,0]);
+  await q.resize(1440,900,false);assert.deepEqual(buttons(),[0,0,0]);
+  await q.resize(667,375);
+  await press(()=>child.login.onSelectSlot(0));assert.deepEqual(buttons(),[0,1,0]);
+  const gate=Promise.withResolvers();
+  resources.hold=gate.promise;
+  await press(()=>child.server.onConfirm(server));
+  assert.equal(has('resources'),true);
+  assert.deepEqual(buttons(),[0,0,0]);
+  await press(()=>gate.resolve());
+  q.tick(125);await flush();
+  assert.deepEqual(buttons(),[0,0,0]);assert.ok(child.home.mobileFullscreen);
+  await q.resize(390,844);assert.equal(child.home.mobileFullscreen,false);
+  await q.resize(1440,900,false);assert.equal(child.home.mobileFullscreen,false);
+  await q.resize(667,375);assert.equal(child.home.mobileFullscreen,true);
+  await press(()=>child.home.onToggleFullscreen());assert.equal(child.home.mobileFullscreen,false);
+  assert.deepEqual(buttons(),[0,0,0]);
+  await press(()=>document.exitFullscreen());
+  await press(()=>child.home.onTravelToMap('route11'));
+  assert.equal(has('photo'),false);assert.deepEqual(buttons(),[0,0,0]);
+  q.tick(125);await flush();assert.deepEqual(buttons(),[0,0,1]);
+  await press(()=>one('.festival-door').click());assert.deepEqual(buttons(),[0,0,0]);
+  await press(()=>child.festival.onClose());assert.deepEqual(buttons(),[0,0,1]);
+});
+
+test('neither the invitation nor a saved photo can be opened through an account lock',async t=>{
+  const q=await start(t);
+  await q.world();
+  assert.equal(has('photo'),true);
+  await press(()=>one('.festival-door').click());
+  const retire=child.festival.onSessionError;
+  await press(()=>child.festival.onClose());
+  assert.equal(has('photo'),true);
+  await press(()=>retire(new ApiError({status:412,code:'SLOT_RETIRED',message:'old'})));
+  assert.ok(one('#sguard-lock-title'));
+  assert.equal(has('photo'),false);
+  assert.equal(all('.festival-door,.mob-gh-fs-pill').length,0);
+});
+
+test('a battle and a story conversation hide the cottage frame while the player is away',async t=>{
+  const q=await start(t);
+  await q.world();
+  const {npcs}=child.world.map;
+  await press(()=>child.world.onTalkNpc(npcs[0]));
+  assert.equal(child.world.disabled,true);
+  assert.equal(all('.festival-door').length,0);
+  assert.equal(has('photo'),false);
+  await press(()=>child.world.onEngageWild({speciesId:'mianmianqiu',level:3,isShiny:false}));
+  assert.ok(has('battle')||has('classic'));
+  assert.equal(has('photo'),false);
+  assert.equal(all('.festival-door,.mob-gh-fs-pill').length,0);
 });

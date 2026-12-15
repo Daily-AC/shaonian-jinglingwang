@@ -50,7 +50,7 @@ class NodeProcessRunner {
       if (!hits.hits) {
         // A non-deterministic call site may have been covered only in the dry
         // run. It is never valid to credit a failure before the mutant ran.
-        appendFileSync(join(source, '..', 'unreached.jsonl'), JSON.stringify({ id, mutant }) + '\\n');
+        appendFileSync(join(source, '..', 'unreached.jsonl'), JSON.stringify({ id, mutant }) + '\n');
         if (run.status !== 0) throw Error('A suite failed before the mutation ran: ' + id);
       }
     }
