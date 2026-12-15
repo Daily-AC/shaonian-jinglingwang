@@ -13,21 +13,15 @@
 2. **Bug 反馈与体验建议**  
    提交 Issue 前先搜一下已有 Issue 与 [releases/changelog.json](releases/changelog.json)，避免重复报告已修复的问题。Bug 报告尽量附上截图、所在地图、角色步数与浏览器类型。
 3. **美术与音视频优化**  
-   允许对模糊/缺失素材做高清重绘或修复，但**禁止改变原版主题、风格、配色与意境**；精灵与图标须为干净透明底 RGBA，无杂色毛边。
-4. **代码与 AI Coding 贡献**  
-   仓库内置了面向 AI Coding Agent 的完整地图（[CLAUDE.md](CLAUDE.md) / `AGENTS.md`）与项目技能（`agents/skills/`），非常欢迎用 Claude Code、Codex、Antigravity 等工具协作开发，但**所有 PR 都必须由提交者亲自验收并通过全部门禁**。
+   先说明出处、适用场景和使用权限，区分史料、推测和新设计。不要将历史资料包直接作为可发布资产。
+4. **代码与 AI Coding 贡献**
+   当前客户端优先维护。新前端独立开发。先读[工作边界](CLAUDE.md)，在 PR 中说明实际测过的版本、入口和未覆盖项。
 
 ---
 
-## 二、5 条核心铁律（合入红线）
+## 二、验收依据
 
-详见 [.acceptance/notes.md](.acceptance/notes.md#L31-L36)，所有需求评审与 PR 审查均以此为准：
-
-1. **先 1:1 还原原版，再渐进优化**：优先忠实复刻 2012–2014 原版布局、样式与玩法，再做克制的体验打磨；拒绝脱离原版的花哨魔改。
-2. **先跑起来，再跑好，再跑快**：先保证核心闭环正确可玩，再优化手感与性能。
-3. **拒绝过早优化**：不做无实测数据支撑的提前抽象与过度包装。
-4. **面向 10 岁真实玩家，严禁开发者视角污染**：界面、弹窗、提示与更新日志里禁止出现内部术语（如 `SQLite / WebSocket / 409 / CDN / API / 重构 / 缓存`）以及元叙事禁词（详见 [09_player_copy_purge_audit.md](research/bible/09_player_copy_purge_audit.md)）。
-5. **新号 HUD 零重叠门禁**：任何涉及首页、HUD、新手引导或弹窗布局的改动，必须确认在 `960×560` 舞台内零遮挡、零截断、零 `backdrop-filter: blur(...)`、零原生 UI emoji 冒充图标。
+见[验收说明](.acceptance/notes.md)。先核实玩家操作和历史材料，再讨论优化。界面要让低龄玩家看清并知道下一步。旧试验的美术规则、技术选型和评审结果不外推到新客户端。
 
 ---
 
@@ -66,7 +60,7 @@
 ### 4. 单一真源与受保护文件
 
 - **更新日志真源**：面向玩家的改动只需在合入/发版时更新 [releases/changelog.json](releases/changelog.json)，禁止手动把同一份日志复制粘贴到多处。
-- **受保护契约路径**（见 [.acceptance/layers.json](.acceptance/layers.json)）：`package.json`、`tsconfig*.json`、`eslint.config.*`、`tests/**`、`.acceptance/ends.json`、`.acceptance/login/**`。**不要为了“让测试通过”而偷偷削弱或删除已有测试**；如确需新增/调整契约，请在 PR 描述中明确说明原因。
+- **受保护契约路径**（见 [.acceptance/layers.json](.acceptance/layers.json)）：`package.json`、`tsconfig*.json`、`eslint.config.*`、`tests/**`、`.acceptance/ends.json`、`.acceptance/login/**`。**不要为了“让测试通过”而偷偷削弱或删除已有测试**；如确需新增/调整契约，先获明确授权，并在 PR 中说明原因。
 - **严禁提交敏感信息**：任何 API Key、Token、Cookie、私钥、内网主机/IP、个人路径（如 `/Users/...`）或未脱敏玩家数据均禁止入库。个人运维配置请放在已 gitignore 的 `local/config/loop.json`。
 
 ---
@@ -76,7 +70,7 @@
 - 先搜索已有 Issue，避免重复。
 - 一次 Issue 只聚焦**一个明确问题或一条建议**。
 - 使用对应的 GitHub Issue 模板（Bug 报告 / 童年记忆与素材投稿 / 功能建议）。
-- **理性预期**：维护者会对照 [research/spec/](research/spec/) 与 5 条铁律做批判性评审（`ACCEPT / DEFER / REJECT`）；与原版设定冲突或容易造成数值膨胀的建议可能会被说明理由后拒绝。
+- **理性预期**：维护者会核对真实版本、操作、影响和可追溯的历史材料后分诊（`ACCEPT / DEFER / REJECT`）；与原版设定冲突或容易造成数值膨胀的建议可能会被说明理由后拒绝。
 
 ---
 
@@ -98,9 +92,11 @@ npm run build
 
 若本次 PR **涉及前端 UI / 布局 / 文案**：
 
-1. 额外跑通新号 HUD 零重叠门禁（需本机 Chrome）：
+1. 现有客户端额外跑浏览器回归。注明哪些场景使用了预置档，另测改动直接影响的路径：
    ```bash
    node scripts/verify-ftue-bbox.mjs
+   node scripts/verify-ui-gallery.mjs
+   node scripts/verify-modals-l3.mjs
    ```
 2. 在 PR 描述中附上 **修改前/修改后的真实浏览器截图**（`960×560` 舞台；如改 `/updates` 需附桌面 + 390px 手机宽度截图）。
 3. 保持 PR **小而聚焦**（单次 PR 解决一个独立问题），禁止顺手无关格式化整仓文件。
@@ -109,8 +105,8 @@ npm run build
 
 ## 六、给 AI Coding 贡献者的特别提示
 
-- 先让 Agent 读 [CLAUDE.md](CLAUDE.md) → [.acceptance/notes.md](.acceptance/notes.md) → 对应 `research/spec/*.json`。
-- **禁止“写代码的 Agent 自审 UI”**：请至少在独立新上下文执行一次 [ui-ux-reviewer](agents/skills/ui-ux-reviewer/SKILL.md) 截图核验，或由你自己打开真浏览器点一遍再提 PR。
+- 先读 [CLAUDE.md](CLAUDE.md) 和[验收说明](.acceptance/notes.md)，按需查历史出处。
+- **禁止“写代码的 Agent 自审 UI”**：自行复测后另请未参与实现的[独立审查者](agents/skills/ui-ux-reviewer/SKILL.md)复走受影响的路径。
 - 评审和回复 PR 评论时请用人类能读懂的简洁语言说明改动意图与实测结果，不要直接贴大段未消化的 AI 日志。
 
 ---

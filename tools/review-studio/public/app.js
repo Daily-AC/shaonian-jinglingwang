@@ -255,8 +255,12 @@ function fitGraphToViewport() {
 function renderSummary() {
   const nodes = state.graph.nodes;
   const passed = nodes.filter((n) => n.status === 'passed').length;
+  el.laneLayer.querySelectorAll('[data-wave-count]').forEach((label) => {
+    const members = nodes.filter(n => String(n.wave) === label.dataset.waveCount);
+    label.textContent = members.filter(n => n.status === 'passed').length + '/' + members.length;
+  });
   const openBoxes = nodes.reduce((acc, n) => acc + (n.annotations || []).filter((a) => !a.resolved).length, 0);
-  el.progressSummary.textContent = `${passed}/${nodes.length} 已通过 · ${openBoxes} 处待改批注`;
+  el.progressSummary.textContent = `${passed}/${nodes.length} 已看 · ${openBoxes} 处待改批注`;
 }
 
 function buildCardInnerHtml(n) {
@@ -271,7 +275,7 @@ function buildCardInnerHtml(n) {
 
   const thumbContent = n.snapshotUrl
     ? `<img src="${n.snapshotUrl}" alt="${escapeHtml(n.title)}" />`
-    : `<div class="screen-thumb-placeholder">点击打开实机画面</div>`;
+    : `<div class="screen-thumb-placeholder">点击打开预览画面</div>`;
 
   let badgeHtml = '';
   if (openCount > 0) {
@@ -344,12 +348,11 @@ function renderGraphDom() {
 
   el.laneLayer.innerHTML = lanes
     .map((lane) => {
-      const done = lane.nodes.filter((n) => n.status === 'passed').length;
       return `
         <div class="wave-lane" style="left:${lane.x}px;top:${lane.y}px;width:${lane.width}px;height:${lane.height}px">
           <div class="wave-lane-head">
             <span class="wave-lane-title">${escapeHtml(lane.wave.title)}</span>
-            <span class="wave-lane-count">${done}/${lane.nodes.length}</span>
+            <span class="wave-lane-count" data-wave-count="${lane.wave.id}"></span>
           </div>
         </div>
       `;
@@ -518,7 +521,7 @@ function setInteractionMode(mode) {
   }
   el.stageModeHint.textContent = isAnnot
     ? '框选批注模式：直接在画面上拖拽画框，点击已有框可拖动或拉右下角调整大小。'
-    : '当前为实机操作模式，可直接点击游戏按钮；按 B 切到框选批注。';
+    : '场景直达预览，可能使用示例档。按 B 框选批注。';
 }
 
 function syncLiveIframe(node, forceReload = false) {
@@ -545,8 +548,8 @@ function syncLiveIframe(node, forceReload = false) {
 function renderRefPane(node) {
   const refs = node.officialRefs || [];
   el.refToggleText.textContent = state.showRef
-    ? '收起原版参考'
-    : `看原版参考 (${refs.length})`;
+    ? '收起参考图'
+    : `看参考图 (${refs.length})`;
   el.btnToggleRef.classList.toggle('is-active', state.showRef);
 
   if (!state.showRef) {
@@ -558,7 +561,7 @@ function renderRefPane(node) {
   el.refColumn.classList.remove('is-hidden');
   if (refs.length === 0) {
     el.refCounter.textContent = '0 / 0';
-    el.refStageBox.innerHTML = '<span style="color:#B8B8BE;font-size:12px;">暂无官方参考图</span>';
+    el.refStageBox.innerHTML = '<span style="color:#B8B8BE;font-size:12px;">暂无参考图</span>';
     el.refThumbs.innerHTML = '';
     return;
   }
@@ -909,7 +912,7 @@ function openFocusNode(nodeId) {
   hideInlineComposer();
 
   el.focusBackdrop.classList.remove('is-hidden');
-  el.focusWave.textContent = `Wave ${node.wave}`;
+  el.focusWave.textContent = `分组 ${node.wave}`;
   el.focusTitle.textContent = node.title;
   el.annotFilePath.textContent = node.annotationFile;
   el.generalNoteInput.value = node.generalNote || '';
@@ -1273,11 +1276,16 @@ function wireEvents() {
     if (!node) return;
     el.alphaResult.classList.remove('is-hidden');
     el.alphaResult.textContent = '扫描透明通道中…';
-    const res = await fetch(`/api/asset-report/${encodeURIComponent(node.id)}`);
-    const data = await res.json();
-    el.alphaResult.textContent = data.ok
-      ? `质检通过：共 ${data.checkedCount} 张 PNG 无白边/透明异常`
-      : data.error || '发现异常，请检查切片';
+    try {
+      const res = await fetch(`/api/asset-report/${encodeURIComponent(node.id)}`);
+      const data = await res.json();
+      if (node !== currentFocusNode()) return;
+      el.alphaResult.textContent = data.checkedCount
+        ? `透明通道已查 ${data.checkedCount}/${data.totalCount} 张，${data.failed} 张异常。边缘需看图核实。`
+        : data.error || '未检查，未收到检测结果';
+    } catch {
+      if (node === currentFocusNode()) el.alphaResult.textContent = '未检查，检查工具无响应';
+    }
   });
 
   el.btnRefreshSnap.addEventListener('click', async () => {
@@ -1362,8 +1370,8 @@ async function init() {
   state.graph = data;
   state.nodeMap = new Map(data.nodes.map((n) => [n.id, n]));
 
-  renderSummary();
   renderGraphDom();
+  renderSummary();
   setBoxesVisible(true);
 
   // Start comfortably framed on Wave 0–3 at legible visual thumbnail scale

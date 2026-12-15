@@ -39,11 +39,13 @@
 - **多人联机与云端存档**：基于 Node 22 原生 `node:sqlite` + WebSocket 的轻量服务端，支持 3 角色存档槽、同图实时同屏、私人小屋独处、断线退避重试、断网刷新待传对账与服务端版本更新平滑提示。
 - **内置玩家反馈与单真源更新公告**：意见信箱支持粘贴/拖拽最多 3 张截图（服务端魔数校验）；[releases/changelog.json](releases/changelog.json) 一份真源同时驱动网页端 `/updates`、游戏内公告弹窗与可选的群公告机器人脚本。
 - **完整的一手考古档案**：10 卷系统研究圣经 + 14 份结构化 JSON/TS 规格书 + 汇总联系表直接入库；原始视频、7k7k/4399 归档、贴吧无水印原图、抽帧与音频参考打包挂在 GitHub Release。
-- **5 层自动化安全网 + AI 友好工程底座**：`typecheck / lint`（L0）、单元测试（L1）、HTTP/WS 契约测试（L2）、Golden 回归（L3）、属性测试 PBT + 确定性仿真 DST（L4），搭配新号 `step 0~6` HUD 零重叠浏览器门禁与 [CLAUDE.md](CLAUDE.md) / `agents/skills/`。
+- **5 层自动化安全网 + AI 友好工程底座**：`typecheck / lint`（L0）、单元测试（L1）、HTTP/WS 契约测试（L2）、Golden 回归（L3）、属性测试 PBT + 确定性仿真 DST（L4），浏览器另测新号首捕与重进、示例档布局。详见[验收范围](.acceptance/notes.md)。
 
 ---
 
 ## 快速开始
+
+以下命令运行现有维护客户端。新前端独立起步，历史试验不作为开发基线。当前工作边界见[项目入口](CLAUDE.md)。
 
 ### 方式一：本地运行（推荐，需 Node.js >= 22.10）
 
@@ -132,7 +134,7 @@ npm run test:golden       # L3: Golden 回归测试
 npm run test:pbt          # L4: fast-check 属性测试
 npm run test:dst          # L4: 确定性仿真测试
 node scripts/loop/validate-changelog.mjs   # 更新日志格式与玩家文案净屏校验
-node scripts/verify-ftue-bbox.mjs          # 新号 step 0~6 真浏览器 HUD 零重叠门禁（需本机 Chrome）
+node scripts/verify-ftue-bbox.mjs          # 现有客户端新号首捕与重进、示例档布局（需 Chrome）
 ```
 
 ---
@@ -151,7 +153,7 @@ node scripts/verify-ftue-bbox.mjs          # 新号 step 0~6 真浏览器 HUD �
 
 1. **老玩家记忆与老素材投稿**（无需会写代码！）：使用「童年记忆 / 考古素材投稿」Issue 模板分享你记得的精灵数值、剧情台词、活动规则、老截图或录屏链接。
 2. **体验反馈与 Bug 报告**：通过游戏顶部「意见信箱」附图反馈，或提交 Bug Report Issue。
-3. **代码、美术与 AI Coding 贡献**：遵循「**先 1:1 还原原版，再克制优化**」铁律，先读 [CLAUDE.md](CLAUDE.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)，在独立分支/worktree 开发并通过全部 CI 门禁后提 PR。
+3. **代码、美术与 AI Coding 贡献**：维护修复和新前端试验分别提交。先读 [CLAUDE.md](CLAUDE.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)，在独立分支/worktree 开发并通过全部 CI 门禁后提 PR。
 
 ---
 

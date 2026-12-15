@@ -5,6 +5,7 @@
  * Single unified data model powers Wild, Gym, Legendary Boss, and PVP battles.
  */
 
+import { WINDMILL_ARENA } from '../../data/scenery.ts';
 import type {
   CostumeBonus,
   ElementType,
@@ -235,7 +236,7 @@ export const V2_BATTLE_PRESETS: readonly V2BattlePreset[] = [
     subtitle: '可投球捕捉 / 使用道具 / 切换精灵 / 撤退',
     mode: 'wild',
     terrain: 'grass',
-    bgImage: './assets/maps/battle_route11_ghibli.jpg',
+    bgImage: WINDMILL_ARENA,
     weather: 'sunny',
     opponentTrainerName: null,
     forbidItems: false,

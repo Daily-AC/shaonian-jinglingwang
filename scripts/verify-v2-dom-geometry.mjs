@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Permanent L1 Multi-Viewport DOM Geometry Gate for V2 Clean-Room Screens.
+ * Local V2 preview geometry diagnostics. Direct routes do not exercise navigation.
  *
  * Audits rendered V2 routes in headless Chrome across 3 real viewports:
  *   - 1280x720 (standard 16:9 desktop)
@@ -9,7 +9,7 @@
  *
  * Blocks on:
  *   1. Viewport clipping of visible modal shells, boards, docks, or compass controls
- *   2. Container / text horizontal overflow (`scrollWidth > clientWidth + 3`)
+ *   2. Container / text horizontal overflow within sampled screens
  *   3. Crushed multi-character CJK labels wrapped into narrow vertical columns
  *   4. Unexpected `text-overflow: ellipsis` truncation on badges, pills, or buttons
  *   5. Raw browser `<select>` elements inside V2 UI
@@ -274,6 +274,27 @@ const AUDIT_EXPR = `(() => {
   return issues;
 })()`;
 
+// The start artwork breathes outside the button without clipping. Check
+// visibility and hit-testing through the cycle, then measure layout at rest.
+const CHECK_START = `(() => {
+  const button = document.querySelector('[data-v2-splash-widget="start"]');
+  const art = button?.querySelector('.v2-sp-orb-stage');
+  if (!art) return false;
+  const loops = art.getAnimations().filter(a => a.effect.getTiming().iterations === Infinity);
+  for (const phase of [0, 0.25, 0.5, 0.75, 0]) {
+    for (const animation of loops) {
+      const {delay, duration} = animation.effect.getTiming();
+      animation.pause();
+      animation.currentTime = delay + duration * phase;
+    }
+    const r = art.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!r.width || !r.height || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight ||
+        !art.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) || button.disabled || !button.contains(hit)) return false;
+  }
+  return true;
+})()`;
+
 const ALL_ROUTES = [
   { id: 'splash', url: '/?v2=1&screen=splash' },
   { id: 'login', url: '/?v2=1&screen=login' },
@@ -339,14 +360,37 @@ const VIEWPORTS = [
   { name: '1024x768', w: 1024, h: 768 },
 ];
 
+// A successful navigation can still lead to the wrong screen (e.g. a locked
+// preview build or a missing scene). Check the content, including the active tab.
+function expectedElement(url) {
+  const query = new URL(url).searchParams;
+  const screen = query.get('screen');
+  const tab = query.get('tab');
+  const map = query.get('map');
+  // PartyV2 redirects this historical address to the skills tab.
+  if (screen === 'skill_awaken') return '[data-v2-root="1"] [data-v2-screen="party"][data-v2-party-tab="skills"]';
+  const marker = screen === 'manor_flip' ? 'manor_flip_card' : screen;
+  let selector = `[data-v2-screen="${marker}"]`;
+  if (screen === 'battle') selector = '[data-v2-screen^="battle_"]';
+  if (['shop', 'bag', 'stamp_shop', 'costume'].includes(screen)) selector = `[data-v2-modal="${screen}"]`;
+  if (map) selector += `[data-v2-map-id="${map}"]`;
+  if (tab) {
+    const attr = { party: 'party', pokedex: 'dex', workshop: 'wk' }[screen];
+    selector += screen === 'shop'
+      ? ` [data-v2-shop-tab="${tab}"].v2-sh-pill--active`
+      : `[data-v2-${attr}-tab="${tab}"]`;
+  }
+  return `[data-v2-root="1"] ${selector}`;
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const routes = opts.routes
     ? ALL_ROUTES.filter((r) => opts.routes.has(r.id))
     : ALL_ROUTES;
 
-  if (routes.length === 0) {
-    console.error('No matching routes found.');
+  if (!routes.length || (opts.routes && routes.length !== opts.routes.size)) {
+    console.error('Unknown or empty route selection.');
     process.exit(1);
   }
 
@@ -392,22 +436,30 @@ async function main() {
     const report = {};
     for (const r of routes) {
       await cdp.setViewport(1280, 720);
-      await cdp.send('Page.navigate', { url: `${opts.url}${r.url}` });
-      // Wait for V2 root to mount cleanly, then allow entrance animations (max 480ms) to settle
-      for (let tries = 0; tries < 40; tries += 1) {
-        const ready = await cdp.eval(`Boolean(document.querySelector('[data-v2-root="1"]'))`);
-        if (ready) break;
-        await sleep(100);
-      }
+      const url = opts.url + r.url;
+      const navigation = await cdp.send('Page.navigate', { url });
+      if (navigation.errorText) throw new Error('Navigation failed for ' + r.id);
+      const selector = JSON.stringify(expectedElement(url));
+      const visible = `location.href === ${JSON.stringify(url)} &&
+        !!document.querySelector(${selector})?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })`;
+      for (let tries = 0; tries < 60 && !await cdp.eval(visible); tries++) await sleep(100);
+      if (!await cdp.eval(visible)) throw new Error('Requested V2 state not visible: ' + r.id);
       await sleep(700);
       if (r.clickAfter) {
         await cdp.eval(r.clickAfter);
         await sleep(260);
+        if (!await cdp.eval(`document.querySelector(${selector} + ' .v2-dx-pill--active')?.textContent.includes('社区')`)) {
+          throw new Error('Museum community tab not active');
+        }
       }
 
       const perVp = {};
       for (const vp of VIEWPORTS) {
         await cdp.setViewport(vp.w, vp.h);
+        if (!await cdp.eval(visible)) throw new Error('V2 state lost: ' + r.id + ' at ' + vp.name);
+        if (r.id === 'splash' && !await cdp.eval(CHECK_START)) {
+          throw new Error('Start control hidden, offscreen or blocked at ' + vp.name);
+        }
         const res = await cdp.eval(AUDIT_EXPR);
         const total =
           res.viewportClipped.length +
@@ -425,6 +477,9 @@ async function main() {
     const failedRoutes = Object.keys(report);
     const summary = {
       url: opts.url,
+      scope: 'v2-direct-route-geometry',
+      startControl: routes.some(r => r.id === 'splash') ? 'sampled hit-test, layout at rest' : 'not tested',
+      checked: routes.map(r => ({ route: r.id, selector: expectedElement(opts.url + r.url) })),
       routesAudited: routes.length,
       routesFailed: failedRoutes.length,
       consoleErrors: cdp.errors,
@@ -436,7 +491,7 @@ async function main() {
     }
 
     console.log(
-      `[L1 DOM Geometry Gate] Audited ${routes.length} routes x ${VIEWPORTS.length} viewports -> ${failedRoutes.length} failing, ${cdp.errors.length} console errors`,
+      `[V2 direct-route geometry] Audited ${routes.length} routes x ${VIEWPORTS.length} viewports -> ${failedRoutes.length} failing, ${cdp.errors.length} console errors`,
     );
 
     for (const [rid, vps] of Object.entries(report)) {
@@ -464,7 +519,7 @@ async function main() {
     if (failedRoutes.length > 0 || cdp.errors.length > 0) {
       process.exitCode = 1;
     } else {
-      console.log('[L1 DOM Geometry Gate] PASS (0 violations across all viewports)');
+      console.log('[V2 direct-route geometry] No geometry findings on selected fixtures');
     }
   } finally {
     try {

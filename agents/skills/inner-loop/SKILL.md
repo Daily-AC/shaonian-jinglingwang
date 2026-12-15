@@ -1,41 +1,12 @@
 ---
 name: inner-loop
-description: 执行《少年精灵王》自动化内循环：增量采集三源反馈 → 批判性评审 → 树外 worktree 并行修复 → 5 层安全网与独立 UI/UX 审查 → 产出待拍板发布预览（阶段一半自动，绝不擅自上线或发群）。
+description: 处理《少年精灵王》现有正式客户端的反馈巡检和已授权维护。新前端和历史试验不走这条流程。
 ---
 
-# inner-loop — 内循环编排手册
+# 正式服维护
 
-分诊标准见 `agents/skills/triage-collector/SKILL.md`，发布限制见 `agents/skills/release-publisher/SKILL.md`。
-
-## 执行步骤
-
-1. **采集与评审（`triage-collector`）**
-   - 运行 `node scripts/loop/collect-inbox.mjs --pull-images`（先不加 `--commit-cursor`）。
-   - 若三源均无新增有效条目，直接结束本轮并简报“无新反馈”，**不**打扰用户。
-   - 有新条目时，按分诊手册的五档量表逐条评审，将报告落盘到 `.shots/loop_reports/<YYYYMMDD-HHMM>.md`，确认无误后再用 `--commit-cursor` 推进游标。
-
-2. **分流处理**
-   - `ESCALATE`：整理成不超过 3 行的背景 + 利弊 + 推荐选项，留到本轮末尾一次性询问用户。
-   - `REJECT` / `DEFER`：写入本轮评审报告并附简明依据，不动代码。
-   - `ACCEPT-AUTO` / `ACCEPT-BATCH`：拆成互不重叠的最小工作项。
-
-3. **树外 worktree 并行修复**
-   - 每个独立工作项通过 `scripts/loop/wt.sh new fix/<slug>` 开树外 worktree。
-   - 若同时修复多项，派发独立子 agent 并行处理，确保修改文件尽量不重叠。
-   - 严禁修改 `.acceptance/layers.json` 中的 `protect` 文件，严禁直接改主工作区。
-   - 单个工作项完成后在对应 worktree 内运行 `npm run build` 与 `proof net --all`。
-
-4. **双守护门验收**
-   - **门 A（机检）**：合入或预演分支上 `npm run build` + `proof net --all` 全绿；涉及界面/布局/入口改动时必跑 `node scripts/verify-ftue-bbox.mjs`。
-   - **门 B（独立 UI/UX 审查）**：**必须**新开独立上下文子 agent 执行 `ui-ux-reviewer`（禁止作者自审）。若收到 `VETO`，打回修复并重截重审，直至 `PASS`。
-
-5. **准备发布草案并停在拍板门前（阶段一硬约束）**
-   - 仅当所有 `ACCEPT-*` 项通过门 A + 门 B 时，更新 `releases/changelog.json` 新增一条玩家向版本记录。
-   - 运行 `./scripts/loop/announce-release.sh`（默认 `--dry-run`）生成群公告预览。
-   - **停止并向用户汇报**：
-     - 本轮 `ACCEPT` / `REJECT` / `DEFER` 摘要（附依据）
-     - 门 A 计数与门 B 截图审查结论
-     - 待确认的 `ESCALATE` 决策（如有）
-     - `releases/changelog.json` 与 QQ 群公告 `--dry-run` 预览
-     - 询问用户是否批准执行 `release-publisher`（上线 + 发群）。
-   - 若当前主工作区 `main` 正被其他会话占用（脏树或红灯），保留独立 worktree 分支并明确告知，**禁止**强行覆盖或合并。
+- 只要求巡检或分析时，按 [triage-collector](../triage-collector/SKILL.md) 汇报后结束。收集、改代码、改线上数据、发布和通知是不同操作。
+- 已授权修复时，先核对现网对应的提交和入口，在隔离环境复现玩家报告的路径。先处理阻断游玩、数据丢失和账号隔离问题。没有复现时明确说出缺口，不把猜测写成根因。
+- 用 `scripts/loop/wt.sh new fix/<slug>` 隔离改动。比对基线与当前主线的差异，避免夹带未发布实验。一次处理可独立验证的问题，检查相同根因的其他入口。不要自动扩成整批页面、引擎改造或新玩法。
+- 按 [.acceptance/notes.md](../../../.acceptance/notes.md) 做针对性复测、构建与五层检查。涉及存档的变更要用旧版生成的测试数据验证，并安排独立复核。涉及界面的变更要独立[审查](../ui-ux-reviewer/SKILL.md)。
+- 说明验证对象、复现步骤、实测变化和残余风险。验收后按项目规则合入。只有安排发布时才整理玩家日志并使用 [release-publisher](../release-publisher/SKILL.md)。等待发布批准不阻塞已授权的其他独立工作。

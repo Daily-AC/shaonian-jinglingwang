@@ -136,7 +136,7 @@ export type BattleStateId =
   | 'TURN_DOCK_ITEM_TARGET'     // 6-slot ally picker (active + bench!) with live HP/PP/status preview & waste guards
   | 'TURN_DOCK_SWITCH'          // 6-slot ally switch with counter 强/弱 badge
   | 'TURN_EXECUTE_QUEUE'        // Strict sequential animation queue: atk lunge, crit flash, DD tilt/vignette, dmg popup, status pills, hurt swap
-  | 'CAPTURE_SEQUENCE'          // Arc throw → 55° lid open → golden triangle beam → 3 wobbles → click lock
+  | 'CAPTURE_SEQUENCE'          // Historical prototype effect, not evidence of the original throw or timing
   | 'FORCED_SWITCH'             // Active pet fainted while bench alive
   | 'SETTLE_EXP_CARD'           // Compact 476×344 asymmetric chamfered card, blue EXP bar, NO dead '—' rows, +12%/VIP badges, green ▲ only on lvl-up
   | 'SETTLE_NEW_SKILL_MODAL'    // 2×2 minmax(0,1fr) grid + neon-blue banner; zero clipping!

@@ -11,4 +11,4 @@ contact_links:
     about: 浏览 10 卷研究圣经、14 份 JSON 规格书与 519 MB 原始资料包
   - name: 阅读贡献指南与开发范式（CONTRIBUTING.md）
     url: https://github.com/Daily-AC/shaonian-jinglingwang/blob/main/CONTRIBUTING.md
-    about: 了解 5 条铁律、分支/worktree 规范、CI 门禁与 AI Coding 协作流程
+    about: 了解维护范围、工作区规范、验证与独立复核要求

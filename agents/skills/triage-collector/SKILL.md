@@ -1,40 +1,16 @@
 ---
 name: triage-collector
-description: 增量拉取社区 QQ 群（OneBot v11）、游戏内意见信箱（含截图）与客户端报错遥测，对照 2013–2014 原版规格与 5 条铁律做批判性评审，输出五档分诊报告。
+description: 在明确要求巡检时只读汇总《少年精灵王》的意见信箱、客户端错误或社区反馈，核对版本、复现证据和影响。只做分诊。
 ---
 
-# triage-collector — 反馈收集与批判性评审
+# 反馈分诊
 
-## 核心原则
-- **不要当传话筒或许愿池**：每一条玩家反馈都必须核对事实、代码现状与 `research/spec/` 原版设定，敢于 `REJECT` 与 `DEFER`。
-- **只读采集**：本 skill 严禁修改业务代码、严禁写生产库、严禁向 QQ 群发消息。
-- **不吞漏反馈**：先落盘报告，最后再推进游标。
+只采集本次指定的来源。用 `node scripts/loop/collect-inbox.mjs --out .shots/loop_reports/inbox_latest.md` 预览增量。按需用 `--skip-qq` 或 `--skip-db` 排除无关来源、用 `--all` 回看。需要核对附件时才加 `--pull-images`，实看相关图片。私下保留证据，不公开玩家身份、会话或密钥。
 
-## 标准流程
+按客户端、版本、角色、操作及实际后果合并重复报告。无法访问或采集失败要说明，不能报成无新增。版本号相同不保证产物相同。提交、已部署和当事人复验分别记录，不能靠提交记录关闭反馈。
 
-1. **只读预览增量收件箱**
-   ```bash
-   node scripts/loop/collect-inbox.mjs --pull-images --out .shots/loop_reports/inbox_latest.md
-   ```
-   - 首次初始化或想回看全量时可加 `--all`（不修改游标）。
-   - 若拉到玩家上传的反馈截图（`.shots/player_feedback_imgs/`），必须用读图工具逐张查看再下结论。
+- `ACCEPT-AUTO` 表示已复现的维护缺陷，`ACCEPT-BATCH` 表示可归入已授权维护范围的关联问题。都不授予自动改动权限。
+- `DEFER` 用于缺证据、未复现或超出当前范围。用 `REJECT` 时给出明确的反证或决定依据。历史整理未记载某事不能单独用来否定玩家报告。
+- `ESCALATE` 用于需要负责人决定的产品取舍、数据修复或破坏性变更，附影响和建议。
 
-2. **核查与去重**
-   - 合并同一问题的多条群聊/信箱重复上报，标注上报人数与代表截图/报错 ID。
-   - 对照 `git log -n 20 --oneline` 过滤掉“已修复但玩家尚未刷新旧页面”的历史问题。
-   - 对照 `research/spec/` 与 `src/` 核实属于“真实 bug”、“缺指引”还是“原版就是如此”。
-
-3. **按以下五档量表定级**
-   - `ACCEPT-AUTO`：确凿 bug / `client_error` / HUD 重叠 / 开发者文案污染（附复现路径与涉及文件）。
-   - `ACCEPT-BATCH`：克制且忠于原版的小体验优化。
-   - `DEFER`：合理但属远期内容或低优先级。
-   - `REJECT`：违背 1:1 原版、破坏平衡、过早优化、重复或无依据（**必须写清拒绝理由**）。
-   - `ESCALATE`：数值经济大改、新增大系统、架构迁移、改库或改受保护测试（附 2~3 个选项与推荐项）。
-
-4. **输出报告并推进游标**
-   - 将评审报告写入 `.shots/loop_reports/<YYYYMMDD-HHMM>-triage.md`。
-   - 报告写完后执行：
-     ```bash
-     node scripts/loop/collect-inbox.mjs --commit-cursor --quiet
-     ```
-   - 返回简洁摘要：新增条数、各档清单、是否需要立即修复、是否有 `ESCALATE` 项。
+分诊报告写入 `.shots/loop_reports/`。不要修改代码、信箱状态或玩家数据，也不发群。仅在任务包含推进游标、各源采集成功且对应报告已落盘时才用 `--commit-cursor`，核对是否包含预览后到达的新条目，避免漏报。

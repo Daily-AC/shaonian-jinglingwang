@@ -1,3 +1,4 @@
+import { HARBOR_SCENE } from '../../data/scenery.ts';
 import React, { useEffect, useState } from 'react';
 import type { StoryArc, StoryDialogueLine, StoryEpisode } from '../../../shared/protocol.ts';
 import type { MapId } from '../../data/types.ts';
@@ -22,7 +23,7 @@ const CHAPTER_BANNER_PATHS: Record<number, string> = {
   6: './assets/maps/map_gym_steel.jpg',
   7: './assets/maps/map_shenshou.jpg',
   8: './assets/maps/map_lanxing.jpg',
-  9: './assets/maps/map_shanbei.jpg',
+  9: HARBOR_SCENE,
 };
 
 export interface ArcPalette {

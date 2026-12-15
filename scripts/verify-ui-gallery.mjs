@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * One-command Batch UI Visual Gallery & Regression Runner — 《少年精灵王》
+ * Entry and demo-save UI regression probes — 《少年精灵王》
  * Captures key entry, HUD, and modal screens in ~12s using a single isolated
  * SQLite server + headless Chrome CDP session, verifying zero broken images,
  * zero backdrop-filter blur, zero scroll clipping on Settings, zero console/page
@@ -304,8 +304,8 @@ async function main() {
   ok('zero_page_errors', pageErrors.length === 0, pageErrors);
 
   const passed = checks.filter((c) => c.ok).length;
-  console.log(`\nUI GALLERY CDP SUMMARY: ${passed}/${checks.length} PASSED (${OUT})`);
-  fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ passed, total: checks.length, checks, consoleErrors, pageErrors }, null, 2));
+  console.log(`\nENTRY + DEMO LAYOUT CHECKS: ${passed}/${checks.length} PASSED (${OUT})`);
+  fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ scope: 'maintenance-entry-and-demo-layout', passed, total: checks.length, checks, consoleErrors, pageErrors }, null, 2));
   if (passed !== checks.length) process.exitCode = 1;
 }
 

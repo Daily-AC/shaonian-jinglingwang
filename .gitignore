@@ -33,7 +33,6 @@ __pycache__/
 !.claude/skills/triage-collector
 !.claude/skills/ui-ux-reviewer
 !.claude/skills/release-publisher
-!.claude/skills/ui-reconstruct-2013
 
 .agents/*
 !.agents/skills/
@@ -42,4 +41,3 @@ __pycache__/
 !.agents/skills/triage-collector
 !.agents/skills/ui-ux-reviewer
 !.agents/skills/release-publisher
-!.agents/skills/ui-reconstruct-2013

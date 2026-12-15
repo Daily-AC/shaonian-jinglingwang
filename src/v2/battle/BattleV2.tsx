@@ -7,6 +7,7 @@
  * and zero native browser `title` tooltips).
  */
 
+import { battleBackdrop } from '../../data/scenery.ts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CaptureReceipt,
@@ -447,7 +448,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           hostEl: host,
           getPlaybackSpeed: () => speedRef.current,
           getScreenShake: () => shakeRef.current,
-          bgImage: preset.bgImage,
+          bgImage: battleBackdrop(preset.bgImage),
           terrain: preset.terrain,
           weather: preset.weather,
           player: playerFighterRef.current.instance,

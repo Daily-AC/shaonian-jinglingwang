@@ -3,7 +3,7 @@
   "game": "少年精灵王 (Sinomon Master / 92jlw.com)",
   "developer": "上海西山居趣丸网络有限公司",
   "generatedAt": "2026-12-07",
-  "canonicalNote": "百度百科与快懂百科主线目录共 90 行：引子(1) + 序章(1) + 第1~5章各10节(50) + 第6章11条(含两个『第5节』重号) + 第7~8章各10节(20) + 第9章7条(含三个『第5节』重号) = 90 条。原版客户端 Flash SWF 逐句过场对白未留存，凡缺原文之处均如实标注。",
+  "canonicalNote": "百度百科与快懂百科主线目录共 90 行：引子(1) + 序章(1) + 第1~5章各10节(50) + 第6章11条(含两个『第5节』重号) + 第7~8章各10节(20) + 第9章7条(含三个『第5节』重号) = 90 条。未取得完整对白脚本。部分开局对白在录像中可见，详见 research/first-catch-evidence.md。",
   "summary": {
     "totalEntries": 90,
     "chaptersBreakdown": {
@@ -48,7 +48,7 @@
   },
   "specialCallouts": {
     "ch1ToCh3OnboardingScript": {
-      "source": "research/archive/story_ch1_ch3.md",
+      "source": "research/first-catch-evidence.md (source review), research/archive/story_ch1_ch3.md (earlier outline)",
       "acts": [
         {
           "act": 0,
@@ -58,7 +58,7 @@
         {
           "act": 1,
           "title": "和小武一起出发（创角）",
-          "details": "源深镇家中；选男/女训练师造型与昵称；完成后获得初始称号「初来乍到」。开局逐句对话气泡文本未留存 [UNVERIFIED / 存疑]。"
+          "details": "家中小武约玩家去扇贝镇，镇上再见面。录像可见部分对白。初次命名、创角与领取初始伙伴的先后仍未核实。"
         },
         {
           "act": 2,
@@ -68,7 +68,7 @@
         {
           "act": 3,
           "title": "11号公路 → 扇贝镇 · 莫老师登场",
-          "details": "北上 11 号公路完成捕捉教学，抵达训练师协会发源地扇贝镇（全镇只有一辆粉红小轿车），在胜利道馆击败莫老师（原版台词「很好!让我看看你的实力如何吧!」）赢得胜利勋章 #1 与称号「超新星」。"
+          "details": "录像片段经过 11 号公路，随后到达扇贝镇、见到小武及莫老师。未看到一路连续操作到野外首捕或击败馆主，不能据此判定捕捉顺序和奖励。"
         }
       ]
     },
@@ -534,12 +534,15 @@
         "初始主宠",
         "11号公路野外捕捉教学"
       ],
-      "summary": "主角年满10岁，邻居兼挚友小武上门邀请共同踏上精灵训练师之旅；完成创角与选主宠后，从源深镇出发北上11号公路。逐句气泡对白未留存 [UNVERIFIED / 存疑]。",
+      "summary": "背景指南提到十岁出发、小武来访。录像可见卧室与镇上两段对白。完整的新号流程和首次捕捉未核实。",
       "verifiedQuotes": [],
       "v2Status": "implemented",
       "v2Mapping": "q1_depart (序章·和小武一起出发)",
+      "confidenceScope": "仅指故事节点。choices、unlocks 和奖励字段包含维护端设计，不能外推为历史操作事实。",
       "confidence": "confirmed",
       "sources": [
+        "BV1eR4y127zD 00:32.4 and 00:41.5",
+        "research/first-catch-evidence.md",
         "baike_full.txt#L118",
         "20130415-574206.html",
         "20130415-574254.html",

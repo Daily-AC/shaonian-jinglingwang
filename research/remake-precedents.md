@@ -1,5 +1,7 @@
 # 停服 Flash 宠物页游与童年 RPG 重制先例研究报告
 
+> 本文保留过去 V2 试验的调研与提议。技术选型、画风、门禁及进度均限当时的试验，现行说明见[项目入口](../CLAUDE.md)。
+
 > **调研日期**：2026-12-06  
 > **服务目标**：《少年精灵王》（*Sinomon Master*, 2013, `960×560` Flash 页游）V2 深度重制（Wave 2 UI / 世界 / 战斗重建）  
 > **技术栈约束**：React 19 + TypeScript + Vite + Canvas 2D + CSS + Web Audio API，`960×560` 逻辑画布，预生成 PNG + 抢救原版 RGBA 精灵 PNG + 双源验证原版 MP3 BGM  
@@ -232,7 +234,7 @@ Red Hook 动画师 Brooks Gordon（[ArtStation 作品说明](https://brx.artstat
 8. **`[新增]` 限时/周末内容的单机可控轮换 + 里程碑防破局锁**（`world.ts` + `core.ts`）  
    - 效仿 *Mega Man X DiVE Offline*：生态区一/二（绿竹林/冰洞）与 18 号公路稀有轮换不再卡真实星期几，改为**击败前置道馆后解锁 + 告示牌一键切换班次/短周期刷新**；五皇冠胶囊与超进化晶核严格锁在勋章里程碑后，杜绝前期买穿难度曲线。
 9. **`[强化]` 步态精灵表用「2 套斜向 × 4 帧 + 镜像」对齐原版 `0.60s` 周期**（`WorldStage.tsx`）  
-   - 比强行画 4 套独立正交方向省一半生图一致性成本，且 **100% 吻合 `video-deep-archive.md` 实测原版 4 斜向步态**；同步把 `DESIGN.md` 中的旧 `10 球加载条` 纠偏为 **原版 `9 球连续水平矩形遮罩（clip-mask）`**。
+   - 斜向步态和镜像属于当时的实现提议。录像只能确认九格加载条的局部填充，不能确定绘制方式，参见[开局影像复核](first-catch-evidence.md)。
 10. **`[强化]` 战斗开场仪式感三件套 + 已学技能无痛重装**（`BattleStage.tsx` + `SkillAwakenModal`）  
     - 补齐 `BV12XWp6BEMc` 缺失的 **`VS` 双色速度线读条 → 训练师登台放话抛球 → `轮到你啦！` 1.0s 横扫 + `20` 倒计时**；强化 *Coromon* 式“已学技能永久保留可随时替换”，杜绝儿童误删招牌技。
 11. **`[强化]` 补齐原版第 4 态：KO 晕倒 / 残血双态 + `强` 徽标双处直显**（`BattleStage.tsx`）  
@@ -290,7 +292,7 @@ Red Hook 动画师 Brooks Gordon（[ArtStation 作品说明](https://brx.artstat
   - *（注：Coromon / Cassette Beasts / Monster Sanctuary / Paper Mario / Pokémon BW / OpenTTD / TapTap 社区差评与私服弃坑讨论综合自 Google `search_web` 检索摘要，其来源为临时重定向链，故正文仅转述事实，未列出易失效的重定向 URL。）*
 
 ### 5.2 项目本地交叉引用
-- [`video-deep-archive.md`](video-deep-archive.md)（`BV12XWp6BEMc` 对比、原版 `0.60s` 步态、`9 球`连续遮罩、双源原版 BGM）
+- [`video-deep-archive.md`](video-deep-archive.md)（`BV12XWp6BEMc` 对比、原版 `0.60s` 步态、九格加载条、双源原版 BGM）
 - [`sheet_rock_demo.jpg`](frames/v2/sheet_rock_demo.jpg)（`BV12XWp6BEMc` 实机 20 格联系表，本次已人工目视核验）
 - [`lore-world-maps.md`](lore-world-maps.md)（老玩家回忆高赞点、`213年` 日期 Bug、F5 刷新、停服时间线）
 - [`full-site-archive-report.md`](full-site-archive-report.md)（210 张原版透明 RGBA 精灵与 17/24 馆主立绘）

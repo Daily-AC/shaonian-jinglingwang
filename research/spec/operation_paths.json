@@ -1,7 +1,7 @@
 {
   "$schemaVersion": "1.0.0",
   "generatedAt": "2026-12-07",
-  "description": "Exhaustive player operation paths, click-depth benchmarks (V2 vs V3 target), screen transition graph, and the 5 nested retention loops that kept a <10-year-old playing joyfully in 2013–2014.",
+  "description": "Legacy design hypotheses and click targets. See research/first-catch-evidence.md for the limits of PATH-01 and PATH-05.",
   "retentionLoops": [
     {
       "id": "loop_micro",
@@ -10,7 +10,7 @@
       "playerEmotion": "爽快打击、属性克制小聪明、捕捉心跳、跳级惊喜",
       "kidFriendlyHook": "技能卡角标直接告诉你『强』(橙红)还是『弱』(绿)，不用背 16×16 表；紫火异色/5P 彩虹皇冠一眼发光。",
       "trigger": "野外遇敌 / 幻梦空间红圈 / 道馆 / 传说 BOSS",
-      "actions": ["漫画分格拉幕入场", "看强/弱角标出招", "看暴击电光/暗角微倾/残血独立立绘", "残血切精灵球 55° 开盖捕捉"],
+      "actions": ["漫画分格拉幕入场", "看强/弱角标出招", "看暴击电光/暗角微倾/残血独立立绘", "捕捉演出为旧方案，未核实原版动作"],
       "rewards": ["电光蓝 EXP 进度条增长", "绿色 ▲ 升级增量 + 火焰金战斗力飙升", "珍珠 / 字母卡 / 副本 EV 池"],
       "sinkAndUpgrade": "学会新技能 4 槽替换 / 达到进化等级金色网格进化 / 恢复药与精灵球消耗",
       "nextLoopBridge": "带满伤痕回城镇 6 球治疗仪「叮叮叮」恢复，或去买更高级的球挑战下一张地图。",
@@ -92,6 +92,7 @@
   "operationPaths": [
     {
       "id": "PATH-01",
+      "evidenceNote": "旧版设计目标。已有角色登录和新号注册分开核对，创角顺序与强制热身未经录像证实。",
       "name": "冷启动注册 → 获得主宠 → 完成首战",
       "category": "entry",
       "frequency": "milestone",
@@ -101,7 +102,7 @@
       "steps": [
         { "step": 1, "screen": "SPLASH", "action": "点击居中发光金齿轮「开始 START」", "targetControl": "btn_start_gear", "outcome": "进入登录选槽页", "feedback": "齿轮微转+开场音效" },
         { "step": 2, "screen": "LOGIN", "action": "选空存档槽或已有 8 位趣丸号", "targetControl": "save_slot_card", "outcome": "进入选服页", "feedback": "槽位高亮" },
-        { "step": 3, "screen": "SERVER", "action": "选择 0001~0008 服务器", "targetControl": "server_btn", "outcome": "9 球平滑遮罩加载", "feedback": "9 球依次点亮 0→100%" },
+        { "step": 3, "screen": "SERVER", "action": "选择 0001~0008 服务器", "targetControl": "server_btn", "outcome": "加载地图", "feedback": "九格精灵球与百分比，91% 帧最后一格部分填充" },
         { "step": 4, "screen": "PROLOGUE", "action": "观看星空地球开场动画（可跳过）", "targetControl": "prologue_video", "outcome": "进入创角盖章页", "feedback": "H3 原声" },
         { "step": 5, "screen": "REGISTER", "action": "选男女形象 + 输入昵称 → 盖章领趣丸号", "targetControl": "btn_stamp", "outcome": "进入三选一主宠", "feedback": "盖章动效" },
         { "step": 6, "screen": "STARTER", "action": "点选 幼芽鹿 / 火芯兔 / 波波熊（预览进化表）→ 确认", "targetControl": "starter_card", "outcome": "进入源深镇·我的小屋", "feedback": "欢呼立绘" },
@@ -162,6 +163,7 @@
     },
     {
       "id": "PATH-05",
+      "evidenceNote": "旧版设计目标。缺少原版首捕连续画面。庄园契约图不能证明野战投球或结算。",
       "name": "战斗内捕捉野生精灵（含大师球防误触）",
       "category": "battle",
       "frequency": "always",
@@ -170,11 +172,11 @@
       "v2PainSummary": "V2 点大师球零确认直接扔出；收服成功窗把紫色大师球硬编码画成红球；新宠被挤在 48px 窄条里，70% 版面是主宠 7 行空「—」；loot toast 压住珍珠数。",
       "steps": [
         { "step": 1, "screen": "BATTLE_WAIT", "action": "点击「道具」→ 默认落在「精灵球」页签", "targetControl": "hex_item", "guard": "battle.kind === 'wild'", "outcome": "显示全部精灵球及捕获倍率", "feedback": "残血时高亮推荐" },
-        { "step": 2, "screen": "BATTLE_ITEMS", "action": "点击精灵球（若为大师球弹 1 键确认气泡）", "targetControl": "ball_master", "outcome": "抛球→55°开盖→金三角光束吸入→3次摇晃→锁星", "feedback": "摇球音效+星光" },
+        { "step": 2, "screen": "BATTLE_ITEMS", "action": "点击精灵球（若为大师球弹 1 键确认气泡）", "targetControl": "ball_master", "outcome": "旧方案中的投球演出，开盖角度与摇晃次数未核实", "feedback": "摇球音效+星光" },
         { "step": 3, "screen": "CAPTURE_SUCCESS", "action": "查看专属「收服成功」庆贺页（真球色+大立绘+性格/性别/皇冠+NEW标）→ 点击继续", "targetControl": "btn_continue", "outcome": "入队或入随身仓库，顺畅展示后续 EXP 与入包提示", "feedback": "5P 异色彩虹皇冠闪光" }
       ],
       "relatedModuleIds": ["CORE_TURN_BATTLE", "CORE_BATTLE_VICTORY"],
-      "sources": ["08_v2_ui_ux_gap_audit.md", "19_2538510885_summon_5p.jpg"]
+      "sources": ["08_v2_ui_ux_gap_audit.md (prototype)", "research/first-catch-evidence.md"]
     },
     {
       "id": "PATH-06",

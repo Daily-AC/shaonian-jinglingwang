@@ -12,6 +12,7 @@
  */
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
+import { clearTimeout } from 'node:timers';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,6 +123,7 @@ class CdpClient {
       awaitPromise: true,
       returnByValue: true,
     });
+    if (res.exceptionDetails) throw new Error('Preview evaluation failed');
     return res.result?.value;
   }
 }
@@ -144,10 +146,7 @@ try {
     mobile: false,
   });
 
-  const first = targets[0];
-  await cdp.send('Page.navigate', {
-    url: `${GAME_PREVIEW_URL}/?reviewNode=${encodeURIComponent(first.reviewNodeId)}`,
-  });
+  await cdp.send('Page.navigate', { url: GAME_PREVIEW_URL + '/' });
 
   // Wait for __SNJLW__.gotoReviewNode to mount
   for (let i = 0; i < 40; i++) {
@@ -155,14 +154,16 @@ try {
     if (ready) break;
     await sleep(150);
   }
+  if (!await cdp.eval("typeof window.__SNJLW__?.gotoReviewNode === 'function'")) {
+    throw new Error('Local review entry unavailable. No new snapshots written.');
+  }
   await sleep(600);
 
   let okCount = 0;
   for (let idx = 0; idx < targets.length; idx += 1) {
     const node = targets[idx];
-    if (idx > 0) {
-      await cdp.eval(`window.__SNJLW__.gotoReviewNode(${JSON.stringify(node.reviewNodeId)})`);
-    }
+    const entered = await cdp.eval(`window.__SNJLW__.gotoReviewNode(${JSON.stringify(node.reviewNodeId)})`);
+    if (entered !== true) throw new Error('Unknown review scene: ' + node.id);
 
     const isBattle = node.reviewNodeId.startsWith('battle_') || node.reviewNodeId === 'mega_evo';
     await sleep(isBattle ? 900 : 320);
@@ -173,9 +174,10 @@ try {
         const bodyText = document.body.innerText || '';
         const lazyBusy = bodyText.includes('正在打开') || Boolean(document.querySelector('.lazy-modal-loading'));
         const pendingImgs = Array.from(document.images).filter((i) => !i.complete).length;
-        return !lazyBusy && pendingImgs === 0;
+        return !!document.querySelector('.game-stage') && !lazyBusy && pendingImgs === 0;
       })()`);
       if (settled) break;
+      if (w === 14) throw new Error('Preview did not settle: ' + node.id);
       await sleep(120);
     }
 
@@ -196,6 +198,12 @@ try {
   console.log(`CAPTURED_SNAPSHOTS: ${okCount}/${targets.length} -> ${SNAPSHOTS_DIR}`);
   ws.close();
 } finally {
-  chrome.kill('SIGTERM');
-  fs.rmSync(PROFILE_DIR, { recursive: true, force: true });
+  if (chrome.exitCode === null && chrome.signalCode === null) {
+    const exited = new Promise(resolve => chrome.once('exit', resolve));
+    chrome.kill('SIGTERM');
+    const timeout = setTimeout(() => chrome.kill('SIGKILL'), 2500);
+    await exited;
+    clearTimeout(timeout);
+  }
+  fs.rmSync(PROFILE_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
 }

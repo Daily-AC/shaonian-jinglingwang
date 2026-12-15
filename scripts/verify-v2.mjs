@@ -1,18 +1,6 @@
 #!/usr/bin/env node
-/**
- * Exhaustive Real Google Chrome CDP Acceptance Suite — 《少年精灵王》 V2
- * Zero external deps (Node 22 built-in http + WebSocket).
- * Verifies:
- *  - Pure full-bleed viewport (zero <header>/<footer>)
- *  - Brand-new player FTUE journey (splash -> empty login -> server -> 9-ball clip bar -> register -> 3-starter -> home welcome -> Xiaowu warmup 1-btn -> Route 11 capture 2-btn)
- *  - Real 4-diagonal multi-frame walk cycle (frame transitions & displacement)
- *  - Real worn full-body costume sprite swap (cute_duck)
- *  - All 14 maps rendered cleanly (plus Shenshou 4 hovering BOSS displaySprites & Route 15 hot-spring)
- *  - High-juice BattleStage: VS clash, idle HUD, hidden enemy numeric HP, real custom *_hurt.png low-HP swap, bench `强` badge, Nicola gym 2-btn + kaiyangui ace
- *  - All separated single-purpose modals (zero Franken-tabs, zero broken images, Pokedex 462 pagination DOM < 1500)
- *  - Meta-narrative forbidden-copy scan across all live rendered screens
- *  - Zero console errors, zero uncaught page errors, zero HTTP 404s, zero broken <img>
- */
+// Historical fixture probes. Direct scene changes and demo data are used.
+// This output cannot establish uninterrupted play or authorize a release.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -187,7 +175,7 @@ async function main() {
   const pageErrors = [];
   const metaViolations = [];
   const brokenImagesAll = [];
-  const report = { checks: {}, shots: [] };
+  const report = { scope: 'legacy-fixtures', checks: {}, shots: [] };
 
   on('Runtime.consoleAPICalled', (p) => {
     if (p.type === 'error') {
@@ -554,6 +542,7 @@ async function main() {
 
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({
+    scope: report.scope,
     totalShots: report.shots.length,
     checks: report.checks,
   }, null, 2));

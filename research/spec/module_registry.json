@@ -5578,22 +5578,24 @@
       "currenciesIn": [],
       "rewardsOut": [],
       "coreRules": [
-        "还原2014-09-04零水印封面(肥皂泡4钮+金齿轮START+高清/普通/流畅绿勾)",
+        "不同时期封面与登录资料分开核对。活动封面不证明同一时期的注册流程。",
         "修正0007嫩叶鹿/0008花冠鹿选服名",
-        "9球连续平滑加载条"
+        "00:11.2 可见九格加载条，第九格部分填充。具体绘制方式未知。"
       ],
       "v2Status": "partial",
       "v2Notes": "缺肥皂泡4钮封面底栏与0007/0008修正",
       "v3Phase": "P0_ui_and_core_fixes",
       "sources": [
         "tieba:3273132253",
-        "world_topology.json"
+        "world_topology.json",
+        "BV1eR4y127zD 00:01-00:18 (existing character)",
+        "research/first-catch-evidence.md"
       ],
-      "confidence": "confirmed_pixel"
+      "confidence": "partial"
     },
     {
       "id": "CORE_FTUE_GUIDE",
-      "name": "前10分钟渐进式新手教学 & 即将开启",
+      "name": "开局引导与即将开启",
       "zone": "core/entry",
       "category": "onboarding",
       "era": "core_2013",
@@ -5601,7 +5603,7 @@
       "materialFamily": "parchment_cream_slot",
       "reusableEngine": "engine_story_and_dialogue",
       "entryPath": [
-        "创角 → 三选一主宠 → 小武热身 → 11号公路捉棉棉球 → 治疗仪 → 莫老师"
+        "维护端观察：可接受小武热身，也可以直接出门。历史新号的完整顺序未核实。"
       ],
       "unlockCondition": "新存档",
       "limits": "一次性(可跳过)",
@@ -5613,17 +5615,19 @@
       ],
       "coreRules": [
         "左上角原版「即将开启」悬停提示+小直升机",
-        "小武首战仅亮1键「战斗」",
-        "11号公路棉棉球锁血>=1 HP教学捉宠"
+        "录像中宝典将精灵对战的开启条件写为完成「和小武一起出发」。未见完整的首次教学对战。",
+        "公路教学标记、特定捕捉目标与体力保护属于维护端行为。原版未核实。"
       ],
       "v2Status": "implemented",
       "v2Notes": "V2已搭框架，需同步新结算/道具UI",
       "v3Phase": "P0_ui_and_core_fixes",
       "sources": [
-        "story_ch1_ch3.md",
-        "onboarding_ui/"
+        "BV1eR4y127zD 00:26.7, 00:32.4, 00:41.5",
+        "7k7k:574206",
+        "7k7k:574254",
+        "research/first-catch-evidence.md"
       ],
-      "confidence": "confirmed_pixel"
+      "confidence": "partial"
     },
     {
       "id": "CORE_TURN_BATTLE",

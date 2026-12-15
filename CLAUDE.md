@@ -1,66 +1,28 @@
----
-category: project-map
-last-reviewed: 2026-12-13
----
+# 《少年精灵王》项目入口
 
-# CLAUDE.md — shaonian-jinglingwang（《少年精灵王》复刻）
+## 先确定工作对象
 
-## 这是什么
-2012–2014 中文 Flash 精灵收集页游《少年精灵王》（趣丸岛物语）的忠实 Web 复刻与联机服务（线上只读地址 `https://snjlw.z10.dev`）。  
-**不是**脱离原版自造系统的二创魔改，也**不**面向开发者展示内部调试文案。
+- **正式服维护**。现有 `src/`（含 `src/v2/`）只处理玩家故障、兼容、存档及必要的回归。正式客户端也调用 `BattleV2Adapter`。不能按目录名删掉 V2，不能把新画风试样混入维护发布。核对已部署版本和实际提交，本地 `main`、标签、公告和线上产物可能不同。
+- **新前端**。尚未建项，不存在默认启动入口。下一次明确开工时，从空的独立工程起步，并在这里登记唯一入口。旧前端、V2 预览和历次独立重写均已停止扩展，不是新工程的起点。不要默认继承其组件、样式、演示存档或验收结论。现有 `server/`、`shared/` 保留，通过已验证的接口对接。玩法、数值和素材逐项核实来源、适用性与使用权限。整理规则或资料本身不授权开工。
+- **资料研究**。`research/` 包含历史材料、二手整理和过去的推测。按问题查原始出处。没有依据就标明未知，主动改动单独说明。旧分支、旧任务单、历史设计稿与本地预览均不能替代项目决定。
 
-## 东西在哪
+先说明本次要改变哪一段玩家经历、如何观察结果。一次认可只适用于当时看过的范围。收到局部反馈先查相同问题的原因，避免把一句评价扩写成所有页面的硬规则。只有局部证据时，别扩到整批。
 
-| 路径 | 一句话说明 |
+## 从哪里查
+
+| 任务 | 入口 |
 | --- | --- |
-| `src/` | React + Canvas 前端（960×560 固定舞台、引擎、弹窗、样式） |
-| `server/` | Node HTTP + WebSocket + `node:sqlite` 服务端与 `/updates` 渲染 |
-| `shared/` | 前后端共享协议与校验规则 |
-| `releases/changelog.json` | 玩家更新日志**唯一真源**（供 `/updates`、游戏内公告、QQ 群简述共用） |
-| `research/spec/` & `research/bible/` | 2013–2014 原版考据规格与文案净屏清单 |
-| `tests/` & `.acceptance/` | 5 层安全网（`proof net --all`）与受保护契约 |
-| `scripts/` & `scripts/loop/` | 验证、拉取反馈、worktree 与内外循环自动化脚本 |
-| `agents/skills/` | 项目级 agent skill 真身（软链到 `.claude/skills/` 与 `.agents/skills/`） |
-| `docs/adr/` | 历史决定及其理由，仅在需要追溯时查阅 |
-| `local/` | 本机个人配置与上下文（**不入库**，零配置可用） |
+| 开发、验收、故障复现 | [.acceptance/notes.md](.acceptance/notes.md)，区分新号、示例档与实际玩家 |
+| 玩家文案 | [用语核查](research/bible/09_player_copy_purge_audit.md)，按现有场景复核 |
+| 存档、同步、账号 | `src/engine/slotEntryFlow.ts`、`shared/`、`server/`，必要时查[存档决定](docs/adr/2026-12-09-cloud-authoritative-save-architecture.md) |
+| 反馈巡检、正式服修复 | [分诊](agents/skills/triage-collector/SKILL.md)、[维护](agents/skills/inner-loop/SKILL.md) |
+| 独立界面审查、发布 | [审查](agents/skills/ui-ux-reviewer/SKILL.md)、[发布](agents/skills/release-publisher/SKILL.md) |
 
-## 接到任务先读什么
+`AGENTS.md` 与本文件共用同一份内容。项目 skill 只维护 `agents/skills/` 源文件。两个宿主入口为符号链接。默认不新增 ADR，不续编编号。已生效的存档、发布和安全决定继续有效。
 
-| 任务类型 | 先读路径 |
-| --- | --- |
-| 功能开发 / Bug 修复 | `.acceptance/notes.md` → 对应 `research/spec/*.json` → 源码 |
-| UI / 布局 / 文案改动 | `.acceptance/notes.md`（5 条铁律）→ `research/bible/09_player_copy_purge_audit.md` |
-| 2013 原版 UI/UX 分波还原 | `agents/skills/ui-reconstruct-2013/SKILL.md` |
-| V2 阳光热血视觉圣经与母版锚点 | `docs/v2-art-bible.md` + `docs/assets/v2_sunny_style_anchor.png`（生图必喂参考、先样板后代码、独立主美评审） |
-| V2 表现层打磨避坑与检查单 | `docs/v2-lessons-and-checklist.md`（开发任意 V2 新页面/交互前必读，不二过） |
-| V2 角色/精灵 60fps 骨骼动画 | `docs/rig2d-pipeline.md` → `scripts/rig2d-pack.py` → `src/v2/runtime/rig2d.ts` |
-| 反馈巡检 / 自动化内循环 | `agents/skills/inner-loop/SKILL.md` |
-| 存档 / 同步 / 服务端权威演进 | `src/engine/slotEntryFlow.ts`。涉及权威归属或迁移时再核对 `docs/adr/2026-12-09-cloud-authoritative-save-architecture.md` |
-| 独立 UI/UX 审查 | `agents/skills/ui-ux-reviewer/SKILL.md` |
-| 上线与 QQ 群更新公告 | `agents/skills/release-publisher/SKILL.md` |
+## 工作区与安全
 
-## 决策与交接
-默认不新增 ADR，也不在 RFC、评审或任务单中续编 ADR 编号。已有决定仍有效，引用具体章节即可。常规取舍随提交说明，明确否决的常见方案就近写一句，进度留在现有交接处，方法进相关 skill，能验证的约束进测试。只有代码无法解释、跨系统或跨端且长期难以逆转的重大决定才单写 ADR，限 40 行、2048 字节。未确认的提案不算决定。
-
-## 全局纪律
-- **5 条产品铁律**：见 `.acceptance/notes.md` §4（先 1:1 还原再优化；先跑起来再跑好再跑快；拒绝过早优化；面向 10 岁玩家禁开发者文案；新号 `step 0~6` HUD 零重叠门禁）。
-- **主工作区只读 + 树外 worktree 写入**：禁止直接在主工作区改代码或切分支。一律用 `scripts/loop/wt.sh new <prefix>/<slug>` 落到 `../shaonian-jinglingwang-worktrees/<slug>/`（Orca 建在 `~/orca/workspaces/` 属已声明例外）。
-- **合并策略**：`rebase main` 后主工作区 `git merge --ff-only`，合并后立即清理 worktree 与本地分支。
-- **发布门禁（阶段一：半自动）**：上线前必须经 `scripts/loop/preflight-deploy.sh` 校验 `main` 干净 + `npm run build` + `proof net --all` 全绿 + 独立 UI/UX 截图审查通过，并**获用户明确拍板**后才可部署与发群。
-- **受保护文件**：`.acceptance/layers.json` 中 `protect` 列表（`package.json`、`tsconfig*.json`、`eslint.config.*`、`tests/**` 等）未经明确授权不改动。
-- **安全红线**：严禁在仓库或输出中写入/打印明文 token；管理接口保持 fail-closed（`403`）；外部静态资源 CDN 桶仅放媒体资源，**严禁**上传可执行 JS/CSS。
-- **发群安全**：`scripts/loop/announce-release.sh` 默认 `--dry-run`，禁止在未批准时向真实 QQ 群发消息。
-
-## 反模式
-- 直接在 `main` 上边改边跑 `deploy.sh`（会把未完成代码或红灯测试直接推给在线玩家）。
-- 把 QQ 群玩家每一条许愿都照单全收，不对照 `research/spec/` 判断是否违背原版。
-- 写代码的同一个 agent 顺手宣布“UI 看起来没问题”，不跑真浏览器截图检查。
-- 在游戏界面、更新日志或群公告里暴露内部术语（如 `WebSocket/SQLite/409/CDN/重构/原版实证`）。
-- 用 `pkill -f` 杀临时测试服务（一律按精确 PID `kill`）。
-
-## 本文档不写什么
-- 协议字段与游戏数值 → `shared/`、`src/data/`
-- 实时进度、提交历史、在线人数 → `git log`、`scripts/check-feedback.sh`
-- 版本更新明细 → `releases/changelog.json`
-- 分诊与发布细则见 `agents/skills/triage-collector/SKILL.md` 和 `agents/skills/release-publisher/SKILL.md`
-- 个人本机覆盖项 → `AGENTS.local.md` → `local/`（不入库）
+- 主工作区只读。用 `scripts/loop/wt.sh new <prefix>/<slug>` 建树外工作区，Orca 独立工作区亦可。验收后 rebase main、快进合并，仅清理本次干净的工作区和分支。保留其他会话的修改。
+- 未经明确授权不改 [.acceptance/layers.json](.acceptance/layers.json) 的 `protect` 文件。不得靠削弱断言或跳过检查获得通过。
+- 线上只读。使用本地临时库和测试账号，临时服务按 PID 停止。修改存档前用旧版实际生成的数据验证读取、重登和隔离。禁止打印或提交密钥、玩家资料及私人运维配置。管理接口默认拒绝未授权访问，外部静态桶只放媒体。
+- 玩家更新日志唯一来源是 `releases/changelog.json`。上线前运行 `scripts/loop/preflight-deploy.sh`，要求干净主线、构建、五层检查、存档专项、浏览器回归及独立审查。作者不能自审。上线和群公告分别需要明确批准。没有授权只可本地预演。
