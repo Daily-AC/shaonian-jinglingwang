@@ -1,0 +1,56 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { createHash } from 'node:crypto';
+
+export const root = process.cwd();
+export function walk(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((item) => {
+    const file = join(dir, item.name);
+    if (item.name === 'node_modules' || item.name === '.git') return [];
+    return item.isDirectory() ? walk(file) : item.isFile() ? [file] : [];
+  });
+}
+export function write(path, content) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+export const json = (path, data) => write(path, JSON.stringify(data) + '\n');
+export const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
+export const hash = (data) => createHash('sha256').update(data).digest('hex');
+
+export function settings(name, options = {}) {
+  const { values } = parseArgs({
+    options: {
+      file: { type: 'string', multiple: true },
+      suite: { type: 'string', multiple: true },
+      out: { type: 'string', default: '.shots/quality/' + name },
+      jobs: { type: 'string', default: '3' },
+      ...options,
+    },
+  });
+  const all = ['src', 'server', 'shared'].flatMap(walk).filter((f) =>
+    /\.[cm]?[jt]sx?$/.test(f) && !/\.d\.[cm]?ts$/.test(f),
+  ).sort();
+  const includes = (file, folder) => {
+    const path = relative(root, resolve(folder));
+    return path === file || file.startsWith(path + '/');
+  };
+  const targets = values.file ? all.filter((f) => values.file.some((p) => includes(f, p))) : all;
+  for (const p of values.file ?? []) {
+    if (!targets.some((file) => includes(file, p))) throw Error('No production source found for ' + p);
+  }
+  const tests = ['tests', 'scripts/quality'].flatMap(walk).filter((f) => /\.test\.[cm]?[jt]sx?$/.test(f)).sort();
+  const suites = values.suite ? tests.filter((f) => values.suite.some((p) => includes(f, p))) : tests;
+  if (!all.length || !targets.length || !suites.length) throw Error('Run from the repository root with real tests.');
+  for (const p of values.suite ?? []) {
+    if (!suites.some((file) => includes(file, p))) throw Error('No tests found for ' + p);
+  }
+  const jobs = Number(values.jobs);
+  if (!Number.isInteger(jobs) || jobs < 1 || jobs > 32) throw Error('Invalid number of workers');
+  const scope = values.file || values.suite ? 'focused' : 'repository';
+  const out = resolve(values.out);
+  mkdirSync(out, { recursive: true });
+  return { values, scope, out, targets, suites, all, jobs };
+}
