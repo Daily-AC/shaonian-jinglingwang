@@ -188,6 +188,13 @@ const ready = 'Boolean(document.querySelector("[data-v2-skill]:enabled"))';
 const bench = 'Boolean(document.querySelector("[data-v2-switch-idx]:enabled"))';
 const classic = 'window.battle.current?.getSnapshot()';
 const speed = '[aria-label="切换战斗倍速"]';
+async function reloadFixture() {
+  // Page.reload can acknowledge before navigation commits. The old fixture
+  // already has a start function, so wait for the new document as well.
+  const previous = await read('performance.timeOrigin');
+  await cdp('Page.reload', { ignoreCache: true });
+  await wait(`performance.timeOrigin !== ${previous} && typeof window.start === "function"`);
+}
 async function start(spec) {
   await read('start(' + JSON.stringify(spec) + ')');
   if (spec.arena) return wait('document.querySelector(".bf13-pvp-fighter-img")?.complete');
@@ -350,8 +357,7 @@ async function check() {
   }
   console.log('Wall time at 1x/2x in ms', rounds);
   assert.ok(rounds[1] < rounds[0] * 0.82, 'double speed must shorten the same round');
-  await cdp('Page.reload', { ignoreCache: true });
-  await wait('typeof window.start === "function"');
+  await reloadFixture();
   await start({ classic: true });
   assert.equal(await read(speedText), '2×');
   await click(speed);
@@ -437,8 +443,7 @@ const ball = (classicView) => classicView ? '[data-battle-item=ball_normal]' : '
 
 async function checkWildEncounters() {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.reload', { ignoreCache: true });
-  await wait('typeof window.start === "function"');
+  await reloadFixture();
 
   for (const isClassic of [false, true]) {
     const base = { ...wild, classic: isClassic };
