@@ -113,7 +113,7 @@ export async function createV2CloudStarterSlot(opts: {
   return localFresh;
 }
 
-function buildV2BagFromSave(items: Record<string, number>, canCatch: boolean): V2BattleBagSlot[] {
+function buildWildBag(items: Record<string, number>): V2BattleBagSlot[] {
   const orderedBallIds = ['ball_normal', 'ball_great', 'ball_ultra', 'ball_master'];
   const orderedSupportIds = [
     'potion_small',
@@ -124,13 +124,7 @@ function buildV2BagFromSave(items: Record<string, number>, canCatch: boolean): V
     'status_cure',
   ];
   const slots: V2BattleBagSlot[] = [];
-  if (canCatch) {
-    for (const id of orderedBallIds) {
-      const count = Math.max(0, Math.floor(items[id] ?? 0));
-      if (count > 0 && ITEMS[id]) slots.push({ itemId: id, count });
-    }
-  }
-  for (const id of orderedSupportIds) {
+  for (const id of [...orderedBallIds, ...orderedSupportIds]) {
     const count = Math.max(0, Math.floor(items[id] ?? 0));
     if (count > 0 && ITEMS[id]) slots.push({ itemId: id, count });
   }
@@ -169,7 +163,7 @@ export function buildLiveWildBattlePreset(
     billBlessingStages,
     buildPlayerParty: () => cloneParty(save.party),
     buildEnemyParty: () => [enemy],
-    initialBag: buildV2BagFromSave(save.items, true),
+    initialBag: buildWildBag(save.items),
   };
 }
 
