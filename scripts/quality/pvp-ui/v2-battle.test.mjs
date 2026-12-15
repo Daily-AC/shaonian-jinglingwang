@@ -282,3 +282,100 @@ test('architecture guard: every battle renderer in App.tsx (PVE and PVP) honors 
   const arenaSrc = fs.readFileSync(new URL('../../../src/features/pvp/PvpArenaModal.tsx', import.meta.url), 'utf8');
   assert.match(arenaSrc, /if\s*\(v2BattleEnabled\s*&&\s*!v2BattleFallback\)\s*\{\s*return\s*\(\s*<PvpBattleV2/m);
 });
+
+test('PvpBattleV2 review invariants: stats sit in player wing flex flow, top HUD buttons receive pointer events, room code stays out of round pill, and match-end never claims waiting for opponent switch', async (t) => {
+  const ui = setupPvpV2(t);
+  const first = validateFairBuilds([
+    { speciesId: 'zhenyagusi', skillIds: ['longzhinu'], gender: 'M', nature: '固执', evs: blank },
+    { speciesId: 'bobo', skillIds: ['zhuangji'], gender: 'M', nature: '平常', evs: blank },
+    { speciesId: 'huobaotu', skillIds: ['zhuangji'], gender: 'M', nature: '固执', evs: blank },
+  ]).normalizedParty;
+  const second = validateFairBuilds([
+    { speciesId: 'bobo', skillIds: ['zhuangji'], gender: 'F', nature: '平常', evs: blank },
+  ]).normalizedParty;
+
+  const state = arena(first, second);
+  state.roomCode = 'YM9X9G';
+  state.p2.party[0].hp = 10;
+  const before = buildBattleSnapshot(state, 'p1', 100);
+  const resolved = turn(state, attack(0), attack(0), 0.7);
+  const after = buildBattleSnapshot(state, 'p1', 200);
+
+  ui.show();
+  await tick();
+  ui.receive({ type: 'pvp_match_found', roomId: before.roomId, mode: 'ranked_fair', snapshot: before });
+  await tick();
+
+  // 1. Live stats pill is rendered inside .v2-bat-wing-wrap--player directly below .v2-bat-sub-row--player (not absolute)
+  const playerWrap = one('.v2-bat-wing-wrap--player');
+  const subRow = one('.v2-bat-sub-row--player', playerWrap);
+  const statsStrip = one('[data-testid="pvp-live-stats"]', playerWrap);
+  assert.equal(statsStrip.parentElement, playerWrap);
+  assert.equal(subRow.nextElementSibling, statsStrip);
+
+  // 2. Round pill omits room code so it fits cleanly between wings; room code renders in its own tag
+  const roundPill = one('.v2-bat-pvp-round-pill');
+  assert.doesNotMatch(roundPill.textContent, /YM9X9G/);
+  assert.match(one('.v2-bat-pvp-room-tag').textContent, /YM9X9G/);
+
+  // 3. CSS invariants: .v2-bat-pvp-stats is non-absolute; every button inside .v2-bat-top has pointer-events: auto;
+  //    and .v2-bat-pvp-round-pill caps width <= 118px so it cannot overlap the dual wing frames.
+  const cssSrc = fs.readFileSync(new URL('../../../src/v2/battle/BattleV2.css', import.meta.url), 'utf8');
+  const statsRule = cssSrc.match(/\.v2-bat-pvp-stats\s*\{([^}]*)\}/);
+  assert.ok(statsRule, 'Expected .v2-bat-pvp-stats CSS rule');
+  assert.doesNotMatch(statsRule[1], /position\s*:\s*absolute/i);
+  const resyncRule = cssSrc.match(/\.v2-bat-pvp-resync-btn\s*\{([^}]*)\}/);
+  assert.ok(resyncRule, 'Expected .v2-bat-pvp-resync-btn CSS rule');
+  assert.match(resyncRule[1], /pointer-events\s*:\s*auto/i);
+  const roundRule = cssSrc.match(/\.v2-bat-pvp-round-pill\s*\{([^}]*)\}/);
+  assert.ok(roundRule, 'Expected .v2-bat-pvp-round-pill CSS rule');
+  const maxW = roundRule[1].match(/max-width\s*:\s*(\d+)px/i);
+  assert.ok(maxW && Number(maxW[1]) <= 118, 'Round pill max-width must stay <= 118px');
+
+  // Every rendered <button> under .v2-bat-top must carry a class with explicit pointer-events: auto
+  const topButtons = all('.v2-bat-top button');
+  assert.ok(topButtons.length >= 2, 'Expected speed + resync buttons in top HUD');
+  for (const btn of topButtons) {
+    const classes = [...btn.classList];
+    const hasAuto = classes.some((cls) => {
+      const m = cssSrc.match(new RegExp(`\\.${cls}\\s*\\{([^}]*)\\}`));
+      return Boolean(m && /pointer-events\s*:\s*auto/i.test(m[1]));
+    });
+    assert.ok(hasAuto, `Button .${classes.join('.')} inside .v2-bat-top must declare pointer-events: auto`);
+  }
+
+  // 4. After final opponent faints and match ends, bottom console never says waiting for opponent switch
+  const endedSnap = { ...after, phase: 'ended', winnerUserId: before.p1.userId, endReason: 'ko' };
+  ui.receive({
+    type: 'pvp_turn_resolved',
+    roomId: before.roomId,
+    turn: 1,
+    order: resolved.order,
+    wasSpeedTie: resolved.wasSpeedTie,
+    events: resolved.events,
+    snapshot: after,
+  });
+  ui.receive({
+    type: 'pvp_match_end',
+    roomId: before.roomId,
+    mode: before.mode,
+    season: 'S0',
+    reason: 'ko',
+    winnerUserId: before.p1.userId,
+    turns: 1,
+    durationMs: 4000,
+    ratingBefore: 1000,
+    ratingAfter: 1020,
+    ratingDelta: 20,
+    snapshot: endedSnap,
+  });
+  await tick();
+  await act(async () => { ui.advance(400); });
+  await tick();
+  await act(async () => { ui.advance(400); });
+  await tick();
+
+  assert.match(one('[aria-label="对战结算"]').textContent, /对战大胜利！/);
+  assert.doesNotMatch(text(), /正在等待对手派出下一位伙伴/);
+  assert.match(text(), /本场对决已结束/);
+});

@@ -754,7 +754,10 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
   const authSelfActive = snapshot.yourParty[authSelfPub.active.activeIndex];
   const authOppActive = authOppPub.party[authOppPub.active.activeIndex];
 
-  const waitingOppSwitch = Boolean(authOppActive?.fainted && !snapshot.mustSwitch);
+  const isMatchFinished = snapshot.phase !== 'active' || lastMatchEnd !== null;
+  const waitingOppSwitch = Boolean(
+    !isMatchFinished && authOppActive?.fainted && !snapshot.mustSwitch,
+  );
   const hasSubmittedThisTurn =
     authSelfPub.submittedAction ||
     (pendingAction !== null && pendingAction.turn === snapshot.turn);
@@ -855,6 +858,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
       : null;
 
   const chosenWaitingText = useMemo(() => {
+    if (isMatchFinished) return '本场对决已结束，可查看上方战果或打开右侧战况记录。';
     if (waitingOppSwitch) return '对手的精灵倒下了，正在等待对手派出下一位伙伴…';
     if (pendingAction && pendingAction.turn === snapshot.turn) {
       if (pendingAction.action === 'skill' && authSelfActive) {
@@ -869,7 +873,15 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
       }
     }
     return '指令已发出，等待对手出招…';
-  }, [allZeroPp, authSelfActive, pendingAction, snapshot.turn, snapshot.yourParty, waitingOppSwitch]);
+  }, [
+    allZeroPp,
+    authSelfActive,
+    isMatchFinished,
+    pendingAction,
+    snapshot.turn,
+    snapshot.yourParty,
+    waitingOppSwitch,
+  ]);
 
   const weatherMedallionPath = resolveWeatherMedallionPath(displaySnapshot.weather);
   const weatherMedallionSrc = useMemo(
@@ -885,9 +897,9 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
     : 0;
 
   const oppTypes: readonly ElementType[] = visOppActive?.types ?? [];
-  const modeBadgeLabel = snapshot.mode === 'ranked_fair' ? '公平排位' : '自由友谊';
+  const modeBadgeLabel = snapshot.mode === 'ranked_fair' ? '排位' : '友谊';
   const showNarration = animating || narration !== null;
-  const showWaiting = !showNarration && (hasSubmittedThisTurn || waitingOppSwitch);
+  const showWaiting = !showNarration && (isMatchFinished || hasSubmittedThisTurn || waitingOppSwitch);
 
   const renderEffShield = (tag: 'strong' | 'weak' | 'immune', compact = false) => {
     const src =
@@ -1069,6 +1081,39 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                 {renderBalls(visSelfPub.party, visSelfPub.active.activeIndex, '我方队伍状态')}
                 {renderStatusCluster(visSelfPub, visSelfActive, false)}
               </div>
+
+              {/* Authoritative EV-Boosted Live Stat Pill Strip (LIVE-#47) — sits in flex flow below sub-row */}
+              {visSelfActive && (
+                <div className="v2-bat-pvp-stats" data-testid="pvp-live-stats">
+                  <span className="v2-bat-pvp-stats-nature">
+                    {visSelfActive.nature} ({formatPvpNatureDelta(visSelfActive.nature)})
+                  </span>
+                  <span className="v2-bat-pvp-stats-kv">
+                    <span className="v2-bat-pvp-stats-k">体</span>
+                    <span>{visSelfActive.stats.hp}</span>
+                  </span>
+                  <span className="v2-bat-pvp-stats-kv">
+                    <span className="v2-bat-pvp-stats-k">攻</span>
+                    <span>{visSelfActive.stats.atk}</span>
+                  </span>
+                  <span className="v2-bat-pvp-stats-kv">
+                    <span className="v2-bat-pvp-stats-k">防</span>
+                    <span>{visSelfActive.stats.def}</span>
+                  </span>
+                  <span className="v2-bat-pvp-stats-kv">
+                    <span className="v2-bat-pvp-stats-k">特攻</span>
+                    <span>{visSelfActive.stats.spatk}</span>
+                  </span>
+                  <span className="v2-bat-pvp-stats-kv">
+                    <span className="v2-bat-pvp-stats-k">特防</span>
+                    <span>{visSelfActive.stats.spdef}</span>
+                  </span>
+                  <span className="v2-bat-pvp-stats-kv">
+                    <span className="v2-bat-pvp-stats-k">速</span>
+                    <span>{visSelfActive.stats.spd}</span>
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Center Crest: Weather + Speed Toggle + Comic PVP Timer + Round Pill */}
@@ -1101,8 +1146,7 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
               )}
 
               <BattleSunnyPill className="v2-bat-pvp-round-pill">
-                第 {displaySnapshot.turn} 回合 · {modeBadgeLabel}
-                {snapshot.roomCode ? ` · ${snapshot.roomCode}` : ''}
+                第{displaySnapshot.turn}回合 · {modeBadgeLabel}
               </BattleSunnyPill>
 
               <button
@@ -1142,6 +1186,12 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                 >
                   同步
                 </button>
+              )}
+
+              {snapshot.roomCode && (
+                <div className="v2-bat-pvp-room-tag" aria-label="对战房间号">
+                  房号 {snapshot.roomCode}
+                </div>
               )}
             </div>
 
@@ -1207,39 +1257,6 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
               </div>
             </div>
           </div>
-
-          {/* Authoritative EV-Boosted Live Stat Pill Strip (LIVE-#47) */}
-          {visSelfActive && (
-            <div className="v2-bat-pvp-stats" data-testid="pvp-live-stats">
-              <span className="v2-bat-pvp-stats-nature">
-                {visSelfActive.nature} ({formatPvpNatureDelta(visSelfActive.nature)})
-              </span>
-              <span className="v2-bat-pvp-stats-kv">
-                <span className="v2-bat-pvp-stats-k">体</span>
-                <span>{visSelfActive.stats.hp}</span>
-              </span>
-              <span className="v2-bat-pvp-stats-kv">
-                <span className="v2-bat-pvp-stats-k">攻</span>
-                <span>{visSelfActive.stats.atk}</span>
-              </span>
-              <span className="v2-bat-pvp-stats-kv">
-                <span className="v2-bat-pvp-stats-k">防</span>
-                <span>{visSelfActive.stats.def}</span>
-              </span>
-              <span className="v2-bat-pvp-stats-kv">
-                <span className="v2-bat-pvp-stats-k">特攻</span>
-                <span>{visSelfActive.stats.spatk}</span>
-              </span>
-              <span className="v2-bat-pvp-stats-kv">
-                <span className="v2-bat-pvp-stats-k">特防</span>
-                <span>{visSelfActive.stats.spdef}</span>
-              </span>
-              <span className="v2-bat-pvp-stats-kv">
-                <span className="v2-bat-pvp-stats-k">速</span>
-                <span>{visSelfActive.stats.spd}</span>
-              </span>
-            </div>
-          )}
 
           {/* Reconnect / Opponent Disconnect / Error Floating Alerts */}
           {(connectionStatus !== 'connected' || oppDcRemainSec !== null || errorMessage) && (
