@@ -341,7 +341,11 @@ interface ActiveBattleWrap {
     | { kind: 'legend'; speciesId: string; weakened: boolean }
     | { kind: 'weather'; speciesId: string; weather: WeatherType }
     | { kind: 'dream'; speciesId: string };
-  storyBattle?: { episodeId: string; hookId: string };
+  storyBattle?: {
+    episodeId: string;
+    hookId: string;
+    feature: typeof import('./features/story/index.ts');
+  };
 }
 
 interface PickupToastState extends V3PickupToastPayload {
@@ -2682,7 +2686,7 @@ export default function App() {
   const handleTriggerStoryBattle = useCallback(
     (hook: StoryBattleHook, episode: StoryEpisode) => {
       const cur = saveRef.current;
-      if (!cur || (hook.kind === 'wild' && !canEnterCapture())) return;
+      if (!cur || !storyFeatureMod || (hook.kind === 'wild' && !canEnterCapture())) return;
       if (!cur.party.some((p) => p.hp > 0)) {
         showToast('先恢复伙伴体力再来挑战剧情对手吧！');
         setActiveModal({ kind: 'heal_machine' });
@@ -2729,10 +2733,10 @@ export default function App() {
       setBattle({
         config,
         gym: linkedGym,
-        storyBattle: { episodeId: episode.id, hookId: hook.id },
+        storyBattle: { episodeId: episode.id, hookId: hook.id, feature: storyFeatureMod },
       });
     },
-    [canEnterCapture, showToast],
+    [canEnterCapture, showToast, storyFeatureMod],
   );
 
   const currentMap = save ? MAPS[save.mapId] : MAPS.home;
@@ -3829,7 +3833,19 @@ export default function App() {
         if (resHonor.leveledUp) vipLeveledTo = resHonor.newLevel;
       }
 
-      // The first catch, ball use, quest and rewards belong to the same save.
+      // Store the battle marker with the team, even if the player refreshes on the
+      // result card. Episode completion and rewards still belong to the story player.
+      const storyWin = won ? wrap.storyBattle : undefined;
+      if (storyWin) {
+        const { feature, episodeId, hookId } = storyWin;
+        const progress = feature.readSlotStory(updated);
+        if (!feature.isStoryBattleWon(progress, episodeId, hookId)) {
+          updated = feature.writeSlotStory(updated,
+            feature.markStoryBattleWon(progress, episodeId, hookId, updated.updatedAt));
+        }
+      }
+
+      // The catch, ball use, first quest and rewards belong to the same save.
       // Nothing about this transaction depends on dismissing a card or a line of dialogue.
       const quest = MAIN_QUESTS[updated.questIndex];
       const firstQuest = result.caughtSprite && quest?.id === 'q1_depart' &&
@@ -3969,31 +3985,9 @@ export default function App() {
         }
 
         if (wrap.storyBattle) {
-          const { episodeId, hookId } = wrap.storyBattle;
+          const { episodeId } = wrap.storyBattle;
           if (won) {
-            void loadStoryFeature()
-              .then((mod) => {
-                if (!sameCharacter()) return;
-                setStoryFeatureMod((prevMod) => prevMod ?? mod);
-                updateSave((prevSave) => {
-                  const base = mod.readSlotStory(prevSave);
-                  const nextProg = mod.markStoryBattleWon(
-                    base,
-                    episodeId,
-                    hookId,
-                    new Date().toISOString(),
-                  );
-                  return mod.writeSlotStory(prevSave, nextProg);
-                });
-                setActiveModal({
-                  kind: 'story',
-                  episodeId,
-                  initialPhase: 'post_battle',
-                });
-              })
-              .catch(() => {
-                showToast('剧情画卷加载有点慢，点右下角「冒险故事」即可继续哦！', 3200);
-              });
+            setActiveModal({ kind: 'story', episodeId, initialPhase: 'post_battle' });
           } else {
             window.setTimeout(() => {
               if (!sameCharacter() || battleRef.current) return;
@@ -4017,7 +4011,10 @@ export default function App() {
       const hasCapture = (slot: SaveSlot) => slot.createdAt === updated.createdAt &&
         slot.stats.wildCaught >= updated.stats.wildCaught &&
         (slot.party.some(p => p.uid === uid) || slot.storage.some(p => p.uid === uid)) &&
-        (!firstQuest || slot.completedQuests.includes(firstQuest.id));
+        (!firstQuest || slot.completedQuests.includes(firstQuest.id)) &&
+        (!storyWin || storyWin.feature.isStoryBattleWon(
+          storyWin.feature.readSlotStory(slot), storyWin.episodeId, storyWin.hookId,
+        ));
       return saveSync.confirmCheckpoint(updated, hasCapture).then(ok => {
         if (!sameCharacter() || battleRef.current !== wrap || saveSync.hasConflict() || saveSync.isFrozen()) return;
         if (!ok || !saveRef.current || !hasCapture(saveRef.current)) {
@@ -4065,7 +4062,7 @@ export default function App() {
     ],
   );
 
-  const confirmFirstCapture = battle?.config.canCatch && save?.stats.wildCaught === 0 && authUser && !reviewSandboxActive
+  const confirmBattleCapture = battle?.config.canCatch && authUser && !reviewSandboxActive
     ? (result: BattleResult) => {
         const pending = captures.current.get(battle);
         if (pending) return pending;
@@ -8026,7 +8023,7 @@ export default function App() {
                     battleMode={battle.config.mode}
                     hideItems={battle.config.hideItems}
                     onFinish={handleBattleFinish}
-                    confirmCapture={confirmFirstCapture}
+                    confirmCapture={confirmBattleCapture}
                     onFallbackClassic={() => {
                       if (battleRef.current !== battle || sessionLockRef.current) return;
                       const pending = captures.current.get(battle);
@@ -8069,7 +8066,7 @@ export default function App() {
                     battleMode={battle.config.mode}
                     hideItems={battle.config.hideItems}
                     onFinish={handleBattleFinish}
-                    confirmCapture={confirmFirstCapture}
+                    confirmCapture={confirmBattleCapture}
                     battleDebugRef={
                       import.meta.env.VITE_PROD_LOCKDOWN !== '1' ? battleDebugRef : undefined
                     }
