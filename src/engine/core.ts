@@ -1560,7 +1560,7 @@ export function pickAiSkill(
 
   for (const sid of pool) {
     const sk = getSkill(sid);
-    let score = 0;
+    let score: number;
 
     if (sk.category === '变化') {
       if (sk.counter) {
@@ -1724,7 +1724,7 @@ export function rollDailySummonOffer(
   const q3Chance = 0.34;
   const q2Chance = 0.22;
   const qRoll = rng();
-  let quality: 1 | 2 | 3 | 4 | 5 = 1;
+  let quality: 1 | 2 | 3 | 4 | 5;
   if (qRoll < shinyChance) quality = 5;
   else if (qRoll < shinyChance + q4Chance) quality = 4;
   else if (qRoll < shinyChance + q4Chance + q3Chance) quality = 3;
@@ -1991,7 +1991,7 @@ export function rollHunt3Tier(
   }
 
   // 三阶递进跃迁逻辑（T1→T2 45%, T2→T3 35%, T3 结束后回到 T1）
-  let nextTier: 1 | 2 | 3 = 1;
+  let nextTier: 1 | 2 | 3;
   let promoted = false;
   if (curTier === 1) {
     if (rng() < 0.45) {
