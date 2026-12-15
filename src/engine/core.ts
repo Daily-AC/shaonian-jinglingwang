@@ -1697,23 +1697,25 @@ export function rollDailySummonOffer(
 ): SummonOffer {
   const lv = Math.max(1, Math.floor(circleLevel));
   const validPool = pool.filter((id) => Boolean(SPECIES[id]));
-  const candidates = validPool.length > 0 ? validPool : ['xiaoshun', 'mianmianqiu', 'bobo', 'kele'];
+  const fallback = ['xiaoshun', 'mianmianqiu', 'bobo', 'kele'] as const;
+  const candidates = validPool.length > 0 ? validPool : fallback;
 
   // 按召唤阵等级平滑提高稀有物种权重
-  const weights = candidates.map((id) => {
+  const weightOf = (id: string) => {
     const sp = SPECIES[id];
     if (!sp) return 10;
     if (sp.starTier.metal === 'gold') return Math.max(2, 3 + (lv - 1) * 3.5);
     if (sp.starTier.metal === 'silver') return 10 + (lv - 1) * 2.5;
     return Math.max(6, 22 - (lv - 1) * 1.5);
-  });
-  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  };
+  const choices = candidates.map((id) => ({ id, weight: weightOf(id) }));
+  const totalWeight = choices.reduce((sum, choice) => sum + choice.weight, 0);
   let pickRoll = rng() * totalWeight;
-  let speciesId: string = candidates[0] ?? 'huoxintu';
-  for (let i = 0; i < candidates.length; i++) {
-    pickRoll -= weights[i] ?? 0;
+  let speciesId = validPool[0] ?? fallback[0];
+  for (const choice of choices) {
+    pickRoll -= choice.weight;
     if (pickRoll <= 0) {
-      speciesId = candidates[i] ?? speciesId;
+      speciesId = choice.id;
       break;
     }
   }
@@ -1934,25 +1936,23 @@ export function rollHunt3Tier(
       payload: { charmId: picked.id },
     };
   } else if (kind === 'pick') {
-    const fruits: Array<{ name: string; color: string; count: number; rarity: 'common' | 'good' | 'rare'; ivBonus: number }> =
+    type Fruit = { name: string; count: number; rarity: 'common' | 'good' | 'rare'; ivBonus: number };
+    const fruits: [Fruit, Fruit] =
       curTier === 1
         ? [
-            { name: '白色个体果', color: '白', count: 1, rarity: 'common', ivBonus: 1 },
-            { name: '粉色个体果', color: '粉', count: 1, rarity: 'common', ivBonus: 1 },
+            { name: '白色个体果', count: 1, rarity: 'common', ivBonus: 1 },
+            { name: '粉色个体果', count: 1, rarity: 'common', ivBonus: 1 },
           ]
         : curTier === 2
         ? [
-            { name: '黄色个体果', color: '黄', count: 1, rarity: 'good', ivBonus: 2 },
-            { name: '绿色个体果', color: '绿', count: 2, rarity: 'good', ivBonus: 2 },
+            { name: '黄色个体果', count: 1, rarity: 'good', ivBonus: 2 },
+            { name: '绿色个体果', count: 2, rarity: 'good', ivBonus: 2 },
           ]
         : [
-            { name: '蓝色极品个体果', color: '蓝', count: 2, rarity: 'rare', ivBonus: 4 },
-            { name: '个体修炼石 ×2', color: '星', count: 2, rarity: 'rare', ivBonus: 4 },
+            { name: '蓝色极品个体果', count: 2, rarity: 'rare', ivBonus: 4 },
+            { name: '个体修炼石 ×2', count: 2, rarity: 'rare', ivBonus: 4 },
           ];
     const picked = fruits[Math.floor(rng() * fruits.length)] ?? fruits[0];
-    if (!picked) {
-      throw new Error('Missing fruit definition for hunt roll');
-    }
     loot = {
       id: makeUid('loot'),
       kind,
@@ -1969,11 +1969,8 @@ export function rollHunt3Tier(
       { stat: 'spatk', label: '特攻修炼球' },
       { stat: 'def', label: '防御修炼球' },
       { stat: 'spdef', label: '特防修炼球' },
-    ];
+    ] as const;
     const picked = labels[Math.floor(rng() * labels.length)] ?? labels[0];
-    if (!picked) {
-      throw new Error('Missing ev label definition for hunt roll');
-    }
     const mult = rng() < 0.2 ? 3 : rng() < 0.55 ? 2 : 1;
     const baseEv = curTier === 1 ? 3 : curTier === 2 ? 6 : 10;
     const evAmount = baseEv * mult;
