@@ -469,3 +469,71 @@ test('only a legacy JSON error retries a compressed save as plain text, without 
     assert.equal(calls.length, 1);
   }
 });
+
+test('a fresh page infers its own build once and accepts the first new-server notification', async (t) => {
+  let reads = 0;
+  browserGlobals(t, {
+    document: {
+      querySelector() {
+        reads++;
+        return { src: '/assets/index-current.js' };
+      },
+    },
+  });
+  const page = await import('../../../src/engine/api.ts?initial-page');
+  let loaded = 'index-current.js';
+  t.mock.method(globalThis, 'fetch', async () => jsonResponse(ok, { headers: { 'X-Build-Id': loaded } }));
+  let changed = 0;
+  const off = page.onServerBuildChanged(() => {
+    changed++;
+  });
+  try {
+    await page.fetchMe();
+    assert.equal(changed, 0);
+    loaded = 'index-next.js';
+    await page.fetchMe();
+    await page.fetchMe();
+    assert.equal(changed, 1);
+    assert.equal(reads, 1);
+  } finally {
+    off();
+  }
+});
+
+test('text responses do not turn arbitrary arrays into structured state or a missing body into a delete confirmation', async (t) => {
+  let response;
+  t.mock.method(globalThis, 'fetch', async () => response);
+  response = new Response('[1,2,3]');
+  assert.equal(await api.fetchMe(), null);
+  response = jsonResponse([1, 2, 3]);
+  assert.deepEqual(await api.fetchMe(), [1, 2, 3]);
+  response = new Response(null, { status: 204 });
+  await assert.rejects(api.deleteSaveSlot(1), {
+    status: 0,
+    code: 'NETWORK_ERROR',
+    message: '请刷新页面，查看角色是否已删除。',
+  });
+});
+
+test('foreign error markers cannot manufacture a save conflict or replace a healthy login', async (t) => {
+  let response;
+  t.mock.method(globalThis, 'fetch', async () => response);
+  const events = [];
+  const off = api.onSessionReplaced((msg) => events.push(msg));
+  try {
+    response = jsonResponse({ error: 'VERSION_CONFLICT', message: 'ordinary failure' }, { status: 400 });
+    await assert.rejects(api.fetchSaves(), {
+      status: 400,
+      code: 'VERSION_CONFLICT',
+      message: 'ordinary failure',
+      conflict: undefined,
+    });
+    response = jsonResponse({ error: 'TEMPORARY' }, { status: 503, headers: { 'X-Session-Replaced': '1' } });
+    await assert.rejects(api.fetchMe(), { status: 503, code: 'TEMPORARY' });
+    response = jsonResponse({ message: 'ordinary reply' }, { headers: { 'X-Session-Replaced': '0' } });
+    assert.deepEqual(await api.fetchMe(), { message: 'ordinary reply' });
+    assert.deepEqual(events, []);
+  } finally {
+    off();
+  }
+});
