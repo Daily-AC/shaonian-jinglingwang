@@ -23,7 +23,7 @@ export function telemetry(db) {
     'INSERT INTO telemetry_events (created_at,session_id,event_name,tutorial_step,meta_json) VALUES (?,?,?,?,?)',
   );
   return (when, kind, session = 's', meta = {}, step = null) =>
-    push.run(iso(when), session, kind, step, typeof meta === 'string' ? meta : JSON.stringify(meta));
+    push.run(iso(when), session, kind, step, meta === null || typeof meta === 'string' ? meta : JSON.stringify(meta));
 }
 
 export function schedule(t) {
