@@ -2,15 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { HuntKind, MapId, QuestStepDef } from '../data/types.ts';
 import type { PvpMode } from '../../shared/protocol.ts';
 import type { PvpLobbyTab } from '../features/pvp/PvpArenaModal.tsx';
-import type { StoryPlayerPhase } from '../features/story/StoryEpisodePlayer.tsx';
+import type {
+  BattleCenterMode,
+  HomeWorkshopTab,
+  ShopAndCostumeTab,
+  StoryPlayerPhase,
+} from '../data/uiTypes.ts';
 import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import { MAPS, tutorialCallout } from '../data/world.ts';
 import { UI_ICONS } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
-import type { HomeWorkshopTab } from './HomeWorkshopModal.tsx';
-import type { ShopAndCostumeTab } from './ShopAndCostumeModal.tsx';
-import type { BattleCenterMode } from './BattleCenterModal.tsx';
 import type { ActivityHubTab } from './V3DailyModals.tsx';
 
 export type ActiveModal =

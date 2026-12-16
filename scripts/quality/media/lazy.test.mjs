@@ -15,6 +15,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 function stage(t) {
   const dom = new JSDOM('<main></main>', { url: 'https://game.invalid/' });
   const { document, HTMLIFrameElement, HTMLElement } = dom.window;
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   const panel = document.querySelector('main');
   const timers = new Map();
   let tick = 0;
@@ -71,6 +72,7 @@ test('an already-prefetched component renders immediately and preserves props', 
   const Lazy = lazyComponent(async () => { ++calls; return Loaded; });
   prefetchLazyComponents();
   prefetchLazyComponents();
+  await ui.advance(180);
   await flush();
   assert.equal(calls, 1);
   await ui.render(h(Lazy, { title: '提前到达' }));
@@ -93,12 +95,15 @@ test('idle prefetch deduplicates module pickers and retries a rejected import on
   lazyComponent(importer, m => m.Card, { overlay: false });
   prefetchLazyComponents();
   prefetchLazyComponents();
+  await ui.advance(180);
   await flush();
   assert.equal(loads, 1);
   prefetchLazyComponents();
+  await ui.advance(180);
   await flush();
   assert.equal(loads, 2);
   prefetchLazyComponents();
+  await ui.advance(180);
   assert.equal(loads, 2);
   await ui.render(h(First, { title: '工具' }));
   assert.equal(ui.panel.textContent, '工具');
@@ -115,6 +120,7 @@ test('a custom idle prefetch and an overlay-free pending mount stay independent'
     prefetch: async () => { ++preloads; }, overlay: false,
   });
   prefetchLazyComponents();
+  await ui.advance(180);
   assert.equal(preloads, 1);
   assert.equal(loads, 0);
   await ui.render(h(Lazy, { title: '展开' }));
@@ -149,6 +155,7 @@ test('concurrent uncached mounts share one promise, delay the spinner and close 
   await act(async () => pending.resolve(Card));
   assert.equal(ui.panel.textContent, '第一个第二个');
   prefetchLazyComponents();
+  await ui.advance(180);
   await flush();
   assert.equal(calls, 1);
   assert.deepEqual(ui.delays(), []);

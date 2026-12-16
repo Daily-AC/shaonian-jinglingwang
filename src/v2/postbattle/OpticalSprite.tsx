@@ -13,6 +13,7 @@ import { getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts'
 import { applyLocalAssetFallback, assetUrl } from '../../utils/assetUrl.ts';
 import { computeNormalizedDisplaySize, getSpriteAnchor } from '../runtime/spriteAnchors.ts';
 import { resolveOrbFamily } from './postBattleTypes.ts';
+import './PostBattleV2.css';
 
 /**
  * Distortion-free CSS 9-slice inline style backed by `sunny_drawer_tile.png` (`269×269`).

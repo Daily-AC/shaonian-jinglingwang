@@ -30,8 +30,14 @@ import {
   type V2BattleCompleteResult,
   type V2BattlePreset,
 } from '../battle/battleTypes.ts';
-import type { WildOverworldEncounter } from '../overworld/overworldStage.ts';
 import { getV2CostumeBonus, type V2SaveState } from './v2SaveKernel.ts';
+
+export interface WildOverworldEncounter {
+  readonly speciesId: string;
+  readonly name: string;
+  readonly level: number;
+  readonly isShiny: boolean;
+}
 
 function cloneParty(list: readonly SpriteInstance[]): SpriteInstance[] {
   return list.map((p) => ({

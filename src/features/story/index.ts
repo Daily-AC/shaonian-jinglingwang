@@ -1,4 +1,4 @@
-// Sunny Ghibli HD Story Theater — 9-Chapter Data-Driven Story System barrel
+// Sunny Ghibli HD Story Theater — 10-Chapter Data & Progress Barrel (UI rendered by StoryJournalV2 / StoryEpisodePlayerV2)
 
 export {
   STORY_CHAPTERS,
@@ -38,43 +38,6 @@ export {
   type StoryOverallProgress,
 } from '../../engine/storyProgress.ts';
 
-export {
-  StoryLogModal,
-  type StoryArcFilter,
-  type StoryLogModalProps,
-} from './StoryLogModal.tsx';
-
-export {
-  StoryEpisodePlayer,
-  type StoryEpisodePlayerProps,
-  type StoryPlayerPhase,
-} from './StoryEpisodePlayer.tsx';
-
-export {
-  ARC_PALETTES,
-  BADGE_COLORS,
-  MOOD_META,
-  STORY_CH1_ART,
-  STORY_PROLOGUE_ART,
-  StoryBadgeMedal,
-  StoryGlyph,
-  StoryGuestMedallion,
-  StoryItemIcon,
-  StoryMoodChip,
-  StoryMousePrompt,
-  StorySparkleStar,
-  StorySpriteThumb,
-  formatEpisodeNumberLabel,
-  formatStoryItemName,
-  getBattleKindLabel,
-  getChapterBannerImage,
-  getEpisodeBackdropFallback,
-  getEpisodeBackdropImage,
-  getSpeciesDisplayName,
-  getSpeciesTypes,
-  getStoryStageBackdrop,
-  type ArcPalette,
-  type StoryGlyphName,
-} from './storyVisuals.tsx';
+export type { StoryPlayerPhase } from '../../data/uiTypes.ts';
 
 export { readSlotStory, writeSlotStory, storyRewardPatch } from '../../engine/storySave.ts';

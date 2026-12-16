@@ -96,9 +96,11 @@ console.log(
   `Maintenance V2: ${files.length} source files, ${referencedV2Pngs.size} static PNG references. Resource and CSS checks only.`,
 );
 
-// Run full 15-map × dual-viewport (16:9 + 16:10) HUD safe-zone overlap check automatically
-execFileSync(
-  process.execPath,
-  ['--experimental-strip-types', path.join(ROOT, 'scripts', 'verify-v2-hud-safezone.mjs')],
-  { cwd: ROOT, stdio: 'inherit' },
-);
+// Run 15-map OverworldV2 HUD safe-zone check only when experimental OverworldV2 offsets remain present.
+if (fs.existsSync(path.join(V2_DIR, 'overworld', 'mapLayoutSafeOffsets.ts'))) {
+  execFileSync(
+    process.execPath,
+    ['--experimental-strip-types', path.join(ROOT, 'scripts', 'verify-v2-hud-safezone.mjs')],
+    { cwd: ROOT, stdio: 'inherit' },
+  );
+}

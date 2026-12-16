@@ -17,19 +17,6 @@ import {
 import { initPwaInstallCapture } from './utils/pwaInstall.ts';
 import { registerAssetServiceWorker } from './utils/swRegister.ts';
 
-function isV2CleanRoomRequested(): boolean {
-  if (import.meta.env.VITE_LAB_PUBLIC === '1' && import.meta.env.VITE_PROD_LOCKDOWN !== '1') {
-    return true;
-  }
-  if (typeof window === 'undefined') return false;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('v2') === '1';
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Polyfill CanvasRenderingContext2D.prototype.roundRect for legacy iOS Safari (<15.4)
  * and older Android / QQ in-app WebViews observed in live production telemetry.
@@ -146,16 +133,6 @@ async function bootstrap(): Promise<void> {
     };
   });
   const rootEl = document.getElementById('root')!;
-  if (isV2CleanRoomRequested()) {
-    const { V2Root } = await import('./v2/V2Root.tsx');
-    ReactDOM.createRoot(rootEl).render(
-      <React.StrictMode>
-        <V2Root />
-      </React.StrictMode>,
-    );
-    return;
-  }
-
   const { default: V1App } = await import('./v1Boot.tsx');
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>

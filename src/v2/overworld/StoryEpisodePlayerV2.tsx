@@ -378,11 +378,12 @@ export const StoryEpisodePlayerV2: React.FC<StoryEpisodePlayerV2Props> = ({
 
   useEffect(() => {
     if (phase !== 'dialogue' && phase !== 'post_battle') return undefined;
-    const onKeyDown = (ev: KeyboardEvent): void => {
-      if (ev.key === ' ' || ev.key === 'Enter') {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (typeof e.key !== 'string') return;
+      if (e.key === ' ' || e.key === 'Enter') {
         const tag = (document.activeElement as HTMLElement | null)?.tagName;
         if (tag === 'BUTTON') return;
-        ev.preventDefault();
+        e.preventDefault();
         handleAdvance();
       }
     };

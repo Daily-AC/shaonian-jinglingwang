@@ -161,18 +161,20 @@ describe('Feedback #24 / #22 / #27 / #3 / #16-17 / #20 — UI 静态回归门禁
   });
 
   test('#29 精灵治疗仪重构为真实精灵立绘舱且全部 UI 零 backdrop-filter 违规', () => {
-    const joyfulTsx = readRepoFile('src/components/JoyfulModals.tsx');
-    assert.ok(joyfulTsx.includes('heal-machine-ghibli.css'));
-    assert.ok(joyfulTsx.includes('getSpriteAssetPath'));
+    const healTsx = readRepoFile('src/v2/workshop/HealAndHatcheryV2.tsx');
+    assert.ok(healTsx.includes('WorkshopV2.css'));
+    assert.ok(healTsx.includes('getSpriteAssetPath'));
 
     for (const cssRel of [
       'src/styles/feedback-ux.css',
       'src/styles/server-select-ghibli.css',
-      'src/styles/heal-machine-ghibli.css',
+      'src/v2/workshop/WorkshopV2.css',
       'src/styles/game.css',
-      'src/styles/party-slice.css',
+      'src/v2/party/PartyV2.css',
       'src/styles/battle-slice.css',
       'src/styles/pvp-ghibli.css',
+      'src/v2/v2-base.css',
+      'src/v2/overworld/StoryEpisodePlayerV2.css',
     ]) {
       const cssNoComments = readRepoFile(cssRel).replace(/\/\*[\s\S]*?\*\//g, '');
       assert.equal(/backdrop-filter\s*:/i.test(cssNoComments), false, `${cssRel} 严禁使用 backdrop-filter`);
@@ -183,7 +185,7 @@ describe('Feedback #24 / #22 / #27 / #3 / #16-17 / #20 — UI 静态回归门禁
     for (const srcRel of [
       'src/App.tsx',
       'src/components/WorldStage.tsx',
-      'src/features/story/StoryEpisodePlayer.tsx',
+      'src/v2/overworld/StoryEpisodePlayerV2.tsx',
     ]) {
       const content = readRepoFile(srcRel);
       assert.ok(
