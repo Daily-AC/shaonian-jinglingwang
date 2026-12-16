@@ -117,6 +117,7 @@ export interface ApplyCloudSlotArgs {
   slotIndex: 0 | 1 | 2;
   cloudVersion: number;
   cloudSaveRaw: SaveSlot;
+  cloudStateHash?: string;
   saveSync: SaveSyncManager;
 }
 
@@ -133,12 +134,15 @@ export interface ApplyCloudSlotResult {
  * - 若未发生跨日重置，立刻标为已确认，避免刚进世界就触发多余 PUT。
  */
 export function applyCloudSlotToSync(args: ApplyCloudSlotArgs): ApplyCloudSlotResult {
-  const { slotIndex, cloudVersion, cloudSaveRaw, saveSync } = args;
+  const { slotIndex, cloudVersion, cloudSaveRaw, cloudStateHash, saveSync } = args;
   const cloudSave = ensureV3State(cloudSaveRaw);
   const hydrated = refreshDailyIfNeeded(cloudSave);
 
   saveSync.dismissConflict();
   saveSync.setSlotVersion(slotIndex, cloudVersion);
+  if (cloudStateHash && typeof saveSync.markCloudLoaded === 'function') {
+    saveSync.markCloudLoaded(cloudSaveRaw, cloudVersion, cloudStateHash);
+  }
   if (hydrated.daily.dateKey === cloudSave.daily.dateKey) {
     saveSync.markLoadedClean(hydrated);
   }

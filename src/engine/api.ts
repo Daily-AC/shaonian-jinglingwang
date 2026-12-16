@@ -1,3 +1,7 @@
+import {
+  CONTENT_TYPE_DELTA_BIN,
+  CONTENT_TYPE_SNAPSHOT_BIN,
+} from '../../shared/protocol.ts';
 import type {
   ApiErrorResponse,
   AuthMeResponse,
@@ -66,6 +70,7 @@ import type {
   TimersListResponse,
   TrainerPublicCard,
 } from '../../shared/protocol.ts';
+import { decodeSnapshotAsync } from '../../shared/saveCodec/codec.ts';
 import type { LanternCommand, LanternReply } from '../../shared/lanternRoom.ts';
 import { selectSlotForEffects, withSlotVersion } from './slotEffects.ts';
 import type { SaveSlot } from '../data/types.ts';
@@ -260,11 +265,21 @@ async function requestJson<T>(
         ? (parsed as Record<string, unknown>)
         : null;
 
-    if (res.status === 409 && obj && obj.error === 'VERSION_CONFLICT') {
+    if (
+      res.status === 409 &&
+      obj &&
+      (obj.error === 'VERSION_CONFLICT' ||
+        obj.error === 'BASE_HASH_MISMATCH' ||
+        obj.error === 'IDEMPOTENCY_CONFLICT')
+    ) {
       const conflict = obj as unknown as SaveConflictResponse;
+      const headerHash = res.headers.get('x-state-hash');
+      if (headerHash && !conflict.serverHash) {
+        conflict.serverHash = headerHash;
+      }
       throw new ApiError({
         status: 409,
-        code: 'VERSION_CONFLICT',
+        code: obj.error,
         message: '你在别的地方玩过这个角色啦，选一个继续吧',
         conflict,
       });
@@ -316,6 +331,17 @@ async function requestJson<T>(
     emitSessionReplaced(msg);
   }
 
+  const stateHashHeader = res.headers.get('x-state-hash');
+  if (
+    stateHashHeader &&
+    parsed &&
+    typeof parsed === 'object' &&
+    !Array.isArray(parsed) &&
+    !('stateHash' in parsed)
+  ) {
+    return { ...(parsed as Record<string, unknown>), stateHash: stateHashHeader } as T;
+  }
+
   return parsed as T;
 }
 
@@ -358,6 +384,136 @@ export function fetchSaveSlot(slotIndex: 0 | 1 | 2): Promise<GetSaveResponse> {
     method: 'GET',
     cache: 'no-store',
   }));
+}
+
+/**
+ * Binary-first cloud save loader (`Accept: application/vnd.snjlw.save+bin`).
+ * Automatically decodes `SNJW` v2 snapshots or falls back transparently if the server returns JSON.
+ */
+export function fetchSaveSlotBinary(slotIndex: 0 | 1 | 2): Promise<GetSaveResponse> {
+  const work = (async (): Promise<GetSaveResponse> => {
+    let res: Response;
+    try {
+      res = await fetch(`/api/save/${slotIndex}`, {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: {
+          ...pageAccountHeaders(),
+          Accept: `${CONTENT_TYPE_SNAPSHOT_BIN}, application/json;q=0.9`,
+        },
+      });
+    } catch {
+      throw new ApiError({
+        status: 0,
+        code: 'NETWORK_ERROR',
+        message: '网络开小差啦，请检查网络后再试！',
+      });
+    }
+
+    checkServerBuild(res);
+    const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+
+    if (!res.ok) {
+      let obj: Record<string, unknown> | null = null;
+      try {
+        const parsed = (await res.json()) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          obj = parsed as Record<string, unknown>;
+        }
+      } catch {
+        obj = null;
+      }
+      const headerReplaced = res.headers.get('x-session-replaced') === '1';
+      const rawCode =
+        typeof obj?.error === 'string' && obj.error ? obj.error : defaultCodeForStatus(res.status);
+      const code: ApiErrorCode =
+        res.status === 401 && headerReplaced ? 'SESSION_REPLACED' : rawCode;
+      const message =
+        typeof obj?.message === 'string' && obj.message
+          ? obj.message
+          : code === 'SESSION_REPLACED'
+            ? DEFAULT_SESSION_REPLACED_MESSAGE
+            : defaultMessageForStatus(res.status);
+      throw new ApiError({ status: res.status, code, message });
+    }
+
+    if (res.headers.get('x-session-replaced') === '1') {
+      emitSessionReplaced(DEFAULT_SESSION_REPLACED_MESSAGE);
+    }
+
+    if (contentType.includes(CONTENT_TYPE_SNAPSHOT_BIN)) {
+      const ab = await res.arrayBuffer();
+      const decoded = await decodeSnapshotAsync(new Uint8Array(ab));
+      const versionHeader = Number(res.headers.get('x-save-version') ?? '1');
+      const version =
+        Number.isInteger(versionHeader) && versionHeader >= 0 ? versionHeader : 1;
+      const updatedAt = res.headers.get('x-save-updated-at') || decoded.save.updatedAt;
+      const stateHash = res.headers.get('x-state-hash') || decoded.stateHashHex;
+      return {
+        slotIndex,
+        version,
+        updatedAt,
+        stateHash,
+        save: decoded.save,
+      };
+    }
+
+    const parsed = (await res.json()) as GetSaveResponse;
+    const stateHash = res.headers.get('x-state-hash') ?? parsed.stateHash;
+    return stateHash ? { ...parsed, stateHash } : parsed;
+  })();
+
+  return selectSlotForEffects(slotIndex, work);
+}
+
+function copyFrameForFetch(frame: Uint8Array): Uint8Array<ArrayBuffer> {
+  const copy = new Uint8Array(new ArrayBuffer(frame.byteLength));
+  copy.set(frame);
+  return copy;
+}
+
+/** Upload full binary `SNJW` v2 snapshot via `PUT /api/save/:slot`. */
+export async function putSaveSnapshot(
+  slotIndex: 0 | 1 | 2,
+  frame: Uint8Array,
+  meta: { expectedVersion?: number; clientWriteId?: string; stateHash?: string } = {},
+  opts?: { keepalive?: boolean },
+): Promise<PutSaveResponse> {
+  const headers: Record<string, string> = {
+    'Content-Type': CONTENT_TYPE_SNAPSHOT_BIN,
+  };
+  if (meta.expectedVersion !== undefined) {
+    headers['X-Expected-Version'] = String(meta.expectedVersion);
+  }
+  if (meta.clientWriteId) {
+    headers['X-Client-Write-Id'] = meta.clientWriteId;
+  }
+  if (meta.stateHash) {
+    headers['X-State-Hash'] = meta.stateHash;
+  }
+  return requestJson<PutSaveResponse>(`/api/save/${slotIndex}`, {
+    method: 'PUT',
+    headers,
+    body: copyFrameForFetch(frame),
+    keepalive: Boolean(opts?.keepalive),
+  });
+}
+
+/** Upload binary `SNJD` v2 incremental delta via `PATCH /api/save/:slot`. */
+export async function patchSaveDelta(
+  slotIndex: 0 | 1 | 2,
+  frame: Uint8Array,
+  opts?: { keepalive?: boolean },
+): Promise<PutSaveResponse> {
+  return requestJson<PutSaveResponse>(`/api/save/${slotIndex}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': CONTENT_TYPE_DELTA_BIN,
+    },
+    body: copyFrameForFetch(frame),
+    keepalive: Boolean(opts?.keepalive),
+  });
 }
 
 /** 大于这个体积的存档压缩后上传（存档 JSON 压缩比约 4~10 倍） */
@@ -412,6 +568,7 @@ export interface CreateServerSaveSlotResponse {
   slotIndex: 0 | 1 | 2;
   version: number;
   updatedAt: string;
+  stateHash?: string;
   save: SaveSlot;
 }
 

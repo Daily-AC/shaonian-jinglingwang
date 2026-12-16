@@ -304,6 +304,22 @@ export interface SpeciesDef {
   starterStars?: Stats;
 }
 
+/** 可选融合/词条扩展骨架（老档缺省为 undefined，零字节开销、零影响既有逻辑） */
+export interface PetAffix {
+  id: string;
+  lv: number;
+}
+
+export interface PetRogueFusionMeta {
+  gen?: number;
+  pA?: number | string;
+  pB?: number | string;
+  passives?: string[];
+  affixes?: PetAffix[];
+  mut?: number;
+  awake?: number;
+}
+
 /** 玩家拥有的精灵实例 */
 export interface SpriteInstance {
   uid: string;
@@ -340,6 +356,8 @@ export interface SpriteInstance {
   friendship?: number;
   caughtMap?: string;
   caughtDate?: string;
+  /** 可选融合/词条扩展（老档缺省 undefined，零字节开销） */
+  rf?: PetRogueFusionMeta;
 }
 
 /** 15 张可探索地图 ID（含源深镇 · 精灵庄园） */
@@ -979,6 +997,8 @@ export interface SaveSlot {
 
   /** V3 扩展存档状态（向后兼容旧档，由 ensureV3State 惰性补全） */
   v3?: V3SaveExtension;
+  /** V4 可选隔离扩展命名空间（老档缺省 undefined，零字节开销） */
+  v4?: V4SaveExtension;
 }
 
 // ==================== V3 扩展系统类型定义 ====================
@@ -1175,6 +1195,63 @@ export interface V3SaveExtension {
   calendarMode?: 'quwan' | 'gregorian';
   /** 七星龙珠兑换次数 */
   dragonOrbClaimedCount?: number;
+}
+
+// ==================== V4 可选隔离扩展类型骨架 ====================
+
+export interface V4FusionState {
+  count: number;
+  pity: number;
+  unlockedBitset: string;
+  recent: Array<[number, number, number]>;
+}
+
+export interface V4TowerState {
+  bestFloor: number;
+  bestScore: number;
+  meta: Record<string, number>;
+  run: Record<string, unknown> | null;
+}
+
+export interface V4ChainState {
+  target: string;
+  streak: number;
+  best: number;
+  anomalies: number;
+}
+
+export interface V4RiftState {
+  seasonId: string;
+  bossId: string;
+  dmg: number;
+  hits: number;
+  /** 服务端权威字段，客户端不得篡改 */
+  claimedMask: number;
+}
+
+export interface V4CampState {
+  /** 服务端权威字段，客户端不得篡改 */
+  lastClaimAt: number;
+  petUids: string[];
+  lv: number;
+}
+
+export interface V4QolState {
+  speed: 1 | 2 | 4 | 8;
+  autoSkill: boolean;
+  camp: V4CampState;
+}
+
+export interface V4SaveExtension {
+  ver: number;
+  essence: number;
+  riftCoins: number;
+  domainShards: Record<string, number>;
+  fusion: V4FusionState;
+  tower: V4TowerState;
+  chain: V4ChainState;
+  rift: V4RiftState;
+  qol: V4QolState;
 }
 
 /** 星座静态星图节点 */

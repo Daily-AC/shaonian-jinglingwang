@@ -5,7 +5,9 @@ import { DatabaseSync } from 'node:sqlite';
 import type { MapId, SaveSlot, SpriteInstance, Stats } from '../src/data/types.ts';
 import { SPECIES } from '../src/data/sprites.ts';
 import { calcTrainerCp } from '../src/engine/core.ts';
+import './saveCodecNode.ts';
 import type {
+  AuthoritativeOverrides,
   AuthUser,
   FeedbackAttachmentMeta,
   FeedbackCategory,
@@ -39,12 +41,26 @@ import {
   sanitizeTimerRefKey,
   validatePassword,
   validateQuwanId,
+  validateSaveSlotPayload,
   validateUsername,
 } from '../shared/protocol.ts';
+import {
+  SNJD_FLAG_JSON_BODY,
+  applyDelta,
+  bytesEqual,
+  computeGoCanonicalStateHashBytes,
+  computeRoleFingerprintBytes,
+  computeStateHashHex,
+  decodeSnapshot,
+  encodeSnapshot,
+  enforceServerOwnedFields,
+  hexToBytes,
+  inspectDeltaHeader,
+  sanitizePetInvariants,
+} from '../shared/saveCodec/index.ts';
 import type { VerifiedWsProfile } from './wsHub.ts';
 import { initOpsSchema } from './ops/schema.ts';
 import { assertSlotEffect, retiredSlotVersion } from './slotVersions.ts';
-import { FESTIVAL_FLAG } from '../shared/festival.ts';
 import { initPvpSchema } from './pvp/store.ts';
 import { creditVouchersInTransaction, initQuotaSchema } from './quota/store.ts';
 
@@ -166,9 +182,41 @@ export interface ClaimPlayerMailWithSaveCreditResult {
 }
 
 export type UpsertSaveResult =
-  | { ok: true; slotIndex: 0 | 1 | 2; version: number; updatedAt: string }
+  | {
+      ok: true;
+      slotIndex: 0 | 1 | 2;
+      version: number;
+      updatedAt: string;
+      stateHash?: string;
+      serverOwnedRestored?: boolean;
+      authoritativeOverrides?: AuthoritativeOverrides;
+    }
   | { ok: false; conflict: SaveConflictResponse }
   | { ok: false; error: 'SLOT_RETIRED' };
+
+export type BinarySaveWriteResult =
+  | {
+      ok: true;
+      slotIndex: 0 | 1 | 2;
+      version: number;
+      updatedAt: string;
+      stateHash: string;
+      deduped?: boolean;
+      serverOwnedRestored?: boolean;
+      authoritativeOverrides?: AuthoritativeOverrides;
+    }
+  | { ok: false; status: 400; error: string; message: string }
+  | { ok: false; status: 409; conflict: SaveConflictResponse }
+  | { ok: false; status: 412; error: 'SLOT_RETIRED' };
+
+export interface SaveSlotBinaryRecord {
+  slotIndex: 0 | 1 | 2;
+  version: number;
+  updatedAt: string;
+  save: SaveSlot;
+  snapshotBin: Uint8Array;
+  stateHashHex: string;
+}
 
 export type FeedbackStatus = 'open' | 'closed';
 
@@ -939,6 +987,112 @@ interface SaveFullRow {
   payload_json: string;
 }
 
+interface SaveBinaryRow extends SaveFullRow {
+  payload_bin: Uint8Array | null;
+  state_hash: string | null;
+  last_write_id: string | null;
+  last_write_hash: string | null;
+}
+
+interface SaveSummaryCacheEntry {
+  version: number;
+  updatedAt: string;
+  deleteTag: string;
+  gender?: 'M' | 'F';
+  equippedCostumeId?: string;
+  followUid?: string;
+  partyPreview?: SaveSlotSummary['partyPreview'];
+}
+
+interface HotSaveCacheEntry {
+  version: number;
+  updatedAt: string;
+  stateHashHex: string;
+  payloadBin: Uint8Array;
+  save: SaveSlot;
+}
+
+const SAVE_HOT_CACHE_CAP = 128;
+
+function toUint8Array(raw: unknown): Uint8Array | null {
+  if (raw instanceof Uint8Array) {
+    return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+  }
+  return null;
+}
+
+function extractSavePreviewFields(parsed: Partial<SaveSlot>): {
+  gender?: 'M' | 'F';
+  equippedCostumeId?: string;
+  followUid?: string;
+  partyPreview?: SaveSlotSummary['partyPreview'];
+} {
+  let gender: 'M' | 'F' | undefined;
+  let equippedCostumeId: string | undefined;
+  let followUid: string | undefined;
+  let partyPreview: SaveSlotSummary['partyPreview'];
+  if (parsed.gender === 'M' || parsed.gender === 'F') {
+    gender = parsed.gender;
+  }
+  if (typeof parsed.equippedCostumeId === 'string' && parsed.equippedCostumeId) {
+    equippedCostumeId = parsed.equippedCostumeId;
+  }
+  if (typeof parsed.followUid === 'string' && parsed.followUid) {
+    followUid = parsed.followUid;
+  }
+  if (Array.isArray(parsed.party) && parsed.party.length > 0) {
+    const preview = parsed.party.slice(0, 6).flatMap((pet) => {
+      if (!pet || typeof pet !== 'object') return [];
+      if (typeof pet.uid !== 'string' || typeof pet.speciesId !== 'string') return [];
+      const lv =
+        typeof pet.level === 'number' && Number.isFinite(pet.level)
+          ? Math.max(1, Math.floor(pet.level))
+          : 1;
+      return [
+        {
+          uid: pet.uid,
+          speciesId: pet.speciesId,
+          ...(typeof pet.displaySpeciesId === 'string' && pet.displaySpeciesId
+            ? { displaySpeciesId: pet.displaySpeciesId }
+            : {}),
+          ...(typeof pet.nickname === 'string' && pet.nickname.trim()
+            ? { nickname: pet.nickname.trim() }
+            : {}),
+          level: lv,
+          ...(pet.isShiny ? { isShiny: true } : {}),
+        },
+      ];
+    });
+    if (preview.length > 0) {
+      partyPreview = preview;
+    }
+  }
+  return {
+    ...(gender ? { gender } : {}),
+    ...(equippedCostumeId ? { equippedCostumeId } : {}),
+    ...(followUid ? { followUid } : {}),
+    ...(partyPreview ? { partyPreview } : {}),
+  };
+}
+
+function buildSaveSummaryCacheJson(
+  userId: number,
+  slotIndex: 0 | 1 | 2,
+  version: number,
+  updatedAt: string,
+  save: SaveSlot,
+  payloadJson: string,
+): string {
+  const preview = extractSavePreviewFields(save);
+  const entry: SaveSummaryCacheEntry = {
+    version,
+    updatedAt,
+    deleteTag: slotDeleteTag(userId, slotIndex, { version, updated_at: updatedAt, payload_json: payloadJson }),
+    ...preview,
+  };
+  return JSON.stringify(entry);
+}
+
 // A slot index can be reused for another character. Include the exact
 // stored payload (notably the starter UID) even when names and timestamps match.
 function slotDeleteTag(userId: number, index: number, row: SaveFullRow): string {
@@ -956,6 +1110,7 @@ export class AppDatabase {
     string,
     { sig: string; metrics: ExtractedTrainerMetrics | null }
   >();
+  private readonly saveHotCache = new Map<string, HotSaveCacheEntry>();
   private lastDirtyMetricsSeq = 0;
 
   constructor(dbPath: string, now: () => number = Date.now) {
@@ -1208,6 +1363,39 @@ export class AppDatabase {
     this.db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_player_mails_user_ref_key
         ON player_mails(user_id, ref_key) WHERE user_id IS NOT NULL AND ref_key IS NOT NULL;
+    `);
+
+    // Idempotent online migration for Wave 1B binary delta save dual-write columns + anti-drift trigger
+    const saveCols = this.db.prepare('PRAGMA table_info(saves)').all() as Array<{ name: string }>;
+    if (!saveCols.some((c) => c.name === 'payload_bin')) {
+      this.db.exec('ALTER TABLE saves ADD COLUMN payload_bin BLOB');
+    }
+    if (!saveCols.some((c) => c.name === 'state_hash')) {
+      this.db.exec('ALTER TABLE saves ADD COLUMN state_hash TEXT');
+    }
+    if (!saveCols.some((c) => c.name === 'last_write_id')) {
+      this.db.exec('ALTER TABLE saves ADD COLUMN last_write_id TEXT');
+    }
+    if (!saveCols.some((c) => c.name === 'last_write_hash')) {
+      this.db.exec('ALTER TABLE saves ADD COLUMN last_write_hash TEXT');
+    }
+    if (!saveCols.some((c) => c.name === 'summary_json')) {
+      this.db.exec('ALTER TABLE saves ADD COLUMN summary_json TEXT');
+    }
+    this.db.exec(`
+      CREATE TRIGGER IF NOT EXISTS tr_saves_invalidate_bin_on_legacy_json_update
+      AFTER UPDATE OF payload_json ON saves
+      WHEN NEW.payload_json IS NOT OLD.payload_json
+       AND NEW.payload_bin IS OLD.payload_bin
+      BEGIN
+        UPDATE saves
+        SET payload_bin = NULL,
+            state_hash = NULL,
+            last_write_id = NULL,
+            last_write_hash = NULL,
+            summary_json = NULL
+        WHERE user_id = NEW.user_id AND slot_index = NEW.slot_index;
+      END;
     `);
 
     // v0.4 feature schemas (idempotent CREATE TABLE IF NOT EXISTS)
@@ -1655,61 +1843,153 @@ export class AppDatabase {
     return readCount(res.changes);
   }
 
+  private hotCacheKey(userId: number, slotIndex: number): string {
+    return `${userId}:${slotIndex}`;
+  }
+
+  private setHotSaveCache(userId: number, slotIndex: 0 | 1 | 2, entry: HotSaveCacheEntry): void {
+    const key = this.hotCacheKey(userId, slotIndex);
+    if (this.saveHotCache.has(key)) {
+      this.saveHotCache.delete(key);
+    } else if (this.saveHotCache.size >= SAVE_HOT_CACHE_CAP) {
+      const oldest = this.saveHotCache.keys().next().value;
+      if (oldest !== undefined) this.saveHotCache.delete(oldest);
+    }
+    this.saveHotCache.set(key, entry);
+  }
+
+  private getVerifiedHotSaveCache(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    meta: { version: number; updated_at: string; state_hash: string | null; has_bin: number },
+  ): HotSaveCacheEntry | null {
+    if (meta.has_bin !== 1 || !meta.state_hash) return null;
+    const key = this.hotCacheKey(userId, slotIndex);
+    const cached = this.saveHotCache.get(key);
+    if (!cached) return null;
+    if (
+      cached.version !== meta.version ||
+      cached.stateHashHex !== meta.state_hash ||
+      cached.updatedAt !== meta.updated_at
+    ) {
+      this.saveHotCache.delete(key);
+      return null;
+    }
+    // Refresh LRU recency
+    this.saveHotCache.delete(key);
+    this.saveHotCache.set(key, cached);
+    return cached;
+  }
+
+  private loadSlotMaterialized(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    meta: { version: number; updated_at: string; state_hash: string | null; has_bin: number },
+  ): { save: SaveSlot; snapshotBin: Uint8Array; stateHashHex: string } {
+    const hit = this.getVerifiedHotSaveCache(userId, slotIndex, meta);
+    if (hit) {
+      return {
+        save: hit.save,
+        snapshotBin: hit.payloadBin,
+        stateHashHex: hit.stateHashHex,
+      };
+    }
+    const row = this.db
+      .prepare(
+        'SELECT payload_json, payload_bin, state_hash FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1',
+      )
+      .get(userId, slotIndex) as
+      | { payload_json: string; payload_bin: Uint8Array | null; state_hash: string | null }
+      | undefined;
+    if (!row) {
+      throw new Error(`Save row disappeared for ${userId}:${slotIndex}`);
+    }
+    const bin = toUint8Array(row.payload_bin);
+    if (bin && bin.byteLength > 0) {
+      const decoded = decodeSnapshot(bin);
+      const stateHashHex = row.state_hash || decoded.stateHashHex;
+      return { save: decoded.save, snapshotBin: bin, stateHashHex };
+    }
+    const save = JSON.parse(row.payload_json) as SaveSlot;
+    const encoded = encodeSnapshot(save);
+    return { save, snapshotBin: encoded.frame, stateHashHex: encoded.stateHashHex };
+  }
+
   listSaveSlots(userId: number): SaveSlotsTuple {
     const rows = this.db
       .prepare(
         `
-        SELECT slot_index, version, player_name, server_name, map_id, starter_id, pearls, badge_count, updated_at, payload_json
+        SELECT
+          slot_index, version, player_name, server_name, map_id, starter_id,
+          pearls, badge_count, updated_at, summary_json,
+          CASE WHEN summary_json IS NULL THEN payload_json ELSE NULL END AS payload_json
         FROM saves
         WHERE user_id = ?
         ORDER BY slot_index ASC
       `,
       )
-      .all(userId) as unknown as Array<SaveMetaRow & SaveFullRow>;
+      .all(userId) as unknown as Array<
+      SaveMetaRow & { summary_json: string | null; payload_json: string | null }
+    >;
 
     const tuple: SaveSlotsTuple = [null, null, null];
     for (const row of rows) {
       const idx = parseSlotIndex(row.slot_index);
       if (idx === null) continue;
-      let gender: 'M' | 'F' | undefined;
-      let equippedCostumeId: string | undefined;
-      let followUid: string | undefined;
-      let partyPreview: SaveSlotSummary['partyPreview'];
-      if (typeof row.payload_json === 'string' && row.payload_json) {
+
+      if (typeof row.summary_json === 'string' && row.summary_json) {
         try {
-          const parsed = JSON.parse(row.payload_json) as Partial<SaveSlot>;
-          if (parsed.gender === 'M' || parsed.gender === 'F') {
-            gender = parsed.gender;
+          const cached = JSON.parse(row.summary_json) as Partial<SaveSummaryCacheEntry>;
+          if (
+            cached &&
+            cached.version === row.version &&
+            cached.updatedAt === row.updated_at &&
+            typeof cached.deleteTag === 'string' &&
+            cached.deleteTag.length > 2
+          ) {
+            tuple[idx] = {
+              slotIndex: idx,
+              deleteTag: cached.deleteTag,
+              version: row.version,
+              playerName: row.player_name,
+              serverName: row.server_name,
+              mapId: row.map_id,
+              starterId: row.starter_id,
+              pearls: row.pearls,
+              badgeCount: row.badge_count,
+              updatedAt: row.updated_at,
+              ...(cached.gender === 'M' || cached.gender === 'F' ? { gender: cached.gender } : {}),
+              ...(typeof cached.equippedCostumeId === 'string' && cached.equippedCostumeId
+                ? { equippedCostumeId: cached.equippedCostumeId }
+                : {}),
+              ...(typeof cached.followUid === 'string' && cached.followUid
+                ? { followUid: cached.followUid }
+                : {}),
+              ...(Array.isArray(cached.partyPreview) && cached.partyPreview.length > 0
+                ? { partyPreview: cached.partyPreview }
+                : {}),
+            };
+            continue;
           }
-          if (typeof parsed.equippedCostumeId === 'string' && parsed.equippedCostumeId) {
-            equippedCostumeId = parsed.equippedCostumeId;
-          }
-          if (typeof parsed.followUid === 'string' && parsed.followUid) {
-            followUid = parsed.followUid;
-          }
-          if (Array.isArray(parsed.party) && parsed.party.length > 0) {
-            partyPreview = parsed.party.slice(0, 6).flatMap((pet) => {
-              if (!pet || typeof pet !== 'object') return [];
-              if (typeof pet.uid !== 'string' || typeof pet.speciesId !== 'string') return [];
-              const lv =
-                typeof pet.level === 'number' && Number.isFinite(pet.level)
-                  ? Math.max(1, Math.floor(pet.level))
-                  : 1;
-              return [
-                {
-                  uid: pet.uid,
-                  speciesId: pet.speciesId,
-                  ...(typeof pet.displaySpeciesId === 'string' && pet.displaySpeciesId
-                    ? { displaySpeciesId: pet.displaySpeciesId }
-                    : {}),
-                  ...(typeof pet.nickname === 'string' && pet.nickname.trim()
-                    ? { nickname: pet.nickname.trim() }
-                    : {}),
-                  level: lv,
-                  ...(pet.isShiny ? { isShiny: true } : {}),
-                },
-              ];
-            });
+        } catch {
+          // Fall through to payload_json parse below
+        }
+      }
+
+      let payloadJson = row.payload_json;
+      if (payloadJson === null) {
+        const fallbackRow = this.db
+          .prepare('SELECT payload_json FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1')
+          .get(userId, idx) as { payload_json: string } | undefined;
+        payloadJson = fallbackRow?.payload_json ?? '';
+      }
+
+      let preview: ReturnType<typeof extractSavePreviewFields> = {};
+      if (typeof payloadJson === 'string' && payloadJson) {
+        try {
+          const parsed = JSON.parse(payloadJson) as Partial<SaveSlot>;
+          if (parsed && typeof parsed === 'object') {
+            preview = extractSavePreviewFields(parsed);
           }
         } catch {
           // Ignore malformed payload preview; base metadata columns remain authoritative
@@ -1717,7 +1997,11 @@ export class AppDatabase {
       }
       const summary: SaveSlotSummary = {
         slotIndex: idx,
-        deleteTag: slotDeleteTag(userId, idx, row),
+        deleteTag: slotDeleteTag(userId, idx, {
+          version: row.version,
+          updated_at: row.updated_at,
+          payload_json: payloadJson,
+        }),
         version: row.version,
         playerName: row.player_name,
         serverName: row.server_name,
@@ -1726,10 +2010,7 @@ export class AppDatabase {
         pearls: row.pearls,
         badgeCount: row.badge_count,
         updatedAt: row.updated_at,
-        ...(gender ? { gender } : {}),
-        ...(equippedCostumeId ? { equippedCostumeId } : {}),
-        ...(followUid ? { followUid } : {}),
-        ...(partyPreview && partyPreview.length > 0 ? { partyPreview } : {}),
+        ...preview,
       };
       tuple[idx] = summary;
     }
@@ -1755,6 +2036,42 @@ export class AppDatabase {
       version: row.version,
       updatedAt: row.updated_at,
       save: JSON.parse(row.payload_json) as SaveSlot,
+    };
+  }
+
+  getSaveSlotWithBinary(userId: number, slotIndex: 0 | 1 | 2): SaveSlotBinaryRecord | null {
+    const meta = this.db
+      .prepare(
+        `
+        SELECT version, updated_at, state_hash, payload_bin IS NOT NULL AS has_bin
+        FROM saves
+        WHERE user_id = ? AND slot_index = ?
+        LIMIT 1
+      `,
+      )
+      .get(userId, slotIndex) as
+      | { version: number; updated_at: string; state_hash: string | null; has_bin: number }
+      | undefined;
+
+    if (!meta) return null;
+
+    const loaded = this.loadSlotMaterialized(userId, slotIndex, meta);
+    if (meta.has_bin === 1 && meta.state_hash) {
+      this.setHotSaveCache(userId, slotIndex, {
+        version: meta.version,
+        updatedAt: meta.updated_at,
+        stateHashHex: loaded.stateHashHex,
+        payloadBin: loaded.snapshotBin,
+        save: loaded.save,
+      });
+    }
+    return {
+      slotIndex,
+      version: meta.version,
+      updatedAt: meta.updated_at,
+      save: loaded.save,
+      snapshotBin: loaded.snapshotBin,
+      stateHashHex: loaded.stateHashHex,
     };
   }
 
@@ -1842,19 +2159,30 @@ export class AppDatabase {
         };
       }
 
-      // Only the transactional festival action writes the album. An old
-      // client may not know it exists, and clearing a flag must not re-arm
-      // a first-time pet grant. A newly created role starts with no album.
-      const record = stored?.flags?.[FESTIVAL_FLAG];
-      let payload = save;
-      if (save.flags?.[FESTIVAL_FLAG] !== record) {
-        const flags = { ...save.flags };
-        if (record === undefined) delete flags[FESTIVAL_FLAG];
-        else flags[FESTIVAL_FLAG] = record;
-        payload = { ...save, flags };
-      }
+      // Protect server-owned authoritative fields (`windchimeFestival`, `v4.rift.claimedMask`, `v4.qol.camp.lastClaimAt`).
+      const enforced = enforceServerOwnedFields(save, stored);
+      const payload = enforced.save;
       const payloadJson = JSON.stringify(payload);
       const nextVersion = (existing?.version ?? retired) + 1;
+      let payloadBin: Uint8Array | null = null;
+      let stateHash: string | null = null;
+      try {
+        const encoded = encodeSnapshot(payload);
+        payloadBin = encoded.frame;
+        stateHash = encoded.stateHashHex;
+      } catch {
+        // Synthetic partial saves in direct DB unit tests keep payload_bin NULL safely.
+        payloadBin = null;
+        stateHash = null;
+      }
+      const summaryJson = buildSaveSummaryCacheJson(
+        userId,
+        slotIndex,
+        nextVersion,
+        updatedAt,
+        payload,
+        payloadJson,
+      );
 
       if (existing) {
         this.db
@@ -1869,7 +2197,12 @@ export class AppDatabase {
                 pearls = ?,
                 badge_count = ?,
                 updated_at = ?,
-                payload_json = ?
+                payload_json = ?,
+                payload_bin = ?,
+                state_hash = ?,
+                last_write_id = NULL,
+                last_write_hash = NULL,
+                summary_json = ?
             WHERE user_id = ? AND slot_index = ?
           `,
           )
@@ -1883,6 +2216,9 @@ export class AppDatabase {
             badgeCount,
             updatedAt,
             payloadJson,
+            payloadBin,
+            stateHash,
+            summaryJson,
             userId,
             slotIndex,
           );
@@ -1892,8 +2228,9 @@ export class AppDatabase {
             `
             INSERT INTO saves (
               user_id, slot_index, version, player_name, server_name, map_id, starter_id,
-              pearls, badge_count, updated_at, payload_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              pearls, badge_count, updated_at, payload_json, payload_bin, state_hash,
+              last_write_id, last_write_hash, summary_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)
           `,
           )
           .run(
@@ -1908,17 +2245,533 @@ export class AppDatabase {
             badgeCount,
             updatedAt,
             payloadJson,
+            payloadBin,
+            stateHash,
+            summaryJson,
           );
       }
 
       syncLeaderboardScoreRow(this.db, userId, slotIndex, nextVersion, payload, updatedAt);
 
       this.db.exec('COMMIT');
+      if (payloadBin && stateHash) {
+        this.setHotSaveCache(userId, slotIndex, {
+          version: nextVersion,
+          updatedAt,
+          stateHashHex: stateHash,
+          payloadBin,
+          save: payload,
+        });
+      } else {
+        this.saveHotCache.delete(this.hotCacheKey(userId, slotIndex));
+      }
       return {
         ok: true,
         slotIndex,
         version: nextVersion,
         updatedAt,
+        ...(stateHash ? { stateHash } : {}),
+        ...(enforced.restored
+          ? { serverOwnedRestored: true, authoritativeOverrides: enforced.overrides }
+          : {}),
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Binary `SNJW` v2 full-snapshot write (`PUT /api/save/:slot` with `application/vnd.snjlw.save+bin`).
+   * Supports both CompactBin (`bit3=0`) and CanonicalJSON (`bit3=0x08`) frames with atomic dual-write.
+   */
+  putBinarySnapshot(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    frame: Uint8Array,
+    opts: { expectedVersion?: number; clientWriteId?: string; expectedStateHash?: string } = {},
+  ): BinarySaveWriteResult {
+    const decoded = decodeSnapshot(frame);
+    const validatedRaw = validateSaveSlotPayload(decoded.save, slotIndex);
+    if (!validatedRaw.ok) {
+      return { ok: false, status: 400, error: 'INVALID_SAVE', message: validatedRaw.error };
+    }
+    const candidateSave = validatedRaw.save;
+    const incomingCanonicalHash = computeStateHashHex(candidateSave);
+    if (
+      opts.expectedStateHash &&
+      opts.expectedStateHash !== decoded.stateHashHex &&
+      opts.expectedStateHash !== incomingCanonicalHash
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'STATE_HASH_MISMATCH',
+        message: 'X-State-Hash header does not match decoded snapshot',
+      };
+    }
+
+    const clientWriteId = opts.clientWriteId?.trim() || null;
+    const updatedAt = new Date(this.now()).toISOString();
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = this.db
+        .prepare(
+          `
+          SELECT version, updated_at, payload_json, payload_bin, state_hash, last_write_id, last_write_hash
+          FROM saves
+          WHERE user_id = ? AND slot_index = ?
+          LIMIT 1
+        `,
+        )
+        .get(userId, slotIndex) as SaveBinaryRow | undefined;
+
+      const retired = retiredSlotVersion(this.db, userId, slotIndex);
+      let stored: SaveSlot | null = null;
+      let storedHashHex = '';
+      if (existing) {
+        const loaded = this.loadSlotMaterialized(userId, slotIndex, {
+          version: existing.version,
+          updated_at: existing.updated_at,
+          state_hash: existing.state_hash,
+          has_bin: existing.payload_bin ? 1 : 0,
+        });
+        stored = loaded.save;
+        storedHashHex = loaded.stateHashHex;
+      }
+
+      // 1. Check role identity & retired slot STRICTLY BEFORE idempotency and 409 (zero leak of new role!)
+      const differentRole =
+        stored !== null &&
+        (stored.quwanId !== candidateSave.quwanId || stored.createdAt !== candidateSave.createdAt);
+      const expectedVer = opts.expectedVersion ?? 0;
+      if (differentRole || (!existing && expectedVer > 0) || (retired > 0 && expectedVer <= retired)) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 412, error: 'SLOT_RETIRED' };
+      }
+
+      // 2. Dual-match idempotency (clientWriteId + hash must BOTH match; forged payload with same ID -> 409)
+      if (existing && clientWriteId && existing.last_write_id && existing.last_write_id === clientWriteId) {
+        if (
+          existing.last_write_hash === incomingCanonicalHash ||
+          existing.last_write_hash === decoded.stateHashHex
+        ) {
+          this.db.exec('ROLLBACK');
+          return {
+            ok: true,
+            slotIndex,
+            version: existing.version,
+            updatedAt: existing.updated_at,
+            stateHash: storedHashHex,
+            deduped: true,
+          };
+        }
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          conflict: {
+            error: 'IDEMPOTENCY_CONFLICT',
+            serverVersion: existing.version,
+            updatedAt: existing.updated_at,
+            serverHash: storedHashHex,
+            save: stored!,
+          },
+        };
+      }
+
+      // 3. Version CAS check
+      if (existing && existing.version !== opts.expectedVersion) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          conflict: {
+            error: 'VERSION_CONFLICT',
+            serverVersion: existing.version,
+            updatedAt: existing.updated_at,
+            serverHash: storedHashHex,
+            save: stored!,
+          },
+        };
+      }
+
+      // 4. Enforce server-owned authoritative fields + pet invariants
+      const enforced = enforceServerOwnedFields(candidateSave, stored);
+      const sanitized = sanitizePetInvariants(enforced.save);
+      const validatedFinal = validateSaveSlotPayload(sanitized.save, slotIndex);
+      if (!validatedFinal.ok) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 400, error: 'INVALID_SAVE', message: validatedFinal.error };
+      }
+
+      const finalSave = validatedFinal.save;
+      const encoded = encodeSnapshot(finalSave);
+      const finalStateHash = encoded.stateHashHex;
+      const payloadJson = JSON.stringify(finalSave);
+      const nextVersion = (existing?.version ?? retired) + 1;
+      const summaryJson = buildSaveSummaryCacheJson(
+        userId,
+        slotIndex,
+        nextVersion,
+        updatedAt,
+        finalSave,
+        payloadJson,
+      );
+
+      const playerName = finalSave.playerName.trim().slice(0, 24) || '小精灵师';
+      const serverName = (finalSave.serverName || '0001 源深镇').slice(0, 40);
+      const pearls = Math.max(0, Math.floor(finalSave.pearls));
+      const badgeCount = finalSave.badges.length;
+
+      if (existing) {
+        this.db
+          .prepare(
+            `
+            UPDATE saves
+            SET version = ?,
+                player_name = ?,
+                server_name = ?,
+                map_id = ?,
+                starter_id = ?,
+                pearls = ?,
+                badge_count = ?,
+                updated_at = ?,
+                payload_json = ?,
+                payload_bin = ?,
+                state_hash = ?,
+                last_write_id = ?,
+                last_write_hash = ?,
+                summary_json = ?
+            WHERE user_id = ? AND slot_index = ?
+          `,
+          )
+          .run(
+            nextVersion,
+            playerName,
+            serverName,
+            finalSave.mapId,
+            finalSave.starterId,
+            pearls,
+            badgeCount,
+            updatedAt,
+            payloadJson,
+            encoded.frame,
+            finalStateHash,
+            clientWriteId,
+            clientWriteId ? incomingCanonicalHash : null,
+            summaryJson,
+            userId,
+            slotIndex,
+          );
+      } else {
+        this.db
+          .prepare(
+            `
+            INSERT INTO saves (
+              user_id, slot_index, version, player_name, server_name, map_id, starter_id,
+              pearls, badge_count, updated_at, payload_json, payload_bin, state_hash,
+              last_write_id, last_write_hash, summary_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+          )
+          .run(
+            userId,
+            slotIndex,
+            nextVersion,
+            playerName,
+            serverName,
+            finalSave.mapId,
+            finalSave.starterId,
+            pearls,
+            badgeCount,
+            updatedAt,
+            payloadJson,
+            encoded.frame,
+            finalStateHash,
+            clientWriteId,
+            clientWriteId ? incomingCanonicalHash : null,
+            summaryJson,
+          );
+      }
+
+      syncLeaderboardScoreRow(this.db, userId, slotIndex, nextVersion, finalSave, updatedAt);
+      this.db.exec('COMMIT');
+
+      this.setHotSaveCache(userId, slotIndex, {
+        version: nextVersion,
+        updatedAt,
+        stateHashHex: finalStateHash,
+        payloadBin: encoded.frame,
+        save: finalSave,
+      });
+
+      return {
+        ok: true,
+        slotIndex,
+        version: nextVersion,
+        updatedAt,
+        stateHash: finalStateHash,
+        ...(enforced.restored
+          ? { serverOwnedRestored: true, authoritativeOverrides: enforced.overrides }
+          : {}),
+      };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Binary `SNJD` v2 delta patch (`PATCH /api/save/:slot` with `application/vnd.snjlw.delta+bin`).
+   * Enforces all 9 red-team invariants inside `BEGIN IMMEDIATE` with atomic dual-write.
+   */
+  applyBinaryDelta(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    frame: Uint8Array,
+  ): BinarySaveWriteResult {
+    // 1. O(1) header & CRC32 validation outside SQLite write lock
+    const header = inspectDeltaHeader(frame);
+    if (header.slotIndex !== slotIndex) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'SLOT_INDEX_MISMATCH',
+        message: `Delta header slot ${header.slotIndex} does not match URL slot ${slotIndex}`,
+      };
+    }
+
+    const updatedAt = new Date(this.now()).toISOString();
+    const isJsonBody = (header.flags & SNJD_FLAG_JSON_BODY) !== 0;
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const meta = this.db
+        .prepare(
+          `
+          SELECT version, updated_at, state_hash, last_write_id, last_write_hash,
+                 payload_bin IS NOT NULL AS has_bin
+          FROM saves
+          WHERE user_id = ? AND slot_index = ?
+          LIMIT 1
+        `,
+        )
+        .get(userId, slotIndex) as
+        | {
+            version: number;
+            updated_at: string;
+            state_hash: string | null;
+            last_write_id: string | null;
+            last_write_hash: string | null;
+            has_bin: number;
+          }
+        | undefined;
+
+      const retired = retiredSlotVersion(this.db, userId, slotIndex);
+      if (!meta) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 412, error: 'SLOT_RETIRED' };
+      }
+
+      const loaded = this.loadSlotMaterialized(userId, slotIndex, meta);
+      const baseSave = loaded.save;
+      const storedHashHex = loaded.stateHashHex;
+
+      // 2. Role fingerprint & retired check STRICTLY BEFORE idempotency and 409
+      const storedRoleFp = computeRoleFingerprintBytes(baseSave.quwanId, baseSave.createdAt);
+      if (
+        !bytesEqual(storedRoleFp, header.roleFingerprintBytes) ||
+        (retired > 0 && header.expectedVersion <= retired)
+      ) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 412, error: 'SLOT_RETIRED' };
+      }
+
+      // 3. Dual-match idempotency (clientWriteId + targetHash must BOTH match; forged payload -> 409)
+      if (meta.last_write_id && meta.last_write_id === header.clientWriteIdHex) {
+        if (meta.last_write_hash === header.targetHashHex) {
+          this.db.exec('ROLLBACK');
+          return {
+            ok: true,
+            slotIndex,
+            version: meta.version,
+            updatedAt: meta.updated_at,
+            stateHash: storedHashHex,
+            deduped: true,
+          };
+        }
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          conflict: {
+            error: 'IDEMPOTENCY_CONFLICT',
+            serverVersion: meta.version,
+            updatedAt: meta.updated_at,
+            serverHash: storedHashHex,
+            save: baseSave,
+          },
+        };
+      }
+
+      // 4. CAS version check
+      if (meta.version !== header.expectedVersion) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          conflict: {
+            error: 'VERSION_CONFLICT',
+            serverVersion: meta.version,
+            updatedAt: meta.updated_at,
+            serverHash: storedHashHex,
+            save: baseSave,
+          },
+        };
+      }
+
+      // 5. Base hash check (supports CompactBin hash and Go CanonicalJSON hash for bit3=0x08)
+      const storedHashBytes = hexToBytes(storedHashHex, 8);
+      const baseHashOk = isJsonBody
+        ? bytesEqual(computeGoCanonicalStateHashBytes(baseSave), header.baseHashBytes) ||
+          bytesEqual(storedHashBytes, header.baseHashBytes)
+        : bytesEqual(storedHashBytes, header.baseHashBytes);
+      if (!baseHashOk) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 409,
+          conflict: {
+            error: 'BASE_HASH_MISMATCH',
+            serverVersion: meta.version,
+            updatedAt: meta.updated_at,
+            serverHash: storedHashHex,
+            save: baseSave,
+          },
+        };
+      }
+
+      // 6. Apply delta ops + verify targetHash (throws 400 malformed/security or 422 PATCH_VERIFY_FAILED)
+      const applied = applyDelta(baseSave, frame, {
+        verifyBaseHash: false,
+        verifyTargetHash: true,
+        enforceServerOwned: true,
+        sanitizePets: true,
+        baseHashBytes: storedHashBytes,
+      });
+
+      // 7. Reject immutable role identity tampering via delta ops
+      if (
+        applied.save.quwanId !== baseSave.quwanId ||
+        applied.save.createdAt !== baseSave.createdAt ||
+        applied.save.slotIndex !== slotIndex
+      ) {
+        this.db.exec('ROLLBACK');
+        return {
+          ok: false,
+          status: 400,
+          error: 'IMMUTABLE_IDENTITY',
+          message: 'Delta cannot mutate immutable role identity fields',
+        };
+      }
+
+      // 8. Full schema validation
+      const validated = validateSaveSlotPayload(applied.save, slotIndex);
+      if (!validated.ok) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 400, error: 'INVALID_SAVE', message: validated.error };
+      }
+
+      // 9. Atomic dual-write (`payload_bin` + canonical `payload_json` + `state_hash` + `summary_json`)
+      const finalSave = validated.save;
+      const encoded = encodeSnapshot(finalSave);
+      const finalStateHash = encoded.stateHashHex;
+      const payloadJson = JSON.stringify(finalSave);
+      const nextVersion = meta.version + 1;
+      const summaryJson = buildSaveSummaryCacheJson(
+        userId,
+        slotIndex,
+        nextVersion,
+        updatedAt,
+        finalSave,
+        payloadJson,
+      );
+
+      const playerName = finalSave.playerName.trim().slice(0, 24) || '小精灵师';
+      const serverName = (finalSave.serverName || '0001 源深镇').slice(0, 40);
+      const pearls = Math.max(0, Math.floor(finalSave.pearls));
+      const badgeCount = finalSave.badges.length;
+
+      this.db
+        .prepare(
+          `
+          UPDATE saves
+          SET version = ?,
+              player_name = ?,
+              server_name = ?,
+              map_id = ?,
+              starter_id = ?,
+              pearls = ?,
+              badge_count = ?,
+              updated_at = ?,
+              payload_json = ?,
+              payload_bin = ?,
+              state_hash = ?,
+              last_write_id = ?,
+              last_write_hash = ?,
+              summary_json = ?
+          WHERE user_id = ? AND slot_index = ?
+        `,
+        )
+        .run(
+          nextVersion,
+          playerName,
+          serverName,
+          finalSave.mapId,
+          finalSave.starterId,
+          pearls,
+          badgeCount,
+          updatedAt,
+          payloadJson,
+          encoded.frame,
+          finalStateHash,
+          header.clientWriteIdHex,
+          header.targetHashHex,
+          summaryJson,
+          userId,
+          slotIndex,
+        );
+
+      syncLeaderboardScoreRow(this.db, userId, slotIndex, nextVersion, finalSave, updatedAt);
+      this.db.exec('COMMIT');
+
+      this.setHotSaveCache(userId, slotIndex, {
+        version: nextVersion,
+        updatedAt,
+        stateHashHex: finalStateHash,
+        payloadBin: encoded.frame,
+        save: finalSave,
+      });
+
+      return {
+        ok: true,
+        slotIndex,
+        version: nextVersion,
+        updatedAt,
+        stateHash: finalStateHash,
+        ...(applied.serverOwnedRestored
+          ? { serverOwnedRestored: true, authoritativeOverrides: applied.authoritativeOverrides }
+          : {}),
       };
     } catch (err) {
       try {
@@ -1973,6 +2826,7 @@ export class AppDatabase {
         .prepare('DELETE FROM user_timers WHERE user_id = ? AND slot_index = ?')
         .run(userId, slotIndex);
       this.db.exec('COMMIT');
+      this.saveHotCache.delete(this.hotCacheKey(userId, slotIndex));
       return Number(info.changes) > 0;
     } catch (err) {
       try {

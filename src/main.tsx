@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { getPerfSnapshot, initPerfProfile } from './engine/perfProfile.ts';
-import { opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
+import { getTelemetrySdk, opsBreadcrumbs, setTelemetryPerfTier, trackEvent } from './engine/telemetry.ts';
 import {
   scheduleClientPerfSample,
   trackAssetCdnPick,
@@ -114,6 +114,9 @@ async function bootstrap(): Promise<void> {
   installCanvasRoundRectPolyfill();
   const bootStartMs = typeof performance !== 'undefined' ? performance.now() : 0;
   initPerfProfile();
+  const initialPerf = getPerfSnapshot();
+  getTelemetrySdk();
+  setTelemetryPerfTier(initialPerf.tier, initialPerf.isMobile);
   initPwaInstallCapture();
   void registerAssetServiceWorker({
     assetVersion: ASSET_VERSION,

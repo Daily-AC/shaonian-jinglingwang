@@ -11,6 +11,8 @@ import type { SaveSlot, V3SaveExtension } from '../src/data/types.ts';
 import { QUWAN_TIMES_ISSUES, SERVERS } from '../src/data/world.ts';
 import { createSpriteInstance } from '../src/engine/core.ts';
 import {
+  CONTENT_TYPE_DELTA_BIN,
+  CONTENT_TYPE_SNAPSHOT_BIN,
   FEEDBACK_MAX_IMAGES,
   FEEDBACK_MAX_IMAGE_BYTES,
   isFeedbackCategory,
@@ -30,6 +32,7 @@ import {
   type ServerTimerKind,
   type StarterSpeciesId,
 } from '../shared/protocol.ts';
+import { MalformedFrameError } from '../shared/saveCodec/index.ts';
 import {
   AppDatabase,
   ScryptBusyError,
@@ -82,6 +85,9 @@ const JSON_GZIP_MIN_BYTES = 1024;
 const STATIC_COMPRESS_MIN_BYTES = 1024;
 const STATIC_COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.txt', '.webmanifest']);
 const TELEMETRY_MAX_EVENTS_PER_BATCH = 25;
+const TELEMETRY_V2_MAX_EVENTS_PER_BATCH = 128;
+const SAFE_CLIENT_WRITE_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
+const SAFE_STATE_HASH_RE = /^[0-9a-f]{16}$/i;
 const TELEMETRY_META_MAX_CHARS = 512;
 const TELEMETRY_CLIENT_ERROR_META_MAX_CHARS = 4096;
 const FEEDBACK_MAX_RECENT_ERRORS = 5;
@@ -692,6 +698,79 @@ function parseTimerStartItem(
   };
 }
 
+async function readBinaryBody(
+  req: http.IncomingMessage,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  const contentLengthHeader = req.headers['content-length'];
+  if (typeof contentLengthHeader === 'string') {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      req.resume();
+      throw new PayloadTooLargeError();
+    }
+  }
+
+  return await new Promise<Uint8Array>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      req.removeListener('data', onData);
+      req.removeListener('end', onEnd);
+      req.removeListener('error', onError);
+      reject(err);
+    };
+
+    const onData = (chunk: Buffer | string) => {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+      total += buf.byteLength;
+      if (total > maxBytes) {
+        req.pause();
+        fail(new PayloadTooLargeError());
+        return;
+      }
+      chunks.push(buf);
+    };
+
+    const onEnd = () => {
+      if (settled) return;
+      settled = true;
+      const raw = Buffer.concat(chunks);
+      resolve(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+    };
+
+    const onError = (err: Error) => {
+      fail(err);
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+  });
+}
+
+function parseExpectedVersionHeader(
+  raw: string | string[] | undefined,
+): { ok: true; value: number | undefined } | { ok: false } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (typeof raw !== 'string') return { ok: false };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: undefined };
+  if (!/^\d+$/.test(trimmed)) return { ok: false };
+  const num = Number(trimmed);
+  if (!Number.isSafeInteger(num) || num < 0) return { ok: false };
+  return { ok: true, value: num };
+}
+
+function normalizeContentType(raw: string | string[] | undefined): string {
+  if (typeof raw !== 'string') return '';
+  return raw.split(';')[0]!.trim().toLowerCase();
+}
+
 async function readJsonBody(
   req: http.IncomingMessage,
   maxBytes: number,
@@ -980,7 +1059,10 @@ function sendJson(
     const gz = zlib.gzipSync(Buffer.from(body, 'utf8'));
     headers['Content-Encoding'] = 'gzip';
     headers['Content-Length'] = gz.byteLength;
-    headers.Vary = 'Accept-Encoding';
+    const prevVary = typeof headers.Vary === 'string' ? headers.Vary : '';
+    headers.Vary = prevVary && !prevVary.toLowerCase().includes('accept-encoding')
+      ? `${prevVary}, Accept-Encoding`
+      : prevVary || 'Accept-Encoding';
     res.writeHead(status, headers);
     res.end(gz);
     return;
@@ -1694,7 +1776,12 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     if (method === 'GET' && pathname === '/api/saves') {
       const user = requireActiveSession(req, res);
       if (!user) return;
-      sendJson(res, 200, { slots: db.listSaveSlots(user.id) });
+      sendJson(
+        res,
+        200,
+        { slots: db.listSaveSlots(user.id) },
+        { 'X-Save-Protocol': 'snjlw-bin-v2' },
+      );
       return;
     }
 
@@ -1755,13 +1842,23 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
 
       db.deliverMilestoneMail(user.id, user.quwanId, 'welcome_yuanshen');
 
-      sendJson(res, 201, {
-        ok: true,
-        slotIndex,
-        version: result.version,
-        updatedAt: result.updatedAt,
-        save: validated.save,
-      });
+      sendJson(
+        res,
+        201,
+        {
+          ok: true,
+          slotIndex,
+          version: result.version,
+          updatedAt: result.updatedAt,
+          save: validated.save,
+        },
+        {
+          'X-Save-Version': String(result.version),
+          'X-Save-Updated-At': result.updatedAt,
+          'X-Save-Protocol': 'snjlw-bin-v2',
+          ...(result.stateHash ? { 'X-State-Hash': result.stateHash } : {}),
+        },
+      );
       return;
     }
 
@@ -1777,16 +1874,101 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       if (method === 'GET') {
-        const record = db.getSaveSlot(user.id, slotIndex);
+        const record = db.getSaveSlotWithBinary(user.id, slotIndex);
         if (!record) {
           sendJson(res, 404, { error: 'SLOT_EMPTY', message: '该存档槽位为空' });
           return;
         }
-        sendJson(res, 200, record);
+        const saveHeaders: Record<string, string> = {
+          'X-Save-Version': String(record.version),
+          'X-Save-Updated-At': record.updatedAt,
+          'X-State-Hash': record.stateHashHex,
+          'X-Save-Protocol': 'snjlw-bin-v2',
+          Vary: 'Accept, Accept-Encoding',
+        };
+        const acceptHeader = String(req.headers.accept ?? '').toLowerCase();
+        if (acceptHeader.includes(CONTENT_TYPE_SNAPSHOT_BIN)) {
+          res.writeHead(200, {
+            'Content-Type': CONTENT_TYPE_SNAPSHOT_BIN,
+            'Cache-Control': 'no-store',
+            'Content-Length': record.snapshotBin.byteLength,
+            ...saveHeaders,
+          });
+          res.end(record.snapshotBin);
+          return;
+        }
+        sendJson(
+          res,
+          200,
+          {
+            slotIndex: record.slotIndex,
+            version: record.version,
+            updatedAt: record.updatedAt,
+            save: record.save,
+          },
+          saveHeaders,
+        );
         return;
       }
 
       if (method === 'PUT') {
+        const contentType = normalizeContentType(req.headers['content-type']);
+        if (contentType === CONTENT_TYPE_SNAPSHOT_BIN) {
+          const expectedRes = parseExpectedVersionHeader(req.headers['x-expected-version']);
+          if (!expectedRes.ok) {
+            sendJson(res, 400, { error: 'INVALID_EXPECTED_VERSION', message: '版本号格式无效' });
+            return;
+          }
+          const rawWriteId = typeof req.headers['x-client-write-id'] === 'string'
+            ? req.headers['x-client-write-id'].trim()
+            : '';
+          if (rawWriteId && !SAFE_CLIENT_WRITE_ID_RE.test(rawWriteId)) {
+            sendJson(res, 400, { error: 'INVALID_WRITE_ID', message: '写入幂等标识格式无效' });
+            return;
+          }
+          const rawStateHash = typeof req.headers['x-state-hash'] === 'string'
+            ? req.headers['x-state-hash'].trim().toLowerCase()
+            : '';
+          if (rawStateHash && !SAFE_STATE_HASH_RE.test(rawStateHash)) {
+            sendJson(res, 400, { error: 'INVALID_STATE_HASH', message: '存档状态哈希格式无效' });
+            return;
+          }
+
+          const frame = await readBinaryBody(req, SAVE_BODY_LIMIT_BYTES);
+          const result = db.putBinarySnapshot(user.id, slotIndex, frame, {
+            expectedVersion: expectedRes.value,
+            clientWriteId: rawWriteId || undefined,
+            expectedStateHash: rawStateHash || undefined,
+          });
+          if (!result.ok) {
+            if (result.status === 412) {
+              sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
+            } else if (result.status === 409) {
+              sendJson(
+                res,
+                409,
+                result.conflict,
+                result.conflict.serverHash ? { 'X-State-Hash': result.conflict.serverHash } : undefined,
+              );
+            } else {
+              sendJson(res, 400, { error: result.error, message: result.message });
+            }
+            return;
+          }
+          sendJson(res, 200, result, {
+            'X-Save-Version': String(result.version),
+            'X-Save-Updated-At': result.updatedAt,
+            'X-State-Hash': result.stateHash,
+            'X-Save-Protocol': 'snjlw-bin-v2',
+          });
+          return;
+        }
+
+        if (contentType !== '' && contentType !== 'application/json' && contentType !== 'text/plain') {
+          sendJson(res, 415, { error: 'UNSUPPORTED_MEDIA_TYPE', message: '不支持的存档内容类型' });
+          return;
+        }
+
         const body = await readJsonBody(req, SAVE_BODY_LIMIT_BYTES);
         const validated = validateSaveSlotPayload(body.save, slotIndex);
         if (!validated.ok) {
@@ -1817,7 +1999,47 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           return;
         }
 
-        sendJson(res, 200, result);
+        sendJson(res, 200, result, {
+          'X-Save-Version': String(result.version),
+          'X-Save-Updated-At': result.updatedAt,
+          'X-Save-Protocol': 'snjlw-bin-v2',
+          ...(result.stateHash ? { 'X-State-Hash': result.stateHash } : {}),
+        });
+        return;
+      }
+
+      if (method === 'PATCH') {
+        const contentType = normalizeContentType(req.headers['content-type']);
+        if (contentType !== CONTENT_TYPE_DELTA_BIN) {
+          sendJson(res, 415, {
+            error: 'UNSUPPORTED_MEDIA_TYPE',
+            message: '增量存档仅支持 application/vnd.snjlw.delta+bin',
+          });
+          return;
+        }
+        const frame = await readBinaryBody(req, SAVE_BODY_LIMIT_BYTES);
+        const result = db.applyBinaryDelta(user.id, slotIndex, frame);
+        if (!result.ok) {
+          if (result.status === 412) {
+            sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
+          } else if (result.status === 409) {
+            sendJson(
+              res,
+              409,
+              result.conflict,
+              result.conflict.serverHash ? { 'X-State-Hash': result.conflict.serverHash } : undefined,
+            );
+          } else {
+            sendJson(res, 400, { error: result.error, message: result.message });
+          }
+          return;
+        }
+        sendJson(res, 200, result, {
+          'X-Save-Version': String(result.version),
+          'X-Save-Updated-At': result.updatedAt,
+          'X-State-Hash': result.stateHash,
+          'X-Save-Protocol': 'snjlw-bin-v2',
+        });
         return;
       }
 
@@ -2089,6 +2311,77 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       if (handleBotDiagRoute(req, res, method, pathname, searchParams)) {
         return;
       }
+    }
+
+    if (method === 'POST' && pathname === '/api/t') {
+      const ipLimit = telemetryRateLimiter.consume(`telemetry:ip:${getClientIp(req)}`);
+      if (!ipLimit.allowed) {
+        sendJson(
+          res,
+          429,
+          { error: 'RATE_LIMITED', message: '请求过于频繁，请稍后再试' },
+          {
+            'Retry-After': String(ipLimit.retryAfterSec),
+            'X-Telemetry-Cfg': opsSpooler.getControlHeader(),
+          },
+        );
+        return;
+      }
+
+      // Accepts application/json, text/plain (sendBeacon), and Content-Encoding: gzip (<= 64 KiB)
+      const body = await readJsonBody(req, TELEMETRY_BODY_LIMIT_BYTES);
+      const rawSid = typeof body.sid === 'string' ? body.sid.trim() : '';
+      if (body.v !== 2 || !SAFE_SESSION_ID_RE.test(rawSid) || !Array.isArray(body.ev)) {
+        sendJson(
+          res,
+          400,
+          { error: 'INVALID_V2_BATCH', message: '列式遥测格式无效' },
+          { 'X-Telemetry-Cfg': opsSpooler.getControlHeader() },
+        );
+        return;
+      }
+      if (body.ev.length > TELEMETRY_V2_MAX_EVENTS_PER_BATCH) {
+        sendJson(
+          res,
+          400,
+          {
+            error: 'TOO_MANY_EVENTS',
+            message: `单次最多提交 ${TELEMETRY_V2_MAX_EVENTS_PER_BATCH} 条事件`,
+          },
+          { 'X-Telemetry-Cfg': opsSpooler.getControlHeader() },
+        );
+        return;
+      }
+
+      const sessionUser = db.getSessionUser(extractAuthToken(req));
+      const ingest = opsSpooler.ingestV2Batch({
+        sid: rawSid,
+        bid: typeof body.bid === 'string' ? body.bid : null,
+        t0: typeof body.t0 === 'number' ? body.t0 : undefined,
+        tier: typeof body.tier === 'number' ? body.tier : undefined,
+        mob: typeof body.mob === 'number' ? body.mob : undefined,
+        userId: sessionUser?.id ?? null,
+        ip: getClientIp(req),
+        events: body.ev,
+        collectLegacyMirror: telemetrySink === 'sqlite',
+      });
+
+      if (telemetrySink === 'sqlite' && ingest.legacyMirror.length > 0) {
+        db.insertTelemetryBatch({
+          sessionId: rawSid,
+          userId: sessionUser?.id ?? null,
+          quwanId: sessionUser?.quwanId ?? null,
+          events: ingest.legacyMirror,
+        });
+      }
+
+      sendJson(
+        res,
+        202,
+        { ok: true, accepted: ingest.accepted },
+        { 'X-Telemetry-Cfg': opsSpooler.getControlHeader() },
+      );
+      return;
     }
 
     if (method === 'POST' && pathname === '/api/telemetry') {
@@ -3217,6 +3510,12 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       void handleApi(req, res, pathname).catch((err: unknown) => {
         if (err instanceof RetiredSlotError) {
           if (!res.headersSent) sendJson(res, 412, { error: 'SLOT_RETIRED', message: err.message });
+          return;
+        }
+        if (err instanceof MalformedFrameError) {
+          if (!res.headersSent) {
+            sendJson(res, err.httpStatus, { error: err.code, message: err.message });
+          }
           return;
         }
         if (err instanceof PayloadTooLargeError) {

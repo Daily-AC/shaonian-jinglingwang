@@ -133,7 +133,7 @@ import {
   fetchFriends,
   fetchMe,
   fetchPlayerMails,
-  fetchSaveSlot,
+  fetchSaveSlotBinary,
   fetchSaves,
   isApiError,
   logoutAccount,
@@ -174,7 +174,14 @@ import type {
   StoryEpisode,
   StoryProgressState,
 } from '../shared/protocol.ts';
-import { initTelemetryErrorCapture, opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
+import { applyAuthoritativeOverrides } from '../shared/saveCodec/codec.ts';
+import { TELEMETRY_CODES, TELEMETRY_FLAGS } from '../shared/telemetryTaxonomy.ts';
+import {
+  emitTelemetryV2,
+  initTelemetryErrorCapture,
+  opsBreadcrumbs,
+  trackEvent,
+} from './engine/telemetry.ts';
 import {
   ModalTelemetryTracker,
   trackPvpDisconnect,
@@ -1302,6 +1309,45 @@ export default function App() {
       if (sessionLockRef.current) return;
       handleReloginFromLock();
       setToastMsg('离开太久啦，请重新登录继续冒险哦！');
+    });
+
+    saveSync.setAuthoritativeUpdateHandler((slotIdx, overrides) => {
+      setStore((prev) => {
+        const existing = prev.slots[slotIdx];
+        if (!existing) return prev;
+        const updated = applyAuthoritativeOverrides(existing, overrides);
+        if (updated === existing) return prev;
+        if (saveRef.current?.slotIndex === slotIdx) {
+          saveRef.current = updated;
+        }
+        return putSlotInMemoryStore(prev, updated);
+      });
+    });
+
+    saveSync.setSyncTelemetryHandlers({
+      onPerf: (sample) => {
+        const modeNum = sample.mode === 'delta' ? 1 : sample.mode === 'snapshot' ? 2 : 3;
+        emitTelemetryV2(
+          TELEMETRY_CODES.save_sync_perf,
+          modeNum | (sample.status << 4),
+          sample.bytes,
+          sample.rttMs,
+          {
+            slot: sample.slotIndex,
+            ...(sample.fallbackReason ? { fallbackReason: sample.fallbackReason } : {}),
+          },
+        );
+      },
+      onAnomaly: (sample) => {
+        emitTelemetryV2(
+          TELEMETRY_CODES.save_sync_anomaly,
+          sample.kind,
+          sample.httpStatus,
+          sample.payloadBytes,
+          { slot: sample.slotIndex, msg: sample.message },
+          TELEMETRY_FLAGS.PRIORITY_IMMEDIATE,
+        );
+      },
     });
 
     let cancelled = false;
@@ -6412,7 +6458,7 @@ export default function App() {
                 ) {
                   return;
                 }
-                const res = await fetchSaveSlot(idx);
+                const res = await fetchSaveSlotBinary(idx);
                 const uid = authUserRef.current?.id;
                 if (
                   sessionLockRef.current ||
@@ -6430,6 +6476,7 @@ export default function App() {
                   slotIndex: idx,
                   cloudVersion: res.version,
                   cloudSaveRaw: res.save,
+                  cloudStateHash: res.stateHash,
                   saveSync,
                 });
                 putMemorySlot(hydrated);
@@ -6644,7 +6691,12 @@ export default function App() {
                         }
                         const serverSave = refreshDailyIfNeeded(ensureV3State(createRes.save));
                         createdSave = serverSave;
-                        saveSync.adoptServerVersion(createRes.slotIndex, createRes.version, serverSave);
+                        saveSync.adoptServerVersion(
+                          createRes.slotIndex,
+                          createRes.version,
+                          serverSave,
+                          createRes.stateHash,
+                        );
                         putMemorySlot(serverSave);
                         writeLastSlotPref(createRes.slotIndex, uid);
                         try {

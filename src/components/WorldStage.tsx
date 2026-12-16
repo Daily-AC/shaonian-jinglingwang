@@ -65,6 +65,7 @@ import {
 } from '../engine/wildSpawns.ts';
 export { pickRespawnWildSpawn, sampleWeightedWildSpawns };
 import { getPerfSnapshot, subscribePerfProfile } from '../engine/perfProfile.ts';
+import { recordTelemetryFrame } from '../engine/telemetry.ts';
 import { getAuthoritativeIslandClock } from '../features/quota/quotaMeta.ts';
 
 export const STAGE_WIDTH = HD_WIDTH;
@@ -2366,7 +2367,9 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
 
       lastDrawTs = now;
-      const dt = Math.min(0.06, Math.max(0.001, (now - lastTs) / 1000));
+      const rawDtMs = now - lastTs;
+      recordTelemetryFrame(rawDtMs);
+      const dt = Math.min(0.06, Math.max(0.001, rawDtMs / 1000));
       lastTs = now;
 
       const st = stateRef.current;

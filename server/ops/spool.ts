@@ -16,6 +16,8 @@ import type http from 'node:http';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
+import { CODE_TO_LEGACY_EVENT } from '../../shared/telemetryTaxonomy.ts';
+import type { TelemetryEventName } from '../../shared/protocol.ts';
 
 const gzipAsync = promisify(zlib.gzip);
 
@@ -86,6 +88,42 @@ export interface LegacyTelemetrySpoolEvent {
   mapId?: string | null;
   tutorialStep?: number | null;
   metaJson?: string | null;
+}
+
+export interface TelemetryV2Policy {
+  v: number;
+  mode: 'full' | 'slim' | 'err-only' | 'off';
+  sr: number;
+  gr: number;
+  pr: number;
+  er: number;
+  kill: 0 | 1;
+  flush: number;
+  errCap: number;
+}
+
+export interface TelemetryV2BatchInput {
+  sid: string;
+  bid?: string | null;
+  t0?: number;
+  tier?: number;
+  mob?: number;
+  userId?: number | null;
+  ip?: string;
+  events: readonly unknown[];
+  collectLegacyMirror?: boolean;
+}
+
+export interface TelemetryV2MirrorItem {
+  eventName: TelemetryEventName;
+  mapId: string | null;
+  tutorialStep: number | null;
+  metaJson: string | null;
+}
+
+export interface TelemetryV2IngestResult {
+  accepted: number;
+  legacyMirror: TelemetryV2MirrorItem[];
 }
 
 export interface OpsSpoolerOptions {
@@ -262,7 +300,17 @@ export class OpsTelemetrySpooler {
   private alertSeq = 0;
   private lastOomAlertAtMs = 0;
 
-  private readonly policy = { v: 1, mode: 'full' as 'full' | 'slim' | 'err-only' | 'off', pr: 25 };
+  private readonly policy: TelemetryV2Policy = {
+    v: 1,
+    mode: 'full',
+    sr: 100,
+    gr: 100,
+    pr: 25,
+    er: 100,
+    kill: 0,
+    flush: 12,
+    errCap: 12,
+  };
   private flushTimer: ReturnType<typeof setInterval> | null = null;
   private closed = false;
 
@@ -294,7 +342,13 @@ export class OpsTelemetrySpooler {
   }
 
   getControlHeader(): string {
-    return `v=${this.policy.v};mode=${this.policy.mode};pr=${this.policy.pr}`;
+    const p = this.policy;
+    return `v=${p.v};mode=${p.mode};sr=${p.sr};gr=${p.gr};pr=${p.pr};er=${p.er};kill=${p.kill};flush=${p.flush};errCap=${p.errCap}`;
+  }
+
+  updatePolicy(patch: Partial<Omit<TelemetryV2Policy, 'v'>>): void {
+    Object.assign(this.policy, patch);
+    this.policy.v += 1;
   }
 
   getOomThresholdsMb(): { p1Mb: number; p0Mb: number } {
@@ -398,6 +452,221 @@ export class OpsTelemetrySpooler {
       }
     }
     return lines.length;
+  }
+
+  /**
+   * Ingest a v2 columnar telemetry batch (`POST /api/t`) into the lock-free bypass spool
+   * and real-time alert tee. Strictly strips client bit3 (`SERVER_AUTHORITATIVE`) and performs
+   * ZERO writes to main SQLite.
+   */
+  ingestV2Batch(input: TelemetryV2BatchInput): TelemetryV2IngestResult {
+    const nowMs = this.now();
+    const sidHash = hashShort(this.salt, input.sid.slice(0, 64));
+    const subnetHash = hashShort(this.salt, subnetOf(input.ip ?? '127.0.0.1'));
+    const userBucket = input.userId ? hashShort(this.salt, `u:${input.userId}`) : '';
+    const isAuth = Boolean(input.userId);
+    const bid = scrubOpsText(input.bid || this.liveBuildId || 'unknown', 32) || 'unknown';
+    const tier = Number.isFinite(input.tier) ? Math.max(0, Math.min(3, Math.floor(input.tier!))) : 2;
+    const mob = input.mob ? 1 : 0;
+    const rawT0 = typeof input.t0 === 'number' && Number.isFinite(input.t0) ? Math.floor(input.t0) : nowMs;
+    // Clamp client clock skew to +/- 24h to keep spool timestamps clean.
+    const t0 = Math.abs(rawT0 - nowMs) <= 86_400_000 ? rawT0 : nowMs;
+
+    const lines: string[] = [];
+    const legacyMirror: TelemetryV2MirrorItem[] = [];
+
+    for (const rawTup of input.events) {
+      if (!Array.isArray(rawTup) || rawTup.length < 6) continue;
+      const dt = Math.max(0, Math.min(3_600_000, Number(rawTup[0]) || 0));
+      const code = Number(rawTup[1]) | 0;
+      if (code <= 0 || code > 9999) continue;
+      // Strip bit3 (SERVER_AUTHORITATIVE = 0x08) from untrusted client payloads.
+      const flags = (Number(rawTup[2]) | 0) & 0x07;
+      const i1 = Number(rawTup[3]) | 0;
+      const i2 = Number(rawTup[4]) | 0;
+      const rawF1 = Number(rawTup[5]);
+      const f1 = Number.isFinite(rawF1) ? rawF1 : 0;
+      const extCap = code >= 600 && code < 700 ? 2048 : 512;
+      const ext = typeof rawTup[6] === 'string' ? scrubOpsText(rawTup[6], extCap, code === 600) : null;
+      const ts = t0 + dt;
+
+      if (code >= 600 && code < 610) {
+        this.observeV2ErrorCandidate({
+          ts,
+          code,
+          bid,
+          sidHash,
+          subnetHash,
+          isAuth,
+          i1,
+          i2,
+          f1,
+          ext,
+        });
+      }
+
+      const row =
+        ext !== null
+          ? [ts, sidHash, userBucket, bid, tier, mob, code, flags, i1, i2, f1, ext]
+          : [ts, sidHash, userBucket, bid, tier, mob, code, flags, i1, i2, f1];
+      lines.push(JSON.stringify(row));
+
+      if (input.collectLegacyMirror) {
+        const legacyName = CODE_TO_LEGACY_EVENT[code];
+        if (legacyName) {
+          let mapId: string | null = null;
+          let parsedExt: Record<string, unknown> | null = null;
+          if (ext) {
+            try {
+              const obj = JSON.parse(ext) as unknown;
+              if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                parsedExt = obj as Record<string, unknown>;
+                if (typeof parsedExt.mapId === 'string' && parsedExt.mapId.trim()) {
+                  mapId = parsedExt.mapId.trim().slice(0, 40);
+                }
+              }
+            } catch {
+              parsedExt = null;
+            }
+          }
+          const tutorialStep =
+            code === 119
+              ? i1
+              : typeof parsedExt?.tutorialStep === 'number' && Number.isInteger(parsedExt.tutorialStep)
+                ? parsedExt.tutorialStep
+                : null;
+          legacyMirror.push({
+            eventName: legacyName,
+            mapId,
+            tutorialStep,
+            metaJson: ext ? ext.slice(0, code === 600 ? 4096 : 512) : null,
+          });
+        }
+      }
+    }
+
+    if (lines.length > 0) {
+      if (this.appendLine(`${lines.join('\n')}\n`)) {
+        this.ingestedEvents += lines.length;
+      } else {
+        this.droppedEvents += Math.max(0, lines.length - 1);
+      }
+    }
+
+    return { accepted: lines.length, legacyMirror };
+  }
+
+  private observeV2ErrorCandidate(input: {
+    ts: number;
+    code: number;
+    bid: string;
+    sidHash: string;
+    subnetHash: string;
+    isAuth: boolean;
+    i1: number;
+    i2: number;
+    f1: number;
+    ext: string | null;
+  }): void {
+    let parsed: Record<string, unknown> = {};
+    if (input.ext) {
+      try {
+        const obj = JSON.parse(input.ext) as unknown;
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          parsed = obj as Record<string, unknown>;
+        }
+      } catch {
+        parsed = { msg: scrubOpsText(input.ext, 180) };
+      }
+    }
+    const kindByCode: Record<number, AlertKind> = {
+      600: 'client_error',
+      601: 'white_screen',
+      602: 'render_freeze',
+      603: 'save_sync_anomaly',
+      604: 'client_error',
+      605: 'ws_disconnect_surge',
+    };
+    const kind: AlertKind = kindByCode[input.code] ?? 'client_error';
+    const rawMsg =
+      typeof parsed.msg === 'string' && parsed.msg.trim()
+        ? parsed.msg
+        : typeof parsed.message === 'string' && parsed.message.trim()
+          ? parsed.message
+          : `${kind} i1=${input.i1}`;
+    const rawStack = typeof parsed.stack === 'string' ? parsed.stack : '';
+    const rawSource = typeof parsed.src === 'string' ? parsed.src : typeof parsed.source === 'string' ? parsed.source : '';
+    const rawFp = typeof parsed.fp === 'string' ? parsed.fp.trim() : '';
+    const fp = /^fp_[a-f0-9]{12,32}$/.test(rawFp)
+      ? rawFp
+      : computeOpsFingerprint(`${kind}:${rawMsg}`, rawStack, rawSource);
+
+    const rec = this.getOrCreateFpWindow(fp, input.ts);
+    rec.lastSeen = input.ts;
+    rec.count1m += 1;
+    rec.sessions.add(input.sidHash);
+    rec.subnets.add(input.subnetHash);
+    if (input.isAuth) rec.authSessions.add(input.sidHash);
+
+    if (!this.liveBuildId || input.bid === this.liveBuildId) {
+      rec.liveBuildHits += 1;
+    } else {
+      rec.staleBuildHits += 1;
+    }
+
+    // Anti-spam check: require >=2 distinct /24 subnets OR >=1 authenticated user session.
+    if (rec.subnets.size < 2 && rec.authSessions.size === 0) {
+      return;
+    }
+
+    const totalHits = rec.liveBuildHits + rec.staleBuildHits;
+    const mostlyStale = totalHits >= 1 && rec.staleBuildHits / totalHits > 0.9;
+    let severity: AlertSeverity | null = null;
+    if (input.code === 603) {
+      severity = mostlyStale ? 'P2' : 'P0';
+    } else if (input.code === 601 && rec.sessions.size >= 2) {
+      severity = mostlyStale ? 'P2' : 'P0';
+    } else if (input.code === 600 || input.code === 602) {
+      if (mostlyStale) {
+        if (rec.sessions.size >= 2) severity = 'P2';
+      } else if (rec.sessions.size >= 5) {
+        severity = 'P0';
+      } else if (rec.sessions.size >= 2) {
+        severity = 'P1';
+      }
+    }
+    if (!severity) return;
+    if (rec.lastAlertEmit > 0 && input.ts - rec.lastAlertEmit < 30_000) return;
+    rec.lastAlertEmit = input.ts;
+
+    const stackTop3 = rawStack
+      ? scrubOpsText(rawStack.split(/\r?\n/).slice(0, 3).join('\n'), 600, true)
+      : null;
+    const breadcrumbs = sanitizeAlertBreadcrumbs(parsed.bc ?? parsed.breadcrumbs);
+
+    this.pushAlertEnvelope({
+      severity,
+      kind,
+      fingerprint: fp,
+      buildId: input.bid,
+      firstSeenIso: new Date(rec.firstSeen).toISOString(),
+      lastSeenIso: new Date(rec.lastSeen).toISOString(),
+      count1m: rec.count1m,
+      affectedSessions1m: rec.sessions.size,
+      sample: {
+        message: scrubOpsText(rawMsg, 300),
+        ...(rawSource ? { route: scrubOpsText(rawSource, 128) } : {}),
+        ...(stackTop3 ? { stackTop3 } : {}),
+        ...(breadcrumbs ? { breadcrumbs } : {}),
+        metrics: {
+          i1: input.i1,
+          i2: input.i2,
+          f1: input.f1,
+          authSessions1m: rec.authSessions.size,
+          subnets1m: rec.subnets.size,
+        },
+      },
+    });
   }
 
   /** Record a server HTTP request span purely in memory (zero DB writes). */

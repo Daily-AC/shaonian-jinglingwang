@@ -1,15 +1,17 @@
-import type { TelemetryEventInput, TelemetryEventName } from '../../shared/protocol.ts';
+import type { TelemetryEventName } from '../../shared/protocol.ts';
+import {
+  LEGACY_EVENT_CODES,
+  TELEMETRY_FLAGS,
+  TELEMETRY_SCENES,
+  type TelemetrySceneName,
+} from '../../shared/telemetryTaxonomy.ts';
 import { BreadcrumbTracker } from '../features/ops/breadcrumbs.ts';
 import { attachGlobalErrorCapture } from '../features/ops/errors.ts';
 import { readClientBuildId } from '../utils/buildId.ts';
-import { sendTelemetryBatchApi } from './api.ts';
+import { createTelemetry, type TelemetryClient } from './telemetrySdk.ts';
 
 const SESSION_STORAGE_KEY = 'snjlw_telemetry_sid';
-// 每个请求都要穿过家里到香港的窄隧道：攒久一点、攒多一点再发，关页面时会补发
-const FLUSH_INTERVAL_MS = 15_000;
-const FLUSH_BATCH_THRESHOLD = 20;
-const MAX_BATCH_SIZE = 25;
-const MAX_QUEUE_SIZE = 100;
+const DEFAULT_FLUSH_INTERVAL_MS = 12_000;
 const MAX_RECENT_ERRORS = 5;
 const MAX_ERROR_TEXT_LEN = 300;
 const MAX_CLIENT_ERROR_EVENTS = 8;
@@ -21,11 +23,9 @@ export interface TrackEventPayload {
 }
 
 let cachedSessionId: string | null = null;
-let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let sdkInstance: TelemetryClient | null = null;
 let errorCaptureInitialized = false;
-let pageHideInitialized = false;
 
-const eventQueue: TelemetryEventInput[] = [];
 const recentErrorRing: string[] = [];
 
 /** Shared 15-step rolling breadcrumb ring attached to `client_error` reports. */
@@ -71,118 +71,104 @@ export function getRecentClientErrors(): string[] {
   return recentErrorRing.slice();
 }
 
-function canSendOverNetwork(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const protocol = window.location?.protocol;
-    if (protocol === 'file:') return false;
-  } catch {
-    return false;
+/** Lazily obtain the singleton lightweight v2 columnar Telemetry SDK targeting `POST /api/t`. */
+export function getTelemetrySdk(): TelemetryClient {
+  if (!sdkInstance) {
+    sdkInstance = createTelemetry({
+      endpoint: '/api/t',
+      sessionId: getTelemetrySessionId(),
+      buildId: readClientBuildId() || 'unknown',
+      flushIntervalMs: DEFAULT_FLUSH_INTERVAL_MS,
+      maxErrors: MAX_CLIENT_ERROR_EVENTS,
+      autoAttach: true,
+      // Global error listeners are coordinated via initTelemetryErrorCapture() so FeedbackModal's
+      // recentErrorRing and client_error emission share a single capture path with zero duplicates.
+      autoAttachErrors: false,
+    });
   }
-  return true;
+  return sdkInstance;
 }
 
-function clearFlushTimer(): void {
-  if (flushTimer !== null) {
-    clearTimeout(flushTimer);
-    flushTimer = null;
-  }
-}
-
-function scheduleFlush(): void {
-  if (flushTimer !== null) return;
-  flushTimer = setTimeout(() => {
-    flushTimer = null;
-    flushTelemetry(false);
-  }, FLUSH_INTERVAL_MS);
-}
-
-function ensurePageHideListener(): void {
-  if (pageHideInitialized || typeof window === 'undefined') return;
-  pageHideInitialized = true;
-  window.addEventListener('pagehide', () => {
-    flushTelemetry(true);
-  });
-}
-
-function dispatchBatch(events: TelemetryEventInput[], useBeacon: boolean): void {
-  if (events.length === 0 || !canSendOverNetwork()) return;
-  const buildId = readClientBuildId();
-  const payload = {
-    sessionId: getTelemetrySessionId(),
-    ...(buildId ? { buildId } : {}),
-    events,
-  };
-
-  if (useBeacon && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+export function emitTelemetryV2(
+  code: number,
+  i1 = 0,
+  i2 = 0,
+  f1 = 0,
+  ext?: Record<string, unknown> | string | null,
+  flags = 0,
+): boolean {
+  let extStr: string | null = null;
+  if (typeof ext === 'string') {
+    extStr = ext;
+  } else if (ext && typeof ext === 'object' && !Array.isArray(ext)) {
     try {
-      const serialized = JSON.stringify(payload);
-      const blob = new Blob([serialized], { type: 'text/plain;charset=UTF-8' });
-      if (navigator.sendBeacon('/api/telemetry', blob)) {
-        return;
-      }
+      extStr = JSON.stringify(ext);
     } catch {
-      // fall through to keepalive fetch
+      return false;
     }
   }
+  return getTelemetrySdk().emit(code, i1, i2, f1, extStr, flags);
+}
 
-  try {
-    void sendTelemetryBatchApi(payload, { keepalive: useBeacon }).catch(() => {
-      // silently swallow offline / server-unavailable errors
-    });
-  } catch {
-    // silently swallow synchronous errors
-  }
+export function recordTelemetryFrame(dtMs: number): void {
+  if (!sdkInstance) return;
+  sdkInstance.onFrame(dtMs);
+}
+
+export function profileTelemetryOp(opId: number, durationMs: number): void {
+  if (!sdkInstance) return;
+  sdkInstance.profileOp(opId, durationMs);
+}
+
+export function setTelemetryScene(scene: TelemetrySceneName | number): void {
+  const code = typeof scene === 'number' ? scene : TELEMETRY_SCENES[scene];
+  getTelemetrySdk().setScene(code);
+}
+
+export function setTelemetryPerfTier(tier: 'saver' | 'balanced' | 'ultra' | 0 | 1 | 2, mobile?: boolean): void {
+  const numTier: 0 | 1 | 2 =
+    typeof tier === 'number' ? tier : tier === 'saver' ? 0 : tier === 'balanced' ? 1 : 2;
+  getTelemetrySdk().setPerfTier(numTier, mobile);
 }
 
 export function flushTelemetry(useBeacon = false): void {
-  clearFlushTimer();
-  if (eventQueue.length === 0) return;
-
-  if (useBeacon) {
-    while (eventQueue.length > 0) {
-      const chunk = eventQueue.splice(0, MAX_BATCH_SIZE);
-      dispatchBatch(chunk, true);
-    }
-    return;
-  }
-
-  const batch = eventQueue.splice(0, MAX_BATCH_SIZE);
-  dispatchBatch(batch, false);
-  if (eventQueue.length > 0) {
-    scheduleFlush();
-  }
+  if (!sdkInstance) return;
+  sdkInstance.flush(useBeacon);
 }
 
 export function trackEvent(eventName: TelemetryEventName, payload?: TrackEventPayload): void {
-  const entry: TelemetryEventInput = {
-    eventName,
-  };
-  if (payload?.mapId !== undefined && payload.mapId !== null && payload.mapId !== '') {
-    entry.mapId = payload.mapId;
-  }
-  if (
-    typeof payload?.tutorialStep === 'number' &&
-    Number.isInteger(payload.tutorialStep)
-  ) {
-    entry.tutorialStep = payload.tutorialStep;
-  }
+  const code = LEGACY_EVENT_CODES[eventName];
+  if (!code) return;
+
+  const hasStep = typeof payload?.tutorialStep === 'number' && Number.isInteger(payload.tutorialStep);
+  const tutorialStep = hasStep ? payload!.tutorialStep! : 0;
+
+  let extObj: Record<string, unknown> | null = null;
   if (payload?.meta && typeof payload.meta === 'object' && !Array.isArray(payload.meta)) {
-    entry.meta = payload.meta;
+    extObj = { ...payload.meta };
+  }
+  if (payload?.mapId !== undefined && payload.mapId !== null && payload.mapId !== '') {
+    extObj = extObj ? { ...extObj, mapId: payload.mapId } : { mapId: payload.mapId };
+  }
+  if (hasStep && code !== 119) {
+    extObj = extObj ? { ...extObj, tutorialStep } : { tutorialStep };
   }
 
-  if (eventQueue.length >= MAX_QUEUE_SIZE) {
-    eventQueue.shift();
+  let extStr: string | null = null;
+  if (extObj) {
+    try {
+      extStr = JSON.stringify(extObj);
+    } catch {
+      // Reject non-serializable cyclic payloads cleanly without leaking broken requests.
+      return;
+    }
   }
-  eventQueue.push(entry);
 
-  ensurePageHideListener();
-
-  if (eventQueue.length >= FLUSH_BATCH_THRESHOLD) {
-    flushTelemetry(false);
-  } else {
-    scheduleFlush();
-  }
+  const flags =
+    eventName === 'client_error'
+      ? TELEMETRY_FLAGS.PRIORITY_IMMEDIATE | TELEMETRY_FLAGS.HAS_BREADCRUMBS
+      : 0;
+  getTelemetrySdk().emit(code, tutorialStep, 0, 0, extStr, flags);
 }
 
 function normalizeErrorText(raw: string): string {
@@ -194,7 +180,11 @@ export function initTelemetryErrorCapture(getBuildId?: () => string | null): voi
     return;
   }
   errorCaptureInitialized = true;
-  ensurePageHideListener();
+  const sdk = getTelemetrySdk();
+  const resolvedBuildId = (getBuildId ?? readClientBuildId)();
+  if (resolvedBuildId) {
+    sdk.setBuildId(resolvedBuildId);
+  }
 
   attachGlobalErrorCapture({
     send: (eventName, meta) => {

@@ -113,10 +113,20 @@ export interface GetSavesResponse {
   slots: SaveSlotsTuple;
 }
 
+export const CONTENT_TYPE_SNAPSHOT_BIN = 'application/vnd.snjlw.save+bin';
+export const CONTENT_TYPE_DELTA_BIN = 'application/vnd.snjlw.delta+bin';
+
+export interface AuthoritativeOverrides {
+  windchimeFestival?: string | boolean | number | null;
+  v4RiftClaimedMask?: number;
+  v4QolCampLastClaimAt?: number;
+}
+
 export interface GetSaveResponse {
   slotIndex: 0 | 1 | 2;
   version: number;
   updatedAt: string;
+  stateHash?: string;
   save: SaveSlot;
 }
 
@@ -130,6 +140,10 @@ export interface PutSaveResponse {
   slotIndex: 0 | 1 | 2;
   version: number;
   updatedAt: string;
+  stateHash?: string;
+  deduped?: boolean;
+  serverOwnedRestored?: boolean;
+  authoritativeOverrides?: AuthoritativeOverrides;
 }
 
 export type StarterSpeciesId = 'youyalu' | 'huoxintu' | 'boboxiong';
@@ -146,13 +160,15 @@ export interface CreateSaveResponse {
   slotIndex: 0 | 1 | 2;
   version: number;
   updatedAt: string;
+  stateHash?: string;
   save: SaveSlot;
 }
 
 export interface SaveConflictResponse {
-  error: 'VERSION_CONFLICT';
+  error: 'VERSION_CONFLICT' | 'BASE_HASH_MISMATCH' | 'IDEMPOTENCY_CONFLICT';
   serverVersion: number;
   updatedAt: string;
+  serverHash?: string;
   save: SaveSlot;
 }
 
