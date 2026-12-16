@@ -44,6 +44,7 @@ export interface MegaEvoV2LiveData {
   toSpeciesId: string;
   spriteName: string;
   isShiny: boolean;
+  level?: number;
   statDelta: Stats;
 }
 
@@ -65,6 +66,10 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const ctrlRef = useRef<MegaEvoStageController | null>(null);
+  const onStageReadyRef = useRef(onStageReady);
+  onStageReadyRef.current = onStageReady;
+  const onFallbackClassicRef = useRef(onFallbackClassic);
+  onFallbackClassicRef.current = onFallbackClassic;
 
   const [candidateId, setCandidateId] = useState<string>(
     () => initialCandidateId ?? V2_MEGA_CANDIDATES[0]!.id,
@@ -76,29 +81,40 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
   const [skillHoverOpen, setSkillHoverOpen] = useState<boolean>(false);
   const [skillSwapOpen, setSkillSwapOpen] = useState<boolean>(false);
 
+  const hasLiveData = Boolean(liveData);
+  const liveFromSpeciesId = liveData?.fromSpeciesId;
+  const liveToSpeciesId = liveData?.toSpeciesId;
+  const liveSpriteName = liveData?.spriteName;
+  const liveIsShiny = Boolean(liveData?.isShiny);
+  const liveLevel = liveData?.level;
+
   const candidate: V2MegaCandidate = useMemo(() => {
-    if (liveData) {
-      const fromSp = getSpecies(liveData.fromSpeciesId);
-      const toSp = getSpecies(liveData.toSpeciesId);
+    if (hasLiveData && liveFromSpeciesId && liveToSpeciesId) {
+      const fromSp = getSpecies(liveFromSpeciesId);
+      const toSp = getSpecies(liveToSpeciesId);
       const matched = V2_MEGA_CANDIDATES.find(
-        (c) => c.fromSpeciesId === liveData.fromSpeciesId || c.toSpeciesId === liveData.toSpeciesId,
+        (c) => c.fromSpeciesId === liveFromSpeciesId || c.toSpeciesId === liveToSpeciesId,
       );
+      const leftLabel =
+        liveSpriteName && liveSpriteName !== toSp.name && liveSpriteName !== fromSp.name
+          ? `${liveSpriteName}（${fromSp.name}）`
+          : fromSp.name;
       return {
-        id: matched?.id ?? `live_${liveData.toSpeciesId}`,
-        title: `${liveData.spriteName} → ${toSp.name}`,
+        id: matched?.id ?? `live_${liveToSpeciesId}`,
+        title: `${leftLabel} → ${toSp.name}`,
         subtitle: matched?.subtitle ?? '羁绊共鸣 · 超进化觉醒',
-        fromSpeciesId: liveData.fromSpeciesId,
-        toSpeciesId: liveData.toSpeciesId,
-        level: matched?.level ?? 50,
+        fromSpeciesId: liveFromSpeciesId,
+        toSpeciesId: liveToSpeciesId,
+        level: liveLevel ?? matched?.level ?? 50,
         element: toSp.types[0] ?? fromSp.types[0] ?? '火',
         accentColor: matched?.accentColor ?? 0xf97316,
         accentHex: matched?.accentHex ?? '#f97316',
       };
     }
     return V2_MEGA_CANDIDATES.find((c) => c.id === candidateId) ?? V2_MEGA_CANDIDATES[0]!;
-  }, [candidateId, liveData]);
+  }, [candidateId, hasLiveData, liveFromSpeciesId, liveToSpeciesId, liveSpriteName, liveLevel]);
 
-  const effectiveShiny5P = liveData ? liveData.isShiny : fullFriendship;
+  const effectiveShiny5P = hasLiveData ? liveIsShiny : fullFriendship;
 
   // Execute real authoritative `evolveSprite()` on a fresh pre-evolution instance to obtain exact stat deltas & skills
   const evoResult = useMemo(() => {
@@ -178,7 +194,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
 
   useEffect(() => subscribeV2Quality((q) => ctrlRef.current?.applyQuality(q)), []);
 
-  // Mount PixiJS v8 ritual stage whenever candidate, shiny mode, or replay key changes
+  // Mount PixiJS v8 ritual stage ONLY when primitive ritual inputs or replay key change
   useEffect(() => {
     const host = pixiHostRef.current;
     if (!host) return undefined;
@@ -187,8 +203,8 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
     setPhase('loading');
     setErrorMsg(null);
 
-    const fromPath = getSpriteAssetPath(candidate.fromSpeciesId, Boolean(liveData?.isShiny));
-    const toPath = getSpriteAssetPath(candidate.toSpeciesId, Boolean(liveData?.isShiny));
+    const fromPath = getSpriteAssetPath(candidate.fromSpeciesId, liveIsShiny);
+    const toPath = getSpriteAssetPath(candidate.toSpeciesId, liveIsShiny);
 
     const boot = async () => {
       const ctrl = await mountMegaEvoStage({
@@ -201,12 +217,12 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
           if (!cancelled) setPhase(nextPhase);
         },
         onReady: (backend) => {
-          if (!cancelled) onStageReady?.({ backend });
+          if (!cancelled) onStageReadyRef.current?.({ backend });
         },
         onError: (reason) => {
           if (cancelled) return;
-          if (onFallbackClassic) {
-            onFallbackClassic(reason);
+          if (onFallbackClassicRef.current) {
+            onFallbackClassicRef.current(reason);
             return;
           }
           setErrorMsg(reason);
@@ -227,7 +243,14 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
       ctrlRef.current?.destroy();
       ctrlRef.current = null;
     };
-  }, [candidate, effectiveShiny5P, liveData?.isShiny, runSeq, onStageReady, onFallbackClassic]);
+  }, [
+    candidate.fromSpeciesId,
+    candidate.toSpeciesId,
+    candidate.accentColor,
+    effectiveShiny5P,
+    liveIsShiny,
+    runSeq,
+  ]);
 
   const toPrimaryEl = evoResult.toSp.types[0] ?? candidate.element;
   const showQaDock = useMemo(() => {
@@ -251,7 +274,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
         <div className="v2-pb-mega-heading">
           <img
             src={assetUrl(
-              fullFriendship
+              effectiveShiny5P
                 ? './assets/v2/battle/hud_star_rainbow.png'
                 : './assets/v2/battle/hud_star_gold.png',
             )}
@@ -262,7 +285,7 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
             <span className="v2-pb-mega-kicker">
               {!isRevealed
                 ? '超进化觉醒 · 羁绊共鸣'
-                : fullFriendship
+                : effectiveShiny5P
                   ? '满亲密共鸣 · 五品异色超进化觉醒！'
                   : '超进化觉醒完成！'}
             </span>
@@ -309,8 +332,10 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
           <div className="v2-pb-mega-hero-badge-inner">
             <ElementOrbBadge element={toPrimaryEl} size={32} />
             <span className="v2-pb-mega-hero-name">{evoResult.toSp.name}</span>
-            <span className="v2-pb-mega-hero-lv">Lv.{candidate.level}</span>
-            {evoResult.res.promotedToShiny5P && (
+            {(!liveData || typeof liveData.level === 'number') && (
+              <span className="v2-pb-mega-hero-lv">Lv.{liveData?.level ?? candidate.level}</span>
+            )}
+            {(liveData ? liveData.isShiny : evoResult.res.promotedToShiny5P) && (
               <span className="v2-pb-mega-shiny-tag">五品异色晋升</span>
             )}
           </div>
@@ -342,15 +367,33 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
 
           <div className="v2-pb-mega-plaque-inner">
             <div className="v2-pb-mega-plaque-head">
-              <div className="v2-pb-mega-cp-jump">
-                <span>综合战力</span>
-                <strong>{evoResult.cpBefore}</strong>
-                <span>→</span>
-                <strong className="v2-pb-mega-cp-after">{evoResult.cpAfter}</strong>
-                <em className="v2-pb-mega-cp-delta">
-                  +{Math.max(0, evoResult.cpAfter - evoResult.cpBefore)}
-                </em>
-              </div>
+              {liveData ? (
+                <div className="v2-pb-mega-cp-jump">
+                  <span>六维总提升</span>
+                  <em className="v2-pb-mega-cp-delta">
+                    +
+                    {Math.max(
+                      0,
+                      liveData.statDelta.hp +
+                        liveData.statDelta.atk +
+                        liveData.statDelta.def +
+                        liveData.statDelta.spatk +
+                        liveData.statDelta.spdef +
+                        liveData.statDelta.spd,
+                    )}
+                  </em>
+                </div>
+              ) : (
+                <div className="v2-pb-mega-cp-jump">
+                  <span>综合战力</span>
+                  <strong>{evoResult.cpBefore}</strong>
+                  <span>→</span>
+                  <strong className="v2-pb-mega-cp-after">{evoResult.cpAfter}</strong>
+                  <em className="v2-pb-mega-cp-delta">
+                    +{Math.max(0, evoResult.cpAfter - evoResult.cpBefore)}
+                  </em>
+                </div>
+              )}
             </div>
 
             <div className="v2-pb-mega-ribbons">
@@ -411,10 +454,12 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
 
                   <button
                     type="button"
-                    className="v2-pb-skill-banner v2-pb-skill-banner--mega v2-pb-skill-banner--interactive"
+                    className={`v2-pb-skill-banner v2-pb-skill-banner--mega${liveData ? '' : ' v2-pb-skill-banner--interactive'}`}
                     style={getSunnyTile9SliceStyle(22, 12)}
                     data-v2-mega-skill={sk.id}
+                    disabled={Boolean(liveData)}
                     onClick={() => {
+                      if (liveData) return;
                       audio.playSfx('click');
                       setSkillHoverOpen(false);
                       setSkillSwapOpen(true);
@@ -435,9 +480,9 @@ export const MegaEvoV2: React.FC<MegaEvoV2Props> = ({
                         <span className="v2-pb-skill-banner-name">{sk.name}</span>
                       </div>
                       <span
-                        className={`v2-pb-skill-banner-cta${isEquipped ? ' v2-pb-skill-banner-cta--done' : ''}`}
+                        className={`v2-pb-skill-banner-cta${liveData || isEquipped ? ' v2-pb-skill-banner-cta--done' : ''}`}
                       >
-                        {isEquipped ? '已装备' : '立即装备 ›'}
+                        {liveData ? '已觉醒 · 背包配招' : isEquipped ? '已装备' : '立即装备 ›'}
                       </span>
                     </div>
                   </button>

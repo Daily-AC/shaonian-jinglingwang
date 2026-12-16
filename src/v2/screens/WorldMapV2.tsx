@@ -177,6 +177,8 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
 
   const executeTravelRef = useRef(executeTravel);
   executeTravelRef.current = executeTravel;
+  const onFallbackClassicRef = useRef(onFallbackClassic);
+  onFallbackClassicRef.current = onFallbackClassic;
 
   // Mount PixiJS v8 archipelago stage
   useEffect(() => {
@@ -228,8 +230,8 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         },
         onError: (reason) => {
           if (cancelled) return;
-          if (onFallbackClassic) {
-            onFallbackClassic(reason);
+          if (onFallbackClassicRef.current) {
+            onFallbackClassicRef.current(reason);
             return;
           }
           setStatus('error');

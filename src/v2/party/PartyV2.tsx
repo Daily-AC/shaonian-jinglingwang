@@ -567,7 +567,7 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   const hasEarlierStage = sp.id !== sp.baseStageId;
   const isShowingBaby = hasEarlierStage && dispId === sp.baseStageId;
   const canEvolve = Boolean(sp.evolvesTo && selected.level >= (sp.evolveLevel ?? 999));
-  const canMegaEvolve = Boolean(sp.megaTo && onRequestMegaEvo);
+  const canMegaEvolve = Boolean(sp.megaTo && selected.level >= 40 && onRequestMegaEvo);
   const sixStar = computeV2SixStarChecklist(selected);
   const totalEv = getTotalEvs(selected.evs);
   const ivSum =

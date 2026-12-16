@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { act, click, copy, one, all } from './support.mjs';
+import { registerHooks } from 'node:module';
+import { createElement as h, useState } from 'react';
+import { act, click, copy, mount, one, all, prepare } from './support.mjs';
 import { preview, by, pick } from './game.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
@@ -190,11 +192,11 @@ test('PokedexV2 honors legacy V1 pokedexMilestones CSV, dual-writes on claim, an
   const { PokedexV2 } = await import('../../../src/v2/dex/PokedexV2.tsx');
   let shinyClaimed = 0;
   const p = preview(t, (s) => {
-    s.caughtSpecies = ['huoxintu', 'shuiyuelu', 'muyeju', 'mianmianqiu', 'xiaodouli', 'fenglingniao'];
+    s.caughtSpecies = ['huoxintu', 'shuiyuelu', 'muyeju', 'mianmianqiu', 'xiaodouli', 'fenglingniao', 'bobexiong', 'baoshilong'];
     s.seenSpecies = [...s.caughtSpecies];
     s.party[0].isShiny = true;
     s.party[0].crownGrade = 5;
-    s.flags.pokedexMilestones = '5';
+    s.flags.pokedexMilestones = '3,8';
   });
   p.draw(PokedexV2, {
     claimedShinyCount: 0,
@@ -214,7 +216,7 @@ test('PokedexV2 honors legacy V1 pokedexMilestones CSV, dual-writes on claim, an
   assert.ok(milestoneBtn, 'PokedexV2 should expose 收集奖励 button');
   click(milestoneBtn);
 
-  assert.ok(copy().includes('已领'), 'legacy V1 pokedexMilestones=5 must render as already claimed to prevent double-claim');
+  assert.ok(copy().includes('✓ 已领取'), 'legacy V1 pokedexMilestones=3,8 must render as ✓ 已领取 to prevent double-claim');
   const shinyBonusBtn = [...all('button')].find((b) => /领取异色奖励|领取.*异色/.test(b.textContent || '') && !b.disabled);
   if (shinyBonusBtn) {
     click(shinyBonusBtn);
@@ -368,6 +370,122 @@ test('ManorFarmV2 crop durations stay aligned with server/db.ts authoritative ti
   assert.ok(committed, 'EvAllocatorV2 should invoke onCommit');
   assert.equal(committed.nextParty[0].evs.atk, 10, 'two +5 clicks in one batch must add 10 EVs');
   assert.equal(committed.nextPool, 40, 'evPool must drop from 50 to 40 after two +5 clicks');
+});
+
+test('PartyV2 gates mega-evolution button at Lv.40 matching server MEGA_MIN_LEVEL', async (t) => {
+  const { PartyV2 } = await import('../../../src/v2/party/PartyV2.tsx');
+  const p = preview(t, (s) => {
+    s.party[0].speciesId = 'huobaotu';
+    s.party[0].level = 39;
+  });
+  p.draw(PartyV2, { onRequestMegaEvo: () => {} });
+  assert.equal(
+    [...all('button')].some((b) => /超进化觉醒/.test(b.textContent || '')),
+    false,
+    'Lv.39 huobaotu must NOT expose active mega-evolution button',
+  );
+
+  p.edit((s) => {
+    s.party[0].level = 40;
+  });
+  assert.equal(
+    [...all('button')].some((b) => /超进化觉醒/.test(b.textContent || '')),
+    true,
+    'Lv.40 huobaotu must expose mega-evolution button',
+  );
+});
+
+test('MegaEvoV2 keeps ritual mounted across parent re-renders, formats pre->post title, and honors non-shiny liveData', async (t) => {
+  prepare(t);
+  let mountCount = 0;
+  let destroyCount = 0;
+  let phaseCb = null;
+  const viewUrl = new URL('../../../src/v2/postbattle/MegaEvoV2.tsx?mega-remount', import.meta.url).href;
+  const mockPixiUrl = `data:text/javascript,${encodeURIComponent(`
+    export async function mountMegaEvoStage(opts) {
+      globalThis.__MEGA_TEST_HOOK__.onMount(opts);
+      return {
+        skipToReveal() { opts.onPhaseChange('complete'); },
+        replay() { opts.onPhaseChange('charging'); },
+        applyQuality() {},
+        destroy() { globalThis.__MEGA_TEST_HOOK__.onDestroy(); },
+      };
+    }
+  `)}`;
+  globalThis.__MEGA_TEST_HOOK__ = {
+    onMount(opts) {
+      mountCount += 1;
+      phaseCb = opts.onPhaseChange;
+      opts.onPhaseChange('charging');
+    },
+    onDestroy() {
+      destroyCount += 1;
+    },
+  };
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (context.parentURL === viewUrl && specifier === './megaEvoPixi.ts') {
+        return { url: mockPixiUrl, shortCircuit: true };
+      }
+      return next(specifier, context);
+    },
+  });
+  t.after(() => {
+    hooks.deregister();
+    delete globalThis.__MEGA_TEST_HOOK__;
+  });
+
+  const { MegaEvoV2 } = await import(viewUrl);
+  const delta = { hp: 20, atk: 30, def: 15, spatk: 25, spdef: 15, spd: 20 };
+  let bumpTick = null;
+  function ParentHost() {
+    const [tick, setTick] = useState(0);
+    bumpTick = () => setTick((n) => n + 1);
+    return h(MegaEvoV2, {
+      liveData: {
+        fromSpeciesId: 'huobaotu',
+        toSpeciesId: 'yanjingtu',
+        spriteName: '炎晶兔',
+        isShiny: false,
+        level: 48,
+        statDelta: { ...delta },
+      },
+      onExit: () => void tick,
+      onFallbackClassic: () => void tick,
+    });
+  }
+
+  await act(async () => {
+    mount(ParentHost);
+  });
+  assert.equal(mountCount, 1);
+  assert.ok(copy().includes('火爆兔 → 炎晶兔'), 'title must show pre-evo species -> post-evo species, never duplicate post-evo name');
+  assert.ok(!copy().includes('炎晶兔 → 炎晶兔'), 'must never render duplicate 炎晶兔 → 炎晶兔');
+
+  // Simulate 1-second App.tsx parent ticks passing fresh inline liveData & callback closures
+  await act(async () => {
+    bumpTick();
+  });
+  await act(async () => {
+    bumpTick();
+  });
+  assert.equal(mountCount, 1, 'parent re-renders with new liveData/callback references must NOT remount PixiJS');
+  assert.equal(destroyCount, 0, 'parent re-renders must NOT destroy active ritual controller');
+
+  // Skip to complete & verify non-shiny header + Lv.48 + exit button stay stable across ticks
+  await act(async () => {
+    phaseCb('complete');
+  });
+  await act(async () => {
+    bumpTick();
+  });
+  assert.equal(mountCount, 1, 'completing ritual + parent tick must stay at phase=complete without resetting');
+  assert.ok(one('[data-v2-mega-plaque="1"]'), 'stat plaque must remain mounted');
+  assert.ok(one('[data-v2-mega-exit="1"]'), 'return button must remain mounted');
+  assert.ok(copy().includes('Lv.48'), 'live mega badge must display actual sprite level');
+  assert.ok(copy().includes('超进化觉醒完成！'), 'non-shiny live mega evolution must NOT display rainbow shiny kicker');
+  assert.ok(!copy().includes('满亲密共鸣'), 'non-shiny live mega evolution must omit full-friendship shiny copy');
+  assert.ok(copy().includes('六维总提升'), 'live mega plaque must display authoritative total stat boost');
 });
 
 test('App.tsx lazy-loads V2LiveModals without static bloat and keeps V2 clean-room boundary intact', () => {

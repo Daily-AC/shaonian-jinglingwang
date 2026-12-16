@@ -6,7 +6,7 @@
  * automatic WebGL/runtime fallbacks for PixiJS screens (`WorldMapV2`, `MegaEvoV2`).
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type {
   MapId,
   SaveSlot,
@@ -115,6 +115,7 @@ export const V2WorldMapHost: React.FC<V2WorldMapHostProps> = ({
   onClose,
 }) => {
   const [fallbackClassic, setFallbackClassic] = useState(false);
+  const handleFallbackClassic = useCallback(() => setFallbackClassic(true), []);
 
   const classicNode = (
     <WorldMapModal
@@ -140,7 +141,7 @@ export const V2WorldMapHost: React.FC<V2WorldMapHostProps> = ({
         playerGender={playerGender === 'F' ? 'girl' : 'boy'}
         onTravel={onTravel}
         onClose={onClose}
-        onFallbackClassic={() => setFallbackClassic(true)}
+        onFallbackClassic={handleFallbackClassic}
       />
     </V2RenderErrorBoundary>
   );
@@ -153,6 +154,7 @@ export interface V2MegaEvoHostProps {
   toSpeciesId: string;
   spriteName: string;
   isShiny: boolean;
+  level?: number;
   statDelta: Stats;
   muted: boolean;
   onClose: () => void;
@@ -163,11 +165,43 @@ export const V2MegaEvoHost: React.FC<V2MegaEvoHostProps> = ({
   toSpeciesId,
   spriteName,
   isShiny,
+  level,
   statDelta,
   muted,
   onClose,
 }) => {
   const [fallbackClassic, setFallbackClassic] = useState(false);
+  const handleFallbackClassic = useCallback(() => setFallbackClassic(true), []);
+  const liveData = useMemo(
+    () => ({
+      fromSpeciesId,
+      toSpeciesId,
+      spriteName,
+      isShiny,
+      level,
+      statDelta: {
+        hp: statDelta.hp,
+        atk: statDelta.atk,
+        def: statDelta.def,
+        spatk: statDelta.spatk,
+        spdef: statDelta.spdef,
+        spd: statDelta.spd,
+      },
+    }),
+    [
+      fromSpeciesId,
+      toSpeciesId,
+      spriteName,
+      isShiny,
+      level,
+      statDelta.hp,
+      statDelta.atk,
+      statDelta.def,
+      statDelta.spatk,
+      statDelta.spdef,
+      statDelta.spd,
+    ],
+  );
 
   const classicNode = (
     <MegaEvoCinema
@@ -190,9 +224,9 @@ export const V2MegaEvoHost: React.FC<V2MegaEvoHostProps> = ({
         data-v2-overlay-host="mega_evo"
       >
         <MegaEvoV2
-          liveData={{ fromSpeciesId, toSpeciesId, spriteName, isShiny, statDelta }}
+          liveData={liveData}
           onExit={onClose}
-          onFallbackClassic={() => setFallbackClassic(true)}
+          onFallbackClassic={handleFallbackClassic}
         />
       </div>
     </V2RenderErrorBoundary>

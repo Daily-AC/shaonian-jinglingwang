@@ -334,6 +334,7 @@ interface PendingMegaCinema {
   toSpeciesId: string;
   spriteName: string;
   isShiny: boolean;
+  level?: number;
   statDelta: Stats;
 }
 
@@ -4131,6 +4132,7 @@ export default function App() {
             toSpeciesId: r.toSpeciesId,
             spriteName: inst.nickname || r.toName || toDef.name,
             isShiny: r.isShiny,
+            level: inst.level,
             statDelta: r.statDelta,
           });
           showToast(
@@ -4181,6 +4183,7 @@ export default function App() {
         toSpeciesId: toDef.id,
         spriteName: inst.nickname || toDef.name,
         isShiny: inst.isShiny,
+        level: inst.level,
         statDelta: delta,
       });
     },
@@ -9078,6 +9081,7 @@ export default function App() {
                   toSpeciesId={megaCinema.toSpeciesId}
                   spriteName={megaCinema.spriteName}
                   isShiny={megaCinema.isShiny}
+                  level={megaCinema.level}
                   statDelta={megaCinema.statDelta}
                   muted={muted}
                   onClose={() => {
