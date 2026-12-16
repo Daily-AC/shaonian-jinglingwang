@@ -40,6 +40,7 @@ import {
 import {
   AppDatabase,
   ScryptBusyError,
+  SessionAuthError,
   hashSessionToken,
   type FeedbackStatus,
   type FeedbackStatusFilter,
@@ -1285,6 +1286,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     sendJson,
     isAdmin: isAuthorizedAdmin,
     getAuthUserId: (req) => db.getSessionUser(extractAuthToken(req))?.id ?? null,
+    recheckAuth: (req, res, initialUserId) => Boolean(recheckActiveSession(req, res, initialUserId)),
   });
 
   const actionsEngine = new AuthoritativeActionsEngine({
@@ -1604,12 +1606,19 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     }
   };
 
+  const extractSessionTokenHash = (req: http.IncomingMessage): string | undefined => {
+    const rawToken = extractAuthToken(req);
+    return rawToken ? hashSessionToken(rawToken) : undefined;
+  };
+
   const handleActionsRoute = createActionsRouteHandler({
     winningPair: (req, userId, slotIndex, version, gameId) => lantern.winningPair({
       userId, sessionHash: hashSessionToken(extractAuthToken(req)!), slotIndex, version,
     }, gameId),
     engine: actionsEngine,
     requireAuthUser: requireActiveSession,
+    recheckAuthUser: recheckActiveSession,
+    getSessionTokenHash: extractSessionTokenHash,
     sendJson,
   });
 
@@ -2753,6 +2762,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       let preferredSlotIndex: 0 | 1 | 2 | undefined;
       if (body.slotIndex !== undefined && body.slotIndex !== null) {
         const parsedSlot = parseSlotIndex(body.slotIndex);
@@ -2762,10 +2773,19 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         }
         preferredSlotIndex = parsedSlot;
       }
+      const sessionTokenHash = extractSessionTokenHash(req);
       const claimRes = measureSql(
         rawDb,
         'mails.claim',
-        () => db.claimPlayerMailWithSaveCredit(mailId, user.id, user.quwanId, preferredSlotIndex, selectedVersion),
+        () =>
+          db.claimPlayerMailWithSaveCredit(
+            mailId,
+            activeUser.id,
+            activeUser.quwanId,
+            preferredSlotIndex,
+            selectedVersion,
+            { sessionTokenHash },
+          ),
         now,
       );
       if (!claimRes) {
@@ -2799,6 +2819,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       if (!isMilestoneMailRefKey(body.refKey)) {
         sendJson(res, 400, {
           error: 'INVALID_MILESTONE_KEY',
@@ -2817,13 +2839,15 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const refKey = body.refKey;
       const customTitle = typeof body.title === 'string' ? body.title : undefined;
       const customBody = typeof body.body === 'string' ? body.body : undefined;
+      const sessionTokenHash = extractSessionTokenHash(req);
       const delivered = measureSql(
         rawDb,
         'mails.milestone',
         () =>
-          db.deliverMilestoneMail(user.id, user.quwanId, refKey, {
+          db.deliverMilestoneMail(activeUser.id, activeUser.quwanId, refKey, {
             title: customTitle,
             body: customBody,
+            sessionTokenHash,
           }),
         now,
       );
@@ -2869,6 +2893,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       const slotIndex = parseSlotIndex(body.slotIndex);
       if (slotIndex === null) {
         sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
@@ -2879,10 +2905,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         sendJson(res, 400, { error: parsed.error, message: parsed.message });
         return;
       }
+      const sessionTokenHash = extractSessionTokenHash(req);
       const started = measureSql(
         rawDb,
         'timers.start',
-        () => db.startUserTimers(user.id, slotIndex, [parsed.item], selectedVersion),
+        () => db.startUserTimers(activeUser.id, slotIndex, [parsed.item], selectedVersion, { sessionTokenHash }),
         now,
       );
       sendJson(res, 200, {
@@ -2897,6 +2924,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       const slotIndex = parseSlotIndex(body.slotIndex);
       if (slotIndex === null) {
         sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
@@ -2915,10 +2944,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         }
         items.push(parsed.item);
       }
+      const sessionTokenHash = extractSessionTokenHash(req);
       const started = measureSql(
         rawDb,
         'timers.batchStart',
-        () => db.startUserTimers(user.id, slotIndex, items, selectedVersion),
+        () => db.startUserTimers(activeUser.id, slotIndex, items, selectedVersion, { sessionTokenHash }),
         now,
       );
       sendJson(res, 200, {
@@ -2933,6 +2963,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       const slotIndex = parseSlotIndex(body.slotIndex);
       if (slotIndex === null) {
         sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
@@ -2948,10 +2980,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
       const kind = body.kind;
+      const sessionTokenHash = extractSessionTokenHash(req);
       const claimed = measureSql(
         rawDb,
         'timers.claim',
-        () => db.claimUserTimer(user.id, slotIndex, kind, refKey, selectedVersion),
+        () => db.claimUserTimer(activeUser.id, slotIndex, kind, refKey, selectedVersion, { sessionTokenHash }),
         now,
       );
       if (!claimed.ok) {
@@ -2975,6 +3008,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       const slotIndex = parseSlotIndex(body.slotIndex);
       if (slotIndex === null) {
         sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
@@ -3002,10 +3037,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         }
         items.push({ kind: obj.kind, refKey });
       }
+      const sessionTokenHash = extractSessionTokenHash(req);
       const claimed = measureSql(
         rawDb,
         'timers.batchClaim',
-        () => db.batchClaimUserTimers(user.id, slotIndex, items, selectedVersion),
+        () => db.batchClaimUserTimers(activeUser.id, slotIndex, items, selectedVersion, { sessionTokenHash }),
         now,
       );
       sendJson(res, 200, {
@@ -3021,6 +3057,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       const slotIndex = parseSlotIndex(body.slotIndex);
       if (slotIndex === null) {
         sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
@@ -3039,10 +3077,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
       const kind = body.kind;
+      const sessionTokenHash = extractSessionTokenHash(req);
       const sped = measureSql(
         rawDb,
         'timers.speedup',
-        () => db.speedupUserTimer(user.id, slotIndex, kind, refKey, selectedVersion),
+        () => db.speedupUserTimer(activeUser.id, slotIndex, kind, refKey, selectedVersion, { sessionTokenHash }),
         now,
       );
       if (!sped.ok) {
@@ -3068,6 +3107,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       const slotIndex = parseSlotIndex(body.slotIndex);
       if (slotIndex === null) {
         sendJson(res, 400, { error: 'INVALID_SLOT', message: '存档槽位必须为 0、1 或 2' });
@@ -3083,10 +3124,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
       const kind = body.kind;
+      const sessionTokenHash = extractSessionTokenHash(req);
       measureSql(
         rawDb,
         'timers.cancel',
-        () => db.cancelUserTimer(user.id, slotIndex, kind, refKey, selectedVersion),
+        () => db.cancelUserTimer(activeUser.id, slotIndex, kind, refKey, selectedVersion, { sessionTokenHash }),
         now,
       );
       sendJson(res, 200, { ok: true });
@@ -3198,15 +3240,18 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       if (typeof body.quwanId !== 'string') {
         sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '请输入正确的 8 位趣丸号哦～' });
         return;
       }
       const targetQuwanId = body.quwanId;
+      const sessionTokenHash = extractSessionTokenHash(req);
       const result = measureSql(
         rawDb,
         'friends.request',
-        () => db.requestFriend(user.id, targetQuwanId),
+        () => db.requestFriend(activeUser.id, targetQuwanId, { sessionTokenHash }),
         now,
       );
       if (!result.ok) {
@@ -3218,7 +3263,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           type: 'social_event',
           event: {
             kind: 'request_accepted',
-            fromQuwanId: user.quwanId,
+            fromQuwanId: activeUser.quwanId,
             fromNickname: result.fromNickname,
             message: `${result.fromNickname} 也向你发出了好友申请，你们已经成为好朋友啦！`,
             sentAt: now(),
@@ -3229,7 +3274,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           type: 'social_event',
           event: {
             kind: 'request_received',
-            fromQuwanId: user.quwanId,
+            fromQuwanId: activeUser.quwanId,
             fromNickname: result.fromNickname,
             message: `${result.fromNickname} 想和你成为好友，快去好友列表看看吧！`,
             sentAt: now(),
@@ -3244,6 +3289,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       if (typeof body.quwanId !== 'string') {
         sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '趣丸号格式不正确哦～' });
         return;
@@ -3254,10 +3301,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
       const requesterQuwanId = body.quwanId;
       const accept = body.accept;
+      const sessionTokenHash = extractSessionTokenHash(req);
       const result = measureSql(
         rawDb,
         'friends.respond',
-        () => db.respondFriendRequest(user.id, requesterQuwanId, accept),
+        () => db.respondFriendRequest(activeUser.id, requesterQuwanId, accept, { sessionTokenHash }),
         now,
       );
       if (!result.ok) {
@@ -3269,7 +3317,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           type: 'social_event',
           event: {
             kind: 'request_accepted',
-            fromQuwanId: user.quwanId,
+            fromQuwanId: activeUser.quwanId,
             fromNickname: result.responderNickname,
             message: `${result.responderNickname} 通过了你的好友申请，快一起去冒险吧！`,
             sentAt: now(),
@@ -3284,6 +3332,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       const user = requireActiveSession(req, res);
       if (!user) return;
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       const qidCheck = validateQuwanId(body.quwanId);
       if (!qidCheck.ok) {
         sendJson(res, 400, { error: 'INVALID_QUWAN_ID', message: '请输入正确的 8 位趣丸号哦～' });
@@ -3299,16 +3349,16 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         sendJson(res, 404, { error: 'TRAINER_NOT_FOUND', message: '没找到这位训练师哦～' });
         return;
       }
-      if (target.id === user.id) {
+      if (target.id === activeUser.id) {
         sendJson(res, 400, { error: 'CANNOT_INVITE_SELF', message: '不能向自己发送切磋邀请哦～' });
         return;
       }
-      const fromNickname = db.getUserDisplayNickname(user.id, user.displayName);
+      const fromNickname = db.getUserDisplayNickname(activeUser.id, activeUser.displayName);
       const delivered = hub.sendToUser(target.id, {
         type: 'social_event',
         event: {
           kind: 'duel_invite',
-          fromQuwanId: user.quwanId,
+          fromQuwanId: activeUser.quwanId,
           fromNickname,
           roomCode: rawRoomCode,
           message: `${fromNickname} 邀请你来切磋对战（房间号 ${rawRoomCode}），快去对战中心应战吧！`,
@@ -3361,6 +3411,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       if (body.action !== 'water_farm' && body.action !== 'like_home') {
         sendJson(res, 400, { error: 'INVALID_BLESS_ACTION', message: '请选择浇水或点赞哦～' });
         return;
@@ -3376,18 +3428,20 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
       const action = body.action;
       const serverDate = getShanghaiDateKey(now());
+      const sessionTokenHash = extractSessionTokenHash(req);
       const result = measureSql(
         rawDb,
         'visit.bless',
         () =>
           db.blessFriendHome(
             qidCheck.value,
-            user.id,
-            user.quwanId,
+            activeUser.id,
+            activeUser.quwanId,
             slotIndex,
             action,
             serverDate,
             selectedVersion,
+            { sessionTokenHash },
           ),
         now,
       );
@@ -3402,7 +3456,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           type: 'social_event',
           event: {
             kind: 'home_blessed',
-            fromQuwanId: user.quwanId,
+            fromQuwanId: activeUser.quwanId,
             fromNickname: result.visitorNickname,
             message: `${result.visitorNickname} 来你家串门并${actionDesc}！`,
             sentAt: now(),
@@ -3595,6 +3649,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       await handlePvpHttpRequest(req, res, pathname, pvpStore, {
         roomManager: pvpRooms,
         resolveCurrentUserId: (r) => db.getSessionUser(extractAuthToken(r))?.id ?? null,
+        recheckAuth: (r, s, initialUserId) => Boolean(recheckActiveSession(r, s, initialUserId)),
       })
     ) {
       return;
@@ -3624,6 +3679,10 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       // 每个接口响应都带当前前端版本号：没连联机的玩家也能从存档、遥测请求里知道换了新版本
       if (buildId) res.setHeader('X-Build-Id', buildId);
       void handleApi(req, res, pathname).catch((err: unknown) => {
+        if (err instanceof SessionAuthError) {
+          if (!res.headersSent) sendAuthFailure(res, err.code);
+          return;
+        }
         if (err instanceof RetiredSlotError) {
           if (!res.headersSent) sendJson(res, 412, { error: 'SLOT_RETIRED', message: err.message });
           return;

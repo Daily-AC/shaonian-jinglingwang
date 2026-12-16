@@ -620,7 +620,7 @@ export class BinWriter {
       }
     }
     this.u8(0);
-    this.str(s);
+    this.str(s, 128);
   }
 
   finish(): Uint8Array {

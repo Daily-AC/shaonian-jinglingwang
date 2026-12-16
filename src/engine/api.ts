@@ -98,21 +98,39 @@ export type ApiErrorCode =
 
 const DEFAULT_SESSION_REPLACED_MESSAGE =
   '你的账号刚刚在另一台设备登录，当前连接已自动断开，以保护你的冒险进度不被覆盖。';
-const sessionReplacedListeners = new Set<(message: string) => void>();
+
+export interface SessionReplacedContext {
+  accountId: number | null;
+  accountEpoch: number;
+}
+
+const sessionReplacedListeners = new Set<
+  (message: string, context?: SessionReplacedContext) => void
+>();
+
+function isRequestAccountCurrent(
+  requestAccountId: number | null,
+  requestAccountEpoch: number,
+): boolean {
+  if (getPageAccountEpoch() !== requestAccountEpoch) return false;
+  return getBoundPageAccount() === requestAccountId;
+}
 
 /** 当服务端判定当前会话已被新登录顶掉（401 SESSION_REPLACED 或 X-Session-Replaced: 1）时立即通知 */
-export function onSessionReplaced(cb: (message: string) => void): () => void {
+export function onSessionReplaced(
+  cb: (message: string, context?: SessionReplacedContext) => void,
+): () => void {
   sessionReplacedListeners.add(cb);
   return () => {
     sessionReplacedListeners.delete(cb);
   };
 }
 
-function emitSessionReplaced(message: string): void {
+function emitSessionReplaced(message: string, context?: SessionReplacedContext): void {
   const safeMsg = message.trim() || DEFAULT_SESSION_REPLACED_MESSAGE;
   for (const listener of sessionReplacedListeners) {
     try {
-      listener(safeMsg);
+      listener(safeMsg, context);
     } catch {
       // Isolate individual listener errors
     }
@@ -135,6 +153,9 @@ export class ApiError extends Error {
     conflict?: SaveConflictResponse;
     remainingMs?: number;
     voucherBalance?: number;
+    accountId?: number | null;
+    accountEpoch?: number;
+    suppressSessionReplaced?: boolean;
   }) {
     super(options.message);
     this.name = 'ApiError';
@@ -144,8 +165,18 @@ export class ApiError extends Error {
     this.conflict = options.conflict;
     this.remainingMs = options.remainingMs;
     this.voucherBalance = options.voucherBalance;
-    if (options.status === 401 && options.code === 'SESSION_REPLACED') {
-      emitSessionReplaced(options.message);
+    if (
+      options.status === 401 &&
+      options.code === 'SESSION_REPLACED' &&
+      !options.suppressSessionReplaced
+    ) {
+      const hasContext = options.accountEpoch !== undefined || options.accountId !== undefined;
+      const accountEpoch = options.accountEpoch ?? getPageAccountEpoch();
+      const accountId =
+        options.accountId !== undefined ? options.accountId : getBoundPageAccount();
+      if (!hasContext || isRequestAccountCurrent(accountId, accountEpoch)) {
+        emitSessionReplaced(options.message, { accountId, accountEpoch });
+      }
     }
   }
 }
@@ -236,14 +267,20 @@ function supportsDeflateRawDecompression(): boolean {
 async function requestJson<T>(
   url: string,
   init: RequestInit,
-  opts?: { accountId?: number | null },
+  opts?: { accountId?: number | null; accountEpoch?: number },
 ): Promise<T> {
-  const acctHeaders =
-    url === '/api/auth/login' || url === '/api/auth/register'
-      ? {}
-      : opts && 'accountId' in opts
-        ? pageAccountHeadersFor(opts.accountId)
-        : pageAccountHeaders();
+  const isAuthEntry = url === '/api/auth/login' || url === '/api/auth/register';
+  const requestAccountEpoch = opts?.accountEpoch ?? getPageAccountEpoch();
+  const requestAccountId = isAuthEntry
+    ? null
+    : opts && 'accountId' in opts
+      ? (opts.accountId ?? null)
+      : getBoundPageAccount();
+  const acctHeaders = isAuthEntry
+    ? {}
+    : opts && 'accountId' in opts
+      ? pageAccountHeadersFor(opts.accountId)
+      : pageAccountHeaders();
   let res: Response;
   try {
     res = await fetch(url, {
@@ -346,19 +383,27 @@ async function requestJson<T>(
       retryAfterSec,
       remainingMs,
       voucherBalance,
+      accountId: requestAccountId,
+      accountEpoch: requestAccountEpoch,
+      suppressSessionReplaced: isAuthEntry,
     });
   }
 
-  if (res.headers.get('x-session-replaced') === '1') {
-    const obj =
-      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : null;
-    const msg =
-      typeof obj?.message === 'string' && obj.message.trim()
-        ? obj.message
-        : DEFAULT_SESSION_REPLACED_MESSAGE;
-    emitSessionReplaced(msg);
+  if (!isAuthEntry && res.headers.get('x-session-replaced') === '1') {
+    if (isRequestAccountCurrent(requestAccountId, requestAccountEpoch)) {
+      const obj =
+        typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : null;
+      const msg =
+        typeof obj?.message === 'string' && obj.message.trim()
+          ? obj.message
+          : DEFAULT_SESSION_REPLACED_MESSAGE;
+      emitSessionReplaced(msg, {
+        accountId: requestAccountId,
+        accountEpoch: requestAccountEpoch,
+      });
+    }
   }
 
   const stateHashHeader = res.headers.get('x-state-hash');
@@ -423,7 +468,18 @@ export function fetchSaveSlot(slotIndex: 0 | 1 | 2): Promise<GetSaveResponse> {
  */
 export function fetchSaveSlotBinary(slotIndex: 0 | 1 | 2): Promise<GetSaveResponse> {
   const boundAccount = getBoundPageAccount();
+  const requestAccountEpoch = getPageAccountEpoch();
   const fetchJsonFallback = async (): Promise<GetSaveResponse> => {
+    if (!isRequestAccountCurrent(boundAccount, requestAccountEpoch)) {
+      throw new ApiError({
+        status: 401,
+        code: 'SESSION_REPLACED',
+        message: DEFAULT_SESSION_REPLACED_MESSAGE,
+        accountId: boundAccount,
+        accountEpoch: requestAccountEpoch,
+        suppressSessionReplaced: true,
+      });
+    }
     return requestJson<GetSaveResponse>(
       `/api/save/${slotIndex}`,
       {
@@ -431,7 +487,7 @@ export function fetchSaveSlotBinary(slotIndex: 0 | 1 | 2): Promise<GetSaveRespon
         cache: 'no-store',
         headers: { Accept: 'application/json' },
       },
-      { accountId: boundAccount },
+      { accountId: boundAccount, accountEpoch: requestAccountEpoch },
     );
   };
 
@@ -483,11 +539,22 @@ export function fetchSaveSlotBinary(slotIndex: 0 | 1 | 2): Promise<GetSaveRespon
           : code === 'SESSION_REPLACED'
             ? DEFAULT_SESSION_REPLACED_MESSAGE
             : defaultMessageForStatus(res.status);
-      throw new ApiError({ status: res.status, code, message });
+      throw new ApiError({
+        status: res.status,
+        code,
+        message,
+        accountId: boundAccount,
+        accountEpoch: requestAccountEpoch,
+      });
     }
 
     if (res.headers.get('x-session-replaced') === '1') {
-      emitSessionReplaced(DEFAULT_SESSION_REPLACED_MESSAGE);
+      if (isRequestAccountCurrent(boundAccount, requestAccountEpoch)) {
+        emitSessionReplaced(DEFAULT_SESSION_REPLACED_MESSAGE, {
+          accountId: boundAccount,
+          accountEpoch: requestAccountEpoch,
+        });
+      }
     }
 
     if (contentType.includes(CONTENT_TYPE_SNAPSHOT_BIN)) {
@@ -531,7 +598,7 @@ export async function putSaveSnapshot(
   slotIndex: 0 | 1 | 2,
   frame: Uint8Array,
   meta: { expectedVersion?: number; clientWriteId?: string; stateHash?: string } = {},
-  opts?: { keepalive?: boolean; accountId?: number | null },
+  opts?: { keepalive?: boolean; accountId?: number | null; accountEpoch?: number },
 ): Promise<PutSaveResponse> {
   const headers: Record<string, string> = {
     'Content-Type': CONTENT_TYPE_SNAPSHOT_BIN,
@@ -547,6 +614,13 @@ export async function putSaveSnapshot(
   }
   const allowKeepalive =
     Boolean(opts?.keepalive) && frame.byteLength <= SAVE_KEEPALIVE_HARD_CAP_BYTES;
+  const reqOpts =
+    opts && ('accountId' in opts || 'accountEpoch' in opts)
+      ? {
+          ...('accountId' in opts ? { accountId: opts.accountId } : {}),
+          ...(opts.accountEpoch !== undefined ? { accountEpoch: opts.accountEpoch } : {}),
+        }
+      : undefined;
   return requestJson<PutSaveResponse>(
     `/api/save/${slotIndex}`,
     {
@@ -555,7 +629,7 @@ export async function putSaveSnapshot(
       body: copyFrameForFetch(frame),
       keepalive: allowKeepalive,
     },
-    opts && 'accountId' in opts ? { accountId: opts.accountId } : undefined,
+    reqOpts,
   );
 }
 
@@ -563,10 +637,17 @@ export async function putSaveSnapshot(
 export async function patchSaveDelta(
   slotIndex: 0 | 1 | 2,
   frame: Uint8Array,
-  opts?: { keepalive?: boolean; accountId?: number | null },
+  opts?: { keepalive?: boolean; accountId?: number | null; accountEpoch?: number },
 ): Promise<PutSaveResponse> {
   const allowKeepalive =
     Boolean(opts?.keepalive) && frame.byteLength <= SAVE_KEEPALIVE_HARD_CAP_BYTES;
+  const reqOpts =
+    opts && ('accountId' in opts || 'accountEpoch' in opts)
+      ? {
+          ...('accountId' in opts ? { accountId: opts.accountId } : {}),
+          ...(opts.accountEpoch !== undefined ? { accountEpoch: opts.accountEpoch } : {}),
+        }
+      : undefined;
   return requestJson<PutSaveResponse>(
     `/api/save/${slotIndex}`,
     {
@@ -577,7 +658,7 @@ export async function patchSaveDelta(
       body: copyFrameForFetch(frame),
       keepalive: allowKeepalive,
     },
-    opts && 'accountId' in opts ? { accountId: opts.accountId } : undefined,
+    reqOpts,
   );
 }
 
@@ -597,16 +678,29 @@ async function gzipText(text: string): Promise<ArrayBuffer | null> {
 export async function putSaveSlot(
   slotIndex: 0 | 1 | 2,
   req: PutSaveRequest,
-  opts?: { keepalive?: boolean; maxKeepaliveBytes?: number; accountId?: number | null },
+  opts?: {
+    keepalive?: boolean;
+    maxKeepaliveBytes?: number;
+    accountId?: number | null;
+    accountEpoch?: number;
+  },
 ): Promise<PutSaveResponse> {
   const fixedAccountId =
     opts && 'accountId' in opts ? opts.accountId : getBoundPageAccount();
-  const startAccountEpoch = getPageAccountEpoch();
+  const startAccountEpoch = opts?.accountEpoch ?? getPageAccountEpoch();
   const json = JSON.stringify(req);
   const jsonBytes = utf8ByteLength(json);
+  // Protected L1 contract (`tests/unit/perf_save_sync.test.ts`) requires omitting `maxKeepaliveBytes`
+  // to preserve raw `{ keepalive: true }` passthrough; any explicit `maxKeepaliveBytes` is strictly
+  // clamped to `<= SAVE_KEEPALIVE_HARD_CAP_BYTES` (48 KiB), and all production callers in `src/`
+  // (enforced by `scripts/verify-wave1b.mjs`) must supply `maxKeepaliveBytes`.
+  const effectiveKeepaliveCap =
+    opts?.maxKeepaliveBytes !== undefined
+      ? Math.min(SAVE_KEEPALIVE_HARD_CAP_BYTES, Math.max(0, opts.maxKeepaliveBytes))
+      : undefined;
   const allowKeepalive =
     Boolean(opts?.keepalive) &&
-    (opts?.maxKeepaliveBytes === undefined || jsonBytes <= opts.maxKeepaliveBytes);
+    (effectiveKeepaliveCap === undefined || jsonBytes <= effectiveKeepaliveCap);
   // keepalive 请求在关页面时发出，等不了异步压缩，保持原文
   const gz = !allowKeepalive && json.length >= SAVE_GZIP_MIN_BYTES ? await gzipText(json) : null;
   if (gz) {
@@ -615,6 +709,9 @@ export async function putSaveSlot(
         status: 401,
         code: 'SESSION_REPLACED',
         message: DEFAULT_SESSION_REPLACED_MESSAGE,
+        accountId: fixedAccountId,
+        accountEpoch: startAccountEpoch,
+        suppressSessionReplaced: true,
       });
     }
     try {
@@ -625,7 +722,7 @@ export async function putSaveSlot(
           body: gz,
           headers: { 'Content-Encoding': 'gzip' },
         },
-        { accountId: fixedAccountId },
+        { accountId: fixedAccountId, accountEpoch: startAccountEpoch },
       );
     } catch (err) {
       // 服务器不认压缩请求体（例如回滚到了旧后端）：改发原文（先确认未切号）
@@ -635,6 +732,9 @@ export async function putSaveSlot(
           status: 401,
           code: 'SESSION_REPLACED',
           message: DEFAULT_SESSION_REPLACED_MESSAGE,
+          accountId: fixedAccountId,
+          accountEpoch: startAccountEpoch,
+          suppressSessionReplaced: true,
         });
       }
     }
@@ -646,7 +746,7 @@ export async function putSaveSlot(
       body: json,
       keepalive: allowKeepalive,
     },
-    { accountId: fixedAccountId },
+    { accountId: fixedAccountId, accountEpoch: startAccountEpoch },
   );
 }
 
@@ -679,20 +779,27 @@ export function createServerSaveSlot(
 export async function deleteSaveSlot(
   slotIndex: 0 | 1 | 2,
   expected?: SaveSlotSummary,
-  opts?: { accountId?: number | null },
+  opts?: { accountId?: number | null; accountEpoch?: number },
 ): Promise<void> {
   // Never obtain a fresh tag during confirmation. It might already refer to
   // a *different* trainer in this slot, even with the same name and version.
   if (expected && (expected.slotIndex !== slotIndex || !expected.deleteTag)) {
     throw new ApiError({ status: 428, code: 'SLOT_CHECK_REQUIRED', message: '请刷新页面，再选择要删除的角色。' });
   }
+  const reqOpts =
+    opts && ('accountId' in opts || 'accountEpoch' in opts)
+      ? {
+          ...('accountId' in opts ? { accountId: opts.accountId } : {}),
+          ...(opts.accountEpoch !== undefined ? { accountEpoch: opts.accountEpoch } : {}),
+        }
+      : undefined;
   const reply = await requestJson<{ ok: true }>(
     `/api/save/${slotIndex}`,
     {
       method: 'DELETE',
       headers: { 'If-Match': expected?.deleteTag ?? '""' },
     },
-    opts && 'accountId' in opts ? { accountId: opts.accountId } : undefined,
+    reqOpts,
   );
   if (reply?.ok !== true) {
     throw new ApiError({ status: 0, code: 'NETWORK_ERROR', message: '请刷新页面，查看角色是否已删除。' });

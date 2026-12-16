@@ -98,7 +98,7 @@ export function encodeTlv(w: BinWriter, val: unknown, depth = 0): void {
       w.u8(TAG_MAP);
       w.uvarint(keys.length);
       for (const k of keys) {
-        w.str(k);
+        w.str(k, 1024);
         encodeTlv(w, rec[k], depth + 1);
       }
       return;

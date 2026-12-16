@@ -403,10 +403,18 @@ export class SaveSyncManager {
     }
   }
 
+  private clearInFlight(): void {
+    this.inFlight = null;
+    this.inFlightKeepalive = false;
+    this.inFlightTarget = null;
+    this.inFlightExpectedVersion = undefined;
+    this.inFlightBackupDispatched = false;
+  }
+
   private async sendJsonPutWithCap(
     target: SaveSlot,
     expectedVersion: number | undefined,
-    opts: { keepalive: boolean },
+    opts: { keepalive: boolean; onTransportKeepalive?: (actualKeepalive: boolean) => void },
     binding: WriteSessionBinding,
     elapsed: () => number,
     fallbackReason?: string,
@@ -415,6 +423,7 @@ export class SaveSyncManager {
     const payloadBytes = utf8ByteLength(JSON.stringify({ save: target, expectedVersion }));
     const allowKeepalive =
       opts.keepalive && payloadBytes <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
+    opts.onTransportKeepalive?.(allowKeepalive);
     if (opts.keepalive && !allowKeepalive) {
       this.reportSyncAnomaly({
         slotIndex: target.slotIndex,
@@ -431,6 +440,7 @@ export class SaveSyncManager {
         keepalive: allowKeepalive,
         maxKeepaliveBytes: SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES,
         accountId: binding.accountId,
+        accountEpoch: binding.pageAccountEpoch,
       },
     );
     this.assertWriteBindingValid(binding);
@@ -448,7 +458,7 @@ export class SaveSyncManager {
   private async sendSavePayload(
     target: SaveSlot,
     expectedVersion: number | undefined,
-    opts: { keepalive: boolean },
+    opts: { keepalive: boolean; onTransportKeepalive?: (actualKeepalive: boolean) => void },
     binding: WriteSessionBinding,
   ): Promise<PutSaveResponse> {
     this.assertWriteBindingValid(binding);
@@ -501,6 +511,7 @@ export class SaveSyncManager {
         this.assertWriteBindingValid(binding);
         const allowKeepalive =
           opts.keepalive && deltaEncoded.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
+        opts.onTransportKeepalive?.(allowKeepalive);
         if (opts.keepalive && !allowKeepalive) {
           this.reportSyncAnomaly({
             slotIndex: target.slotIndex,
@@ -515,6 +526,7 @@ export class SaveSyncManager {
           const res = await patchSaveDelta(target.slotIndex, deltaEncoded.frame, {
             keepalive: allowKeepalive,
             accountId: binding.accountId,
+            accountEpoch: binding.pageAccountEpoch,
           });
           this.assertWriteBindingValid(binding);
           this.reportSyncPerf({
@@ -576,6 +588,7 @@ export class SaveSyncManager {
       this.assertWriteBindingValid(binding);
       const allowKeepalive =
         opts.keepalive && snapEncoded.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
+      opts.onTransportKeepalive?.(allowKeepalive);
       if (opts.keepalive && !allowKeepalive) {
         this.reportSyncAnomaly({
           slotIndex: target.slotIndex,
@@ -595,7 +608,11 @@ export class SaveSyncManager {
             clientWriteId: writeIdHex,
             stateHash: snapEncoded.stateHashHex,
           },
-          { keepalive: allowKeepalive, accountId: binding.accountId },
+          {
+            keepalive: allowKeepalive,
+            accountId: binding.accountId,
+            accountEpoch: binding.pageAccountEpoch,
+          },
         );
         this.assertWriteBindingValid(binding);
         this.reportSyncPerf({
@@ -1087,47 +1104,6 @@ export class SaveSyncManager {
     }
   }
 
-  private canKeepaliveCarry(slot: SaveSlot): boolean {
-    const expectedVersion = this.expectedVersionFor(slot);
-    if (this.isBinaryActiveFor(slot.slotIndex)) {
-      const base = this.baselines.get(slot.slotIndex);
-      const canDelta =
-        base !== undefined &&
-        expectedVersion !== undefined &&
-        expectedVersion > 0 &&
-        base.version === expectedVersion &&
-        base.save.quwanId === slot.quwanId &&
-        base.save.createdAt === slot.createdAt;
-      if (canDelta && expectedVersion !== undefined) {
-        try {
-          const probe = encodeDelta(base.save, slot, {
-            expectedVersion,
-            baseHashBytes: ZERO_HASH_8,
-            targetHashBytes: ZERO_HASH_8,
-            clientWriteId: ZERO_WRITE_ID_16,
-            compress: false,
-            petCache: this.petByteCache,
-          });
-          return probe.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
-        } catch {
-          // Fall through to uncompressed snapshot check
-        }
-      }
-      try {
-        const snap = encodeSnapshot(slot, { compress: false });
-        return snap.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
-      } catch {
-        // Fall through to JSON check
-      }
-    }
-    try {
-      const jsonBytes = utf8ByteLength(JSON.stringify({ save: slot, expectedVersion }));
-      return jsonBytes <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
-    } catch {
-      return false;
-    }
-  }
-
   /**
    * 关页时若有一笔非 keepalive 的前台二进制写入仍在途，尝试以完全相同的 clientWriteId
    * 同步发出一笔 <= 48 KiB 的幂等 keepalive 备份；若超限或处于 JSON 模式则返回 false，
@@ -1165,6 +1141,7 @@ export class SaveSyncManager {
           void patchSaveDelta(target.slotIndex, deltaEncoded.frame, {
             keepalive: true,
             accountId: binding.accountId,
+            accountEpoch: binding.pageAccountEpoch,
           }).catch(() => {});
           return true;
         }
@@ -1186,7 +1163,11 @@ export class SaveSyncManager {
             clientWriteId: writeIdHex,
             stateHash: snapEncoded.stateHashHex,
           },
-          { keepalive: true, accountId: binding.accountId },
+          {
+            keepalive: true,
+            accountId: binding.accountId,
+            accountEpoch: binding.pageAccountEpoch,
+          },
         ).catch(() => {});
         return true;
       }
@@ -1309,10 +1290,26 @@ export class SaveSyncManager {
       const expectedVersion = this.expectedVersionFor(target);
       const sentGen = this.slotGen.get(target.slotIndex) ?? 0;
       const binding = this.captureWriteBinding();
+      if (!this.isWriteBindingValid(binding)) return false;
       let kp: Promise<boolean> | null = null;
+      let finished = false;
+      let active = true;
       const keepaliveRun = async (): Promise<boolean> => {
         try {
-          const res = await this.sendSavePayload(target, expectedVersion, { keepalive: true }, binding);
+          if (!this.isWriteBindingValid(binding)) return false;
+          const res = await this.sendSavePayload(
+            target,
+            expectedVersion,
+            {
+              keepalive: true,
+              onTransportKeepalive: (actualKeepalive) => {
+                if (active && (!kp || this.inFlight === kp)) {
+                  this.inFlightKeepalive = actualKeepalive;
+                }
+              },
+            },
+            binding,
+          );
           if (!this.isWriteBindingValid(binding)) return false;
           if ((this.slotGen.get(target.slotIndex) ?? 0) !== sentGen) {
             return false;
@@ -1372,21 +1369,23 @@ export class SaveSyncManager {
           if (SaveSyncManager.isTransient(err)) this.scheduleRetry();
           return false;
         } finally {
-          if (this.inFlight === kp) {
-            this.inFlight = null;
-            this.inFlightKeepalive = false;
-            this.inFlightTarget = null;
-            this.inFlightExpectedVersion = undefined;
-            this.inFlightBackupDispatched = false;
+          active = false;
+          finished = true;
+          if (kp && this.inFlight === kp) {
+            this.clearInFlight();
           }
         }
       };
-      kp = keepaliveRun();
-      this.inFlight = kp;
-      this.inFlightKeepalive = true;
+      this.inFlightKeepalive = false;
       this.inFlightTarget = target;
       this.inFlightExpectedVersion = expectedVersion;
       this.inFlightBackupDispatched = false;
+      kp = keepaliveRun();
+      if (finished) {
+        this.clearInFlight();
+      } else {
+        this.inFlight = kp;
+      }
       const ok = await kp;
       this.scheduleFollowUp();
       return ok;
@@ -1407,8 +1406,10 @@ export class SaveSyncManager {
     this.clearTimers();
 
     const binding = this.captureWriteBinding();
+    if (!this.isWriteBindingValid(binding)) return false;
     let promise: Promise<boolean> | null = null;
-    const run = async (allowSelfConflictRetry: boolean): Promise<boolean> => {
+    let finished = false;
+    const runAttempt = async (allowSelfConflictRetry: boolean): Promise<boolean> => {
       if (!this.isWriteBindingValid(binding)) return false;
       // 断线后的重试期间保持「离线」，直到真的传上去，界面不在离线和同步之间来回跳
       if (this.status !== 'offline') {
@@ -1461,7 +1462,7 @@ export class SaveSyncManager {
                 gen: this.slotGen.get(target.slotIndex) ?? 0,
                 version: err.conflict.serverVersion,
               });
-              return await run(false);
+              return await runAttempt(false);
             }
             this.conflict = {
               slotIndex: target.slotIndex,
@@ -1491,13 +1492,16 @@ export class SaveSyncManager {
         this.emit();
         if (retry) this.scheduleRetry();
         return false;
+      }
+    };
+
+    const run = async (): Promise<boolean> => {
+      try {
+        return await runAttempt(true);
       } finally {
-        if (this.inFlight === promise) {
-          this.inFlight = null;
-          this.inFlightKeepalive = false;
-          this.inFlightTarget = null;
-          this.inFlightExpectedVersion = undefined;
-          this.inFlightBackupDispatched = false;
+        finished = true;
+        if (promise && this.inFlight === promise) {
+          this.clearInFlight();
         }
       }
     };
@@ -1506,8 +1510,12 @@ export class SaveSyncManager {
     this.inFlightTarget = target;
     this.inFlightExpectedVersion = this.expectedVersionFor(target);
     this.inFlightBackupDispatched = false;
-    promise = run(true);
-    this.inFlight = promise;
+    promise = run();
+    if (finished) {
+      this.clearInFlight();
+    } else {
+      this.inFlight = promise;
+    }
     const ok = await promise;
     if (ok) this.scheduleFollowUp();
     return ok;
@@ -1605,7 +1613,10 @@ export class SaveSyncManager {
     if (this.frozen) return false;
     const binding = this.captureWriteBinding();
     const generation = this.slotGen.get(slotIndex);
-    await deleteSaveSlot(slotIndex, expected, { accountId: binding.accountId });
+    await deleteSaveSlot(slotIndex, expected, {
+      accountId: binding.accountId,
+      accountEpoch: binding.pageAccountEpoch,
+    });
     if (!this.isWriteBindingValid(binding) || generation !== this.slotGen.get(slotIndex)) return false;
     this.bumpSlotGen(slotIndex);
     this.clearTabWritesForSlot(slotIndex);
@@ -1794,9 +1805,8 @@ export class SaveSyncManager {
       }
       return false;
     }
-    const fitsKeepalive = this.canKeepaliveCarry(latest);
     void this.flushSave(latest, { keepalive: true });
-    return fitsKeepalive;
+    return Boolean(this.inFlight && this.inFlightKeepalive && this.inFlightTarget === latest);
   }
 
   attachLifecycleFlush(

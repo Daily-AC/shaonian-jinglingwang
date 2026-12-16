@@ -41,6 +41,7 @@ import {
   SNJD_HEADER_BYTES,
   SNJW_FLAG_DEFLATE,
   SNJW_HEADER_BYTES,
+  applyAuthoritativeOverrides,
   canonicalEquals,
   computeStateHashHex,
   crc32,
@@ -51,6 +52,7 @@ import {
   encodeSnapshot,
   enforceServerOwnedFields,
   hydrateLegacySave,
+  inspectDeltaHeader,
   sanitizePetInvariants,
 } from '../shared/saveCodec/index.ts';
 import {
@@ -58,10 +60,17 @@ import {
   TELEMETRY_CODES,
 } from '../shared/telemetryTaxonomy.ts';
 import { createAppServer } from '../server/app.ts';
+import { hashSessionToken } from '../server/db.ts';
 import { createSpriteInstance } from '../src/engine/core.ts';
 import { createFreshSave } from '../src/engine/save.ts';
-import { fetchSaveSlotBinary } from '../src/engine/api.ts';
-import { bindPageAccount } from '../src/engine/pageAccount.ts';
+import {
+  SAVE_KEEPALIVE_HARD_CAP_BYTES,
+  fetchSaveSlotBinary,
+  fetchSaves,
+  onSessionReplaced,
+  putSaveSlot,
+} from '../src/engine/api.ts';
+import { bindPageAccount, getPageAccountEpoch } from '../src/engine/pageAccount.ts';
 import {
   SAVE_SYNC_EARLY_FLUSH_DELTA_BYTES,
   SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES,
@@ -77,11 +86,46 @@ const results = [];
 const metrics = {};
 
 async function check(name, fn) {
+  const only = process.env.WAVE1B_ONLY;
+  if (only && !name.includes(only)) return;
   const t0 = performance.now();
   await fn();
   const ms = Math.round((performance.now() - t0) * 10) / 10;
   results.push({ name, ok: true, ms });
   console.log(`PASS  ${name} (${ms}ms)`);
+}
+
+function sendChunkedWithMidHook(urlStr, method, headers, bodyBuf, onAfterFirstChunk) {
+  return new Promise((resolve, reject) => {
+    const parsedUrl = new URL(urlStr);
+    const req = http.request(
+      {
+        hostname: parsedUrl.hostname,
+        port: parsedUrl.port,
+        path: parsedUrl.pathname + parsedUrl.search,
+        method,
+        headers: { ...headers, 'Transfer-Encoding': 'chunked' },
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () =>
+          resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }),
+        );
+      },
+    );
+    req.on('error', reject);
+    const mid = Math.max(1, Math.floor(bodyBuf.length / 2));
+    req.write(bodyBuf.subarray(0, mid));
+    setTimeout(() => {
+      try {
+        onAfterFirstChunk();
+        req.end(bodyBuf.subarray(mid));
+      } catch (err) {
+        reject(err);
+      }
+    }, 25);
+  });
 }
 
 function makeTempDir(prefix) {
@@ -1098,38 +1142,6 @@ async function main() {
 
     // ==================== 10. Blocker 2: Mid-upload session revocation returns 401 & protects ops grant ====================
     await check('blocker2_mid_upload_session_revocation_returns_401_protects_ops_grant', async () => {
-      const sendChunkedWithMidHook = (urlStr, method, headers, bodyBuf, onAfterFirstChunk) =>
-        new Promise((resolve, reject) => {
-          const parsedUrl = new URL(urlStr);
-          const req = http.request(
-            {
-              hostname: parsedUrl.hostname,
-              port: parsedUrl.port,
-              path: parsedUrl.pathname + parsedUrl.search,
-              method,
-              headers: { ...headers, 'Transfer-Encoding': 'chunked' },
-            },
-            (res) => {
-              const chunks = [];
-              res.on('data', (c) => chunks.push(c));
-              res.on('end', () =>
-                resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }),
-              );
-            },
-          );
-          req.on('error', reject);
-          const mid = Math.max(1, Math.floor(bodyBuf.length / 2));
-          req.write(bodyBuf.subarray(0, mid));
-          setTimeout(() => {
-            try {
-              onAfterFirstChunk();
-              req.end(bodyBuf.subarray(mid));
-            } catch (err) {
-              reject(err);
-            }
-          }, 25);
-        });
-
       const scenarios = [
         { name: 'json_put', method: 'PUT', contentType: 'application/json' },
         { name: 'snjw_put', method: 'PUT', contentType: CONTENT_TYPE_SNAPSHOT_BIN },
@@ -1220,7 +1232,8 @@ async function main() {
         globalThis.fetch = async (_u, init) => {
           baseHashFetchCount += 1;
           const frame = new Uint8Array(init.body);
-          const wid = Buffer.from(frame.subarray(32, 48)).toString('hex');
+          const wid = Buffer.from(frame.subarray(40, 56)).toString('hex');
+          assert.equal(wid, inspectDeltaHeader(frame).clientWriteIdHex, 'SNJD clientWriteId must be at bytes 40..55');
           const thash = Buffer.from(frame.subarray(24, 32)).toString('hex');
           return Response.json(
             {
@@ -1700,7 +1713,8 @@ async function main() {
         const seenPatchCalls = [];
         globalThis.fetch = async (_u, init = {}) => {
           const frame = new Uint8Array(init.body);
-          const wid = Buffer.from(frame.subarray(32, 48)).toString('hex');
+          const wid = Buffer.from(frame.subarray(40, 56)).toString('hex');
+          assert.equal(wid, inspectDeltaHeader(frame).clientWriteIdHex, 'SNJD clientWriteId must be at bytes 40..55');
           seenPatchCalls.push({ keepalive: Boolean(init.keepalive), wid });
           if (!init.keepalive) {
             await gate.promise;
@@ -1845,6 +1859,781 @@ async function main() {
         else delete globalThis.navigator;
         globalThis.fetch = origFetch;
       }
+    });
+
+    // ==================== 19. R2-Blocker 1: Late 401 from Account A must NOT freeze Account B or clear B's pending queue ====================
+    await check('r2_blocker1_late_401_from_acctA_never_freezes_acctB_or_clears_pending', async () => {
+      const acctA = await registerAndCreateSlot(baseUrl, 'r2_b1_acct_a', 0);
+      const acctB = await registerAndCreateSlot(baseUrl, 'r2_b1_acct_b', 0);
+      const origFetch = globalThis.fetch;
+      const origWin = globalThis.window;
+      globalThis.window = { setTimeout, clearTimeout };
+      const replacedEvents = [];
+      const unsub = onSessionReplaced((msg, ctx) => {
+        replacedEvents.push({ msg, ctx });
+      });
+
+      try {
+        const gateJson401 = Promise.withResolvers();
+        const gateBin401 = Promise.withResolvers();
+        const gateHeaderReplaced = Promise.withResolvers();
+        let activeFetchMode = 'gateA';
+
+        globalThis.fetch = async (input, init = {}) => {
+          const url = typeof input === 'string' && input.startsWith('/') ? `${baseUrl}${input}` : String(input);
+          const headers = new Headers(init.headers ?? {});
+          if (activeFetchMode === 'gateA') {
+            if (url.endsWith('/api/saves')) {
+              await gateJson401.promise;
+              return Response.json(
+                { error: 'SESSION_REPLACED', message: 'A old session replaced' },
+                { status: 401, headers: { 'X-Session-Replaced': '1' } },
+              );
+            }
+            if (url.endsWith('/api/save/0') && (init.method ?? 'GET') === 'GET') {
+              await gateBin401.promise;
+              return Response.json(
+                { error: 'SESSION_REPLACED', message: 'A bin session replaced' },
+                { status: 401, headers: { 'X-Session-Replaced': '1' } },
+              );
+            }
+            if (url.endsWith('/api/save/0') && init.method === 'PATCH') {
+              await gateHeaderReplaced.promise;
+              return Response.json(
+                { error: 'SESSION_REPLACED', message: 'A patch replaced' },
+                { status: 401, headers: { 'X-Session-Replaced': '1' } },
+              );
+            }
+          }
+          headers.set('Authorization', acctB.authHeaders.Authorization);
+          return origFetch(url, { ...init, headers });
+        };
+
+        // 1) Bind Account A & launch 3 concurrent in-flight requests from Account A
+        bindPageAccount(acctA.user.id);
+        const mgr = new SaveSyncManager();
+        mgr.setAccountId(acctA.user.id);
+        mgr.setEnabled(true);
+        mgr.setSlotVersion(0, acctA.version);
+        mgr.markCloudLoaded(acctA.save, acctA.version, acctA.stateHash);
+        mgr.markLoadedClean(acctA.save);
+        let unauthCalls = 0;
+        mgr.setUnauthorizedHandler(() => { unauthCalls += 1; });
+
+        const reqA1 = fetchSaves().catch((e) => e);
+        const reqA2 = fetchSaveSlotBinary(0).catch((e) => e);
+        const reqA3 = mgr.flushSave({ ...acctA.save, pearls: acctA.save.pearls + 1 });
+        await new Promise((r) => setTimeout(r, 20));
+
+        // 2) Switch to Account B and queue unsaved progress for Account B
+        bindPageAccount(acctB.user.id);
+        const epochB = getPageAccountEpoch();
+        mgr.reset();
+        mgr.setAccountId(acctB.user.id);
+        mgr.setEnabled(true);
+        mgr.setSlotVersion(0, acctB.version);
+        mgr.markCloudLoaded(acctB.save, acctB.version, acctB.stateHash);
+        mgr.markLoadedClean(acctB.save);
+        activeFetchMode = 'liveB';
+
+        const saveBEdited = { ...acctB.save, pearls: acctB.save.pearls + 777 };
+        mgr.scheduleSave(saveBEdited);
+
+        // 3) Release ALL late 401 SESSION_REPLACED responses from Account A
+        gateJson401.resolve();
+        gateBin401.resolve();
+        gateHeaderReplaced.resolve();
+        await Promise.all([reqA1, reqA2, reqA3]);
+
+        // Assert Account B is NOT frozen, NO sessionReplaced event fired, and B's pending save still flushes!
+        assert.equal(replacedEvents.length, 0, 'Late 401 from Account A must NOT emit onSessionReplaced for Account B');
+        assert.equal(unauthCalls, 0, 'Late 401 from Account A must NOT invoke unauthorized handler for Account B');
+        assert.equal(mgr.isFrozen(), false, 'Account B SaveSyncManager must NOT be frozen');
+        const flushedB = await mgr.flushIfDirty(saveBEdited);
+        assert.equal(flushedB, true, 'Account B pending progress must flush cleanly to server');
+        const checkB = app.db.getSaveSlot(acctB.user.id, 0);
+        assert.equal(checkB.save.pearls, saveBEdited.pearls, 'Account B +777 pearls must persist intact');
+
+        // 4) Positive control: a 401 SESSION_REPLACED for CURRENT Account B at epochB MUST still fire!
+        globalThis.fetch = async () =>
+          Response.json(
+            { error: 'SESSION_REPLACED', message: 'B truly replaced' },
+            { status: 401, headers: { 'X-Session-Replaced': '1' } },
+          );
+        await assert.rejects(fetchSaves(), { status: 401, code: 'SESSION_REPLACED' });
+        assert.equal(replacedEvents.length, 1, 'Current Account B 401 SESSION_REPLACED must emit onSessionReplaced');
+        assert.equal(replacedEvents[0].ctx?.accountId, acctB.user.id);
+        assert.equal(replacedEvents[0].ctx?.accountEpoch, epochB);
+      } finally {
+        unsub();
+        bindPageAccount(null);
+        globalThis.fetch = origFetch;
+        if (origWin === undefined) delete globalThis.window;
+        else globalThis.window = origWin;
+      }
+    });
+
+    // ==================== 20. R2-Blocker 2: Mid-upload session revocation blocks claimMail(+1500), blessFriendHome(+300) & other writes ====================
+    await check('r2_blocker2_mid_upload_revocation_blocks_claimMail_bless_and_writes', async () => {
+      const host = await registerAndCreateSlot(baseUrl, 'r2_b2_host', 0);
+      const visitor = await registerAndCreateSlot(baseUrl, 'r2_b2_visitor', 0);
+      const rawDb = app.db.getRawDb();
+
+      // Seed an unclaimed official mail (+1500 pearls) for visitor
+      const mailInfo = rawDb
+        .prepare(
+          `INSERT INTO player_mails (user_id, quwan_id, kind, sender, title, body, reward_pearls, reward_stamps, reward_vouchers, created_at)
+           VALUES (?, ?, 'official_gift', '系统', '补偿测试', '测试+1500', 1500, 0, 0, ?)`,
+        )
+        .run(visitor.user.id, visitor.user.quwanId, new Date().toISOString());
+      const mailId = Number(mailInfo.lastInsertRowid);
+      const pearlsBefore = app.db.getSaveSlot(visitor.user.id, 0).save.pearls;
+
+      // 2a. POST /api/mails/:id/claim with session revoked mid-upload -> MUST return 401, 0 pearls added, mail unclaimed!
+      const claimRes = await sendChunkedWithMidHook(
+        `${baseUrl}/api/mails/${mailId}/claim`,
+        'POST',
+        { ...visitor.authHeaders, 'Content-Type': 'application/json' },
+        Buffer.from(JSON.stringify({ slotIndex: 0 }), 'utf8'),
+        () => {
+          app.db.replaceUserSessions(visitor.user.id);
+        },
+      );
+      assert.equal(claimRes.status, 401, `claimMail mid-upload revoke must return 401, got ${claimRes.status}`);
+      assert.equal(app.db.getSaveSlot(visitor.user.id, 0).save.pearls, pearlsBefore, 'claimMail must NOT credit +1500 pearls');
+      const mailRow = rawDb.prepare('SELECT claimed_at FROM player_mails WHERE id = ?').get(mailId);
+      assert.equal(mailRow.claimed_at, null, 'Mail must remain unclaimed after revoked mid-upload claim');
+
+      // 2b. Re-login visitor, then POST /api/visit/:quwanId/bless with session revoked mid-upload -> MUST return 401, 0 pearls added!
+      const relogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: 'r2_b2_visitor', password: 'Password123!' }),
+      });
+      assert.equal(relogin.status, 200);
+      const token2 = (await relogin.json()).token;
+
+      const blessRes = await sendChunkedWithMidHook(
+        `${baseUrl}/api/visit/${host.user.quwanId}/bless`,
+        'POST',
+        { Authorization: `Bearer ${token2}`, 'Content-Type': 'application/json' },
+        Buffer.from(JSON.stringify({ action: 'like_home', slotIndex: 0 }), 'utf8'),
+        () => {
+          app.db.replaceUserSessions(visitor.user.id);
+        },
+      );
+      assert.equal(blessRes.status, 401, `blessFriendHome mid-upload revoke must return 401, got ${blessRes.status}`);
+      assert.equal(app.db.getSaveSlot(visitor.user.id, 0).save.pearls, pearlsBefore, 'blessFriendHome must NOT credit +300 pearls');
+      const visitCnt = rawDb
+        .prepare('SELECT COUNT(*) AS n FROM friend_visit_logs WHERE host_user_id = ? AND visitor_user_id = ?')
+        .get(host.user.id, visitor.user.id).n;
+      assert.equal(visitCnt, 0, 'Revoked bless must NOT insert friend_visit_logs');
+
+      // 2c. Audit check on other body-reading write routes (timers/start, friends/request)
+      const relogin3 = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: 'r2_b2_visitor', password: 'Password123!' }),
+      });
+      const token3 = (await relogin3.json()).token;
+      const friendRes = await sendChunkedWithMidHook(
+        `${baseUrl}/api/friends/request`,
+        'POST',
+        { Authorization: `Bearer ${token3}`, 'Content-Type': 'application/json' },
+        Buffer.from(JSON.stringify({ quwanId: host.user.quwanId }), 'utf8'),
+        () => {
+          app.db.replaceUserSessions(visitor.user.id);
+        },
+      );
+      assert.equal(friendRes.status, 401, `friends/request mid-upload revoke must return 401, got ${friendRes.status}`);
+      const frCnt = rawDb
+        .prepare('SELECT COUNT(*) AS n FROM friendships WHERE user_low_id = ? OR user_high_id = ?')
+        .get(visitor.user.id, visitor.user.id).n;
+      assert.equal(frCnt, 0, 'Revoked friends/request must NOT mutate friendships');
+
+      // 2d. Direct in-transaction session guard check for claimPlayerMailWithSaveCredit & blessFriendHome
+      const revokedHash = hashSessionToken(token3);
+      assert.throws(
+        () => app.db.claimPlayerMailWithSaveCredit(mailId, visitor.user.id, visitor.user.quwanId, 0, undefined, { sessionTokenHash: revokedHash }),
+        /SESSION_REPLACED/,
+        'In-TX claimPlayerMailWithSaveCredit must reject revoked session inside BEGIN IMMEDIATE',
+      );
+      assert.throws(
+        () => app.db.blessFriendHome(host.user.quwanId, visitor.user.id, visitor.user.quwanId, 0, 'like_home', '2026-12-17', undefined, { sessionTokenHash: revokedHash }),
+        /SESSION_REPLACED/,
+        'In-TX blessFriendHome must reject revoked session inside BEGIN IMMEDIATE',
+      );
+      assert.equal(app.db.getSaveSlot(visitor.user.id, 0).save.pearls, pearlsBefore);
+    });
+
+    // ==================== 21. R2-Blocker 3: Same-day legacy save missing daily counts preserves 3/5/5/5 (never 0/0/0/0) ====================
+    await check('r2_blocker3_same_day_legacy_missing_daily_counts_preserve_3_5_5_5', async () => {
+      const acct = await registerAndCreateSlot(baseUrl, 'r2_b3_user', 0);
+      const legacySameDay = structuredClone(acct.save);
+      legacySameDay.daily.signedIn = true;
+      delete legacySameDay.daily.illusionLeft;
+      delete legacySameDay.daily.ivAttemptsLeft;
+      delete legacySameDay.daily.natureAttemptsLeft;
+      delete legacySameDay.daily.guaranteedCatchesLeft;
+
+      // Direct binary codec roundtrip
+      const snap = encodeSnapshot(legacySameDay);
+      const dec = decodeSnapshot(snap.frame).save;
+      assert.equal(dec.daily.illusionLeft, 3, 'Missing daily.illusionLeft must default to 3, not 0');
+      assert.equal(dec.daily.ivAttemptsLeft, 5, 'Missing daily.ivAttemptsLeft must default to 5, not 0');
+      assert.equal(dec.daily.natureAttemptsLeft, 5, 'Missing daily.natureAttemptsLeft must default to 5, not 0');
+      assert.equal(dec.daily.guaranteedCatchesLeft, 5, 'Missing daily.guaranteedCatchesLeft must default to 5, not 0');
+
+      // Explicit 0 (already spent) MUST stay 0!
+      const spentSave = structuredClone(acct.save);
+      spentSave.daily.illusionLeft = 0;
+      spentSave.daily.ivAttemptsLeft = 0;
+      spentSave.daily.natureAttemptsLeft = 0;
+      spentSave.daily.guaranteedCatchesLeft = 0;
+      const decSpent = decodeSnapshot(encodeSnapshot(spentSave).frame).save;
+      assert.equal(decSpent.daily.illusionLeft, 0);
+      assert.equal(decSpent.daily.ivAttemptsLeft, 0);
+      assert.equal(decSpent.daily.natureAttemptsLeft, 0);
+      assert.equal(decSpent.daily.guaranteedCatchesLeft, 0);
+
+      // End-to-end JSON PUT -> Binary GET preserves 3/5/5/5
+      const putRes = await fetch(`${baseUrl}/api/save/0`, {
+        method: 'PUT',
+        headers: { ...acct.authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ save: legacySameDay, expectedVersion: acct.version }),
+      });
+      assert.equal(putRes.status, 200);
+      const binGet = await fetch(`${baseUrl}/api/save/0`, {
+        headers: { ...acct.authHeaders, Accept: CONTENT_TYPE_SNAPSHOT_BIN },
+      });
+      assert.equal(binGet.status, 200);
+      const loaded = decodeSnapshot(new Uint8Array(await binGet.arrayBuffer())).save;
+      assert.equal(loaded.daily.illusionLeft, 3);
+      assert.equal(loaded.daily.ivAttemptsLeft, 5);
+      assert.equal(loaded.daily.natureAttemptsLeft, 5);
+      assert.equal(loaded.daily.guaranteedCatchesLeft, 5);
+    });
+
+    // ==================== 22. R2-Blocker 4: Full 16384 charms stamp exchange returns 400 and rolls back 10 stamps ====================
+    await check('r2_blocker4_full_16384_charms_stamp_exchange_returns_400_zero_deduction', async () => {
+      const acct = await registerAndCreateSlot(baseUrl, 'r2_b4_user', 0);
+      const maxCharms = Array.from({ length: 16_384 }, (_, i) => `c${i}`);
+      const fullSave = { ...acct.save, stamps: 100, charmInventory: maxCharms };
+      const snap = encodeSnapshot(fullSave);
+      const putCap = await fetch(`${baseUrl}/api/save/0`, {
+        method: 'PUT',
+        headers: {
+          ...acct.authHeaders,
+          'Content-Type': CONTENT_TYPE_SNAPSHOT_BIN,
+          'X-Expected-Version': String(acct.version),
+        },
+        body: snap.frame,
+      });
+      assert.equal(putCap.status, 200);
+      const capVer = (await putCap.json()).version;
+
+      // Attempt to exchange 10 stamps for a 16385th charm via authoritative action endpoint
+      const exRes = await fetch(`${baseUrl}/api/actions/shop/stamp-draw`, {
+        method: 'POST',
+        headers: { ...acct.authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slotIndex: 0,
+          expectedVersion: capVer,
+          action: 'exchange',
+          offerId: 'st_charm_atk',
+        }),
+      });
+      assert.equal(exRes.status, 400, `Full 16384 charm exchange MUST return 400, got ${exRes.status}`);
+
+      // Verify full rollback: stamps STILL 100, charmInventory STILL 16384, version unchanged, subsequent save still 200!
+      const stored = app.db.getSaveSlot(acct.user.id, 0);
+      assert.equal(stored.version, capVer, 'Version must not advance on rolled-back 400 action');
+      assert.equal(stored.save.stamps, 100, '10 stamps must NOT be deducted when charmInventory is full');
+      assert.equal(stored.save.charmInventory.length, 16_384, 'charmInventory must NOT grow to 16385');
+
+      const nextPut = await fetch(`${baseUrl}/api/save/0`, {
+        method: 'PUT',
+        headers: { ...acct.authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ save: { ...stored.save, pearls: stored.save.pearls + 1 }, expectedVersion: capVer }),
+      });
+      assert.equal(nextPut.status, 200, 'Save after rejected full-charm exchange must remain healthy (200)');
+    });
+
+    // ==================== 23. R2-Blocker 5: Symmetric 128B overflow species ID limit + corrupt payload_bin safe JSON fallback ====================
+    await check('r2_blocker5_overflow_dex_id_symmetric_128b_and_corrupt_bin_fallback', async () => {
+      const acct = await registerAndCreateSlot(baseUrl, 'r2_b5_user', 0);
+
+      // 5a. 128B unknown species ID roundtrips cleanly; 129B throws on encode (never emits unreadable binary!)
+      const id128 = 's'.repeat(128);
+      const id129 = 'x'.repeat(129);
+      const save128 = { ...acct.save, seenSpecies: [...acct.save.seenSpecies, id128] };
+      const dec128 = decodeSnapshot(encodeSnapshot(save128).frame).save;
+      assert.ok(dec128.seenSpecies.includes(id128), '128B overflow ID must roundtrip cleanly');
+
+      const save129 = { ...acct.save, seenSpecies: [...acct.save.seenSpecies, id129] };
+      assert.throws(
+        () => encodeSnapshot(save129),
+        /VALUE_OUT_OF_RANGE|128/,
+        '129B overflow ID MUST throw on encodeSnapshot (symmetric with 128B decode limit)',
+      );
+
+      // 5b. JSON PUT with 129B overflow ID leaves payload_bin NULL (not poisoned); GET still returns 200!
+      const put129 = await fetch(`${baseUrl}/api/save/0`, {
+        method: 'PUT',
+        headers: { ...acct.authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ save: save129, expectedVersion: acct.version }),
+      });
+      assert.equal(put129.status, 200);
+      const row129 = app.db
+        .getRawDb()
+        .prepare('SELECT payload_bin FROM saves WHERE user_id = ? AND slot_index = 0')
+        .get(acct.user.id);
+      assert.equal(row129.payload_bin, null, 'Unencodable 129B save must NOT write unreadable payload_bin');
+
+      // 5c. Simulate pre-existing corrupt payload_bin in DB + cold cache (reopen DB) -> GET with binary Accept safely falls back to 200 JSON!
+      const corruptDir = makeTempDir('snjlw-r2-b5-');
+      const corruptDbPath = path.join(corruptDir, 'corrupt.sqlite');
+      const cApp1 = createAppServer({ dbPath: corruptDbPath, spoolDir: path.join(corruptDir, 'spool') });
+      const { url: cUrl1 } = await cApp1.listen(0, '127.0.0.1');
+      let cUser;
+      let cAuth;
+      try {
+        const reg = await registerAndCreateSlot(cUrl1, 'r2_b5_corrupt', 0);
+        cUser = reg.user;
+        cAuth = reg.authHeaders;
+        // Inject corrupt payload_bin bytes + 129B overflow ID in payload_json (simulating pre-fix asymmetric 129B bin!)
+        const legacy129 = { ...reg.save, seenSpecies: [...reg.save.seenSpecies, id129] };
+        cApp1.db
+          .getRawDb()
+          .prepare('UPDATE saves SET payload_json = ?, payload_bin = ?, state_hash = ?, dual_write_gen = dual_write_gen + 1 WHERE user_id = ? AND slot_index = 0')
+          .run(JSON.stringify(legacy129), Buffer.from([0x53, 0x4e, 0x4a, 0x57, 2, 0, 0, 0, 1, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff]), 'deadbeefcafebabe', cUser.id);
+      } finally {
+        await cApp1.close();
+      }
+
+      // Reopen fresh server (cold hot-cache -> forces SQLite payload_bin read!)
+      const cApp2 = createAppServer({ dbPath: corruptDbPath, spoolDir: path.join(corruptDir, 'spool') });
+      const { url: cUrl2 } = await cApp2.listen(0, '127.0.0.1');
+      try {
+        const getAfterEvict = await fetch(`${cUrl2}/api/save/0`, {
+          headers: { ...cAuth, Accept: `${CONTENT_TYPE_SNAPSHOT_BIN}, application/json;q=0.9` },
+        });
+        assert.equal(getAfterEvict.status, 200, 'Corrupt payload_bin after cache eviction MUST fall back to payload_json and return 200 (never 400)');
+        const fallbackJson = await getAfterEvict.json();
+        assert.ok(fallbackJson.save.seenSpecies.includes(id129), 'Fallback JSON must preserve legacy 129B entry without locking out player');
+      } finally {
+        await cApp2.close();
+        fs.rmSync(corruptDir, { recursive: true, force: true });
+      }
+    });
+
+    // ==================== 24. R2-Blocker 6: Go interop delta missing rift/camp returns full restored subtrees (never zeroes dmg=70 / lv=4) ====================
+    await check('r2_blocker6_go_interop_missing_rift_camp_returns_full_subtrees_preserves_dmg_lv', async () => {
+      const acct = await registerAndCreateSlot(baseUrl, 'r2_b6_user', 0);
+      const storedWithV4 = {
+        ...acct.save,
+        v4: {
+          ver: 1,
+          essence: 25,
+          riftCoins: 10,
+          domainShards: { fire: 3 },
+          fusion: { count: 1, pity: 0, unlockedBitset: '', recent: [] },
+          tower: { bestFloor: 4, bestScore: 300, meta: { hp: 1 }, run: null },
+          chain: { target: 'huoxintu', streak: 2, best: 5, anomalies: 0 },
+          rift: { seasonId: '2026-S1', bossId: 'simayi', dmg: 70, hits: 2, claimedMask: 5 },
+          qol: { speed: 4, autoSkill: true, camp: { lastClaimAt: 1799000555, petUids: ['p_camp_1'], lv: 4 } },
+        },
+      };
+
+      // Seed authoritative v4 in SQLite (simulating server actions setting claimedMask=5, lastClaimAt=1799000555)
+      app.db
+        .getRawDb()
+        .prepare('UPDATE saves SET payload_json = ? WHERE user_id = ? AND slot_index = 0')
+        .run(JSON.stringify(storedWithV4), acct.user.id);
+      const vAfterSeed = acct.version;
+
+      // Client sends Go-interop SNJD delta that drops v4.rift and v4.qol.camp while updating pearls +20
+      const partialNext = structuredClone(storedWithV4);
+      partialNext.pearls += 20;
+      delete partialNext.v4.rift;
+      delete partialNext.v4.qol.camp;
+
+      const goDelta = encodeGoInteropSNJD(storedWithV4, partialNext, { expectedVersion: vAfterSeed });
+      const patchRes = await fetch(`${baseUrl}/api/save/0`, {
+        method: 'PATCH',
+        headers: { ...acct.authHeaders, 'Content-Type': CONTENT_TYPE_DELTA_BIN },
+        body: goDelta.frame,
+      });
+      assert.equal(patchRes.status, 200);
+      const patchBody = await patchRes.json();
+      assert.equal(patchBody.serverOwnedRestored, true);
+      assert.ok(patchBody.authoritativeOverrides, 'Must return authoritativeOverrides');
+
+      // Client applies authoritativeOverrides onto its partial local save -> MUST restore dmg=70 & lv=4 (NOT 0)!
+      const clientMerged = applyAuthoritativeOverrides(partialNext, patchBody.authoritativeOverrides);
+      assert.equal(clientMerged.v4.rift.dmg, 70, 'Client rift.dmg must be restored to 70, NOT zero-filled');
+      assert.equal(clientMerged.v4.rift.hits, 2);
+      assert.equal(clientMerged.v4.rift.claimedMask, 5);
+      assert.equal(clientMerged.v4.qol.camp.lv, 4, 'Client qol.camp.lv must be restored to 4, NOT zero-filled');
+      assert.deepEqual(clientMerged.v4.qol.camp.petUids, ['p_camp_1']);
+      assert.equal(clientMerged.v4.qol.camp.lastClaimAt, 1799000555);
+
+      // Next full SNJW PUT from clientMerged MUST keep dmg=70 & lv=4 on server!
+      const nextClientSave = { ...clientMerged, pearls: clientMerged.pearls + 30 };
+      const nextSnap = encodeSnapshot(nextClientSave);
+      const nextPut = await fetch(`${baseUrl}/api/save/0`, {
+        method: 'PUT',
+        headers: {
+          ...acct.authHeaders,
+          'Content-Type': CONTENT_TYPE_SNAPSHOT_BIN,
+          'X-Expected-Version': String(patchBody.version),
+        },
+        body: nextSnap.frame,
+      });
+      assert.equal(nextPut.status, 200);
+      const finalStored = app.db.getSaveSlot(acct.user.id, 0).save;
+      assert.equal(finalStored.v4.rift.dmg, 70, 'Server rift.dmg must stay 70 after next full save');
+      assert.equal(finalStored.v4.qol.camp.lv, 4, 'Server qol.camp.lv must stay 4 after next full save');
+
+      // Also verify missing entire v4.qol and missing entire v4 restore complete subtrees via applyAuthoritativeOverrides
+      const noQol = structuredClone(storedWithV4);
+      delete noQol.v4.qol;
+      const enfNoQol = enforceServerOwnedFields(noQol, storedWithV4);
+      const mergedNoQol = applyAuthoritativeOverrides(noQol, enfNoQol.overrides);
+      assert.equal(mergedNoQol.v4.qol.speed, 4);
+      assert.equal(mergedNoQol.v4.qol.camp.lv, 4);
+
+      const noV4 = structuredClone(storedWithV4);
+      delete noV4.v4;
+      const enfNoV4 = enforceServerOwnedFields(noV4, storedWithV4);
+      const mergedNoV4 = applyAuthoritativeOverrides(noV4, enfNoV4.overrides);
+      assert.equal(mergedNoV4.v4.rift.dmg, 70);
+      assert.equal(mergedNoV4.v4.qol.camp.lv, 4);
+    });
+
+    // ==================== 25. R2-Blocker 7: Oversized non-keepalive in-flight keeps beforeunload blocked on 2nd close & after visibilitychange(hidden) ====================
+    await check('r2_blocker7_oversized_non_keepalive_keeps_beforeunload_blocked_until_ack', async () => {
+      const acct = await registerAndCreateSlot(baseUrl, 'r2_b7_user', 0);
+      const origFetch = globalThis.fetch;
+      const origWin = globalThis.window;
+      const origDoc = globalThis.document;
+      const winListeners = new Map();
+      const docListeners = new Map();
+      globalThis.window = {
+        setTimeout,
+        clearTimeout,
+        addEventListener: (ev, cb) => winListeners.set(ev, cb),
+        removeEventListener: (ev) => winListeners.delete(ev),
+      };
+      globalThis.document = {
+        visibilityState: 'visible',
+        addEventListener: (ev, cb) => docListeners.set(ev, cb),
+        removeEventListener: (ev) => docListeners.delete(ev),
+      };
+
+      try {
+        for (const mode of ['json', 'binary']) {
+          const mgr = new SaveSyncManager();
+          mgr.setEnabled(true);
+          mgr.setBinaryProtocolEnabled(mode === 'binary');
+          mgr.setSlotVersion(0, 1);
+
+          const hugeSave = makeMegaSave(acct.save, mode === 'binary' ? 1400 : 120);
+          const gate = Promise.withResolvers();
+          const seenKeepalives = [];
+          globalThis.fetch = async (_u, init = {}) => {
+            seenKeepalives.push(Boolean(init.keepalive));
+            await gate.promise;
+            return Response.json({
+              ok: true,
+              version: 2,
+              updatedAt: new Date().toISOString(),
+              stateHash: computeStateHashHex(hugeSave),
+            });
+          };
+
+          const detach = mgr.attachLifecycleFlush(() => hugeSave, () => true);
+
+          // Step 1: visibilitychange -> hidden triggers oversized non-keepalive upload
+          globalThis.document.visibilityState = 'hidden';
+          docListeners.get('visibilitychange')();
+
+          // Step 2: beforeunload #1 while oversized non-keepalive upload is STILL in flight -> MUST preventDefault!
+          let prevented1 = false;
+          winListeners.get('beforeunload')({
+            returnValue: undefined,
+            preventDefault() { prevented1 = true; },
+          });
+          assert.equal(prevented1, true, `${mode}: beforeunload after hidden MUST block while oversized non-keepalive is in flight`);
+
+          // Step 3: beforeunload #2 while STILL in flight -> MUST STILL preventDefault!
+          let prevented2 = false;
+          winListeners.get('beforeunload')({
+            returnValue: undefined,
+            preventDefault() { prevented2 = true; },
+          });
+          assert.equal(prevented2, true, `${mode}: 2nd beforeunload MUST STILL block while oversized non-keepalive is in flight`);
+
+          // Step 4: server ACKs -> beforeunload #3 is cleanly allowed!
+          gate.resolve();
+          await new Promise((r) => setTimeout(r, 40));
+          assert.ok(seenKeepalives.length >= 1 && seenKeepalives.every((k) => k === false), `${mode}: oversized upload must never use keepalive: true`);
+
+          let prevented3 = false;
+          winListeners.get('beforeunload')({
+            returnValue: undefined,
+            preventDefault() { prevented3 = true; },
+          });
+          assert.equal(prevented3, false, `${mode}: beforeunload after server ACK must allow close`);
+          detach();
+          globalThis.document.visibilityState = 'visible';
+        }
+      } finally {
+        globalThis.fetch = origFetch;
+        if (origWin === undefined) delete globalThis.window;
+        else globalThis.window = origWin;
+        if (origDoc === undefined) delete globalThis.document;
+        else globalThis.document = origDoc;
+      }
+    });
+
+    // ==================== 26. R2-Sugg 1: Hot cache hit preserves estimatedBytes (no 18.4M -> 130KB drift) ====================
+    await check('r2_sugg1_hot_cache_hit_preserves_estimated_bytes_no_drift', async () => {
+      const hcDir = makeTempDir('snjlw-r2-s1-');
+      const hcApp = createAppServer({ dbPath: path.join(hcDir, 's1.sqlite'), spoolDir: path.join(hcDir, 'spool') });
+      try {
+        // 1-pet save with ~1.1 MiB highly compressible flags string (payloadBin ~15KB, payloadJson ~1.1MB -> estimatedBytes ~2.2MB)
+        const base = createFreshSave(0, '估重测试', 'M', '0001 源深镇', 'huoxintu', '10000001');
+        const hugeFlags = {};
+        for (let i = 0; i < 60; i++) {
+          hugeFlags[`pad_${i}`] = 'A'.repeat(18_000);
+        }
+        const fatSaveTemplate = { ...base, flags: hugeFlags };
+
+        const u0 = hcApp.db.createUser({ username: 'r2_s1_u0', password: 'Password123!' });
+        assert.equal(u0.ok, true);
+        const snap0 = encodeSnapshot({ ...fatSaveTemplate, quwanId: u0.user.quwanId });
+        assert.equal(hcApp.db.putBinarySnapshot(u0.user.id, 0, snap0.frame, { expectedVersion: 0 }).ok, true);
+        const bytesAfterWrite = hcApp.db.getHotSaveCacheStats().bytes;
+        assert.ok(bytesAfterWrite > 2 * 1024 * 1024, `Expected >2 MiB estimate, got ${bytesAfterWrite}`);
+
+        // Multiple warm cache hits MUST NOT shrink estimatedBytes!
+        hcApp.db.getSaveSlotWithBinary(u0.user.id, 0);
+        hcApp.db.getSaveSlotWithBinary(u0.user.id, 0);
+        const bytesAfterHit = hcApp.db.getHotSaveCacheStats().bytes;
+        assert.equal(bytesAfterHit, bytesAfterWrite, `Hot cache hit drifted estimatedBytes from ${bytesAfterWrite} to ${bytesAfterHit}`);
+
+        // Push 10 fat saves (~22 MiB) with interleaved warm hits -> MUST evict to stay <= 16 MiB!
+        for (let i = 1; i <= 10; i++) {
+          const u = hcApp.db.createUser({ username: `r2_s1_u${i}`, password: 'Password123!' });
+          const snap = encodeSnapshot({ ...fatSaveTemplate, quwanId: u.user.quwanId });
+          assert.equal(hcApp.db.putBinarySnapshot(u.user.id, 0, snap.frame, { expectedVersion: 0 }).ok, true);
+          hcApp.db.getSaveSlotWithBinary(u.user.id, 0);
+        }
+        const finalStats = hcApp.db.getHotSaveCacheStats();
+        assert.ok(finalStats.bytes <= finalStats.maxBytes, `Cache bytes ${finalStats.bytes} exceeded ${finalStats.maxBytes}`);
+        assert.ok(finalStats.entries <= 7, `Expected byte-cap eviction <= 7 entries for 2.2MiB saves, got ${finalStats.entries}`);
+      } finally {
+        await hcApp.close();
+        fs.rmSync(hcDir, { recursive: true, force: true });
+      }
+    });
+
+    // ==================== 27. R2-Sugg 2: Concurrent leaderboard_dirty update uses monotonic dirty_seq (never drops newer write) ====================
+    await check('r2_sugg2_leaderboard_dirty_seq_prevents_concurrent_update_loss', async () => {
+      const acct = await registerAndCreateSlot(baseUrl, 'r2_s2_user', 0);
+      const rawDb = app.db.getRawDb();
+
+      // Clear any existing dirty marker via snapshot
+      app.db.getGlobalLeaderboardSnapshot('power');
+
+      // External connection write #1 -> marks leaderboard_dirty
+      const save1 = { ...acct.save, playerName: '榜单旧名', party: [{ ...acct.save.party[0], level: 20 }] };
+      const save2 = { ...acct.save, playerName: '榜单新名', party: [{ ...acct.save.party[0], level: 95 }] };
+      const extDb = new DatabaseSync(dbPath);
+      const origPrepare = rawDb.prepare.bind(rawDb);
+      try {
+        extDb
+          .prepare('UPDATE saves SET player_name = ?, payload_json = ? WHERE user_id = ? AND slot_index = 0')
+          .run('榜单旧名', JSON.stringify(save1), acct.user.id);
+
+        // Verify leaderboard_dirty tracks monotonic dirty_seq
+        const dirty1 = rawDb
+          .prepare('SELECT dirty_seq FROM leaderboard_dirty WHERE user_id = ? AND slot_index = 0')
+          .get(acct.user.id);
+        assert.ok(dirty1 && Number.isInteger(dirty1.dirty_seq) && dirty1.dirty_seq >= 1, 'leaderboard_dirty must track monotonic dirty_seq');
+
+        // Intercept syncDirtyLeaderboardScores right after it reads save1, and fire concurrent external write #2 (save2)!
+        let injectedConcurrentWrite = false;
+        rawDb.prepare = (sql) => {
+          const stmt = origPrepare(sql);
+          if (typeof sql === 'string' && sql.includes('FROM saves s') && sql.includes('JOIN users u') && !injectedConcurrentWrite) {
+            const origGet = stmt.get.bind(stmt);
+            stmt.get = (...args) => {
+              const res = origGet(...args);
+              if (!injectedConcurrentWrite && args[0] === acct.user.id && args[1] === 0) {
+                injectedConcurrentWrite = true;
+                extDb
+                  .prepare('UPDATE saves SET player_name = ?, payload_json = ? WHERE user_id = ? AND slot_index = 0')
+                  .run('榜单新名', JSON.stringify(save2), acct.user.id);
+              }
+              return res;
+            };
+          }
+          return stmt;
+        };
+
+        app.db.getGlobalLeaderboardSnapshot('power');
+        rawDb.prepare = origPrepare;
+        assert.equal(injectedConcurrentWrite, true, 'Test must have injected concurrent write between load and clear');
+
+        // Subsequent snapshot MUST reflect save2 ('榜单新名') — concurrent update MUST NOT be lost!
+        const lbAfter = app.db.getGlobalLeaderboardSnapshot('power');
+        const mine = lbAfter.rows.find((r) => r.userId === acct.user.id);
+        assert.equal(mine?.entry.nickname, '榜单新名', 'Concurrent leaderboard_dirty update must NOT be wiped by stale sync');
+        const cleared = rawDb
+          .prepare('SELECT dirty_seq FROM leaderboard_dirty WHERE user_id = ? AND slot_index = 0')
+          .get(acct.user.id);
+        assert.equal(cleared, undefined);
+      } finally {
+        rawDb.prepare = origPrepare;
+        extDb.close();
+      }
+    });
+
+    // ==================== 28. R2-Sugg 3: Invalid write binding leaves NO zombie resolved inFlight ====================
+    await check('r2_sugg3_invalid_binding_never_leaves_zombie_inFlight', async () => {
+      const acctA = await registerAndCreateSlot(baseUrl, 'r2_s3_a', 0);
+      const acctB = await registerAndCreateSlot(baseUrl, 'r2_s3_b', 0);
+      const origFetch = globalThis.fetch;
+      const origWin = globalThis.window;
+      globalThis.window = { setTimeout, clearTimeout };
+
+      try {
+        let bFlushed = false;
+        globalThis.fetch = async (input, init = {}) => {
+          const u = typeof input === 'string' && input.startsWith('/') ? `${baseUrl}${input}` : String(input);
+          const headers = new Headers(init.headers ?? {});
+          headers.set('Authorization', acctB.authHeaders.Authorization);
+          if (init.method === 'PUT' || init.method === 'PATCH') bFlushed = true;
+          return origFetch(u, { ...init, headers });
+        };
+
+        // Bind page to B while mgr is still bound to A -> isWriteBindingValid fails synchronously!
+        bindPageAccount(acctA.user.id);
+        const mgr = new SaveSyncManager();
+        mgr.setAccountId(acctA.user.id);
+        mgr.setEnabled(true);
+        mgr.setSlotVersion(0, acctA.version);
+        bindPageAccount(acctB.user.id);
+
+        assert.equal(await mgr.flushSave({ ...acctA.save, pearls: 1 }), false);
+        assert.equal(mgr['inFlight'], null, 'Normal flushSave abort on invalid binding must NOT leave zombie inFlight');
+
+        assert.equal(await mgr.flushSave({ ...acctA.save, pearls: 2 }, { keepalive: true }), false);
+        assert.equal(mgr['inFlight'], null, 'Keepalive flushSave abort on invalid binding must NOT leave zombie inFlight');
+
+        // Rebind mgr to B and confirm subsequent flush succeeds immediately without hitting zombie inFlight
+        mgr.setAccountId(acctB.user.id);
+        mgr.setSlotVersion(0, acctB.version);
+        mgr.markCloudLoaded(acctB.save, acctB.version, acctB.stateHash);
+        assert.equal(await mgr.flushSave({ ...acctB.save, pearls: acctB.save.pearls + 9 }), true);
+        assert.equal(bFlushed, true);
+      } finally {
+        bindPageAccount(null);
+        globalThis.fetch = origFetch;
+        if (origWin === undefined) delete globalThis.window;
+        else globalThis.window = origWin;
+      }
+    });
+
+    // ==================== 29. R2-Sugg 4: putSaveSlot clamps explicit maxKeepaliveBytes <= 48 KiB & guards all src/ callers ====================
+    await check('r2_sugg4_putSaveSlot_clamps_keepalive_cap_and_guards_src_callers', async () => {
+      const origFetch = globalThis.fetch;
+      try {
+        const base = createFreshSave(0, '直调封顶', 'M', '0001 源深镇', 'huoxintu', '10000001');
+        const bigSave = makeMegaSave(base, 120);
+        const bigBytes = Buffer.byteLength(JSON.stringify({ save: bigSave, expectedVersion: 1 }), 'utf8');
+        assert.ok(bigBytes > SAVE_KEEPALIVE_HARD_CAP_BYTES);
+
+        const seen = [];
+        globalThis.fetch = async (_u, init = {}) => {
+          seen.push({ keepalive: Boolean(init.keepalive) });
+          return Response.json({ ok: true, slotIndex: 0, version: 2, updatedAt: new Date().toISOString() });
+        };
+
+        // Explicit maxKeepaliveBytes > 48 KiB MUST be clamped to SAVE_KEEPALIVE_HARD_CAP_BYTES (48 KiB)
+        await putSaveSlot(0, { save: bigSave, expectedVersion: 1 }, { keepalive: true, maxKeepaliveBytes: 128 * 1024 });
+        assert.equal(seen.at(-1).keepalive, false, 'putSaveSlot must clamp explicit maxKeepaliveBytes to SAVE_KEEPALIVE_HARD_CAP_BYTES');
+
+        // Explicit maxKeepaliveBytes === 48 KiB rejects >48 KiB and allows <=48 KiB
+        await putSaveSlot(0, { save: bigSave, expectedVersion: 1 }, { keepalive: true, maxKeepaliveBytes: SAVE_KEEPALIVE_HARD_CAP_BYTES });
+        assert.equal(seen.at(-1).keepalive, false, 'Oversized JSON >48 KiB must NOT set keepalive: true');
+
+        await putSaveSlot(0, { save: base, expectedVersion: 1 }, { keepalive: true, maxKeepaliveBytes: SAVE_KEEPALIVE_HARD_CAP_BYTES });
+        assert.equal(seen.at(-1).keepalive, true, 'Small <=48 KiB putSaveSlot with keepalive: true must set keepalive: true');
+
+        // Static source-scan guard: every production `src/` caller of `putSaveSlot(...)` passing `keepalive` MUST supply `maxKeepaliveBytes`
+        const srcRoot = path.resolve('src');
+        const stack = [srcRoot];
+        let prodCallSites = 0;
+        while (stack.length > 0) {
+          const dir = stack.pop();
+          for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, ent.name);
+            if (ent.isDirectory()) {
+              stack.push(full);
+            } else if (/\.(ts|tsx|js|mjs)$/.test(ent.name) && full !== path.resolve('src/engine/api.ts')) {
+              const content = fs.readFileSync(full, 'utf8');
+              const callRe = /\bputSaveSlot\s*\(/g;
+              let m;
+              while ((m = callRe.exec(content)) !== null) {
+                prodCallSites += 1;
+                // Extract balanced call expression
+                let depth = 0;
+                let end = m.index;
+                for (let i = m.index; i < content.length; i += 1) {
+                  if (content[i] === '(') depth += 1;
+                  else if (content[i] === ')') {
+                    depth -= 1;
+                    if (depth === 0) {
+                      end = i + 1;
+                      break;
+                    }
+                  }
+                }
+                const callExpr = content.slice(m.index, end);
+                if (/\bkeepalive\b/.test(callExpr)) {
+                  assert.ok(
+                    /\bmaxKeepaliveBytes\b/.test(callExpr),
+                    `Production putSaveSlot call with keepalive in ${path.relative(process.cwd(), full)} must supply maxKeepaliveBytes`,
+                  );
+                }
+              }
+            }
+          }
+        }
+        assert.ok(prodCallSites >= 1, 'Expected at least one production putSaveSlot call site in src/');
+      } finally {
+        globalThis.fetch = origFetch;
+      }
+    });
+
+    // ==================== 30. R2-Sugg 5: SNJD 64B header clientWriteId exact byte offset 40..55 ====================
+    await check('r2_sugg5_snjd_header_clientWriteId_exact_offset_40_to_55', async () => {
+      const base = createFreshSave(0, '偏移校验', 'M', '0001 源深镇', 'huoxintu', '10000001');
+      const next = { ...base, pearls: base.pearls + 42 };
+      const customWriteId = Uint8Array.from([
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10,
+      ]);
+      const delta = encodeDelta(base, next, { expectedVersion: 1, clientWriteId: customWriteId });
+      const header = inspectDeltaHeader(delta.frame);
+      const exactSliceHex = Buffer.from(delta.frame.subarray(40, 56)).toString('hex');
+      const wrongSliceHex = Buffer.from(delta.frame.subarray(32, 48)).toString('hex');
+      assert.equal(exactSliceHex, '0123456789abcdeffedcba9876543210');
+      assert.equal(exactSliceHex, header.clientWriteIdHex);
+      assert.notEqual(wrongSliceHex, exactSliceHex);
     });
 
     console.log('\n=== WAVE 1B METRICS ===');

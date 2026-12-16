@@ -344,7 +344,7 @@ function encodeCompactDate(w: BinWriter, dateStr: string): void {
     }
   }
   w.u8(0);
-  w.str(dateStr);
+  w.str(dateStr, 64);
 }
 
 function decodeCompactDate(r: BinReader): string {
@@ -397,7 +397,7 @@ function encodeCompactUid(w: BinWriter, uid: string): void {
     }
   }
   w.u8(0);
-  w.str(uid);
+  w.str(uid, 128);
 }
 
 function decodeCompactUid(r: BinReader): string {
@@ -527,7 +527,7 @@ export function encodePet(w: BinWriter, pet: SpriteInstance, dict: SaveDictionar
     }
   }
 
-  if (pet.nickname !== undefined) w.str(pet.nickname);
+  if (pet.nickname !== undefined) w.str(pet.nickname, 64);
   if (pet.displaySpeciesId !== undefined) dict.encodeSpecies(w, pet.displaySpeciesId);
   if (pet.friendship !== undefined) encodeNonNegFast(w, pet.friendship);
   if (pet.caughtMap !== undefined) dict.caughtMaps.encode(w, pet.caughtMap);
@@ -661,10 +661,10 @@ export function encodeEgg(w: BinWriter, egg: EggInstance, dict: SaveDictionary):
   else if (egg.guaranteedShiny === true) flag |= 2;
   if (extras) flag |= 4;
   w.u8(flag);
-  w.str(egg.uid);
-  w.str(egg.recipeId);
+  w.str(egg.uid, 128);
+  w.str(egg.recipeId, 128);
   dict.encodeSpecies(w, egg.speciesId);
-  w.str(egg.label);
+  w.str(egg.label, 128);
   w.num(egg.progress);
   w.num(egg.maxProgress);
   w.num(egg.minIvFloor);
@@ -700,10 +700,10 @@ export function encodeDaily(w: BinWriter, daily: SaveSlot['daily']): void {
   w.u8(flags);
   w.str(daily.dateKey, 32);
   w.num(reqFiniteNum(daily.constellationStars, 'daily.constellationStars', 0));
-  w.num(reqFiniteNum(daily.illusionLeft, 'daily.illusionLeft', 0));
-  w.num(reqFiniteNum(daily.ivAttemptsLeft, 'daily.ivAttemptsLeft', 0));
-  w.num(reqFiniteNum(daily.natureAttemptsLeft, 'daily.natureAttemptsLeft', 0));
-  w.num(reqFiniteNum(daily.guaranteedCatchesLeft, 'daily.guaranteedCatchesLeft', 0));
+  w.num(reqFiniteNum(daily.illusionLeft, 'daily.illusionLeft', 3));
+  w.num(reqFiniteNum(daily.ivAttemptsLeft, 'daily.ivAttemptsLeft', 5));
+  w.num(reqFiniteNum(daily.natureAttemptsLeft, 'daily.natureAttemptsLeft', 5));
+  w.num(reqFiniteNum(daily.guaranteedCatchesLeft, 'daily.guaranteedCatchesLeft', 5));
   const quizIds = reqArr<string>(daily.quizAnsweredIds, MAX_CONTAINER_ITEMS, 'daily.quizAnsweredIds', true);
   w.uvarint(quizIds.length, MAX_CONTAINER_ITEMS);
   for (const id of quizIds) w.str(id, 128);
@@ -801,11 +801,11 @@ function encodeHuntModule(w: BinWriter, h: HuntModuleState, dict: SaveDictionary
     );
     const rar = loot.rarity === 'rare' ? 2 : loot.rarity === 'good' ? 1 : 0;
     w.u8(rar | (lExtras ? 4 : 0));
-    w.str(loot.id);
+    w.str(loot.id, 128);
     dict.huntKinds.encode(w, loot.kind);
-    w.str(loot.label);
-    w.str(loot.subLabel);
-    w.str(loot.iconId);
+    w.str(loot.label, 128);
+    w.str(loot.subLabel, 128);
+    w.str(loot.iconId, 128);
     encodeStringMap(w, loot.payload);
     if (lExtras) encodeStringMap(w, lExtras);
   }
@@ -876,7 +876,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   w.u8((sc.todayOffer ? 1 : 0) | (scExtras ? 2 : 0));
   w.num(sc.level);
   w.num(sc.exp);
-  w.str(sc.lastSummonDay);
+  w.str(sc.lastSummonDay, 32);
   w.num(sc.totalContracted);
   if (sc.todayOffer) {
     const o = sc.todayOffer;
@@ -905,9 +905,9 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
     new Set(['lastSoakDay', 'monthlyRemaining', 'monthKey', 'totalSoaks', 'speedMode', 'monkeyCaughtToday']),
   );
   w.u8((hs.speedMode === 'classic10m' ? 1 : 0) | (hsExtras ? 2 : 0));
-  w.str(hs.lastSoakDay);
+  w.str(hs.lastSoakDay, 32);
   w.num(hs.monthlyRemaining);
-  w.str(hs.monthKey);
+  w.str(hs.monthKey, 32);
   w.num(hs.totalSoaks);
   w.num(hs.monkeyCaughtToday);
   if (hsExtras) encodeStringMap(w, hsExtras);
@@ -929,7 +929,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   w.num(con.signIndex);
   w.uvarint(con.litStars.length, 128);
   for (const s of con.litStars) w.num(s);
-  w.str(con.lastDay);
+  w.str(con.lastDay, 32);
   w.num(con.todayFreeLeft);
   if (conExtras) encodeStringMap(w, conExtras);
 
@@ -939,7 +939,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
     new Set(['weekKey', 'teasedP1', 'claimedP2', 'featuredSpeciesId', 'issueNo']),
   );
   w.u8((qt.teasedP1 ? 1 : 0) | (qt.claimedP2 ? 2 : 0) | (qtExtras ? 4 : 0));
-  w.str(qt.weekKey);
+  w.str(qt.weekKey, 32);
   dict.encodeSpecies(w, qt.featuredSpeciesId);
   w.num(qt.issueNo);
   if (qtExtras) encodeStringMap(w, qtExtras);
@@ -947,7 +947,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   const ds = v3.dreamSpace;
   const dsExtras = extractUnknownKeys(ds, new Set(['lastDay', 'triesLeft', 'featuredSpeciesId']));
   w.u8(dsExtras ? 1 : 0);
-  w.str(ds.lastDay);
+  w.str(ds.lastDay, 32);
   w.num(ds.triesLeft);
   dict.encodeSpecies(w, ds.featuredSpeciesId);
   if (dsExtras) encodeStringMap(w, dsExtras);
@@ -957,7 +957,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   for (const k of lpKeys) {
     const e = v3.legendPity[k]!;
     const eExtras = extractUnknownKeys(e, new Set(['attempts', 'clearedS', 'claimed']));
-    w.str(k);
+    w.str(k, 128);
     w.u8((e.clearedS ? 1 : 0) | (e.claimed ? 2 : 0) | (eExtras ? 4 : 0));
     w.num(e.attempts);
     if (eExtras) encodeStringMap(w, eExtras);
@@ -982,7 +982,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
     new Set(['lastDay', 'todayLeft', 'totalLeft', 'flipped', 'revealedValues', 'earnedExp']),
   );
   w.u8(fcExtras ? 1 : 0);
-  w.str(fc.lastDay);
+  w.str(fc.lastDay, 32);
   w.num(fc.todayLeft);
   w.num(fc.totalLeft);
   w.uvarint(fc.flipped.length, 256);
@@ -995,7 +995,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   const da = v3.dailyActivity;
   const daExtras = extractUnknownKeys(da, new Set(['day', 'score', 'completedIds', 'claimedChests']));
   w.u8(daExtras ? 1 : 0);
-  w.str(da.day);
+  w.str(da.day, 32);
   w.num(da.score);
   w.uvarint(da.completedIds.length, 256);
   for (const id of da.completedIds) w.str(id, 128);
@@ -1011,10 +1011,10 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   w.u8(hvExtras ? 1 : 0);
   w.num(hv.level);
   w.num(hv.points);
-  w.str(hv.lastSignDay);
+  w.str(hv.lastSignDay, 32);
   w.num(hv.totalSignDays);
   w.num(hv.weeklyGuaranteedCatchLeft);
-  w.str(hv.weekKey);
+  w.str(hv.weekKey, 32);
   if (hvExtras) encodeStringMap(w, hvExtras);
 
   w.uvarint(v3.mailbox.length, MAX_CONTAINER_ITEMS);
@@ -1030,11 +1030,11 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
     else if (m.rewardClaimed === true) mf |= 16;
     if (mExtras) mf |= 32;
     w.u8(mf);
-    w.str(m.id);
-    w.str(m.title);
-    w.str(m.date);
-    w.str(m.body);
-    if (m.itemIcon !== undefined) w.str(m.itemIcon);
+    w.str(m.id, 128);
+    w.str(m.title, 256);
+    w.str(m.date, 64);
+    w.str(m.body, 8192);
+    if (m.itemIcon !== undefined) w.str(m.itemIcon, 128);
     if (m.rewardPearls !== undefined) w.num(m.rewardPearls);
     if (mExtras) encodeStringMap(w, mExtras);
   }
@@ -1042,11 +1042,11 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   const grKeys = sortedKeys(asRec(v3.gymRanks));
   w.uvarint(grKeys.length, 256);
   for (const k of grKeys) {
-    w.str(k);
+    w.str(k, 128);
     dict.gymRanks.encode(w, v3.gymRanks[k]!);
   }
 
-  if (v3.billBlessingDay !== undefined) w.str(v3.billBlessingDay);
+  if (v3.billBlessingDay !== undefined) w.str(v3.billBlessingDay, 32);
   if (v3.calendarMode !== undefined) w.u8(v3.calendarMode === 'gregorian' ? 1 : 0);
   if (v3.dragonOrbClaimedCount !== undefined) w.num(v3.dragonOrbClaimedCount);
   if (extras) encodeStringMap(w, extras);
@@ -2159,14 +2159,15 @@ export function enforceServerOwnedFields(
 
     if (!isPlainObject(nextV4.rift)) {
       if (isPlainObject(stored?.v4?.rift)) {
-        nextV4 = { ...nextV4, rift: safeClone(stored!.v4!.rift) };
+        const restoredRift = safeClone(stored!.v4!.rift);
+        nextV4 = { ...nextV4, rift: restoredRift };
+        overrides.v4Rift = safeClone(restoredRift);
         overrides.v4RiftClaimedMask = storedMask;
         v4Changed = true;
       } else if (storedMask !== 0) {
-        nextV4 = {
-          ...nextV4,
-          rift: { seasonId: '', bossId: '', dmg: 0, hits: 0, claimedMask: storedMask },
-        };
+        const restoredRift = { seasonId: '', bossId: '', dmg: 0, hits: 0, claimedMask: storedMask };
+        nextV4 = { ...nextV4, rift: restoredRift };
+        overrides.v4Rift = safeClone(restoredRift);
         overrides.v4RiftClaimedMask = storedMask;
         v4Changed = true;
       }
@@ -2178,30 +2179,39 @@ export function enforceServerOwnedFields(
 
     if (!isPlainObject(nextV4.qol)) {
       if (isPlainObject(stored?.v4?.qol)) {
-        nextV4 = { ...nextV4, qol: safeClone(stored!.v4!.qol) };
+        const restoredQol = safeClone(stored!.v4!.qol);
+        nextV4 = { ...nextV4, qol: restoredQol };
+        overrides.v4Qol = safeClone(restoredQol);
         overrides.v4QolCampLastClaimAt = storedCampTs;
         v4Changed = true;
       } else if (storedCampTs !== 0) {
-        nextV4 = {
-          ...nextV4,
-          qol: { speed: 1, autoSkill: false, camp: { lastClaimAt: storedCampTs, petUids: [], lv: 0 } },
+        const restoredQol = {
+          speed: 1 as const,
+          autoSkill: false,
+          camp: { lastClaimAt: storedCampTs, petUids: [] as string[], lv: 0 },
         };
+        nextV4 = { ...nextV4, qol: restoredQol };
+        overrides.v4Qol = safeClone(restoredQol);
         overrides.v4QolCampLastClaimAt = storedCampTs;
         v4Changed = true;
       }
     } else if (!isPlainObject(nextV4.qol.camp)) {
       if (isPlainObject(stored?.v4?.qol?.camp)) {
+        const restoredCamp = safeClone(stored!.v4!.qol!.camp);
         nextV4 = {
           ...nextV4,
-          qol: { ...nextV4.qol, camp: safeClone(stored!.v4!.qol!.camp) },
+          qol: { ...nextV4.qol, camp: restoredCamp },
         };
+        overrides.v4QolCamp = safeClone(restoredCamp);
         overrides.v4QolCampLastClaimAt = storedCampTs;
         v4Changed = true;
       } else if (storedCampTs !== 0) {
+        const restoredCamp = { lastClaimAt: storedCampTs, petUids: [] as string[], lv: 0 };
         nextV4 = {
           ...nextV4,
-          qol: { ...nextV4.qol, camp: { lastClaimAt: storedCampTs, petUids: [], lv: 0 } },
+          qol: { ...nextV4.qol, camp: restoredCamp },
         };
+        overrides.v4QolCamp = safeClone(restoredCamp);
         overrides.v4QolCampLastClaimAt = storedCampTs;
         v4Changed = true;
       }
@@ -2219,7 +2229,9 @@ export function enforceServerOwnedFields(
       restored = true;
     }
   } else if (stored?.v4) {
-    next = { ...next, v4: safeClone(stored.v4) };
+    const restoredV4 = safeClone(stored.v4);
+    next = { ...next, v4: restoredV4 };
+    overrides.v4 = safeClone(restoredV4);
     overrides.v4RiftClaimedMask = stored.v4.rift?.claimedMask ?? 0;
     overrides.v4QolCampLastClaimAt = stored.v4.qol?.camp?.lastClaimAt ?? 0;
     restored = true;
@@ -2244,32 +2256,75 @@ export function applyAuthoritativeOverrides(
     }
     next = { ...next, flags };
   }
+
+  if (isPlainObject(overrides.v4) && !isPlainObject(next.v4)) {
+    next = { ...next, v4: safeClone(overrides.v4) };
+  }
+
   if (
     isPlainObject(next.v4) &&
-    (overrides.v4RiftClaimedMask !== undefined || overrides.v4QolCampLastClaimAt !== undefined)
+    (isPlainObject(overrides.v4) ||
+      isPlainObject(overrides.v4Rift) ||
+      isPlainObject(overrides.v4Qol) ||
+      isPlainObject(overrides.v4QolCamp) ||
+      overrides.v4RiftClaimedMask !== undefined ||
+      overrides.v4QolCampLastClaimAt !== undefined)
   ) {
     let nextV4 = next.v4 as V4SaveExtension;
-    if (overrides.v4RiftClaimedMask !== undefined) {
-      const baseRift = isPlainObject(nextV4.rift)
-        ? nextV4.rift
-        : { seasonId: '', bossId: '', dmg: 0, hits: 0, claimedMask: 0 };
-      nextV4 = { ...nextV4, rift: { ...baseRift, claimedMask: overrides.v4RiftClaimedMask } };
+    const restoredRift = isPlainObject(overrides.v4Rift)
+      ? overrides.v4Rift
+      : isPlainObject(overrides.v4) && isPlainObject(overrides.v4.rift)
+        ? overrides.v4.rift
+        : null;
+    if (restoredRift) {
+      if (!isPlainObject(nextV4.rift)) {
+        nextV4 = { ...nextV4, rift: safeClone(restoredRift) };
+      } else {
+        const mergedMask = overrides.v4RiftClaimedMask ?? restoredRift.claimedMask;
+        nextV4 = { ...nextV4, rift: { ...safeClone(restoredRift), ...nextV4.rift, claimedMask: mergedMask } };
+      }
+    } else if (overrides.v4RiftClaimedMask !== undefined && isPlainObject(nextV4.rift)) {
+      nextV4 = { ...nextV4, rift: { ...nextV4.rift, claimedMask: overrides.v4RiftClaimedMask } };
     }
-    if (overrides.v4QolCampLastClaimAt !== undefined) {
-      const baseQol = isPlainObject(nextV4.qol)
-        ? nextV4.qol
-        : { speed: 1 as const, autoSkill: false, camp: { lastClaimAt: 0, petUids: [], lv: 0 } };
-      const baseCamp = isPlainObject(baseQol.camp)
-        ? baseQol.camp
-        : { lastClaimAt: 0, petUids: [], lv: 0 };
-      nextV4 = {
-        ...nextV4,
-        qol: {
-          ...baseQol,
-          camp: { ...baseCamp, lastClaimAt: overrides.v4QolCampLastClaimAt },
-        },
-      };
+
+    const restoredQol = isPlainObject(overrides.v4Qol)
+      ? overrides.v4Qol
+      : isPlainObject(overrides.v4) && isPlainObject(overrides.v4.qol)
+        ? overrides.v4.qol
+        : null;
+    const restoredCamp = isPlainObject(overrides.v4QolCamp)
+      ? overrides.v4QolCamp
+      : restoredQol && isPlainObject(restoredQol.camp)
+        ? restoredQol.camp
+        : null;
+
+    if (restoredQol && !isPlainObject(nextV4.qol)) {
+      nextV4 = { ...nextV4, qol: safeClone(restoredQol) };
+    } else if (isPlainObject(nextV4.qol)) {
+      if (restoredCamp) {
+        if (!isPlainObject(nextV4.qol.camp)) {
+          nextV4 = { ...nextV4, qol: { ...nextV4.qol, camp: safeClone(restoredCamp) } };
+        } else {
+          const mergedTs = overrides.v4QolCampLastClaimAt ?? restoredCamp.lastClaimAt;
+          nextV4 = {
+            ...nextV4,
+            qol: {
+              ...nextV4.qol,
+              camp: { ...safeClone(restoredCamp), ...nextV4.qol.camp, lastClaimAt: mergedTs },
+            },
+          };
+        }
+      } else if (overrides.v4QolCampLastClaimAt !== undefined && isPlainObject(nextV4.qol.camp)) {
+        nextV4 = {
+          ...nextV4,
+          qol: {
+            ...nextV4.qol,
+            camp: { ...nextV4.qol.camp, lastClaimAt: overrides.v4QolCampLastClaimAt },
+          },
+        };
+      }
     }
+
     next = { ...next, v4: nextV4 };
   }
   return next;

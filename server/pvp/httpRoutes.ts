@@ -11,6 +11,7 @@ const PVP_FAIR_TEAM_MAX_BODY_BYTES = 32 * 1024;
 export interface PvpHttpRouteOptions {
   roomManager?: PvpRoomManager;
   resolveCurrentUserId?: (req: http.IncomingMessage) => number | null;
+  recheckAuth?: (req: http.IncomingMessage, res: http.ServerResponse, initialUserId: number) => boolean;
 }
 
 class PvpPayloadTooLargeError extends Error {
@@ -194,6 +195,13 @@ export async function handlePvpHttpRequest(
         return true;
       }
       sendJson(res, 400, { error: 'INVALID_JSON', message: '请求体 JSON 格式无效' });
+      return true;
+    }
+
+    if (options?.recheckAuth) {
+      if (!options.recheckAuth(req, res, userId)) return true;
+    } else if ((options?.resolveCurrentUserId?.(req) ?? null) !== userId) {
+      sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
       return true;
     }
 

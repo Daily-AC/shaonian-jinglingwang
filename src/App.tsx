@@ -146,7 +146,7 @@ import {
   type ClaimServerMailUpdatedSlot,
   type ServerPlayerMail,
 } from './engine/api.ts';
-import { bindPageAccount } from './engine/pageAccount.ts';
+import { bindPageAccount, getBoundPageAccount, getPageAccountEpoch } from './engine/pageAccount.ts';
 import { creditReceipt, mergeSlotCredit, type SlotCredit } from './engine/slotCredit.ts';
 import { SaveSyncManager, type SaveSyncSnapshot } from './engine/saveSync.ts';
 import {
@@ -1267,7 +1267,12 @@ export default function App() {
         triggerSessionLock('slot_retired', '原来的角色已删除或替换，本页已暂停保存。');
       }
     });
-    const unsubSessionReplaced = onSessionReplaced((msg) => {
+    const unsubSessionReplaced = onSessionReplaced((msg, ctx) => {
+      if (ctx) {
+        if (ctx.accountEpoch !== getPageAccountEpoch()) return;
+        const activeAccountId = getBoundPageAccount() ?? authUserRef.current?.id ?? null;
+        if (ctx.accountId !== activeAccountId) return;
+      }
       triggerSessionLock('account_replaced', msg);
     });
     let prevMpStatus = mpClient.getSnapshot().status;

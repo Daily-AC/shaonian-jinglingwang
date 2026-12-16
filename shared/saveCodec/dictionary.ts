@@ -21,11 +21,18 @@ import {
 
 export type { DictionaryDataJson };
 
+/** Symmetric byte cap for inline unknown species/dex overflow string IDs (encode & decode). */
+export const MAX_OVERFLOW_ID_BYTES = 128;
+/** Default symmetric byte cap for inline unknown dictionary strings (encode & decode). */
+export const MAX_DICT_INLINE_STR_BYTES = 256;
+
 class BiTable {
   private readonly strToId = new Map<string, number>();
   private readonly idToStr: string[] = ['']; // index 0 reserved for inline UTF-8 fallback
+  private readonly maxStrBytes: number;
 
-  constructor(entries: readonly string[]) {
+  constructor(entries: readonly string[], maxStrBytes = MAX_DICT_INLINE_STR_BYTES) {
+    this.maxStrBytes = maxStrBytes;
     for (const s of entries) {
       if (!this.strToId.has(s)) {
         const id = this.idToStr.length;
@@ -35,17 +42,17 @@ class BiTable {
     }
   }
 
-  encode(w: BinWriter, val: string): void {
+  encode(w: BinWriter, val: string, maxStrBytes = this.maxStrBytes): void {
     const id = this.strToId.get(val);
     if (id !== undefined) {
       w.uvarint(id);
     } else {
       w.uvarint(0);
-      w.str(val);
+      w.str(val, maxStrBytes);
     }
   }
 
-  decode(r: BinReader, maxStrBytes = 256): string {
+  decode(r: BinReader, maxStrBytes = this.maxStrBytes): string {
     const id = r.uvarint(65535);
     if (id === 0) {
       return r.str(maxStrBytes);
@@ -104,18 +111,18 @@ export class SaveDictionary {
       }
     }
 
-    this.skills = new BiTable(data.skills);
-    this.items = new BiTable(data.items);
-    this.charms = new BiTable(data.charms);
-    this.costumes = new BiTable(data.costumes);
-    this.natures = new BiTable(data.natures);
-    this.maps = new BiTable(data.maps);
-    this.huntKinds = new BiTable(data.huntKinds);
-    this.crops = new BiTable(data.crops);
-    this.weathers = new BiTable(data.weathers);
-    this.gymRanks = new BiTable(data.gymRanks);
-    this.domains = new BiTable(data.domains);
-    this.caughtMaps = new BiTable(data.caughtMaps ?? []);
+    this.skills = new BiTable(data.skills, 128);
+    this.items = new BiTable(data.items, 128);
+    this.charms = new BiTable(data.charms, 128);
+    this.costumes = new BiTable(data.costumes, 128);
+    this.natures = new BiTable(data.natures, 64);
+    this.maps = new BiTable(data.maps, 64);
+    this.huntKinds = new BiTable(data.huntKinds, 32);
+    this.crops = new BiTable(data.crops, 64);
+    this.weathers = new BiTable(data.weathers, 32);
+    this.gymRanks = new BiTable(data.gymRanks, 16);
+    this.domains = new BiTable(data.domains, 32);
+    this.caughtMaps = new BiTable(data.caughtMaps ?? [], 128);
   }
 
   registerSpecies(numId: number, speciesId: string): void {
@@ -142,14 +149,14 @@ export class SaveDictionary {
       w.uvarint(numId);
     } else {
       w.uvarint(0);
-      w.str(speciesId);
+      w.str(speciesId, MAX_OVERFLOW_ID_BYTES);
     }
   }
 
   decodeSpecies(r: BinReader): string {
     const numId = r.uvarint(65535);
     if (numId === 0) {
-      return r.str(128);
+      return r.str(MAX_OVERFLOW_ID_BYTES);
     }
     const found = this.speciesNumToStr.get(numId);
     if (found === undefined) {
@@ -189,9 +196,9 @@ export class SaveDictionary {
     }
 
     const overflow = Array.from(overflowSet).sort(compareKeys);
-    w.uvarint(overflow.length);
+    w.uvarint(overflow.length, MAX_CONTAINER_ITEMS);
     for (const s of overflow) {
-      w.str(s);
+      w.str(s, MAX_OVERFLOW_ID_BYTES);
     }
   }
 
@@ -222,7 +229,7 @@ export class SaveDictionary {
 
     const overflowLen = r.uvarint(MAX_CONTAINER_ITEMS);
     for (let i = 0; i < overflowLen; i++) {
-      out.push(r.str(128));
+      out.push(r.str(MAX_OVERFLOW_ID_BYTES));
     }
     return out;
   }

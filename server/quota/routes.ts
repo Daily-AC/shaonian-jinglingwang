@@ -26,6 +26,8 @@ export interface QuotaRouteDeps {
   store: QuotaStore;
   /** Returns authenticated user's numeric ID, or `null` if unauthenticated (triggers `401`). */
   getAuthUserId: (req: http.IncomingMessage) => number | null;
+  /** Optional post-body session re-verifier (writes 401 and returns false if session changed/revoked mid-upload). */
+  recheckAuth?: (req: http.IncomingMessage, res: http.ServerResponse, initialUserId: number) => boolean;
   /**
    * Admin authorization predicate for `/api/admin/config/quotas`.
    * Defaults to fail-closed `isAuthorizedQuotaAdmin` (SHA-256 + `timingSafeEqual` on `SNJLW_ADMIN_TOKEN`).
@@ -237,6 +239,12 @@ export function createQuotaRouteHandler(deps: QuotaRouteDeps): QuotaRouteHandler
       }
       try {
         const body = await readJsonObjectBody(req, maxBodyBytes, { allowEmpty: false });
+        if (deps.recheckAuth) {
+          if (!deps.recheckAuth(req, res, userId)) return true;
+        } else if (getAuthUserId(req) !== userId) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+          return true;
+        }
         if (!isQuotaActivityKey(body.activityKey)) {
           sendJson(res, 400, { error: 'INVALID_ACTIVITY', message: '请指定有效的活动类型' });
           return true;
@@ -274,6 +282,12 @@ export function createQuotaRouteHandler(deps: QuotaRouteDeps): QuotaRouteHandler
       }
       try {
         const body = await readJsonObjectBody(req, maxBodyBytes, { allowEmpty: false });
+        if (deps.recheckAuth) {
+          if (!deps.recheckAuth(req, res, userId)) return true;
+        } else if (getAuthUserId(req) !== userId) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+          return true;
+        }
         if (!isQuotaActivityKey(body.activityKey)) {
           sendJson(res, 400, { error: 'INVALID_ACTIVITY', message: '请指定有效的活动类型' });
           return true;
@@ -321,6 +335,12 @@ export function createQuotaRouteHandler(deps: QuotaRouteDeps): QuotaRouteHandler
       try {
         // Allow empty body so simple POST requests work seamlessly.
         await readJsonObjectBody(req, maxBodyBytes, { allowEmpty: true });
+        if (deps.recheckAuth) {
+          if (!deps.recheckAuth(req, res, userId)) return true;
+        } else if (getAuthUserId(req) !== userId) {
+          sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+          return true;
+        }
         sendJson(res, 200, store.claimCatchupMail(userId, now()));
       } catch (err) {
         sendQuotaError(sendJson, res, err);

@@ -47,6 +47,7 @@ import {
 import {
   type DecodedSnapshotResult,
   type PreDecompressedDelta,
+  MalformedFrameError,
   SNJD_FLAG_JSON_BODY,
   applyDelta,
   applyPreDecompressedDelta,
@@ -81,6 +82,16 @@ export class ScryptBusyError extends Error {
   constructor() {
     super('SCRYPT_QUEUE_FULL');
     this.name = 'ScryptBusyError';
+  }
+}
+
+export class SessionAuthError extends Error {
+  readonly code: 'SESSION_REPLACED' | 'UNAUTHORIZED';
+
+  constructor(code: 'SESSION_REPLACED' | 'UNAUTHORIZED') {
+    super(code);
+    this.name = 'SessionAuthError';
+    this.code = code;
   }
 }
 
@@ -619,6 +630,7 @@ function upsertLeaderboardScoreInDb(
   fallbackDisplayName: string,
   save: SaveSlot,
   updatedAtIso: string,
+  maxDirtySeq?: number,
 ): void {
   if (slotIndex !== 0 && slotIndex !== 1 && slotIndex !== 2) return;
   const metrics = extractTrainerMetrics(save, fallbackDisplayName);
@@ -663,9 +675,17 @@ function upsertLeaderboardScoreInDb(
       updatedAtIso || '',
     );
   try {
-    rawDb
-      .prepare('DELETE FROM leaderboard_dirty WHERE user_id = ? AND slot_index = ?')
-      .run(userId, slotIndex);
+    if (maxDirtySeq !== undefined) {
+      rawDb
+        .prepare(
+          'DELETE FROM leaderboard_dirty WHERE user_id = ? AND slot_index = ? AND dirty_seq <= ?',
+        )
+        .run(userId, slotIndex, maxDirtySeq);
+    } else {
+      rawDb
+        .prepare('DELETE FROM leaderboard_dirty WHERE user_id = ? AND slot_index = ?')
+        .run(userId, slotIndex);
+    }
   } catch {
     // Ignore when called on a raw connection without leaderboard_dirty
   }
@@ -1217,6 +1237,7 @@ export class AppDatabase {
       CREATE TABLE IF NOT EXISTS leaderboard_dirty (
         user_id INTEGER NOT NULL,
         slot_index INTEGER NOT NULL,
+        dirty_seq INTEGER NOT NULL DEFAULT 1,
         PRIMARY KEY (user_id, slot_index)
       );
 
@@ -1244,22 +1265,28 @@ export class AppDatabase {
       CREATE TRIGGER IF NOT EXISTS tr_saves_lb_dirty_ins
       AFTER INSERT ON saves
       BEGIN
-        INSERT OR IGNORE INTO leaderboard_dirty (user_id, slot_index)
-        VALUES (NEW.user_id, NEW.slot_index);
+        INSERT INTO leaderboard_dirty (user_id, slot_index, dirty_seq)
+        VALUES (NEW.user_id, NEW.slot_index, 1)
+        ON CONFLICT(user_id, slot_index) DO UPDATE
+          SET dirty_seq = leaderboard_dirty.dirty_seq + 1;
       END;
 
       CREATE TRIGGER IF NOT EXISTS tr_saves_lb_dirty_upd
       AFTER UPDATE OF payload_json, version, player_name, pearls, badge_count, updated_at ON saves
       BEGIN
-        INSERT OR IGNORE INTO leaderboard_dirty (user_id, slot_index)
-        VALUES (NEW.user_id, NEW.slot_index);
+        INSERT INTO leaderboard_dirty (user_id, slot_index, dirty_seq)
+        VALUES (NEW.user_id, NEW.slot_index, 1)
+        ON CONFLICT(user_id, slot_index) DO UPDATE
+          SET dirty_seq = leaderboard_dirty.dirty_seq + 1;
       END;
 
       CREATE TRIGGER IF NOT EXISTS tr_saves_lb_dirty_del
       AFTER DELETE ON saves
       BEGIN
-        INSERT OR IGNORE INTO leaderboard_dirty (user_id, slot_index)
-        VALUES (OLD.user_id, OLD.slot_index);
+        INSERT INTO leaderboard_dirty (user_id, slot_index, dirty_seq)
+        VALUES (OLD.user_id, OLD.slot_index, 1)
+        ON CONFLICT(user_id, slot_index) DO UPDATE
+          SET dirty_seq = leaderboard_dirty.dirty_seq + 1;
       END;
 
       CREATE TABLE IF NOT EXISTS leaderboard_scores (
@@ -1423,6 +1450,41 @@ export class AppDatabase {
     this.db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_player_mails_user_ref_key
         ON player_mails(user_id, ref_key) WHERE user_id IS NOT NULL AND ref_key IS NOT NULL;
+    `);
+
+    // Idempotent online migration for monotonic leaderboard_dirty.dirty_seq & UPSERT triggers
+    const lbDirtyCols = this.db.prepare('PRAGMA table_info(leaderboard_dirty)').all() as Array<{ name: string }>;
+    if (!lbDirtyCols.some((c) => c.name === 'dirty_seq')) {
+      this.db.exec('ALTER TABLE leaderboard_dirty ADD COLUMN dirty_seq INTEGER NOT NULL DEFAULT 1');
+    }
+    this.db.exec(`
+      DROP TRIGGER IF EXISTS tr_saves_lb_dirty_ins;
+      DROP TRIGGER IF EXISTS tr_saves_lb_dirty_upd;
+      DROP TRIGGER IF EXISTS tr_saves_lb_dirty_del;
+      CREATE TRIGGER tr_saves_lb_dirty_ins
+      AFTER INSERT ON saves
+      BEGIN
+        INSERT INTO leaderboard_dirty (user_id, slot_index, dirty_seq)
+        VALUES (NEW.user_id, NEW.slot_index, 1)
+        ON CONFLICT(user_id, slot_index) DO UPDATE
+          SET dirty_seq = leaderboard_dirty.dirty_seq + 1;
+      END;
+      CREATE TRIGGER tr_saves_lb_dirty_upd
+      AFTER UPDATE OF payload_json, version, player_name, pearls, badge_count, updated_at ON saves
+      BEGIN
+        INSERT INTO leaderboard_dirty (user_id, slot_index, dirty_seq)
+        VALUES (NEW.user_id, NEW.slot_index, 1)
+        ON CONFLICT(user_id, slot_index) DO UPDATE
+          SET dirty_seq = leaderboard_dirty.dirty_seq + 1;
+      END;
+      CREATE TRIGGER tr_saves_lb_dirty_del
+      AFTER DELETE ON saves
+      BEGIN
+        INSERT INTO leaderboard_dirty (user_id, slot_index, dirty_seq)
+        VALUES (OLD.user_id, OLD.slot_index, 1)
+        ON CONFLICT(user_id, slot_index) DO UPDATE
+          SET dirty_seq = leaderboard_dirty.dirty_seq + 1;
+      END;
     `);
 
     // Idempotent online migration for Wave 1B binary delta save dual-write columns + persistent invalidation trigger
@@ -1976,6 +2038,14 @@ export class AppDatabase {
     return 'active';
   }
 
+  private assertSessionHashActiveInTx(tokenHash: string | undefined, userId: number): void {
+    if (!tokenHash) return;
+    const state = this.checkSessionHashInTx(tokenHash, userId);
+    if (state !== 'active') {
+      throw new SessionAuthError(state === 'replaced' ? 'SESSION_REPLACED' : 'UNAUTHORIZED');
+    }
+  }
+
   private hotCacheKey(userId: number, slotIndex: number): string {
     return `${userId}:${slotIndex}`;
   }
@@ -2048,6 +2118,8 @@ export class AppDatabase {
     snapshotBin: Uint8Array | null;
     stateHashHex: string | null;
     payloadJsonBytes?: number;
+    estimatedBytes?: number;
+    fromHotCache?: boolean;
   } {
     const hit = this.getVerifiedHotSaveCache(userId, slotIndex, meta);
     if (hit) {
@@ -2055,6 +2127,8 @@ export class AppDatabase {
         save: hit.save,
         snapshotBin: hit.payloadBin,
         stateHashHex: hit.stateHashHex,
+        estimatedBytes: hit.estimatedBytes,
+        fromHotCache: true,
       };
     }
     const row = this.db
@@ -2070,9 +2144,16 @@ export class AppDatabase {
     const payloadJsonBytes = Buffer.byteLength(row.payload_json, 'utf8');
     const bin = toUint8Array(row.payload_bin);
     if (bin && bin.byteLength > 0) {
-      const decoded = decodeSnapshot(bin);
-      const stateHashHex = row.state_hash || decoded.stateHashHex;
-      return { save: decoded.save, snapshotBin: bin, stateHashHex, payloadJsonBytes };
+      try {
+        const decoded = decodeSnapshot(bin);
+        const stateHashHex = row.state_hash || decoded.stateHashHex;
+        return { save: decoded.save, snapshotBin: bin, stateHashHex, payloadJsonBytes };
+      } catch (err) {
+        const errCode = err instanceof MalformedFrameError ? err.code : 'DECODE_FAILED';
+        console.warn(
+          `[snjlw-save-bin-fallback] slot=${slotIndex} ver=${meta.version} code=${errCode} binBytes=${bin.byteLength}`,
+        );
+      }
     }
     const save = JSON.parse(row.payload_json) as SaveSlot;
     try {
@@ -2277,7 +2358,14 @@ export class AppDatabase {
     if (!meta) return null;
 
     const loaded = this.tryLoadSlotMaterialized(userId, slotIndex, meta);
-    if (meta.has_bin === 1 && meta.state_hash && loaded.snapshotBin && loaded.stateHashHex) {
+    if (
+      !loaded.fromHotCache &&
+      meta.has_bin === 1 &&
+      meta.state_hash &&
+      loaded.snapshotBin &&
+      loaded.stateHashHex &&
+      loaded.stateHashHex === meta.state_hash
+    ) {
       this.setHotSaveCache(userId, slotIndex, {
         version: meta.version,
         rowRev: meta.row_rev,
@@ -2285,7 +2373,9 @@ export class AppDatabase {
         stateHashHex: loaded.stateHashHex,
         payloadBin: loaded.snapshotBin,
         save: loaded.save,
-        estimatedBytes: estimateHotSaveBytes(loaded.snapshotBin, loaded.save, loaded.payloadJsonBytes),
+        estimatedBytes:
+          loaded.estimatedBytes ??
+          estimateHotSaveBytes(loaded.snapshotBin, loaded.save, loaded.payloadJsonBytes),
       });
     }
     return {
@@ -3129,10 +3219,7 @@ export class AppDatabase {
   ): boolean {
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      if (opts?.sessionTokenHash && this.checkSessionHashInTx(opts.sessionTokenHash, userId) !== 'active') {
-        this.db.exec('ROLLBACK');
-        return false;
-      }
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, userId);
       const row = this.db
         .prepare('SELECT version, updated_at, payload_json FROM saves WHERE user_id = ? AND slot_index = ?')
         .get(userId, slotIndex) as SaveFullRow | undefined;
@@ -3579,6 +3666,7 @@ export class AppDatabase {
     quwanId: string | null,
     preferredSlotIndex?: 0 | 1 | 2,
     selectedVersion?: number,
+    opts?: { sessionTokenHash?: string },
   ): ClaimPlayerMailWithSaveCreditResult | { error: 'SLOT_EMPTY' } | null {
     if (!Number.isInteger(mailId) || mailId <= 0 || !Number.isInteger(userId) || userId <= 0) {
       return null;
@@ -3588,6 +3676,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, userId);
       assertSlotEffect(this.db, userId, preferredSlotIndex, selectedVersion);
       const info = this.db
         .prepare(
@@ -3718,7 +3807,7 @@ export class AppDatabase {
     userId: number,
     quwanId: string | null,
     refKey: MilestoneMailRefKey,
-    opts?: { title?: string; body?: string },
+    opts?: { title?: string; body?: string; sessionTokenHash?: string },
   ): { mail: PlayerMailRecord; newlyCreated: boolean } {
     const tpl = MILESTONE_MAIL_TEMPLATES[refKey];
     const nowIso = new Date(this.now()).toISOString();
@@ -3734,6 +3823,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, userId);
       const info = this.db
         .prepare(
           `
@@ -3828,6 +3918,7 @@ export class AppDatabase {
     slotIndex: 0 | 1 | 2,
     items: StartUserTimerInput[],
     selectedVersion?: number,
+    opts?: { sessionTokenHash?: string },
   ): { serverTime: number; timers: ServerTimerRecord[] } {
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -3857,6 +3948,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, userId);
       assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
       const timers: ServerTimerRecord[] = [];
       for (const item of capped) {
@@ -3893,6 +3985,7 @@ export class AppDatabase {
     kind: ServerTimerKind,
     refKey: string,
     selectedVersion?: number,
+    opts?: { sessionTokenHash?: string },
   ): ClaimUserTimerResult {
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -3916,6 +4009,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, userId);
       assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
       const row = selectStmt.get(userId, slotIndex, kind, cleanRefKey) as UserTimerRow | undefined;
       if (!row) {
@@ -3995,6 +4089,7 @@ export class AppDatabase {
     slotIndex: 0 | 1 | 2,
     items: Array<{ kind: ServerTimerKind; refKey: string }>,
     selectedVersion?: number,
+    opts?: { sessionTokenHash?: string },
   ): BatchClaimUserTimersResult {
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -4016,6 +4111,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, userId);
       assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
       for (const item of capped) {
         const cleanRefKey = sanitizeTimerRefKey(item.refKey);
@@ -4073,6 +4169,7 @@ export class AppDatabase {
     kind: 'farm_plot' | 'egg_hatch',
     refKey: string,
     selectedVersion?: number,
+    opts?: { sessionTokenHash?: string },
   ): SpeedupUserTimerResult {
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -4096,6 +4193,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, userId);
       assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
       const row = selectTimerStmt.get(userId, slotIndex, kind, cleanRefKey) as
         | UserTimerRow
@@ -4193,11 +4291,13 @@ export class AppDatabase {
     kind: ServerTimerKind,
     refKey: string,
     selectedVersion?: number,
+    opts?: { sessionTokenHash?: string },
   ): void {
     const cleanRefKey = sanitizeTimerRefKey(refKey);
     if (!cleanRefKey) return;
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, userId);
       assertSlotEffect(this.db, userId, slotIndex, selectedVersion);
       this.db.prepare(`
         DELETE FROM user_timers
@@ -4579,7 +4679,11 @@ export class AppDatabase {
     return readCount(row?.cnt);
   }
 
-  requestFriend(fromUserId: number, targetQuwanId: string): RequestFriendResult {
+  requestFriend(
+    fromUserId: number,
+    targetQuwanId: string,
+    opts?: { sessionTokenHash?: string },
+  ): RequestFriendResult {
     const qidCheck = validateQuwanId(targetQuwanId);
     if (!qidCheck.ok) {
       return {
@@ -4623,6 +4727,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, fromUserId);
       const existing = this.db
         .prepare(
           'SELECT id, requester_id, status FROM friendships WHERE user_low_id = ? AND user_high_id = ? LIMIT 1',
@@ -4715,6 +4820,7 @@ export class AppDatabase {
     userId: number,
     requesterQuwanId: string,
     accept: boolean,
+    opts?: { sessionTokenHash?: string },
   ): RespondFriendRequestResult {
     const qidCheck = validateQuwanId(requesterQuwanId);
     if (!qidCheck.ok) {
@@ -4750,6 +4856,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, userId);
       const existing = this.db
         .prepare(
           `
@@ -4943,6 +5050,7 @@ export class AppDatabase {
     action: 'water_farm' | 'like_home',
     serverDate: string,
     selectedVersion?: number,
+    opts?: { sessionTokenHash?: string },
   ): BlessFriendHomeResult {
     const qidCheck = validateQuwanId(hostQuwanId);
     if (!qidCheck.ok) {
@@ -4986,6 +5094,7 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionHashActiveInTx(opts?.sessionTokenHash, visitorUserId);
       assertSlotEffect(this.db, visitorUserId, visitorSlotIndex, selectedVersion);
       const existing = this.db
         .prepare(
@@ -5264,7 +5373,13 @@ export class AppDatabase {
 
   private syncDirtyLeaderboardScores(): void {
     const pickDirtyStmt = this.db.prepare(
-      'SELECT user_id, slot_index FROM leaderboard_dirty LIMIT ?',
+      `
+      SELECT user_id, slot_index, dirty_seq
+      FROM leaderboard_dirty
+      WHERE user_id > ? OR (user_id = ? AND slot_index > ?)
+      ORDER BY user_id ASC, slot_index ASC
+      LIMIT ?
+    `,
     );
     const loadStmt = this.db.prepare(`
       SELECT
@@ -5278,25 +5393,38 @@ export class AppDatabase {
       WHERE s.user_id = ? AND s.slot_index = ?
       LIMIT 1
     `);
+    const readSeqStmt = this.db.prepare(
+      'SELECT dirty_seq FROM leaderboard_dirty WHERE user_id = ? AND slot_index = ? LIMIT 1',
+    );
     const delLbStmt = this.db.prepare(
       'DELETE FROM leaderboard_scores WHERE user_id = ? AND slot_index = ?',
     );
     const clearDirtyStmt = this.db.prepare(
-      'DELETE FROM leaderboard_dirty WHERE user_id = ? AND slot_index = ?',
+      'DELETE FROM leaderboard_dirty WHERE user_id = ? AND slot_index = ? AND dirty_seq <= ?',
     );
 
+    let lastUserId = -1;
+    let lastSlotIndex = -1;
     for (;;) {
-      const dirty = pickDirtyStmt.all(LEADERBOARD_BACKFILL_BATCH_SIZE) as Array<{
+      const dirty = pickDirtyStmt.all(
+        lastUserId,
+        lastUserId,
+        lastSlotIndex,
+        LEADERBOARD_BACKFILL_BATCH_SIZE,
+      ) as Array<{
         user_id: number;
         slot_index: number;
+        dirty_seq: number;
       }>;
       if (dirty.length === 0) return;
 
       for (const pair of dirty) {
-        const { user_id: userId, slot_index: slotIndex } = pair;
+        const { user_id: userId, slot_index: slotIndex, dirty_seq: dirtySeq } = pair;
+        lastUserId = userId;
+        lastSlotIndex = slotIndex;
         if (slotIndex !== 0 && slotIndex !== 1 && slotIndex !== 2) {
           delLbStmt.run(userId, slotIndex);
-          clearDirtyStmt.run(userId, slotIndex);
+          clearDirtyStmt.run(userId, slotIndex, dirtySeq);
           continue;
         }
         const row = loadStmt.get(userId, slotIndex) as
@@ -5308,35 +5436,56 @@ export class AppDatabase {
               payload_json: string;
             }
           | undefined;
-        if (!row) {
-          delLbStmt.run(userId, slotIndex);
-          clearDirtyStmt.run(userId, slotIndex);
-          continue;
-        }
-        let parsed: SaveSlot | null = null;
+
+        this.db.exec('BEGIN IMMEDIATE');
         try {
-          const raw = JSON.parse(row.payload_json) as unknown;
-          if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-            parsed = raw as SaveSlot;
+          const curDirty = readSeqStmt.get(userId, slotIndex) as { dirty_seq: number } | undefined;
+          if (curDirty && curDirty.dirty_seq > dirtySeq) {
+            // A concurrent writer updated saves after our snapshot read: preserve newer dirty_seq and never overwrite with stale data.
+            this.db.exec('COMMIT');
+            continue;
           }
-        } catch {
-          parsed = null;
+          if (!row) {
+            delLbStmt.run(userId, slotIndex);
+            clearDirtyStmt.run(userId, slotIndex, dirtySeq);
+            this.db.exec('COMMIT');
+            continue;
+          }
+          let parsed: SaveSlot | null = null;
+          try {
+            const raw = JSON.parse(row.payload_json) as unknown;
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+              parsed = raw as SaveSlot;
+            }
+          } catch {
+            parsed = null;
+          }
+          if (!parsed) {
+            delLbStmt.run(userId, slotIndex);
+            clearDirtyStmt.run(userId, slotIndex, dirtySeq);
+            this.db.exec('COMMIT');
+            continue;
+          }
+          upsertLeaderboardScoreInDb(
+            this.db,
+            userId,
+            slotIndex,
+            row.version,
+            row.quwan_id,
+            row.display_name,
+            parsed,
+            row.updated_at,
+            dirtySeq,
+          );
+          this.db.exec('COMMIT');
+        } catch (err) {
+          try {
+            this.db.exec('ROLLBACK');
+          } catch {
+            // ignore rollback error
+          }
+          throw err;
         }
-        if (!parsed) {
-          delLbStmt.run(userId, slotIndex);
-          clearDirtyStmt.run(userId, slotIndex);
-          continue;
-        }
-        upsertLeaderboardScoreInDb(
-          this.db,
-          userId,
-          slotIndex,
-          row.version,
-          row.quwan_id,
-          row.display_name,
-          parsed,
-          row.updated_at,
-        );
       }
 
       if (dirty.length < LEADERBOARD_BACKFILL_BATCH_SIZE) return;

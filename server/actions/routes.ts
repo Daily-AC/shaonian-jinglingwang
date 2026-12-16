@@ -37,6 +37,12 @@ export interface ActionsRouteDeps {
    * If unauthenticated or replaced, writes the `401` response and returns `null`.
    */
   requireAuthUser: (req: http.IncomingMessage, res: http.ServerResponse) => AuthUser | null;
+  recheckAuthUser?: (
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    initialUserId: number,
+  ) => AuthUser | null;
+  getSessionTokenHash?: (req: http.IncomingMessage) => string | undefined;
   sendJson?: ActionsJsonSender;
   maxBodyBytes?: number;
 }
@@ -297,7 +303,9 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
     try {
       const body = await readJsonObjectBody(req, maxBodyBytes);
       // Re-verify session after body upload so a session invalidated mid-upload cannot mutate saves.
-      const activeUser = requireAuthUser(req, res);
+      const activeUser = deps.recheckAuthUser
+        ? deps.recheckAuthUser(req, res, user.id)
+        : requireAuthUser(req, res);
       if (!activeUser) return true;
       if (activeUser.id !== user.id) {
         sendJson(res, 401, {
@@ -307,7 +315,9 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
         return true;
       }
       const base = parseBaseRequest(body);
+      const sessionTokenHash = deps.getSessionTokenHash?.(req);
 
+      return engine.withSessionTokenHash(sessionTokenHash, () => {
       switch (pathname) {
         case '/api/actions/festival/photo':
         case '/api/actions/festival/play': {
@@ -523,6 +533,7 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
         default:
           return false;
       }
+      });
     } catch (err) {
       sendActionError(sendJson, res, err);
       return true;

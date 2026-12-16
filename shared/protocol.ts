@@ -12,6 +12,7 @@ import type {
   StatStages,
   StatusEffect,
   SummonOffer,
+  V4SaveExtension,
   WeatherType,
 } from '../src/data/types.ts';
 
@@ -120,6 +121,11 @@ export interface AuthoritativeOverrides {
   windchimeFestival?: string | boolean | number | null;
   v4RiftClaimedMask?: number;
   v4QolCampLastClaimAt?: number;
+  /** Full restored subtrees when client submitted missing/partial v4/rift/qol/camp structures */
+  v4?: V4SaveExtension;
+  v4Rift?: V4SaveExtension['rift'];
+  v4Qol?: V4SaveExtension['qol'];
+  v4QolCamp?: V4SaveExtension['qol']['camp'];
 }
 
 export interface GetSaveResponse {
@@ -834,7 +840,7 @@ export function parseSlotIndex(raw: unknown): 0 | 1 | 2 | null {
   return null;
 }
 
-const MAX_SAVE_CONTAINER_ITEMS = 16_384;
+export const MAX_SAVE_CONTAINER_ITEMS = 16_384;
 
 function isPlainRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);

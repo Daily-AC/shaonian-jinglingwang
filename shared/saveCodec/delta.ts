@@ -314,7 +314,7 @@ function writePetPatchFields(w: BinWriter, mask: number, next: SpriteInstance, d
     if (next.nickname === undefined) w.u8(0);
     else {
       w.u8(1);
-      w.str(next.nickname);
+      w.str(next.nickname, 64);
     }
   }
   if ((mask & PET_BIT_LEVEL) !== 0) w.uvarint(normZero(next.level), 10000);
@@ -378,14 +378,14 @@ function writePetPatchFields(w: BinWriter, mask: number, next: SpriteInstance, d
     if (next.caughtMap === undefined) w.u8(0);
     else {
       w.u8(1);
-      w.str(next.caughtMap);
+      w.str(next.caughtMap, 128);
     }
   }
   if ((mask & PET_BIT_CAUGHT_DATE) !== 0) {
     if (next.caughtDate === undefined) w.u8(0);
     else {
       w.u8(1);
-      w.str(next.caughtDate);
+      w.str(next.caughtDate, 64);
     }
   }
   if ((mask & PET_BIT_RF) !== 0) {
@@ -599,10 +599,10 @@ function buildDeltaOpsPayload(
     writeVal();
     opCount++;
   };
-  if (base.playerName !== next.playerName) emitMeta(META_PLAYER_NAME, () => w.str(next.playerName));
+  if (base.playerName !== next.playerName) emitMeta(META_PLAYER_NAME, () => w.str(next.playerName, 128));
   if (base.gender !== next.gender) emitMeta(META_GENDER, () => w.u8(next.gender === 'F' ? 1 : 0));
-  if (base.serverName !== next.serverName) emitMeta(META_SERVER_NAME, () => w.str(next.serverName));
-  if (base.followUid !== next.followUid) emitMeta(META_FOLLOW_UID, () => w.str(next.followUid));
+  if (base.serverName !== next.serverName) emitMeta(META_SERVER_NAME, () => w.str(next.serverName, 128));
+  if (base.followUid !== next.followUid) emitMeta(META_FOLLOW_UID, () => w.str(next.followUid, 128));
   if (base.starterId !== next.starterId) emitMeta(META_STARTER_ID, () => dict.encodeSpecies(w, next.starterId));
   if (base.equippedCostumeId !== next.equippedCostumeId) {
     emitMeta(META_EQUIPPED_COSTUME, () => dict.costumes.encode(w, next.equippedCostumeId));
@@ -616,7 +616,7 @@ function buildDeltaOpsPayload(
   if (normZero(base.version) !== normZero(next.version)) {
     emitMeta(META_VERSION, () => w.uvarint(normZero(next.version), 65535));
   }
-  if (base.quwanId !== next.quwanId) emitMeta(META_QUWAN_ID, () => w.str(next.quwanId));
+  if (base.quwanId !== next.quwanId) emitMeta(META_QUWAN_ID, () => w.str(next.quwanId, 64));
   if (base.createdAt !== next.createdAt) emitMeta(META_CREATED_AT, () => w.isoTime(next.createdAt));
 
   // 5 & 6. Dex sets
@@ -687,7 +687,7 @@ function buildDeltaOpsPayload(
       if (!nextPartyUids.has(p.uid) && !nextStorageUids.has(p.uid)) {
         w.u8(OP_PET_REMOVE);
         w.u8(0);
-        w.str(p.uid);
+        w.str(p.uid, 128);
         opCount++;
         const idx = simParty.indexOf(p.uid);
         if (idx >= 0) simParty.splice(idx, 1);
@@ -697,7 +697,7 @@ function buildDeltaOpsPayload(
       if (!nextPartyUids.has(p.uid) && !nextStorageUids.has(p.uid)) {
         w.u8(OP_PET_REMOVE);
         w.u8(1);
-        w.str(p.uid);
+        w.str(p.uid, 128);
         opCount++;
         const idx = simStorage.indexOf(p.uid);
         if (idx >= 0) simStorage.splice(idx, 1);
@@ -714,7 +714,7 @@ function buildDeltaOpsPayload(
         w.u8(OP_PET_MOVE);
         w.u8(1);
         w.u8(0);
-        w.str(p.uid);
+        w.str(p.uid, 128);
         w.uvarint(i);
         writePetPatchFields(w, patchMask, p, dict);
         opCount++;
@@ -732,7 +732,7 @@ function buildDeltaOpsPayload(
         w.u8(OP_PET_MOVE);
         w.u8(0);
         w.u8(1);
-        w.str(p.uid);
+        w.str(p.uid, 128);
         w.uvarint(i);
         writePetPatchFields(w, patchMask, p, dict);
         opCount++;
@@ -766,7 +766,7 @@ function buildDeltaOpsPayload(
           if (patchMask !== 0) {
             w.u8(OP_PET_PATCH);
             w.u8(colId);
-            w.str(np.uid);
+            w.str(np.uid, 128);
             writePetPatchFields(w, patchMask, np, dict);
             opCount++;
           }
@@ -779,7 +779,7 @@ function buildDeltaOpsPayload(
         w.u8(OP_PET_REORDER);
         w.u8(colId);
         w.uvarint(nextList.length);
-        for (const p of nextList) w.str(p.uid);
+        for (const p of nextList) w.str(p.uid, 128);
         opCount++;
       }
     };
@@ -818,9 +818,9 @@ function buildDeltaOpsPayload(
   };
   diffStrArr(ARR_CHARM_INVENTORY, base.charmInventory, next.charmInventory, (s) => dict.charms.encode(w, s));
   diffStrArr(ARR_OWNED_COSTUMES, base.ownedCostumes, next.ownedCostumes, (s) => dict.costumes.encode(w, s));
-  diffStrArr(ARR_BADGES, base.badges, next.badges, (s) => w.str(s));
-  diffStrArr(ARR_COMPLETED_QUESTS, base.completedQuests, next.completedQuests, (s) => w.str(s));
-  diffStrArr(ARR_FOUND_EASTER_EGGS, base.foundEasterEggs, next.foundEasterEggs, (s) => w.str(s));
+  diffStrArr(ARR_BADGES, base.badges, next.badges, (s) => w.str(s, 128));
+  diffStrArr(ARR_COMPLETED_QUESTS, base.completedQuests, next.completedQuests, (s) => w.str(s, 128));
+  diffStrArr(ARR_FOUND_EASTER_EGGS, base.foundEasterEggs, next.foundEasterEggs, (s) => w.str(s, 128));
 
   // 10. Flags keyed map diff
   if (base.flags !== next.flags) {
@@ -838,11 +838,11 @@ function buildDeltaOpsPayload(
       w.u8(OP_FLAGS_PATCH);
       w.uvarint(setEntries.length);
       for (const [k, v] of setEntries) {
-        w.str(k);
+        w.str(k, 256);
         encodeTlv(w, v);
       }
       w.uvarint(delKeys.length);
-      for (const k of delKeys) w.str(k);
+      for (const k of delKeys) w.str(k, 256);
       opCount++;
     }
   }
@@ -950,11 +950,11 @@ function buildDeltaOpsPayload(
       w.u8(OP_UNKNOWN_ROOT_PATCH);
       w.uvarint(setEntries.length);
       for (const [k, v] of setEntries) {
-        w.str(k);
+        w.str(k, 256);
         encodeTlv(w, v);
       }
       w.uvarint(delKeys.length);
-      for (const k of delKeys) w.str(k);
+      for (const k of delKeys) w.str(k, 256);
       opCount++;
     }
   }

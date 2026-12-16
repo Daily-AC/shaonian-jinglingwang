@@ -58,6 +58,7 @@ import {
   rollHunt3Tier,
   summonCircleExpCap,
 } from '../../src/engine/core.ts';
+import { MAX_SAVE_CONTAINER_ITEMS, validateSaveSlotPayload } from '../../shared/protocol.ts';
 import type {
   AuthoritativeActionResponse,
   GachaConstellationDrawRequest,
@@ -612,6 +613,7 @@ export class AuthoritativeActionsEngine {
   private readonly rawDb: DatabaseSync;
   private readonly quotaStore: QuotaStore;
   private readonly now: () => number;
+  private activeSessionTokenHash: string | undefined = undefined;
 
   private readonly stmtGetSave: StatementSync;
   private readonly stmtUpdateSave: StatementSync;
@@ -667,6 +669,32 @@ export class AuthoritativeActionsEngine {
     `);
   }
 
+  withSessionTokenHash<T>(tokenHash: string | undefined, fn: () => T): T {
+    const prev = this.activeSessionTokenHash;
+    this.activeSessionTokenHash = tokenHash;
+    try {
+      return fn();
+    } finally {
+      this.activeSessionTokenHash = prev;
+    }
+  }
+
+  private assertSessionActiveInTx(userId: number, nowMs: number): void {
+    const tokenHash = this.activeSessionTokenHash;
+    if (!tokenHash) return;
+    const row = this.rawDb
+      .prepare('SELECT user_id, expires_at, replaced_at FROM sessions WHERE token_hash = ? LIMIT 1')
+      .get(tokenHash) as
+      | { user_id: number; expires_at: string; replaced_at: string | null }
+      | undefined;
+    if (!row || Date.parse(row.expires_at) <= nowMs) {
+      throw new ActionError(401, 'UNAUTHORIZED', '请先登录账号');
+    }
+    if (row.replaced_at !== null || row.user_id !== userId) {
+      throw new ActionError(401, 'SESSION_REPLACED', '你的账号已在另一处登录，当前连接已断开');
+    }
+  }
+
   private readQuotasInTx(): QuotaConfigMap {
     const row = this.stmtGetConfig.get(QUOTA_RUNTIME_CONFIG_KEY) as RuntimeConfigRow | undefined;
     if (!row) return cloneDefaultQuotaConfig();
@@ -715,6 +743,7 @@ export class AuthoritativeActionsEngine {
 
     this.rawDb.exec('BEGIN IMMEDIATE');
     try {
+      this.assertSessionActiveInTx(userId, nowMs);
       const row = this.stmtGetSave.get(userId, slotIndex) as SaveRow | undefined;
       const retired = retiredSlotVersion(this.rawDb, userId, slotIndex);
       if (retired > 0 && (!row || (expectedVersion ?? 0) <= retired)) {
@@ -847,6 +876,11 @@ export class AuthoritativeActionsEngine {
       actionResult = mutate(ctx);
 
       save.updatedAt = nowIso;
+      const validated = validateSaveSlotPayload(save, slotIndex);
+      if (!validated.ok) {
+        throw new ActionError(400, 'INVALID_SAVE', validated.error);
+      }
+
       nextVersion = row.version + 1;
       const pearls = Math.max(0, Math.floor(save.pearls));
       const badgeCount = Array.isArray(save.badges) ? save.badges.length : 0;
@@ -1089,10 +1123,18 @@ export class AuthoritativeActionsEngine {
           );
         }
 
-        save.stamps -= offer.stamps;
         if (offer.kind === 'charm') {
+          if (save.charmInventory.length >= MAX_SAVE_CONTAINER_ITEMS) {
+            throw new ActionError(
+              400,
+              'CHARM_INVENTORY_FULL',
+              '护符背包已经满啦，请先清理后再兑换哦！',
+            );
+          }
+          save.stamps -= offer.stamps;
           save.charmInventory.push(offer.targetId);
         } else {
+          save.stamps -= offer.stamps;
           save.items[offer.targetId] = (save.items[offer.targetId] ?? 0) + offer.count;
         }
 
