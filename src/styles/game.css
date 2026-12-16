@@ -3751,10 +3751,8 @@
   100% { opacity: 1; transform: scaleX(1); }
 }
 @keyframes rainbowCrownShimmer {
-  0%   { filter: drop-shadow(0 0 4px #FF5EC4) hue-rotate(0deg) brightness(1.05); }
-  33%  { filter: drop-shadow(0 0 6px #4CE8FF) hue-rotate(120deg) brightness(1.18); }
-  66%  { filter: drop-shadow(0 0 6px #FFE14D) hue-rotate(240deg) brightness(1.12); }
-  100% { filter: drop-shadow(0 0 4px #FF5EC4) hue-rotate(360deg) brightness(1.05); }
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.9; }
+  50% { transform: scale(1.08) rotate(6deg); opacity: 1; }
 }
 @keyframes battleShutterWipe {
   0%   { transform: translateX(-100%) skewX(-12deg); opacity: 1; }
@@ -3882,8 +3880,8 @@
   50% { transform: scale(1.12); opacity: 0.55; }
 }
 @keyframes spotlightPulse {
-  0%, 100% { box-shadow: 0 0 0 3px #FFE85E, 0 0 18px rgba(255, 224, 90, 0.85); }
-  50% { box-shadow: 0 0 0 6px #FFF6B0, 0 0 28px rgba(255, 224, 90, 1); }
+  0%, 100% { transform: scale(1); opacity: 0.86; }
+  50% { transform: scale(1.04); opacity: 1; }
 }
 @keyframes stampSlam {
   0% { opacity: 0; transform: scale(2.6) rotate(-22deg); }
@@ -3918,8 +3916,8 @@
   100% { opacity: 0; transform: translateX(-50%) scaleY(0.2) translateY(-14px); }
 }
 @keyframes evoGridScroll {
-  from { background-position: 0 0; }
-  to { background-position: 48px 48px; }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(48px, 48px, 0); }
 }
 
 /* ==========================================================================
@@ -4260,8 +4258,8 @@
   color: #FFF7B0;
 }
 @keyframes j92MegaPulse {
-  0%, 100% { filter: drop-shadow(0 0 3px rgba(250, 204, 21, 0.55)); }
-  50% { filter: drop-shadow(0 0 9px rgba(250, 204, 21, 0.95)); }
+  0%, 100% { transform: scale(1); opacity: 0.88; }
+  50% { transform: scale(1.05); opacity: 1; }
 }
 .j92-medallion.is-mega img {
   animation: j92MegaPulse 1.8s ease-in-out infinite;

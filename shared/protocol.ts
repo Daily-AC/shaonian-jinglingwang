@@ -298,6 +298,7 @@ export interface TelemetryEventInput {
 
 export interface TelemetryBatchRequest {
   sessionId: string;
+  buildId?: string | null;
   events: TelemetryEventInput[];
 }
 

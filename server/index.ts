@@ -1,5 +1,14 @@
 import path from 'node:path';
 import { createAppServer } from './app.ts';
+import { scrubOpsText } from './ops/spool.ts';
+
+process.on('uncaughtExceptionMonitor', (err) => {
+  console.error('[snjlw-fatal] uncaughtException:', scrubOpsText(err?.message ?? String(err), 240));
+});
+process.on('unhandledRejection', (reason) => {
+  const msg = reason instanceof Error ? reason.message : String(reason);
+  console.error('[snjlw-fatal] unhandledRejection:', scrubOpsText(msg, 240));
+});
 
 const port = Number(process.env.PORT ?? 8795);
 const host = process.env.BIND ?? process.env.HOST ?? '127.0.0.1';

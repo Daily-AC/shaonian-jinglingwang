@@ -94,6 +94,8 @@ export interface OpsSummaryOptions {
   /** Optional collector whose pending samples will be flushed before reading (when `flushPending !== false`). */
   collector?: OpsMetricsCollector;
   flushPending?: boolean;
+  /** Container memory limit in MB used to calibrate OOM thresholds (default 384). */
+  memLimitMb?: number;
   /** Clock provider for deterministic testing. */
   now?: () => number;
 }
@@ -1001,10 +1003,18 @@ export function buildOpsSummary(
   const hasAny5xx = routePerf.some((r) => r.err5xx > 0);
   const hasSlowP95 = routePerf.some((r) => r.p95Ms > 300);
 
+  // Calibrated OOM thresholds for 384m container (P1 >= 280M degraded, P0 >= 330M critical)
+  // or 256m container (P1 >= 180M, P0 >= 220M), replacing legacy unreachable 512M threshold.
+  const envMemLimit = Number(process.env.SNJLW_MEM_LIMIT_MB ?? 384);
+  const memLimitMb =
+    options.memLimitMb ?? (Number.isFinite(envMemLimit) && envMemLimit > 0 ? envMemLimit : 384);
+  const oomP1Mb = memLimitMb <= 256 ? 180 : 280;
+  const oomP0Mb = memLimitMb <= 256 ? 220 : 330;
+
   let status: OpsHealthSummary['status'] = 'healthy';
-  if (hasCritical5xx || rssMb > 512) {
+  if (hasCritical5xx || rssMb >= oomP0Mb) {
     status = 'critical';
-  } else if (rssMb > 256 || hasSlowP95 || hasAny5xx || slowQueries.length > 0) {
+  } else if (rssMb >= oomP1Mb || hasSlowP95 || hasAny5xx || slowQueries.length > 0) {
     status = 'degraded';
   }
 

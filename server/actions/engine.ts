@@ -5,6 +5,7 @@ import {
   type FestivalPlay, type FestivalResult, type FestivalPhoto,
 } from '../../shared/festival.ts';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import { syncLeaderboardScoreRow } from '../db.ts';
 import { RETIRED_SLOT_MESSAGE, retiredSlotVersion } from '../slotVersions.ts';
 import {
   ALL_SPECIES,
@@ -860,6 +861,7 @@ export class AuthoritativeActionsEngine {
         userId,
         slotIndex,
       );
+      syncLeaderboardScoreRow(this.rawDb, userId, slotIndex, nextVersion, save, nowIso);
 
       this.rawDb.exec('COMMIT');
       savedCopy = save;

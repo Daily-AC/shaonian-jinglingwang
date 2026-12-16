@@ -899,6 +899,16 @@ export class AudioEngine {
     }, 35);
   }
 
+  /** Defer BGM download until first user gesture so cold Splash boot downloads zero MP3 files. */
+  public queueBgmUntilGesture(track: MusicTrackId): void {
+    if (this.currentTrack === track) return;
+    if (this.warmedBgmRequested) {
+      this.playBgm(track);
+      return;
+    }
+    this.pendingTrack = track;
+  }
+
   /** 平滑淡入淡出切换 BGM 曲风（优先播放原声母带 MP3，失败自动无感回退合成器） */
   public playBgm(track: MusicTrackId, fadeSec = 0.45): void {
     this.playBgmInternal(track, fadeSec, false);

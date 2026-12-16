@@ -93,6 +93,7 @@ async function startTempServer() {
     port: PORT,
     host: HOST,
     rateLimitMax: 500,
+    telemetrySink: process.env.SNJLW_TELEMETRY_SINK === 'spool' ? 'spool' : 'sqlite',
   });
   activeApp = app;
   await app.listen(PORT, HOST);

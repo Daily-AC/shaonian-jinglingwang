@@ -14,6 +14,11 @@ import {
 import { SPECIES, getSpriteAssetPath } from '../data/sprites.ts';
 import { predecodeImage } from './assetCache.ts';
 import {
+  notifySwAssetVersion,
+  registerAssetServiceWorker as registerSwCore,
+  type RegisterSwOptions,
+} from '../utils/swRegister.ts';
+import {
   ASSET_VERSION,
   assetUrl,
   extractCanonicalAssetPath,
@@ -27,8 +32,8 @@ import {
 export interface AssetManifestEntry {
   path: string; // canonical './assets/...'
   bytes: number;
-  pack: 'boot' | 'multiplayer' | 'video';
-  group: 'ui' | 'items' | 'npcs' | 'costumes' | 'maps' | 'sprites' | 'audio' | 'video';
+  pack: 'boot' | 'multiplayer' | 'video' | 'ondemand';
+  group: 'ui' | 'items' | 'npcs' | 'costumes' | 'maps' | 'sprites' | 'audio' | 'video' | 'v2';
 }
 
 export interface AssetManifest {
@@ -39,6 +44,7 @@ export interface AssetManifest {
     boot: { count: number; bytes: number };
     multiplayer: { count: number; bytes: number };
     video: { count: number; bytes: number };
+    ondemand?: { count: number; bytes: number };
   };
   entries: AssetManifestEntry[];
 }
@@ -126,7 +132,6 @@ const FALLBACK_MIME_BY_EXT: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-let swRegisterPromise: Promise<boolean> | null = null;
 let cachedManifest: AssetManifest | null = null;
 let manifestLoadPromise: Promise<AssetManifest | null> | null = null;
 let cacheVerifyStarted = false;
@@ -141,17 +146,6 @@ function nowMs(): number {
 
 function isCacheStorageSupported(): boolean {
   return typeof window !== 'undefined' && typeof window.caches !== 'undefined' && typeof window.caches.open === 'function';
-}
-
-function isSecureSwOrigin(): boolean {
-  if (typeof window === 'undefined' || !window.location) return false;
-  const { protocol, hostname } = window.location;
-  return (
-    protocol === 'https:' ||
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
-    hostname === '[::1]'
-  );
 }
 
 function getDefaultConcurrency(): number {
@@ -350,15 +344,6 @@ function inferFallbackMime(urlOrPath: string): string {
 
 function displayLabelForPath(canonPath: string): string {
   return canonPath.replace(/^\.\/assets\//, '');
-}
-
-function notifySwAssetVersion(version: string): void {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  try {
-    navigator.serviceWorker.controller?.postMessage({ type: 'SET_ASSET_VERSION', version });
-  } catch {
-    // ignore
-  }
 }
 
 function postSwMessageWithReply<T>(
@@ -580,42 +565,11 @@ function isDocumentHidden(): boolean {
 /**
  * Safely register `./sw.js` on HTTPS or localhost/127.0.0.1. Silent no-op when unsupported.
  */
-export function registerAssetServiceWorker(): Promise<boolean> {
-  if (swRegisterPromise) return swRegisterPromise;
-  if (
-    typeof window === 'undefined' ||
-    typeof navigator === 'undefined' ||
-    !('serviceWorker' in navigator) ||
-    !isSecureSwOrigin()
-  ) {
-    return Promise.resolve(false);
-  }
-
-  swRegisterPromise = navigator.serviceWorker
-    .register('./sw.js', { updateViaCache: 'none' })
-    .then((reg) => {
-      try {
-        if (reg.waiting) {
-          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-        }
-        const version = cachedManifest?.version;
-        if (version) {
-          (reg.active ?? navigator.serviceWorker.controller)?.postMessage({
-            type: 'SET_ASSET_VERSION',
-            version,
-          });
-        }
-      } catch {
-        // ignore postMessage failures
-      }
-      return true;
-    })
-    .catch(() => {
-      swRegisterPromise = null;
-      return false;
-    });
-
-  return swRegisterPromise;
+export function registerAssetServiceWorker(opts?: RegisterSwOptions): Promise<boolean> {
+  return registerSwCore({
+    assetVersion: opts?.assetVersion ?? cachedManifest?.version ?? ASSET_VERSION,
+    allowedCdnOrigins: opts?.allowedCdnOrigins,
+  });
 }
 
 /**

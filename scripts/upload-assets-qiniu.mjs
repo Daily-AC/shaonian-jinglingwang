@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Optional helper: upload `public/assets/{maps,sprites,npcs,items,ui,audio,video}`
- * to an external static-media CDN (NEVER upload executable JS/CSS!).
+ * Optional helper: upload `public/assets/{maps,sprites,npcs,items,ui,audio,video,v2}`
+ * to an external static-media CDN (NEVER upload executable JS/CSS/HTML!).
  *
  * Required env vars:
  *   CDN_DOMAIN            e.g. https://cdn.example.com
@@ -27,7 +27,9 @@ if (!QINIU_SCRIPT || !CDN_DOMAIN) {
   console.error('Error: set QINIU_UPLOAD_SCRIPT and CDN_DOMAIN environment variables first.');
   process.exit(1);
 }
-const CATEGORIES = ['maps', 'sprites', 'npcs', 'items', 'ui', 'audio', 'video'];
+const CATEGORIES = ['maps', 'sprites', 'npcs', 'items', 'ui', 'audio', 'video', 'v2'];
+const FORBIDDEN_CDN_EXT_RE = /\.(?:js|mjs|cjs|css|html|htm|wasm|map|ts|tsx|sh)$/i;
+const ALLOWED_MEDIA_EXT_RE = /\.(?:webp|png|jpe?g|gif|mp3|m4a|ogg|mp4|woff2)$/i;
 
 function walkFiles(dir) {
   const out = [];
@@ -37,6 +39,12 @@ function walkFiles(dir) {
     if (entry.isDirectory()) {
       out.push(...walkFiles(full));
     } else if (entry.isFile() && !entry.name.startsWith('.')) {
+      if (FORBIDDEN_CDN_EXT_RE.test(entry.name)) {
+        throw new Error(`MEDIA_CDN_REDLINE_VIOLATION: refusing to upload non-media file ${full}`);
+      }
+      if (!ALLOWED_MEDIA_EXT_RE.test(entry.name)) {
+        continue;
+      }
       out.push(full);
     }
   }

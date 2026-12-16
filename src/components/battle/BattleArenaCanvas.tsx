@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import type { TerrainType, WeatherType } from '../../data/types.ts';
 import { getDecodedImage, predecodeImage } from '../../engine/assetCache.ts';
 import { getRenderDpr, HD_HEIGHT, HD_WIDTH } from '../../engine/stageScale.ts';
-import { getPerfSnapshot } from '../../engine/perfProfile.ts';
+import { getPerfSnapshot, subscribePerfProfile } from '../../engine/perfProfile.ts';
 import { resolveElementalVfxFamily } from './ElementalVfxBurst.tsx';
 import {
   LEFT_DISC,
@@ -462,9 +462,13 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
     let disposed = false;
     let lastTs = performance.now();
     let lastDrawTs = 0;
+    let perf = getPerfSnapshot();
+    const unsubPerf = subscribePerfProfile((next) => {
+      perf = next;
+    });
 
     const syncBuffer = () => {
-      const dpr = getRenderDpr();
+      const dpr = perf.effectiveDpr;
       const targetW = Math.round(HD_WIDTH * dpr);
       const targetH = Math.round(HD_HEIGHT * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -485,7 +489,6 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
     const drawFrame = (now: number) => {
       rafId = 0;
       if (disposed || document.hidden) return;
-      const perf = getPerfSnapshot();
       const minFrameMs = perf.targetFps < 55 ? 1000 / Math.max(15, perf.targetFps) - 1.5 : 0;
       if (minFrameMs > 0 && lastDrawTs > 0 && now - lastDrawTs < minFrameMs) {
         scheduleNext();
@@ -778,6 +781,7 @@ export const BattleArenaCanvas: React.FC<BattleArenaCanvasProps> = ({
     }
     return () => {
       disposed = true;
+      unsubPerf();
       document.removeEventListener('visibilitychange', onVisibility);
       if (rafId) window.cancelAnimationFrame(rafId);
     };

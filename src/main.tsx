@@ -1,6 +1,5 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { registerAssetServiceWorker } from './engine/assetPreloader.ts';
 import { getPerfSnapshot, initPerfProfile } from './engine/perfProfile.ts';
 import { opsBreadcrumbs, trackEvent } from './engine/telemetry.ts';
 import {
@@ -9,11 +8,14 @@ import {
   trackAssetFallback,
 } from './features/ops/trackers.ts';
 import {
+  ASSET_VERSION,
+  getAllowedMediaCdnOrigins,
   getAssetRouterSnapshot,
   initAssetRouter,
   setAssetTelemetryHooks,
 } from './utils/assetUrl.ts';
 import { initPwaInstallCapture } from './utils/pwaInstall.ts';
+import { registerAssetServiceWorker } from './utils/swRegister.ts';
 
 function isV2CleanRoomRequested(): boolean {
   if (import.meta.env.VITE_LAB_PUBLIC === '1' && import.meta.env.VITE_PROD_LOCKDOWN !== '1') {
@@ -113,7 +115,10 @@ async function bootstrap(): Promise<void> {
   const bootStartMs = typeof performance !== 'undefined' ? performance.now() : 0;
   initPerfProfile();
   initPwaInstallCapture();
-  void registerAssetServiceWorker();
+  void registerAssetServiceWorker({
+    assetVersion: ASSET_VERSION,
+    allowedCdnOrigins: getAllowedMediaCdnOrigins(),
+  });
   const sendTelemetry = (eventName: Parameters<typeof trackEvent>[0], meta: Record<string, unknown>) =>
     trackEvent(eventName, { meta });
   setAssetTelemetryHooks({
@@ -121,11 +126,10 @@ async function bootstrap(): Promise<void> {
     onFallback: (info) =>
       trackAssetFallback(sendTelemetry, { ...info, assetKind: 'image' }, opsBreadcrumbs),
   });
-  try {
-    await initAssetRouter({ timeoutMs: 650 });
-  } catch {
+  // Fire CDN health probe asynchronously in parallel — NEVER block first paint / shell chunk import!
+  void initAssetRouter({ timeoutMs: 650 }).catch(() => {
     // Fail open to same-origin ./assets/
-  }
+  });
   const bootMs =
     typeof performance !== 'undefined' ? Math.max(0, Math.round(performance.now() - bootStartMs)) : 0;
   scheduleClientPerfSample(sendTelemetry, () => {

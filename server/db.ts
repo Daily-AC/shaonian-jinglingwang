@@ -50,6 +50,44 @@ import { creditVouchersInTransaction, initQuotaSchema } from './quota/store.ts';
 
 const SCRYPT_KEY_LEN = 64;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const parsedScryptCap = Number(process.env.SNJLW_MAX_CONCURRENT_SCRYPT ?? 2);
+const MAX_CONCURRENT_SCRYPT =
+  Number.isFinite(parsedScryptCap) && parsedScryptCap >= 1 ? Math.min(8, Math.floor(parsedScryptCap)) : 2;
+const MAX_SCRYPT_QUEUE = 64;
+
+let activeScryptCount = 0;
+const scryptWaiters: Array<() => void> = [];
+
+export class ScryptBusyError extends Error {
+  constructor() {
+    super('SCRYPT_QUEUE_FULL');
+    this.name = 'ScryptBusyError';
+  }
+}
+
+async function runScryptBounded(password: string, salt: Buffer): Promise<Buffer> {
+  if (activeScryptCount >= MAX_CONCURRENT_SCRYPT) {
+    if (scryptWaiters.length >= MAX_SCRYPT_QUEUE) {
+      throw new ScryptBusyError();
+    }
+    await new Promise<void>((resolve) => {
+      scryptWaiters.push(resolve);
+    });
+  }
+  activeScryptCount += 1;
+  try {
+    return await new Promise<Buffer>((resolve, reject) => {
+      crypto.scrypt(password, salt, SCRYPT_KEY_LEN, (err, derived) => {
+        if (err) reject(err);
+        else resolve(derived);
+      });
+    });
+  } finally {
+    activeScryptCount -= 1;
+    const next = scryptWaiters.shift();
+    if (next) next();
+  }
+}
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16);
@@ -57,24 +95,47 @@ export function hashPassword(password: string): string {
   return `scrypt$${salt.toString('hex')}$${derived.toString('hex')}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export async function hashPasswordAsync(password: string): Promise<string> {
+  const salt = crypto.randomBytes(16);
+  const derived = await runScryptBounded(password, salt);
+  return `scrypt$${salt.toString('hex')}$${derived.toString('hex')}`;
+}
+
+function parseScryptHash(storedHash: string): { salt: Buffer; expectedKey: Buffer } | null {
   const parts = storedHash.split('$');
   if (parts.length !== 3 || parts[0] !== 'scrypt') {
-    return false;
+    return null;
   }
   const saltHex = parts[1];
   const keyHex = parts[2];
-  if (!saltHex || !keyHex) return false;
+  if (!saltHex || !keyHex) return null;
   if (!/^[0-9a-f]{32}$/i.test(saltHex) || !/^[0-9a-f]{128}$/i.test(keyHex)) {
+    return null;
+  }
+  return {
+    salt: Buffer.from(saltHex, 'hex'),
+    expectedKey: Buffer.from(keyHex, 'hex'),
+  };
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parsed = parseScryptHash(storedHash);
+  if (!parsed) return false;
+  const actualKey = crypto.scryptSync(password, parsed.salt, SCRYPT_KEY_LEN);
+  if (actualKey.length !== parsed.expectedKey.length) {
     return false;
   }
-  const salt = Buffer.from(saltHex, 'hex');
-  const expectedKey = Buffer.from(keyHex, 'hex');
-  const actualKey = crypto.scryptSync(password, salt, SCRYPT_KEY_LEN);
-  if (actualKey.length !== expectedKey.length) {
+  return crypto.timingSafeEqual(actualKey, parsed.expectedKey);
+}
+
+export async function verifyPasswordAsync(password: string, storedHash: string): Promise<boolean> {
+  const parsed = parseScryptHash(storedHash);
+  if (!parsed) return false;
+  const actualKey = await runScryptBounded(password, parsed.salt);
+  if (actualKey.length !== parsed.expectedKey.length) {
     return false;
   }
-  return crypto.timingSafeEqual(actualKey, expectedKey);
+  return crypto.timingSafeEqual(actualKey, parsed.expectedKey);
 }
 
 export function hashSessionToken(rawToken: string): string {
@@ -488,6 +549,95 @@ function extractTrainerMetrics(
   };
 }
 
+function upsertLeaderboardScoreInDb(
+  rawDb: DatabaseSync,
+  userId: number,
+  slotIndex: number,
+  saveVersion: number,
+  quwanId: string,
+  fallbackDisplayName: string,
+  save: SaveSlot,
+  updatedAtIso: string,
+): void {
+  if (slotIndex !== 0 && slotIndex !== 1 && slotIndex !== 2) return;
+  const metrics = extractTrainerMetrics(save, fallbackDisplayName);
+  rawDb
+    .prepare(
+      `
+      INSERT INTO leaderboard_scores (
+        user_id, slot_index, save_version, quwan_id, nickname, gender, costume_id, starter_id,
+        badge_count, caught_count, total_power, dream_tower_floor, honor_points, honor_level, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, slot_index) DO UPDATE SET
+        save_version = excluded.save_version,
+        quwan_id = excluded.quwan_id,
+        nickname = excluded.nickname,
+        gender = excluded.gender,
+        costume_id = excluded.costume_id,
+        starter_id = excluded.starter_id,
+        badge_count = excluded.badge_count,
+        caught_count = excluded.caught_count,
+        total_power = excluded.total_power,
+        dream_tower_floor = excluded.dream_tower_floor,
+        honor_points = excluded.honor_points,
+        honor_level = excluded.honor_level,
+        updated_at = excluded.updated_at
+    `,
+    )
+    .run(
+      userId,
+      slotIndex,
+      saveVersion,
+      quwanId,
+      metrics.nickname,
+      metrics.gender === 'F' ? 'F' : 'M',
+      metrics.costumeId || 'starter_cap',
+      metrics.starterId || 'youyalu',
+      metrics.badgeCount,
+      metrics.caughtCount,
+      metrics.totalPower,
+      metrics.dreamTowerFloor,
+      metrics.honorPoints,
+      metrics.honorLevel,
+      updatedAtIso || '',
+    );
+  try {
+    rawDb
+      .prepare('DELETE FROM temp._lb_dirty WHERE user_id = ? AND slot_index = ?')
+      .run(userId, slotIndex);
+  } catch {
+    // Ignore when called on a raw connection without temp._lb_dirty
+  }
+}
+
+/**
+ * Incrementally materialize a slot's leaderboard scores inside the caller's active transaction.
+ * Safe to invoke from `AppDatabase` and `AuthoritativeActionsEngine` whenever `saves` updates.
+ */
+export function syncLeaderboardScoreRow(
+  rawDb: DatabaseSync,
+  userId: number,
+  slotIndex: number,
+  saveVersion: number,
+  save: SaveSlot,
+  updatedAtIso: string,
+): void {
+  const userRow = rawDb
+    .prepare('SELECT quwan_id, display_name FROM users WHERE id = ? LIMIT 1')
+    .get(userId) as { quwan_id: string; display_name: string } | undefined;
+  if (!userRow) return;
+  upsertLeaderboardScoreInDb(
+    rawDb,
+    userId,
+    slotIndex,
+    saveVersion,
+    userRow.quwan_id,
+    userRow.display_name,
+    save,
+    updatedAtIso,
+  );
+}
+
 const FEEDBACK_THANKS_SENDER = '冒险协会 · 意见回音箱';
 const FEEDBACK_THANKS_TITLE = '感谢你的反馈！你的建议已处理';
 const FEEDBACK_THANKS_REWARD_PEARLS = 1000;
@@ -864,10 +1014,18 @@ export class AppDatabase {
         slot_index INTEGER NOT NULL
       );
 
+      CREATE TEMP TABLE IF NOT EXISTS _lb_dirty (
+        user_id INTEGER NOT NULL,
+        slot_index INTEGER NOT NULL,
+        PRIMARY KEY (user_id, slot_index)
+      );
+
       CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_ins
       AFTER INSERT ON saves
       BEGIN
         INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
+        VALUES (NEW.user_id, NEW.slot_index);
+        INSERT OR IGNORE INTO temp._lb_dirty (user_id, slot_index)
         VALUES (NEW.user_id, NEW.slot_index);
       END;
 
@@ -876,6 +1034,8 @@ export class AppDatabase {
       BEGIN
         INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
         VALUES (NEW.user_id, NEW.slot_index);
+        INSERT OR IGNORE INTO temp._lb_dirty (user_id, slot_index)
+        VALUES (NEW.user_id, NEW.slot_index);
       END;
 
       CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_del
@@ -883,7 +1043,36 @@ export class AppDatabase {
       BEGIN
         INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
         VALUES (OLD.user_id, OLD.slot_index);
+        INSERT OR IGNORE INTO temp._lb_dirty (user_id, slot_index)
+        VALUES (OLD.user_id, OLD.slot_index);
       END;
+
+      CREATE TABLE IF NOT EXISTS leaderboard_scores (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        slot_index INTEGER NOT NULL CHECK (slot_index IN (0, 1, 2)),
+        save_version INTEGER NOT NULL DEFAULT 0,
+        quwan_id TEXT NOT NULL,
+        nickname TEXT NOT NULL,
+        gender TEXT NOT NULL CHECK (gender IN ('M', 'F')),
+        costume_id TEXT NOT NULL,
+        starter_id TEXT NOT NULL,
+        badge_count INTEGER NOT NULL DEFAULT 0,
+        caught_count INTEGER NOT NULL DEFAULT 0,
+        total_power INTEGER NOT NULL DEFAULT 0,
+        dream_tower_floor INTEGER NOT NULL DEFAULT 0,
+        honor_points INTEGER NOT NULL DEFAULT 0,
+        honor_level INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, slot_index)
+      );
+      CREATE INDEX IF NOT EXISTS idx_lb_power
+        ON leaderboard_scores(total_power DESC, badge_count DESC, user_id ASC);
+      CREATE INDEX IF NOT EXISTS idx_lb_pokedex
+        ON leaderboard_scores(caught_count DESC, badge_count DESC, total_power DESC, user_id ASC);
+      CREATE INDEX IF NOT EXISTS idx_lb_tower
+        ON leaderboard_scores(dream_tower_floor DESC, badge_count DESC, total_power DESC, user_id ASC);
+      CREATE INDEX IF NOT EXISTS idx_lb_honor
+        ON leaderboard_scores(honor_points DESC, badge_count DESC, total_power DESC, user_id ASC);
 
       CREATE TABLE IF NOT EXISTS retired_save_slots (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1025,6 +1214,98 @@ export class AppDatabase {
     initPvpSchema(this.db);
     initQuotaSchema(this.db);
     initOpsSchema(this.db);
+
+    // Idempotent startup backfill for materialized leaderboard_scores (never mutates saves).
+    this.backfillLeaderboardScores();
+  }
+
+  private backfillLeaderboardScores(): void {
+    const staleRows = this.db
+      .prepare(
+        `
+        SELECT
+          u.id AS user_id,
+          u.quwan_id,
+          u.display_name,
+          s.slot_index,
+          s.version,
+          s.updated_at,
+          s.payload_json
+        FROM saves s
+        JOIN users u ON u.id = s.user_id
+        LEFT JOIN leaderboard_scores l
+          ON l.user_id = s.user_id AND l.slot_index = s.slot_index
+        WHERE s.slot_index IN (0, 1, 2)
+          AND (l.user_id IS NULL OR l.save_version != s.version)
+      `,
+      )
+      .all() as Array<{
+      user_id: number;
+      quwan_id: string;
+      display_name: string;
+      slot_index: number;
+      version: number;
+      updated_at: string;
+      payload_json: string;
+    }>;
+
+    const hasOrphans = this.db
+      .prepare(
+        `
+        SELECT 1 FROM leaderboard_scores l
+        WHERE NOT EXISTS (
+          SELECT 1 FROM saves s WHERE s.user_id = l.user_id AND s.slot_index = l.slot_index
+        )
+        LIMIT 1
+      `,
+      )
+      .get();
+
+    if (staleRows.length === 0 && !hasOrphans) return;
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      if (hasOrphans) {
+        this.db.exec(`
+          DELETE FROM leaderboard_scores
+          WHERE NOT EXISTS (
+            SELECT 1 FROM saves s
+            WHERE s.user_id = leaderboard_scores.user_id
+              AND s.slot_index = leaderboard_scores.slot_index
+          )
+        `);
+      }
+      for (const row of staleRows) {
+        let parsed: SaveSlot | null = null;
+        try {
+          const raw = JSON.parse(row.payload_json) as unknown;
+          if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+            parsed = raw as SaveSlot;
+          }
+        } catch {
+          parsed = null;
+        }
+        if (!parsed) continue;
+        upsertLeaderboardScoreInDb(
+          this.db,
+          row.user_id,
+          row.slot_index,
+          row.version,
+          row.quwan_id,
+          row.display_name,
+          parsed,
+          row.updated_at,
+        );
+      }
+      this.db.exec('COMMIT');
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
   }
 
   getRawDb(): DatabaseSync {
@@ -1052,6 +1333,31 @@ export class AppDatabase {
     password: unknown;
     preferredQuwanId?: unknown;
   }): CreateUserResult {
+    const validated = this.validateNewUserInput(input);
+    if (!validated.ok) return validated;
+    const passwordHash = hashPassword(validated.password);
+    return this.insertPreparedUser(validated.username, validated.quwanId, passwordHash);
+  }
+
+  async createUserAsync(input: {
+    username: unknown;
+    password: unknown;
+    preferredQuwanId?: unknown;
+  }): Promise<CreateUserResult> {
+    const validated = this.validateNewUserInput(input);
+    if (!validated.ok) return validated;
+    // Hash password off the event loop and outside the SQLite write transaction.
+    const passwordHash = await hashPasswordAsync(validated.password);
+    return this.insertPreparedUser(validated.username, validated.quwanId, passwordHash);
+  }
+
+  private validateNewUserInput(input: {
+    username: unknown;
+    password: unknown;
+    preferredQuwanId?: unknown;
+  }):
+    | { ok: true; username: string; password: string; quwanId: string }
+    | { ok: false; status: 400 | 409; error: string; message: string } {
     const usernameRes = validateUsername(input.username);
     if (!usernameRes.ok) {
       return { ok: false, status: 400, error: 'INVALID_USERNAME', message: usernameRes.error };
@@ -1074,7 +1380,14 @@ export class AppDatabase {
       quwanId = this.generateUniqueQuwanId();
     }
 
-    const passwordHash = hashPassword(passwordRes.value);
+    return { ok: true, username, password: passwordRes.value, quwanId };
+  }
+
+  private insertPreparedUser(
+    username: string,
+    quwanId: string,
+    passwordHash: string,
+  ): CreateUserResult {
     const createdAt = new Date(this.now()).toISOString();
 
     this.db.exec('BEGIN IMMEDIATE');
@@ -1160,6 +1473,41 @@ export class AppDatabase {
     }
 
     if (!verifyPassword(passwordRaw, row.password_hash)) {
+      return null;
+    }
+
+    const loginAt = new Date(this.now()).toISOString();
+    this.db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(loginAt, row.id);
+
+    return {
+      id: row.id,
+      quwanId: row.quwan_id,
+      username: row.username,
+      displayName: row.display_name,
+    };
+  }
+
+  async verifyLoginAsync(identifierRaw: unknown, passwordRaw: unknown): Promise<AuthUser | null> {
+    if (typeof identifierRaw !== 'string' || typeof passwordRaw !== 'string') {
+      return null;
+    }
+    const identifier = identifierRaw.trim();
+    if (!identifier || passwordRaw.length === 0 || passwordRaw.length > 128) {
+      return null;
+    }
+
+    const row = this.db
+      .prepare(
+        'SELECT id, quwan_id, username, display_name, password_hash FROM users WHERE username = ? OR quwan_id = ? LIMIT 1',
+      )
+      .get(identifier, identifier) as UserRow | undefined;
+
+    if (!row) {
+      return null;
+    }
+
+    const ok = await verifyPasswordAsync(passwordRaw, row.password_hash);
+    if (!ok) {
       return null;
     }
 
@@ -1563,6 +1911,8 @@ export class AppDatabase {
           );
       }
 
+      syncLeaderboardScoreRow(this.db, userId, slotIndex, nextVersion, payload, updatedAt);
+
       this.db.exec('COMMIT');
       return {
         ok: true,
@@ -1612,6 +1962,12 @@ export class AppDatabase {
       `).run(userId, slotIndex, row.version);
       const info = this.db
         .prepare('DELETE FROM saves WHERE user_id = ? AND slot_index = ?')
+        .run(userId, slotIndex);
+      this.db
+        .prepare('DELETE FROM leaderboard_scores WHERE user_id = ? AND slot_index = ?')
+        .run(userId, slotIndex);
+      this.db
+        .prepare('DELETE FROM temp._lb_dirty WHERE user_id = ? AND slot_index = ?')
         .run(userId, slotIndex);
       this.db
         .prepare('DELETE FROM user_timers WHERE user_id = ? AND slot_index = ?')
@@ -2127,6 +2483,7 @@ export class AppDatabase {
                 targetSlotIndex,
               );
             if (credit.changes !== 1) throw new Error('Mail save credit was not applied');
+            syncLeaderboardScoreRow(this.db, userId, targetSlotIndex, nextVersion, parsedSave, nowIso);
 
             updatedSlot = {
               slotIndex: targetSlotIndex,
@@ -3557,6 +3914,14 @@ export class AppDatabase {
               targetSlotIndex,
             );
           if (credit.changes !== 1) throw new Error('Visit save credit was not applied');
+          syncLeaderboardScoreRow(
+            this.db,
+            visitorUserId,
+            targetSlotIndex,
+            nextVersion,
+            parsedSave,
+            nowIso,
+          );
 
           updatedSlot = {
             slotIndex: targetSlotIndex,
@@ -3698,140 +4063,169 @@ export class AppDatabase {
     );
   }
 
+  private syncDirtyLeaderboardScores(): void {
+    const dirty = this.db
+      .prepare('SELECT user_id, slot_index FROM temp._lb_dirty')
+      .all() as Array<{ user_id: number; slot_index: number }>;
+    if (dirty.length === 0) return;
+
+    const loadStmt = this.db.prepare(`
+      SELECT
+        u.quwan_id,
+        u.display_name,
+        s.version,
+        s.updated_at,
+        s.payload_json
+      FROM saves s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.user_id = ? AND s.slot_index = ?
+      LIMIT 1
+    `);
+    const delLbStmt = this.db.prepare(
+      'DELETE FROM leaderboard_scores WHERE user_id = ? AND slot_index = ?',
+    );
+    const clearDirtyStmt = this.db.prepare(
+      'DELETE FROM temp._lb_dirty WHERE user_id = ? AND slot_index = ?',
+    );
+
+    for (const pair of dirty) {
+      const { user_id: userId, slot_index: slotIndex } = pair;
+      if (slotIndex !== 0 && slotIndex !== 1 && slotIndex !== 2) {
+        delLbStmt.run(userId, slotIndex);
+        clearDirtyStmt.run(userId, slotIndex);
+        continue;
+      }
+      const row = loadStmt.get(userId, slotIndex) as
+        | {
+            quwan_id: string;
+            display_name: string;
+            version: number;
+            updated_at: string;
+            payload_json: string;
+          }
+        | undefined;
+      if (!row) {
+        delLbStmt.run(userId, slotIndex);
+        clearDirtyStmt.run(userId, slotIndex);
+        continue;
+      }
+      let parsed: SaveSlot | null = null;
+      try {
+        const raw = JSON.parse(row.payload_json) as unknown;
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+          parsed = raw as SaveSlot;
+        }
+      } catch {
+        parsed = null;
+      }
+      if (!parsed) {
+        delLbStmt.run(userId, slotIndex);
+        clearDirtyStmt.run(userId, slotIndex);
+        continue;
+      }
+      upsertLeaderboardScoreInDb(
+        this.db,
+        userId,
+        slotIndex,
+        row.version,
+        row.quwan_id,
+        row.display_name,
+        parsed,
+        row.updated_at,
+      );
+    }
+  }
+
   getGlobalLeaderboardSnapshot(kind: LeaderboardKind): {
     updatedAt: string;
     rows: RankedLeaderboardRow[];
   } {
-    const rawRows = this.db
+    this.syncDirtyLeaderboardScores();
+    const scoreCol =
+      kind === 'power'
+        ? 'total_power'
+        : kind === 'pokedex'
+          ? 'caught_count'
+          : kind === 'tower'
+            ? 'dream_tower_floor'
+            : 'honor_points';
+
+    // Single covering SQL over materialized `leaderboard_scores` (0 JSON.parse, 1 SQL).
+    const rows = this.db
       .prepare(
         `
+        WITH ranked_slots AS (
+          SELECT
+            user_id,
+            quwan_id,
+            nickname,
+            gender,
+            costume_id,
+            starter_id,
+            ${scoreCol} AS score,
+            badge_count,
+            caught_count,
+            total_power,
+            dream_tower_floor,
+            honor_points,
+            honor_level,
+            ROW_NUMBER() OVER (
+              PARTITION BY user_id
+              ORDER BY ${scoreCol} DESC, badge_count DESC, total_power DESC, slot_index ASC
+            ) AS rn
+          FROM leaderboard_scores
+        )
         SELECT
-          u.id AS user_id,
-          u.quwan_id,
-          u.display_name,
-          s.slot_index,
-          s.version,
-          s.updated_at,
-          s.player_name,
-          s.pearls,
-          s.badge_count,
-          length(s.payload_json) AS payload_len
-        FROM users u
-        JOIN saves s ON s.user_id = u.id
-        ORDER BY u.id ASC, s.slot_index ASC
+          user_id,
+          quwan_id,
+          nickname,
+          gender,
+          costume_id,
+          starter_id,
+          score,
+          badge_count,
+          caught_count,
+          total_power,
+          dream_tower_floor,
+          honor_points,
+          honor_level
+        FROM ranked_slots
+        WHERE rn = 1
+        ORDER BY score DESC, badge_count DESC, user_id ASC
       `,
       )
       .all() as Array<{
       user_id: number;
       quwan_id: string;
-      display_name: string;
-      slot_index: number;
-      version: number;
-      updated_at: string;
-      player_name: string;
-      pearls: number;
-      badge_count: number;
-      payload_len: number;
-    }>;
-
-    interface Candidate {
-      userId: number;
-      quwanId: string;
       nickname: string;
       gender: 'M' | 'F';
-      costumeId: string;
-      starterId: string;
+      costume_id: string;
+      starter_id: string;
       score: number;
-      badgeCount: number;
-      caughtCount: number;
-      totalPower: number;
-      dreamTowerFloor: number;
-      honorPoints: number;
-      honorLevel: number;
-    }
+      badge_count: number;
+      caught_count: number;
+      total_power: number;
+      dream_tower_floor: number;
+      honor_points: number;
+      honor_level: number;
+    }>;
 
-    const bestByUser = new Map<number, Candidate>();
-    const liveKeys = new Set<string>();
-
-    for (const row of rawRows) {
-      const cacheKey = `${row.user_id}:${row.slot_index}`;
-      liveKeys.add(cacheKey);
-      const sig = `${row.version}|${row.updated_at}|${row.payload_len}|${row.player_name}|${row.pearls}|${row.badge_count}|${row.display_name}`;
-      const metrics = this.getCachedSlotMetrics(
-        row.user_id,
-        row.slot_index,
-        row.display_name,
-        sig,
-      );
-      if (!metrics) {
-        continue;
-      }
-      const score =
-        kind === 'power'
-          ? metrics.totalPower
-          : kind === 'pokedex'
-            ? metrics.caughtCount
-            : kind === 'tower'
-              ? metrics.dreamTowerFloor
-              : metrics.honorPoints;
-
-      const candidate: Candidate = {
-        userId: row.user_id,
-        quwanId: row.quwan_id,
-        nickname: metrics.nickname,
-        gender: metrics.gender,
-        costumeId: metrics.costumeId,
-        starterId: metrics.starterId,
-        score,
-        badgeCount: metrics.badgeCount,
-        caughtCount: metrics.caughtCount,
-        totalPower: metrics.totalPower,
-        dreamTowerFloor: metrics.dreamTowerFloor,
-        honorPoints: metrics.honorPoints,
-        honorLevel: metrics.honorLevel,
-      };
-
-      const prev = bestByUser.get(row.user_id);
-      if (
-        !prev ||
-        candidate.score > prev.score ||
-        (candidate.score === prev.score && candidate.badgeCount > prev.badgeCount) ||
-        (candidate.score === prev.score &&
-          candidate.badgeCount === prev.badgeCount &&
-          candidate.totalPower > prev.totalPower)
-      ) {
-        bestByUser.set(row.user_id, candidate);
-      }
-    }
-
-    for (const key of this.slotMetricsCache.keys()) {
-      if (!liveKeys.has(key)) {
-        this.slotMetricsCache.delete(key);
-      }
-    }
-
-    const sorted = Array.from(bestByUser.values()).sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      if (b.badgeCount !== a.badgeCount) return b.badgeCount - a.badgeCount;
-      return a.userId - b.userId;
-    });
-
-    const ranked: RankedLeaderboardRow[] = sorted.map((item, idx) => ({
-      userId: item.userId,
+    const ranked: RankedLeaderboardRow[] = rows.map((item, idx) => ({
+      userId: Number(item.user_id),
       entry: {
         rank: idx + 1,
-        quwanId: item.quwanId,
+        quwanId: item.quwan_id,
         nickname: item.nickname,
-        gender: item.gender,
-        costumeId: item.costumeId,
-        starterId: item.starterId,
-        score: item.score,
-        badgeCount: item.badgeCount,
-        caughtCount: item.caughtCount,
-        totalPower: item.totalPower,
-        dreamTowerFloor: item.dreamTowerFloor,
-        honorPoints: item.honorPoints,
-        honorLevel: item.honorLevel,
+        gender: item.gender === 'F' ? 'F' : 'M',
+        costumeId: item.costume_id,
+        starterId: item.starter_id,
+        score: Number(item.score),
+        badgeCount: Number(item.badge_count),
+        caughtCount: Number(item.caught_count),
+        totalPower: Number(item.total_power),
+        dreamTowerFloor: Number(item.dream_tower_floor),
+        honorPoints: Number(item.honor_points),
+        honorLevel: Number(item.honor_level),
       },
     }));
 

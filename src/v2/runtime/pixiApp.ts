@@ -31,7 +31,11 @@ export interface V2PixiStageOptions {
 
 const MAX_CACHED_TEXTURES = 160;
 const DEFAULT_TEXTURE_TIMEOUT_MS = 4500;
-const textureLru = new Map<string, Texture>();
+interface CachedTextureEntry {
+  tex: Texture;
+  loadedUrl: string | null;
+}
+const textureLru = new Map<string, CachedTextureEntry>();
 const inflightTextures = new Map<string, Promise<Texture | null>>();
 
 class V2AssetTimeoutError extends Error {
@@ -100,15 +104,28 @@ function loadImageFallbackTexture(url: string, timeoutMs: number): Promise<Textu
   });
 }
 
-function touchTexture(key: string, tex: Texture): void {
+function touchTexture(key: string, tex: Texture, loadedUrl: string | null): void {
+  const existing = textureLru.get(key);
+  const resolvedUrl = loadedUrl ?? existing?.loadedUrl ?? null;
   textureLru.delete(key);
-  textureLru.set(key, tex);
+  textureLru.set(key, { tex, loadedUrl: resolvedUrl });
   if (textureLru.size <= MAX_CACHED_TEXTURES) return;
   // A touch adds at most one entry. Map iteration starts at the least recent.
-  for (const [oldestKey, oldTex] of textureLru) {
+  for (const [oldestKey, oldestEntry] of textureLru) {
     textureLru.delete(oldestKey);
+    const { tex: oldTex, loadedUrl: oldUrl } = oldestEntry;
+    if (oldUrl) {
+      try {
+        Assets.cache.remove(oldUrl);
+      } catch {
+        // Ignore Assets.cache cleanup failure if not registered via Assets.load
+      }
+    }
     try {
-      oldTex.destroy(false);
+      if (!oldTex.destroyed) {
+        // Destroy BOTH Texture shell and underlying GPU TextureSource to prevent permanent WebGL VRAM leaks.
+        oldTex.destroy(true);
+      }
     } catch {
       // Ignore already-destroyed texture
     }
@@ -129,9 +146,12 @@ export async function loadV2Texture(
   if (!key) return null;
 
   const hit = textureLru.get(key);
-  if (hit && !hit.destroyed) {
-    touchTexture(key, hit);
-    return hit;
+  if (hit && !hit.tex.destroyed) {
+    touchTexture(key, hit.tex, hit.loadedUrl);
+    return hit.tex;
+  }
+  if (hit && hit.tex.destroyed) {
+    textureLru.delete(key);
   }
 
   const inflight = inflightTextures.get(key);
@@ -144,7 +164,7 @@ export async function loadV2Texture(
         const tex = await withTimeout(Assets.load<Texture>(url), timeoutMs, url);
         if (tex && !tex.destroyed) {
           recordAssetLoadSuccess(url);
-          touchTexture(key, tex);
+          touchTexture(key, tex, url);
           return tex;
         }
       } catch (err) {
@@ -152,7 +172,7 @@ export async function loadV2Texture(
           const fallbackTex = await loadImageFallbackTexture(url, timeoutMs);
           if (fallbackTex && !fallbackTex.destroyed) {
             recordAssetLoadSuccess(url);
-            touchTexture(key, fallbackTex);
+            touchTexture(key, fallbackTex, null);
             return fallbackTex;
           }
         }

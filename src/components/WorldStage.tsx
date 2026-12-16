@@ -22,7 +22,7 @@ import {
 } from '../data/sprites.ts';
 import { ALL_GYMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
-import { getDecodedImage, rememberDecodedImage } from '../engine/assetCache.ts';
+import { getDecodedImage, hasDecodedImage, rememberDecodedImage } from '../engine/assetCache.ts';
 import { getDisplaySpeciesId, isMaxIvs, isSpriteShiny } from '../engine/core.ts';
 import {
   pushRemoteSample,
@@ -64,7 +64,7 @@ import {
   type ClearanceZone,
 } from '../engine/wildSpawns.ts';
 export { pickRespawnWildSpawn, sampleWeightedWildSpawns };
-import { getPerfSnapshot } from '../engine/perfProfile.ts';
+import { getPerfSnapshot, subscribePerfProfile } from '../engine/perfProfile.ts';
 import { getAuthoritativeIslandClock } from '../features/quota/quotaMeta.ts';
 
 export const STAGE_WIDTH = HD_WIDTH;
@@ -397,9 +397,30 @@ const FELLOW_TRAINERS: Partial<
 interface CachedImg {
   img: HTMLImageElement;
   status: 'loading' | 'loaded' | 'error';
+  owned: boolean;
 }
 
+const MAX_IMAGE_CACHE_ENTRIES = 120;
 const IMAGE_CACHE = new Map<string, CachedImg>();
+
+function touchImageCache(src: string, entry: CachedImg): void {
+  IMAGE_CACHE.delete(src);
+  IMAGE_CACHE.set(src, entry);
+  while (IMAGE_CACHE.size > MAX_IMAGE_CACHE_ENTRIES) {
+    const oldestKey = IMAGE_CACHE.keys().next().value;
+    if (oldestKey === undefined) break;
+    const evicted = IMAGE_CACHE.get(oldestKey);
+    IMAGE_CACHE.delete(oldestKey);
+    if (evicted?.owned) {
+      evicted.img.onload = null;
+      evicted.img.onerror = null;
+      // Release decoded bitmap only when not pinned in shared assetCache.
+      if (!hasDecodedImage(oldestKey)) {
+        evicted.img.src = '';
+      }
+    }
+  }
+}
 
 function getCachedImage(src: string): CachedImg {
   const existing = IMAGE_CACHE.get(src);
@@ -409,18 +430,20 @@ function getCachedImage(src: string): CachedImg {
       if (predecoded) {
         existing.img = predecoded;
         existing.status = 'loaded';
+        existing.owned = false;
       }
     }
+    touchImageCache(src, existing);
     return existing;
   }
   const predecoded = getDecodedImage(src);
   if (predecoded) {
-    const entry: CachedImg = { img: predecoded, status: 'loaded' };
-    IMAGE_CACHE.set(src, entry);
+    const entry: CachedImg = { img: predecoded, status: 'loaded', owned: false };
+    touchImageCache(src, entry);
     return entry;
   }
   const img = new Image();
-  const entry: CachedImg = { img, status: 'loading' };
+  const entry: CachedImg = { img, status: 'loading', owned: true };
   const resolved = assetUrl(src);
   img.decoding = 'async';
   img.onload = () => {
@@ -435,7 +458,7 @@ function getCachedImage(src: string): CachedImg {
     entry.status = 'error';
   };
   img.src = resolved;
-  IMAGE_CACHE.set(src, entry);
+  touchImageCache(src, entry);
   return entry;
 }
 
@@ -2302,6 +2325,11 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     let lastTs = performance.now();
     let lastDrawTs = 0;
     let disabledFrameDrawn = false;
+    let lastDisabledMapId = '';
+    let perf = getPerfSnapshot();
+    const unsubPerf = subscribePerfProfile((next) => {
+      perf = next;
+    });
     const drawFestival = makeStreetLights();
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -2318,17 +2346,18 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       if (disposed || document.hidden) return;
 
       const p = propsRef.current;
-      const perf = getPerfSnapshot();
 
-      // Throttle when covered by a modal/battle/dialogue, or when mobile/saver caps FPS
+      // Freeze Canvas2D redraw when occluded by an opaque battle/modal (only redraw once or on map switch)
       if (p.disabled) {
-        if (disabledFrameDrawn && lastDrawTs > 0 && now - lastDrawTs < 240) {
+        if (disabledFrameDrawn && lastDisabledMapId === p.map.id) {
           scheduleNext();
           return;
         }
         disabledFrameDrawn = true;
+        lastDisabledMapId = p.map.id;
       } else {
         disabledFrameDrawn = false;
+        lastDisabledMapId = '';
         const minFrameMs = perf.targetFps < 55 ? 1000 / Math.max(15, perf.targetFps) - 1.5 : 0;
         if (minFrameMs > 0 && lastDrawTs > 0 && now - lastDrawTs < minFrameMs) {
           scheduleNext();
@@ -2858,7 +2887,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
       }
 
       // ==================== 绘制阶段 (Native 1280x720 logical, DPR >= 2 backing buffer) ====================
-      const dpr = getRenderDpr();
+      const dpr = perf.effectiveDpr;
       const targetW = Math.round(HD_WIDTH * dpr);
       const targetH = Math.round(HD_HEIGHT * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -3934,6 +3963,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     }
     return () => {
       disposed = true;
+      unsubPerf();
       document.removeEventListener('visibilitychange', onVisibility);
       if (rafId) window.cancelAnimationFrame(rafId);
     };

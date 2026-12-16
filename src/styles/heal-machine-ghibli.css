@@ -67,11 +67,11 @@
 @keyframes healGhCorePulse {
   0%, 100% {
     transform: scale(1);
-    filter: brightness(1);
+    opacity: 0.86;
   }
   50% {
     transform: scale(1.12);
-    filter: brightness(1.24);
+    opacity: 1;
   }
 }
 

@@ -1,6 +1,7 @@
 import type { TelemetryEventInput, TelemetryEventName } from '../../shared/protocol.ts';
 import { BreadcrumbTracker } from '../features/ops/breadcrumbs.ts';
 import { attachGlobalErrorCapture } from '../features/ops/errors.ts';
+import { readClientBuildId } from '../utils/buildId.ts';
 import { sendTelemetryBatchApi } from './api.ts';
 
 const SESSION_STORAGE_KEY = 'snjlw_telemetry_sid';
@@ -106,8 +107,10 @@ function ensurePageHideListener(): void {
 
 function dispatchBatch(events: TelemetryEventInput[], useBeacon: boolean): void {
   if (events.length === 0 || !canSendOverNetwork()) return;
+  const buildId = readClientBuildId();
   const payload = {
     sessionId: getTelemetrySessionId(),
+    ...(buildId ? { buildId } : {}),
     events,
   };
 
@@ -198,7 +201,7 @@ export function initTelemetryErrorCapture(getBuildId?: () => string | null): voi
       trackEvent(eventName, { meta });
     },
     breadcrumbs: opsBreadcrumbs,
-    getBuildId,
+    getBuildId: getBuildId ?? readClientBuildId,
     maxEvents: MAX_CLIENT_ERROR_EVENTS,
     onCaptured: (meta) => {
       const loc = meta.source

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 import zlib from 'node:zlib';
 import type { RawData } from 'ws';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -31,6 +32,7 @@ import {
 } from '../shared/protocol.ts';
 import {
   AppDatabase,
+  ScryptBusyError,
   hashSessionToken,
   type FeedbackStatus,
   type FeedbackStatusFilter,
@@ -43,9 +45,13 @@ import { loadChangelog, renderUpdatesHtml } from './changelog.ts';
 import { RETIRED_SLOT_MESSAGE, RetiredSlotError } from './slotVersions.ts';
 import {
   OpsMetricsCollector,
+  OpsTelemetrySpooler,
   createAdminOpsSummaryHandler,
-  measureSql,
+  measureSql as measureSqlToSqlite,
+  resolveTelemetrySinkMode,
   startDailyTelemetryPruner,
+  verifyInternalAlertsAuth,
+  type TelemetrySinkMode,
 } from './ops/index.ts';
 import {
   PvpRoomManager,
@@ -314,6 +320,14 @@ export interface AppServerOptions {
   now?: () => number;
   port?: number;
   host?: string;
+  /** Telemetry sink mode: `'spool'` (production default, zero main DB writes) or `'sqlite'` (local FTUE compat). */
+  telemetrySink?: TelemetrySinkMode;
+  /** Optional override for compressed spool directory (defaults to `<dirname(dbPath)>/obs-spool` in spool mode). */
+  spoolDir?: string | null;
+  /** Optional FIFO disk cap for spool directory in bytes (default 64 MiB). */
+  maxSpoolBytes?: number;
+  /** Optional Bearer token override for `GET /api/internal/alerts/poll`. */
+  alertsToken?: string;
 }
 
 class PayloadTooLargeError extends Error {
@@ -1032,6 +1046,7 @@ export interface AppServerInstance {
   server: http.Server;
   db: AppDatabase;
   hub: WorldPresenceHub;
+  spooler: OpsTelemetrySpooler;
   listen: (port?: number, host?: string) => Promise<{ port: number; host: string; url: string }>;
   close: () => Promise<void>;
 }
@@ -1100,13 +1115,67 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   const startedAtMs = now();
 
   const rawDb = db.getRawDb();
+  const telemetrySink = resolveTelemetrySinkMode(options.telemetrySink);
+  const envSpoolDir = (process.env.SNJLW_SPOOL_DIR ?? '').trim();
+  const resolvedSpoolDir =
+    options.spoolDir !== undefined
+      ? options.spoolDir
+      : telemetrySink === 'spool'
+        ? envSpoolDir || (dbPath === ':memory:' ? null : path.resolve(path.dirname(dbPath), 'obs-spool'))
+        : null;
+  const opsSpooler = new OpsTelemetrySpooler({
+    sinkMode: telemetrySink,
+    spoolDir: resolvedSpoolDir,
+    maxSpoolBytes: options.maxSpoolBytes,
+    liveBuildId: buildId,
+    now,
+  });
   const opsMetrics = new OpsMetricsCollector(rawDb, { now });
-  opsMetrics.startPeriodicFlush();
-  const telemetryPruner = startDailyTelemetryPruner(rawDb, { now });
+  const telemetryPruner =
+    telemetrySink === 'sqlite' ? startDailyTelemetryPruner(rawDb, { now }) : null;
+  let spoolRouteFlushTimer: ReturnType<typeof setInterval> | null = null;
+  if (telemetrySink === 'sqlite') {
+    opsMetrics.startPeriodicFlush();
+  } else {
+    spoolRouteFlushTimer = setInterval(() => {
+      opsSpooler.flushRouteBucketsToSpool();
+    }, 60_000);
+    spoolRouteFlushTimer.unref();
+  }
+  const measureSql = <T>(
+    targetDb: ReturnType<AppDatabase['getRawDb']>,
+    label: string,
+    fn: () => T,
+    clock: () => number = now,
+  ): T => {
+    if (telemetrySink === 'sqlite') {
+      return measureSqlToSqlite(targetDb, label, fn, clock);
+    }
+    const start = performance.now();
+    let recordedBusy = false;
+    try {
+      return fn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/SQLITE_BUSY|database is locked/i.test(msg)) {
+        recordedBusy = true;
+        opsSpooler.recordSqlSpan(label, performance.now() - start, true);
+      }
+      throw err;
+    } finally {
+      if (!recordedBusy) {
+        const elapsed = performance.now() - start;
+        if (elapsed > 50) {
+          opsSpooler.recordSqlSpan(label, elapsed, false);
+        }
+      }
+    }
+  };
   const handleAdminOpsSummaryRoute = createAdminOpsSummaryHandler(rawDb, {
     startedAtMs,
     dbPath,
-    collector: opsMetrics,
+    collector: telemetrySink === 'sqlite' ? opsMetrics : undefined,
+    flushPending: telemetrySink === 'sqlite',
     now,
     getWsOnlineCount: () => hub.getOnlineCount(),
     getBuildId: () => buildId,
@@ -1150,19 +1219,27 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     onTelemetry: (event, userId, meta) => {
       if (closed) return;
       try {
-        db.insertTelemetryBatch({
-          sessionId: `srv_pvp_${userId}`,
-          userId,
-          quwanId: null,
-          events: [
-            {
-              eventName: event,
-              mapId: 'battle_center',
-              tutorialStep: null,
-              metaJson: serializeCappedMetaJson(meta),
-            },
-          ],
-        });
+        const payloadItem = {
+          eventName: event,
+          mapId: 'battle_center',
+          tutorialStep: null,
+          metaJson: serializeCappedMetaJson(meta),
+        };
+        if (telemetrySink === 'sqlite') {
+          db.insertTelemetryBatch({
+            sessionId: `srv_pvp_${userId}`,
+            userId,
+            quwanId: null,
+            events: [payloadItem],
+          });
+        } else {
+          opsSpooler.ingestLegacyBatch({
+            sessionId: `srv_pvp_${userId}`,
+            userId,
+            buildId,
+            events: [payloadItem],
+          });
+        }
       } catch {
         // ignore telemetry persistence errors during disconnect/shutdown
       }
@@ -1467,7 +1544,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         }
       }
 
-      const created = db.createUser({
+      const created = await db.createUserAsync({
         username: body.username,
         password: body.password,
         preferredQuwanId: body.preferredQuwanId,
@@ -1519,7 +1596,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         }
       }
 
-      const user = db.verifyLogin(body.identifier, body.password);
+      const user = await db.verifyLoginAsync(body.identifier, body.password);
       if (!user) {
         sendJson(res, 401, {
           error: 'INVALID_CREDENTIALS',
@@ -2071,17 +2148,41 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       const sessionUser = db.getSessionUser(extractAuthToken(req));
-      const accepted =
-        validEvents.length > 0
-          ? db.insertTelemetryBatch({
-              sessionId: rawSessionId,
-              userId: sessionUser?.id ?? null,
-              quwanId: sessionUser?.quwanId ?? null,
-              events: validEvents,
-            })
-          : 0;
+      const clientBuildId = typeof body.buildId === 'string' ? body.buildId.trim().slice(0, 64) : null;
+      let accepted = 0;
+      if (validEvents.length > 0) {
+        if (telemetrySink === 'sqlite') {
+          accepted = db.insertTelemetryBatch({
+            sessionId: rawSessionId,
+            userId: sessionUser?.id ?? null,
+            quwanId: sessionUser?.quwanId ?? null,
+            events: validEvents,
+          });
+          // Observe client_error alert candidates in memory without writing a duplicate spool file.
+          opsSpooler.ingestLegacyBatch({
+            sessionId: rawSessionId,
+            buildId: clientBuildId,
+            userId: sessionUser?.id ?? null,
+            ip: getClientIp(req),
+            events: validEvents,
+          });
+        } else {
+          accepted = opsSpooler.ingestLegacyBatch({
+            sessionId: rawSessionId,
+            buildId: clientBuildId,
+            userId: sessionUser?.id ?? null,
+            ip: getClientIp(req),
+            events: validEvents,
+          });
+        }
+      }
 
-      sendJson(res, 202, { ok: true, accepted });
+      sendJson(
+        res,
+        202,
+        { ok: true, accepted },
+        { 'X-Telemetry-Cfg': opsSpooler.getControlHeader() },
+      );
       return;
     }
 
@@ -3023,6 +3124,34 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       return;
     }
 
+    if (pathname === '/api/internal/alerts/poll') {
+      const authStatus = verifyInternalAlertsAuth(req, options.alertsToken);
+      if (authStatus === 'forbidden') {
+        sendJson(res, 403, { error: 'forbidden' });
+        return;
+      }
+      if (authStatus === 'unauthorized') {
+        sendJson(res, 401, { error: 'unauthorized' });
+        return;
+      }
+      if (method !== 'GET') {
+        sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' });
+        return;
+      }
+      const rawUrl = req.url ?? '';
+      const qIdx = rawUrl.indexOf('?');
+      const params = qIdx >= 0 ? new URLSearchParams(rawUrl.slice(qIdx + 1)) : new URLSearchParams();
+      const sinceCursor = params.get('since') ?? '';
+      const limit = parsePositiveIntQuery(req.url, 'limit', 50, 1, 100);
+      const pollResult = opsSpooler.pollAlerts({
+        sinceCursor,
+        limit,
+        wsOnlineCount: hub.getOnlineCount(),
+      });
+      sendJson(res, 200, pollResult, { 'Cache-Control': 'no-store' });
+      return;
+    }
+
     if (pathname.startsWith('/api/quota/')) {
       const state = db.getSessionState(extractAuthToken(req));
       if (state.status === 'replaced') {
@@ -3071,7 +3200,18 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     const pathname = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl;
 
     if (pathname.startsWith('/api/')) {
-      opsMetrics.trackRequest(req, res, pathname);
+      if (telemetrySink === 'sqlite') {
+        opsMetrics.trackRequest(req, res, pathname);
+      } else {
+        const reqStartMs = performance.now();
+        res.once('finish', () => {
+          opsSpooler.recordHttpSpan(
+            `${req.method ?? 'GET'} ${pathname}`,
+            performance.now() - reqStartMs,
+            res.statusCode,
+          );
+        });
+      }
       // 每个接口响应都带当前前端版本号：没连联机的玩家也能从存档、遥测请求里知道换了新版本
       if (buildId) res.setHeader('X-Build-Id', buildId);
       void handleApi(req, res, pathname).catch((err: unknown) => {
@@ -3091,8 +3231,28 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           }
           return;
         }
+        if (err instanceof ScryptBusyError) {
+          if (!res.headersSent) {
+            sendJson(
+              res,
+              503,
+              { error: 'SERVER_BUSY', message: '当前登录人数较多，请稍后再试' },
+              { 'Retry-After': '2' },
+            );
+          }
+          return;
+        }
+        const routeLabel = `${req.method ?? 'GET'} ${pathname}`;
+        const captured = opsSpooler.recordServer500(routeLabel, err);
+        console.error(
+          `[snjlw-500] route=${routeLabel} fp=${captured.fingerprint} msg=${captured.message}`,
+        );
         if (!res.headersSent) {
-          sendJson(res, 500, { error: 'INTERNAL_ERROR', message: '服务器内部错误' });
+          sendJson(res, 500, {
+            error: 'INTERNAL_ERROR',
+            message: '服务器内部错误',
+            fingerprint: captured.fingerprint,
+          });
         }
       });
       return;
@@ -3296,8 +3456,13 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         server.closeAllConnections?.();
       });
     }
-    telemetryPruner.stop();
-    opsMetrics.stop(true);
+    if (spoolRouteFlushTimer) {
+      clearInterval(spoolRouteFlushTimer);
+      spoolRouteFlushTimer = null;
+    }
+    telemetryPruner?.stop();
+    opsMetrics.stop(telemetrySink === 'sqlite');
+    await opsSpooler.close();
     db.close();
   };
 
@@ -3305,6 +3470,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     server,
     db,
     hub,
+    spooler: opsSpooler,
     listen,
     close,
   };

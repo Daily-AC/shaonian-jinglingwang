@@ -48,3 +48,20 @@ export {
   type AdminOpsHandlerOptions,
   type OpsSummaryOptions,
 } from './summary.ts';
+
+export {
+  OpsTelemetrySpooler,
+  computeOpsFingerprint,
+  resolveTelemetrySinkMode,
+  scrubOpsText,
+  verifyInternalAlertsAuth,
+  type AlertBreadcrumbV1,
+  type AlertKind,
+  type AlertSampleV1,
+  type AlertSeverity,
+  type AlertsPollResponseV1,
+  type LegacyTelemetrySpoolEvent,
+  type OpsSpoolerOptions,
+  type TelemetryAlertEnvelopeV1,
+  type TelemetrySinkMode,
+} from './spool.ts';

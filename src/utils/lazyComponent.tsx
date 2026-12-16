@@ -4,6 +4,11 @@ import { LazyModalLoadingOverlay } from '../components/InlineSpinner.tsx';
 export interface LazyComponentOptions {
   /** Shared module loader used for deduplicated idle prefetching. */
   prefetch?: () => Promise<unknown>;
+  /**
+   * `'idle'` (default) allows low-concurrency post-login idle prefetching;
+   * `'ondemand'` strictly defers loading until the user opens the feature (never prefetched).
+   */
+  prefetchMode?: 'idle' | 'ondemand';
   /** Render a stage loading card while an uncached modal/stage bundle loads. Default: true. */
   overlay?: boolean;
   /** Friendly loading title shown after delayMs. */
@@ -16,7 +21,31 @@ export interface LazyComponentOptions {
 
 const prefetchers = new Set<() => Promise<unknown>>();
 const prefetchedInFlight = new WeakSet<() => Promise<unknown>>();
+const prefetchedDone = new WeakSet<() => Promise<unknown>>();
 const GIVE_UP_AFTER_TRIES = 3;
+const MAX_PREFETCH_CONCURRENCY = 2;
+let prefetchPumpRunning = false;
+
+function shouldSkipBackgroundPrefetch(): boolean {
+  if (typeof document !== 'undefined' && document.hidden) return true;
+  if (typeof navigator !== 'undefined') {
+    const conn = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    if (conn?.saveData) return true;
+    if (conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') return true;
+  }
+  return false;
+}
+
+function scheduleIdleStep(cb: () => void, timeoutMs = 2000): void {
+  if (typeof window === 'undefined') return;
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(() => cb(), { timeout: timeoutMs });
+  } else {
+    window.setTimeout(cb, 180);
+  }
+}
 
 /**
  * 将模块加载函数加入空闲预取队列，按函数引用自动去重。
@@ -77,10 +106,12 @@ export function lazyComponent<M, P extends object>(
     return pending;
   };
 
-  const prefetcher: () => Promise<unknown> = isModulePicker
-    ? (loadOrModule as () => Promise<unknown>)
-    : (options.prefetch ?? loadOnce);
-  registerPrefetcher(prefetcher);
+  if (options.prefetchMode !== 'ondemand') {
+    const prefetcher: () => Promise<unknown> = isModulePicker
+      ? (loadOrModule as () => Promise<unknown>)
+      : (options.prefetch ?? loadOnce);
+    registerPrefetcher(prefetcher);
+  }
 
   const Lazy: React.FC<P> = (props) => {
     const [, setReady] = useState(0);
@@ -182,12 +213,47 @@ export function lazyComponent<M, P extends object>(
 }
 
 export function prefetchLazyComponents(): void {
-  for (const prefetch of prefetchers) {
-    if (prefetchedInFlight.has(prefetch)) continue;
-    prefetchedInFlight.add(prefetch);
-    prefetch().catch(() => {
-      // 打开或下次空闲时会再试
-      prefetchedInFlight.delete(prefetch);
-    });
-  }
+  if (prefetchPumpRunning || shouldSkipBackgroundPrefetch()) return;
+  const queue = Array.from(prefetchers).filter(
+    (fn) => !prefetchedDone.has(fn) && !prefetchedInFlight.has(fn),
+  );
+  if (queue.length === 0) return;
+
+  prefetchPumpRunning = true;
+  let cursor = 0;
+  let inFlight = 0;
+
+  const pump = () => {
+    if (shouldSkipBackgroundPrefetch()) {
+      prefetchPumpRunning = false;
+      return;
+    }
+    while (inFlight < MAX_PREFETCH_CONCURRENCY && cursor < queue.length) {
+      const fn = queue[cursor++];
+      if (prefetchedDone.has(fn) || prefetchedInFlight.has(fn)) continue;
+      prefetchedInFlight.add(fn);
+      inFlight += 1;
+      fn()
+        .then(() => {
+          prefetchedDone.add(fn);
+        })
+        .catch(() => {
+          // 打开或下次空闲时会再试
+        })
+        .finally(() => {
+          prefetchedInFlight.delete(fn);
+          inFlight -= 1;
+          if (cursor < queue.length) {
+            scheduleIdleStep(pump, 1500);
+          } else if (inFlight === 0) {
+            prefetchPumpRunning = false;
+          }
+        });
+    }
+    if (inFlight === 0 && cursor >= queue.length) {
+      prefetchPumpRunning = false;
+    }
+  };
+
+  scheduleIdleStep(pump, 1500);
 }

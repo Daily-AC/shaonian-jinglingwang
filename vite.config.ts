@@ -8,8 +8,8 @@ import { WINDMILL_ARENA } from './src/data/scenery.ts';
 export interface AssetManifestEntry {
   path: string; // canonical './assets/...'
   bytes: number;
-  pack: 'boot' | 'multiplayer' | 'video';
-  group: 'ui' | 'items' | 'npcs' | 'costumes' | 'maps' | 'sprites' | 'audio' | 'video';
+  pack: 'boot' | 'multiplayer' | 'video' | 'ondemand';
+  group: 'ui' | 'items' | 'npcs' | 'costumes' | 'maps' | 'sprites' | 'audio' | 'video' | 'v2';
 }
 
 export interface AssetManifest {
@@ -20,12 +20,16 @@ export interface AssetManifest {
     boot: { count: number; bytes: number };
     multiplayer: { count: number; bytes: number };
     video: { count: number; bytes: number };
+    ondemand: { count: number; bytes: number };
   };
   entries: AssetManifestEntry[];
 }
 
-const MANIFEST_CATEGORIES = ['maps', 'sprites', 'npcs', 'items', 'ui', 'audio', 'video'] as const;
+const MANIFEST_CATEGORIES = ['maps', 'sprites', 'npcs', 'items', 'ui', 'audio', 'video', 'v2'] as const;
 type ManifestCategory = (typeof MANIFEST_CATEGORIES)[number];
+
+const FORBIDDEN_MANIFEST_EXT_RE = /\.(?:js|mjs|cjs|css|html|htm|wasm|map|ts|tsx|sh)$/i;
+const ALLOWED_MANIFEST_MEDIA_EXT_RE = /\.(?:webp|png|jpe?g|gif|mp3|m4a|ogg|mp4|woff2)$/i;
 
 const BOOT_MAP_FILES = new Set([
   'map_home_ghibli.jpg',
@@ -36,8 +40,6 @@ const BOOT_MAP_FILES = new Set([
   'splash_cover.jpg',
   'story_prologue_ghibli.jpg',
 ]);
-
-const BOOT_AUDIO_FILES = new Set(['bgm_overworld.mp3', 'bgm_battle.mp3']);
 
 // Actual 3 starter lines (base + Mega) and Route 11 early wild spawns in public/assets/sprites
 const BOOT_SPRITE_STEMS = new Set([
@@ -57,6 +59,8 @@ function shouldIgnoreAssetFile(name: string): boolean {
   if (!name || name === '.DS_Store' || name.startsWith('._')) return true;
   if (name === '_headers' || name === 'manifest.json') return true;
   if (/^probe\./i.test(name)) return true;
+  // Media-only redline: never emit executable JS/CSS/HTML into the media CDN manifest.
+  if (FORBIDDEN_MANIFEST_EXT_RE.test(name)) return true;
   return false;
 }
 
@@ -90,9 +94,13 @@ function classifyAsset(
     case 'maps':
       return { pack: BOOT_MAP_FILES.has(lowerFile) ? 'boot' : 'multiplayer', group: 'maps' };
     case 'audio':
-      return { pack: BOOT_AUDIO_FILES.has(lowerFile) ? 'boot' : 'multiplayer', group: 'audio' };
+      return { pack: 'multiplayer', group: 'audio' };
     case 'sprites':
       return { pack: isBootSpriteFilename(lowerFile) ? 'boot' : 'multiplayer', group: 'sprites' };
+    case 'v2':
+      // Catalogued in manifest & CDN upload, fetched on-demand so entering the first multiplayer map
+      // does not block behind 26 MB of V2 modal art.
+      return { pack: 'ondemand', group: 'v2' };
   }
 }
 
@@ -152,6 +160,7 @@ function walkCategoryFiles(
       continue;
     }
     if (!d.isFile()) continue;
+    if (!ALLOWED_MANIFEST_MEDIA_EXT_RE.test(d.name)) continue;
 
     // Never duplicate side-by-side lossless .webp when canonical .png exists;
     // assetUrl() selects .webp transparently at runtime.
@@ -206,6 +215,7 @@ function buildAssetsManifest(
     boot: { count: 0, bytes: 0 },
     multiplayer: { count: 0, bytes: 0 },
     video: { count: 0, bytes: 0 },
+    ondemand: { count: 0, bytes: 0 },
   };
   let totalBytes = 0;
   const entries: AssetManifestEntry[] = [];

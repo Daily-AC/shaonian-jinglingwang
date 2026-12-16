@@ -216,10 +216,10 @@ export function setCurrentStageScale(scale: number): void {
  *   stay legible while staying cool at 30 fps; `[0.85, 1.15]` on lower-DPR screens.
  * - `balanced`: `[1.125, 1.625]` on HiDPI screens (`rawDpr >= 2`), `[1.0, 1.5]` otherwise.
  */
-export function computeEffectiveCanvasDpr(stageScaleOverride?: number): number {
+export function computeEffectiveCanvasDpr(stageScaleOverride?: number, isMobileOverride?: boolean): number {
   if (typeof window === 'undefined') return 2;
 
-  const isMobile = detectIsMobileDevice();
+  const isMobile = isMobileOverride ?? detectIsMobileDevice();
   const tier = resolvePerfTier(cachedPreference, isMobile);
 
   if (tier === 'ultra' && !isMobile) {
@@ -266,7 +266,7 @@ export function getPerfSnapshot(): PerfSnapshot {
   const tier = resolvePerfTier(preference, isMobile);
   const spec = getTierSpec(tier, isMobile, readRawDevicePixelRatio());
   const stageScale = getCurrentStageScale();
-  const effectiveDpr = computeEffectiveCanvasDpr(stageScale);
+  const effectiveDpr = computeEffectiveCanvasDpr(stageScale, isMobile);
 
   return {
     preference,

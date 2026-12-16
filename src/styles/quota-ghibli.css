@@ -22,25 +22,23 @@
 
 @keyframes quotaGhStarGlow {
   0%, 100% {
-    box-shadow:
-      inset 0 1.5px 0 rgba(255, 255, 240, 0.92),
-      0 2px 0 var(--gh-ink),
-      0 0 0 0 rgba(255, 211, 79, 0.45);
+    transform: scale(1);
+    opacity: 0.92;
   }
   50% {
-    box-shadow:
-      inset 0 1.5px 0 rgba(255, 255, 240, 0.98),
-      0 2px 0 var(--gh-ink),
-      0 0 10px 1px rgba(255, 211, 79, 0.58);
+    transform: scale(1.03);
+    opacity: 1;
   }
 }
 
 @keyframes quotaGhCtaPulse {
   0%, 100% {
-    filter: brightness(1);
+    transform: scale(1);
+    opacity: 0.94;
   }
   50% {
-    filter: brightness(1.06);
+    transform: scale(1.02);
+    opacity: 1;
   }
 }
 

@@ -229,6 +229,7 @@ import type { AudioSettingsPatch } from './components/QuizAndMuseumModals.tsx';
 import type { ActivityHubTab, QuotaController, V3PickupToastPayload } from './components/V3DailyModals.tsx';
 import type { V2SaveState } from './v2/runtime/v2SaveKernel.ts';
 import { lazyComponent, prefetchLazyComponents, registerPrefetcher } from './utils/lazyComponent.tsx';
+import { readClientBuildId } from './utils/buildId.ts';
 import { LazyModalLoadingOverlay } from './components/InlineSpinner.tsx';
 import {
   parseRewardToastText,
@@ -236,13 +237,14 @@ import {
   type RewardCelebrationPayload,
 } from './components/RewardCelebrationModal.tsx';
 
-// 首屏（启动页、登录、选服、选宠、大地图）之外的界面按需加载，首屏画出来后空闲时预取
+// 首屏（启动页、登录、选服、选宠、大地图）之外的界面按需加载，进世界后低并发空闲预取轻型弹窗；重型战斗/竞技/日常模块严格按需加载
 const HomePhoto = lazyComponent(
-  () => import('./features/lantern/HomePhoto.tsx').then(m => m.HomePhoto), { overlay:false },
+  () => import('./features/lantern/HomePhoto.tsx').then(m => m.HomePhoto),
+  { overlay: false, prefetchMode: 'ondemand' },
 );
 const Festival = lazyComponent(
   () => import('./features/lantern/Festival.tsx').then(m => m.Festival),
-  { label: '正在前往春雷灯会', sublabel: '电咩咩在桥边等你' },
+  { label: '正在前往春雷灯会', sublabel: '电咩咩在桥边等你', prefetchMode: 'ondemand' },
 );
 const loadBattleStage = () => import('./components/BattleStage.tsx');
 const loadBattleV2Adapter = () => import('./components/BattleV2Adapter.tsx');
@@ -265,60 +267,53 @@ const loadStoryFeature = () => {
 registerPrefetcher(loadStoryFeature);
 const loadQuotaUi = () => import('./features/quota/index.ts');
 
-const BattleStage = lazyComponent(() => loadBattleStage().then((m) => m.BattleStage));
-const BattleV2Adapter = lazyComponent(() => loadBattleV2Adapter().then((m) => m.BattleV2Adapter));
-const V2WorldMapHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2WorldMapHost));
-const V2MegaEvoHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2MegaEvoHost));
+const BattleStage = lazyComponent(loadBattleStage, (m) => m.BattleStage, { prefetchMode: 'ondemand' });
+const BattleV2Adapter = lazyComponent(loadBattleV2Adapter, (m) => m.BattleV2Adapter, { prefetchMode: 'ondemand' });
+const V2WorldMapHost = lazyComponent(loadV2LiveModals, (m) => m.V2WorldMapHost, { prefetchMode: 'ondemand' });
+const V2MegaEvoHost = lazyComponent(loadV2LiveModals, (m) => m.V2MegaEvoHost, { prefetchMode: 'ondemand' });
 const V2RewardCelebrationHost = lazyComponent(
-  () => loadV2LiveModals().then((m) => m.V2RewardCelebrationHost),
-  { overlay: false },
+  loadV2LiveModals,
+  (m) => m.V2RewardCelebrationHost,
+  { overlay: false, prefetchMode: 'ondemand' },
 );
-const V2ManorFarmCookHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2ManorFarmCookHost));
-const V2BattleCenterHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2BattleCenterHost));
-const V2StoryHost = lazyComponent(() => loadV2LiveModals().then((m) => m.V2StoryHost));
-const PartyV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.PartyV2));
-const PokedexV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.PokedexV2));
-const GoalsV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.GoalsV2));
-const GuideV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.GuideV2));
-const MuseumV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.MuseumV2));
-const HomeWorkshopV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.HomeWorkshopV2));
-const EggHatcheryV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.EggHatcheryV2));
-const HealMachineV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.HealMachineV2));
-const BagV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.BagV2));
-const BillStampShopV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.BillStampShopV2));
-const CostumeRoomV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.CostumeRoomV2));
-const ItemShopV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.ItemShopV2));
-const SummonCircleV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.SummonCircleV2));
-const ManorFlipCardV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.ManorFlipCardV2));
-const EvAllocatorV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.EvAllocatorV2));
-const PrologueV2 = lazyComponent(() => loadV2LiveModals().then((m) => m.PrologueV2));
-const PvpArenaModal = lazyComponent(() => loadPvpArena().then((m) => m.PvpArenaModal));
-const IslandCalendarWidget = lazyComponent(() => loadQuotaUi().then((m) => m.IslandCalendarWidget));
-const S0CatchupMailModal = lazyComponent(() => loadQuotaUi().then((m) => m.S0CatchupMailModal));
-const QuizModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.QuizModal));
-const SettingsModal = lazyComponent(() => loadQuizAndMuseum().then((m) => m.SettingsModal));
-const ActivitiesHubModal = lazyComponent(() => loadV3Daily().then((m) => m.ActivitiesHubModal));
-const ConstellationModal = lazyComponent(() => loadV3Daily().then((m) => m.ConstellationModal));
-const DailyActivityAndVipModal = lazyComponent(() => loadV3Daily().then((m) => m.DailyActivityAndVipModal));
-const HotSpringSignModal = lazyComponent(() => loadV3Daily().then((m) => m.HotSpringSignModal));
-const Hunt3TierModal = lazyComponent(() => loadV3Daily().then((m) => m.Hunt3TierModal));
-const MailBoxModal = lazyComponent(() => loadV3Daily().then((m) => m.MailBoxModal));
-const QuwanTimesModal = lazyComponent(() => loadV3Daily().then((m) => m.QuwanTimesModal));
-const FeedbackModal = lazyComponent(() => loadFeedback().then((m) => m.FeedbackModal));
-const UpdatesModal = lazyComponent(() => loadUpdates().then((m) => m.UpdatesModal));
+const V2ManorFarmCookHost = lazyComponent(loadV2LiveModals, (m) => m.V2ManorFarmCookHost, { prefetchMode: 'ondemand' });
+const V2BattleCenterHost = lazyComponent(loadV2LiveModals, (m) => m.V2BattleCenterHost, { prefetchMode: 'ondemand' });
+const V2StoryHost = lazyComponent(loadV2LiveModals, (m) => m.V2StoryHost, { prefetchMode: 'ondemand' });
+const PartyV2 = lazyComponent(loadV2LiveModals, (m) => m.PartyV2, { prefetchMode: 'ondemand' });
+const PokedexV2 = lazyComponent(loadV2LiveModals, (m) => m.PokedexV2, { prefetchMode: 'ondemand' });
+const GoalsV2 = lazyComponent(loadV2LiveModals, (m) => m.GoalsV2, { prefetchMode: 'ondemand' });
+const GuideV2 = lazyComponent(loadV2LiveModals, (m) => m.GuideV2, { prefetchMode: 'ondemand' });
+const MuseumV2 = lazyComponent(loadV2LiveModals, (m) => m.MuseumV2, { prefetchMode: 'ondemand' });
+const HomeWorkshopV2 = lazyComponent(loadV2LiveModals, (m) => m.HomeWorkshopV2, { prefetchMode: 'ondemand' });
+const EggHatcheryV2 = lazyComponent(loadV2LiveModals, (m) => m.EggHatcheryV2, { prefetchMode: 'ondemand' });
+const HealMachineV2 = lazyComponent(loadV2LiveModals, (m) => m.HealMachineV2, { prefetchMode: 'ondemand' });
+const BagV2 = lazyComponent(loadV2LiveModals, (m) => m.BagV2, { prefetchMode: 'ondemand' });
+const BillStampShopV2 = lazyComponent(loadV2LiveModals, (m) => m.BillStampShopV2, { prefetchMode: 'ondemand' });
+const CostumeRoomV2 = lazyComponent(loadV2LiveModals, (m) => m.CostumeRoomV2, { prefetchMode: 'ondemand' });
+const ItemShopV2 = lazyComponent(loadV2LiveModals, (m) => m.ItemShopV2, { prefetchMode: 'ondemand' });
+const SummonCircleV2 = lazyComponent(loadV2LiveModals, (m) => m.SummonCircleV2, { prefetchMode: 'ondemand' });
+const ManorFlipCardV2 = lazyComponent(loadV2LiveModals, (m) => m.ManorFlipCardV2, { prefetchMode: 'ondemand' });
+const EvAllocatorV2 = lazyComponent(loadV2LiveModals, (m) => m.EvAllocatorV2, { prefetchMode: 'ondemand' });
+const PrologueV2 = lazyComponent(loadV2LiveModals, (m) => m.PrologueV2, { prefetchMode: 'ondemand' });
+const PvpArenaModal = lazyComponent(loadPvpArena, (m) => m.PvpArenaModal, { prefetchMode: 'ondemand' });
+const IslandCalendarWidget = lazyComponent(loadQuotaUi, (m) => m.IslandCalendarWidget);
+const S0CatchupMailModal = lazyComponent(loadQuotaUi, (m) => m.S0CatchupMailModal);
+const QuizModal = lazyComponent(loadQuizAndMuseum, (m) => m.QuizModal, { prefetchMode: 'ondemand' });
+const SettingsModal = lazyComponent(loadQuizAndMuseum, (m) => m.SettingsModal, { prefetchMode: 'ondemand' });
+const ActivitiesHubModal = lazyComponent(loadV3Daily, (m) => m.ActivitiesHubModal, { prefetchMode: 'ondemand' });
+const ConstellationModal = lazyComponent(loadV3Daily, (m) => m.ConstellationModal, { prefetchMode: 'ondemand' });
+const DailyActivityAndVipModal = lazyComponent(loadV3Daily, (m) => m.DailyActivityAndVipModal, { prefetchMode: 'ondemand' });
+const HotSpringSignModal = lazyComponent(loadV3Daily, (m) => m.HotSpringSignModal, { prefetchMode: 'ondemand' });
+const Hunt3TierModal = lazyComponent(loadV3Daily, (m) => m.Hunt3TierModal, { prefetchMode: 'ondemand' });
+const MailBoxModal = lazyComponent(loadV3Daily, (m) => m.MailBoxModal, { prefetchMode: 'ondemand' });
+const QuwanTimesModal = lazyComponent(loadV3Daily, (m) => m.QuwanTimesModal, { prefetchMode: 'ondemand' });
+const FeedbackModal = lazyComponent(loadFeedback, (m) => m.FeedbackModal);
+const UpdatesModal = lazyComponent(loadUpdates, (m) => m.UpdatesModal);
 const loadSocialModals = () => import('./components/SocialModals.tsx');
-const OnlineTrainerCardModal = lazyComponent(() =>
-  loadSocialModals().then((m) => m.OnlineTrainerCardModal),
-);
-const FriendsAndVisitModal = lazyComponent(() =>
-  loadSocialModals().then((m) => m.FriendsAndVisitModal),
-);
-const GlobalLeaderboardModal = lazyComponent(() =>
-  loadSocialModals().then((m) => m.GlobalLeaderboardModal),
-);
-const LiveChatDrawer = lazyComponent(() =>
-  loadSocialModals().then((m) => m.LiveChatDrawer),
-);
+const OnlineTrainerCardModal = lazyComponent(loadSocialModals, (m) => m.OnlineTrainerCardModal, { prefetchMode: 'ondemand' });
+const FriendsAndVisitModal = lazyComponent(loadSocialModals, (m) => m.FriendsAndVisitModal, { prefetchMode: 'ondemand' });
+const GlobalLeaderboardModal = lazyComponent(loadSocialModals, (m) => m.GlobalLeaderboardModal, { prefetchMode: 'ondemand' });
+const LiveChatDrawer = lazyComponent(loadSocialModals, (m) => m.LiveChatDrawer, { prefetchMode: 'ondemand' });
 
 type ScreenMode = 'splash' | 'prologue' | 'login' | 'server' | 'starter' | 'world';
 
@@ -1119,7 +1114,11 @@ export default function App() {
       audio.playBgm(track);
       return;
     }
-    if (screen === 'splash' || screen === 'login' || screen === 'server' || screen === 'starter') {
+    if (screen === 'splash') {
+      audio.queueBgmUntilGesture('splash');
+      return;
+    }
+    if (screen === 'login' || screen === 'server' || screen === 'starter') {
       audio.playBgm('splash');
       return;
     }
@@ -1234,17 +1233,20 @@ export default function App() {
   const lastTrackedStepRef = useRef<number | null>(null);
 
   useEffect(() => {
-    initTelemetryErrorCapture();
+    initTelemetryErrorCapture(readClientBuildId);
     trackEvent('splash_view');
-    // 启动页画出来后，趁玩家看启动页、登录的工夫把弹窗和战斗界面的代码拉下来
-    // 老版 Safari 没有 requestIdleCallback
+  }, []);
+
+  // 仅在玩家登录后进入大世界，再以低并发(<=2)闲时分批预取轻型模块，严禁在登录前首屏引发预取风暴
+  useEffect(() => {
+    if (screen !== 'world') return undefined;
     if (typeof window.requestIdleCallback === 'function') {
-      const handle = window.requestIdleCallback(() => prefetchLazyComponents(), { timeout: 3000 });
+      const handle = window.requestIdleCallback(() => prefetchLazyComponents(), { timeout: 4000 });
       return () => window.cancelIdleCallback(handle);
     }
-    const timer = setTimeout(prefetchLazyComponents, 1500);
+    const timer = setTimeout(prefetchLazyComponents, 2500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [screen]);
 
   // Subscribe to SaveSyncManager & WorldMultiplayerClient and bootstrap session via GET /api/auth/me
   useEffect(() => {
@@ -2928,6 +2930,9 @@ export default function App() {
       };
 
       if (fast) {
+        preloadAbortRef.current?.abort();
+        preloadActionRef.current = null;
+        setAssetLoading(null);
         applyMove();
       } else {
         audio.playSfx('warp');

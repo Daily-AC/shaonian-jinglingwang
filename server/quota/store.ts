@@ -221,6 +221,7 @@ export class QuotaStore {
   private readonly stmtGetConfig: StatementSync;
   private readonly stmtUpsertConfig: StatementSync;
   private readonly stmtGetUsage: StatementSync;
+  private readonly stmtListUsageByPeriods: StatementSync;
   private readonly stmtAddUsage: StatementSync;
   private readonly stmtGetWallet: StatementSync;
   private readonly stmtDeductWalletVouchers: StatementSync;
@@ -249,6 +250,11 @@ export class QuotaStore {
       SELECT activity_key, period_key, used_count, voucher_used, bonus_plays
       FROM user_quota_usage
       WHERE user_id = ? AND activity_key = ? AND period_key = ?
+    `);
+    this.stmtListUsageByPeriods = this.db.prepare(`
+      SELECT activity_key, period_key, used_count, voucher_used, bonus_plays
+      FROM user_quota_usage
+      WHERE user_id = ? AND period_key IN (?, ?, ?)
     `);
     this.stmtAddUsage = this.db.prepare(`
       INSERT INTO user_quota_usage (
@@ -439,11 +445,38 @@ export class QuotaStore {
     const nextResetMs = getNextShanghaiMidnightMs(nowMs);
     const resetInMs = getResetInMs(nowMs);
 
-    const activities = {} as Record<QuotaActivityKey, QuotaActivityState>;
+    const uniquePeriods = new Set<string>();
+    const periodByKey = new Map<QuotaActivityKey, string>();
     for (const key of QUOTA_ACTIVITY_ORDER) {
       const rule = quotas[key];
       const periodKey = getPeriodKeyForMode(rule.mode, nowMs);
-      const usage = this.readUsage(userId, key, periodKey);
+      periodByKey.set(key, periodKey);
+      uniquePeriods.add(periodKey);
+    }
+
+    const periodList = Array.from(uniquePeriods);
+    const p0 = periodList[0] ?? serverDate;
+    const p1 = periodList[1] ?? p0;
+    const p2 = periodList[2] ?? p0;
+
+    // Fetch all active period usage rows for this user in a single indexed SQL query
+    // instead of 19 separate per-activity roundtrips.
+    const usageRows = this.stmtListUsageByPeriods.all(userId, p0, p1, p2) as unknown as QuotaUsageRow[];
+    const usageMap = new Map<string, QuotaUsageRow>();
+    for (const row of usageRows) {
+      usageMap.set(`${row.activity_key}\0${row.period_key}`, row);
+    }
+
+    const activities = {} as Record<QuotaActivityKey, QuotaActivityState>;
+    for (const key of QUOTA_ACTIVITY_ORDER) {
+      const periodKey = periodByKey.get(key) ?? serverDate;
+      const usage: QuotaUsageRow = usageMap.get(`${key}\0${periodKey}`) ?? {
+        activity_key: key,
+        period_key: periodKey,
+        used_count: 0,
+        voucher_used: 0,
+        bonus_plays: 0,
+      };
       activities[key] = this.buildActivityState(key, quotas, usage, periodKey);
     }
 
