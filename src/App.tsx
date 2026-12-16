@@ -71,6 +71,11 @@ import {
   setCurrentStageScale,
   subscribePerfProfile,
 } from './engine/perfProfile.ts';
+import {
+  calcHotSpringSoakExp,
+  calcKingWarRewardPearls,
+  HOT_SPRING_PEARL_REWARD,
+} from './data/economyConfig.ts';
 import { getSpecies, getSpriteAssetPath, SPECIES, type StarterId } from './data/sprites.ts';
 import {
   COSTUMES_BY_ID,
@@ -87,6 +92,7 @@ import {
 import {
   addExp,
   applyEv,
+  calcPearlReward,
   calcStats,
   calcTrainerCp,
   createSpriteInstance,
@@ -3134,12 +3140,11 @@ export default function App() {
         return;
       }
       const isCaptureTutorial = cur.stats.wildCaught === 0 && cur.mapId === 'route11';
-      if (!isCaptureTutorial && cur.stamina < 4) {
-        showToast('行动力不足啦！去「庄园」玩一局排排看或去对战中心吧！', 3200);
-        return;
-      }
-      if (!isCaptureTutorial) {
+      const hasStaminaBoost = !isCaptureTutorial && cur.stamina >= 4;
+      if (hasStaminaBoost) {
         updateSave((prev) => ({ ...prev, stamina: Math.max(0, prev.stamina - 4) }));
+      } else if (!isCaptureTutorial && cur.stamina < 4) {
+        showToast('行动力不足，继续以常规 1× 收益探索野外！', 2200);
       }
       const m = MAPS[cur.mapId];
       const sp = getSpecies(payload.speciesId);
@@ -3157,6 +3162,12 @@ export default function App() {
         canCatch: true,
         allowGentleStrike: !isCaptureTutorial,
         canEscape: !isCaptureTutorial,
+        ...(hasStaminaBoost
+          ? {
+              rewardExpMult: 1.3,
+              rewardPearls: Math.round(calcPearlReward(payload.level, false) * 1.3),
+            }
+          : {}),
       };
       setActiveModal(null);
       setDialogue(null);
@@ -3498,6 +3509,7 @@ export default function App() {
         },
       ];
       const spec = stageSpecs[clamped] ?? stageSpecs[0];
+      const stagePearls = calcKingWarRewardPearls(clamped, cur.stats.kingWarTitles);
       const leadLv = cur.party[0]?.level ?? 30;
       const scaledLv = Math.max(20, Math.min(spec.level, Math.max(spec.level - 8, leadLv + 2)));
       const enemyTeam = spec.species.map((sid) => {
@@ -3520,10 +3532,10 @@ export default function App() {
         canCatch: false,
         canEscape: false,
         forbidItemsAndRun: true,
-        rewardPearls: spec.pearls,
+        rewardPearls: stagePearls,
         rewardStamps: spec.stamps,
         rewardExpMult: 1.5,
-        introLine: `欢迎踏上精灵王之路「${spec.label}」！战胜强敌即可赢取 ${spec.pearls.toLocaleString()} 珍珠与荣耀晋级！`,
+        introLine: `欢迎踏上精灵王之路「${spec.label}」！战胜强敌即可赢取 ${stagePearls.toLocaleString()} 珍珠与荣耀晋级！`,
       };
       setActiveModal(null);
       setDialogue(null);
@@ -4775,8 +4787,8 @@ export default function App() {
     const h = ensureV3State(latest);
     const day = authUserRef.current ? getAuthoritativeIslandClock().serverDate : getVirtualDayKey(h);
     const dgActive = doubleGrowthActiveRef.current;
-    const baseExp = h.v3.honorVip.level >= 3 ? 120000 : 60000;
-    const totalExp = baseExp * (dgActive ? 2 : 1);
+    const leadLevel = h.party[0]?.level ?? 10;
+    const totalExp = calcHotSpringSoakExp(leadLevel, h.v3.honorVip.level, dgActive);
     const eggId = Math.random() < 0.5 ? 'hotspring_egg_red' : 'hotspring_egg_white';
     const eggCount = Math.random() < 0.45 ? 2 : 1;
     const fruitId = Math.random() < 0.5 ? 'ev_fruit' : 'donut_mid';
@@ -4800,7 +4812,7 @@ export default function App() {
 
     const baseNext: SaveSlot = {
       ...h,
-      pearls: h.pearls + 1800,
+      pearls: h.pearls + HOT_SPRING_PEARL_REWARD,
       stamina: h.maxStamina,
       party: nextParty,
       items: withDrops,

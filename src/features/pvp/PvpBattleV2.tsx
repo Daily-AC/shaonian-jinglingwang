@@ -24,7 +24,12 @@ import type {
   WeatherType,
 } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
-import { initialBattleSpeed, rememberBattleSpeed } from '../../engine/battleSetup.ts';
+import {
+  cycleBattleSpeed,
+  initialBattleSpeed,
+  rememberBattleSpeed,
+  type BattleSpeed,
+} from '../../engine/battleSetup.ts';
 import { isSpriteShiny } from '../../engine/core.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { CrownStripV2 } from '../../v2/postbattle/CrownStripV2.tsx';
@@ -269,8 +274,8 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
 
   const [stageStatus, setStageStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadProgress, setLoadProgress] = useState({ percent: 10, label: '正在准备竞技场舞台…' });
-  const [speed, setSpeed] = useState<1 | 2>(initialBattleSpeed);
-  const speedRef = useRef<1 | 2>(speed);
+  const [speed, setSpeed] = useState<BattleSpeed>(initialBattleSpeed);
+  const speedRef = useRef<BattleSpeed>(speed);
   const shakeRef = useRef<boolean>(screenShakeEnabled);
   const onStageErrorRef = useRef(onStageError);
 
@@ -1153,9 +1158,9 @@ const PvpBattleV2Inner: React.FC<PvpBattleV2Props> = ({
                 type="button"
                 className="v2-bat-speed"
                 aria-label="切换战斗倍速"
-                aria-pressed={speed === 2}
+                aria-pressed={speed > 1}
                 onClick={() => {
-                  const next = speedRef.current === 1 ? 2 : 1;
+                  const next = cycleBattleSpeed(speedRef.current);
                   speedRef.current = next;
                   rememberBattleSpeed(next);
                   setSpeed(next);

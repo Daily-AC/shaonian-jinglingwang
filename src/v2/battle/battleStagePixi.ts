@@ -17,18 +17,23 @@ import {
   ColorMatrixFilter,
   Container,
   Graphics,
+  Rectangle,
   Sprite,
   Text,
   TextStyle,
+  Texture,
   type Application,
-  type Texture,
 } from 'pixi.js';
 import type { CostumeBonus, SpriteInstance, WeatherType } from '../../data/types.ts';
 import { getSpriteAssetPath, getSpriteShinyFilter } from '../../data/sprites.ts';
+import type { BattleSpeed } from '../../engine/battleSetup.ts';
 import { calcStats, getDisplaySpeciesId, isSpriteShiny } from '../../engine/core.ts';
 import { createV2PixiStage, loadV2Texture, type V2PixiStageHandle } from '../runtime/pixiApp.ts';
 import { createV2Timeline, getV2QualityState, type V2QualityState } from '../runtime/qualityManager.ts';
 import { resolveSpritePlacement } from '../runtime/spriteAnchors.ts';
+import { BattleJuiceController } from './battleJuice.ts';
+import { battleJuiceAudio } from './battleJuiceAudio.ts';
+import battleVfxAtlasManifest from './battleVfxAtlasManifest.json';
 import {
   resolveBattleSpriteFlip,
   resolveSafeV2HurtAssetPath,
@@ -66,7 +71,7 @@ export interface BattleStageMountProps {
   playerCostumeBonus?: CostumeBonus;
   playerMaxHpOverride?: number;
   enemyMaxHpOverride?: number;
-  getPlaybackSpeed: () => 1 | 2;
+  getPlaybackSpeed: () => BattleSpeed;
   getScreenShake: () => boolean;
   hologramEnemy?: boolean;
   onReady: (info: { backend: string }) => void;
@@ -158,11 +163,32 @@ export async function mountBattleStage(
 ): Promise<BattleStageController> {
   let destroyed = false;
   const lifetime = new AbortController();
-  // Apply playback speed only to the actions of this battle. The real-time
-  // decision clock, idle breathing and other scenes keep their own pace.
+  let qualityState: V2QualityState = getV2QualityState();
+  const juice = new BattleJuiceController(
+    {
+      shakeStrength: props.getScreenShake() ? 0.85 : 0,
+      reduceFlash: qualityState.reducedMotionActive,
+      reduceMotion: qualityState.reducedMotionActive,
+    },
+    160,
+  );
+  const activeActionTimelines = new Set<gsap.core.Timeline>();
+  // Apply playback speed & generational hitstop simTimeScale to active combat actions.
+  // Real-time decision clock, idle breathing and other scenes keep their own pace.
   const actionTimeline = (vars: gsap.TimelineVars) => {
-    const timeline = createV2Timeline(vars);
-    return timeline.timeScale(timeline.timeScale() * props.getPlaybackSpeed());
+    const userOnComplete = vars.onComplete;
+    const timeline = createV2Timeline({
+      ...vars,
+      onComplete(...args: unknown[]) {
+        activeActionTimelines.delete(timeline);
+        if (typeof userOnComplete === 'function') {
+          userOnComplete.apply(this, args);
+        }
+      },
+    });
+    activeActionTimelines.add(timeline);
+    const baseScale = timeline.timeScale();
+    return timeline.timeScale(baseScale * props.getPlaybackSpeed() * juice.getSimTimeScale());
   };
   // Tie transient stage timelines (switch-in, faint) to `lifetime.signal` so
   // `destroy()` stops GSAP before Pixi nulls `container._position` (prevents `get x` null crash).
@@ -190,7 +216,6 @@ export async function mountBattleStage(
       build(tl);
     });
   };
-  let qualityState: V2QualityState = getV2QualityState();
   props.onProgress?.(12, '正在初始化战斗舞台…');
 
   const stageHandle: V2PixiStageHandle = await createV2PixiStage(props.hostEl, {
@@ -384,12 +409,40 @@ export async function mountBattleStage(
   const afterimageLayer = new Container();
   const fighterLayer = new Container();
   const vfxLayer = new Container();
+  const particlePoolLayer = new Container();
   const popupLayer = new Container();
   cameraRoot.addChild(groundVfxLayer);
   cameraRoot.addChild(afterimageLayer);
   cameraRoot.addChild(fighterLayer);
   cameraRoot.addChild(vfxLayer);
+  cameraRoot.addChild(particlePoolLayer);
   cameraRoot.addChild(popupLayer);
+
+  // Pre-allocated single-texture particle Sprite pool (0 per-hit Graphics allocations!)
+  let sharedSparkTex: Texture | null = null;
+  const pooledSprites: Sprite[] = [];
+  try {
+    const sparkGfx = new Graphics();
+    sparkGfx.ellipse(12, 6, 11, 4.5).fill({ color: 0xffffff, alpha: 0.98 });
+    sharedSparkTex = app.renderer.generateTexture(sparkGfx);
+    sparkGfx.destroy();
+    for (let i = 0; i < juice.particles.capacity; i += 1) {
+      const sp = new Sprite(sharedSparkTex);
+      sp.anchor.set(0.5, 0.5);
+      sp.visible = false;
+      particlePoolLayer.addChild(sp);
+      pooledSprites.push(sp);
+    }
+  } catch {
+    sharedSparkTex = null;
+  }
+
+  // Reusable WCAG 2.3.1-guarded full-stage flash overlay (<= 3 bright flashes / 1000ms)
+  const flashOverlay = new Graphics();
+  flashOverlay.rect(0, 0, STAGE_W, STAGE_H).fill({ color: 0xffffff, alpha: 1 });
+  flashOverlay.alpha = 0;
+  flashOverlay.visible = false;
+  app.stage.addChild(flashOverlay);
 
   let playerSlot: ActiveSlotRuntime | null = null;
   let enemySlot: ActiveSlotRuntime | null = null;
@@ -596,6 +649,13 @@ export async function mountBattleStage(
     if (side === 'player') playerSlot = runtime;
     else enemySlot = runtime;
 
+    if (animateSwitchIn) {
+      battleJuiceAudio.play('speciesCry', {
+        speciesId: inst.speciesId,
+        pan: side === 'player' ? -0.35 : 0.35,
+      });
+    }
+
     if (animateSwitchIn && !qualityState.reducedMotionActive) {
       visualWrap.scale.set(0.18);
       visualWrap.alpha = 0;
@@ -637,10 +697,19 @@ export async function mountBattleStage(
 
   props.onProgress?.(96, '战斗准备就绪…');
   let turnBannerTl: gsap.core.Timeline | null = null;
+  const clearBannerLayer = () => {
+    const oldChildren = bannerLayer.removeChildren();
+    for (const child of oldChildren) {
+      gsap.killTweensOf([child, child.scale]);
+      if (!child.destroyed) {
+        child.destroy({ children: true, texture: true, textureSource: true });
+      }
+    }
+  };
   const playTurnBanner = (label: string) => {
     if (destroyed) return;
     turnBannerTl?.kill();
-    bannerLayer.removeChildren();
+    clearBannerLayer();
 
     const banner = new Text({
       text: label,
@@ -662,7 +731,7 @@ export async function mountBattleStage(
 
     turnBannerTl = createV2Timeline({
       onComplete: () => {
-        bannerLayer.removeChildren();
+        clearBannerLayer();
       },
     });
     turnBannerTl.to(banner, { alpha: 1, duration: 0.1 }, 0);
@@ -675,11 +744,69 @@ export async function mountBattleStage(
 
   const onTick = (ticker: { deltaMS: number }) => {
     if (destroyed) return;
+
+    // 1. Update Juice kernel in decoupled real-time / sim-time domains
+    juice.setAccessibility({
+      shakeStrength: props.getScreenShake() && !qualityState.reducedMotionActive ? 0.85 : 0,
+      reduceFlash: qualityState.reducedMotionActive || qualityState.tier === 'low',
+      reduceMotion: qualityState.reducedMotionActive,
+    });
+    const frame = juice.update(ticker.deltaMS);
+
+    // 2. Apply Trauma²/³ shake & roll (exact 0,0,0 rest convergence)
+    cameraRoot.position.set(frame.cameraX, frame.cameraY);
+    cameraRoot.rotation = frame.cameraRoll;
+
+    // 3. Modulate active battle timelines with generational hitstop simTimeScale × playback speed
+    const desiredScale = props.getPlaybackSpeed() * frame.simTimeScale;
+    for (const tl of activeActionTimelines) {
+      if (tl.isActive()) {
+        tl.timeScale(desiredScale);
+      } else {
+        activeActionTimelines.delete(tl);
+      }
+    }
+
+    // 4. Sync pre-allocated particle pool sprites (0 allocations per frame!)
+    const pool = juice.particles;
+    if (pooledSprites.length > 0) {
+      for (let i = 0; i < pooledSprites.length; i += 1) {
+        const sp = pooledSprites[i]!;
+        if (pool.active[i] === 0) {
+          if (sp.visible) sp.visible = false;
+          continue;
+        }
+        const progress = pool.life[i]! / Math.max(0.001, pool.maxLife[i]!);
+        const fade = Math.max(0, 1 - progress);
+        sp.visible = true;
+        sp.position.set(pool.x[i]!, pool.y[i]!);
+        sp.rotation = pool.rot[i]!;
+        sp.scale.set(
+          pool.scaleX[i]! * (0.25 + 0.75 * fade),
+          pool.scaleY[i]! * (0.25 + 0.75 * fade),
+        );
+        sp.tint = pool.colorHex[i]!;
+        sp.alpha = fade;
+        sp.blendMode = pool.blendAdd[i] === 1 && qualityState.tier !== 'low' ? 'add' : 'normal';
+      }
+    }
+
+    // 5. WCAG 2.3.1-guarded flash overlay
+    if (frame.flashAlpha > 0.004) {
+      flashOverlay.visible = true;
+      flashOverlay.tint = frame.flashColor;
+      flashOverlay.alpha = frame.flashMode === 'vignette' ? Math.min(0.12, frame.flashAlpha) : frame.flashAlpha;
+    } else if (flashOverlay.visible) {
+      flashOverlay.visible = false;
+      flashOverlay.alpha = 0;
+    }
+
+    // 6. Weather motes (respects simTimeScale during hitstop!)
     const active = !qualityState.reducedMotionActive && qualityState.tier !== 'low';
     weatherLayer.visible = active && weatherMotes.length > 0;
     if (!active) return;
 
-    const dt = Math.min(0.05, ticker.deltaMS / 1000);
+    const dt = Math.min(0.05, frame.simDtMs / 1000);
     for (const m of weatherMotes) {
       m.g.x += m.vx * dt;
       m.g.y += m.vy * dt;
@@ -696,8 +823,9 @@ export async function mountBattleStage(
   app.render();
   props.onReady({ backend: stageHandle.backend });
 
-  // Stream the VFX / chariot / signature / comic-digit / capture textures in the background
-  // so first-frame battle rendering never blocks on secondary combat art.
+  // Stream the 44 battle VFX / chariot / signature / comic-digit / capture textures
+  // via the 44-to-1 WebP atlas first (1 HTTP request), falling back cleanly to PNGs if needed.
+  const slicedAtlasTextures: Texture[] = [];
   const loadSlot = (path: string, assign: (tex: Texture) => void): Promise<void> =>
     loadV2Texture(path).then((tex) => {
       if (!destroyed && tex && !tex.destroyed) {
@@ -705,52 +833,107 @@ export async function mountBattleStage(
       }
     });
 
-  void Promise.allSettled([
-    loadSlot('./assets/v2/battle/vfx/vfx_fire_burst.png', (t) => { vfxAtlas.fireBurst = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_water_wave.png', (t) => { vfxAtlas.waterWave = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_leaf_whirl.png', (t) => { vfxAtlas.leafWhirl = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_lightning_bolt.png', (t) => { vfxAtlas.lightningBolt = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_ice_shards.png', (t) => { vfxAtlas.iceShards = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_slash_arc.png', (t) => { vfxAtlas.slashArc = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_rock_eruption.png', (t) => { vfxAtlas.rockEruption = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_energy_fist.png', (t) => { vfxAtlas.energyFist = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_impact_cyan_splash.png', (t) => { vfxAtlas.impactCyanSplash = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_impact_gold_boom.png', (t) => { vfxAtlas.impactGoldBoom = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_arcane_vortex.png', (t) => { vfxAtlas.arcaneVortex = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_wind_cyclone.png', (t) => { vfxAtlas.windCyclone = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_buff_pillar.png', (t) => { vfxAtlas.buffPillar = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_heal_petals.png', (t) => { vfxAtlas.healPetals = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_ground_shock.png', (t) => { vfxAtlas.groundShock = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_charge_star.png', (t) => { vfxAtlas.chargeStar = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f0.png', (t) => { vfxAtlas.chariotFrames[0] = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f1.png', (t) => { vfxAtlas.chariotFrames[1] = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f2.png', (t) => { vfxAtlas.chariotFrames[2] = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f3.png', (t) => { vfxAtlas.chariotFrames[3] = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f4.png', (t) => { vfxAtlas.chariotFrames[4] = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f5.png', (t) => { vfxAtlas.chariotFrames[5] = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f6.png', (t) => { vfxAtlas.chariotFrames[6] = t; }),
-    loadSlot('./assets/v2/battle/vfx/vfx_chariot_f7.png', (t) => { vfxAtlas.chariotFrames[7] = t; }),
-    loadSlot('./assets/v2/battle/vfx/sig_panda_fist_blue.png', (t) => { vfxAtlas.sigPandaFistBlue = t; }),
-    loadSlot('./assets/v2/battle/vfx/sig_sanction_sigil.png', (t) => { vfxAtlas.sigSanctionSigil = t; }),
-    loadSlot('./assets/v2/battle/vfx/sig_xialulu_beam.png', (t) => { vfxAtlas.sigXialuluBeam = t; }),
-    loadSlot('./assets/v2/battle/digits/d_0.png', (t) => { vfxAtlas.digits['0'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_1.png', (t) => { vfxAtlas.digits['1'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_2.png', (t) => { vfxAtlas.digits['2'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_3.png', (t) => { vfxAtlas.digits['3'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_4.png', (t) => { vfxAtlas.digits['4'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_5.png', (t) => { vfxAtlas.digits['5'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_6.png', (t) => { vfxAtlas.digits['6'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_7.png', (t) => { vfxAtlas.digits['7'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_8.png', (t) => { vfxAtlas.digits['8'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_9.png', (t) => { vfxAtlas.digits['9'] = t; }),
-    loadSlot('./assets/v2/battle/digits/d_minus.png', (t) => { vfxAtlas.digits.minus = t; }),
-    loadSlot('./assets/v2/battle/digits/d_plus.png', (t) => { vfxAtlas.digits.plus = t; }),
-    loadSlot('./assets/v2/capture/cap_beam_funnel.png', (t) => { captureAtlas.beamFunnel = t; }),
-    loadSlot('./assets/v2/capture/cap_seal_ring.png', (t) => { captureAtlas.sealRing = t; }),
-    loadSlot('./assets/v2/capture/cap_star_burst.png', (t) => { captureAtlas.starBurst = t; }),
-    loadSlot('./assets/v2/capture/cap_break_burst.png', (t) => { captureAtlas.breakBurst = t; }),
-    loadSlot('./assets/v2/capture/cap_trail_comet.png', (t) => { captureAtlas.trailComet = t; }),
-  ]);
+  const atlasFrameEntries = (
+    battleVfxAtlasManifest as {
+      frames: Record<string, { frame: { x: number; y: number; w: number; h: number } }>;
+    }
+  ).frames;
+
+  const hydrateFromPackedAtlas = async (): Promise<boolean> => {
+    const sheetTex = await loadV2Texture('./assets/v2/battle/atlases/battle_vfx_atlas_0.q90.webp');
+    if (destroyed || !sheetTex || sheetTex.destroyed || !sheetTex.source) return false;
+    const slice = (key: string): Texture | null => {
+      const def = atlasFrameEntries[key];
+      if (!def) return null;
+      const { x, y, w, h } = def.frame;
+      const sub = new Texture({ source: sheetTex.source, frame: new Rectangle(x, y, w, h) });
+      slicedAtlasTextures.push(sub);
+      return sub;
+    };
+    vfxAtlas.fireBurst = slice('vfx_fire_burst');
+    vfxAtlas.waterWave = slice('vfx_water_wave');
+    vfxAtlas.leafWhirl = slice('vfx_leaf_whirl');
+    vfxAtlas.lightningBolt = slice('vfx_lightning_bolt');
+    vfxAtlas.iceShards = slice('vfx_ice_shards');
+    vfxAtlas.slashArc = slice('vfx_slash_arc');
+    vfxAtlas.rockEruption = slice('vfx_rock_eruption');
+    vfxAtlas.energyFist = slice('vfx_energy_fist');
+    vfxAtlas.impactCyanSplash = slice('vfx_impact_cyan_splash');
+    vfxAtlas.impactGoldBoom = slice('vfx_impact_gold_boom');
+    vfxAtlas.arcaneVortex = slice('vfx_arcane_vortex');
+    vfxAtlas.windCyclone = slice('vfx_wind_cyclone');
+    vfxAtlas.buffPillar = slice('vfx_buff_pillar');
+    vfxAtlas.healPetals = slice('vfx_heal_petals');
+    vfxAtlas.groundShock = slice('vfx_ground_shock');
+    vfxAtlas.chargeStar = slice('vfx_charge_star');
+    for (let f = 0; f < 8; f += 1) {
+      vfxAtlas.chariotFrames[f] = slice(`vfx_chariot_f${f}`);
+    }
+    vfxAtlas.sigPandaFistBlue = slice('sig_panda_fist_blue');
+    vfxAtlas.sigSanctionSigil = slice('sig_sanction_sigil');
+    vfxAtlas.sigXialuluBeam = slice('sig_xialulu_beam');
+    for (let d = 0; d <= 9; d += 1) {
+      vfxAtlas.digits[String(d)] = slice(`d_${d}`);
+    }
+    vfxAtlas.digits.minus = slice('d_minus');
+    vfxAtlas.digits.plus = slice('d_plus');
+    captureAtlas.beamFunnel = slice('cap_beam_funnel');
+    captureAtlas.sealRing = slice('cap_seal_ring');
+    captureAtlas.starBurst = slice('cap_star_burst');
+    captureAtlas.breakBurst = slice('cap_break_burst');
+    captureAtlas.trailComet = slice('cap_trail_comet');
+    return true;
+  };
+
+  void hydrateFromPackedAtlas().then((packedOk) => {
+    if (packedOk || destroyed) return;
+    void Promise.allSettled([
+      loadSlot('./assets/v2/battle/vfx/vfx_fire_burst.png', (t) => { vfxAtlas.fireBurst = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_water_wave.png', (t) => { vfxAtlas.waterWave = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_leaf_whirl.png', (t) => { vfxAtlas.leafWhirl = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_lightning_bolt.png', (t) => { vfxAtlas.lightningBolt = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_ice_shards.png', (t) => { vfxAtlas.iceShards = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_slash_arc.png', (t) => { vfxAtlas.slashArc = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_rock_eruption.png', (t) => { vfxAtlas.rockEruption = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_energy_fist.png', (t) => { vfxAtlas.energyFist = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_impact_cyan_splash.png', (t) => { vfxAtlas.impactCyanSplash = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_impact_gold_boom.png', (t) => { vfxAtlas.impactGoldBoom = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_arcane_vortex.png', (t) => { vfxAtlas.arcaneVortex = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_wind_cyclone.png', (t) => { vfxAtlas.windCyclone = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_buff_pillar.png', (t) => { vfxAtlas.buffPillar = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_heal_petals.png', (t) => { vfxAtlas.healPetals = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_ground_shock.png', (t) => { vfxAtlas.groundShock = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_charge_star.png', (t) => { vfxAtlas.chargeStar = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_chariot_f0.png', (t) => { vfxAtlas.chariotFrames[0] = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_chariot_f1.png', (t) => { vfxAtlas.chariotFrames[1] = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_chariot_f2.png', (t) => { vfxAtlas.chariotFrames[2] = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_chariot_f3.png', (t) => { vfxAtlas.chariotFrames[3] = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_chariot_f4.png', (t) => { vfxAtlas.chariotFrames[4] = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_chariot_f5.png', (t) => { vfxAtlas.chariotFrames[5] = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_chariot_f6.png', (t) => { vfxAtlas.chariotFrames[6] = t; }),
+      loadSlot('./assets/v2/battle/vfx/vfx_chariot_f7.png', (t) => { vfxAtlas.chariotFrames[7] = t; }),
+      loadSlot('./assets/v2/battle/vfx/sig_panda_fist_blue.png', (t) => { vfxAtlas.sigPandaFistBlue = t; }),
+      loadSlot('./assets/v2/battle/vfx/sig_sanction_sigil.png', (t) => { vfxAtlas.sigSanctionSigil = t; }),
+      loadSlot('./assets/v2/battle/vfx/sig_xialulu_beam.png', (t) => { vfxAtlas.sigXialuluBeam = t; }),
+      loadSlot('./assets/v2/battle/digits/d_0.png', (t) => { vfxAtlas.digits['0'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_1.png', (t) => { vfxAtlas.digits['1'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_2.png', (t) => { vfxAtlas.digits['2'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_3.png', (t) => { vfxAtlas.digits['3'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_4.png', (t) => { vfxAtlas.digits['4'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_5.png', (t) => { vfxAtlas.digits['5'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_6.png', (t) => { vfxAtlas.digits['6'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_7.png', (t) => { vfxAtlas.digits['7'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_8.png', (t) => { vfxAtlas.digits['8'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_9.png', (t) => { vfxAtlas.digits['9'] = t; }),
+      loadSlot('./assets/v2/battle/digits/d_minus.png', (t) => { vfxAtlas.digits.minus = t; }),
+      loadSlot('./assets/v2/battle/digits/d_plus.png', (t) => { vfxAtlas.digits.plus = t; }),
+      loadSlot('./assets/v2/capture/cap_beam_funnel.png', (t) => { captureAtlas.beamFunnel = t; }),
+      loadSlot('./assets/v2/capture/cap_seal_ring.png', (t) => { captureAtlas.sealRing = t; }),
+      loadSlot('./assets/v2/capture/cap_star_burst.png', (t) => { captureAtlas.starBurst = t; }),
+      loadSlot('./assets/v2/capture/cap_break_burst.png', (t) => { captureAtlas.breakBurst = t; }),
+      loadSlot('./assets/v2/capture/cap_trail_comet.png', (t) => { captureAtlas.trailComet = t; }),
+    ]);
+  });
 
   return {
     syncFighter: mountOrUpdateFighter,
@@ -790,6 +973,7 @@ export async function mountBattleStage(
             signal: lifetime.signal,
             quality: qualityState,
             shake: props.getScreenShake() && !qualityState.reducedMotionActive,
+            juice,
             actionTimeline,
             gentle: Boolean(cue.gentle),
             getFighter: (s) => (s === 'player' ? playerSlot?.visual ?? null : enemySlot?.visual ?? null),
@@ -826,6 +1010,7 @@ export async function mountBattleStage(
             signal: lifetime.signal,
             quality: qualityState,
             shake: props.getScreenShake() && !qualityState.reducedMotionActive,
+            juice,
             actionTimeline,
             getDefender: () => enemySlot?.visual ?? null,
             getPartner: () => playerSlot && playerSlot.visual,
@@ -866,8 +1051,11 @@ export async function mountBattleStage(
       if (destroyed) return;
       destroyed = true;
       lifetime.abort();
+      juice.reset();
+      activeActionTimelines.clear();
       transientHurtSides.clear();
       turnBannerTl?.kill();
+      clearBannerLayer();
       gsap.killTweensOf([cameraRig, cameraRig.scale, cameraRoot]);
       const killTreeTweens = (node: Container) => {
         gsap.killTweensOf([node, node.scale]);
@@ -884,10 +1072,22 @@ export async function mountBattleStage(
         groundVfxLayer,
         afterimageLayer,
         vfxLayer,
+        particlePoolLayer,
         popupLayer,
         bannerLayer,
       ]) {
         killTreeTweens(layer);
+      }
+      for (const sub of slicedAtlasTextures) {
+        if (!sub.destroyed) sub.destroy(false);
+      }
+      slicedAtlasTextures.length = 0;
+      if (sharedSparkTex && !sharedSparkTex.destroyed) {
+        sharedSparkTex.destroy(true);
+      }
+      sharedSparkTex = null;
+      if (!flashOverlay.destroyed) {
+        flashOverlay.destroy();
       }
       disposeSlot(playerSlot);
       disposeSlot(enemySlot);

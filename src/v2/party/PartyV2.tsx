@@ -721,7 +721,11 @@ export const PartyV2: React.FC<PartyV2Props> = ({
   );
   const clampedQty = Math.max(1, Math.min(itemQty, Math.max(1, activeItemMaxQty)));
   const activeItemCheck = activeItem
-    ? canUseItemOnPet(activeItem.id, selected, 'bag', { targetStat: evStat, costumeBonus })
+    ? canUseItemOnPet(activeItem.id, selected, 'bag', {
+        enforceDonutLv61: false,
+        targetStat: evStat,
+        costumeBonus,
+      })
     : { ok: false, reason: '请选择道具' };
   const isNatureItem = Boolean(
     activeItem && (activeItem.natureTonic || activeItem.id === 'nature_potion'),

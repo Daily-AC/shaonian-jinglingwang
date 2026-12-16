@@ -54,19 +54,30 @@ export function getBattleHurtPath(speciesId: string, shiny: boolean): string | n
   return getHurtSpriteAssetPath(speciesId, shiny);
 }
 
-const BATTLE_SPEED_PREFERENCE = 'snjlw_battle_speed_v1';
-let sessionSpeed: 1 | 2 | undefined;
+export type BattleSpeed = 1 | 2 | 4;
 
-export function initialBattleSpeed(): 1 | 2 {
+const BATTLE_SPEED_PREFERENCE = 'snjlw_battle_speed_v1';
+let sessionSpeed: BattleSpeed | undefined;
+
+export function cycleBattleSpeed(speed: BattleSpeed): BattleSpeed {
+  if (speed === 1) return 2;
+  if (speed === 2) return 4;
+  return 1;
+}
+
+export function initialBattleSpeed(): BattleSpeed {
   if (sessionSpeed !== undefined) return sessionSpeed;
   try {
-    return window.localStorage.getItem(BATTLE_SPEED_PREFERENCE) === '2' ? 2 : 1;
+    const raw = window.localStorage.getItem(BATTLE_SPEED_PREFERENCE);
+    if (raw === '4') return 4;
+    if (raw === '2') return 2;
+    return 1;
   } catch {
     return 1;
   }
 }
 
-export function rememberBattleSpeed(speed: 1 | 2): void {
+export function rememberBattleSpeed(speed: BattleSpeed): void {
   sessionSpeed = speed;
   try {
     window.localStorage.setItem(BATTLE_SPEED_PREFERENCE, String(speed));

@@ -1003,6 +1003,7 @@ export const BagV2: React.FC<BagV2Props> = ({
                         const check = direct
                           ? { ok: false, reason: '用上方按钮' }
                           : canUseItemOnPet(activeItem.id, pet, 'bag', {
+                              enforceDonutLv61: false,
                               costumeBonus,
                               targetStat: activeItem.evBoost ? evStat : undefined,
                             });

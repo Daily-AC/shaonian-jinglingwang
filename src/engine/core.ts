@@ -491,20 +491,56 @@ function clampIv(v: number): number {
   return Math.max(0, Math.min(MAX_IV, Math.round(v)));
 }
 
-/** 升到下一级所需的经验值（Lv.100 满级返回 0） */
+/** 升到下一级所需的经验值（Lv.100 满级返回 0；Lv.63+ 平滑长线坡度） */
 export function expForLevel(lv: number): number {
   if (lv >= MAX_LEVEL) return 0;
   const clamped = Math.max(1, Math.floor(lv));
-  return Math.floor(
-    20 +
-      12 * clamped +
-      3 * clamped * clamped +
-      (clamped > 60 ? 5 * Math.pow(clamped - 60, 2.2) : 0),
-  );
+  const base = 20 + 12 * clamped + 3 * clamped * clamped;
+  if (clamped <= 60) return base;
+  if (clamped <= 62) {
+    return Math.floor(base + 5 * Math.pow(clamped - 60, 2.2));
+  }
+  if (clamped <= 80) {
+    return Math.floor(base + 22 + 165 * (clamped - 62));
+  }
+  return Math.floor(base + 2992 + 45 * (clamped - 80));
 }
 
-/** 后备存活精灵共享经验比例（35%） */
+/** 后备存活精灵基础共享经验比例（35%，兼容单测与历史契约） */
 export const BENCH_EXP_SHARE_RATIO = 0.35;
+
+/** Wave 2B 实战后备存活精灵共享经验比例（65%，减少低级替换练级垃圾时间） */
+export const WAVE2_BENCH_EXP_SHARE_RATIO = 0.65;
+
+/** 队伍落后等级追赶经验倍率（落后队内最高等级 >=5 级起生效，上限 2.5×） */
+export function calcCatchupExpMultiplier(petLevel: number, highestPartyLevel: number): number {
+  const gap = Math.floor(highestPartyLevel) - Math.floor(petLevel);
+  if (gap < 5) return 1.0;
+  return Math.min(2.5, Number((1 + 0.12 * gap).toFixed(2)));
+}
+
+/**
+ * 实战结算单只出战/后备精灵应得经验：
+ * - 主战精灵 100%，后备存活精灵 65%
+ * - 落后队内最高等级 >=5 级触发追赶加成（最高 2.5×）
+ * - Lv.61~99 高段平滑提速 +25%
+ * - 单宠满队且 Lv<=60 时严格返回原值（不改动新手教学数值）
+ */
+export function calcWave2BattleExpShare(
+  earnedExp: number,
+  petLevel: number,
+  highestPartyLevel: number,
+  isActive: boolean,
+): number {
+  if (earnedExp <= 0) return 0;
+  const baseShare = isActive ? earnedExp : Math.max(1, Math.round(earnedExp * WAVE2_BENCH_EXP_SHARE_RATIO));
+  const catchup = calcCatchupExpMultiplier(petLevel, highestPartyLevel);
+  const highLevelAccel = petLevel >= 61 && petLevel < MAX_LEVEL ? 1.25 : 1.0;
+  if (isActive && catchup === 1 && highLevelAccel === 1) {
+    return earnedExp;
+  }
+  return Math.max(1, Math.round(baseShare * catchup * highLevelAccel));
+}
 
 /** 计算击败或收服一只敌方精灵可获得的经验值（捕捉同样给予 85% 经验） */
 export function calcBattleExpReward(
@@ -1474,10 +1510,18 @@ export function checkPreActionStatus(
   }
 }
 
+/** 单场战斗捕捉连败保底阈值（普通/白银 6 球必中，黄金/传说 10 球必中） */
+export function getCapturePityThreshold(speciesId: string): number {
+  const sp = getSpecies(speciesId);
+  return sp.isLegendary || sp.starTier.metal === 'gold' ? 10 : 6;
+}
+
 /**
  * 捕捉成功率与摇晃次数计算：
  * - 大师精灵球（`ballBonus >= 999`）或必中次数（`guaranteed: true`）为 100% 必中！
  * - 压低目标 HP 与施加异常状态均显著提高捕捉率。
+ * - 传入单场连败次数 `priorMisses > 0` 时启用递增加成（每失手一次 ×1.22），
+ *   达到保底球数（普通 6 球 / 黄金或传说 10 球）直接触发 100% 锁扣必中。
  */
 export function calcCatchChance(
   target: SpriteInstance,
@@ -1486,10 +1530,17 @@ export function calcCatchChance(
     status?: StatusEffect;
     guaranteed?: boolean;
     maxHp?: number;
+    priorMisses?: number;
     rng?: () => number;
   } = {},
 ): { chance: number; caught: boolean; shakes: 1 | 2 | 3 } {
   if (opts.guaranteed || ballBonus >= 999) {
+    return { chance: 1, caught: true, shakes: 3 };
+  }
+
+  const priorMisses = Math.max(0, Math.floor(opts.priorMisses ?? 0));
+  const pityThreshold = getCapturePityThreshold(target.speciesId);
+  if (priorMisses > 0 && priorMisses + 1 >= pityThreshold) {
     return { chance: 1, caught: true, shakes: 3 };
   }
 
@@ -1510,8 +1561,10 @@ export function calcCatchChance(
         : 1.4;
   }
 
-  const raw = (sp.catchRate / 255) * hpFactor * ballBonus * statusBonus * 1.15;
-  const chance = Math.max(0.06, Math.min(0.96, raw));
+  const pityMult = priorMisses > 0 ? Math.pow(1.22, priorMisses) : 1.0;
+  const raw = (sp.catchRate / 255) * hpFactor * ballBonus * statusBonus * 1.15 * pityMult;
+  const floor = priorMisses > 0 ? 0.08 : 0.06;
+  const chance = Math.max(floor, Math.min(0.96, raw));
   const roll = rng();
 
   if (roll < chance) {

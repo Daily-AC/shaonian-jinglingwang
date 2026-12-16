@@ -319,6 +319,7 @@ export function applyPetItemToV2Save(
   const bonus = getV2CostumeBonus(prev);
   const evStat = opts.evStat ?? 'atk';
   const check = canUseItemOnPet(itemId, pet, 'bag', {
+    enforceDonutLv61: false,
     targetStat: evStat,
     costumeBonus: bonus,
   });

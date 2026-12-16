@@ -208,7 +208,7 @@ export interface TopHudProps {
   enemyTeam: SpriteInstance[];
   weather: WeatherType;
   turnCount: number;
-  speedMult: 1 | 2;
+  speedMult: 1 | 2 | 4;
   onToggleSpeed: () => void;
   effectiveTimerEnabled: boolean;
   showTimerToggle: boolean;
@@ -365,7 +365,7 @@ export const BattleTopHud: React.FC<TopHudProps> = ({
             type="button"
             aria-label="切换战斗倍速"
             onClick={onToggleSpeed}
-            className={`battle-hd-mini-pill ${speedMult === 2 ? 'is-active' : ''}`}
+            className={`battle-hd-mini-pill ${speedMult > 1 ? 'is-active' : ''}`}
           >
             {speedMult}×
           </button>

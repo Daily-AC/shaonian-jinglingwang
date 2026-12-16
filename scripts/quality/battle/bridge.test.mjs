@@ -225,6 +225,8 @@ test('doubling animation speed never shortens the twenty-second choice or dispat
   );
   assert.equal(one('.v2-bat-pvp-numeral').textContent, '20');
   await press('.v2-bat-speed');
+  assert.equal(display.options.getPlaybackSpeed(), 4);
+  await press('.v2-bat-speed');
   assert.equal(display.options.getPlaybackSpeed(), 1);
 });
 

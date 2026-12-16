@@ -21,11 +21,12 @@ import type {
   SpriteInstance,
   StatKey,
 } from '../../data/types.ts';
+import { calcCharmSellPrice } from '../../data/economyConfig.ts';
 import {
   ADVANCED_NATURES_T3,
   ALL_GYMS,
   BASIC_NATURES_12,
-  BREEDING_RECIPES,
+  ALL_BREEDING_RECIPES,
   CHARMS,
   CHARMS_BY_ID,
   COSTUMES_BY_ID,
@@ -348,7 +349,7 @@ function areSpritesCompatible(a: SpriteInstance, b: SpriteInstance): {
   recipe: BreedingRecipe | null;
 } {
   if (a.uid === b.uid || a.level < 20 || b.level < 20) return { ok: false, recipe: null };
-  for (const r of BREEDING_RECIPES) {
+  for (const r of ALL_BREEDING_RECIPES) {
     const match =
       (a.speciesId === r.parentA && b.speciesId === r.parentB) ||
       (a.speciesId === r.parentB && b.speciesId === r.parentA);
@@ -1121,7 +1122,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   const handleSellCharmAtIndex = (bagIndex: number) => {
     const entry = ownedBagCharms[bagIndex];
     if (!entry) return;
-    const sellPrice = Math.max(300, Math.round(entry.charm.pricePearls * 0.5));
+    const sellPrice = calcCharmSellPrice(entry.charm);
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
       if (entry.idx >= 0 && entry.idx < next.charmInventory.length) {
@@ -1141,7 +1142,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
       onToast('当前护符袋里没有可一键出售的普通护符！');
       return;
     }
-    const gain = commons.reduce((sum, e) => sum + Math.max(300, Math.round(e.charm.pricePearls * 0.5)), 0);
+    const gain = commons.reduce((sum, e) => sum + calcCharmSellPrice(e.charm), 0);
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
       next.charmInventory = next.charmInventory.filter((cid) => CHARMS_BY_ID[cid]?.rarity !== '普通');
@@ -2299,7 +2300,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                       ? `本期繁殖预览：${matchedRecipe.resultLabel}`
                       : canBreed && parentA
                         ? `同族共鸣预览：${getSpecies(getSpecies(parentA.speciesId).baseStageId).name} 精灵蛋`
-                        : `本期推荐配方：${BREEDING_RECIPES[0]!.resultLabel}`}
+                        : `本期推荐配方：${ALL_BREEDING_RECIPES[0]!.resultLabel}`}
                   </span>
                 </div>
                 <div className="v2-wk-currency-bar">

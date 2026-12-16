@@ -18,13 +18,20 @@ import type {
   WeatherType,
 } from '../data/types.ts';
 import {
+  calcHotSpringSoakExp,
+  calcKingWarRewardPearls,
+  FEAST_DAILY_CAP,
+} from '../data/economyConfig.ts';
+import {
   CHARMS_BY_ID,
   COSTUMES_BY_ID,
   DAILY_ACTIVITY_CHESTS,
   DAILY_ACTIVITY_TASKS,
   HONOR_VIP_TIERS,
   ITEMS,
+  DREAM_SPACE_POOL,
   QUWAN_TIMES_ISSUES,
+  WEATHER_HALL_SPECIES,
   ZODIAC_SIGNS,
 } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
@@ -657,7 +664,11 @@ export const HotSpringSignModal: React.FC<HotSpringSignModalProps> = ({
   const vipTier = HONOR_VIP_TIERS.find((t) => t.level === vipLv);
   const expMult = vipTier ? vipTier.hotSpringExpMult : 1.0;
   const doubleGrowthActive = Boolean(quota?.state?.doubleGrowthActive);
-  const expectedExp = Math.round(60000 * expMult) * (doubleGrowthActive ? 2 : 1);
+  const expectedExp = calcHotSpringSoakExp(
+    hydrated.party[0]?.level ?? 10,
+    vipLv,
+    doubleGrowthActive,
+  );
   const alreadySoaked = hs.lastSoakDay === day;
   const noMonthlyLeft = hs.monthlyRemaining <= 0;
   const [entering, setEntering] = useState(false);
@@ -1295,11 +1306,21 @@ export const Hunt3TierModal: React.FC<Hunt3TierModalProps> = ({
     let pityAny = false;
     let lastLootLabel = '';
 
+    const localFeastRemain =
+      activeKind === 'feast' && !huntAct
+        ? Math.max(0, FEAST_DAILY_CAP - curState.todayTries)
+        : count;
+    if (activeKind === 'feast' && !huntAct && localFeastRemain <= 0) {
+      audio.playSfx('errorBuzz');
+      onToast(`今日小屋大餐已享用满 ${FEAST_DAILY_CAP} 次，明天再来品尝吧！`);
+      return;
+    }
+
     const maxByQuota = huntAct
       ? isUnlimited
         ? count
         : Math.min(count, Math.max(0, serverRemaining ?? 0))
-      : count;
+      : Math.min(count, localFeastRemain);
 
     setRolling(true);
     try {
@@ -3375,29 +3396,6 @@ const MEICAOLU_COUNTERS = [
   'feiyibao',
   'duwoniu',
   'huotouniu',
-] as const;
-
-const WEATHER_HALL_SPECIES = [
-  'mogudashi',
-  'fukongyi',
-  'jiaojiaobai',
-  'moyanlong',
-  'xiongmaodaxia',
-  'zhugeliang',
-  'simayi',
-  'lvyanjuxi',
-  'caolongshou',
-] as const;
-
-const DREAM_SPACE_POOL = [
-  'shuiyuehu',
-  'xiaoxiaoya',
-  'mianmianqiu',
-  'linglingyang',
-  'bingka',
-  'xiaocaoshou',
-  'tianer',
-  'luni',
 ] as const;
 
 const FLIP_ORB_REWARDS = [1500, 2000, 2500, 3000, 3500, 4200, 5000, 6000, 8000] as const;
@@ -5656,11 +5654,12 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
                 {[
-                  { idx: 0, name: '12 强赛', reward: '15,000 珠' },
-                  { idx: 1, name: '6 强赛', reward: '25,000 珠' },
-                  { idx: 2, name: '半决赛', reward: '45,000 珠' },
-                  { idx: 3, name: '总决赛', reward: '300,000 珠' },
+                  { idx: 0, name: '12 强赛' },
+                  { idx: 1, name: '6 强赛' },
+                  { idx: 2, name: '半决赛' },
+                  { idx: 3, name: '总决赛' },
                 ].map((stage) => {
+                  const stagePrize = calcKingWarRewardPearls(stage.idx, hydrated.stats.kingWarTitles);
                   const done = stage.idx < curKingStage;
                   const active = stage.idx === curKingStage;
                   return (
@@ -5689,7 +5688,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                         {stage.name}
                       </span>
                       <span className="tabular" style={{ fontSize: 12, fontWeight: 900, color: '#FFD36B' }}>
-                        {stage.reward}
+                        {stagePrize.toLocaleString()} 珠
                       </span>
                       <span style={{ fontSize: 12, fontWeight: 800, color: done ? '#86EFAC' : active ? '#FFF6C8' : '#94A3B8' }}>
                         {done ? '✓ 已过关' : active ? '当前关' : '待解锁'}
@@ -5756,7 +5755,9 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                 }}
                 className="tabular"
               >
-                <div>本轮胜出奖金：{([15000, 25000, 45000, 300000][curKingStage] ?? 15000).toLocaleString()} 珍珠</div>
+                <div>
+                  本轮胜出奖金：{calcKingWarRewardPearls(curKingStage, hydrated.stats.kingWarTitles).toLocaleString()} 珍珠
+                </div>
                 <div style={{ color: '#9AF2FF' }}>
                   附赠奖励：精灵邮票 ×{curKingStage === 3 ? 8 : 2} · 经验倍率 {doubleGrowthActive ? '3.0×（含双倍祝福）' : '1.5×'}
                 </div>

@@ -39,13 +39,13 @@ import {
   addExp,
   applyStatStage,
   calcBattleExpReward,
-  calcBenchExpShare,
   calcCatchChance,
   calcDamage,
   calcEndOfTurnStatus,
   calcPearlReward,
   calcPetCp,
   calcStats,
+  calcWave2BattleExpShare,
   canUseItemOnPet,
   checkPreActionStatus,
   createDefaultStages,
@@ -74,6 +74,7 @@ import { HandPaintedIcon, SpriteBallIcon } from './Icons.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import {
   canChooseGentleStrike,
+  cycleBattleSpeed,
   gentleRecoil,
   getBattleHurtPath,
   initialBattleSpeed,
@@ -1159,6 +1160,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const [turnCount, setTurnCount] = useState(1);
   const [weather, setWeather] = useState<WeatherType>(config.weather);
   const [speedMult, setSpeedMult] = useState(initialBattleSpeed);
+  const captureMissesRef = useRef(0);
   const [localTimerOn, setLocalTimerOn] = useState<boolean>(
     config.forcedTimerEnabled ?? battleTimerEnabled ?? timerEnabled ?? true,
   );
@@ -1488,14 +1490,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     (enemy: SpriteInstance, isCatch: boolean) => {
       const baseExp = calcBattleExpReward(enemy, isTrainerOrGym, isCatch);
       const mainExp = Math.max(20, Math.round(baseExp * (config.rewardExpMult ?? 1)));
-      const benchExp = calcBenchExpShare(mainExp);
+      const highestPartyLv = pTeamRef.current.reduce((m, p) => Math.max(m, p.level), 1);
+      const benchExp = calcWave2BattleExpShare(mainExp, highestPartyLv, highestPartyLv, false);
       expTotalRef.current += mainExp;
       if (config.playerOverrideTeam) return { mainExp, benchExp };
 
       const activeIdx = pIdxRef.current;
       pTeamRef.current.forEach((member, i) => {
         if (member.hp <= 0) return;
-        const share = i === activeIdx ? mainExp : benchExp;
+        const share = calcWave2BattleExpShare(mainExp, member.level, highestPartyLv, i === activeIdx);
         if (share <= 0) return;
         const gain = addExp(member, share, costumeBonus);
         const prev = gainsMapRef.current[member.uid];
@@ -2424,6 +2427,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         status: eStatusRef.current,
         guaranteed: Boolean(item.guaranteedCatch || isTutGuaranteed),
         maxHp: eMaxHp,
+        priorMisses: captureMissesRef.current,
       });
 
       try {
@@ -2498,6 +2502,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           return;
         }
 
+        captureMissesRef.current += 1;
         audio.playSfx('immune');
         setCaptureVis((p) => (p ? { ...p, stage: 'fail', lidDeg: -55, flash: true } : p));
         setEnemyHiddenByBall(false);
@@ -3336,7 +3341,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         speedMult={speedMult}
         onToggleSpeed={() => {
           audio.playSfx('cardSnap');
-          const next = speedRef.current === 1 ? 2 : 1;
+          const next = cycleBattleSpeed(speedRef.current);
           speedRef.current = next;
           setSpeedMult(next);
           rememberBattleSpeed(next);

@@ -3,7 +3,6 @@
  */
 import gsap from 'gsap';
 import {
-  ColorMatrixFilter,
   Container,
   Graphics,
   Sprite,
@@ -12,6 +11,7 @@ import {
   type Texture,
 } from 'pixi.js';
 import type { V2QualityState } from '../runtime/qualityManager.ts';
+import { resolveDamageTier, type BattleJuiceController } from './battleJuice.ts';
 import { resolveVfxFamily, type V2BattleAttackCue, type V2ElementVfxFamily } from './battleTypes.ts';
 
 const STAGE_W = 1280;
@@ -70,6 +70,7 @@ export interface BattleVfxContext {
   quality: V2QualityState;
   shake: boolean;
   gentle: boolean;
+  juice?: BattleJuiceController;
   actionTimeline: (vars: gsap.TimelineVars) => gsap.core.Timeline;
   getFighter: (side: 'player' | 'enemy') => FighterVisualRef | null;
   loadHurtTexture: (path: string | null | undefined) => Promise<Texture | null>;
@@ -97,27 +98,20 @@ const SHINY_PURPLE_FIRE = {
   hex: '#D946EF',
 };
 
-function createPurpleHellfireFilter(): ColorMatrixFilter {
-  const f = new ColorMatrixFilter();
-  f.hue(-96, false);
-  f.saturate(0.45, true);
-  return f;
-}
-
-function createDigitTierFilter(mode: 'normal' | 'weak' | 'heal'): ColorMatrixFilter {
-  const f = new ColorMatrixFilter();
-  if (mode === 'weak') {
-    f.hue(96, false);
-    f.saturate(0.15, true);
-    f.brightness(1.04, true);
-  } else if (mode === 'heal') {
-    f.hue(102, false);
-    f.brightness(1.14, true);
-  } else {
-    f.saturate(-0.55, false);
-    f.brightness(1.18, true);
-  }
-  return f;
+/** Pure GPU vertex tint for bitmap damage digits — zero per-digit ColorMatrixFilter FBO switches. */
+function resolveDigitTint(opts: {
+  isHeal: boolean;
+  isCrit: boolean;
+  isStrong: boolean;
+  isWeak: boolean;
+  tierId?: number;
+}): number {
+  if (opts.isHeal) return 0x6ee7b7;
+  if (opts.isWeak) return 0x93c5fd;
+  if ((opts.tierId ?? 1) >= 4) return 0xf0abfc;
+  if (opts.isCrit) return 0xffe03d;
+  if (opts.isStrong) return 0xffd166;
+  return 0xffffff;
 }
 
 function makeSprite(
@@ -184,22 +178,30 @@ function pullCameraBackToWide(
 }
 
 function addCameraTraumaShake(
-  cameraRoot: Container,
+  ctx: BattleVfxContext,
   tl: gsap.core.Timeline,
   atSec: number,
-  magnitude: number,
+  traumaAmount: number,
   reducedMotion: boolean,
+  cubic = false,
 ): void {
-  if (reducedMotion || magnitude <= 0) return;
-  const steps = 9;
+  if (reducedMotion || traumaAmount <= 0) return;
+  if (ctx.juice) {
+    tl.add(() => {
+      ctx.juice?.addTrauma(traumaAmount, cubic);
+    }, atSec);
+    return;
+  }
+  const magnitude = Math.max(2, Math.round(traumaAmount * 10));
+  const steps = 6;
   const stepDur = 0.028;
   for (let i = 0; i < steps; i += 1) {
-    const decay = Math.pow(1 - i / steps, 1.15);
+    const decay = Math.pow(1 - i / steps, 1.5);
     const sx = (i % 2 === 0 ? 1 : -1) * magnitude * decay;
     const sy = (i % 3 === 0 ? -0.72 : 0.65) * magnitude * decay;
-    tl.to(cameraRoot, { x: sx, y: sy, duration: stepDur, ease: 'none' }, atSec + i * stepDur);
+    tl.to(ctx.cameraRoot, { x: sx, y: sy, duration: stepDur, ease: 'none' }, atSec + i * stepDur);
   }
-  tl.to(cameraRoot, { x: 0, y: 0, duration: 0.05, ease: 'power2.out' }, atSec + steps * stepDur);
+  tl.to(ctx.cameraRoot, { x: 0, y: 0, duration: 0.05, ease: 'power2.out' }, atSec + steps * stepDur);
 }
 
 // Only close-ups and signature attacks reach this point. Both require full motion and additive blending.
@@ -292,8 +294,9 @@ function spawnAfterimages(
   });
 }
 
+/** Zero-allocation pooled particle burst (replaces per-hit `new Graphics()` leak). */
 function spawnEmberParticles(
-  layer: Container,
+  ctx: BattleVfxContext,
   tl: gsap.core.Timeline,
   atSec: number,
   x: number,
@@ -303,33 +306,18 @@ function spawnEmberParticles(
   spread: number,
   useAddBlend: boolean,
 ): void {
-  for (let i = 0; i < count; i += 1) {
-    const angle = (Math.PI * 2 * i) / count + ((i * 19) % 10) * 0.04;
-    const dist = spread * (0.48 + ((i * 37) % 10) / 14);
-    const rx = 7 + (i % 4) * 3;
-    const ry = 2.6 + (i % 3) * 1.2;
-    const p = new Graphics();
-    p.ellipse(0, 0, rx, ry).fill({ color: i % 2 === 0 ? colors.core : colors.mid, alpha: 0.96 });
-    if (useAddBlend) p.blendMode = 'add';
-    p.position.set(x, y);
-    p.rotation = angle;
-    p.alpha = 0;
-    layer.addChild(p);
-
-    tl.set(p, { alpha: 1 }, atSec);
-    tl.to(
-      p,
-      {
-        x: x + Math.cos(angle) * dist,
-        y: y + Math.sin(angle) * dist - 16,
-        alpha: 0,
-        duration: 0.36 + (i % 3) * 0.05,
-        ease: 'power2.out',
-      },
-      atSec,
-    );
-    tl.to(p.scale, { x: 0.18, y: 0.18, duration: 0.36, ease: 'power2.in' }, atSec);
-  }
+  if (!ctx.juice || count <= 0) return;
+  tl.add(() => {
+    ctx.juice?.particles.spawnBurst({
+      x,
+      y,
+      count,
+      spread,
+      coreColor: colors.core,
+      midColor: colors.mid,
+      additive: useAddBlend,
+    });
+  }, atSec);
 }
 
 /**
@@ -481,17 +469,22 @@ function spawnArtDamagePopup(
     cursorX += bigC.width * 0.84 + smallC.width + 6;
   }
 
-  // Hand-painted bitmap digits (`d_minus` / `d_plus` + `d_0..9`)
+  // Hand-painted bitmap digits (`d_minus` / `d_plus` + `d_0..9`) tinted via GPU vertex tint (0 FBO switches!)
   const digitStr = `${opts.sign}${Math.max(0, Math.round(opts.amount))}`;
   const digitSprites: Sprite[] = [];
   const glyphScale = digitTargetH / 160;
-  const digitFilter = isHeal
-    ? createDigitTierFilter('heal')
-    : isWeak
-      ? createDigitTierFilter('weak')
-      : !isCrit && !isStrong
-        ? createDigitTierFilter('normal')
-        : null;
+  const tierSpec = resolveDamageTier({
+    tag: opts.tag,
+    isCrit: opts.isCrit,
+    comboCount: ctx.juice?.comboCount,
+  });
+  const digitTint = resolveDigitTint({
+    isHeal,
+    isCrit,
+    isStrong,
+    isWeak,
+    tierId: tierSpec.id,
+  });
 
   // Render the complete value or use text for the entire number. Never
   // show just a sign or a truncated amount while the atlas is streaming.
@@ -506,7 +499,7 @@ function spawnArtDamagePopup(
       const drawW = tex.width * glyphScale;
       sp.scale.set(glyphScale);
       sp.position.set(cursorX + drawW / 2, ch === '-' ? 4 : 0);
-      if (digitFilter) sp.filters = [digitFilter];
+      if (digitTint !== 0xffffff) sp.tint = digitTint;
       row.addChild(sp);
       digitSprites.push(sp);
       // Tight comic kerning
@@ -615,11 +608,33 @@ function applyHitReaction(
   const heavy = !light && (opts.isCrit || opts.isStrong || opts.isUltimate);
   const hold = light ? 0.026 : heavy ? 0.075 : 0.045;
   const wrap = target.visualWrap;
-  tl.add(() => ctx.swapFighterToHurt(defenderSide, hurtTex, hurtPath ?? null), impactAt);
+  const tag: 'strong' | 'weak' | 'immune' | 'normal' = opts.isWeak
+    ? 'weak'
+    : opts.isStrong
+      ? 'strong'
+      : 'normal';
+  tl.add(() => {
+    ctx.swapFighterToHurt(defenderSide, hurtTex, hurtPath ?? null);
+    if (!reduced && ctx.juice) {
+      const tier = resolveDamageTier({
+        tag,
+        isCrit: opts.isCrit,
+        isUltimate: opts.isUltimate,
+        comboCount: ctx.juice.comboCount + 1,
+      });
+      if (!light && tier.hitstopMs > 0) {
+        ctx.juice.triggerHitstop(tier.hitstopMs, tier.id >= 3 ? 0.04 : 0.08);
+      }
+      if (!light && tier.flashAlpha > 0) {
+        ctx.juice.triggerFlash(tier.flashAlpha, tier.tintHex);
+      }
+      ctx.juice.comboCount = Math.min(99, ctx.juice.comboCount + 1);
+    }
+  }, impactAt);
   if (reduced) return;
 
   if (ctx.shake && !light) {
-    addCameraTraumaShake(ctx.cameraRoot, tl, impactAt, heavy ? 6 : 2, reduced);
+    addCameraTraumaShake(ctx, tl, impactAt, heavy ? 0.62 : 0.28, reduced, opts.isCrit && opts.isUltimate);
   }
   const contact = light ? 0.05 : heavy ? 0.15 : 0.1;
   tl.to(wrap.scale, { x: 1 - contact, y: 1 + contact * 0.55, duration: 0.04, ease: 'power2.out' }, impactAt);
@@ -760,7 +775,7 @@ function spawnChariot8FrameBurst(
   animSprite.scale.set(scaleMult);
   animSprite.alpha = 0;
   if (isShinyPurple) {
-    animSprite.filters = [createPurpleHellfireFilter()];
+    animSprite.tint = 0xd946ef;
   }
   ctx.vfxLayer.addChild(animSprite);
 
@@ -787,10 +802,14 @@ function clearAllVfxLayers(ctx: BattleVfxContext): void {
     ctx.popupLayer,
   ];
   for (const layer of layers) {
-    for (const child of layer.children) {
+    const removed = layer.removeChildren();
+    for (const child of removed) {
       gsap.killTweensOf([child, child.scale]);
+      if (!child.destroyed) {
+        // Destroy temporary Graphics/Text/Container geometries without touching shared Sprite textures
+        child.destroy({ children: true, texture: false, textureSource: false });
+      }
     }
-    layer.removeChildren();
   }
 }
 
@@ -947,7 +966,7 @@ export async function playBattleAttackChoreography(
       }
 
       spawnEmberParticles(
-        ctx.vfxLayer,
+        ctx,
         tl,
         0.18,
         target.opticalX,
@@ -1084,7 +1103,7 @@ export async function playBattleAttackChoreography(
       if (wheel) {
         wheel.scale.set(0.92);
         wheel.alpha = 0;
-        if (isShinyPurpleFire) wheel.filters = [createPurpleHellfireFilter()];
+        if (isShinyPurpleFire) wheel.tint = 0xd946ef;
         ctx.vfxLayer.addChild(wheel);
         tl.set(wheel, { alpha: 1 }, 0.22);
         tl.to(
@@ -1103,7 +1122,7 @@ export async function playBattleAttackChoreography(
       spawnChariot8FrameBurst(ctx, tl, impactAt, dx, dy - 12, 1.56, isShinyPurpleFire, 3, 7, 0.086);
       spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, colors.mid, 0.48);
       spawnPedestalShock(ctx, tl, impactAt, dbX, dbY, 1.14, colors.mid);
-      spawnEmberParticles(ctx.vfxLayer, tl, impactAt, dx, dy, colors, Math.max(10, Math.round(28 * particleScale)), 180, useAddBlend);
+      spawnEmberParticles(ctx, tl, impactAt, dx, dy, colors, Math.max(10, Math.round(28 * particleScale)), 180, useAddBlend);
 
       tl.add(() => {
         ctx.onImpactApplyHp();
@@ -1216,7 +1235,7 @@ export async function playBattleAttackChoreography(
       }
       spawnAnimeSpeedlines(ctx.cinemaLayer, tl, hit3 - 0.02, dx, dy, 0xf97316, 0.48);
       spawnPedestalShock(ctx, tl, hit3, dbX, dbY, 1.16, 0xf97316);
-      spawnEmberParticles(ctx.vfxLayer, tl, hit3, dx, dy, colors, Math.max(10, Math.round(24 * particleScale)), 165, useAddBlend);
+      spawnEmberParticles(ctx, tl, hit3, dx, dy, colors, Math.max(10, Math.round(24 * particleScale)), 165, useAddBlend);
 
       tl.add(() => {
         ctx.onImpactApplyHp();
@@ -1279,7 +1298,7 @@ export async function playBattleAttackChoreography(
 
       spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, 0x38bdf8, 0.52);
       spawnPedestalShock(ctx, tl, impactAt, dbX, dbY, 1.16, 0x38bdf8);
-      spawnEmberParticles(ctx.vfxLayer, tl, impactAt, dx, dy, FAMILY_COLORS.ice, Math.max(10, Math.round(26 * particleScale)), 185, useAddBlend);
+      spawnEmberParticles(ctx, tl, impactAt, dx, dy, FAMILY_COLORS.ice, Math.max(10, Math.round(26 * particleScale)), 185, useAddBlend);
 
       tl.add(() => {
         ctx.onImpactApplyHp();
@@ -1358,7 +1377,7 @@ export async function playBattleAttackChoreography(
       }
 
       spawnAnimeSpeedlines(ctx.cinemaLayer, tl, impactAt - 0.02, dx, dy, 0x4ade80, 0.48);
-      spawnEmberParticles(ctx.vfxLayer, tl, impactAt, dx, dy, FAMILY_COLORS.grass, Math.max(10, Math.round(22 * particleScale)), 165, useAddBlend);
+      spawnEmberParticles(ctx, tl, impactAt, dx, dy, FAMILY_COLORS.grass, Math.max(10, Math.round(22 * particleScale)), 165, useAddBlend);
 
       tl.add(() => {
         ctx.onImpactApplyHp();
@@ -1419,7 +1438,7 @@ export async function playBattleAttackChoreography(
         if (fb) {
           fb.scale.set(dir * 0.36 * vfxScale, 0.36 * vfxScale);
           fb.alpha = 0;
-          if (isShinyPurpleFire) fb.filters = [createPurpleHellfireFilter()];
+          if (isShinyPurpleFire) fb.tint = 0xd946ef;
           ctx.vfxLayer.addChild(fb);
           tl.to(fb, { alpha: 1, duration: 0.045 }, 0.18);
           tl.to(fb.scale, { x: dir * 0.82 * vfxScale, y: 0.82 * vfxScale, duration: travelDur }, 0.18);
@@ -1544,7 +1563,7 @@ export async function playBattleAttackChoreography(
 
       spawnPedestalShock(ctx, tl, impactAt, dbX, dbY, cue.gentle ? 0.4 : cue.isCrit ? 1 : 0.75, colors.mid);
       spawnEmberParticles(
-        ctx.vfxLayer,
+        ctx,
         tl,
         impactAt,
         contact ? dx - dir * 100 : dx,

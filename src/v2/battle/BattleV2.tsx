@@ -31,10 +31,12 @@ import { ITEMS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import {
   canChooseGentleStrike,
+  cycleBattleSpeed,
   gentleRecoil,
   initialBattleSpeed,
   rememberBattleSpeed,
   startingPlayerStages,
+  type BattleSpeed,
 } from '../../engine/battleSetup.ts';
 import {
   addExp,
@@ -45,13 +47,17 @@ import {
   calcEndOfTurnStatus,
   calcPearlReward,
   calcStats,
+  calcWave2BattleExpShare,
   checkPreActionStatus,
+  getCapturePityThreshold,
   getDisplaySpeciesId,
   getEffectiveSpeed,
   isSpriteShiny,
   pickAiSkill,
   resolveTurnOrderByTurn,
 } from '../../engine/core.ts';
+import { resolveDamageTier } from './battleJuice.ts';
+import { battleJuiceAudio } from './battleJuiceAudio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { CrownStripV2 } from '../postbattle/CrownStripV2.tsx';
 import {
@@ -283,8 +289,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const { armed, toggle: toggleGentle, take: takeGentle } = useGentleStrike();
   const shakeRef = useRef(screenShakeEnabled);
   shakeRef.current = screenShakeEnabled;
-  const [speed, setSpeed] = useState(initialBattleSpeed);
-  const speedRef = useRef(speed);
+  const [speed, setSpeed] = useState<BattleSpeed>(initialBattleSpeed);
+  const speedRef = useRef<BattleSpeed>(speed);
   const waitForAction = useCallback((ms: number) =>
     new Promise<void>((resolve) => window.setTimeout(resolve, ms / speedRef.current)), []);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -354,6 +360,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const consumedItemsRef = useRef<Record<string, number>>({});
   const playerDeathsRef = useRef<number>(0);
   const caughtBallIdRef = useRef<string | undefined>(undefined);
+  const captureMissesRef = useRef<number>(0);
+  const [captureMisses, setCaptureMisses] = useState(0);
   const settlementRef = useRef<{
     outcome: 'win' | 'caught';
     preExpHeroPet: SpriteInstance;
@@ -712,7 +720,15 @@ export const BattleV2: React.FC<BattleV2Props> = ({
       const defHurtPath = resolveSafeV2HurtAssetPath(getDisplaySpeciesId(def.instance), defShiny);
 
       const applyImpact = () => {
+        const juicePan = defenderSide === 'enemy' ? 0.28 : -0.28;
         if (dmgRes.damage > 0) {
+          const isUltimate = skill.power >= 120;
+          const tier = resolveDamageTier({
+            tag: dmgRes.tag,
+            isCrit: dmgRes.isCrit,
+            isUltimate,
+            multiplier: dmgRes.effectiveness,
+          });
           if (dmgRes.isCrit) {
             audio.playSfx('hitstopBoom');
             audio.playSfx('crit');
@@ -723,6 +739,11 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           } else {
             audio.playSfx('hit');
           }
+          battleJuiceAudio.play(isUltimate ? 'ultimateRelease' : 'hit', {
+            tier: tier.id,
+            element: skill.type,
+            pan: juicePan,
+          });
           updateFighterHp(defenderSide, targetHpAfter);
         } else if (healAmt > 0) {
           audio.playSfx('heal');
@@ -820,6 +841,8 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     }
     if (enemyDown) {
       const pet = enemyPartyRef.current[enemyNext]!;
+      captureMissesRef.current = 0;
+      setCaptureMisses(0);
       setEnemyIdx(enemyNext);
       enemyIdxRef.current = enemyNext;
       const fighter = createBattleFighter(pet);
@@ -870,6 +893,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const handleUseSkill = useCallback(
     (skillId: string) => {
       if (controlsLocked || !stageRef.current) return;
+      battleJuiceAudio.unlockFromGesture();
       void runLocked(async () => {
         const pSkill = getSkill(skillId);
         const pet = playerFighterRef.current.instance;
@@ -970,6 +994,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const handleSwitchPet = useCallback(
     (targetIdx: number) => {
       if (blocked || !stageRef.current || targetIdx === playerIdxRef.current) return;
+      battleJuiceAudio.unlockFromGesture();
       const candidate = playerPartyRef.current[targetIdx];
       if (!candidate || candidate.hp <= 0) return;
 
@@ -1039,10 +1064,16 @@ export const BattleV2: React.FC<BattleV2Props> = ({
     let leadLevelUp: LevelUpGain | null = null;
 
     if (!preset.isOverrideTeam) {
+      const highestPartyLv = updatedParty.reduce((maxLv, p) => Math.max(maxLv, p.level), 1);
       for (let i = 0; i < updatedParty.length; i += 1) {
         const pet = updatedParty[i]!;
         if (pet.hp <= 0) continue;
-        const share = i === playerIdxRef.current ? earnedExp : Math.max(1, Math.round(earnedExp * 0.4));
+        const share = calcWave2BattleExpShare(
+          earnedExp,
+          pet.level,
+          highestPartyLv,
+          i === playerIdxRef.current,
+        );
         const gain = addExp(pet, share, playerCostumeBonus);
         if (gain) {
           anyLeveledUp = true;
@@ -1124,6 +1155,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
   const handleUseBattleItem = useCallback(
     (itemId: string) => {
       if (controlsLocked || !stageRef.current || preset.forbidItems) return;
+      battleJuiceAudio.unlockFromGesture();
       const item = ITEMS[itemId];
       const slot = bag.find((b) => b.itemId === itemId);
       if (!item || !slot || slot.count <= 0) return;
@@ -1149,6 +1181,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
           const catchRes = calcCatchChance(target.instance, item.catchBonus ?? 1, {
             status: target.status,
             guaranteed: Boolean(item.guaranteedCatch || tutorialGuarantee),
+            priorMisses: captureMissesRef.current,
           });
           if (catchRes.caught && confirmCapture) {
             // Even the animation announces success. Wait before starting it.
@@ -1171,6 +1204,7 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                 ballItemId: item.id,
                 ballAssetPath: item.iconPath ?? './assets/items/ball_normal.png',
                 caught: catchRes.caught,
+                isShiny: isSpriteShiny(target.instance),
                 onWelcome: () => {
                   const friend = getSpecies(playerFighterRef.current.instance.speciesId);
                   setNarration(`${friend.name}跳起来迎接${targetSp.name}！`);
@@ -1196,10 +1230,19 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             return;
           }
 
+          const nextMisses = captureMissesRef.current + 1;
+          captureMissesRef.current = nextMisses;
+          setCaptureMisses(nextMisses);
+          const pityThreshold = getCapturePityThreshold(target.instance.speciesId);
+          const remainingToPity = Math.max(1, pityThreshold - nextMisses);
+          const pityHint =
+            remainingToPity <= 1
+              ? '下一球已触发锁扣必中！'
+              : `捕获蓄力提升，再投 ${remainingToPity} 球内必中。`;
           const hasMoreBalls = bag.some(
             (b) => ITEMS[b.itemId]?.category === 'ball' && (b.itemId === itemId ? b.count - 1 : b.count) > 0,
           );
-          setNarration(`差一点！【${targetSp.name}】挣脱了【${item.name}】！`);
+          setNarration(`差一点！【${targetSp.name}】挣脱了【${item.name}】！${pityHint}`);
           await waitForAction(340);
           await finishEnemyReply(hasMoreBalls ? 'bag' : 'fight');
           return;
@@ -1620,10 +1663,11 @@ export const BattleV2: React.FC<BattleV2Props> = ({
             type="button"
             className="v2-bat-speed"
             aria-label="切换战斗倍速"
-            aria-pressed={speed === 2}
+            aria-pressed={speed > 1}
             disabled={controlsLocked}
             onClick={() => {
-              const next = speedRef.current === 1 ? 2 : 1;
+              battleJuiceAudio.unlockFromGesture();
+              const next = cycleBattleSpeed(speedRef.current);
               speedRef.current = next;
               rememberBattleSpeed(next);
               setSpeed(next);
@@ -1932,20 +1976,29 @@ export const BattleV2: React.FC<BattleV2Props> = ({
                             <span className="v2-bat-skill-tip-name">{item.name}</span>
                             <span className="v2-bat-skill-tip-cat">
                               {isBall
-                                ? item.guaranteedCatch || guaranteedLessonThrow(preset, enemyFighter.instance)
-                                  ? '100% 必中'
-                                  : `预计 ${Math.round(
-                                      calcCatchChance(enemyFighter.instance, item.catchBonus ?? 1, {
-                                        status: enemyFighter.status,
-                                        rng: () => 1,
-                                      }).chance * 100,
-                                    )}%`
+                                ? (() => {
+                                    if (item.guaranteedCatch || guaranteedLessonThrow(preset, enemyFighter.instance)) {
+                                      return '100% 必中';
+                                    }
+                                    const preview = calcCatchChance(enemyFighter.instance, item.catchBonus ?? 1, {
+                                      status: enemyFighter.status,
+                                      priorMisses: captureMisses,
+                                      rng: () => 1,
+                                    });
+                                    return preview.chance >= 1
+                                      ? '100% 保底必中'
+                                      : `预计 ${Math.round(preview.chance * 100)}%`;
+                                  })()
                                 : item.shortEffect}
                             </span>
                           </div>
                           <p className="v2-bat-skill-tip-desc">
                             {isBall && !item.guaranteedCatch
-                              ? `${item.description} 压低对手体力或施加异常可大幅提升捕获率。`
+                              ? `${item.description} 压低对手体力或施加异常可大幅提升捕获率。${
+                                  captureMisses > 0
+                                    ? `（连投保底 ${captureMisses}/${getCapturePityThreshold(enemyFighter.instance.speciesId)}）`
+                                    : ''
+                                }`
                               : item.description}
                           </p>
                         </div>

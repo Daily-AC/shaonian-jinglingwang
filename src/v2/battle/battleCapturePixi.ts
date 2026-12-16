@@ -16,6 +16,8 @@ import {
 } from 'pixi.js';
 import { audio } from '../../engine/audio.ts';
 import type { V2QualityState } from '../runtime/qualityManager.ts';
+import type { BattleJuiceController } from './battleJuice.ts';
+import { battleJuiceAudio } from './battleJuiceAudio.ts';
 import type { FighterVisualRef, V2BattleVfxAtlas } from './battleVfxPixi.ts';
 
 const STAGE_W = 1280;
@@ -33,6 +35,7 @@ export interface V2CaptureCue {
   ballItemId: string;
   ballAssetPath: string;
   caught: boolean;
+  isShiny?: boolean;
   onWelcome: () => void;
   shakes: 1 | 2 | 3;
 }
@@ -48,6 +51,7 @@ export interface BattleCaptureContext {
   captureAtlas: V2CaptureAtlas;
   quality: V2QualityState;
   shake: boolean;
+  juice?: BattleJuiceController;
   getPartner: () => FighterVisualRef | null;
   actionTimeline: (vars: gsap.TimelineVars) => gsap.core.Timeline;
   getDefender: () => FighterVisualRef | null;
@@ -282,17 +286,24 @@ function panCameraToTarget(
 }
 
 function addShake(
-  cameraRoot: Container,
+  ctx: BattleCaptureContext,
   tl: gsap.core.Timeline,
   atSec: number,
-  mag: number,
+  traumaAmount: number,
   reduced: boolean,
 ): void {
-  if (reduced || mag <= 0) return;
+  if (reduced || traumaAmount <= 0) return;
+  if (ctx.juice) {
+    tl.add(() => {
+      ctx.juice?.addTrauma(traumaAmount, false);
+    }, atSec);
+    return;
+  }
+  const mag = Math.max(2, Math.round(traumaAmount * 9));
   for (let i = 0; i < 6; i += 1) {
     const decay = 1 - i / 6;
     tl.to(
-      cameraRoot,
+      ctx.cameraRoot,
       {
         x: (i % 2 === 0 ? 1 : -1) * mag * decay,
         y: (i % 3 === 0 ? -0.65 : 0.55) * mag * decay,
@@ -302,11 +313,12 @@ function addShake(
       atSec + i * 0.026,
     );
   }
-  tl.to(cameraRoot, { x: 0, y: 0, duration: 0.04 }, atSec + 6 * 0.026);
+  tl.to(ctx.cameraRoot, { x: 0, y: 0, duration: 0.04 }, atSec + 6 * 0.026);
 }
 
+/** Zero-GC pooled particle burst for capture energy absorption, celebration & breakout. */
 function spawnRadialMotes(
-  layer: Container,
+  ctx: BattleCaptureContext,
   tl: gsap.core.Timeline,
   atSec: number,
   cx: number,
@@ -317,33 +329,20 @@ function spawnRadialMotes(
   inward: boolean,
   useAddBlend: boolean,
 ): void {
-  for (let i = 0; i < count; i += 1) {
-    const angle = (Math.PI * 2 * i) / count + (i % 3) * 0.21;
-    const dist = radius * (0.65 + (i % 4) * 0.18);
-    const px = cx + Math.cos(angle) * dist;
-    const py = cy + Math.sin(angle) * dist * 0.85;
-    const mote = new Graphics();
-    const r = 2.6 + (i % 3) * 1.4;
-    mote.circle(0, 0, r).fill({ color: i % 3 === 0 ? 0xffffff : color, alpha: 0.95 });
-    if (useAddBlend) mote.blendMode = 'add';
-    mote.position.set(inward ? px : cx, inward ? py : cy);
-    mote.alpha = 0;
-    layer.addChild(mote);
-
-    const t = atSec + (i % 5) * 0.022;
-    tl.set(mote, { alpha: 1 }, t);
-    tl.to(
-      mote,
-      {
-        x: inward ? cx : px,
-        y: inward ? cy : py,
-        alpha: 0,
-        duration: inward ? 0.34 : 0.42,
-        ease: inward ? 'power2.in' : 'power2.out',
-      },
-      t,
-    );
-  }
+  if (!ctx.juice || count <= 0) return;
+  tl.add(() => {
+    ctx.juice?.particles.spawnBurst({
+      x: cx,
+      y: cy,
+      count,
+      spread: radius,
+      coreColor: 0xffffff,
+      midColor: color,
+      additive: useAddBlend,
+      inward,
+      gravity: inward ? 0 : 120,
+    });
+  }, atSec);
 }
 
 /** The very same fighter bounds over to the player's side. This is a visual
@@ -420,7 +419,7 @@ function welcomePartner(
     tl.to(stars, { y: friend.baseY - 165, duration: 0.42, ease: 'sine.out' }, arrival);
   }
   if (ctx.quality.tier !== 'low') {
-    spawnRadialMotes(ctx.groundVfxLayer, tl, arrival, friend.baseX, friend.baseY - 80,
+    spawnRadialMotes(ctx, tl, arrival, friend.baseX, friend.baseY - 80,
       0xffcd56, Math.round(18 * ctx.quality.particleDensity), 195, false, true);
   }
 }
@@ -609,7 +608,7 @@ export async function playBattleCaptureChoreography(
     tl.add(() => audio.playSfx('hit'), hitAt);
     tl.to(defender.visualWrap, { alpha: 0.78, duration: 0.055 }, hitAt);
     tl.to(defender.visualWrap, { alpha: 1, duration: 0.105 }, hitAt + 0.055);
-    addShake(ctx.cameraRoot, tl, hitAt, 4, !ctx.shake);
+    addShake(ctx, tl, hitAt, 0.34, !ctx.shake);
 
     if (ctx.vfxAtlas.chargeStar) {
       const impactStar = new Sprite(ctx.vfxAtlas.chargeStar);
@@ -636,7 +635,10 @@ export async function playBattleCaptureChoreography(
     tl.to(ballSprite, { rotation: Math.PI * 4, duration: 0.23, ease: 'power2.out' }, bounceStart);
     tl.to(ballWrap.scale, { x: 1.18, y: 1.18, duration: 0.14, ease: 'back.out(2)' }, openAt - 0.04);
     tl.to(ballWrap.scale, { x: 1.06, y: 1.06, duration: 0.1 }, openAt + 0.1);
-    tl.add(() => audio.playSfx('ballOpen'), openAt);
+    tl.add(() => {
+      audio.playSfx('ballOpen');
+      battleJuiceAudio.play('captureBeam', { isShiny: cue.isShiny, pan: 0.35 });
+    }, openAt);
 
     // =========================================================================
     // Beat 3 (0.72s -> 1.24s): GLSL/WGSL Energy Dissolve + Vortex Funnel Absorption
@@ -666,7 +668,7 @@ export async function playBattleCaptureChoreography(
 
     // Converging plasma motes spiraling from wild sprite into floating ball!
     spawnRadialMotes(
-      ctx.vfxLayer,
+      ctx,
       tl,
       openAt + 0.04,
       hoverX,
@@ -803,12 +805,20 @@ export async function playBattleCaptureChoreography(
     };
     tl.to(arcGfx, { alpha: 1, duration: 0.14 }, gaugeStart);
 
-    // The ring and three small lights count shakes, not a made-up probability.
+    // The ring and three small lights count shakes with escalating pitch & heartbeat tension.
     let cursor = gaugeStart + 0.06;
     for (let s = 0; s < cue.shakes; s++) {
       const dirSign = s % 2 === 0 ? -1 : 1;
-      const pulseZoom = 1.22 + s * 0.04;
-      tl.add(() => audio.playSfx('ballShake'), cursor);
+      const stepNo = Math.min(3, s + 1) as 1 | 2 | 3;
+      const pulseZoom = 1.22 + s * 0.05;
+      const shakeShift = 10 + s * 4;
+      tl.add(() => {
+        audio.playSfx('ballShake');
+        battleJuiceAudio.play('captureShake', { step: stepNo, pan: 0.35 });
+        if (ctx.shake && !reduced) {
+          ctx.juice?.addTrauma(0.14 + s * 0.08, false);
+        }
+      }, cursor);
       if (ctx.vfxAtlas.chargeStar) {
         const light = new Sprite(ctx.vfxAtlas.chargeStar);
         light.anchor.set(0.5);
@@ -822,11 +832,11 @@ export async function playBattleCaptureChoreography(
       }
       tl.to(arcProg, { pct: (s + 1) * 30, duration: 0.25, ease: 'power2.out', onUpdate: drawGaugeArc }, cursor);
       panCameraToTarget(ctx.cameraRig, tl, cursor, baseX, pulseZoom, 0.25, reduced);
-      tl.to(ballSprite, { rotation: Math.PI * 4 + dirSign * 0.42, duration: 0.095, ease: 'power2.out' }, cursor);
-      tl.to(ballWrap, { x: restX + dirSign * 9, duration: 0.095, ease: 'power2.out' }, cursor);
-      tl.to(ballWrap.scale, { x: 1.1, y: 0.91, duration: 0.07 }, cursor);
+      tl.to(ballSprite, { rotation: Math.PI * 4 + dirSign * (0.42 + s * 0.08), duration: 0.095, ease: 'power2.out' }, cursor);
+      tl.to(ballWrap, { x: restX + dirSign * shakeShift, duration: 0.095, ease: 'power2.out' }, cursor);
+      tl.to(ballWrap.scale, { x: 1.12, y: 0.9, duration: 0.07 }, cursor);
       tl.to(ballSprite, { rotation: Math.PI * 4 - dirSign * 0.22, duration: 0.11, ease: 'sine.inOut' }, cursor + 0.095);
-      tl.to(ballWrap, { x: restX - dirSign * 5, duration: 0.11, ease: 'sine.inOut' }, cursor + 0.095);
+      tl.to(ballWrap, { x: restX - dirSign * Math.round(shakeShift * 0.55), duration: 0.11, ease: 'sine.inOut' }, cursor + 0.095);
       tl.to(ballWrap.scale, { x: 0.95, y: 1.06, duration: 0.09 }, cursor + 0.095);
       tl.to(ballSprite, { rotation: Math.PI * 4, duration: 0.14, ease: 'power1.out' }, cursor + 0.205);
       tl.to(ballWrap, { x: restX, duration: 0.14, ease: 'power1.out' }, cursor + 0.205);
@@ -845,6 +855,24 @@ export async function playBattleCaptureChoreography(
     if (cue.caught) {
       tl.add(() => {
         audio.playSfx('catchSuccess');
+        battleJuiceAudio.play(cue.isShiny ? 'captureShinyBurst' : 'captureSuccess', {
+          isShiny: cue.isShiny,
+          pan: 0.35,
+        });
+        if (!reduced && ctx.juice) {
+          ctx.juice.triggerFlash(cue.isShiny ? 0.48 : 0.28, cue.isShiny ? 0xfde047 : 0xfff8d6);
+          ctx.juice.addTrauma(cue.isShiny ? 0.55 : 0.26, Boolean(cue.isShiny));
+          ctx.juice.particles.spawnBurst({
+            x: restX,
+            y: restY - 14,
+            count: Math.max(8, Math.round((cue.isShiny ? 48 : 26) * particleScale)),
+            spread: cue.isShiny ? 220 : 160,
+            coreColor: 0xffffff,
+            midColor: cue.isShiny ? 0xf472b6 : 0xfacc15,
+            additive: useAddBlend,
+            gravity: 90,
+          });
+        }
         cue.onWelcome();
         arcProg.color = 0xfacc15;
         arcProg.pct = 100;
@@ -861,11 +889,12 @@ export async function playBattleCaptureChoreography(
     } else {
       tl.add(() => {
         audio.playSfx('hit');
+        battleJuiceAudio.play('captureBreakout', { pan: 0.35 });
         arcProg.color = 0xef4444;
         drawGaugeArc();
         if (sealRing) sealRing.tint = 0xef4444;
       }, verdictAt);
-      addShake(ctx.cameraRoot, tl, verdictAt, 5, !ctx.shake);
+      addShake(ctx, tl, verdictAt, 0.46, !ctx.shake);
 
       // Shatter crimson breakout burst (`cap_break_burst.png`) right on pedestal!
       if (ctx.captureAtlas.breakBurst) {
@@ -888,7 +917,7 @@ export async function playBattleCaptureChoreography(
 
 
       spawnRadialMotes(
-        ctx.vfxLayer,
+        ctx,
         tl,
         verdictAt,
         restX,

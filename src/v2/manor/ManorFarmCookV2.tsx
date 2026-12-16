@@ -13,6 +13,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { FarmPlotState } from '../../data/types.ts';
+import {
+  FARM_CROP_DAILY_CAPS,
+  FARM_DAILY_HARVEST_CAP,
+  VIP4_FARM_PEARL_MULT,
+  WAVE2_FARM_ECONOMICS,
+  WAVE2_KITCHEN_RECIPES,
+  type Wave2KitchenRecipeDef,
+} from '../../data/economyConfig.ts';
 import { ITEMS } from '../../data/world.ts';
 import {
   batchClaimServerTimers,
@@ -21,7 +29,7 @@ import {
   startServerTimer,
 } from '../../engine/api.ts';
 import { audio } from '../../engine/audio.ts';
-import { recordDailyTask } from '../../engine/save.ts';
+import { getVirtualDayKey, recordDailyTask } from '../../engine/save.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import type { RewardGrantItem } from '../overworld/RewardCelebrationV2.tsx';
 import {
@@ -58,47 +66,58 @@ const FARM_CROPS: readonly FarmCropDef[] = [
     id: 'berry_exp',
     name: '经验莓',
     growSeconds: 15,
-    seedCost: 120,
+    seedCost: WAVE2_FARM_ECONOMICS.berry_exp.seedCost,
     iconPath: './assets/items/donut_mid.png',
     yieldLabel: '中甜甜圈 ×2',
-    rewardItemId: 'donut_mid',
-    rewardItemCount: 2,
+    rewardItemId: WAVE2_FARM_ECONOMICS.berry_exp.rewardItemId,
+    rewardItemCount: WAVE2_FARM_ECONOMICS.berry_exp.rewardItemCount,
     ripeColor: '#F472B6',
   },
   {
     id: 'pearl_melon',
     name: '珍珠瓜',
     growSeconds: 20,
-    seedCost: 150,
+    seedCost: WAVE2_FARM_ECONOMICS.pearl_melon.seedCost,
     iconPath: './assets/v2/overworld/icon_pearl_reward.png',
-    yieldLabel: '800 珍珠',
-    rewardPearls: 800,
+    yieldLabel: `${WAVE2_FARM_ECONOMICS.pearl_melon.rewardPearls} 珍珠`,
+    rewardPearls: WAVE2_FARM_ECONOMICS.pearl_melon.rewardPearls,
     ripeColor: '#FBBF24',
   },
   {
     id: 'iv_peach',
     name: '天赋桃',
     growSeconds: 30,
-    seedCost: 300,
+    seedCost: WAVE2_FARM_ECONOMICS.iv_peach.seedCost,
     iconPath: './assets/items/iv_stone.png',
     yieldLabel: '个体修炼石 ×1',
-    rewardItemId: 'iv_stone',
-    rewardItemCount: 1,
+    rewardItemId: WAVE2_FARM_ECONOMICS.iv_peach.rewardItemId,
+    rewardItemCount: WAVE2_FARM_ECONOMICS.iv_peach.rewardItemCount,
     ripeColor: '#38BDF8',
   },
   {
     id: 'shiny_herb',
     name: '闪光草',
     growSeconds: 40,
-    seedCost: 500,
+    seedCost: WAVE2_FARM_ECONOMICS.shiny_herb.seedCost,
     iconPath: './assets/items/ev_fruit.png',
-    yieldLabel: '努力果 ×2 + 300珠',
-    rewardItemId: 'ev_fruit',
-    rewardItemCount: 2,
-    rewardPearls: 300,
+    yieldLabel: '努力果 ×1 + 150珠',
+    rewardItemId: WAVE2_FARM_ECONOMICS.shiny_herb.rewardItemId,
+    rewardItemCount: WAVE2_FARM_ECONOMICS.shiny_herb.rewardItemCount,
+    rewardPearls: WAVE2_FARM_ECONOMICS.shiny_herb.rewardPearls,
     ripeColor: '#4ADE80',
   },
 ];
+
+function readDailyFlagCount(
+  flags: Record<string, string | boolean | number>,
+  dayFlagKey: string,
+  countKey: string,
+  todayKey: string,
+): number {
+  if (flags[dayFlagKey] !== todayKey) return 0;
+  const raw = flags[countKey];
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+}
 
 const FARM_CROP_BY_ID: Record<CropId, FarmCropDef> = {
   berry_exp: FARM_CROPS[0]!,
@@ -328,6 +347,10 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
 
   const plots = useMemo(() => normalizeFarmPlots(save.v3.farmPlots), [save.v3.farmPlots]);
   const selectedCrop = FARM_CROP_BY_ID[selectedCropId];
+  const todayKey = getVirtualDayKey(save);
+  const todayHarvests = readDailyFlagCount(save.flags, 'w2FarmDay', 'w2FarmHarvests', todayKey);
+  const remainingDailyHarvests = Math.max(0, FARM_DAILY_HARVEST_CAP - todayHarvests);
+  const vipFarmMult = (save.v3.honorVip?.level ?? 0) >= 4 ? VIP4_FARM_PEARL_MULT : 1.0;
 
   const { plantedCount, ripeIds } = useMemo(() => {
     let planted = 0;
@@ -346,6 +369,34 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
   const handlePlant = async (plotId: number) => {
     if (farmBusyRef.current) return;
     const crop = selectedCrop;
+    if (todayHarvests + plantedCount >= FARM_DAILY_HARVEST_CAP) {
+      try {
+        audio.playSfx('errorBuzz');
+      } catch {
+        // ignore
+      }
+      onToast(`今日阳光果园收获额度已达上限（${FARM_DAILY_HARVEST_CAP} 次），明天再来播种吧！`);
+      return;
+    }
+    const perCropCap = FARM_CROP_DAILY_CAPS[crop.id];
+    if (perCropCap !== undefined) {
+      const harvestedThisCrop = readDailyFlagCount(
+        save.flags,
+        'w2FarmDay',
+        `w2FarmCrop_${crop.id}`,
+        todayKey,
+      );
+      const plantedThisCrop = plots.filter((p) => p.cropId === crop.id).length;
+      if (harvestedThisCrop + plantedThisCrop >= perCropCap) {
+        try {
+          audio.playSfx('errorBuzz');
+        } catch {
+          // ignore
+        }
+        onToast(`【${crop.name}】每日限种 ${perCropCap} 株，今日额度已满！`);
+        return;
+      }
+    }
     if (save.pearls < crop.seedCost) {
       try {
         audio.playSfx('errorBuzz');
@@ -482,16 +533,28 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
       }
     }
     const idSet = new Set(verifiedIds);
+    const harvestBudget = Math.max(0, FARM_DAILY_HARVEST_CAP - todayHarvests);
+    if (harvestBudget <= 0) {
+      onToast(`今日果园收获已达上限（${FARM_DAILY_HARVEST_CAP}/${FARM_DAILY_HARVEST_CAP}），明日 00:00 刷新！`);
+      return;
+    }
     let totalPearls = 0;
     const itemCounts: Record<string, number> = {};
+    const harvestedIds = new Set<number>();
+    const harvestedCropCounts: Partial<Record<CropId, number>> = {};
     let harvestedNum = 0;
 
     for (const p of plots) {
       if (!idSet.has(p.plotId) || !p.cropId) continue;
+      if (harvestedNum >= harvestBudget) break;
       const crop = FARM_CROP_BY_ID[p.cropId];
       if (!crop) continue;
       harvestedNum += 1;
-      if (crop.rewardPearls) totalPearls += crop.rewardPearls;
+      harvestedIds.add(p.plotId);
+      harvestedCropCounts[crop.id] = (harvestedCropCounts[crop.id] ?? 0) + 1;
+      if (crop.rewardPearls) {
+        totalPearls += Math.round(crop.rewardPearls * vipFarmMult);
+      }
       if (crop.rewardItemId && crop.rewardItemCount) {
         itemCounts[crop.rewardItemId] = (itemCounts[crop.rewardItemId] ?? 0) + crop.rewardItemCount;
       }
@@ -502,7 +565,7 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
       const next = cloneV2Save(prev);
       const nextPlots = normalizeFarmPlots(next.v3.farmPlots);
       for (const p of nextPlots) {
-        if (idSet.has(p.plotId) && p.cropId) {
+        if (harvestedIds.has(p.plotId) && p.cropId) {
           p.cropId = null;
           p.plantedAt = 0;
           p.readyAt = 0;
@@ -512,6 +575,22 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
       next.pearls += totalPearls;
       for (const [itemId, count] of Object.entries(itemCounts)) {
         next.items[itemId] = (next.items[itemId] ?? 0) + count;
+      }
+      const dayNow = getVirtualDayKey(next);
+      const prevCount = readDailyFlagCount(next.flags, 'w2FarmDay', 'w2FarmHarvests', dayNow);
+      if (next.flags.w2FarmDay !== dayNow) {
+        next.flags.w2FarmDay = dayNow;
+        next.flags.w2FarmHarvests = 0;
+        next.flags.w2FarmCrop_berry_exp = 0;
+        next.flags.w2FarmCrop_pearl_melon = 0;
+        next.flags.w2FarmCrop_iv_peach = 0;
+        next.flags.w2FarmCrop_shiny_herb = 0;
+      }
+      next.flags.w2FarmHarvests = prevCount + harvestedNum;
+      for (const [cid, cnt] of Object.entries(harvestedCropCounts)) {
+        const key = `w2FarmCrop_${cid}`;
+        const prevCropCnt = readDailyFlagCount(next.flags, 'w2FarmDay', key, dayNow);
+        next.flags[key] = prevCropCnt + (cnt ?? 0);
       }
       return recordDailyTask(next, 'act_farm').save;
     });
@@ -603,7 +682,7 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
                 晴光沃土 <SoilStarsSvg count={5} />
               </span>
               <span className="v2-mn-status-chip">
-                在种 <strong>{plantedCount}</strong> / {FARM_PLOT_COUNT} 块
+                在种 <strong>{plantedCount}</strong> / {FARM_PLOT_COUNT} 块 · 今日余 <strong>{remainingDailyHarvests}</strong>/{FARM_DAILY_HARVEST_CAP}
               </span>
               {ripeIds.length > 0 && (
                 <span className="v2-mn-ripe-chip">✦ {ripeIds.length} 块可收获</span>
@@ -798,49 +877,9 @@ export const ManorFarmV2: React.FC<ManorFarmV2Props> = ({
 
 /* ==================== 2. ManorCookV2 (`庄园厨房`) ==================== */
 
-interface CookRecipeDef {
-  id: string;
-  name: string;
-  itemId: 'potion_high' | 'donut_mid' | 'ev_fruit' | 'dish_levelup';
-  count: number;
-  costPearls: number;
-  flavorDesc: string;
-}
+type CookRecipeDef = Wave2KitchenRecipeDef;
 
-const COOK_RECIPES: readonly CookRecipeDef[] = [
-  {
-    id: 'honey_pie',
-    name: '蜂蜜水果派',
-    itemId: 'potion_high',
-    count: 2,
-    costPearls: 600,
-    flavorDesc: '慢火烤出香甜金黄果派，为冒险背包备好两瓶高级恢复药！',
-  },
-  {
-    id: 'sun_risotto',
-    name: '阳光经验烩饭',
-    itemId: 'donut_mid',
-    count: 2,
-    costPearls: 1600,
-    flavorDesc: '用庄园鲜果炖出的暖胃烩饭，出锅收获中甜甜圈 ×2，快速涨经验！',
-  },
-  {
-    id: 'vital_bento',
-    name: '活力特训便当',
-    itemId: 'ev_fruit',
-    count: 1,
-    costPearls: 1400,
-    flavorDesc: '营养满满的特训便当，直接产出一枚珍贵的努力值果实！',
-  },
-  {
-    id: 'secret_feast',
-    name: '秘制升级大餐',
-    itemId: 'dish_levelup',
-    count: 1,
-    costPearls: 8800,
-    flavorDesc: '庄园招牌大菜！精灵享用后无视经验门槛直接提升 1 级！',
-  },
-];
+const COOK_RECIPES: readonly CookRecipeDef[] = WAVE2_KITCHEN_RECIPES;
 
 const CampfireHearthSvg: React.FC = () => (
   <svg viewBox="0 0 210 158" className="v2-mn-campfire-svg" aria-hidden="true">
@@ -930,10 +969,27 @@ export const ManorCookV2: React.FC<ManorCookV2Props> = ({
   );
   const selectedItemDef = ITEMS[selectedRecipe.itemId];
   const selectedIcon = selectedItemDef?.iconPath ?? `./assets/items/${selectedRecipe.itemId}.png`;
-  const canAfford = save.pearls >= selectedRecipe.costPearls;
+  const cookDayKey = getVirtualDayKey(save);
+  const selectedCookUsed = readDailyFlagCount(
+    save.flags,
+    'w2CookDay',
+    `w2Cook_${selectedRecipe.id}`,
+    cookDayKey,
+  );
+  const selectedCookRemain = Math.max(0, selectedRecipe.dailyCap - selectedCookUsed);
+  const canAfford = save.pearls >= selectedRecipe.costPearls && selectedCookRemain > 0;
 
   const handleCook = () => {
-    if (!canAfford) {
+    if (selectedCookRemain <= 0) {
+      try {
+        audio.playSfx('errorBuzz');
+      } catch {
+        // ignore
+      }
+      onToast(`今日【${selectedRecipe.name}】限烹 ${selectedRecipe.dailyCap} 份已售罄，明天再开火吧！`);
+      return;
+    }
+    if (save.pearls < selectedRecipe.costPearls) {
       try {
         audio.playSfx('errorBuzz');
       } catch {
@@ -947,6 +1003,19 @@ export const ManorCookV2: React.FC<ManorCookV2Props> = ({
 
     onUpdateSave((prev) => {
       const next = cloneV2Save(prev);
+      const dayNow = getVirtualDayKey(next);
+      const countKey = `w2Cook_${selectedRecipe.id}`;
+      const usedNow = readDailyFlagCount(next.flags, 'w2CookDay', countKey, dayNow);
+      if (usedNow >= selectedRecipe.dailyCap || next.pearls < selectedRecipe.costPearls) {
+        return prev;
+      }
+      if (next.flags.w2CookDay !== dayNow) {
+        next.flags.w2CookDay = dayNow;
+        for (const r of COOK_RECIPES) {
+          next.flags[`w2Cook_${r.id}`] = 0;
+        }
+      }
+      next.flags[countKey] = usedNow + 1;
       next.pearls = Math.max(0, next.pearls - selectedRecipe.costPearls);
       next.items[selectedRecipe.itemId] =
         (next.items[selectedRecipe.itemId] ?? 0) + selectedRecipe.count;
@@ -1142,9 +1211,11 @@ export const ManorCookV2: React.FC<ManorCookV2Props> = ({
                   onClick={handleCook}
                 />
                 <span className="v2-mn-cook-cost-note">
-                  {canAfford
-                    ? `消耗 ${selectedRecipe.costPearls.toLocaleString()} 珍珠 · 立即出锅`
-                    : `还差 ${(selectedRecipe.costPearls - save.pearls).toLocaleString()} 珍珠`}
+                  {selectedCookRemain <= 0
+                    ? `今日限额 ${selectedRecipe.dailyCap}/${selectedRecipe.dailyCap} 已烹完`
+                    : save.pearls >= selectedRecipe.costPearls
+                      ? `消耗 ${selectedRecipe.costPearls.toLocaleString()} 珍珠 · 今日余 ${selectedCookRemain}/${selectedRecipe.dailyCap}`
+                      : `还差 ${(selectedRecipe.costPearls - save.pearls).toLocaleString()} 珍珠`}
                 </span>
               </div>
             </div>
