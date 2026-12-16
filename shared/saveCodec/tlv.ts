@@ -43,6 +43,9 @@ export function encodeTlv(w: BinWriter, val: unknown, depth = 0): void {
       w.u8(val ? TAG_TRUE : TAG_FALSE);
       return;
     case 'number': {
+      if (!Number.isFinite(val)) {
+        throw new MalformedFrameError('NON_FINITE_NUMBER', `TLV number must be finite, got ${String(val)}`, 400);
+      }
       const n = normZero(val);
       if (Number.isSafeInteger(n)) {
         if (n >= 0) {

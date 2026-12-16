@@ -615,6 +615,7 @@ export const V2Root: React.FC = () => {
       void probeV2CloudSession().then((me) => {
         if (cancelled || !initialProbeActive.current || !me?.user) return;
         bindPageAccount(me.user.id);
+        syncMgr.setAccountId(me.user.id);
         accountId.current = me.user.id;
         const normalizedSlots: SaveSlotsTuple = [
           me.slots[0] ?? null,
@@ -632,6 +633,7 @@ export const V2Root: React.FC = () => {
     return () => {
       cancelled = true;
       syncMgr.setUnauthorizedHandler(undefined);
+      syncMgr.destroy();
       unsubscribeSession();
       unsubSync();
       detachLifecycle();
@@ -1136,6 +1138,8 @@ export const V2Root: React.FC = () => {
             onAuthSuccess={(auth: AuthResponse) => {
               resetRole();
               initialProbeActive.current = false;
+              syncMgrRef.current?.reset();
+              syncMgrRef.current?.setAccountId(auth.user.id);
               bindPageAccount(auth.user.id);
               accountId.current = auth.user.id;
               setIsRealAuth(true);
@@ -1148,6 +1152,8 @@ export const V2Root: React.FC = () => {
             onGuestContinue={() => {
               resetRole();
               initialProbeActive.current = false;
+              syncMgrRef.current?.reset();
+              syncMgrRef.current?.setAccountId(null);
               bindPageAccount(null);
               accountId.current = null;
               setIsRealAuth(false);
@@ -1243,6 +1249,8 @@ export const V2Root: React.FC = () => {
               if (loadingRole) return;
               resetRole();
               initialProbeActive.current = false;
+              syncMgrRef.current?.reset();
+              syncMgrRef.current?.setAccountId(null);
               bindPageAccount(null);
               accountId.current = null;
               setIsRealAuth(false);

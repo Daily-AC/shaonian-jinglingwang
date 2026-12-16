@@ -107,13 +107,35 @@ test('an already acknowledged offline snapshot is not resubmitted after the next
   assert.equal(sent.length, 1);
 });
 
-test('an outdated keepalive from this page avoids a false user-facing conflict', async (t) => {
+test('an outdated keepalive avoids a false user-facing conflict only when serverWriteId + hash match this tab', async (t) => {
   const { sync, replies, save, sent } = cloud(t);
+  // Plain JSON conflict with matching updatedAt alone MUST raise a user-facing conflict (Blocker 3)
+  const slotA = save(21);
+  replies.push(conflict(slotA, 5));
+  assert.equal(await sync.flushSave(slotA, { keepalive: true }), false);
+  assert.equal(sync.hasConflict(), true);
+  sync.dismissConflict();
+
+  // Binary keepalive whose (serverWriteId, serverWriteHash) strictly matches this tab avoids false conflict
+  sync.setBinaryProtocolEnabled(true);
   const slot = save(22);
-  replies.push(conflict(slot, 5));
-  assert.equal(await sync.flushSave(slot, { keepalive: true }), false);
+  let capturedWriteId = '';
+  let capturedHash = '';
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const h = new Headers(init.headers);
+    if (h.get('x-client-write-id')) capturedWriteId = h.get('x-client-write-id');
+    if (h.get('x-state-hash')) capturedHash = h.get('x-state-hash');
+    return origFetch(url, init);
+  };
+  const reply1 = Promise.withResolvers();
+  replies.push(reply1.promise);
+  const p1 = sync.flushSave(slot, { keepalive: true });
+  await settle();
+  reply1.resolve(conflict(slot, 5, { serverWriteId: capturedWriteId, serverWriteHash: capturedHash }));
+  assert.equal(await p1, false);
   assert.equal(sync.hasConflict(), false);
-  replies.push(conflict(slot, 5), success(6));
+  replies.push(success(6));
   sync.retryNow();
   await settle();
   assert.deepEqual(

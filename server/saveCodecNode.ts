@@ -59,6 +59,49 @@ export function ensureNodeSaveCodecRuntime(): void {
         );
       }
     },
+    inflateRawBoundedAsync(
+      compressed: Uint8Array,
+      declaredUncompressedLen: number,
+      maxBytes: number,
+    ): Promise<Uint8Array> {
+      const cap = Math.min(maxBytes, Math.max(declaredUncompressedLen, 1));
+      return new Promise<Uint8Array>((resolve, reject) => {
+        zlib.inflateRaw(compressed, { maxOutputLength: cap }, (err, buf) => {
+          if (err) {
+            const errnoCode = (err as NodeJS.ErrnoException | undefined)?.code;
+            if (err instanceof RangeError || errnoCode === 'ERR_BUFFER_TOO_LARGE') {
+              reject(
+                new MalformedFrameError(
+                  'UNCOMPRESSED_LIMIT_EXCEEDED',
+                  `Decompressed output exceeded limit ${maxBytes}`,
+                  400,
+                ),
+              );
+              return;
+            }
+            reject(
+              new MalformedFrameError(
+                'DECOMPRESS_FAILED',
+                `Raw-deflate decompression rejected: ${err.message}`,
+                400,
+              ),
+            );
+            return;
+          }
+          if (buf.byteLength !== declaredUncompressedLen) {
+            reject(
+              new MalformedFrameError(
+                'UNCOMPRESSED_LEN_MISMATCH',
+                `Expected ${declaredUncompressedLen} uncompressed bytes, got ${buf.byteLength}`,
+                400,
+              ),
+            );
+            return;
+          }
+          resolve(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
+        });
+      });
+    },
   });
 }
 

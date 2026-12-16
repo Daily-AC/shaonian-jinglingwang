@@ -32,7 +32,11 @@ import {
   type ServerTimerKind,
   type StarterSpeciesId,
 } from '../shared/protocol.ts';
-import { MalformedFrameError } from '../shared/saveCodec/index.ts';
+import {
+  MalformedFrameError,
+  decodeSnapshotAsync,
+  decompressDeltaFrameAsync,
+} from '../shared/saveCodec/index.ts';
 import {
   AppDatabase,
   ScryptBusyError,
@@ -1565,6 +1569,41 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     return null;
   };
 
+  const recheckActiveSession = (
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    initialUserId: number,
+  ): AuthUser | null => {
+    const current = requireActiveSession(req, res);
+    if (!current) return null;
+    const expectedAcct = req.headers['x-page-account'];
+    if (
+      current.id !== initialUserId ||
+      (expectedAcct !== undefined && String(current.id) !== expectedAcct)
+    ) {
+      sendJson(res, 401, {
+        error: 'SESSION_REPLACED',
+        message: '这个窗口的账号已切换，请重新进入游戏。',
+      });
+      return null;
+    }
+    return current;
+  };
+
+  const sendAuthFailure = (
+    res: http.ServerResponse,
+    error: 'SESSION_REPLACED' | 'UNAUTHORIZED',
+  ): void => {
+    if (error === 'SESSION_REPLACED') {
+      sendJson(res, 401, {
+        error: 'SESSION_REPLACED',
+        message: '你的账号已在另一处登录，当前连接已断开',
+      });
+    } else {
+      sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
+    }
+  };
+
   const handleActionsRoute = createActionsRouteHandler({
     winningPair: (req, userId, slotIndex, version, gameId) => lantern.winningPair({
       userId, sessionHash: hashSessionToken(extractAuthToken(req)!), slotIndex, version,
@@ -1797,6 +1836,8 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       const body = await readJsonBody(req, AUTH_BODY_LIMIT_BYTES);
+      const activeUser = recheckActiveSession(req, res, user.id);
+      if (!activeUser) return;
       const nameCheck = validateCreatePlayerName(body.playerName);
       if (!nameCheck.ok) {
         sendJson(res, 400, { error: 'INVALID_PLAYER_NAME', message: nameCheck.message });
@@ -1825,7 +1866,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         body.gender,
         serverName,
         body.starterId as StarterSpeciesId,
-        user.quwanId,
+        activeUser.quwanId,
         now(),
       );
       const validated = validateSaveSlotPayload(freshSave, slotIndex);
@@ -1834,13 +1875,21 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         return;
       }
 
-      const result = db.upsertSaveSlot(user.id, slotIndex, validated.save, 0, 'create');
+      const rawToken = extractAuthToken(req);
+      const sessionTokenHash = rawToken ? hashSessionToken(rawToken) : undefined;
+      const result = db.upsertSaveSlot(activeUser.id, slotIndex, validated.save, 0, 'create', {
+        sessionTokenHash,
+      });
       if (!result.ok) {
+        if ('status' in result && result.status === 401) {
+          sendAuthFailure(res, result.error);
+          return;
+        }
         sendJson(res, 409, { error: 'SLOT_OCCUPIED', message: '该存档槽位已有角色' });
         return;
       }
 
-      db.deliverMilestoneMail(user.id, user.quwanId, 'welcome_yuanshen');
+      db.deliverMilestoneMail(activeUser.id, activeUser.quwanId, 'welcome_yuanshen');
 
       sendJson(
         res,
@@ -1874,6 +1923,34 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
       }
 
       if (method === 'GET') {
+        const acceptHeader = String(req.headers.accept ?? '').toLowerCase();
+        const wantsBinary = acceptHeader.includes(CONTENT_TYPE_SNAPSHOT_BIN);
+        if (!wantsBinary) {
+          const jsonRecord = db.getSaveSlotForJson(user.id, slotIndex);
+          if (!jsonRecord) {
+            sendJson(res, 404, { error: 'SLOT_EMPTY', message: '该存档槽位为空' });
+            return;
+          }
+          sendJson(
+            res,
+            200,
+            {
+              slotIndex: jsonRecord.slotIndex,
+              version: jsonRecord.version,
+              updatedAt: jsonRecord.updatedAt,
+              save: jsonRecord.save,
+            },
+            {
+              'X-Save-Version': String(jsonRecord.version),
+              'X-Save-Updated-At': jsonRecord.updatedAt,
+              'X-Save-Protocol': 'snjlw-bin-v2',
+              Vary: 'Accept, Accept-Encoding',
+              ...(jsonRecord.stateHash ? { 'X-State-Hash': jsonRecord.stateHash } : {}),
+            },
+          );
+          return;
+        }
+
         const record = db.getSaveSlotWithBinary(user.id, slotIndex);
         if (!record) {
           sendJson(res, 404, { error: 'SLOT_EMPTY', message: '该存档槽位为空' });
@@ -1882,12 +1959,11 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         const saveHeaders: Record<string, string> = {
           'X-Save-Version': String(record.version),
           'X-Save-Updated-At': record.updatedAt,
-          'X-State-Hash': record.stateHashHex,
           'X-Save-Protocol': 'snjlw-bin-v2',
           Vary: 'Accept, Accept-Encoding',
+          ...(record.stateHashHex ? { 'X-State-Hash': record.stateHashHex } : {}),
         };
-        const acceptHeader = String(req.headers.accept ?? '').toLowerCase();
-        if (acceptHeader.includes(CONTENT_TYPE_SNAPSHOT_BIN)) {
+        if (record.snapshotBin && record.stateHashHex) {
           res.writeHead(200, {
             'Content-Type': CONTENT_TYPE_SNAPSHOT_BIN,
             'Cache-Control': 'no-store',
@@ -1935,13 +2011,22 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           }
 
           const frame = await readBinaryBody(req, SAVE_BODY_LIMIT_BYTES);
-          const result = db.putBinarySnapshot(user.id, slotIndex, frame, {
+          const preDecoded = await decodeSnapshotAsync(frame);
+          const activeUser = recheckActiveSession(req, res, user.id);
+          if (!activeUser) return;
+          const rawToken = extractAuthToken(req);
+          const sessionTokenHash = rawToken ? hashSessionToken(rawToken) : undefined;
+          const result = db.putBinarySnapshot(activeUser.id, slotIndex, frame, {
             expectedVersion: expectedRes.value,
             clientWriteId: rawWriteId || undefined,
             expectedStateHash: rawStateHash || undefined,
+            preDecoded,
+            sessionTokenHash,
           });
           if (!result.ok) {
-            if (result.status === 412) {
+            if (result.status === 401) {
+              sendAuthFailure(res, result.error);
+            } else if (result.status === 412) {
               sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
             } else if (result.status === 409) {
               sendJson(
@@ -1970,6 +2055,9 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         }
 
         const body = await readJsonBody(req, SAVE_BODY_LIMIT_BYTES);
+        const activeUser = recheckActiveSession(req, res, user.id);
+        if (!activeUser) return;
+
         const validated = validateSaveSlotPayload(body.save, slotIndex);
         if (!validated.ok) {
           sendJson(res, 400, { error: 'INVALID_SAVE', message: validated.error });
@@ -1989,12 +2077,23 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           expectedVersion = body.expectedVersion;
         }
 
-        const result = db.upsertSaveSlot(user.id, slotIndex, validated.save, expectedVersion);
+        const rawToken = extractAuthToken(req);
+        const sessionTokenHash = rawToken ? hashSessionToken(rawToken) : undefined;
+        const result = db.upsertSaveSlot(activeUser.id, slotIndex, validated.save, expectedVersion, 'put', {
+          sessionTokenHash,
+        });
         if (!result.ok) {
-          if ('error' in result) {
+          if ('status' in result && result.status === 401) {
+            sendAuthFailure(res, result.error);
+          } else if ('error' in result) {
             sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
           } else {
-            sendJson(res, 409, result.conflict);
+            sendJson(
+              res,
+              409,
+              result.conflict,
+              result.conflict.serverHash ? { 'X-State-Hash': result.conflict.serverHash } : undefined,
+            );
           }
           return;
         }
@@ -2018,9 +2117,19 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           return;
         }
         const frame = await readBinaryBody(req, SAVE_BODY_LIMIT_BYTES);
-        const result = db.applyBinaryDelta(user.id, slotIndex, frame);
+        const preDecompressed = await decompressDeltaFrameAsync(frame);
+        const activeUser = recheckActiveSession(req, res, user.id);
+        if (!activeUser) return;
+        const rawToken = extractAuthToken(req);
+        const sessionTokenHash = rawToken ? hashSessionToken(rawToken) : undefined;
+        const result = db.applyBinaryDelta(activeUser.id, slotIndex, frame, {
+          preDecompressed,
+          sessionTokenHash,
+        });
         if (!result.ok) {
-          if (result.status === 412) {
+          if (result.status === 401) {
+            sendAuthFailure(res, result.error);
+          } else if (result.status === 412) {
             sendJson(res, 412, { error: result.error, message: RETIRED_SLOT_MESSAGE });
           } else if (result.status === 409) {
             sendJson(
@@ -2052,9 +2161,16 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
           sendJson(res, 428, { error: 'SLOT_CHECK_REQUIRED', message: '请刷新页面，再选择要删除的角色。' });
           return;
         }
-        const deleted = db.deleteSaveSlot(user.id, slotIndex, ifMatch
-          ? { ifMatch }
-          : { legacySessionHash: hashSessionToken(extractAuthToken(req)!) });
+        const rawToken = extractAuthToken(req);
+        const sessionTokenHash = rawToken ? hashSessionToken(rawToken) : undefined;
+        const deleted = db.deleteSaveSlot(
+          user.id,
+          slotIndex,
+          ifMatch
+            ? { ifMatch }
+            : { legacySessionHash: hashSessionToken(rawToken!) },
+          { sessionTokenHash },
+        );
         if (!deleted) {
           sendJson(res, 412, { error: 'SLOT_CHANGED', message: '角色有变化，未删除。请刷新后重试。' });
           return;

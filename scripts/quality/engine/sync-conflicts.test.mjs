@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cloud, stamp, success, conflict, refusal, retirement, summary } from './sync-fixture.mjs';
+import { cloud, stamp, success, conflict, refusal, retirement, settle, summary } from './sync-fixture.mjs';
 
 const problem = (localSave, serverSave, serverVersion = 8, base = 4) => ({
   slotIndex: localSave.slotIndex,
@@ -160,7 +160,7 @@ test('a server credit advances a dirty save by one version, never skips progress
   assert.equal(sync.adoptServerVersion(0, -1), false);
   assert.equal(sync.adoptServerVersion(0, 4), true);
   assert.equal(sync.getSnapshot().status, 'synced');
-  assert.equal(sync.adoptServerVersion(0, 3), true);
+  assert.equal(sync.adoptServerVersion(0, 3), false);
   assert.equal(sync.getSnapshot().versions[0], 4);
   assert.equal(sync.adoptServerVersion(0, 6, save(200)), false);
   sync.scheduleSave(save(13));
@@ -180,48 +180,72 @@ test('a server credit advances a dirty save by one version, never skips progress
   assert.equal(sent.length, 1);
 });
 
-test('an old losing response only gets one automatic retry when it matches an upload from this tab', async (t) => {
+test('an old losing response only gets one automatic retry when serverWriteId + hash match this tab', async (t) => {
   const { sync, save, replies, sent } = cloud(t);
+  // updatedAt match alone must NOT auto-claim
+  const plain = save(13);
+  replies.push(conflict(plain, 5));
+  assert.equal(await sync.flushSaveNow(plain), false);
+  assert.equal(sync.getSnapshot().status, 'conflict');
+  assert.equal(sync.getSnapshot().conflict.localBaseVersion, 4);
+  sync.resolveConflictUseServer();
+
+  // Binary upload with matching (serverWriteId, serverWriteHash) gets at most one automatic retry
+  sync.setBinaryProtocolEnabled(true);
   const step = save(14);
-  replies.push(conflict(step, 5), conflict(step, 6));
+  const origFetch = globalThis.fetch;
+  let dynamicMode = 'double-conflict';
+  globalThis.fetch = async (url, init) => {
+    const h = new Headers(init.headers);
+    const id = h.get('x-client-write-id');
+    const hash = h.get('x-state-hash');
+    if (dynamicMode === 'double-conflict' && id && hash) {
+      const nextVer = sent.length === 1 ? 6 : 7;
+      replies.push(conflict(step, nextVer, { serverWriteId: id, serverWriteHash: hash }));
+    } else if (dynamicMode === 'recover-once' && id && hash) {
+      dynamicMode = 'pass';
+      replies.push(conflict(recovered, 8, { serverWriteId: id, serverWriteHash: hash }), success(9));
+    }
+    return origFetch(url, init);
+  };
   assert.equal(await sync.flushSaveNow(step), false);
   assert.equal(sync.getSnapshot().status, 'conflict');
-  assert.equal(sync.getSnapshot().conflict.localBaseVersion, 5);
+  assert.equal(sync.getSnapshot().conflict.localBaseVersion, 6);
   assert.deepEqual(
     sent.map((c) => c.expected),
-    [4, 5],
+    [4, 5, 6],
   );
   sync.resolveConflictUseServer();
   const recovered = save(21);
-  replies.push(conflict(recovered, 7), success(8));
+  dynamicMode = 'recover-once';
   assert.equal(await sync.flushSaveNow(recovered), true);
   assert.deepEqual(
     sent.map((c) => c.expected),
-    [4, 5, 6, 7],
+    [4, 5, 6, 7, 8],
   );
-  assert.equal(sync.getSnapshot().versions[0], 8);
+  assert.equal(sync.getSnapshot().versions[0], 9);
 });
 
-test('recent-write recognition is bounded and keeps a refreshed stamp more recently than an evicted one', async (t) => {
+test('recent-write recognition is bounded to 24 entries and evicts oldest writeIds', async (t) => {
   const { sync, save, replies, sent } = cloud(t);
-  const first = save(10),
-    second = save(11);
-  const samples = [
-    first,
-    second,
-    ...Array.from({ length: 22 }, (_, i) => save(12 + i)),
-    { ...first, pearls: 34 },
-    save(35),
-  ];
+  sync.setBinaryProtocolEnabled(true);
+  const samples = Array.from({ length: 25 }, (_, i) => save(10 + i));
   for (const [i, slot] of samples.entries()) {
     replies.push(success(5 + i));
     assert.equal(await sync.flushSaveNow(slot), true);
   }
-  replies.push(conflict(first, 31), success(32), conflict(second, 33));
+  // When save(36) is sent, recentTabWrites records its writeId (26th total), evicting #0 and #1 while keeping #2..#25
+  const evictedCall = sent[0];
+  const retainedCall = sent[2];
+  replies.push(
+    conflict(samples[2], 31, { serverWriteId: retainedCall.writeId, serverWriteHash: retainedCall.stateHash }),
+    success(32),
+    conflict(samples[0], 33, { serverWriteId: evictedCall.writeId, serverWriteHash: evictedCall.stateHash }),
+  );
   assert.equal(await sync.flushSaveNow(save(36)), true);
   assert.equal(await sync.flushSaveNow(save(37)), false);
   assert.equal(sync.getSnapshot().conflict.serverVersion, 33);
-  assert.equal(sent.length, 29);
+  assert.equal(sent.length, 28);
 });
 
 test('a create collision never auto-adopts an occupied role even if the failed creation sent its timestamp', async (t) => {

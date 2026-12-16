@@ -74,7 +74,12 @@ import { decodeSnapshotAsync } from '../../shared/saveCodec/codec.ts';
 import type { LanternCommand, LanternReply } from '../../shared/lanternRoom.ts';
 import { selectSlotForEffects, withSlotVersion } from './slotEffects.ts';
 import type { SaveSlot } from '../data/types.ts';
-import { pageAccountHeaders } from './pageAccount.ts';
+import {
+  getBoundPageAccount,
+  getPageAccountEpoch,
+  pageAccountHeaders,
+  pageAccountHeadersFor,
+} from './pageAccount.ts';
 import { readClientBuildId } from '../utils/buildId.ts';
 
 export type ApiErrorCode =
@@ -210,17 +215,42 @@ function checkServerBuild(res: Response): void {
   for (const listener of buildListeners) listener();
 }
 
+export const SAVE_KEEPALIVE_HARD_CAP_BYTES = 48 * 1024;
+
+const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
+export function utf8ByteLength(text: string): number {
+  return utf8Encoder ? utf8Encoder.encode(text).byteLength : text.length * 3;
+}
+
+function supportsDeflateRawDecompression(): boolean {
+  if (typeof globalThis.DecompressionStream !== 'function') return false;
+  try {
+    new globalThis.DecompressionStream('deflate-raw');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function requestJson<T>(
   url: string,
   init: RequestInit,
+  opts?: { accountId?: number | null },
 ): Promise<T> {
+  const acctHeaders =
+    url === '/api/auth/login' || url === '/api/auth/register'
+      ? {}
+      : opts && 'accountId' in opts
+        ? pageAccountHeadersFor(opts.accountId)
+        : pageAccountHeaders();
   let res: Response;
   try {
     res = await fetch(url, {
       credentials: 'same-origin',
       ...init,
       headers: {
-        ...(url === '/api/auth/login' || url === '/api/auth/register' ? {} : pageAccountHeaders()),
+        ...acctHeaders,
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers ?? {}),
       },
@@ -388,10 +418,28 @@ export function fetchSaveSlot(slotIndex: 0 | 1 | 2): Promise<GetSaveResponse> {
 
 /**
  * Binary-first cloud save loader (`Accept: application/vnd.snjlw.save+bin`).
- * Automatically decodes `SNJW` v2 snapshots or falls back transparently if the server returns JSON.
+ * Automatically decodes `SNJW` v2 snapshots or falls back transparently to JSON
+ * when the browser lacks `DecompressionStream('deflate-raw')` or decoding fails.
  */
 export function fetchSaveSlotBinary(slotIndex: 0 | 1 | 2): Promise<GetSaveResponse> {
+  const boundAccount = getBoundPageAccount();
+  const fetchJsonFallback = async (): Promise<GetSaveResponse> => {
+    return requestJson<GetSaveResponse>(
+      `/api/save/${slotIndex}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      },
+      { accountId: boundAccount },
+    );
+  };
+
   const work = (async (): Promise<GetSaveResponse> => {
+    if (!supportsDeflateRawDecompression()) {
+      return fetchJsonFallback();
+    }
+
     let res: Response;
     try {
       res = await fetch(`/api/save/${slotIndex}`, {
@@ -399,7 +447,7 @@ export function fetchSaveSlotBinary(slotIndex: 0 | 1 | 2): Promise<GetSaveRespon
         cache: 'no-store',
         credentials: 'same-origin',
         headers: {
-          ...pageAccountHeaders(),
+          ...pageAccountHeadersFor(boundAccount),
           Accept: `${CONTENT_TYPE_SNAPSHOT_BIN}, application/json;q=0.9`,
         },
       });
@@ -443,20 +491,25 @@ export function fetchSaveSlotBinary(slotIndex: 0 | 1 | 2): Promise<GetSaveRespon
     }
 
     if (contentType.includes(CONTENT_TYPE_SNAPSHOT_BIN)) {
-      const ab = await res.arrayBuffer();
-      const decoded = await decodeSnapshotAsync(new Uint8Array(ab));
-      const versionHeader = Number(res.headers.get('x-save-version') ?? '1');
-      const version =
-        Number.isInteger(versionHeader) && versionHeader >= 0 ? versionHeader : 1;
-      const updatedAt = res.headers.get('x-save-updated-at') || decoded.save.updatedAt;
-      const stateHash = res.headers.get('x-state-hash') || decoded.stateHashHex;
-      return {
-        slotIndex,
-        version,
-        updatedAt,
-        stateHash,
-        save: decoded.save,
-      };
+      try {
+        const ab = await res.arrayBuffer();
+        const decoded = await decodeSnapshotAsync(new Uint8Array(ab));
+        const versionHeader = Number(res.headers.get('x-save-version') ?? '1');
+        const version =
+          Number.isInteger(versionHeader) && versionHeader >= 0 ? versionHeader : 1;
+        const updatedAt = res.headers.get('x-save-updated-at') || decoded.save.updatedAt;
+        const stateHash = res.headers.get('x-state-hash') || decoded.stateHashHex;
+        return {
+          slotIndex,
+          version,
+          updatedAt,
+          stateHash,
+          save: decoded.save,
+        };
+      } catch {
+        // Browser runtime failed to decompress/decode binary frame -> smoothly downgrade to JSON GET.
+        return fetchJsonFallback();
+      }
     }
 
     const parsed = (await res.json()) as GetSaveResponse;
@@ -478,7 +531,7 @@ export async function putSaveSnapshot(
   slotIndex: 0 | 1 | 2,
   frame: Uint8Array,
   meta: { expectedVersion?: number; clientWriteId?: string; stateHash?: string } = {},
-  opts?: { keepalive?: boolean },
+  opts?: { keepalive?: boolean; accountId?: number | null },
 ): Promise<PutSaveResponse> {
   const headers: Record<string, string> = {
     'Content-Type': CONTENT_TYPE_SNAPSHOT_BIN,
@@ -492,28 +545,40 @@ export async function putSaveSnapshot(
   if (meta.stateHash) {
     headers['X-State-Hash'] = meta.stateHash;
   }
-  return requestJson<PutSaveResponse>(`/api/save/${slotIndex}`, {
-    method: 'PUT',
-    headers,
-    body: copyFrameForFetch(frame),
-    keepalive: Boolean(opts?.keepalive),
-  });
+  const allowKeepalive =
+    Boolean(opts?.keepalive) && frame.byteLength <= SAVE_KEEPALIVE_HARD_CAP_BYTES;
+  return requestJson<PutSaveResponse>(
+    `/api/save/${slotIndex}`,
+    {
+      method: 'PUT',
+      headers,
+      body: copyFrameForFetch(frame),
+      keepalive: allowKeepalive,
+    },
+    opts && 'accountId' in opts ? { accountId: opts.accountId } : undefined,
+  );
 }
 
 /** Upload binary `SNJD` v2 incremental delta via `PATCH /api/save/:slot`. */
 export async function patchSaveDelta(
   slotIndex: 0 | 1 | 2,
   frame: Uint8Array,
-  opts?: { keepalive?: boolean },
+  opts?: { keepalive?: boolean; accountId?: number | null },
 ): Promise<PutSaveResponse> {
-  return requestJson<PutSaveResponse>(`/api/save/${slotIndex}`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': CONTENT_TYPE_DELTA_BIN,
+  const allowKeepalive =
+    Boolean(opts?.keepalive) && frame.byteLength <= SAVE_KEEPALIVE_HARD_CAP_BYTES;
+  return requestJson<PutSaveResponse>(
+    `/api/save/${slotIndex}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': CONTENT_TYPE_DELTA_BIN,
+      },
+      body: copyFrameForFetch(frame),
+      keepalive: allowKeepalive,
     },
-    body: copyFrameForFetch(frame),
-    keepalive: Boolean(opts?.keepalive),
-  });
+    opts && 'accountId' in opts ? { accountId: opts.accountId } : undefined,
+  );
 }
 
 /** 大于这个体积的存档压缩后上传（存档 JSON 压缩比约 4~10 倍） */
@@ -532,28 +597,57 @@ async function gzipText(text: string): Promise<ArrayBuffer | null> {
 export async function putSaveSlot(
   slotIndex: 0 | 1 | 2,
   req: PutSaveRequest,
-  opts?: { keepalive?: boolean },
+  opts?: { keepalive?: boolean; maxKeepaliveBytes?: number; accountId?: number | null },
 ): Promise<PutSaveResponse> {
+  const fixedAccountId =
+    opts && 'accountId' in opts ? opts.accountId : getBoundPageAccount();
+  const startAccountEpoch = getPageAccountEpoch();
   const json = JSON.stringify(req);
+  const jsonBytes = utf8ByteLength(json);
+  const allowKeepalive =
+    Boolean(opts?.keepalive) &&
+    (opts?.maxKeepaliveBytes === undefined || jsonBytes <= opts.maxKeepaliveBytes);
   // keepalive 请求在关页面时发出，等不了异步压缩，保持原文
-  const gz = !opts?.keepalive && json.length >= SAVE_GZIP_MIN_BYTES ? await gzipText(json) : null;
+  const gz = !allowKeepalive && json.length >= SAVE_GZIP_MIN_BYTES ? await gzipText(json) : null;
   if (gz) {
-    try {
-      return await requestJson<PutSaveResponse>(`/api/save/${slotIndex}`, {
-        method: 'PUT',
-        body: gz,
-        headers: { 'Content-Encoding': 'gzip' },
+    if (getPageAccountEpoch() !== startAccountEpoch) {
+      throw new ApiError({
+        status: 401,
+        code: 'SESSION_REPLACED',
+        message: DEFAULT_SESSION_REPLACED_MESSAGE,
       });
+    }
+    try {
+      return await requestJson<PutSaveResponse>(
+        `/api/save/${slotIndex}`,
+        {
+          method: 'PUT',
+          body: gz,
+          headers: { 'Content-Encoding': 'gzip' },
+        },
+        { accountId: fixedAccountId },
+      );
     } catch (err) {
-      // 服务器不认压缩请求体（例如回滚到了旧后端）：改发原文
+      // 服务器不认压缩请求体（例如回滚到了旧后端）：改发原文（先确认未切号）
       if (!(isApiError(err) && err.status === 400 && String(err.code) === 'INVALID_JSON')) throw err;
+      if (getPageAccountEpoch() !== startAccountEpoch) {
+        throw new ApiError({
+          status: 401,
+          code: 'SESSION_REPLACED',
+          message: DEFAULT_SESSION_REPLACED_MESSAGE,
+        });
+      }
     }
   }
-  return requestJson<PutSaveResponse>(`/api/save/${slotIndex}`, {
-    method: 'PUT',
-    body: json,
-    keepalive: Boolean(opts?.keepalive),
-  });
+  return requestJson<PutSaveResponse>(
+    `/api/save/${slotIndex}`,
+    {
+      method: 'PUT',
+      body: json,
+      keepalive: allowKeepalive,
+    },
+    { accountId: fixedAccountId },
+  );
 }
 
 export interface CreateServerSaveSlotRequest {
@@ -585,16 +679,21 @@ export function createServerSaveSlot(
 export async function deleteSaveSlot(
   slotIndex: 0 | 1 | 2,
   expected?: SaveSlotSummary,
+  opts?: { accountId?: number | null },
 ): Promise<void> {
   // Never obtain a fresh tag during confirmation. It might already refer to
   // a *different* trainer in this slot, even with the same name and version.
   if (expected && (expected.slotIndex !== slotIndex || !expected.deleteTag)) {
     throw new ApiError({ status: 428, code: 'SLOT_CHECK_REQUIRED', message: '请刷新页面，再选择要删除的角色。' });
   }
-  const reply = await requestJson<{ ok: true }>(`/api/save/${slotIndex}`, {
-    method: 'DELETE',
-    headers: { 'If-Match': expected?.deleteTag ?? '""' },
-  });
+  const reply = await requestJson<{ ok: true }>(
+    `/api/save/${slotIndex}`,
+    {
+      method: 'DELETE',
+      headers: { 'If-Match': expected?.deleteTag ?? '""' },
+    },
+    opts && 'accountId' in opts ? { accountId: opts.accountId } : undefined,
+  );
   if (reply?.ok !== true) {
     throw new ApiError({ status: 0, code: 'NETWORK_ERROR', message: '请刷新页面，查看角色是否已删除。' });
   }

@@ -1007,7 +1007,8 @@ export function initAssetRouter(opts?: {
 
     routerInitialized = true;
     exposeDebugHandle();
-    emitCdnPick(allExternalFailed || !hasAnyOk ? 'origin_fallback' : 'probe');
+    const initialActive = getEffectiveOrder()[0];
+    emitCdnPick(initialActive === ORIGIN_ID && (allExternalFailed || !hasAnyOk) ? 'origin_fallback' : 'probe');
 
     if (waitAll) {
       writeCachedProbe();

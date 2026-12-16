@@ -296,14 +296,22 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
 
     try {
       const body = await readJsonObjectBody(req, maxBodyBytes);
+      // Re-verify session after body upload so a session invalidated mid-upload cannot mutate saves.
+      const activeUser = requireAuthUser(req, res);
+      if (!activeUser) return true;
+      if (activeUser.id !== user.id) {
+        sendJson(res, 401, {
+          error: 'SESSION_REPLACED',
+          message: '这个窗口的账号已切换，请重新进入游戏。',
+        });
+        return true;
+      }
       const base = parseBaseRequest(body);
 
       switch (pathname) {
         case '/api/actions/festival/photo':
         case '/api/actions/festival/play': {
-          // A different login can retire the session while the request body is in flight.
-          const current = requireAuthUser(req, res);
-          if (!current) return true;
+          const current = activeUser;
           const { expectedVersion, slotIndex } = base;
           if (current.id !== user.id || req.headers['x-page-account'] !== String(current.id) ||
               expectedVersion === undefined || expectedVersion < 1) {

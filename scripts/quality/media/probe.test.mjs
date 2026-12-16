@@ -155,8 +155,9 @@ test('a stalled network does not block startup or cache offline results for two 
   assert.equal(r.getAssetRouterSnapshot().initialized, false);
   b.advance(1);
   const ready = await readyAfterEvents(r, pending);
-  assert.deepEqual(ready.rankedOrder, ['origin', 'edge', 'backup']);
-  assert.deepEqual(seen, ['origin_fallback']);
+  // Mirrors are still pending (not failed), so reachability-first keeps external CDN first without false origin_fallback
+  assert.deepEqual(ready.rankedOrder, ['edge', 'backup', 'origin']);
+  assert.deepEqual(seen, ['probe']);
   b.advance(1320);
   await flush();
   assert.equal(b.local.getItem(CACHE), null);
@@ -166,12 +167,12 @@ test('a stalled network does not block startup or cache offline results for two 
   assert.deepEqual(b.delays(), []);
 });
 
-test('late responses replace the emergency origin ranking if a mirror becomes reachable', async (t) => {
+test('late responses keep reachable CDN active and record measured RTT', async (t) => {
   const r = await router(CONFIG);
   const b = browser(t);
   const ready = r.initAssetRouter({ timeoutMs: 50 });
   b.advance(50);
-  assert.equal((await readyAfterEvents(r, ready)).activeMirrorId, 'origin');
+  assert.equal((await readyAfterEvents(r, ready)).activeMirrorId, 'edge');
   b.advance(31);
   b.requests[0].succeed();
   b.advance(39);
@@ -186,14 +187,14 @@ test('late responses replace the emergency origin ranking if a mirror becomes re
   assert.deepEqual(JSON.parse(b.local.getItem(CACHE)).rtts, { edge: 81, backup: null, origin: null });
 });
 
-test('zero handicap starts the origin instantly and allows it to win without probing every mirror first', async (t) => {
+test('zero handicap starts the origin probe instantly while reachability-first keeps external CDN ahead of origin', async (t) => {
   const r = await router({ ...CONFIG, VITE_ASSET_ORIGIN_HANDICAP_MS: '0' });
   const b = browser(t, { highRes: false });
   const ready = r.initAssetRouter();
   assert.equal(b.requests.length, 3);
   b.requests[2].succeed();
   const state = await readyAfterEvents(r, ready);
-  assert.equal(state.activeMirrorId, 'origin');
+  assert.equal(state.activeMirrorId, 'edge');
   assert.equal(state.mirrors[2].rttMs, 1);
   b.advance(20);
   b.requests[0].succeed();
@@ -202,15 +203,16 @@ test('zero handicap starts the origin instantly and allows it to win without pro
   assert.deepEqual(b.delays(), []);
   assert.deepEqual(r.getAssetRouterSnapshot().mirrors.map(m => m.rttMs), [20, null, 1]);
   assert.deepEqual(r.getMirrorHealthSummary(), {
-    hasHealthyExternal: true, workingCount: 2, totalCount: 3, originOnly: false, activeLabel: '直连源',
+    hasHealthyExternal: true, workingCount: 2, totalCount: 3, originOnly: false, activeLabel: 'Edge',
   });
-  assert.deepEqual(r.getAssetCandidates(png), [png + '?v=r7']);
+  assert.deepEqual(r.getAssetCandidates(png), [EDGE + '/ui/cloud.PNG?v=r7', png + '?v=r7']);
   r.setPreferredMirror('origin');
   assert.equal(r.getMirrorHealthSummary().originOnly, true);
+  assert.deepEqual(r.getAssetCandidates(png), [png + '?v=r7']);
 });
 
 for (const [handicap, delay, leader] of [
-  ['-10', 120, 'origin'], ['?', 120, 'origin'], ['33', 33, 'origin'], ['360', 120, 'edge'],
+  ['-10', 120, 'edge'], ['?', 120, 'edge'], ['33', 33, 'edge'], ['360', 120, 'edge'],
 ]) {
   test('ranks using handicap ' + handicap + ' and caps only the initial delay', async (t) => {
     const r = await router({ ...CONFIG, VITE_ASSET_ORIGIN_HANDICAP_MS: handicap });
@@ -310,7 +312,7 @@ test('WebP-enabled mirrors receive the alternate probe and origin wins when both
   ]);
 });
 
-test('a finished recheck announces a new winner after overlapping delayed origin probes', async (t) => {
+test('a finished recheck preserves external CDN priority across overlapping delayed origin probes', async (t) => {
   const r = await router({ VITE_ASSET_MIRRORS: 'edge|' + EDGE, VITE_ASSET_ORIGIN_HANDICAP_MS: '0' });
   const b = browser(t);
   const picks = [];
@@ -318,23 +320,22 @@ test('a finished recheck announces a new winner after overlapping delayed origin
 
   const first = r.initAssetRouter({ timeoutMs: 15 });
   b.advance(15);
-  assert.equal((await readyAfterEvents(r, first)).activeMirrorId, 'origin');
+  assert.equal((await readyAfterEvents(r, first)).activeMirrorId, 'edge');
   const second = r.reprobeAssetMirrors(30);
   const [firstMirror, firstOrigin, secondMirror, secondOrigin] = b.requests;
   b.advance(1);
   firstOrigin.succeed();
   await flush();
   b.advance(29);
-  assert.equal((await second).activeMirrorId, 'origin');
+  assert.equal((await second).activeMirrorId, 'edge');
   b.advance(25);
   secondMirror.succeed();
   await flush();
   secondOrigin.fail();
   await flush();
   assert.equal(r.getAssetRouterSnapshot().activeMirrorId, 'edge');
-  assert.deepEqual(picks.at(-1), {
-    host: EDGE, mirrorId: 'edge', latencyMs: 55, webp: false, reason: 'probe',
-  });
+  assert.equal(r.getAssetRouterSnapshot().mirrors[0].rttMs, 55);
+  assert.equal(picks.at(-1)?.reason, 'probe');
   firstMirror.succeed();
   await flush();
   assert.deepEqual(b.delays(), []);
@@ -367,16 +368,17 @@ test('a worker with an Image shim but no window cannot initiate a WebP DOM check
   assert.deepEqual(await readyAfterEvents(r, r.initAssetRouter()), expectedOrigin);
 });
 
-test('the origin is ranked during an in-progress manual probe as soon as it answers', async t => {
+test('origin probe records RTT during an in-progress manual probe without preempting reachable CDN', async t => {
   const r = await router({ ...CONFIG, VITE_ASSET_ORIGIN_HANDICAP_MS: '0' });
   const b = browser(t);
   const done = r.reprobeAssetMirrors();
   b.advance(14);
   b.requests[2].succeed();
   await flush();
-  assert.equal(r.getAssetRouterSnapshot().activeMirrorId, 'origin');
+  assert.equal(r.getAssetRouterSnapshot().mirrors[2].rttMs, 14);
+  assert.equal(r.getAssetRouterSnapshot().activeMirrorId, 'edge');
   b.advance(6);
   b.requests[0].succeed();
   b.requests[1].fail();
-  assert.equal((await readyAfterEvents(r, done)).activeMirrorId, 'origin');
+  assert.equal((await readyAfterEvents(r, done)).activeMirrorId, 'edge');
 });

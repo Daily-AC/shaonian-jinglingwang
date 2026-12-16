@@ -2348,27 +2348,35 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
 
       const p = propsRef.current;
 
+      let resumingFromDisabled = false;
       // Freeze Canvas2D redraw when occluded by an opaque battle/modal (only redraw once or on map switch)
       if (p.disabled) {
         if (disabledFrameDrawn && lastDisabledMapId === p.map.id) {
+          lastTs = now;
           scheduleNext();
           return;
         }
         disabledFrameDrawn = true;
         lastDisabledMapId = p.map.id;
       } else {
-        disabledFrameDrawn = false;
-        lastDisabledMapId = '';
+        if (disabledFrameDrawn) {
+          resumingFromDisabled = true;
+          disabledFrameDrawn = false;
+          lastDisabledMapId = '';
+          lastTs = now;
+        }
         const minFrameMs = perf.targetFps < 55 ? 1000 / Math.max(15, perf.targetFps) - 1.5 : 0;
-        if (minFrameMs > 0 && lastDrawTs > 0 && now - lastDrawTs < minFrameMs) {
+        if (!resumingFromDisabled && minFrameMs > 0 && lastDrawTs > 0 && now - lastDrawTs < minFrameMs) {
           scheduleNext();
           return;
         }
       }
 
       lastDrawTs = now;
-      const rawDtMs = now - lastTs;
-      recordTelemetryFrame(rawDtMs);
+      const rawDtMs = resumingFromDisabled ? 0 : now - lastTs;
+      if (!resumingFromDisabled && !p.disabled) {
+        recordTelemetryFrame(rawDtMs);
+      }
       const dt = Math.min(0.06, Math.max(0.001, rawDtMs / 1000));
       lastTs = now;
 

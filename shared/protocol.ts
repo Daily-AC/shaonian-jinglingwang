@@ -169,6 +169,8 @@ export interface SaveConflictResponse {
   serverVersion: number;
   updatedAt: string;
   serverHash?: string;
+  serverWriteId?: string;
+  serverWriteHash?: string;
   save: SaveSlot;
 }
 
@@ -832,6 +834,161 @@ export function parseSlotIndex(raw: unknown): 0 | 1 | 2 | null {
   return null;
 }
 
+const MAX_SAVE_CONTAINER_ITEMS = 16_384;
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function isIntInRange(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
+}
+
+function validatePetRfField(rf: unknown): string | null {
+  if (rf === undefined) return null;
+  if (!isPlainRecord(rf)) return '精灵融合扩展字段格式无效';
+  if (rf.gen !== undefined && !isIntInRange(rf.gen, 0, 255)) return '精灵融合代次数值越界';
+  if (rf.mut !== undefined && !isIntInRange(rf.mut, 0, 255)) return '精灵融合变异数值越界';
+  if (rf.awake !== undefined && !isIntInRange(rf.awake, 0, 255)) return '精灵融合觉醒数值越界';
+  if (rf.passives !== undefined) {
+    if (!Array.isArray(rf.passives) || rf.passives.length > 32 || !rf.passives.every((x) => typeof x === 'string')) {
+      return '精灵融合被动列表越界或格式无效';
+    }
+  }
+  if (rf.affixes !== undefined) {
+    if (!Array.isArray(rf.affixes) || rf.affixes.length > 32) {
+      return '精灵融合词条列表越界或格式无效';
+    }
+    for (const af of rf.affixes) {
+      if (!isPlainRecord(af) || typeof af.id !== 'string' || !isIntInRange(af.lv, 0, 255)) {
+        return '精灵融合词条等级越界或格式无效';
+      }
+    }
+  }
+  return null;
+}
+
+function validateV4Extension(v4: unknown): string | null {
+  if (v4 === undefined) return null;
+  if (!isPlainRecord(v4)) return 'v4 扩展存档结构无效';
+
+  if (v4.ver !== undefined && !isIntInRange(v4.ver, 0, 65535)) return 'v4 版本号数值越界';
+  if (v4.essence !== undefined && !isIntInRange(v4.essence, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4 精华数值越界';
+  }
+  if (v4.riftCoins !== undefined && !isIntInRange(v4.riftCoins, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4 裂隙币数值越界';
+  }
+
+  if (v4.domainShards !== undefined) {
+    if (!isPlainRecord(v4.domainShards)) return 'v4 领域碎片结构无效';
+    const dsKeys = Object.keys(v4.domainShards);
+    if (dsKeys.length > 256) return 'v4 领域碎片条目数超限';
+    for (const k of dsKeys) {
+      if (!isIntInRange(v4.domainShards[k], 0, Number.MAX_SAFE_INTEGER)) {
+        return 'v4 领域碎片数值越界';
+      }
+    }
+  }
+
+  if (!isPlainRecord(v4.fusion)) return 'v4.fusion 缺失或结构无效';
+  if (v4.fusion.count !== undefined && !isIntInRange(v4.fusion.count, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4.fusion.count 数值越界';
+  }
+  if (v4.fusion.pity !== undefined && !isIntInRange(v4.fusion.pity, 0, 255)) {
+    return 'v4.fusion.pity 数值越界';
+  }
+  if (v4.fusion.unlockedBitset !== undefined && typeof v4.fusion.unlockedBitset !== 'string') {
+    return 'v4.fusion.unlockedBitset 格式无效';
+  }
+  if (v4.fusion.recent !== undefined) {
+    if (!Array.isArray(v4.fusion.recent) || v4.fusion.recent.length > 64) {
+      return 'v4.fusion.recent 超限或格式无效';
+    }
+    for (const item of v4.fusion.recent) {
+      if (
+        !Array.isArray(item) ||
+        item.length !== 3 ||
+        !isIntInRange(item[0], 0, Number.MAX_SAFE_INTEGER) ||
+        !isIntInRange(item[1], 0, Number.MAX_SAFE_INTEGER) ||
+        !isIntInRange(item[2], 0, Number.MAX_SAFE_INTEGER)
+      ) {
+        return 'v4.fusion.recent 条目数值越界';
+      }
+    }
+  }
+
+  if (!isPlainRecord(v4.tower)) return 'v4.tower 缺失或结构无效';
+  if (v4.tower.bestFloor !== undefined && !isIntInRange(v4.tower.bestFloor, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4.tower.bestFloor 数值越界';
+  }
+  if (v4.tower.bestScore !== undefined && !isIntInRange(v4.tower.bestScore, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4.tower.bestScore 数值越界';
+  }
+  if (v4.tower.meta !== undefined) {
+    if (!isPlainRecord(v4.tower.meta)) return 'v4.tower.meta 格式无效';
+    const metaKeys = Object.keys(v4.tower.meta);
+    if (metaKeys.length > 256) return 'v4.tower.meta 条目数超限';
+    for (const k of metaKeys) {
+      if (!isIntInRange(v4.tower.meta[k], 0, 255)) return 'v4.tower.meta 数值越界';
+    }
+  }
+
+  if (!isPlainRecord(v4.chain)) return 'v4.chain 缺失或结构无效';
+  if (v4.chain.streak !== undefined && !isIntInRange(v4.chain.streak, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4.chain.streak 数值越界';
+  }
+  if (v4.chain.best !== undefined && !isIntInRange(v4.chain.best, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4.chain.best 数值越界';
+  }
+  if (v4.chain.anomalies !== undefined && !isIntInRange(v4.chain.anomalies, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4.chain.anomalies 数值越界';
+  }
+
+  if (!isPlainRecord(v4.rift)) return 'v4.rift 缺失或结构无效';
+  if (v4.rift.dmg !== undefined && !isIntInRange(v4.rift.dmg, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4.rift.dmg 数值越界';
+  }
+  if (v4.rift.hits !== undefined && !isIntInRange(v4.rift.hits, 0, 255)) {
+    return 'v4.rift.hits 数值越界';
+  }
+  if (v4.rift.claimedMask !== undefined && !isIntInRange(v4.rift.claimedMask, 0, 65535)) {
+    return 'v4.rift.claimedMask 数值越界';
+  }
+
+  if (!isPlainRecord(v4.qol)) return 'v4.qol 缺失或结构无效';
+  if (
+    v4.qol.speed !== undefined &&
+    v4.qol.speed !== 1 &&
+    v4.qol.speed !== 2 &&
+    v4.qol.speed !== 4 &&
+    v4.qol.speed !== 8
+  ) {
+    return 'v4.qol.speed 数值无效';
+  }
+  if (!isPlainRecord(v4.qol.camp)) return 'v4.qol.camp 缺失或结构无效';
+  if (
+    v4.qol.camp.lastClaimAt !== undefined &&
+    !isIntInRange(v4.qol.camp.lastClaimAt, 0, Number.MAX_SAFE_INTEGER)
+  ) {
+    return 'v4.qol.camp.lastClaimAt 数值越界';
+  }
+  if (v4.qol.camp.petUids !== undefined) {
+    if (
+      !Array.isArray(v4.qol.camp.petUids) ||
+      v4.qol.camp.petUids.length > 32 ||
+      !v4.qol.camp.petUids.every((u) => typeof u === 'string')
+    ) {
+      return 'v4.qol.camp.petUids 超限或格式无效';
+    }
+  }
+  if (v4.qol.camp.lv !== undefined && !isIntInRange(v4.qol.camp.lv, 0, 255)) {
+    return 'v4.qol.camp.lv 数值越界';
+  }
+
+  return null;
+}
+
 export function validateSaveSlotPayload(
   raw: unknown,
   expectedSlotIndex: 0 | 1 | 2,
@@ -843,6 +1000,9 @@ export function validateSaveSlotPayload(
   const obj = raw as Record<string, unknown>;
   if (obj.slotIndex !== expectedSlotIndex) {
     return { ok: false, error: '存档槽位编号不匹配' };
+  }
+  if (obj.version !== undefined && !isIntInRange(obj.version, 0, 65535)) {
+    return { ok: false, error: '存档结构版本号无效' };
   }
 
   const playerName = typeof obj.playerName === 'string' ? obj.playerName.trim() : '';
@@ -888,6 +1048,23 @@ export function validateSaveSlotPayload(
     ) {
       return { ok: false, error: '精灵等级或体力数值越界' };
     }
+    if (p.exp !== undefined && !isFiniteNonNeg(p.exp)) {
+      return { ok: false, error: '精灵经验数值越界' };
+    }
+    if (p.crownGrade !== undefined && !isIntInRange(p.crownGrade, 0, 7)) {
+      return { ok: false, error: '精灵品质数值越界' };
+    }
+    if (Array.isArray(p.skillIds) && p.skillIds.length > 64) {
+      return { ok: false, error: '精灵技能列表数量超限' };
+    }
+    if (Array.isArray(p.learnedSkillIds) && p.learnedSkillIds.length > 512) {
+      return { ok: false, error: '精灵已学技能列表数量超限' };
+    }
+    if (Array.isArray(p.charms) && p.charms.length > 32) {
+      return { ok: false, error: '精灵护符槽数量超限' };
+    }
+    const rfErr = validatePetRfField(p.rf);
+    if (rfErr) return { ok: false, error: rfErr };
   }
 
   if (
@@ -900,18 +1077,93 @@ export function validateSaveSlotPayload(
   ) {
     return { ok: false, error: '角色资源数值非法' };
   }
+  if (obj.playSeconds !== undefined && !isFiniteNonNeg(obj.playSeconds)) {
+    return { ok: false, error: '游玩时长数值非法' };
+  }
+  if (obj.questIndex !== undefined && (typeof obj.questIndex !== 'number' || !Number.isFinite(obj.questIndex))) {
+    return { ok: false, error: '任务进度数值非法' };
+  }
 
-  if (!Array.isArray(obj.badges) || !obj.badges.every((b) => typeof b === 'string')) {
-    return { ok: false, error: '徽章列表格式无效' };
+  if (
+    !Array.isArray(obj.badges) ||
+    obj.badges.length > MAX_SAVE_CONTAINER_ITEMS ||
+    !obj.badges.every((b) => typeof b === 'string')
+  ) {
+    return { ok: false, error: '徽章列表格式无效或数量超限' };
   }
 
   if (typeof obj.items !== 'object' || obj.items === null || Array.isArray(obj.items)) {
     return { ok: false, error: '道具背包格式无效' };
   }
 
-  for (const [, count] of Object.entries(obj.items as Record<string, unknown>)) {
+  const itemEntries = Object.entries(obj.items as Record<string, unknown>);
+  if (itemEntries.length > MAX_SAVE_CONTAINER_ITEMS) {
+    return { ok: false, error: '道具背包条目数量超限' };
+  }
+  for (const [, count] of itemEntries) {
     if (!isFiniteNonNeg(count)) {
       return { ok: false, error: '道具数量必须为非负有限数字' };
+    }
+  }
+
+  if (obj.charmInventory !== undefined) {
+    if (
+      !Array.isArray(obj.charmInventory) ||
+      obj.charmInventory.length > MAX_SAVE_CONTAINER_ITEMS ||
+      !obj.charmInventory.every((c) => typeof c === 'string')
+    ) {
+      return { ok: false, error: '护符背包格式无效或数量超限' };
+    }
+  }
+
+  if (obj.ownedCostumes !== undefined) {
+    if (
+      !Array.isArray(obj.ownedCostumes) ||
+      obj.ownedCostumes.length > MAX_SAVE_CONTAINER_ITEMS ||
+      !obj.ownedCostumes.every((c) => typeof c === 'string')
+    ) {
+      return { ok: false, error: '时装列表格式无效或数量超限' };
+    }
+  }
+
+  if (obj.completedQuests !== undefined) {
+    if (
+      !Array.isArray(obj.completedQuests) ||
+      obj.completedQuests.length > MAX_SAVE_CONTAINER_ITEMS ||
+      !obj.completedQuests.every((q) => typeof q === 'string')
+    ) {
+      return { ok: false, error: '已完成任务列表格式无效或数量超限' };
+    }
+  }
+
+  if (obj.foundEasterEggs !== undefined) {
+    if (
+      !Array.isArray(obj.foundEasterEggs) ||
+      obj.foundEasterEggs.length > MAX_SAVE_CONTAINER_ITEMS ||
+      !obj.foundEasterEggs.every((e) => typeof e === 'string')
+    ) {
+      return { ok: false, error: '彩蛋记录列表格式无效或数量超限' };
+    }
+  }
+
+  if (obj.eggs !== undefined) {
+    if (!Array.isArray(obj.eggs) || obj.eggs.length > MAX_SAVE_CONTAINER_ITEMS) {
+      return { ok: false, error: '精灵蛋列表格式无效或数量超限' };
+    }
+  }
+
+  if (obj.flags !== undefined) {
+    if (!isPlainRecord(obj.flags)) {
+      return { ok: false, error: '标记位字段格式无效' };
+    }
+    const flagEntries = Object.entries(obj.flags);
+    if (flagEntries.length > MAX_SAVE_CONTAINER_ITEMS) {
+      return { ok: false, error: '标记位字段数量超限' };
+    }
+    for (const [, val] of flagEntries) {
+      if (typeof val === 'number' && !Number.isFinite(val)) {
+        return { ok: false, error: '标记位包含非有限数字' };
+      }
     }
   }
 
@@ -919,16 +1171,43 @@ export function validateSaveSlotPayload(
     return { ok: false, error: '初始主宠信息缺失' };
   }
 
-  if (!Array.isArray(obj.storage)) {
-    return { ok: false, error: '精灵仓库列表格式无效' };
+  if (!Array.isArray(obj.storage) || obj.storage.length > MAX_SAVE_CONTAINER_ITEMS) {
+    return { ok: false, error: '精灵仓库列表格式无效或数量超限' };
+  }
+  for (const pet of obj.storage) {
+    if (!isPlainRecord(pet)) {
+      return { ok: false, error: '仓库中包含无效精灵数据' };
+    }
+    if (pet.level !== undefined && (!isFiniteNonNeg(pet.level) || pet.level > 10000)) {
+      return { ok: false, error: '仓库精灵等级数值越界' };
+    }
+    if (pet.hp !== undefined && !isFiniteNonNeg(pet.hp)) {
+      return { ok: false, error: '仓库精灵体力数值越界' };
+    }
+    if (pet.exp !== undefined && !isFiniteNonNeg(pet.exp)) {
+      return { ok: false, error: '仓库精灵经验数值越界' };
+    }
+    if (pet.crownGrade !== undefined && !isIntInRange(pet.crownGrade, 0, 7)) {
+      return { ok: false, error: '仓库精灵品质数值越界' };
+    }
+    const rfErr = validatePetRfField(pet.rf);
+    if (rfErr) return { ok: false, error: rfErr };
   }
 
-  if (!Array.isArray(obj.seenSpecies) || !obj.seenSpecies.every((s) => typeof s === 'string')) {
-    return { ok: false, error: '已见图鉴列表格式无效' };
+  if (
+    !Array.isArray(obj.seenSpecies) ||
+    obj.seenSpecies.length > MAX_SAVE_CONTAINER_ITEMS ||
+    !obj.seenSpecies.every((s) => typeof s === 'string')
+  ) {
+    return { ok: false, error: '已见图鉴列表格式无效或数量超限' };
   }
 
-  if (!Array.isArray(obj.caughtSpecies) || !obj.caughtSpecies.every((s) => typeof s === 'string')) {
-    return { ok: false, error: '已捕获图鉴列表格式无效' };
+  if (
+    !Array.isArray(obj.caughtSpecies) ||
+    obj.caughtSpecies.length > MAX_SAVE_CONTAINER_ITEMS ||
+    !obj.caughtSpecies.every((s) => typeof s === 'string')
+  ) {
+    return { ok: false, error: '已捕获图鉴列表格式无效或数量超限' };
   }
 
   if (typeof obj.daily !== 'object' || obj.daily === null || Array.isArray(obj.daily)) {
@@ -938,9 +1217,33 @@ export function validateSaveSlotPayload(
   if (typeof dailyObj.dateKey !== 'string' || dailyObj.dateKey.trim().length === 0) {
     return { ok: false, error: '日常记录日期字段无效' };
   }
+  if (dailyObj.quizAnsweredIds !== undefined) {
+    if (
+      !Array.isArray(dailyObj.quizAnsweredIds) ||
+      dailyObj.quizAnsweredIds.length > MAX_SAVE_CONTAINER_ITEMS ||
+      !dailyObj.quizAnsweredIds.every((id) => typeof id === 'string')
+    ) {
+      return { ok: false, error: '日常问答记录格式无效或数量超限' };
+    }
+  }
 
   if (typeof obj.stats !== 'object' || obj.stats === null || Array.isArray(obj.stats)) {
     return { ok: false, error: '战绩统计字段缺失或无效' };
+  }
+  const statsObj = obj.stats as Record<string, unknown>;
+  if (statsObj.bossesDefeated !== undefined) {
+    if (
+      !Array.isArray(statsObj.bossesDefeated) ||
+      statsObj.bossesDefeated.length > MAX_SAVE_CONTAINER_ITEMS ||
+      !statsObj.bossesDefeated.every((b) => typeof b === 'string')
+    ) {
+      return { ok: false, error: '首领击败记录格式无效或数量超限' };
+    }
+  }
+
+  const v4Err = validateV4Extension(obj.v4);
+  if (v4Err) {
+    return { ok: false, error: v4Err };
   }
 
   return { ok: true, save: raw as SaveSlot };

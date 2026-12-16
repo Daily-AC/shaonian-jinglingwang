@@ -120,6 +120,56 @@ function asRec(obj: unknown): Record<string, unknown> {
   return obj as Record<string, unknown>;
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function reqUInt(v: unknown, max: number, name: string, defaultVal?: number): number {
+  if (v === undefined && defaultVal !== undefined) return defaultVal;
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > max) {
+    throw new MalformedFrameError(
+      'VALUE_OUT_OF_RANGE',
+      `${name} requires integer 0..${max}, got ${String(v)}`,
+      400,
+    );
+  }
+  return normZero(v);
+}
+
+function reqFiniteNum(v: unknown, name: string, defaultVal?: number): number {
+  if (v === undefined && defaultVal !== undefined) return defaultVal;
+  if (typeof v !== 'number' || !Number.isFinite(v)) {
+    throw new MalformedFrameError(
+      'NON_FINITE_NUMBER',
+      `${name} requires finite number, got ${String(v)}`,
+      400,
+    );
+  }
+  return normZero(v);
+}
+
+function reqArr<T>(v: unknown, max: number, name: string, allowUndefined = false): readonly T[] {
+  if (v === undefined && allowUndefined) return [];
+  if (!Array.isArray(v)) {
+    throw new MalformedFrameError('INVALID_ARRAY', `${name} must be an array`, 400);
+  }
+  if (v.length > max) {
+    throw new MalformedFrameError(
+      'CONTAINER_LIMIT_EXCEEDED',
+      `${name} length ${v.length} exceeds limit ${max}`,
+      400,
+    );
+  }
+  return v as readonly T[];
+}
+
+function reqObj(v: unknown, name: string): Record<string, unknown> {
+  if (!isPlainObject(v)) {
+    throw new MalformedFrameError('INVALID_OBJECT', `${name} must be an object`, 400);
+  }
+  return v;
+}
+
 function extractUnknownKeys(
   obj: unknown,
   known: ReadonlySet<string>,
@@ -150,9 +200,9 @@ function mergeUnknownKeys(target: unknown, extras: Record<string, unknown>): voi
 
 function encodeStringMap(w: BinWriter, map: Record<string, unknown>): void {
   const keys = sortedKeys(map).filter((k) => map[k] !== undefined);
-  w.uvarint(keys.length);
+  w.uvarint(keys.length, MAX_CONTAINER_ITEMS);
   for (const k of keys) {
-    w.str(k);
+    w.str(k, 1024);
     encodeTlv(w, map[k]);
   }
 }
@@ -190,41 +240,48 @@ export function encodePetRf(w: BinWriter, rf: PetRogueFusionMeta, dict: SaveDict
   if (extras) mask |= 1 << 7;
   w.u8(mask);
 
-  if (rf.gen !== undefined) w.u8(rf.gen);
+  if (rf.gen !== undefined) w.u8(reqUInt(rf.gen, 255, 'pet.rf.gen'));
   if (rf.pA !== undefined) {
-    if (typeof rf.pA === 'number' && Number.isInteger(rf.pA) && rf.pA >= 0) {
+    if (typeof rf.pA === 'number' && Number.isSafeInteger(rf.pA) && rf.pA >= 0) {
       w.u8(0);
       w.uvarint(rf.pA);
-    } else {
+    } else if (typeof rf.pA === 'string') {
       w.u8(1);
-      dict.encodeSpecies(w, String(rf.pA));
+      dict.encodeSpecies(w, rf.pA);
+    } else {
+      throw new MalformedFrameError('VALUE_OUT_OF_RANGE', `Invalid pet.rf.pA: ${String(rf.pA)}`, 400);
     }
   }
   if (rf.pB !== undefined) {
-    if (typeof rf.pB === 'number' && Number.isInteger(rf.pB) && rf.pB >= 0) {
+    if (typeof rf.pB === 'number' && Number.isSafeInteger(rf.pB) && rf.pB >= 0) {
       w.u8(0);
       w.uvarint(rf.pB);
-    } else {
+    } else if (typeof rf.pB === 'string') {
       w.u8(1);
-      dict.encodeSpecies(w, String(rf.pB));
+      dict.encodeSpecies(w, rf.pB);
+    } else {
+      throw new MalformedFrameError('VALUE_OUT_OF_RANGE', `Invalid pet.rf.pB: ${String(rf.pB)}`, 400);
     }
   }
   if (rf.passives !== undefined) {
-    w.uvarint(rf.passives.length);
-    for (const p of rf.passives) w.str(p);
+    const passives = reqArr<string>(rf.passives, 32, 'pet.rf.passives');
+    w.uvarint(passives.length, 32);
+    for (const p of passives) w.str(p, 128);
   }
   if (rf.affixes !== undefined) {
-    w.uvarint(rf.affixes.length);
-    for (const af of rf.affixes) {
+    const affixes = reqArr<PetAffix>(rf.affixes, 32, 'pet.rf.affixes');
+    w.uvarint(affixes.length, 32);
+    for (const af of affixes) {
+      reqObj(af, 'pet.rf.affix');
       const afExtras = extractUnknownKeys(af, new Set(['id', 'lv']));
       w.u8(afExtras ? 1 : 0);
-      w.str(af.id);
-      w.u8(af.lv);
+      w.str(af.id, 128);
+      w.u8(reqUInt(af.lv, 255, 'pet.rf.affix.lv'));
       if (afExtras) encodeStringMap(w, afExtras);
     }
   }
-  if (rf.mut !== undefined) w.u8(rf.mut);
-  if (rf.awake !== undefined) w.u8(rf.awake);
+  if (rf.mut !== undefined) w.u8(reqUInt(rf.mut, 255, 'pet.rf.mut'));
+  if (rf.awake !== undefined) w.u8(reqUInt(rf.awake, 255, 'pet.rf.awake'));
   if (extras) encodeStringMap(w, extras);
 }
 
@@ -352,9 +409,12 @@ function decodeCompactUid(r: BinReader): string {
 }
 
 export function encodePet(w: BinWriter, pet: SpriteInstance, dict: SaveDictionary): void {
-  const skills = Array.isArray(pet.skillIds) ? pet.skillIds : [];
-  const learned = Array.isArray(pet.learnedSkillIds) ? pet.learnedSkillIds : [];
-  const charms = Array.isArray(pet.charms) ? pet.charms : [null, null, null, null, null, null];
+  const skills = reqArr<string>(pet.skillIds, 64, 'pet.skillIds', true);
+  const learned = reqArr<string>(pet.learnedSkillIds, 512, 'pet.learnedSkillIds', true);
+  const charms =
+    pet.charms === undefined
+      ? [null, null, null, null, null, null]
+      : reqArr<string | null>(pet.charms, 32, 'pet.charms');
   const pps = pet.skillPps && typeof pet.skillPps === 'object' ? pet.skillPps : {};
 
   const learnedDiffers =
@@ -376,15 +436,15 @@ export function encodePet(w: BinWriter, pet: SpriteInstance, dict: SaveDictionar
   if (extras) mask |= 1 << 10;
   if (pet.isShiny) mask |= 1 << 11;
   if (pet.gender === 'F') mask |= 1 << 12;
-  const crown = Math.max(0, Math.min(7, Math.trunc(pet.crownGrade ?? 1)));
+  const crown = reqUInt(pet.crownGrade, 7, 'pet.crownGrade', 1);
   mask |= (crown & 0x7) << 13;
 
   w.u16(mask);
   encodeCompactUid(w, pet.uid);
   dict.encodeSpecies(w, pet.speciesId);
-  w.uvarint(Math.max(0, Math.trunc(normZero(pet.level))));
-  encodeNonNegFast(w, pet.exp);
-  encodeNonNegFast(w, pet.hp);
+  w.uvarint(reqUInt(pet.level, 10000, 'pet.level'), 10000);
+  encodeNonNegFast(w, reqFiniteNum(pet.exp, 'pet.exp', 0));
+  encodeNonNegFast(w, reqFiniteNum(pet.hp, 'pet.hp', 0));
 
   const ivs = pet.ivs;
   const ivVals = STAT_KEYS.map((k) => normZero(ivs?.[k] ?? 0));
@@ -414,7 +474,7 @@ export function encodePet(w: BinWriter, pet: SpriteInstance, dict: SaveDictionar
 
   dict.natures.encode(w, pet.nature);
 
-  w.uvarint(skills.length);
+  w.uvarint(skills.length, 64);
   for (const sid of skills) dict.skills.encode(w, sid);
 
   const ppKeys = sortedKeys(pps as Record<string, unknown>).filter((k) => pps[k] !== undefined);
@@ -431,7 +491,7 @@ export function encodePet(w: BinWriter, pet: SpriteInstance, dict: SaveDictionar
     for (const sid of skills) w.u8(pps[sid]!);
   } else {
     w.u8(1);
-    w.uvarint(ppKeys.length);
+    w.uvarint(ppKeys.length, 256);
     for (const k of ppKeys) {
       dict.skills.encode(w, k);
       w.num(pps[k]!);
@@ -439,7 +499,7 @@ export function encodePet(w: BinWriter, pet: SpriteInstance, dict: SaveDictionar
   }
 
   if (learnedDiffers) {
-    w.uvarint(learned.length);
+    w.uvarint(learned.length, 512);
     for (const sid of learned) dict.skills.encode(w, sid);
   }
 
@@ -455,7 +515,7 @@ export function encodePet(w: BinWriter, pet: SpriteInstance, dict: SaveDictionar
       }
     } else {
       w.u8(1 << 6);
-      w.uvarint(charms.length);
+      w.uvarint(charms.length, 32);
       for (const c of charms) {
         if (c === null) {
           w.u8(0);
@@ -631,20 +691,22 @@ export function decodeEgg(r: BinReader, dict: SaveDictionary): EggInstance {
 }
 
 export function encodeDaily(w: BinWriter, daily: SaveSlot['daily']): void {
+  reqObj(daily, 'daily');
   const extras = extractUnknownKeys(daily, KNOWN_DAILY_KEYS);
   let flags = 0;
   if (daily.signedIn) flags |= 1 << 0;
   if (daily.thermometerClaimed) flags |= 1 << 1;
   if (extras) flags |= 1 << 2;
   w.u8(flags);
-  w.str(daily.dateKey);
-  w.num(daily.constellationStars);
-  w.num(daily.illusionLeft);
-  w.num(daily.ivAttemptsLeft);
-  w.num(daily.natureAttemptsLeft);
-  w.num(daily.guaranteedCatchesLeft);
-  w.uvarint(daily.quizAnsweredIds.length);
-  for (const id of daily.quizAnsweredIds) w.str(id);
+  w.str(daily.dateKey, 32);
+  w.num(reqFiniteNum(daily.constellationStars, 'daily.constellationStars', 0));
+  w.num(reqFiniteNum(daily.illusionLeft, 'daily.illusionLeft', 0));
+  w.num(reqFiniteNum(daily.ivAttemptsLeft, 'daily.ivAttemptsLeft', 0));
+  w.num(reqFiniteNum(daily.natureAttemptsLeft, 'daily.natureAttemptsLeft', 0));
+  w.num(reqFiniteNum(daily.guaranteedCatchesLeft, 'daily.guaranteedCatchesLeft', 0));
+  const quizIds = reqArr<string>(daily.quizAnsweredIds, MAX_CONTAINER_ITEMS, 'daily.quizAnsweredIds', true);
+  w.uvarint(quizIds.length, MAX_CONTAINER_ITEMS);
+  for (const id of quizIds) w.str(id, 128);
   if (extras) encodeStringMap(w, extras);
 }
 
@@ -675,18 +737,20 @@ export function decodeDaily(r: BinReader): SaveSlot['daily'] {
 }
 
 export function encodeStats(w: BinWriter, stats: SaveSlot['stats']): void {
+  reqObj(stats, 'stats');
   const extras = extractUnknownKeys(stats, KNOWN_STATS_KEYS);
   w.u8(extras ? 1 : 0);
-  w.num(stats.battlesWon);
-  w.num(stats.wildCaught);
-  w.uvarint(stats.bossesDefeated.length);
-  for (const b of stats.bossesDefeated) w.str(b);
-  w.num(stats.towerBestFloor);
-  w.num(stats.tianjiCleared);
-  w.num(stats.kingWarTitles);
-  w.num(stats.hotSpringTicks);
-  w.num(stats.evWheelSpins);
-  w.num(stats.megaEvolutions);
+  w.num(reqFiniteNum(stats.battlesWon, 'stats.battlesWon', 0));
+  w.num(reqFiniteNum(stats.wildCaught, 'stats.wildCaught', 0));
+  const bosses = reqArr<string>(stats.bossesDefeated, MAX_CONTAINER_ITEMS, 'stats.bossesDefeated', true);
+  w.uvarint(bosses.length, MAX_CONTAINER_ITEMS);
+  for (const b of bosses) w.str(b, 128);
+  w.num(reqFiniteNum(stats.towerBestFloor, 'stats.towerBestFloor', 0));
+  w.num(reqFiniteNum(stats.tianjiCleared, 'stats.tianjiCleared', 0));
+  w.num(reqFiniteNum(stats.kingWarTitles, 'stats.kingWarTitles', 0));
+  w.num(reqFiniteNum(stats.hotSpringTicks, 'stats.hotSpringTicks', 0));
+  w.num(reqFiniteNum(stats.evWheelSpins, 'stats.evWheelSpins', 0));
+  w.num(reqFiniteNum(stats.megaEvolutions, 'stats.megaEvolutions', 0));
   if (extras) encodeStringMap(w, extras);
 }
 
@@ -723,13 +787,14 @@ function encodeHuntModule(w: BinWriter, h: HuntModuleState, dict: SaveDictionary
   let flags = h.chefPityReady ? 1 : 0;
   if (extras) flags |= 2;
   w.u8(flags);
-  w.u8(h.tier);
+  w.u8(reqUInt(h.tier, 255, 'v3.hunt.tier'));
   w.num(h.round);
   w.num(h.todayTries);
-  w.str(h.lastDay);
+  w.str(h.lastDay, 32);
   w.num(h.totalExp);
-  w.uvarint(h.tempBox.length);
-  for (const loot of h.tempBox) {
+  const tempBox = reqArr<HuntTempLoot>(h.tempBox, 256, 'v3.hunt.tempBox', true);
+  w.uvarint(tempBox.length, 256);
+  for (const loot of tempBox) {
     const lExtras = extractUnknownKeys(
       loot,
       new Set(['id', 'kind', 'label', 'subLabel', 'rarity', 'iconId', 'payload']),
@@ -819,12 +884,13 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
       o,
       new Set(['speciesId', 'gender', 'natureId', 'quality', 'isShiny', 'claimed', 'abandoned']),
     );
+    const quality = reqUInt(o.quality, 7, 'v3.summonCircle.todayOffer.quality');
     const of =
       (o.gender === 'female' ? 1 : 0) |
       (o.isShiny ? 2 : 0) |
       (o.claimed ? 4 : 0) |
       (o.abandoned ? 8 : 0) |
-      ((o.quality & 7) << 4) |
+      ((quality & 7) << 4) |
       (oExtras ? 128 : 0);
     w.u8(of);
     dict.encodeSpecies(w, o.speciesId);
@@ -846,7 +912,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   w.num(hs.monkeyCaughtToday);
   if (hsExtras) encodeStringMap(w, hsExtras);
 
-  w.uvarint(v3.farmPlots.length);
+  w.uvarint(v3.farmPlots.length, 64);
   for (const fp of v3.farmPlots) {
     const fpExtras = extractUnknownKeys(fp, new Set(['plotId', 'cropId', 'plantedAt', 'readyAt']));
     w.u8((fp.cropId !== null ? 1 : 0) | (fpExtras ? 2 : 0));
@@ -861,7 +927,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   const conExtras = extractUnknownKeys(con, new Set(['signIndex', 'litStars', 'lastDay', 'todayFreeLeft']));
   w.u8(conExtras ? 1 : 0);
   w.num(con.signIndex);
-  w.uvarint(con.litStars.length);
+  w.uvarint(con.litStars.length, 128);
   for (const s of con.litStars) w.num(s);
   w.str(con.lastDay);
   w.num(con.todayFreeLeft);
@@ -887,7 +953,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   if (dsExtras) encodeStringMap(w, dsExtras);
 
   const lpKeys = sortedKeys(asRec(v3.legendPity));
-  w.uvarint(lpKeys.length);
+  w.uvarint(lpKeys.length, MAX_CONTAINER_ITEMS);
   for (const k of lpKeys) {
     const e = v3.legendPity[k]!;
     const eExtras = extractUnknownKeys(e, new Set(['attempts', 'clearedS', 'claimed']));
@@ -904,7 +970,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   );
   w.u8(whExtras ? 1 : 0);
   w.num(wh.wins);
-  w.uvarint(wh.claimedMilestones.length);
+  w.uvarint(wh.claimedMilestones.length, 256);
   for (const m of wh.claimedMilestones) w.num(m);
   w.num(wh.featuredIndex);
   dict.weathers.encode(w, wh.currentWeather);
@@ -919,9 +985,9 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   w.str(fc.lastDay);
   w.num(fc.todayLeft);
   w.num(fc.totalLeft);
-  w.uvarint(fc.flipped.length);
+  w.uvarint(fc.flipped.length, 256);
   for (const x of fc.flipped) w.num(x);
-  w.uvarint(fc.revealedValues.length);
+  w.uvarint(fc.revealedValues.length, 256);
   for (const x of fc.revealedValues) w.num(x);
   w.num(fc.earnedExp);
   if (fcExtras) encodeStringMap(w, fcExtras);
@@ -931,9 +997,9 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   w.u8(daExtras ? 1 : 0);
   w.str(da.day);
   w.num(da.score);
-  w.uvarint(da.completedIds.length);
-  for (const id of da.completedIds) w.str(id);
-  w.uvarint(da.claimedChests.length);
+  w.uvarint(da.completedIds.length, 256);
+  for (const id of da.completedIds) w.str(id, 128);
+  w.uvarint(da.claimedChests.length, 64);
   for (const c of da.claimedChests) w.num(c);
   if (daExtras) encodeStringMap(w, daExtras);
 
@@ -951,7 +1017,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   w.str(hv.weekKey);
   if (hvExtras) encodeStringMap(w, hvExtras);
 
-  w.uvarint(v3.mailbox.length);
+  w.uvarint(v3.mailbox.length, MAX_CONTAINER_ITEMS);
   for (const m of v3.mailbox) {
     const mExtras = extractUnknownKeys(
       m,
@@ -974,7 +1040,7 @@ export function encodeV3(w: BinWriter, v3: V3SaveExtension, dict: SaveDictionary
   }
 
   const grKeys = sortedKeys(asRec(v3.gymRanks));
-  w.uvarint(grKeys.length);
+  w.uvarint(grKeys.length, 256);
   for (const k of grKeys) {
     w.str(k);
     dict.gymRanks.encode(w, v3.gymRanks[k]!);
@@ -1215,85 +1281,105 @@ export function decodeV3(r: BinReader, dict: SaveDictionary): V3SaveExtension {
 }
 
 export function encodeV4(w: BinWriter, v4: V4SaveExtension, dict: SaveDictionary): void {
+  reqObj(v4, 'v4');
   const extras = extractUnknownKeys(v4, KNOWN_V4_KEYS);
   w.u8(extras ? 1 : 0);
-  w.uvarint(Math.max(0, Math.trunc(v4.ver ?? 1)));
-  w.uvarint(Math.max(0, Math.trunc(v4.essence ?? 0)));
-  w.uvarint(Math.max(0, Math.trunc(v4.riftCoins ?? 0)));
+  w.uvarint(reqUInt(v4.ver, 65535, 'v4.ver', 1), 65535);
+  w.uvarint(reqUInt(v4.essence, Number.MAX_SAFE_INTEGER, 'v4.essence', 0));
+  w.uvarint(reqUInt(v4.riftCoins, Number.MAX_SAFE_INTEGER, 'v4.riftCoins', 0));
 
-  const dsKeys = sortedKeys(asRec(v4.domainShards ?? {}));
-  w.uvarint(dsKeys.length);
+  const domainShardsRec = v4.domainShards === undefined ? {} : reqObj(v4.domainShards, 'v4.domainShards');
+  const dsKeys = sortedKeys(domainShardsRec);
+  w.uvarint(dsKeys.length, 256);
   for (const k of dsKeys) {
     dict.domains.encode(w, k);
-    w.uvarint(Math.max(0, Math.trunc(v4.domainShards[k] ?? 0)));
+    w.uvarint(reqUInt(domainShardsRec[k], Number.MAX_SAFE_INTEGER, `v4.domainShards.${k}`, 0));
   }
 
+  reqObj(v4.fusion, 'v4.fusion');
   const fu = v4.fusion;
   const fuExtras = extractUnknownKeys(fu, new Set(['count', 'pity', 'unlockedBitset', 'recent']));
   w.u8(fuExtras ? 1 : 0);
-  w.uvarint(Math.max(0, Math.trunc(fu.count ?? 0)));
-  w.u8(fu.pity ?? 0);
+  w.uvarint(reqUInt(fu.count, Number.MAX_SAFE_INTEGER, 'v4.fusion.count', 0));
+  w.u8(reqUInt(fu.pity, 255, 'v4.fusion.pity', 0));
   const b64 = fu.unlockedBitset ?? '';
+  if (typeof b64 !== 'string') {
+    throw new MalformedFrameError('INVALID_V4_BITSET', 'v4.fusion.unlockedBitset must be a string', 400);
+  }
   const decodedRaw = b64.length > 0 ? base64ToBytes(b64) : null;
   if (decodedRaw && bytesToBase64(decodedRaw) === b64) {
     w.u8(1);
-    w.bytes(decodedRaw);
+    w.bytes(decodedRaw, 4096);
   } else {
     w.u8(0);
-    w.str(b64);
+    w.str(b64, 8192);
   }
-  const recent = Array.isArray(fu.recent) ? fu.recent : [];
-  w.uvarint(recent.length);
-  for (const [a, b, c] of recent) {
-    w.uvarint(a);
-    w.uvarint(b);
-    w.uvarint(c);
+  const recent = reqArr<[number, number, number]>(fu.recent, 64, 'v4.fusion.recent', true);
+  w.uvarint(recent.length, 64);
+  for (const entry of recent) {
+    if (!Array.isArray(entry) || entry.length !== 3) {
+      throw new MalformedFrameError('INVALID_V4_RECENT', 'v4.fusion.recent entries must be 3-tuples', 400);
+    }
+    w.uvarint(reqUInt(entry[0], Number.MAX_SAFE_INTEGER, 'v4.fusion.recent[0]'));
+    w.uvarint(reqUInt(entry[1], Number.MAX_SAFE_INTEGER, 'v4.fusion.recent[1]'));
+    w.uvarint(reqUInt(entry[2], Number.MAX_SAFE_INTEGER, 'v4.fusion.recent[2]'));
   }
   if (fuExtras) encodeStringMap(w, fuExtras);
 
+  reqObj(v4.tower, 'v4.tower');
   const tw = v4.tower;
   const twExtras = extractUnknownKeys(tw, new Set(['bestFloor', 'bestScore', 'meta', 'run']));
-  w.u8((tw.run !== null ? 1 : 0) | (twExtras ? 2 : 0));
-  w.uvarint(Math.max(0, Math.trunc(tw.bestFloor ?? 0)));
-  w.uvarint(Math.max(0, Math.trunc(tw.bestScore ?? 0)));
-  const metaKeys = sortedKeys(asRec(tw.meta ?? {}));
-  w.uvarint(metaKeys.length);
+  const hasRun = tw.run !== null && tw.run !== undefined;
+  w.u8((hasRun ? 1 : 0) | (twExtras ? 2 : 0));
+  w.uvarint(reqUInt(tw.bestFloor, Number.MAX_SAFE_INTEGER, 'v4.tower.bestFloor', 0));
+  w.uvarint(reqUInt(tw.bestScore, Number.MAX_SAFE_INTEGER, 'v4.tower.bestScore', 0));
+  const metaRec = tw.meta === undefined ? {} : reqObj(tw.meta, 'v4.tower.meta');
+  const metaKeys = sortedKeys(metaRec);
+  w.uvarint(metaKeys.length, 256);
   for (const k of metaKeys) {
-    w.str(k);
-    w.u8(tw.meta[k] ?? 0);
+    w.str(k, 128);
+    w.u8(reqUInt(metaRec[k], 255, `v4.tower.meta.${k}`, 0));
   }
-  if (tw.run !== null) encodeTlv(w, tw.run);
+  if (hasRun) encodeTlv(w, tw.run);
   if (twExtras) encodeStringMap(w, twExtras);
 
+  reqObj(v4.chain, 'v4.chain');
   const ch = v4.chain;
   const chExtras = extractUnknownKeys(ch, new Set(['target', 'streak', 'best', 'anomalies']));
   w.u8(chExtras ? 1 : 0);
   dict.encodeSpecies(w, ch.target ?? '');
-  w.uvarint(Math.max(0, Math.trunc(ch.streak ?? 0)));
-  w.uvarint(Math.max(0, Math.trunc(ch.best ?? 0)));
-  w.uvarint(Math.max(0, Math.trunc(ch.anomalies ?? 0)));
+  w.uvarint(reqUInt(ch.streak, Number.MAX_SAFE_INTEGER, 'v4.chain.streak', 0));
+  w.uvarint(reqUInt(ch.best, Number.MAX_SAFE_INTEGER, 'v4.chain.best', 0));
+  w.uvarint(reqUInt(ch.anomalies, Number.MAX_SAFE_INTEGER, 'v4.chain.anomalies', 0));
   if (chExtras) encodeStringMap(w, chExtras);
 
+  reqObj(v4.rift, 'v4.rift');
   const ri = v4.rift;
   const riExtras = extractUnknownKeys(ri, new Set(['seasonId', 'bossId', 'dmg', 'hits', 'claimedMask']));
   w.u8(riExtras ? 1 : 0);
-  w.str(ri.seasonId ?? '');
+  w.str(ri.seasonId ?? '', 64);
   dict.encodeSpecies(w, ri.bossId ?? '');
-  w.uvarint(Math.max(0, Math.trunc(ri.dmg ?? 0)));
-  w.u8(ri.hits ?? 0);
-  w.u16(ri.claimedMask ?? 0);
+  w.uvarint(reqUInt(ri.dmg, Number.MAX_SAFE_INTEGER, 'v4.rift.dmg', 0));
+  w.u8(reqUInt(ri.hits, 255, 'v4.rift.hits', 0));
+  w.u16(reqUInt(ri.claimedMask, 65535, 'v4.rift.claimedMask', 0));
   if (riExtras) encodeStringMap(w, riExtras);
 
+  reqObj(v4.qol, 'v4.qol');
   const ql = v4.qol;
+  reqObj(ql.camp, 'v4.qol.camp');
   const qlExtras = extractUnknownKeys(ql, new Set(['speed', 'autoSkill', 'camp']));
-  const speedCode = ql.speed === 8 ? 3 : ql.speed === 4 ? 2 : ql.speed === 2 ? 1 : 0;
+  const rawSpeed = ql.speed === undefined ? 1 : ql.speed;
+  if (rawSpeed !== 1 && rawSpeed !== 2 && rawSpeed !== 4 && rawSpeed !== 8) {
+    throw new MalformedFrameError('VALUE_OUT_OF_RANGE', `v4.qol.speed must be 1|2|4|8, got ${String(rawSpeed)}`, 400);
+  }
+  const speedCode = rawSpeed === 8 ? 3 : rawSpeed === 4 ? 2 : rawSpeed === 2 ? 1 : 0;
   const campExtras = extractUnknownKeys(ql.camp, new Set(['lastClaimAt', 'petUids', 'lv']));
   w.u8(speedCode | (ql.autoSkill ? 4 : 0) | (qlExtras ? 8 : 0) | (campExtras ? 16 : 0));
-  w.uvarint(Math.max(0, Math.trunc(ql.camp.lastClaimAt ?? 0)));
-  const petUids = Array.isArray(ql.camp.petUids) ? ql.camp.petUids : [];
-  w.uvarint(petUids.length);
-  for (const uid of petUids) w.str(uid);
-  w.u8(ql.camp.lv ?? 0);
+  w.uvarint(reqUInt(ql.camp.lastClaimAt, Number.MAX_SAFE_INTEGER, 'v4.qol.camp.lastClaimAt', 0));
+  const petUids = reqArr<string>(ql.camp.petUids, 32, 'v4.qol.camp.petUids', true);
+  w.uvarint(petUids.length, 32);
+  for (const uid of petUids) w.str(uid, 128);
+  w.u8(reqUInt(ql.camp.lv, 255, 'v4.qol.camp.lv', 0));
   if (campExtras) encodeStringMap(w, campExtras);
   if (qlExtras) encodeStringMap(w, qlExtras);
 
@@ -1436,73 +1522,86 @@ export function encodeSnapshotBody(
   if (rootExtras) rootMask |= 1 << 5;
   w.u8(rootMask);
 
-  w.uvarint(Math.max(0, Math.trunc(save.version ?? 1)));
-  w.u8(save.slotIndex);
+  w.uvarint(reqUInt(save.version, 65535, 'version', 1), 65535);
+  w.u8(reqUInt(save.slotIndex, 2, 'slotIndex'));
 
-  if (/^[1-9]\d{7}$/.test(save.quwanId)) {
+  const quwanId = save.quwanId ?? '';
+  if (/^[1-9]\d{7}$/.test(quwanId)) {
     w.u8(1);
-    w.u32(Number(save.quwanId));
+    w.u32(Number(quwanId));
   } else {
     w.u8(0);
-    w.str(save.quwanId);
+    w.str(quwanId, 64);
   }
 
-  w.str(save.playerName);
-  w.str(save.serverName);
-  w.isoTime(save.createdAt);
-  w.isoTime(save.updatedAt);
-  w.num(save.playSeconds);
+  w.str(save.playerName, 128);
+  w.str(save.serverName ?? '', 128);
+  w.isoTime(save.createdAt ?? '');
+  w.isoTime(save.updatedAt ?? '');
+  w.num(reqFiniteNum(save.playSeconds, 'playSeconds', 0));
 
   dict.maps.encode(w, save.mapId);
-  w.coord(save.pos.x);
-  w.coord(save.pos.y);
+  w.coord(reqFiniteNum(save.pos?.x, 'pos.x'));
+  w.coord(reqFiniteNum(save.pos?.y, 'pos.y'));
 
-  w.num(save.stamina);
-  w.num(save.maxStamina);
-  w.num(save.pearls);
-  w.num(save.stamps);
-  w.num(save.honor);
-  w.num(save.reputation);
+  w.num(reqFiniteNum(save.stamina, 'stamina', 0));
+  w.num(reqFiniteNum(save.maxStamina, 'maxStamina', 0));
+  w.num(reqFiniteNum(save.pearls, 'pearls', 0));
+  w.num(reqFiniteNum(save.stamps, 'stamps', 0));
+  w.num(reqFiniteNum(save.honor, 'honor', 0));
+  w.num(reqFiniteNum(save.reputation, 'reputation', 0));
 
-  w.uvarint(save.party.length);
-  for (const p of save.party) encodePetCached(w, p, dict, petCache);
+  const party = reqArr<SpriteInstance>(save.party, 64, 'party');
+  w.uvarint(party.length, 64);
+  for (const p of party) encodePetCached(w, p, dict, petCache);
 
-  w.uvarint(save.storage.length);
-  for (const p of save.storage) encodePetCached(w, p, dict, petCache);
+  const storage = reqArr<SpriteInstance>(save.storage, MAX_CONTAINER_ITEMS, 'storage', true);
+  w.uvarint(storage.length, MAX_CONTAINER_ITEMS);
+  for (const p of storage) encodePetCached(w, p, dict, petCache);
 
-  w.str(save.followUid);
+  w.str(save.followUid ?? '', 128);
   dict.encodeSpecies(w, save.starterId);
 
-  dict.encodeDexBitmap(w, save.seenSpecies);
-  dict.encodeDexBitmap(w, save.caughtSpecies);
+  const seenSpecies = reqArr<string>(save.seenSpecies, MAX_CONTAINER_ITEMS, 'seenSpecies', true);
+  const caughtSpecies = reqArr<string>(save.caughtSpecies, MAX_CONTAINER_ITEMS, 'caughtSpecies', true);
+  dict.encodeDexBitmap(w, seenSpecies);
+  dict.encodeDexBitmap(w, caughtSpecies);
 
-  const itemKeys = sortedKeys(asRec(save.items)).filter((k) => save.items[k] !== undefined);
-  w.uvarint(itemKeys.length);
+  const itemsRec = save.items === undefined ? {} : reqObj(save.items, 'items');
+  const itemKeys = sortedKeys(itemsRec).filter((k) => itemsRec[k] !== undefined);
+  w.uvarint(itemKeys.length, MAX_CONTAINER_ITEMS);
   for (const k of itemKeys) {
     dict.items.encode(w, k);
-    w.num(save.items[k]!);
+    w.num(reqFiniteNum(itemsRec[k], `items.${k}`));
   }
 
-  w.uvarint(save.charmInventory.length);
-  for (const c of save.charmInventory) dict.charms.encode(w, c);
+  const charmInv = reqArr<string>(save.charmInventory, MAX_CONTAINER_ITEMS, 'charmInventory', true);
+  w.uvarint(charmInv.length, MAX_CONTAINER_ITEMS);
+  for (const c of charmInv) dict.charms.encode(w, c);
 
-  w.uvarint(save.ownedCostumes.length);
-  for (const c of save.ownedCostumes) dict.costumes.encode(w, c);
-  dict.costumes.encode(w, save.equippedCostumeId);
+  const ownedCostumes = reqArr<string>(save.ownedCostumes, MAX_CONTAINER_ITEMS, 'ownedCostumes', true);
+  w.uvarint(ownedCostumes.length, MAX_CONTAINER_ITEMS);
+  for (const c of ownedCostumes) dict.costumes.encode(w, c);
+  dict.costumes.encode(w, save.equippedCostumeId ?? '');
 
-  w.uvarint(save.badges.length);
-  for (const b of save.badges) w.str(b);
-  w.num(save.questIndex);
-  w.uvarint(save.completedQuests.length);
-  for (const q of save.completedQuests) w.str(q);
+  const badges = reqArr<string>(save.badges, MAX_CONTAINER_ITEMS, 'badges', true);
+  w.uvarint(badges.length, MAX_CONTAINER_ITEMS);
+  for (const b of badges) w.str(b, 128);
+  w.num(reqFiniteNum(save.questIndex, 'questIndex', 0));
+  const completedQuests = reqArr<string>(save.completedQuests, MAX_CONTAINER_ITEMS, 'completedQuests', true);
+  w.uvarint(completedQuests.length, MAX_CONTAINER_ITEMS);
+  for (const q of completedQuests) w.str(q, 128);
 
-  encodeStringMap(w, asRec(save.flags));
+  const flagsRec = save.flags === undefined ? {} : reqObj(save.flags, 'flags');
+  encodeStringMap(w, flagsRec);
 
-  w.uvarint(save.foundEasterEggs.length);
-  for (const e of save.foundEasterEggs) w.str(e);
+  const foundEasterEggs = reqArr<string>(save.foundEasterEggs, MAX_CONTAINER_ITEMS, 'foundEasterEggs', true);
+  w.uvarint(foundEasterEggs.length, MAX_CONTAINER_ITEMS);
+  for (const e of foundEasterEggs) w.str(e, 128);
 
-  w.uvarint(save.eggs.length);
-  for (const egg of save.eggs) encodeEgg(w, egg, dict);
+  const eggs = reqArr<EggInstance>(save.eggs, MAX_CONTAINER_ITEMS, 'eggs', true);
+  w.uvarint(eggs.length, MAX_CONTAINER_ITEMS);
+  for (const egg of eggs) encodeEgg(w, egg, dict);
 
   encodeDaily(w, save.daily);
   encodeStats(w, save.stats);
@@ -2052,18 +2151,61 @@ export function enforceServerOwnedFields(
     restored = true;
   }
 
-  if (next.v4) {
+  if (isPlainObject(next.v4)) {
     const storedMask = stored?.v4?.rift?.claimedMask ?? 0;
     const storedCampTs = stored?.v4?.qol?.camp?.lastClaimAt ?? 0;
     let v4Changed = false;
-    let nextV4 = next.v4;
+    let nextV4 = next.v4 as V4SaveExtension;
 
-    if (nextV4.rift && nextV4.rift.claimedMask !== storedMask) {
+    if (!isPlainObject(nextV4.rift)) {
+      if (isPlainObject(stored?.v4?.rift)) {
+        nextV4 = { ...nextV4, rift: safeClone(stored!.v4!.rift) };
+        overrides.v4RiftClaimedMask = storedMask;
+        v4Changed = true;
+      } else if (storedMask !== 0) {
+        nextV4 = {
+          ...nextV4,
+          rift: { seasonId: '', bossId: '', dmg: 0, hits: 0, claimedMask: storedMask },
+        };
+        overrides.v4RiftClaimedMask = storedMask;
+        v4Changed = true;
+      }
+    } else if (nextV4.rift.claimedMask !== storedMask) {
       nextV4 = { ...nextV4, rift: { ...nextV4.rift, claimedMask: storedMask } };
       overrides.v4RiftClaimedMask = storedMask;
       v4Changed = true;
     }
-    if (nextV4.qol?.camp && nextV4.qol.camp.lastClaimAt !== storedCampTs) {
+
+    if (!isPlainObject(nextV4.qol)) {
+      if (isPlainObject(stored?.v4?.qol)) {
+        nextV4 = { ...nextV4, qol: safeClone(stored!.v4!.qol) };
+        overrides.v4QolCampLastClaimAt = storedCampTs;
+        v4Changed = true;
+      } else if (storedCampTs !== 0) {
+        nextV4 = {
+          ...nextV4,
+          qol: { speed: 1, autoSkill: false, camp: { lastClaimAt: storedCampTs, petUids: [], lv: 0 } },
+        };
+        overrides.v4QolCampLastClaimAt = storedCampTs;
+        v4Changed = true;
+      }
+    } else if (!isPlainObject(nextV4.qol.camp)) {
+      if (isPlainObject(stored?.v4?.qol?.camp)) {
+        nextV4 = {
+          ...nextV4,
+          qol: { ...nextV4.qol, camp: safeClone(stored!.v4!.qol!.camp) },
+        };
+        overrides.v4QolCampLastClaimAt = storedCampTs;
+        v4Changed = true;
+      } else if (storedCampTs !== 0) {
+        nextV4 = {
+          ...nextV4,
+          qol: { ...nextV4.qol, camp: { lastClaimAt: storedCampTs, petUids: [], lv: 0 } },
+        };
+        overrides.v4QolCampLastClaimAt = storedCampTs;
+        v4Changed = true;
+      }
+    } else if (nextV4.qol.camp.lastClaimAt !== storedCampTs) {
       nextV4 = {
         ...nextV4,
         qol: { ...nextV4.qol, camp: { ...nextV4.qol.camp, lastClaimAt: storedCampTs } },
@@ -2071,14 +2213,15 @@ export function enforceServerOwnedFields(
       overrides.v4QolCampLastClaimAt = storedCampTs;
       v4Changed = true;
     }
+
     if (v4Changed) {
       next = { ...next, v4: nextV4 };
       restored = true;
     }
   } else if (stored?.v4) {
     next = { ...next, v4: safeClone(stored.v4) };
-    overrides.v4RiftClaimedMask = stored.v4.rift.claimedMask;
-    overrides.v4QolCampLastClaimAt = stored.v4.qol.camp.lastClaimAt;
+    overrides.v4RiftClaimedMask = stored.v4.rift?.claimedMask ?? 0;
+    overrides.v4QolCampLastClaimAt = stored.v4.qol?.camp?.lastClaimAt ?? 0;
     restored = true;
   }
 
@@ -2102,19 +2245,28 @@ export function applyAuthoritativeOverrides(
     next = { ...next, flags };
   }
   if (
-    next.v4 &&
+    isPlainObject(next.v4) &&
     (overrides.v4RiftClaimedMask !== undefined || overrides.v4QolCampLastClaimAt !== undefined)
   ) {
-    let nextV4 = next.v4;
-    if (overrides.v4RiftClaimedMask !== undefined && nextV4.rift) {
-      nextV4 = { ...nextV4, rift: { ...nextV4.rift, claimedMask: overrides.v4RiftClaimedMask } };
+    let nextV4 = next.v4 as V4SaveExtension;
+    if (overrides.v4RiftClaimedMask !== undefined) {
+      const baseRift = isPlainObject(nextV4.rift)
+        ? nextV4.rift
+        : { seasonId: '', bossId: '', dmg: 0, hits: 0, claimedMask: 0 };
+      nextV4 = { ...nextV4, rift: { ...baseRift, claimedMask: overrides.v4RiftClaimedMask } };
     }
-    if (overrides.v4QolCampLastClaimAt !== undefined && nextV4.qol?.camp) {
+    if (overrides.v4QolCampLastClaimAt !== undefined) {
+      const baseQol = isPlainObject(nextV4.qol)
+        ? nextV4.qol
+        : { speed: 1 as const, autoSkill: false, camp: { lastClaimAt: 0, petUids: [], lv: 0 } };
+      const baseCamp = isPlainObject(baseQol.camp)
+        ? baseQol.camp
+        : { lastClaimAt: 0, petUids: [], lv: 0 };
       nextV4 = {
         ...nextV4,
         qol: {
-          ...nextV4.qol,
-          camp: { ...nextV4.qol.camp, lastClaimAt: overrides.v4QolCampLastClaimAt },
+          ...baseQol,
+          camp: { ...baseCamp, lastClaimAt: overrides.v4QolCampLastClaimAt },
         },
       };
     }

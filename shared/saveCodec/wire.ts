@@ -23,6 +23,11 @@ export interface CodecNativeRuntime {
     declaredUncompressedLen: number,
     maxBytes: number,
   ) => Uint8Array;
+  inflateRawBoundedAsync?: (
+    compressed: Uint8Array,
+    declaredUncompressedLen: number,
+    maxBytes: number,
+  ) => Promise<Uint8Array>;
 }
 
 let nativeRuntime: CodecNativeRuntime = {};
@@ -386,6 +391,9 @@ export async function inflateRawBoundedAsync(
       400,
     );
   }
+  if (typeof nativeRuntime.inflateRawBoundedAsync === 'function') {
+    return nativeRuntime.inflateRawBoundedAsync(compressed, declaredUncompressedLen, maxBytes);
+  }
   if (typeof nativeRuntime.inflateRawBoundedSync === 'function') {
     return nativeRuntime.inflateRawBoundedSync(compressed, declaredUncompressedLen, maxBytes);
   }
@@ -480,32 +488,52 @@ export class BinWriter {
   }
 
   u8(v: number): void {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 0xff) {
+      throw new MalformedFrameError('VALUE_OUT_OF_RANGE', `u8 requires integer 0..255, got ${String(v)}`, 400);
+    }
     this.ensure(1);
-    this.buf[this.pos++] = v & 0xff;
+    this.buf[this.pos++] = v;
   }
 
   u16(v: number): void {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 0xffff) {
+      throw new MalformedFrameError('VALUE_OUT_OF_RANGE', `u16 requires integer 0..65535, got ${String(v)}`, 400);
+    }
     this.ensure(2);
-    this.dv.setUint16(this.pos, v & 0xffff, true);
+    this.dv.setUint16(this.pos, v, true);
     this.pos += 2;
   }
 
   u32(v: number): void {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 0xffffffff) {
+      throw new MalformedFrameError(
+        'VALUE_OUT_OF_RANGE',
+        `u32 requires integer 0..4294967295, got ${String(v)}`,
+        400,
+      );
+    }
     this.ensure(4);
     this.dv.setUint32(this.pos, v >>> 0, true);
     this.pos += 4;
   }
 
   f64(v: number): void {
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new MalformedFrameError('NON_FINITE_NUMBER', `f64 requires finite number, got ${String(v)}`, 400);
+    }
     this.ensure(8);
     this.dv.setFloat64(this.pos, normZero(v), true);
     this.pos += 8;
   }
 
   /** Unsigned LEB128 varint for safe non-negative integers up to Number.MAX_SAFE_INTEGER (53-bit). */
-  uvarint(v: number): void {
-    if (!Number.isFinite(v) || v < 0 || !Number.isInteger(v)) {
-      throw new Error(`uvarint requires non-negative safe integer, got ${v}`);
+  uvarint(v: number, maxVal = Number.MAX_SAFE_INTEGER): void {
+    if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > maxVal) {
+      throw new MalformedFrameError(
+        'VALUE_OUT_OF_RANGE',
+        `uvarint requires integer 0..${maxVal}, got ${String(v)}`,
+        400,
+      );
     }
     this.ensure(10);
     let n = v;
@@ -518,8 +546,8 @@ export class BinWriter {
 
   /** Signed ZigZag varint for safe integers. */
   svarint(v: number): void {
-    if (!Number.isFinite(v) || !Number.isInteger(v)) {
-      throw new Error(`svarint requires safe integer, got ${v}`);
+    if (typeof v !== 'number' || !Number.isSafeInteger(v)) {
+      throw new MalformedFrameError('VALUE_OUT_OF_RANGE', `svarint requires safe integer, got ${String(v)}`, 400);
     }
     const n = normZero(v);
     const zigzag = n >= 0 ? n * 2 : -n * 2 - 1;
@@ -528,6 +556,9 @@ export class BinWriter {
 
   /** Smart number: encodes safe integers as compact tag+svarint, floats as tag+f64. */
   num(v: number): void {
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new MalformedFrameError('NON_FINITE_NUMBER', `num requires finite number, got ${String(v)}`, 400);
+    }
     const n = normZero(v);
     if (Number.isSafeInteger(n) && n >= -2_147_483_648 && n <= 2_147_483_647) {
       this.u8(0);
@@ -540,6 +571,9 @@ export class BinWriter {
 
   /** Compact coordinate: centi-pixel integer (0.01 precision) or exact f64 fallback. */
   coord(v: number): void {
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new MalformedFrameError('NON_FINITE_NUMBER', `coord requires finite number, got ${String(v)}`, 400);
+    }
     const n = normZero(v);
     const scaled = Math.round(n * 100);
     if (
@@ -561,14 +595,17 @@ export class BinWriter {
     this.pos += bytes.length;
   }
 
-  bytes(bytes: Uint8Array): void {
-    this.uvarint(bytes.length);
+  bytes(bytes: Uint8Array, maxLen = MAX_UNCOMPRESSED_BYTES): void {
+    this.uvarint(bytes.length, maxLen);
     this.rawBytes(bytes);
   }
 
-  str(s: string): void {
+  str(s: string, maxBytes = 256 * 1024): void {
+    if (typeof s !== 'string') {
+      throw new MalformedFrameError('INVALID_STRING', `Expected string, got ${typeof s}`, 400);
+    }
     const encoded = textEncoder.encode(s);
-    this.uvarint(encoded.length);
+    this.uvarint(encoded.length, maxBytes);
     this.rawBytes(encoded);
   }
 
@@ -642,6 +679,9 @@ export class BinReader {
     this.need(8);
     const v = this.dv.getFloat64(this.pos, true);
     this.pos += 8;
+    if (!Number.isFinite(v)) {
+      throw new MalformedFrameError('NON_FINITE_NUMBER', `Non-finite float64 in binary frame: ${String(v)}`, 400);
+    }
     return normZero(v);
   }
 

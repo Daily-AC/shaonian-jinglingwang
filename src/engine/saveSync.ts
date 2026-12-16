@@ -1,6 +1,7 @@
 import type {
   AuthoritativeOverrides,
   PutSaveResponse,
+  SaveConflictResponse,
   SaveSlotSummary,
   SaveSlotsTuple,
 } from '../../shared/protocol.ts';
@@ -18,12 +19,15 @@ import {
 } from '../../shared/saveCodec/index.ts';
 import type { SaveSlot } from '../data/types.ts';
 import {
+  SAVE_KEEPALIVE_HARD_CAP_BYTES,
   deleteSaveSlot,
   isApiError,
   patchSaveDelta,
   putSaveSlot,
   putSaveSnapshot,
+  utf8ByteLength,
 } from './api.ts';
+import { getBoundPageAccount, getPageAccountEpoch } from './pageAccount.ts';
 import { ensureV3State } from './save.ts';
 import type { PendingSyncStore } from './pendingSync.ts';
 
@@ -78,10 +82,24 @@ export const SAVE_SYNC_LAZY_MS = 60_000;
 /** 活跃态增量达到 32 KiB 提前走普通 PATCH 刷盘，避免关页 keepalive 超过 48 KiB 上限 */
 export const SAVE_SYNC_EARLY_FLUSH_DELTA_BYTES = 32 * 1024;
 /** 关页 keepalive 硬帽 48 KiB（与 16 KiB 遥测 sendBeacon 之和严格 <= 64 KiB） */
-export const SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES = 48 * 1024;
+export const SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES = SAVE_KEEPALIVE_HARD_CAP_BYTES;
 
 const ZERO_HASH_8 = new Uint8Array(8);
 const ZERO_WRITE_ID_16 = new Uint8Array(16);
+
+class StaleSyncSessionError extends Error {
+  constructor() {
+    super('SYNC_SESSION_STALE');
+    this.name = 'StaleSyncSessionError';
+  }
+}
+
+interface WriteSessionBinding {
+  syncEpoch: number;
+  resetEpoch: number;
+  accountId: number | null;
+  pageAccountEpoch: number;
+}
 
 interface AckedBinaryBaseline {
   save: SaveSlot;
@@ -100,6 +118,11 @@ export class SaveSyncManager {
   private dirtySlot: SaveSlot | null = null;
   private queuedSlot: SaveSlot | null = null;
   private inFlight: Promise<boolean> | null = null;
+  private inFlightKeepalive = false;
+  private inFlightTarget: SaveSlot | null = null;
+  private inFlightExpectedVersion: number | undefined = undefined;
+  private inFlightBackupDispatched = false;
+  private needsImmediateFollowUp = false;
   /** 每个槽位服务器最后确认收下的那份存档；判断「还有没有没上传的进度」以它为准，不只看脏标记 */
   private readonly lastAckedBySlot = new Map<0 | 1 | 2, SaveSlot>();
   /** 快照产生时所在的槽位载入代次和云端版本：槽位重新载入后，旧快照仍按它原来的版本上传（冲突交给玩家） */
@@ -110,11 +133,14 @@ export class SaveSyncManager {
   private readonly snapshotSeq = new WeakMap<SaveSlot, number>();
   private snapshotCounter = 0;
   private resetEpoch = 0;
+  private syncEpoch = 0;
+  private boundAccountId: number | null = null;
   private rejectedSave: SaveSlot | null = null;
   private retryAttempt = 0;
   private timerDueAt = 0;
   private lastPutStartedAt = Number.NEGATIVE_INFINITY;
-  private readonly recentSentUpdatedAts: string[] = [];
+  /** 仅记录本标签页实际发出的写入 (clientWriteId -> { slotIndex, targetHashHex })，严禁仅凭 updatedAt 自动认领 409 */
+  private readonly recentTabWrites = new Map<string, { slotIndex: 0 | 1 | 2; targetHashHex: string }>();
   private enabled = false;
   private frozen = false;
   private frozenReason: string | null = null;
@@ -130,6 +156,114 @@ export class SaveSyncManager {
   private readonly baselines = new Map<0 | 1 | 2, AckedBinaryBaseline>();
   private readonly writeIdBySave = new WeakMap<SaveSlot, Uint8Array>();
   private readonly petByteCache: PetByteCache = new WeakMap();
+
+  setAccountId(id: number | null): void {
+    if (id !== this.boundAccountId) {
+      this.syncEpoch += 1;
+      this.boundAccountId = id;
+    }
+  }
+
+  destroy(): void {
+    this.syncEpoch += 1;
+    this.resetEpoch += 1;
+    this.boundAccountId = null;
+    this.clearTimers();
+    this.enabled = false;
+    this.dirtySlot = null;
+    this.queuedSlot = null;
+    this.conflict = null;
+    this.baselines.clear();
+    this.binaryEligibleSlots.clear();
+    this.recentTabWrites.clear();
+    this.inFlight = null;
+    this.inFlightKeepalive = false;
+    this.inFlightTarget = null;
+    this.inFlightExpectedVersion = undefined;
+    this.inFlightBackupDispatched = false;
+    this.needsImmediateFollowUp = false;
+  }
+
+  private captureWriteBinding(): WriteSessionBinding {
+    const pageAccount = getBoundPageAccount();
+    const accountId = this.boundAccountId !== null ? this.boundAccountId : pageAccount;
+    return {
+      syncEpoch: this.syncEpoch,
+      resetEpoch: this.resetEpoch,
+      accountId,
+      pageAccountEpoch: getPageAccountEpoch(),
+    };
+  }
+
+  private isWriteBindingValid(binding: WriteSessionBinding): boolean {
+    if (this.frozen) return false;
+    if (this.syncEpoch !== binding.syncEpoch || this.resetEpoch !== binding.resetEpoch) return false;
+    if (getPageAccountEpoch() !== binding.pageAccountEpoch) return false;
+    if (this.boundAccountId !== null && this.boundAccountId !== binding.accountId) return false;
+    const currentPageAccount = getBoundPageAccount();
+    if (currentPageAccount !== null && binding.accountId !== null && currentPageAccount !== binding.accountId) {
+      return false;
+    }
+    return true;
+  }
+
+  private assertWriteBindingValid(binding: WriteSessionBinding): void {
+    if (!this.isWriteBindingValid(binding)) {
+      throw new StaleSyncSessionError();
+    }
+  }
+
+  private recordTabWrite(writeIdHex: string, slotIndex: 0 | 1 | 2, targetHashHex: string): void {
+    const normalizedId = writeIdHex.toLowerCase();
+    const normalizedHash = targetHashHex.toLowerCase();
+    if (!/^[0-9a-f]{32}$/.test(normalizedId) || !/^[0-9a-f]{16}$/.test(normalizedHash)) return;
+    if (this.recentTabWrites.has(normalizedId)) {
+      this.recentTabWrites.delete(normalizedId);
+    }
+    this.recentTabWrites.set(normalizedId, { slotIndex, targetHashHex: normalizedHash });
+    if (this.recentTabWrites.size > 24) {
+      const oldest = this.recentTabWrites.keys().next().value;
+      if (oldest !== undefined) this.recentTabWrites.delete(oldest);
+    }
+  }
+
+  private clearTabWritesForSlot(slotIndex: 0 | 1 | 2): void {
+    for (const [id, entry] of this.recentTabWrites) {
+      if (entry.slotIndex === slotIndex) {
+        this.recentTabWrites.delete(id);
+      }
+    }
+  }
+
+  private isSelfAuthoredConflict(
+    slotIndex: 0 | 1 | 2,
+    expectedVersion: number | undefined,
+    conflict: SaveConflictResponse,
+  ): boolean {
+    // 严禁对 BASE_HASH_MISMATCH / IDEMPOTENCY_CONFLICT / 建角(expectedVersion 0) 做自动覆盖
+    if (conflict.error !== 'VERSION_CONFLICT') return false;
+    if (expectedVersion === 0) return false;
+    const serverWriteId =
+      typeof conflict.serverWriteId === 'string' ? conflict.serverWriteId.toLowerCase() : '';
+    const serverWriteHash =
+      typeof conflict.serverWriteHash === 'string' && conflict.serverWriteHash
+        ? conflict.serverWriteHash.toLowerCase()
+        : typeof conflict.serverHash === 'string'
+          ? conflict.serverHash.toLowerCase()
+          : '';
+    if (!serverWriteId || !serverWriteHash) return false;
+    const recorded = this.recentTabWrites.get(serverWriteId);
+    if (!recorded) return false;
+    return recorded.slotIndex === slotIndex && recorded.targetHashHex === serverWriteHash;
+  }
+
+  private preserveSnapshotMeta(oldSlot: SaveSlot, newSlot: SaveSlot): void {
+    if (oldSlot === newSlot) return;
+    const seq = this.snapshotSeq.get(oldSlot);
+    if (seq !== undefined) this.snapshotSeq.set(newSlot, seq);
+    const base = this.snapshotBase.get(oldSlot);
+    if (base !== undefined) this.snapshotBase.set(newSlot, base);
+  }
 
   setUnauthorizedHandler(handler?: () => void): void {
     this.onUnauthorized = handler;
@@ -228,6 +362,23 @@ export class SaveSyncManager {
   }
 
   private commitBaselineAfterAck(target: SaveSlot, res: PutSaveResponse): void {
+    let baselineSave = target;
+    if (res.serverOwnedRestored && res.authoritativeOverrides) {
+      baselineSave = applyAuthoritativeOverrides(target, res.authoritativeOverrides);
+      if (this.dirtySlot && this.dirtySlot.slotIndex === target.slotIndex && this.dirtySlot !== target) {
+        const updatedDirty = applyAuthoritativeOverrides(this.dirtySlot, res.authoritativeOverrides);
+        if (updatedDirty !== this.dirtySlot) {
+          this.preserveSnapshotMeta(this.dirtySlot, updatedDirty);
+          this.dirtySlot = updatedDirty;
+        }
+      }
+      try {
+        this.onAuthoritativeUpdate?.(target.slotIndex, res.authoritativeOverrides);
+      } catch {
+        // Isolate UI callback errors from sync state machine
+      }
+    }
+
     const serverHash = typeof res.stateHash === 'string' && /^[0-9a-f]{16}$/i.test(res.stateHash)
       ? res.stateHash.toLowerCase()
       : null;
@@ -237,15 +388,6 @@ export class SaveSyncManager {
     }
 
     this.binaryEligibleSlots.add(target.slotIndex);
-    let baselineSave = target;
-    if (res.serverOwnedRestored && res.authoritativeOverrides) {
-      baselineSave = applyAuthoritativeOverrides(target, res.authoritativeOverrides);
-      try {
-        this.onAuthoritativeUpdate?.(target.slotIndex, res.authoritativeOverrides);
-      } catch {
-        // Isolate UI callback errors from sync state machine
-      }
-    }
 
     const computed = this.tryComputeStateHashHex(baselineSave);
     if (computed === serverHash) {
@@ -261,29 +403,61 @@ export class SaveSyncManager {
     }
   }
 
+  private async sendJsonPutWithCap(
+    target: SaveSlot,
+    expectedVersion: number | undefined,
+    opts: { keepalive: boolean },
+    binding: WriteSessionBinding,
+    elapsed: () => number,
+    fallbackReason?: string,
+  ): Promise<PutSaveResponse> {
+    this.assertWriteBindingValid(binding);
+    const payloadBytes = utf8ByteLength(JSON.stringify({ save: target, expectedVersion }));
+    const allowKeepalive =
+      opts.keepalive && payloadBytes <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
+    if (opts.keepalive && !allowKeepalive) {
+      this.reportSyncAnomaly({
+        slotIndex: target.slotIndex,
+        kind: 3,
+        httpStatus: 0,
+        payloadBytes,
+        message: `Keepalive JSON exceeded 48KiB (${payloadBytes}B)`,
+      });
+    }
+    const res = await putSaveSlot(
+      target.slotIndex,
+      { save: target, expectedVersion },
+      {
+        keepalive: allowKeepalive,
+        maxKeepaliveBytes: SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES,
+        accountId: binding.accountId,
+      },
+    );
+    this.assertWriteBindingValid(binding);
+    this.reportSyncPerf({
+      slotIndex: target.slotIndex,
+      mode: 'json',
+      status: 200,
+      bytes: payloadBytes,
+      rttMs: elapsed(),
+      ...(fallbackReason ? { fallbackReason } : {}),
+    });
+    return res;
+  }
+
   private async sendSavePayload(
     target: SaveSlot,
     expectedVersion: number | undefined,
     opts: { keepalive: boolean },
+    binding: WriteSessionBinding,
   ): Promise<PutSaveResponse> {
+    this.assertWriteBindingValid(binding);
     const startedMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const elapsed = () =>
       Math.max(0, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedMs));
 
     if (!this.isBinaryActiveFor(target.slotIndex)) {
-      const res = await putSaveSlot(
-        target.slotIndex,
-        { save: target, expectedVersion },
-        { keepalive: opts.keepalive },
-      );
-      this.reportSyncPerf({
-        slotIndex: target.slotIndex,
-        mode: 'json',
-        status: 200,
-        bytes: 0,
-        rttMs: elapsed(),
-      });
-      return res;
+      return this.sendJsonPutWithCap(target, expectedVersion, opts, binding, elapsed);
     }
 
     const writeId = this.getWriteIdFor(target);
@@ -324,6 +498,7 @@ export class SaveSyncManager {
       }
 
       if (deltaEncoded) {
+        this.assertWriteBindingValid(binding);
         const allowKeepalive =
           opts.keepalive && deltaEncoded.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
         if (opts.keepalive && !allowKeepalive) {
@@ -335,10 +510,13 @@ export class SaveSyncManager {
             message: `Keepalive delta exceeded 48KiB (${deltaEncoded.frame.byteLength}B)`,
           });
         }
+        this.recordTabWrite(writeIdHex, target.slotIndex, deltaEncoded.targetHashHex);
         try {
           const res = await patchSaveDelta(target.slotIndex, deltaEncoded.frame, {
             keepalive: allowKeepalive,
+            accountId: binding.accountId,
           });
+          this.assertWriteBindingValid(binding);
           this.reportSyncPerf({
             slotIndex: target.slotIndex,
             mode: 'delta',
@@ -348,30 +526,31 @@ export class SaveSyncManager {
           });
           return res;
         } catch (err) {
+          if (err instanceof StaleSyncSessionError) throw err;
+          // 切号/登出/冻结后绝不继续 422/415/404 回退，也不污染新会话协议或基线状态
+          this.assertWriteBindingValid(binding);
           if (isApiError(err)) {
             if (err.status === 422) {
               // Server could not verify delta targetHash / uid -> clear baseline and auto-fallback to SNJW snapshot
               this.baselines.delete(target.slotIndex);
               fallbackReason = 'delta_422_fallback';
-            } else if (err.status === 415 || err.status === 405) {
-              // Legacy server without binary PATCH -> permanently downgrade to JSON for this session
+            } else if (
+              err.status === 415 ||
+              err.status === 405 ||
+              (err.status === 404 && String(err.code) === 'NOT_FOUND')
+            ) {
+              // Legacy server without binary PATCH (415/405 or 404 NOT_FOUND, distinct from 404 SLOT_EMPTY)
               this.binaryProtocolSupported = false;
               this.baselines.clear();
               this.binaryEligibleSlots.clear();
-              const res = await putSaveSlot(
-                target.slotIndex,
-                { save: target, expectedVersion },
-                { keepalive: opts.keepalive },
+              return this.sendJsonPutWithCap(
+                target,
+                expectedVersion,
+                opts,
+                binding,
+                elapsed,
+                `delta_${err.status}_json_downgrade`,
               );
-              this.reportSyncPerf({
-                slotIndex: target.slotIndex,
-                mode: 'json',
-                status: 200,
-                bytes: 0,
-                rttMs: elapsed(),
-                fallbackReason: `delta_${err.status}_json_downgrade`,
-              });
-              return res;
             } else {
               throw err;
             }
@@ -383,6 +562,7 @@ export class SaveSyncManager {
     }
 
     // 2. Full binary `SNJW` v2 snapshot (`PUT /api/save/:slot`)
+    this.assertWriteBindingValid(binding);
     let snapEncoded: ReturnType<typeof encodeSnapshot> | null;
     try {
       snapEncoded = opts.keepalive
@@ -393,6 +573,7 @@ export class SaveSyncManager {
     }
 
     if (snapEncoded) {
+      this.assertWriteBindingValid(binding);
       const allowKeepalive =
         opts.keepalive && snapEncoded.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
       if (opts.keepalive && !allowKeepalive) {
@@ -404,6 +585,7 @@ export class SaveSyncManager {
           message: `Keepalive snapshot exceeded 48KiB (${snapEncoded.frame.byteLength}B)`,
         });
       }
+      this.recordTabWrite(writeIdHex, target.slotIndex, snapEncoded.stateHashHex);
       try {
         const res = await putSaveSnapshot(
           target.slotIndex,
@@ -413,8 +595,9 @@ export class SaveSyncManager {
             clientWriteId: writeIdHex,
             stateHash: snapEncoded.stateHashHex,
           },
-          { keepalive: allowKeepalive },
+          { keepalive: allowKeepalive, accountId: binding.accountId },
         );
+        this.assertWriteBindingValid(binding);
         this.reportSyncPerf({
           slotIndex: target.slotIndex,
           mode: 'snapshot',
@@ -425,6 +608,8 @@ export class SaveSyncManager {
         });
         return res;
       } catch (err) {
+        if (err instanceof StaleSyncSessionError) throw err;
+        this.assertWriteBindingValid(binding);
         if (
           isApiError(err) &&
           (err.status === 415 || (err.status === 400 && String(err.code) === 'INVALID_JSON'))
@@ -439,21 +624,8 @@ export class SaveSyncManager {
       }
     }
 
-    // 3. Final fallback: legacy JSON PUT
-    const res = await putSaveSlot(
-      target.slotIndex,
-      { save: target, expectedVersion },
-      { keepalive: opts.keepalive },
-    );
-    this.reportSyncPerf({
-      slotIndex: target.slotIndex,
-      mode: 'json',
-      status: 200,
-      bytes: 0,
-      rttMs: elapsed(),
-      ...(fallbackReason ? { fallbackReason } : {}),
-    });
-    return res;
+    // 3. Final fallback: legacy JSON PUT (bounded <= 48 KiB for keepalive)
+    return this.sendJsonPutWithCap(target, expectedVersion, opts, binding, elapsed, fallbackReason);
   }
 
   /** 按账号持久化「哪个槽位有没传上去的进度、基于哪个云版本」，刷新后选角时对账用 */
@@ -541,12 +713,14 @@ export class SaveSyncManager {
 
   /** 被异地顶号或同浏览器新标签页接管后立即冻结：停掉所有计时器并拒绝一切云端写入 */
   freeze(reason?: string): void {
+    this.syncEpoch += 1;
     this.frozen = true;
     this.frozenReason = reason?.trim() || 'SESSION_FROZEN';
     this.clearTimers();
     this.dirtySlot = null;
     this.queuedSlot = null;
     this.conflict = null;
+    this.needsImmediateFollowUp = false;
     if (reason && reason.trim()) {
       this.lastError = reason.trim();
     }
@@ -683,23 +857,33 @@ export class SaveSyncManager {
 
   /** 一次上传结束后，还有更新的进度没传上去又没有计时，就接着安排 */
   private scheduleFollowUp(): void {
+    const immediate = this.needsImmediateFollowUp;
+    this.needsImmediateFollowUp = false;
     const pending = this.dirtySlot;
-    if (!pending || this.debounceTimer !== null || this.conflict || !this.enabled || this.frozen) return;
+    if (!pending || this.conflict || !this.enabled || this.frozen) return;
     if (this.isAcked(pending)) {
       this.dirtySlot = null;
       return;
     }
+    if (immediate || this.needsEarlyForegroundFlush(pending)) {
+      this.clearTimers();
+      void this.flushSave(pending);
+      return;
+    }
+    if (this.debounceTimer !== null) return;
     this.scheduleSave(pending);
   }
 
   /** 会话过期：停掉自动上传并清空内存脏快照（保留 localStorage 待传标记），防止切换账号后把旧账号快照传到新账号 */
   private handleUnauthorized(message: string): void {
     if (this.frozen) return;
+    this.syncEpoch += 1;
     this.enabled = false;
     this.clearTimers();
     this.dirtySlot = null;
     this.queuedSlot = null;
     this.conflict = null;
+    this.needsImmediateFollowUp = false;
     this.lastError = message;
     this.status = 'offline';
     this.emit();
@@ -752,22 +936,10 @@ export class SaveSyncManager {
     this.emit();
   }
 
-  private recordSentUpdatedAt(updatedAt: string | undefined): void {
-    if (!updatedAt || typeof updatedAt !== 'string') return;
-    const idx = this.recentSentUpdatedAts.indexOf(updatedAt);
-    if (idx >= 0) this.recentSentUpdatedAts.splice(idx, 1);
-    this.recentSentUpdatedAts.push(updatedAt);
-    if (this.recentSentUpdatedAts.length > 24) {
-      this.recentSentUpdatedAts.shift();
-    }
-  }
-
-  private wasWrittenByThisTab(updatedAt: string | undefined): boolean {
-    return Boolean(updatedAt && this.recentSentUpdatedAts.includes(updatedAt));
-  }
-
   reset(): void {
     this.resetEpoch += 1;
+    this.syncEpoch += 1;
+    this.boundAccountId = null;
     this.rejectedSave = null;
     this.retiredSlot = undefined;
     this.clearTimers();
@@ -777,10 +949,15 @@ export class SaveSyncManager {
     this.baselines.clear();
     this.binaryEligibleSlots.clear();
     this.binaryProtocolSupported = null;
-    this.recentSentUpdatedAts.length = 0;
+    this.recentTabWrites.clear();
     this.dirtySlot = null;
     this.queuedSlot = null;
     this.inFlight = null;
+    this.inFlightKeepalive = false;
+    this.inFlightTarget = null;
+    this.inFlightExpectedVersion = undefined;
+    this.inFlightBackupDispatched = false;
+    this.needsImmediateFollowUp = false;
     this.conflict = null;
     this.retryAttempt = 0;
     this.timerDueAt = 0;
@@ -838,12 +1015,10 @@ export class SaveSyncManager {
     if (!Number.isFinite(version) || version < 0) return false;
     if (this.conflict && this.conflict.slotIndex === slotIndex) return false;
     const prevVer = this.versions.get(slotIndex);
-    if (prevVer !== undefined && version > prevVer + 1) {
+    if (prevVer !== undefined && (version < prevVer || version > prevVer + 1)) {
       return false;
     }
-    if (prevVer === undefined || version >= prevVer) {
-      this.versions.set(slotIndex, version);
-    }
+    this.versions.set(slotIndex, version);
     if (syncedSave && syncedSave.slotIndex === slotIndex) {
       this.seqOf(syncedSave);
       if (this.dirtySlot && this.dirtySlot.slotIndex === slotIndex) {
@@ -857,7 +1032,9 @@ export class SaveSyncManager {
       this.markCloudLoaded(syncedSave, version, serverStateHash);
     } else {
       // Server mutated payload_json (e.g. mail/visit credit) without returning stateHash:
-      // drop cached binary baseline so next save sends one SNJW snapshot instead of stale-base SNJD.
+      // drop cached binary baseline; next foreground scheduleSave/flush immediately rebuilds it via compressed SNJW.
+      // Do NOT fire an unsolicited flush inside adoptServerVersion because multiple sequential credit
+      // receipts (e.g. mail + visit) may be merged before the slot reaches the server's latest version.
       this.baselines.delete(slotIndex);
     }
     if (this.status === 'idle') {
@@ -867,40 +1044,162 @@ export class SaveSyncManager {
     return true;
   }
 
-  private exceedsEarlyFlushDeltaThreshold(slot: SaveSlot): boolean {
-    if (!this.isBinaryActiveFor(slot.slotIndex)) return false;
-    const base = this.baselines.get(slot.slotIndex);
-    if (!base) return false;
-    if (base.save.quwanId !== slot.quwanId || base.save.createdAt !== slot.createdAt) return false;
-    if (
-      slot.storage === base.save.storage &&
-      slot.party === base.save.party &&
-      slot.flags === base.save.flags &&
-      slot.v3 === base.save.v3 &&
-      slot.v4 === base.save.v4 &&
-      slot.eggs === base.save.eggs &&
-      slot.items === base.save.items
-    ) {
+  private needsEarlyForegroundFlush(slot: SaveSlot): boolean {
+    if (this.isBinaryActiveFor(slot.slotIndex)) {
+      const base = this.baselines.get(slot.slotIndex);
+      // 缺失二进制基线（如 adoptServerVersion 未带 stateHash 或 422 清理后）时立即在前台用压缩 SNJW 重建基线，
+      // 防止玩家随后的关页 keepalive 因缺少基线被迫发未压缩大帧超 48 KiB 上限。
+      if (!base) return true;
+      if (base.save.quwanId !== slot.quwanId || base.save.createdAt !== slot.createdAt) return true;
+      if (
+        slot.storage === base.save.storage &&
+        slot.party === base.save.party &&
+        slot.flags === base.save.flags &&
+        slot.v3 === base.save.v3 &&
+        slot.v4 === base.save.v4 &&
+        slot.eggs === base.save.eggs &&
+        slot.items === base.save.items
+      ) {
+        return false;
+      }
+      try {
+        const probe = encodeDelta(base.save, slot, {
+          expectedVersion: base.version,
+          baseHashBytes: ZERO_HASH_8,
+          targetHashBytes: ZERO_HASH_8,
+          clientWriteId: ZERO_WRITE_ID_16,
+          compress: false,
+          petCache: this.petByteCache,
+        });
+        return probe.frame.byteLength >= SAVE_SYNC_EARLY_FLUSH_DELTA_BYTES;
+      } catch {
+        return true;
+      }
+    }
+    // JSON 模式体积超过 48 KiB 时关页 keepalive 无法安全承载，活跃态提前走 gzip 前台刷盘
+    try {
+      const jsonBytes = utf8ByteLength(
+        JSON.stringify({ save: slot, expectedVersion: this.expectedVersionFor(slot) }),
+      );
+      return jsonBytes > SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
+    } catch {
       return false;
     }
+  }
+
+  private canKeepaliveCarry(slot: SaveSlot): boolean {
+    const expectedVersion = this.expectedVersionFor(slot);
+    if (this.isBinaryActiveFor(slot.slotIndex)) {
+      const base = this.baselines.get(slot.slotIndex);
+      const canDelta =
+        base !== undefined &&
+        expectedVersion !== undefined &&
+        expectedVersion > 0 &&
+        base.version === expectedVersion &&
+        base.save.quwanId === slot.quwanId &&
+        base.save.createdAt === slot.createdAt;
+      if (canDelta && expectedVersion !== undefined) {
+        try {
+          const probe = encodeDelta(base.save, slot, {
+            expectedVersion,
+            baseHashBytes: ZERO_HASH_8,
+            targetHashBytes: ZERO_HASH_8,
+            clientWriteId: ZERO_WRITE_ID_16,
+            compress: false,
+            petCache: this.petByteCache,
+          });
+          return probe.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
+        } catch {
+          // Fall through to uncompressed snapshot check
+        }
+      }
+      try {
+        const snap = encodeSnapshot(slot, { compress: false });
+        return snap.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
+      } catch {
+        // Fall through to JSON check
+      }
+    }
     try {
-      const probe = encodeDelta(base.save, slot, {
-        expectedVersion: base.version,
-        baseHashBytes: ZERO_HASH_8,
-        targetHashBytes: ZERO_HASH_8,
-        clientWriteId: ZERO_WRITE_ID_16,
-        compress: false,
-      });
-      return probe.frame.byteLength >= SAVE_SYNC_EARLY_FLUSH_DELTA_BYTES;
+      const jsonBytes = utf8ByteLength(JSON.stringify({ save: slot, expectedVersion }));
+      return jsonBytes <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES;
     } catch {
       return false;
     }
   }
 
   /**
+   * 关页时若有一笔非 keepalive 的前台二进制写入仍在途，尝试以完全相同的 clientWriteId
+   * 同步发出一笔 <= 48 KiB 的幂等 keepalive 备份；若超限或处于 JSON 模式则返回 false，
+   * 交由 beforeunload 提示玩家稍候再关页。
+   */
+  private tryDispatchIdempotentKeepaliveBackup(target: SaveSlot): boolean {
+    if (this.inFlightBackupDispatched) return true;
+    if (!this.isBinaryActiveFor(target.slotIndex)) return false;
+    const binding = this.captureWriteBinding();
+    if (!this.isWriteBindingValid(binding)) return false;
+    const expectedVersion = this.inFlightExpectedVersion;
+    const writeId = this.getWriteIdFor(target);
+    const writeIdHex = bytesToHex(writeId);
+    const base = this.baselines.get(target.slotIndex);
+    const canDelta =
+      base !== undefined &&
+      expectedVersion !== undefined &&
+      expectedVersion > 0 &&
+      base.version === expectedVersion &&
+      base.save.quwanId === target.quwanId &&
+      base.save.createdAt === target.createdAt;
+
+    if (canDelta && expectedVersion !== undefined) {
+      try {
+        const deltaEncoded = encodeDelta(base.save, target, {
+          expectedVersion,
+          clientWriteId: writeId,
+          baseHashBytes: hexToBytes(base.stateHashHex, 8),
+          compress: false,
+          petCache: this.petByteCache,
+        });
+        if (deltaEncoded.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES) {
+          this.inFlightBackupDispatched = true;
+          this.recordTabWrite(writeIdHex, target.slotIndex, deltaEncoded.targetHashHex);
+          void patchSaveDelta(target.slotIndex, deltaEncoded.frame, {
+            keepalive: true,
+            accountId: binding.accountId,
+          }).catch(() => {});
+          return true;
+        }
+      } catch {
+        // Fall through to uncompressed snapshot backup
+      }
+    }
+
+    try {
+      const snapEncoded = encodeSnapshot(target, { compress: false });
+      if (snapEncoded.frame.byteLength <= SAVE_SYNC_KEEPALIVE_HARD_CAP_BYTES) {
+        this.inFlightBackupDispatched = true;
+        this.recordTabWrite(writeIdHex, target.slotIndex, snapEncoded.stateHashHex);
+        void putSaveSnapshot(
+          target.slotIndex,
+          snapEncoded.frame,
+          {
+            expectedVersion,
+            clientWriteId: writeIdHex,
+            stateHash: snapEncoded.stateHashHex,
+          },
+          { keepalive: true, accountId: binding.accountId },
+        ).catch(() => {});
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  /**
    * 普通改动按 SAVE_SYNC_DEBOUNCE_MS 防抖上传。
    * lazy（只改了走路位置）不另起短计时：已有计时就搭它的车，否则最多等 SAVE_SYNC_LAZY_MS。
-   * 活跃态累积增量达到 32 KiB 时提前走普通 PATCH 刷盘，防止关页 keepalive 超过 48 KiB 上限。
+   * 活跃态缺失二进制基线、累积增量达到 32 KiB 或 JSON 超 48 KiB 时提前走前台刷盘，防止关页 keepalive 超限丢档。
    */
   scheduleSave(slot: SaveSlot, opts?: { lazy?: boolean }): void {
     if (!this.enabled || this.frozen) return;
@@ -913,10 +1212,14 @@ export class SaveSyncManager {
       return;
     }
     const lazy = Boolean(opts?.lazy);
-    if (!lazy && !this.inFlight && this.exceedsEarlyFlushDeltaThreshold(slot)) {
-      this.clearTimers();
-      void this.flushSave(slot);
-      return;
+    if (!lazy && this.needsEarlyForegroundFlush(slot)) {
+      if (this.inFlight) {
+        this.needsImmediateFollowUp = true;
+      } else {
+        this.clearTimers();
+        void this.flushSave(slot);
+        return;
+      }
     }
     if (lazy && this.debounceTimer !== null) return;
     const now = Date.now();
@@ -942,9 +1245,9 @@ export class SaveSyncManager {
     if (this.inFlight || !this.enabled || this.frozen || this.conflict) {
       throw new Error('请稍后再试。');
     }
-    const epoch = this.resetEpoch;
+    const binding = this.captureWriteBinding();
     const checkSession = () => {
-      if (!this.enabled || this.frozen || this.resetEpoch !== epoch) throw new Error('训练师已切换。');
+      if (!this.enabled || !this.isWriteBindingValid(binding)) throw new Error('训练师已切换。');
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const reply = Promise.race([
@@ -1005,13 +1308,12 @@ export class SaveSyncManager {
       this.clearTimers();
       const expectedVersion = this.expectedVersionFor(target);
       const sentGen = this.slotGen.get(target.slotIndex) ?? 0;
-      const epoch = this.resetEpoch;
-      this.recordSentUpdatedAt(target.updatedAt);
+      const binding = this.captureWriteBinding();
       let kp: Promise<boolean> | null = null;
       const keepaliveRun = async (): Promise<boolean> => {
         try {
-          const res = await this.sendSavePayload(target, expectedVersion, { keepalive: true });
-          if (this.frozen || this.resetEpoch !== epoch) return false;
+          const res = await this.sendSavePayload(target, expectedVersion, { keepalive: true }, binding);
+          if (!this.isWriteBindingValid(binding)) return false;
           if ((this.slotGen.get(target.slotIndex) ?? 0) !== sentGen) {
             return false;
           }
@@ -1029,7 +1331,7 @@ export class SaveSyncManager {
           this.emit();
           return true;
         } catch (err) {
-          if (this.frozen || this.resetEpoch !== epoch) return false;
+          if (err instanceof StaleSyncSessionError || !this.isWriteBindingValid(binding)) return false;
           if (isApiError(err)) {
             if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
             if (err.status === 401) {
@@ -1042,21 +1344,29 @@ export class SaveSyncManager {
               (this.slotGen.get(target.slotIndex) ?? 0) === sentGen
             ) {
               const serverSave = ensureV3State(err.conflict.save);
-              if (!(expectedVersion !== 0 && this.wasWrittenByThisTab(serverSave.updatedAt))) {
-                this.conflict = {
-                  slotIndex: target.slotIndex,
-                  serverVersion: err.conflict.serverVersion,
-                  updatedAt: err.conflict.updatedAt,
-                  serverSave,
-                  localSave: target,
-                  localBaseVersion: expectedVersion ?? null,
-                  ...(err.conflict.serverHash ? { serverHash: err.conflict.serverHash } : {}),
-                };
-                this.lastError = err.message;
-                this.status = 'conflict';
-                this.emit();
+              if (this.isSelfAuthoredConflict(target.slotIndex, expectedVersion, err.conflict)) {
+                this.versions.set(target.slotIndex, err.conflict.serverVersion);
+                this.baselines.delete(target.slotIndex);
+                this.snapshotBase.set(target, {
+                  gen: this.slotGen.get(target.slotIndex) ?? 0,
+                  version: err.conflict.serverVersion,
+                });
+                this.scheduleRetry();
                 return false;
               }
+              this.conflict = {
+                slotIndex: target.slotIndex,
+                serverVersion: err.conflict.serverVersion,
+                updatedAt: err.conflict.updatedAt,
+                serverSave,
+                localSave: target,
+                localBaseVersion: expectedVersion ?? null,
+                ...(err.conflict.serverHash ? { serverHash: err.conflict.serverHash } : {}),
+              };
+              this.lastError = err.message;
+              this.status = 'conflict';
+              this.emit();
+              return false;
             }
           }
           if (SaveSyncManager.isTransient(err)) this.scheduleRetry();
@@ -1064,11 +1374,19 @@ export class SaveSyncManager {
         } finally {
           if (this.inFlight === kp) {
             this.inFlight = null;
+            this.inFlightKeepalive = false;
+            this.inFlightTarget = null;
+            this.inFlightExpectedVersion = undefined;
+            this.inFlightBackupDispatched = false;
           }
         }
       };
       kp = keepaliveRun();
       this.inFlight = kp;
+      this.inFlightKeepalive = true;
+      this.inFlightTarget = target;
+      this.inFlightExpectedVersion = expectedVersion;
+      this.inFlightBackupDispatched = false;
       const ok = await kp;
       this.scheduleFollowUp();
       return ok;
@@ -1076,11 +1394,11 @@ export class SaveSyncManager {
 
     if (this.inFlight) {
       // 等在途的请求结束，再看自己这份有没有被（更新的一份）带上去；没有就把最新的一份传上去
-      const epoch = this.resetEpoch;
+      const binding = this.captureWriteBinding();
       const generation = this.slotGen.get(target.slotIndex);
       while (this.inFlight) {
         await this.inFlight.catch(() => false);
-        if (epoch !== this.resetEpoch || generation !== this.slotGen.get(target.slotIndex)) return false;
+        if (!this.isWriteBindingValid(binding) || generation !== this.slotGen.get(target.slotIndex)) return false;
       }
       if (!this.enabled || this.frozen || this.conflict) return false;
       if (this.isAcked(target)) return true;
@@ -1088,9 +1406,10 @@ export class SaveSyncManager {
     }
     this.clearTimers();
 
-    const epoch = this.resetEpoch;
+    const binding = this.captureWriteBinding();
     let promise: Promise<boolean> | null = null;
     const run = async (allowSelfConflictRetry: boolean): Promise<boolean> => {
+      if (!this.isWriteBindingValid(binding)) return false;
       // 断线后的重试期间保持「离线」，直到真的传上去，界面不在离线和同步之间来回跳
       if (this.status !== 'offline') {
         this.status = 'syncing';
@@ -1099,19 +1418,19 @@ export class SaveSyncManager {
       }
 
       const expectedVersion = this.expectedVersionFor(target);
+      this.inFlightExpectedVersion = expectedVersion;
       const sentGen = this.slotGen.get(target.slotIndex) ?? 0;
-      this.recordSentUpdatedAt(target.updatedAt);
       this.lastPutStartedAt = Date.now();
       try {
-        const res = await this.sendSavePayload(target, expectedVersion, { keepalive: false });
-        if (this.frozen || this.resetEpoch !== epoch) return false;
+        const res = await this.sendSavePayload(target, expectedVersion, { keepalive: false }, binding);
+        if (!this.isWriteBindingValid(binding)) return false;
         if ((this.slotGen.get(target.slotIndex) ?? 0) !== sentGen) {
           return false;
         }
         this.versions.set(target.slotIndex, res.version);
         this.markAcked(target);
         this.commitBaselineAfterAck(target, res);
-        if (this.dirtySlot === target) {
+        if (this.dirtySlot === target || (this.dirtySlot && this.isAcked(this.dirtySlot))) {
           this.dirtySlot = null;
         }
         this.syncPendingStore(target.slotIndex);
@@ -1122,7 +1441,7 @@ export class SaveSyncManager {
         this.emit();
         return true;
       } catch (err) {
-        if (this.frozen || this.resetEpoch !== epoch) return false;
+        if (err instanceof StaleSyncSessionError || !this.isWriteBindingValid(binding)) return false;
         if (isApiError(err)) {
           if (this.handleRetiredSlot(err, target.slotIndex, this.snapshotBase.get(target)?.gen ?? sentGen)) return false;
           if (err.status === 409 && err.conflict) {
@@ -1130,14 +1449,11 @@ export class SaveSyncManager {
               return false;
             }
             const serverSave = ensureV3State(err.conflict.save);
-            // If this exact tab authored the server version (e.g. background keepalive or dropped response),
-            // silently adopt serverVersion and retry once without interrupting the player.
-            // 建角（expectedVersion 0）撞上已有角色：不认领，交给玩家选，免得把别的角色当成自己写过的覆盖掉
+            // 仅当服务端返回的 (serverWriteId, serverWriteHash/serverHash) 与本标签页发出的写入完全匹配，
+            // 且冲突类型为 VERSION_CONFLICT（绝非 BASE_HASH_MISMATCH / IDEMPOTENCY_CONFLICT / 建角）时才认领重试一次。
             if (
               allowSelfConflictRetry &&
-              err.conflict.error !== 'IDEMPOTENCY_CONFLICT' &&
-              expectedVersion !== 0 &&
-              this.wasWrittenByThisTab(serverSave.updatedAt)
+              this.isSelfAuthoredConflict(target.slotIndex, expectedVersion, err.conflict)
             ) {
               this.versions.set(target.slotIndex, err.conflict.serverVersion);
               this.baselines.delete(target.slotIndex);
@@ -1178,10 +1494,18 @@ export class SaveSyncManager {
       } finally {
         if (this.inFlight === promise) {
           this.inFlight = null;
+          this.inFlightKeepalive = false;
+          this.inFlightTarget = null;
+          this.inFlightExpectedVersion = undefined;
+          this.inFlightBackupDispatched = false;
         }
       }
     };
 
+    this.inFlightKeepalive = false;
+    this.inFlightTarget = target;
+    this.inFlightExpectedVersion = this.expectedVersionFor(target);
+    this.inFlightBackupDispatched = false;
     promise = run(true);
     this.inFlight = promise;
     const ok = await promise;
@@ -1208,11 +1532,10 @@ export class SaveSyncManager {
     this.emit();
 
     const sentGen = this.slotGen.get(slotIndex) ?? 0;
-    const epoch = this.resetEpoch;
+    const binding = this.captureWriteBinding();
     try {
-      this.recordSentUpdatedAt(save.updatedAt);
-      const res = await this.sendSavePayload(save, 0, { keepalive: false });
-      if (this.frozen || this.resetEpoch !== epoch) {
+      const res = await this.sendSavePayload(save, 0, { keepalive: false }, binding);
+      if (!this.isWriteBindingValid(binding)) {
         return { ok: false, error: this.frozenReason ?? '当前页面已暂停保存' };
       }
       this.bumpSlotGen(slotIndex);
@@ -1226,7 +1549,7 @@ export class SaveSyncManager {
       this.emit();
       return { ok: true, version: res.version, updatedAt: res.updatedAt };
     } catch (err) {
-      if (this.frozen || this.resetEpoch !== epoch) {
+      if (err instanceof StaleSyncSessionError || !this.isWriteBindingValid(binding)) {
         return { ok: false, error: this.frozenReason ?? '当前页面已暂停保存' };
       }
       if (isApiError(err)) {
@@ -1280,11 +1603,12 @@ export class SaveSyncManager {
 
   async syncDeleteSlot(slotIndex: 0 | 1 | 2, expected?: SaveSlotSummary): Promise<boolean> {
     if (this.frozen) return false;
-    const epoch = this.resetEpoch;
+    const binding = this.captureWriteBinding();
     const generation = this.slotGen.get(slotIndex);
-    await deleteSaveSlot(slotIndex, expected);
-    if (this.frozen || this.resetEpoch !== epoch || generation !== this.slotGen.get(slotIndex)) return false;
+    await deleteSaveSlot(slotIndex, expected, { accountId: binding.accountId });
+    if (!this.isWriteBindingValid(binding) || generation !== this.slotGen.get(slotIndex)) return false;
     this.bumpSlotGen(slotIndex);
+    this.clearTabWritesForSlot(slotIndex);
     if (this.dirtySlot?.slotIndex === slotIndex) {
       this.clearTimers();
       this.dirtySlot = null;
@@ -1314,6 +1638,7 @@ export class SaveSyncManager {
     // 抬高槽位代次并赋予 serverSave 新的最高序号：
     // 冲突解决前留在内存/闭包里的任何旧快照都会被判定为已过期（直接丢弃），且即使被强传也绝不能借用 serverVersion
     this.bumpSlotGen(active.slotIndex);
+    this.clearTabWritesForSlot(active.slotIndex);
     this.versions.set(active.slotIndex, active.serverVersion);
     this.conflict = null;
     this.dirtySlot = null;
@@ -1342,7 +1667,7 @@ export class SaveSyncManager {
     const active = this.conflict;
     if (!active) return null;
     const sentGen = this.slotGen.get(active.slotIndex) ?? 0;
-    const epoch = this.resetEpoch;
+    const binding = this.captureWriteBinding();
     const candidate =
       latestSave && latestSave.slotIndex === active.slotIndex
         ? latestSave
@@ -1355,11 +1680,10 @@ export class SaveSyncManager {
     this.seqOf(candidate);
 
     try {
-      this.recordSentUpdatedAt(candidate.updatedAt);
       // Force full snapshot overwrite when resolving a conflict (never diff against stale baseline)
       this.baselines.delete(active.slotIndex);
-      const res = await this.sendSavePayload(candidate, active.serverVersion, { keepalive: false });
-      if (this.frozen || this.resetEpoch !== epoch) return null;
+      const res = await this.sendSavePayload(candidate, active.serverVersion, { keepalive: false }, binding);
+      if (!this.isWriteBindingValid(binding)) return null;
       this.versions.set(active.slotIndex, res.version);
       this.markAcked(candidate);
       this.commitBaselineAfterAck(candidate, res);
@@ -1375,7 +1699,7 @@ export class SaveSyncManager {
       this.scheduleFollowUp();
       return candidate;
     } catch (err) {
-      if (this.frozen || this.resetEpoch !== epoch) return null;
+      if (err instanceof StaleSyncSessionError || !this.isWriteBindingValid(binding)) return null;
       if (this.handleRetiredSlot(err, active.slotIndex, sentGen)) return null;
       if (isApiError(err) && err.status === 401) {
         this.handleUnauthorized(err.message);
@@ -1450,10 +1774,29 @@ export class SaveSyncManager {
   flushOnUnload(latestSave?: SaveSlot | null): boolean {
     if (!this.enabled || this.frozen || this.conflict) return false;
     if (!this.hasUnackedChanges(latestSave)) return false;
-    const latest = latestSave ?? this.dirtySlot;
+    if (this.dirtySlot) this.seqOf(this.dirtySlot);
+    if (latestSave) this.seqOf(latestSave);
+    const latest = this.newest(latestSave ?? null, this.dirtySlot);
     if (!latest) return false;
+    if (!this.dirtySlot || this.dirtySlot.slotIndex === latest.slotIndex) {
+      this.dirtySlot = latest;
+    }
+    this.syncPendingStore(latest.slotIndex);
+    if (this.inFlight) {
+      if (this.inFlightKeepalive) {
+        return this.inFlightTarget === latest;
+      }
+      // 一笔非 keepalive 的前台请求仍在途：同快照且二进制帧 <= 48 KiB 时以同 writeId 补发幂等 keepalive 备份；
+      // 否则返回 false 触发 beforeunload 提示并让前台结束后立即续传。
+      this.needsImmediateFollowUp = true;
+      if (this.inFlightTarget === latest) {
+        return this.tryDispatchIdempotentKeepaliveBackup(latest);
+      }
+      return false;
+    }
+    const fitsKeepalive = this.canKeepaliveCarry(latest);
     void this.flushSave(latest, { keepalive: true });
-    return true;
+    return fitsKeepalive;
   }
 
   attachLifecycleFlush(
@@ -1464,9 +1807,11 @@ export class SaveSyncManager {
       return () => {};
     }
 
-    const flushNow = () => {
-      if (!canFlush()) return;
-      this.flushOnUnload(getLatestSave());
+    const flushNow = (): boolean => {
+      if (!canFlush()) return true;
+      const latest = getLatestSave();
+      if (!this.hasUnackedChanges(latest)) return true;
+      return this.flushOnUnload(latest);
     };
 
     const onVisibilityChange = () => {
@@ -1474,18 +1819,25 @@ export class SaveSyncManager {
         flushNow();
       }
     };
-    const onUnload = () => {
+    const onPageHide = () => {
       flushNow();
+    };
+    const onBeforeUnload = (ev?: BeforeUnloadEvent) => {
+      const carried = flushNow();
+      if (!carried && ev) {
+        ev.preventDefault();
+        ev.returnValue = '';
+      }
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('beforeunload', onUnload);
-    window.addEventListener('pagehide', onUnload);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onPageHide);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('beforeunload', onUnload);
-      window.removeEventListener('pagehide', onUnload);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('pagehide', onPageHide);
     };
   }
 }

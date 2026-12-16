@@ -213,7 +213,8 @@ test('re-saved probe data omits malformed or retired demotion records', async t 
   assert.deepEqual(b.local.writes, []);
   const state = await restoreCachedRouter(r, b);
   assert.equal(state.mirrors[1].demoted, false);
-  assert.deepEqual(state.rankedOrder, ['origin', 'backup', 'edge']);
+  // Reachability-first CDN: healthy non-demoted external mirror ('backup') stays ahead of 'origin'
+  assert.deepEqual(state.rankedOrder, ['backup', 'origin', 'edge']);
   assert.deepEqual(b.win.__SNJLW_ASSETS__.snapshot(), state);
   r.recordAssetLoadFailure(backup);
   const rewritten = JSON.parse(b.local.getItem(CACHE));

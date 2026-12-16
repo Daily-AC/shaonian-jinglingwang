@@ -5053,23 +5053,48 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         const curSpId = showNew ? toSp.id : fromSp.id;
         return (
           <div
+            data-evo-ceremony="1"
             style={{
               position: 'absolute',
               inset: 0,
               zIndex: 62,
+              overflow: 'hidden',
               backgroundColor: '#3B2005',
               backgroundImage:
-                'radial-gradient(circle at 50% 44%, rgba(255,236,128,0.55) 0%, rgba(168,86,10,0.35) 52%, rgba(36,14,2,0.96) 100%), repeating-linear-gradient(0deg, rgba(255,224,96,0.22) 0 2px, transparent 2px 48px), repeating-linear-gradient(90deg, rgba(255,224,96,0.22) 0 2px, transparent 2px 48px)',
-              backgroundSize: '100% 100%, 48px 48px, 48px 48px',
-              animation: 'evoGridScroll 1.8s linear infinite',
+                'radial-gradient(circle at 50% 44%, rgba(255,236,128,0.55) 0%, rgba(168,86,10,0.35) 52%, rgba(36,14,2,0.96) 100%)',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 16,
               padding: 24,
             }}
           >
+            <div
+              aria-hidden="true"
+              data-evo-grid-bg="1"
+              style={{
+                position: 'absolute',
+                inset: -48,
+                pointerEvents: 'none',
+                zIndex: 0,
+                backgroundImage:
+                  'repeating-linear-gradient(0deg, rgba(255,224,96,0.22) 0 2px, transparent 2px 48px), repeating-linear-gradient(90deg, rgba(255,224,96,0.22) 0 2px, transparent 2px 48px)',
+                backgroundSize: '48px 48px, 48px 48px',
+                animation: 'evoGridScroll 1.8s linear infinite',
+              }}
+            />
+            <div
+              data-evo-foreground="1"
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 16,
+              }}
+            >
             <div className="flash-title-crown" style={{ fontSize: 24, padding: '7px 42px' }}>
               <span>{activeEvo.stage === 'done' ? '进化成功！' : '进化之光觉醒！'}</span>
             </div>
@@ -5164,6 +5189,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                   太棒了！
                 </button>
               )}
+            </div>
             </div>
           </div>
         );

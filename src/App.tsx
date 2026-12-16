@@ -1168,6 +1168,8 @@ export default function App() {
     tabLockRef.current?.release();
     mpClient.disconnect(1000, 'RELOGIN_FROM_LOCK');
     saveSync.reset();
+    saveSync.setAccountId(null);
+    bindPageAccount(null);
     saveSync.unfreeze();
     actionInFlightRef.current = null;
     setTianjiMatch(null);
@@ -1193,6 +1195,8 @@ export default function App() {
     handleReloginFromLock();
     setStore(createEmptyMemoryStore());
     if (!me?.authenticated || !me.user) return;
+    bindPageAccount(me.user.id);
+    saveSync.setAccountId(me.user.id);
     setAuthUser(me.user);
     setServerSlots(me.slots as SaveSlotsTuple);
     saveSync.setEnabled(true);
@@ -1312,14 +1316,32 @@ export default function App() {
     });
 
     saveSync.setAuthoritativeUpdateHandler((slotIdx, overrides) => {
+      if (saveRef.current?.slotIndex === slotIdx) {
+        const updatedRef = applyAuthoritativeOverrides(saveRef.current, overrides);
+        if (updatedRef !== saveRef.current) {
+          saveRef.current = updatedRef;
+        }
+      }
+      setSave((prevSave) => {
+        if (!prevSave || prevSave.slotIndex !== slotIdx) return prevSave;
+        const updated = applyAuthoritativeOverrides(prevSave, overrides);
+        if (updated === prevSave) return prevSave;
+        if (saveRef.current === prevSave) {
+          saveRef.current = updated;
+        }
+        return updated;
+      });
+      if (pendingLoadedSaveRef.current?.slotIndex === slotIdx) {
+        pendingLoadedSaveRef.current = applyAuthoritativeOverrides(
+          pendingLoadedSaveRef.current,
+          overrides,
+        );
+      }
       setStore((prev) => {
         const existing = prev.slots[slotIdx];
         if (!existing) return prev;
         const updated = applyAuthoritativeOverrides(existing, overrides);
         if (updated === existing) return prev;
-        if (saveRef.current?.slotIndex === slotIdx) {
-          saveRef.current = updated;
-        }
         return putSlotInMemoryStore(prev, updated);
       });
     });
@@ -1362,6 +1384,7 @@ export default function App() {
             // 主动清扫历史单机版本遗留在浏览器的 localStorage 存档与 pendingSync 缓存
             clearUserLocalCache(res.user.id);
             bindPageAccount(res.user.id);
+            saveSync.setAccountId(res.user.id);
             setAuthUser(res.user);
             setServerSlots(res.slots as SaveSlotsTuple);
             saveSync.setEnabled(true);
@@ -1372,6 +1395,8 @@ export default function App() {
             setServerSlots([null, null, null]);
             if (!sessionLockRef.current) {
               saveSync.reset();
+              saveSync.setAccountId(null);
+              bindPageAccount(null);
             }
             setStore(createEmptyMemoryStore());
           }
@@ -1657,14 +1682,26 @@ export default function App() {
     if (updateReloading || sessionLockRef.current) return;
     setUpdateReloading(true);
     audio.playSfx('click');
+    let timerId: number | null = null;
     const flushPromise = flushSaveNow().catch(() => false);
-    const timeoutPromise = new Promise<void>((resolve) => {
-      window.setTimeout(resolve, 2500);
+    const timeoutPromise = new Promise<boolean>((resolve) => {
+      timerId = window.setTimeout(() => resolve(false), 8000);
     });
-    void Promise.race([flushPromise, timeoutPromise]).finally(() => {
-      window.location.reload();
+    void Promise.race([flushPromise, timeoutPromise]).then((saved) => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      if (saved && !saveSync.hasConflict() && !sessionLockRef.current) {
+        window.location.reload();
+        return;
+      }
+      setUpdateReloading(false);
+      if (!sessionLockRef.current && !saveSync.hasConflict()) {
+        showToast('进度还没保存成功，请等保存完成后再刷新哦', 3500);
+      }
     });
-  }, [flushSaveNow, updateReloading]);
+  }, [flushSaveNow, saveSync, showToast, updateReloading]);
 
   // Block Escape dismissal while any mandatory blocking overlay is active
   useEffect(() => {
@@ -6403,10 +6440,11 @@ export default function App() {
                 sessionLockRef.current = null;
                 // 主动清扫历史遗留的 localStorage 业务存档与 pendingSync，确立纯云端唯一真源
                 clearUserLocalCache(user.id);
+                saveSync.reset();
+                saveSync.setAccountId(user.id);
                 bindPageAccount(user.id);
                 setAuthUser(user);
                 setServerSlots(slots);
-                saveSync.reset();
                 saveSync.setEnabled(true);
                 saveSync.seedSlotVersions(slots);
                 saveRef.current = null;
@@ -6432,6 +6470,7 @@ export default function App() {
                 clearUserLocalCache(uid);
                 clearLastSlotPref(uid);
                 saveSync.reset();
+                saveSync.setAccountId(null);
                 bindPageAccount(null);
                 setAuthUser(null);
                 setServerSlots([null, null, null]);

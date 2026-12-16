@@ -13,9 +13,9 @@ export const refusal = (status, error = 'VALIDATION_FAILED') => ({
   status,
   body: { error, message: 'fixture ' + status },
 });
-export const conflict = (save, version) => ({
+export const conflict = (save, version, extra = {}) => ({
   status: 409,
-  body: { error: 'VERSION_CONFLICT', serverVersion: version, save, updatedAt: stamp(version) },
+  body: { error: 'VERSION_CONFLICT', serverVersion: version, save, updatedAt: stamp(version), ...extra },
 });
 export const retirement = refusal(412, 'SLOT_RETIRED');
 export const summary = (slotIndex) => ({
@@ -42,18 +42,31 @@ export function cloud(t, { browser = true, enabled = true, seed = 4, track = tru
   const sent = [],
     replies = [];
   const fetch = async (url, init) => {
-    const body = init.body
-      ? JSON.parse(
+    const headers = new Headers(init.headers);
+    const contentType = (headers.get('content-type') ?? '').toLowerCase();
+    const isBinary =
+      contentType.includes('application/vnd.snjlw.save+bin') ||
+      contentType.includes('application/vnd.snjlw.save-delta+bin');
+    const body = !init.body || isBinary
+      ? {}
+      : JSON.parse(
           typeof init.body === 'string' ? init.body : gunzipSync(Buffer.from(init.body)).toString('utf8'),
-        )
-      : {};
+        );
+    const expectedHeader = headers.get('x-expected-version');
     const call = {
       url,
       method: init.method,
       keepalive: !!init.keepalive,
-      expected: body.expectedVersion,
+      expected: isBinary
+        ? expectedHeader !== null
+          ? Number(expectedHeader)
+          : undefined
+        : body.expectedVersion,
       save: body.save,
-      match: new Headers(init.headers).get('if-match'),
+      match: headers.get('if-match'),
+      writeId: headers.get('x-client-write-id'),
+      stateHash: headers.get('x-state-hash'),
+      contentType,
     };
     sent.push(call);
     const answer = await replies.shift();

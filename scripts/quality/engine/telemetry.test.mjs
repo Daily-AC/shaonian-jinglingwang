@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
 import { browserGlobals, events } from './browser.mjs';
+import { LEGACY_EVENT_CODES } from '../../../shared/telemetryTaxonomy.ts';
+
+function parseBody(call) {
+  const raw =
+    typeof call.body === 'string'
+      ? call.body
+      : gunzipSync(Buffer.from(call.body)).toString('utf8');
+  return JSON.parse(raw);
+}
 
 function setup(t, { window: win = {}, navigator = {}, uuid = 'abc-defgh-ijkl-mnop-qrst-uvwxyz' } = {}) {
   const calls = [];
@@ -20,7 +30,8 @@ function setup(t, { window: win = {}, navigator = {}, uuid = 'abc-defgh-ijkl-mno
     crypto: { randomUUID: () => uuid },
     fetch: async (url, init) => {
       calls.push({ url, ...init });
-      return Response.json({ ok: true, accepted: JSON.parse(init.body).events.length });
+      const parsed = parseBody({ body: init.body });
+      return Response.json({ ok: true, accepted: parsed.ev?.length ?? 0 });
     },
   });
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1234567890 });
@@ -77,54 +88,64 @@ test('a restricted window or missing browser APIs still yield a stable local ses
   }
 });
 
-test('batches preserve order and pass only supported fields at exactly 20 events', async (t) => {
+test('batches preserve order and pass only supported fields at 32 events via v2 /api/t', async (t) => {
   const { calls, window } = setup(t);
   const { trackEvent, flushTelemetry } = await import('../../../src/engine/telemetry.ts?batch');
   trackEvent('map_enter', { mapId: 'route11', tutorialStep: 0, meta: { score: 8 } });
   trackEvent('ftue_step', { mapId: null, tutorialStep: 2.5, meta: [] });
   trackEvent('ftue_step', { mapId: '', tutorialStep: '2', meta: 'invalid' });
   trackEvent('ftue_step', { mapId: undefined, tutorialStep: 2, meta: null });
-  for (let i = 4; i < 19; i++) trackEvent('battle_start', { meta: { i } });
+  for (let i = 4; i < 31; i++) trackEvent('battle_start', { meta: { i } });
+  t.mock.timers.tick(0);
   assert.equal(calls.length, 0);
   trackEvent('battle_win');
+  t.mock.timers.tick(0);
+  await new Promise((r) => setImmediate(r));
   assert.equal(calls.length, 1);
   assert.equal(window.count('pagehide'), 1);
-  assert.equal(calls[0].url, '/api/telemetry');
+  assert.equal(calls[0].url, '/api/t');
   assert.equal(calls[0].method, 'POST');
   assert.equal(calls[0].keepalive, false);
-  assert.deepEqual(JSON.parse(calls[0].body), {
-    sessionId: known,
-    events: [
-      { eventName: 'map_enter', mapId: 'route11', tutorialStep: 0, meta: { score: 8 } },
-      { eventName: 'ftue_step' },
-      { eventName: 'ftue_step' },
-      { eventName: 'ftue_step', tutorialStep: 2 },
-      ...Array.from({ length: 15 }, (_, i) => ({ eventName: 'battle_start', meta: { i: i + 4 } })),
-      { eventName: 'battle_win' },
-    ],
-  });
+  const body = parseBody(calls[0]);
+  assert.equal(body.v, 2);
+  assert.equal(body.sid, known);
+  assert.equal(body.ev.length, 32);
+  assert.equal(body.ev[0][1], LEGACY_EVENT_CODES.map_enter);
+  assert.deepEqual(JSON.parse(body.ev[0][6]), { score: 8, mapId: 'route11', tutorialStep: 0 });
+  assert.equal(body.ev[1][1], LEGACY_EVENT_CODES.ftue_step);
+  assert.equal(body.ev[1][6], undefined);
+  assert.equal(body.ev[2][1], LEGACY_EVENT_CODES.ftue_step);
+  assert.equal(body.ev[2][6], undefined);
+  assert.equal(body.ev[3][1], LEGACY_EVENT_CODES.ftue_step);
+  assert.equal(body.ev[3][3], 2);
+  assert.equal(body.ev[31][1], LEGACY_EVENT_CODES.battle_win);
   flushTelemetry();
   t.mock.timers.tick(15000);
   assert.equal(calls.length, 1);
 });
 
-test('a 15 second deadline starts with the first event; an explicit flush cancels it', async (t) => {
+test('a 12 second deadline starts with the first event; an explicit flush cancels it', async (t) => {
   const { calls } = setup(t);
   const { trackEvent, flushTelemetry } = await import('../../../src/engine/telemetry.ts?timer');
   trackEvent('splash_view');
-  t.mock.timers.tick(14999);
+  t.mock.timers.tick(11999);
   trackEvent('login_ok');
   assert.equal(calls.length, 0);
   t.mock.timers.tick(1);
-  assert.deepEqual(JSON.parse(calls[0].body).events, [{ eventName: 'splash_view' }, { eventName: 'login_ok' }]);
+  t.mock.timers.tick(0);
+  assert.deepEqual(
+    parseBody(calls[0]).ev.map((e) => e[1]),
+    [LEGACY_EVENT_CODES.splash_view, LEGACY_EVENT_CODES.login_ok],
+  );
   trackEvent('map_enter');
-  t.mock.timers.tick(10000);
+  t.mock.timers.tick(8000);
   flushTelemetry(false);
   assert.equal(calls.length, 2);
   trackEvent('battle_start');
-  t.mock.timers.tick(5000);
+  t.mock.timers.tick(4000);
   assert.equal(calls.length, 2);
-  t.mock.timers.tick(10000);
+  t.mock.timers.tick(8000);
+  t.mock.timers.tick(0);
   assert.equal(calls.length, 3);
 });
 
@@ -139,17 +160,18 @@ test('a transport callback may queue another event while the first batch is in f
   };
   telemetry.trackEvent('map_enter');
   telemetry.flushTelemetry();
-  t.mock.timers.tick(15000);
+  t.mock.timers.tick(12000);
+  t.mock.timers.tick(0);
   assert.deepEqual(
-    calls.map((c) => JSON.parse(c.body).events[0].eventName),
-    ['map_enter', 'asset_fallback'],
+    calls.map((c) => parseBody(c).ev[0][1]),
+    [LEGACY_EVENT_CODES.map_enter, LEGACY_EVENT_CODES.asset_fallback],
   );
 });
 
-test('page exit uses beacon once, falling back to keepalive if denied or unsupported', async (t) => {
+test('page exit uses beacon once, falling back to keepalive if denied, thrown or unsupported', async (t) => {
   const sent = [];
-  const beacon = (url, blob) => {
-    sent.push([url, blob]);
+  const beacon = (url, payload) => {
+    sent.push([url, payload]);
     return true;
   };
   const { window, calls } = setup(t, { navigator: { sendBeacon: beacon } });
@@ -157,13 +179,15 @@ test('page exit uses beacon once, falling back to keepalive if denied or unsuppo
   trackEvent('battle_catch');
   window.dispatch('pagehide');
   assert.equal(sent.length, 1);
-  const [url, blob] = sent[0];
-  assert.equal(url, '/api/telemetry');
-  assert.equal(blob.type, 'text/plain;charset=utf-8');
-  assert.deepEqual(JSON.parse(await blob.text()), {
-    sessionId: known,
-    events: [{ eventName: 'battle_catch' }],
-  });
+  const [url, payload] = sent[0];
+  assert.equal(url, '/api/t');
+  const decoded = JSON.parse(typeof payload === 'string' ? payload : await payload.text());
+  assert.equal(decoded.v, 2);
+  assert.equal(decoded.sid, known);
+  assert.deepEqual(
+    decoded.ev.map((e) => e[1]),
+    [LEGACY_EVENT_CODES.battle_catch],
+  );
   assert.equal(calls.length, 0);
   for (const provider of [
     { sendBeacon: () => false },
@@ -180,8 +204,13 @@ test('page exit uses beacon once, falling back to keepalive if denied or unsuppo
     trackEvent('login_ok');
     window.dispatch('pagehide');
     const call = calls.shift();
+    assert.ok(call, 'fallback keepalive fetch must be invoked');
+    assert.equal(call.url, '/api/t');
     assert.equal(call.keepalive, true);
-    assert.deepEqual(JSON.parse(call.body).events, [{ eventName: 'login_ok' }]);
+    assert.deepEqual(
+      parseBody(call).ev.map((e) => e[1]),
+      [LEGACY_EVENT_CODES.login_ok],
+    );
   }
 });
 
@@ -243,9 +272,19 @@ test('error capture deduplicates listeners, caps diagnostics and keeps a detache
   recent.pop();
   assert.equal(telemetry.getRecentClientErrors().length, 5);
   telemetry.flushTelemetry();
-  const { events: captured } = JSON.parse(calls[0].body);
+  for (let i = 0; i < 10 && calls.length === 0; i++) {
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.equal(calls.length, 1);
+  const { ev: captured } = parseBody(calls[0]);
   assert.equal(captured.length, 8);
-  assert.ok(captured.every((e) => e.eventName === 'client_error' && e.meta.buildId === 'sample-build'));
-  assert.equal(captured[0].meta.breadcrumbs.length, 15);
-  assert.equal(captured[0].meta.breadcrumbs[0].message, 'visited 7');
+  assert.ok(
+    captured.every((e) => {
+      const meta = JSON.parse(e[6]);
+      return e[1] === LEGACY_EVENT_CODES.client_error && meta.buildId === 'sample-build';
+    }),
+  );
+  const firstMeta = JSON.parse(captured[0][6]);
+  assert.equal(firstMeta.breadcrumbs.length, 15);
+  assert.equal(firstMeta.breadcrumbs[0].message, 'visited 7');
 });

@@ -45,8 +45,11 @@ import {
   validateUsername,
 } from '../shared/protocol.ts';
 import {
+  type DecodedSnapshotResult,
+  type PreDecompressedDelta,
   SNJD_FLAG_JSON_BODY,
   applyDelta,
+  applyPreDecompressedDelta,
   bytesEqual,
   computeGoCanonicalStateHashBytes,
   computeRoleFingerprintBytes,
@@ -192,7 +195,8 @@ export type UpsertSaveResult =
       authoritativeOverrides?: AuthoritativeOverrides;
     }
   | { ok: false; conflict: SaveConflictResponse }
-  | { ok: false; error: 'SLOT_RETIRED' };
+  | { ok: false; error: 'SLOT_RETIRED' }
+  | { ok: false; status: 401; error: 'SESSION_REPLACED' | 'UNAUTHORIZED' };
 
 export type BinarySaveWriteResult =
   | {
@@ -206,6 +210,7 @@ export type BinarySaveWriteResult =
       authoritativeOverrides?: AuthoritativeOverrides;
     }
   | { ok: false; status: 400; error: string; message: string }
+  | { ok: false; status: 401; error: 'SESSION_REPLACED' | 'UNAUTHORIZED' }
   | { ok: false; status: 409; conflict: SaveConflictResponse }
   | { ok: false; status: 412; error: 'SLOT_RETIRED' };
 
@@ -214,8 +219,16 @@ export interface SaveSlotBinaryRecord {
   version: number;
   updatedAt: string;
   save: SaveSlot;
-  snapshotBin: Uint8Array;
-  stateHashHex: string;
+  snapshotBin: Uint8Array | null;
+  stateHashHex: string | null;
+}
+
+export interface SaveSlotJsonRecord {
+  slotIndex: 0 | 1 | 2;
+  version: number;
+  updatedAt: string;
+  save: SaveSlot;
+  stateHash?: string;
 }
 
 export type FeedbackStatus = 'open' | 'closed';
@@ -651,10 +664,10 @@ function upsertLeaderboardScoreInDb(
     );
   try {
     rawDb
-      .prepare('DELETE FROM temp._lb_dirty WHERE user_id = ? AND slot_index = ?')
+      .prepare('DELETE FROM leaderboard_dirty WHERE user_id = ? AND slot_index = ?')
       .run(userId, slotIndex);
   } catch {
-    // Ignore when called on a raw connection without temp._lb_dirty
+    // Ignore when called on a raw connection without leaderboard_dirty
   }
 }
 
@@ -992,6 +1005,8 @@ interface SaveBinaryRow extends SaveFullRow {
   state_hash: string | null;
   last_write_id: string | null;
   last_write_hash: string | null;
+  last_write_overrides: string | null;
+  row_rev: number;
 }
 
 interface SaveSummaryCacheEntry {
@@ -1006,13 +1021,42 @@ interface SaveSummaryCacheEntry {
 
 interface HotSaveCacheEntry {
   version: number;
+  rowRev: number;
   updatedAt: string;
   stateHashHex: string;
   payloadBin: Uint8Array;
   save: SaveSlot;
+  estimatedBytes: number;
 }
 
 const SAVE_HOT_CACHE_CAP = 128;
+const SAVE_HOT_CACHE_MAX_BYTES = 16 * 1024 * 1024; // 16 MiB memory ceiling for 384m container
+const LEADERBOARD_BACKFILL_BATCH_SIZE = 50;
+
+function estimateHotSaveBytes(
+  payloadBin: Uint8Array,
+  save: SaveSlot,
+  payloadJsonByteLen?: number,
+): number {
+  const objEstimate =
+    payloadJsonByteLen !== undefined
+      ? Math.max(payloadJsonByteLen * 2, 2048)
+      : Math.max((save.party.length + save.storage.length) * 600 + 4096, payloadBin.byteLength * 4);
+  return payloadBin.byteLength + objEstimate;
+}
+
+function parseStoredOverrides(raw: string | null | undefined): AuthoritativeOverrides | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as AuthoritativeOverrides;
+    }
+  } catch {
+    // ignore corrupt stored override metadata
+  }
+  return undefined;
+}
 
 function toUint8Array(raw: unknown): Uint8Array | null {
   if (raw instanceof Uint8Array) {
@@ -1111,6 +1155,7 @@ export class AppDatabase {
     { sig: string; metrics: ExtractedTrainerMetrics | null }
   >();
   private readonly saveHotCache = new Map<string, HotSaveCacheEntry>();
+  private saveHotCacheBytes = 0;
   private lastDirtyMetricsSeq = 0;
 
   constructor(dbPath: string, now: () => number = Date.now) {
@@ -1169,7 +1214,7 @@ export class AppDatabase {
         slot_index INTEGER NOT NULL
       );
 
-      CREATE TEMP TABLE IF NOT EXISTS _lb_dirty (
+      CREATE TABLE IF NOT EXISTS leaderboard_dirty (
         user_id INTEGER NOT NULL,
         slot_index INTEGER NOT NULL,
         PRIMARY KEY (user_id, slot_index)
@@ -1180,16 +1225,12 @@ export class AppDatabase {
       BEGIN
         INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
         VALUES (NEW.user_id, NEW.slot_index);
-        INSERT OR IGNORE INTO temp._lb_dirty (user_id, slot_index)
-        VALUES (NEW.user_id, NEW.slot_index);
       END;
 
       CREATE TEMP TRIGGER IF NOT EXISTS _tr_save_metrics_upd
       AFTER UPDATE ON saves
       BEGIN
         INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
-        VALUES (NEW.user_id, NEW.slot_index);
-        INSERT OR IGNORE INTO temp._lb_dirty (user_id, slot_index)
         VALUES (NEW.user_id, NEW.slot_index);
       END;
 
@@ -1198,7 +1239,26 @@ export class AppDatabase {
       BEGIN
         INSERT INTO temp._save_metrics_dirty (user_id, slot_index)
         VALUES (OLD.user_id, OLD.slot_index);
-        INSERT OR IGNORE INTO temp._lb_dirty (user_id, slot_index)
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS tr_saves_lb_dirty_ins
+      AFTER INSERT ON saves
+      BEGIN
+        INSERT OR IGNORE INTO leaderboard_dirty (user_id, slot_index)
+        VALUES (NEW.user_id, NEW.slot_index);
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS tr_saves_lb_dirty_upd
+      AFTER UPDATE OF payload_json, version, player_name, pearls, badge_count, updated_at ON saves
+      BEGIN
+        INSERT OR IGNORE INTO leaderboard_dirty (user_id, slot_index)
+        VALUES (NEW.user_id, NEW.slot_index);
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS tr_saves_lb_dirty_del
+      AFTER DELETE ON saves
+      BEGIN
+        INSERT OR IGNORE INTO leaderboard_dirty (user_id, slot_index)
         VALUES (OLD.user_id, OLD.slot_index);
       END;
 
@@ -1365,7 +1425,7 @@ export class AppDatabase {
         ON player_mails(user_id, ref_key) WHERE user_id IS NOT NULL AND ref_key IS NOT NULL;
     `);
 
-    // Idempotent online migration for Wave 1B binary delta save dual-write columns + anti-drift trigger
+    // Idempotent online migration for Wave 1B binary delta save dual-write columns + persistent invalidation trigger
     const saveCols = this.db.prepare('PRAGMA table_info(saves)').all() as Array<{ name: string }>;
     if (!saveCols.some((c) => c.name === 'payload_bin')) {
       this.db.exec('ALTER TABLE saves ADD COLUMN payload_bin BLOB');
@@ -1379,21 +1439,52 @@ export class AppDatabase {
     if (!saveCols.some((c) => c.name === 'last_write_hash')) {
       this.db.exec('ALTER TABLE saves ADD COLUMN last_write_hash TEXT');
     }
+    if (!saveCols.some((c) => c.name === 'last_write_overrides')) {
+      this.db.exec('ALTER TABLE saves ADD COLUMN last_write_overrides TEXT');
+    }
     if (!saveCols.some((c) => c.name === 'summary_json')) {
       this.db.exec('ALTER TABLE saves ADD COLUMN summary_json TEXT');
     }
+    if (!saveCols.some((c) => c.name === 'dual_write_gen')) {
+      this.db.exec('ALTER TABLE saves ADD COLUMN dual_write_gen INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!saveCols.some((c) => c.name === 'row_rev')) {
+      this.db.exec('ALTER TABLE saves ADD COLUMN row_rev INTEGER NOT NULL DEFAULT 0');
+    }
     this.db.exec(`
-      CREATE TRIGGER IF NOT EXISTS tr_saves_invalidate_bin_on_legacy_json_update
-      AFTER UPDATE OF payload_json ON saves
-      WHEN NEW.payload_json IS NOT OLD.payload_json
-       AND NEW.payload_bin IS OLD.payload_bin
+      DROP TRIGGER IF EXISTS tr_saves_invalidate_bin_on_legacy_json_update;
+      DROP TRIGGER IF EXISTS tr_saves_invalidate_on_external_update;
+      CREATE TRIGGER tr_saves_invalidate_on_external_update
+      AFTER UPDATE OF payload_json, payload_bin, version, updated_at, player_name, server_name, map_id, starter_id, pearls, badge_count ON saves
+      WHEN NEW.dual_write_gen = OLD.dual_write_gen
+       AND (
+         NEW.payload_json IS NOT OLD.payload_json
+         OR NEW.version IS NOT OLD.version
+         OR NEW.updated_at IS NOT OLD.updated_at
+         OR NEW.player_name IS NOT OLD.player_name
+         OR NEW.server_name IS NOT OLD.server_name
+         OR NEW.map_id IS NOT OLD.map_id
+         OR NEW.starter_id IS NOT OLD.starter_id
+         OR NEW.pearls IS NOT OLD.pearls
+         OR NEW.badge_count IS NOT OLD.badge_count
+         OR (NEW.payload_bin IS NULL AND (
+              NEW.state_hash IS NOT NULL
+           OR NEW.summary_json IS NOT NULL
+           OR NEW.last_write_id IS NOT NULL
+           OR NEW.last_write_hash IS NOT NULL
+           OR NEW.last_write_overrides IS NOT NULL
+         ))
+         OR (NEW.payload_bin IS NOT OLD.payload_bin AND NEW.payload_bin IS NOT NULL)
+       )
       BEGIN
         UPDATE saves
         SET payload_bin = NULL,
             state_hash = NULL,
             last_write_id = NULL,
             last_write_hash = NULL,
-            summary_json = NULL
+            last_write_overrides = NULL,
+            summary_json = NULL,
+            row_rev = OLD.row_rev + 1
         WHERE user_id = NEW.user_id AND slot_index = NEW.slot_index;
       END;
     `);
@@ -1403,40 +1494,11 @@ export class AppDatabase {
     initQuotaSchema(this.db);
     initOpsSchema(this.db);
 
-    // Idempotent startup backfill for materialized leaderboard_scores (never mutates saves).
+    // Idempotent batched startup backfill for materialized leaderboard_scores (never mutates saves).
     this.backfillLeaderboardScores();
   }
 
   private backfillLeaderboardScores(): void {
-    const staleRows = this.db
-      .prepare(
-        `
-        SELECT
-          u.id AS user_id,
-          u.quwan_id,
-          u.display_name,
-          s.slot_index,
-          s.version,
-          s.updated_at,
-          s.payload_json
-        FROM saves s
-        JOIN users u ON u.id = s.user_id
-        LEFT JOIN leaderboard_scores l
-          ON l.user_id = s.user_id AND l.slot_index = s.slot_index
-        WHERE s.slot_index IN (0, 1, 2)
-          AND (l.user_id IS NULL OR l.save_version != s.version)
-      `,
-      )
-      .all() as Array<{
-      user_id: number;
-      quwan_id: string;
-      display_name: string;
-      slot_index: number;
-      version: number;
-      updated_at: string;
-      payload_json: string;
-    }>;
-
     const hasOrphans = this.db
       .prepare(
         `
@@ -1449,11 +1511,9 @@ export class AppDatabase {
       )
       .get();
 
-    if (staleRows.length === 0 && !hasOrphans) return;
-
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      if (hasOrphans) {
+    if (hasOrphans) {
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
         this.db.exec(`
           DELETE FROM leaderboard_scores
           WHERE NOT EXISTS (
@@ -1462,38 +1522,96 @@ export class AppDatabase {
               AND s.slot_index = leaderboard_scores.slot_index
           )
         `);
-      }
-      for (const row of staleRows) {
-        let parsed: SaveSlot | null = null;
+        this.db.exec('COMMIT');
+      } catch (err) {
         try {
-          const raw = JSON.parse(row.payload_json) as unknown;
-          if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-            parsed = raw as SaveSlot;
-          }
+          this.db.exec('ROLLBACK');
         } catch {
-          parsed = null;
+          // ignore rollback error
         }
-        if (!parsed) continue;
-        upsertLeaderboardScoreInDb(
-          this.db,
-          row.user_id,
-          row.slot_index,
-          row.version,
-          row.quwan_id,
-          row.display_name,
-          parsed,
-          row.updated_at,
-        );
+        throw err;
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      try {
-        this.db.exec('ROLLBACK');
-      } catch {
-        // ignore rollback error
-      }
-      throw err;
     }
+
+    const batchStmt = this.db.prepare(`
+      SELECT
+        u.id AS user_id,
+        u.quwan_id,
+        u.display_name,
+        s.slot_index,
+        s.version,
+        s.updated_at,
+        s.payload_json
+      FROM saves s
+      JOIN users u ON u.id = s.user_id
+      LEFT JOIN leaderboard_scores l
+        ON l.user_id = s.user_id AND l.slot_index = s.slot_index
+      WHERE s.slot_index IN (0, 1, 2)
+        AND (s.user_id > ? OR (s.user_id = ? AND s.slot_index > ?))
+        AND (l.user_id IS NULL OR l.save_version != s.version)
+      ORDER BY s.user_id ASC, s.slot_index ASC
+      LIMIT ?
+    `);
+
+    let lastUserId = -1;
+    let lastSlotIndex = -1;
+    for (;;) {
+      const batch = batchStmt.all(
+        lastUserId,
+        lastUserId,
+        lastSlotIndex,
+        LEADERBOARD_BACKFILL_BATCH_SIZE,
+      ) as Array<{
+        user_id: number;
+        quwan_id: string;
+        display_name: string;
+        slot_index: number;
+        version: number;
+        updated_at: string;
+        payload_json: string;
+      }>;
+      if (batch.length === 0) break;
+
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const row of batch) {
+          lastUserId = row.user_id;
+          lastSlotIndex = row.slot_index;
+          let parsed: SaveSlot | null = null;
+          try {
+            const raw = JSON.parse(row.payload_json) as unknown;
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+              parsed = raw as SaveSlot;
+            }
+          } catch {
+            parsed = null;
+          }
+          if (!parsed) continue;
+          upsertLeaderboardScoreInDb(
+            this.db,
+            row.user_id,
+            row.slot_index,
+            row.version,
+            row.quwan_id,
+            row.display_name,
+            parsed,
+            row.updated_at,
+          );
+        }
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // ignore rollback error
+        }
+        throw err;
+      }
+
+      if (batch.length < LEADERBOARD_BACKFILL_BATCH_SIZE) break;
+    }
+
+    this.syncDirtyLeaderboardScores();
   }
 
   getRawDb(): DatabaseSync {
@@ -1843,25 +1961,64 @@ export class AppDatabase {
     return readCount(res.changes);
   }
 
+  private checkSessionHashInTx(
+    tokenHash: string,
+    userId: number,
+  ): 'active' | 'replaced' | 'missing' {
+    const row = this.db
+      .prepare('SELECT user_id, expires_at, replaced_at FROM sessions WHERE token_hash = ? LIMIT 1')
+      .get(tokenHash) as
+      | { user_id: number; expires_at: string; replaced_at: string | null }
+      | undefined;
+    if (!row) return 'missing';
+    if (Date.parse(row.expires_at) <= this.now()) return 'missing';
+    if (row.replaced_at !== null || row.user_id !== userId) return 'replaced';
+    return 'active';
+  }
+
   private hotCacheKey(userId: number, slotIndex: number): string {
     return `${userId}:${slotIndex}`;
   }
 
+  private deleteHotSaveCache(key: string): void {
+    const prev = this.saveHotCache.get(key);
+    if (!prev) return;
+    this.saveHotCache.delete(key);
+    this.saveHotCacheBytes = Math.max(0, this.saveHotCacheBytes - prev.estimatedBytes);
+  }
+
+  getHotSaveCacheStats(): { entries: number; bytes: number; maxEntries: number; maxBytes: number } {
+    return {
+      entries: this.saveHotCache.size,
+      bytes: this.saveHotCacheBytes,
+      maxEntries: SAVE_HOT_CACHE_CAP,
+      maxBytes: SAVE_HOT_CACHE_MAX_BYTES,
+    };
+  }
+
   private setHotSaveCache(userId: number, slotIndex: 0 | 1 | 2, entry: HotSaveCacheEntry): void {
     const key = this.hotCacheKey(userId, slotIndex);
-    if (this.saveHotCache.has(key)) {
-      this.saveHotCache.delete(key);
-    } else if (this.saveHotCache.size >= SAVE_HOT_CACHE_CAP) {
+    this.deleteHotSaveCache(key);
+    if (entry.estimatedBytes > SAVE_HOT_CACHE_MAX_BYTES / 2) {
+      return;
+    }
+    while (
+      this.saveHotCache.size >= SAVE_HOT_CACHE_CAP ||
+      (this.saveHotCache.size > 0 &&
+        this.saveHotCacheBytes + entry.estimatedBytes > SAVE_HOT_CACHE_MAX_BYTES)
+    ) {
       const oldest = this.saveHotCache.keys().next().value;
-      if (oldest !== undefined) this.saveHotCache.delete(oldest);
+      if (oldest === undefined) break;
+      this.deleteHotSaveCache(oldest);
     }
     this.saveHotCache.set(key, entry);
+    this.saveHotCacheBytes += entry.estimatedBytes;
   }
 
   private getVerifiedHotSaveCache(
     userId: number,
     slotIndex: 0 | 1 | 2,
-    meta: { version: number; updated_at: string; state_hash: string | null; has_bin: number },
+    meta: { version: number; row_rev: number; updated_at: string; state_hash: string | null; has_bin: number },
   ): HotSaveCacheEntry | null {
     if (meta.has_bin !== 1 || !meta.state_hash) return null;
     const key = this.hotCacheKey(userId, slotIndex);
@@ -1869,10 +2026,11 @@ export class AppDatabase {
     if (!cached) return null;
     if (
       cached.version !== meta.version ||
+      cached.rowRev !== meta.row_rev ||
       cached.stateHashHex !== meta.state_hash ||
       cached.updatedAt !== meta.updated_at
     ) {
-      this.saveHotCache.delete(key);
+      this.deleteHotSaveCache(key);
       return null;
     }
     // Refresh LRU recency
@@ -1881,11 +2039,16 @@ export class AppDatabase {
     return cached;
   }
 
-  private loadSlotMaterialized(
+  private tryLoadSlotMaterialized(
     userId: number,
     slotIndex: 0 | 1 | 2,
-    meta: { version: number; updated_at: string; state_hash: string | null; has_bin: number },
-  ): { save: SaveSlot; snapshotBin: Uint8Array; stateHashHex: string } {
+    meta: { version: number; row_rev: number; updated_at: string; state_hash: string | null; has_bin: number },
+  ): {
+    save: SaveSlot;
+    snapshotBin: Uint8Array | null;
+    stateHashHex: string | null;
+    payloadJsonBytes?: number;
+  } {
     const hit = this.getVerifiedHotSaveCache(userId, slotIndex, meta);
     if (hit) {
       return {
@@ -1904,15 +2067,42 @@ export class AppDatabase {
     if (!row) {
       throw new Error(`Save row disappeared for ${userId}:${slotIndex}`);
     }
+    const payloadJsonBytes = Buffer.byteLength(row.payload_json, 'utf8');
     const bin = toUint8Array(row.payload_bin);
     if (bin && bin.byteLength > 0) {
       const decoded = decodeSnapshot(bin);
       const stateHashHex = row.state_hash || decoded.stateHashHex;
-      return { save: decoded.save, snapshotBin: bin, stateHashHex };
+      return { save: decoded.save, snapshotBin: bin, stateHashHex, payloadJsonBytes };
     }
     const save = JSON.parse(row.payload_json) as SaveSlot;
-    const encoded = encodeSnapshot(save);
-    return { save, snapshotBin: encoded.frame, stateHashHex: encoded.stateHashHex };
+    try {
+      const encoded = encodeSnapshot(save);
+      return {
+        save,
+        snapshotBin: encoded.frame,
+        stateHashHex: encoded.stateHashHex,
+        payloadJsonBytes,
+      };
+    } catch {
+      return { save, snapshotBin: null, stateHashHex: null, payloadJsonBytes };
+    }
+  }
+
+  private loadSlotMaterialized(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+    meta: { version: number; row_rev: number; updated_at: string; state_hash: string | null; has_bin: number },
+  ): { save: SaveSlot; snapshotBin: Uint8Array; stateHashHex: string } {
+    const loaded = this.tryLoadSlotMaterialized(userId, slotIndex, meta);
+    if (!loaded.snapshotBin || !loaded.stateHashHex) {
+      const encoded = encodeSnapshot(loaded.save);
+      return { save: loaded.save, snapshotBin: encoded.frame, stateHashHex: encoded.stateHashHex };
+    }
+    return {
+      save: loaded.save,
+      snapshotBin: loaded.snapshotBin,
+      stateHashHex: loaded.stateHashHex,
+    };
   }
 
   listSaveSlots(userId: number): SaveSlotsTuple {
@@ -2039,30 +2229,63 @@ export class AppDatabase {
     };
   }
 
-  getSaveSlotWithBinary(userId: number, slotIndex: 0 | 1 | 2): SaveSlotBinaryRecord | null {
-    const meta = this.db
+  getSaveSlotForJson(
+    userId: number,
+    slotIndex: 0 | 1 | 2,
+  ): SaveSlotJsonRecord | null {
+    const row = this.db
       .prepare(
         `
-        SELECT version, updated_at, state_hash, payload_bin IS NOT NULL AS has_bin
+        SELECT version, updated_at, payload_json, state_hash, payload_bin IS NOT NULL AS has_bin
         FROM saves
         WHERE user_id = ? AND slot_index = ?
         LIMIT 1
       `,
       )
       .get(userId, slotIndex) as
-      | { version: number; updated_at: string; state_hash: string | null; has_bin: number }
+      | (SaveFullRow & { state_hash: string | null; has_bin: number })
+      | undefined;
+
+    if (!row) {
+      return null;
+    }
+
+    const save = JSON.parse(row.payload_json) as SaveSlot;
+    return {
+      slotIndex,
+      version: row.version,
+      updatedAt: row.updated_at,
+      save,
+      ...(row.has_bin === 1 && row.state_hash ? { stateHash: row.state_hash } : {}),
+    };
+  }
+
+  getSaveSlotWithBinary(userId: number, slotIndex: 0 | 1 | 2): SaveSlotBinaryRecord | null {
+    const meta = this.db
+      .prepare(
+        `
+        SELECT version, row_rev, updated_at, state_hash, payload_bin IS NOT NULL AS has_bin
+        FROM saves
+        WHERE user_id = ? AND slot_index = ?
+        LIMIT 1
+      `,
+      )
+      .get(userId, slotIndex) as
+      | { version: number; row_rev: number; updated_at: string; state_hash: string | null; has_bin: number }
       | undefined;
 
     if (!meta) return null;
 
-    const loaded = this.loadSlotMaterialized(userId, slotIndex, meta);
-    if (meta.has_bin === 1 && meta.state_hash) {
+    const loaded = this.tryLoadSlotMaterialized(userId, slotIndex, meta);
+    if (meta.has_bin === 1 && meta.state_hash && loaded.snapshotBin && loaded.stateHashHex) {
       this.setHotSaveCache(userId, slotIndex, {
         version: meta.version,
+        rowRev: meta.row_rev,
         updatedAt: meta.updated_at,
         stateHashHex: loaded.stateHashHex,
         payloadBin: loaded.snapshotBin,
         save: loaded.save,
+        estimatedBytes: estimateHotSaveBytes(loaded.snapshotBin, loaded.save, loaded.payloadJsonBytes),
       });
     }
     return {
@@ -2112,6 +2335,7 @@ export class AppDatabase {
     save: SaveSlot,
     expectedVersion?: number,
     operation: 'put' | 'create' = 'put',
+    opts?: { sessionTokenHash?: string },
   ): UpsertSaveResult {
     const updatedAt = new Date(this.now()).toISOString();
     const playerName = save.playerName.trim().slice(0, 24) || '小精灵师';
@@ -2123,11 +2347,35 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      if (opts?.sessionTokenHash) {
+        const sessState = this.checkSessionHashInTx(opts.sessionTokenHash, userId);
+        if (sessState !== 'active') {
+          this.db.exec('ROLLBACK');
+          return {
+            ok: false,
+            status: 401,
+            error: sessState === 'replaced' ? 'SESSION_REPLACED' : 'UNAUTHORIZED',
+          };
+        }
+      }
+
       const existing = this.db
         .prepare(
-          'SELECT version, updated_at, payload_json FROM saves WHERE user_id = ? AND slot_index = ? LIMIT 1',
+          `
+          SELECT version, updated_at, payload_json, state_hash, last_write_id, last_write_hash, row_rev
+          FROM saves
+          WHERE user_id = ? AND slot_index = ?
+          LIMIT 1
+        `,
         )
-        .get(userId, slotIndex) as SaveFullRow | undefined;
+        .get(userId, slotIndex) as
+        | (SaveFullRow & {
+            state_hash: string | null;
+            last_write_id: string | null;
+            last_write_hash: string | null;
+            row_rev: number;
+          })
+        | undefined;
 
       const retired = retiredSlotVersion(this.db, userId, slotIndex);
       const stored = existing ? (JSON.parse(existing.payload_json) as SaveSlot) : null;
@@ -2154,6 +2402,9 @@ export class AppDatabase {
             error: 'VERSION_CONFLICT',
             serverVersion: existing.version,
             updatedAt: existing.updated_at,
+            ...(existing.last_write_id ? { serverWriteId: existing.last_write_id } : {}),
+            ...(existing.last_write_hash ? { serverWriteHash: existing.last_write_hash } : {}),
+            ...(existing.last_write_id && existing.state_hash ? { serverHash: existing.state_hash } : {}),
             save: stored!,
           },
         };
@@ -2164,6 +2415,7 @@ export class AppDatabase {
       const payload = enforced.save;
       const payloadJson = JSON.stringify(payload);
       const nextVersion = (existing?.version ?? retired) + 1;
+      const nextRowRev = (existing?.row_rev ?? 0) + 1;
       let payloadBin: Uint8Array | null = null;
       let stateHash: string | null = null;
       try {
@@ -2202,7 +2454,10 @@ export class AppDatabase {
                 state_hash = ?,
                 last_write_id = NULL,
                 last_write_hash = NULL,
-                summary_json = ?
+                last_write_overrides = NULL,
+                summary_json = ?,
+                dual_write_gen = dual_write_gen + 1,
+                row_rev = ?
             WHERE user_id = ? AND slot_index = ?
           `,
           )
@@ -2219,6 +2474,7 @@ export class AppDatabase {
             payloadBin,
             stateHash,
             summaryJson,
+            nextRowRev,
             userId,
             slotIndex,
           );
@@ -2229,8 +2485,8 @@ export class AppDatabase {
             INSERT INTO saves (
               user_id, slot_index, version, player_name, server_name, map_id, starter_id,
               pearls, badge_count, updated_at, payload_json, payload_bin, state_hash,
-              last_write_id, last_write_hash, summary_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)
+              last_write_id, last_write_hash, last_write_overrides, summary_json, dual_write_gen, row_rev
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 1, 1)
           `,
           )
           .run(
@@ -2257,13 +2513,15 @@ export class AppDatabase {
       if (payloadBin && stateHash) {
         this.setHotSaveCache(userId, slotIndex, {
           version: nextVersion,
+          rowRev: nextRowRev,
           updatedAt,
           stateHashHex: stateHash,
           payloadBin,
           save: payload,
+          estimatedBytes: estimateHotSaveBytes(payloadBin, payload, Buffer.byteLength(payloadJson, 'utf8')),
         });
       } else {
-        this.saveHotCache.delete(this.hotCacheKey(userId, slotIndex));
+        this.deleteHotSaveCache(this.hotCacheKey(userId, slotIndex));
       }
       return {
         ok: true,
@@ -2293,9 +2551,15 @@ export class AppDatabase {
     userId: number,
     slotIndex: 0 | 1 | 2,
     frame: Uint8Array,
-    opts: { expectedVersion?: number; clientWriteId?: string; expectedStateHash?: string } = {},
+    opts: {
+      expectedVersion?: number;
+      clientWriteId?: string;
+      expectedStateHash?: string;
+      preDecoded?: DecodedSnapshotResult;
+      sessionTokenHash?: string;
+    } = {},
   ): BinarySaveWriteResult {
-    const decoded = decodeSnapshot(frame);
+    const decoded = opts.preDecoded ?? decodeSnapshot(frame);
     const validatedRaw = validateSaveSlotPayload(decoded.save, slotIndex);
     if (!validatedRaw.ok) {
       return { ok: false, status: 400, error: 'INVALID_SAVE', message: validatedRaw.error };
@@ -2320,10 +2584,23 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      if (opts.sessionTokenHash) {
+        const sessState = this.checkSessionHashInTx(opts.sessionTokenHash, userId);
+        if (sessState !== 'active') {
+          this.db.exec('ROLLBACK');
+          return {
+            ok: false,
+            status: 401,
+            error: sessState === 'replaced' ? 'SESSION_REPLACED' : 'UNAUTHORIZED',
+          };
+        }
+      }
+
       const existing = this.db
         .prepare(
           `
-          SELECT version, updated_at, payload_json, payload_bin, state_hash, last_write_id, last_write_hash
+          SELECT version, row_rev, updated_at, payload_json, payload_bin, state_hash,
+                 last_write_id, last_write_hash, last_write_overrides
           FROM saves
           WHERE user_id = ? AND slot_index = ?
           LIMIT 1
@@ -2335,14 +2612,15 @@ export class AppDatabase {
       let stored: SaveSlot | null = null;
       let storedHashHex = '';
       if (existing) {
-        const loaded = this.loadSlotMaterialized(userId, slotIndex, {
+        const loaded = this.tryLoadSlotMaterialized(userId, slotIndex, {
           version: existing.version,
+          row_rev: existing.row_rev,
           updated_at: existing.updated_at,
           state_hash: existing.state_hash,
           has_bin: existing.payload_bin ? 1 : 0,
         });
         stored = loaded.save;
-        storedHashHex = loaded.stateHashHex;
+        storedHashHex = loaded.stateHashHex ?? '';
       }
 
       // 1. Check role identity & retired slot STRICTLY BEFORE idempotency and 409 (zero leak of new role!)
@@ -2361,6 +2639,10 @@ export class AppDatabase {
           existing.last_write_hash === incomingCanonicalHash ||
           existing.last_write_hash === decoded.stateHashHex
         ) {
+          const savedOverrides = parseStoredOverrides(existing.last_write_overrides);
+          const dedupeEnforced = savedOverrides
+            ? { restored: true, overrides: savedOverrides }
+            : enforceServerOwnedFields(candidateSave, stored);
           this.db.exec('ROLLBACK');
           return {
             ok: true,
@@ -2369,6 +2651,9 @@ export class AppDatabase {
             updatedAt: existing.updated_at,
             stateHash: storedHashHex,
             deduped: true,
+            ...(dedupeEnforced.restored
+              ? { serverOwnedRestored: true, authoritativeOverrides: dedupeEnforced.overrides }
+              : {}),
           };
         }
         this.db.exec('ROLLBACK');
@@ -2379,7 +2664,9 @@ export class AppDatabase {
             error: 'IDEMPOTENCY_CONFLICT',
             serverVersion: existing.version,
             updatedAt: existing.updated_at,
-            serverHash: storedHashHex,
+            ...(storedHashHex ? { serverHash: storedHashHex } : {}),
+            ...(existing.last_write_id ? { serverWriteId: existing.last_write_id } : {}),
+            ...(existing.last_write_hash ? { serverWriteHash: existing.last_write_hash } : {}),
             save: stored!,
           },
         };
@@ -2395,7 +2682,9 @@ export class AppDatabase {
             error: 'VERSION_CONFLICT',
             serverVersion: existing.version,
             updatedAt: existing.updated_at,
-            serverHash: storedHashHex,
+            ...(storedHashHex ? { serverHash: storedHashHex } : {}),
+            ...(existing.last_write_id ? { serverWriteId: existing.last_write_id } : {}),
+            ...(existing.last_write_hash ? { serverWriteHash: existing.last_write_hash } : {}),
             save: stored!,
           },
         };
@@ -2415,6 +2704,8 @@ export class AppDatabase {
       const finalStateHash = encoded.stateHashHex;
       const payloadJson = JSON.stringify(finalSave);
       const nextVersion = (existing?.version ?? retired) + 1;
+      const nextRowRev = (existing?.row_rev ?? 0) + 1;
+      const overridesJson = enforced.restored ? JSON.stringify(enforced.overrides) : null;
       const summaryJson = buildSaveSummaryCacheJson(
         userId,
         slotIndex,
@@ -2447,7 +2738,10 @@ export class AppDatabase {
                 state_hash = ?,
                 last_write_id = ?,
                 last_write_hash = ?,
-                summary_json = ?
+                last_write_overrides = ?,
+                summary_json = ?,
+                dual_write_gen = dual_write_gen + 1,
+                row_rev = ?
             WHERE user_id = ? AND slot_index = ?
           `,
           )
@@ -2465,7 +2759,9 @@ export class AppDatabase {
             finalStateHash,
             clientWriteId,
             clientWriteId ? incomingCanonicalHash : null,
+            clientWriteId ? overridesJson : null,
             summaryJson,
+            nextRowRev,
             userId,
             slotIndex,
           );
@@ -2476,8 +2772,8 @@ export class AppDatabase {
             INSERT INTO saves (
               user_id, slot_index, version, player_name, server_name, map_id, starter_id,
               pearls, badge_count, updated_at, payload_json, payload_bin, state_hash,
-              last_write_id, last_write_hash, summary_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              last_write_id, last_write_hash, last_write_overrides, summary_json, dual_write_gen, row_rev
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
           `,
           )
           .run(
@@ -2496,6 +2792,7 @@ export class AppDatabase {
             finalStateHash,
             clientWriteId,
             clientWriteId ? incomingCanonicalHash : null,
+            clientWriteId ? overridesJson : null,
             summaryJson,
           );
       }
@@ -2505,10 +2802,12 @@ export class AppDatabase {
 
       this.setHotSaveCache(userId, slotIndex, {
         version: nextVersion,
+        rowRev: nextRowRev,
         updatedAt,
         stateHashHex: finalStateHash,
         payloadBin: encoded.frame,
         save: finalSave,
+        estimatedBytes: estimateHotSaveBytes(encoded.frame, finalSave, Buffer.byteLength(payloadJson, 'utf8')),
       });
 
       return {
@@ -2539,9 +2838,10 @@ export class AppDatabase {
     userId: number,
     slotIndex: 0 | 1 | 2,
     frame: Uint8Array,
+    opts: { preDecompressed?: PreDecompressedDelta; sessionTokenHash?: string } = {},
   ): BinarySaveWriteResult {
     // 1. O(1) header & CRC32 validation outside SQLite write lock
-    const header = inspectDeltaHeader(frame);
+    const header = opts.preDecompressed?.header ?? inspectDeltaHeader(frame);
     if (header.slotIndex !== slotIndex) {
       return {
         ok: false,
@@ -2556,11 +2856,23 @@ export class AppDatabase {
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      if (opts.sessionTokenHash) {
+        const sessState = this.checkSessionHashInTx(opts.sessionTokenHash, userId);
+        if (sessState !== 'active') {
+          this.db.exec('ROLLBACK');
+          return {
+            ok: false,
+            status: 401,
+            error: sessState === 'replaced' ? 'SESSION_REPLACED' : 'UNAUTHORIZED',
+          };
+        }
+      }
+
       const meta = this.db
         .prepare(
           `
-          SELECT version, updated_at, state_hash, last_write_id, last_write_hash,
-                 payload_bin IS NOT NULL AS has_bin
+          SELECT version, row_rev, updated_at, state_hash, last_write_id, last_write_hash,
+                 last_write_overrides, payload_bin IS NOT NULL AS has_bin
           FROM saves
           WHERE user_id = ? AND slot_index = ?
           LIMIT 1
@@ -2569,10 +2881,12 @@ export class AppDatabase {
         .get(userId, slotIndex) as
         | {
             version: number;
+            row_rev: number;
             updated_at: string;
             state_hash: string | null;
             last_write_id: string | null;
             last_write_hash: string | null;
+            last_write_overrides: string | null;
             has_bin: number;
           }
         | undefined;
@@ -2600,6 +2914,7 @@ export class AppDatabase {
       // 3. Dual-match idempotency (clientWriteId + targetHash must BOTH match; forged payload -> 409)
       if (meta.last_write_id && meta.last_write_id === header.clientWriteIdHex) {
         if (meta.last_write_hash === header.targetHashHex) {
+          const savedOverrides = parseStoredOverrides(meta.last_write_overrides);
           this.db.exec('ROLLBACK');
           return {
             ok: true,
@@ -2608,6 +2923,9 @@ export class AppDatabase {
             updatedAt: meta.updated_at,
             stateHash: storedHashHex,
             deduped: true,
+            ...(savedOverrides
+              ? { serverOwnedRestored: true, authoritativeOverrides: savedOverrides }
+              : {}),
           };
         }
         this.db.exec('ROLLBACK');
@@ -2619,6 +2937,8 @@ export class AppDatabase {
             serverVersion: meta.version,
             updatedAt: meta.updated_at,
             serverHash: storedHashHex,
+            ...(meta.last_write_id ? { serverWriteId: meta.last_write_id } : {}),
+            ...(meta.last_write_hash ? { serverWriteHash: meta.last_write_hash } : {}),
             save: baseSave,
           },
         };
@@ -2635,6 +2955,8 @@ export class AppDatabase {
             serverVersion: meta.version,
             updatedAt: meta.updated_at,
             serverHash: storedHashHex,
+            ...(meta.last_write_id ? { serverWriteId: meta.last_write_id } : {}),
+            ...(meta.last_write_hash ? { serverWriteHash: meta.last_write_hash } : {}),
             save: baseSave,
           },
         };
@@ -2656,19 +2978,24 @@ export class AppDatabase {
             serverVersion: meta.version,
             updatedAt: meta.updated_at,
             serverHash: storedHashHex,
+            ...(meta.last_write_id ? { serverWriteId: meta.last_write_id } : {}),
+            ...(meta.last_write_hash ? { serverWriteHash: meta.last_write_hash } : {}),
             save: baseSave,
           },
         };
       }
 
       // 6. Apply delta ops + verify targetHash (throws 400 malformed/security or 422 PATCH_VERIFY_FAILED)
-      const applied = applyDelta(baseSave, frame, {
+      const deltaOpts = {
         verifyBaseHash: false,
         verifyTargetHash: true,
         enforceServerOwned: true,
         sanitizePets: true,
         baseHashBytes: storedHashBytes,
-      });
+      };
+      const applied = opts.preDecompressed
+        ? applyPreDecompressedDelta(baseSave, opts.preDecompressed, deltaOpts)
+        : applyDelta(baseSave, frame, deltaOpts);
 
       // 7. Reject immutable role identity tampering via delta ops
       if (
@@ -2698,6 +3025,10 @@ export class AppDatabase {
       const finalStateHash = encoded.stateHashHex;
       const payloadJson = JSON.stringify(finalSave);
       const nextVersion = meta.version + 1;
+      const nextRowRev = meta.row_rev + 1;
+      const overridesJson = applied.serverOwnedRestored
+        ? JSON.stringify(applied.authoritativeOverrides)
+        : null;
       const summaryJson = buildSaveSummaryCacheJson(
         userId,
         slotIndex,
@@ -2729,7 +3060,10 @@ export class AppDatabase {
               state_hash = ?,
               last_write_id = ?,
               last_write_hash = ?,
-              summary_json = ?
+              last_write_overrides = ?,
+              summary_json = ?,
+              dual_write_gen = dual_write_gen + 1,
+              row_rev = ?
           WHERE user_id = ? AND slot_index = ?
         `,
         )
@@ -2747,7 +3081,9 @@ export class AppDatabase {
           finalStateHash,
           header.clientWriteIdHex,
           header.targetHashHex,
+          overridesJson,
           summaryJson,
+          nextRowRev,
           userId,
           slotIndex,
         );
@@ -2757,10 +3093,12 @@ export class AppDatabase {
 
       this.setHotSaveCache(userId, slotIndex, {
         version: nextVersion,
+        rowRev: nextRowRev,
         updatedAt,
         stateHashHex: finalStateHash,
         payloadBin: encoded.frame,
         save: finalSave,
+        estimatedBytes: estimateHotSaveBytes(encoded.frame, finalSave, Buffer.byteLength(payloadJson, 'utf8')),
       });
 
       return {
@@ -2787,9 +3125,14 @@ export class AppDatabase {
     userId: number,
     slotIndex: 0 | 1 | 2,
     condition: { ifMatch: string } | { legacySessionHash: string },
+    opts?: { sessionTokenHash?: string },
   ): boolean {
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      if (opts?.sessionTokenHash && this.checkSessionHashInTx(opts.sessionTokenHash, userId) !== 'active') {
+        this.db.exec('ROLLBACK');
+        return false;
+      }
       const row = this.db
         .prepare('SELECT version, updated_at, payload_json FROM saves WHERE user_id = ? AND slot_index = ?')
         .get(userId, slotIndex) as SaveFullRow | undefined;
@@ -2820,13 +3163,13 @@ export class AppDatabase {
         .prepare('DELETE FROM leaderboard_scores WHERE user_id = ? AND slot_index = ?')
         .run(userId, slotIndex);
       this.db
-        .prepare('DELETE FROM temp._lb_dirty WHERE user_id = ? AND slot_index = ?')
+        .prepare('DELETE FROM leaderboard_dirty WHERE user_id = ? AND slot_index = ?')
         .run(userId, slotIndex);
       this.db
         .prepare('DELETE FROM user_timers WHERE user_id = ? AND slot_index = ?')
         .run(userId, slotIndex);
       this.db.exec('COMMIT');
-      this.saveHotCache.delete(this.hotCacheKey(userId, slotIndex));
+      this.deleteHotSaveCache(this.hotCacheKey(userId, slotIndex));
       return Number(info.changes) > 0;
     } catch (err) {
       try {
@@ -4884,6 +5227,7 @@ export class AppDatabase {
         SELECT
           slot_index,
           version,
+          row_rev,
           updated_at,
           player_name,
           pearls,
@@ -4899,6 +5243,7 @@ export class AppDatabase {
       | {
           slot_index: number;
           version: number;
+          row_rev: number;
           updated_at: string;
           player_name: string;
           pearls: number;
@@ -4910,7 +5255,7 @@ export class AppDatabase {
     if (!row) {
       return extractTrainerMetrics(null, displayName);
     }
-    const sig = `${row.version}|${row.updated_at}|${row.payload_len}|${row.player_name}|${row.pearls}|${row.badge_count}|${displayName}`;
+    const sig = `${row.version}|${row.row_rev}|${row.updated_at}|${row.payload_len}|${row.player_name}|${row.pearls}|${row.badge_count}|${displayName}`;
     return (
       this.getCachedSlotMetrics(userId, row.slot_index, displayName, sig) ??
       extractTrainerMetrics(null, displayName)
@@ -4918,11 +5263,9 @@ export class AppDatabase {
   }
 
   private syncDirtyLeaderboardScores(): void {
-    const dirty = this.db
-      .prepare('SELECT user_id, slot_index FROM temp._lb_dirty')
-      .all() as Array<{ user_id: number; slot_index: number }>;
-    if (dirty.length === 0) return;
-
+    const pickDirtyStmt = this.db.prepare(
+      'SELECT user_id, slot_index FROM leaderboard_dirty LIMIT ?',
+    );
     const loadStmt = this.db.prepare(`
       SELECT
         u.quwan_id,
@@ -4939,54 +5282,64 @@ export class AppDatabase {
       'DELETE FROM leaderboard_scores WHERE user_id = ? AND slot_index = ?',
     );
     const clearDirtyStmt = this.db.prepare(
-      'DELETE FROM temp._lb_dirty WHERE user_id = ? AND slot_index = ?',
+      'DELETE FROM leaderboard_dirty WHERE user_id = ? AND slot_index = ?',
     );
 
-    for (const pair of dirty) {
-      const { user_id: userId, slot_index: slotIndex } = pair;
-      if (slotIndex !== 0 && slotIndex !== 1 && slotIndex !== 2) {
-        delLbStmt.run(userId, slotIndex);
-        clearDirtyStmt.run(userId, slotIndex);
-        continue;
-      }
-      const row = loadStmt.get(userId, slotIndex) as
-        | {
-            quwan_id: string;
-            display_name: string;
-            version: number;
-            updated_at: string;
-            payload_json: string;
-          }
-        | undefined;
-      if (!row) {
-        delLbStmt.run(userId, slotIndex);
-        clearDirtyStmt.run(userId, slotIndex);
-        continue;
-      }
-      let parsed: SaveSlot | null = null;
-      try {
-        const raw = JSON.parse(row.payload_json) as unknown;
-        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-          parsed = raw as SaveSlot;
+    for (;;) {
+      const dirty = pickDirtyStmt.all(LEADERBOARD_BACKFILL_BATCH_SIZE) as Array<{
+        user_id: number;
+        slot_index: number;
+      }>;
+      if (dirty.length === 0) return;
+
+      for (const pair of dirty) {
+        const { user_id: userId, slot_index: slotIndex } = pair;
+        if (slotIndex !== 0 && slotIndex !== 1 && slotIndex !== 2) {
+          delLbStmt.run(userId, slotIndex);
+          clearDirtyStmt.run(userId, slotIndex);
+          continue;
         }
-      } catch {
-        parsed = null;
+        const row = loadStmt.get(userId, slotIndex) as
+          | {
+              quwan_id: string;
+              display_name: string;
+              version: number;
+              updated_at: string;
+              payload_json: string;
+            }
+          | undefined;
+        if (!row) {
+          delLbStmt.run(userId, slotIndex);
+          clearDirtyStmt.run(userId, slotIndex);
+          continue;
+        }
+        let parsed: SaveSlot | null = null;
+        try {
+          const raw = JSON.parse(row.payload_json) as unknown;
+          if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+            parsed = raw as SaveSlot;
+          }
+        } catch {
+          parsed = null;
+        }
+        if (!parsed) {
+          delLbStmt.run(userId, slotIndex);
+          clearDirtyStmt.run(userId, slotIndex);
+          continue;
+        }
+        upsertLeaderboardScoreInDb(
+          this.db,
+          userId,
+          slotIndex,
+          row.version,
+          row.quwan_id,
+          row.display_name,
+          parsed,
+          row.updated_at,
+        );
       }
-      if (!parsed) {
-        delLbStmt.run(userId, slotIndex);
-        clearDirtyStmt.run(userId, slotIndex);
-        continue;
-      }
-      upsertLeaderboardScoreInDb(
-        this.db,
-        userId,
-        slotIndex,
-        row.version,
-        row.quwan_id,
-        row.display_name,
-        parsed,
-        row.updated_at,
-      );
+
+      if (dirty.length < LEADERBOARD_BACKFILL_BATCH_SIZE) return;
     }
   }
 

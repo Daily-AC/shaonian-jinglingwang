@@ -191,7 +191,7 @@ test('AppDatabase leaderboard and friends metrics cache avoids re-parsing unchan
   db.requestFriend(u1.user.id, u2.user.quwanId);
   db.respondFriendRequest(u2.user.id, u1.user.quwanId, true);
 
-  // First call populates cache (2 parses)
+  // First call reads directly from materialized leaderboard_scores (0 JSON.parse calls!)
   const origParse = JSON.parse;
   let parseCount = 0;
   JSON.parse = (...args) => {
@@ -201,15 +201,20 @@ test('AppDatabase leaderboard and friends metrics cache avoids re-parsing unchan
   try {
     const power1 = db.getGlobalLeaderboardSnapshot('power');
     assert.equal(power1.rows.length, 2);
-    assert.equal(parseCount, 2);
+    assert.equal(parseCount, 0, 'Materialized leaderboard_scores requires 0 JSON.parse calls');
 
-    // Switching across pokedex, tower, honor, and listing friends requires ZERO JSON.parse calls!
+    // Switching across pokedex, tower, honor requires ZERO JSON.parse calls!
     parseCount = 0;
     const pokedex = db.getGlobalLeaderboardSnapshot('pokedex');
     const tower = db.getGlobalLeaderboardSnapshot('tower');
     const honor = db.getGlobalLeaderboardSnapshot('honor');
+    assert.equal(parseCount, 0, 'Materialized leaderboard tabs must do 0 JSON.parse calls');
     const friends = db.listFriends(u1.user.id, () => ({ online: false, mapId: null, serverName: null }));
-    assert.equal(parseCount, 0, 'Cached leaderboard tabs and friends list must do 0 JSON.parse calls');
+    assert.equal(parseCount, 1, 'First friends list populates friend metrics cache once');
+    parseCount = 0;
+    const friendsCached = db.listFriends(u1.user.id, () => ({ online: false, mapId: null, serverName: null }));
+    assert.equal(parseCount, 0, 'Cached friends list must do 0 JSON.parse calls');
+    assert.equal(friendsCached.friends.length, 1);
     assert.equal(pokedex.rows[0].userId, u1.user.id);
     assert.equal(pokedex.rows[0].entry.caughtCount, 3);
     assert.equal(tower.rows.length, 2);
@@ -217,7 +222,7 @@ test('AppDatabase leaderboard and friends metrics cache avoids re-parsing unchan
     assert.equal(friends.friends.length, 1);
     assert.equal(friends.friends[0].nickname, '训练师乙');
 
-    // Updating u2's save invalidates ONLY u2's slot (1 parse) and updates ranking immediately!
+    // Updating u2's save updates materialized leaderboard_scores on write (0 JSON.parse on read!)
     clock += 5_000;
     s2.caughtSpecies = ['youyalu', 'bobo', 'huobaotu', 'qiaoba', 'yaqi'];
     s2.playerName = '冠军乙';
@@ -225,7 +230,7 @@ test('AppDatabase leaderboard and friends metrics cache avoids re-parsing unchan
 
     parseCount = 0;
     const pokedex2 = db.getGlobalLeaderboardSnapshot('pokedex');
-    assert.equal(parseCount, 1, 'Only the modified save slot should be re-parsed');
+    assert.equal(parseCount, 0, 'Materialized leaderboard_scores serves updated ranking with 0 JSON.parse calls');
     assert.equal(pokedex2.rows[0].userId, u2.user.id);
     assert.equal(pokedex2.rows[0].entry.caughtCount, 5);
     assert.equal(pokedex2.rows[0].entry.nickname, '冠军乙');

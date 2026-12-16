@@ -317,14 +317,19 @@ function writePetPatchFields(w: BinWriter, mask: number, next: SpriteInstance, d
       w.str(next.nickname);
     }
   }
-  if ((mask & PET_BIT_LEVEL) !== 0) w.uvarint(Math.max(0, Math.trunc(normZero(next.level))));
+  if ((mask & PET_BIT_LEVEL) !== 0) w.uvarint(normZero(next.level), 10000);
   if ((mask & PET_BIT_EXP) !== 0) w.num(next.exp);
   if ((mask & PET_BIT_GENDER) !== 0) w.u8(next.gender === 'F' ? 1 : 0);
   if ((mask & PET_BIT_HP) !== 0) w.num(next.hp);
   if ((mask & PET_BIT_IVS) !== 0) encodeStatsVal(w, next.ivs);
   if ((mask & PET_BIT_EVS) !== 0) encodeStatsVal(w, next.evs);
   if ((mask & PET_BIT_NATURE) !== 0) dict.natures.encode(w, next.nature);
-  if ((mask & PET_BIT_CROWN) !== 0) w.u8(next.crownGrade);
+  if ((mask & PET_BIT_CROWN) !== 0) {
+    if (!Number.isInteger(next.crownGrade) || next.crownGrade < 0 || next.crownGrade > 7) {
+      throw new MalformedFrameError('VALUE_OUT_OF_RANGE', `pet.crownGrade out of range 0..7: ${String(next.crownGrade)}`, 400);
+    }
+    w.u8(next.crownGrade);
+  }
   if ((mask & PET_BIT_SHINY) !== 0) w.u8(next.isShiny ? 1 : 0);
   if ((mask & PET_BIT_DISPLAY_SPECIES) !== 0) {
     if (next.displaySpeciesId === undefined) w.u8(0);
@@ -334,23 +339,23 @@ function writePetPatchFields(w: BinWriter, mask: number, next: SpriteInstance, d
     }
   }
   if ((mask & PET_BIT_SKILL_IDS) !== 0) {
-    w.uvarint(next.skillIds.length);
+    w.uvarint(next.skillIds.length, 64);
     for (const s of next.skillIds) dict.skills.encode(w, s);
   }
   if ((mask & PET_BIT_SKILL_PPS) !== 0) {
     const keys = sortedKeys(next.skillPps as Record<string, unknown>).filter((k) => next.skillPps[k] !== undefined);
-    w.uvarint(keys.length);
+    w.uvarint(keys.length, 256);
     for (const k of keys) {
       dict.skills.encode(w, k);
       w.num(next.skillPps[k]!);
     }
   }
   if ((mask & PET_BIT_LEARNED_SKILLS) !== 0) {
-    w.uvarint(next.learnedSkillIds.length);
+    w.uvarint(next.learnedSkillIds.length, 512);
     for (const s of next.learnedSkillIds) dict.skills.encode(w, s);
   }
   if ((mask & PET_BIT_CHARMS) !== 0) {
-    w.uvarint(next.charms.length);
+    w.uvarint(next.charms.length, 32);
     for (const c of next.charms) {
       if (c === null) w.u8(0);
       else {
@@ -413,7 +418,13 @@ function applyPetPatchFields(r: BinReader, base: SpriteInstance, dict: SaveDicti
   if ((mask & PET_BIT_IVS) !== 0) pet.ivs = decodeStatsVal(r);
   if ((mask & PET_BIT_EVS) !== 0) pet.evs = decodeStatsVal(r);
   if ((mask & PET_BIT_NATURE) !== 0) pet.nature = dict.natures.decode(r, 64);
-  if ((mask & PET_BIT_CROWN) !== 0) pet.crownGrade = r.u8() as 1 | 2 | 3 | 4 | 5;
+  if ((mask & PET_BIT_CROWN) !== 0) {
+    const crown = r.u8();
+    if (crown > 7) {
+      throw new MalformedFrameError('VALUE_OUT_OF_RANGE', `pet.crownGrade out of range 0..7: ${crown}`, 400);
+    }
+    pet.crownGrade = crown as 1 | 2 | 3 | 4 | 5;
+  }
   if ((mask & PET_BIT_SHINY) !== 0) pet.isShiny = r.u8() !== 0;
   if ((mask & PET_BIT_DISPLAY_SPECIES) !== 0) {
     const p = r.u8();
@@ -603,7 +614,7 @@ function buildDeltaOpsPayload(
     emitMeta(META_IS_DEMO_MEMORY, () => w.u8(next.isDemoMemory === undefined ? 0 : next.isDemoMemory ? 2 : 1));
   }
   if (normZero(base.version) !== normZero(next.version)) {
-    emitMeta(META_VERSION, () => w.uvarint(Math.max(0, Math.trunc(next.version))));
+    emitMeta(META_VERSION, () => w.uvarint(normZero(next.version), 65535));
   }
   if (base.quwanId !== next.quwanId) emitMeta(META_QUWAN_ID, () => w.str(next.quwanId));
   if (base.createdAt !== next.createdAt) emitMeta(META_CREATED_AT, () => w.isoTime(next.createdAt));
@@ -784,16 +795,23 @@ function buildDeltaOpsPayload(
     encItem: (s: string) => void,
   ) => {
     if (canonicalEquals(a, b)) return;
+    if (b.length > MAX_CONTAINER_ITEMS) {
+      throw new MalformedFrameError(
+        'CONTAINER_LIMIT_EXCEEDED',
+        `String array field ${fieldId} length ${b.length} > ${MAX_CONTAINER_ITEMS}`,
+        400,
+      );
+    }
     const isAppend = b.length > a.length && a.every((v, i) => v === b[i]);
     w.u8(OP_STRING_ARRAY_PATCH);
     w.u8(fieldId);
     if (isAppend) {
       w.u8(0);
-      w.uvarint(b.length - a.length);
+      w.uvarint(b.length - a.length, MAX_CONTAINER_ITEMS);
       for (let i = a.length; i < b.length; i++) encItem(b[i]!);
     } else {
       w.u8(1);
-      w.uvarint(b.length);
+      w.uvarint(b.length, MAX_CONTAINER_ITEMS);
       for (const s of b) encItem(s);
     }
     opCount++;
@@ -833,7 +851,7 @@ function buildDeltaOpsPayload(
   if (!canonicalEquals(base.eggs, next.eggs)) {
     w.u8(OP_EGGS_PATCH);
     w.u8(0);
-    w.uvarint(next.eggs.length);
+    w.uvarint(next.eggs.length, MAX_CONTAINER_ITEMS);
     for (const egg of next.eggs) encodeEgg(w, egg, dict);
     opCount++;
   }
@@ -1269,6 +1287,13 @@ function applyDecodedDeltaOps(
           for (let i = 0; i < addLen; i++) set.add(dict.decodeSpecies(r));
           const delLen = r.uvarint(MAX_CONTAINER_ITEMS);
           for (let i = 0; i < delLen; i++) set.delete(dict.decodeSpecies(r));
+          if (set.size > MAX_CONTAINER_ITEMS) {
+            throw new MalformedFrameError(
+              'CONTAINER_LIMIT_EXCEEDED',
+              `Dex list size ${set.size} exceeds limit ${MAX_CONTAINER_ITEMS}`,
+              400,
+            );
+          }
           const arr = dict.canonicalizeDexList(Array.from(set));
           if (op === OP_DEX_SEEN_PATCH) next.seenSpecies = arr;
           else next.caughtSpecies = arr;
@@ -1286,6 +1311,13 @@ function applyDecodedDeltaOps(
             const k = assertSafeKey(dict.items.decode(r, 128));
             delete items[k];
           }
+          if (Object.keys(items).length > MAX_CONTAINER_ITEMS) {
+            throw new MalformedFrameError(
+              'CONTAINER_LIMIT_EXCEEDED',
+              `Items count ${Object.keys(items).length} exceeds limit ${MAX_CONTAINER_ITEMS}`,
+              400,
+            );
+          }
           break;
         }
         case OP_PET_PATCH: {
@@ -1299,7 +1331,16 @@ function applyDecodedDeltaOps(
           break;
         }
         case OP_PET_ADD: {
-          const col = getCol(r.u8());
+          const colId = r.u8();
+          const col = getCol(colId);
+          const maxColLen = colId === 0 ? 64 : MAX_CONTAINER_ITEMS;
+          if (col.length + 1 > maxColLen) {
+            throw new MalformedFrameError(
+              'CONTAINER_LIMIT_EXCEEDED',
+              `Pet collection ${colId} length ${col.length + 1} exceeds limit ${maxColLen}`,
+              400,
+            );
+          }
           const index = r.uvarint(MAX_CONTAINER_ITEMS);
           const pet = decodePet(r, dict);
           const pos = Math.min(index, col.length);
@@ -1317,13 +1358,23 @@ function applyDecodedDeltaOps(
           break;
         }
         case OP_PET_MOVE: {
-          const fromCol = getCol(r.u8());
-          const toCol = getCol(r.u8());
+          const fromColId = r.u8();
+          const toColId = r.u8();
+          const fromCol = getCol(fromColId);
+          const toCol = getCol(toColId);
           const uid = r.str(128);
           const toIndex = r.uvarint(MAX_CONTAINER_ITEMS);
           const idx = fromCol.findIndex((p) => p.uid === uid);
           if (idx < 0) {
             throw new MalformedFrameError('PET_NOT_FOUND', `PET_MOVE source uid ${uid} not found`, 422);
+          }
+          const maxToLen = toColId === 0 ? 64 : MAX_CONTAINER_ITEMS;
+          if (fromColId !== toColId && toCol.length + 1 > maxToLen) {
+            throw new MalformedFrameError(
+              'CONTAINER_LIMIT_EXCEEDED',
+              `Pet collection ${toColId} length ${toCol.length + 1} exceeds limit ${maxToLen}`,
+              400,
+            );
           }
           const [pet] = fromCol.splice(idx, 1);
           const patched = applyPetPatchFields(r, pet!, dict);
@@ -1365,7 +1416,16 @@ function applyDecodedDeltaOps(
           };
           for (let i = 0; i < len; i++) items.push(dec());
           const applyArr = (cur: string[]): string[] => {
-            if (mode === 0) return [...cur, ...items];
+            if (mode === 0) {
+              if (cur.length + items.length > MAX_CONTAINER_ITEMS) {
+                throw new MalformedFrameError(
+                  'CONTAINER_LIMIT_EXCEEDED',
+                  `String array field ${fieldId} resulting length ${cur.length + items.length} > ${MAX_CONTAINER_ITEMS}`,
+                  400,
+                );
+              }
+              return [...cur, ...items];
+            }
             if (mode === 1) return items;
             throw new MalformedFrameError('INVALID_ARR_MODE', `Invalid array mode ${mode}`, 400);
           };
@@ -1393,6 +1453,13 @@ function applyDecodedDeltaOps(
           for (let i = 0; i < delLen; i++) {
             const k = assertSafeKey(r.str(256));
             delete flags[k];
+          }
+          if (Object.keys(flags).length > MAX_CONTAINER_ITEMS) {
+            throw new MalformedFrameError(
+              'CONTAINER_LIMIT_EXCEEDED',
+              `Flags count ${Object.keys(flags).length} exceeds limit ${MAX_CONTAINER_ITEMS}`,
+              400,
+            );
           }
           break;
         }
@@ -1609,16 +1676,17 @@ export function applyDelta(
   return applyDecodedDeltaOps(baseSave, header, rawOps, opts, dict);
 }
 
-/** Async variant for browser decompression via DecompressionStream('deflate-raw'). */
-export async function applyDeltaAsync(
-  baseSave: SaveSlot,
-  deltaFrame: Uint8Array,
-  opts: ApplyDeltaOptions = {},
-): Promise<ApplyDeltaResult> {
-  const dict = opts.dict ?? getDefaultDictionary();
-  const header = inspectDeltaHeader(deltaFrame);
-  checkDeltaBaseHash(baseSave, header, opts, dict);
+export interface PreDecompressedDelta {
+  header: DeltaHeader;
+  rawOps: Uint8Array;
+}
 
+/**
+ * Inspects the 64-byte `SNJD` header and decompresses its body asynchronously
+ * (off the Node event loop via libuv thread pool / Web DecompressionStream).
+ */
+export async function decompressDeltaFrameAsync(deltaFrame: Uint8Array): Promise<PreDecompressedDelta> {
+  const header = inspectDeltaHeader(deltaFrame);
   const wireOps = deltaFrame.subarray(SNJD_HEADER_BYTES);
   let rawOps: Uint8Array;
   if ((header.flags & SNJD_FLAG_DEFLATE) !== 0) {
@@ -1633,6 +1701,26 @@ export async function applyDeltaAsync(
     }
     rawOps = wireOps;
   }
+  return { header, rawOps };
+}
 
-  return applyDecodedDeltaOps(baseSave, header, rawOps, opts, dict);
+/** Apply an already-decompressed `SNJD` delta synchronously inside a transaction lock. */
+export function applyPreDecompressedDelta(
+  baseSave: SaveSlot,
+  pre: PreDecompressedDelta,
+  opts: ApplyDeltaOptions = {},
+): ApplyDeltaResult {
+  const dict = opts.dict ?? getDefaultDictionary();
+  checkDeltaBaseHash(baseSave, pre.header, opts, dict);
+  return applyDecodedDeltaOps(baseSave, pre.header, pre.rawOps, opts, dict);
+}
+
+/** Async variant for browser decompression via DecompressionStream('deflate-raw'). */
+export async function applyDeltaAsync(
+  baseSave: SaveSlot,
+  deltaFrame: Uint8Array,
+  opts: ApplyDeltaOptions = {},
+): Promise<ApplyDeltaResult> {
+  const pre = await decompressDeltaFrameAsync(deltaFrame);
+  return applyPreDecompressedDelta(baseSave, pre, opts);
 }
