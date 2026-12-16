@@ -121,22 +121,32 @@ test('an outdated keepalive avoids a false user-facing conflict only when server
   const slot = save(22);
   let capturedWriteId = '';
   let capturedHash = '';
+  let wrappedCalls = 0;
+  const firstBinarySent = Promise.withResolvers();
+  const retryDone = Promise.withResolvers();
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
+    const callNum = ++wrappedCalls;
     const h = new Headers(init.headers);
     if (h.get('x-client-write-id')) capturedWriteId = h.get('x-client-write-id');
     if (h.get('x-state-hash')) capturedHash = h.get('x-state-hash');
-    return origFetch(url, init);
+    if (callNum === 1) firstBinarySent.resolve();
+    try {
+      return await origFetch(url, init);
+    } finally {
+      if (callNum === 2) retryDone.resolve();
+    }
   };
   const reply1 = Promise.withResolvers();
   replies.push(reply1.promise);
   const p1 = sync.flushSave(slot, { keepalive: true });
-  await settle();
+  await firstBinarySent.promise;
   reply1.resolve(conflict(slot, 5, { serverWriteId: capturedWriteId, serverWriteHash: capturedHash }));
   assert.equal(await p1, false);
   assert.equal(sync.hasConflict(), false);
   replies.push(success(6));
   sync.retryNow();
+  await retryDone.promise;
   await settle();
   assert.deepEqual(
     sent.map((c) => c.expected),

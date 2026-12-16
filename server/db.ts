@@ -2038,7 +2038,7 @@ export class AppDatabase {
     return 'active';
   }
 
-  private assertSessionHashActiveInTx(tokenHash: string | undefined, userId: number): void {
+  assertSessionHashActiveInTx(tokenHash: string | undefined, userId: number): void {
     if (!tokenHash) return;
     const state = this.checkSessionHashInTx(tokenHash, userId);
     if (state !== 'active') {

@@ -543,7 +543,7 @@ async function main() {
           v4: {
             ...loadedSave.v4,
             rift: { ...loadedSave.v4.rift, claimedMask: 999 },
-            qol: { ...loadedSave.v4.qol, camp: { lastClaimAt: 0 } },
+            qol: { ...loadedSave.v4.qol, camp: { ...loadedSave.v4.qol.camp, lastClaimAt: 0 } },
           },
         };
         const ok1 = await mgr.flushSave(tampered);
@@ -1292,7 +1292,7 @@ async function main() {
         tower: { bestFloor: 0, bestScore: 0, meta: {}, run: null },
         chain: { target: '', streak: 0, best: 0, anomalies: 0 },
         rift: { seasonId: '', bossId: '', dmg: 0, hits: 999, claimedMask: 0 }, // exceeds u8
-        qol: { speed: 1, autoSkill: false, camp: { lastClaimAt: 0 } },
+        qol: { speed: 1, autoSkill: false, camp: { lastClaimAt: 0, petUids: [], lv: 0 } },
       };
       app.db
         .getRawDb()
@@ -1390,7 +1390,7 @@ async function main() {
           tower: { bestFloor: 0, bestScore: 0, meta: {}, run: null },
           chain: { target: '', streak: 0, best: 0, anomalies: 0 },
           rift: { seasonId: '2026-S1', bossId: 'simayi', dmg: 100, hits: 256, claimedMask: 0 },
-          qol: { speed: 1, autoSkill: false, camp: { lastClaimAt: 0 } },
+          qol: { speed: 1, autoSkill: false, camp: { lastClaimAt: 0, petUids: [], lv: 0 } },
         },
       };
       assert.throws(() => encodeSnapshot(badRiftSave), /out of u8 range|integer|256/i);
@@ -2634,6 +2634,228 @@ async function main() {
       assert.equal(exactSliceHex, '0123456789abcdeffedcba9876543210');
       assert.equal(exactSliceHex, header.clientWriteIdHex);
       assert.notEqual(wrongSliceHex, exactSliceHex);
+    });
+
+    // ==================== 31. R2-Final Gap 1: quota & pvp write transactions re-verify session inside BEGIN IMMEDIATE ====================
+    await check('r2_final_gap1_quota_and_pvp_in_tx_session_recheck_zero_side_effects', async () => {
+      const acct = await registerAndCreateSlot(baseUrl, 'r2_fg1_user', 0);
+      const rawDb = app.db.getRawDb();
+      const extDb = new DatabaseSync(dbPath);
+      const origExec = rawDb.exec.bind(rawDb);
+
+      // Seed 20 reset vouchers so consume/voucher-batch would succeed if session check were skipped
+      rawDb
+        .prepare(
+          `INSERT INTO user_quota_wallets (user_id, voucher_balance, double_growth_until, updated_at)
+           VALUES (?, 20, NULL, ?)
+           ON CONFLICT(user_id) DO UPDATE SET voucher_balance = 20, updated_at = excluded.updated_at`,
+        )
+        .run(acct.user.id, new Date().toISOString());
+
+      const loginFresh = async () => {
+        const res = await fetch(`${baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier: 'r2_fg1_user', password: 'Password123!' }),
+        });
+        assert.equal(res.status, 200);
+        const data = await res.json();
+        return { Authorization: `Bearer ${data.token}` };
+      };
+
+      // Arm a one-shot hook that revokes sessions from an external connection RIGHT BEFORE BEGIN IMMEDIATE (after post-body recheckAuth already passed!)
+      const armPreWriteLockRevoke = () => {
+        let fired = false;
+        rawDb.exec = (sql) => {
+          if (!fired && typeof sql === 'string' && sql.trim().toUpperCase() === 'BEGIN IMMEDIATE') {
+            fired = true;
+            extDb
+              .prepare('UPDATE sessions SET replaced_at = ? WHERE user_id = ? AND replaced_at IS NULL')
+              .run(new Date().toISOString(), acct.user.id);
+          }
+          return origExec(sql);
+        };
+        return () => {
+          rawDb.exec = origExec;
+          return fired;
+        };
+      };
+
+      try {
+        // 1a. POST /api/quota/consume — revoke right before BEGIN IMMEDIATE -> 401 + 0 usage rows
+        const h1 = await loginFresh();
+        const disarm1 = armPreWriteLockRevoke();
+        const rConsume = await fetch(`${baseUrl}/api/quota/consume`, {
+          method: 'POST',
+          headers: { ...h1, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ activityKey: 'summon_free', count: 1 }),
+        });
+        const fired1 = disarm1();
+        assert.equal(fired1, true, 'quota/consume must enter BEGIN IMMEDIATE');
+        assert.equal(rConsume.status, 401, `quota/consume revoked before write lock MUST return 401, got ${rConsume.status}`);
+        assert.equal(
+          rawDb.prepare('SELECT COALESCE(SUM(used_count), 0) AS n FROM user_quota_usage WHERE user_id = ?').get(acct.user.id).n,
+          0,
+          'Revoked quota/consume must leave 0 usage',
+        );
+
+        // 1b. POST /api/quota/voucher/batch — revoke right before BEGIN IMMEDIATE -> 401 + vouchers still 20
+        const h2 = await loginFresh();
+        const disarm2 = armPreWriteLockRevoke();
+        const rBatch = await fetch(`${baseUrl}/api/quota/voucher/batch`, {
+          method: 'POST',
+          headers: { ...h2, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ activityKey: 'summon_free', count: 1 }),
+        });
+        const fired2 = disarm2();
+        assert.equal(fired2, true, 'quota/voucher/batch must enter BEGIN IMMEDIATE');
+        assert.equal(rBatch.status, 401, `quota/voucher/batch revoked before write lock MUST return 401, got ${rBatch.status}`);
+        assert.equal(
+          rawDb.prepare('SELECT voucher_balance FROM user_quota_wallets WHERE user_id = ?').get(acct.user.id).voucher_balance,
+          20,
+          'Revoked quota/voucher/batch must NOT deduct vouchers',
+        );
+
+        // 1c. POST /api/quota/catchup-mail/claim — revoke right before BEGIN IMMEDIATE -> 401 + unclaimed + vouchers still 20
+        const h3 = await loginFresh();
+        const disarm3 = armPreWriteLockRevoke();
+        const rCatchup = await fetch(`${baseUrl}/api/quota/catchup-mail/claim`, {
+          method: 'POST',
+          headers: { ...h3, 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        const fired3 = disarm3();
+        assert.equal(fired3, true, 'quota/catchup-mail/claim must enter BEGIN IMMEDIATE');
+        assert.equal(rCatchup.status, 401, `quota/catchup-mail/claim revoked before write lock MUST return 401, got ${rCatchup.status}`);
+        assert.equal(
+          rawDb.prepare('SELECT COUNT(*) AS n FROM user_catchup_claims WHERE user_id = ?').get(acct.user.id).n,
+          0,
+          'Revoked catchup-mail/claim must NOT grant catchup reward',
+        );
+        assert.equal(
+          rawDb.prepare('SELECT voucher_balance FROM user_quota_wallets WHERE user_id = ?').get(acct.user.id).voucher_balance,
+          20,
+        );
+
+        // 1d. PUT /api/pvp/fair-team — revoke right before BEGIN IMMEDIATE -> 401 + 0 rows in pvp_fair_teams
+        const h4 = await loginFresh();
+        const disarm4 = armPreWriteLockRevoke();
+        const rPvp = await fetch(`${baseUrl}/api/pvp/fair-team`, {
+          method: 'PUT',
+          headers: { ...h4, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            builds: [
+              {
+                speciesId: 'huoxintu',
+                gender: 'M',
+                nature: '平常',
+                evs: { hp: 252, atk: 252, def: 6, spatk: 0, spdef: 0, spd: 0 },
+                skillIds: ['zhuanao'],
+              },
+            ],
+          }),
+        });
+        const fired4 = disarm4();
+        assert.equal(fired4, true, 'pvp/fair-team must enter BEGIN IMMEDIATE');
+        assert.equal(rPvp.status, 401, `pvp/fair-team revoked before write lock MUST return 401, got ${rPvp.status}`);
+        assert.equal(
+          rawDb.prepare('SELECT COUNT(*) AS n FROM pvp_fair_teams WHERE user_id = ?').get(acct.user.id).n,
+          0,
+          'Revoked pvp/fair-team must NOT persist fair team',
+        );
+      } finally {
+        rawDb.exec = origExec;
+        extDb.close();
+      }
+    });
+
+    // ==================== 32. R2-Final Gap 2: Partial v4.rift/v4.qol.camp fields (omitting dmg/lv) rejected or restored, never zeroed ====================
+    await check('r2_final_gap2_partial_v4_rift_camp_omitting_dmg_lv_never_zeroes', async () => {
+      const acct = await registerAndCreateSlot(baseUrl, 'r2_fg2_user', 0);
+      const storedWithV4 = {
+        ...acct.save,
+        v4: {
+          ver: 1,
+          essence: 25,
+          riftCoins: 10,
+          domainShards: { fire: 3 },
+          fusion: { count: 1, pity: 0, unlockedBitset: '', recent: [] },
+          tower: { bestFloor: 4, bestScore: 300, meta: { hp: 1 }, run: null },
+          chain: { target: 'huoxintu', streak: 2, best: 5, anomalies: 0 },
+          rift: { seasonId: '2026-S1', bossId: 'simayi', dmg: 70, hits: 2, claimedMask: 5 },
+          qol: { speed: 4, autoSkill: true, camp: { lastClaimAt: 1799000555, petUids: ['p_camp_1'], lv: 4 } },
+        },
+      };
+      app.db
+        .getRawDb()
+        .prepare('UPDATE saves SET payload_json = ? WHERE user_id = ? AND slot_index = 0')
+        .run(JSON.stringify(storedWithV4), acct.user.id);
+
+      // 2a. JSON PUT keeping rift/camp objects but omitting dmg or lv MUST return 400 (never 200+zero!)
+      const omitDmg = structuredClone(storedWithV4);
+      delete omitDmg.v4.rift.dmg;
+      assert.throws(() => encodeSnapshot(omitDmg), /v4\.rift\.dmg|VALUE_OUT_OF_RANGE/, 'encodeSnapshot must reject missing v4.rift.dmg');
+      const putOmitDmg = await fetch(`${baseUrl}/api/save/0`, {
+        method: 'PUT',
+        headers: { ...acct.authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ save: omitDmg, expectedVersion: acct.version }),
+      });
+      assert.equal(putOmitDmg.status, 400, `JSON PUT omitting v4.rift.dmg MUST return 400, got ${putOmitDmg.status}`);
+      assert.equal(app.db.getSaveSlot(acct.user.id, 0).save.v4.rift.dmg, 70);
+
+      const omitLv = structuredClone(storedWithV4);
+      delete omitLv.v4.qol.camp.lv;
+      assert.throws(() => encodeSnapshot(omitLv), /v4\.qol\.camp\.lv|VALUE_OUT_OF_RANGE/, 'encodeSnapshot must reject missing v4.qol.camp.lv');
+      const putOmitLv = await fetch(`${baseUrl}/api/save/0`, {
+        method: 'PUT',
+        headers: { ...acct.authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ save: omitLv, expectedVersion: acct.version }),
+      });
+      assert.equal(putOmitLv.status, 400, `JSON PUT omitting v4.qol.camp.lv MUST return 400, got ${putOmitLv.status}`);
+      assert.equal(app.db.getSaveSlot(acct.user.id, 0).save.v4.qol.camp.lv, 4);
+
+      // 2b. Go-interop SNJD PATCH keeping rift/camp objects while deleting v4.rift.dmg and v4.qol.camp.lv MUST NEVER zero DB or client!
+      const goPartial = structuredClone(storedWithV4);
+      goPartial.pearls += 15;
+      delete goPartial.v4.rift.dmg;
+      delete goPartial.v4.qol.camp.lv;
+      const goDelta = encodeGoInteropSNJD(storedWithV4, goPartial, { expectedVersion: acct.version });
+      const patchRes = await fetch(`${baseUrl}/api/save/0`, {
+        method: 'PATCH',
+        headers: { ...acct.authHeaders, 'Content-Type': CONTENT_TYPE_DELTA_BIN },
+        body: goDelta.frame,
+      });
+      assert.ok(patchRes.status === 400 || patchRes.status === 200, `Unexpected status ${patchRes.status}`);
+      const storedAfterPatch = app.db.getSaveSlot(acct.user.id, 0).save;
+      assert.equal(storedAfterPatch.v4.rift.dmg, 70, 'Go-interop PATCH omitting dmg MUST NOT zero stored v4.rift.dmg');
+      assert.equal(storedAfterPatch.v4.qol.camp.lv, 4, 'Go-interop PATCH omitting lv MUST NOT zero stored v4.qol.camp.lv');
+      if (patchRes.status === 200) {
+        const patchBody = await patchRes.json();
+        assert.equal(patchBody.serverOwnedRestored, true);
+        assert.equal(patchBody.authoritativeOverrides?.v4Rift?.dmg, 70);
+        assert.equal(patchBody.authoritativeOverrides?.v4QolCamp?.lv, 4);
+        const merged = applyAuthoritativeOverrides(goPartial, patchBody.authoritativeOverrides);
+        assert.equal(merged.v4.rift.dmg, 70);
+        assert.equal(merged.v4.qol.camp.lv, 4);
+      }
+
+      // 2c. Direct enforceServerOwnedFields + applyAuthoritativeOverrides field-level merge fallback (including explicit undefined own keys)
+      const explicitUndef = structuredClone(storedWithV4);
+      explicitUndef.v4.rift = { seasonId: '2026-S1', bossId: 'simayi', dmg: undefined, hits: undefined, claimedMask: 0 };
+      explicitUndef.v4.qol.camp = { lastClaimAt: 0, petUids: undefined, lv: undefined };
+      const enf = enforceServerOwnedFields(explicitUndef, storedWithV4);
+      assert.equal(enf.restored, true);
+      assert.equal(enf.save.v4.rift.dmg, 70);
+      assert.equal(enf.save.v4.rift.hits, 2);
+      assert.equal(enf.save.v4.rift.claimedMask, 5);
+      assert.equal(enf.save.v4.qol.camp.lv, 4);
+      assert.deepEqual(enf.save.v4.qol.camp.petUids, ['p_camp_1']);
+      assert.equal(enf.save.v4.qol.camp.lastClaimAt, 1799000555);
+      const clientMerged = applyAuthoritativeOverrides(explicitUndef, enf.overrides);
+      assert.equal(clientMerged.v4.rift.dmg, 70);
+      assert.equal(clientMerged.v4.rift.hits, 2);
+      assert.equal(clientMerged.v4.qol.camp.lv, 4);
+      assert.deepEqual(clientMerged.v4.qol.camp.petUids, ['p_camp_1']);
     });
 
     console.log('\n=== WAVE 1B METRICS ===');

@@ -447,18 +447,31 @@ export class PvpStore {
     userId: number,
     builds: PvpFairBuildEntry[],
     nowIso?: string,
+    opts?: { assertSessionActive?: () => void },
   ): { builds: PvpFairBuildEntry[]; updatedAt: string } {
     const updatedAt = nowIso ?? new Date(this.now()).toISOString();
     const buildsJson = JSON.stringify(builds);
-    this.db
-      .prepare(
-        `INSERT INTO pvp_fair_teams (user_id, builds_json, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(user_id) DO UPDATE SET
-           builds_json = excluded.builds_json,
-           updated_at = excluded.updated_at`,
-      )
-      .run(userId, buildsJson, updatedAt);
-    return { builds, updatedAt };
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      opts?.assertSessionActive?.();
+      this.db
+        .prepare(
+          `INSERT INTO pvp_fair_teams (user_id, builds_json, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             builds_json = excluded.builds_json,
+             updated_at = excluded.updated_at`,
+        )
+        .run(userId, buildsJson, updatedAt);
+      this.db.exec('COMMIT');
+      return { builds, updatedAt };
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback failure
+      }
+      throw err;
+    }
   }
 }

@@ -301,9 +301,10 @@ export class QuotaStore {
     this.configCache = null;
   }
 
-  private runInImmediateTransaction<T>(fn: () => T): T {
+  private runInImmediateTransaction<T>(fn: () => T, assertSessionActive?: () => void): T {
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      assertSessionActive?.();
       const result = fn();
       this.db.exec('COMMIT');
       return result;
@@ -508,6 +509,7 @@ export class QuotaStore {
     count: QuotaBatchCount = 1,
     nowMs: number = this.now(),
     useVoucher = false,
+    opts?: { assertSessionActive?: () => void },
   ): QuotaConsumeResponse {
     assertValidUserId(userId);
     assertValidActivityKey(activityKey);
@@ -599,7 +601,7 @@ export class QuotaStore {
         nextResetAt: new Date(nextResetMs).toISOString(),
         resetInMs,
       };
-    });
+    }, opts?.assertSessionActive);
   }
 
   /**
@@ -612,6 +614,7 @@ export class QuotaStore {
     activityKey: QuotaActivityKey,
     count: QuotaBatchCount,
     nowMs: number = this.now(),
+    opts?: { assertSessionActive?: () => void },
   ): QuotaBatchVoucherResponse {
     assertValidUserId(userId);
     assertValidActivityKey(activityKey);
@@ -657,7 +660,7 @@ export class QuotaStore {
         voucherBalance: wallet.voucher_balance,
         activity: this.buildActivityState(activityKey, quotas, nextUsage, periodKey),
       };
-    });
+    }, opts?.assertSessionActive);
   }
 
   /** Atomically credits positive integer reset vouchers to a user wallet and returns the new balance. */
@@ -673,6 +676,7 @@ export class QuotaStore {
     userId: number,
     amount: number,
     nowMs: number = this.now(),
+    opts?: { assertSessionActive?: () => void },
   ): { voucherBalance: number } {
     assertValidUserId(userId);
     if (!Number.isInteger(amount) || amount <= 0) {
@@ -689,7 +693,7 @@ export class QuotaStore {
         );
       }
       return { voucherBalance: this.readWallet(userId).voucher_balance };
-    });
+    }, opts?.assertSessionActive);
   }
 
   private buildCatchupPayload(claim: CatchupClaimRow | undefined): S0CatchupMailPayload {
@@ -723,7 +727,11 @@ export class QuotaStore {
    * the 14-day double growth blessing. Subsequent calls return `alreadyClaimed: true`
    * with zero duplicate grants.
    */
-  claimCatchupMail(userId: number, nowMs: number = this.now()): S0CatchupClaimResponse {
+  claimCatchupMail(
+    userId: number,
+    nowMs: number = this.now(),
+    opts?: { assertSessionActive?: () => void },
+  ): S0CatchupClaimResponse {
     assertValidUserId(userId);
     const claimedAt = new Date(nowMs).toISOString();
 
@@ -793,6 +801,6 @@ export class QuotaStore {
         voucherBalance: walletAfter.voucher_balance,
         doubleGrowthUntil: walletAfter.double_growth_until,
       };
-    });
+    }, opts?.assertSessionActive);
   }
 }

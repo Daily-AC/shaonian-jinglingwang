@@ -28,6 +28,8 @@ export interface QuotaRouteDeps {
   getAuthUserId: (req: http.IncomingMessage) => number | null;
   /** Optional post-body session re-verifier (writes 401 and returns false if session changed/revoked mid-upload). */
   recheckAuth?: (req: http.IncomingMessage, res: http.ServerResponse, initialUserId: number) => boolean;
+  /** Optional in-transaction session guard called inside SQLite `BEGIN IMMEDIATE` before any write. */
+  assertSessionInTx?: (req: http.IncomingMessage, userId: number) => void;
   /**
    * Admin authorization predicate for `/api/admin/config/quotas`.
    * Defaults to fail-closed `isAuthorizedQuotaAdmin` (SHA-256 + `timingSafeEqual` on `SNJLW_ADMIN_TOKEN`).
@@ -178,6 +180,17 @@ function sendQuotaError(sendJson: QuotaJsonSender, res: http.ServerResponse, err
     sendJson(res, err.status, { error: err.code, message: err.message });
     return;
   }
+  if (err instanceof Error && err.name === 'SessionAuthError') {
+    const code = (err as { code?: string }).code === 'SESSION_REPLACED' ? 'SESSION_REPLACED' : 'UNAUTHORIZED';
+    sendJson(res, 401, {
+      error: code,
+      message:
+        code === 'SESSION_REPLACED'
+          ? '你的账号已在另一处登录，当前连接已断开'
+          : '请先登录账号',
+    });
+    return;
+  }
   sendJson(res, 500, { error: 'INTERNAL_ERROR', message: '服务暂时开小差了，请稍后再试' });
 }
 
@@ -262,7 +275,12 @@ export function createQuotaRouteHandler(deps: QuotaRouteDeps): QuotaRouteHandler
           return true;
         }
         const useVoucher = body.useVoucher === true;
-        const result = store.consumeQuota(userId, body.activityKey, count, now(), useVoucher);
+        const assertSessionActive = deps.assertSessionInTx
+          ? () => deps.assertSessionInTx!(req, userId)
+          : undefined;
+        const result = store.consumeQuota(userId, body.activityKey, count, now(), useVoucher, {
+          assertSessionActive,
+        });
         sendJson(res, 200, result);
       } catch (err) {
         sendQuotaError(sendJson, res, err);
@@ -296,7 +314,12 @@ export function createQuotaRouteHandler(deps: QuotaRouteDeps): QuotaRouteHandler
           sendJson(res, 400, { error: 'INVALID_COUNT', message: '批量使用重置券仅支持 1、10 或 50 次' });
           return true;
         }
-        const result = store.consumeVoucherBatch(userId, body.activityKey, body.count, now());
+        const assertSessionActive = deps.assertSessionInTx
+          ? () => deps.assertSessionInTx!(req, userId)
+          : undefined;
+        const result = store.consumeVoucherBatch(userId, body.activityKey, body.count, now(), {
+          assertSessionActive,
+        });
         sendJson(res, 200, result);
       } catch (err) {
         sendQuotaError(sendJson, res, err);
@@ -341,7 +364,10 @@ export function createQuotaRouteHandler(deps: QuotaRouteDeps): QuotaRouteHandler
           sendJson(res, 401, { error: 'UNAUTHORIZED', message: '请先登录账号' });
           return true;
         }
-        sendJson(res, 200, store.claimCatchupMail(userId, now()));
+        const assertSessionActive = deps.assertSessionInTx
+          ? () => deps.assertSessionInTx!(req, userId)
+          : undefined;
+        sendJson(res, 200, store.claimCatchupMail(userId, now(), { assertSessionActive }));
       } catch (err) {
         sendQuotaError(sendJson, res, err);
       }

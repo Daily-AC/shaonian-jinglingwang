@@ -1287,6 +1287,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
     isAdmin: isAuthorizedAdmin,
     getAuthUserId: (req) => db.getSessionUser(extractAuthToken(req))?.id ?? null,
     recheckAuth: (req, res, initialUserId) => Boolean(recheckActiveSession(req, res, initialUserId)),
+    assertSessionInTx: (req, userId) => assertSessionActiveInTxForReq(req, userId),
   });
 
   const actionsEngine = new AuthoritativeActionsEngine({
@@ -1609,6 +1610,18 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
   const extractSessionTokenHash = (req: http.IncomingMessage): string | undefined => {
     const rawToken = extractAuthToken(req);
     return rawToken ? hashSessionToken(rawToken) : undefined;
+  };
+
+  const assertSessionActiveInTxForReq = (req: http.IncomingMessage, userId: number): void => {
+    const expectedAcct = req.headers['x-page-account'];
+    if (expectedAcct !== undefined && String(userId) !== expectedAcct) {
+      throw new SessionAuthError('SESSION_REPLACED');
+    }
+    const tokenHash = extractSessionTokenHash(req);
+    if (!tokenHash) {
+      throw new SessionAuthError('UNAUTHORIZED');
+    }
+    db.assertSessionHashActiveInTx(tokenHash, userId);
   };
 
   const handleActionsRoute = createActionsRouteHandler({
@@ -3650,6 +3663,7 @@ export function createAppServer(options: AppServerOptions = {}): AppServerInstan
         roomManager: pvpRooms,
         resolveCurrentUserId: (r) => db.getSessionUser(extractAuthToken(r))?.id ?? null,
         recheckAuth: (r, s, initialUserId) => Boolean(recheckActiveSession(r, s, initialUserId)),
+        assertSessionInTx: assertSessionActiveInTxForReq,
       })
     ) {
       return;

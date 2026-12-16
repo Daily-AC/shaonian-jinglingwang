@@ -1355,13 +1355,19 @@ export function encodeV4(w: BinWriter, v4: V4SaveExtension, dict: SaveDictionary
 
   reqObj(v4.rift, 'v4.rift');
   const ri = v4.rift;
+  if (typeof ri.seasonId !== 'string') {
+    throw new MalformedFrameError('INVALID_STRING', `v4.rift.seasonId must be string, got ${String(ri.seasonId)}`, 400);
+  }
+  if (typeof ri.bossId !== 'string') {
+    throw new MalformedFrameError('INVALID_STRING', `v4.rift.bossId must be string, got ${String(ri.bossId)}`, 400);
+  }
   const riExtras = extractUnknownKeys(ri, new Set(['seasonId', 'bossId', 'dmg', 'hits', 'claimedMask']));
   w.u8(riExtras ? 1 : 0);
-  w.str(ri.seasonId ?? '', 64);
-  dict.encodeSpecies(w, ri.bossId ?? '');
-  w.uvarint(reqUInt(ri.dmg, Number.MAX_SAFE_INTEGER, 'v4.rift.dmg', 0));
-  w.u8(reqUInt(ri.hits, 255, 'v4.rift.hits', 0));
-  w.u16(reqUInt(ri.claimedMask, 65535, 'v4.rift.claimedMask', 0));
+  w.str(ri.seasonId, 64);
+  dict.encodeSpecies(w, ri.bossId);
+  w.uvarint(reqUInt(ri.dmg, Number.MAX_SAFE_INTEGER, 'v4.rift.dmg'));
+  w.u8(reqUInt(ri.hits, 255, 'v4.rift.hits'));
+  w.u16(reqUInt(ri.claimedMask, 65535, 'v4.rift.claimedMask'));
   if (riExtras) encodeStringMap(w, riExtras);
 
   reqObj(v4.qol, 'v4.qol');
@@ -1375,11 +1381,16 @@ export function encodeV4(w: BinWriter, v4: V4SaveExtension, dict: SaveDictionary
   const speedCode = rawSpeed === 8 ? 3 : rawSpeed === 4 ? 2 : rawSpeed === 2 ? 1 : 0;
   const campExtras = extractUnknownKeys(ql.camp, new Set(['lastClaimAt', 'petUids', 'lv']));
   w.u8(speedCode | (ql.autoSkill ? 4 : 0) | (qlExtras ? 8 : 0) | (campExtras ? 16 : 0));
-  w.uvarint(reqUInt(ql.camp.lastClaimAt, Number.MAX_SAFE_INTEGER, 'v4.qol.camp.lastClaimAt', 0));
-  const petUids = reqArr<string>(ql.camp.petUids, 32, 'v4.qol.camp.petUids', true);
+  w.uvarint(reqUInt(ql.camp.lastClaimAt, Number.MAX_SAFE_INTEGER, 'v4.qol.camp.lastClaimAt'));
+  const petUids = reqArr<string>(ql.camp.petUids, 32, 'v4.qol.camp.petUids', false);
   w.uvarint(petUids.length, 32);
-  for (const uid of petUids) w.str(uid, 128);
-  w.u8(reqUInt(ql.camp.lv, 255, 'v4.qol.camp.lv', 0));
+  for (const uid of petUids) {
+    if (typeof uid !== 'string') {
+      throw new MalformedFrameError('INVALID_STRING', `v4.qol.camp.petUids element must be string, got ${String(uid)}`, 400);
+    }
+    w.str(uid, 128);
+  }
+  w.u8(reqUInt(ql.camp.lv, 255, 'v4.qol.camp.lv'));
   if (campExtras) encodeStringMap(w, campExtras);
   if (qlExtras) encodeStringMap(w, qlExtras);
 
@@ -2171,10 +2182,34 @@ export function enforceServerOwnedFields(
         overrides.v4RiftClaimedMask = storedMask;
         v4Changed = true;
       }
-    } else if (nextV4.rift.claimedMask !== storedMask) {
-      nextV4 = { ...nextV4, rift: { ...nextV4.rift, claimedMask: storedMask } };
-      overrides.v4RiftClaimedMask = storedMask;
-      v4Changed = true;
+    } else {
+      const storedRift = isPlainObject(stored?.v4?.rift) ? stored!.v4!.rift : null;
+      const curRift = nextV4.rift;
+      const missingRiftField =
+        storedRift !== null &&
+        (curRift.seasonId === undefined ||
+          curRift.bossId === undefined ||
+          curRift.dmg === undefined ||
+          curRift.hits === undefined ||
+          curRift.claimedMask === undefined);
+      if (missingRiftField) {
+        const mergedRift: V4SaveExtension['rift'] = {
+          ...curRift,
+          seasonId: curRift.seasonId === undefined ? storedRift.seasonId : curRift.seasonId,
+          bossId: curRift.bossId === undefined ? storedRift.bossId : curRift.bossId,
+          dmg: curRift.dmg === undefined ? storedRift.dmg : curRift.dmg,
+          hits: curRift.hits === undefined ? storedRift.hits : curRift.hits,
+          claimedMask: storedMask,
+        };
+        nextV4 = { ...nextV4, rift: mergedRift };
+        overrides.v4Rift = safeClone(mergedRift);
+        overrides.v4RiftClaimedMask = storedMask;
+        v4Changed = true;
+      } else if (curRift.claimedMask !== storedMask) {
+        nextV4 = { ...nextV4, rift: { ...curRift, claimedMask: storedMask } };
+        overrides.v4RiftClaimedMask = storedMask;
+        v4Changed = true;
+      }
     }
 
     if (!isPlainObject(nextV4.qol)) {
@@ -2215,13 +2250,36 @@ export function enforceServerOwnedFields(
         overrides.v4QolCampLastClaimAt = storedCampTs;
         v4Changed = true;
       }
-    } else if (nextV4.qol.camp.lastClaimAt !== storedCampTs) {
-      nextV4 = {
-        ...nextV4,
-        qol: { ...nextV4.qol, camp: { ...nextV4.qol.camp, lastClaimAt: storedCampTs } },
-      };
-      overrides.v4QolCampLastClaimAt = storedCampTs;
-      v4Changed = true;
+    } else {
+      const storedCamp = isPlainObject(stored?.v4?.qol?.camp) ? stored!.v4!.qol!.camp : null;
+      const curCamp = nextV4.qol.camp;
+      const missingCampField =
+        storedCamp !== null &&
+        (curCamp.lastClaimAt === undefined ||
+          curCamp.petUids === undefined ||
+          curCamp.lv === undefined);
+      if (missingCampField) {
+        const mergedCamp: V4SaveExtension['qol']['camp'] = {
+          ...curCamp,
+          lastClaimAt: storedCampTs,
+          petUids: curCamp.petUids === undefined ? safeClone(storedCamp.petUids) : curCamp.petUids,
+          lv: curCamp.lv === undefined ? storedCamp.lv : curCamp.lv,
+        };
+        nextV4 = {
+          ...nextV4,
+          qol: { ...nextV4.qol, camp: mergedCamp },
+        };
+        overrides.v4QolCamp = safeClone(mergedCamp);
+        overrides.v4QolCampLastClaimAt = storedCampTs;
+        v4Changed = true;
+      } else if (curCamp.lastClaimAt !== storedCampTs) {
+        nextV4 = {
+          ...nextV4,
+          qol: { ...nextV4.qol, camp: { ...curCamp, lastClaimAt: storedCampTs } },
+        };
+        overrides.v4QolCampLastClaimAt = storedCampTs;
+        v4Changed = true;
+      }
     }
 
     if (v4Changed) {
@@ -2280,8 +2338,21 @@ export function applyAuthoritativeOverrides(
       if (!isPlainObject(nextV4.rift)) {
         nextV4 = { ...nextV4, rift: safeClone(restoredRift) };
       } else {
-        const mergedMask = overrides.v4RiftClaimedMask ?? restoredRift.claimedMask;
-        nextV4 = { ...nextV4, rift: { ...safeClone(restoredRift), ...nextV4.rift, claimedMask: mergedMask } };
+        const curRift = nextV4.rift;
+        const baseRift = safeClone(restoredRift);
+        const mergedMask = overrides.v4RiftClaimedMask ?? baseRift.claimedMask;
+        nextV4 = {
+          ...nextV4,
+          rift: {
+            ...baseRift,
+            ...curRift,
+            seasonId: curRift.seasonId === undefined ? baseRift.seasonId : curRift.seasonId,
+            bossId: curRift.bossId === undefined ? baseRift.bossId : curRift.bossId,
+            dmg: curRift.dmg === undefined ? baseRift.dmg : curRift.dmg,
+            hits: curRift.hits === undefined ? baseRift.hits : curRift.hits,
+            claimedMask: mergedMask,
+          },
+        };
       }
     } else if (overrides.v4RiftClaimedMask !== undefined && isPlainObject(nextV4.rift)) {
       nextV4 = { ...nextV4, rift: { ...nextV4.rift, claimedMask: overrides.v4RiftClaimedMask } };
@@ -2305,12 +2376,20 @@ export function applyAuthoritativeOverrides(
         if (!isPlainObject(nextV4.qol.camp)) {
           nextV4 = { ...nextV4, qol: { ...nextV4.qol, camp: safeClone(restoredCamp) } };
         } else {
-          const mergedTs = overrides.v4QolCampLastClaimAt ?? restoredCamp.lastClaimAt;
+          const curCamp = nextV4.qol.camp;
+          const baseCamp = safeClone(restoredCamp);
+          const mergedTs = overrides.v4QolCampLastClaimAt ?? baseCamp.lastClaimAt;
           nextV4 = {
             ...nextV4,
             qol: {
               ...nextV4.qol,
-              camp: { ...safeClone(restoredCamp), ...nextV4.qol.camp, lastClaimAt: mergedTs },
+              camp: {
+                ...baseCamp,
+                ...curCamp,
+                lastClaimAt: mergedTs,
+                petUids: curCamp.petUids === undefined ? baseCamp.petUids : curCamp.petUids,
+                lv: curCamp.lv === undefined ? baseCamp.lv : curCamp.lv,
+              },
             },
           };
         }

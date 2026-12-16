@@ -952,14 +952,20 @@ function validateV4Extension(v4: unknown): string | null {
   }
 
   if (!isPlainRecord(v4.rift)) return 'v4.rift 缺失或结构无效';
-  if (v4.rift.dmg !== undefined && !isIntInRange(v4.rift.dmg, 0, Number.MAX_SAFE_INTEGER)) {
-    return 'v4.rift.dmg 数值越界';
+  if (typeof v4.rift.seasonId !== 'string' || v4.rift.seasonId.length > 64) {
+    return 'v4.rift.seasonId 缺失或格式无效';
   }
-  if (v4.rift.hits !== undefined && !isIntInRange(v4.rift.hits, 0, 255)) {
-    return 'v4.rift.hits 数值越界';
+  if (typeof v4.rift.bossId !== 'string' || v4.rift.bossId.length > 128) {
+    return 'v4.rift.bossId 缺失或格式无效';
   }
-  if (v4.rift.claimedMask !== undefined && !isIntInRange(v4.rift.claimedMask, 0, 65535)) {
-    return 'v4.rift.claimedMask 数值越界';
+  if (!isIntInRange(v4.rift.dmg, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4.rift.dmg 缺失或数值越界';
+  }
+  if (!isIntInRange(v4.rift.hits, 0, 255)) {
+    return 'v4.rift.hits 缺失或数值越界';
+  }
+  if (!isIntInRange(v4.rift.claimedMask, 0, 65535)) {
+    return 'v4.rift.claimedMask 缺失或数值越界';
   }
 
   if (!isPlainRecord(v4.qol)) return 'v4.qol 缺失或结构无效';
@@ -973,23 +979,18 @@ function validateV4Extension(v4: unknown): string | null {
     return 'v4.qol.speed 数值无效';
   }
   if (!isPlainRecord(v4.qol.camp)) return 'v4.qol.camp 缺失或结构无效';
+  if (!isIntInRange(v4.qol.camp.lastClaimAt, 0, Number.MAX_SAFE_INTEGER)) {
+    return 'v4.qol.camp.lastClaimAt 缺失或数值越界';
+  }
   if (
-    v4.qol.camp.lastClaimAt !== undefined &&
-    !isIntInRange(v4.qol.camp.lastClaimAt, 0, Number.MAX_SAFE_INTEGER)
+    !Array.isArray(v4.qol.camp.petUids) ||
+    v4.qol.camp.petUids.length > 32 ||
+    !v4.qol.camp.petUids.every((u) => typeof u === 'string' && u.length <= 128)
   ) {
-    return 'v4.qol.camp.lastClaimAt 数值越界';
+    return 'v4.qol.camp.petUids 缺失、超限或格式无效';
   }
-  if (v4.qol.camp.petUids !== undefined) {
-    if (
-      !Array.isArray(v4.qol.camp.petUids) ||
-      v4.qol.camp.petUids.length > 32 ||
-      !v4.qol.camp.petUids.every((u) => typeof u === 'string')
-    ) {
-      return 'v4.qol.camp.petUids 超限或格式无效';
-    }
-  }
-  if (v4.qol.camp.lv !== undefined && !isIntInRange(v4.qol.camp.lv, 0, 255)) {
-    return 'v4.qol.camp.lv 数值越界';
+  if (!isIntInRange(v4.qol.camp.lv, 0, 255)) {
+    return 'v4.qol.camp.lv 缺失或数值越界';
   }
 
   return null;

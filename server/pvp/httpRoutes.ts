@@ -12,6 +12,7 @@ export interface PvpHttpRouteOptions {
   roomManager?: PvpRoomManager;
   resolveCurrentUserId?: (req: http.IncomingMessage) => number | null;
   recheckAuth?: (req: http.IncomingMessage, res: http.ServerResponse, initialUserId: number) => boolean;
+  assertSessionInTx?: (req: http.IncomingMessage, userId: number) => void;
 }
 
 class PvpPayloadTooLargeError extends Error {
@@ -226,7 +227,27 @@ export async function handlePvpHttpRequest(
       ...(pet.displaySpeciesId ? { displaySpeciesId: pet.displaySpeciesId } : {}),
     }));
 
-    const saved = store.saveFairTeam(userId, sanitizedBuilds);
+    let saved: { builds: PvpFairBuildEntry[]; updatedAt: string };
+    try {
+      saved = store.saveFairTeam(userId, sanitizedBuilds, undefined, {
+        assertSessionActive: options?.assertSessionInTx
+          ? () => options.assertSessionInTx!(req, userId)
+          : undefined,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'SessionAuthError') {
+        const code = (err as { code?: string }).code === 'SESSION_REPLACED' ? 'SESSION_REPLACED' : 'UNAUTHORIZED';
+        sendJson(res, 401, {
+          error: code,
+          message:
+            code === 'SESSION_REPLACED'
+              ? '你的账号已在另一处登录，当前连接已断开'
+              : '请先登录账号',
+        });
+        return true;
+      }
+      throw err;
+    }
     sendJson(res, 200, {
       ok: true,
       builds: saved.builds,
