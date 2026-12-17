@@ -1,6 +1,7 @@
 import type { GymArchiveEntry, GymDef, MapDef, MapId, NpcKey, PortalDef } from './types.ts';
 import { ARENAS, hasIslandFile, ISLAND_IDS, type IslandId, LEADERS, SEALS } from './exp1Assets.ts';
 import { AWAKENINGS } from './exp1Species.ts';
+import { GROUND, worldPoint } from './exp1Layout.ts';
 import { WINDMILL_ARENA } from './scenery.ts';
 
 export const TOUR_BADGES = [
@@ -55,7 +56,7 @@ export const SITES: Record<IslandId, Site> = {
   route19: [
     '19号公路',
     8,
-    0,
+    3,
     81,
     24,
     'route15',
@@ -90,7 +91,7 @@ export const SITES: Record<IslandId, Site> = {
   route21: ['21号公路', 10, 3, 64, 81, 'eco_ice', 'xueweishi', 'orig_078', 'orig_196', 'orig_197', 'kelebing', 'bingka'],
   feixue: ['飞雪市', 10, 3, 50, 78, 'eco_ice'],
   feixue_suburb: ['飞雪近郊', 10, 3, 50, 59, 'shenshou', 'xueweishi', 'chenjinghu'],
-  route22: ['22号公路', 11, 2, 35, 81, 'eco_bamboo', 'orig_081', 'orig_080', 'jixiewuduxie', 'duyuer'],
+  route22: ['22号公路', 11, 3, 35, 81, 'eco_bamboo', 'orig_081', 'orig_080', 'jixiewuduxie', 'duyuer'],
   longdong: ['龙东市', 11, 2, 20, 75, 'qijie'],
 };
 export function isIsland(id: MapId): id is IslandId {
@@ -183,6 +184,9 @@ export function islandMaps(legacy: MapDef[], gyms: GymDef[]): MapDef[] {
     const level = 35 + (rank - 5) * 4;
     const path = 'maps/map_' + id + '.jpg';
     const road = ROAD_NAMES[id];
+    const [spawn, host, , outline, patrol] = GROUND[id];
+    const xs = outline.map(([x]) => x);
+    const ys = outline.map(([, y]) => y);
     return {
       id,
       name,
@@ -193,8 +197,12 @@ export function islandMaps(legacy: MapDef[], gyms: GymDef[]): MapDef[] {
       terrain: (['tech', 'sand', 'wood', 'ice'] as const)[biome],
       weather: biome === 3 ? 'snow' : 'clear',
       ambience: (['sparks', 'sunmotes', 'bamboo', 'snow'] as const)[biome],
-      walkBounds: { minX: 78, maxX: 882, minY: 250, maxY: 450 },
-      spawnPoint: { x: 480, y: 419 },
+      walkBounds: {
+        minX: Math.min(...xs), maxX: Math.max(...xs),
+        minY: Math.min(...ys), maxY: Math.max(...ys),
+        polygon: outline.map(worldPoint),
+      },
+      spawnPoint: worldPoint(spawn),
       worldMapPos: { x, y },
       showOnWorldMap: true,
       worldMapCategory: interior ? 'gym' : wild ? 'route' : 'town',
@@ -204,8 +212,7 @@ export function islandMaps(legacy: MapDef[], gyms: GymDef[]): MapDef[] {
           name: gym.leaderName,
           title: gym.name,
           npcKey: gym.npcKey,
-          x: 480,
-          y: 304,
+          ...worldPoint(host!),
           action: 'gym',
           gymId: gym.id,
           quote: gym.quote,
@@ -217,15 +224,15 @@ export function islandMaps(legacy: MapDef[], gyms: GymDef[]): MapDef[] {
           name: id === 'route19' ? '张博士' : '巡路员',
           title: road,
           npcKey: id === 'route19' ? 'drzhang' : 'allen',
-          x: 480,
-          y: 304,
+          ...worldPoint(host!),
           action: 'island',
           quote: road,
           lines: [],
         }]
         : [],
       portals: [],
-      maxVisibleWild: wild ? 4 : 0,
+      wildAnchors: patrol?.map(worldPoint),
+      maxVisibleWild: patrol?.length ?? 0,
       wildSpawns: pool.map((speciesId) => ({
         speciesId,
         weight: 10,
@@ -243,8 +250,7 @@ export function islandMaps(legacy: MapDef[], gyms: GymDef[]): MapDef[] {
       id: 'tour_' + from + '_' + targetMap,
       label: dest.name.split(' · ').pop()!,
       kind: targetMap.startsWith('gym_') ? 'gym' : 'warp',
-      x: from === 'gym_steel' ? 352 : from === 'shenshou' ? 675 : [125, 762, 697][index]!,
-      y: from === 'gym_steel' ? 421 : index === 2 ? 280 : from === 'shenshou' ? 416 : index === 1 ? 373 : 416,
+      ...worldPoint(isIsland(from) ? GROUND[from][2][index]! : from === 'gym_steel' ? [352,421] : [675,416]),
       radius: 32,
       color: '#ffc143',
       targetMap,

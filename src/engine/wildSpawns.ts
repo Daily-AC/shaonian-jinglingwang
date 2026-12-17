@@ -401,10 +401,11 @@ export function resolveWildSpawnAnchors(
   for (let slotIndex = 0; slotIndex < totalSlots; slotIndex += 1) {
     const def = chosen[slotIndex];
     const yFactor = DEFAULT_WILD_Y_FACTORS[slotIndex % DEFAULT_WILD_Y_FACTORS.length];
+    const anchor = map.wildAnchors?.[slotIndex] ?? def.anchor;
     const rawX =
-      def.anchor?.x ??
+      anchor?.x ??
       map.walkBounds.minX + ((slotIndex + 0.5) / Math.max(1, totalSlots)) * spanX;
-    const rawY = def.anchor?.y ?? map.walkBounds.minY + spanY * yFactor;
+    const rawY = anchor?.y ?? map.walkBounds.minY + spanY * yFactor;
     const safe = pickClearWildAnchor(rawX, rawY, map, zones);
     zones.push(wildPairZone(map.id, safe.x, safe.y));
     out.push({ speciesId: def.speciesId, x: safe.x, y: safe.y });

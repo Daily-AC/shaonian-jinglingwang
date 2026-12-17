@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MAPS } from '../../data/world.ts';
 import { AWAKENINGS } from '../../data/exp1Species.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
 import { eligible, sequenceFor } from '../../engine/islandTour.ts';
@@ -12,6 +13,7 @@ export function MegaAwakeningV2({ save, busy, submit }: TourPanel) {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState(false);
   const [base, mega] = AWAKENINGS[index]!;
+  const evolved = getSpecies(mega);
   const partner = save.party.find((p) => eligible(save, p.uid) === index);
   const seq = sequenceFor(index);
   const notes = ['日', '月', '星'];
@@ -41,7 +43,7 @@ export function MegaAwakeningV2({ save, busy, submit }: TourPanel) {
     <div className='tour-split'>
       <div
         className='tour-portrait tour-lab'
-        style={{ backgroundImage: 'url(' + assetUrl('./assets/maps/map_gym_steel.jpg') + ')' }}
+        style={{ backgroundImage: 'url(' + assetUrl(MAPS.route19.bgImage) + ')' }}
       >
         <img src={assetUrl('./assets/npcs/drzhang.png')} alt='张博士' />
         <strong>张博士 · 19号公路</strong>
@@ -52,8 +54,10 @@ export function MegaAwakeningV2({ save, busy, submit }: TourPanel) {
           第 {index + 1} 馆 · {getSpecies(base).name}
           <button disabled={busy} aria-label='后一馆' onClick={() => choose(index + 1)}>›</button>
         </div>
-        <img className='tour-ace' alt={getSpecies(mega).name} src={assetUrl(getSpriteAssetPath(mega))} />
-        <b>{success ? '觉醒成功！' : '超进化 · '}{getSpecies(mega).name}</b>
+        <img className='tour-ace' alt={evolved.name} src={assetUrl(getSpriteAssetPath(mega))} />
+        <b>{success ? '觉醒成功！' : '超进化 · '}{evolved.name}
+          <span className={'tour-tier tour-tier-' + evolved.starTier.metal}>{evolved.starTier.label}</span>
+        </b>
         <p>
           {success ? '伙伴已经回到队伍中。' : partner
             ? (error ? '节奏断了，再来一次' : '依次点亮　') +

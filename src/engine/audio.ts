@@ -37,8 +37,8 @@ export type AnySfxId = SfxId | FoleySfxId;
 export const ORIGINAL_BGM_URLS: Record<MusicTrackId, string | null> = {
   splash: './assets/audio/bgm_piano.mp3',
   home: './assets/audio/bgm_piano.mp3',
-  town: hasIslandFile('audio/bgm_town.mp3') ? './assets/audio/bgm_town.mp3' : './assets/audio/bgm_overworld.mp3',
-  route: hasIslandFile('audio/bgm_route.mp3') ? './assets/audio/bgm_route.mp3' : './assets/audio/bgm_overworld.mp3',
+  town: './assets/audio/bgm_overworld.mp3',
+  route: './assets/audio/bgm_overworld.mp3',
   gym: './assets/audio/bgm_overworld.mp3',
   battle: './assets/audio/bgm_battle.mp3',
   boss: './assets/audio/bgm_battle.mp3',
@@ -481,6 +481,19 @@ export class AudioEngine {
     return task;
   }
 
+  // Keep the three original masters as the fallback bank. Optional island tracks
+  // share the normal URL failover, including a failed download after a successful build.
+  private originalTrackUrl(track: MusicTrackId): string | undefined {
+    const base = ORIGINAL_BGM_URLS[track];
+    if (!base || this.bgmSource !== 'original') return undefined;
+    const extra = 'audio/bgm_' + track + '.mp3';
+    if ((track === 'town' || track === 'route') && hasIslandFile(extra)) {
+      const score = getAssetCandidates('./assets/' + extra).find(url => !this.failedUrls.has(url));
+      if (score) return score;
+    }
+    return getAssetCandidates(base).find(url => !this.failedUrls.has(url));
+  }
+
   /**
    * Pre-buffer high-priority BGM MP3 elements (battle / boss) silently in memory
    * after the first user gesture so wild & PVP battle music starts instantaneously (Feedback #37-1).
@@ -489,9 +502,7 @@ export class AudioEngine {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
     if (this.bgmSource !== 'original') return;
     for (const track of tracks) {
-      const rawUrl = ORIGINAL_BGM_URLS[track];
-      if (!rawUrl) continue;
-      const targetUrl = getAssetCandidates(rawUrl).find((u) => !this.failedUrls.has(u));
+      const targetUrl = this.originalTrackUrl(track);
       if (!targetUrl || this.warmHtmlAudioByUrl.has(targetUrl) || this.activeHtmlUrl === targetUrl) {
         continue;
       }
@@ -921,10 +932,7 @@ export class AudioEngine {
       return;
     }
 
-    const rawTargetUrl = this.bgmSource === 'original' ? ORIGINAL_BGM_URLS[track] : null;
-    const targetUrl = rawTargetUrl
-      ? (getAssetCandidates(rawTargetUrl).find((u) => !this.failedUrls.has(u)) ?? null)
-      : null;
+    const targetUrl = this.originalTrackUrl(track) ?? null;
     const canUseHtmlAudio =
       Boolean(targetUrl) &&
       typeof window !== 'undefined' &&
@@ -1085,8 +1093,7 @@ export class AudioEngine {
     this.activeHtmlUrl = null;
     this.activeHtmlFade = 0;
     this.disposeHtmlElement(el);
-    const rawTargetUrl = this.bgmSource === 'original' ? ORIGINAL_BGM_URLS[track] : null;
-    if (rawTargetUrl && getAssetCandidates(rawTargetUrl).some((u) => !this.failedUrls.has(u))) {
+    if (this.originalTrackUrl(track)) {
       this.playBgmInternal(track, Math.min(fadeSec, 0.25), true);
       return;
     }

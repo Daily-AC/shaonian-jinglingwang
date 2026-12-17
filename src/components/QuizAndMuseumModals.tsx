@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { QUIZ_QUESTIONS } from '../data/world.ts';
+import { QUIZ_QUESTIONS } from '../data/quizQuestions.ts';
 import type { BgmSource, QuizQuestion, SaveSlot } from '../data/types.ts';
 import { audio } from '../engine/audio.ts';
 import { recordDailyTask } from '../engine/save.ts';

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
-import { ISLAND_ART, islandFiles } from './src/data/exp1Assets.ts';
+import { islandFiles } from './src/data/exp1Assets.ts';
 import react from '@vitejs/plugin-react';
 import { WINDMILL_ARENA } from './src/data/scenery.ts';
 
@@ -305,13 +305,11 @@ function snjlwAssetsManifestPlugin(): Plugin {
 
 // A complete install stores just a sentinel. Partial local reviews only list exceptions.
 const exists = (file: string) => fs.existsSync(path.join('public/assets', file));
-const visuals = [...islandMedia].filter(f => !f.startsWith('sprites/'));
+const visuals = [...islandMedia];
 const available = visuals.filter(exists);
 const missing = visuals.filter(f => !available.includes(f));
-const sprites = Object.fromEntries(Object.entries(ISLAND_ART).filter(([, key]) => exists('sprites/' + key + '.png')));
 export default defineConfig({
   define: {
-    __ISLAND_ART__: JSON.stringify(sprites),
     __ISLAND_FILES__: JSON.stringify(available.length <= missing.length ? available : ['*', ...missing]),
   },
   plugins: [react(), snjlwAssetsManifestPlugin()],
@@ -333,5 +331,14 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsInlineLimit: 4096,
+    // The public world registry re-exports this table for Node consumers.
+    // Only the optional quiz screen needs the questions in the browser.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.endsWith('/src/data/quizQuestions.ts')) return 'quizQuestions';
+        },
+      },
+    },
   },
 });

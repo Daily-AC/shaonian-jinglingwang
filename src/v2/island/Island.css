@@ -336,3 +336,27 @@
     animation: none;
   }
 }
+
+.tour-tier {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 3px 10px;
+  font-size: 17px;
+  border: 2px solid #8d6343;
+  border-radius: 20px;
+  color: #334360;
+  background: linear-gradient(#fff, #b6d6ec);
+  vertical-align: middle;
+}
+.tour-tier-gold {
+  border-color: #b1640b;
+  color: #763707;
+  background: linear-gradient(#fffac8, #ffc23c);
+}
+
+/* Place the rift away from the gym leader, harbor equipment and dock exits. */
+.tour-ring[data-town='saifan'] { left: 68%; top: 59%; }
+.tour-ring[data-town='kongzhi'] { left: 24%; top: 61%; }
+.tour-ring[data-town='baijin'] { left: 37%; top: 47%; }
+.tour-ring[data-town='feixue'] { left: 22%; top: 51%; }
+.tour-ring[data-town='shenyang'] { left: 18%; top: 54%; }

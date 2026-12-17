@@ -8,12 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
 import { createAppServer } from '../server/app.ts';
-import {
-  CONTENT_TYPE_DELTA_BIN,
-  CONTENT_TYPE_SNAPSHOT_BIN,
-  sanitizeMapId,
-  validateSaveSlotPayload,
-} from '../shared/protocol.ts';
+import { CONTENT_TYPE_DELTA_BIN, CONTENT_TYPE_SNAPSHOT_BIN, sanitizeMapId, validateSaveSlotPayload } from '../shared/protocol.ts';
 import {
   applyAuthoritativeOverrides,
   applyDelta,
@@ -29,13 +24,20 @@ import { MAPS, TOUR_GYMS } from '../src/data/world.ts';
 import { SPECIES } from '../src/data/sprites.ts';
 import { SKILLS } from '../src/data/skills.ts';
 import { FULL_DEX_BY_ID } from '../src/data/fullDexArchive.ts';
-import { ISLAND_IDS, islandFiles } from '../src/data/exp1Assets.ts';
+import { ARENAS, ISLAND_ART, ISLAND_IDS, islandBadge, islandFiles, LEADERS } from '../src/data/exp1Assets.ts';
 import { AWAKENINGS, EXP1_SPECIES } from '../src/data/exp1Species.ts';
-import { canVisit, TOUR_BADGES } from '../src/data/exp1World.ts';
+import { arena, canVisit, TOUR_BADGES } from '../src/data/exp1World.ts';
 import { applyTour, constellation, dayAt, dreamAt, rareAt, sequenceFor } from '../src/engine/islandTour.ts';
 import { classifyAsset } from '../vite.config.ts';
 import { getClientLegalSkillPool } from '../src/features/pvp/pvpCopy.ts';
 import { getLegalSkillPool } from '../server/pvp/roster.ts';
+import {
+  buildStaticWildObstacles,
+  isWalkableWildPoint,
+  minClearanceRatio,
+  resolveWildSpawnAnchors,
+  wildPairZone,
+} from '../src/engine/wildSpawns.ts';
 import { checkBrowser } from './verify-exp1-browser.mjs';
 
 const now = Date.UTC(2026, 5, 9, 2);
@@ -61,6 +63,20 @@ for (const id of visited) {
 assert.equal(ISLAND_IDS.length, 19);
 for (const id of ISLAND_IDS) {
   assert.ok(visited.has(id), id);
+  const map = MAPS[id];
+  assert.equal(map.bgImage, './assets/maps/map_' + id + '.jpg');
+  assert.ok(ARENAS.some((name) => arena(map) === './assets/maps/battle_' + name + '.jpg'));
+  for (const point of [map.spawnPoint, ...map.portals, ...map.npcs]) {
+    assert.ok(isWalkableWildPoint(point.x, point.y, map.walkBounds), 'off ground: ' + id);
+  }
+  const zones = buildStaticWildObstacles(map);
+  const sites = resolveWildSpawnAnchors(map, map.wildSpawns.slice(0, map.maxVisibleWild));
+  assert.equal(sites.length, map.maxVisibleWild);
+  for (const site of sites) {
+    assert.ok(isWalkableWildPoint(site.x, site.y, map.walkBounds));
+    assert.ok(minClearanceRatio(site.x, site.y, zones) >= 1, 'overlap: ' + id);
+    zones.push(wildPairZone(id, site.x, site.y));
+  }
   assert.equal(sanitizeMapId(id), id);
   assert.equal(validateSaveSlotPayload({ ...save, mapId: id }, 0).ok, true);
   assert.equal(canVisit(id, [...TOUR_BADGES.slice(0, 4), 'badge_elite_earth']), false);
@@ -70,6 +86,8 @@ assert.equal(TOUR_GYMS.length, 7);
 for (const g of TOUR_GYMS) {
   assert.ok(MAPS[g.mapId].npcs.some((n) => n.action === 'gym' && n.gymId === g.id));
   assert.equal(g.badgeId, TOUR_BADGES[g.order - 1]);
+  assert.equal(g.npcKey, LEADERS[g.order - 6]);
+  assert.equal(islandBadge(g.badgeId), './assets/v2/badges/' + g.badgeId + '.png');
   assert.ok(!canVisit(g.mapId, TOUR_BADGES.slice(0, g.order - 2)));
   assert.ok(canVisit(g.mapId, TOUR_BADGES.slice(0, g.order - 1)));
   assert.equal(g.team.at(-1).speciesId, g.aceSpeciesId);
@@ -83,8 +101,22 @@ console.log('PASS 19 reachable maps, gates and 7 gym rosters');
 const dict = getDefaultDictionary();
 assert.equal(dict.dexBitmapBits, 2048);
 assert.equal(EXP1_SPECIES.length, 40);
+assert.equal(dict.numIdToSpecies(522), 'zhugeliang');
+assert.equal(SPECIES.zhugeliang.dexId, 522);
+assert.equal(SPECIES.xueshenwei.dexId, 543);
+assert.deepEqual(SPECIES.xueshenwei.starTier, { metal: 'gold', stars: 1, label: '黄金1星' });
+assert.deepEqual(Object.values(SPECIES).filter((s) => s.dexId === 543).map((s) => s.id), ['xueshenwei']);
+// Do not reuse a currently unassigned Epoch 1 bit. Old readers reject it.
+assert.equal(dict.numIdToSpecies(543), undefined);
+assert.equal(dict.speciesToNumId('xueshenwei'), undefined);
+const { anchors } = JSON.parse(fs.readFileSync('src/v2/data/spriteAnchors.json', 'utf8'));
 for (const s of EXP1_SPECIES) {
-  if (s.dexId) {
+  assert.equal(s.spriteKey, ISLAND_ART[s.id]);
+  const anchor = anchors['./assets/sprites/' + s.spriteKey + '.png'];
+  assert.equal(anchor.width, 440);
+  assert.equal(anchor.height, 440);
+  assert.ok(anchor.feetAnchor.y > anchor.opticalCenter.y);
+  if (s.dexId <= 488) {
     assert.equal(FULL_DEX_BY_ID[s.dexId].playableKey, s.id);
     assert.equal(dict.speciesToNumId(s.id), s.dexId);
   } else assert.equal(s.id, 'xueshenwei');
@@ -179,6 +211,7 @@ for (const f of expected) {
 }
 assert.equal(classifyAsset('sprites', 'huoxintu.png', 'huoxintu.png').pack, 'boot');
 const installed = expected.filter((f) => fs.existsSync('public/assets/' + f));
+assert.equal(installed.length, expected.length);
 for (const file of installed) assert.equal(manifest.entries.find((e) => e.path === './assets/' + file)?.pack, 'ondemand', file);
 for (const name of ['DreamSpaceV2', 'MegaAwakeningV2', 'RouteSpecialV2', 'IslandHost']) {
   assert.ok(files.some((f) => f.startsWith(name + '-') && f.endsWith('.js')), name);
@@ -295,6 +328,9 @@ try {
   assert.equal(reloaded.status, 200);
   const labSave = decodeSnapshot(new Uint8Array(await reloaded.arrayBuffer())).save;
   assert.equal(labSave.party.at(-1).speciesId, 'xueshenwei');
+  assert.equal(labSave.party.at(-1).uid, partner.uid);
+  assert.ok(labSave.caughtSpecies.includes('zhugeliang'));
+  assert.ok(labSave.caughtSpecies.includes('xueshenwei'));
   assert.equal(labSave.v4.island.awakened, 1 << 10);
   assert.equal(labSave.v4.island.tree, 3);
   console.log('PASS HTTP lab evolution, overflow species and prior quota persisted');

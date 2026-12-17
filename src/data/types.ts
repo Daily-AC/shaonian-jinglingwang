@@ -535,6 +535,7 @@ export interface MapDef {
   npcs: NpcDef[];
   wildSpawns: WildSpawnDef[];
   maxVisibleWild: number;
+  wildAnchors?: Array<{ x: number; y: number }>;
   /** 是否允许城镇明雷点击进入幻梦空间捕捉 */
   isTownDreamCatch?: boolean;
   /** 世界大地图上的百分比定位（0~100，精准对齐 2013 趣丸岛拓扑） */

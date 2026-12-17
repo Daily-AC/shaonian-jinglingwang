@@ -86,7 +86,9 @@ export function islandFiles() {
 }
 
 declare const __ISLAND_FILES__: string[];
-const installed = new Set(typeof __ISLAND_FILES__ === 'undefined' ? [] : __ISLAND_FILES__);
+// Node uses the complete checked-in roster. Vite enumerates missing media
+// during local art reviews so only that partial installation uses stand-ins.
+const installed = new Set(typeof __ISLAND_FILES__ === 'undefined' ? ['*'] : __ISLAND_FILES__);
 export const hasIslandFile = (file: string) => installed.has('*') !== installed.has(file);
 export function islandBadge(id: string) {
   const path = 'v2/badges/' + id + '.png';

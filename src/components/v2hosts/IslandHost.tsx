@@ -109,7 +109,7 @@ export function IslandHost(
     return (
       <>
         {dream.map === map && progressAt(save, now).dream < 3 &&
-          <button className='tour-ring' onClick={() => open('dream')}>幻梦空间</button>}
+          <button className='tour-ring' data-town={map} onClick={() => open('dream')}>幻梦空间</button>}
         {map === 'route18' && progressAt(save, now).week < weekAt(now) &&
           (
             <button

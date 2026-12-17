@@ -1,7 +1,5 @@
 import type { ElementType, SkillDef, SpeciesDef, Stats } from './types.ts';
-import type { ISLAND_ART } from './exp1Assets.ts';
-
-declare const __ISLAND_ART__: Partial<Record<keyof typeof ISLAND_ART, string>>;
+import { hasIslandFile, ISLAND_ART } from './exp1Assets.ts';
 
 // Source: supplied 4399 tables (page number, name, category, power, PP).
 // Learn levels, secondary effect odds and descriptions are local balance choices.
@@ -127,7 +125,9 @@ const snow = table(389948, '冰', 'ice', [
   ['冰冰撞', '物理', 120, 5, { status: { effect: 'bind', chance: .1 } }],
 ]);
 
-// No official number for 雪神卫 in the supplied index. Keep its string in overflow.
+// The original card used 522, already assigned to 诸葛亮. Use 543 in this catalog.
+// Epoch 1 must still encode xueshenwei as a string so legacy readers can open new saves.
+const SNOW_GUARD_DEX = 543;
 type Key = keyof typeof ISLAND_ART;
 export const AWAKENINGS: readonly [string, string][] = [
   ['feifeitouling', 'feifeiwang'],
@@ -160,17 +160,19 @@ function pet(
 ): SpeciesDef {
   const parent = AWAKENINGS.find((pair) => pair[1] === id)?.[0];
   const dream = ['orig_161', 'orig_162', 'orig_400'].includes(id);
-  const art = typeof __ISLAND_ART__ === 'undefined' ? undefined : __ISLAND_ART__[id];
+  const art = ISLAND_ART[id];
   return {
     id,
     name,
     types: [type],
-    dexId: Number(id.slice(5)) || 0,
-    spriteKey: art ?? fallback,
+    dexId: id === 'xueshenwei' ? SNOW_GUARD_DEX : Number(id.slice(5)),
+    spriteKey: hasIslandFile('sprites/' + art + '.png') ? art : fallback,
     baseStageId: parent ?? id,
     isMega: Boolean(parent),
     hasShinyAsset: false,
-    starTier: id === 'orig_400'
+    starTier: id === 'xueshenwei'
+      ? { metal: 'gold', stars: 1, label: '黄金1星' }
+      : id === 'orig_400'
       ? { metal: 'silver', stars: 1, label: '白银1星' }
       : parent || id === 'orig_025' || id === 'orig_026'
       ? { metal: 'silver', stars: 3, label: '白银3星' }
