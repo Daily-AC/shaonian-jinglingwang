@@ -9,6 +9,7 @@
  */
 
 import type { SpeciesDef } from './types.ts';
+import { EXP1_SPECIES } from './exp1Species.ts';
 import { V3_IMPORTED_SPECIES } from './spritesV3Imported.ts';
 
 export type StarterId = 'youyalu' | 'huoxintu' | 'boboxiong';
@@ -1585,9 +1586,15 @@ const SPECIES_LIST: SpeciesDef[] = [
 ];
 
 export const SPECIES: Record<string, SpeciesDef> = Object.fromEntries(
-  SPECIES_LIST.map((s) => [s.id, s]),
+  [...SPECIES_LIST, ...EXP1_SPECIES].map((s) => [s.id, s]),
 );
 
+// Base pool remains fixed for legacy eggs, summons and deterministic rewards.
+for (const form of EXP1_SPECIES) {
+  const next = form.evolvesTo && SPECIES[form.evolvesTo];
+  if (next && EXP1_SPECIES.includes(next)) next.baseStageId = form.baseStageId;
+}
+export const PLAYABLE_SPECIES = Object.values(SPECIES);
 export const ALL_SPECIES: readonly SpeciesDef[] = SPECIES_LIST;
 
 export function getSpecies(id: string): SpeciesDef {

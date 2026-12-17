@@ -36,10 +36,13 @@ import {
   type WorldMapLandmarkSpec,
 } from './worldMapData.ts';
 import { mountWorldMapStage, type WorldMapStageController } from './worldMapStage.ts';
+import { IslandChart } from '../island/IslandChart.tsx';
+import { isIsland, tourRank } from '../../data/exp1World.ts';
 import './WorldMapV2.css';
 
 export interface WorldMapV2Props {
   currentMapId: MapId;
+  now?:number;
   serverLabel: string;
   ownedBadges: readonly string[];
   activeQuestTargetMapId: MapId | null;
@@ -74,6 +77,7 @@ function computeNoteCoords(lm: WorldMapLandmarkSpec): { left: number; top: numbe
 
 export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   currentMapId,
+  now=Date.now(),
   serverLabel,
   ownedBadges,
   activeQuestTargetMapId,
@@ -84,6 +88,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   onStageReady,
   onFallbackClassic,
 }) => {
+  const [tour,setTour] = useState(isIsland(currentMapId));
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const noteRef = useRef<HTMLDivElement | null>(null);
@@ -330,6 +335,14 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
           className={`v2-wmap-pixi${status === 'ready' ? ' v2-wmap-pixi--ready' : ''}`}
         />
 
+        {tourRank(ownedBadges)>=5 && <>
+          {tour && <IslandChart current={currentMapId} badges={ownedBadges} now={now} travel={onTravel}/>}
+          <button type="button" className="tour-atlas" onClick={()=>{
+            setTouchSelectedMapId(null);
+            setHoveredMapId(null);
+            setTour(!tour);
+          }}>{tour?'趣丸岛':'环岛巡礼'}</button>
+        </>}
         {/* Top-right hand-painted sunlit round close escape hatch */}
         <button
           type="button"
@@ -375,7 +388,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         </div>
 
         {/* Hand-painted parchment travel-note preview card (hover on desktop, tap on touch) */}
-        {status === 'ready' && previewLandmark && noteCoords && previewStatus && (
+        {!tour && status === 'ready' && previewLandmark && noteCoords && previewStatus && (
           <div
             ref={noteRef}
             className={`v2-wmap-note${isTouchCardInteractive || previewLandmark.gymMapId ? ' v2-wmap-note--interactive' : ''}${noteFrameError ? ' v2-wmap-note--fallback' : ''}`}

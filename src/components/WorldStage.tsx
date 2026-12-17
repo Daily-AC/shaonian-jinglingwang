@@ -20,7 +20,7 @@ import {
   getSpriteAssetPath,
   getSpriteShinyFilter,
 } from '../data/sprites.ts';
-import { ALL_GYMS } from '../data/world.ts';
+import { PLAYABLE_GYMS as ALL_GYMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { getDecodedImage, hasDecodedImage, rememberDecodedImage } from '../engine/assetCache.ts';
 import { getDisplaySpeciesId, isMaxIvs, isSpriteShiny } from '../engine/core.ts';

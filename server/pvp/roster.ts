@@ -1,3 +1,4 @@
+import { preEvolutionMap } from '../../src/data/exp1Species.ts';
 import type { SpriteInstance, StatKey, Stats } from '../../src/data/types.ts';
 import type {
   PvpFairBuildEntry,
@@ -40,19 +41,7 @@ const STAT_LABELS: Record<StatKey, string> = {
 const MAX_EQUIPPED_SKILLS = 4;
 
 /** Reverse lookup: speciesId -> list of direct pre-evolution speciesIds. */
-const PRE_EVO_MAP = new Map<string, string[]>();
-for (const sp of ALL_SPECIES) {
-  if (sp.evolvesTo) {
-    const list = PRE_EVO_MAP.get(sp.evolvesTo) ?? [];
-    list.push(sp.id);
-    PRE_EVO_MAP.set(sp.evolvesTo, list);
-  }
-  if (sp.megaTo) {
-    const list = PRE_EVO_MAP.get(sp.megaTo) ?? [];
-    list.push(sp.id);
-    PRE_EVO_MAP.set(sp.megaTo, list);
-  }
-}
+const PRE_EVO_MAP = preEvolutionMap(ALL_SPECIES);
 
 export interface ValidateRosterOptions {
   /** Legacy offline-imported save flag — explicitly ignored in `ranked_fair`. */

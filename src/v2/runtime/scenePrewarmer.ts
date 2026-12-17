@@ -13,6 +13,7 @@
  */
 
 import { getSpriteAssetPath } from '../../data/sprites.ts';
+import { ISLAND_IDS } from '../../data/exp1Assets.ts';
 import type { MapId, NpcKey } from '../../data/types.ts';
 import { MAPS } from '../../data/world.ts';
 import { prewarmWorldMapTextures } from '../screens/worldMapStage.ts';
@@ -169,7 +170,7 @@ export function scheduleIdleWorldPrefetch(
     for (const nextId of neighborIds) {
       if (cancelled) return;
       const nextMap = MAPS[nextId];
-      if (nextMap) {
+      if (nextMap && !ISLAND_IDS.some(id => id === nextId)) {
         await loadV2Texture(nextMap.bgImage);
       }
     }

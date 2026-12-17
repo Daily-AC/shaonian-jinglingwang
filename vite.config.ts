@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
+import { ISLAND_ART, islandFiles } from './src/data/exp1Assets.ts';
 import react from '@vitejs/plugin-react';
 import { WINDMILL_ARENA } from './src/data/scenery.ts';
 
@@ -31,6 +32,7 @@ type ManifestCategory = (typeof MANIFEST_CATEGORIES)[number];
 const FORBIDDEN_MANIFEST_EXT_RE = /\.(?:js|mjs|cjs|css|html|htm|wasm|map|ts|tsx|sh)$/i;
 const ALLOWED_MANIFEST_MEDIA_EXT_RE = /\.(?:webp|png|jpe?g|gif|mp3|m4a|ogg|mp4|woff2)$/i;
 
+const islandMedia = new Set([...islandFiles(), 'audio/bgm_route.mp3', 'audio/bgm_town.mp3']);
 const BOOT_MAP_FILES = new Set([
   'map_home_ghibli.jpg',
   'map_home.jpg',
@@ -74,12 +76,13 @@ function isBootSpriteFilename(filename: string): boolean {
   return false;
 }
 
-function classifyAsset(
+export function classifyAsset(
   category: ManifestCategory,
   relInCategory: string,
   filename: string,
 ): { pack: AssetManifestEntry['pack']; group: AssetManifestEntry['group'] } {
   const lowerFile = filename.toLowerCase();
+  if (islandMedia.has(category + '/' + relInCategory)) return { pack: 'ondemand', group: category };
   switch (category) {
     case 'video':
       return { pack: 'video', group: 'video' };
@@ -300,7 +303,17 @@ function snjlwAssetsManifestPlugin(): Plugin {
   };
 }
 
+// A complete install stores just a sentinel. Partial local reviews only list exceptions.
+const exists = (file: string) => fs.existsSync(path.join('public/assets', file));
+const visuals = [...islandMedia].filter(f => !f.startsWith('sprites/'));
+const available = visuals.filter(exists);
+const missing = visuals.filter(f => !available.includes(f));
+const sprites = Object.fromEntries(Object.entries(ISLAND_ART).filter(([, key]) => exists('sprites/' + key + '.png')));
 export default defineConfig({
+  define: {
+    __ISLAND_ART__: JSON.stringify(sprites),
+    __ISLAND_FILES__: JSON.stringify(available.length <= missing.length ? available : ['*', ...missing]),
+  },
   plugins: [react(), snjlwAssetsManifestPlugin()],
   base: './',
   server: {

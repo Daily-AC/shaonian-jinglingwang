@@ -765,6 +765,7 @@ export async function preloadAssets(opts: PreloadAssetsOptions): Promise<AssetPr
     if (!canon || seen.has(canon)) return;
     seen.add(canon);
     const meta = manifestByPath.get(canon);
+    if ((pack === 'boot' || pack === 'multiplayer') && meta?.pack === 'ondemand') return;
     items.push({
       path: canon,
       bytes: explicitBytes ?? meta?.bytes ?? 0,

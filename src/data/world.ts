@@ -6,6 +6,7 @@
  * 与 `research/sprites-raw.json` 交叉核验一手资料。
  */
 
+import { islandGyms, islandMaps } from './exp1World.ts';
 import { HARBOR_SCENE } from './scenery.ts';
 import type {
   BreedingRecipe,
@@ -1367,13 +1368,13 @@ export const GYMS_24_ARCHIVE: readonly GymArchiveEntry[] = [
   { order: 3, gymName: '大地道馆', city: '七节镇', leader: '吉格斯', faction: '光照会·初代', aceSprite: '坚甲兽', megaSprite: '硬甲龙', element: '地', badgeName: '大地勋章', playableGymId: 'gym_earth' },
   { order: 4, gymName: '森林道馆', city: '春雷市', leader: '希莉娅', faction: '光照会·初代', aceSprite: '奈奈花', megaSprite: '露露蔷薇', element: '草', badgeName: '森林勋章', playableGymId: 'gym_forest' },
   { order: 5, gymName: '钢烈道馆', city: '赛番市', leader: 'J博士', faction: '光照会·初代', aceSprite: '磁力巨蟹', megaSprite: '磁力钢颚', element: '钢', badgeName: '钢烈勋章', playableGymId: 'gym_steel' },
-  { order: 6, gymName: '天雷道馆', city: '西映市', leader: '翎', faction: '光照会·初代', aceSprite: '闪电猎犬', megaSprite: '雷霆战犬', element: '电', badgeName: '天雷勋章' },
-  { order: 7, gymName: '海浪道馆', city: '白金港', leader: '珊瑚', faction: '光照会·初代', aceSprite: '炮弹鱼', megaSprite: '链炮鱼', element: '水', badgeName: '海浪勋章' },
-  { order: 8, gymName: '飓风道馆', city: '空志镇', leader: '橙子', faction: '光照会·初代', aceSprite: '侠客燕', megaSprite: '青羽大鹏', element: '飞', badgeName: '飓风勋章' },
-  { order: 9, gymName: '斗士道馆', city: '圆度市', leader: '小震', faction: '光照会·初代', aceSprite: '连踢袋鼠', megaSprite: '武士袋鼠', element: '斗', badgeName: '斗士勋章' },
-  { order: 10, gymName: '虫群道馆', city: '沉阳市', leader: '阿彻', faction: '光照会·初代', aceSprite: '武士螳螂', megaSprite: '龙牙刀螂', element: '虫', badgeName: '虫群勋章' },
-  { order: 11, gymName: '冰雪道馆', city: '飞雪市', leader: '麦克', faction: '光照会·初代', aceSprite: '雪卫士', megaSprite: '极寒冰皇', element: '冰', badgeName: '冰雪勋章' },
-  { order: 12, gymName: '毒雾道馆', city: '龙东市', leader: '木目子', faction: '光照会·初代', aceSprite: '剧毒蜈蚣', megaSprite: '毒千足', element: '毒', badgeName: '毒雾勋章' },
+  { order: 6, gymName: '天雷道馆', city: '西映市', leader: '翎', faction: '光照会·初代', aceSprite: '闪电猎犬', megaSprite: '雷霆战犬', element: '电', badgeName: '天雷勋章', playableGymId: 'gym_thunder' },
+  { order: 7, gymName: '海浪道馆', city: '白金港', leader: '珊瑚', faction: '光照会·初代', aceSprite: '炮弹鱼', megaSprite: '链炮鱼', element: '水', badgeName: '海浪勋章', playableGymId: 'gym_wave' },
+  { order: 8, gymName: '飓风道馆', city: '空志镇', leader: '橙子', faction: '光照会·初代', aceSprite: '侠客燕', megaSprite: '青羽大鹏', element: '飞', badgeName: '飓风勋章', playableGymId: 'gym_hurricane' },
+  { order: 9, gymName: '斗士道馆', city: '圆度市', leader: '小震', faction: '光照会·初代', aceSprite: '连踢袋鼠', megaSprite: '武士袋鼠', element: '斗', badgeName: '斗士勋章', playableGymId: 'gym_fighter' },
+  { order: 10, gymName: '虫群道馆', city: '沉阳市', leader: '阿彻', faction: '光照会·初代', aceSprite: '武士螳螂', megaSprite: '龙牙刀螂', element: '虫', badgeName: '虫群勋章', playableGymId: 'gym_bug' },
+  { order: 11, gymName: '冰雪道馆', city: '飞雪市', leader: '麦克', faction: '光照会·初代', aceSprite: '雪卫士', megaSprite: '雪神卫', element: '冰', badgeName: '冰雪勋章', playableGymId: 'gym_ice' },
+  { order: 12, gymName: '毒雾道馆', city: '龙东市', leader: '木目子', faction: '光照会·初代', aceSprite: '剧毒蜈蚣', megaSprite: '毒千足', element: '毒', badgeName: '毒雾勋章', playableGymId: 'gym_poison' },
   { order: 13, gymName: '毒雾道馆', city: '龙东市', leader: '凯', faction: '极英团·二代', aceSprite: '加林查', megaSprite: '—', element: '超', badgeName: '异能勋章' },
   { order: 14, gymName: '冰雪道馆', city: '飞雪市', leader: '詹姆斯', faction: '极英团·二代', aceSprite: '热炎猪', megaSprite: '—', element: '火', badgeName: '怒炎勋章' },
   { order: 15, gymName: '虫群道馆', city: '沉阳市', leader: '莫里克', faction: '极英团·二代', aceSprite: '酋长鹰', megaSprite: '—', element: '飞', badgeName: '飞鹰勋章' },
@@ -1389,6 +1390,12 @@ export const GYMS_24_ARCHIVE: readonly GymArchiveEntry[] = [
 ];
 
 // ==================== 14 张可探索地图（960×560 逻辑坐标系） ====================
+// Keep the original enumeration stable for legacy content and pools.
+export const TOUR_GYMS = islandGyms(GYMS_24_ARCHIVE);
+for (const gym of TOUR_GYMS) {
+  GYMS[gym.id] = gym;
+}
+export const PLAYABLE_GYMS = [...GYM_LIST.slice(0,5), ...TOUR_GYMS, ...GYM_LIST.slice(5)];
 const MAP_LIST: MapDef[] = [
   {
     id: 'home',
@@ -2965,7 +2972,7 @@ const MAP_LIST: MapDef[] = [
 ];
 
 export const MAPS: Record<MapId, MapDef> = Object.fromEntries(
-  MAP_LIST.map((m) => [m.id, m]),
+  [...MAP_LIST, ...islandMaps(MAP_LIST, TOUR_GYMS)].map((m) => [m.id, m]),
 ) as Record<MapId, MapDef>;
 
 export const ALL_MAPS: readonly MapDef[] = MAP_LIST;

@@ -1,0 +1,110 @@
+.tour-chart {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background-color: #68bddc;
+  background-size: 100% 100%;
+}
+.tour-chart svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tour-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+.tour-pin img {
+  width: 112px;
+  height: 74px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 2px #733d1980);
+  transition: transform 0.18s;
+}
+.tour-pin:enabled:hover img {
+  transform: scale(1.12);
+}
+.tour-pin b, .tour-atlas, .tour-caption span {
+  display: block;
+  color: #572d09;
+  border: 3px solid #9e541f;
+  background: linear-gradient(#fff6cf, #ffcb71);
+  border-radius: 28px;
+  padding: 4px 15px;
+  font-weight: 900;
+  font-size: 20px;
+  box-shadow: 0 3px #75370466, inset 0 2px #fff;
+  white-space: nowrap;
+}
+.tour-road b {
+  font-size: 18px;
+  padding: 6px 10px;
+}
+.tour-pin:disabled {
+  cursor: default;
+  filter: grayscale(0.85);
+}
+.tour-pin:disabled img {
+  opacity: 0.65;
+}
+.tour-pin small {
+  position: absolute;
+  top: 100%;
+  white-space: nowrap;
+  color: #603c22;
+  background: #fff6d5;
+  border-radius: 20px;
+  padding: 1px 6px;
+  margin-top: 3px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.tour-pin .tour-dream-pin {
+  background: #c52746;
+  color: white;
+}
+.tour-pin:enabled:hover b, .tour-pin[aria-current] b, .tour-atlas {
+  color: white;
+  background: linear-gradient(#368ad0, #114083);
+  border-color: #ffcf5e;
+  text-shadow: 0 2px #183f76;
+}
+.tour-atlas {
+  position: absolute;
+  left: 56px;
+  top: 38px;
+  cursor: pointer;
+  padding: 9px 24px;
+  z-index: 12;
+  font-size: 23px;
+}
+.tour-caption {
+  position: absolute;
+  left: 29%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.tour-caption strong {
+  display: block;
+  color: #763715;
+  font-size: 44px;
+  text-shadow: 0 3px 0 #fff2bd;
+  letter-spacing: 4px;
+}
+.tour-caption span {
+  color: #fff4c7;
+  background: #244676;
+  border-color: #ffda78;
+  margin-top: 8px;
+  font-size: 18px;
+}

@@ -26,7 +26,7 @@ import type { ElementType, SkillDef, SpeciesDef, StatKey, Stats } from '../../da
 import { FULL_DEX_ARCHIVE, FULL_DEX_TOTAL } from '../../data/fullDexArchive.ts';
 import { getSkill, getSkillsByType } from '../../data/skills.ts';
 import {
-  ALL_SPECIES,
+  PLAYABLE_SPECIES as ALL_SPECIES,
   getHurtSpriteAssetPath,
   getSpriteAssetPath,
   getSpriteShinyFilter,
@@ -988,7 +988,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
             <div className="v2-dx-col-left" style={getSunnyTile9SliceStyle(12, 8)}>
               <div className="v2-dx-meta-strip">
                 <span className="v2-dx-meta-no">
-                  No.{String(activeEntry.dexId).padStart(3, '0')}
+                  No.{activeEntry.dexId ? String(activeEntry.dexId).padStart(3, '0') : '待考'}
                 </span>
                 <div className="v2-dx-meta-orbs">
                   {activeEntry.types.map((t) => (
@@ -1259,7 +1259,7 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                     >
                       <div className="v2-dx-slot-head">
                         <span className="v2-dx-slot-no">
-                          #{String(entry.dexId).padStart(3, '0')}
+                          #{entry.dexId ? String(entry.dexId).padStart(3, '0') : '待考'}
                         </span>
                         {shinyOwned ? (
                           <img

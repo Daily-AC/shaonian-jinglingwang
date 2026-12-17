@@ -12,6 +12,7 @@
  * - `victory`         : 欢快凯旋小号短曲
  */
 
+import { hasIslandFile } from '../data/exp1Assets.ts';
 import type { BgmSource, MusicTrackId, SfxId } from '../data/types.ts';
 import { getAssetCandidates, recordAssetLoadFailure, recordAssetLoadSuccess } from '../utils/assetUrl.ts';
 
@@ -36,8 +37,8 @@ export type AnySfxId = SfxId | FoleySfxId;
 export const ORIGINAL_BGM_URLS: Record<MusicTrackId, string | null> = {
   splash: './assets/audio/bgm_piano.mp3',
   home: './assets/audio/bgm_piano.mp3',
-  town: './assets/audio/bgm_overworld.mp3',
-  route: './assets/audio/bgm_overworld.mp3',
+  town: hasIslandFile('audio/bgm_town.mp3') ? './assets/audio/bgm_town.mp3' : './assets/audio/bgm_overworld.mp3',
+  route: hasIslandFile('audio/bgm_route.mp3') ? './assets/audio/bgm_route.mp3' : './assets/audio/bgm_overworld.mp3',
   gym: './assets/audio/bgm_overworld.mp3',
   battle: './assets/audio/bgm_battle.mp3',
   boss: './assets/audio/bgm_battle.mp3',
@@ -481,10 +482,10 @@ export class AudioEngine {
   }
 
   /**
-   * Pre-buffer high-priority BGM MP3 elements (battle / boss / town) silently in memory
+   * Pre-buffer high-priority BGM MP3 elements (battle / boss) silently in memory
    * after the first user gesture so wild & PVP battle music starts instantaneously (Feedback #37-1).
    */
-  public prewarmBgmTracks(tracks: readonly MusicTrackId[] = ['battle', 'boss', 'town']): void {
+  public prewarmBgmTracks(tracks: readonly MusicTrackId[] = ['battle', 'boss']): void {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
     if (this.bgmSource !== 'original') return;
     for (const track of tracks) {
@@ -627,7 +628,7 @@ export class AudioEngine {
 
     if (!this.warmedBgmRequested) {
       this.warmedBgmRequested = true;
-      this.prewarmBgmTracks(['battle', 'boss', 'town']);
+      this.prewarmBgmTracks(['battle', 'boss']);
     }
 
     return Boolean(this.ctx);

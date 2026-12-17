@@ -7,6 +7,7 @@ const LazyWorldMapModalFallback = React.lazy(() => import('../WorldMapModal.tsx'
 
 export interface V2WorldMapHostProps {
   currentMapId: MapId;
+  now?: number;
   earnedBadges: readonly string[];
   activeQuestMapId: MapId | null;
   serverName: string;
@@ -17,6 +18,7 @@ export interface V2WorldMapHostProps {
 
 export const V2WorldMapHost: React.FC<V2WorldMapHostProps> = ({
   currentMapId,
+  now,
   earnedBadges,
   activeQuestMapId,
   serverName,
@@ -45,7 +47,7 @@ export const V2WorldMapHost: React.FC<V2WorldMapHostProps> = ({
 
   return (
     <V2RenderErrorBoundary fallback={classicNode}>
-      <WorldMapV2
+      <WorldMapV2 now={now}
         currentMapId={currentMapId}
         serverLabel={serverName}
         ownedBadges={earnedBadges}

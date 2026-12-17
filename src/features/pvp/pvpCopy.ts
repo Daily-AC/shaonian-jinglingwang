@@ -1,4 +1,5 @@
-import { ALL_SPECIES, SPECIES } from '../../data/sprites.ts';
+import { preEvolutionMap } from '../../data/exp1Species.ts';
+import { PLAYABLE_SPECIES as ALL_SPECIES, SPECIES } from '../../data/sprites.ts';
 import { SKILLS } from '../../data/skills.ts';
 import type { BattleStatKey, NatureDef, StatKey } from '../../data/types.ts';
 import type {
@@ -124,19 +125,7 @@ export function hpBarColor(ratio: number): string {
   return 'linear-gradient(180deg, #FCA5A5 0%, #EF4444 60%, #991B1B 100%)';
 }
 
-const PRE_EVO_CLIENT = new Map<string, string[]>();
-for (const sp of ALL_SPECIES) {
-  if (sp.evolvesTo) {
-    const arr = PRE_EVO_CLIENT.get(sp.evolvesTo) ?? [];
-    arr.push(sp.id);
-    PRE_EVO_CLIENT.set(sp.evolvesTo, arr);
-  }
-  if (sp.megaTo) {
-    const arr = PRE_EVO_CLIENT.get(sp.megaTo) ?? [];
-    arr.push(sp.id);
-    PRE_EVO_CLIENT.set(sp.megaTo, arr);
-  }
-}
+const PRE_EVO_CLIENT = preEvolutionMap(ALL_SPECIES);
 
 /** Collect all legal moves a species can equip at `level` (including pre-evolution moves). */
 export function getClientLegalSkillPool(speciesId: string, level = 100): string[] {

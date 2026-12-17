@@ -161,6 +161,8 @@ LATEST_VERSION="$(node -e '
 ')"
 echo "Latest release version: $LATEST_VERSION"
 
+# Local builds can use stand-ins. A release must have every reviewed island asset.
+node --experimental-strip-types scripts/sync-exp1-assets.mjs --check
 echo "=== [3/7] Build frontend & server ==="
 npm run build
 

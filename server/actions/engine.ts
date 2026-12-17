@@ -609,6 +609,7 @@ export interface ActionsEngineDeps {
 
 // ==================== Authoritative Actions Engine ====================
 
+import { applyTour, type TourCommand } from '../../src/engine/islandTour.ts';
 export class AuthoritativeActionsEngine {
   private readonly rawDb: DatabaseSync;
   private readonly quotaStore: QuotaStore;
@@ -2657,6 +2658,14 @@ export class AuthoritativeActionsEngine {
         newStatEv: sprite.evs[stat],
         totalEv: getTotalEvs(sprite.evs),
       };
+    });
+  }
+
+  playIsland(userId:number, slot:0|1|2, version:number, command:TourCommand) {
+    return this.executeTransactional(userId,slot,version,{},({save,nowMs}) => {
+      const result = applyTour(save,command,nowMs);
+      if (!result) throw new ActionError(409,'ISLAND_CLOSED','请核对地点、伙伴和今天的剩余次数。');
+      return result;
     });
   }
 

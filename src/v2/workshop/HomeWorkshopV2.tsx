@@ -9,7 +9,7 @@
  *  3. `nature` (`性格培育`):   `◀` / `▶` breathing pet + stacked plaques + compact `性格一览` popover
  *  4. `charm`  (`护符探险`):   2×8 owned charm grid + 3 arrow-linked explore zones + 6-slot hex equip drawer
  *  5. `breed`  (`双树桩繁殖`): Sunlit meadow + ♂/♀ stumps + central `接蛋口` + full scrollable Lv.20+ picker
- *  6. `badges` (`道馆勋章墙`): 3×2 main 6-gym shields + toggleable 24-gym historical ledger
+ *  6. `badges` (`道馆勋章墙`): scrollable gym shields + toggleable 24-gym historical ledger
  *  7. `daily`  (`每日福利`):   Lucky Thermometer (+1,500 Pearls + full heal) + 7-Day Sign-in stamp row
  */
 
@@ -25,13 +25,14 @@ import { calcCharmSellPrice } from '../../data/economyConfig.ts';
 import {
   ADVANCED_NATURES_T3,
   ALL_GYMS,
+  PLAYABLE_GYMS,
+  GYMS_24_ARCHIVE,
   BASIC_NATURES_12,
   ALL_BREEDING_RECIPES,
   CHARMS,
   CHARMS_BY_ID,
   COSTUMES_BY_ID,
   getNature,
-  GYMS_24_ARCHIVE,
 } from '../../data/world.ts';
 import {
   getSpecies,
@@ -428,6 +429,7 @@ const CrownRow: React.FC<{ grade: number; size?: number }> = ({ grade, size = 18
   </span>
 );
 
+import { islandBadge } from '../../data/exp1Assets.ts';
 const GYM_BADGE_ART: Record<string, string> = {
   badge_victory: './assets/v2/badges/badge_victory.png',
   badge_flame: './assets/v2/badges/badge_flame.png',
@@ -443,7 +445,7 @@ const GymBadgeEmblem: React.FC<{ badgeId: string; badgeName: string; earned: boo
   earned,
 }) => (
   <img
-    src={assetUrl(GYM_BADGE_ART[badgeId] ?? './assets/v2/badges/badge_victory.png')}
+    src={assetUrl(GYM_BADGE_ART[badgeId] ?? islandBadge(badgeId))}
     alt={badgeName}
     width={60}
     height={60}
@@ -1370,6 +1372,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
     })
     .join(' ');
 
+  const gyms = save.badges.includes('badge_steel') ? PLAYABLE_GYMS : ALL_GYMS;
   const showPearlCurrency = mode !== 'badges';
   const showStampCurrency = mode === 'daily';
 
@@ -2531,7 +2534,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
             <div className="v2-wk-pane">
               <div className="v2-wk-topbar">
                 <span className="v2-wk-sec-title">
-                  趣丸岛主线道馆勋章 · 已点亮 {save.badges.length} / {ALL_GYMS.length} 枚
+                  趣丸岛主线道馆勋章 · 已点亮 {save.badges.length} / {gyms.length} 枚
                 </span>
                 <WkPill
                   label={showAll24Gyms ? '返回6馆勋章墙' : '查看24道馆历史名录'}
@@ -2546,7 +2549,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
               {!showAll24Gyms ? (
                 <>
                   <div className="v2-wk-gym-grid">
-                    {ALL_GYMS.map((gym) => {
+                    {gyms.map((gym) => {
                       const earned = save.badges.includes(gym.badgeId);
                       return (
                         <div
@@ -2580,7 +2583,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
 
                   <div className="v2-wk-badges-foot" style={getSunnyTile9SliceStyle(9, 6)}>
                     <span>✦ 集齐 6 枚趣丸岛主线道馆勋章，即可踏入「王者之战」巅峰荣誉殿堂！</span>
-                    <strong>{save.badges.length} / {ALL_GYMS.length}</strong>
+                    <strong>{save.badges.length} / {gyms.length}</strong>
                   </div>
                 </>
               ) : (
@@ -2594,7 +2597,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                       <div className="v2-wk-24-list">
                         {grp.list.map((g) => {
                           const playable = g.playableGymId
-                            ? ALL_GYMS.find((x) => x.id === g.playableGymId)
+                            ? gyms.find((x) => x.id === g.playableGymId)
                             : undefined;
                           const won = playable ? save.badges.includes(playable.badgeId) : false;
                           return (

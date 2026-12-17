@@ -242,6 +242,7 @@ function sendActionError(
   });
 }
 
+import { sanitizeMapId } from '../../shared/protocol.ts';
 const ACTION_PATHS: ReadonlySet<string> = new Set([
   '/api/actions/festival/play',
   '/api/actions/festival/photo',
@@ -259,6 +260,7 @@ const ACTION_PATHS: ReadonlySet<string> = new Set([
   '/api/actions/pet/nature-roll',
   '/api/actions/pet/nature-upgrade',
   '/api/actions/pet/ev-allocate',
+  '/api/actions/island',
   '/api/actions/pet/mega-evolve',
 ]);
 
@@ -523,6 +525,19 @@ export function createActionsRouteHandler(deps: ActionsRouteDeps): ActionsRouteH
           return true;
         }
 
+        case '/api/actions/island': {
+          const map = sanitizeMapId(body.map);
+          const { expectedVersion, slotIndex } = base;
+          if (!map || !expectedVersion || typeof body.period !== 'number' || !Number.isSafeInteger(body.period) ||
+              (body.uid !== undefined && (typeof body.uid !== 'string' || body.uid.length>128)) ||
+              (body.sequence !== undefined && (typeof body.sequence !== 'string' || !/^[012]{4}$/.test(body.sequence)))) {
+            throw new ActionError(400,'INVALID_ISLAND','请重新进入环岛巡礼。');
+          }
+          sendJson(res,200,engine.playIsland(user.id,slotIndex,expectedVersion,{
+            map,period:body.period,uid:body.uid,sequence:body.sequence,
+          }));
+          return true;
+        }
         case '/api/actions/pet/mega-evolve': {
           const spriteUid = parseOptionalString(body.spriteUid, '精灵编号') ?? '';
           const out = engine.petMegaEvolve(user.id, { ...base, spriteUid });

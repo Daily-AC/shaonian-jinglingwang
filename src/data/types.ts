@@ -376,7 +376,8 @@ export type MapId =
   | 'eco_ice'
   | 'battle_center'
   | 'gym_steel'
-  | 'shenshou';
+  | 'shenshou'
+  | import('./exp1Assets.ts').IslandId;
 
 /** 严格限定的 14 张 NPC 立绘键名 */
 export type NpcKey =
@@ -393,7 +394,8 @@ export type NpcKey =
   | 'sean'
   | 'allen'
   | 'jenny'
-  | 'rock';
+  | 'rock'
+  | typeof import('./exp1Assets.ts').LEADERS[number];
 
 /** 传送阵类型 */
 export type PortalKind = 'wild' | 'vs' | 'gym' | 'warp';
@@ -430,7 +432,8 @@ export type NpcActionType =
   | 'tower'
   | 'king_war'
   | 'boss_challenge'
-  | 'museum';
+  | 'museum'
+  | 'island';
 
 /** 地图 NPC 定义 */
 export interface NpcDef {
@@ -1242,7 +1245,20 @@ export interface V4QolState {
   camp: V4CampState;
 }
 
+export interface IslandProgress {
+  day: number;
+  tree: number;
+  stars: number;
+  digs: number;
+  bounty: number;
+  dream: number;
+  week: number;
+  fossils: number;
+  awakened: number;
+}
+
 export interface V4SaveExtension {
+  island?: IslandProgress;
   ver: number;
   essence: number;
   riftCoins: number;

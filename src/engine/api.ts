@@ -1235,6 +1235,13 @@ export function actionPetEvAllocate(
   return postAuthoritativeAction('/api/actions/pet/ev-allocate', req);
 }
 
+import type { TourCommand, TourResult } from './islandTour.ts';
+export function actionTour(
+  req: TourCommand & {slotIndex: 0 | 1 | 2; expectedVersion?: number},
+): Promise<AuthoritativeActionResponse<TourResult>> {
+  return postAuthoritativeAction('/api/actions/island',req);
+}
+
 export function actionPetMegaEvolve(
   req: PetMegaEvolveRequest,
 ): Promise<AuthoritativeActionResponse<PetMegaEvolveResult>> {

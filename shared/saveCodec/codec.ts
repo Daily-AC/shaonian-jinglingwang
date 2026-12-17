@@ -27,7 +27,7 @@ import type {
   WeatherType,
 } from '../../src/data/types.ts';
 import { SaveDictionary, getDefaultDictionary } from './dictionary.ts';
-import { decodeTlv, encodeTlv, safeClone } from './tlv.ts';
+import { canonicalEquals, decodeTlv, encodeTlv, safeClone } from './tlv.ts';
 import {
   BinReader,
   BinWriter,
@@ -2168,6 +2168,16 @@ export function enforceServerOwnedFields(
     let v4Changed = false;
     let nextV4 = next.v4 as V4SaveExtension;
 
+    // Keep the optional subtree in the existing SNJW/SNJD extras channel.
+    // Only a versioned island action may change counters, including across older clients.
+    if (!canonicalEquals(nextV4.island, stored?.v4?.island)) {
+      nextV4 = { ...nextV4 };
+      if (stored?.v4?.island) nextV4.island = { ...stored.v4.island };
+      else delete nextV4.island;
+      overrides.island = nextV4.island ?? null;
+      v4Changed = true;
+    }
+
     if (!isPlainObject(nextV4.rift)) {
       if (isPlainObject(stored?.v4?.rift)) {
         const restoredRift = safeClone(stored!.v4!.rift);
@@ -2315,6 +2325,12 @@ export function applyAuthoritativeOverrides(
     next = { ...next, flags };
   }
 
+  if (next.v4 && overrides.island !== undefined) {
+    const v4 = { ...next.v4 };
+    if (overrides.island) v4.island = { ...overrides.island };
+    else delete v4.island;
+    next = { ...next, v4 };
+  }
   if (isPlainObject(overrides.v4) && !isPlainObject(next.v4)) {
     next = { ...next, v4: safeClone(overrides.v4) };
   }

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getSkill } from '../../data/skills.ts';
 import {
-  ALL_SPECIES,
+  PLAYABLE_SPECIES as ALL_SPECIES,
   getSpecies,
   getSpriteAssetPath,
   getSpriteShinyFilter,

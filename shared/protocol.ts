@@ -16,6 +16,8 @@ import type {
   WeatherType,
 } from '../src/data/types.ts';
 
+import { ISLAND_IDS } from '../src/data/exp1Assets.ts';
+
 export const STAGE_WIDTH = 960;
 export const STAGE_HEIGHT = 560;
 
@@ -35,6 +37,7 @@ export const VALID_MAP_IDS: ReadonlySet<MapId> = new Set<MapId>([
   'battle_center',
   'gym_steel',
   'shenshou',
+  ...ISLAND_IDS,
 ]);
 
 /** Personal solo maps where other players are never shown (home & manor). */
@@ -119,6 +122,7 @@ export const CONTENT_TYPE_DELTA_BIN = 'application/vnd.snjlw.delta+bin';
 
 export interface AuthoritativeOverrides {
   windchimeFestival?: string | boolean | number | null;
+  island?: V4SaveExtension['island'] | null;
   v4RiftClaimedMask?: number;
   v4QolCampLastClaimAt?: number;
   /** Full restored subtrees when client submitted missing/partial v4/rift/qol/camp structures */
@@ -878,6 +882,13 @@ function validateV4Extension(v4: unknown): string | null {
   if (v4 === undefined) return null;
   if (!isPlainRecord(v4)) return 'v4 扩展存档结构无效';
 
+  if (v4.island !== undefined) {
+    if (!isPlainRecord(v4.island)) return '环岛巡礼存档无效';
+    const limits = { day: 1000000, week: 1000000, tree: 3, stars: 1, dream: 3, digs: 3, bounty: 1, fossils: 9999, awakened: 4095 };
+    for (const [key, max] of Object.entries(limits)) {
+      if (!isIntInRange(v4.island[key], 0, max)) return '环岛巡礼进度越界';
+    }
+  }
   if (v4.ver !== undefined && !isIntInRange(v4.ver, 0, 65535)) return 'v4 版本号数值越界';
   if (v4.essence !== undefined && !isIntInRange(v4.essence, 0, Number.MAX_SAFE_INTEGER)) {
     return 'v4 精华数值越界';

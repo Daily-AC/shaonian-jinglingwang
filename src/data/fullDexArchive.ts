@@ -5,6 +5,7 @@
  */
 
 import type { ArchiveDexEntry } from './types.ts';
+import { EXP1_SPECIES } from './exp1Species.ts';
 import { V3_DEX_PLAYABLE_MAP } from './spritesV3Imported.ts';
 
 const RAW_FULL_DEX_ARCHIVE: readonly ArchiveDexEntry[] = [
@@ -472,8 +473,9 @@ const RAW_FULL_DEX_ARCHIVE: readonly ArchiveDexEntry[] = [
   { id: 488, name: '赵子龙', type: '冰、斗', types: ['冰', '斗'], star: '黄金2星', metal: 'gold', stars: 2, note: '三国群英传常胜将军' },
 ];
 
+const playable: Record<number,string> = { ...V3_DEX_PLAYABLE_MAP, ...Object.fromEntries(EXP1_SPECIES.filter(s => s.dexId).map(s => [s.dexId, s.id])) };
 export const FULL_DEX_ARCHIVE: readonly ArchiveDexEntry[] = RAW_FULL_DEX_ARCHIVE.map((e) =>
-  V3_DEX_PLAYABLE_MAP[e.id] ? { ...e, playableKey: V3_DEX_PLAYABLE_MAP[e.id] } : e,
+  playable[e.id] ? { ...e, playableKey: playable[e.id] } : e,
 );
 
 export const FULL_DEX_BY_ID: Record<number, ArchiveDexEntry> = Object.fromEntries(

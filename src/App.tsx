@@ -287,6 +287,8 @@ const loadQuotaUi = () => import('./features/quota/index.ts');
 
 const BattleStage = lazyComponent(loadBattleStage, (m) => m.BattleStage, { prefetchMode: 'ondemand' });
 const BattleV2Adapter = lazyComponent(loadBattleV2Adapter, (m) => m.BattleV2Adapter, { prefetchMode: 'ondemand' });
+import { arena, canVisit, isIsland, tourRank } from './data/exp1World.ts';
+const IslandHost = lazyComponent(() => import('./components/v2hosts/IslandHost.tsx'), m => m.IslandHost, { prefetchMode:'ondemand', overlay:false });
 const V2WorldMapHost = lazyComponent(() => import('./components/v2hosts/V2WorldMapHost.tsx'), (m) => m.V2WorldMapHost, { prefetchMode: 'ondemand' });
 const V2MegaEvoHost = lazyComponent(() => import('./components/v2hosts/V2MegaEvoHost.tsx'), (m) => m.V2MegaEvoHost, { prefetchMode: 'ondemand' });
 const V2RewardCelebrationHost = lazyComponent(
@@ -352,6 +354,7 @@ interface PendingMegaCinema {
 }
 
 interface ActiveBattleWrap {
+  nextDuel?: BattleConfig;
   config: BattleConfig;
   gym?: GymDef;
   bossSpeciesId?: string;
@@ -616,7 +619,7 @@ type SocialActiveModal =
   | { kind: 'friends'; visitQuwanId?: string; visitNickname?: string }
   | { kind: 'leaderboard' };
 
-type AppActiveModal = ActiveModal | SocialActiveModal | { kind: 'lantern' } | { kind: 'festival_photo' };
+type AppActiveModal = { kind:'island'; mode:'site'|'dream' } | ActiveModal | SocialActiveModal | { kind: 'lantern' } | { kind: 'festival_photo' };
 
 /** App 只关心联机状态、同图人数与聊天消息流变化；别人走路的位置变化不重渲染整棵树 */
 function isSameMultiplayerShape(a: MultiplayerSnapshot, b: MultiplayerSnapshot): boolean {
@@ -2843,7 +2846,7 @@ export default function App() {
         enemyTeam,
         terrain: m.terrain,
         weather: m.weather,
-        bgImage: m.bgImage,
+        bgImage: arena(m),
         canCatch: hook.kind === 'wild',
         canEscape: !hook.forbidItemsAndRun,
         forbidItemsAndRun: Boolean(hook.forbidItemsAndRun),
@@ -2861,7 +2864,11 @@ export default function App() {
     [canEnterCapture, showToast, storyFeatureMod],
   );
 
-  const currentMap = save ? MAPS[save.mapId] : MAPS.home;
+  const map = save ? MAPS[save.mapId] : MAPS.home;
+  const tourOpen = !!save && tourRank(save.badges) >= 5;
+  const currentMap = useMemo(() => !tourOpen && (map.id === 'gym_steel' || map.id === 'shenshou')
+    ? { ...map, portals: map.portals.filter(p => !isIsland(p.targetMap)) }
+    : map, [map, tourOpen]);
   const festivalRecord = useMemo(() => save ? festivalProgress(save) : null, [save]);
 
   const tutorialStep = useMemo(() => computeTutorialStep(save), [save]);
@@ -2881,7 +2888,9 @@ export default function App() {
 
   const activeCostumeBonus = useMemo(() => {
     if (!save) return undefined;
-    return COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
+    const costume = COSTUMES_BY_ID[save.equippedCostumeId]?.bonus;
+    const bonus = Math.max(0,tourRank(save.badges)-5)/100;
+    return bonus ? {...costume, atkPct:(costume?.atkPct??0)+bonus, spatkPct:(costume?.spatkPct??0)+bonus} : costume;
   }, [save]);
 
   const activeBillBlessingStages = useMemo(() => {
@@ -2998,13 +3007,17 @@ export default function App() {
     (targetMap: MapId, targetX?: number, targetY?: number, fast = false) => {
       const dest = MAPS[targetMap];
       if (!dest) return;
+      if (!canVisit(targetMap,saveRef.current?.badges??[])) {
+        showToast('先按顺序点亮前一馆的勋章，再来这里吧！');
+        return;
+      }
       const prevStep = computeTutorialStep(saveRef.current);
       const applyMove = () => {
         if (sessionLockRef.current || connectionLostRef.current || screenRef.current !== 'world') return;
         setActiveModal(null);
         setDialogue(null);
         const prev = saveRef.current;
-        if (!prev) return;
+        if (!prev || !canVisit(targetMap,prev.badges)) return;
         const nextFlags = { ...prev.flags };
         let announced = '';
         if (targetMap === 'shanbei' && prevStep < 2) {
@@ -3059,7 +3072,7 @@ export default function App() {
         }
       }
     },
-    [runRealPreload, collectSaveWarmPaths, checkAutoQuest, showUnlockBanner, flushSaveNow],
+    [runRealPreload, collectSaveWarmPaths, checkAutoQuest, showUnlockBanner, flushSaveNow, showToast],
   );
 
   // Launch Xiaowu's friendly 1v1 FTUE warm-up battle (Step 0)
@@ -3158,7 +3171,7 @@ export default function App() {
         enemyTeam: [enemy],
         terrain: m.terrain,
         weather: m.weather,
-        bgImage: m.bgImage,
+        bgImage: arena(m),
         canCatch: true,
         allowGentleStrike: !isCaptureTutorial,
         canEscape: !isCaptureTutorial,
@@ -3185,6 +3198,8 @@ export default function App() {
       return;
     }
     const m = MAPS[cur.mapId];
+    if (isIsland(gym.mapId) && (gym.mapId!==cur.mapId || !canVisit(gym.mapId,cur.badges))) return;
+    const repeat = isIsland(gym.mapId) && cur.badges.includes(gym.badgeId);
     const config: BattleConfig = {
       mode: 'gym',
       gymId: gym.id,
@@ -3194,12 +3209,12 @@ export default function App() {
       enemyTeam: buildGymTeam(gym),
       terrain: m.terrain,
       weather: m.weather,
-      bgImage: m.bgImage,
+      bgImage: arena(m),
       canCatch: false,
       canEscape: false,
       forbidItemsAndRun: gym.forbidItemsAndRun !== false,
-      rewardPearls: gym.rewardPearls,
-      rewardStamps: gym.rewardStamps,
+      rewardPearls: repeat ? 0 : gym.rewardPearls,
+      rewardStamps: repeat ? 0 : gym.rewardStamps,
       rewardItems: gym.rewardItems,
       introLine: gym.quote,
     };
@@ -3231,7 +3246,7 @@ export default function App() {
         enemyTeam: [boss],
         terrain: m.terrain,
         weather: m.weather,
-        bgImage: m.bgImage,
+        bgImage: arena(m),
         canCatch: true,
         canEscape: true,
         rewardPearls: 6000,
@@ -3298,7 +3313,7 @@ export default function App() {
       const config: BattleConfig = {
         mode: payload.mode,
         title: payload.title,
-        bgImage: m.bgImage,
+        bgImage: arena(m),
         terrain: m.terrain,
         weather: m.weather,
         enemyTeam: payload.enemyTeam,
@@ -3528,7 +3543,7 @@ export default function App() {
         enemyTeam,
         terrain: m.terrain,
         weather: m.weather,
-        bgImage: m.bgImage,
+        bgImage: arena(m),
         canCatch: false,
         canEscape: false,
         forbidItemsAndRun: true,
@@ -3718,6 +3733,8 @@ export default function App() {
         } else if (newBadgeEarned.badgeId === 'badge_steel') {
           nextFlags.tutorialStep = Math.max(Number(nextFlags.tutorialStep ?? 0), 6);
           unlockMsg = '全功能开启！解锁【主宠超进化晶核觉醒】！';
+        } else if (isIsland(newBadgeEarned.mapId)) {
+          unlockMsg = newBadgeEarned.order===12 ? '十二馆点亮，环岛巡礼完成！' : '新路开放，全队攻击与特攻提升了！';
         }
       }
 
@@ -4008,6 +4025,10 @@ export default function App() {
       const dismiss = (pendingEvolutions = result.pendingEvolveUids) => {
         if (!canFinish()) return;
         closed = true;
+        if (won && wrap.nextDuel) {
+          setBattle({config:wrap.nextDuel});
+          return;
+        }
         setBattle(null);
 
         if (pendingMilestoneMails.length > 0 && authUserRef.current && !sessionLockRef.current) {
@@ -4358,7 +4379,14 @@ export default function App() {
 
       // 2. Standard NPC actions (each Battle Center coach opens ONLY their single-purpose modal!)
       switch (npc.action) {
+        case 'island':
+          setActiveModal({kind:'island',mode:'site'});
+          return;
         case 'gym': {
+          if (isIsland(cur.mapId)) {
+            setActiveModal({kind:'island',mode:'site'});
+            return;
+          }
           const gym = npc.gymId ? GYMS[npc.gymId] : undefined;
           if (!gym) {
             setDialogue({ lines: npc.lines });
@@ -5602,7 +5630,7 @@ export default function App() {
             enemyTeam: [enemy],
             terrain: m.terrain,
             weather: m.weather,
-            bgImage: m.bgImage,
+            bgImage: arena(m),
             canCatch: true,
             canEscape: mode !== 'capture',
           },
@@ -5921,7 +5949,7 @@ export default function App() {
               enemyTeam: [enemy],
               terrain: m.terrain,
               weather: m.weather,
-              bgImage: m.bgImage,
+              bgImage: arena(m),
               canCatch: true,
               canEscape: true,
             },
@@ -6924,6 +6952,18 @@ export default function App() {
                 handleRef={worldRef}
               />
 
+              {!battle && !dialogue && !megaCinema && !assetLoading && !loadingState &&
+                (!activeModal || activeModal.kind==='island') && tourOpen &&
+                (isIsland(save.mapId) || currentMap.isTownDreamCatch) &&
+                <IslandHost key={save.mapId+(activeModal?.mode??'')} save={save} now={quotaHook.displayNowMs}
+                  mode={activeModal?.mode??null} actions={authoritativeAction} update={updateSave}
+                  open={mode=>setActiveModal(mode?{kind:'island',mode}:null)}
+                  startGym={launchGymBattle} startDream={handleStartDreamBattle} toast={showToast}
+                  canBattle={()=> {
+                    if (!save.party.some(p=>p.hp>0)) { showToast('先用治疗仪恢复伙伴体力吧！'); return false; }
+                    return canEnterCapture();
+                  }}
+                  startBattle={(config,nextDuel)=>{setActiveModal(null);setBattle({config,nextDuel});}} />}
               {/* Authentic Sunny Ghibli HUD: Delegated HomeHud vs Cozy Manor vs Overworld */}
               {!battle && !megaCinema && (() => {
                 if (save.mapId === 'home') {
@@ -8199,6 +8239,7 @@ export default function App() {
               {battle && effectiveBattleConfig && (
                 v2BattleEnabled ? (
                   <BattleV2Adapter
+                    key={battle.config.title}
                     config={effectiveBattleConfig}
                     party={save.party}
                     inventory={save.items}
@@ -8242,6 +8283,7 @@ export default function App() {
                   />
                 ) : (
                   <BattleStage
+                    key={battle.config.title}
                     config={effectiveBattleConfig}
                     party={save.party}
                     inventory={save.items}
@@ -8295,7 +8337,7 @@ export default function App() {
 
               {/* SINGLE-PURPOSE, SUNLIT V2 MODALS */}
               {activeModal?.kind === 'world_map' && (
-                <V2WorldMapHost
+                <V2WorldMapHost now={quotaHook.displayNowMs}
                   currentMapId={save.mapId}
                   earnedBadges={save.badges}
                   activeQuestMapId={activeQuest?.targetMap ?? null}

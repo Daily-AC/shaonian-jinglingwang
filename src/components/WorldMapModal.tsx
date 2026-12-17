@@ -22,7 +22,7 @@ export interface WorldMapModalProps {
 type LabelSide = 'left' | 'right' | 'top' | 'bottom';
 type PillPlacement = LabelSide | 'top-right';
 
-const PIN_LAYOUT: Record<MapId, { shortName: string; side: LabelSide; pillSide: PillPlacement }> = {
+const PIN_LAYOUT: Partial<Record<MapId, { shortName: string; side: LabelSide; pillSide: PillPlacement }>> = {
   home: { shortName: '源深镇·小屋', side: 'right', pillSide: 'bottom' },
   manor: { shortName: '精灵庄园', side: 'left', pillSide: 'top' },
   route11: { shortName: '11号公路', side: 'right', pillSide: 'left' },
