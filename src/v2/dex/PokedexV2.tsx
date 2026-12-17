@@ -4,8 +4,8 @@
  * Faithful sunny shonen re-creation of 2014 `xiaowu_小屋图鉴攻略_2_182913.jpg`
  * governed by `docs/v2-art-bible.md`:
  * - Single-screen 3-column showcase (NO cluttered 4-tab mega-header):
- *   - Top compact counter strip: `已拥有种类: X / 462`, `可遇 Y / 166`,
- *     accurately deduplicated `5品异色收藏: S / 166`, plus ONLY 2 auxiliary
+ *   - Top compact counter strip: `已收录 X / Y 可玩`, `原版档案 N`,
+ *     deduplicated `五品异色 S 种`, plus two auxiliary
  *     popover triggers (`属性克制速查` & `收集奖励`).
  *   - Left (~29%): Compact meta strip (`No.XXX`, element orbs, weight/height) +
  *     BIG luminous 6-axis SVG hexagon radar (`HP / 攻击 / 防御 / 特攻 / 特防 / 速度`).
@@ -912,22 +912,6 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
             <div className="v2-dx-counters" role="group" aria-label="图鉴收集统计">
               <button
                 type="button"
-                className={`v2-dx-counter-chip${scopeMode === 'archive' ? ' v2-dx-counter-chip--active' : ''}`}
-                data-v2-dex-scope="archive"
-                onClick={() => {
-                  audio.playSfx('click');
-                  setScopeMode('archive');
-                  setCarouselPage(1);
-                }}
-              >
-                <span className="v2-dx-counter-k">已拥有种类:</span>
-                <strong className="v2-dx-counter-v">
-                  {ownedCount} / {FULL_DEX_TOTAL}
-                </strong>
-              </button>
-
-              <button
-                type="button"
                 className={`v2-dx-counter-chip v2-dx-counter-chip--sky${scopeMode === 'playable' ? ' v2-dx-counter-chip--active-sky' : ''}`}
                 data-v2-dex-scope="playable"
                 onClick={() => {
@@ -936,9 +920,25 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   setCarouselPage(1);
                 }}
               >
-                <span className="v2-dx-counter-k">可遇:</span>
+                <span className="v2-dx-counter-k">已收录</span>
                 <strong className="v2-dx-counter-v">
-                  {ownedCount} / {ALL_SPECIES.length}
+                  {ownedCount} / {ALL_SPECIES.length} 可玩
+                </strong>
+              </button>
+
+              <button
+                type="button"
+                className={`v2-dx-counter-chip${scopeMode === 'archive' ? ' v2-dx-counter-chip--active' : ''}`}
+                data-v2-dex-scope="archive"
+                onClick={() => {
+                  audio.playSfx('click');
+                  setScopeMode('archive');
+                  setCarouselPage(1);
+                }}
+              >
+                <span className="v2-dx-counter-k">原版档案</span>
+                <strong className="v2-dx-counter-v">
+                  {FULL_DEX_TOTAL}
                 </strong>
               </button>
 
@@ -949,9 +949,9 @@ export const PokedexV2: React.FC<PokedexV2Props> = ({
                   className="v2-dx-counter-ic"
                   aria-hidden="true"
                 />
-                <span className="v2-dx-counter-k">5品异色收藏:</span>
+                <span className="v2-dx-counter-k">五品异色</span>
                 <strong className="v2-dx-counter-v">
-                  {shinyOwnedCount} / {ALL_SPECIES.length}
+                  {shinyOwnedCount} 种
                 </strong>
               </div>
             </div>

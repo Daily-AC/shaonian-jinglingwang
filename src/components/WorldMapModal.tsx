@@ -1,13 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { getSpecies, getSpriteAssetPath } from '../data/sprites.ts';
 import type { GymDef, MapDef, MapId } from '../data/types.ts';
 import { ALL_GYMS, ALL_MAPS, MAPS } from '../data/world.ts';
+import { IslandChart, MapTabs, type AtlasPage } from '../v2/island/IslandChart.tsx';
+import { useV2FocusTrap } from '../v2/runtime/interactionGuards.ts';
+import { isIsland, TOUR_BADGES } from '../data/exp1World.ts';
 import { audio } from '../engine/audio.ts';
 import { FlashModal } from './FlashChrome.tsx';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import '../styles/wave24-2013.css';
 
-export interface WorldMapModalProps {
+export interface WorldMapModalProps extends Partial<AtlasPage> {
+  now?: number;
   currentMapId: MapId;
   earnedBadges: string[];
   activeQuestMapId?: MapId | null;
@@ -28,7 +32,7 @@ const PIN_LAYOUT: Partial<Record<MapId, { shortName: string; side: LabelSide; pi
   route11: { shortName: '11号公路', side: 'right', pillSide: 'left' },
   shanbei: { shortName: '扇贝镇', side: 'left', pillSide: 'right' },
   gym_victory: { shortName: '胜利道馆', side: 'right', pillSide: 'top-right' },
-  gym_steel: { shortName: '赛番·钢烈馆', side: 'left', pillSide: 'bottom' },
+  gym_steel: { shortName: '钢烈道馆', side: 'left', pillSide: 'bottom' },
   lanxing: { shortName: '蓝星镇', side: 'bottom', pillSide: 'top' },
   qijie: { shortName: '七节镇', side: 'top', pillSide: 'bottom' },
   route15: { shortName: '15号公路·温泉', side: 'left', pillSide: 'bottom' },
@@ -237,6 +241,7 @@ const GoldStarIcon: React.FC<{ size?: number }> = ({ size = 12 }) => (
 
 export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   currentMapId,
+  tour: page, changePage: onPage, preview, now = Date.now(),
   earnedBadges,
   activeQuestMapId,
   serverName,
@@ -245,9 +250,15 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   onTravel,
   onClose,
 }) => {
-  const [selectedId, setSelectedId] = useState<MapId>(currentMapId);
+  const root = useRef<HTMLDivElement>(null);
+  const [localTour, setLocalTour] = useState(isIsland(currentMapId));
+  const tour = page ?? localTour;
+  const changePage = onPage ?? setLocalTour;
+  useV2FocusTrap(root, tour);
+  const [selectedId, setSelectedId] = useState<MapId>(isIsland(currentMapId) ? 'gym_steel' : currentMapId);
   const [hoveredId, setHoveredId] = useState<MapId | null>(null);
 
+  const progress = TOUR_BADGES.filter((id) => earnedBadges.includes(id)).length;
   const badgeSet = useMemo(() => new Set(earnedBadges), [earnedBadges]);
   const lockedSet = useMemo(() => {
     const s = new Set<MapId>(lockedMapIds ?? []);
@@ -317,6 +328,13 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     playerGender === 'F' ? './assets/npcs/hero_girl.png' : './assets/npcs/hero_boy.png',
   );
 
+  if (tour) return <div ref={root} className="v2-wmap-root" role="dialog" aria-label="世界地图" aria-modal="true">
+    <MapTabs badges={earnedBadges} tour={tour} changePage={changePage}/>
+    <IslandChart current={currentMapId} badges={earnedBadges} now={now} travel={onTravel} preview={preview} close={onClose}/>
+    <button type="button" className="v2-wmap-close" aria-label="关闭世界地图" onClick={onClose}>
+      <img src={assetUrl('./assets/v2/overworld/btn_close_round.png')} alt="" className="v2-wmap-close-img"/>
+    </button>
+  </div>;
   return (
     <FlashModal
       title="世界地图"
@@ -342,7 +360,19 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
         </span>
       }
       headerRight={
-        <span
+        <div className="tour-classic-tabs">
+          <MapTabs badges={earnedBadges} tour={false} changePage={changePage} />
+        </div>
+      }
+      bodyStyle={{
+        padding: 6,
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+      footer={
+        <>
+          <span
           className="tabular"
           style={{
             display: 'inline-flex',
@@ -359,17 +389,8 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           }}
         >
           <GoldStarIcon size={13} />
-          徽章 {earnedBadges.length} / {ALL_GYMS.length}
-        </span>
-      }
-      bodyStyle={{
-        padding: 6,
-        overflow: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-      footer={
-        <>
+          光照会勋章 {progress} / {TOUR_BADGES.length}
+          </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: 12, fontWeight: 800, color: '#F5DFB0' }}>
             {[
               { color: '#F59E0B', text: '城镇' },
@@ -486,7 +507,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               onMouseLeave={() => setHoveredId(null)}
               onFocus={() => setSelectedId(m.id)}
               onClick={() => triggerTravel(m.id)}
-              aria-label={`${m.name}${isCurrent ? '（当前位置）' : ''}${isLocked ? '（未解锁）' : ''}`}
+              aria-label={`${m.id === 'gym_steel' ? '钢烈道馆' : m.name}${isCurrent ? '（当前位置）' : ''}${isLocked ? '（未解锁）' : ''}`}
               style={{
                 position: 'absolute',
                 left: `${m.worldMapPos.x}%`,
@@ -680,7 +701,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   textOverflow: 'ellipsis',
                 }}
               >
-                {activeMap.name}
+                {activeMap.id === 'gym_steel' ? '钢烈道馆' : activeMap.name}
               </span>
               <span
                 style={{
@@ -732,7 +753,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               flexWrap: 'wrap',
             }}
           >
-            <span>{getLevelRangeText(activeMap, activeGyms)}</span>
+            <span>{activeMap.id === 'gym_steel' ? '第 5 馆 · 通往环岛巡礼' : getLevelRangeText(activeMap, activeGyms)}</span>
             {activeMap.worldMapCategory === 'eco' && (
               <span
                 style={{

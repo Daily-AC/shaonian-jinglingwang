@@ -1,0 +1,123 @@
+.red-ring-hub {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+  color: #67391c;
+}
+.red-ring-feature {
+  display: grid;
+  grid-template-columns: 48% 52%;
+  min-height: 0;
+  padding: 6px;
+}
+.red-ring-town {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 19px;
+  background-size: cover;
+  background-position: center;
+  border: 3px solid #b87e39;
+  box-shadow: inset 0 -40px 44px #0d235280;
+}
+.red-ring-town div {
+  display: grid;
+  place-items: center;
+  width: 196px;
+  height: 196px;
+  background: radial-gradient(#fff8c9ee, #ffacab88, #e8246033);
+  border-radius: 50%;
+  border: 6px double #ff425b;
+  box-shadow: 0 0 22px #fc1742, inset 0 0 24px #ff5060;
+  transform: translateY(-12px);
+}
+.red-ring-town img {
+  width: 170px;
+  height: 170px;
+  object-fit: contain;
+  filter: drop-shadow(2px 5px 6px #49205266);
+}
+.red-ring-town strong {
+  position: absolute;
+  bottom: 11px;
+  border-radius: 25px;
+  padding: 6px 25px;
+  background: linear-gradient(#3480b2, #173871);
+  border: 3px solid #ffd278;
+  color: #fff4c7;
+  font-size: 20px;
+  text-shadow: 0 2px #163865;
+}
+.red-ring-intro {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: space-evenly;
+  min-height: 0;
+  gap: 3px;
+}
+.red-ring-intro h3, .red-ring-intro p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 21px;
+  line-height: 1.25;
+  font-weight: 900;
+}
+.red-ring-intro h3 svg {
+  color: #d23732;
+}
+.red-ring-intro p {
+  font-size: 17px;
+  color: #254879;
+}
+.red-ring-intro small, .red-ring-classic small {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.red-ring-map {
+  position: relative;
+  min-height: 0;
+  height: 130px;
+  aspect-ratio: 16/9;
+  flex-shrink: 1;
+}
+.red-ring-map img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+}
+.red-ring-map i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 3px solid white;
+  background: #ec2c33;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 3px #b51b2d, 0 3px 5px #422215;
+}
+.red-ring-classic {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 18px;
+  padding: 9px 18px;
+  background: linear-gradient(#28478b, #1e2d56);
+  border: 2px solid #b58a4c;
+  color: #ffdf97;
+  font-size: 18px;
+  font-weight: 900;
+}
+.red-ring-classic small {
+  display: block;
+  color: #e1edff;
+}
+.red-ring-classic button {
+  font-size: 16px;
+}

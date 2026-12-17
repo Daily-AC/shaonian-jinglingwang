@@ -178,7 +178,8 @@ const LANDMARK_LAYOUT: readonly LandmarkLayoutEntry[] = [
   },
   {
     id: 'gym_steel',
-    shortName: '赛番市',
+    shortName: '钢烈道馆',
+    subtitleOverride: '第 5 馆 · 通往环岛巡礼',
     x: 316,
     y: 234,
     displayWidth: 116,
@@ -272,7 +273,7 @@ export const WORLD_MAP_LANDMARKS: readonly WorldMapLandmarkSpec[] = LANDMARK_LAY
   return {
     id: entry.id,
     shortName: entry.shortName,
-    fullName: def?.name ?? entry.shortName,
+    fullName: entry.id === 'gym_steel' ? entry.shortName : def?.name ?? entry.shortName,
     subtitle: entry.subtitleOverride ?? cleanPopoverSubtitle(entry.shortName, def?.subtitle ?? ''),
     category: def?.worldMapCategory ?? 'town',
     x: entry.x,

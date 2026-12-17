@@ -75,6 +75,13 @@ export const ISLAND_ART = {
   orig_161: 'zheweimang',
   orig_162: 'dubanmang',
 } as const;
+export function islandChartFiles() {
+  return [
+    'v2/world-map/island_tour_scroll_base.jpg',
+    ...ISLAND_IDS.filter(id => !id.startsWith('route')).map(id => 'v2/world-map/landmarks/lm_' + id + '.png'),
+  ];
+}
+
 export function islandFiles() {
   return [
     ...ISLAND_IDS.map((id) => 'maps/map_' + id + '.jpg'),

@@ -143,7 +143,7 @@ test('the map paints in ground order, follows the pointer and distinguishes a to
     [
       '生态区二',
       '神兽领域',
-      '赛番市',
+      '钢烈道馆',
       '15号公路',
       '春雷市',
       '生态区一',
@@ -278,7 +278,7 @@ test('the map paints in ground order, follows the pointer and distinguishes a to
   stale({ deltaMS: 50 });
   assert.ok(!bob.parent);
   h.release();
-  assert.equal(trace.digest(), '1a2a71762b0493fb7995380a177034807d4c2164d1dc5848e896cf5abff10f90', 'MAP EARTH');
+  assert.equal(trace.digest(), 'ee9397a85628d989f31478a1e17d851dbb9f81de0c4d4abd75fe6e35330a5e83', 'MAP EARTH');
 });
 
 test('sea glints, drifting clouds, marker and path follow display tier and motion preference', async (t) => {
@@ -352,7 +352,7 @@ test('sea glints, drifting clouds, marker and path follow display tier and motio
   trace.frame(h.view.stage);
   ctrl.destroy();
   h.release();
-  assert.equal(trace.digest(), 'f85bfb4954a21cfc729b9ddd9d46d01fef4e0fd54fdc473053d3daba0af8949c', 'MAP SKY');
+  assert.equal(trace.digest(), 'e63fe9de4993b37f25923af3cb7a85b7dce8e70313071ccb5e0d21d4040a55ee', 'MAP SKY');
 });
 
 test('travel follows a crisp arc, recovers the departure pin on cancellation and clears all trails on arriving', async (t) => {
@@ -445,7 +445,7 @@ test('travel follows a crisp arc, recovers the departure pin on cancellation and
   ctrl.destroy();
   await ctrl.playTravelTransition('manor');
   h.release();
-  assert.equal(trace.digest(), '9ee640cf04c786a8a50c7e937c7187795bf85f90406cf2ea8b759037140d0360', 'MAP AIR');
+  assert.equal(trace.digest(), 'c7f86e7f31b883864ddeb2d0ed2835d2807d436600591d767f8dddbbd347b7d6', 'MAP AIR');
 });
 
 test('older atlas entries can be shown without optical metadata or an avatar, while missing destinations stay inert', async (t) => {

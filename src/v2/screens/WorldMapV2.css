@@ -115,6 +115,9 @@
 }
 
 /* @v2-allow-css-chrome: image-error-fallback-only */
+/* The bottom travel card uses the same slot as the current-location ribbon. */
+.v2-wmap-scroll-stage:has([data-tour-preview]) .v2-wmap-ribbon { display: none; }
+
 .v2-wmap-ribbon--fallback {
   height: 40px;
   bottom: calc(20px + var(--v2-inset-y, 0px));

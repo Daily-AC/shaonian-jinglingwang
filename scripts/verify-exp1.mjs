@@ -24,7 +24,7 @@ import { MAPS, TOUR_GYMS } from '../src/data/world.ts';
 import { SPECIES } from '../src/data/sprites.ts';
 import { SKILLS } from '../src/data/skills.ts';
 import { FULL_DEX_BY_ID } from '../src/data/fullDexArchive.ts';
-import { ARENAS, ISLAND_ART, ISLAND_IDS, islandBadge, islandFiles, LEADERS } from '../src/data/exp1Assets.ts';
+import { ARENAS, ISLAND_ART, ISLAND_IDS, islandBadge, islandChartFiles, islandFiles, LEADERS } from '../src/data/exp1Assets.ts';
 import { AWAKENINGS, EXP1_SPECIES } from '../src/data/exp1Species.ts';
 import { arena, canVisit, TOUR_BADGES } from '../src/data/exp1World.ts';
 import { applyTour, constellation, dayAt, dreamAt, rareAt, sequenceFor } from '../src/engine/islandTour.ts';
@@ -205,6 +205,14 @@ const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'assets-manifest.json
 const files = fs.readdirSync(path.join(dir, 'assets'));
 const expected = [...islandFiles(), 'audio/bgm_route.mp3', 'audio/bgm_town.mp3'];
 assert.equal(new Set(expected).size, 79);
+expected.push(...islandChartFiles());
+assert.equal(new Set(expected).size, 92);
+const chart = JSON.parse(fs.readFileSync('src/v2/data/islandChart.json', 'utf8'));
+assert.deepEqual(new Set(Object.keys(chart)),new Set(ISLAND_IDS));
+for (const id of ISLAND_IDS) {
+  const {x,y}=chart[id];
+  assert.ok(x>0 && x<1280 && y>0 && y<720, id);
+}
 for (const f of expected) {
   const [group, ...rel] = f.split('/');
   assert.equal(classifyAsset(group, rel.join('/'), path.basename(f)).pack, 'ondemand', f);
@@ -222,7 +230,7 @@ for (const [file, baseline] of [[entry, 91127], [files.find((f) => /^v1Boot-.*\.
   assert.ok(bytes <= baseline + 8000, file + ' over budget: ' + bytes);
   console.log('PASS gzip', file, bytes);
 }
-console.log('PASS independent chunks, 79 ondemand classifications, installed files:', installed.length);
+console.log('PASS independent chunks, 92 ondemand classifications, installed files:', installed.length);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'exp1-'));
 const app = createAppServer({
   dbPath: path.join(tmp, 'qa.sqlite'),

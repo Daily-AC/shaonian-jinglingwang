@@ -115,11 +115,32 @@ export async function checkBrowser(url, tmp) {
       await until(d + '.getSave().mapId===' + JSON.stringify(id));
       await wait(450);
     };
+    // Regression: opening the steel gym with just the victory badge must
+    // show both map pages without allowing travel to locked destinations.
+    await js(d+'.getSave().badges=["badge_victory"];'+d+'.getSave().flags.tutorialStep=3;true');
+    await go('gym_steel');
+    await click('.hud-compass-btn');
+    await until(find('.v2-wmap-pixi--ready'));
+    assert.match(await js(find('.v2-wmap-ribbon-loc')+'.textContent'), /钢烈道馆/);
+    await click('.tour-atlas');
+    await until('document.querySelectorAll(".tour-pin").length===19');
+    assert.equal(await js('document.querySelectorAll("[data-v2-landmark-btn]").length'), 0);
+    assert.equal(await js('document.querySelectorAll(".tour-paths line").length'), 18);
+    assert.match(await js(find('.tour-progress')+'.textContent'), /烈焰、大地、森林、钢烈/);
+    await click('[data-tour="saifan"]');
+    await until(find('.tour-condition'));
+    assert.equal(await js(d+'.getSave().mapId'), 'gym_steel');
+    await click('.tour-go');
+    await until(d+'.getSave().mapId==="lanxing"',45000);
+    await js(d+'.getSave().badges='+JSON.stringify(TOUR_BADGES)+';true');
+    console.log('PASS one-badge preview, locked travel and challenge shortcut');
     await go('saifan');
     await js(d + '.openModal("world_map")');
     await until('document.querySelectorAll(".tour-pin").length===19');
     await shot('01-map');
     await click('[data-tour="xiying"]');
+    await until(find('[data-tour-preview="xiying"]'));
+    await click('.tour-go');
     await until(d + '.getSave().mapId==="xiying" && !document.querySelector(".v2-wmap-root")', 45000);
     await wait(650);
     await prepareGym(TOUR_GYMS[0]);

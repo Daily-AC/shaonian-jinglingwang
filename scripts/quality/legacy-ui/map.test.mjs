@@ -8,7 +8,7 @@ import { WorldMapModal } from '../../../src/components/WorldMapModal.tsx';
 import { MAPS } from '../../../src/data/world.ts';
 
 const card = () => one('.w24-map-card');
-const pin = id => one('.w24-map-frame > button[aria-label^="' + MAPS[id].name + '"]');
+const pin = id => one('.w24-map-frame > button[aria-label^="' + (id === 'gym_steel' ? '钢烈道馆' : MAPS[id].name) + '"]');
 const focus = item => act(() => item.focus());
 const mouse = (item,event) => act(() => { item.dispatchEvent(new MouseEvent(event,{ bubbles:true })); });
 const fail = el => act(() => {el.dispatchEvent(new Event('error'));});
@@ -23,7 +23,10 @@ function open(t, extra={}, Panel=WorldMapModal) {
 test('the current home, both starting routes and locked destination remain distinguishable',async t=>{
   const {b,patch}=open(t);
   assert.equal(one('[role=dialog]').ariaLabel,'世界地图');
-  assert.match(text(),/测试一服.*徽章 0 \/ 6/);
+  assert.match(text(),/测试一服.*光照会勋章 0 \/ 12/);
+  assert.match(one('.tour-atlas').textContent, /环岛巡礼.*进度 0\/5 馆/);
+  assert.equal(pin('gym_steel').ariaLabel,'钢烈道馆');
+  assert.ok(pin('gym_steel').textContent.includes('钢烈道馆'));
   assert.equal(all('.w24-map-frame > button').length,13);
   assert.equal(count(''),24);
   assert.equal(count('[stroke="#FFE888"]'),12);
@@ -34,7 +37,7 @@ test('the current home, both starting routes and locked destination remain disti
   assert.match(one('img[alt=当前位置]').src,/hero_boy\.png$/);
   assert.equal(card().style.right,'10px');
   assert.equal(all('.w24-map-card img').length,0);
-  expectRender(one('[role=dialog]'), '0b3a05ae90e4308b4364092fe395196ef5a97d64b80baae79bef9ab11cc88b87', 'home, routes and category legend');
+  expectRender(one('[role=dialog]'), '68703c5c81aa3c859889442aa2acaf6bb3565bfc2d513143e88cd32f479ea1cd', 'home, routes and category legend');
   patch({playerGender:'F', activeQuestMapId:'route11', lockedMapIds:['route11','eco_bamboo','eco_ice']});
   assert.match(one('img[alt=当前位置]').src,/hero_girl\.png$/);
   assert.equal(count('[stroke="#94A3B8"]'),2);
@@ -45,7 +48,7 @@ test('the current home, both starting routes and locked destination remain disti
   await click(pin('route11'));
   assert.match(card().textContent,/击败上一座道馆解锁/);
   assert.ok(!findButton('立刻前往'));
-  expectRender(one('.w24-map-frame'), '3cf7cb369d99310d2687ab35b9f50128fb21cb2c8d951739af5fae1d7f3d0af0', 'locked route and disallowed links');
+  expectRender(one('.w24-map-frame'), '444765ed79c3d020dc83f56bb360f92839085340d1520ea97359a1a9974bac67', 'locked route and disallowed links');
   assert.deepEqual(b.events,[]);
   assert.ok(!b.effects.includes('warp'));
   for(const id of ['eco_bamboo','eco_ice']){
@@ -79,7 +82,7 @@ test('hover previews the wild encounter range and focuses the correct destinatio
   mouse(pin('route11'),'mouseout');
   assert.match(card().textContent,/蓝星镇.*徽章 1\/2.*馆战 Lv\.15–45.*烈焰勋章 · 已获/);
   assert.equal(all('.w24-map-sprite-chip').length,4);
-  expectRender(one('.w24-map-frame'), '58913cade6d59ba4ece7e976b9b33131f6d3732bc781291ba38847db2d5689e7', 'town with two gym badges and a selected route');
+  expectRender(one('.w24-map-frame'), '96658fff49c97f6dc5eaad15638620407421ed43934ba7a7deb06cd4358de1bf', 'town with two gym badges and a selected route');
   await choose('立刻前往');
   assert.deepEqual(b.events,[['go','lanxing']]);
   focus(pin('chunlei'));
@@ -112,7 +115,7 @@ test('a quest can reveal an otherwise hidden gym and place markers on every side
     assert.equal(position.top,MAPS[id].worldMapPos.y+'%');
   }
   assert.ok(all('.w24-map-sprite-chip--boss').length>0);
-  expectRender(one('.w24-map-frame'), 'a9e0cd9ec3bd1575b0a0055f42c45f96a23f86f8a214a2b9bd4c374f865f5271', 'legendary mountain and boss preview');
+  expectRender(one('.w24-map-frame'), 'dd357711daeff90f814f8efa530f615f7e2af3b59257c4d798b0108b92c6464a', 'legendary mountain and boss preview');
   patch({currentMapId:'gym_victory',activeQuestMapId:null});
   assert.match(pin('gym_victory').ariaLabel,/当前位置/);
   assert.ok(!findButton('森林道馆'));
@@ -137,4 +140,22 @@ test('a partial map catalogue tolerates a retired route, uncluttered duplicate p
   ]);
   assert.equal(all('.w24-map-sprite-chip--boss').length,2);
   expectRender(card(), '036907426b593be8edd047f7b78cecbb01240828f34e22b9aa3261a891a3ec91', 'partial catalogue with unique previews');
+});
+
+test('the fallback chart previews every locked stop and offers the first missing gym',async t=>{
+  const {b}=open(t,{currentMapId:'gym_steel',earnedBadges:['badge_victory']});
+  assert.match(card().textContent,/钢烈道馆.*第 5 馆 · 通往环岛巡礼/);
+  await click(one('.tour-atlas'));
+  assert.equal(all('.w24-map-frame').length,0);
+  assert.equal(all('[data-tour]').length,19);
+  assert.equal(all('.tour-paths line').length,18);
+  assert.match(one('.tour-progress').textContent,/1\/5.*烈焰、大地、森林、钢烈/);
+  await click(one('[data-tour="saifan"]'));
+  assert.match(one('.tour-note').textContent,/赛番市.*去挑战烈焰道馆/);
+  assert.deepEqual(b.events,[]);
+  await click(one('.tour-go'));
+  assert.deepEqual(b.events,[['go','lanxing']]);
+  await click(one('.tour-mainland'));
+  assert.equal(all('[data-tour]').length,0);
+  assert.equal(pin('gym_steel').ariaLabel,'钢烈道馆（当前位置）');
 });

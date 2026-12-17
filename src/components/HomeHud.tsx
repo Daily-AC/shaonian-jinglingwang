@@ -17,7 +17,7 @@ import type { ActivityHubTab } from './V3DailyModals.tsx';
 
 export type ActiveModal =
   | null
-  | { kind: 'world_map' }
+  | { kind: 'world_map'; preview?: import('../data/exp1Assets.ts').IslandId }
   | { kind: 'party'; initialSelectedUid?: string; initialTab?: 'info' | 'stats' | 'skills' | 'items' }
   | { kind: 'pokedex'; tab?: 'wiki' | 'archive' | 'helper' }
   | { kind: 'home'; tab: HomeWorkshopTab }
@@ -184,6 +184,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   const satchelBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const early = tutorialStep < 6;
+  const showTools = tutorialStep >= 3;
   const warning = authUser && (syncStatus === 'offline' || syncStatus === 'conflict');
   const hint = tutorialStep === 0
     ? '点小武来一场热身对战，之后再出发去 11 号公路。'
@@ -199,8 +200,8 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   };
 
   useEffect(() => {
-    if (early || dialogueOpen) setToolboxOpen(false);
-  }, [early, dialogueOpen]);
+    setToolboxOpen(false);
+  }, [early, showTools, dialogueOpen]);
 
   useEffect(() => {
     if (!toolboxOpen) return;
@@ -302,8 +303,8 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     {
       name: '伙伴',
       entries: [
-        { id: 'iv', label: '天赋强化', image: './assets/items/iv_stone.png', open: modal({ kind: 'home', tab: 'iv' }) },
-        { id: 'nature', label: '性格培育', image: './assets/items/nature_tonic.png', open: modal({ kind: 'home', tab: 'nature' }) },
+        { id: 'iv', gate:'iv_nature', label: '天赋强化', image: './assets/items/iv_stone.png', open: modal({ kind: 'home', tab: 'iv' }) },
+        { id: 'nature', gate:'iv_nature', label: '性格培育', image: './assets/items/nature_tonic.png', open: modal({ kind: 'home', tab: 'nature' }) },
         { id: 'effort', label: '努力转盘', image: UI_ICONS.wheel, open: modal({ kind: 'home', tab: 'wheel' }) },
         { id: 'workshop', label: '努力工坊', image: illustration('spot_workshop'), open: modal({ kind: 'ev_allocator' }) },
         ...(unlockedSet.has('breeding') ? [
@@ -363,6 +364,38 @@ export const HomeHud: React.FC<HomeHudProps> = ({
       {variant === 'quick' ? <Ticket>{entry.label}</Ticket> : <span className="home-hd-link-name">{entry.label}</span>}
       <Notice value={entry.badge} />
     </button>
+  );
+
+  const toolboxButton = (
+    <button
+      ref={satchelBtnRef}
+      type="button"
+      className="hud-float-icon-btn home-hd-dock-btn"
+      aria-label="小屋百宝箱"
+      aria-expanded={toolboxOpen}
+      aria-controls={toolboxOpen ? 'home-toolbox' : undefined}
+      title="小屋百宝箱 · 日常福利与精灵培养"
+      onMouseEnter={() => audio.playSfx('uiHover')}
+      onClick={() => {
+        audio.playSfx(toolboxOpen ? 'uiClose' : 'uiOpen');
+        setToolboxOpen(!toolboxOpen);
+      }}
+    >
+      <Art className="home-hd-link-art" src={illustration(toolboxOpen ? 'btn_close_round' : 'icon_top_menu')} />
+      <span className="home-hd-link-name">{toolboxOpen ? '收起' : '百宝箱'}</span>
+      {!toolboxOpen && <Notice value={toolboxNotices} />}
+    </button>
+  );
+  const tray = (
+    <div
+      className={`home-hd-tray${early ? ' home-hd-tray--early' : ''}${singleIcon ? ' home-hd-tray--single' : ''}`}
+      aria-label="小屋快捷栏"
+      role="group"
+    >
+      <Art src={illustration(singleIcon ? 'sunny_drawer_tile' : 'sunny_dock_tray')} className="home-hd-deck" />
+      {dock.map((entry) => tile(entry, 'dock'))}
+      {!early && toolboxButton}
+    </div>
   );
 
   return (
@@ -507,38 +540,14 @@ export const HomeHud: React.FC<HomeHudProps> = ({
         </button>
       )}
 
-      {!dialogueOpen && dock.length > 0 && (
-        <div
-          className={`home-hd-tray${early ? ' home-hd-tray--early' : ''}${singleIcon ? ' home-hd-tray--single' : ''}`}
-          aria-label="小屋快捷栏"
-          role="group"
-        >
-          <Art src={illustration(singleIcon ? 'sunny_drawer_tile' : 'sunny_dock_tray')} className="home-hd-deck" />
-          {dock.map((entry) => tile(entry, 'dock'))}
-          {!early && (
-            <button
-              ref={satchelBtnRef}
-              type="button"
-              className="hud-float-icon-btn home-hd-dock-btn"
-              aria-label="小屋百宝箱"
-              aria-expanded={toolboxOpen}
-              aria-controls={toolboxOpen ? 'home-toolbox' : undefined}
-              title="小屋百宝箱 · 日常福利与精灵培养"
-              onMouseEnter={() => audio.playSfx('uiHover')}
-              onClick={() => {
-                audio.playSfx(toolboxOpen ? 'uiClose' : 'uiOpen');
-                setToolboxOpen(!toolboxOpen);
-              }}
-            >
-              <Art className="home-hd-link-art" src={illustration(toolboxOpen ? 'btn_close_round' : 'icon_top_menu')} />
-              <span className="home-hd-link-name">{toolboxOpen ? '收起' : '百宝箱'}</span>
-              {!toolboxOpen && <Notice value={toolboxNotices} />}
-            </button>
-          )}
+      {!dialogueOpen && dock.length > 0 && (early && showTools ? (
+        <div className="home-hd-first-badge">
+          {tray}
+          {toolboxButton}
         </div>
-      )}
+      ) : tray)}
 
-      {!early && !dialogueOpen && toolboxOpen && (
+      {showTools && !dialogueOpen && toolboxOpen && (
         <div
           id="home-toolbox"
           ref={drawerRef}

@@ -859,6 +859,7 @@ export default function App() {
     moving: false,
   });
 
+  const mapPage = useRef<{epoch:number; tour:boolean} | null>(null);
   const [activeModal, setActiveModal] = useState<AppActiveModal>(null);
   const [invitation, setInvitation] = useState<{ guest: Invitation; epoch: number } | null>(null);
   const finishInvite = useCallback(() => setInvitation(null), []);
@@ -2866,9 +2867,15 @@ export default function App() {
 
   const map = save ? MAPS[save.mapId] : MAPS.home;
   const tourOpen = !!save && tourRank(save.badges) >= 5;
-  const currentMap = useMemo(() => !tourOpen && (map.id === 'gym_steel' || map.id === 'shenshou')
-    ? { ...map, portals: map.portals.filter(p => !isIsland(p.targetMap)) }
-    : map, [map, tourOpen]);
+  const currentMap = useMemo(() => {
+    if (tourOpen) return map;
+    if (map.id === 'gym_steel') return {
+      ...map, portals: map.portals.map(p => p.targetMap === 'saifan'
+        ? {...p, lockedHint:'集齐前 5 枚勋章解锁'} : p),
+    };
+    if (map.id === 'shenshou') return {...map, portals: map.portals.filter(p => !isIsland(p.targetMap))};
+    return map;
+  }, [map, tourOpen]);
   const festivalRecord = useMemo(() => save ? festivalProgress(save) : null, [save]);
 
   const tutorialStep = useMemo(() => computeTutorialStep(save), [save]);
@@ -3004,7 +3011,8 @@ export default function App() {
 
   // Map travel with smooth 9-ball continuous clip-mask loading overlay
   const travelToMap = useCallback(
-    (targetMap: MapId, targetX?: number, targetY?: number, fast = false) => {
+    (targetMap: MapId, targetX?: number, targetY?: number, fast = false, openDream = false) => {
+      const epoch = slotEntryEpochRef.current;
       const dest = MAPS[targetMap];
       if (!dest) return;
       if (!canVisit(targetMap,saveRef.current?.badges??[])) {
@@ -3014,10 +3022,11 @@ export default function App() {
       const prevStep = computeTutorialStep(saveRef.current);
       const applyMove = () => {
         if (sessionLockRef.current || connectionLostRef.current || screenRef.current !== 'world') return;
-        setActiveModal(null);
-        setDialogue(null);
         const prev = saveRef.current;
-        if (!prev || !canVisit(targetMap,prev.badges)) return;
+        if (!prev || slotEntryEpochRef.current!==epoch || !canVisit(targetMap,prev.badges)) return;
+        if (openDream && tourRank(prev.badges)<5) return;
+        setActiveModal(openDream ? {kind:'island',mode:'dream'} : null);
+        setDialogue(null);
         const nextFlags = { ...prev.flags };
         let announced = '';
         if (targetMap === 'shanbei' && prevStep < 2) {
@@ -3037,7 +3046,7 @@ export default function App() {
         flushSaveNow(updated);
         window.setTimeout(() => {
           if (announced) showUnlockBanner(announced);
-          checkAutoQuest(updated);
+          if (!openDream && slotEntryEpochRef.current===epoch) checkAutoQuest(updated);
         }, 120);
       };
 
@@ -3428,7 +3437,7 @@ export default function App() {
   );
 
   const handleStartDreamBattle = useCallback(
-    (opts: { speciesId: string; level: number; weakenRatio: number }) => {
+    (opts: { speciesId: string; level: number; weakenRatio: number; classic?: boolean }) => {
       const cur = saveRef.current;
       if (!cur || !canEnterCapture()) return;
       if (!cur.party.some((p) => p.hp > 0)) {
@@ -3446,7 +3455,7 @@ export default function App() {
       enemy.hp = Math.max(1, Math.round(maxHp * Math.max(0.05, Math.min(1, opts.weakenRatio))));
       const config: BattleConfig = {
         mode: 'wild',
-        title: `幻梦空间 · ${isShiny ? `闪光·${sp.name}` : sp.name}`,
+        title: `${opts.classic ? '怀旧幻梦试炼' : '幻梦空间'} · ${isShiny ? `闪光·${sp.name}` : sp.name}`,
         enemyTeam: [enemy],
         terrain: MAPS.manor.terrain,
         weather: 'moon',
@@ -6899,7 +6908,9 @@ export default function App() {
                 selfPlayerId={mpSnap.selfPlayerId}
                 onClickRemotePlayer={handleClickRemotePlayer}
                 remoteChatBubbles={mpSnap.remoteChatBubbles}
-                onPortal={(p) => travelToMap(p.targetMap, p.targetX, p.targetY)}
+                onPortal={p => p.lockedHint
+                  ? setActiveModal({kind:'world_map',preview:'saifan'})
+                  : travelToMap(p.targetMap, p.targetX, p.targetY)}
                 onTalkNpc={handleTalkNpc}
                 onEngageWild={handleEngageWild}
                 onEasterEgg={handleEasterEgg}
@@ -7436,6 +7447,7 @@ export default function App() {
                                 }}
                               />
                             </button>
+                            {tutorialStep < 6 && (
                             <button
                               type="button"
                               className={`h13-avatar-friend${unreadMailCount > 0 ? ' is-unread' : ''}`}
@@ -7453,6 +7465,7 @@ export default function App() {
                                 </span>
                               )}
                             </button>
+                            )}
                             <button
                               type="button"
                               className="h13-avatar-gear"
@@ -7632,16 +7645,6 @@ export default function App() {
                                   <span>榜单</span>
                                 </button>
                               </div>
-                              {unreadMailCount > 0 && (
-                                <MailAlertEnvelopeButton
-                                  unreadCount={unreadMailCount}
-                                  placement="overworld"
-                                  onClick={() => {
-                                    audio.playSfx('click');
-                                    setActiveModal({ kind: 'mailbox' });
-                                  }}
-                                />
-                              )}
                             </>
                           )
                         )}
@@ -8338,6 +8341,9 @@ export default function App() {
               {/* SINGLE-PURPOSE, SUNLIT V2 MODALS */}
               {activeModal?.kind === 'world_map' && (
                 <V2WorldMapHost now={quotaHook.displayNowMs}
+                  initialTour={mapPage.current?.epoch===slotEntryEpochRef.current ? mapPage.current.tour : undefined}
+                  rememberTour={tour=>{mapPage.current={epoch:slotEntryEpochRef.current,tour};}}
+                  preview={activeModal.preview}
                   currentMapId={save.mapId}
                   earnedBadges={save.badges}
                   activeQuestMapId={activeQuest?.targetMap ?? null}
@@ -8539,7 +8545,10 @@ export default function App() {
                   authoritativeAction={authoritativeAction}
                   onStartLegendBattle={handleStartLegendBattle}
                   onStartWeatherBattle={handleStartWeatherBattle}
-                  onStartDreamBattle={handleStartDreamBattle}
+                  now={quotaHook.displayNowMs}
+                  onVisitDream={target=>travelToMap(target,undefined,undefined,false,true)}
+                  onOpenTour={preview=>setActiveModal({kind:'world_map',preview})}
+                  onStartDreamBattle={opts=>handleStartDreamBattle({...opts,classic:true})}
                   onStartKingRoadBattle={handleStartKingRoadBattle}
                   onPickupToast={showPickupToast}
                   onToast={showToast}

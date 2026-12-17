@@ -248,7 +248,7 @@ export function islandMaps(legacy: MapDef[], gyms: GymDef[]): MapDef[] {
     const index = src.portals.length;
     const portal: PortalDef = {
       id: 'tour_' + from + '_' + targetMap,
-      label: dest.name.split(' · ').pop()!,
+      label: targetMap==='saifan' ? '赛番市外景' : dest.name.split(' · ').pop()!,
       kind: targetMap.startsWith('gym_') ? 'gym' : 'warp',
       ...worldPoint(isIsland(from) ? GROUND[from][2][index]! : from === 'gym_steel' ? [352,421] : [675,416]),
       radius: 32,

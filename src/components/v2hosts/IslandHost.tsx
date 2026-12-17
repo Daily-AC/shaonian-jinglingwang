@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { GymDef, SaveSlot } from '../../data/types.ts';
 import { MAPS, TOUR_GYMS } from '../../data/world.ts';
 import { getSpecies, getSpriteAssetPath } from '../../data/sprites.ts';
@@ -105,6 +105,12 @@ export function IslandHost(
   };
   useV2FocusTrap(root, !!mode);
   useV2EscapeHatch('tour', !!mode, close, 80);
+  useEffect(()=>{
+    if (isDream && map!==dream.map) {
+      open(null);
+      toast('红圈刚刚换了城镇，请从活动大厅重新进入。');
+    }
+  },[isDream,map,dream.map,open,toast]);
   if (!mode) {
     return (
       <>

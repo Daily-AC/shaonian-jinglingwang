@@ -11,7 +11,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { GoalDef } from '../../data/types.ts';
-import { ITEMS, MUSEUM_ARCHIVE, PLAYER_GOALS } from '../../data/world.ts';
+import { MUSEUM_ARCHIVE } from '../../data/museumArchive.ts';
+import { ITEMS, PLAYER_GOALS } from '../../data/world.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch, useV2FocusTrap } from '../runtime/interactionGuards.ts';

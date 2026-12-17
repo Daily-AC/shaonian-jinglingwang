@@ -413,6 +413,7 @@ export interface PortalDef {
   targetY: number;
   color: string;
   requiresBadgeCount?: number;
+  lockedHint?: string;
 }
 
 /** NPC 交互动作类型 */

@@ -36,11 +36,11 @@ import {
   type WorldMapLandmarkSpec,
 } from './worldMapData.ts';
 import { mountWorldMapStage, type WorldMapStageController } from './worldMapStage.ts';
-import { IslandChart } from '../island/IslandChart.tsx';
-import { isIsland, tourRank } from '../../data/exp1World.ts';
+import { IslandChart, MapTabs, type AtlasPage } from '../island/IslandChart.tsx';
+import { tourRank } from '../../data/exp1World.ts';
 import './WorldMapV2.css';
 
-export interface WorldMapV2Props {
+export interface WorldMapV2Props extends AtlasPage {
   currentMapId: MapId;
   now?:number;
   serverLabel: string;
@@ -59,7 +59,7 @@ const NOTE_W = 282;
 const NOTE_H = 332;
 const SAFE_LEFT = 48;
 const SAFE_RIGHT = 1232;
-const SAFE_TOP = 42;
+const SAFE_TOP = 82;
 const SAFE_BOTTOM = 650;
 
 function computeNoteCoords(lm: WorldMapLandmarkSpec): { left: number; top: number } {
@@ -77,6 +77,7 @@ function computeNoteCoords(lm: WorldMapLandmarkSpec): { left: number; top: numbe
 
 export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   currentMapId,
+  tour, changePage, preview,
   now=Date.now(),
   serverLabel,
   ownedBadges,
@@ -88,7 +89,6 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   onStageReady,
   onFallbackClassic,
 }) => {
-  const [tour,setTour] = useState(isIsland(currentMapId));
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const noteRef = useRef<HTMLDivElement | null>(null);
@@ -111,7 +111,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
   const touchSelectedRef = useRef<MapId | null>(touchSelectedMapId);
   touchSelectedRef.current = touchSelectedMapId;
 
-  const activePreviewId = touchSelectedMapId ?? hoveredMapId;
+  const activePreviewId = tour ? null : touchSelectedMapId ?? hoveredMapId;
   const isTouchCardInteractive = touchSelectedMapId !== null;
 
   useEffect(() => subscribeV2Quality(setQuality), []);
@@ -269,7 +269,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
 
   useV2EscapeHatch(
     'v2-world-map-touch-card',
-    touchSelectedMapId !== null,
+    !tour && touchSelectedMapId !== null,
     () => {
       setTouchSelectedMapId(null);
     },
@@ -310,7 +310,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
       className="v2-wmap-root"
       role="dialog"
       aria-modal="true"
-      aria-label="趣丸岛世界大地图"
+      aria-label="世界地图"
       data-v2-screen="world_map"
       onClick={(e) => {
         if (e.target === rootRef.current) {
@@ -332,17 +332,18 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         )}
         <div
           ref={pixiHostRef}
+          aria-hidden={tour}
+          style={{ visibility: tour ? "hidden" : undefined }}
           className={`v2-wmap-pixi${status === 'ready' ? ' v2-wmap-pixi--ready' : ''}`}
         />
 
-        {tourRank(ownedBadges)>=5 && <>
-          {tour && <IslandChart current={currentMapId} badges={ownedBadges} now={now} travel={onTravel}/>}
-          <button type="button" className="tour-atlas" onClick={()=>{
-            setTouchSelectedMapId(null);
-            setHoveredMapId(null);
-            setTour(!tour);
-          }}>{tour?'趣丸岛':'环岛巡礼'}</button>
-        </>}
+        <MapTabs badges={ownedBadges} tour={tour} changePage={next=>{
+          setTouchSelectedMapId(null);
+          setHoveredMapId(null);
+          changePage(next);
+        }}/>
+        {tour && <IslandChart current={currentMapId} badges={ownedBadges} now={now}
+          preview={preview} travel={onTravel} close={handleClose}/>}
         {/* Top-right hand-painted sunlit round close escape hatch */}
         <button
           type="button"
@@ -367,6 +368,8 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
         {/* Bottom-center sunlit cream location ribbon */}
         <div
           ref={ribbonRef}
+          hidden={tour && tourRank(ownedBadges)<5}
+          style={tour && tourRank(ownedBadges)<5 ? {display:'none'} : undefined}
           className={`v2-wmap-ribbon${ribbonFrameError ? ' v2-wmap-ribbon--fallback' : ''}`}
           aria-live="polite"
         >
@@ -540,7 +543,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
       </div>
 
       {/* Keyboard-accessible hidden landmark triggers for full keyboard & AT parity */}
-      <div className="v2-wmap-sr-only" role="navigation" aria-label="趣丸岛地标快捷列表">
+      {!tour && <div className="v2-wmap-sr-only" role="navigation" aria-label="趣丸岛地标快捷列表">
         {WORLD_MAP_LANDMARKS.map((lm) => (
           <button
             key={lm.id}
@@ -553,7 +556,7 @@ export const WorldMapV2: React.FC<WorldMapV2Props> = ({
             前往 {lm.shortName}
           </button>
         ))}
-      </div>
+      </div>}
 
       {/* Error / Retry state (never flashes a loading rectangle during normal transitions) */}
       {status === 'error' && (

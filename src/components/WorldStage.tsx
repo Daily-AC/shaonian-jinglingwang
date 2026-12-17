@@ -20,6 +20,7 @@ import {
   getSpriteAssetPath,
   getSpriteShinyFilter,
 } from '../data/sprites.ts';
+import { LockKeyhole } from 'lucide-react';
 import { PLAYABLE_GYMS as ALL_GYMS } from '../data/world.ts';
 import { audio } from '../engine/audio.ts';
 import { getDecodedImage, hasDecodedImage, rememberDecodedImage } from '../engine/assetCache.ts';
@@ -3085,7 +3086,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
         }
 
         // 庄园回小屋采用精致 DOM 铭牌按钮，避免文字双重叠加
-        if (portal.id === 'p_manor_to_home') {
+        if (portal.id === 'p_manor_to_home' || portal.lockedHint) {
           continue;
         }
         const tagPrefix =
@@ -4331,7 +4332,7 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
     if (hit.kind === 'portal') {
       const portal = p.map.portals.find((pt) => pt.id === hit.id);
       if (!portal) return;
-      if (Math.hypot(portal.x - st.px, portal.y - st.py) <= Math.max(48, portal.radius + 14)) {
+      if (portal.lockedHint || Math.hypot(portal.x - st.px, portal.y - st.py) <= Math.max(48, portal.radius + 14)) {
         audio.playSfx('warp');
         p.onPortal(portal);
       } else {
@@ -4443,6 +4444,16 @@ export const WorldStage: React.FC<WorldStageProps> = (props) => {
           touchAction: 'none',
         }}
       />
+      {!props.disabled && props.map.portals.map(portal => {
+        if (!portal.lockedHint) return null;
+        const pos=worldToHd(portal.x,portal.y);
+        return <button type="button" className="island-door" key={portal.id}
+          style={{left:pos.x,top:pos.y}} onClick={()=>props.onPortal(portal)}>
+          <LockKeyhole size={23} strokeWidth={2.6}/>
+          <span>{portal.label} · {portal.lockedHint}</span>
+        </button>;
+      })}
+
 
       {/* 手机触屏动态浮动摇杆（按住拖动自动出现，零 React 重渲染，桌面端完全隐藏） */}
       <div className="mob-gh-joy-layer" aria-hidden="true">

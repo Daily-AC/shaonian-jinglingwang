@@ -234,7 +234,9 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
     let useLocal!: () => void;
     const fallback = new Promise<null>((resolve) => { useLocal = () => resolve(null); });
     const deadline = window.setTimeout(useLocal, 3000);
-    const ready = Promise.race([fetchCloudFairTeam(), fallback]).then((team) => {
+    // The home toolbox is also available to offline demonstration characters.
+    const initialTeam = save.isDemoMemory ? Promise.resolve(null) : fetchCloudFairTeam();
+    const ready = Promise.race([initialTeam, fallback]).then((team) => {
       window.clearTimeout(deadline);
       if (!team || fairTeamDirtyRef.current || !current()) return false;
       fairTeamRef.current = team;
@@ -252,7 +254,7 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
       window.clearTimeout(fairTeamSyncTimerRef.current);
       fairTeamSyncTimerRef.current = undefined;
     };
-  }, [currentUserId, sameAccount]);
+  }, [currentUserId, sameAccount, save.isDemoMemory]);
 
   useEffect(() => {
     if (externalController || !autoConnectStandalone) return;
@@ -378,8 +380,8 @@ export const PvpArenaModal: React.FC<PvpArenaModalProps> = ({
   const saveEditedTeam = useCallback(() => {
     window.clearTimeout(fairTeamSyncTimerRef.current);
     fairTeamSyncTimerRef.current = undefined;
-    if (fairReadRef.current!.current()) void saveCloudFairTeam(fairTeamRef.current);
-  }, []);
+    if (!save.isDemoMemory && fairReadRef.current!.current()) void saveCloudFairTeam(fairTeamRef.current);
+  }, [save.isDemoMemory]);
 
   const handleUpdateFairTeam = (next: PvpFairBuildEntry[]) => {
     fairTeamDirtyRef.current = true;

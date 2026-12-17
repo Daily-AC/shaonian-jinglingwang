@@ -6,6 +6,10 @@ import {
   SPECIES,
 } from '../data/sprites.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
+import { DreamPortal } from '../v2/island/DreamPortal.tsx';
+import { dreamAt } from '../engine/islandTour.ts';
+import { MAPS } from '../data/world.ts';
+import type { MapId } from '../data/types.ts';
 import { trackEvent } from '../engine/telemetry.ts';
 import { TYPE_META } from '../data/typeChart.ts';
 import type {
@@ -3369,6 +3373,9 @@ export type ActivityHubTab = 'meicaolu' | 'dragon' | 'weather' | 'flip' | 'dream
 
 export interface ActivitiesHubModalProps extends V3ModalBaseProps {
   initialTab?: ActivityHubTab;
+  now?: number;
+  onVisitDream?: (id: MapId) => void;
+  onOpenTour?: (id: import('../data/exp1Assets.ts').IslandId) => void;
   onStartLegendBattle?: (opts: {
     speciesId: string;
     level: number;
@@ -3410,6 +3417,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
   quota,
   authoritativeAction,
   initialTab = 'meicaolu',
+  now, onVisitDream, onOpenTour,
   onStartLegendBattle,
   onStartWeatherBattle,
   onStartDreamBattle,
@@ -3431,6 +3439,11 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
 
   // Dream space timing-needle state
   const [needlePos, setNeedlePos] = useState(12);
+  const [classicDream, setClassicDream] = useState(false);
+  // Hosts without map navigation can still offer the standalone needle trial.
+  const portal = typeof now === 'number' && Number.isFinite(now) && onVisitDream && onOpenTour
+    ? { now, travel: onVisitDream, onRoutes: onOpenTour }
+    : null;
   const [dreamRunning, setDreamRunning] = useState(false);
   const [dreamResult, setDreamResult] = useState<'none' | 'bullseye' | 'weakened' | 'miss'>('none');
   const needleRef = useRef(12);
@@ -4075,8 +4088,8 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       audio.playSfx('errorBuzz');
       onToast(
         dreamAct
-          ? '今日幻梦空间次数已用完，可使用重置券加次或等每日 00:00 刷新！'
-          : '今日幻梦空间次数已用完，每日 00:00 刷新，明天再来继续吧！',
+          ? '今日怀旧幻梦试炼次数已用完，可使用重置券加次或等每日 00:00 刷新！'
+          : '今日怀旧幻梦试炼次数已用完，每日 00:00 刷新，明天再来继续吧！',
       );
       return;
     }
@@ -4085,7 +4098,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
       try {
         const qRes = await quota!.consume('dream_space', 1);
         if (!qRes) {
-          onToast('今日幻梦空间次数不足，可使用重置券补充次数哦！');
+          onToast('今日怀旧幻梦试炼次数不足，可使用重置券补充次数哦！');
           return;
         }
         const mirroredRemaining =
@@ -4225,14 +4238,14 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     if (dreamAct && !alreadyPaidServer) {
       if (isDreamExhausted) {
         audio.playSfx('errorBuzz');
-        onToast('今日幻梦空间次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+        onToast('今日怀旧幻梦试炼次数已用完，可使用重置券加次或等每日 00:00 刷新！');
         return;
       }
       setDreamBusy(true);
       try {
         const qRes = await quota!.consume('dream_space', 1);
         if (!qRes) {
-          onToast('今日幻梦空间次数不足，可使用重置券补充次数哦！');
+          onToast('今日怀旧幻梦试炼次数不足，可使用重置券补充次数哦！');
           return;
         }
         alreadyPaidServer = true;
@@ -4324,14 +4337,14 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     if (dreamAct && !alreadyPaidServer) {
       if (isDreamExhausted) {
         audio.playSfx('errorBuzz');
-        onToast('今日幻梦空间次数已用完，可使用重置券加次或等每日 00:00 刷新！');
+        onToast('今日怀旧幻梦试炼次数已用完，可使用重置券加次或等每日 00:00 刷新！');
         return;
       }
       setDreamBusy(true);
       try {
         const qRes = await quota!.consume('dream_space', 1);
         if (!qRes) {
-          onToast('今日幻梦空间次数不足，可使用重置券补充次数哦！');
+          onToast('今日怀旧幻梦试炼次数不足，可使用重置券补充次数哦！');
           return;
         }
         alreadyPaidServer = true;
@@ -4389,14 +4402,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
     {
       id: 'dream',
       title: '幻梦空间',
-      sub: '时机捉宠',
-      badge: isDreamQuotaUnready
-        ? quota?.status === 'loading'
-          ? '读取中'
-          : '待重试'
-        : isDreamUnlimited
-          ? '不限'
-          : `余${effectiveDreamLeft}`,
+      sub: portal ? '红圈 · ' + MAPS[dreamAt(portal.now).map].name : '怀旧试炼 · 独立额度',
     },
     {
       id: 'king_road',
@@ -4452,6 +4458,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
               onClick={() => {
                 audio.playSfx('click');
                 setDreamRunning(false);
+                if (!dreamBusy && dreamResult !== 'weakened') setClassicDream(false);
                 setTab(card.id);
               }}
               style={{
@@ -5333,7 +5340,10 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
         </div>
       )}
 
-      {tab === 'dream' && (
+      {tab === 'dream' && portal && !classicDream && (
+        <DreamPortal save={save} {...portal} onClassic={() => setClassicDream(true)} />
+      )}
+      {tab === 'dream' && (!portal || classicDream) && (
         <div
           style={{
             flex: 1,
@@ -5363,7 +5373,12 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
           >
             <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <span style={{ fontSize: 16, fontWeight: 900, color: '#F5D0FE' }}>
-                ✦ 幻梦空间 · 神秘精灵邂逅
+                怀旧幻梦试炼（独立额度）
+                {portal && (
+                  <button type="button" className="flash-btn-secondary"
+                    disabled={dreamRunning || dreamBusy || dreamResult === 'weakened'}
+                    onClick={() => setClassicDream(false)}>返回红圈</button>
+                )}
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span
@@ -5561,7 +5576,7 @@ export const ActivitiesHubModal: React.FC<ActivitiesHubModalProps> = ({
                   }}
                 >
                   {dreamAct
-                    ? '今日幻梦次数已用完，可用上方重置券加次或明日零点刷新！'
+                    ? '今日怀旧幻梦试炼次数已用完，可用上方重置券加次或明日零点刷新！'
                     : '每日 00:00 刷新，明天再来继续吧！'}
                 </div>
               ) : (

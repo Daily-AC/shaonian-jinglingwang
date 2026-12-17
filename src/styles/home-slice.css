@@ -155,6 +155,7 @@
 }
 
 .home-hd-quick .home-hd-quick-btn,
+.home-hd-first-badge > .home-hd-dock-btn,
 .home-hd-tray .home-hd-dock-btn,
 .home-hd-manor-btn,
 .home-hd-manor-btn:hover,
@@ -292,6 +293,25 @@
   filter: drop-shadow(0 3px 2px rgba(30, 11, 3, .45));
 }
 
+.home-hd-first-badge {
+  position: absolute;
+  z-index: var(--z-hud);
+  bottom: 6px;
+  left: 12px;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.home-hd-first-badge .home-hd-tray--early {
+  position: relative;
+  inset: auto;
+}
+.home-hd-first-badge > .home-hd-dock-btn {
+  margin-bottom: 11px;
+  border-radius: 16px;
+  background: linear-gradient(transparent 18%, #ffdf8e 20%, #ffefbf 94%, #b0682c 96%);
+}
+.home-hd-first-badge > .home-hd-dock-btn,
 .home-hd-tray .home-hd-dock-btn {
   width: 75px;
   height: 70px;

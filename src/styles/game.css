@@ -4084,3 +4084,34 @@
   height: 40px;
   margin-top: -2px;
 }
+
+.island-door {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  transform: translate(-50%, -20px);
+  padding: 0;
+  border: none;
+  background: none;
+  color: #ffdf83;
+  cursor: pointer;
+}
+.island-door svg {
+  box-sizing: content-box;
+  border-radius: 50%;
+  padding: 6px;
+  background: #163866;
+  border: 3px solid #ffcf57;
+}
+.island-door span {
+  padding: 4px 12px;
+  border-radius: 17px;
+  border: 2px solid #f6c14a;
+  background: #183961;
+  color: #fff2c0;
+  font-size: 16px;
+  font-weight: 900;
+  white-space: nowrap;
+}

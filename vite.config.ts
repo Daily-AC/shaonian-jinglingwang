@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
-import { islandFiles } from './src/data/exp1Assets.ts';
+import { islandChartFiles, islandFiles } from './src/data/exp1Assets.ts';
 import react from '@vitejs/plugin-react';
 import { WINDMILL_ARENA } from './src/data/scenery.ts';
 
@@ -32,7 +32,7 @@ type ManifestCategory = (typeof MANIFEST_CATEGORIES)[number];
 const FORBIDDEN_MANIFEST_EXT_RE = /\.(?:js|mjs|cjs|css|html|htm|wasm|map|ts|tsx|sh)$/i;
 const ALLOWED_MANIFEST_MEDIA_EXT_RE = /\.(?:webp|png|jpe?g|gif|mp3|m4a|ogg|mp4|woff2)$/i;
 
-const islandMedia = new Set([...islandFiles(), 'audio/bgm_route.mp3', 'audio/bgm_town.mp3']);
+const islandMedia = new Set([...islandFiles(), ...islandChartFiles(), 'audio/bgm_route.mp3', 'audio/bgm_town.mp3']);
 const BOOT_MAP_FILES = new Set([
   'map_home_ghibli.jpg',
   'map_home.jpg',
@@ -331,12 +331,13 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsInlineLimit: 4096,
-    // The public world registry re-exports this table for Node consumers.
-    // Only the optional quiz screen needs the questions in the browser.
+    // Keep the public world exports for Node. Only load reference text
+    // when opening the quiz or the guide and museum windows.
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.endsWith('/src/data/quizQuestions.ts')) return 'quizQuestions';
+          if (id.endsWith('/src/data/museumArchive.ts')) return 'museumArchive';
         },
       },
     },
