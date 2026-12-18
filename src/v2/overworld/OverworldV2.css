@@ -1285,3 +1285,138 @@
   white-space: nowrap;
   text-shadow: 0 1px 0 rgba(255, 252, 240, 0.92);
 }
+
+/* The live stage is already scaled to 1280 × 720 by the game shell. Only
+ * buttons claim input. WorldStage and IslandHost keep their own coordinates. */
+.v2-ow-live {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+.v2-ow-live button, .v2-ow-live-menu, .v2-ow-live [id="home-toolbox"] { pointer-events: auto; }
+.v2-ow-live .v2-ow-quest-row,
+.v2-ow-live .v2-ow-dock,
+.v2-ow-live .v2-ow-dock-items,
+.v2-ow-live .v2-ow-dock-rail-bg { pointer-events: none; }
+.v2-ow-live .v2-ow-avatar-img { flex: none; }
+.v2-ow-live .v2-ow-trainer-name { overflow: hidden; text-overflow: ellipsis; }
+.v2-ow-live .v2-ow-trainer-stats { font-size: 14px; }
+.v2-ow-live .v2-ow-identity { position: relative; inset: auto; align-items: center; }
+.v2-ow-live .v2-ow-energy {
+  margin: 0 0 0 4px;
+  padding: 10px 0;
+  align-self: center;
+  color: #663713;
+  font-size: 13px;
+  text-shadow: none;
+}
+.v2-ow-live .v2-ow-energy-strip {
+  margin: 0;
+  display: block;
+  padding: 0 16px 2px;
+  min-width: 0;
+  max-width: none;
+  filter: none;
+  color: #67370d;
+}
+.v2-ow-energy::before, .v2-ow-energy::after,
+.v2-ow-energy-strip::before, .v2-ow-energy-strip::after,
+.v2-ow-live-hint::before, .v2-ow-live-hint::after { content: none; }
+.v2-ow-live .v2-ow-live-hint,
+.v2-ow-live .v2-ow-live-quest,
+.v2-ow-live .v2-ow-live-target {
+  position: relative;
+  inset: auto;
+  width: auto;
+  padding: 0;
+  filter: none;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+}
+.v2-ow-live .v2-ow-arrival { width: 428px; }
+.v2-ow-live .v2-ow-arrival-title { max-width: 248px; }
+.v2-ow-live .v2-ow-live-controls {
+  position: absolute;
+  inset: 4px 54px auto;
+  border: none;
+  background: none;
+  padding: 0;
+  box-shadow: none;
+  justify-content: space-between;
+}
+.v2-ow-live-controls button:nth-child(2):not(:last-child) {
+  position: absolute;
+  left: -44px;
+}
+.v2-ow-live .v2-ow-arrival:not(:has(.v2-ow-arrival-sub)) {
+  top: 0;
+  min-height: 64px;
+  padding-block: 6px 20px;
+}
+.v2-ow-live .v2-ow-services {
+  position: absolute;
+  z-index: var(--z-hud);
+  left: 848px;
+  top: 14px;
+}
+.v2-ow-live .v2-ow-services button { width: 32px; height: 33px; }
+.v2-ow-live .v2-ow-live-menu {
+  inset: 108px 188px auto auto;
+  display: grid;
+  width: 344px;
+  max-width: none;
+  padding: 85px 25px 40px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  z-index: 30;
+  isolation: isolate;
+}
+.v2-ow-live-menu > div:last-child { grid-column: 1 / -1; text-align: center; }
+.v2-ow-live .v2-ow-compass-btn {
+  position: absolute;
+  left: 500px;
+  bottom: 5px;
+  height: 86px;
+  transform: translateX(-50%);
+}
+.v2-ow-live .v2-ow-compass-img { width: 70px; height: 70px; }
+.v2-ow-live .v2-ow-compass-label img { width: 100%; height: 100%; object-fit: fill; }
+.v2-ow-live .v2-ow-live-tray {
+  position: absolute;
+  inset: auto 15px 6px auto;
+  height: 90px;
+  padding: 0;
+  gap: 0;
+  width: 572px;
+}
+.v2-ow-live .v2-ow-dock-items { padding-bottom: 8px; }
+.v2-ow-live .v2-ow-dock-items:has(> :only-child) { padding-inline: 6px; }
+.v2-ow-live .v2-ow-dock-btn { position: relative; }
+.v2-ow-live .v2-ow-early-tray { right: 12px; left: auto; }
+.v2-ow-live .v2-ow-early-tray .v2-ow-live-tray { position: relative; inset: auto; }
+.v2-ow-live [class~="flash-new-sticker"],
+.v2-ow-live-manor [class~="flash-new-sticker"] { top: 0; right: 0; animation: none; }
+
+.v2-ow-live ~ .v2-ow-live-chat { width: 416px; height: auto; gap: 0; padding-bottom: 6px; }
+.v2-ow-live-chat > div { height: 52px; padding: 0 16px 0 21px; isolation: isolate; }
+.v2-ow-live-chat .v2-ow-chat-bg { z-index: -1; }
+.v2-ow-live-chat input[type="text"] {
+  min-width: 0;
+  padding: 0 4px;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+}
+.v2-ow-services [class~="home-hd-services"]:has(svg) { gap: 2px; }
+.v2-ow-live .v2-ow-live-links > button { width: 56px; }
+.v2-ow-live .v2-ow-live-links [class~="home-hd-ticket"] { width: 57px; }
+.v2-ow-live .v2-ow-live-links { gap: 4px; }
+.v2-ow-live .v2-ow-live-controls button { width: 35px; height: 35px; }
+.v2-ow-live .v2-ow-live-controls img { width: 31px; height: 31px; }

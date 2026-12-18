@@ -275,7 +275,7 @@ const MANOR_HOTSPOTS: ReadonlyArray<{
     plaqueX: 206,
     plaqueY: 338,
     hit: { x: 112, y: 118, w: 174, h: 230 },
-    icon: UI_ICONS.summon,
+    icon: './assets/v2/overworld/spot_summon.png',
     accent: '#38E8FF',
   },
   {
@@ -285,7 +285,7 @@ const MANOR_HOTSPOTS: ReadonlyArray<{
     plaqueX: 784,
     plaqueY: 204,
     hit: { x: 696, y: 98, w: 176, h: 120 },
-    icon: UI_ICONS.manor,
+    icon: './assets/v2/overworld/spot_play.png',
     accent: '#F472B6',
   },
   {
@@ -294,7 +294,7 @@ const MANOR_HOTSPOTS: ReadonlyArray<{
     plaqueX: 862,
     plaqueY: 298,
     hit: { x: 806, y: 196, w: 142, h: 138 },
-    icon: UI_ICONS.feast,
+    icon: './assets/v2/overworld/spot_workshop.png',
     accent: '#FB923C',
   },
   {
@@ -303,7 +303,7 @@ const MANOR_HOTSPOTS: ReadonlyArray<{
     plaqueX: 794,
     plaqueY: 410,
     hit: { x: 682, y: 314, w: 224, h: 114 },
-    icon: UI_ICONS.wheel,
+    icon: './assets/v2/overworld/spot_explore.png',
     accent: '#4ADE80',
   },
 ];

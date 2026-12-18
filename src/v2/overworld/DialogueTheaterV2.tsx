@@ -1,30 +1,17 @@
-/**
- * Clean-Room V2 Sunny Comic Dual-Actor RPG Dialogue Stage (`DialogueTheaterV2.tsx`).
- *
- * Strictly enforces `docs/v2-art-bible.md` Rule 4 (Shot 2 Daily Dialogue Grammar):
- *   - Unified-scale dual-actor cast facing each other cleanly above the speech bubble:
- *     protagonist + companion starter on the left, speaking NPC on the right;
- *     active speaker lit & subtly lifted, listener genuinely dimmed (`brightness(0.74)`)!
- *   - Warm ivory-cream comic speech bubble (`story_bubble_frame.png`, L > 0.94),
- *     sky-blue ribbon nameplate (`story_nameplate_sky.png`) separated >32px from the
- *     curved speech tail (`bubble_tail_cream.png`), and `!`/`♪`/sweat comic stickers.
- *   - Quiet top-right paper ticket `离开` escape hatch (no cold blue metal close button on bubble)
- *     and zero banned manual footer copy (`点击继续` / `1 / 2`).
- */
-
+/** The preview controller and the live dialogue queue share one controlled view. */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { NpcDef } from '../../data/types.ts';
+import type { DialogueLine, NpcDef, NpcKey } from '../../data/types.ts';
 import { audio } from '../../engine/audio.ts';
 import { assetUrl } from '../../utils/assetUrl.ts';
 import { useV2EscapeHatch } from '../runtime/interactionGuards.ts';
 import { getSpriteAssetPath } from '../../data/sprites.ts';
-import { getNpcAssetPath } from '../runtime/scenePrewarmer.ts';
 import './DialogueTheaterV2.css';
 
 export interface DialogueActionSpec {
   readonly id: string;
   readonly label: string;
   readonly primary?: boolean;
+  readonly sublabel?: string;
   readonly onSelect: () => void;
 }
 
@@ -135,20 +122,63 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [handleAdvance]);
 
-  const lineNpcKey = currentLine.npcKey;
-  const isPlayerSpeaking = lineNpcKey === 'player';
-  const playerPortrait =
-    playerGender === 'girl'
-      ? './assets/v2/onboarding/trainer_girl_v2.png'
-      : './assets/v2/onboarding/trainer_boy_v2.png';
-  const companionSprite = getSpriteAssetPath(followSpeciesId, false);
-  const npcPortrait = portraitOverridePath
-    ? portraitOverridePath
-    : lineNpcKey && lineNpcKey !== 'player' && lineNpcKey !== 'narrator'
-      ? getNpcAssetPath(lineNpcKey)
-      : getNpcAssetPath(npc.npcKey);
-  const speakerName = currentLine.speaker || npc.name;
-  const rawTitle = currentLine.speakerTitle ?? npc.title;
+  return (
+    <DialogueTheaterV2View
+      line={{
+        ...currentLine,
+        speaker: currentLine.speaker || npc.name,
+        speakerTitle: currentLine.speakerTitle ?? npc.title,
+        npcKey: currentLine.npcKey ?? npc.npcKey,
+      }}
+      text={fullText.slice(0, visibleChars)}
+      playerGender={playerGender}
+      followSpeciesId={followSpeciesId}
+      portraitOverridePath={portraitOverridePath}
+      npcKey={npc.npcKey}
+      reducedMotion={reducedMotion}
+      actions={showActions ? actions : []}
+      onAdvance={handleAdvance}
+      onSkip={onClose}
+      skipLabel="离开"
+      isTyping={isTyping}
+    />
+  );
+};
+
+export interface DialogueTheaterV2ViewProps {
+  line: DialogueLine;
+  text: React.ReactNode;
+  playerGender: 'boy' | 'girl';
+  heroPortrait?: string;
+  followSpeciesId?: string;
+  followShiny?: boolean;
+  npcKey?: NpcKey;
+  portraitOverridePath?: string;
+  reducedMotion: boolean;
+  isTyping: boolean;
+  actions: readonly DialogueActionSpec[];
+  onAdvance: () => void;
+  onSkip?: () => void;
+  skipLabel?: string;
+}
+
+// The caller owns progression, including replies, skip, keys and completion.
+export const DialogueTheaterV2View: React.FC<DialogueTheaterV2ViewProps> = ({
+  line: currentLine, text, playerGender, heroPortrait, followSpeciesId, followShiny,
+  npcKey, portraitOverridePath, reducedMotion, isTyping, actions, onAdvance, onSkip, skipLabel = '跳过剧情',
+}) => {
+  const showActions = actions.length > 0;
+  const isPlayerSpeaking = currentLine.npcKey === 'player';
+  const isNarration = !currentLine.npcKey || currentLine.npcKey === 'narrator';
+  const playerPortrait = heroPortrait ?? `./assets/v2/onboarding/trainer_${playerGender}_v2.png`;
+  const companionSprite = followSpeciesId && getSpriteAssetPath(followSpeciesId, Boolean(followShiny));
+  const speaker = currentLine.npcKey;
+  const actor = speaker && speaker !== 'player' && speaker !== 'narrator' ? speaker : npcKey;
+  const npcPortrait = portraitOverridePath ?? (actor === 'xiaowu' || actor === 'jenny'
+    ? `./assets/v2/overworld/npc_${actor}_v2.png`
+    : actor && `./assets/npcs/${actor}.png`);
+  const speakerName = currentLine.speaker;
+  const rawTitle = currentLine.speakerTitle;
   const speakerTitle = rawTitle ? rawTitle.replace(/^[<《\s]+|[>》\s]+$/g, '').trim() : '';
   const emoteSrc = !showActions && currentLine.mood ? MOOD_EMOTE_MAP[currentLine.mood] ?? null : null;
 
@@ -156,37 +186,28 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
     <div
       className={`v2-dlg-layer${reducedMotion ? ' v2-dlg-reduced' : ''}`}
       role="dialog"
-      aria-modal="false"
+      aria-modal="true"
+      onClick={onAdvance}
       aria-label={`${speakerName} 对话`}
       data-testid="v2-dlg-theater"
     >
-      {/* Quiet Top-Right Cream Paper Escape Ticket (consistent with 3.3r Theater) */}
-      <button
-        type="button"
-        className="v2-dlg-exit-ticket"
-        aria-label="结束对话"
-        data-testid="v2-dlg-close"
-        onClick={(ev) => {
-          ev.stopPropagation();
-          try {
-            audio.playSfx('click');
-          } catch {
-            // ignore
-          }
-          onClose();
-        }}
-      >
-        <img
-          src={assetUrl('./assets/v2/story/story_episode_ticket.png')}
-          alt=""
-          className="v2-dlg-exit-bg"
-          aria-hidden="true"
-        />
-        <span className="v2-dlg-exit-label">离开</span>
-      </button>
+      {onSkip && (
+        <button
+          type="button"
+          className="v2-dlg-exit-ticket"
+          data-testid="v2-dlg-close"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            onSkip();
+          }}
+        >
+          <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-dlg-exit-bg" />
+          <span className="v2-dlg-exit-label">{skipLabel}</span>
+        </button>
+      )}
 
       {/* Unified-Scale Dual-Actor Comic Stage (Player+Partner Left facing Speaking NPC Right!) */}
-      <div className="v2-dlg-cast" aria-hidden="true">
+      {!isNarration && <div className="v2-dlg-cast" data-choice={showActions || undefined} aria-hidden="true">
         <div
           className={`v2-dlg-actor v2-dlg-actor--left ${
             isPlayerSpeaking ? 'v2-dlg-actor--speaking' : 'v2-dlg-actor--listening'
@@ -201,14 +222,14 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
             className="v2-dlg-actor-img"
             data-testid={isPlayerSpeaking ? 'v2-dlg-portrait' : 'v2-dlg-player'}
           />
-          <img
+          {companionSprite && <img
             src={assetUrl(companionSprite)}
             alt=""
             className="v2-dlg-companion-img"
-          />
+          />}
         </div>
 
-        <div
+        {npcPortrait && <div
           className={`v2-dlg-actor v2-dlg-actor--right ${
             !isPlayerSpeaking ? 'v2-dlg-actor--speaking' : 'v2-dlg-actor--listening'
           }`}
@@ -222,10 +243,9 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
             className="v2-dlg-actor-img"
             data-testid={!isPlayerSpeaking ? 'v2-dlg-portrait' : 'v2-dlg-npc'}
           />
-        </div>
-      </div>
+        </div>}
+      </div>}
 
-      {/* Contextual Comic Action Choices Floating Cleanly in Center Air Gap on Final Line */}
       {showActions && (
         <div className="v2-dlg-choices" data-testid="v2-dlg-choices">
           {actions.map((act, idx) => {
@@ -241,11 +261,6 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
                   data-testid={`v2-dlg-action-${act.id}`}
                   onClick={(ev) => {
                     ev.stopPropagation();
-                    try {
-                      audio.playSfx('click');
-                    } catch {
-                      // ignore
-                    }
                     act.onSelect();
                   }}
                 >
@@ -259,7 +274,10 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
                     className="v2-dlg-choice-bg"
                     aria-hidden="true"
                   />
-                  <span className="v2-dlg-choice-label">{act.label}</span>
+                  <span className="v2-dlg-choice-label">
+                    {act.label}
+                    {act.sublabel && <small>{act.sublabel}</small>}
+                  </span>
                 </button>
               </div>
             );
@@ -269,12 +287,12 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
 
       {/* Bright Warm Ivory-Cream Comic Speech Bubble */}
       <div className="v2-dlg-stage">
-        <img
+        {!isNarration && <img
           src={assetUrl('./assets/v2/story/bubble_tail_cream.png')}
           alt=""
           className={`v2-dlg-tail ${isPlayerSpeaking ? 'v2-dlg-tail--left' : 'v2-dlg-tail--right'}`}
           aria-hidden="true"
-        />
+        />}
 
         <div
           className={`v2-dlg-nameplate ${isPlayerSpeaking ? 'v2-dlg-nameplate--left' : 'v2-dlg-nameplate--right'}`}
@@ -294,10 +312,10 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
 
         <button
           type="button"
-          className="v2-dlg-box"
+          className="v2-dlg-box w24-dlg-box"
           data-testid="v2-dlg-box"
-          aria-disabled={showActions && actions.length > 1}
-          onClick={handleAdvance}
+          aria-disabled={showActions}
+          aria-label={isTyping ? '显示全文' : showActions ? '请选择' : '点击继续，或按空格继续'}
         >
           <img
             src={assetUrl('./assets/v2/story/story_bubble_frame.png')}
@@ -307,9 +325,9 @@ export const DialogueTheaterV2: React.FC<DialogueTheaterV2Props> = ({
           />
           <div className="v2-dlg-body">
             <p className="v2-dlg-text" data-testid="v2-dlg-text">
-              {fullText.slice(0, visibleChars)}
+              {text}
             </p>
-            {!isTyping && !(showActions && actions.length > 1) && (
+            {!isTyping && !showActions && (
               <span className="v2-dlg-caret" aria-hidden="true">
                 ▾
               </span>
