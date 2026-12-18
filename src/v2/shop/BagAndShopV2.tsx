@@ -3,12 +3,9 @@
  * and Bill Stamp House (`BillStampShopV2`).
  *
  * Strictly adheres to `docs/v2-art-bible.md`:
- * - `BagV2`: 5 painted category tabs, 4×3 sunlit cream item slots with micro-tags & pager,
- *   detail panel with smart batch stepper / EV selector / Nature selector / zero-dead-end
- *   direct actions (Hot-Spring Egg pearl exchange, Egg Hatchery jump, Mega Core Party jump),
- *   and live 2×3 party target strip backed by `applyPetItemToV2Save`.
+ * - `BagV2`: paged inventory with separate target and batch controls.
  * - `ItemShopV2`: 3 tabs (`战斗补给`, `养成培育`, `背包回收`), crisp 3×3 zero-scroll paginated
- *   cards with HOT badges, ×1/×5 stepper, and sunlit inline high-spend/rare-sell confirmation.
+ *   cards with HOT badges, editable purchase quantity, and sunlit inline high-spend/rare-sell confirmation.
  * - `BillStampShopV2`: Grounded painted Bill portrait (`bill.png`) + daily free Blessing
  *   card, 20-Stamp Lucky Draw banner, and 2×4 zero-scroll exchange shelf with faceted
  *   charm jewel emblems.
@@ -56,6 +53,7 @@ import {
   V2_STAT_META,
   type V2SaveState,
 } from '../runtime/v2SaveKernel.ts';
+import { V2EmptyState, V2GameButton, V2ModalFrame, V2PaperCard, V2TabsBar } from '../kit/V2SurfaceKit.tsx';
 import './ShopBagV2.css';
 
 /* ==================== Shared Helpers & Constants ==================== */
@@ -305,6 +303,12 @@ function isBattleOnlyItem(item: ItemDef): boolean {
   return Boolean(item.usableInBattle && !item.usableInBag);
 }
 
+function petPpLabel(pet: SpriteInstance) {
+  const current = pet.skillIds.reduce((n, id) => n + (pet.skillPps[id] ?? getSkill(id).pp), 0);
+  const max = pet.skillIds.reduce((n, id) => n + getSkill(id).pp, 0);
+  return `PP ${current} / ${max}`;
+}
+
 function formatShortReason(reason?: string): string {
   if (!reason) return '不可用';
   if (reason.includes('满血') || reason.includes('体力已满')) return '已满血';
@@ -422,8 +426,8 @@ export const BagV2: React.FC<BagV2Props> = ({
   onToast,
   onClose,
 }) => {
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const [tab, setTab] = useState<BagTabKey>('all');
+  const [choosing, setChoosing] = useState(false);
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [qtyMode, setQtyMode] = useState<number | 'fill'>(1);
@@ -431,9 +435,6 @@ export const BagV2: React.FC<BagV2Props> = ({
   const [natureMode, setNatureMode] = useState<'upgrade' | 'preset'>('upgrade');
   const [targetNature, setTargetNature] = useState<string>('固执Ⅱ');
   const [petPops, setPetPops] = useState<Record<string, { id: number; text: string }>>({});
-
-  useV2FocusTrap(rootRef, true);
-  useV2EscapeHatch('v2-bag-esc', true, onClose, 76);
 
   const flashToast = (msg: string) => {
     onToast(msg);
@@ -445,24 +446,6 @@ export const BagV2: React.FC<BagV2Props> = ({
     () => ALL_ITEMS.filter((it) => itemCount(save.items, it.id) > 0),
     [save.items],
   );
-
-  const tabCounts = useMemo(() => {
-    const counts: Record<BagTabKey, number> = {
-      all: ownedItems.length,
-      heal: 0,
-      growth: 0,
-      ball: 0,
-      special: 0,
-    };
-    for (const it of ownedItems) {
-      const cat = it.bagCategory ?? it.category;
-      if (cat === 'heal') counts.heal += 1;
-      else if (cat === 'growth') counts.growth += 1;
-      else if (cat === 'ball') counts.ball += 1;
-      else counts.special += 1;
-    }
-    return counts;
-  }, [ownedItems]);
 
   const filteredItems = useMemo(() => {
     if (tab === 'all') return ownedItems;
@@ -476,24 +459,7 @@ export const BagV2: React.FC<BagV2Props> = ({
     [filteredItems, safePage],
   );
 
-  useEffect(() => {
-    if (
-      selectedId &&
-      itemCount(save.items, selectedId) > 0 &&
-      filteredItems.some((it) => it.id === selectedId)
-    ) {
-      return;
-    }
-    setSelectedId(filteredItems[0]?.id ?? null);
-    setQtyMode(1);
-  }, [filteredItems, save.items, selectedId]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [tab]);
-
-  const activeItem =
-    selectedId && itemCount(save.items, selectedId) > 0 ? (ITEMS[selectedId] ?? null) : null;
+  const activeItem = pageItems.find((item) => item.id === selectedId) ?? pageItems[0];
   const activeOwned = activeItem ? itemCount(save.items, activeItem.id) : 0;
   const numericQty =
     qtyMode === 'fill' ? Math.max(1, activeOwned) : Math.max(1, Math.min(activeOwned || 1, qtyMode));
@@ -540,6 +506,7 @@ export const BagV2: React.FC<BagV2Props> = ({
       flashToast(res.message);
       return;
     }
+    if (!itemCount(res.nextSave.items, activeItem.id)) selectItem(null);
     onUpdateSave(() => res.nextSave);
     try {
       audio.playSfx(res.levelUpGain ? 'levelUp' : res.shinyUnlocked ? 'badge' : 'heal');
@@ -574,510 +541,180 @@ export const BagV2: React.FC<BagV2Props> = ({
     flashToast(`兑换【${item.name}】×${take}，获得 +${total.toLocaleString()} 珍珠！`);
   };
 
-  const dragonOrbCount = itemCount(save.items, 'dragon_orb');
+  function selectItem(id: string | null) {
+    setSelectedId(id);
+    setQtyMode(1);
+    setChoosing(false);
+  }
+
+  function changePage(next: number) {
+    audio.playSfx('click');
+    setPage(next);
+    selectItem(null);
+  }
+
+  function actionFor(item: ItemDef) {
+    if (isBattleOnlyItem(item)) return <span className="v2-sh-battle-only">战斗中打开背包使用</span>;
+    if (item.id === 'hotspring_egg_red' || item.id === 'hotspring_egg_white') {
+      return (
+        <div className="v2-sh-exchange">
+          <V2GameButton data-v2-bag-exchange-egg="1" onClick={() => handleExchangeOnsenEgg(item, 1)}>
+            兑换 1 枚
+          </V2GameButton>
+          {activeOwned > 1 && (
+            <button type="button" onClick={() => handleExchangeOnsenEgg(item, activeOwned)}>全部兑换（{activeOwned} 枚）</button>
+          )}
+        </div>
+      );
+    }
+    const [label, open]: [string, (() => void) | undefined] = item.megaCore ? ['前往精灵队伍', onOpenParty]
+      : item.dragonOrb ? ['前往龙珠召唤', onOpenActivities]
+      : item.id === 'egg_silver' || item.id === 'egg_gold' ? ['前往孵化', onOpenHatchery]
+      : ['给精灵使用', () => setChoosing(true)];
+    return (
+      <V2GameButton data-v2-bag-use={item.id} onClick={() => {
+        audio.playSfx('click');
+        (open ?? onClose)();
+      }}>{label}</V2GameButton>
+    );
+  }
+
+  const showTargets = choosing && activeItem && !isDirectActionItem(activeItem) && !isBattleOnlyItem(activeItem);
+  const effect = activeItem?.dragonOrb
+    ? `已收集 ${Math.min(activeOwned, 7)} / 7 颗，集齐可召唤仙女龙`
+    : activeItem?.megaCore ? '让符合条件的精灵超进化'
+    : activeItem?.natureTonic ? '提升当前性格，或选择新的Ⅱ阶性格'
+    : activeItem?.shortEffect ?? activeItem?.description;
 
   return (
-    <div className="v2-sh-backdrop" data-v2-modal="bag" role="dialog" aria-modal="true" aria-label="随身背包">
-      <div ref={rootRef} className="v2-sh-shell">
-        <div className="v2-sh-ribbon">
-          <img
-            src={assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png')}
-            alt=""
-            className="v2-sh-ribbon-img"
-            draggable={false}
-          />
-          <h2 className="v2-sh-ribbon-title">随身背包</h2>
-        </div>
-
-        <button
-          type="button"
-          className="v2-sh-close-btn"
-          aria-label="关闭随身背包"
-          data-v2-bag-close="1"
-          onClick={() => {
-            audio.playSfx('click');
-            onClose();
-          }}
-        >
-          <img
-            src={assetUrl('./assets/v2/overworld/btn_close_round.png')}
-            alt=""
-            className="v2-sh-close-img"
-            draggable={false}
-          />
-        </button>
-
-        <div className="v2-sh-board" style={getSunnyTile9SliceStyle(18, 12)}>
-          {/* Top bar */}
-          <div className="v2-sh-topbar">
-            <div className="v2-sh-tabs">
-              {(
-                [
-                  ['all', `全部 (${tabCounts.all})`],
-                  ['heal', `恢复 (${tabCounts.heal})`],
-                  ['growth', `培养 (${tabCounts.growth})`],
-                  ['ball', `精灵球 (${tabCounts.ball})`],
-                  ['special', `特殊 (${tabCounts.special})`],
-                ] as const
-              ).map(([id, label]) => (
-                <ShopPill
-                  key={id}
-                  label={label}
-                  active={tab === id}
-                  dataAttr={{ 'data-v2-bag-tab': id }}
-                  onClick={() => {
-                    audio.playSfx('click');
-                    setTab(id);
-                  }}
-                />
+    <V2ModalFrame modalId="bag" heading="随身背包" width={1096} height={592}
+      closeAttrs={{ 'data-v2-bag-close': '1' }}
+      onClose={() => { audio.playSfx('click'); onClose(); }}
+      onEscape={showTargets ? () => setChoosing(false) : onClose}>
+      {!showTargets && (
+        <V2TabsBar label="道具分类" value={tab} dataAttr="data-v2-bag-tab" tabs={[
+          { id: 'all', label: '全部' }, { id: 'heal', label: '恢复' },
+          { id: 'growth', label: '培养' }, { id: 'ball', label: '精灵球' },
+          { id: 'special', label: '特殊' },
+        ]} onChange={(id: BagTabKey) => { setTab(id); changePage(1); }} />
+      )}
+      {!activeItem ? (
+        <V2EmptyState heading="这里还没有道具" hint="可以去道具商城逛逛" icon="./assets/v2/overworld/dock_bag.png" />
+      ) : !showTargets ? (
+        <div className="v2-sh-bag-body">
+          <div className="v2-sh-bag-left">
+            <div className="v2-sh-bag-grid">
+              {pageItems.map((item) => (
+                <button type="button" key={item.id} data-v2-bag-item={item.id}
+                  aria-pressed={item.id === activeItem.id} className="v2-sh-bag-slot"
+                  onClick={() => { audio.playSfx('click'); selectItem(item.id); }}>
+                  <img src={assetUrl(resolveItemIcon(item))} alt="" draggable={false}
+                    onError={(e) => applyLocalAssetFallback(e.currentTarget)} />
+                  <span>{item.name}</span>
+                  <span className="v2-sh-slot-qty">×{itemCount(save.items, item.id)}</span>
+                </button>
               ))}
             </div>
-
-            <div className="v2-sh-currencies">
-              <span className="v2-sh-curr-pill">
-                <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-sh-curr-icon" draggable={false} />
-                {save.pearls.toLocaleString()}
-              </span>
-              <span className="v2-sh-curr-pill">
-                <img src={assetUrl('./assets/v2/overworld/icon_stamp_reward.png')} alt="" className="v2-sh-curr-icon" draggable={false} />
-                {save.stamps}
-              </span>
+            {totalPages > 1 && (
+              <div className="v2-sh-pager">
+                <ShopPill label="上一页" disabled={safePage <= 1} onClick={() => changePage(safePage - 1)} />
+                <span className="v2-sh-pager-info">{safePage} / {totalPages}</span>
+                <ShopPill label="下一页" disabled={safePage >= totalPages} onClick={() => changePage(safePage + 1)} />
+              </div>
+            )}
+          </div>
+          <V2PaperCard heading={activeItem.name}
+            illustration={<div className="v2-sh-item-stage">
+              <img src={assetUrl('./assets/v2/onboarding/sunny_pedestal_active.png')} alt="" draggable={false} />
+              <img src={assetUrl(resolveItemIcon(activeItem))} alt="" draggable={false}
+                onError={(e) => applyLocalAssetFallback(e.currentTarget)} />
+            </div>}
+            meta={effect ? [effect] : undefined} action={actionFor(activeItem)} />
+        </div>
+      ) : (
+        <div className="v2-sh-bag-body">
+          <div className="v2-sh-bag-left">
+            <div className="v2-sh-target-title">点选精灵，立即使用{activeItem.name}</div>
+            <div className="v2-sh-pet-grid">
+              {save.party.map((pet) => {
+                const check = canUseItemOnPet(activeItem.id, pet, 'bag', {
+                  enforceDonutLv61: false, costumeBonus, targetStat: activeItem.evBoost ? evStat : undefined,
+                });
+                const pop = petPops[pet.uid];
+                const stats = calcStats(pet, costumeBonus);
+                const status = activeItem.expAmount || activeItem.levelUpOne
+                  ? pet.level >= MAX_LEVEL ? '已满级' : `经验 ${pet.exp} / ${expForLevel(pet.level)}`
+                  : activeItem.evBoost || activeItem.resetEvToPool ? `努力值 ${getTotalEvs(pet.evs)} / 510`
+                  : activeItem.natureTonic ? pet.nature
+                  : activeItem.restorePp ? petPpLabel(pet)
+                  : `体力 ${pet.hp} / ${stats.hp}`;
+                return (
+                  <button key={pet.uid} type="button" disabled={!check.ok}
+                    className="v2-sh-pet-card" style={getSunnyTile9SliceStyle(12, 8)}
+                    data-v2-bag-pet={pet.uid} onClick={() => handleUseOnPet(pet)}>
+                    {pop && <span className="v2-sh-pet-pop">{pop.text}</span>}
+                    <div className="v2-sh-pet-avatar">
+                      <ShSpriteThumb speciesId={getDisplaySpeciesId(pet)} isShiny={isSpriteShiny(pet)} />
+                    </div>
+                    <div className="v2-sh-pet-info">
+                      <strong>{getV2PetName(pet)} · Lv.{pet.level}</strong>
+                      <span>{check.ok ? status : formatShortReason(check.reason)}</span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
-
-          {/* 2-Column Body */}
-          <div className="v2-sh-bag-body">
-            {/* Left 4×3 Item Slot Grid */}
-            <div className="v2-sh-bag-left" style={getSunnyTile9SliceStyle(14, 10)}>
-              <div className="v2-sh-bag-head">
-                <span className="v2-sh-sec-title">行囊格子（{filteredItems.length} 种）</span>
-                <span className="v2-sh-pager-info">
-                  第 {safePage} / {totalPages} 页
-                </span>
+          <div className="v2-sh-target-tools" style={getSunnyTile9SliceStyle(16, 9)}>
+            <img src={assetUrl(resolveItemIcon(activeItem))} alt="" draggable={false} />
+            <strong>{activeItem.name} ×{activeOwned}</strong>
+            {supportsBatchStepper(activeItem) && (
+              <>
+                <div className="v2-sh-qty-group">
+                  每次使用
+                  <button type="button" className="v2-sh-step-btn" aria-label="减少数量"
+                    disabled={numericQty <= 1} onClick={() => setQtyMode(numericQty - 1)}>−</button>
+                  <span className="v2-sh-qty-val">{qtyMode === 'fill' ? '补满' : `×${numericQty}`}</span>
+                  <button type="button" className="v2-sh-step-btn" aria-label="增加数量"
+                    disabled={numericQty >= activeOwned} onClick={() => setQtyMode(numericQty + 1)}>+</button>
+                </div>
+                <div className="v2-sh-chip-row">
+                  {[1, 5, 10].map((q) => (
+                    <ShopPill key={q} label={`×${q}`} active={qtyMode === q}
+                      onClick={() => setQtyMode(Math.min(activeOwned, q))} />
+                  ))}
+                  <ShopPill label={activeItem.expAmount ? '一键喂饱' : '补满'} active={qtyMode === 'fill'}
+                    onClick={() => setQtyMode('fill')} />
+                </div>
+              </>
+            )}
+            {activeItem.evBoost && (
+              <div className="v2-sh-options">
+                {V2_STAT_META.map((s) => (
+                  <ShopPill key={s.key} label={s.label} active={evStat === s.key} onClick={() => setEvStat(s.key)} />
+                ))}
               </div>
-
-              <div className="v2-sh-bag-grid">
-                {Array.from({ length: BAG_PAGE_SIZE }).map((_, idx) => {
-                  const it = pageItems[idx];
-                  if (!it) {
-                    return (
-                      <div key={`empty_${idx}`} className="v2-sh-bag-slot--empty">
-                        空位
-                      </div>
-                    );
-                  }
-                  const qty = itemCount(save.items, it.id);
-                  const sel = activeItem?.id === it.id;
-                  return (
-                    <button
-                      key={it.id}
-                      type="button"
-                      className={`v2-sh-bag-slot${sel ? ' v2-sh-bag-slot--sel' : ''}`}
-                      style={getSunnyTile9SliceStyle(10, 7)}
-                      data-v2-bag-item={it.id}
-                      onClick={() => {
-                        audio.playSfx('click');
-                        setSelectedId(it.id);
-                        setQtyMode(1);
-                      }}
-                    >
-                      <span className="v2-sh-slot-micro">{getSlotMicroBadge(it)}</span>
-                      <span className="v2-sh-slot-qty">×{qty}</span>
-                      <img
-                        src={assetUrl(resolveItemIcon(it))}
-                        alt={it.name}
-                        className="v2-sh-slot-icon"
-                        draggable={false}
-                        onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-                      />
-                      <span className="v2-sh-slot-name">{it.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="v2-sh-pager">
-                <ShopPill
-                  label="上一页"
-                  compact
-                  disabled={safePage <= 1}
-                  onClick={() => {
-                    audio.playSfx('click');
-                    setPage((p) => Math.max(1, p - 1));
-                  }}
-                />
-                <span className="v2-sh-pager-info">
-                  {safePage} / {totalPages}
-                </span>
-                <ShopPill
-                  label="下一页"
-                  compact
-                  disabled={safePage >= totalPages}
-                  onClick={() => {
-                    audio.playSfx('click');
-                    setPage((p) => Math.min(totalPages, p + 1));
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Right Detail + 6-Pet Target Strip */}
-            <div className="v2-sh-bag-right" style={getSunnyTile9SliceStyle(14, 10)}>
-              {activeItem ? (
-                <>
-                  <div className="v2-sh-detail-card" style={getSunnyTile9SliceStyle(10, 7)}>
-                    <div className="v2-sh-detail-top">
-                      <div className="v2-sh-detail-well">
-                        <img
-                          src={assetUrl(resolveItemIcon(activeItem))}
-                          alt={activeItem.name}
-                          className="v2-sh-detail-icon"
-                          draggable={false}
-                          onError={(e) => applyLocalAssetFallback(e.currentTarget)}
-                        />
-                      </div>
-                      <div className="v2-sh-detail-info">
-                        <div className="v2-sh-detail-title-row">
-                          <div className="v2-sh-detail-title-left">
-                            <span className="v2-sh-detail-name">{activeItem.name}</span>
-                            <span className="v2-sh-tag">
-                              {activeItem.shortEffect ?? getSlotMicroBadge(activeItem)}
-                            </span>
-                            {isBattleOnlyItem(activeItem) && (
-                              <span className="v2-sh-tag v2-sh-tag--hot">仅战斗内使用</span>
-                            )}
-                          </div>
-                          <span className="v2-sh-detail-stack">
-                            持有 ×{activeOwned} / {activeItem.stackCap ?? activeItem.stackLimit}
-                          </span>
-                        </div>
-                        <div className="v2-sh-detail-desc">{activeItem.description}</div>
-                      </div>
-                    </div>
-
-                    {/* Batch quantity stepper for donuts / potions / ev_fruit / dish_levelup */}
-                    {supportsBatchStepper(activeItem) && (
-                      <div className="v2-sh-ctrl-strip">
-                        <div className="v2-sh-qty-group">
-                          <span className="v2-sh-ctrl-label">每次使用：</span>
-                          <button
-                            type="button"
-                            className="v2-sh-step-btn"
-                            aria-label="减少数量"
-                            disabled={numericQty <= 1}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setQtyMode(Math.max(1, numericQty - 1));
-                            }}
-                          >
-                            −
-                          </button>
-                          <span className="v2-sh-qty-val">
-                            {qtyMode === 'fill' ? '补满' : `×${numericQty}`}
-                          </span>
-                          <button
-                            type="button"
-                            className="v2-sh-step-btn"
-                            aria-label="增加数量"
-                            disabled={numericQty >= activeOwned}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setQtyMode(Math.min(activeOwned, numericQty + 1));
-                            }}
-                          >
-                            +
-                          </button>
-                        </div>
-                        <div className="v2-sh-chip-row">
-                          {([1, 5, 10] as const).map((q) => (
-                            <ShopPill
-                              key={q}
-                              label={`×${q}`}
-                              compact
-                              active={qtyMode === q}
-                              onClick={() => {
-                                audio.playSfx('click');
-                                setQtyMode(Math.min(activeOwned, q));
-                              }}
-                            />
-                          ))}
-                          <ShopPill
-                            label={activeItem.expAmount ? '一键喂饱' : '补满'}
-                            compact
-                            active={qtyMode === 'fill'}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setQtyMode('fill');
-                            }}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* EV 6-stat picker */}
-                    {activeItem.evBoost && (
-                      <div className="v2-sh-ctrl-strip">
-                        <span className="v2-sh-ctrl-label">注入方向：</span>
-                        <div className="v2-sh-chip-row">
-                          {V2_STAT_META.map((s) => (
-                            <ShopPill
-                              key={s.key}
-                              label={s.label}
-                              compact
-                              active={evStat === s.key}
-                              onClick={() => {
-                                audio.playSfx('click');
-                                setEvStat(s.key);
-                              }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Nature Tonic selector */}
-                    {activeItem.natureTonic && (
-                      <div className="v2-sh-ctrl-strip">
-                        <div className="v2-sh-chip-row">
-                          <ShopPill
-                            label="升阶当前"
-                            compact
-                            active={natureMode === 'upgrade'}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setNatureMode('upgrade');
-                            }}
-                          />
-                          <ShopPill
-                            label="定向Ⅱ阶"
-                            compact
-                            active={natureMode === 'preset'}
-                            onClick={() => {
-                              audio.playSfx('click');
-                              setNatureMode('preset');
-                            }}
-                          />
-                        </div>
-                        {natureMode === 'preset' && (
-                          <div className="v2-sh-chip-row">
-                            {POPULAR_T2_NATURES.map((n) => (
-                              <ShopPill
-                                key={n.name}
-                                label={`${n.name}`}
-                                compact
-                                active={targetNature === n.name}
-                                onClick={() => {
-                                  audio.playSfx('click');
-                                  setTargetNature(n.name);
-                                }}
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Zero-dead-end special direct action bars */}
-                    {(activeItem.id === 'hotspring_egg_red' ||
-                      activeItem.id === 'hotspring_egg_white') && (
-                      <div className="v2-sh-ctrl-strip">
-                        <span className="v2-sh-ctrl-label">
-                          温泉特产直兑：+{activeItem.id === 'hotspring_egg_red' ? '2,500' : '1,200'} 珍珠 / 枚
-                        </span>
-                        <div className="v2-sh-chip-row">
-                          <button
-                            type="button"
-                            className="v2-sh-comic-btn"
-                            data-v2-bag-exchange-egg="1"
-                            onClick={() => handleExchangeOnsenEgg(activeItem, 1)}
-                          >
-                            兑换 1 枚
-                          </button>
-                          {activeOwned > 1 && (
-                            <button
-                              type="button"
-                              className="v2-sh-comic-btn v2-sh-comic-btn--sky"
-                              onClick={() => handleExchangeOnsenEgg(activeItem, activeOwned)}
-                            >
-                              全兑 ×{activeOwned}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {(activeItem.id === 'egg_silver' || activeItem.id === 'egg_gold') && (
-                      <div className="v2-sh-ctrl-strip">
-                        <span className="v2-sh-ctrl-label">放入阳光暖巢即可破壳孵化稀有精灵！</span>
-                        <button
-                          type="button"
-                          className="v2-sh-comic-btn"
-                          onClick={() => {
-                            audio.playSfx('click');
-                            if (onOpenHatchery) onOpenHatchery();
-                            else onClose();
-                          }}
-                        >
-                          前往精灵孵蛋室 →
-                        </button>
-                      </div>
-                    )}
-
-                    {activeItem.megaCore && (
-                      <div className="v2-sh-ctrl-strip">
-                        <span className="v2-sh-ctrl-label">选中 Lv.40+ 可超进化伙伴即可完成觉醒！</span>
-                        <button
-                          type="button"
-                          className="v2-sh-comic-btn v2-sh-comic-btn--sky"
-                          onClick={() => {
-                            audio.playSfx('click');
-                            if (onOpenParty) onOpenParty();
-                            else onClose();
-                          }}
-                        >
-                          前往精灵背包 →
-                        </button>
-                      </div>
-                    )}
-
-                    {activeItem.dragonOrb && (
-                      <div className="v2-sh-ctrl-strip">
-                        <span className="v2-sh-ctrl-label">
-                          七星龙珠进度：{Math.min(7, dragonOrbCount)} / 7（集齐可召唤黄金 2 星仙女龙）
-                        </span>
-                        {onOpenActivities && (
-                          <button
-                            type="button"
-                            className="v2-sh-comic-btn"
-                            onClick={() => {
-                              audio.playSfx('click');
-                              onOpenActivities();
-                            }}
-                          >
-                            前往龙珠召唤 →
-                          </button>
-                        )}
-                      </div>
-                    )}
+            )}
+            {activeItem.natureTonic && (
+              <>
+                <div className="v2-sh-chip-row">
+                  <ShopPill label="升阶当前" active={natureMode === 'upgrade'} onClick={() => setNatureMode('upgrade')} />
+                  <ShopPill label="定向Ⅱ阶" active={natureMode === 'preset'} onClick={() => setNatureMode('preset')} />
+                </div>
+                {natureMode === 'preset' && (
+                  <div className="v2-sh-options">
+                    {POPULAR_T2_NATURES.map((n) => (
+                      <ShopPill key={n.name} label={n.name} active={targetNature === n.name} onClick={() => setTargetNature(n.name)} />
+                    ))}
                   </div>
-
-                  {/* 6-Pet Target Picker */}
-                  <div className="v2-sh-pet-sec">
-                    <div className="v2-sh-bag-head">
-                      <span className="v2-sh-sec-title">
-                        {isDirectActionItem(activeItem)
-                          ? '随身伙伴状态总览'
-                          : isBattleOnlyItem(activeItem)
-                            ? '对战内使用道具（战斗中点选）'
-                            : '点选下方伙伴立即使用'}
-                      </span>
-                      <span className="v2-sh-pager-info">随身队伍 {save.party.length} / 6</span>
-                    </div>
-
-                    <div className="v2-sh-pet-grid">
-                      {Array.from({ length: 6 }).map((_, idx) => {
-                        const pet = save.party[idx];
-                        if (!pet) {
-                          return (
-                            <div key={`empty_pet_${idx}`} className="v2-sh-bag-slot--empty">
-                              空出战位
-                            </div>
-                          );
-                        }
-                        const nm = getV2PetName(pet);
-                        const stats = calcStats(pet, costumeBonus);
-                        const hpPct = Math.round((pet.hp / Math.max(1, stats.hp)) * 100);
-                        const needExp = pet.level >= MAX_LEVEL ? 0 : expForLevel(pet.level);
-                        const expPct =
-                          pet.level >= MAX_LEVEL
-                            ? 100
-                            : Math.min(100, Math.round((pet.exp / Math.max(1, needExp)) * 100));
-                        const totalEv = getTotalEvs(pet.evs);
-                        const curPp = pet.skillIds.reduce(
-                          (sum, sid) => sum + (pet.skillPps[sid] ?? getSkill(sid).pp),
-                          0,
-                        );
-                        const maxPp = pet.skillIds.reduce((sum, sid) => sum + getSkill(sid).pp, 0);
-
-                        const direct = isDirectActionItem(activeItem);
-                        const check = direct
-                          ? { ok: false, reason: '用上方按钮' }
-                          : canUseItemOnPet(activeItem.id, pet, 'bag', {
-                              enforceDonutLv61: false,
-                              costumeBonus,
-                              targetStat: activeItem.evBoost ? evStat : undefined,
-                            });
-                        const valid = check.ok;
-                        const pop = petPops[pet.uid];
-                        const showExp = Boolean(activeItem.expAmount || activeItem.levelUpOne);
-                        const showEv = Boolean(activeItem.evBoost || activeItem.resetEvToPool);
-
-                        return (
-                          <button
-                            key={pet.uid}
-                            type="button"
-                            disabled={!valid}
-                            className={`v2-sh-pet-card${valid ? '' : ' v2-sh-pet-card--disabled'}`}
-                            style={getSunnyTile9SliceStyle(10, 7)}
-                            data-v2-bag-pet={pet.uid}
-                            onClick={() => handleUseOnPet(pet)}
-                          >
-                            {pop && <span className="v2-sh-pet-pop">{pop.text}</span>}
-                            <div className="v2-sh-pet-avatar">
-                              <ShSpriteThumb
-                                speciesId={getDisplaySpeciesId(pet)}
-                                isShiny={isSpriteShiny(pet)}
-                              />
-                            </div>
-                            <div className="v2-sh-pet-info">
-                              <div className="v2-sh-pet-head">
-                                <span className="v2-sh-pet-name">{nm}</span>
-                                <span className="v2-sh-pet-lv">
-                                  Lv.{pet.level} · {pet.crownGrade}品
-                                </span>
-                              </div>
-                              <div className="v2-sh-bar-trough">
-                                <div
-                                  className={`v2-sh-bar-fill${showExp ? ' v2-sh-bar-fill--exp' : showEv ? ' v2-sh-bar-fill--amber' : ''}`}
-                                  style={{
-                                    width: `${showExp ? expPct : showEv ? Math.round((totalEv / 510) * 100) : hpPct}%`,
-                                  }}
-                                />
-                              </div>
-                              <div className="v2-sh-pet-sub">
-                                <span>
-                                  {showExp
-                                    ? `EXP ${expPct}%`
-                                    : showEv
-                                      ? `EV ${totalEv}/510`
-                                      : activeItem.restorePp
-                                        ? `PP ${curPp}/${maxPp}`
-                                        : `HP ${pet.hp}/${stats.hp}`}
-                                </span>
-                                <span
-                                  className={
-                                    valid ? 'v2-sh-tag v2-sh-tag--ok' : 'v2-sh-tag v2-sh-tag--muted'
-                                  }
-                                >
-                                  {valid ? '可使用' : formatShortReason(check.reason)}
-                                </span>
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="v2-sh-empty-box">当前分类暂无道具，去趣丸道具商城逛逛吧！</div>
-              )}
-            </div>
+                )}
+              </>
+            )}
+            <V2GameButton tone="wood" onClick={() => setChoosing(false)}>返回背包</V2GameButton>
           </div>
         </div>
-
-      </div>
-    </div>
+      )}
+    </V2ModalFrame>
   );
 };
 
@@ -1105,7 +742,9 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
   const [buyBusy, setBuyBusy] = useState(false);
   const [cat, setCat] = useState<ShopTabKey>(initialTab);
   const [page, setPage] = useState(1);
-  const [buyQty, setBuyQty] = useState<1 | 5>(1);
+  // Match the per-transaction limit in server/actions/engine.ts (shopBuyItem).
+  const [quantity, setQuantity] = useState('1');
+  const buyQty = /^[1-9]\d?$/.test(quantity) ? Number(quantity) : 0;
   const [sellQty, setSellQty] = useState<1 | 5>(1);
   const [pendingConfirm, setPendingConfirm] = useState<
     | { mode: 'buy'; item: ItemDef; qty: number; total: number }
@@ -1154,8 +793,13 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
     setPendingConfirm(null);
   }, [cat]);
 
+  function editQuantity(raw: string) {
+    setPendingConfirm(null);
+    setQuantity(/^\d+$/.test(raw) ? String(Math.min(99, Number(raw))) : raw);
+  }
+
   const executeBuy = async (item: ItemDef, actual: number) => {
-    if (buyBusyRef.current) return;
+    if (buyBusyRef.current || !Number.isInteger(actual) || actual < 1 || actual > 99) return;
     const cost = item.pricePearls * actual;
     if (save.pearls < cost) {
       audio.playSfx('errorBuzz');
@@ -1211,7 +855,7 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
   };
 
   const requestBuy = (item: ItemDef, qty: number) => {
-    if (buyBusyRef.current) return;
+    if (buyBusyRef.current || !qty) return;
     const owned = itemCount(save.items, item.id);
     const cap = item.stackCap ?? item.stackLimit;
     if (owned >= cap) {
@@ -1335,10 +979,27 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
                   onClick={() => {
                     audio.playSfx('click');
                     if (cat === 'sell') setSellQty(q);
-                    else setBuyQty(q);
+                    else editQuantity(String(q));
                   }}
                 />
               ))}
+              {cat !== 'sell' && (
+                <div className="v2-sh-qty-group">
+                  <button type="button" className="v2-sh-step-btn" aria-label="减少购买数量"
+                    disabled={buyQty <= 1} onClick={() => editQuantity(String(buyQty - 1))}>−</button>
+                  <input
+                    data-v2-shop-input="1"
+                    className="v2-sh-buy-qty"
+                    type="text" inputMode="numeric" pattern="[0-9]*" aria-label="购买数量，1 至 99"
+                    aria-invalid={!buyQty} value={quantity}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => editQuantity(e.currentTarget.value)}
+                    onBlur={() => { if (!buyQty) editQuantity('1'); }}
+                  />
+                  <button type="button" className="v2-sh-step-btn" aria-label="增加购买数量"
+                    disabled={buyQty >= 99} onClick={() => editQuantity(String(buyQty + 1))}>+</button>
+                </div>
+              )}
               <span className="v2-sh-curr-pill">
                 <img src={assetUrl('./assets/v2/overworld/icon_pearl_reward.png')} alt="" className="v2-sh-curr-icon" draggable={false} />
                 {save.pearls.toLocaleString()}
@@ -1402,10 +1063,11 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
                   const owned = itemCount(save.items, item.id);
                   const cap = item.stackCap ?? item.stackLimit;
                   if (cat !== 'sell') {
-                    const cost = item.pricePearls * buyQty;
+                    const actual = Math.max(0, Math.min(buyQty, cap - owned));
+                    const cost = item.pricePearls * actual;
                     const isHot = HOT_SHOP_IDS.has(item.id);
                     const effectTag = item.shortEffect ?? getSlotMicroBadge(item);
-                    const canAfford = owned < cap && save.pearls >= cost;
+                    const canAfford = actual > 0 && save.pearls >= cost;
                     return (
                       <div
                         key={item.id}
@@ -1445,16 +1107,16 @@ export const ItemShopV2: React.FC<ItemShopV2Props> = ({
                               className="v2-sh-curr-icon"
                               draggable={false}
                             />
-                            {cost.toLocaleString()}
+                            {actual ? cost.toLocaleString() : '—'}
                           </span>
                           <button
                             type="button"
                             className="v2-sh-comic-btn"
                             disabled={!canAfford || buyBusy}
                             data-v2-shop-buy={item.id}
-                            onClick={() => requestBuy(item, buyQty)}
+                            onClick={() => requestBuy(item, actual)}
                           >
-                            {owned >= cap ? '已满' : `买 ×${buyQty}`}
+                            {owned >= cap ? '已满' : actual ? `买 ×${actual}` : '填数量'}
                           </button>
                         </div>
                       </div>

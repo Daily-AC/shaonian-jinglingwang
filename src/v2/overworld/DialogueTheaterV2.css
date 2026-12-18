@@ -1,0 +1,420 @@
+/* ==========================================================================
+   V2 Sunny Comic Dual-Actor RPG Dialogue Stage (.v2-dlg-*)
+   Aligned 1:1 with 3.3r StoryEpisodePlayerV2 Shot 2 Comic Dialogue Grammar:
+     - Facing dual-actor cast (active speaker lit & lifted, listener dimmed 26%)
+     - Warm ivory-cream speech bubble (`L > 0.94`) + directional curved tail (>32px clear of nameplate!)
+     - Zero bench clipping, zero cold blue close button on bubble, balanced text wrap
+   ========================================================================== */
+
+@keyframes v2DlgCaretBounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+@keyframes v2DlgCompanionHop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes v2DlgEmotePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(-14deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12) rotate(5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes v2DlgChoicePop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.v2-dlg-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+}
+
+.v2-dlg-reduced .v2-dlg-caret,
+.v2-dlg-reduced .v2-dlg-companion-img,
+.v2-dlg-reduced .v2-dlg-emote,
+.v2-dlg-reduced .v2-dlg-choice-btn {
+  animation: none;
+}
+
+/* Quiet Top-Right Cream Paper Escape Ticket */
+.v2-dlg-exit-ticket {
+  position: absolute;
+  top: calc(18px + var(--v2-inset-y, 0px));
+  right: calc(24px + var(--v2-inset-x, 0px));
+  min-width: 82px;
+  height: 40px;
+  padding: 0 20px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 12;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  transition: transform 0.14s ease;
+}
+
+.v2-dlg-exit-ticket:hover {
+  transform: translateY(-2px) scale(1.04);
+}
+
+.v2-dlg-exit-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(2px 3px 0 rgba(62, 31, 13, 0.3));
+}
+
+.v2-dlg-exit-label {
+  position: relative;
+  z-index: 1;
+  font-size: 15px;
+  font-weight: 900;
+  color: #3e1f0d;
+  white-space: nowrap;
+}
+
+/* Unified-Scale Dual-Actor Facing Cast Stage centered naturally on open rug/road (clears side furniture!) */
+.v2-dlg-cast {
+  position: absolute;
+  left: calc(248px + var(--v2-inset-x, 0px));
+  right: calc(248px + var(--v2-inset-x, 0px));
+  bottom: calc(164px + var(--v2-inset-y, 0px));
+  height: 288px;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.v2-dlg-actor {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  transition: transform 0.24s ease, filter 0.24s ease;
+  transform-origin: bottom center;
+}
+
+.v2-dlg-actor--left {
+  padding-left: 16px;
+}
+
+.v2-dlg-actor--right {
+  padding-right: 16px;
+}
+
+.v2-dlg-actor--speaking {
+  z-index: 7;
+  transform: translateY(-6px) scale(1.06);
+  filter: brightness(1.05) drop-shadow(0 10px 16px rgba(62, 31, 13, 0.42));
+}
+
+.v2-dlg-actor--listening {
+  z-index: 4;
+  transform: scale(0.91);
+  filter: brightness(0.72) saturate(0.78) drop-shadow(0 8px 14px rgba(62, 31, 13, 0.34));
+}
+
+.v2-dlg-actor-img {
+  height: 242px;
+  width: auto;
+  max-width: 224px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-dlg-companion-img {
+  height: 118px;
+  width: auto;
+  max-width: 124px;
+  object-fit: contain;
+  margin-left: 4px;
+  margin-bottom: 16px;
+  animation: v2DlgCompanionHop 1.7s ease-in-out infinite;
+}
+
+.v2-dlg-emote {
+  position: absolute;
+  top: -12px;
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  z-index: 9;
+  filter: drop-shadow(2px 3px 0 rgba(62, 31, 13, 0.34));
+  animation: v2DlgEmotePop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.v2-dlg-emote--left {
+  left: -22px;
+}
+
+.v2-dlg-emote--right {
+  right: -22px;
+}
+
+/* Opposing-tilt comic action plaques floating cleanly in center gap */
+.v2-dlg-choices {
+  position: absolute;
+  left: 50%;
+  bottom: calc(204px + var(--v2-inset-y, 0px));
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.v2-dlg-choice-wrap--odd {
+  transform: translateX(-12px) rotate(-1.8deg) skewX(-5deg);
+}
+
+.v2-dlg-choice-wrap--even {
+  transform: translateX(12px) rotate(1.6deg) skewX(-5deg);
+}
+
+.v2-dlg-choice-btn {
+  position: relative;
+  min-width: 280px;
+  max-width: 420px;
+  height: 56px;
+  padding: 0 38px 0 56px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  animation: v2DlgChoicePop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.15s ease;
+}
+
+.v2-dlg-choice-btn:hover {
+  transform: translateY(-2px) scale(1.04);
+}
+
+.v2-dlg-choice-btn:focus-visible,
+.v2-dlg-box:focus-visible,
+.v2-dlg-exit-ticket:focus-visible {
+  outline: 2px solid #ffb800;
+  outline-offset: 2px;
+}
+
+.v2-dlg-choice-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(3px 4px 0 #3e1f0d);
+}
+
+.v2-dlg-choice-label {
+  position: relative;
+  z-index: 1;
+  font-size: 17px;
+  font-weight: 900;
+  color: #fffef7;
+  white-space: nowrap;
+  transform: skewX(5deg);
+  text-shadow:
+    -1.8px -1.8px 0 #3e1f0d,
+    1.8px -1.8px 0 #3e1f0d,
+    -1.8px 1.8px 0 #3e1f0d,
+    1.8px 1.8px 0 #3e1f0d,
+    0 2px 0 #3e1f0d;
+}
+
+/* Main Warm Cream Comic Speech Bubble Stage */
+.v2-dlg-stage {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18px + var(--v2-inset-y, 0px));
+  transform: translateX(-50%);
+  width: min(976px, calc(100% - 2 * var(--v2-inset-x, 0px) - 88px));
+  height: 138px;
+  z-index: 8;
+  pointer-events: auto;
+}
+
+/* Curved ivory speech tail cleanly separated >34px from speaker nameplate */
+.v2-dlg-tail {
+  position: absolute;
+  top: -26px;
+  width: 52px;
+  height: 40px;
+  object-fit: contain;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.v2-dlg-tail--right {
+  right: 196px;
+  transform: scaleX(-1);
+}
+
+.v2-dlg-tail--left {
+  left: 196px;
+  transform: scaleX(1);
+}
+
+/* Vibrant Sky-Blue Speaker Nameplate Ribbon with wide breathing room from tail */
+.v2-dlg-nameplate {
+  position: absolute;
+  top: -36px;
+  min-width: 204px;
+  height: 54px;
+  padding: 0 40px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.v2-dlg-nameplate--left {
+  left: 278px;
+  transform: rotate(-1.6deg);
+}
+
+.v2-dlg-nameplate--right {
+  right: 278px;
+  transform: rotate(1.6deg);
+}
+
+.v2-dlg-nameplate-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  z-index: 0;
+  filter: drop-shadow(2px 4px 0 rgba(62, 31, 13, 0.3));
+}
+
+.v2-dlg-speaker-text {
+  position: relative;
+  z-index: 1;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #fffef7;
+  white-space: nowrap;
+  text-shadow:
+    -1.8px -1.8px 0 #3e1f0d,
+    1.8px -1.8px 0 #3e1f0d,
+    -1.8px 1.8px 0 #3e1f0d,
+    1.8px 1.8px 0 #3e1f0d,
+    0 2px 0 #3e1f0d;
+}
+
+.v2-dlg-speaker-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffe875;
+}
+
+/* Warm Cream Speech Box */
+.v2-dlg-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  z-index: 3;
+}
+
+.v2-dlg-box[aria-disabled='true'] {
+  cursor: default;
+}
+
+.v2-dlg-box-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(4px 6px 0 rgba(62, 31, 13, 0.34));
+}
+
+.v2-dlg-body {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  padding: 32px 68px 20px 52px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.v2-dlg-text {
+  margin: 0;
+  width: 100%;
+  font-size: 22px;
+  line-height: 1.5;
+  font-weight: 800;
+  color: #3e1f0d;
+}
+
+.v2-dlg-caret {
+  position: absolute;
+  right: 30px;
+  bottom: 14px;
+  font-size: 28px;
+  line-height: 1;
+  color: #ffb000;
+  text-shadow:
+    -1.8px -1.8px 0 #3e1f0d,
+    1.8px -1.8px 0 #3e1f0d,
+    -1.8px 1.8px 0 #3e1f0d,
+    1.8px 1.8px 0 #3e1f0d;
+  animation: v2DlgCaretBounce 1.05s ease-in-out infinite;
+}

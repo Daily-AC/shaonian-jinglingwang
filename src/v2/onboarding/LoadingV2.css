@@ -1,0 +1,360 @@
+/* ==========================================================================
+   V2 2.2 Unified 9-Ball Loading Screen (.v2-ld-*)
+   Sunny shonen-anime daylight loading stage: bright sunlit sky-cream mist veil,
+   Frame-0 instant painted 9-ball & companion fallback, zero dark blackout curtain,
+   Big-Type >= 15px floor, zero backdrop-filter, zero `transition: all`.
+   ========================================================================== */
+
+.v2-ld-root {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  user-select: none;
+  background-color: #93d5ff;
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  opacity: 1;
+  transition: opacity 0.22s ease;
+}
+
+.v2-ld-root.is-exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.v2-ld-root.is-reduced-motion {
+  transition: none;
+}
+
+.v2-ld-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.94;
+  transform: scale(1.02);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.v2-ld-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 78% 54% at 50% 52%,
+      rgba(255, 250, 232, 0.80) 0%,
+      rgba(226, 245, 255, 0.56) 56%,
+      rgba(128, 198, 245, 0.42) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(168, 222, 255, 0.34) 0%,
+      rgba(255, 251, 238, 0.46) 50%,
+      rgba(255, 244, 214, 0.42) 100%
+    );
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Frame-0 instant painted DOM stage — exact 1280x720 alignment with loadingPixi.ts */
+.v2-ld-instant-stage {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.v2-ld-instant-rail {
+  position: absolute;
+  left: 264px;
+  top: 379px;
+  width: 752px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(196, 149, 74, 0.62);
+}
+
+.v2-ld-instant-rail-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #ffb72b;
+}
+
+.v2-ld-root--error .v2-ld-instant-rail-fill {
+  background: #f97316;
+}
+
+.v2-ld-instant-balls {
+  position: absolute;
+  left: 225px;
+  top: 343px;
+  width: 830px;
+  height: 78px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.v2-ld-instant-ball-slot {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+}
+
+.v2-ld-instant-corona {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 131px;
+  height: 131px;
+  transform: translate(-50%, -50%);
+  opacity: 0.72;
+}
+
+.v2-ld-instant-ball {
+  position: relative;
+  z-index: 2;
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  display: block;
+}
+
+.v2-ld-instant-companion {
+  position: absolute;
+  top: 238px;
+  height: 112px;
+  width: auto;
+  transform: translateX(-50%);
+  object-fit: contain;
+  filter: drop-shadow(0 5px 8px rgba(74, 42, 18, 0.28));
+}
+
+.v2-ld-pixi-host {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+  z-index: 3;
+}
+
+.v2-ld-pixi-host canvas {
+  display: block;
+  width: 1280px;
+  height: 720px;
+}
+
+.v2-ld-error-sweat {
+  position: absolute;
+  top: 226px;
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(48, 22, 8, 0.28));
+}
+
+.v2-ld-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Top-center sunlit comic percentage (comfortably above companion jump apex) */
+.v2-ld-percent-row {
+  position: absolute;
+  top: 112px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 16px;
+}
+
+.v2-ld-percent-num {
+  font-size: 62px;
+  line-height: 1;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 2px;
+  color: #fffef6;
+  text-shadow:
+    0 3px 0 #3e1f0d,
+    0 -2px 0 #3e1f0d,
+    2.5px 0 0 #3e1f0d,
+    -2.5px 0 0 #3e1f0d,
+    2px 2px 0 #3e1f0d,
+    -2px 2px 0 #3e1f0d,
+    0 6px 14px rgba(62, 31, 13, 0.34);
+}
+
+.v2-ld-percent-num.is-complete {
+  color: #ffe773;
+  text-shadow:
+    0 3px 0 #3e1f0d,
+    0 -2px 0 #3e1f0d,
+    2.5px 0 0 #3e1f0d,
+    -2.5px 0 0 #3e1f0d,
+    0 6px 18px rgba(245, 158, 11, 0.55);
+}
+
+.v2-ld-percent-num.is-error {
+  color: #ff9c66;
+  text-shadow:
+    0 3px 0 #4a1a0a,
+    0 -2px 0 #4a1a0a,
+    2.5px 0 0 #4a1a0a,
+    -2.5px 0 0 #4a1a0a,
+    0 6px 14px rgba(124, 45, 18, 0.42);
+}
+
+.v2-ld-star-counter {
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #b45309;
+  text-shadow: 0 1px 0 rgba(255, 252, 232, 0.9);
+}
+
+.v2-ld-cheer-toast {
+  position: absolute;
+  top: 184px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 19px;
+  font-weight: 900;
+  color: #9a4508;
+  text-shadow: 0 1.5px 0 rgba(255, 252, 236, 0.92);
+}
+
+/* Directly beneath the 9-ball energy row */
+.v2-ld-status-zone {
+  position: absolute;
+  top: 448px;
+  left: 80px;
+  right: 80px;
+  text-align: center;
+}
+
+.v2-ld-status-title {
+  margin: 0;
+  font-size: 27px;
+  line-height: 1.3;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #3e1f0d;
+  text-shadow:
+    0 1.5px 0 rgba(255, 253, 242, 0.94),
+    0 0 14px rgba(255, 251, 234, 0.92);
+}
+
+.v2-ld-status-title.is-complete {
+  color: #9a4508;
+}
+
+.v2-ld-status-title.is-error {
+  color: #b93815;
+}
+
+.v2-ld-status-meta {
+  margin: 8px 0 0;
+  font-size: 17px;
+  line-height: 1.35;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #6b4222;
+  text-shadow: 0 1px 0 rgba(255, 253, 242, 0.92);
+}
+
+/* Hand-painted ActionPlateButton row for complete / error recovery */
+.v2-ld-actions {
+  position: absolute;
+  top: 534px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  pointer-events: auto;
+}
+
+/* Sunny painted cream adventure tip ribbon (hidden on error) */
+.v2-ld-tip-btn {
+  position: absolute;
+  bottom: calc(46px + var(--v2-inset-y, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--v2-inset-x, 0px) - 80px);
+  min-height: 56px;
+  padding: 12px 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  color: #3e1f0d;
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 800;
+  text-align: center;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.v2-ld-tip-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(0 5px 10px rgba(62, 31, 13, 0.22));
+}
+
+.v2-ld-tip-btn:hover {
+  transform: translateX(-50%) translateY(-2px);
+}
+
+.v2-ld-tip-btn:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+.v2-ld-tip-star-img {
+  position: relative;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.v2-ld-tip-text {
+  position: relative;
+  z-index: 2;
+  max-width: 880px;
+}
+
+.v2-ld-root--complete .v2-ld-tip-btn {
+  bottom: calc(22px + var(--v2-inset-y, 0px));
+}
+
+.v2-ld-root.is-reduced-motion .v2-ld-tip-btn {
+  transition: none;
+}

@@ -313,6 +313,7 @@ const CostumeRoomV2 = lazyComponent(withV2Base(() => import('./v2/shop/CostumeRo
 const ItemShopV2 = lazyComponent(loadBagAndShopV2, (m) => m.ItemShopV2, { prefetchMode: 'ondemand' });
 const SummonCircleV2 = lazyComponent(withV2Base(() => import('./v2/manor/SummonCircleV2.tsx')), (m) => m.SummonCircleV2, { prefetchMode: 'ondemand' });
 const ManorFlipCardV2 = lazyComponent(withV2Base(() => import('./v2/manor/ManorFlipCardV2.tsx')), (m) => m.ManorFlipCardV2, { prefetchMode: 'ondemand' });
+const NormalEvoV2 = lazyComponent(withV2Base(() => import('./v2/postbattle/NormalEvoV2.tsx')), (m) => m.NormalEvoV2, { prefetchMode: 'ondemand' });
 const EvAllocatorV2 = lazyComponent(withV2Base(() => import('./v2/postbattle/EvAllocatorV2.tsx')), (m) => m.EvAllocatorV2, { prefetchMode: 'ondemand' });
 const PrologueV2 = lazyComponent(withV2Base(() => import('./v2/ceremony/PrologueV2.tsx')), (m) => m.PrologueV2, { prefetchMode: 'ondemand' });
 const PvpArenaModal = lazyComponent(loadPvpArena, (m) => m.PvpArenaModal, { prefetchMode: 'ondemand' });
@@ -9185,63 +9186,14 @@ export default function App() {
               )}
 
               {/* Post-battle fallback evolution confirm card */}
-              {evolveTarget && !battle && !activeModal && (() => {
-                const fromDef = getSpecies(evolveTarget.speciesId);
-                const toDef = fromDef.evolvesTo ? getSpecies(fromDef.evolvesTo) : null;
-                if (!toDef) return null;
-                return (
-                  <UnifiedModal
-                    title="进化之光闪耀！"
-                    icon="sparkle"
-                    modalId="evolve-confirm"
-                    variant="wood_parchment"
-                    width={460}
-                    onClose={() => setEvolvePromptUid(null)}
-                    bodyStyle={{
-                      padding: '16px 20px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      textAlign: 'center',
-                      gap: 12,
-                    }}
-                  >
-                    <div
-                      className="ghibli-section"
-                      style={{ width: '100%', padding: '14px 16px', alignItems: 'center', gap: 12 }}
-                    >
-                      <p style={{ margin: 0, fontSize: 15, fontWeight: 900, color: 'var(--gh-parch-ink)' }}>
-                        【{fromDef.name}】已经准备好进化成【{toDef.name}】啦！
-                      </p>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
-                        <img
-                          src={assetUrl(`./assets/sprites/${fromDef.spriteKey}.png`)}
-                          alt={fromDef.name}
-                          style={{ width: 108, height: 108, objectFit: 'contain' }}
-                        />
-                        <span style={{ fontSize: 24, fontWeight: 900, color: '#C26B10' }}>→</span>
-                        <img
-                          src={assetUrl(`./assets/sprites/${toDef.spriteKey}.png`)}
-                          alt={toDef.name}
-                          style={{ width: 124, height: 124, objectFit: 'contain' }}
-                        />
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 12 }}>
-                      <button type="button" className="ghibli-btn ghibli-btn--gold" onClick={confirmPendingEvolution}>
-                        立即进化！
-                      </button>
-                      <button
-                        type="button"
-                        className="ghibli-btn ghibli-btn--wood"
-                        onClick={() => setEvolvePromptUid(null)}
-                      >
-                        稍后再说
-                      </button>
-                    </div>
-                  </UnifiedModal>
-                );
-              })()}
+              {evolveTarget && !battle && !activeModal && (
+                <NormalEvoV2
+                  pet={evolveTarget}
+                  costumeBonus={activeCostumeBonus}
+                  onConfirm={confirmPendingEvolution}
+                  onClose={() => setEvolvePromptUid(null)}
+                />
+              )}
 
               {/* MEGA EVOLUTION CINEMA (V2 with WebGL fallback) */}
               {megaCinema && (
