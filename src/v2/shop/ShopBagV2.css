@@ -443,7 +443,7 @@
   flex: 1;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-template-rows: repeat(3, minmax(116px, 1fr));
+  grid-template-rows: repeat(3, minmax(112px, 1fr));
   gap: 14px;
 }
 
@@ -542,7 +542,9 @@
 .v2-sh-target-tools .v2-sh-step-btn { width: 38px; }
 .v2-sh-target-tools .v2-sh-pill-txt { font-size: 15px; }
 .v2-sh-bag-left .v2-sh-pager-info { font-size: 16px; }
-.v2-sh-bag-left .v2-sh-pill { min-height: 36px; }
+.v2-sh-bag-left .v2-sh-pill { min-height: 44px; min-width: 90px; }
+.v2-sh-bag-left .v2-sh-pill:disabled { opacity: 1; }
+.v2-sh-bag-left .v2-sh-pill:disabled .v2-sh-pill-art { filter: grayscale(1); opacity: .7; }
 .v2-sh-bag-left .v2-sh-pill-txt { font-size: 15px; }
 .v2-sh-buy-qty {
   box-sizing: border-box;
@@ -605,7 +607,20 @@
 }
 @container (max-width: 540px) {
   .v2-sh-bag-body { padding-inline: 0; gap: 14px; }
-  .v2-sh-bag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v2-sh-shell[data-modal="bag"] { min-height: min(100%, 690px); }
+  .v2-sh-bag-left { max-height: 206px; box-sizing: border-box; }
+  .v2-sh-bag-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: 94px;
+    gap: 8px;
+  }
+  .v2-sh-bag-slot { font-size: 14px; }
+  .v2-sh-bag-slot img { width: 50px; height: 50px; }
+  .v2-sh-slot-qty { padding-inline: 4px; right: 3px; }
+  .v2-sh-item-stage { width: 120px; height: 83px; }
+  .v2-sh-item-stage img { width: 96px; height: 36px; }
+  .v2-sh-item-stage img:last-child { width: 68px; height: 68px; bottom: 16px; }
   .v2-sh-pet-grid { grid-template-columns: 1fr; }
 }
 

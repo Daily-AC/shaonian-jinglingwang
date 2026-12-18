@@ -10,6 +10,7 @@
   z-index: 68;
   display: grid;
   place-items: center;
+  container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   box-sizing: border-box;
@@ -203,6 +204,7 @@
 .v2-kit-tabs button:hover:enabled { transform: translateY(-2px); }
 .v2-kit-cta:active:enabled,
 .v2-kit-tabs button:active:enabled { transform: translateY(1px); }
+.v2-kit-mask button { font-family: inherit; }
 .v2-kit-mask button:focus-visible { outline: 3px solid #1964a8; outline-offset: 1px; }
 .v2-kit-mask .v2-kit-close:focus-visible { outline-offset: 2px; }
 
@@ -225,5 +227,9 @@
 @container (max-width: 460px) {
   .v2-kit-banner { top: -28px; }
   .v2-kit-board { padding-top: 32px; }
+  .v2-kit-card { gap: 8px; }
+  .v2-kit-tabs { gap: 4px; }
+  .v2-kit-tabs button { font-size: 14px; min-width: 52px; padding-inline: 8px; }
+  .v2-kit-tabs .v2-kit-pill img:not(:nth-child(2)) { width: 30%; }
   .v2-kit-cta { min-width: 120px; min-height: 46px; padding-inline: 14px; font-size: 16px; }
 }
