@@ -326,7 +326,7 @@ const ConstellationModal = lazyComponent(loadV3Daily, (m) => m.ConstellationModa
 const DailyActivityAndVipModal = lazyComponent(loadV3Daily, (m) => m.DailyActivityAndVipModal, { prefetchMode: 'ondemand' });
 const HotSpringSignModal = lazyComponent(loadV3Daily, (m) => m.HotSpringSignModal, { prefetchMode: 'ondemand' });
 const Hunt3TierModal = lazyComponent(loadV3Daily, (m) => m.Hunt3TierModal, { prefetchMode: 'ondemand' });
-const MailBoxModal = lazyComponent(loadV3Daily, (m) => m.MailBoxModal, { prefetchMode: 'ondemand' });
+const MailBoxModal = lazyComponent(() => import('./components/MailBoxModal.tsx'), (m) => m.MailBoxModal, { prefetchMode: 'ondemand' });
 const QuwanTimesModal = lazyComponent(loadV3Daily, (m) => m.QuwanTimesModal, { prefetchMode: 'ondemand' });
 const FeedbackModal = lazyComponent(loadFeedback, (m) => m.FeedbackModal);
 const UpdatesModal = lazyComponent(loadUpdates, (m) => m.UpdatesModal);
