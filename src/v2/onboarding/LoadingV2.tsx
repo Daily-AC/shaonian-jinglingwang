@@ -249,13 +249,13 @@ export const LoadingV2: React.FC<LoadingV2Props> = ({
           <div className="v2-ld-actions" data-testid="v2-loading-error-actions">
             {onRetry && <ActionPlateButton
               tone="gold"
-              label="重试未完成"
+              label="重试"
               onClick={onRetry}
               dataAttrs={{ 'data-testid': 'v2-loading-retry' }}
             />}
             {onContinueAnyway && <ActionPlateButton
               tone="bronze"
-              label="先进入游戏"
+              label="继续进入"
               onClick={onContinueAnyway}
               dataAttrs={{ 'data-testid': 'v2-loading-skip' }}
             />}

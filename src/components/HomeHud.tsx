@@ -362,6 +362,9 @@ export const HomeHud: React.FC<HomeHudProps> = ({
         { id: 'nature', gate:'iv_nature', label: '性格培育', image: './assets/items/nature_tonic.png', open: modal({ kind: 'home', tab: 'nature' }) },
         { id: 'effort', label: '努力转盘', image: UI_ICONS.wheel, open: modal({ kind: 'home', tab: 'wheel' }) },
         { id: 'workshop', label: '努力工坊', image: illustration('spot_workshop'), open: modal({ kind: 'ev_allocator' }) },
+        ...(unlockedSet.has('charm_board') ? [
+          { id: 'charm', gate: 'charm_board', label: '护符盘', image: UI_ICONS.blessingStar, open: modal({ kind: 'home', tab: 'charm' }) },
+        ] : []),
         ...(unlockedSet.has('breeding') ? [
           { id: 'breed', label: '孵蛋繁殖', image: './assets/items/egg_gold.png', open: modal({ kind: 'egg_hatchery' }) },
         ] : []),

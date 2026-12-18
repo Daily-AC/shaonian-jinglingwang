@@ -33,6 +33,11 @@ const FORBIDDEN_MANIFEST_EXT_RE = /\.(?:js|mjs|cjs|css|html|htm|wasm|map|ts|tsx|
 const ALLOWED_MANIFEST_MEDIA_EXT_RE = /\.(?:webp|png|jpe?g|gif|mp3|m4a|ogg|mp4|woff2)$/i;
 
 const islandMedia = new Set([...islandFiles(), ...islandChartFiles(), 'audio/bgm_route.mp3', 'audio/bgm_town.mp3']);
+const onDemandMedia = new Set([
+  ...islandMedia,
+  'npcs/emily.png', 'npcs/jiggs.png', 'npcs/celia.png', 'npcs/drj.png',
+  'sprites/wushitanglang.png', 'sprites/wushitanglang_shiny.png',
+]);
 const BOOT_MAP_FILES = new Set([
   'map_home_ghibli.jpg',
   'map_home.jpg',
@@ -82,7 +87,7 @@ export function classifyAsset(
   filename: string,
 ): { pack: AssetManifestEntry['pack']; group: AssetManifestEntry['group'] } {
   const lowerFile = filename.toLowerCase();
-  if (islandMedia.has(category + '/' + relInCategory)) return { pack: 'ondemand', group: category };
+  if (onDemandMedia.has(category + '/' + relInCategory)) return { pack: 'ondemand', group: category };
   switch (category) {
     case 'video':
       return { pack: 'video', group: 'video' };

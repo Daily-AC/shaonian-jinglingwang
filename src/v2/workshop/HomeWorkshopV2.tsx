@@ -96,6 +96,7 @@ export interface HomeWorkshopV2Props {
   authoritativeAction?: AuthoritativeActionBridge;
   onUpdateSave: (updater: (prev: V2SaveState) => V2SaveState) => void;
   onOpenEvAllocator?: () => void;
+  charmUnlocked: boolean;
   onOpenCharm?: () => void;
   onOpenHatchery?: () => void;
   onToast: (msg: string) => void;
@@ -582,6 +583,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
   authoritativeAction,
   onUpdateSave,
   onOpenEvAllocator,
+  charmUnlocked,
   onOpenCharm,
   onOpenHatchery,
   onToast,
@@ -1475,7 +1477,7 @@ export const HomeWorkshopV2: React.FC<HomeWorkshopV2Props> = ({
                       }}
                     />
                   )}
-                  {onOpenCharm && (
+                  {charmUnlocked && onOpenCharm && (
                     <ActionPlateButton
                       tone="gold"
                       size="sm"

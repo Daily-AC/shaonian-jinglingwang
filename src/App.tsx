@@ -1872,6 +1872,7 @@ export default function App() {
       preloadAbortRef.current?.abort();
       const ctrl = new AbortController();
       preloadAbortRef.current = ctrl;
+      preloadActionRef.current = null;
 
       // Clearing the cache cancels an explicit download, never a map transition.
       const cacheSignal = getAssetCacheSignal();
@@ -1952,13 +1953,15 @@ export default function App() {
             },
           });
           if (ctrl.signal.aborted) return;
-          // If a handful of non-critical files failed after mirror fallback, let player retry or continue safely
-          if (finalSnap.failedFiles > 0 && finalSnap.failedPaths.length > 0 && finalSnap.doneFiles < finalSnap.totalFiles) {
+          // doneFiles counts failed attempts too. Offer recovery even at 100% progress.
+          if (finalSnap.failedFiles > 0 && finalSnap.failedPaths.length > 0) {
             preloadActionRef.current = {
               retry: () => {
+                preloadActionRef.current = null;
                 void execute(finalSnap.failedPaths);
               },
               continueAnyway: () => {
+                preloadActionRef.current = null;
                 void finishAndEnter();
               },
             };
@@ -7861,6 +7864,7 @@ export default function App() {
                   authoritativeAction={authoritativeAction}
                   onUpdateSave={(fn) => updateSave((prev) => fn(toV2SaveState(prev)))}
                   onOpenEvAllocator={() => setActiveModal({ kind: 'ev_allocator' })}
+                  charmUnlocked={unlockedSet.has('charm_board')}
                   onOpenCharm={() => setActiveModal({ kind: 'home', tab: 'charm' })}
                   onOpenHatchery={() => setActiveModal({ kind: 'egg_hatchery' })}
                   onToast={showToast}

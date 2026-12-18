@@ -603,7 +603,7 @@ const SPECIES_LIST: SpeciesDef[] = [
     bio: '沉阳市虫群道馆馆主阿彻的王牌，双镰如武士刀般凌厉，在训练师协会的人气榜上名列前茅！',
     obtainTip: '生态区一（绿竹林）野外捕捉（也可在趣丸时报第 10 期领养）。',
     recommendedNature: '固执',
-    hasShinyAsset: false,
+    hasShinyAsset: true,
     shinyTintFilter: 'hue-rotate(75deg) saturate(1.35) brightness(1.05)',
   },
   {

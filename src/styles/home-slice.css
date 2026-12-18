@@ -415,6 +415,8 @@
 .home-hd-toolbox-group {
   display: grid;
   grid-template-columns: 35px repeat(7, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 7px;
   align-items: center;
 }
