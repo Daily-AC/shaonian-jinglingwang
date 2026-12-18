@@ -43,7 +43,7 @@ import {
 } from './RewardCelebrationV2.tsx';
 import { StoryJournalV2 } from './StoryJournalV2.tsx';
 import { getV2NextPlayableEpisode, type V2StoryState } from './storyRuntime.ts';
-import './OverworldV2.css';
+import { ArrivalRibbon, TrainerBar, QuestPill, StoryBadge, WorldCompass, DockTray, type DockItemSpec } from './OverworldHudV2.tsx';
 
 export interface OverworldV2Props {
   mapId: MapId;
@@ -86,14 +86,6 @@ export interface OverworldV2Props {
   onGainStamps?: (amount: number) => void;
   onExitToHub: () => void;
   onStageReady?: (info: { backend: V2RendererBackend }) => void;
-}
-
-interface DockItemSpec {
-  readonly id: string;
-  readonly label: string;
-  readonly iconPath: string;
-  readonly testId: string;
-  readonly onClick: () => void;
 }
 
 interface DrawerTileSpec {
@@ -1142,75 +1134,18 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
 
       {/* ==================== TOP-CENTER: TRANSIENT 2.2s SUNLIT ARRIVAL RIBBON ==================== */}
       {arrivalBanner && !isDialogueOpen && !hasPopoverOpen && !storyOpen && !activeReward && (
-        <div
-          className={`v2-ow-arrival${arrivalBanner.phase === 'fading' ? ' v2-ow-arrival--fading' : ''}`}
-          data-testid="v2-ow-arrival-banner"
-          aria-live="polite"
-        >
-          <img
-            src={assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png')}
-            alt=""
-            className="v2-ow-arrival-bg"
-            aria-hidden="true"
-          />
-          <span className="v2-ow-arrival-title">{arrivalBanner.name}</span>
-          <span className="v2-ow-arrival-sub">{arrivalBanner.subtitle}</span>
-        </div>
+        <ArrivalRibbon name={arrivalBanner.name} subtitle={arrivalBanner.subtitle} fading={arrivalBanner.phase === 'fading'} />
       )}
 
       {/* ==================== TOP-LEFT: SUNNY IDENTITY BAR + QUEST GUIDE + STORY BADGE ==================== */}
       <div className={`v2-ow-top-left${hudDimClass}`}>
-        <button
-          type="button"
-          className="v2-ow-avatar-bar"
-          data-testid="v2-ow-trainer-bar"
-          aria-label="查看训练师名片"
-          onClick={handleOpenTrainerCard}
-        >
-          <img
-            src={assetUrl('./assets/v2/overworld/sunny_avatar_bar.png')}
-            alt=""
-            className="v2-ow-avatar-bar-bg"
-            aria-hidden="true"
-          />
-          <span className="v2-ow-avatar-portrait" aria-hidden="true">
-            <img src={assetUrl(avatarSrc)} alt="" className="v2-ow-avatar-img" />
-          </span>
-          <div className="v2-ow-avatar-meta">
-            <span className="v2-ow-trainer-name">{playerName}</span>
-            <span className={`v2-ow-trainer-stats${pearlPulse ? ' v2-ow-trainer-stats--pulse' : ''}`}>
-              {displayedPearls.toLocaleString()} 珍珠 · {badgeCount} 徽章
-            </span>
-          </div>
-        </button>
-
+        <TrainerBar playerName={playerName} avatarSrc={avatarSrc} pearls={displayedPearls}
+          badgeCount={badgeCount} pulse={pearlPulse} onOpen={handleOpenTrainerCard} />
         <div className="v2-ow-quest-row">
           {!isCompactIndoorHud && (
-            <button
-              type="button"
-              className="v2-ow-quest-pill"
-              data-testid="v2-ow-quest-guide"
-              onClick={handleQuestGuideClick}
-            >
-              <img
-                src={assetUrl('./assets/v2/overworld/sunny_quest_pill.png')}
-                alt=""
-                className="v2-ow-pill-bg"
-                aria-hidden="true"
-              />
-              <span className="v2-ow-quest-text">
-                <span className="v2-ow-quest-star" aria-hidden="true">✦</span>
-                <span>{questLabel}</span>
-                <span className="v2-ow-quest-arrow" aria-hidden="true">▸</span>
-              </span>
-            </button>
+            <QuestPill onClick={handleQuestGuideClick}><span>{questLabel}</span></QuestPill>
           )}
-
-          <button
-            type="button"
-            className="v2-ow-story-btn"
-            data-testid="v2-ow-story-btn"
-            aria-label="主线剧情手账"
+          <StoryBadge
             onClick={() => {
               try {
                 audio.playSfx('click');
@@ -1221,24 +1156,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
               setEmoteOpen(false);
               setStoryOpen(true);
             }}
-          >
-            <img
-              src={assetUrl('./assets/v2/overworld/sunny_story_badge.png')}
-              alt=""
-              className="v2-ow-story-bg"
-              aria-hidden="true"
-            />
-            <img
-              src={assetUrl('./assets/v2/overworld/icon_story_scroll.png')}
-              alt=""
-              className="v2-ow-story-icon"
-              aria-hidden="true"
-            />
-            <span className="v2-ow-story-label">
-              <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-badge-pill-bg" aria-hidden="true" />
-              <span className="v2-ow-badge-pill-text">手账</span>
-            </span>
-          </button>
+          />
         </div>
       </div>
 
@@ -1719,10 +1637,7 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
         </div>
 
         {/* Bottom-Center-Left: Iconic Circular World Map Nautical Compass */}
-        <button
-          type="button"
-          className="v2-ow-compass-btn"
-          data-testid="v2-ow-world-compass"
+        <WorldCompass
           onClick={() => {
             try {
               audio.playSfx('click');
@@ -1732,51 +1647,8 @@ export const OverworldV2: React.FC<OverworldV2Props> = ({
             closePopovers();
             onOpenWorldMap();
           }}
-        >
-          <img
-            src={assetUrl('./assets/v2/overworld/hud_world_compass.png')}
-            alt=""
-            className="v2-ow-compass-img"
-            aria-hidden="true"
-          />
-          <span className="v2-ow-compass-label">
-            <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-badge-pill-bg" aria-hidden="true" />
-            <span className="v2-ow-badge-pill-text">世界地图</span>
-          </span>
-        </button>
-
-        {/* Bottom-Right: Sunny Cream & Sky-Blue Dock Tray with 6 Fixed Freestanding Icons */}
-        <nav
-          className="v2-ow-dock"
-          aria-label="冒险功能栏"
-          data-testid="v2-ow-dock"
-        >
-          <img
-            src={assetUrl('./assets/v2/overworld/sunny_dock_tray.png')}
-            alt=""
-            className="v2-ow-dock-rail-bg"
-            aria-hidden="true"
-          />
-          <div className="v2-ow-dock-items">
-            {dockItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="v2-ow-dock-btn"
-                data-testid={item.testId}
-                onClick={item.onClick}
-              >
-                <img
-                  src={assetUrl(item.iconPath)}
-                  alt=""
-                  className="v2-ow-dock-icon"
-                  aria-hidden="true"
-                />
-                <span className="v2-ow-dock-label">{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </nav>
+        />
+        <DockTray items={dockItems} />
       </footer>
 
       {/* ==================== 3.2 SUNNY DUAL-ACTOR RPG DIALOGUE THEATER ==================== */}

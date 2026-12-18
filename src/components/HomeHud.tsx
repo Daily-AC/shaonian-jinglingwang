@@ -11,6 +11,9 @@ import type {
 import { audio } from '../engine/audio.ts';
 import { applyLocalAssetFallback, assetUrl } from '../utils/assetUrl.ts';
 import { MAPS, tutorialCallout } from '../data/world.ts';
+import {
+  ArrivalRibbon, DockTray, QuestPill, StoryBadge, TrainerBar, WorldCompass,
+} from '../v2/overworld/OverworldHudV2.tsx';
 import { UI_ICONS } from './FlashChrome.tsx';
 import { HandPaintedIcon } from './Icons.tsx';
 import type { ActivityHubTab } from './V3DailyModals.tsx';
@@ -64,6 +67,22 @@ export type ActiveModal =
   | { kind: 'leaderboard' };
 
 export interface HomeHudProps {
+  mapId: MapId;
+  mapName: string;
+  mapSubtitle: string;
+  playerName: string;
+  avatarSrc: string;
+  trainerId: string;
+  pearls: number;
+  badgeCount: number;
+  stamina: number;
+  maxStamina: number;
+  trainerCp: number;
+  calendar: string;
+  eventText: string;
+  goBubbleText: string;
+  spotlight: boolean;
+  blocked: boolean;
   tutorialStep: number;
   guidesSkipped: boolean;
   activeQuest: QuestStepDef | null;
@@ -140,19 +159,17 @@ function Ticket({ children }: { children: React.ReactNode }) {
   );
 }
 
-const stageIcons = [
-  UI_ICONS.challenge, illustration('dock_party'), illustration('hud_world_compass'),
-  illustration('dock_home'), UI_ICONS.challenge, UI_ICONS.megaBadge,
-];
-
 export const HomeHud: React.FC<HomeHudProps> = ({
+  mapId, mapName, mapSubtitle, playerName, avatarSrc, trainerId,
+  pearls, badgeCount, stamina, maxStamina, trainerCp, calendar, eventText,
+  goBubbleText, spotlight, blocked, guidesSkipped,
   tutorialStep,
   activeQuest,
   currentTutDef,
   dialogueOpen,
   hideMode,
   onCycleHideMode,
-  onlineHereCount: _onlineHereCount,
+  onlineHereCount,
   mpConnected,
   authUser,
   syncStatus,
@@ -183,8 +200,9 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const satchelBtnRef = useRef<HTMLButtonElement | null>(null);
 
+  const isHome = mapId === 'home';
   const early = tutorialStep < 6;
-  const showTools = tutorialStep >= 3;
+  const showTools = isHome && tutorialStep >= 3;
   const warning = authUser && (syncStatus === 'offline' || syncStatus === 'conflict');
   const hint = tutorialStep === 0
     ? '点小武来一场热身对战，之后再出发去 11 号公路。'
@@ -201,7 +219,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
 
   useEffect(() => {
     setToolboxOpen(false);
-  }, [early, showTools, dialogueOpen]);
+  }, [mapId, early, showTools, dialogueOpen, blocked]);
 
   useEffect(() => {
     if (!toolboxOpen) return;
@@ -270,27 +288,27 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     ariaLabel: unreadMailCount ? `精灵信箱，有 ${unreadMailCount} 封未读新信` : '精灵邮箱',
     badge: unreadMailCount > 99 ? '99+' : unreadMailCount, open: modal({ kind: 'mailbox' }),
   };
-  const quickLinks = early ? (tutorialStep > 0 ? [goal, daily] : [daily]) : [activity, daily, arena, friends, mail];
+  const events: HomeLink = {
+    id: 'events', label: '活动', image: illustration('icon_top_events'),
+    open: modal({ kind: 'activities_hub', initialTab: 'meicaolu' }),
+  };
+  const quickLinks = early
+    ? (tutorialStep > 0 ? [goal, daily] : [daily])
+    : isHome ? [activity, daily, arena, friends, mail] : [events];
+  if (!isHome && (early || unreadMailCount)) quickLinks.push(mail);
   const party: HomeLink = {
     id: 'party', label: '精灵', image: illustration('dock_party'),
     title: '精灵背包 (P)', ariaLabel: '精灵背包', gate: 'bag_sprite', open: modal({ kind: 'party' }),
-    badge: isFreshBadge('bag_sprite') ? '新' : undefined,
   };
   const dock: HomeLink[] = [];
-  if (unlockedSet.has('world_map')) {
-    dock.push({
-      id: 'map', label: '地图', image: illustration('hud_world_compass'),
-      title: '打开大地图 (M)', ariaLabel: '打开大地图', gate: 'world_map', open: modal({ kind: 'world_map' }),
-    });
-  }
   if (unlockedSet.has('bag_sprite')) dock.push(party);
-  if (tutorialStep >= 2 && unlockedSet.has('bag_sprite')) {
+  if ((!isHome || tutorialStep >= 2) && unlockedSet.has('bag_sprite')) {
     dock.push({
       id: 'bag', label: '背包', image: illustration('dock_bag'),
       title: '我的背包 (B)', ariaLabel: '我的背包', open: modal({ kind: 'shop', tab: 'bag' }),
     });
   }
-  if (tutorialStep >= 2 && unlockedSet.has('pokedex')) dock.push(book);
+  if ((!isHome || tutorialStep >= 2) && unlockedSet.has('pokedex')) dock.push(book);
   if (unlockedSet.has('shop')) {
     dock.push({
       id: 'shop', label: '商城', image: illustration('dock_shop'),
@@ -298,8 +316,45 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     });
   }
 
-  const singleIcon = early && dock.length === 1;
-  const tools: { name: string; entries: HomeLink[] }[] = toolboxOpen ? [
+  if (unlockedSet.has('costume_person')) {
+    dock.push({
+      id: 'costume', label: '服装', image: illustration('dock_costume'), gate: 'costume_person',
+      ariaLabel: '人物换装', open: modal({ kind: 'shop', tab: 'costume' }),
+    });
+  }
+  if (!isHome && unlockedSet.has('home_workshop')) {
+    dock.push({
+      id: 'home', label: '小屋', image: illustration('dock_home'), gate: 'home_workshop',
+      ariaLabel: '我的小屋', open: () => onTravelToMap('home'),
+    });
+  }
+  const guide: HomeLink = {
+    id: 'guide', label: '新手指引', image: illustration('icon_story_scroll'),
+    gate: 'guide_scroll', open: modal({ kind: 'guide' }),
+  };
+  // Keep the restart action directly accessible after skipping the capture tutorial.
+  const guideInDock = !isHome && !unlockedSet.has('home_workshop');
+  if (guideInDock) dock.unshift(guide);
+  if (isHome && early && guidesSkipped) quickLinks.push(guide);
+  const townLinks: HomeLink[] = guideInDock ? [] : [guide];
+  if (unlockedSet.has('quiz')) townLinks.push({
+    id: 'quiz', label: '答题', image: illustration('mini_quiz'), gate: 'quiz', open: modal({ kind: 'quiz' }),
+  });
+  if (unlockedSet.has('battle_center')) townLinks.push({
+    id: 'challenge', label: '对战中心', image: illustration('spot_play'), gate: 'battle_center', open: () => onTravelToMap('battle_center'),
+  });
+  if (unlockedSet.has('zhuangyuan')) townLinks.push({
+    id: 'manor', label: '精灵庄园', image: illustration('spot_summon'), gate: 'zhuangyuan',
+    badge: hasDailySummonReady ? '新' : undefined, open: () => onTravelToMap('manor'),
+  });
+  if (!early) {
+    townLinks.push(activity, daily, goal, friends,
+      { id: 'times', label: '趣丸时报', image: illustration('mini_news'), open: modal({ kind: 'quwan_times' }), badge: quwanTimesUnread ? '新' : undefined },
+      { id: 'leaderboard', label: '榜单', image: illustration('mini_rank'), open: modal({ kind: 'leaderboard' }) });
+    if (!unreadMailCount) townLinks.push(mail);
+  }
+
+  const tools: { name: string; entries: HomeLink[] }[] = isHome && toolboxOpen ? [
     {
       name: '伙伴',
       entries: [
@@ -345,14 +400,14 @@ export const HomeHud: React.FC<HomeHudProps> = ({
   const toolboxNotices = [activity.badge, goal.badge, mail.badge, quwanTimesUnread, friends.badge,
     authUser && onOpenWorldChat && unreadWorldChatCount].filter(Boolean).length;
 
-  const tile = (entry: HomeLink, variant: 'quick' | 'dock' | 'tool') => (
+  const tile = (entry: HomeLink, variant: 'quick' | 'tool') => (
     <button
       type="button"
       key={entry.id}
       className={variant === 'tool'
         ? 'home-hd-toolbox-item'
-        : `hud-float-icon-btn home-hd-${variant}-btn`}
-      data-home-shortcut={variant === 'tool' ? entry.id : undefined}
+        : 'hud-float-icon-btn home-hd-quick-btn'}
+      data-home-shortcut={isHome && variant === 'tool' ? entry.id : undefined}
       aria-label={entry.ariaLabel ?? entry.label}
       title={entry.title ?? entry.label}
       aria-description={entry.badge ? `提醒 ${entry.badge}` : undefined}
@@ -362,7 +417,7 @@ export const HomeHud: React.FC<HomeHudProps> = ({
       {variant === 'tool' && <Art src={illustration('sunny_drawer_tile')} className="home-hd-tile-bg" />}
       <Art src={entry.image} className="home-hd-link-art" />
       {variant === 'quick' ? <Ticket>{entry.label}</Ticket> : <span className="home-hd-link-name">{entry.label}</span>}
-      <Notice value={entry.badge} />
+      <Notice value={entry.badge || (!isHome && entry.gate && isFreshBadge(entry.gate) ? '新' : undefined)} />
     </button>
   );
 
@@ -387,65 +442,76 @@ export const HomeHud: React.FC<HomeHudProps> = ({
     </button>
   );
   const tray = (
-    <div
-      className={`home-hd-tray${early ? ' home-hd-tray--early' : ''}${singleIcon ? ' home-hd-tray--single' : ''}`}
-      aria-label="小屋快捷栏"
-      role="group"
+    <DockTray
+      className={`hud-dock-right-content v2-ow-live-tray${isHome ? ' home-hd-tray' : ''}`}
+      label={isHome ? '小屋快捷栏' : '冒险功能栏'}
+      items={dock.map((entry) => ({
+        id: entry.id,
+        testId: `v2-ow-dock-${entry.id}`,
+        iconPath: entry.image,
+        label: entry.label,
+        ariaLabel: entry.ariaLabel,
+        badge: entry.gate && isFreshBadge(entry.gate)
+          ? <span className="flash-new-sticker">新</span> : null,
+        onClick: () => enter(entry),
+      }))}
     >
-      <Art src={illustration(singleIcon ? 'sunny_drawer_tile' : 'sunny_dock_tray')} className="home-hd-deck" />
-      {dock.map((entry) => tile(entry, 'dock'))}
-      {!early && toolboxButton}
-    </div>
+      {isHome && !early && toolboxButton}
+    </DockTray>
   );
 
+  const questLabel = tutorialStep === 0 || ((early || isHome) && activeQuest?.targetMap !== mapId)
+    ? destination : goBubbleText;
+  const townNotices = townLinks.filter((link) => link.badge || (link.gate && isFreshBadge(link.gate))).length;
   return (
-    <>
-      <div className="hud-map-center home-hd-center">
-        <div className="h13-map-row home-hd-controls">
-          <div className="hud-map-pill home-hd-map-pill">
-            <Art src={illustration('sunny_quest_pill')} className="home-hd-plate" />
+    <div className="v2-ow-live" data-map={mapId} inert={blocked || dialogueOpen}>
+      <ArrivalRibbon name={mapName} subtitle={spotlight ? '' : mapSubtitle.replace(/^\d{4}\s*/, '').trim()}>
+        <div className="hud-map-pill home-hd-controls v2-ow-live-controls">
+          <button
+            type="button"
+            className="home-hd-orb"
+            aria-label="切换显示模式"
+            title={mpConnected ? `同图在线 ${onlineHereCount} 位训练师 · 点击切换视野显示` : '切换视野显示'}
+            onClick={() => {
+              audio.playSfx('cardSnap');
+              onCycleHideMode();
+            }}
+          >
+            <Art src={illustration('sunny_story_badge')} />
+            <HandPaintedIcon
+              name={hideMode === 0 ? 'eyeAll' : hideMode === 1 ? 'eyeSelf' : 'eyeNone'}
+              size={21}
+              color="var(--gh-parch-hi)"
+            />
+            {mpConnected && <Notice value={onlineHereCount} />}
+          </button>
+          {warning && (
             <button
               type="button"
-              className="home-hd-orb"
-              aria-label="切换显示模式"
-              title={mpConnected ? '当前小屋为私密空间 · 点击切换视野显示' : '切换视野显示'}
+              className="hud-sync-warn-btn home-hd-sync"
+              aria-label={syncStatus === 'conflict' ? '存档保存提醒' : '暂未联网保存'}
+              title={syncStatus === 'conflict' ? '冒险进度在另一处有更新，点这里重新保存' : '网络有点波动，点这里重新保存进度'}
               onClick={() => {
-                audio.playSfx('cardSnap');
-                onCycleHideMode();
+                audio.playSfx('click');
+                onRetrySync();
               }}
             >
-              <Art src={illustration('sunny_story_badge')} />
-              <HandPaintedIcon
-                name={hideMode === 0 ? 'eyeAll' : hideMode === 1 ? 'eyeSelf' : 'eyeNone'}
-                size={21}
-                color="var(--gh-parch-hi)"
-              />
+              <HandPaintedIcon name="cloudSync" size={19} color="var(--gh-brass-hi)" />
             </button>
-            <span className="home-hd-map-name">我的小屋</span>
-            {warning && (
-              <button
-                type="button"
-                className="hud-sync-warn-btn home-hd-sync"
-                aria-label={syncStatus === 'conflict' ? '存档保存提醒' : '暂未联网保存'}
-                title={syncStatus === 'conflict' ? '冒险进度在另一处有更新，点这里重新保存' : '网络有点波动，点这里重新保存进度'}
-                onClick={() => {
-                  audio.playSfx('click');
-                  onRetrySync();
-                }}
-              >
-                <HandPaintedIcon name="cloudSync" size={19} color="var(--gh-brass-hi)" />
-              </button>
-            )}
-            <button
-              type="button"
-              className="home-hd-orb"
-              onClick={onToggleMute}
-              aria-label={muted ? '开启声音' : '静音'}
-              title={muted ? '点击开启音乐与音效' : '点击静音'}
-            >
-              <Art src={illustration(muted ? 'icon_sound_muted' : 'icon_sound_on')} />
-            </button>
-          </div>
+          )}
+          <button
+            type="button"
+            className="home-hd-orb"
+            onClick={onToggleMute}
+            aria-label={muted ? '开启声音' : '静音'}
+            title={muted ? '点击开启音乐与音效' : '点击静音'}
+          >
+            <Art src={illustration(muted ? 'icon_sound_muted' : 'icon_sound_on')} />
+          </button>
+        </div>
+      </ArrivalRibbon>
+      {!dialogueOpen && <>
+        <div className="home-hd-controls v2-ow-services">
           <div className="h13-pill-sats home-hd-services">
             {([
               ['updates', '更新公告', 'mini_news'],
@@ -479,104 +545,129 @@ export const HomeHud: React.FC<HomeHudProps> = ({
             )}
           </div>
         </div>
-      </div>
-
-      {!dialogueOpen && (
-        <button
-          type="button"
-          className={early ? 'hud-upcoming-box home-hd-next' : 'home-hd-next'}
-          title={early ? hint : activeQuest?.objective ?? '查看冒险故事'}
-          onClick={early ? () => {
-            audio.playSfx('click');
-            onShowToast(hint, 3600);
-          } : activeQuest ? onGoQuest : modal({ kind: 'story' })}
-        >
-          <Art className="home-hd-plate" src={illustration('sunny_avatar_bar')} />
-          <Art
-            className="home-hd-next-emblem"
-            src={early ? stageIcons[tutorialStep] : illustration('icon_story_scroll')}
-          />
-          <span className="home-hd-next-copy">
-            <span>{early ? callout.heading : activeQuest ? '主线冒险' : '旅行手册'}</span>
-            <strong>{early ? callout.title : activeQuest ? destination : '冒险故事'}</strong>
-          </span>
-        </button>
-      )}
-
-      {(early || !dialogueOpen) && (
-        <div className="hud-top-right-icons home-hd-quick" aria-label="小屋常用入口">
-          {quickLinks.map((entry) => tile(entry, 'quick'))}
-        </div>
-      )}
-
-      {!dialogueOpen && early && (
-        <div className="hud-go-cluster is-room">
-          <button
-            type="button"
-            className="go-quest-arrow home-hd-go"
-            onClick={onGoQuest}
-            aria-label={`继续主线冒险，${destination}`}
-            title={tutorialStep === 0 ? hint : activeQuest?.objective ?? '继续主线冒险'}
-          >
-            <Art src={illustration('sunny_quest_pill')} className="home-hd-plate" />
-            <Art src={tutorialStep === 0 ? './assets/npcs/xiaowu.png' : illustration('dock_exit')} className="home-hd-go-art" />
-            <span>{destination}</span>
-          </button>
-        </div>
-      )}
-
-      {!dialogueOpen && !early && unlockedSet.has('zhuangyuan') && (
-        <button
-          type="button"
-          className="hud-float-icon-btn h13-room-manor-btn home-hd-manor-btn"
-          onMouseEnter={() => audio.playSfx('uiHover')}
-          onClick={() => openLockedOrModal('zhuangyuan', () => onTravelToMap('manor'))}
-          aria-label="前往精灵庄园（每日召唤）"
-          title="前往精灵庄园（召唤阵 / 果园 / 烹饪）"
-        >
-          <Art src={UI_ICONS.manor} className="home-hd-link-art" />
-          <Ticket>庄园</Ticket>
-          <Notice value={hasDailySummonReady || isFreshBadge('zhuangyuan') ? '新' : undefined} />
-        </button>
-      )}
-
-      {!dialogueOpen && dock.length > 0 && (early && showTools ? (
-        <div className="home-hd-first-badge">
-          {tray}
-          {toolboxButton}
-        </div>
-      ) : tray)}
-
-      {showTools && !dialogueOpen && toolboxOpen && (
-        <div
-          id="home-toolbox"
-          ref={drawerRef}
-          className="home-hd-toolbox-drawer"
-          role="region"
-          aria-label="小屋百宝箱"
-        >
-          <div className="home-hd-drawer-skin" aria-hidden="true">
-            <Art src={illustration('sunny_drawer_top')} />
-            <Art src={illustration('sunny_drawer_mid')} />
-            <Art src={illustration('sunny_drawer_bot')} />
+        <div className="v2-ow-top-left">
+          <div className="hud-avatar-wrap v2-ow-identity">
+            <TrainerBar playerName={playerName} avatarSrc={avatarSrc} pearls={pearls} badgeCount={badgeCount}
+              onOpen={() => {
+                audio.playSfx('click');
+                onOpenModal({ kind: 'trainer_card', quwanId: trainerId, nickname: playerName });
+              }} />
+            {!isHome && (
+              <button type="button" className="h13-cp-ribbon v2-ow-energy" title={calendar}
+                onClick={() => onOpenModal({ kind: 'daily_activity', initialTab: 'vip' })}>
+                <Art src={labelArt} className="home-hd-plate" />
+                <span className="hud-stamina-strip v2-ow-energy-strip">
+                  <span className="h13-stamina-row">行动力 {stamina}/{maxStamina}</span>
+                </span>
+                战斗力 {trainerCp.toLocaleString()}
+              </button>
+            )}
           </div>
-          <div className="home-hd-toolbox-title">小屋百宝箱</div>
+          <div className="v2-ow-quest-row">
+            <div className="hud-go-cluster v2-ow-live-quest">
+              <QuestPill onClick={onGoQuest} label={`继续主线冒险，${questLabel}`}>
+                <span className={!early && !isHome ? 'hud-xiaowu-bubble v2-ow-live-target' : undefined}>
+                  {questLabel}
+                </span>
+              </QuestPill>
+            </div>
+            <div className={early ? 'hud-upcoming-box v2-ow-live-hint' : undefined}>
+              <StoryBadge hint={early ? `${callout.heading} · ${callout.title}` : undefined}
+                onClick={() => {
+                  audio.playSfx('click');
+                  if (early) onShowToast(guidesSkipped ? hint : `${callout.heading} · ${callout.title}  ${hint}`, 3600);
+                  else onOpenModal({ kind: 'story' });
+                }} />
+            </div>
+          </div>
+        </div>
+
+        <div className="hud-top-right-icons home-hd-quick v2-ow-live-links" aria-label={isHome ? '小屋常用入口' : '冒险常用入口'}>
+          {quickLinks.map((entry) => tile(entry, 'quick'))}
+          {!isHome && townLinks.length > 0 && (
+            <button type="button" ref={satchelBtnRef} className="hud-float-icon-btn home-hd-quick-btn"
+              aria-label="冒险菜单" aria-expanded={toolboxOpen} aria-controls={toolboxOpen ? 'world-menu' : undefined}
+              onClick={() => setToolboxOpen(!toolboxOpen)}>
+              <Art src={illustration(toolboxOpen ? 'btn_close_round' : 'icon_top_menu')} className="home-hd-link-art" />
+              <Ticket>菜单</Ticket>
+              {!toolboxOpen && <Notice value={townNotices} />}
+            </button>
+          )}
+        </div>
+
+        {!isHome && toolboxOpen && (
+          <div ref={drawerRef} id="world-menu" className="hud-daily-links v2-ow-live-menu" role="region" aria-label="冒险菜单">
+            <div className="home-hd-drawer-skin" aria-hidden="true">
+              <Art src={illustration('sunny_drawer_top')} />
+              <Art src={illustration('sunny_drawer_mid')} />
+              <Art src={illustration('sunny_drawer_bot')} />
+            </div>
+            <div className="home-hd-toolbox-title">冒险菜单</div>
+            {townLinks.map((link) => tile(link, 'tool'))}
+            {!early && <div className="hud-event-ticker">{eventText}</div>}
+          </div>
+        )}
+
+        {(!isHome || unlockedSet.has('world_map')) && (
+          <WorldCompass locked={!unlockedSet.has('world_map')}
+            onClick={() => openLockedOrModal('world_map', modal({ kind: 'world_map' }))}>
+            {isFreshBadge('world_map') && <span className="flash-new-sticker">新</span>}
+          </WorldCompass>
+        )}
+
+        {isHome && !early && unlockedSet.has('zhuangyuan') && (
           <button
             type="button"
-            className="home-hd-toolbox-close"
-            onClick={closeToolbox}
-            aria-label="收起百宝箱"
+            className="hud-float-icon-btn h13-room-manor-btn home-hd-manor-btn"
+            onMouseEnter={() => audio.playSfx('uiHover')}
+            onClick={() => openLockedOrModal('zhuangyuan', () => onTravelToMap('manor'))}
+            aria-label="前往精灵庄园（每日召唤）"
+            title="前往精灵庄园（召唤阵 / 果园 / 烹饪）"
           >
-            <Art src={illustration('btn_close_round')} />
+            <Art src={illustration('spot_summon')} className="home-hd-link-art" />
+            <Ticket>庄园</Ticket>
+            <Notice value={hasDailySummonReady || isFreshBadge('zhuangyuan') ? '新' : undefined} />
           </button>
-          {tools.map(({ name, entries }) => (
-            <div key={name} className="home-hd-toolbox-group" role="group" aria-label={name}>
-              <span className="home-hd-group-name">{name}</span>
-              {entries.map((entry) => tile(entry, 'tool'))}
+        )}
+
+        {dock.length > 0 && (early && showTools ? (
+          <div className="home-hd-first-badge v2-ow-early-tray">
+            {tray}
+            {toolboxButton}
+          </div>
+        ) : tray)}
+
+        {showTools && toolboxOpen && (
+          <div
+            id="home-toolbox"
+            ref={drawerRef}
+            className="home-hd-toolbox-drawer"
+            role="region"
+            aria-label="小屋百宝箱"
+          >
+            <div className="home-hd-drawer-skin" aria-hidden="true">
+              <Art src={illustration('sunny_drawer_top')} />
+              <Art src={illustration('sunny_drawer_mid')} />
+              <Art src={illustration('sunny_drawer_bot')} />
             </div>
-          ))}
-        </div>
-      )}
-    </>
+            <div className="home-hd-toolbox-title">小屋百宝箱</div>
+            <button
+              type="button"
+              className="home-hd-toolbox-close"
+              onClick={closeToolbox}
+              aria-label="收起百宝箱"
+            >
+              <Art src={illustration('btn_close_round')} />
+            </button>
+            {tools.map(({ name, entries }) => (
+              <div key={name} className="home-hd-toolbox-group" role="group" aria-label={name}>
+                <span className="home-hd-group-name">{name}</span>
+                {entries.map((entry) => tile(entry, 'tool'))}
+              </div>
+            ))}
+          </div>
+        )}
+      </>}
+    </div>
   );
 };

@@ -1,0 +1,137 @@
+import type { ReactNode } from 'react';
+import { assetUrl } from '../../utils/assetUrl.ts';
+import './OverworldV2.css';
+
+// Shared illustration layer only. The host owns its scene, progression, keys and menus.
+export function ArrivalRibbon({ name, subtitle, fading, children }: {
+  name: string;
+  subtitle: string;
+  fading?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      className={`v2-ow-arrival${fading ? ' v2-ow-arrival--fading' : ''}`}
+      data-testid="v2-ow-arrival-banner"
+      aria-live="polite"
+    >
+      <img src={assetUrl('./assets/v2/overworld/sunny_arrival_ribbon.png')} alt="" className="v2-ow-arrival-bg" />
+      <span className="v2-ow-arrival-title">{name}</span>
+      {subtitle && <span className="v2-ow-arrival-sub">{subtitle}</span>}
+      {children}
+    </div>
+  );
+}
+
+export function TrainerBar({ playerName, avatarSrc, pearls, badgeCount, pulse, onOpen }: {
+  playerName: string;
+  avatarSrc: string;
+  pearls: number;
+  badgeCount: number;
+  pulse?: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <button type="button" className="v2-ow-avatar-bar" data-testid="v2-ow-trainer-bar"
+      aria-label="查看训练师名片" onClick={onOpen}>
+      <img src={assetUrl('./assets/v2/overworld/sunny_avatar_bar.png')} alt="" className="v2-ow-avatar-bar-bg" />
+      <span className="v2-ow-avatar-portrait">
+        <img src={assetUrl(avatarSrc)} alt="" className="v2-ow-avatar-img" />
+      </span>
+      <span className="v2-ow-avatar-meta">
+        <span className="v2-ow-trainer-name">{playerName}</span>
+        <span className={`v2-ow-trainer-stats${pulse ? ' v2-ow-trainer-stats--pulse' : ''}`}>
+          {pearls.toLocaleString()} 珍珠 · {badgeCount} 徽章
+        </span>
+      </span>
+    </button>
+  );
+}
+
+export function QuestPill({ children, onClick, label }: {
+  children: ReactNode;
+  onClick: () => void;
+  label?: string;
+}) {
+  return (
+    <button type="button" className="v2-ow-quest-pill" data-testid="v2-ow-quest-guide"
+      aria-label={label} onClick={onClick}>
+      <img src={assetUrl('./assets/v2/overworld/sunny_quest_pill.png')} alt="" className="v2-ow-pill-bg" />
+      <span className="v2-ow-quest-text">
+        <span className="v2-ow-quest-star" aria-hidden="true">✦</span>
+        {children}
+        <span className="v2-ow-quest-arrow" aria-hidden="true">▸</span>
+      </span>
+    </button>
+  );
+}
+
+export function StoryBadge({ onClick, hint }: { onClick: () => void; hint?: string }) {
+  return (
+    <button type="button" className="v2-ow-story-btn" data-testid="v2-ow-story-btn"
+      aria-label={hint ?? '主线剧情手账'} onClick={onClick}>
+      <img src={assetUrl('./assets/v2/overworld/sunny_story_badge.png')} alt="" className="v2-ow-story-bg" />
+      <img src={assetUrl('./assets/v2/overworld/icon_story_scroll.png')} alt="" className="v2-ow-story-icon" />
+      <span className="v2-ow-story-label">
+        <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-badge-pill-bg" />
+        <span className="v2-ow-badge-pill-text">{hint ? '提示' : '手账'}</span>
+      </span>
+    </button>
+  );
+}
+
+export function WorldCompass({ onClick, locked, children }: {
+  onClick: () => void;
+  locked?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <button type="button" className={`v2-ow-compass-btn${locked === undefined ? '' : ' hud-compass-btn'}${locked ? ' is-locked' : ''}`}
+      data-testid="v2-ow-world-compass" aria-label="世界地图" onClick={onClick}>
+      <img src={assetUrl('./assets/v2/overworld/hud_world_compass.png')} alt="" className="v2-ow-compass-img" />
+      <span className="v2-ow-compass-label">
+        <img src={assetUrl('./assets/v2/story/story_episode_ticket.png')} alt="" className="v2-ow-badge-pill-bg" />
+        <span className="v2-ow-badge-pill-text">世界地图</span>
+      </span>
+      {children}
+    </button>
+  );
+}
+
+export interface DockItemSpec {
+  id: string;
+  label: string;
+  iconPath: string;
+  testId: string;
+  onClick: () => void;
+  ariaLabel?: string;
+  badge?: ReactNode;
+}
+
+export function DockTray({ items, children, className = '', label = '冒险功能栏' }: {
+  items: readonly DockItemSpec[];
+  children?: ReactNode;
+  className?: string;
+  label?: string;
+}) {
+  const count = items.length + (children ? 1 : 0);
+  return (
+    <nav className={`v2-ow-dock ${className}`} aria-label={label} data-testid="v2-ow-dock"
+      style={count < 6 ? { width: count === 1 ? 86 : 76 + count * 82 } : undefined}>
+      <img src={assetUrl(count === 1
+        ? './assets/v2/overworld/sunny_drawer_tile.png'
+        : './assets/v2/overworld/sunny_dock_tray.png')} alt="" className="v2-ow-dock-rail-bg" />
+      <div className="v2-ow-dock-items">
+        {items.map((item) => (
+          <button key={item.id} type="button" className="v2-ow-dock-btn"
+            data-testid={item.testId} aria-label={item.ariaLabel} onClick={item.onClick}>
+            <img src={assetUrl(item.iconPath)} alt="" className="v2-ow-dock-icon" />
+            <span className="v2-ow-dock-label">{item.label}</span>
+            {item.badge}
+          </button>
+        ))}
+        {children}
+      </div>
+    </nav>
+  );
+}
