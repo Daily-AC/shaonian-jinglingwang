@@ -1,0 +1,36 @@
+.ring-lobby, .ring-match, .ring-builder { gap: 10px; }
+.ring-match { padding: 0 8px 4px; }
+.ring-scenery { flex: 1; position: relative; border-radius: 18px; overflow: hidden; min-height: 0; }
+.ring-scenery img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: 50% 52%; }
+.ring-scenery b { position: absolute; bottom: 12px; left: 16px; border: 2px solid #edbe74; background: #69350ddd; color: #fff5ce; border-radius: 99px; padding: 5px 15px; }
+.ring-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+.ring-match .ring-grid { padding: 6px; }
+.ring-match .ring-grid b { font-size: 21px; }
+.ring-party { display: flex; gap: 12px; min-height: 42px; align-items: center; }
+.ring-match > small { text-align: center; }
+.ring-room { padding: 10px 20px; }
+.ring-room > div { gap: 2px; }
+.ring-room input { width: 170px; font-size: 16px; }
+.ring-slots { display: grid; grid-template-columns: repeat(6,1fr); gap: 12px; padding: 5px; }
+.ring-slots button { align-items: center; flex-direction: row; font-size: 16px; padding: 5px; }
+.ring-workbench { flex: 1; min-height: 0; }
+.ring-workbench > section { gap: 9px; }
+.ring-workbench > section:last-child { padding: 6px 12px; }
+.ring-workbench :is(select, input) { font-size: 16px; padding-block: 7px; }
+.ring-workbench .ring-grid { gap: 10px; }
+.ring-workbench .ring-grid button { padding: 6px 12px; gap: 0; }
+.ring-workbench [role="group"] { gap: 6px; }
+.ring-workbench [role="group"] button { min-height: 38px; min-width: 82px; padding-inline: 16px; font-size: 16px; }
+.ring-picker {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 12px;
+  align-content: start;
+}
+.ring-picker button { padding: 4px 2px; align-items: center; gap: 0; font-size: 16px; }
+.ring-picker button small { font-size: 14px; }
+.ring-ev { display: grid; gap: 6px; grid-template-columns: 52px 1fr 62px 32px 32px 84px; align-items: center; padding: 4px 0; }
+.ring-ev input { min-width: 0; accent-color: #bf661b; }
+.ring-ev input[type="number"] { padding: 4px; }
+.ring-ev button { padding: 0; text-align: center; }
+.ring-stat { margin-left: auto; }
